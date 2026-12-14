@@ -292,6 +292,12 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
     await runAtom(y, A.holidayCalendars, o.dryRun ? "dry" : "run");
   });
 
+  // 5e. The database copy that leaves the machine: the newest snapshot, encrypted, into a Gmail label
+  // (no dependency: it reads the server's snapshot folder).
+  unit("db-backup-mail", [], async (y) => {
+    await runAtom(y, A.dbBackupMail, o.dryRun ? "dry" : "run");
+  });
+
   // 6. Closing, once everything else settled: the statement JSON cross-check, and the
   // facturaciones no PDF owns.
   unit("statement-json", [...all], async (y) => {

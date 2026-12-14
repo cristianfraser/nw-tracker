@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createDbSnapshot, listDbSnapshots, removeStaleSnapshotTemps, snapshotTempPath } from "./dbSnapshot.js";
-import { planSnapshotRetention } from "./dbSnapshotRetention.js";
+import { planSnapshotRetention } from "nw-tracker-contracts/formats/snapshotRetention";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { serverConfig } from "./config.js";
 import { ScheduledJob, atStartThen } from "./schedulerKernel.js";
@@ -16,7 +16,7 @@ import { hasOpenAppMessage, insertAppMessage, pruneAppMessages, resolveAppMessag
  * Env (`config.ts`):
  * - `DB_BACKUP_ENABLED`   — off disables (default on; the demo profile defaults it off).
  * - `DB_BACKUP_KEEP`      — days with one snapshot each (default 30); before that one per month
- *                           (`dbSnapshotRetention.ts`). Every label is pruned alike — the deploy
+ *                           (`snapshotRetention.ts` in the contracts' formats). Every label is pruned alike — the deploy
  *                           agent's `before-deploy-<sha>` and hand-made `db:snapshot` files too
  *                           (until 2026-11-09 only `auto-daily` was, and 171 deploy snapshots had
  *                           piled up: 4,2 GB in ten days).

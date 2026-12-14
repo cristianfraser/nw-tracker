@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planSnapshotRetention } from "./dbSnapshotRetention.js";
+import { planSnapshotRetention } from "./snapshotRetention.js";
 
 describe("planSnapshotRetention", () => {
   const names = [

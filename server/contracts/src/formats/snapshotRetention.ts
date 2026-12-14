@@ -6,7 +6,8 @@
  * is left alone. With `monthly: false` (a second folder that should hold only the last few days,
  * `DB_BACKUP_DIR_MONTHLY=0`) nothing before the daily window is kept, except the newest snapshot of the
  * folder: retention never drops it, whatever the options. Pure: the callers list and
- * delete.
+ * delete — the server's snapshot folders (`dbBackupScheduler.ts`, `prune-db-snapshots.ts`) and the
+ * encrypted copies the ingest backup keeps in Gmail (`ingest/src/backup/dbMailBackup.ts`).
  */
 export type SnapshotRetentionPlan = { keep: string[]; prune: string[] };
 

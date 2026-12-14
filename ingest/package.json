@@ -28,6 +28,7 @@
     "track:shipments": "tsx src/carriers/trackShipmentsMain.ts",
     "fetch:santander-promos": "tsx src/santanderPromos/fetchMain.ts",
     "fetch:holiday-calendars": "tsx src/holidays/fetchMain.ts",
+    "backup:db-mail": "tsx src/backup/dbMailBackupMain.ts",
     "fetch:lider-boletas": "tsx src/email/fetchMailMain.ts lider-boletas",
     "fetch:lider-statements": "tsx src/email/fetchMailMain.ts lider-statements",
     "fetch:lider-bci": "python/.scrapling-venv/bin/python python/lider_bci_fetch.py",

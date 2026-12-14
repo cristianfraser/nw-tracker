@@ -299,6 +299,11 @@ export const ATOMS = {
   santanderPromos: defineAtom({ id: "santander-promos", script: "fetch:santander-promos", resource: "portal:santander-promos", timeoutMs: PORTAL_STEP_TIMEOUT_MS, failure: "log" }, runDry(HOURLY, "Santander promotions")),
   /** The holiday calendars: the libraries read at most weekly, feriados.cl checked monthly (docs/holiday-calendars-plan.md). */
   holidayCalendars: defineAtom({ id: "holiday-calendars", script: "fetch:holiday-calendars", resource: "server" }, runDry(DAILY, "Holiday calendars")),
+  /**
+   * The newest database snapshot, encrypted, kept in a Gmail label (docs/verification-layers-plan.md,
+   * wave 7): xz -9e of ~100 MB takes minutes on the home server, so the default limit.
+   */
+  dbBackupMail: defineAtom({ id: "db-backup-mail", script: "backup:db-mail", resource: "gmail" }, runDry(DAILY, "Database backup mail")),
   /** Extra argument after the form's: `--unless-read=<period>`. */
   bukPayslips: defineAtom({ id: "buk-payslips", script: "fetch:buk-payslips", resource: "portal:buk", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["payslip-mail"], provides: ["payslips"] }, {
     run: form(DAILY, "fetch Buk payslips"),

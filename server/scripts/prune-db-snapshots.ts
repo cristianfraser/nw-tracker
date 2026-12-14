@@ -1,5 +1,5 @@
 /**
- * Prune the database snapshots by the retention rule (`dbSnapshotRetention.ts`: one per day for the
+ * Prune the database snapshots by the retention rule (`snapshotRetention.ts` in the contracts' formats: one per day for the
  * last DB_BACKUP_KEEP days, one per month before; with --dir, DB_BACKUP_DIR_KEEP and DB_BACKUP_DIR_MONTHLY) — what the backup scheduler does after each daily
  * snapshot, run by hand:
  *
@@ -8,7 +8,7 @@
  * Report-first: without `--apply` it lists what would stay and what would go.
  */
 import path from "node:path";
-import { planSnapshotRetention } from "../src/dbSnapshotRetention.js";
+import { planSnapshotRetention } from "nw-tracker-contracts/formats/snapshotRetention";
 import { listDbSnapshots } from "../src/dbSnapshot.js";
 import { pruneDbSnapshots } from "../src/dbBackupScheduler.js";
 import { chileCalendarTodayYmd } from "../src/chileDate.js";

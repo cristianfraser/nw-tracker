@@ -38,6 +38,7 @@ export const DAILY_POLL_UNITS = {
   afc: { label: "AFC", stage: "brokers", after: ["mail", "racional"] },
   payslips: { label: "Payslips", stage: "brokers", after: ["mail", "afc"] },
   "holiday-calendars": { label: "Holiday calendars", stage: "close", after: [] },
+  "db-backup-mail": { label: "Database backup mail", stage: "close", after: [] },
   "statement-json": {
     label: "Statement JSON",
     stage: "close",
@@ -60,6 +61,7 @@ export const DAILY_POLL_UNITS = {
       "racional",
       "afp-uno",
       "holiday-calendars",
+      "db-backup-mail",
       "afc",
       "payslips",
     ],

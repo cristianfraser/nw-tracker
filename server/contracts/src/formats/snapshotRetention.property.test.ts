@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { planSnapshotRetention } from "./dbSnapshotRetention.js";
+import { planSnapshotRetention } from "./snapshotRetention.js";
 
 const DAY_MS = 86_400_000;
 const BASE_DAY = Date.UTC(2026, 0, 1);

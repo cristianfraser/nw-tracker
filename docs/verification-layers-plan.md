@@ -328,7 +328,7 @@ branch: passed, 95 s on the laptop (the new step adds about 3 s).
      the one ambiguous case decided by the setting;
    - `rates.ts` / `valueConvert.ts`: a direct pair and the path through USD or CLP agree; a
      round trip loses at most the spread; the debt side mirrors the asset side;
-   - `dbSnapshotRetention.ts`: never drops the newest, one per day then one per month;
+   - `snapshotRetention.ts` (contracts formats; was the server's `dbSnapshotRetention.ts`): never drops the newest, one per day then one per month;
    - ingest decoders: any JSON either decodes or throws the decoder's named error, never a
      `TypeError`.
 2. **Model-based test of the job queue and the deploy claim** (`fast-check` commands against
@@ -519,6 +519,41 @@ risk than aging out.
    are on the server's own disk; the copy in iCloud Drive keeps 3 days), the untracked
    `cfraser/` tree (documents, stored parser readings, config files), the Keychain items and
    `.env`. Done when: each has a named copy off the machine and a date.
+   **Checked 2026-12-09 (read-only, both machines): nothing has a current copy off the
+   server.** Not done; the gaps below are the work.
+
+   | Thing | On the server | Off the server | Finding |
+   |---|---|---|---|
+   | Database | Live file (106 MB); 45 snapshots on the same disk (3,4 GB), newest the day's last deploy | The iCloud Drive folder holds the last three daily snapshots | **None of the three is uploaded** (each reads «needs upload»; iCloud's last completed sync was 2026-12-04). The account has about 280 MB free and the three files need 317 MB, so the folder cannot fit what retention keeps. No failure is raised: the copy into the folder succeeds, the upload is iCloud's. |
+   | Older daily snapshots | `~/Documents/backups/nw-tracker` on the server: one per day 2026-10-30 → 2026-12-02 (1,8 GB), the second-copy folder before it moved to iCloud | None | Same disk; nothing prunes it any more. |
+   | `cfraser/` | 2,1 GB, 35 753 files; 1,5 GB of it browser profiles, the rest documents, stored readings, captures, config and logs | The laptop's `cfraser/` (1,4 GB, 17 633 files) | The laptop's tree is the development copy from before the move (2026-10-30) plus what work there touched; it is not a backup of the server's. No job copies the server's tree anywhere; no Time Machine destination on either machine. |
+   | Keychain | Ten `nw-tracker-*` items | The laptop has nine of them (no `nw-tracker-17track`), from before the move | Whether the laptop's values are still the current ones is not checked (a clave changed since would differ). No export exists; the passwords are also wherever the owner keeps them. |
+   | `.env` | 15 keys | The laptop's `.env` is another file (fewer keys) | No copy of the server's. |
+   | `PARSERS.md`, `cfraser/PARSERS-history.md` | The server's `PARSERS.md` is the untrimmed one of 2026-10-27; no history file | Current versions only in the laptop's checkout | The backup folder CLAUDE.md and AGENTS.md name (`~/Documents/backups/nw-tracker/`, also for the squashed migrations) does not exist on the laptop, and on the server holds only database files and `vendor-catalog.json`. |
+   | Racional's device passkey, the browser profiles' sessions | In the profiles | — | Bound to the device by design: a restore signs in again (supervised for Racional). Not a gap to close, a step of the rehearsal. |
+
+   To close, in order of what is lost if the disk dies tonight: (a) a second copy of the
+   database that really leaves the machine (more iCloud space, or another target; plus a
+   check that reads the upload state, since a full account fails silently); (b) a nightly copy
+   of `cfraser/` without the browser profiles, captures and logs (about 400 MB) to the same
+   place; (c) `.env` and the notes files with it; (d) the Keychain items written down in the
+   owner's password manager, with the date; (e) the docs' backup path made true or corrected.
+
+   **(a) built 2026-12-14, waiting for its first run:** the daily poll's unit «Database backup
+   mail» (`npm run backup:db-mail -w nw-tracker-ingest`, `ingest/src/backup/`) takes the newest
+   snapshot (any label; older than 30 h fails the step), `xz -9e` (~106 MB → ~6,6 MB), encrypts
+   it with `openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 600000` (passphrase: Keychain
+   `nw-tracker-db-backup` / `passphrase` on the server, and the owner's password manager), opens
+   it again the way the mail says before anything leaves, and writes it with IMAP APPEND into
+   the Gmail label `nw-tracker-backups` (no mail sent); the stored attachment is downloaded and
+   must hash like the archive; the label keeps one copy per day for 30 days, then one per month
+   (the server's retention rule, now in the contracts), older ones moved to Trash. The mail's
+   text carries the restore commands and both sha256s. A rerun finds the stored copy and sends
+   nothing; a mail past 15 MB is a step notice. Before the first nightly: create the Keychain
+   item on the server (and save the passphrase), then a supervised
+   `npm run backup:db-mail -w nw-tracker-ingest -- --dry-run` and one real run there. Still open
+   under (a): the iCloud folder can go once a few nightly copies are in Gmail; the restore from a
+   mail is part of item 2.
 2. **Restore rehearsal.** Rebuild the server on another machine from the backups alone and
    write down what was missing. Done when: it serves the latest snapshot and the list of gaps
    is closed.
