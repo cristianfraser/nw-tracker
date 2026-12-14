@@ -4,8 +4,8 @@ import { cn } from "../../cn";
 import { useTranslation } from "../../i18n";
 import { formatNewYorkTradeTime } from "../../formatDateLabel";
 import { MoonIcon } from "../icons/MoonIcon";
-import { MoonriseIcon } from "../icons/MoonriseIcon";
 import { SunriseIcon } from "../icons/SunriseIcon";
+import { SunsetIcon } from "../icons/SunsetIcon";
 import styles from "./OffHoursMark.module.css";
 
 /** A figure priced by an off-hours trade: its session and the trade's time (ISO). */
@@ -21,7 +21,7 @@ export function offHoursPriceOfNavValue(v: { off_hours: boolean; off_hours_sessi
   return v?.off_hours && v.off_hours_session != null ? { session: v.off_hours_session, tradedAt: v.off_hours_traded_at } : null;
 }
 
-const ICONS = { pre: SunriseIcon, post: MoonriseIcon, overnight: MoonIcon } as const;
+const ICONS = { pre: SunriseIcon, post: SunsetIcon, overnight: MoonIcon } as const;
 
 /** The words for an off-hours price: its session and the trade's New York time («Post-market · 18:41 NY»). */
 export function useOffHoursLabel(): (price: OffHoursPrice) => string {
@@ -42,7 +42,7 @@ export function useOffHoursLabel(): (price: OffHoursPrice) => string {
  */
 export type OffHoursPlacement = "sup" | "gutter" | "inline";
 
-/** The session's icon (sunrise, moonrise, moon) with a tooltip naming the session and the trade's New York time. */
+/** The session's icon (sunrise, sunset, moon) with a tooltip naming the session and the trade's New York time. */
 function OffHoursIcon({
   price,
   size,

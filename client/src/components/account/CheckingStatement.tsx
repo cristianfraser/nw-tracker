@@ -14,7 +14,7 @@ import {
 } from "../credit-card/ExpenseVendorLabel";
 import { HoverPopover } from "../ui/HoverPopover";
 import { InfoIcon } from "../icons/InfoIcon";
-import { CalendarIcon } from "../icons/CalendarIcon";
+import { CalendarPixelIcon } from "../icons/pixelIcons";
 import type {
   CheckingBalanceStripDto,
   CheckingGlanceDto,
@@ -306,7 +306,7 @@ function MonthSection({
         <div key={day[0]!.occurred_on} className={styles.day}>
           {/* A narrow list's day line, above the day's bar (a wide list dates the first row). */}
           <div className={styles.dayHead}>
-            <CalendarIcon size={12} className={styles.dayIcon} />
+            <CalendarPixelIcon className={styles.dayIcon} />
             {formatDayWeekdayLabel(day[0]!.occurred_on)}
           </div>
           <div className={styles.dayRows}>

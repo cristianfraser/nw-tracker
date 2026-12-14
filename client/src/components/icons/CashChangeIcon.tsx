@@ -3,9 +3,9 @@ import { iconSvgProps, type IconProps } from "./iconProps";
 /** A peso sign: the cash on hand. */
 export function CashChangeIcon(props: IconProps) {
   return (
-    <svg {...iconSvgProps(props)}>
-      <path d="M15.75 8.25c-.6-1.35-2.1-2.25-3.75-2.25-2.3 0-4 1.25-4 3 0 4.1 8 2.3 8 6.4 0 1.8-1.7 3.1-4 3.1-1.85 0-3.45-.9-4.1-2.3" />
-      <path d="M12 3.75v16.5" />
+    <svg {...iconSvgProps(props, 14)}>
+      <path d="M9.6 4.9C9.25 3.9 8.25 3.25 7 3.25c-1.55 0-2.7.8-2.7 2 0 2.7 5.4 1.5 5.4 4.2 0 1.25-1.15 2.1-2.7 2.1-1.3 0-2.35-.6-2.75-1.6" />
+      <path d="M7 1.5v11" />
     </svg>
   );
 }

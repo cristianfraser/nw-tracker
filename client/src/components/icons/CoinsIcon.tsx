@@ -1,16 +1,13 @@
 import { iconSvgProps, type IconProps } from "./iconProps";
 
-/**
- * A stack of coins with one leaning on it: money deposited. After the coin stacks of Tabler's
- * «coins» (MIT, https://tabler.io/icons) and Lucide's «coins» (ISC, https://lucide.dev).
- */
+/** Stacks of coins: money deposited. Tabler «coins». */
 export function CoinsIcon(props: IconProps) {
   return (
     <svg {...iconSvgProps(props)}>
-      <ellipse cx="7.5" cy="7" rx="5" ry="2.25" />
-      <path d="M2.5 7v10c0 1.25 2.25 2.25 5 2.25s5-1 5-2.25V7" />
-      <path d="M2.5 12c0 1.25 2.25 2.25 5 2.25s5-1 5-2.25" />
-      <ellipse cx="17" cy="14.75" rx="3.25" ry="5" transform="rotate(-18 17 14.75)" />
+      <path d="M9 14c0 1.657 2.686 3 6 3s6-1.343 6-3s-2.686-3-6-3s-6 1.343-6 3" />
+      <path d="M9 14v4c0 1.656 2.686 3 6 3s6-1.344 6-3v-4M3 6c0 1.072 1.144 2.062 3 2.598s4.144.536 6 0S15 7.072 15 6s-1.144-2.062-3-2.598s-4.144-.536-6 0S3 4.928 3 6" />
+      <path d="M3 6v10c0 .888.772 1.45 2 2" />
+      <path d="M3 11c0 .888.772 1.45 2 2" />
     </svg>
   );
 }

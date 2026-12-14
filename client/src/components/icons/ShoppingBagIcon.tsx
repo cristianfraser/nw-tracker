@@ -1,11 +1,11 @@
 import { iconSvgProps, type IconProps } from "./iconProps";
 
-/** A shopping bag: money spent. A tapered body and a handle reaching into it (straight sides read as a suitcase). */
+/** A shopping bag: money spent. Lucide «shopping-bag». */
 export function ShoppingBagIcon(props: IconProps) {
   return (
     <svg {...iconSvgProps(props)}>
-      <path d="M4.5 8h15l-1.2 12.5H5.7L4.5 8Z" />
-      <path d="M8.75 11V6.75a3.25 3.25 0 0 1 6.5 0V11" />
+      <path d="M16 10a4 4 0 0 1-8 0M3.103 6.034h17.794" />
+      <path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z" />
     </svg>
   );
 }

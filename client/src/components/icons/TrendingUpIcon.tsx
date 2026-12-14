@@ -1,11 +1,11 @@
 import { iconSvgProps, type IconProps } from "./iconProps";
 
-/** A line going up: the change in investments. After Lucide's «trending-up» (ISC, https://lucide.dev). */
+/** A line going up: the change in investments. Lucide «trending-up». */
 export function TrendingUpIcon(props: IconProps) {
   return (
     <svg {...iconSvgProps(props)}>
-      <path d="m2.5 17 6.5-6.5 4.5 4.5 8-8" />
-      <path d="M15.5 7h6v6" />
+      <path d="M16 7h6v6" />
+      <path d="m22 7l-8.5 8.5l-5-5L2 17" />
     </svg>
   );
 }

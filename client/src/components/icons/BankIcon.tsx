@@ -1,15 +1,10 @@
 import { iconSvgProps, type IconProps } from "./iconProps";
 
-/** A bank building: a bank account. */
+/** A bank building: a bank account. Lucide «landmark». */
 export function BankIcon(props: IconProps) {
   return (
     <svg {...iconSvgProps(props)}>
-      <path d="M3 9.5 12 4l9 5.5" />
-      <line x1="4" y1="20" x2="20" y2="20" />
-      <line x1="6" y1="10.5" x2="6" y2="17" />
-      <line x1="10" y1="10.5" x2="10" y2="17" />
-      <line x1="14" y1="10.5" x2="14" y2="17" />
-      <line x1="18" y1="10.5" x2="18" y2="17" />
+      <path d="M10 18v-7m1.119-8.795a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949zM14 18v-7m4 7v-7M3 22h18M6 18v-7" />
     </svg>
   );
 }

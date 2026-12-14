@@ -126,31 +126,27 @@
   color: var(--positive);
   width: 9px;
   height: 9px;
-  margin-left: -4.5px;
+  margin-left: -4px;
 }
 
 .tickArrow {
   display: block;
 }
 
-/* A card close: a small outlined card with its stripe, so it is never read as a range bar or a payment's bar. */
+/* A card close: a small card standing on its short edge (the pixel icon), so it is never read as a range bar or a payment's bar. */
 .tickClose {
-  --card-ink: var(--muted);
-  /* A card standing on its short edge: the stripe runs down its right side. */
+  color: var(--muted);
   width: 7px;
   height: 10px;
-  margin-left: -3.5px;
-  border: 1.5px solid var(--card-ink);
-  border-radius: 1.5px;
-  background: linear-gradient(var(--card-ink), var(--card-ink)) calc(100% - 0.5px) 0 / 1px 100% no-repeat;
+  margin-left: -3px;
 }
 
+/* A delivery: the parcel at its 9 px drawing. */
 .tickDelivery {
-  width: 7px;
-  height: 7px;
-  margin-left: -3.5px;
-  border: 1.5px solid var(--muted);
-  border-radius: 1px;
+  color: var(--muted);
+  width: 9px;
+  height: 9px;
+  margin-left: -4px;
 }
 
 .tickLate.tickPayment {
@@ -158,8 +154,8 @@
   opacity: 1;
 }
 
-.tickLate:is(.tickDelivery) {
-  border-color: var(--negative);
+.tickLate.tickDelivery {
+  color: var(--negative);
 }
 
 .tickLate.tickIncoming {
@@ -167,7 +163,7 @@
 }
 
 .tickLate.tickClose {
-  --card-ink: var(--negative);
+  color: var(--negative);
 }
 
 /* A lit mark comes in front of its neighbours (a bar, a card or an arrow of the next day), with a thin halo
@@ -183,8 +179,8 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
-.tickOn:is(.tickDelivery) {
-  border-color: var(--accent);
+.tickOn.tickDelivery {
+  color: var(--accent);
 }
 
 .tickOn.tickIncoming {
@@ -192,7 +188,7 @@
 }
 
 .tickOn.tickClose {
-  --card-ink: var(--accent);
+  color: var(--accent);
 }
 
 .tick:focus-visible {

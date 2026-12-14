@@ -300,9 +300,9 @@ button.cell {
 .markClose {
   width: 10px;
   height: 7px;
-  border: 1.5px solid var(--mark);
-  border-radius: 1.5px;
-  background: linear-gradient(var(--mark), var(--mark)) 0 0.5px / 100% 1px no-repeat;
+  border-radius: 0;
+  background: none;
+  color: var(--mark);
 }
 
 /* Money in: a small arrow pointing down and right, fainter while the amount is not known. */
@@ -320,14 +320,14 @@ button.cell {
 
 /* Goods on their way: a parcel, larger than a dot so it reads, in the neutral grey. */
 .markDelivery {
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
   border-radius: 0;
   background: none;
   color: var(--muted);
 }
 
-/* In a cell it fits the dots' row. */
+/* In a cell it fits the dots' row: the parcel's own 9 px drawing. */
 .marks .markDelivery {
   width: 9px;
   height: 9px;
@@ -343,14 +343,11 @@ button.cell {
 
 /* A payment made: a tick, no colour. */
 .markPaid {
-  width: auto;
-  height: auto;
+  width: 9px;
+  height: 9px;
   border-radius: 0;
   background: none;
   color: var(--muted);
-  font-size: 0.62rem;
-  font-style: normal;
-  line-height: 7px;
 }
 
 .markPastDue {

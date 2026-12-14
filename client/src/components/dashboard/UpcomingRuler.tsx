@@ -6,8 +6,8 @@ import { dayOfMonthLabelParts, formatYearMonthLabel } from "../../formatDateLabe
 import type { UpcomingTimelineDto, UpcomingTimelineLaneDto } from "../../types";
 import { cn } from "../../cn";
 import { holidayLayers } from "../../holidayStyle";
-import { ArrowDownRightIcon } from "../icons/MoneyDirectionIcons";
-import { PackageIcon } from "../icons/PackageIcon";
+import { ParcelIcon, ParcelSmallIcon } from "../icons/ParcelIcons";
+import { ArrowInPixelIcon, CardUprightPixelIcon } from "../icons/pixelIcons";
 import styles from "./UpcomingRuler.module.css";
 
 /** What the pointer is on: the list rows it stands for (by key). */
@@ -51,7 +51,7 @@ function LaneLink({ lane, className, style, title, onEnter, onLeave, children }:
 /**
  * The ruler above «Calendario»'s month lists (docs/santander-promos-calendar-plan.md §4): the two
  * months as one row of days. Every dated row is a tick (a payment's height is its day's share of the
- * busiest day, money in a ring, a card close a diamond, a delivery a square), every range a bar in
+ * busiest day, money in an arrow, a card close a small card, a delivery a parcel), every range a bar in
  * its own lane with its name inside it (cut with an ellipsis; the bar's title gives it whole). The server computed each position, height, lane row and
  * clip (`upcoming_payments.timeline`); this only draws. Hovering a tick or a bar marks the list rows
  * it stands for, and a row marks its tick (`hover`, kept by the panel); a tick's date, kind, rows
@@ -160,7 +160,9 @@ export function UpcomingRuler({
               onBlur={() => onHover(null)}
               onClick={() => onHover({ keys: tick.row_keys })}
             >
-              {tick.kind === "incoming" ? <ArrowDownRightIcon size={9} strokeWidth={2.5} className={styles.tickArrow} /> : null}
+              {tick.kind === "incoming" ? <ArrowInPixelIcon className={styles.tickArrow} /> : null}
+              {tick.kind === "close" ? <CardUprightPixelIcon className={styles.tickArrow} /> : null}
+              {tick.kind === "delivery" ? <ParcelSmallIcon className={styles.tickArrow} /> : null}
             </button>
           ))}
         </div>
@@ -171,7 +173,7 @@ export function UpcomingRuler({
               const enter = () => onHover({ keys });
               const name = lane.kind === "delivery" ? (
                 <>
-                  <PackageIcon size={11} className={styles.parcel} aria-label={t("calendar.kinds.delivery")} />
+                  <ParcelIcon className={styles.parcel} aria-label={t("calendar.kinds.delivery")} />
                   {lane.name}
                 </>
               ) : (

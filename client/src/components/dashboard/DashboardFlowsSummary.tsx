@@ -142,7 +142,7 @@ export const DashboardFlowsPeriods = memo(function DashboardFlowsPeriods({ displ
                 return (
                   <div key={line.id} className={line.section ? styles.lineSection : styles.line}>
                     <dt title={t(line.labelKey)}>
-                      <line.icon size={18} strokeWidth={2.25} className={styles.icon} />
+                      <line.icon size={16} className={styles.icon} />
                       <span className="visually-hidden">{t(line.labelKey)}</span>
                     </dt>
                     <dd

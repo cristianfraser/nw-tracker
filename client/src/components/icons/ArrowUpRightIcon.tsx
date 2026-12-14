@@ -1,11 +1,10 @@
 import { iconSvgProps, type IconProps } from "./iconProps";
 
-/** An arrow pointing up and right: a title that opens its own page. After Lucide's «arrow-up-right» (ISC, https://lucide.dev). */
+/** An arrow pointing up and right: a title that opens its own page. Lucide «arrow-up-right», its tail turned 1° clockwise for the eye. */
 export function ArrowUpRightIcon(props: IconProps) {
   return (
     <svg {...iconSvgProps(props)}>
-      <path d="M7 7h10v10" />
-      <path d="M7 17 17 7" />
+      <path d="M7 7h10v10M6.83 16.82 17 7" />
     </svg>
   );
 }

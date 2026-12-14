@@ -4,8 +4,8 @@ import { Link } from "react-router-dom";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { addCalendarMonths } from "nw-tracker-contracts/formats/months";
 import { cn } from "../cn";
-import { ArrowDownRightIcon } from "../components/icons/MoneyDirectionIcons";
-import { PackageIcon } from "../components/icons/PackageIcon";
+import { ParcelIcon, ParcelSmallIcon } from "../components/icons/ParcelIcons";
+import { ArrowInPixelIcon, CardPixelIcon, CheckPixelIcon } from "../components/icons/pixelIcons";
 import { incomeKindColor } from "../components/income/incomeColors";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { Loadable } from "../components/ui/Loadable";
@@ -38,18 +38,15 @@ const CELL_MARKS = 4;
  * payment made or anything else that happened (money landed, a close), a parcel for goods on their
  * way or delivered.
  */
-function EventMark({ event }: { event: CalendarEventDto }) {
+function EventMark({ event, inCell = false }: { event: CalendarEventDto; inCell?: boolean }) {
   if (event.kind === "delivery") {
-    return <PackageIcon size={11} className={cn(styles.mark, styles.markDelivery)} />;
+    // A day cell fits the dots' row: the parcel has its own 9 px drawing there.
+    const Parcel = inCell ? ParcelSmallIcon : ParcelIcon;
+    return <Parcel className={cn(styles.mark, styles.markDelivery)} />;
   }
   if (event.status === "paid" || event.status === "done") {
-    return (
-      <i className={cn(styles.mark, styles.markPaid)} aria-hidden="true">
-        ✓
-      </i>
-    );
+    return <CheckPixelIcon className={cn(styles.mark, styles.markPaid)} />;
   }
-  const shape = event.kind === "card_close" ? styles.markClose : null;
   const pastDue = event.status === "overdue" || event.status === "late";
   // No colour from the server: a salary reads in the income page's salary colour, money in white, the rest neutral.
   const color =
@@ -63,15 +60,16 @@ function EventMark({ event }: { event: CalendarEventDto }) {
   const style = { "--mark": color } as CSSProperties;
   if (event.kind !== "card_close" && event.direction === "in") {
     return (
-      <ArrowDownRightIcon
-        size={9}
-        strokeWidth={2.5}
+      <ArrowInPixelIcon
         className={cn(styles.mark, styles.markIn, event.amount == null && styles.markInFaint, pastDue && styles.markPastDue)}
         style={style}
       />
     );
   }
-  return <i className={cn(styles.mark, shape, pastDue && styles.markPastDue)} style={style} aria-hidden="true" />;
+  if (event.kind === "card_close") {
+    return <CardPixelIcon className={cn(styles.mark, styles.markClose, pastDue && styles.markPastDue)} style={style} />;
+  }
+  return <i className={cn(styles.mark, pastDue && styles.markPastDue)} style={style} aria-hidden="true" />;
 }
 
 
@@ -351,7 +349,7 @@ function DayCell({
       {marks.length > 0 ? (
         <span className={styles.marks}>
           {marks.slice(0, CELL_MARKS).map((e) => (
-            <EventMark key={e.key} event={e} />
+            <EventMark key={e.key} event={e} inCell />
           ))}
           {marks.length > CELL_MARKS ? <span className={styles.more}>+{marks.length - CELL_MARKS}</span> : null}
         </span>

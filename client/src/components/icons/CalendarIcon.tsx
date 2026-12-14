@@ -1,13 +1,10 @@
 import { iconSvgProps, type IconProps } from "./iconProps";
 
-/** A page of a calendar: a day. */
+/** A page of a calendar: a day. Tabler «calendar». */
 export function CalendarIcon(props: IconProps) {
   return (
     <svg {...iconSvgProps(props)}>
-      <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
-      <line x1="3.5" y1="10" x2="20.5" y2="10" />
-      <line x1="8" y1="3" x2="8" y2="7" />
-      <line x1="16" y1="3" x2="16" y2="7" />
+      <path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm12-4v4M8 3v4m-4 4h16" />
     </svg>
   );
 }

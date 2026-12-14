@@ -15,7 +15,7 @@ import type {
   UpcomingPaymentsDto,
 } from "../../types";
 import { calendarEventDetailText } from "../../calendarEventText";
-import { PackageIcon } from "../icons/PackageIcon";
+import { ParcelIcon } from "../icons/ParcelIcons";
 import { DeliveryActionsPanel, DeliveryMoreButton } from "../deliveries/DeliveryActions";
 import { deliveryHasActions, pointerHovers } from "../deliveries/deliveryShipment";
 import { useCloseOnOutsidePointer } from "../deliveries/useCloseOnOutsidePointer";
@@ -350,7 +350,7 @@ function NoteLine({
   const label = (
     <span title={hint} className={styles.noteLabel}>
       {item.kind === "delivery" ? (
-        <PackageIcon size={11} className={styles.noteIcon} aria-label={t("calendar.kinds.delivery")} />
+        <ParcelIcon className={styles.noteIcon} aria-label={t("calendar.kinds.delivery")} />
       ) : (
         `${t("dashboard.ccUpcoming.closeShort")} · `
       )}
