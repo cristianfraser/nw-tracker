@@ -147,14 +147,25 @@
 }
 
 /* A faint leader from the payment's name to its date. An empty box's baseline is its bottom
-   edge, so the line sits on the text's baseline, lifted a little to its middle. */
-.paymentLine dt::after {
+   edge, so the line sits on the text's baseline, lifted a little to its middle. The date column
+   is as wide as its widest date, so the leader goes on inside the date's cell up to its text (the
+   whole cell when the row has no date): `.due::before`, the same line. */
+.paymentLine dt::after,
+.paymentLine .due::before {
   content: "";
-  flex: 1 1 1rem;
-  min-width: 1rem;
-  margin-right: 0.2rem;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
   transform: translateY(-0.3em);
+}
+
+.paymentLine dt::after {
+  flex: 1 1 1rem;
+  min-width: 1rem;
+}
+
+.paymentLine .due::before {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-right: 0.2rem;
 }
 
 .paymentLine dd {
@@ -164,6 +175,9 @@
 
 .due {
   grid-column: 2;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
   font-variant-numeric: tabular-nums;
 }
 
@@ -289,6 +303,11 @@
 /* A note (a card's close, a delivery): quieter than a payment; a delivery leads with a parcel. */
 .noteLine dt,
 .noteLine .amount {
+  opacity: 0.75;
+}
+
+/* The leader's part in the date cell is as quiet as its part beside the name. */
+.noteLine .due::before {
   opacity: 0.75;
 }
 
