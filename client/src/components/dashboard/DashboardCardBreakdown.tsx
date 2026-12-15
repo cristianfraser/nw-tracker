@@ -1,5 +1,6 @@
-import { memo } from "react";
+import { memo, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { useCollapsePresence } from "../../useCollapsePresence";
 import { useStructuralValue } from "../../useStructuralValue";
 import { cardRevealClass, useCardRevealState } from "./cardReveal";
 import {
@@ -27,16 +28,22 @@ type Props = {
 /**
  * A row's key from its label (and its occurrence among equal labels), never its position: the
  * rows are sorted by value, so a price move can swap two of them, and a positional key would
- * remount both, losing their number flash.
+ * remount both, losing their number flash. The closing «+N more» line is one key whatever its
+ * count says, so a line joining a capped list does not read as that line leaving and coming back.
  */
-function labelKeys<T extends { label: string }>(nodes: readonly T[]): [T, string][] {
+function labelKeys(nodes: readonly CardBreakdownNode[]): [CardBreakdownNode, string][] {
   const seen = new Map<string, number>();
   return nodes.map((node) => {
+    if (node.more) return [node, "+more"];
     const n = seen.get(node.label) ?? 0;
     seen.set(node.label, n + 1);
     return [node, `${node.label}#${n}`];
   });
 }
+
+const keyOfLabelled = ([, key]: [CardBreakdownNode, string]) => key;
+
+type RefFor = (key: string) => (el: HTMLElement | null) => void;
 function BreakdownAmount({
   node,
   unit,
@@ -82,6 +89,10 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
   depth,
   rowKeyPrefix,
   usdFractionDigits,
+  presenceKey,
+  refFor,
+  leaving,
+  animateLines,
 }: {
   node: CardBreakdownNode;
   unit: DisplayUnit;
@@ -89,7 +100,15 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
   depth: number;
   rowKeyPrefix: string;
   usdFractionDigits: 0 | 1 | 2;
+  /** The row's key in its list and the list's `refFor` (`useCollapsePresence`): its collapse target. */
+  presenceKey: string;
+  refFor: RefFor;
+  /** On its way out: inert while it collapses. */
+  leaving: boolean;
+  /** Whether lines coming and going animate (live figures; see `DashboardCardBreakdown`). */
+  animateLines: boolean;
 }) {
+  const rowRef = useMemo(() => refFor(presenceKey), [refFor, presenceKey]);
   // The strip's frame before its bundle (`CardRevealScope`): every line at its height, no text;
   // the lines that replace it mount fresh and fade in.
   const reveal = useCardRevealState();
@@ -101,6 +120,13 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
     soleChild != null &&
     soleChild.children.length === 0 &&
     Boolean(soleChild.to?.startsWith("/account/"));
+  // A group's own lines: none while it shows a sole account through its own line, so a second
+  // account arriving grows both in, and the last but one leaving collapses both.
+  const nested = useCollapsePresence(
+    hideOnlyChild ? NO_LABELLED : labelKeys(node.children),
+    keyOfLabelled,
+    animateLines && !leaving
+  );
   const liClass = cn(isGroup ? styles.group : styles.child, node.more && styles.more);
   const rowStale = node.sync_stale === true;
   const label = pending ? (
@@ -116,7 +142,11 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
   if (node.more && node.to && !pending) {
     // The closing «+N more» line is one link: its count and its sum read as one phrase.
     return (
-      <li className={cn(liClass, isGroup && reveal === "reveal" && cardRevealClass(reveal))}>
+      <li
+        ref={rowRef}
+        inert={leaving}
+        className={cn(liClass, isGroup && reveal === "reveal" && cardRevealClass(reveal))}
+      >
         <Link to={node.to} className={cn(styles.row, styles.moreLink)}>
           <span className={styles.label}>{node.label}</span>
           <BreakdownAmount
@@ -133,7 +163,11 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
 
   return (
     // A top-level row fades with its nested rows (fading those too would compound).
-    <li className={cn(liClass, isGroup && reveal === "reveal" && cardRevealClass(reveal))}>
+    <li
+      ref={rowRef}
+      inert={leaving}
+      className={cn(liClass, isGroup && reveal === "reveal" && cardRevealClass(reveal))}
+    >
       <div className={cn(styles.row, rowStale && styles.rowStale)}>
         {label}
         {pending ? (
@@ -157,9 +191,9 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
           />
         )}
       </div>
-      {node.children.length > 0 && !hideOnlyChild ? (
+      {nested.entries.length > 0 ? (
         <ul className={styles.nested}>
-          {labelKeys(node.children).map(([child, labelKey]) => (
+          {nested.entries.map(({ key: labelKey, item: [child], state }) => (
             <BreakdownNodeRow
               key={`${rowKeyPrefix}-${depth + 1}-${labelKey}`}
               node={child}
@@ -168,6 +202,10 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
               depth={depth + 1}
               rowKeyPrefix={rowKeyPrefix}
               usdFractionDigits={usdFractionDigits}
+              presenceKey={labelKey}
+              refFor={nested.refFor}
+              leaving={leaving || state === "leaving"}
+              animateLines={animateLines}
             />
           ))}
         </ul>
@@ -175,6 +213,8 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
     </li>
   );
 });
+
+const NO_LABELLED: [CardBreakdownNode, string][] = [];
 
 function BreakdownList({
   lines,
@@ -184,6 +224,7 @@ function BreakdownList({
   dividerClassName,
   rowKeyPrefix,
   usdFractionDigits,
+  animateLines,
 }: {
   lines: CardBreakdownLine[];
   unit: DisplayUnit;
@@ -193,15 +234,17 @@ function BreakdownList({
   dividerClassName?: string;
   rowKeyPrefix: string;
   usdFractionDigits: 0 | 1 | 2;
+  animateLines: boolean;
 }) {
   // Structurally shared with the last render's: an equal node is the same object (the rows' memo).
   const items = useStructuralValue(nestCardBreakdownLines(lines));
-  if (items.length === 0) return null;
+  const { entries, refFor } = useCollapsePresence(labelKeys(items), keyOfLabelled, animateLines);
+  if (entries.length === 0) return null;
   return (
     <>
     <span className={cn("card-divider", dividerClassName)} aria-hidden="true" />
     <ul className={cn("card-breakdown-root", styles.root, className)}>
-      {labelKeys(items).map(([node, labelKey]) => (
+      {entries.map(({ key: labelKey, item: [node], state }) => (
         <BreakdownNodeRow
           key={`${rowKeyPrefix}-0-${labelKey}`}
           node={node}
@@ -210,6 +253,10 @@ function BreakdownList({
           depth={0}
           rowKeyPrefix={rowKeyPrefix}
           usdFractionDigits={usdFractionDigits}
+          presenceKey={labelKey}
+          refFor={refFor}
+          leaving={state === "leaving"}
+          animateLines={animateLines}
         />
       ))}
     </ul>
@@ -224,6 +271,14 @@ export function DashboardCardBreakdown({
   bottomLines,
   pinBottomToCard = false,
 }: Props) {
+  // Lines grow in and collapse away only between two draws of live figures in one unit: never
+  // on the first draw, while the strip is its pending frame, or across a unit switch (the held
+  // payload in its own unit giving way to the new one), where whole sets of lines change at once.
+  const reveal = useCardRevealState();
+  const [drawnUnit, setDrawnUnit] = useState(unit);
+  const unitSwitched = drawnUnit !== unit;
+  if (unitSwitched) setDrawnUnit(unit);
+  const animateLines = reveal !== "pending" && !unitSwitched;
   const hasMain = lines.length > 0;
   const hasBottom = (bottomLines?.length ?? 0) > 0;
   if (!hasMain && !hasBottom) return null;
@@ -241,6 +296,7 @@ export function DashboardCardBreakdown({
         animated={animated}
         rowKeyPrefix="row"
         usdFractionDigits={usdFractionDigits}
+        animateLines={animateLines}
       />
     );
   }
@@ -255,6 +311,7 @@ export function DashboardCardBreakdown({
             animated={animated}
             rowKeyPrefix="main"
             usdFractionDigits={usdFractionDigits}
+            animateLines={animateLines}
           />
         ) : null}
         <div className="card-breakdown-spacer" aria-hidden />
@@ -266,6 +323,7 @@ export function DashboardCardBreakdown({
           dividerClassName="card-breakdown-bottom"
           rowKeyPrefix="bottom"
           usdFractionDigits={usdFractionDigits}
+          animateLines={animateLines}
         />
       </>
     );
@@ -279,6 +337,7 @@ export function DashboardCardBreakdown({
         animated={animated}
         rowKeyPrefix="main"
         usdFractionDigits={usdFractionDigits}
+        animateLines={animateLines}
       />
       <div className={styles.push} aria-hidden />
       <BreakdownList
@@ -287,6 +346,7 @@ export function DashboardCardBreakdown({
         animated={animated}
         rowKeyPrefix="bottom"
         usdFractionDigits={usdFractionDigits}
+        animateLines={animateLines}
       />
     </div>
   );
