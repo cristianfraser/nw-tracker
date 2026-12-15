@@ -379,3 +379,44 @@ describe("buildNavCardBreakdown nested cap (the lines under a group's head line)
     ).toThrow(/strip_nested_order/);
   });
 });
+
+describe("buildNavCardBreakdown: an account's line follows its own row, not the tree's fetch", () => {
+  // A purchase moves a fund's pesos to its dollar account: the peso account empties. The tree and
+  // the rows are two requests, so for a moment one holds the state before the write, the other after.
+  const savings = (leaves: number[], leftOut: number[]) =>
+    navNodeFixture({
+      ...groupNode("savings", leaves.map((id) => leafAccount(id, `acc_${id}`)), "/g/savings", "Savings"),
+      ...(leftOut.length ? { inactive_account_children: leftOut.map((id) => leafAccount(id, `acc_${id}`)) } : {}),
+    });
+  const card = (leaves: number[], leftOut: number[]) =>
+    groupNode("cash", [savings(leaves, leftOut), groupNode("bank", [leafAccount(1, "acc_1")], "/g/bank", "Bank")]);
+  const metrics = navCardMetricsFixture({ savings: 1_400, bank: 200 });
+  const labels = (lines: ReturnType<typeof buildNavCardBreakdown>) => (lines ?? []).map((l) => l.label);
+
+  it("keeps the emptied account's line while the rows still hold its balance (tree newer)", () => {
+    const lines = buildNavCardBreakdown(card([44, 103], [100]), {
+      accounts: [
+        dashRow(44, 400, "cash_savings__reserva", "Reserve"),
+        dashRow(100, 500, "cash_savings__fund_clp", "Fund pesos"),
+        dashRow(103, 500, "cash_savings__fund_usd", "Fund dollars"),
+        dashRow(1, 200, "checking__corriente", "Checking"),
+      ],
+      card_metrics_by_slug: metrics,
+    });
+    expect(labels(lines)).toContain("Fund pesos");
+  });
+
+  it("drops the emptied account's line once its row says so, though the tree still lists it (rows newer)", () => {
+    const lines = buildNavCardBreakdown(card([44, 100, 103], []), {
+      accounts: [
+        dashRow(44, 400, "cash_savings__reserva", "Reserve"),
+        { ...dashRow(100, 0, "cash_savings__fund_clp", "Fund pesos"), chart_inactive: true },
+        dashRow(103, 1_000, "cash_savings__fund_usd", "Fund dollars"),
+        dashRow(1, 200, "checking__corriente", "Checking"),
+      ],
+      card_metrics_by_slug: metrics,
+    });
+    expect(labels(lines)).not.toContain("Fund pesos");
+    expect(labels(lines)).toContain("Fund dollars");
+  });
+});

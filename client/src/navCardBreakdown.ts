@@ -200,13 +200,45 @@ function breakdownBlockForNavNode(
 }
 
 /**
+ * The tree as the card's rows see it: an account leaf is listed while its own dashboard row holds
+ * something (`chart_inactive` unset), whether the tree in hand still listed it or had left it out
+ * (`inactive_account_children`). The tree and the rows are two requests, so after a write one can
+ * be newer than the other; the row decides, so a line comes and goes with its figures. An account
+ * with no row (the pending strip's rows are the tree's leaves) keeps the tree's say.
+ */
+export function stripNavViewForRows(node: NavTreeNodeDto, rows: readonly DashboardAccountRow[]): NavTreeNodeDto {
+  const rowById = new Map(rows.map((r) => [r.account_id, r]));
+  const view = (n: NavTreeNodeDto): NavTreeNodeDto => {
+    if (n.account_id != null) return n;
+    const children: NavTreeNodeDto[] = [];
+    for (const c of n.children) {
+      if (c.account_id == null) {
+        children.push(view(c));
+        continue;
+      }
+      const row = rowById.get(c.account_id);
+      if (row == null || isChartActiveAccount(row)) children.push(c);
+    }
+    for (const c of n.inactive_account_children ?? []) {
+      const row = c.account_id != null ? rowById.get(c.account_id) : undefined;
+      if (row != null && isChartActiveAccount(row)) children.push(c);
+    }
+    const { inactive_account_children: _left, ...rest } = n;
+    return { ...rest, children };
+  };
+  return view(node);
+}
+
+/**
  * Card breakdown from immediate nav child buckets under `navNode` (matches chart agrupado
- * buckets). Group lines carry the server's balances; account lines their own row's.
+ * buckets), over the tree as the rows see it ({@link stripNavViewForRows}). Group lines carry
+ * the server's balances; account lines their own row's.
  */
 export function buildNavCardBreakdown(
-  navNode: NavTreeNodeDto,
+  treeNode: NavTreeNodeDto,
   dash: BreakdownDash
 ): CardBreakdownLine[] | null {
+  const navNode = stripNavViewForRows(treeNode, dash.accounts);
   const scopedRows = rowsUnder(navNode, dash.accounts);
   const active = valueRows(scopedRows, dash.pending === true);
   if (!active.length) return null;

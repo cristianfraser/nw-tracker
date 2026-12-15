@@ -112,6 +112,10 @@ function buildNode(
 ): NavTreeNodeDto {
   const items = itemsByGroup.get(group.id) ?? [];
   const children: NavTreeNodeDto[] = [];
+  // The account leaves left out for holding nothing today, kept beside the tree: the strip lists an
+  // account by its own dashboard row, so a tree fetched before or after that row cannot hide or show
+  // its line ahead of its figures (`stripNavViewForRows`, client `navCardBreakdown.ts`).
+  const inactiveAccountChildren: NavTreeNodeDto[] = [];
   const memberIds = new Set<number>();
 
   for (const item of items) {
@@ -135,12 +139,12 @@ function buildNode(
       // An account that holds nothing today leaves the tree (the sidebar; group pages list it
       // under «Liquidated»): a dollar account too, now that inactive means an empty ledger, not a
       // long zero tail that a new account would also have shown.
-      if (!options.includeChartInactiveAccounts && accountChartInactive(item.account_id)) continue;
+      const leftOut = !options.includeChartInactiveAccounts && accountChartInactive(item.account_id);
       const meta = accountMeta.get(item.account_id);
       const color_rgb = meta?.color_rgb ?? getAccountColorRgb(item.account_id);
       const propertyLoanId =
         meta?.kind_slug != null && isPropertyKind(meta.kind_slug) ? loanAccountIdOfProperty(item.account_id) : null;
-      children.push({
+      (leftOut ? inactiveAccountChildren : children).push({
         node_id: `acc.${item.account_id}`,
         slug: `account_${item.account_id}`,
         label: meta?.name ?? `Account ${item.account_id}`,
@@ -251,6 +255,7 @@ function buildNode(
     group_kind: groupKind,
     ...(chartInactive ? { chart_inactive: true } : {}),
     member_account_ids: [...memberIds].sort((a, b) => a - b),
+    ...(inactiveAccountChildren.length ? { inactive_account_children: inactiveAccountChildren } : {}),
     ...(linkedCardSlugs?.length ? { linked_card_slugs: linkedCardSlugs } : {}),
     children: prunedChildren,
   };

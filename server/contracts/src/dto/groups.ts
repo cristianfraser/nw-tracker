@@ -709,6 +709,13 @@ export interface NavTreeNodeDto {
    */
   member_account_ids?: number[];
   /**
+   * Group nodes: the account leaves directly under the group that the tree leaves out because they
+   * hold nothing today (`chart_inactive`), as the leaves they would be. Absent when there are none.
+   * The strip decides an account's line by its own dashboard row, so it reads them beside
+   * `children`: the tree and the figures are two requests and may be fetched a write apart.
+   */
+  inactive_account_children?: NavTreeNodeDto[];
+  /**
    * Groups from elsewhere in the tree that belong on this node's page as sibling cards
    * (Efectivo hosts the Pasivos credit-card group, whose balance nets into its total).
    * Server-declared from the single-source chart reference overlays; resolve against the
