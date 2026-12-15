@@ -1,13 +1,14 @@
-import { GROUP_GLANCE_LIQUIDATED_MIN_ROWS } from "./groupGlance.js";
+import { GROUP_GLANCE_HELD_MAX, GROUP_GLANCE_LIQUIDATED_MIN_ROWS } from "./groupGlance.js";
 import { linkedCardsOwedInUnit, nodeNetsLinkedCards, nodeValue } from "./nodeValue.js";
 import { groupAccountIds, groupSubtreeHoldsNettingNode, nettedGroup } from "./navTreeModel.js";
-import type { NavGlanceRowDto } from "nw-tracker-contracts/dto/groups";
+import { GLANCE_OTHERS_LABEL_KEY, type NavGlanceRowDto } from "nw-tracker-contracts/dto/groups";
 import type { NavTreeNodeDto } from "./navTreeTypes.js";
 
 /**
  * The rows a group page's table lists, in its order, on the nav tree (`glance_rows`), so the
  * table's pending rows (before the page's glance is in) are the rows the loaded table will hold,
- * where it will hold them: held first, heaviest first, then by name (`sortGroupGlanceRows`), then
+ * where it will hold them: held first, heaviest first, then by name (`sortGroupGlanceRows`; on an
+ * investment page past 15 held rows the lightest fold into one «Others (n)» row, `foldOthers`), then
  * the sold-out ones — on an investment page two or more of them beside a held row fold into one
  * «Liquidated (n)» row (`foldLiquidated`) — and last, on a cash group that nets the linked cards,
  * the cards' row while they owe something. Ranked by YESTERDAY's values in pesos: stored values,
@@ -37,7 +38,8 @@ export function glanceRowKey(node: Pick<NavTreeNodeDto, "account_id" | "slug">):
 /**
  * The table's rows from its children's values: held ones ranked, then the sold-out ones by name —
  * folded into one liquidated row (`l:<page slug>`, with their count) on an investment page with
- * at least {@link GROUP_GLANCE_LIQUIDATED_MIN_ROWS} of them beside a held row.
+ * at least {@link GROUP_GLANCE_LIQUIDATED_MIN_ROWS} of them beside a held row; the held ones past
+ * {@link GROUP_GLANCE_HELD_MAX} fold into one others row (`o:<page slug>`) right after the heaviest.
  */
 export function glanceRowsFromEntries(
   pageSlug: string,
@@ -46,7 +48,20 @@ export function glanceRowsFromEntries(
 ): NavGlanceRowDto[] {
   const held = rankHeld(entries.filter(isHeld));
   const sold = entries.filter((e) => !isHeld(e)).sort((a, b) => a.label.localeCompare(b.label));
-  const rows: NavGlanceRowDto[] = held.map((e) => ({ key: e.key, label: e.label }));
+  // Past GROUP_GLANCE_HELD_MAX held rows the lightest fold into one «others» row after the
+  // heaviest ones (`foldOthers`); a cash page lists them all.
+  const folds = kind === "investment" && held.length > GROUP_GLANCE_HELD_MAX;
+  const shown = folds ? held.slice(0, GROUP_GLANCE_HELD_MAX - 1) : held;
+  const rows: NavGlanceRowDto[] = shown.map((e) => ({ key: e.key, label: e.label }));
+  if (folds) {
+    rows.push({
+      key: `o:${pageSlug}`,
+      label: "",
+      label_i18n_key: GLANCE_OTHERS_LABEL_KEY,
+      count: held.length - shown.length,
+      fold: "others",
+    });
+  }
   if (kind === "investment" && sold.length >= GROUP_GLANCE_LIQUIDATED_MIN_ROWS && held.length > 0) {
     rows.push({
       key: `l:${pageSlug}`,

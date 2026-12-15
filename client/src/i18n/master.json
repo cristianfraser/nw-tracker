@@ -1523,6 +1523,14 @@
       "boundsHint": {
         "en": "minimum {{min}}, maximum {{max}}",
         "es": "mínimo {{min}}, máximo {{max}}"
+      },
+      "loansFolded": {
+        "en": "Mortgages ({{count}})",
+        "es": "Hipotecas ({{count}})"
+      },
+      "loansFoldedHint": {
+        "en": "Show each loan's cuota",
+        "es": "Ver la cuota de cada crédito"
       }
     },
     "mortgage": {
@@ -1545,6 +1553,18 @@
     }
   },
   "charts": {
+    "othersBand": {
+      "en": "Others ({{count}})",
+      "es": "Otras ({{count}})"
+    },
+    "othersBandMembers": {
+      "en": "{{band}}: {{names}}",
+      "es": "{{band}}: {{names}}"
+    },
+    "othersBandMore": {
+      "en": "{{names}} and {{count}} more",
+      "es": "{{names}} y {{count}} más"
+    },
     "groupAccumulatedDeposits": {
       "en": "Total accum. contributions",
       "es": "Total aportes acum."
@@ -1601,6 +1621,10 @@
     }
   },
   "dashboard": {
+    "breakdownMore": {
+      "en": "+{{count}} more",
+      "es": "+{{count}} más"
+    },
     "ccUpcoming": {
       "undated": {
         "en": "No date yet",
@@ -5752,6 +5776,10 @@
       "liquidated": {
         "en": "Liquidated ({{count}})",
         "es": "Liquidadas ({{count}})"
+      },
+      "others": {
+        "en": "Others ({{count}})",
+        "es": "Otras ({{count}})"
       },
       "showLiquidated": {
         "en": "Show more",

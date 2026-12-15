@@ -36,6 +36,10 @@ export type GroupMonthlyPerformanceBarAccount = {
   name: string;
   /** i18n key for grouped bucket bars (nav node `label_i18n_key`); client resolves at render. */
   name_i18n_key?: string | null;
+  /** Params of `name_i18n_key` (the «Others (n)» band's `count`). */
+  name_i18n_params?: Record<string, string>;
+  /** A grouped «Others (n)» band only: the folded bands' names, heaviest first. */
+  member_names?: string[];
   /** Point field for this account’s monthly nominal P/L (e.g. `pl_12`). */
   bar_data_key: string;
   /** Portfolio group / account color (`r,g,b`), same as valuation lines. */
@@ -102,7 +106,9 @@ function aggregatePerfByBuckets(
       name: m.name,
       bar_data_key: m.barDataKey,
       ...(m.name_i18n_key ? { name_i18n_key: m.name_i18n_key } : {}),
+      ...(m.name_i18n_params ? { name_i18n_params: m.name_i18n_params } : {}),
       ...(color_rgb ? { color_rgb } : {}),
+      ...(m.member_names ? { member_names: m.member_names } : {}),
     };
   });
 

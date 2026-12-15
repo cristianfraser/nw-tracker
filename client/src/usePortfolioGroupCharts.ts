@@ -88,7 +88,7 @@ export function usePortfolioGroupCharts(opts: {
     const maps = buildGroupTabColorMaps(chartColorSlug, lines, groupColorRgb);
     return displayGroupPerf.bar_accounts.map((a) => ({
       dataKey: a.bar_data_key,
-      name: `Δ ${a.name_i18n_key ? i18n.t(a.name_i18n_key) : a.name}`,
+      name: `Δ ${a.name_i18n_key ? i18n.t(a.name_i18n_key, a.name_i18n_params) : a.name}`,
       color:
         groupColorMaps.byAccountId.get(a.account_id) ??
         maps.byDataKey.get(a.bar_data_key) ??

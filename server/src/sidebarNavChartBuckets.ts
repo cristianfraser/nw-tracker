@@ -5,6 +5,7 @@ import { chartBucketsDtoForNavNode } from "./groupChartBuckets.js";
 import { getNavChartGroupNodeBySlug, getSidebarNavPayload, type NavTreeNodeDto } from "./navTree.js";
 import { cardOrderValue, glanceRowsForNode } from "./navGlanceOrder.js";
 import { orderingCloseYmd } from "./periodAnchorDates.js";
+import { stripBlockOrder } from "./stripBlockOrder.js";
 
 /**
  * Annotate the sidebar-nav `main` forest with each group node's grouped chart structure
@@ -27,9 +28,12 @@ export function annotateSidebarNavChartBuckets(main: NavTreeNodeDto[]): NavTreeN
     const glanceKind = node.cash_glance ? "cash" : node.investment_glance ? "investment" : null;
     const glanceRows = glanceKind ? glanceRowsForNode(full ?? node, glanceKind, orderYmd) : null;
     const cardValue = isGroupPageNode ? cardOrderValue(node.slug, orderYmd) : null;
+    const blockOrder = isGroupPageNode ? stripBlockOrder(node, orderYmd) : {};
     return {
       ...node,
       children,
+      ...(blockOrder.top ? { strip_block_order: blockOrder.top } : {}),
+      ...(blockOrder.nested ? { strip_nested_order: blockOrder.nested } : {}),
       ...(chartBuckets ? { chart_buckets: chartBuckets } : {}),
       ...(glanceRows ? { glance_rows: glanceRows } : {}),
       ...(cardValue != null ? { card_order_value: cardValue } : {}),
@@ -50,7 +54,14 @@ export function annotateNetWorthCardOrder(root: NavTreeNodeDto): NavTreeNodeDto 
     const isGroupPageNode =
       node.account_id == null && node.expense_account_id == null && Boolean(node.route_path?.trim());
     const cardValue = isGroupPageNode ? cardOrderValue(node.slug, orderYmd) : null;
-    return { ...node, children, ...(cardValue != null ? { card_order_value: cardValue } : {}) };
+    const blockOrder = isGroupPageNode ? stripBlockOrder(node, orderYmd) : {};
+    return {
+      ...node,
+      children,
+      ...(cardValue != null ? { card_order_value: cardValue } : {}),
+      ...(blockOrder.top ? { strip_block_order: blockOrder.top } : {}),
+      ...(blockOrder.nested ? { strip_nested_order: blockOrder.nested } : {}),
+    };
   };
   return annotate(root);
 }

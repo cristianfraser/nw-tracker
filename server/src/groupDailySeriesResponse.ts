@@ -10,7 +10,7 @@ import {
   deptoPropertyChartOverlayDailyLines,
   propertyAccountIdsOfGroup,
 } from "./dailyReferenceLines.js";
-import { groupDailySeriesAccounts, type BucketDailySeries } from "./dailySeries.js";
+import { groupDailySeriesAccounts, type BucketDailySeries, type DailySeriesAccountLine } from "./dailySeries.js";
 import { nodeValueSeriesFromSums } from "./nodeValue.js";
 import {
   type ChartBucketPlan,
@@ -94,6 +94,23 @@ function buildGroupDailySeriesResponse(portfolioGroup: string, unit: TsUnit, day
         account_id: l.account_id,
         values: l.values,
       }));
+  // A bucket's share line carries its plan label (the «Others (n)» band's key, count and members).
+  const bucketShareLines = (lines: DailySeriesAccountLine[], bucketPlan: ChartBucketPlan | null) => {
+    const metaById = new Map(
+      bucketPlan ? bucketPlan.orderedKeys.map((k) => [bucketPlan.meta[k]!.accountId, bucketPlan.meta[k]!]) : []
+    );
+    return shareLines(lines).map((l) => {
+      const m = metaById.get(l.account_id);
+      if (!m) return l;
+      return {
+        ...l,
+        ...(m.name_i18n_key ? { name_i18n_key: m.name_i18n_key } : {}),
+        ...(m.name_i18n_params ? { name_i18n_params: m.name_i18n_params } : {}),
+        ...(m.color_rgb ? { color_rgb: m.color_rgb } : {}),
+        ...(m.member_names ? { member_names: m.member_names } : {}),
+      };
+    });
+  };
   const proportional = series.accounts?.length
     ? buildProportionalFromValueArrays(dailyDates, shareLines(series.accounts))
     : undefined;
@@ -189,7 +206,7 @@ function buildGroupDailySeriesResponse(portfolioGroup: string, unit: TsUnit, day
     ...(grouped
       ? {
           grouped_accounts: grouped,
-          grouped_proportional: buildProportionalFromValueArrays(dailyDates, shareLines(grouped)),
+          grouped_proportional: buildProportionalFromValueArrays(dailyDates, bucketShareLines(grouped, plan)),
         }
       : {}),
     ...(ungrouped

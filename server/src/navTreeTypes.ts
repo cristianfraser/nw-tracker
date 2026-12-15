@@ -8,7 +8,11 @@ export type ChartBucketLineMetaDto = {
   bar_data_key: string;
   name: string;
   name_i18n_key: string | null;
+  /** Params of `name_i18n_key` (the «Others (n)» band's `count`). */
+  name_i18n_params?: Record<string, string>;
   color_rgb: string | null;
+  /** The «Others» band only: the folded bands' names, heaviest first. */
+  member_names?: string[];
 };
 
 export type NavNodeChartBucketsDto = {
@@ -69,6 +73,10 @@ export type NavTreeNodeDto = {
    * navGlanceOrder.ts), the order the pending strip draws its detail cards in. Never shown.
    */
   card_order_value?: number;
+  /** See the contracts' `NavTreeNodeDto.strip_block_order`. */
+  strip_block_order?: string[];
+  /** See the contracts' `NavTreeNodeDto.strip_nested_order`. */
+  strip_nested_order?: Record<string, string[]>;
   /** A property account leaf: its loan's account id (`loan_of`), the strip's pending real-estate lines. */
   loan_account_id?: number;
   /**

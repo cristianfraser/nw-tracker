@@ -75,3 +75,10 @@ export const API_VERSION_HEADER = "x-nw-api-version";
 
 /** The `error` of the 409 a server answers a client built for another {@link API_VERSION}. */
 export const CLIENT_OUTDATED_ERROR = "client_outdated";
+
+/**
+ * The most top-level lines a home-strip card's breakdown draws (a block: a sub-group's head line
+ * with its nested lines, or one account line). A card with more blocks shows the heaviest
+ * `STRIP_BREAKDOWN_MAX_LINES − 1` and one closing «+N more» line (`breakdown_cap`).
+ */
+export const STRIP_BREAKDOWN_MAX_LINES = 6;

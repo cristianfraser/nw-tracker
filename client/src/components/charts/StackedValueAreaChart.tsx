@@ -22,6 +22,7 @@ import {
 import { ChartPanelTitleRow } from "./ChartPanelTitleRow";
 import { ChartEmptyState } from "./ChartEmptyState";
 import { loadableClass } from "../ui/Loadable";
+import { othersBandFooter } from "./othersBandFooter";
 
 type Row = Record<string, string | number | null>;
 
@@ -174,7 +175,8 @@ export function StackedValueAreaChart({
   const lastTotal = stacked.reduce((s, x) => s + Math.max(0, x.lastValue), 0);
   const lastDate = String(rows[lastIndex]?.as_of_date ?? "");
   // A band's name at its right end, just under its top edge; thin bands stay unlabelled, and a
-  // label that would overlap one already placed (the bands draw bottom up) moves up a line.
+  // label that would overlap one already placed (the bands draw bottom up) moves up a line, and
+  // one that would then rise above the plot is left out (the tooltip names every band).
   // Drawn on reference dots, not the Areas' `label`: Recharts hides an Area's labels while it
   // animates, and every live-quote refetch re-animates the bands, so the names would blink.
   const placedLabelYs = new Map<string, number>();
@@ -193,6 +195,7 @@ export function StackedValueAreaChart({
       if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
       const others = [...placedLabelYs].filter(([k]) => k !== name).map(([, v]) => v);
       while (others.some((p) => Math.abs(p - y) < END_LABEL_LINE)) y -= END_LABEL_LINE;
+      if (y < RECHARTS_MONEY_CHART_MARGIN.top + END_LABEL_LINE) return null;
       placedLabelYs.set(name, y);
       return (
         <text x={x + 6} y={y} fill={color} fontSize={10} className="mono">
@@ -214,6 +217,7 @@ export function StackedValueAreaChart({
           tooltip={{
             formatValue: (v) => formatTooltipValue(v, displayUnit),
             formatLabel: (d) => xAxis.formatTooltipTitle(String(d)),
+            footer: othersBandFooter(childLines),
             cursor: true,
           }}
           grid={{ stroke: "rgba(148, 163, 184, 0.15)", opacity: 1, vertical: false }}

@@ -11,7 +11,11 @@ export type ProportionalSeriesLineMeta = {
   dataKey: string;
   name: string;
   name_i18n_key?: string | null;
+  /** Params of `name_i18n_key` (the «Others (n)» band's `count`). */
+  name_i18n_params?: Record<string, string>;
   color_rgb?: string | null;
+  /** A grouped «Others (n)» band only: the folded bands' names, heaviest first. */
+  member_names?: string[];
   /** Member identity for client color maps. */
   account_id?: number;
 };

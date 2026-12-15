@@ -1134,6 +1134,11 @@ export interface LiabilitiesUpcomingMonthDto {
   total: number;
   /** Loans first, then cards, each in its section's order. */
   parts: LiabilitiesUpcomingPartDto[];
+  /**
+   * The month's loan cuotas as one line («Mortgages (n)») when it lists at least
+   * `UPCOMING_LOANS_FOLD_MIN` of them; the list opens it into the loans' own parts. Null otherwise.
+   */
+  loans_folded: { count: number; amount: number; estimate: boolean } | null;
 }
 
 /**

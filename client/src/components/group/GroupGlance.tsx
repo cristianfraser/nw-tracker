@@ -68,15 +68,15 @@ export function GroupGlanceTitle({
 }
 
 /**
- * A row's display name: the server's label, or its i18n key translated at render (a liquidated
- * row's with the number of rows it folds).
+ * A row's display name: the server's label, or its i18n key translated at render (a fold's
+ * with the number of rows it folds).
  */
 function useRowLabel(): (row: Pick<GroupGlanceRowDto, "kind" | "label" | "label_i18n_key" | "members">) => string {
   const { t } = useTranslation();
   return (row) =>
     !row.label_i18n_key
       ? row.label
-      : row.kind === "liquidated"
+      : row.kind === "liquidated" || row.kind === "others"
         ? t(row.label_i18n_key, { count: row.members.length })
         : t(row.label_i18n_key);
 }
@@ -434,7 +434,7 @@ function PeriodCell({
 /**
  * One line of the table: dot + name | hoy (value, the day's P/L and %) | sparkline | peso | mes |
  * año | total — each period its %, P/L and aportes stacked. A member row is indented by its `depth`
- * under the page's rows. A liquidated row has no page: a click on its name opens it, like its caret.
+ * under the page's rows. A fold row (liquidated, others) has no page: a click on its name opens it, like its caret.
  */
 type GlanceRowProps = {
   row: GroupGlanceRowDto;
@@ -482,7 +482,7 @@ const GlanceRow = memo(function GlanceRow({ row, color, variant, depth = 1, spar
         )}
         <ColorMarker color={color} className={styles.dot} />
         <span className={styles.nameStack}>
-          {row.kind === "liquidated" ? (
+          {row.kind === "liquidated" || row.kind === "others" ? (
             // A pointer target only: the caret beside it is the control (name and state).
             // react-doctor-disable-next-line react-doctor/click-events-have-key-events
             // react-doctor-disable-next-line react-doctor/no-static-element-interactions
@@ -516,7 +516,7 @@ const GlanceRow = memo(function GlanceRow({ row, color, variant, depth = 1, spar
         {sold ? null : (
           <>
             <span className={styles.shareBar}>
-              <i style={{ width: pctOf(row.share), background: variant === "total" ? undefined : color }} />
+              <i style={{ width: pctOf(row.share), background: variant === "total" || row.kind === "others" ? undefined : color }} />
             </span>
             <span className={cn("mono", styles.sharePct)}>{formatPct(row.share * 100, 2)}</span>
           </>
@@ -781,7 +781,7 @@ export function GroupGlanceTable({
   const rowOpen = (row: GroupGlanceRowDto) => row.members.length > 0 && (openChoices[rowKey(row)] ?? openByDefault(row));
   /**
    * A row and, while open, the rows under it, at any depth. A row's colour is its parent's, the
-   * page's rows their own; a liquidated row passes on the colour its list has. Open choices are
+   * page's rows their own; a fold (liquidated, others) passes on the colour its list has. Open choices are
    * kept by the row's path (a page row's is its own key; a row that gets folded starts over).
    */
   const renderRow = (
@@ -791,7 +791,7 @@ export function GroupGlanceTable({
     inherited: string | null,
     view: SparkView
   ): ReactNode => {
-    const folded = row.kind === "liquidated";
+    const folded = row.kind === "liquidated" || row.kind === "others";
     const color = folded ? "transparent" : (inherited ?? colorFor(row));
     const hasMembers = row.members.length > 0;
     const open = hasMembers && (openChoices[path] ?? openByDefault(row));

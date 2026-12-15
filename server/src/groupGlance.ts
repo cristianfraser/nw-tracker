@@ -33,12 +33,13 @@
  */
 import type { PositionGlanceDirection, PositionGlancePeriodDto } from "nw-tracker-contracts/dto/accounts";
 import type { NavCardMetricsDto } from "nw-tracker-contracts/dto/dashboard";
-import type {
-  GroupGlanceCashDto,
-  GroupGlanceDto,
-  GroupGlancePeriodFiguresDto,
-  GroupGlanceRowDto,
-  GroupGlanceUnitPriceDto,
+import {
+  GLANCE_OTHERS_LABEL_KEY,
+  type GroupGlanceCashDto,
+  type GroupGlanceDto,
+  type GroupGlancePeriodFiguresDto,
+  type GroupGlanceRowDto,
+  type GroupGlanceUnitPriceDto,
 } from "nw-tracker-contracts/dto/groups";
 import type { Money } from "nw-tracker-contracts/dto/flows";
 import { accountHistoricalQtyMark } from "./accountMarkClpAtYmd.js";
@@ -75,6 +76,9 @@ export const GROUP_GLANCE_SPARK_DAYS = 365;
 
 /** A row list folds its sold-out rows into one «liquidated» row from this many on. */
 export const GROUP_GLANCE_LIQUIDATED_MIN_ROWS = 2;
+
+/** A row list lists at most this many held rows: past it the lightest fold into one «others» row (the heaviest one fewer stay). */
+export const GROUP_GLANCE_HELD_MAX = 15;
 
 /** A sparkline coordinate (0..1) to 3 decimals: finer than any drawn pixel, a third of the JSON. */
 const sparkCoord = (v: number) => Math.round(v * 1000) / 1000;
@@ -132,7 +136,7 @@ export type GroupGlanceInputs = {
 export type GroupGlanceDailyPctScope =
   | { kind: "group"; slug: string }
   | { kind: "account"; accountId: number }
-  | { kind: "liquidated"; parentSlug: string; accountIds: readonly number[] };
+  | { kind: "liquidated" | "others"; parentSlug: string; accountIds: readonly number[] };
 
 function direction(x: number | null): PositionGlanceDirection {
   if (x == null || !Number.isFinite(x) || x === 0) return "flat";
@@ -422,31 +426,62 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
     const isLiquidated = (r: GroupGlanceRowDto) => !r.held && (material(r.total_pl) || material(r.deposits));
     const sold = list.filter(isLiquidated);
     if (sold.length < GROUP_GLANCE_LIQUIDATED_MIN_ROWS || !list.some((r) => r.held)) return list;
-    const accountIds = [...new Set(sold.flatMap((r) => sparkIdsByRow.get(r) ?? []))]
+    const dust = sold.reduce((sum, r) => sum + r.value.value, 0);
+    // Each folded row is worth under half a coin; so is the row, whatever their dust adds up to.
+    const row = foldedRow("liquidated", parentSlug, sold, Math.abs(dust) > eps ? dust : 0, false);
+    const soldSet = new Set(sold);
+    const rest = list.filter((r) => !soldSet.has(r));
+    return [...rest.filter((r) => r.held), row, ...rest.filter((r) => !r.held)];
+  };
+
+  /**
+   * A sorted row list with its lightest held rows folded into one `others` row: only on an
+   * investment glance, and only past {@link GROUP_GLANCE_HELD_MAX} held rows — the heaviest
+   * `GROUP_GLANCE_HELD_MAX - 1` stay, the rest become one row right after them (before the
+   * liquidated fold and any other sold rows). Figures as the liquidated row's: sums over the
+   * folded rows, the %s and the performance line one daily series over their counted accounts.
+   */
+  const foldOthers = (parentSlug: string, list: GroupGlanceRowDto[]): GroupGlanceRowDto[] => {
+    if (cash) return list;
+    const held = list.filter((r) => r.held);
+    if (held.length <= GROUP_GLANCE_HELD_MAX) return list;
+    const kept = held.slice(0, GROUP_GLANCE_HELD_MAX - 1);
+    const folded = held.slice(GROUP_GLANCE_HELD_MAX - 1);
+    const row = foldedRow("others", parentSlug, folded, folded.reduce((sum, r) => sum + r.value.value, 0), true);
+    return [...kept, row, ...list.filter((r) => !r.held)];
+  };
+
+  /** The one row standing for `members` (a fold): their sums, one daily series over their counted accounts. */
+  const foldedRow = (
+    kind: "liquidated" | "others",
+    parentSlug: string,
+    members: GroupGlanceRowDto[],
+    value: number,
+    held: boolean
+  ): GroupGlanceRowDto => {
+    const accountIds = [...new Set(members.flatMap((r) => sparkIdsByRow.get(r) ?? []))]
       .filter((id) => !requireRow(id).exclude_from_group_totals)
       .sort((a, b) => a - b);
-    const points =
-      accountIds.length > 0 ? inp.dailyPctFor({ kind: "liquidated", parentSlug, accountIds }) : null;
+    const points = accountIds.length > 0 ? inp.dailyPctFor({ kind, parentSlug, accountIds }) : null;
     const pct = (period: ChainPeriod) =>
       points ? finiteOrNull(chainDailyPct(points, chainPeriodStartYmd(period, today), today)) : null;
     const sumOrNull = (pick: (r: GroupGlanceRowDto) => Money | null): Money | null => {
-      const parts = sold.map(pick).filter((m): m is Money => m != null);
+      const parts = members.map(pick).filter((m): m is Money => m != null);
       return parts.length > 0 ? money(parts.reduce((s, m) => s + m.value, 0)) : null;
     };
     const { spark, perf } = sparksFor(accountIds, false, () => points);
-    // Each folded row is worth under half a coin; so is the row, whatever their dust adds up to.
-    const dust = sold.reduce((sum, r) => sum + r.value.value, 0);
+    const countedIds = [...new Set(members.flatMap((r) => idsByRow.get(r) ?? []))];
     const row: GroupGlanceRowDto = {
-      kind: "liquidated",
+      kind,
       slug: parentSlug,
       account_id: null,
       label: "",
-      label_i18n_key: "groupPage.accountsTable.liquidated",
+      label_i18n_key: kind === "liquidated" ? "groupPage.accountsTable.liquidated" : GLANCE_OTHERS_LABEL_KEY,
       route_path: "",
       chart_line_account_id: null,
       color_rgb: null,
-      value: money(Math.abs(dust) > eps ? dust : 0),
-      share: 0,
+      value: money(value),
+      share: kind === "others" ? shareOf(value, held) : 0,
       // The live day is one step over the rows' own legs (`liveDayAnchor.ts`), never a chain.
       day_pct: finiteOrNull(
         groupPctFromLegs(
@@ -468,21 +503,24 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
       period_figures: periodFigures((k) => ({
         pl: sumOrNull((r) => r.period_figures?.[k].pl ?? null)?.value,
         deposits: sumOrNull((r) => r.period_figures?.[k].deposits ?? null)?.value,
+        off_hours: kind === "others" ? sumOrNull((r) => r.period_figures?.[k].off_hours ?? null)?.value : undefined,
       })),
       native: [],
       change: null,
-      held: false,
+      held,
       spark,
       perf_spark: [],
       members_perf_zero_y: null,
-      unit_price: null,
-      members: sold,
+      // A group of held accounts prices one unit when they hold one kind; the sold fold holds none.
+      unit_price: kind === "others" ? unitPriceOf(countedIds) : null,
+      ...(kind === "others" ? offHoursOf(countedIds) : {}),
+      members,
     };
     perfByRow.set(row, perf);
-    const soldSet = new Set(sold);
-    const rest = list.filter((r) => !soldSet.has(r));
-    return [...rest.filter((r) => r.held), row, ...rest.filter((r) => !r.held)];
+    return row;
   };
+
+  const foldList = (parentSlug: string, list: GroupGlanceRowDto[]) => foldLiquidated(parentSlug, foldOthers(parentSlug, list));
 
   /**
    * The price of one unit of what a row holds: for the held, counted accounts under it, all of one
@@ -588,7 +626,7 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
     const members = !withMembers
       ? []
       : node.basket === true
-        ? foldLiquidated(
+        ? foldList(
             node.slug,
             sortGroupGlanceRows(
               [...new Set(node.member_account_ids ?? leafAccountIds(node))]
@@ -666,7 +704,7 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
       if (covered.has(id) || !counted(id)) continue;
       children.push(accountRow(id, asPage ? id : null, colorOfAccountIn(node, id)));
     }
-    return foldLiquidated(node.slug, sortGroupGlanceRows(children));
+    return foldList(node.slug, sortGroupGlanceRows(children));
   }
   const rows = rowsUnder(inp.chartNode, true);
   if (cash) {

@@ -162,7 +162,8 @@ export function breakdownForNavChild(
         requireNavCardMetrics(dash, navChild).value.members,
         navChild.route_path,
         dash.accounts,
-        dash.pending === true
+        dash.pending === true,
+        { node: navChild, dash }
       ),
     };
   }

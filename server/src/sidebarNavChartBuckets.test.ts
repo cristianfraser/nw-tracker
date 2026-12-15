@@ -3,6 +3,7 @@ import {
   buildLiabilitiesChartBucketPlan,
   buildNavChartBucketPlan,
   chartBucketsDtoForNavNode,
+  pageChartPlan,
   isLiabilitiesChartNavNode,
   shouldAggregateLiabilitiesCharts,
   shouldAggregateNavCharts,
@@ -49,7 +50,9 @@ describe("annotateSidebarNavChartBuckets", () => {
             expect(cb[mode], `${node.slug} ${mode}`).toBeUndefined();
             continue;
           }
-          const plan = buildNavChartBucketPlan(full!, grouped);
+          const pagePlan = pageChartPlan(full!);
+          if (pagePlan?.kind !== "nav") throw new Error(`${node.slug}: no nav chart plan`);
+          const plan = grouped ? pagePlan.grouped! : pagePlan.ungrouped!;
           expect(cb[mode]?.map((b) => b.data_key), `${node.slug} ${mode}`).toEqual(
             plan.orderedKeys.map((k) => plan.meta[k]!.dataKey)
           );

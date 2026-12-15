@@ -77,6 +77,7 @@ function zeroBucketBlock(
       account_id: m.account_id,
       name: m.name,
       ...(m.name_i18n_key != null ? { name_i18n_key: m.name_i18n_key } : {}),
+      ...(m.name_i18n_params ? { name_i18n_params: m.name_i18n_params } : {}),
       dataKey: m.data_key,
       valueSeriesType: "data" as const,
       ...(m.color_rgb != null ? { color_rgb: m.color_rgb } : {}),
@@ -104,6 +105,7 @@ function equalSharesForBuckets(
       dataKey: m.data_key,
       name: m.name,
       ...(m.name_i18n_key != null ? { name_i18n_key: m.name_i18n_key } : {}),
+      ...(m.name_i18n_params ? { name_i18n_params: m.name_i18n_params } : {}),
       ...(m.color_rgb != null ? { color_rgb: m.color_rgb } : {}),
       account_id: m.account_id,
       values: dates.map(() => share),
@@ -119,6 +121,7 @@ function zeroBucketBars(
     account_id: m.account_id,
     name: m.name,
     ...(m.name_i18n_key != null ? { name_i18n_key: m.name_i18n_key } : {}),
+    ...(m.name_i18n_params ? { name_i18n_params: m.name_i18n_params } : {}),
     bar_data_key: m.bar_data_key,
     ...(m.color_rgb != null ? { color_rgb: m.color_rgb } : {}),
   }));

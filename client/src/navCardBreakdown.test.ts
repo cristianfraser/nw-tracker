@@ -200,3 +200,182 @@ describe("buildNavCardBreakdown retirement", () => {
     expect(afpLine?.sync_stale).toBe(false);
   });
 });
+
+/** Each account's own line (a block is its head line over it) and the closing line. */
+function accountAndMoreLabels(lines: NonNullable<ReturnType<typeof buildNavCardBreakdown>>): string[] {
+  return lines.filter((l) => l.depth === 1 || l.more).map((l) => l.label);
+}
+
+describe("buildNavCardBreakdown cap (STRIP_BREAKDOWN_MAX_LINES)", () => {
+  const ids = [1, 2, 3, 4, 5, 6, 7, 8];
+  const card = (): NavTreeNodeDto =>
+    navNodeFixture({
+      slug: "stocks",
+      label: "Stocks",
+      route_path: "/inversiones/stocks",
+      portfolio_group_id: 1,
+      api_group: "brokerage",
+      children: ids.map((i) => leafAccount(i, `s${i}`)),
+    });
+  const rows = () => ids.map((i) => dashRow(i, i * 100, "brokerage__stock", `Stock ${i}`));
+  const metrics = (cap?: { shown: string[]; hidden: string[]; hidden_value: number | null }) =>
+    navCardMetricsFixture({ stocks: 3600 }, cap ? { stocks: { breakdown_cap: cap } } : {});
+
+  it("draws the server's shown blocks in value order and one closing line with its sum", () => {
+    const lines = buildNavCardBreakdown(card(), {
+      accounts: rows(),
+      card_metrics_by_slug: metrics({
+        shown: ["a:8", "a:7", "a:6", "a:5", "a:4"],
+        hidden: ["a:3", "a:2", "a:1"],
+        hidden_value: 600,
+      }),
+    })!;
+    expect(accountAndMoreLabels(lines)).toEqual([
+      "Stock 8",
+      "Stock 7",
+      "Stock 6",
+      "Stock 5",
+      "Stock 4",
+      "+3 más",
+    ]);
+    const more = lines.at(-1)!;
+    expect(more).toMatchObject({ value: 600, depth: 0, more: true, to: "/inversiones/stocks" });
+  });
+
+  it("throws when the server sent no cap for more blocks than fit, or other blocks than its own", () => {
+    expect(() =>
+      buildNavCardBreakdown(card(), { accounts: rows(), card_metrics_by_slug: metrics() })
+    ).toThrow(/no cap/);
+    expect(() =>
+      buildNavCardBreakdown(card(), {
+        accounts: rows(),
+        card_metrics_by_slug: metrics({
+          shown: ["a:8", "a:7", "a:6", "a:5", "a:4"],
+          hidden: ["a:3", "a:2", "a:99"],
+          hidden_value: 600,
+        }),
+      })
+    ).toThrow(/differ from the server/);
+  });
+
+  it("the pending frame cuts by the node's strip_block_order and draws the closing line blank", () => {
+    const node = { ...card(), strip_block_order: ["a:3", "a:8", "a:1", "a:5", "a:2", "a:7", "a:4", "a:6"] };
+    const lines = buildNavCardBreakdown(node, {
+      accounts: rows().map((r) => ({ ...r, current_value: 0 })),
+      card_metrics_by_slug: metrics(),
+      pending: true,
+    })!;
+    expect(accountAndMoreLabels(lines)).toEqual(["Stock 3", "Stock 8", "Stock 1", "Stock 5", "Stock 2", "+3 más"]);
+    expect(lines.at(-1)!.value).toBeNull();
+    expect(() =>
+      buildNavCardBreakdown(card(), { accounts: rows(), card_metrics_by_slug: metrics(), pending: true })
+    ).toThrow(/strip_block_order/);
+  });
+
+  it("a card within the cap is drawn whole, with no closing line", () => {
+    const small = navNodeFixture({
+      slug: "stocks",
+      label: "Stocks",
+      route_path: "/inversiones/stocks",
+      portfolio_group_id: 1,
+      api_group: "brokerage",
+      children: [1, 2, 3].map((i) => leafAccount(i, `s${i}`)),
+    });
+    const lines = buildNavCardBreakdown(small, {
+      accounts: rows().slice(0, 3),
+      card_metrics_by_slug: metrics(),
+    })!;
+    expect(lines.some((l) => l.more)).toBe(false);
+    expect(accountAndMoreLabels(lines)).toEqual(["Stock 3", "Stock 2", "Stock 1"]);
+  });
+});
+
+describe("buildNavCardBreakdown nested cap (the lines under a group's head line)", () => {
+  const ids = [1, 2, 3, 4, 5, 6, 7, 8];
+  const card = (extra: Partial<NavTreeNodeDto> = {}): NavTreeNodeDto =>
+    navNodeFixture({
+      slug: "brokerage",
+      label: "Brokerage",
+      route_path: "/inversiones",
+      portfolio_group_id: 1,
+      api_group: "brokerage",
+      children: [
+        navNodeFixture({
+          slug: "acciones",
+          label: "Acciones",
+          route_path: "/inversiones/acciones",
+          portfolio_group_id: 2,
+          api_group: "brokerage",
+          children: ids.map((i) => leafAccount(i, `s${i}`)),
+        }),
+        navNodeFixture({
+          slug: "cripto",
+          label: "Cripto",
+          route_path: "/inversiones/cripto",
+          portfolio_group_id: 3,
+          api_group: "brokerage",
+          children: [leafAccount(9, "c9"), leafAccount(10, "c10")],
+        }),
+      ],
+      ...extra,
+    });
+  const rows = () => [
+    ...ids.map((i) => dashRow(i, i * 100, "brokerage__stock", `Stock ${i}`)),
+    dashRow(9, 50, "brokerage__crypto", "Coin 9"),
+    dashRow(10, 40, "brokerage__crypto", "Coin 10"),
+  ];
+  const metrics = (nested?: { shown: string[]; hidden: string[]; hidden_value: number | null }) =>
+    navCardMetricsFixture(
+      { brokerage: 3690, acciones: 3600, cripto: 90 },
+      nested ? { brokerage: { breakdown_nested_caps: { acciones: nested } } } : {}
+    );
+  const cap = { shown: ["a:8", "a:7", "a:6", "a:5", "a:4"], hidden: ["a:3", "a:2", "a:1"], hidden_value: 600 };
+
+  it("draws the heaviest five under the head line and a closing line linking to that group", () => {
+    const lines = buildNavCardBreakdown(card(), { accounts: rows(), card_metrics_by_slug: metrics(cap) })!;
+    expect(lines.filter((l) => l.depth < 2).map((l) => l.label)).toEqual([
+      "Acciones",
+      "Stock 8",
+      "Stock 7",
+      "Stock 6",
+      "Stock 5",
+      "Stock 4",
+      "+3 más",
+      "Cripto",
+      "Coin 9",
+      "Coin 10",
+    ]);
+    expect(lines.find((l) => l.more)).toMatchObject({
+      value: 600,
+      depth: 1,
+      more: true,
+      to: "/inversiones/acciones",
+    });
+  });
+
+  it("throws on a missing cap, or other accounts than the server's", () => {
+    expect(() =>
+      buildNavCardBreakdown(card(), { accounts: rows(), card_metrics_by_slug: metrics() })
+    ).toThrow(/no cap/);
+    expect(() =>
+      buildNavCardBreakdown(card(), {
+        accounts: rows(),
+        card_metrics_by_slug: metrics({ ...cap, hidden: ["a:3", "a:2", "a:99"] }),
+      })
+    ).toThrow(/differ from the server/);
+  });
+
+  it("the pending frame cuts by strip_nested_order and draws the closing line blank", () => {
+    const node = card({ strip_nested_order: { acciones: [3, 8, 1, 5, 2, 7, 4, 6].map((i) => `a:${i}`) } });
+    const lines = buildNavCardBreakdown(node, {
+      accounts: rows().map((r) => ({ ...r, current_value: 0 })),
+      card_metrics_by_slug: metrics(),
+      pending: true,
+    })!;
+    expect(lines.slice(1, 7).map((l) => l.label)).toEqual(["Stock 3", "Stock 8", "Stock 1", "Stock 5", "Stock 2", "+3 más"]);
+    expect(lines.find((l) => l.more)).toMatchObject({ value: null, depth: 1, more: true });
+    expect(() =>
+      buildNavCardBreakdown(card(), { accounts: rows(), card_metrics_by_slug: metrics(), pending: true })
+    ).toThrow(/strip_nested_order/);
+  });
+});

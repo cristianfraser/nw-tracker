@@ -563,7 +563,9 @@
       "loanCount": "{{count}} loans",
       "loanCountOne": "{{count}} loan",
       "estimateHint": "Estimate: an open bill so far, or a cuota at your usual pace or projected",
-      "boundsHint": "minimum {{min}}, maximum {{max}}"
+      "boundsHint": "minimum {{min}}, maximum {{max}}",
+      "loansFolded": "Mortgages ({{count}})",
+      "loansFoldedHint": "Show each loan's cuota"
     },
     "mortgage": "mortgage",
     "creditCard": "credit card",
@@ -573,6 +575,9 @@
     }
   },
   "charts": {
+    "othersBand": "Others ({{count}})",
+    "othersBandMembers": "{{band}}: {{names}}",
+    "othersBandMore": "{{names}} and {{count}} more",
     "groupAccumulatedDeposits": "Total accum. contributions",
     "accumulatedDeposits": "accum. contributions",
     "valuationAndDeposits": "Valuation and contributions",
@@ -590,6 +595,7 @@
     "liabilitiesCoverageOwed": "Total owed"
   },
   "dashboard": {
+    "breakdownMore": "+{{count}} more",
     "ccUpcoming": {
       "undated": "No date yet",
       "timeline": {
@@ -1919,6 +1925,7 @@
       "pctTooltip": "Period % (flow-adjusted)",
       "totalRow": "Total",
       "liquidated": "Liquidated ({{count}})",
+      "others": "Others ({{count}})",
       "showLiquidated": "Show more",
       "hideLiquidated": "Show less"
     }

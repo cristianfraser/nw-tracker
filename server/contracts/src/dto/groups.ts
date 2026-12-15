@@ -25,8 +25,12 @@ export interface GroupMonthlyPerformanceBarAccount {
   name: string;
   /** i18n key for server-grouped bucket bars; client resolves at render (falls back to `name`). */
   name_i18n_key?: string | null;
+  /** Params of `name_i18n_key` (the «Others (n)» band's `count`). */
+  name_i18n_params?: Record<string, string>;
   bar_data_key: string;
   color_rgb?: string;
+  /** The «Others» band only: the folded bands' names, heaviest first. */
+  member_names?: string[];
 }
 
 export interface GroupMonthlyPerformanceGroupedBars {
@@ -127,6 +131,9 @@ export interface DashboardNavContextResponse {
   group_glance?: GroupGlanceDto | null;
 }
 
+/** The i18n key of the «Others (n)» fold's label (takes `count`), named by the glance row and the pending row. */
+export const GLANCE_OTHERS_LABEL_KEY = "groupPage.accountsTable.others";
+
 /**
  * One row of an investment group page's children table (`docs/investment-group-pages-plan.md`).
  * Every money figure is in the display unit, from the card metrics (a group) or the dashboard
@@ -149,8 +156,12 @@ export interface GroupGlanceRowDto extends OffHoursPriceFlags {
    * `label_i18n_key` takes `count` = `members.length` — and `route_path` empty (no page of its own).
    * Its lifetime P/L and aportes are its rows' sums, its %s and performance line one daily series
    * over their counted accounts.
+   * "others" = the lightest held rows of a list with more than 15 held ones, folded into one row
+   * after the heaviest 14 (an investment glance only): `members` are the folded rows, `slug` the
+   * group the list belongs to, `label` empty — `label_i18n_key` takes `count` = `members.length` —
+   * and `route_path` empty. Its figures are its rows' sums, `held` true.
    */
-  kind: "group" | "account" | "linked_cards" | "liquidated";
+  kind: "group" | "account" | "linked_cards" | "liquidated" | "others";
   /** Group and linked-cards rows; a liquidated row: the group whose list it folds. */
   slug: string | null;
   /** Account rows. */
@@ -582,7 +593,7 @@ export type FlowsPageResponse = Paginated<FlowsApiRow> & {
 /**
  * One row of a glance page's table as the nav tree states it (`glance_rows`): its key as the
  * client's table keys it (`a:<id>`, `g:<slug>`, `l:<page slug>` for the liquidated fold,
- * `c:<slug>` for the linked cards), its label (or i18n key) and, for the fold, how many rows it holds.
+ * `o:<page slug>` for the others fold, `c:<slug>` for the linked cards), its label (or i18n key) and, for the fold, how many rows it holds.
  */
 export interface NavGlanceRowDto {
   key: string;
@@ -591,7 +602,15 @@ export interface NavGlanceRowDto {
   count?: number;
   /** `false` on a row that holds nothing (a sold-out child, the liquidated fold): drawn as sold. */
   held?: false;
+  /** `"others"` on the fold of the lightest held rows (it holds something: drawn as a fold, not as sold). */
+  fold?: "others";
 }
+
+/**
+ * Label key of the grouped charts' «Others (n)» band (`name_i18n_params`: `{ count }`), the bands
+ * past the page's band budget folded into one (groupChartBuckets.ts); registered for keyIntegrity.
+ */
+export type ChartBandI18nKey = "charts.othersBand";
 
 /** One grouped chart line's metadata, server-emitted on the nav tree (see `chart_buckets`). */
 export interface ChartBucketLineMetaDto {
@@ -602,7 +621,11 @@ export interface ChartBucketLineMetaDto {
   bar_data_key: string;
   name: string;
   name_i18n_key: string | null;
+  /** Params of `name_i18n_key` (the «Others (n)» band's `count`). */
+  name_i18n_params?: Record<string, string>;
   color_rgb: string | null;
+  /** The «Others» band only: the folded bands' names, heaviest first. */
+  member_names?: string[];
 }
 
 export interface NavNodeChartBucketsDto {
@@ -660,6 +683,17 @@ export interface NavTreeNodeDto {
    * navGlanceOrder.ts), the order the pending strip draws its detail cards in. Never shown.
    */
   card_order_value?: number;
+  /**
+   * Group nodes whose strip breakdown holds more than `STRIP_BREAKDOWN_MAX_LINES` blocks: the
+   * block keys (`a:<account id>` / `g:<slug>`) ranked by yesterday's value in pesos, the order
+   * the pending strip caps its breakdown in. Absent when every block fits.
+   */
+  strip_block_order?: string[];
+  /**
+   * The same for each list of lines under a head line the card draws past the cap, keyed by the
+   * parent group's slug (a group heads one list in a card).
+   */
+  strip_nested_order?: Record<string, string[]>;
   /** A property account leaf: its loan's account id (`loan_of`), the strip's pending real-estate lines. */
   loan_account_id?: number;
   /**

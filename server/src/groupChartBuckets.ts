@@ -1,5 +1,6 @@
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { orderingCloseYmd } from "./periodAnchorDates.js";
+import { portfolioStartYmd } from "./portfolioStart.js";
 export type { ChartBucketLineMetaDto, NavNodeChartBucketsDto } from "./navTreeTypes.js";
 import type { ChartBucketLineMetaDto, NavNodeChartBucketsDto, NavTreeNodeDto } from "./navTreeTypes.js";
 import { isNwBucketSlug } from "./navTreeModel.js";
@@ -21,7 +22,11 @@ export type ChartBucketMeta = {
   name: string;
   /** i18n key resolved by the client at render (nav node `label_i18n_key`); `null` → use `name`. */
   name_i18n_key: string | null;
+  /** Params of `name_i18n_key` (the «Others (n)» band's `count`). */
+  name_i18n_params?: Record<string, string>;
   color_rgb: string | null;
+  /** The «Others» band only: the folded bands' names, heaviest first (the tooltip lists them). */
+  member_names?: string[];
 };
 
 export type ChartBucketPlan = {
@@ -150,29 +155,152 @@ export function stripChartBucketNavNodes(navNode: NavTreeNodeDto): NavTreeNodeDt
   return [];
 }
 
-/** "Sin agrupar": one nav level deeper than agrupado (flatten per grouped child). */
-function navChartBucketNavNodesUngrouped(navNode: NavTreeNodeDto): NavTreeNodeDto[] {
-  const groupedKids = stripChartBucketNavNodes(navNode);
-  const out: NavTreeNodeDto[] = [];
-  for (const child of groupedKids) {
-    const mixed = mixedChartChildren(child);
-    const innerGroups = chartBucketGroupChildren(child);
-    const innerAccounts = chartBucketAccountChildren(child);
-    if (mixed) {
-      out.push(...mixed);
-    } else if (innerGroups.length >= 2) {
-      out.push(...innerGroups);
-    } else if (innerAccounts.length >= 2) {
-      out.push(...sortNavNodesByMarkDesc(innerAccounts));
-    } else {
-      out.push(child);
+/** A grouped child's own chart children when «Sin agrupar» opens it; null = it stays one band. */
+function openedChartChildren(child: NavTreeNodeDto): NavTreeNodeDto[] | null {
+  const mixed = mixedChartChildren(child);
+  if (mixed) return mixed;
+  const innerGroups = chartBucketGroupChildren(child);
+  if (innerGroups.length >= 2) return innerGroups;
+  const innerAccounts = chartBucketAccountChildren(child);
+  if (innerAccounts.length >= 2) return sortNavNodesByMarkDesc(innerAccounts);
+  return null;
+}
+
+/**
+ * The most bands a group page's per-position charts stack («Valor por posición», the composition
+ * chart, «P/L mensual»): past it the heaviest `CHART_BAND_BUDGET − 1` keep their band and the rest
+ * is one «Others (n)» band (`withBandBudget`).
+ */
+export const CHART_BAND_BUDGET = 12;
+
+/**
+ * A band's weight for the budget: the peak of its members' summed CLP mark (absolute) over the
+ * month-ends from the portfolio start through yesterday's close, plus that close — so a position
+ * sold years ago that was large keeps its band, and every display unit ranks alike. Yesterday's
+ * close, never today's: the plan feeds the cached sidebar nav (`chart_buckets`), which must not
+ * read live prices (see `sortNavNodesByMarkDesc`). Month-end marks are the history tier's.
+ */
+export function navNodePeakClp(node: NavTreeNodeDto): number {
+  return navNodePeakClpOn(node, peakGridYmds());
+}
+
+/** The dates a band's peak is read on (`navNodePeakClp`). */
+function peakGridYmds(): string[] {
+  return monthEndsThrough(portfolioStartYmd(), orderingCloseYmd());
+}
+
+/** {@link navNodePeakClp} on a grid built once per plan. */
+function navNodePeakClpOn(node: NavTreeNodeDto, grid: readonly string[]): number {
+  const ids = collectSubtreeAccountIds(node);
+  if (ids.length === 0) return 0;
+  let peak = 0;
+  for (const ymd of grid) {
+    let sum = 0;
+    for (const id of ids) {
+      const mark = accountMarkClpAtYmd(id, ymd);
+      if (mark != null && Number.isFinite(mark.value_clp)) sum += mark.value_clp;
+    }
+    if (Math.abs(sum) > peak) peak = Math.abs(sum);
+  }
+  return peak;
+}
+
+/** Month-ends from `startYmd`'s month through `endYmd` (excluded when after it), then `endYmd`. */
+function monthEndsThrough(startYmd: string, endYmd: string): string[] {
+  if (startYmd > endYmd) return [];
+  const out: string[] = [];
+  let y = Number(startYmd.slice(0, 4));
+  let m = Number(startYmd.slice(5, 7));
+  for (;;) {
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const ymd = `${y}-${String(m).padStart(2, "0")}-${String(last).padStart(2, "0")}`;
+    if (ymd >= endYmd) break;
+    out.push(ymd);
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
     }
   }
+  out.push(endYmd);
   return out;
 }
 
-export function navChartBucketNavNodes(navNode: NavTreeNodeDto, grouped: boolean): NavTreeNodeDto[] {
-  return grouped ? stripChartBucketNavNodes(navNode) : navChartBucketNavNodesUngrouped(navNode);
+/** A band's weight (`navNodePeakClp`, or a test's). */
+export type BandPeak = (node: NavTreeNodeDto) => number;
+
+/** Memoizes a peak per node for one plan (the grouped and ungrouped plans rank the same nodes). */
+function memoPeak(peakOf: BandPeak): BandPeak {
+  const memo = new Map<NavTreeNodeDto, number>();
+  return (n) => {
+    let v = memo.get(n);
+    if (v === undefined) {
+      v = peakOf(n);
+      memo.set(n, v);
+    }
+    return v;
+  };
+}
+
+/** Heaviest first by peak, then slug: deterministic. */
+function byPeakDesc(nodes: readonly NavTreeNodeDto[], peakOf: BandPeak): NavTreeNodeDto[] {
+  return [...nodes].sort((a, b) => {
+    const d = peakOf(b) - peakOf(a);
+    if (d !== 0) return d;
+    return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
+  });
+}
+
+/**
+ * Which bands keep their own band under the budget: all of them when they fit, else the heaviest
+ * `budget − 1` (`kept`, in their given order) and the rest (`folded`, heaviest first).
+ */
+export function bandsWithinBudget(
+  nodes: readonly NavTreeNodeDto[],
+  peakOf: BandPeak,
+  budget: number = CHART_BAND_BUDGET
+): { kept: NavTreeNodeDto[]; folded: NavTreeNodeDto[] } {
+  if (nodes.length <= budget) return { kept: [...nodes], folded: [] };
+  const ranked = byPeakDesc(nodes, peakOf);
+  const keep = new Set(ranked.slice(0, budget - 1));
+  return { kept: nodes.filter((n) => keep.has(n)), folded: ranked.filter((n) => !keep.has(n)) };
+}
+
+/**
+ * "Sin agrupar": one nav level deeper than agrupado — each grouped child opens into its own chart
+ * children while the band count stays within the budget: all of them when everything fits, else
+ * the heaviest first (a child whose children would not fit stays one band). A page already past
+ * the budget opens nothing (its plan folds as the grouped one does).
+ */
+function navChartBucketNavNodesUngrouped(navNode: NavTreeNodeDto, peakOf: BandPeak): NavTreeNodeDto[] {
+  const groupedKids = stripChartBucketNavNodes(navNode);
+  const opened = new Map<NavTreeNodeDto, NavTreeNodeDto[]>();
+  for (const child of groupedKids) {
+    const inner = openedChartChildren(child);
+    if (inner) opened.set(child, inner);
+  }
+  const allOpen = groupedKids.reduce((n, c) => n + (opened.get(c)?.length ?? 1), 0);
+  const open = new Set<NavTreeNodeDto>();
+  if (allOpen <= CHART_BAND_BUDGET) {
+    for (const c of opened.keys()) open.add(c);
+  } else if (groupedKids.length <= CHART_BAND_BUDGET) {
+    let count = groupedKids.length;
+    for (const child of byPeakDesc([...opened.keys()], peakOf)) {
+      const grown = count - 1 + opened.get(child)!.length;
+      if (grown > CHART_BAND_BUDGET) continue;
+      open.add(child);
+      count = grown;
+    }
+  }
+  return groupedKids.flatMap((c) => (open.has(c) ? opened.get(c)! : [c]));
+}
+
+export function navChartBucketNavNodes(
+  navNode: NavTreeNodeDto,
+  grouped: boolean,
+  peakOf: BandPeak = navNodePeakClp
+): NavTreeNodeDto[] {
+  return grouped ? stripChartBucketNavNodes(navNode) : navChartBucketNavNodesUngrouped(navNode, peakOf);
 }
 
 /** ≥2 buckets in this mode → the client shows grouped lines; otherwise raw per-account lines. */
@@ -250,12 +378,64 @@ function buildBucketPlanFromNodes(
   };
 }
 
-export function buildNavChartBucketPlan(navNode: NavTreeNodeDto, grouped: boolean): ChartBucketPlan {
-  return buildBucketPlanFromNodes(navChartBucketNavNodes(navNode, grouped), {
+function navPlanFromNodes(nodes: readonly NavTreeNodeDto[]): ChartBucketPlan {
+  return buildBucketPlanFromNodes(nodes, {
     idBase: -720,
     keyPrefix: "nav",
     memberIds: collectSubtreeAccountIds,
   });
+}
+
+/**
+ * Every band the mode's nav nodes make, with no budget (one per node; the glance table and the
+ * chart-line row order read it). The charts read `pageChartPlan`, which folds past the budget.
+ */
+export function buildNavChartBucketPlan(navNode: NavTreeNodeDto, grouped: boolean): ChartBucketPlan {
+  return navPlanFromNodes(navChartBucketNavNodes(navNode, grouped));
+}
+
+/** The «Others» band's key (no slug starts with `__`), synthetic line id and colour. */
+export const OTHERS_BAND_KEY = "__others";
+const NAV_OTHERS_BAND_ACCOUNT_ID = -719;
+export const OTHERS_BAND_I18N_KEY = "charts.othersBand";
+/** Slate 400: a neutral that reads as «the rest» on the light and the dark theme alike. */
+export const OTHERS_BAND_COLOR_RGB = "148,163,184";
+
+/**
+ * The plan of `nodes` under the band budget: the full plan when they fit; else the heaviest
+ * `CHART_BAND_BUDGET − 1` keep their band — same key, synthetic id, data keys and order as in the
+ * full plan — and the rest become one «Others (n)» band, last, whose members are theirs (an
+ * account keeps the bucket it had, so the bands still add up to the Total).
+ */
+function navPlanWithinBudget(nodes: readonly NavTreeNodeDto[], peakOf: BandPeak): ChartBucketPlan {
+  const full = navPlanFromNodes(nodes);
+  const { folded } = bandsWithinBudget(nodes, peakOf);
+  if (folded.length === 0) return full;
+  const foldedKeys = new Set(folded.map((n) => n.slug));
+  const dataKey = `nav_${OTHERS_BAND_KEY}`;
+  const others: ChartBucketMeta = {
+    key: OTHERS_BAND_KEY,
+    accountId: NAV_OTHERS_BAND_ACCOUNT_ID,
+    dataKey,
+    depKey: `${dataKey}_dep`,
+    barDataKey: `pl_${dataKey}`,
+    name: `Others (${folded.length})`,
+    name_i18n_key: OTHERS_BAND_I18N_KEY,
+    name_i18n_params: { count: String(folded.length) },
+    color_rgb: OTHERS_BAND_COLOR_RGB,
+    member_names: folded.map((n) => n.label),
+  };
+  const orderedKeys = [...full.orderedKeys.filter((k) => !foldedKeys.has(k)), OTHERS_BAND_KEY];
+  const meta: Record<string, ChartBucketMeta> = { [OTHERS_BAND_KEY]: others };
+  for (const k of orderedKeys) if (k !== OTHERS_BAND_KEY) meta[k] = full.meta[k]!;
+  return {
+    orderedKeys,
+    meta,
+    idToBucket: (id) => {
+      const k = full.idToBucket(id);
+      return k != null && foldedKeys.has(k) ? OTHERS_BAND_KEY : k;
+    },
+  };
 }
 
 export function buildLiabilitiesChartBucketPlan(navNode: NavTreeNodeDto): ChartBucketPlan {
@@ -276,14 +456,19 @@ export type PageChartPlan =
   | { kind: "liabilities"; plan: ChartBucketPlan }
   | { kind: "nav"; grouped: ChartBucketPlan | null; ungrouped: ChartBucketPlan | null };
 
-export function pageChartPlan(navNode: NavTreeNodeDto): PageChartPlan | null {
+export function pageChartPlan(navNode: NavTreeNodeDto, peakOf?: BandPeak): PageChartPlan | null {
   if (isLiabilitiesChartNavNode(navNode)) {
+    // Pasivos stacks a handful of cards and loans: no budget (`coverageDebtBuckets` reads it whole).
     return shouldAggregateLiabilitiesCharts(navNode)
       ? { kind: "liabilities", plan: buildLiabilitiesChartBucketPlan(navNode) }
       : null;
   }
-  const grouped = shouldAggregateNavCharts(navNode, true) ? buildNavChartBucketPlan(navNode, true) : null;
-  const ungrouped = shouldAggregateNavCharts(navNode, false) ? buildNavChartBucketPlan(navNode, false) : null;
+  let grid: string[] | null = null;
+  const peak = memoPeak(peakOf ?? ((n) => navNodePeakClpOn(n, (grid ??= peakGridYmds()))));
+  const groupedNodes = navChartBucketNavNodes(navNode, true, peak);
+  const ungroupedNodes = navChartBucketNavNodes(navNode, false, peak);
+  const grouped = groupedNodes.length >= 2 ? navPlanWithinBudget(groupedNodes, peak) : null;
+  const ungrouped = ungroupedNodes.length >= 2 ? navPlanWithinBudget(ungroupedNodes, peak) : null;
   return grouped || ungrouped ? { kind: "nav", grouped, ungrouped } : null;
 }
 
@@ -297,7 +482,9 @@ function planLineMetaDtos(plan: ChartBucketPlan): ChartBucketLineMetaDto[] {
       bar_data_key: m.barDataKey,
       name: m.name,
       name_i18n_key: m.name_i18n_key,
+      ...(m.name_i18n_params ? { name_i18n_params: m.name_i18n_params } : {}),
       color_rgb: m.color_rgb,
+      ...(m.member_names ? { member_names: m.member_names } : {}),
     };
   });
 }

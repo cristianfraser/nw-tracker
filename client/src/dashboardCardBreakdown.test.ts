@@ -5,7 +5,8 @@ import {
   roundedMetricDelta,
   roundedMetricDeposits,
 } from "./dashboardCardBreakdown";
-import type { DashboardAccountRow } from "./types";
+import { navCardMetricsFixture } from "./test/navCardMetricsFixture";
+import type { DashboardAccountRow, NavTreeNodeDto } from "./types";
 
 function baseRow(overrides: Partial<DashboardAccountRow> & Pick<DashboardAccountRow, "account_id">): DashboardAccountRow {
   return {
@@ -101,5 +102,26 @@ describe("buildRealEstateCardBreakdown", () => {
       [1, "valor", 400, "/account/2"],
       [1, "hipoteca", 300, "/account/12"],
     ]);
+  });
+  it("past the cap draws the server's shown properties and one closing line", () => {
+    const rows = [1, 2, 3, 4, 5, 6, 7].map((i) => property(i, `Casa ${i}`, i * 10, 100 + i));
+    const node = { slug: "real_estate", route_path: "/real-estate" } as NavTreeNodeDto;
+    const dash = {
+      card_metrics_by_slug: navCardMetricsFixture(
+        { real_estate: 280 },
+        {
+          real_estate: {
+            breakdown_cap: {
+              shown: ["a:7", "a:6", "a:5", "a:4", "a:3"],
+              hidden: ["a:2", "a:1"],
+              hidden_value: 30,
+            },
+          },
+        }
+      ),
+    };
+    const lines = buildRealEstateCardBreakdown(rows, 280, "/real-estate", rows, false, { node, dash });
+    expect(lines.map((l) => l.label)).toEqual(["Casa 3", "Casa 4", "Casa 5", "Casa 6", "Casa 7", "+2 más"]);
+    expect(lines.at(-1)).toMatchObject({ value: 30, more: true, to: "/real-estate" });
   });
 });

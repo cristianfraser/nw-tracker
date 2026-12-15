@@ -15,6 +15,7 @@ import {
 import { ChartPanelTitleRow } from "./ChartPanelTitleRow";
 import { ChartEmptyState } from "./ChartEmptyState";
 import { loadableClass } from "../ui/Loadable";
+import { othersBandFooter } from "./othersBandFooter";
 import type { ProportionalSeriesBlockDto, ProportionalSeriesLineDto } from "../../types";
 
 const Y_TICKS = [0, 0.25, 0.5, 0.75, 1];
@@ -117,6 +118,7 @@ export function ProportionalAreaChart({
           tooltip={{
             formatValue: (v) => (typeof v === "number" ? formatPct(v * 100) : "—"),
             formatLabel: (d) => xAxis.formatTooltipTitle(String(d)),
+            footer: othersBandFooter(visibleSeries.map(({ line }) => line)),
             cursor: true,
           }}
           grid={{ stroke: "rgba(148, 163, 184, 0.15)", opacity: 1 }}
@@ -154,7 +156,7 @@ export function ProportionalAreaChart({
                 type="monotone"
                 stackId="shares"
                 dataKey={s.dataKey}
-                name={s.name_i18n_key ? i18n.t(s.name_i18n_key) : s.name}
+                name={s.name_i18n_key ? i18n.t(s.name_i18n_key, s.name_i18n_params) : s.name}
                 stroke={color}
                 fill={color}
                 fillOpacity={0.55}

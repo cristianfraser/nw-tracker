@@ -4,7 +4,7 @@ import { ccGroupLanesResponse } from "./ccGroupLanes.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { buildDashboardAccountRow } from "./dashboardAccounts.js";
 import { roundToCurrency } from "./displayUnits.js";
-import { buildLiabilitiesGlance, CREDIT_CARD_GROUP_SLUG, LIABILITIES_ROOT_SLUG } from "./liabilitiesGlance.js";
+import { buildLiabilitiesGlance, CREDIT_CARD_GROUP_SLUG, foldUpcomingLoans, LIABILITIES_ROOT_SLUG } from "./liabilitiesGlance.js";
 import { listLiabilitiesTabAccountRows } from "./liabilityTabAccounts.js";
 import { UPCOMING_PAYMENTS_HORIZON_MONTHS } from "./upcomingPayments.js";
 
@@ -13,6 +13,18 @@ import { UPCOMING_PAYMENTS_HORIZON_MONTHS } from "./upcomingPayments.js";
  * credit-card group page's, in the unit asked for.
  */
 describe("liabilities glance", () => {
+  it("folds a month's loan cuotas into one line from three on", () => {
+    const loan = (account_id: number, amount: number, estimate = false) => ({ account_id, amount, estimate });
+    expect(foldUpcomingLoans([loan(1, 100), loan(2, 200)], "clp")).toBeNull();
+    expect(foldUpcomingLoans([loan(1, 100.4), loan(2, 200.4), loan(3, 300.4, true)], "clp")).toEqual({
+      count: 3,
+      amount: 601,
+      estimate: true,
+    });
+    // A loan with two cuotas in the month counts once.
+    expect(foldUpcomingLoans([loan(1, 10.25), loan(1, 10.25), loan(2, 5.5)], "usd")).toEqual({ count: 2, amount: 26, estimate: false });
+  });
+
   it("answers only for the Pasivos root", async () => {
     expect(await buildLiabilitiesGlance(CREDIT_CARD_GROUP_SLUG, "clp")).toBeNull();
   });
@@ -40,6 +52,7 @@ describe("liabilities glance", () => {
       );
       for (const m of g.upcoming_months) {
         expect(m.parts.every((p) => p.kind === "card" && p.bounds == null)).toBe(true);
+        expect(m.loans_folded).toBeNull();
         // One part per card and month: its bill and its cuotas together.
         expect(new Set(m.parts.map((p) => p.account_id)).size).toBe(m.parts.length);
         expect(m.total).toBeCloseTo(m.parts.reduce((a, p) => a + p.amount, 0), 2);

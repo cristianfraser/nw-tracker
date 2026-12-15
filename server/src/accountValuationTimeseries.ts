@@ -107,6 +107,8 @@ export type AccountLine = {
   color_rgb?: string;
   /** When true, omitted from class “Total” and dashboard bucket lines; still plotted as its own series. */
   exclude_from_group_totals?: boolean;
+  /** A grouped «Others (n)» band only: the folded bands' names, heaviest first. */
+  member_names?: string[];
 };
 
 /**

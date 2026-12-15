@@ -735,10 +735,10 @@ async function buildDashboardNavContextInner(unit: TsUnit, rootSlug: string) {
               return { account_id: row.account_id, name: row.name, bucket_slug: row.bucket_slug, import_key: importKey };
             };
             if (scope.kind === "account") return accountDailyPctPoints(ref(scope.accountId), unit);
-            // The liquidated rows of one row list: one series over their accounts, under the
+            // The folded rows of one row list (liquidated or others): one series over their accounts, under the
             // scope key and account shape the card's liquidated rows use (`chainedGroupPctResolver`),
             // so the same set is built once.
-            return dailyPctPointsForScope(`liquidated:${scope.parentSlug}`, scope.accountIds.map(ref), unit);
+            return dailyPctPointsForScope(`${scope.kind}:${scope.parentSlug}`, scope.accountIds.map(ref), unit);
           },
         })
       : null;

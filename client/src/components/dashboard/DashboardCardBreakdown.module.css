@@ -78,6 +78,22 @@
   color: var(--muted);
 }
 
+/* The closing «+N more» line of a capped breakdown: quiet, not a head line. */
+.more>.row .label,
+.more>.row .labelLink {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.moreLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.moreLink:hover .label {
+  text-decoration: underline;
+}
+
 .rowStale {
   opacity: 0.38;
 }

@@ -159,12 +159,33 @@ export interface NavPctCell {
 export type NavPctByPeriod = Record<"day" | "month" | "year" | "total", NavPctCell>;
 
 /**
+ * A capped breakdown (mirror of server `NavBreakdownCapDto`). Blocks are keyed `a:<account id>` /
+ * `g:<group slug>`; the client draws the `shown` ones in its own order and cuts the rest, and
+ * throws when its blocks are not exactly `shown` + `hidden`.
+ */
+export interface NavBreakdownCapDto {
+  /** The heaviest blocks, by their head line's value. */
+  shown: string[];
+  /** The blocks the closing line stands for, heaviest first. */
+  hidden: string[];
+  /** Σ of the hidden blocks' head values in the unit; null when none has one. */
+  hidden_value: number | null;
+}
+
+/**
  * Server-computed card figures per nav-tree group slug (server/src/dashboardNavCardMetrics.ts).
  * `child` = the node as a strip detail card; `parent` = the node as its page's compact card.
  * The client renders these — it never re-sums account rows for a group's balance or metrics.
  */
 export interface NavCardMetricsDto {
   value: NavCardValueDto;
+  /**
+   * The card's breakdown past `STRIP_BREAKDOWN_MAX_LINES` blocks: which blocks it draws and what
+   * the closing «+N more» line stands for. Absent when every block fits.
+   */
+  breakdown_cap?: NavBreakdownCapDto;
+  /** The same cut for a list of lines under a head line (a group's children), keyed by the group's slug. */
+  breakdown_nested_caps?: Record<string, NavBreakdownCapDto>;
   child: NavCardMetricsVariantDto;
   parent: NavCardMetricsVariantDto;
   /**
@@ -293,6 +314,8 @@ export interface TimeseriesAccountLine {
   exclude_from_group_totals?: boolean;
   /** Chart line color as `r,g,b` (0–255), from DB. */
   color_rgb?: string;
+  /** A grouped «Others (n)» band only: the folded bands' names, heaviest first (its tooltip lists them). */
+  member_names?: string[];
 }
 
 /** One member of a server-built composition-share block (values 0..1, aligned to `dates`). */
@@ -300,7 +323,11 @@ export interface ProportionalSeriesLineDto {
   dataKey: string;
   name: string;
   name_i18n_key?: string | null;
+  /** Params of `name_i18n_key` (the «Others (n)» band's `count`). */
+  name_i18n_params?: Record<string, string>;
   color_rgb?: string | null;
+  /** A grouped «Others (n)» band only: the folded bands' names, heaviest first. */
+  member_names?: string[];
   /** Member identity for client color maps (the key the client color maps use). */
   account_id?: number;
   values: (number | null)[];

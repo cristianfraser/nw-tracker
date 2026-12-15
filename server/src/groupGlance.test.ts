@@ -9,8 +9,10 @@ import {
   GROUP_GLANCE_SPARK_MAX_POINTS,
 } from "./groupGlance.js";
 import { getSidebarNavPayload } from "./navTree.js";
+import { cachedSidebarNavPayload } from "./sidebarNavChartBuckets.js";
 import { declareTestInstrument } from "./test/instrumentFixtures.js";
 import type { NavTreeNodeDto } from "./navTreeTypes.js";
+import type { NavGlanceRowDto } from "nw-tracker-contracts/dto/groups";
 
 describe("groupGlanceSpark", () => {
   it("keeps the days with a value, by calendar day, on the row's own scale", () => {
@@ -45,6 +47,7 @@ const TICKER_C = "VTGGC.SN";
 const TICKER_D = "VTGGD.SN";
 const TICKER_E = "VTGGE.SN";
 const TICKER_F = "VTGGF.SN";
+const TICKER_O = "VTGGO.SN";
 const created = { accounts: [] as number[], movements: [] as number[], groups: [] as number[] };
 
 function leafGroupId(pattern: string): number {
@@ -194,6 +197,9 @@ afterAll(() => {
     TICKER_F
   );
   db.prepare(`DELETE FROM market_symbols WHERE ticker IN (?, ?, ?, ?, ?, ?)`).run(TICKER_A, TICKER_B, TICKER_C, TICKER_D, TICKER_E, TICKER_F);
+  db.prepare(`DELETE FROM equity_daily WHERE ticker = ?`).run(TICKER_O);
+  db.prepare(`DELETE FROM market_display_series WHERE kind = 'equity' AND series_key = ?`).run(TICKER_O);
+  db.prepare(`DELETE FROM market_symbols WHERE ticker = ?`).run(TICKER_O);
 });
 
 describe("groupGlancePerfOnGrid / groupGlancePerfSparks", () => {
@@ -494,5 +500,87 @@ describe("group_glance on the nav-context payload", () => {
     expect((await buildDashboardNavContext("clp", `${PREFIX}_s1`)).group_glance).toBeNull();
     expect((await buildDashboardNavContext("clp", "real_estate")).group_glance).toBeNull();
     expect((await buildDashboardNavContext("clp", SLUG)).group_glance).toMatchObject({ kind: "investment", cash: null });
+  });
+});
+
+describe("others fold of a long held list", () => {
+  const OTHERS_SLUG = `${PREFIX}_o`;
+  const HELD = 17;
+  const oIds: number[] = [];
+  const soldIds: number[] = [];
+  const keyOf = (r: { kind: string; slug: string | null; account_id: number | null }) =>
+    r.kind === "account" ? `a:${r.account_id}` : r.kind === "group" ? `g:${r.slug}` : r.kind === "others" ? `o:${r.slug}` : `l:${r.slug}`;
+
+  beforeAll(() => {
+    declareTestInstrument(TICKER_O, { market_kind: "santiago", quote_currency: "clp", display_symbol: "VTGGO" });
+    const stockLeaf = leafGroupId("brokerage_acciones__%");
+    const cashLeaf = leafGroupId("%broker_clp__clp");
+    const caja = account("caja O", cashLeaf, null);
+    const deposit = `INSERT INTO movements (account_id, amount, currency, occurred_on, flow_kind) VALUES (?, ?, 'clp', ?, ?)`;
+    const trade = `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, flow_kind, units_delta)
+                   VALUES (?, ?, ?, 'clp', ?, ?, ?)`;
+    movement(deposit, caja, 10_000_000, day(10), "deposit");
+    // Held: 1..17 shares at 1.000 → 1.100, so account k is worth 1.100 × k.
+    for (let k = 1; k <= HELD; k++) {
+      const id = account(`O${String(k).padStart(2, "0")}`, stockLeaf, TICKER_O);
+      oIds.push(id);
+      movement(trade, caja, id, 1_000 * k, day(10), "stock_buy", k);
+    }
+    // Sold out: bought and sold again, the money back in the caja.
+    for (const n of ["X1", "X2"]) {
+      const id = account(`O${n}`, stockLeaf, TICKER_O);
+      soldIds.push(id);
+      movement(trade, caja, id, 10_000, day(10), "stock_buy", 10);
+      movement(trade, id, caja, 10_500, day(8), "stock_sell", 10);
+    }
+    const close = db.prepare(`INSERT INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, ?, ?, 'clp')`);
+    close.run(TICKER_O, day(10), 1_000);
+    close.run(TICKER_O, day(5), 1_100);
+    const acciones = db.prepare(`SELECT id FROM portfolio_groups WHERE slug = 'brokerage_acciones'`).get() as { id: number };
+    link(group(OTHERS_SLUG, "Vitest O", 0, acciones.id), ...oIds, ...soldIds);
+  });
+
+  it("keeps the heaviest 14, folds the other held rows right after them, then the liquidated fold", async () => {
+    const g = (await buildDashboardNavContext("clp", OTHERS_SLUG)).group_glance!;
+    expect(g.rows.map((r) => r.kind)).toEqual([...Array<string>(14).fill("account"), "others", "liquidated"]);
+    expect(g.rows.slice(0, 14).map((r) => r.account_id)).toEqual(oIds.slice(3).reverse());
+    const others = g.rows[14]!;
+    expect(others).toMatchObject({
+      kind: "others",
+      slug: OTHERS_SLUG,
+      account_id: null,
+      label_i18n_key: "groupPage.accountsTable.others",
+      route_path: "",
+      held: true,
+    });
+    expect(others.members.map((m) => m.account_id)).toEqual([oIds[2], oIds[1], oIds[0]]);
+    expect(g.rows[15]!.members.map((m) => m.account_id).sort()).toEqual([...soldIds].sort());
+    const sum = (pick: (r: typeof others) => number | undefined) => others.members.reduce((s, m) => s + (pick(m) ?? 0), 0);
+    expect(others.value.value).toBeCloseTo(sum((m) => m.value.value), 6);
+    expect(others.value.value).toBeCloseTo(1_100 * 6, 6);
+    expect(others.share).toBeCloseTo(sum((m) => m.share), 9);
+    expect(others.total_pl!.value).toBeCloseTo(sum((m) => m.total_pl?.value), 6);
+    expect(others.deposits!.value).toBeCloseTo(sum((m) => m.deposits?.value), 6);
+    expect(others.period_figures!.month.pl?.value ?? 0).toBeCloseTo(sum((m) => m.period_figures?.month.pl?.value), 6);
+    expect(others.spark.length).toBeGreaterThan(1);
+    expect(others.perf_spark.length).toBeGreaterThan(1);
+    // One kind of unit, one quote currency: it prices one unit like a group of those accounts.
+    expect(others.unit_price?.native).toMatchObject({ currency: "clp" });
+    expect(others.unit_price!.native!.value).toBeCloseTo(1_100, 6);
+    expect(others.unit_price!.in_unit.value).toBeCloseTo(1_100, 6);
+    // The liquidated fold is not an others row.
+    expect(g.rows[15]!.held).toBe(false);
+  });
+
+  it("lists the pending rows of the nav tree as the loaded table's, in the same order", async () => {
+    const main = cachedSidebarNavPayload().main;
+    const node = main.map((n) => findNode(n, OTHERS_SLUG)).find((n) => n != null)! as NavTreeNodeDto & {
+      glance_rows: NavGlanceRowDto[];
+    };
+    const g = (await buildDashboardNavContext("clp", OTHERS_SLUG)).group_glance!;
+    expect(node.glance_rows.map((r) => r.key)).toEqual(g.rows.map(keyOf));
+    const fold = node.glance_rows.find((r) => r.key === `o:${OTHERS_SLUG}`)!;
+    expect(fold).toMatchObject({ label_i18n_key: "groupPage.accountsTable.others", count: 3, fold: "others" });
+    expect(fold.held).toBeUndefined();
   });
 });

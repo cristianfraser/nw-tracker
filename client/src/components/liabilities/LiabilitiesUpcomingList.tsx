@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "../../i18n";
 import { formatMoney } from "../../format";
 import { formatYearMonthLabel } from "../../formatDateLabel";
@@ -10,10 +11,12 @@ import styles from "./CcUpcomingPaymentsList.module.css";
  * `upcoming_months`, `liabilitiesGlance.ts`) with its total, one bar on a scale shared by every row,
  * each debt in its colour — a loan's cuota as «Upcoming» shows it (its usual pace), then the
  * cards' payments; under the bar each debt's amount, «≈» when it is an estimate, a loan's minimum
- * and maximum only on hover. The client only lays the server's parts out.
+ * and maximum only on hover. A month with many loans lists them as one line (the server's
+ * `loans_folded`) that opens into each loan's cuota. The client only lays the server's parts out.
  */
 export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGlanceDto | undefined; loading: boolean }) {
   const { t } = useTranslation();
+  const [openMonths, setOpenMonths] = useState<ReadonlySet<string>>(() => new Set());
   const months = data?.upcoming_months ?? [];
   if (data == null || months.length === 0) {
     return data == null || loading ? null : <p className="muted">{t("liabilities.page.upcomingEmpty")}</p>;
@@ -40,7 +43,40 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
             </span>
             <b className={`${styles.total} mono`}>{money(m.total)}</b>
             <span className={styles.parts}>
+              {m.loans_folded ? (
+                <span className={styles.part}>
+                  <button
+                    type="button"
+                    className={styles.foldToggle}
+                    aria-expanded={openMonths.has(m.month)}
+                    title={t("liabilities.page.loansFoldedHint")}
+                    onClick={() =>
+                      setOpenMonths((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(m.month)) next.delete(m.month);
+                        else next.add(m.month);
+                        return next;
+                      })
+                    }
+                  >
+                    <i
+                      className={styles.foldSwatch}
+                      style={{ background: stripes(m.parts.filter((p) => p.kind === "mortgage").map((p) => p.color_rgb)) }}
+                      aria-hidden
+                    />
+                    {t("liabilities.page.loansFolded", { count: m.loans_folded.count })}{" "}
+                    <span className="mono">
+                      {m.loans_folded.estimate ? "≈ " : ""}
+                      {money(m.loans_folded.amount)}
+                    </span>
+                    <span className={styles.foldChevron} aria-hidden>
+                      ›
+                    </span>
+                  </button>
+                </span>
+              ) : null}
               {m.parts.map((p, i) => (
+                m.loans_folded && p.kind === "mortgage" && !openMonths.has(m.month) ? null : (
                 // The index only breaks ties between equal kind and account; the parts are never reordered.
                 // react-doctor-disable-next-line react-doctor/no-array-index-as-key
                 <span key={`${p.kind}-${p.account_id}-${i}`} className={styles.part}>
@@ -54,6 +90,7 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
                     {money(p.amount)}
                   </span>
                 </span>
+                )
               ))}
             </span>
           </li>
@@ -61,4 +98,12 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
       </ol>
     </div>
   );
+}
+
+/** A swatch striped in the folded loans' colours (at most four), so the line reads as theirs. */
+function stripes(colors: readonly string[]): string {
+  const shown = [...new Set(colors)].slice(0, 4);
+  if (shown.length === 0) return "var(--muted)";
+  const step = 100 / shown.length;
+  return `linear-gradient(90deg, ${shown.map((c, i) => `rgb(${c}) ${i * step}% ${(i + 1) * step}%`).join(", ")})`;
 }

@@ -563,7 +563,9 @@
       "loanCount": "{{count}} créditos",
       "loanCountOne": "{{count}} crédito",
       "estimateHint": "Estimado: la cuenta abierta hasta hoy, o una cuota a tu ritmo habitual o proyectada",
-      "boundsHint": "mínimo {{min}}, máximo {{max}}"
+      "boundsHint": "mínimo {{min}}, máximo {{max}}",
+      "loansFolded": "Hipotecas ({{count}})",
+      "loansFoldedHint": "Ver la cuota de cada crédito"
     },
     "mortgage": "hipoteca",
     "creditCard": "tarjeta de crédito",
@@ -573,6 +575,9 @@
     }
   },
   "charts": {
+    "othersBand": "Otras ({{count}})",
+    "othersBandMembers": "{{band}}: {{names}}",
+    "othersBandMore": "{{names}} y {{count}} más",
     "groupAccumulatedDeposits": "Total aportes acum.",
     "accumulatedDeposits": "aportes acum.",
     "valuationAndDeposits": "Valorización y aportes",
@@ -590,6 +595,7 @@
     "liabilitiesCoverageOwed": "Total adeudado"
   },
   "dashboard": {
+    "breakdownMore": "+{{count}} más",
     "ccUpcoming": {
       "undated": "Sin fecha",
       "timeline": {
@@ -1919,6 +1925,7 @@
       "pctTooltip": "% del período (ajustado por aportes)",
       "totalRow": "Total",
       "liquidated": "Liquidadas ({{count}})",
+      "others": "Otras ({{count}})",
       "showLiquidated": "Ver más",
       "hideLiquidated": "Ver menos"
     }

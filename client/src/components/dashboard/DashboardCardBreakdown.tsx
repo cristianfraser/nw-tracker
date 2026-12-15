@@ -101,7 +101,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
     soleChild != null &&
     soleChild.children.length === 0 &&
     Boolean(soleChild.to?.startsWith("/account/"));
-  const liClass = isGroup ? styles.group : styles.child;
+  const liClass = cn(isGroup ? styles.group : styles.child, node.more && styles.more);
   const rowStale = node.sync_stale === true;
   const label = pending ? (
     <span className={styles.label}>{BLANK}</span>
@@ -112,6 +112,24 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
   ) : (
     <span className={styles.label}>{node.label}</span>
   );
+
+  if (node.more && node.to && !pending) {
+    // The closing «+N more» line is one link: its count and its sum read as one phrase.
+    return (
+      <li className={cn(liClass, isGroup && reveal === "reveal" && cardRevealClass(reveal))}>
+        <Link to={node.to} className={cn(styles.row, styles.moreLink)}>
+          <span className={styles.label}>{node.label}</span>
+          <BreakdownAmount
+            node={{ ...node, to: undefined }}
+            unit={unit}
+            animated={animated}
+            muted
+            usdFractionDigits={usdFractionDigits}
+          />
+        </Link>
+      </li>
+    );
+  }
 
   return (
     // A top-level row fades with its nested rows (fading those too would compound).
@@ -125,7 +143,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
               node={{ ...node, value: 0, to: undefined }}
               unit={unit}
               animated={false}
-              muted={!isGroup}
+              muted={!isGroup || node.more === true}
               usdFractionDigits={usdFractionDigits}
             />
           </span>
@@ -134,7 +152,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
             node={node}
             unit={unit}
             animated={animated}
-            muted={!isGroup}
+            muted={!isGroup || node.more === true}
             usdFractionDigits={usdFractionDigits}
           />
         )}

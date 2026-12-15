@@ -7,7 +7,8 @@ import {
 import { liabilitiesSubgroupPath } from "./liabilitiesPath";
 import i18n from "./i18n";
 import type { SurfacePeriod } from "./surfaceDisplayPrefs";
-import type { DashboardAccountRow } from "./types";
+import { accountBreakdownBlockKey, capBreakdownBlocks, type BreakdownBlock } from "./stripBreakdownCap";
+import type { DashboardAccountRow, DashboardResponse, NavTreeNodeDto } from "./types";
 import type { DisplayUnit } from "./queries/keys";
 import { currencyHasAdaptiveCardDecimals } from "./format";
 import { offHoursPriceOf, type OffHoursPrice } from "./components/offHours/OffHoursMark";
@@ -42,6 +43,8 @@ export type CardBreakdownLine = {
   sync_stale?: boolean;
   /** Some contributing account is priced by an off-hours trade: the latest one's session. */
   off_hours?: OffHoursPrice | null;
+  /** The closing «+N more» line of a capped breakdown (`stripBreakdownCap.ts`): drawn muted. */
+  more?: true;
 };
 
 /** Nested breakdown tree for dashboard detail cards (`ul` > `li` > `ul` > `li`). */
@@ -52,6 +55,7 @@ export type CardBreakdownNode = {
   account_ids?: number[];
   sync_stale?: boolean;
   off_hours?: OffHoursPrice | null;
+  more?: true;
   children: CardBreakdownNode[];
 };
 
@@ -116,6 +120,7 @@ export function nestCardBreakdownLines(lines: CardBreakdownLine[]): CardBreakdow
       account_ids: line.account_ids,
       sync_stale: line.sync_stale,
       off_hours: line.off_hours,
+      ...(line.more ? { more: true as const } : {}),
       children: [],
     };
     if (line.depth === 0) {
@@ -236,7 +241,9 @@ export function buildRealEstateCardBreakdown(
   nodeRoute: string,
   allAccounts?: DashboardAccountRow[],
   /** The strip's pending frame (rows from the nav tree, no balances yet). */
-  pending = false
+  pending = false,
+  /** The card's node and dash: several properties past `STRIP_BREAKDOWN_MAX_LINES` are capped by the server's cut. */
+  capOf?: { node: NavTreeNodeDto; dash: Pick<DashboardResponse, "card_metrics_by_slug"> & { pending?: boolean } }
 ): CardBreakdownLine[] {
   const props = valueRows(accounts.filter((a) => a.group_slug === "real_estate"), pending);
   if (props.length === 0) return [];
@@ -276,26 +283,32 @@ export function buildRealEstateCardBreakdown(
 
   // Several properties: no head line (the card's title carries the group total) — each
   // property at the first level with the name the server gives, and under one with a loan its
-  // valor and hipoteca (the property's row and its own loan's, `loan_account_id`).
+  // valor and hipoteca (the property's row and its own loan's, `loan_account_id`). Past
+  // `STRIP_BREAKDOWN_MAX_LINES` properties the card lists the server's heaviest and one «+N more».
+  const blocks: BreakdownBlock[] = [];
   for (const r of props) {
+    const lines: CardBreakdownLine[] = [];
     const to = accountDetailPath(r.account_id);
     lines.push({ label: r.name, value: r.current_value, depth: 0, to });
     const loan = mortgageAccountForPropertyRow(rows, r);
-    if (loan?.current_value == null || r.current_value == null) continue;
-    lines.push({
-      label: i18n.t("realEstate.propertyValue"),
-      value: r.current_value + loan.current_value,
-      depth: 1,
-      to,
-    });
-    lines.push({
-      label: i18n.t("realEstate.mortgage"),
-      value: loan.current_value,
-      depth: 1,
-      to: accountDetailPath(loan.account_id),
-    });
+    if (loan?.current_value != null && r.current_value != null) {
+      lines.push({
+        label: i18n.t("realEstate.propertyValue"),
+        value: r.current_value + loan.current_value,
+        depth: 1,
+        to,
+      });
+      lines.push({
+        label: i18n.t("realEstate.mortgage"),
+        value: loan.current_value,
+        depth: 1,
+        to: accountDetailPath(loan.account_id),
+      });
+    }
+    blocks.push({ key: accountBreakdownBlockKey(r.account_id), lines });
   }
-  return lines;
+  if (!capOf) return blocks.flatMap((b) => b.lines);
+  return capBreakdownBlocks(blocks, capOf.node, capOf.dash);
 }
 
 const LIABILITY_KEYS = {

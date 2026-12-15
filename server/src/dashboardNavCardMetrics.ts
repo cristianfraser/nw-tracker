@@ -14,6 +14,7 @@
  * client keeps no copy of them — it picks these numbers, and only single-account rows
  * (account table rows, account detail) are projected client-side from their own row.
  */
+import { STRIP_BREAKDOWN_MAX_LINES } from "nw-tracker-contracts/dto/apiConstants";
 import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import type { DashboardAccountStats } from "./brokerageAcciones.js";
 import type { OffHoursSession } from "nw-tracker-contracts/dto/market";
@@ -25,6 +26,13 @@ import {
 import type { NavTreeNodeDto } from "./navTree.js";
 import { netsLinkedGroup, nwBucketSlugs } from "./navTreeModel.js";
 import { nodeNetsLinkedCards } from "./nodeValue.js";
+import {
+  capStripBlocks,
+  stripBlockSources,
+  stripBreakdownIsCappable,
+  stripNestedLists,
+  type StripBlockSource,
+} from "./stripBreakdownCap.js";
 import { endChargedFlow, flowAdjustedPct, groupStartFrameFlow } from "./periodReturns.js";
 import type { TsUnit } from "./rates.js";
 
@@ -78,7 +86,17 @@ export type NavCardValueDto = {
   off_hours_traded_at: string | null;
 };
 
+export type NavBreakdownCapDto = {
+  shown: string[];
+  hidden: string[];
+  hidden_value: number | null;
+};
+
 export type NavCardMetricsDto = {
+  /** The card's breakdown past `STRIP_BREAKDOWN_MAX_LINES` blocks (absent when every block fits). */
+  breakdown_cap?: NavBreakdownCapDto;
+  /** The same cut for a list of lines under a head line, keyed by the parent group's slug. */
+  breakdown_nested_caps?: Record<string, NavBreakdownCapDto>;
   value: NavCardValueDto;
   child: NavCardMetricsVariantDto;
   parent: NavCardMetricsVariantDto;
@@ -742,6 +760,67 @@ function parentVariantForNode(
 }
 
 /**
+ * The card's breakdown caps (`stripBreakdownCap.ts`): its blocks — and each list of lines under
+ * a head line, at every depth — are the nodes the client's breakdown builders list (a node with
+ * an active row under it, by its line's value: `value.members` of a group, the row's balance of
+ * an account); the hidden ones are summed once here.
+ */
+function breakdownCapsForNode(
+  node: NavTreeNodeDto,
+  input: NavCardMetricsBuildInput,
+  valueBySlug: ReadonlyMap<string, NavCardValueDto>
+): { top?: NavBreakdownCapDto; nested?: Record<string, NavBreakdownCapDto> } {
+  if (!stripBreakdownIsCappable(node)) return {};
+  const topSources = stripBlockSources(node);
+  const lists = stripNestedLists(node);
+  const nestedPast = lists.filter((l) => l.sources.length > STRIP_BREAKDOWN_MAX_LINES);
+  if (topSources.length <= STRIP_BREAKDOWN_MAX_LINES && nestedPast.length === 0) return {};
+  const scopeIds = navLeafAccountIdSet(node);
+  const isRealEstate = node.asset_group_slug === "real_estate";
+  const active = input.rows.filter(
+    (r) =>
+      scopeIds.has(r.account_id) &&
+      accountCountsTowardGroupTotals(r) &&
+      r.chart_inactive !== true &&
+      (!isRealEstate || r.group_slug === "real_estate") &&
+      r.current_value != null &&
+      Number.isFinite(r.current_value) &&
+      Math.abs(r.current_value) > 1e-9
+  );
+  const capOf = (sources: readonly StripBlockSource[]): NavBreakdownCapDto | undefined => {
+    const blocks: { key: string; value: number | null }[] = [];
+    for (const s of sources) {
+      const ids = navLeafAccountIdSet(s.node);
+      const rows = active.filter((r) => ids.has(r.account_id));
+      if (rows.length === 0) continue;
+      if (s.node.account_id != null) {
+        blocks.push({ key: s.key, value: rows[0]!.current_value });
+        continue;
+      }
+      const entry = valueBySlug.get(s.node.slug);
+      if (!entry) throw new Error(`nav card metrics: no value for strip block ${s.node.slug}`);
+      blocks.push({ key: s.key, value: entry.members });
+    }
+    return (
+      capStripBlocks(blocks, (values) => {
+        const sum = sumAmounts(values, input.unit);
+        return sum == null ? null : roundToCurrency(sum, input.unit);
+      }) ?? undefined
+    );
+  };
+  const nested: Record<string, NavBreakdownCapDto> = {};
+  for (const l of nestedPast) {
+    const cap = capOf(l.sources);
+    if (cap) nested[l.parentSlug] = cap;
+  }
+  const top = capOf(topSources);
+  return {
+    ...(top ? { top } : {}),
+    ...(Object.keys(nested).length > 0 ? { nested } : {}),
+  };
+}
+
+/**
  * Metrics for every group node of the given nav roots (roots included), keyed by slug.
  * Account leaves are skipped — compact account cards are single-row projections the client
  * keeps computing from its row. Each root is processed with its own child-variant map so a
@@ -760,8 +839,10 @@ export function buildNavCardMetricsBySlug(
     visit(navRoot);
 
     const childBySlug = new Map<string, NavCardMetricsVariantDto>();
+    const valueBySlug = new Map<string, NavCardValueDto>();
     for (const node of groupNodes) {
       childBySlug.set(node.slug, childVariantForNode(node, input));
+      valueBySlug.set(node.slug, nodeValue(node, input));
     }
 
     for (const node of groupNodes) {
@@ -771,8 +852,11 @@ export function buildNavCardMetricsBySlug(
       const scope: ChainedGroupScope = { kind: "group", slug: node.slug };
       const childRows = stripMetricsRows(node, input.rows);
       const parentRows = parentScopeRows(node, input.rows);
+      const breakdownCaps = breakdownCapsForNode(node, input, valueBySlug);
       out[node.slug] = {
-        value: nodeValue(node, input),
+        value: valueBySlug.get(node.slug)!,
+        ...(breakdownCaps.top ? { breakdown_cap: breakdownCaps.top } : {}),
+        ...(breakdownCaps.nested ? { breakdown_nested_caps: breakdownCaps.nested } : {}),
         child,
         parent,
         row_pct: withChainedGroupPct(rowPctForRows(childRows, input.unit), scope, input.unit, input.chainedGroupPct),

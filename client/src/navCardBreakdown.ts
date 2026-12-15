@@ -11,6 +11,7 @@ import {
   isChartActiveAccount,
 } from "./accountGroupTotals";
 import { navAccountIdSet, requireNavCardMetrics } from "./navCardMetrics";
+import { accountBreakdownBlockKey, breakdownBlockKey, capBreakdownBlocks, type BreakdownBlock } from "./stripBreakdownCap";
 import { mixedNavChildren, stripChartBucketNavNodes } from "./navChartBuckets";
 import {
   portfolioStripAccountChildren,
@@ -91,25 +92,38 @@ function rowsUnder(node: NavTreeNodeDto, rows: DashboardAccountRow[]): Dashboard
   return rows.filter((r) => ids.has(r.account_id));
 }
 
+type ValuedBlock = BreakdownBlock<CardBreakdownLine> & { value: number | null };
+
+/** One block per account row (its line), by value: a list of sibling account lines. */
+function accountBlocks(rows: DashboardAccountRow[], depth: 0 | 1 | 2): ValuedBlock[] {
+  return sortByValueDesc(
+    rows.map((r) => ({
+      key: accountBreakdownBlockKey(r.account_id),
+      value: r.current_value,
+      lines: accountLines([r], depth),
+    }))
+  );
+}
+
 /**
- * Lines for a node that holds accounts beside sub-buckets: each first-level child one line at
+ * Blocks for a node that holds accounts beside sub-buckets: each first-level child one line at
  * `depth`, sub-buckets listed as leaves (their accounts are on their own page), by value.
  */
-function mixedChildLines(
+function mixedChildBlocks(
   children: NavTreeNodeDto[],
   rows: DashboardAccountRow[],
   depth: 1 | 2,
   dash: BreakdownDash,
   rowsById: Map<number, DashboardAccountRow>
-): CardBreakdownLine[] {
-  const out: CardBreakdownLine[] = [];
+): ValuedBlock[] {
+  const out: ValuedBlock[] = [];
   for (const c of children) {
     if (c.account_id != null) {
-      out.push(...accountLines(rows.filter((r) => r.account_id === c.account_id), depth));
+      out.push(...accountBlocks(rows.filter((r) => r.account_id === c.account_id), depth));
       continue;
     }
     const line = groupLine(c, rowsUnder(c, rows), depth, dash, rowsById);
-    if (line) out.push(line);
+    if (line) out.push({ key: breakdownBlockKey(c), value: line.value, lines: [line] });
   }
   return sortByValueDesc(out);
 }
@@ -119,6 +133,7 @@ function breakdownBlockForNavNode(
   activeRows: DashboardAccountRow[],
   dash: BreakdownDash,
   rowsById: Map<number, DashboardAccountRow>,
+  card: NavTreeNodeDto,
   leafLike = false
 ): CardBreakdownLine[] | null {
   const nodeRows = rowsUnder(node, activeRows);
@@ -140,41 +155,47 @@ function breakdownBlockForNavNode(
   }
   const head = groupLine(node, nodeRows, 0, dash, rowsById)!;
   if (leafLike) return [head];
+  // The lines under a head line are capped like the card's top level (`stripBreakdownCap.ts`).
+  const capped = (blocks: ValuedBlock[], parent: NavTreeNodeDto, depth: 1 | 2) =>
+    capBreakdownBlocks(blocks, card, dash, { parent, depth });
   const lines: CardBreakdownLine[] = [head];
 
   const mixed = mixedNavChildren(node);
   if (mixed) {
-    lines.push(...mixedChildLines(mixed, nodeRows, 1, dash, rowsById));
+    lines.push(...capped(mixedChildBlocks(mixed, nodeRows, 1, dash, rowsById), node, 1));
     return lines;
   }
 
   const innerGroups = portfolioStripGroupChildren(node).filter((c) => c.route_path?.trim());
   if (innerGroups.length >= 1) {
+    const groupBlocks: ValuedBlock[] = [];
     for (const g of innerGroups) {
       const gRows = rowsUnder(g, nodeRows);
       const line = groupLine(g, gRows, 1, dash, rowsById);
       if (!line) continue;
-      lines.push(line);
+      const gLines: CardBreakdownLine[] = [line];
       const gMixed = mixedNavChildren(g);
       if (gMixed) {
-        lines.push(...mixedChildLines(gMixed, gRows, 2, dash, rowsById));
-        continue;
-      }
-      const accountKids = portfolioStripAccountChildren(g);
-      if (accountKids.length >= 1) {
-        const leafIds = new Set<number>();
-        for (const ak of accountKids) {
-          for (const id of navAccountIdSet(ak)) leafIds.add(id);
-        }
-        lines.push(...accountLines(gRows.filter((r) => leafIds.has(r.account_id)), 2));
+        gLines.push(...capped(mixedChildBlocks(gMixed, gRows, 2, dash, rowsById), g, 2));
       } else {
-        lines.push(...accountLines(gRows, 2));
+        const accountKids = portfolioStripAccountChildren(g);
+        if (accountKids.length >= 1) {
+          const leafIds = new Set<number>();
+          for (const ak of accountKids) {
+            for (const id of navAccountIdSet(ak)) leafIds.add(id);
+          }
+          gLines.push(...capped(accountBlocks(gRows.filter((r) => leafIds.has(r.account_id)), 2), g, 2));
+        } else {
+          gLines.push(...capped(accountBlocks(gRows, 2), g, 2));
+        }
       }
+      groupBlocks.push({ key: breakdownBlockKey(g), value: line.value, lines: gLines });
     }
+    lines.push(...capped(groupBlocks, node, 1));
     return lines;
   }
 
-  lines.push(...accountLines(nodeRows, 1));
+  lines.push(...capped(accountBlocks(nodeRows, 1), node, 1));
   return lines;
 }
 
@@ -198,23 +219,24 @@ export function buildNavCardBreakdown(
    * nesting collapse.
    */
   if (childNodes.length === 0) {
-    return accountLines(active, 0);
+    return capBreakdownBlocks(accountBlocks(active, 0), navNode, dash);
   }
 
   // Beside accounts a sub-bucket is listed as a leaf (Portafolio IPSA among Acciones' stocks).
   const leafLikeGroups = mixedNavChildren(navNode) != null;
-  const blocks: { value: number | null; lines: CardBreakdownLine[] }[] = [];
+  const blocks: { key: string; value: number | null; lines: CardBreakdownLine[] }[] = [];
   for (const child of childNodes) {
     const block = breakdownBlockForNavNode(
       child,
       active,
       dash,
       rowsById,
+      navNode,
       leafLikeGroups && child.account_id == null
     );
     if (!block?.length) continue;
-    blocks.push({ value: block[0]!.value, lines: block });
+    blocks.push({ key: breakdownBlockKey(child), value: block[0]!.value, lines: block });
   }
   if (!blocks.length) return null;
-  return sortByValueDesc(blocks).flatMap((b) => b.lines);
+  return capBreakdownBlocks(sortByValueDesc(blocks), navNode, dash);
 }

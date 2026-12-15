@@ -1034,8 +1034,10 @@ function aggregateBlockByBuckets(
       dataKey: m.dataKey,
       valueSeriesType: "data",
       ...(m.name_i18n_key ? { name_i18n_key: m.name_i18n_key } : {}),
+      ...(m.name_i18n_params ? { name_i18n_params: m.name_i18n_params } : {}),
       ...(anyMemberDep ? { depositDataKey: m.depKey } : {}),
       ...(color_rgb ? { color_rgb } : {}),
+      ...(m.member_names ? { member_names: m.member_names } : {}),
     };
     return line;
   });
@@ -1067,8 +1069,12 @@ function aggregateBlockByBuckets(
         ...(baseTotal.color_rgb
           ? {}
           : (() => {
+              // The «Others» band's neutral grey is no colour of the group's.
               const avg = averageRgbTriplets(
-                synth.map((s) => s.color_rgb).filter((c): c is string => Boolean(c))
+                synth
+                  .filter((s) => !s.member_names)
+                  .map((s) => s.color_rgb)
+                  .filter((c): c is string => Boolean(c))
               );
               return avg ? { color_rgb: avg } : {};
             })()),
@@ -1090,7 +1096,9 @@ function buildProportionalFromBlock(block: GroupTabValuationBlock): Proportional
       dataKey: a.dataKey,
       name: a.name,
       ...(a.name_i18n_key != null ? { name_i18n_key: a.name_i18n_key } : {}),
+      ...(a.name_i18n_params ? { name_i18n_params: a.name_i18n_params } : {}),
       ...(a.color_rgb != null ? { color_rgb: a.color_rgb } : {}),
+      ...(a.member_names ? { member_names: a.member_names } : {}),
       account_id: a.account_id,
     }));
   return buildProportionalFromPoints(block.points, lines);

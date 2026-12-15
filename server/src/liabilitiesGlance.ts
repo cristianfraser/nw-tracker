@@ -32,6 +32,22 @@ import { liabilityGroups } from "./navTreeModel.js";
 import type { TsUnit } from "./rates.js";
 import { mortgageUpcomingMonthsByLoan, UPCOMING_PAYMENTS_HORIZON_MONTHS } from "./upcomingPayments.js";
 
+/** A month listing this many loan cuotas or more shows them as one line that opens (`loans_folded`). */
+const UPCOMING_LOANS_FOLD_MIN = 3;
+
+/** A month's loan cuotas as one line, when there are enough of them to fold (`loans_folded`). */
+export function foldUpcomingLoans(
+  loans: readonly Pick<LiabilitiesUpcomingPartDto, "account_id" | "amount" | "estimate">[],
+  unit: string
+): LiabilitiesUpcomingMonthDto["loans_folded"] {
+  if (loans.length < UPCOMING_LOANS_FOLD_MIN) return null;
+  return {
+    count: new Set(loans.map((l) => l.account_id)).size,
+    amount: roundToCurrency(loans.reduce((a, l) => a + l.amount, 0), unit),
+    estimate: loans.some((l) => l.estimate),
+  };
+}
+
 /** The page's node and its two groups. */
 export const LIABILITIES_ROOT_SLUG = "liabilities";
 export const CREDIT_CARD_GROUP_SLUG = "liabilities_credit_card";
@@ -162,7 +178,8 @@ export async function buildLiabilitiesGlance(slug: string, unit: TsUnit): Promis
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([month, m]) => {
       const parts = [...m.loans, ...m.cards];
-      return { month, total: roundToCurrency(parts.reduce((a, p) => a + p.amount, 0), unit), parts };
+      const loans_folded = foldUpcomingLoans(m.loans, unit);
+      return { month, total: roundToCurrency(parts.reduce((a, p) => a + p.amount, 0), unit), parts, loans_folded };
     });
 
   const total = roundToCurrency((cards?.owed ?? 0) + (mortgage?.balance ?? 0), unit);
