@@ -380,6 +380,56 @@ describe("fintualEmailImport", () => {
     ).toBeNull();
   });
 
+  it("keeps two same-peso dollar purchases a few days apart as two events", () => {
+    // A second «Compraste dólares» of the same pesos four days after the first was matched to
+    // the first purchase's row and never booked.
+    const accounts = db.prepare(`SELECT id FROM accounts ORDER BY id LIMIT 2`).all() as {
+      id: number;
+    }[];
+    if (accounts.length < 2) return;
+    const [from, to] = [accounts[0]!.id, accounts[1]!.id];
+    db.prepare(
+      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount,
+         counter_currency, occurred_on, flow_kind, note)
+       VALUES (?, ?, 300000, 'clp', 291.4, 'usd', '2026-08-03', 'fx_exchange', 'vitest-fx-first')`
+    ).run(from, to);
+    const firstId = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
+    created.push(firstId);
+
+    const purchase = (occurred_on: string, dollars: number): FintualPlannedMovement => ({
+      source: DIVIDEND,
+      occurred_on,
+      from_account_id: from,
+      to_account_id: to,
+      account_id: null,
+      amount: 300000,
+      currency: "clp",
+      counter_amount: dollars,
+      counter_currency: "usd",
+      create_account: null,
+      units_delta: null,
+      flow_kind: "fx_exchange",
+      note: "vitest",
+      duplicate_of: null,
+      requires_manual: null,
+    });
+
+    const [first, second] = markFintualDuplicates([
+      purchase("2026-08-03", 291.4),
+      purchase("2026-08-07", 292.1),
+    ]);
+    expect(first!.duplicate_of).toBe(firstId);
+    expect(second!.duplicate_of).toBeNull();
+
+    // Same pesos and dollars: still one row for one mail, the nearer mail keeps it.
+    const [early, onDay] = markFintualDuplicates([
+      purchase("2026-07-31", 291.4),
+      purchase("2026-08-03", 291.4),
+    ]);
+    expect(onDay!.duplicate_of).toBe(firstId);
+    expect(early!.duplicate_of).toBeNull();
+  });
+
   it("books a retiro to the Fintual balance as goal → Fintual CLP, never touching checking", () => {
     const group = db.prepare(`SELECT id FROM asset_groups ORDER BY id LIMIT 1`).get() as
       | { id: number }

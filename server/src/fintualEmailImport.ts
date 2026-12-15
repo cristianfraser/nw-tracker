@@ -17,7 +17,7 @@
  * e-mail-dated row and a certificado-dated one for the same event recognise each other.
  */
 import { marketSymbol } from "./marketSymbols.js";
-import { addDaysIso } from "nw-tracker-contracts";
+import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts";
 import { accountIdForEquityTicker, accountsWithEquityTicker, accountsWithEquityTickerAtBroker } from "./accountEquityTicker.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
@@ -124,7 +124,7 @@ const FX_SANITY_MAX_CLP_PER_USD = 2000;
 
 
 const findNearbyTransfers = db.prepare(
-  `SELECT id, occurred_on, amount FROM movements
+  `SELECT id, occurred_on, amount, counter_amount, counter_currency FROM movements
    WHERE from_account_id = ? AND to_account_id = ? AND currency = ?
      AND occurred_on BETWEEN ? AND ?`
 );
@@ -420,21 +420,65 @@ export function planFintualEmailMovement(
   }
 }
 
-/** Flag anything already in the ledger, tolerating the accrual-vs-payment date gap. */
+type NearbyTransferRow = {
+  id: number;
+  occurred_on: string;
+  amount: number;
+  counter_amount: number | null;
+  counter_currency: string | null;
+};
+
+/** Same money to the cent: both legs when the mail states a counter leg (a «Compraste dólares»). */
+function nearbyTransferMatches(p: FintualPlannedMovement, r: NearbyTransferRow): boolean {
+  if (Math.abs(Number(r.amount) - p.amount) >= 0.005) return false;
+  if (p.counter_amount == null) return true;
+  return (
+    r.counter_amount != null &&
+    r.counter_currency === p.counter_currency &&
+    Math.abs(Number(r.counter_amount) - p.counter_amount) < 0.005
+  );
+}
+
+/**
+ * Flag anything already in the ledger, tolerating the accrual-vs-payment date gap.
+ *
+ * One ledger row stands for one mail: two dollar purchases of the same pesos a few days apart are
+ * two events, so a row claimed by one mail (the nearest in date first, then the older mail) is
+ * not a duplicate for another. A row the planner already named (`duplicate_of`) is claimed too.
+ */
 export function markFintualDuplicates(
   planned: readonly FintualPlannedMovement[]
 ): FintualPlannedMovement[] {
-  return planned.map((p) => {
-    if (p.from_account_id == null || p.to_account_id == null) return p;
+  const claimed = new Set<number>();
+  for (const p of planned) if (p.duplicate_of != null) claimed.add(p.duplicate_of);
+
+  const candidates: { index: number; id: number; distance: number }[] = [];
+  planned.forEach((p, index) => {
+    if (p.duplicate_of != null || p.from_account_id == null || p.to_account_id == null) return;
     const rows = findNearbyTransfers.all(
       p.from_account_id,
       p.to_account_id,
       p.currency,
       addDaysIso(p.occurred_on, -EMAIL_MATCH_WINDOW_DAYS),
       addDaysIso(p.occurred_on, EMAIL_MATCH_WINDOW_DAYS)
-    ) as { id: number; occurred_on: string; amount: number }[];
-    const hit = rows.find((r) => Math.abs(Number(r.amount) - p.amount) < 0.005);
-    return hit ? { ...p, duplicate_of: hit.id } : p;
+    ) as NearbyTransferRow[];
+    for (const r of rows) {
+      if (!nearbyTransferMatches(p, r)) continue;
+      const distance = Math.abs(daysBetweenIso(p.occurred_on, r.occurred_on));
+      candidates.push({ index, id: r.id, distance });
+    }
+  });
+  candidates.sort((a, b) => a.distance - b.distance || a.index - b.index || a.id - b.id);
+
+  const duplicateOf = new Map<number, number>();
+  for (const c of candidates) {
+    if (duplicateOf.has(c.index) || claimed.has(c.id)) continue;
+    duplicateOf.set(c.index, c.id);
+    claimed.add(c.id);
+  }
+  return planned.map((p, index) => {
+    const id = duplicateOf.get(index);
+    return id == null ? p : { ...p, duplicate_of: id };
   });
 }
 
