@@ -10,6 +10,7 @@ import {
 import { receiveIngestDocument, type IngestApplyContext, type IngestHandlerResult } from "./ingestReceiver.js";
 import { applyBankAccountMovements } from "./bankAccountMovementsApply.js";
 import { applyBankAccountBalances } from "./bankAccountBalances.js";
+import { applyBrokerBalances } from "./brokerBalances.js";
 import { applyBankProductSummary } from "./bankProductSummaryApply.js";
 import { applyBankTransferNotices } from "./bankTransferNotices.js";
 import { applyIncomingWires } from "./incomingWires.js";
@@ -180,6 +181,9 @@ const HANDLERS: IngestHandlerMap = {
           : applyRacionalRead(payload, envelope.source.ref);
       return { details };
     },
+  },
+  "broker.balances": {
+    apply: ({ payload, envelope }) => ({ details: applyBrokerBalances(payload, envelope.source.ref) }),
   },
   "broker.notifications": { apply: ({ payload }) => ({ details: applyBrokerNotifications(payload) }) },
   "card.payment_receipt": {

@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { brokerBalancesKind } from "nw-tracker-contracts";
+import { decodeFintualWalletBalance } from "./walletBalance.js";
+
+const wallet = (over: Record<string, unknown> = {}) => ({
+  stocksWallet: {
+    id: "1",
+    balance: { amount: 123.456, currency: "USD" },
+    pendingAssetBuysAmount: 10,
+    updatedAt: "2097-01-02T15:04:05.000-03:00",
+    ...over,
+  },
+});
+
+describe("decodeFintualWalletBalance", () => {
+  it("reads the dollar balance to the cent, the pending buys beside it, and sends as broker.balances", () => {
+    const b = decodeFintualWalletBalance(wallet());
+    expect(b).toEqual({
+      currency: "usd",
+      cash: 123.46,
+      stated: { pending_asset_buys: 10 },
+      stated_at: "2097-01-02T18:04:05.000Z",
+    });
+    expect(() =>
+      brokerBalancesKind.payload.parse({ broker: "fintual", read_at: "2097-01-02T18:05:00Z", balances: [b] })
+    ).not.toThrow();
+  });
+
+  it("throws on a changed shape or another currency, never reads it as zero", () => {
+    expect(() => decodeFintualWalletBalance({})).toThrow(/stocksWallet missing/);
+    expect(() => decodeFintualWalletBalance(wallet({ balance: { amount: 1, currency: "CLP" } }))).toThrow(/expected USD/);
+    expect(() => decodeFintualWalletBalance(wallet({ balance: { amount: null, currency: "USD" } }))).toThrow(/not a number/);
+    expect(() => decodeFintualWalletBalance(wallet({ pendingAssetBuysAmount: undefined }))).toThrow(/pendingAssetBuysAmount/);
+    expect(() => decodeFintualWalletBalance(wallet({ updatedAt: "yesterday" }))).toThrow(/updatedAt/);
+  });
+
+  it("a wallet without updatedAt is stated without a time", () => {
+    expect(decodeFintualWalletBalance(wallet({ updatedAt: null })).stated_at).toBeNull();
+  });
+});
