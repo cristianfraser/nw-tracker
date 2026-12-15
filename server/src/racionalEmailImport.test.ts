@@ -145,6 +145,43 @@ describe("planRacionalEmailMovements", () => {
     expect(dep2.requires_manual ?? "").toContain("convert it to a transfer");
   });
 
+  it("lets one ledger row stand for one mail: a same-day twin conversion is booked, not a duplicate", () => {
+    const ymd = safeYmd();
+    const existing = Number(
+      db
+        .prepare(
+          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency,
+             flow_kind, occurred_on, note)
+           VALUES (?, ?, 1000000, 'clp', 1086.49, 'usd', 'fx_exchange', ?, 'vitest-racional-email')`
+        )
+        .run(racionalClp.id, racionalUsd.id, ymd).lastInsertRowid
+    );
+    const [first, second] = planRacionalEmailMovements([
+      conversion(`${ymd}T14:00:00.000Z`, "<vitest-conv-a@test>", 1_000_000),
+      conversion(`${ymd}T18:00:00.000Z`, "<vitest-conv-b@test>", 1_000_000),
+    ]);
+    expect(first).toMatchObject({ duplicate_of: existing, requires_manual: null });
+    expect(second).toMatchObject({ duplicate_of: null, requires_manual: null });
+  });
+
+  it("lets one ledger transfer stand for one deposit mail, the nearest one", () => {
+    const ymd = safeYmd();
+    const existing = Number(
+      db
+        .prepare(
+          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note)
+           VALUES (?, ?, 1000000, 'clp', ?, 'vitest-racional-email')`
+        )
+        .run(checking.id, racionalClp.id, chileCalendarAddDays(ymd, -2)).lastInsertRowid
+    );
+    const planned = planRacionalEmailMovements([
+      deposit(`${chileCalendarAddDays(ymd, -1)}T16:00:00.000Z`, "<vitest-dep-a@test>"),
+      deposit(`${ymd}T16:00:00.000Z`, "<vitest-dep-b@test>"),
+    ]);
+    expect(planned.map((p) => p.duplicate_of)).toEqual([existing, null]);
+    expect(planned.map((p) => p.requires_manual)).toEqual([null, null]);
+  });
+
   it("requires manual entry when the conversion preview lacks the CLP leg", () => {
     const ymd = safeYmd();
     // A pre-2026-08 short capture printed no «con tu depósito de $X»: no CLP leg to book.

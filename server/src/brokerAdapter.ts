@@ -7,12 +7,13 @@
  * broker through it and share the two rules written once below: {@link planDepositFromMail} and
  * {@link pairDividendPayout}. A new broker is a new adapter.
  */
-import type { BrokerNotificationPlanRow } from "nw-tracker-contracts";
+import { daysBetweenIso, type BrokerNotificationPlanRow } from "nw-tracker-contracts";
 import { accountIdForEquityTicker, accountsWithEquityTicker } from "./accountEquityTicker.js";
 import { chileCalendarAddDays } from "./chileDate.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
 import { AccountNotFoundError, accountWithRole } from "./accountRoles.js";
 import { db } from "./db.js";
+import type { LedgerCandidate } from "./matching/ledgerClaims.js";
 import { nextChileBusinessDayYmd } from "./marketHolidays.js";
 
 /**
@@ -152,12 +153,18 @@ export function brokerAdapter(broker: BrokerSlug): BrokerAdapter {
 export type DepositFromMailPlan = {
   from_account_id: number | null;
   to_account_id: number | null;
-  duplicate_of: number | null;
+  /**
+   * Transfers of the same pesos within the adapter's lead days that this deposit may already be.
+   * Which one it is, if any, is decided across the whole batch (`claimLedgerRows`): one transfer
+   * stands for one mail, so a second deposit of the same pesos days later is not its duplicate.
+   */
+  ledger_candidates: LedgerCandidate[];
+  /** For a human when no transfer on file stands for the mail. */
   requires_manual: string | null;
 };
 
 const stmtRecentCheckingTransfers = db.prepare(
-  `SELECT id, amount FROM movements
+  `SELECT id, amount, occurred_on FROM movements
    WHERE occurred_on BETWEEN ? AND ? AND from_account_id = ? AND to_account_id = ? AND currency = ?`
 );
 
@@ -187,7 +194,7 @@ export function accountOrNull(resolve: () => number): number | null {
  * the transfer's checking leg (`superseded_by_transfer`) and brings its posting day.
  */
 export function planDepositFromMail(adapter: BrokerAdapter, occurredOn: string, amount: number): DepositFromMailPlan {
-  const plan: DepositFromMailPlan = { from_account_id: null, to_account_id: null, duplicate_of: null, requires_manual: null };
+  const plan: DepositFromMailPlan = { from_account_id: null, to_account_id: null, ledger_candidates: [], requires_manual: null };
   const checking = accountOrNull(() => checkingAccountId());
   const brokerClp = accountOrNull(() => adapter.cashAccountId("clp"));
   if (checking == null || brokerClp == null) {
@@ -197,13 +204,15 @@ export function planDepositFromMail(adapter: BrokerAdapter, occurredOn: string, 
   plan.to_account_id = brokerClp;
   const lead = adapter.depositFromMail.duplicateLeadDays;
   if (lead != null) {
-    const dup = (
+    plan.ledger_candidates = (
       stmtRecentCheckingTransfers.all(chileCalendarAddDays(occurredOn, -lead), occurredOn, checking, brokerClp, "clp") as {
         id: number;
         amount: number;
+        occurred_on: string;
       }[]
-    ).find((r) => Math.abs(Number(r.amount) - amount) <= AMOUNT_TOLERANCE);
-    if (dup) return { ...plan, duplicate_of: dup.id };
+    )
+      .filter((r) => Math.abs(Number(r.amount) - amount) <= AMOUNT_TOLERANCE)
+      .map((r) => ({ id: r.id, distance: Math.abs(daysBetweenIso(occurredOn, r.occurred_on)) }));
   }
   const existingDebit = stmtSingleLegCheckingDebit.get(checking, amount, occurredOn, adapter.depositFromMail.debitWindowEnd(occurredOn)) as
     | { id: number }

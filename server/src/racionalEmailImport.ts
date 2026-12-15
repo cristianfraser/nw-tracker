@@ -29,15 +29,16 @@
  * breakdown in `movement_dividend_details`).
  *
  * Dedupe is ledger-based (scans are re-read every run, like the Fintual import): a transfer of
- * the same legs/amount on the mail's own day is the same event. Mail dates are authoritative —
- * there is no bank-date skew on this side — so the window is same-day only; genuine same-day
- * equal twins are the known (rare) limitation and would report as duplicates for manual entry.
+ * the same legs/amount on the mail's own day is the same event, one row per mail (two same-day
+ * mails of equal money are two events, each booked once). Mail dates are authoritative — there
+ * is no bank-date skew on this side — so the window is same-day only.
  */
 import { marketSymbol } from "./marketSymbols.js";
 import { accountsWithEquityTicker } from "./accountEquityTicker.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
+import { claimLedgerRows, type LedgerCandidate } from "./matching/ledgerClaims.js";
 import {
   accountOrNull,
   brokerAdapter,
@@ -84,24 +85,18 @@ const stmtSameDayTransfers = db.prepare(
    WHERE occurred_on = ? AND from_account_id = ? AND to_account_id = ? AND currency = ?`
 );
 
-/** Existing transfer with the same legs/amount on the same day (re-read scans, re-runs). */
-function sameDayDuplicateId(p: {
-  occurred_on: string;
-  from_account_id: number;
-  to_account_id: number;
-  currency: string;
-  amount: number;
-}): number | null {
+/** Transfers of the row's legs and amount on its own day: what may already stand for its mail. */
+function sameDayCandidates(p: RacionalEmailPlannedMovement): LedgerCandidate[] {
+  if (p.requires_manual != null || p.from_account_id == null || p.to_account_id == null) return [];
   const rows = stmtSameDayTransfers.all(
     p.occurred_on,
     p.from_account_id,
     p.to_account_id,
     p.currency
   ) as { id: number; amount: number }[];
-  for (const r of rows) {
-    if (Math.abs(Number(r.amount) - p.amount) <= AMOUNT_TOLERANCE) return r.id;
-  }
-  return null;
+  return rows
+    .filter((r) => Math.abs(Number(r.amount) - p.amount) <= AMOUNT_TOLERANCE)
+    .map((r) => ({ id: r.id, distance: 0 }));
 }
 
 /**
@@ -121,7 +116,7 @@ function racionalEquityBucketSlug(racionalUsdId: number): string | null {
   return rows.length === 1 ? rows[0]!.slug : null;
 }
 
-function planDeposit(event: BrokerNotification): RacionalEmailPlannedMovement {
+function planDeposit(event: BrokerNotification): { row: RacionalEmailPlannedMovement; candidates: LedgerCandidate[] } {
   const occurredOn = mailChileYmd(event);
   const base: RacionalEmailPlannedMovement = {
     source: event,
@@ -141,9 +136,10 @@ function planDeposit(event: BrokerNotification): RacionalEmailPlannedMovement {
     requires_manual: null,
   };
   if (event.amount == null || !(event.amount > 0)) {
-    return { ...base, requires_manual: "deposit mail carries no amount" };
+    return { row: { ...base, requires_manual: "deposit mail carries no amount" }, candidates: [] };
   }
-  return { ...base, ...planDepositFromMail(brokerAdapter("racional"), occurredOn, event.amount) };
+  const { ledger_candidates, ...deposit } = planDepositFromMail(brokerAdapter("racional"), occurredOn, event.amount);
+  return { row: { ...base, ...deposit }, candidates: ledger_candidates };
 }
 
 function planConversion(event: BrokerNotification): RacionalEmailPlannedMovement {
@@ -190,14 +186,6 @@ function planConversion(event: BrokerNotification): RacionalEmailPlannedMovement
   }
   base.from_account_id = racionalClp;
   base.to_account_id = racionalUsd;
-  const dup = sameDayDuplicateId({
-    occurred_on: occurredOn,
-    from_account_id: racionalClp,
-    to_account_id: racionalUsd,
-    currency: "clp",
-    amount: event.clp_amount,
-  });
-  if (dup != null) return { ...base, duplicate_of: dup };
   return base;
 }
 
@@ -265,17 +253,6 @@ function planBuy(event: BrokerNotification): RacionalEmailPlannedMovement {
     }
     base.create_account = { ticker: event.ticker, name: event.ticker, bucket_slug: bucket };
   }
-
-  if (base.to_account_id != null) {
-    const dup = sameDayDuplicateId({
-      occurred_on: occurredOn,
-      from_account_id: racionalUsd,
-      to_account_id: base.to_account_id,
-      currency: "usd",
-      amount: event.amount,
-    });
-    if (dup != null) return { ...base, duplicate_of: dup };
-  }
   return base;
 }
 
@@ -322,32 +299,45 @@ function planSell(event: BrokerNotification): RacionalEmailPlannedMovement {
     return { ...base, requires_manual: `cannot tell which position sold ${event.ticker}: ${(e as Error).message}` };
   }
   base.from_account_id = holder;
-  const dup = sameDayDuplicateId({
-    occurred_on: occurredOn,
-    from_account_id: holder,
-    to_account_id: racionalUsd,
-    currency: "usd",
-    amount: event.amount,
-  });
-  if (dup != null) return { ...base, duplicate_of: dup };
   return base;
 }
 
-/** Plan the writable Racional notifications (mail order — deposit → conversion → buy / sell). */
+/**
+ * Plan the writable Racional notifications (mail order — deposit → conversion → buy / sell).
+ *
+ * A row already in the ledger is a duplicate, one ledger row standing for one mail across the
+ * whole batch (`claimLedgerRows`): two real same-day conversions or buys of the same money are
+ * two rows, and a deposit's transfer is claimed by the nearest deposit mail only. A deposit no
+ * transfer stands for keeps its own verdict (a debit checking already lists is for a human).
+ */
 export function planRacionalEmailMovements(
   events: readonly BrokerNotification[]
 ): RacionalEmailPlannedMovement[] {
-  const out: RacionalEmailPlannedMovement[] = [];
+  const rows: RacionalEmailPlannedMovement[] = [];
+  const candidates: LedgerCandidate[][] = [];
   const sorted = [...events].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
   for (const e of sorted) {
-    if (e.kind === "deposit") out.push(planDeposit(e));
-    else if (e.kind === "wallet_funded") out.push(planConversion(e));
-    else if (e.kind === "buy") out.push(planBuy(e));
-    else if (e.kind === "sell") out.push(planSell(e));
+    if (e.kind === "deposit") {
+      const { row, candidates: onFile } = planDeposit(e);
+      rows.push(row);
+      candidates.push(onFile);
+      continue;
+    }
+    let row: RacionalEmailPlannedMovement;
+    if (e.kind === "wallet_funded") row = planConversion(e);
+    else if (e.kind === "buy") row = planBuy(e);
+    else if (e.kind === "sell") row = planSell(e);
     // A dividend mail is a nudge for the browser crawl (its subject amount is gross — see the
     // module comment); portfolio_buy (CLP portafolio) is unmapped here.
+    else continue;
+    rows.push(row);
+    candidates.push(sameDayCandidates(row));
   }
-  return out;
+  const claimed = claimLedgerRows(candidates);
+  return rows.map((row, i) => {
+    const id = claimed[i];
+    return id == null ? row : { ...row, duplicate_of: id, requires_manual: null };
+  });
 }
 
 export type RacionalEmailApplyResult = {

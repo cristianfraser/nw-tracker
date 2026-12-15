@@ -31,6 +31,7 @@ import {
   planDepositFromMail,
 } from "./brokerAdapter.js";
 import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
+import { claimLedgerRows } from "./matching/ledgerClaims.js";
 import { recordSyntheticRetiroTransfer } from "./fintualSyntheticRetiros.js";
 import {
   findUnpairedBankCredit,
@@ -270,7 +271,10 @@ export function planFintualEmailMovement(
       if (event.currency !== "clp") { // convention-ok: a Fintual deposit mail is a peso deposit
         return { ...base, currency: "clp" as const, requires_manual: `deposit in ${event.currency ?? "no currency"} — only peso deposits are mapped` };
       }
-      return { ...base, currency: "clp" as const, ...planDepositFromMail(brokerAdapter("fintual"), occurred_on, base.amount) };
+      // Fintual's adapter declares no lead days: its deposits are found on file by
+      // `markFintualDuplicates`, like every other row of the batch.
+      const { ledger_candidates: _none, ...deposit } = planDepositFromMail(brokerAdapter("fintual"), occurred_on, base.amount);
+      return { ...base, currency: "clp" as const, ...deposit };
     }
     case "wallet_funded": {
       // «Compraste dólares»: pesos of the Fintual balance → dollars, the shape of the hand-entered
@@ -449,12 +453,11 @@ function nearbyTransferMatches(p: FintualPlannedMovement, r: NearbyTransferRow):
 export function markFintualDuplicates(
   planned: readonly FintualPlannedMovement[]
 ): FintualPlannedMovement[] {
-  const claimed = new Set<number>();
-  for (const p of planned) if (p.duplicate_of != null) claimed.add(p.duplicate_of);
+  const taken = new Set<number>();
+  for (const p of planned) if (p.duplicate_of != null) taken.add(p.duplicate_of);
 
-  const candidates: { index: number; id: number; distance: number }[] = [];
-  planned.forEach((p, index) => {
-    if (p.duplicate_of != null || p.from_account_id == null || p.to_account_id == null) return;
+  const candidates = planned.map((p) => {
+    if (p.duplicate_of != null || p.from_account_id == null || p.to_account_id == null) return null;
     const rows = findNearbyTransfers.all(
       p.from_account_id,
       p.to_account_id,
@@ -462,22 +465,13 @@ export function markFintualDuplicates(
       addDaysIso(p.occurred_on, -EMAIL_MATCH_WINDOW_DAYS),
       addDaysIso(p.occurred_on, EMAIL_MATCH_WINDOW_DAYS)
     ) as NearbyTransferRow[];
-    for (const r of rows) {
-      if (!nearbyTransferMatches(p, r)) continue;
-      const distance = Math.abs(daysBetweenIso(p.occurred_on, r.occurred_on));
-      candidates.push({ index, id: r.id, distance });
-    }
+    return rows
+      .filter((r) => nearbyTransferMatches(p, r))
+      .map((r) => ({ id: r.id, distance: Math.abs(daysBetweenIso(p.occurred_on, r.occurred_on)) }));
   });
-  candidates.sort((a, b) => a.distance - b.distance || a.index - b.index || a.id - b.id);
-
-  const duplicateOf = new Map<number, number>();
-  for (const c of candidates) {
-    if (duplicateOf.has(c.index) || claimed.has(c.id)) continue;
-    duplicateOf.set(c.index, c.id);
-    claimed.add(c.id);
-  }
+  const claimed = claimLedgerRows(candidates, taken);
   return planned.map((p, index) => {
-    const id = duplicateOf.get(index);
+    const id = claimed[index];
     return id == null ? p : { ...p, duplicate_of: id };
   });
 }
