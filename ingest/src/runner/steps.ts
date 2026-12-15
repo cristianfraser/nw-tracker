@@ -10,6 +10,7 @@ import {
 } from "nw-tracker-contracts";
 import { readStepResult, STEP_RESULT_ENV, type StepResult } from "../stepResult.js";
 import { KILL_GRACE_MS } from "./stepTimeouts.js";
+import { foreignDescendantGroups, readProcessTable } from "../processTree.js";
 
 /**
  * What a step holds while it runs (its atom's, `atoms.ts`). The lanes (`lanes.ts`) run at most one
@@ -156,7 +157,9 @@ export function logStamp(now: Date = new Date()): string {
  * Commands run in the ingest package (`cwd`) with their output appended to `logFd`. Each runs as
  * `/bin/sh -c` of its script's command string, in its own process group, with the package's and
  * the repo's `node_modules/.bin` on the PATH; at its time limit the whole group gets SIGTERM, then
- * SIGKILL after `killGraceMs`. `scripts` is `ingest/package.json`'s unless handed in (tests).
+ * SIGKILL after `killGraceMs`, and so does every process group its processes started (a browser
+ * leads one of its own, which a signal to the step's group never reaches). `scripts` is
+ * `ingest/package.json`'s unless handed in (tests).
  */
 export function processStepRunner(opts: {
   cwd: string;
@@ -206,34 +209,68 @@ export function processStepRunner(opts: {
         // Runs inside timers and event handlers: a throw there would kill the service mid-run, so
         // an unexpected error is written to the run log and the step still ends (by its limit or
         // the hard kill). ESRCH: the group is already gone, nothing left to kill.
-        const killGroup = (signal: NodeJS.Signals) => {
+        const sendToGroup = (group: number, signal: NodeJS.Signals, quiet: readonly string[]) => {
+          try {
+            process.kill(-group, signal);
+          } catch (err) {
+            if (!quiet.includes((err as NodeJS.ErrnoException).code ?? "")) stepNote(`could not send ${signal} to process group ${group}: ${String(err)}`);
+          }
+        };
+        const killGroup = (signal: NodeJS.Signals, quiet: readonly string[] = ["ESRCH"]) => {
+          if (child.pid != null) sendToGroup(child.pid, signal, quiet);
+        };
+        // The process groups the step's processes started (Playwright's Chrome leads its own), found
+        // by walking the step's tree while it is whole: once the step's node is killed its Chrome is
+        // reparented to launchd and nothing links it to the step. Kept for the rest of the step, so
+        // a later kill still reaches a group the walk can no longer see.
+        const foreignGroups = new Set<number>();
+        const findForeignGroups = () => {
           if (child.pid == null) return;
           try {
-            process.kill(-child.pid, signal);
+            const rows = readProcessTable();
+            // The runner's own group is never one of them, whatever the tree says.
+            const runnerGroup = rows.find((r) => r.pid === process.pid)?.pgid ?? process.pid;
+            for (const group of foreignDescendantGroups(rows, child.pid, runnerGroup)) {
+              if (!foreignGroups.has(group)) stepNote(`the step started process group ${group}: it is ended with the step`);
+              foreignGroups.add(group);
+            }
           } catch (err) {
-            if ((err as NodeJS.ErrnoException).code !== "ESRCH") stepNote(`could not send ${signal} to the step's process group: ${String(err)}`);
+            stepNote(`could not list the step's processes: ${String(err)}`);
           }
+        };
+        const killForeignGroups = (signal: NodeJS.Signals, quiet: readonly string[] = ["ESRCH"]) => {
+          for (const group of foreignGroups) sendToGroup(group, signal, quiet);
         };
         let hardKill: NodeJS.Timeout | undefined;
         const scheduleHardKill = (why: string) => {
           if (hardKill) return;
           hardKill = setTimeout(() => {
-            stepNote(`${why}: SIGKILL to its process group`);
+            // The step may have started a browser during the grace.
+            findForeignGroups();
+            stepNote(`${why}: SIGKILL to its process group${foreignGroups.size > 0 ? ` and the ${foreignGroups.size} it started` : ""}`);
             killGroup("SIGKILL");
+            killForeignGroups("SIGKILL");
           }, killGraceMs);
         };
         const limit = setTimeout(() => {
           timedOut = true;
-          stepNote(`step timed out after ${formatTimeout(command.timeoutMs)}: SIGTERM to its process group`);
+          findForeignGroups();
+          stepNote(
+            `step timed out after ${formatTimeout(command.timeoutMs)}: SIGTERM to its process group${foreignGroups.size > 0 ? ` and the ${foreignGroups.size} it started` : ""}`
+          );
           killGroup("SIGTERM");
+          killForeignGroups("SIGTERM");
           scheduleHardKill("step still alive after SIGTERM");
         }, command.timeoutMs);
-        // The step's own process ended: whatever it left in its group (a browser helper, a
-        // grandchild) would hold the output pipes open and keep `close` from firing until the
-        // limit, recording a finished step as timed out. Nothing a step starts is meant to outlive
-        // it, so the rest of the group is ended too.
+        // The step's own process ended: whatever it left (a browser, a grandchild) would hold the
+        // output pipes open and keep `close` from firing until the limit, recording a finished step
+        // as timed out. Nothing a step starts is meant to outlive it, so the rest of its group and
+        // the groups its processes started are ended too (found while a member of its group, the
+        // node the shell started, is still alive).
         child.on("exit", () => {
+          findForeignGroups();
           killGroup("SIGTERM");
+          killForeignGroups("SIGTERM");
           scheduleHardKill("step's leftover processes still alive after SIGTERM");
         });
         const onData = (buf: Buffer) => (opts.concurrent ? output.push(buf) : fs.writeSync(opts.logFd, buf));
@@ -245,13 +282,15 @@ export function processStepRunner(opts: {
           stepNote(`could not start: ${err.message}`);
           resolve(127);
         });
-        // `close` waits for the output pipes, which a surviving grandchild holds open: the group
-        // kill reaches it. Whatever is still in the group then (a member that ignored SIGTERM with
-        // its output detached) is killed outright.
+        // `close` waits for the output pipes, which a surviving grandchild holds open: the kills
+        // above reach it. Whatever is still in those groups then (a member that ignored SIGTERM with
+        // its output detached) is killed outright. EPERM here is a group already gone: macOS answers
+        // it for a group whose last members have exited but are not reaped yet.
         child.on("close", (exitCode, signal) => {
           clearTimeout(limit);
           clearTimeout(hardKill);
-          killGroup("SIGKILL");
+          killGroup("SIGKILL", ["ESRCH", "EPERM"]);
+          killForeignGroups("SIGKILL", ["ESRCH", "EPERM"]);
           resolve(timedOut ? STEP_TIMEOUT_EXIT_CODE : (exitCode ?? (signal ? 128 : 1)));
         });
       });

@@ -2,7 +2,7 @@
  * Read the bank's «N cuotas sin interés en todo» promotion page and send what it says as one
  * `card.promotions` (docs/santander-promos-calendar-plan.md §2).
  *
- *   npm run fetch:santander-promos -w nw-tracker-ingest              # every hourly run
+ *   npm run fetch:santander-promos -w nw-tracker-ingest              # the hourly poll, when the server asks (once a day)
  *   … -- --dry-run                                                   # read, then the server applies and rolls back
  *
  * A page with no promotion, or one whose last day has passed, is a clean read that sends
@@ -19,6 +19,10 @@ import { reportStepResult } from "../stepResult.js";
 import { openRunTrace, type TraceWriter } from "../trace.js";
 import { promoEnded, parsePromoPage } from "./parse.js";
 import { readSantanderPromoPage, SANTANDER_PROMO_URL } from "./read.js";
+
+// A run killed mid-wait (a launch or page load past the step's limit) must end: Playwright's own
+// SIGTERM handler closes the browser but left the process alive on 2026-10-17 (as `afc/fetchMain.ts`).
+process.on("SIGTERM", () => process.exit(143));
 
 const dryRun = process.argv.slice(2).includes("--dry-run");
 

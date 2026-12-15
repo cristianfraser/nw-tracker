@@ -13,7 +13,7 @@ import { assertRunAllowed } from "../runGuard.js";
 import { setForceRefetch } from "../documentLedger.js";
 import { assertValidSteps, shouldRunStep } from "../steps.js";
 import type { RunOptions, StepResult } from "../runTypes.js";
-import { isPrivateAppUrl, login, LoginBouncedError, retryLoginVia, type LoginVia } from "./login.js";
+import { isPrivateAppUrl, login, LoginBouncedError } from "./login.js";
 import { assertLoginNotLatched } from "./loginLatch.js";
 import { LOGIN_HOSTS } from "./routes.js";
 import { fetchCardMovements, fetchCardStatements } from "./cards.js";
@@ -47,6 +47,28 @@ const URL_STABILITY_MAX_MS = 5_000;
 
 /** A bounced login waits this long before its one retry: the bank's login call times out about 30 s after a bounce, and an instant second submit met the same refusal (2026-12-03: 4 of 15 hourly reads and a nightly bounced twice). */
 const LOGIN_RETRY_WAIT_MS = 45_000;
+
+/** The prefix of a retry's throwaway profile folder in the temp directory. */
+const RETRY_PROFILE_PREFIX = "nw-santander-retry-";
+/** A throwaway profile untouched this long belongs to a run that was killed before its cleanup. */
+const STALE_RETRY_PROFILE_MS = 60 * 60_000;
+
+/**
+ * Remove the throwaway profiles of runs killed before their cleanup (a step timed out mid-retry:
+ * SIGKILL skips `finally`). Only folders with the retry prefix, untouched for an hour — a run
+ * beside this one cannot be using one that old (the step limit is far shorter).
+ */
+export function sweepStaleRetryProfiles(tmpDir: string, nowMs: number): string[] {
+  const removed: string[] = [];
+  for (const entry of fs.readdirSync(tmpDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !entry.name.startsWith(RETRY_PROFILE_PREFIX)) continue;
+    const dir = path.join(tmpDir, entry.name);
+    if (nowMs - fs.statSync(dir).mtimeMs < STALE_RETRY_PROFILE_MS) continue;
+    fs.rmSync(dir, { recursive: true, force: true });
+    removed.push(dir);
+  }
+  return removed;
+}
 
 /** `cleanup` removes a throwaway browser profile once its session is closed. */
 type Session = { context: BrowserContext; page: Page; keepAlive: SessionKeepAlive; cleanup?: () => void };
@@ -98,6 +120,7 @@ export async function runSantander(opts: RunOptions): Promise<number> {
   assertLoginNotLatched(config.keychain_service, config.rut, opts.force);
   const password = readKeychainSecret(config.keychain_service, config.rut);
   assertRunAllowed("santander", opts.minIntervalMinutes, opts.force);
+  for (const dir of sweepStaleRetryProfiles(os.tmpdir(), Date.now())) log(`removed a killed run's throwaway profile ${dir}`);
   const stamp = runStampNow();
   const recorder = new Recorder(opts.capture, stamp, "santander", SANTANDER_API_HOST_FRAGMENTS);
   const destDir = opts.capture ? ensureDir(path.join(recorder.captureDir ?? "", "downloads")) : resolveInboxDir();
@@ -117,10 +140,10 @@ export async function runSantander(opts: RunOptions): Promise<number> {
    * shows the bank's connection-error card instead of the form (2026-09-25). Waiting here costs
    * nothing on a normal night and applies to a relaunch as well.
    */
-  const openSessionOnce = async (throwaway = false, via: LoginVia = "direct"): Promise<Session> => {
+  const openSessionOnce = async (throwaway = false): Promise<Session> => {
     await waitForHosts(LOGIN_HOSTS);
     // A retry after a bounce runs in a throwaway profile: the saved profile may be what the bank refuses.
-    const profileDir = throwaway ? fs.mkdtempSync(path.join(os.tmpdir(), "nw-santander-retry-")) : null;
+    const profileDir = throwaway ? fs.mkdtempSync(path.join(os.tmpdir(), RETRY_PROFILE_PREFIX)) : null;
     const cleanup = profileDir ? () => fs.rmSync(profileDir, { recursive: true, force: true }) : undefined;
     const context = await (profileDir
       ? launchBrowser({ profileDir, headless: false, background: opts.background })
@@ -134,7 +157,7 @@ export async function runSantander(opts: RunOptions): Promise<number> {
       recorder.attach(page);
       recorder.currentStep = "login";
       try {
-        await login(page, recorder, config.rut, password, { via });
+        await login(page, recorder, config.rut, password);
       } catch (err) {
         // The login is no step: its failure (a bounce back to the login page included) leaves its frames here.
         await recorder.trace?.writeStepEnd(page, "login", false);
@@ -157,8 +180,7 @@ export async function runSantander(opts: RunOptions): Promise<number> {
    * through, so the bounced browser is closed first (its session cookies and tab storage go with
    * it; the saved profile stays). The retry waits `LOGIN_RETRY_WAIT_MS` and uses a throwaway
    * profile, so a refusal tied to the saved profile or to an instant second submit does not repeat.
-   * Never more than one retry: a second bounce fails the step. The retry goes through the homepage
-   * when the two-step page bounced (`retryLoginVia`). A mid-run re-login that bounced hands its
+   * Never more than one retry: a second bounce fails the step. A mid-run re-login that bounced hands its
    * bounce in as `bounced`: that was the first attempt, so only the retry runs (two submissions of
    * the clave per bounce, never three).
    */
@@ -172,12 +194,11 @@ export async function runSantander(opts: RunOptions): Promise<number> {
         bounce = err;
       }
     }
-    const via = retryLoginVia(bounce);
     log(
-      `${errorMessage(bounce).split("\n")[0]} — waiting ${LOGIN_RETRY_WAIT_MS / 1000}s, then logging in once more in a fresh browser with a throwaway profile${via === "homepage" ? ", through the homepage" : ""}`,
+      `${errorMessage(bounce).split("\n")[0]} — waiting ${LOGIN_RETRY_WAIT_MS / 1000}s, then logging in once more in a fresh browser with a throwaway profile`,
     );
     await new Promise((resolve) => setTimeout(resolve, LOGIN_RETRY_WAIT_MS));
-    return await openSessionOnce(true, via);
+    return await openSessionOnce(true);
   };
 
   const closeSession = async (session: Session): Promise<void> => {

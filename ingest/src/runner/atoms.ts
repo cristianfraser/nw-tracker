@@ -1,3 +1,4 @@
+import { SANTANDER_PROMOS_STEP_LABEL } from "nw-tracker-contracts";
 import {
   BANK_SESSION_TIMEOUT_MS,
   DEFAULT_STEP_TIMEOUT_MS,
@@ -295,8 +296,9 @@ export const ATOMS = {
   /**
    * The bank's «cuotas sin interés en todo» page, read in a real Chrome window of its own profile
    * (docs/santander-promos-calendar-plan.md). A failure is logged, never badged: the calendar is the surface.
+   * Its label is the contracts' (the server finds the last read of the page by it).
    */
-  santanderPromos: defineAtom({ id: "santander-promos", script: "fetch:santander-promos", resource: "portal:santander-promos", timeoutMs: PORTAL_STEP_TIMEOUT_MS, failure: "log" }, runDry(HOURLY, "Santander promotions")),
+  santanderPromos: defineAtom({ id: "santander-promos", script: "fetch:santander-promos", resource: "portal:santander-promos", timeoutMs: PORTAL_STEP_TIMEOUT_MS, failure: "log" }, runDry(HOURLY, SANTANDER_PROMOS_STEP_LABEL)),
   /** The holiday calendars: the libraries read at most weekly, feriados.cl checked monthly (docs/holiday-calendars-plan.md). */
   holidayCalendars: defineAtom({ id: "holiday-calendars", script: "fetch:holiday-calendars", resource: "server" }, runDry(DAILY, "Holiday calendars")),
   /**

@@ -5,21 +5,27 @@
  *
  *   npm run import:fintual-acciones              # report only
  *   npm run import:fintual-acciones -- --apply   # write
+ *   npm run import:fintual-acciones -- --apply --force   # write, sending documents already recorded too
  *
  * Reads every PDF under `cfraser/fintual-acciones/{cartolas,certificados}/` (staged by
  * `npm run fetch:fintual-docs`). Idempotent: a breakdown already recorded from the same document
- * is reported as such. Never creates or edits a movement.
+ * is reported as such. Never creates or edits a movement. With `--apply`, a document the server
+ * already recorded whole (same file, same reading, no conflict: `accionesRecorded.ts`) is not sent
+ * again; `--force` sends it anyway.
  *
  * Exit status: non-zero when a printed dividend has no ledger row or several — the broker paid
  * something the ledger does not describe, which must reach the nightly notification — or when
  * the server refuses a document or is not reachable.
  */
+import fs from "node:fs";
 import path from "node:path";
 import { brokerDividendStatementKind, type BrokerDividendStatementApplyDetails } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { dividendStatementPayloadForFile, listFintualAccionesFiles, resolveFintualAccionesDir } from "./acciones.js";
+import { answerIsClean, isRecorded, payloadSha256, readRecordedAcciones, recordAcciones, recordedAccionesFile, sha256Hex } from "./accionesRecorded.js";
 
 const apply = process.argv.includes("--apply");
+const force = process.argv.includes("--force");
 
 async function main(): Promise<number> {
   const files = listFintualAccionesFiles();
@@ -30,16 +36,27 @@ async function main(): Promise<number> {
   }
   let written = 0;
   const conflicts: string[] = [];
+  const recordedFile = recordedAccionesFile(resolveFintualAccionesDir());
+  const recorded = readRecordedAcciones(recordedFile);
+  const skipped: string[] = [];
   for (const [kind, list] of [
     ["cartola", files.cartolas],
     ["certificado", files.certificados],
   ] as const) {
     for (const file of list) {
       const payload = dividendStatementPayloadForFile(file, kind);
+      const fileSha256 = sha256Hex(fs.readFileSync(file));
+      const payloadDigest = payloadSha256(payload);
+      if (apply && !force && isRecorded(recorded, fileSha256, payloadDigest)) {
+        skipped.push(path.basename(file));
+        continue;
+      }
       let d: BrokerDividendStatementApplyDetails;
+      let final: boolean;
       try {
         const result = await ingestClient().send(brokerDividendStatementKind, payload, { channel: "file", ref: path.basename(file) }, { dryRun: !apply });
         d = result.details as BrokerDividendStatementApplyDetails;
+        final = result.status !== "conflict" && !result.retry;
       } catch (err) {
         console.error(`FAILED ${path.basename(file)} — ${describeIngestFailure(err)}`);
         return 1;
@@ -70,9 +87,13 @@ async function main(): Promise<number> {
         written += changed.length;
         for (const r of changed) console.log(`  → dividend breakdown ${r.outcome} on movement ${r.movement_id}`);
         if (changed.length === 0 && d.dividends.length > 0) console.log("  → nothing new");
+        if (final && answerIsClean(d)) {
+          recordAcciones(recordedFile, recorded, fileSha256, { name: path.basename(file), payload_sha256: payloadDigest, recorded_at: new Date().toISOString() });
+        }
       }
     }
   }
+  if (skipped.length > 0) console.log(`\n${skipped.length} document(s) already recorded and unchanged, not sent (--force sends them): ${skipped.join(", ")}`);
   console.log(apply ? `\n${written} dividend breakdown(s) written.` : "\nReport only — nothing written. Re-run with --apply.");
   if (conflicts.length > 0) {
     console.log(`\n${conflicts.length} CONFLICT(S) — the documents and the ledger disagree; reconcile by hand:`);

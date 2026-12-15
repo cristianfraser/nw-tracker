@@ -54,20 +54,46 @@ export function searchSinceCandidates(since: Date): Date[] {
 
 export type MailQuery = { from: string; subject?: string } | { gmraw: string };
 
-/** UIDs of the mails `query` names from `since` (DST-safe) up to `before`, if given. */
-export async function searchMailSince(client: ImapFlow, query: MailQuery, since: Date, before?: Date): Promise<number[]> {
+/** Several senders in one search (IMAP `OR FROM … FROM …`): a reader with one watermark for all of them. */
+export type AnySenderQuery = { or: { from: string }[] };
+
+/**
+ * The error for a search imapflow answered `false` (it swallows the command's failure, a dropped
+ * connection's included): it must never read as «no mail». On a connection imapflow already marks
+ * unusable it carries `NoConnection`, so the session runs the unit again on a new one.
+ */
+export function failedSearchError(client: ImapFlow, what: string): Error {
+  const err = new Error(`the search ${what} failed`);
+  return client.usable === false ? Object.assign(err, { code: "NoConnection" }) : err;
+}
+
+/** UIDs of the mails `query` names from `since` (DST-safe) up to `before`, if given; a failed search throws. */
+export async function searchMailSince(client: ImapFlow, query: MailQuery | AnySenderQuery, since: Date, before?: Date): Promise<number[]> {
   for (const candidate of searchSinceCandidates(since)) {
     const found = await client.search({ ...query, since: candidate, ...(before ? { before } : {}) }, { uid: true });
-    if (Array.isArray(found) && found.length > 0) return found;
+    if (!Array.isArray(found)) throw failedSearchError(client, `${JSON.stringify(query)} since ${candidate.toISOString().slice(0, 10)}`);
+    if (found.length > 0) return found;
   }
   return [];
 }
 
+/**
+ * All Mail's path per connection: listing the mailboxes costs a round trip, and a command reads
+ * many streams on one connection. Keyed by the client, so a connection opened again (`MailSession`
+ * after a drop) lists once more.
+ */
+const allMailPaths = new WeakMap<ImapFlow, string>();
+
 /** Run `fn` with All Mail open read-only. */
 export async function withAllMail<T>(client: ImapFlow, fn: () => Promise<T>): Promise<T> {
-  const allMail = (await client.list()).find((b) => b.specialUse === "\\All");
-  if (!allMail) throw new Error("No All Mail folder on this account");
-  const lock = await client.getMailboxLock(allMail.path, { readOnly: true });
+  let allMailPath = allMailPaths.get(client);
+  if (allMailPath == null) {
+    const allMail = (await client.list()).find((b) => b.specialUse === "\\All");
+    if (!allMail) throw new Error("No All Mail folder on this account");
+    allMailPath = allMail.path;
+    allMailPaths.set(client, allMailPath);
+  }
+  const lock = await client.getMailboxLock(allMailPath, { readOnly: true });
   try {
     return await fn();
   } finally {

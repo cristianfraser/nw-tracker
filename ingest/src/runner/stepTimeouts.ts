@@ -1,6 +1,6 @@
 /**
  * Time limits of the run's steps, in one place. A step that outlives its limit is killed
- * (its whole process group) and recorded as timed out: one hung bank session must not hold the
+ * (its whole process group, and the groups its processes started: a browser) and recorded as timed out: one hung bank session must not hold the
  * run, and the service heartbeats for the whole run, so nothing else would end it.
  * Each atom (`atoms.ts`) names the limit of its class; an atom with none takes {@link DEFAULT_STEP_TIMEOUT_MS}.
  */
@@ -19,5 +19,5 @@ export const PORTAL_STEP_TIMEOUT_MS = 10 * MINUTE;
 export const SERVER_TASK_TIMEOUT_MS = 5 * MINUTE;
 /** The inbox pipeline (observed longest run: 1809 s). */
 export const INBOX_PIPELINE_TIMEOUT_MS = 45 * MINUTE;
-/** After SIGTERM to the step's process group, how long before SIGKILL. */
+/** After SIGTERM to the step's process group (and the groups it started), how long before SIGKILL. */
 export const KILL_GRACE_MS = 10_000;

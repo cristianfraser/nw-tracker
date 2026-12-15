@@ -24,6 +24,7 @@ import {
   decidePayslipsRun,
   metlifeQuoteSlotAtOrBefore,
   decideLiderPoll,
+  decideSantanderPromosRead,
   decideSantanderBalancePoll,
   pollRequest,
   pollSkip,
@@ -31,6 +32,7 @@ import {
 } from "./ingestRunPolicy.js";
 import { latestPayslip, latestSalaryPayslipPeriod } from "./payslipsApply.js";
 import { metlifeReadInputs } from "./mortgageLenderQuotes.js";
+import { santanderPromosReadInputs } from "./cardPromotions/santanderPromosReadInputs.js";
 import { latestUnemploymentFundContributionPeriod } from "./unemploymentFundBalanceApply.js";
 import {
   lastAnsweredSlot,
@@ -144,9 +146,11 @@ type RunRequestExtras = {
   payslips: IngestRunRequest["payslips"];
   metlifeRead: IngestRunRequest["metlife_read"];
   liderFetch: IngestRunRequest["lider_fetch"];
-  /** Hourly: why the balance poll / the Lider read was left out (shown on the run's unit). */
+  santanderPromosFetch: IngestRunRequest["santander_promos_fetch"];
+  /** Hourly: why the balance poll / the Lider read / the promotions read was left out (shown on the run's unit). */
   santanderSkip: string | undefined;
   liderSkip: string | undefined;
+  santanderPromosSkip: string | undefined;
 };
 
 /** What a run of `kind` requested now carries besides its kind: the same rules for a slot and a manual run. */
@@ -156,6 +160,8 @@ function runRequestExtras(kind: IngestPollKind, now: Date, { manual }: { manual:
   // tried moments ago, or the 22:00 slot is near (`decideLiderPoll`); a left-out read says why.
   const santander = kind === "hourly" ? decideSantanderBalancePoll({ now, state: latestSantanderState(), manual }) : null;
   const lider = kind === "hourly" ? decideLiderPoll({ now, state: latestLiderState(), manual }) : null;
+  // The bank's promotions page: once a Chile day from 07:00, and again once the stored promotion ended.
+  const promos = kind === "hourly" ? decideSantanderPromosRead({ now, ...santanderPromosReadInputs(now), manual }) : null;
   return {
     santanderFetch: pollRequest(santander),
     santanderSkip: pollSkip(santander),
@@ -174,6 +180,8 @@ function runRequestExtras(kind: IngestPollKind, now: Date, { manual }: { manual:
     metlifeRead: decideMetlifeRead({ now, ...metlifeReadInputs(), lastReadRequestedAt: lastMetlifeReadRequestedAt() }),
     liderFetch: pollRequest(lider),
     liderSkip: pollSkip(lider),
+    santanderPromosFetch: pollRequest(promos),
+    santanderPromosSkip: pollSkip(promos),
   };
 }
 
@@ -186,7 +194,9 @@ function extrasNote(e: RunRequestExtras): string {
     (e.payslips ? `; payslips: ${e.payslips.reason}` : "") +
     (e.metlifeRead ? `; MetLife ${e.metlifeRead.mode}: ${e.metlifeRead.reason}` : "") +
     (e.liderFetch ? `; Lider BCI: ${e.liderFetch.reason}` : "") +
-    (e.liderSkip ? `; no Lider BCI read: ${e.liderSkip}` : "")
+    (e.liderSkip ? `; no Lider BCI read: ${e.liderSkip}` : "") +
+    (e.santanderPromosFetch ? `; Santander promotions: ${e.santanderPromosFetch.reason}` : "") +
+    (e.santanderPromosSkip ? `; no Santander promotions read: ${e.santanderPromosSkip}` : "")
   );
 }
 
@@ -275,12 +285,15 @@ function unitRunExtras(poll: IngestPollKind, unit: string, now: Date): RunReques
     payslips: null,
     metlifeRead: null,
     liderFetch: null,
+    santanderPromosFetch: null,
     santanderSkip: undefined,
     liderSkip: undefined,
+    santanderPromosSkip: undefined,
   };
   const why = UNIT_RUN_REASON;
   if (poll === "hourly" && unit === "santander") return { ...none, santanderFetch: natural.santanderFetch ?? { mode: "balance-poll", reason: why } };
   if (poll === "hourly" && unit === "lider-fetch") return { ...none, liderFetch: natural.liderFetch ?? { reason: why } };
+  if (poll === "hourly" && unit === "santander-promos") return { ...none, santanderPromosFetch: natural.santanderPromosFetch ?? { reason: why } };
   if ((poll === "hourly" && unit === "metlife-read") || (poll === "nightly" && unit === "metlife")) {
     return { ...none, metlifeRead: natural.metlifeRead ?? { mode: "quote", reason: why } };
   }
@@ -438,8 +451,10 @@ export async function dispatchIngestJob(job: JobRow, now: Date, ctx: IngestDispa
     payslips: extras.payslips,
     metlife_read: extras.metlifeRead,
     lider_fetch: extras.liderFetch,
+    santander_promos_fetch: extras.santanderPromosFetch,
     ...(extras.santanderSkip ? { santander_skip: extras.santanderSkip } : {}),
     ...(extras.liderSkip ? { lider_skip: extras.liderSkip } : {}),
+    ...(extras.santanderPromosSkip ? { santander_promos_skip: extras.santanderPromosSkip } : {}),
     ...(manual ? { manual: true as const } : {}),
   });
   if (answer.status !== "unreachable") resolveAppMessages(INGEST_UNREACHABLE_CONDITION_KEY);

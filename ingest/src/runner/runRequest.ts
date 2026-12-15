@@ -154,6 +154,8 @@ export async function runRequestedRun(
             metlifeRead: request.metlife_read,
             liderFetch: request.lider_fetch,
             liderSkip: request.lider_skip,
+            santanderPromosFetch: request.santander_promos_fetch,
+            santanderPromosSkip: request.santander_promos_skip,
             liderVeto: () => liderVeto(readLiderState(), new Date(), manual),
             recordLiderFetch: (outcome) => recordLiderFetch(outcome),
           });

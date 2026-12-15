@@ -57,6 +57,14 @@ async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/**
+ * How much of a part one FETCH asks for. imapflow's default is 64 KiB, which read an 8.7 MB
+ * attachment back in ~133 round trips one after another (minutes on the home server); 32 MiB is past
+ * any message Gmail stores, so each part comes in one. Only the speed depends on it: a larger part
+ * still arrives whole, in several FETCHes.
+ */
+const DOWNLOAD_CHUNK_BYTES = 32 * 1024 * 1024;
+
 /** The backup mails in the selected label (UID + the snapshot each names); other mails are left out. */
 async function listStoredBackups(client: ImapFlow): Promise<StoredBackup[]> {
   const uids = await client.search({ all: true }, { uid: true });
@@ -77,12 +85,12 @@ async function listStoredBackups(client: ImapFlow): Promise<StoredBackup[]> {
  * copy just sent, the stated list equal to what was sent. Returns the problem, or null.
  */
 async function storedBackupProblem(client: ImapFlow, uid: number, expectedSha256s?: readonly string[]): Promise<string | null> {
-  const text = await client.download(String(uid), "1", { uid: true });
+  const text = await client.download(String(uid), "1", { uid: true, chunkSize: DOWNLOAD_CHUNK_BYTES });
   const stated = statedArchiveSha256s((await streamToBuffer(text.content)).toString("utf8"));
   if (stated.length === 0) return "its text states no attachment sha256";
   if (expectedSha256s != null && stated.join(",") !== expectedSha256s.join(",")) return `its text states ${stated.join(", ")}, the mail sent ${expectedSha256s.join(", ")}`;
   for (const [i, sha] of stated.entries()) {
-    const attachment = await client.download(String(uid), String(i + 2), { uid: true });
+    const attachment = await client.download(String(uid), String(i + 2), { uid: true, chunkSize: DOWNLOAD_CHUNK_BYTES });
     const actual = createHash("sha256").update(await streamToBuffer(attachment.content)).digest("hex");
     if (actual !== sha) return `attachment ${i + 1} hashes to ${actual}, the text states ${sha}`;
   }
@@ -142,6 +150,9 @@ async function main(): Promise<void> {
     }
 
     if (!alreadyStored) {
+      // Sealing takes a while: the connection is closed meanwhile rather than left idle for Gmail
+      // to drop, and the store below opens a fresh one.
+      await session.close();
       const database = await sealFile(path.join(dir, snapshot.name), passphrase);
       const config = await sealConfigBundle(resolveRepoRoot(), snapshot.name, passphrase);
       const parts = [

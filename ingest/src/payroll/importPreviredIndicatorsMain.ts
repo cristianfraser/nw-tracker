@@ -1,16 +1,19 @@
 /**
  * Previred's monthly «Indicadores Previsionales» → `payroll.parameters`.
  *
- *   npm run import:previred-indicators [-- --from=YYYY-MM] [--no-fetch] [--dry-run]
+ *   npm run import:previred-indicators [-- --from=YYYY-MM] [--no-fetch] [--dry-run] [--force]
  *
  * Fetches the archive page, downloads every month from `--from` (default 2017-05) not staged yet
- * into cfraser/previred-indicadores/<YYYY-MM>.pdf, reads every staged month and sends them all.
+ * into cfraser/previred-indicadores/<YYYY-MM>.pdf, reads every staged month and sends the ones whose
+ * payload changed since the server last accepted it (`--force`: all of them). A PDF's text is read
+ * once and kept by its sha256 (`previredCache.ts`); the parser reads every month each run.
  * A document that does not read, or that names another month than its archive link, fails the run.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { payrollParametersKind, type PayrollParametersApplyDetails } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
+import { cachedPdfText, monthsToSend, readSentMonths, recordSentMonths } from "./previredCache.js";
 import {
   parsePreviredIndicators,
   pdfText,
@@ -24,6 +27,7 @@ const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`
 const from = arg("from") ?? "2017-05";
 const dryRun = process.argv.includes("--dry-run");
 const noFetch = process.argv.includes("--no-fetch");
+const force = process.argv.includes("--force");
 
 async function fetchMissing(dir: string): Promise<string[]> {
   const res = await fetch(PREVIRED_ARCHIVE_URL, { headers: { "user-agent": "Mozilla/5.0" } });
@@ -54,7 +58,7 @@ async function main(): Promise<number> {
   const months = stagedPreviredFiles(dir)
     .filter((f) => f.month >= from)
     .map(({ month, file }) => {
-      const p = parsePreviredIndicators(pdfText(file));
+      const p = parsePreviredIndicators(cachedPdfText(dir, file, pdfText));
       if (p.period_month !== month) throw new Error(`${path.basename(file)} is the indicators of ${p.period_month}`);
       return { ...p, document: path.basename(file) };
     });
@@ -67,11 +71,18 @@ async function main(): Promise<number> {
     console.log(`# dry-run: ${months.length} month(s) read, nothing sent`);
     return 0;
   }
+  const sent = readSentMonths(dir);
+  const toSend = monthsToSend(months, sent, force);
+  if (toSend.length === 0) {
+    console.log(`${months.length} month(s) read, all as the server last accepted them: nothing sent (--force sends them)`);
+    return 0;
+  }
   try {
-    const result = await ingestClient().send(payrollParametersKind, { months }, { channel: "file", ref: "previred-indicadores" });
+    const result = await ingestClient().send(payrollParametersKind, { months: toSend }, { channel: "file", ref: "previred-indicadores" });
     const d = result.details as PayrollParametersApplyDetails;
+    if (result.status !== "conflict" && !result.retry) recordSentMonths(dir, sent, toSend);
     for (const c of d.changed) console.log(`  changed ${c}`);
-    console.log(`${d.months} month(s) sent: ${d.added.length} new, ${d.changed.length} change(s)`);
+    console.log(`${d.months} month(s) sent: ${d.added.length} new, ${d.changed.length} change(s); ${months.length - toSend.length} unchanged, not sent`);
     return 0;
   } catch (err) {
     console.error(`FAILED — ${describeIngestFailure(err)}`);

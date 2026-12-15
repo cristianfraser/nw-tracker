@@ -1,6 +1,6 @@
 /**
  * Turn a database snapshot into the encrypted archive the backup mail carries, with standard tools
- * only, so it opens on any Mac without the repo: `xz -9e`, then `openssl enc -aes-256-cbc` with every
+ * only, so it opens on any Mac without the repo: `xz -6 -T0`, then `openssl enc -aes-256-cbc` with every
  * parameter stated (`-md sha256 -pbkdf2 -iter N -salt`: LibreSSL and OpenSSL default differently).
  * The passphrase goes to openssl on stdin, never on argv. Before the archive is handed back it is
  * opened again the way the mail says to (decrypt, unxz) and its sha256 must equal the snapshot's,
@@ -14,6 +14,13 @@ import path from "node:path";
 import { archiveFileName, configBundleName, type SealedFacts } from "./dbMailBackup.js";
 
 export const DB_BACKUP_PBKDF2_ITERATIONS = 600_000;
+
+/**
+ * xz's level and threads for every sealed file. `-6` (24 MiB blocks) lets `-T0` compress a 100 MB
+ * snapshot on every core; `-9e` (one 192 MiB block, ~674 MiB of memory) took 3-5 minutes on the
+ * home server for a few percent smaller archive. `xz -d` opens any level, so the restore is the same.
+ */
+const SEAL_XZ_ARGS: readonly string[] = ["-6", "-T0"];
 
 function cipherArgs(iterations: number, mode: "encrypt" | "decrypt"): string[] {
   return ["enc", mode === "encrypt" ? "-e" : "-d", "-aes-256-cbc", "-md", "sha256", "-pbkdf2", "-iter", String(iterations), "-pass", "stdin"];
@@ -109,13 +116,13 @@ function restorePipe(archive: string, passphrase: string, iterations: number, on
 }
 
 /**
- * A file as its sealed attachment (xz -9e, then openssl), proven to restore to the same bytes. The
+ * A file as its sealed attachment (xz, then openssl), proven to restore to the same bytes. The
  * work files live in a temp folder removed whatever happens.
  */
 export async function sealFile(
   plainPath: string,
   passphrase: string,
-  opts: { iterations?: number; /** xz's level and threads; default `-9e -T1` (the snapshot). */ xzArgs?: readonly string[] } = {}
+  opts: { iterations?: number } = {}
 ): Promise<{ facts: SealedFacts; archive: Buffer }> {
   if (!passphrase || /[\r\n]/.test(passphrase)) throw new Error("db backup: the passphrase is empty or holds a line break");
   const iterations = opts.iterations ?? DB_BACKUP_PBKDF2_ITERATIONS;
@@ -125,7 +132,7 @@ export async function sealFile(
     const plainBytes = fs.statSync(plainPath).size;
     const plainSha256 = await sha256OfFile(plainPath);
     const xzFile = path.join(work, `${plainName}.xz`);
-    await runTool("xz", [...(opts.xzArgs ?? ["-9e", "-T1"]), "-c", plainPath], { stdout: fs.createWriteStream(xzFile) });
+    await runTool("xz", [...SEAL_XZ_ARGS, "-c", plainPath], { stdout: fs.createWriteStream(xzFile) });
     const encFile = path.join(work, archiveFileName(plainName));
     await runTool("openssl", [...cipherArgs(iterations, "encrypt"), "-salt", "-in", xzFile, "-out", encFile], { stdin: `${passphrase}\n` });
     const restored = await sha256OfRestored(encFile, passphrase, iterations);

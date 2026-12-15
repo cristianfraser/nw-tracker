@@ -224,6 +224,7 @@ const HOURLY: HourlyPollOptions = {
   recordLiderFetch: () => {},
   liderFetch: null,
   liderVeto: () => null,
+  santanderPromosFetch: { reason: "the day's read" },
   lanes: { parallel: false, parallelBankSessions: false },
 };
 

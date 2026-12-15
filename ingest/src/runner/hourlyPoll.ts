@@ -26,7 +26,8 @@ import type { StepRunner } from "./steps.js";
  *            imports: inbox pipeline → cupo check → broker imports → Acciones → Apple
  *                                                                   ▼
  *            transfers ─→ utility bills;  MetLife receipts → MetLife read;  wallet
- *       (shipment mails → carriers need nothing: they start with the run)
+ *       (shipment mails → carriers need nothing: they start with the run;
+ *        the promotions page, when asked, after the Santander and Lider sessions)
  * ```
  */
 
@@ -47,6 +48,10 @@ export type HourlyPollOptions = {
   liderFetch: IngestRunRequest["lider_fetch"];
   /** Why the server left the Lider read out, when it did. */
   liderSkip?: string;
+  /** The server's request to read the bank's promotions page this hour, or null (`decideSantanderPromosRead`). */
+  santanderPromosFetch: IngestRunRequest["santander_promos_fetch"];
+  /** Why the server left the promotions read out, when it did. */
+  santanderPromosSkip?: string;
   /** A reason to decline the requested Lider read, or null to go ahead (`liderVeto`). */
   liderVeto: () => string | null;
   /** Keep a Lider read the moment it was tried (`recordLiderFetch`). */
@@ -257,10 +262,17 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
     return r.result.inserted ?? 0;
   }, 0);
 
-  // Every hour: the bank's promotions page (a browser window of its own profile, behind the bank
-  // sessions in the browser lock's queue, so it never delays the balance poll). Its failures are
+  // When the server asks (once a Chile day from 07:00, and once the stored promotion ended): the
+  // bank's promotions page, in a browser window of its own profile. It waits for both bank sessions'
+  // units, so its Chrome never launches beside theirs — the browser locks alone would not hold it
+  // back with parallel bank sessions, where each session has a lock of its own. Its failures are
   // logged, never badged. Declared last: with lanes off it runs after everything else.
-  const promos = plan.unit("santander-promos", [], async (y) => {
+  const promos = plan.unit("santander-promos", [santander, liderFetch], async (y) => {
+    if (!o.dryRun && o.santanderPromosFetch == null) {
+      if (o.santanderPromosSkip) skipAtom(y, A.santanderPromos, "run", o.santanderPromosSkip);
+      return 0;
+    }
+    if (o.santanderPromosFetch) y.note(`Santander promotions — ${o.santanderPromosFetch.reason}`);
     const r = await runAtom(y, A.santanderPromos, o.dryRun ? "dry" : "run");
     return r.result.inserted ?? 0;
   }, 0);

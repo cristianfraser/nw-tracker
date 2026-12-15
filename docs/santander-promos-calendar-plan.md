@@ -32,10 +32,23 @@ Scope: only the «N cuotas sin interés en todo» promo. No merchant promos, no 
 ## 2. Ingest: `fetch:santander-promos`
 
 - New step `ingest/src/santanderPromos/` (main + reader + parser), an atom in `runner/atoms.ts`
-  with resource **`portal:santander-promos`** (a browser window: it waits for the browser lock
-  instead of opening a second Chrome beside the bank session), and a unit in the **hourly** poll
-  (`hourlyPoll.ts`, `HOURLY_POLL_UNITS`), declared after the Santander and Lider sessions so it
-  never delays the balance poll; manual `npm run fetch:santander-promos [-- --dry-run]`.
+  with resource **`portal:santander-promos`**, and a unit in the **hourly** poll (`hourlyPoll.ts`,
+  `HOURLY_POLL_UNITS`), declared last and **waiting for the `santander` and `lider-fetch` units**:
+  its Chrome never launches beside a bank session's. (Built first as a lock-only wait; with
+  parallel bank sessions on, each session has its own lock and the portal's is a third, so on
+  2026-12 the three Chromes launched in the same second and, on a throttled machine, all timed
+  out launching.) `fetchMain.ts` exits 143 on SIGTERM (as the AFC's), so a timed-out step's
+  Chrome is closed by Playwright's exit handler. Manual `npm run fetch:santander-promos [-- --dry-run]`.
+- **Cadence: once a day, server-decided** (§7 «Akamai» came true in cost if not in push-back:
+  Dec 10–14 it read the same promo in 122 of 122 hourly runs, one Chrome launch each, 33 s
+  median). `decideSantanderPromosRead` (`server/src/ingestRunPolicy.ts`, pure) asks for the read
+  in the run request (`santander_promos_fetch`; else `santander_promos_skip`, shown as the unit's
+  skip): the first hourly poll from 07:00 Chile when no clean read is from today; the first poll
+  after the latest stored `valid_until` (whatever the hour: a next promo may have started); not
+  within 170 min of a failed read; always for a manual run or the unit run by hand. Inputs
+  (`server/src/cardPromotions/santanderPromosReadInputs.ts`): the newest clean and failed
+  «Santander promotions» steps of the recorded non-dry runs (30 days back) and
+  `MAX(card_promotions.valid_until)` — no migration. About 1 launch a day instead of 24.
 - Browser: `launchBrowser` with its own profile (`cfraser/.santander-promos-profile`), never the
   logged-in session's; images, media and fonts blocked; a short random dwell.
 - **Reads `PROMO_URL` only.** No discovery pages: they found nothing in four months but the
@@ -141,8 +154,8 @@ Docs updated with the build: `.claude/rules/ingest-sources.md` (the kind and ste
 ## 7. Risks
 
 - **Akamai**: an off-screen real Chrome from the home server is untested on this page, and an
-  hourly read is about five times the watcher's traffic. If the bank pushes back, gate the step
-  (skip when the last clean read is under N hours old).
+  hourly read was about five times the watcher's traffic. Gated since 2026-12 (§2 «Cadence»):
+  one clean read a day.
 - **The promo moves to another address**: the app would read «no promo» and miss it. While the
   watcher runs alongside, its discovery still notices; before retiring it, decide whether the app
   needs discovery back.

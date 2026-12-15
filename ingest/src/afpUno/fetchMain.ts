@@ -52,6 +52,11 @@ import { parseContributionsCertificate, parseMovementsCertificate, pdfLayoutText
 import { tryLogin } from "./login.js";
 
 const BANK = "afp-uno" as const;
+
+// A run the runner kills at its time limit must end at once: Playwright's own SIGTERM handler only
+// starts closing the browser and leaves the process alive until the SIGKILL, which skips the exit
+// handler that kills Chrome's own process group.
+process.on("SIGTERM", () => process.exit(143));
 const START_URL = "https://www.uno.cl/";
 const PORTAL_API = "https://portal.uno.cl/api";
 const LOGIN_RESPONSE = /\/api\/autenticar(?:\?|$)/;

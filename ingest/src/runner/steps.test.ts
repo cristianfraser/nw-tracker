@@ -121,6 +121,40 @@ describe("processStepRunner", () => {
     expect(await gone(Number(fs.readFileSync(pidFile, "utf8")))).toBe(true);
   }, 15_000);
 
+  // What Playwright does with Chrome: a child in a process group of its own, which a signal to the
+  // step's group never reaches (2026-12-15: an orphaned Chrome kept the promotions profile).
+  const startsOwnGroup = (pidFile: string, after: string) =>
+    `node -e 'const c = require("node:child_process").spawn("sleep", ["60"], { detached: true, stdio: "ignore" }); require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); ${after}'`;
+
+  it("kills the process groups the step started at the time limit, from a step that ignores SIGTERM", async () => {
+    const pidFile = path.join(dir, "browser.pid");
+    const x = processStepRunner({
+      cwd: dir,
+      logFd,
+      killGraceMs: 300,
+      scripts: { hang: startsOwnGroup(pidFile, `process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);`) },
+    });
+    const r = await x.step("hang", { script: "hang", args: [], timeoutMs: 3000 });
+    expect(r.timedOut).toBe(true);
+    const pid = Number(fs.readFileSync(pidFile, "utf8"));
+    expect(await gone(pid)).toBe(true);
+    expect(fs.readFileSync(path.join(dir, "run.log"), "utf8")).toContain(`the step started process group ${pid}`);
+  }, 15_000);
+
+  it("kills the process groups a finished step's leftover started", async () => {
+    const pidFile = path.join(dir, "browser.pid");
+    const x = processStepRunner({
+      cwd: dir,
+      logFd,
+      killGraceMs: 300,
+      // The shell exits once the node it left running has started its own-group child.
+      scripts: { leaves: `${startsOwnGroup(pidFile, "setInterval(() => {}, 1000);")} & while [ ! -s ${pidFile} ]; do sleep 0.05; done; exit 0` },
+    });
+    const r = await x.step("leaves", { script: "leaves", args: [], timeoutMs: 10_000 });
+    expect(r).toMatchObject({ ok: true, timedOut: false });
+    expect(await gone(Number(fs.readFileSync(pidFile, "utf8")))).toBe(true);
+  }, 15_000);
+
   it("runs steps at the same time with a result file each, and writes each step's output as one block", async () => {
     // Each step reports its own count after the other has started, and prints between pauses.
     const script = (n: number, pause: string) =>

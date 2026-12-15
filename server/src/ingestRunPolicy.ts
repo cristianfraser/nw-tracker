@@ -191,6 +191,66 @@ export function decideLiderPoll(i: { now: Date; state: LiderState | null; manual
   return { request: { reason: "hourly: the Lider BCI card's open cycle and cupo" } };
 }
 
+// ---------------------------------------------------------------------------------------------
+// The bank's promotions page (`fetch:santander-promos`, docs/santander-promos-calendar-plan.md §7)
+
+/** The day's read of the promotions page is the first hourly poll at or after this Chile hour. */
+export const SANTANDER_PROMOS_READ_HOUR_CHILE = 7;
+/**
+ * After a failed read (a bot wall, a launch that timed out) the page is not read again for this long:
+ * the third hourly poll after it retries (a little under 3 h, so a step that started a few minutes
+ * into its run does not push the retry to the fourth).
+ */
+export const SANTANDER_PROMOS_RETRY_GAP_MINUTES = 170;
+
+export type SantanderPromosReadInputs = {
+  now: Date;
+  /** When the newest clean read of the page started (a non-dry run whose promotions step passed), or null. */
+  lastCleanReadAt: Date | null;
+  /** When the newest failed read started, or null (one older than the last clean read is ignored). */
+  lastFailedReadAt: Date | null;
+  /** The latest last day of a stored promotion of the bank (`card_promotions.valid_until`), or null. */
+  latestValidUntil: string | null;
+  /** A run the user started by hand reads the page. */
+  manual?: boolean;
+};
+
+function chileClockLabel(at: Date): string {
+  const w = chileWallClockAt(at);
+  return `${w.ymd} ${String(w.hour).padStart(2, "0")}:${String(w.minute).padStart(2, "0")}`;
+}
+
+/**
+ * Whether an hourly poll reads the bank's promotions page. The page changes a few times a month and
+ * each read launches a Chrome, so it is read once a Chile day — the first poll from 07:00 — and
+ * again the first poll after the stored promotion's last day (whatever the hour: the next one may
+ * have started), never within `SANTANDER_PROMOS_RETRY_GAP_MINUTES` of a failed read. A manual run
+ * reads it.
+ */
+export function decideSantanderPromosRead(i: SantanderPromosReadInputs): PollDecision<{ reason: string }> {
+  if (i.manual) return { request: { reason: "manual run: the promotions page" } };
+  const failedSinceClean = i.lastFailedReadAt != null && (i.lastCleanReadAt == null || i.lastFailedReadAt > i.lastCleanReadAt);
+  if (failedSinceClean) {
+    const since = i.now.getTime() - i.lastFailedReadAt!.getTime();
+    if (since < SANTANDER_PROMOS_RETRY_GAP_MINUTES * 60_000) {
+      return { skip: `the last read failed ${minutes(since)} min ago (retry gap ${SANTANDER_PROMOS_RETRY_GAP_MINUTES} min)` };
+    }
+  }
+  const wall = chileWallClockAt(i.now);
+  const lastDay = i.lastCleanReadAt ? chileWallClockAt(i.lastCleanReadAt).ymd : null;
+  if (i.latestValidUntil != null && i.latestValidUntil < wall.ymd && (lastDay == null || lastDay <= i.latestValidUntil)) {
+    return { request: { reason: `the promotion ending ${i.latestValidUntil} has ended: reading for the next one` } };
+  }
+  if (i.lastCleanReadAt == null) return { request: { reason: "no clean read of the page on record" } };
+  if (lastDay! >= wall.ymd) {
+    return { skip: `read at ${chileClockLabel(i.lastCleanReadAt)} Chile; next read tomorrow from ${String(SANTANDER_PROMOS_READ_HOUR_CHILE).padStart(2, "0")}:00` };
+  }
+  if (wall.hour < SANTANDER_PROMOS_READ_HOUR_CHILE) {
+    return { skip: `the day's read is from ${String(SANTANDER_PROMOS_READ_HOUR_CHILE).padStart(2, "0")}:00 Chile (last read ${chileClockLabel(i.lastCleanReadAt)})` };
+  }
+  return { request: { reason: `the day's read (last read ${chileClockLabel(i.lastCleanReadAt)} Chile)` } };
+}
+
 /**
  * Tonight's AFP UNO read: every nightly. The read sends the website's balance; its cuotas against
  * the ledger's decide whether the certificates are read (`applyPensionAccountBalance`), so no

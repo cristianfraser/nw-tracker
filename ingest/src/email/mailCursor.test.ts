@@ -28,12 +28,16 @@ type FakeMail = { uid: number; messageId: string; subject: string; date: string;
  */
 function fakeMailbox(mails: FakeMail[], opts: { uidValidity?: bigint; failSearch?: boolean; hidden?: number[]; noUidNext?: boolean } = {}) {
   const searches: Record<string, unknown>[] = [];
+  let lists = 0;
   const maxUid = Math.max(0, ...mails.map((m) => m.uid));
   const client = {
     usable: true,
     mailbox: { uidValidity: opts.uidValidity ?? 7n, uidNext: opts.noUidNext ? undefined : maxUid + 1 },
     logout: async () => undefined,
-    list: async () => [{ specialUse: "\\All", path: "All Mail" }],
+    list: async () => {
+      lists++;
+      return [{ specialUse: "\\All", path: "All Mail" }];
+    },
     getMailboxLock: async () => ({ release: () => undefined }),
     async search(query: Record<string, unknown>) {
       searches.push(query);
@@ -54,7 +58,7 @@ function fakeMailbox(mails: FakeMail[], opts: { uidValidity?: bigint; failSearch
       }
     },
   };
-  return { searches, session: new MailSession({ connect: async () => client as unknown as ImapFlow, sleep: async () => undefined }) };
+  return { searches, lists: () => lists, session: new MailSession({ connect: async () => client as unknown as ImapFlow, sleep: async () => undefined }) };
 }
 
 const SPEC: MailStreamSpec = { from: "bills@x.cl", label: "test bills", wantSubject: () => true, dir: "cursor-test", stream: "test/bills", bootstrapDays: 45 };
@@ -108,6 +112,14 @@ describe("mail streams (cursor + pending)", () => {
     const box = fakeMailbox([A, B]);
     await readMailStream(box.session, SPEC, { dryRun: false, now: NOW, todayYmd: TODAY });
     expect(box.searches.map((q) => q.since)).toEqual([new Date("2026-03-28T15:00:00Z"), new Date("2026-03-27T15:00:00Z")]);
+  });
+
+  it("lists the mailboxes once per connection, however many streams it reads", async () => {
+    const box = fakeMailbox([A, B]);
+    await readMailStream(box.session, SPEC, { dryRun: false, now: NOW, todayYmd: TODAY });
+    await readMailStream(box.session, { ...SPEC, stream: "test/other" }, { dryRun: false, now: NOW, todayYmd: TODAY });
+    await readMailStream(box.session, SPEC, { dryRun: false, now: NOW, todayYmd: TODAY });
+    expect(box.lists()).toBe(1);
   });
 
   it("searches without a date once for a cursor written before searched_at existed, then records it", async () => {

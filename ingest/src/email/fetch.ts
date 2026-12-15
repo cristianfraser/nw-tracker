@@ -15,6 +15,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import type { ImapFlow } from "imapflow";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { log, logStep } from "../log.js";
 import { readJsonStateFile } from "../stateFile.js";
@@ -67,6 +68,34 @@ export type FetchedEmail = {
 };
 
 /**
+ * Every broker sender's mail from `since` (DST-safe, day-granular), read in All Mail: ONE search
+ * for all senders (`OR FROM … FROM …`), since they share one watermark; each mail is attributed by
+ * its own From.
+ */
+export async function searchBrokerEmails(client: ImapFlow, since: Date): Promise<FetchedEmail[]> {
+  const emails: FetchedEmail[] = [];
+  await withAllMail(client, async () => {
+    const uids = await searchMailSince(client, { or: BROKER_EMAIL_SENDERS.map((from) => ({ from })) }, since);
+    if (uids.length === 0) return;
+    for await (const msg of client.fetch(uids, { envelope: true, bodyParts: ["text"] }, { uid: true })) {
+      const envelope = msg.envelope;
+      if (!envelope) continue;
+      const sender = envelope.from?.[0]?.address;
+      if (!sender) throw new Error(`broker mail ${msg.uid} «${String(envelope.subject ?? "")}» has no From address`);
+      const bodyPart = msg.bodyParts?.get("text");
+      emails.push({
+        message_id: String(envelope.messageId ?? msg.uid),
+        sender,
+        subject: String(envelope.subject ?? ""),
+        snippet: mimeBodyToText(bodyPart ? bodyPart.toString("utf8") : ""),
+        date: (envelope.date ?? new Date()).toISOString(),
+      });
+    }
+  });
+  return emails;
+}
+
+/**
  * Fetch broker mail newer than the watermark.
  *
  * `sinceDays` is a floor for the very first run (no watermark yet) so it does not walk years of
@@ -90,27 +119,7 @@ export async function fetchBrokerEmails(opts?: {
   await withImapSession("broker mail", async (client) => {
     // A rerun after a dropped connection reads the whole window again.
     emails.length = 0;
-    await withAllMail(client, async () => {
-      // One search per sender: Gmail's IMAP OR syntax is awkward and this is a handful of
-      // round trips on a mailbox we have already narrowed by date.
-      for (const sender of BROKER_EMAIL_SENDERS) {
-        const uids = await searchMailSince(client, { from: sender }, since);
-        if (uids.length === 0) continue;
-        for await (const msg of client.fetch(uids, { envelope: true, bodyParts: ["text"] }, { uid: true })) {
-          const envelope = msg.envelope;
-          if (!envelope) continue;
-          const from = envelope.from?.[0];
-          const bodyPart = msg.bodyParts?.get("text");
-          emails.push({
-            message_id: String(envelope.messageId ?? msg.uid),
-            sender: from ? `${from.address ?? ""}` : sender,
-            subject: String(envelope.subject ?? ""),
-            snippet: mimeBodyToText(bodyPart ? bodyPart.toString("utf8") : ""),
-            date: (envelope.date ?? new Date()).toISOString(),
-          });
-        }
-      }
-    });
+    emails.push(...(await searchBrokerEmails(client, since)));
   });
 
   // IMAP `SINCE` is day-granular: the search returns the watermark message's entire day, so

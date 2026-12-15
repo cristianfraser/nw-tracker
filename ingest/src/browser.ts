@@ -5,6 +5,7 @@ import { chromium, type BrowserContext, type Page } from "playwright-core";
 import { ensureDir, resolveBrowserProfileDir } from "./paths.js";
 import type { BankName } from "./config.js";
 import { log } from "./log.js";
+import { findProfileHolders } from "./processTree.js";
 
 export type LaunchOptions = {
   /** The bank's own profile (`resolveBrowserProfileDir`); a reader that is no bank names `profileDir` instead. */
@@ -136,6 +137,56 @@ function keepDisplayAwake(): () => void {
   };
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** Whether every pid is gone within `ms`. */
+async function allGone(pids: readonly number[], ms: number): Promise<boolean> {
+  for (let waited = 0; waited < ms && pids.some(isAlive); waited += 200) await sleep(200);
+  return !pids.some(isAlive);
+}
+
+function signalEach(pids: readonly number[], signal: NodeJS.Signals): void {
+  for (const pid of pids) {
+    try {
+      process.kill(pid, signal);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ESRCH") throw err;
+    }
+  }
+}
+
+/**
+ * End a Chrome an earlier run left holding this profile, before launching into it.
+ *
+ * Playwright starts Chrome in a process group of its own, so a step the runner killed can leave
+ * it behind, reparented to launchd and holding the profile's lock: on 2026-12-15 a Santander
+ * promotions read hung mid-launch, was killed, and its Chrome kept the profile. Only this user's
+ * processes naming exactly this profile are ended; once they are gone the lock they left
+ * (`SingletonLock`, a dangling symlink) is removed. One that survives SIGKILL fails the launch.
+ */
+async function endLeftoverProfileHolders(profileDir: string): Promise<void> {
+  const holders = findProfileHolders(profileDir);
+  if (holders.length === 0) return;
+  log(`a leftover Chrome holds the profile (pid ${holders.join(", ")}): SIGTERM`);
+  signalEach(holders, "SIGTERM");
+  if (!(await allGone(holders, 5000))) {
+    log(`leftover Chrome still alive after SIGTERM: SIGKILL`);
+    signalEach(holders, "SIGKILL");
+    if (!(await allGone(holders, 5000))) throw new Error(`a leftover Chrome (pid ${holders.filter(isAlive).join(", ")}) still holds ${profileDir} after SIGKILL`);
+  }
+  fs.rmSync(path.join(profileDir, "SingletonLock"), { force: true });
+  log("leftover Chrome ended, its profile lock removed");
+}
+
 /**
  * Launch the user's installed Chrome against a dedicated profile directory.
  *
@@ -146,6 +197,7 @@ function keepDisplayAwake(): () => void {
 export async function launchBrowser(opts: LaunchOptions): Promise<BrowserContext> {
   if ((opts.bank == null) === (opts.profileDir == null)) throw new Error("launchBrowser: name exactly one of bank and profileDir");
   const profileDir = ensureDir(opts.profileDir ?? resolveBrowserProfileDir(opts.bank!));
+  await endLeftoverProfileHolders(profileDir);
   disablePasswordManager(profileDir);
   log(`Chrome profile: ${profileDir}`);
   if (opts.background) log("background mode — window parked off-screen");

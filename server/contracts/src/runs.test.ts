@@ -53,6 +53,20 @@ describe("ingestRunRequestSchema manual", () => {
   });
 });
 
+describe("ingestRunRequestSchema santander_promos", () => {
+  const base = { run_id: 1, kind: "hourly", reason: "slot", santander_fetch: null };
+
+  it("reads an absent field as no read, and keeps a read or a skip on an hourly only, never both", () => {
+    expect(ingestRunRequestSchema.parse(base).santander_promos_fetch).toBeNull();
+    expect(ingestRunRequestSchema.safeParse({ ...base, santander_promos_fetch: { reason: "first read today" } }).success).toBe(true);
+    expect(ingestRunRequestSchema.safeParse({ ...base, santander_promos_skip: "read today at 07:31" }).success).toBe(true);
+    expect(ingestRunRequestSchema.safeParse({ ...base, santander_promos_fetch: { reason: "r" }, santander_promos_skip: "s" }).success).toBe(false);
+    expect(ingestRunRequestSchema.safeParse({ ...base, kind: "nightly", santander_promos_fetch: { reason: "r" } }).success).toBe(false);
+    expect(ingestRunRequestSchema.safeParse({ ...base, kind: "nightly", santander_promos_skip: "s" }).success).toBe(false);
+    expect(ingestRunRequestSchema.safeParse({ ...base, kind: "unit", poll: "hourly", unit: "santander-promos", santander_promos_fetch: { reason: "r" } }).success).toBe(true);
+  });
+});
+
 describe("ingestRunCompletionSchema units", () => {
   const base = {
     started_at: "2026-11-27T01:00:00Z",

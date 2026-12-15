@@ -174,7 +174,7 @@ export type LoginRoute = "two_step" | "panel" | "saved_session";
 /**
  * The private app sent a login back to its own login page (see `waitForLandingPage`,
  * `loginOnIdentityPage`). The caller retries it once in a fresh browser (`runSantander`'s
- * `openSession`), through the homepage when the two-step page is what bounced (`retryLoginVia`).
+ * `openSession`).
  */
 export class LoginBouncedError extends Error {
   override name = "LoginBouncedError";
@@ -185,19 +185,6 @@ export class LoginBouncedError extends Error {
     super(message);
   }
 }
-
-/**
- * The route the one retry after a bounce takes: the homepage when the two-step page bounced (on
- * 2026-12-09/10 it bounced every login while the homepage's panel still got in), else the usual
- * order — a bounce of the panel or of the saved session was cured by a fresh browser alone
- * (2026-11-22 → 25).
- */
-export function retryLoginVia(bounce: LoginBouncedError): LoginVia {
-  return bounce.route === "two_step" ? "homepage" : "direct";
-}
-
-/** `login`'s first route: the two-step page then the homepage («direct»), or the homepage first. */
-export type LoginVia = "direct" | "homepage";
 
 /** The homepage showed no login button: nothing was typed, so another route may still be tried. */
 class HomepageLoginUnavailableError extends Error {
@@ -476,8 +463,15 @@ async function assertNotBotBlocked(page: Page): Promise<void> {
 }
 
 /**
- * Log in with RUT + Clave Digital: on the two-step login page opened directly, else (that page not
- * served) through the public homepage's login button (`loginViaHomepage`).
+ * Log in with RUT + Clave Digital through the public homepage's login button (`loginViaHomepage`),
+ * which opens the panel's iframe or, since 2026-12-08 for some sessions, the bank's two-step page;
+ * only a homepage that shows no login button (nothing typed) falls back to opening the two-step page
+ * directly (`loginDirect`).
+ *
+ * The homepage goes first since 2026-12-15: opened directly, the two-step page bounced 84 of 88
+ * hourly logins of 2026-12-11 → 14 back to the private app's login page (`LoginBouncedError`), each
+ * costing about 99 s and a second clave submission before the retry, while the panel got in every
+ * time it was reached.
  *
  * The persistent profile means a still-valid session skips this entirely. The password comes from
  * the Keychain and is only ever handed to `fill()` — it is never logged, stored, or echoed.
@@ -489,30 +483,16 @@ async function assertNotBotBlocked(page: Page): Promise<void> {
  * (`waitForLandingPage`, recorded through `recorder`).
  *
  * One attempt: a bounce throws `LoginBouncedError`, and the retry belongs to the caller, which
- * owns the browser (a retry in the browser that bounced often bounces again). The retry passes
- * `via: "homepage"`: on 2026-12-09 the two-step page bounced every login while the homepage's panel
- * still got in.
+ * owns the browser (a retry in the browser that bounced often bounces again).
  */
-export async function login(
-  page: Page,
-  recorder: Recorder,
-  rut: string,
-  password: string,
-  opts: { via?: LoginVia } = {},
-): Promise<void> {
+export async function login(page: Page, recorder: Recorder, rut: string, password: string): Promise<void> {
   // Before any page: a re-login mid-run already has the first landing's call on record.
   const productSummaryBaseline = countApiCalls(recorder.calls, ENDPOINT.productSummary);
   const frame = page.frameLocator(SELECTOR.loginFrame);
-  if (opts.via !== "homepage") {
-    if (await loginDirect(page, frame, recorder, rut, password, productSummaryBaseline)) return;
-    await loginViaHomepage(page, frame, recorder, rut, password, productSummaryBaseline);
-    return;
-  }
   try {
     await loginViaHomepage(page, frame, recorder, rut, password, productSummaryBaseline);
   } catch (err) {
-    // Homepage first, but a homepage with no login button (2026-12-08/09) typed nothing: the
-    // two-step page is still tried rather than giving up the retry.
+    // A homepage with no login button (2026-12-08/09) typed nothing: the two-step page is tried.
     if (!(err instanceof HomepageLoginUnavailableError)) throw err;
     log(`${firstLine(err)} — trying the two-step login page instead`);
     if (await loginDirect(page, frame, recorder, rut, password, productSummaryBaseline)) return;
@@ -523,7 +503,7 @@ export async function login(
 /**
  * Open the two-step login page directly (`STC_LOGIN_URL`) and log in there. False — nothing typed —
  * when the page does not show its fields (or a still-valid session's private route) within
- * `DIRECT_LOGIN_TIMEOUT_MS`, or cannot be loaded: the caller then goes through the homepage. Once
+ * `DIRECT_LOGIN_TIMEOUT_MS`, or cannot be loaded: the caller then fails with the homepage's error. Once
  * the RUT is typed every failure throws, so a rejected clave or a confirmation prompt is never
  * submitted twice.
  */
@@ -538,7 +518,7 @@ async function loginDirect(
   try {
     await page.goto(STC_LOGIN_URL, { waitUntil: "domcontentloaded" });
   } catch (err) {
-    log(`two-step login page did not load (${firstLine(err)}) — going through the homepage`);
+    log(`two-step login page did not load (${firstLine(err)})`);
     return false;
   }
   await assertNotBotBlocked(page);
@@ -559,7 +539,7 @@ async function loginDirect(
     }
     await page.waitForTimeout(LOGIN_FORM_POLL_MS);
   }
-  log(`two-step login page showed no login fields within ${DIRECT_LOGIN_TIMEOUT_MS / 1000}s (on ${page.url()}) — going through the homepage`);
+  log(`two-step login page showed no login fields within ${DIRECT_LOGIN_TIMEOUT_MS / 1000}s (on ${page.url()})`);
   return false;
 }
 

@@ -102,6 +102,7 @@ describe("running one unit of a poll", () => {
       ["hourly", "metlife-read", (r) => r.metlife_read],
       ["hourly", "santander", (r) => r.santander_fetch],
       ["hourly", "lider-fetch", (r) => r.lider_fetch],
+      ["hourly", "santander-promos", (r) => r.santander_promos_fetch],
     ];
     for (const [poll, unit, pick] of forced) {
       clear();
@@ -114,7 +115,7 @@ describe("running one unit of a poll", () => {
     const f = feeder();
     enqueueIngestUnitRun("hourly", "mail", AT);
     await jobQueueTick(AT, { request: f.request, notified: new Set() });
-    expect([f.requests[0]!.santander_fetch, f.requests[0]!.lider_fetch, f.requests[0]!.metlife_read]).toEqual([null, null, null]);
+    expect([f.requests[0]!.santander_fetch, f.requests[0]!.lider_fetch, f.requests[0]!.metlife_read, f.requests[0]!.santander_promos_fetch]).toEqual([null, null, null, null]);
   });
 
   it("a failed unit run is a keyless notification, a passing one a log; neither touches the polls' conditions", async () => {

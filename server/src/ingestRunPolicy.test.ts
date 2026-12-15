@@ -9,6 +9,7 @@ import {
   decideIngestRun,
   decideLiderPoll,
   decideSantanderBalancePoll,
+  decideSantanderPromosRead,
   hourlySlotAtOrBefore,
   nightlySlotAtOrBefore,
   type IngestSchedulerInputs,
@@ -337,5 +338,52 @@ describe("the mortgage lender's quote slot and read", () => {
     expect(read({ now, latestQuoteDueOn: "2026-12-10", ledgerLastDueMonth: "2026-12", receipts: [receipt] })).toBeNull();
     // An old receipt no longer asks.
     expect(read({ now: at("2026-12-09T15:00:00Z"), latestQuoteDueOn: "2026-12-10", receipts: [receipt] })).toBeNull();
+  });
+});
+
+describe("decideSantanderPromosRead", () => {
+  // December is UTC−3 in Chile: 07:00 Chile = 10:00Z.
+  const base = { lastCleanReadAt: at("2026-12-14T10:31:00Z"), lastFailedReadAt: null, latestValidUntil: "2026-12-31" };
+  const decide = (now: string, over: Partial<Parameters<typeof decideSantanderPromosRead>[0]> = {}) => decideSantanderPromosRead({ now: at(now), ...base, ...over });
+
+  it("reads once a Chile day, the first poll from 07:00", () => {
+    expect(decide("2026-12-15T09:30:00Z")).toEqual({ skip: "the day's read is from 07:00 Chile (last read 2026-12-14 07:31)" });
+    expect(decide("2026-12-15T10:30:00Z")).toEqual({ request: { reason: "the day's read (last read 2026-12-14 07:31 Chile)" } });
+    expect(decide("2026-12-15T11:30:00Z", { lastCleanReadAt: at("2026-12-15T10:31:00Z") })).toEqual({
+      skip: "read at 2026-12-15 07:31 Chile; next read tomorrow from 07:00",
+    });
+    // 23:30 Chile is still the read's day; 00:30 is the next day, before 07:00.
+    expect(decide("2026-12-16T02:30:00Z", { lastCleanReadAt: at("2026-12-15T10:31:00Z") })).toHaveProperty("skip");
+    expect(decide("2026-12-16T03:30:00Z", { lastCleanReadAt: at("2026-12-15T10:31:00Z") })).toHaveProperty("skip");
+  });
+
+  it("a machine asleep at 07:00 reads at the first poll after it", () => {
+    expect(decide("2026-12-15T16:30:00Z")).toHaveProperty("request");
+  });
+
+  it("reads with no clean read on record, at any hour", () => {
+    expect(decide("2026-12-15T05:30:00Z", { lastCleanReadAt: null, latestValidUntil: null })).toEqual({ request: { reason: "no clean read of the page on record" } });
+  });
+
+  it("reads the first poll after the stored promotion's last day, whatever the hour, then once a day again", () => {
+    const ended = { latestValidUntil: "2026-12-14", lastCleanReadAt: at("2026-12-14T10:31:00Z") };
+    expect(decide("2026-12-15T03:30:00Z", ended)).toEqual({ request: { reason: "the promotion ending 2026-12-14 has ended: reading for the next one" } });
+    // Read after it ended: the daily rule again.
+    expect(decide("2026-12-15T04:30:00Z", { ...ended, lastCleanReadAt: at("2026-12-15T03:31:00Z") })).toHaveProperty("skip");
+    // A promotion that ended weeks ago, read 2 h ago: no read.
+    expect(decide("2026-12-15T12:30:00Z", { latestValidUntil: "2026-11-20", lastCleanReadAt: at("2026-12-15T10:31:00Z") })).toHaveProperty("skip");
+  });
+
+  it("waits the retry gap after a failed read, and ignores a failure older than the last clean read", () => {
+    expect(decide("2026-12-15T11:30:00Z", { lastFailedReadAt: at("2026-12-15T10:31:00Z") })).toEqual({
+      skip: "the last read failed 59 min ago (retry gap 170 min)",
+    });
+    expect(decide("2026-12-15T13:30:00Z", { lastFailedReadAt: at("2026-12-15T10:31:00Z") })).toHaveProperty("request");
+    expect(decide("2026-12-15T10:30:00Z", { lastFailedReadAt: at("2026-12-14T09:31:00Z") })).toHaveProperty("request");
+    expect(decide("2026-12-15T03:30:00Z", { lastCleanReadAt: null, lastFailedReadAt: at("2026-12-15T02:31:00Z") })).toHaveProperty("skip");
+  });
+
+  it("a manual run reads it", () => {
+    expect(decide("2026-12-15T11:30:00Z", { manual: true, lastCleanReadAt: at("2026-12-15T10:31:00Z"), lastFailedReadAt: at("2026-12-15T11:00:00Z") })).toHaveProperty("request");
   });
 });

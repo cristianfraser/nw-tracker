@@ -35,6 +35,11 @@ import { hasPayslipCopy, keepPayslipCopy, payslipCopyFile, payslipFile } from ".
 import { periodFromBukMonth, type PayslipRow } from "./payslipTable.js";
 
 const BANK = "buk" as const;
+
+// A run the runner kills at its time limit must end at once: Playwright's own SIGTERM handler only
+// starts closing the browser and leaves the process alive until the SIGKILL, which skips the exit
+// handler that kills Chrome's own process group.
+process.on("SIGTERM", () => process.exit(143));
 const BASE_URL = "https://webdoxclm.buk.cl";
 
 const dryRun = process.argv.includes("--dry-run");

@@ -57,6 +57,12 @@ export type SantanderFetchMode = (typeof SANTANDER_FETCH_MODES)[number];
 export const LIDER_MIN_GAP_AFTER_ATTEMPT_MINUTES = 35;
 export const LIDER_TURNSTILE_LATCH_HOURS = 20;
 export const LIDER_LATCHES = ["login_rejected", "turnstile"] as const;
+
+/**
+ * The hourly step that reads the bank's promotions page (`fetch:santander-promos`). A stored label
+ * (labels never change): the server finds the last read of the page by it in the runs' steps.
+ */
+export const SANTANDER_PROMOS_STEP_LABEL = "Santander promotions";
 export type LiderLatch = (typeof LIDER_LATCHES)[number];
 
 export const ingestRunRequestSchema = z
@@ -134,6 +140,13 @@ export const ingestRunRequestSchema = z
     /** Hourly only: why the server did not ask for the Lider BCI read (like `santander_skip`). */
     lider_skip: z.string().min(1).optional(),
     /**
+     * Hourly only: read the bank's promotions page this poll, and why (`decideSantanderPromosRead`:
+     * once a Chile day from 07:00, and again once the stored promotion has ended). Absent = no.
+     */
+    santander_promos_fetch: z.object({ reason: z.string().min(1) }).strict().nullable().default(null),
+    /** Hourly only: why the server did not ask for the promotions read (like `santander_skip`). */
+    santander_promos_skip: z.string().min(1).optional(),
+    /**
      * A run the user started by hand («Run now», the queue's Retry): the runner skips the
      * preventive bank guards (the 35-minute gap, the bank's run guard, the Turnstile latch) and
      * keeps the serious ones (a rejected clave). Left out on a scheduled run.
@@ -158,6 +171,12 @@ export const ingestRunRequestSchema = z
   })
   .refine((r) => r.lider_fetch === null || r.lider_skip === undefined, {
     message: "a lider_fetch and a lider_skip exclude each other",
+  })
+  .refine((r) => pollOfRequest(r) === "hourly" || (r.santander_promos_fetch === null && r.santander_promos_skip === undefined), {
+    message: "only an hourly run takes a santander_promos_fetch or a santander_promos_skip",
+  })
+  .refine((r) => r.santander_promos_fetch === null || r.santander_promos_skip === undefined, {
+    message: "a santander_promos_fetch and a santander_promos_skip exclude each other",
   })
   .refine((r) => pollOfRequest(r) === "nightly" || r.afp_uno_fetch === null, {
     message: "only a nightly run takes an afp_uno_fetch",

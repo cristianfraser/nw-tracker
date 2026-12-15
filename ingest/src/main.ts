@@ -21,6 +21,11 @@ import { reportStepResult } from "./stepResult.js";
  */
 const FORCED_EXIT_GRACE_MS = 10_000;
 
+// A run the runner kills at its time limit must end at once: Playwright's own SIGTERM handler only
+// starts closing the browser and leaves the process alive, so a hung Chrome kept the step running
+// until the SIGKILL, which skips the exit handler that kills Chrome's own process group.
+process.on("SIGTERM", () => process.exit(143));
+
 const USAGE = `Usage: npm run fetch -- <santander|racional|afp-uno|afc> [options]
 
 Options:

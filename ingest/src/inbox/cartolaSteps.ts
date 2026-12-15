@@ -19,12 +19,17 @@ export type CheckingCartolaStepInput = {
   pending: readonly string[];
 };
 
+import fs from "node:fs";
+
+/** A script of `ingest/package.json` and the arguments after it: what the pipeline runs as a step. */
+export type IngestScriptStep = { script: string; args: string[] };
+
 const isXlsx = (doc: string) => /\.xlsx$/i.test(doc);
 const unique = (docs: readonly string[]) => [...new Set(docs)];
 
-/** The arguments of `import:checking-cartolas` for this run, or null when there is nothing to send. */
-export function checkingCartolaStepArgs(o: CheckingCartolaStepInput): string[] | null {
-  const args = ["run", "import:checking-cartolas", "-w", "nw-tracker-ingest", "--"];
+/** The `import:checking-cartolas` step of this run, or null when there is nothing to send. */
+export function checkingCartolaStep(o: CheckingCartolaStepInput): IngestScriptStep | null {
+  const args: string[] = [];
   if (o.force) {
     if (o.skipCheckingPdf) args.push("--xlsx-only");
   } else {
@@ -37,7 +42,7 @@ export function checkingCartolaStepArgs(o: CheckingCartolaStepInput): string[] |
   }
   if (o.skipPdfParse) args.push("--skip-pdf-parse");
   if (o.dryRun) args.push("--dry-run");
-  return args;
+  return { script: "import:checking-cartolas", args };
 }
 
 export type CuentaVistaCartolaStepInput = {
@@ -48,9 +53,9 @@ export type CuentaVistaCartolaStepInput = {
   pending: readonly string[];
 };
 
-/** The arguments of `import:cuenta-vista-cartolas` for this run, or null when there is nothing to send. */
-export function cuentaVistaCartolaStepArgs(o: CuentaVistaCartolaStepInput): string[] | null {
-  const args = ["run", "import:cuenta-vista-cartolas", "-w", "nw-tracker-ingest", "--"];
+/** The `import:cuenta-vista-cartolas` step of this run, or null when there is nothing to send. */
+export function cuentaVistaCartolaStep(o: CuentaVistaCartolaStepInput): IngestScriptStep | null {
+  const args: string[] = [];
   if (!o.force) {
     const pdf = unique([...o.pdfFiled, ...o.pending]);
     if (pdf.length === 0) return null;
@@ -58,7 +63,16 @@ export function cuentaVistaCartolaStepArgs(o: CuentaVistaCartolaStepInput): stri
   }
   if (o.skipPdfParse) args.push("--skip-pdf-parse");
   if (o.dryRun) args.push("--dry-run");
-  return args;
+  return { script: "import:cuenta-vista-cartolas", args };
+}
+
+/**
+ * Whether the inbox holds a PDF the organizer would read (it reads `inbox/*.pdf`; matched here
+ * whatever the case, so a doubt runs it). None: the organizer would file nothing and write an empty
+ * manifest, so the pipeline skips it.
+ */
+export function inboxHoldsPdf(inboxDir: string): boolean {
+  return fs.existsSync(inboxDir) && fs.readdirSync(inboxDir).some((name) => /\.pdf$/i.test(name));
 }
 
 /** A step whose failure is reported at the end, not by stopping the pipeline: the first non-zero code is kept. */

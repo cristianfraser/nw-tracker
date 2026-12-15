@@ -32,11 +32,24 @@
  *
  * `--skip-checking`, `--skip-cuenta-vista` disable those steps. Market data is not this
  * pipeline's: the server's own scheduler syncs what is stale (the old `--sync` flag is gone).
+ *
+ * Each step is its `ingest/package.json` script run directly (`/bin/sh -c` of the script's command
+ * in `ingest/`, both `node_modules/.bin` on the PATH, as the runner runs a step), not through
+ * `npm run`, which cost up to a second per step. A step whose input is absent — no certificado CSV,
+ * no PDF in the inbox, no xlsx, no staged receipt, no grocery receipt pending — is not started: the
+ * pipeline prints what the command would have said and reports what it would have reported.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import type { IngestTaskName } from "nw-tracker-contracts";
-import { resolveRepoRoot } from "../paths.js";
+import { findFintualCertificadoInboxCsv } from "../fintual/certificadoInbox.js";
+import { listGroceryReceiptInboxFiles } from "../grocery/inbox.js";
+import { defaultStagingRoots, hasPendingGroceryReceipts } from "../grocery/stagedReceipts.js";
+import { resolveInboxDir, resolveRepoRoot } from "../paths.js";
+import { readIngestScripts, stepCommandLine } from "../runner/steps.js";
+import { stagedCheckingMovementFiles } from "../santander/checkingMovements.js";
+import { listStagedReceiptFiles } from "../santander/paymentReceipts.js";
 import { loadRootDotenv } from "../rootDotenv.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
@@ -47,10 +60,12 @@ import {
   loadCfraserOrganizeManifest,
   resolveCfraserOrganizeManifestPath,
 } from "./organizeManifest.js";
-import { checkingCartolaStepArgs, cuentaVistaCartolaStepArgs, deferStepFailure, organizeStepOutcome } from "./cartolaSteps.js";
+import { checkingCartolaStep, cuentaVistaCartolaStep, deferStepFailure, inboxHoldsPdf, organizeStepOutcome, type IngestScriptStep } from "./cartolaSteps.js";
 import { readPendingCartolas, recordFiledCartolas } from "../santander/cartolaPending.js";
 
-const REPO_ROOT = resolveRepoRoot();
+const INGEST_DIR = path.join(resolveRepoRoot(), "ingest");
+const SCRIPTS = readIngestScripts(INGEST_DIR);
+const BIN_PATH = [path.join(INGEST_DIR, "node_modules", ".bin"), path.join(INGEST_DIR, "..", "node_modules", ".bin"), ...(process.env.PATH ? [process.env.PATH] : [])].join(path.delimiter);
 
 function hasFlag(name: string): boolean {
   return process.argv.includes(`--${name}`);
@@ -65,12 +80,13 @@ function argValue(name: string): string | undefined {
   return next && !next.startsWith("--") ? next : undefined;
 }
 
-function runStep(label: string, cmd: string, args: string[], env?: NodeJS.ProcessEnv): number {
+/** Run an `ingest/package.json` script as a step: what `npm run <script> -w nw-tracker-ingest -- <args>` ran, without npm. */
+function runStep(label: string, step: IngestScriptStep): number {
   console.log(`\n=== ${label} ===`);
-  const r = spawnSync(cmd, args, {
-    cwd: REPO_ROOT,
+  const r = spawnSync("/bin/sh", ["-c", stepCommandLine(SCRIPTS, step)], {
+    cwd: INGEST_DIR,
     stdio: "inherit",
-    env: { ...process.env, ...env },
+    env: { ...process.env, PATH: BIN_PATH },
   });
   if (r.error) {
     console.error(r.error.message);
@@ -108,10 +124,15 @@ async function main(): Promise<void> {
     // A certificado dropped in the inbox is installed and reconciled against the cert accounts,
     // report only (ingest: `import:fintual-cert --from-inbox`; nothing to do without one). Run
     // `npm run import:fintual-cert -- --apply` to add the rows it reports missing.
-    const args = ["run", "import:fintual-cert", "-w", "nw-tracker-ingest", "--", "--from-inbox"];
-    if (dryRun) args.push("--dry-run");
-    const code = runStep("Fintual certificado de transacciones (install + reconcile, report only)", "npm", args);
-    if (code !== 0) process.exit(code);
+    const label = "Fintual certificado de transacciones (install + reconcile, report only)";
+    if (findFintualCertificadoInboxCsv() == null) {
+      console.log(`\n=== ${label} ===\nNo certificado CSV in cfraser/inbox/.`);
+    } else {
+      const args = ["--from-inbox"];
+      if (dryRun) args.push("--dry-run");
+      const code = runStep(label, { script: "import:fintual-cert", args });
+      if (code !== 0) process.exit(code);
+    }
   } else {
     console.log("\n=== Fintual certificado CSV (skipped) ===");
   }
@@ -125,11 +146,19 @@ async function main(): Promise<void> {
     const manifestPath = resolveCfraserOrganizeManifestPath();
     // A run that dies before writing its manifest must not leave the last run's lists to be read again.
     fs.rmSync(manifestPath, { force: true });
-    const organizeArgs = ["run", "organize:inbox", "-w", "nw-tracker-ingest", "--", `--manifest=${manifestPath}`];
-    if (dryRun) organizeArgs.push("--dry-run");
-    const code = runStep("Organize PDFs (cfraser/inbox → statements/)", "npm", organizeArgs);
-    const manifestWritten = fs.existsSync(manifestPath);
-    organizeManifest = loadCfraserOrganizeManifest(manifestPath);
+    const organizeLabel = "Organize PDFs (cfraser/inbox → statements/)";
+    let code = 0;
+    let manifestWritten = true;
+    if (!inboxHoldsPdf(resolveInboxDir())) {
+      // Nothing for the organizer to read: what it would have filed is the empty manifest.
+      console.log(`\n=== ${organizeLabel} ===\nNo PDF in cfraser/inbox/.`);
+    } else {
+      const organizeArgs = [`--manifest=${manifestPath}`];
+      if (dryRun) organizeArgs.push("--dry-run");
+      code = runStep(organizeLabel, { script: "organize:inbox", args: organizeArgs });
+      manifestWritten = fs.existsSync(manifestPath);
+      organizeManifest = loadCfraserOrganizeManifest(manifestPath);
+    }
     // The cartolas it filed have left the inbox: pending until their import answers for them,
     // recorded before anything below can stop the run.
     if (!dryRun) {
@@ -150,7 +179,7 @@ async function main(): Promise<void> {
   }
 
   if (!skipParse) {
-    const code = runStep("Parse credit-card PDFs", "npm", ["run", "parse:cc-pdfs", "-w", "nw-tracker-ingest"]);
+    const code = runStep("Parse credit-card PDFs", { script: "parse:cc-pdfs", args: [] });
     if (code !== 0) {
       console.error(
         "Parse failed or left PDFs with 0 rows (see # WARN zero_rows in output). Fix parser or PDF, then retry."
@@ -172,16 +201,17 @@ async function main(): Promise<void> {
   if (!skipCcImport) {
     // Ingest sends the parsed statements (`card.statement`, canonical) and the server imports the
     // ones whose rows changed.
-    const importArgs = ["run", "import:cc-statements", "-w", "nw-tracker-ingest", "--"];
+    const importArgs: string[] = [];
     if (dryRun) importArgs.push("--dry-run");
     const csv = argValue("csv");
+    // npm ran the script in ingest/, as this does: a relative --csv was read from there.
     if (csv) importArgs.push(`--csv=${csv}`);
-    const code = runStep("Import parsed credit-card statements (ingest)", "npm", importArgs);
+    const code = runStep("Import parsed credit-card statements (ingest)", { script: "import:cc-statements", args: importArgs });
     if (code !== 0) process.exit(code);
     // The import took this run's parses: they are accepted, and a later parser version keeps
     // them (python/cc_parse_acceptance.py). Only for the parse this run made, really imported.
     if (!dryRun && !skipParse && !csv) {
-      const accepted = runStep("Accept the imported statement parses", "npm", ["run", "accept:cc-parses", "-w", "nw-tracker-ingest"]);
+      const accepted = runStep("Accept the imported statement parses", { script: "accept:cc-parses", args: [] });
       if (accepted !== 0) process.exit(accepted);
     }
   } else {
@@ -192,9 +222,9 @@ async function main(): Promise<void> {
   // the end: the steps below still run (`deferStepFailure`). Refused and unreadable cartolas stay
   // pending and are sent again on every run (`santander/cartolaPending.ts`).
   const inboxCheckingPdfs = basenamesFromCfraserOrganizePaths(organizeManifest.checking_pdfs);
-  const checkingArgs = hasFlag("skip-checking")
+  const checkingStep = hasFlag("skip-checking")
     ? null
-    : checkingCartolaStepArgs({
+    : checkingCartolaStep({
         force: forceChecking,
         skipCheckingPdf,
         skipPdfParse: hasFlag("skip-checking-pdf-parse"),
@@ -202,9 +232,9 @@ async function main(): Promise<void> {
         pdfFiled: inboxCheckingPdfs,
         pending: readPendingCartolas("checking").map((p) => p.document),
       });
-  if (checkingArgs) {
+  if (checkingStep) {
     if (forceChecking) console.log("\n  (--checking: full xlsx + pdf scan, every month on file cross-checked)");
-    const code = runStep("Import checking cartolas", "npm", checkingArgs);
+    const code = runStep("Import checking cartolas", checkingStep);
     deferredFailureCode = deferStepFailure(deferredFailureCode, code);
   } else {
     console.log("\n=== Import checking cartolas (skipped; pass --checking or drop cartola in inbox) ===");
@@ -216,14 +246,13 @@ async function main(): Promise<void> {
   // the next workday — the monthly cartola carries the same posting date, so the incremental row
   // dedupes against it.
   if (!hasFlag("skip-checking")) {
-    const code = runStep("Checking ultimos movimientos xlsx (ingest)", "npm", [
-      "run",
-      "import:checking-movements",
-      "-w",
-      "nw-tracker-ingest",
-      ...(dryRun ? ["--", "--dry-run"] : []),
-    ]);
-    if (code !== 0) process.exit(code);
+    const label = "Checking ultimos movimientos xlsx (ingest)";
+    if (stagedCheckingMovementFiles().length === 0) {
+      console.log(`\n=== ${label} ===\n=== Checking ultimos movimientos xlsx (none in inbox) ===`);
+    } else {
+      const code = runStep(label, { script: "import:checking-movements", args: dryRun ? ["--dry-run"] : [] });
+      if (code !== 0) process.exit(code);
+    }
   }
 
   // Santander CC payment receipts (staged by fetch:santander-docs): ingest sends each one
@@ -233,14 +262,15 @@ async function main(): Promise<void> {
   // Then the server's alarm for synthesized payments no bank feed ever listed — on every run,
   // not only when a receipt is staged.
   if (!hasFlag("skip-checking")) {
-    const receipts = runStep(`CC payments from Santander receipts (ingest)${dryRun ? " (dry run)" : ""}`, "npm", [
-      "run",
-      "import:santander-receipts",
-      "-w",
-      "nw-tracker-ingest",
-      ...(dryRun ? ["--", "--dry-run"] : []),
-    ]);
-    if (receipts !== 0) process.exit(receipts);
+    const label = `CC payments from Santander receipts (ingest)${dryRun ? " (dry run)" : ""}`;
+    if (listStagedReceiptFiles().length === 0) {
+      // What the command reports when nothing is staged.
+      console.log(`\n=== ${label} ===\nNo staged Santander payment receipts.`);
+      reportStepResult({ nothing_to_do: "no staged receipts" });
+    } else {
+      const receipts = runStep(label, { script: "import:santander-receipts", args: dryRun ? ["--dry-run"] : [] });
+      if (receipts !== 0) process.exit(receipts);
+    }
     const overdue = await runTaskStep("Synthesized card payments without a bank listing", "synthetic_cc_payments_check", false);
     if (overdue !== 0) process.exit(overdue);
   }
@@ -254,18 +284,18 @@ async function main(): Promise<void> {
   }
 
   const inboxVistaPdfs = basenamesFromCfraserOrganizePaths(organizeManifest.cuenta_vista_pdfs);
-  const vistaArgs = hasFlag("skip-cuenta-vista")
+  const vistaStep = hasFlag("skip-cuenta-vista")
     ? null
-    : cuentaVistaCartolaStepArgs({
+    : cuentaVistaCartolaStep({
         force: forceCuentaVista,
         skipPdfParse: hasFlag("skip-cuenta-vista-pdf-parse"),
         dryRun,
         pdfFiled: inboxVistaPdfs,
         pending: readPendingCartolas("cuenta-vista").map((p) => p.document),
       });
-  if (vistaArgs) {
+  if (vistaStep) {
     if (forceCuentaVista) console.log("\n  (--cuenta-vista: full pdf scan, every month on file cross-checked)");
-    const code = runStep("Import cuenta vista cartolas (pdf)", "npm", vistaArgs);
+    const code = runStep("Import cuenta vista cartolas (pdf)", vistaStep);
     deferredFailureCode = deferStepFailure(deferredFailureCode, code);
   } else {
     console.log(
@@ -277,10 +307,12 @@ async function main(): Promise<void> {
   // «Boleta Digital» PDFs staged by fetch:lider-boletas plus the generic cfraser/grocery-receipts/
   // root. Incremental: the command stops at once when no photo waits in the inbox and every
   // staged receipt carries a current import stamp, so it runs on every pass.
-  {
-    const receiptArgs = ["run", "import:grocery-receipts", "-w", "nw-tracker-ingest"];
-    if (dryRun) receiptArgs.push("--", "--dry-run");
-    const code = runStep(`Import grocery receipts${dryRun ? " (dry run)" : ""}`, "npm", receiptArgs);
+  const groceryLabel = `Import grocery receipts${dryRun ? " (dry run)" : ""}`;
+  if (listGroceryReceiptInboxFiles().length === 0 && !hasPendingGroceryReceipts(defaultStagingRoots())) {
+    // The command's own early stop (`importReceiptsMain.ts`), without starting it.
+    console.log(`\n=== ${groceryLabel} ===\nGrocery receipts: nothing pending.`);
+  } else {
+    const code = runStep(groceryLabel, { script: "import:grocery-receipts", args: dryRun ? ["--dry-run"] : [] });
     // A receipt that will not parse fails only itself (a notice the first run it fails; the app's
     // receipt photos list shows it). A step that fails anyway (the machine cannot read receipts, a
     // refused send) is not a reason to hold back the steps below — the pipeline still exits

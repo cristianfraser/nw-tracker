@@ -75,6 +75,7 @@ const HOURLY: Omit<HourlyPollOptions, "lanes"> = {
   liderFetch: { reason: "hourly" },
   liderVeto: () => null,
   recordLiderFetch: () => {},
+  santanderPromosFetch: { reason: "the day's read" },
 };
 const DAILY_RESULTS: Record<string, StepResult> = {
   "import:racional-emails": { read_brokers: ["racional"] },
@@ -201,7 +202,7 @@ describe("gates read the same values with lanes on", () => {
   type Scenario = { name: string; results?: Record<string, StepResult>; failing?: string[] };
   const hourlyScenarios: (Scenario & { opts: Partial<HourlyPollOptions> })[] = [
     { name: "every gate open", results: HOURLY_RESULTS, opts: {} },
-    { name: "a quiet hour", opts: { santanderFetch: null, liderFetch: null, metlifeRead: null } },
+    { name: "a quiet hour", opts: { santanderFetch: null, liderFetch: null, metlifeRead: null, santanderPromosFetch: null, santanderPromosSkip: "read today" } },
     { name: "a dry run", results: HOURLY_RESULTS, opts: { dryRun: true } },
     { name: "Santander vetoed, Lider asked", results: HOURLY_RESULTS, opts: { santanderVeto: () => "latched" } },
     { name: "Lider vetoed", results: HOURLY_RESULTS, opts: { liderVeto: () => "latched" } },
@@ -217,6 +218,26 @@ describe("gates read the same values with lanes on", () => {
       expect(on.x.steps).toEqual(off.x.steps);
       expect([...on.notes].sort()).toEqual([...off.notes].sort());
     }
+  });
+
+  it("hourly: the promotions page opens its Chrome only after both bank sessions ended, even when they may overlap", async () => {
+    const slowBanks = (key: string) => (key === "fetch:santander" || key === "fetch:lider-bci" ? 30 : 1);
+    for (const lanes of [ON, { parallel: true, parallelBankSessions: true }]) {
+      const run = timedRunner(HOURLY_RESULTS, slowBanks);
+      await runHourlyPoll(run.x, { ...HOURLY, lanes });
+      const promos = run.events.find((e) => e.key === "fetch:santander-promos")!;
+      for (const key of ["fetch:santander", "fetch:lider-bci"]) {
+        expect(run.events.find((e) => e.key === key)!.end, `${key} (${JSON.stringify(lanes)})`).toBeLessThan(promos.start);
+      }
+    }
+  });
+
+  it("hourly: a promotions read the server left out is a skip on its unit, with the server's reason", async () => {
+    const run = timedRunner(HOURLY_RESULTS, () => 0);
+    const units: IngestRunUnit[] = [];
+    await runHourlyPoll(run.x, { ...HOURLY, santanderPromosFetch: null, santanderPromosSkip: "read at 2026-12-15 07:31 Chile", lanes: ON, units });
+    expect(run.events.some((e) => e.key === "fetch:santander-promos")).toBe(false);
+    expect(units.find((u) => u.id === "santander-promos")!.skipped).toEqual([{ label: "Santander promotions", reason: "read at 2026-12-15 07:31 Chile" }]);
   });
 
   it("hourly: a Lider read the Santander veto leaves alone starts with the run", async () => {

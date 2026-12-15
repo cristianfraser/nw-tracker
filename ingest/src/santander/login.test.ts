@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isIdentityLoginUrl, isPrivateAppLoginUrl, isPrivateAppUrl, landingPageReady, LoginBouncedError, retryLoginVia } from "./login.js";
+import { isIdentityLoginUrl, isPrivateAppLoginUrl, isPrivateAppUrl, landingPageReady } from "./login.js";
 import { TEXT } from "./routes.js";
 
 describe("isPrivateAppUrl", () => {
@@ -54,14 +54,6 @@ describe("isPrivateAppLoginUrl", () => {
     expect(isPrivateAppLoginUrl("https://mibanco.santander.cl/UI.Web.HB/Private_new/frame/#/public/login-frame/ing/0010")).toBe(false);
     expect(isPrivateAppLoginUrl("https://mibanco.santander.cl/stc/login?redirect=%2FUI.Web.HB%2FPrivate_new%2Fframe%2F%23%2Ffalse")).toBe(false);
     expect(isPrivateAppLoginUrl("https://mibanco.santander.cl/UI.Web.HB/Private_new/frame/#/private/main")).toBe(false);
-  });
-});
-
-describe("retryLoginVia", () => {
-  it("retries through the homepage only when the two-step page bounced", () => {
-    expect(retryLoginVia(new LoginBouncedError("two_step", "bounced"))).toBe("homepage");
-    expect(retryLoginVia(new LoginBouncedError("panel", "bounced"))).toBe("direct");
-    expect(retryLoginVia(new LoginBouncedError("saved_session", "bounced"))).toBe("direct");
   });
 });
 

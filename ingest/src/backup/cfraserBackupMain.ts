@@ -47,8 +47,6 @@ import { archiveFileName, DB_BACKUP_KEYCHAIN_ACCOUNT, DB_BACKUP_KEYCHAIN_SERVICE
 import { DriveClient, loadDriveCredentials, type DriveFile } from "./googleDrive.js";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 
-const XZ_ARGS = ["-6", "-T0"];
-
 function mb(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
@@ -133,10 +131,10 @@ async function main(): Promise<void> {
       fs.writeFileSync(listFile, manifest.files.map((f) => `${f.path}\n`).join(""));
       // An empty change set (only deletions) is an empty tar: -T of an empty list.
       await runTool("tar", ["--no-mac-metadata", "-cf", tarFile, "-C", repoRoot, "-T", listFile]);
-      const archive = await sealFile(tarFile, passphrase, { xzArgs: XZ_ARGS });
+      const archive = await sealFile(tarFile, passphrase);
       const manifestFile = path.join(work, manifestNameOf(manifest.name));
       fs.writeFileSync(manifestFile, `${JSON.stringify(manifest)}\n`);
-      const sealedManifest = await sealFile(manifestFile, passphrase, { xzArgs: XZ_ARGS });
+      const sealedManifest = await sealFile(manifestFile, passphrase);
       log(`cfraser backup: ${manifest.name}: ${manifest.files.length} files, ${mb(archive.facts.plainBytes)} → ${mb(archive.facts.archiveBytes)} sealed; restore proven`);
       if (manifest.kind === "full" && archive.facts.archiveBytes > CFRASER_FULL_NOTICE_BYTES) {
         notices.push(`The cfraser full copy is ${mb(archive.facts.archiveBytes)}, past ${mb(CFRASER_FULL_NOTICE_BYTES)}: the Google account's 15 GB also holds the database mails.`);

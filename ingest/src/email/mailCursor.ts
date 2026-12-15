@@ -38,6 +38,7 @@ import { MailCache } from "./mailCache.js";
 import {
   archiveQuery,
   archiveUids,
+  failedSearchError,
   mailboxSnapshot,
   readMailWindow,
   searchSinceCandidates,
@@ -207,7 +208,7 @@ export async function searchUidsAfter(client: ImapFlow, query: MailQuery, from: 
   const attempts = since ? searchSinceCandidates(since).map((day) => ({ ...query, uid, since: day })) : [{ ...query, uid }];
   for (const criteria of attempts) {
     const found = await client.search(criteria, { uid: true });
-    if (!Array.isArray(found)) throw new Error(`the search ${JSON.stringify(query)} after UID ${from} failed`);
+    if (!Array.isArray(found)) throw failedSearchError(client, `${JSON.stringify(query)} after UID ${from}`);
     const kept = found.filter((u) => u > from);
     if (kept.length > 0) return kept;
   }
