@@ -558,9 +558,17 @@ risk than aging out.
 
    **(c) built 2026-12-14:** the same mail carries a second sealed attachment, a tar of `.env`,
    `PARSERS.md` and every top-level `cfraser/*.json` / `*.md` (config, stored cartola readings,
-   notes; under 1 MB), with its own restore commands. Still open: (b) the rest of `cfraser/`
-   (~400 MB, too big for a mail: Google Drive proposed), (d) the Keychain items in the password
-   manager (the owner's step).
+   notes; under 1 MB), with its own restore commands. (d) the Keychain items in the password
+   manager: done by the owner 2026-12-14.
+
+   **(b) built 2026-12-14, waiting for Drive access:** measured on the server that day, the kept
+   part of `cfraser/` (no browser profiles, traces, captures, diagnostics, mail cache or logs) is
+   5 216 files, 349 MB, 132 MB packed with `xz -6` on all cores in 32 s (`xz -9` on one core:
+   22 min, barely smaller: PDFs and photos do not compress); 4,3 MB changed in a day, 22 MB in a
+   week. So `backup:cfraser` uploads a sealed full copy weekly and a change set (by sha256, with
+   deletions) the other nights to Google Drive, scope `drive.file`, retention as the snapshots
+   (ingest-sources.md). Before its first run the owner creates the OAuth client and runs
+   `backup:drive-auth` on the server.
 
    **(e) done 2026-12-14:** the docs no longer name `~/Documents/backups/nw-tracker/` as a backup.
    `PARSERS.md` and `cfraser/PARSERS-history.md`: the laptop's current versions copied to the

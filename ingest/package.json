@@ -29,6 +29,8 @@
     "fetch:santander-promos": "tsx src/santanderPromos/fetchMain.ts",
     "fetch:holiday-calendars": "tsx src/holidays/fetchMain.ts",
     "backup:db-mail": "tsx src/backup/dbMailBackupMain.ts",
+    "backup:cfraser": "tsx src/backup/cfraserBackupMain.ts",
+    "backup:drive-auth": "tsx src/backup/googleDriveAuthMain.ts",
     "fetch:lider-boletas": "tsx src/email/fetchMailMain.ts lider-boletas",
     "fetch:lider-statements": "tsx src/email/fetchMailMain.ts lider-statements",
     "fetch:lider-bci": "python/.scrapling-venv/bin/python python/lider_bci_fetch.py",
@@ -76,7 +78,8 @@
     "imapflow": "1.6.5",
     "nw-tracker-contracts": "0.1.0",
     "playwright-core": "1.64.1",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "zod": "4.4.3"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

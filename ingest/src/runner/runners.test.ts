@@ -87,6 +87,7 @@ describe("runDailyPoll", () => {
       "fetch:holiday-calendars",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "backup:cfraser",
     ]);
     expect(x.steps.map((s) => s.label)).toEqual(
       expect.arrayContaining(["Transfer mails", "Pair transfer notices", "Book incoming wires", "Utility bill mails", "Follow utility bills"])
@@ -101,7 +102,7 @@ describe("runDailyPoll", () => {
     expect(result.lider).toEqual({ mode: "nightly", outcome: "turnstile", note: "Cloudflare Turnstile did not pass" });
     expect(turnstile.calls).toContain("import:lider-movements");
     expect(turnstile.calls).toContain("server-task cc_bank_cupo_check");
-    expect(turnstile.calls.at(-1)).toBe("import:santander-statements --apply");
+    expect(turnstile.calls.at(-1)).toBe("backup:cfraser");
     const rejected = fakeRunner({}, ["fetch:lider-bci"]);
     expect((await runDailyPoll(rejected.x, NIGHTLY)).lider).toEqual({ mode: "nightly", outcome: "failed", note: "exit 1" });
   });
@@ -109,13 +110,14 @@ describe("runDailyPoll", () => {
   it("fetches Racional only when the e-mail check named it, and keeps going after a failure", async () => {
     const { x, calls } = fakeRunner({ "import:racional-emails": { read_brokers: ["racional"] } }, ["fetch:santander"]);
     const result = await runDailyPoll(x, NIGHTLY);
-    expect(calls.slice(-6)).toEqual([
+    expect(calls.slice(-7)).toEqual([
       "import:racional-emails --apply",
       "fetch:racional",
       "import:racional-movements --apply",
       "fetch:holiday-calendars",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "backup:cfraser",
     ]);
     expect(result.santander).toEqual({ mode: "nightly", outcome: "failed", note: null });
     expect(x.steps.filter((s) => !s.ok).map((s) => s.label)).toEqual(["fetch Santander"]);

@@ -66,6 +66,8 @@ export const DAILY_POLL_UNITS = {
       "payslips",
     ],
   },
+  // Last: nothing else writes under cfraser/ once every other unit settled.
+  "cfraser-backup": { label: "cfraser backup", stage: "close", after: ["statement-json"] },
 } as const satisfies Record<string, RunUnitDescription>;
 
 /** The hourly poll's units, in declared order (see `DAILY_POLL_UNITS`). */

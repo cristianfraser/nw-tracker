@@ -25,8 +25,8 @@ async function sha256OfFile(file: string): Promise<string> {
   return hash.digest("hex");
 }
 
-/** Run a tool; resolves on exit 0, else throws with its stderr. `stdin` is written then closed; stdout goes to `stdout` or is dropped. */
-function runTool(cmd: string, args: string[], opts: { stdin?: string; stdout?: fs.WriteStream } = {}): Promise<void> {
+/** Run a tool: resolves on exit 0, else throws with its stderr. `stdin` is written then closed; stdout goes to `stdout` or is dropped. */
+export function runTool(cmd: string, args: string[], opts: { stdin?: string; stdout?: fs.WriteStream } = {}): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { stdio: ["pipe", "pipe", "pipe"] });
     let stderr = "";
@@ -54,11 +54,31 @@ function runTool(cmd: string, args: string[], opts: { stdin?: string; stdout?: f
 }
 
 /** Decrypt and decompress the archive in one pipe and hash what comes out: the restore, proven. */
-function sha256OfRestored(archive: string, passphrase: string, iterations: number): Promise<string> {
+async function sha256OfRestored(archive: string, passphrase: string, iterations: number): Promise<string> {
+  const hash = createHash("sha256");
+  await restorePipe(archive, passphrase, iterations, (d) => hash.update(d));
+  return hash.digest("hex");
+}
+
+/** A sealed file's plain bytes (openssl, then xz): for small files, a manifest. */
+export async function openSealed(archive: Buffer, passphrase: string, iterations: number): Promise<Buffer> {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "nw-open-sealed-"));
+  try {
+    const file = path.join(work, "sealed.enc");
+    fs.writeFileSync(file, archive);
+    const chunks: Buffer[] = [];
+    await restorePipe(file, passphrase, iterations, (d) => chunks.push(d));
+    return Buffer.concat(chunks);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/** openssl -d | xz -d -c over a sealed file, each output chunk to `onData`; throws if either fails. */
+function restorePipe(archive: string, passphrase: string, iterations: number, onData: (d: Buffer) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const openssl = spawn("openssl", [...cipherArgs(iterations, "decrypt"), "-in", archive], { stdio: ["pipe", "pipe", "pipe"] });
     const xz = spawn("xz", ["-d", "-c"], { stdio: ["pipe", "pipe", "pipe"] });
-    const hash = createHash("sha256");
     let stderr = "";
     let failed = false;
     const fail = (err: Error) => {
@@ -73,7 +93,7 @@ function sha256OfRestored(archive: string, passphrase: string, iterations: numbe
     openssl.on("error", (err) => fail(new Error(`db backup: could not run openssl: ${err.message}`)));
     xz.on("error", (err) => fail(new Error(`db backup: could not run xz: ${err.message}`)));
     openssl.stdout.pipe(xz.stdin);
-    xz.stdout.on("data", (d: Buffer) => hash.update(d));
+    xz.stdout.on("data", onData);
     let opensslCode: number | null = null;
     openssl.on("close", (code) => (opensslCode = code));
     xz.on("close", (code) => {
@@ -82,7 +102,7 @@ function sha256OfRestored(archive: string, passphrase: string, iterations: numbe
         fail(new Error(`db backup: the archive does not restore (openssl ${opensslCode}, xz ${code}): ${stderr.trim().slice(0, 500)}`));
         return;
       }
-      resolve(hash.digest("hex"));
+      resolve();
     });
     openssl.stdin.end(`${passphrase}\n`);
   });
@@ -92,7 +112,11 @@ function sha256OfRestored(archive: string, passphrase: string, iterations: numbe
  * A file as its sealed attachment (xz -9e, then openssl), proven to restore to the same bytes. The
  * work files live in a temp folder removed whatever happens.
  */
-export async function sealFile(plainPath: string, passphrase: string, opts: { iterations?: number } = {}): Promise<{ facts: SealedFacts; archive: Buffer }> {
+export async function sealFile(
+  plainPath: string,
+  passphrase: string,
+  opts: { iterations?: number; /** xz's level and threads; default `-9e -T1` (the snapshot). */ xzArgs?: readonly string[] } = {}
+): Promise<{ facts: SealedFacts; archive: Buffer }> {
   if (!passphrase || /[\r\n]/.test(passphrase)) throw new Error("db backup: the passphrase is empty or holds a line break");
   const iterations = opts.iterations ?? DB_BACKUP_PBKDF2_ITERATIONS;
   const plainName = path.basename(plainPath);
@@ -101,7 +125,7 @@ export async function sealFile(plainPath: string, passphrase: string, opts: { it
     const plainBytes = fs.statSync(plainPath).size;
     const plainSha256 = await sha256OfFile(plainPath);
     const xzFile = path.join(work, `${plainName}.xz`);
-    await runTool("xz", ["-9e", "-T1", "-c", plainPath], { stdout: fs.createWriteStream(xzFile) });
+    await runTool("xz", [...(opts.xzArgs ?? ["-9e", "-T1"]), "-c", plainPath], { stdout: fs.createWriteStream(xzFile) });
     const encFile = path.join(work, archiveFileName(plainName));
     await runTool("openssl", [...cipherArgs(iterations, "encrypt"), "-salt", "-in", xzFile, "-out", encFile], { stdin: `${passphrase}\n` });
     const restored = await sha256OfRestored(encFile, passphrase, iterations);

@@ -300,8 +300,14 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
 
   // 6. Closing, once everything else settled: the statement JSON cross-check, and the
   // facturaciones no PDF owns.
-  unit("statement-json", [...all], async (y) => {
+  const statementJson = unit("statement-json", [...all], async (y) => {
     await runAtom(y, A.santanderStatements, o.dryRun ? "report" : "apply");
+  });
+
+  // 7. The off-machine copy of cfraser/ into Google Drive, last: once every other unit settled
+  // nothing else writes under cfraser/ (lock files, renames, inbox moves), so the file list holds.
+  unit("cfraser-backup", [statementJson], async (y) => {
+    await runAtom(y, A.cfraserBackup, o.dryRun ? "dry" : "run");
   });
 
   await plan.finish();

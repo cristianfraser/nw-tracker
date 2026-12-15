@@ -304,6 +304,8 @@ export const ATOMS = {
    * wave 7): xz -9e of ~100 MB takes minutes on the home server, so the default limit.
    */
   dbBackupMail: defineAtom({ id: "db-backup-mail", script: "backup:db-mail", resource: "gmail" }, runDry(DAILY, "Database backup mail")),
+  /** The off-machine copy of `cfraser/` into Google Drive (weekly full, nightly change set; `ingest/src/backup/cfraserBackupMain.ts`). Default limit: a full packs and uploads ~130 MB. */
+  cfraserBackup: defineAtom({ id: "cfraser-backup", script: "backup:cfraser", resource: "http" }, runDry(DAILY, "cfraser backup")),
   /** Extra argument after the form's: `--unless-read=<period>`. */
   bukPayslips: defineAtom({ id: "buk-payslips", script: "fetch:buk-payslips", resource: "portal:buk", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["payslip-mail"], provides: ["payslips"] }, {
     run: form(DAILY, "fetch Buk payslips"),
