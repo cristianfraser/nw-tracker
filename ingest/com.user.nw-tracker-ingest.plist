@@ -8,6 +8,8 @@
 
   which also removes the retired timed LaunchAgents. It MUST be a LaunchAgent in the GUI
   session: Santander's edge blocks headless Chrome, so the fetcher needs a window server.
+  A template: the installer fills __REPO_ROOT__ and __PATH__ for the machine
+  (scripts/agent-plist.sh).
 -->
 <plist version="1.0">
 <dict>
@@ -15,11 +17,11 @@
 	<string>com.user.nw-tracker-ingest</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/Users/crfrsr/Projects/nw-tracker/node_modules/.bin/tsx</string>
+		<string>__REPO_ROOT__/node_modules/.bin/tsx</string>
 		<string>src/service/main.ts</string>
 	</array>
 	<key>WorkingDirectory</key>
-	<string>/Users/crfrsr/Projects/nw-tracker/ingest</string>
+	<string>__REPO_ROOT__/ingest</string>
 	<key>RunAtLoad</key>
 	<true/>
 	<key>KeepAlive</key>
@@ -27,21 +29,22 @@
 	<key>ThrottleInterval</key>
 	<integer>10</integer>
 	<key>StandardOutPath</key>
-	<string>/Users/crfrsr/Projects/nw-tracker/cfraser/ingest-service.log</string>
+	<string>__REPO_ROOT__/cfraser/ingest-service.log</string>
 	<key>StandardErrorPath</key>
-	<string>/Users/crfrsr/Projects/nw-tracker/cfraser/ingest-service.log</string>
+	<string>__REPO_ROOT__/cfraser/ingest-service.log</string>
 	<key>EnvironmentVariables</key>
 	<dict>
 		<!-- launchd starts with a minimal PATH; node lives under nvm, and the parse steps need
-		     poppler/qpdf from Homebrew. -->
+		     poppler/qpdf from MacPorts or Homebrew. -->
 		<key>PATH</key>
-		<string>/Users/crfrsr/.nvm/versions/node/v24.18.0/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<string>__PATH__</string>
 		<!-- Unset here on purpose, so their defaults apply (runner/runGates.ts, ingest-protocol.md):
 		     NW_TRACKER_PARALLEL_LANES (default 1) runs a poll's independent lanes at the same time;
 		     0 runs them one after another, the sequence before lanes. NW_TRACKER_PARALLEL_BANK_SESSIONS
 		     (default 0) keeps one browser window at a time (Santander, Lider BCI, the portals); set 1
 		     only after a supervised trial (a failed Turnstile latches Lider for 20 h). Read once when
-		     the service starts. -->
+		     the service starts. A machine that sets these (or INGEST_RUN_DRY) in its installed copy keeps
+		     them: the installer carries them over. -->
 	</dict>
 	<key>ProcessType</key>
 	<string>Background</string>

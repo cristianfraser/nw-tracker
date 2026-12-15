@@ -28,9 +28,12 @@ unload() {
   exit 1
 }
 
+# shellcheck source=../scripts/agent-plist.sh
+source "$REPO_ROOT/scripts/agent-plist.sh"
+
+# The ingest service's run gates (runner/runGates.ts) live only in the installed copy.
 load() {
-  plutil -lint "$2" >/dev/null
-  cp "$2" "$AGENTS/$1.plist"
+  write_agent_plist "$2" "$AGENTS/$1.plist" INGEST_RUN_DRY NW_TRACKER_PARALLEL_LANES NW_TRACKER_PARALLEL_BANK_SESSIONS
   unload "$1"
   launchctl bootstrap "$DOMAIN" "$AGENTS/$1.plist"
 }

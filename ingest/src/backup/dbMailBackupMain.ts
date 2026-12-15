@@ -8,7 +8,7 @@
  * The newest snapshot in `server/data/snapshots/` (any label; older than 30 h fails the step) is
  * compressed and encrypted (`dbBackupArchive.ts`, passphrase in the Keychain item
  * `nw-tracker-db-backup` / `passphrase`, also kept in the password manager), proven to restore; so is
- * a tar of the config files (`.env`, `PARSERS.md`, the top-level `cfraser/*.json` and `*.md`), and
+ * a tar of the config files (`.env`, `PARSERS.md`, the top-level `cfraser/*.json` and `*.md`, the Fintual goal map), and
  * both are
  * written with IMAP APPEND into the label `nw-tracker-backups` of the account in
  * `cfraser/email-fetch.json` — no mail is sent, nothing reaches the inbox. The stored attachments are
@@ -157,7 +157,7 @@ async function main(): Promise<void> {
       const config = await sealConfigBundle(resolveRepoRoot(), snapshot.name, passphrase);
       const parts = [
         { ...database, what: "Database snapshot" },
-        { facts: config.facts, archive: config.archive, what: `Config files (${config.files.length}: .env, PARSERS.md, cfraser/*.json and *.md)` },
+        { facts: config.facts, archive: config.archive, what: `Config files (${config.files.length}: .env, PARSERS.md, cfraser/*.json and *.md, the Fintual goal map)` },
       ];
       const message = buildBackupMessage({ address: emailConfig.address, snapshotName: snapshot.name, parts, date: now });
       const archiveLine = `${snapshot.name}: ${mb(database.facts.plainBytes)} → ${mb(database.facts.archiveBytes)} archive, config ${config.files.length} files → ${mb(config.facts.archiveBytes)}, ${mb(Buffer.byteLength(message))} mail; restore proven`;

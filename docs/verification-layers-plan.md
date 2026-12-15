@@ -568,7 +568,10 @@ risk than aging out.
    week. So `backup:cfraser` uploads a sealed full copy weekly and a change set (by sha256, with
    deletions) the other nights to Google Drive, scope `drive.file`, retention as the snapshots
    (ingest-sources.md). Before its first run the owner creates the OAuth client and runs
-   `backup:drive-auth` on the server.
+   `backup:drive-auth` on the server. **First copy 2026-12-14** (nightly run 1941:
+   `20261214-221152-cfraser-full.tar`, 5 222 files, 337 MB → 122 MB sealed, restore proven, read
+   back from Drive). OAuth project `nw-tracker-backup`, published «In production»; its privacy
+   page is crfrsr.io/privacy/.
 
    **(e) done 2026-12-14:** the docs no longer name `~/Documents/backups/nw-tracker/` as a backup.
    `PARSERS.md` and `cfraser/PARSERS-history.md`: the laptop's current versions copied to the
@@ -579,6 +582,40 @@ risk than aging out.
 2. **Restore rehearsal.** Rebuild the server on another machine from the backups alone and
    write down what was missing. Done when: it serves the latest snapshot and the list of gaps
    is closed.
+   **Rehearsed 2026-12-15 on the laptop** (fresh clone of `main` at 9469da17 in
+   `../nw-tracker-restore`, `npm ci`, nothing taken from the server or the laptop's own
+   `cfraser/`): the newest Gmail backup mail (snapshot `20261214-215909-before-deploy-44749322`)
+   and the Drive full copy, downloaded by hand; the passphrase typed from the password manager
+   into the laptop's Keychain. Both mail archives decrypt with the mail's own commands and hash
+   as the mail states; the `cfraser/` full unpacks to 5 222 files, every one matching its
+   manifest's sha256 and size; the config tar's `cfraser/` files equal the full's. Booted with
+   `BACKGROUND_JOBS_ENABLED=0 SERVE_CLIENT_DIST=1 PORT=3091`: migrations up to date (410),
+   health ok, the client served, the home bundle, accounts and «Needs attention» answer, and
+   the document coverage equals the live server's cell for cell (1 976 cells, same state and
+   file each); a cartola PDF opens. So the data comes back whole. Gaps found:
+
+   | Gap | What a rebuilt server would lack | Closed 2026-12-15 by |
+   |---|---|---|
+   | `SERVE_CLIENT_DIST=1` set only in the server's installed plist | No client: the API answers, `/` is 404 | In the tracked `server/com.user.nw-tracker-server.plist` |
+   | The tracked plists carried the laptop's paths; the installers copied them as they were, so each machine's copy was edited by hand | Agents that point at a folder and a Node that do not exist | The tracked server and ingest plists are templates (`__REPO_ROOT__`, `__PATH__`) filled by `scripts/agent-plist.sh` from the checkout and this shell's Node, MacPorts first |
+   | `INGEST_SCHEDULER_ENABLED` only in the installed plist | No daily or hourly poll, silently | A runbook step (`ingest/switch-schedule.sh to-server` sets it); every reinstall keeps it |
+   | `NW_TRACKER_PARALLEL_BANK_SESSIONS` only in the installed ingest plist, and `switch-schedule.sh` copied the tracked plist over it | Bank sessions one after another (also after any reinstall, today) | The ingest installer keeps the run gates (`INGEST_RUN_DRY`, `NW_TRACKER_PARALLEL_*`) of the installed copy; the runbook names the home server's value |
+   | `server/data/fintual-goal-map.json` (goal id → account, read by `fintualApiLib.ts`) in no backup | The Fintual API imports | In the config tar when present (`OPTIONAL_CONFIG_FILES`, `dbBackupArchive.ts`) |
+   | No restore runbook; the Drive copy carries no instructions and its iteration count is only in its Drive app properties | Time and guesswork on the day | `docs/restore.md` (copies, decrypt, unpack order, manifest check, first boot read-only, agents, Keychain items, supervised sign-ins); the mail's text names it and the Drive folder |
+   | Unpack order: the config tar (21:59) and the `cfraser/` full (22:11) overlap; the newer must win | A stale stored reading | In the runbook: config tar, then the full, then its change set |
+   | Change-set restore not rehearsed (Drive held only the full) | — | **Open:** repeat steps 3–4 of the runbook once a change set exists |
+
+   The server's installed plists change only when an installer runs there again; nothing in the
+   deploy rewrites them.
+
+   Not gaps, steps of a real restore: the Keychain items re-entered from the password manager
+   (12 `nw-tracker-*` on the server: 17track, afc, afp-uno, buk, clave-unica, db-backup, gmail,
+   google-drive, lider, metlife, racional, santander; `google-drive` by `backup:drive-auth`, which
+   needs the OAuth client's id and secret); browser sessions signed in again (Racional's passkey
+   supervised); MacPorts poppler / qpdf, `uv sync` and the Scrapling venv; the three agents
+   installed. Left out on purpose: `server/data/snapshots-kept/` (181 MB of hand-kept pre-repair
+   snapshots from November). The data lost is what happened after the newest snapshot (up to a
+   day; most of it the next poll fetches again).
 3. **A Docker image for the server and client** (Node, poppler, qpdf pinned), used by Render
    and by whatever gate D1 picks; runnable on the laptop to reproduce a failure.
 4. **The Santander login from Linux.** In a virtual machine on the home network, Chrome under

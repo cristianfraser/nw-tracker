@@ -145,6 +145,8 @@ export function buildBackupMessage(opts: {
     "To restore (openssl asks for the passphrase):",
     "",
     ...parts.flatMap((p) => [...restoreCommands(p.facts).map((c) => `  ${c}`), ""]),
+    "The cfraser/ documents are in Google Drive (folder nw-tracker-cfraser-backups), sealed the same way with the same passphrase.",
+    "Rebuilding the whole server from these copies: docs/restore.md in the repository.",
   ].join(CRLF);
   return [
     `From: ${address}`,

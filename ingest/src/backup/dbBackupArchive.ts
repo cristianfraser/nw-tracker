@@ -150,9 +150,16 @@ export async function sealFile(
 }
 
 /**
+ * Untracked config the server keeps outside `cfraser/`, bundled when the machine has it (a machine
+ * that never set one up has none): the Fintual goal map (`fintualApiLib.ts`).
+ */
+const OPTIONAL_CONFIG_FILES = ["server/data/fintual-goal-map.json"];
+
+/**
  * The server's config files, paths relative to the repo: `.env` and `PARSERS.md` (both required:
- * a missing one throws) and every top-level `*.json` / `*.md` of `cfraser/` that is not hidden
- * (the fetchers' and parsers' config, the stored cartola readings, the notes).
+ * a missing one throws), every top-level `*.json` / `*.md` of `cfraser/` that is not hidden
+ * (the fetchers' and parsers' config, the stored cartola readings, the notes) and the
+ * `OPTIONAL_CONFIG_FILES` present.
  */
 export function configBundleFiles(repoRoot: string): string[] {
   for (const required of [".env", "PARSERS.md"]) {
@@ -164,7 +171,8 @@ export function configBundleFiles(repoRoot: string): string[] {
     .filter((e) => e.isFile() && !e.name.startsWith(".") && /\.(json|md)$/.test(e.name))
     .map((e) => path.join("cfraser", e.name))
     .sort();
-  return [".env", "PARSERS.md", ...extra];
+  const optional = OPTIONAL_CONFIG_FILES.filter((rel) => fs.statSync(path.join(repoRoot, rel), { throwIfNoEntry: false })?.isFile());
+  return [".env", "PARSERS.md", ...extra, ...optional];
 }
 
 /** The config files as one tar named after the snapshot, sealed like the snapshot. */

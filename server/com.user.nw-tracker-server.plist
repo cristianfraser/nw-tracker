@@ -15,9 +15,11 @@
   `npm run dev`: code changes need a restart. The busy port stops a second copy started by
   hand, which also keeps a second scheduler off the database.
 
-  Flags are parsed once at boot by server/src/config.ts (1/true/yes on, 0/false/no off). The
-  installed copy carries INGEST_SCHEDULER_ENABLED=1 (set by ingest/switch-schedule.sh); the job
-  queue's executor follows it unless JOB_QUEUE_EXECUTOR_ENABLED says otherwise.
+  A template: the installer fills __REPO_ROOT__ and __PATH__ for the machine
+  (scripts/agent-plist.sh). Flags are parsed once at boot by server/src/config.ts (1/true/yes
+  on, 0/false/no off). The installed copy also carries INGEST_SCHEDULER_ENABLED=1 (set by
+  ingest/switch-schedule.sh, kept by every reinstall); the job queue's executor follows it
+  unless JOB_QUEUE_EXECUTOR_ENABLED says otherwise.
 -->
 <plist version="1.0">
 <dict>
@@ -25,11 +27,11 @@
 	<string>com.user.nw-tracker-server</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/Users/crfrsr/Projects/nw-tracker/node_modules/.bin/tsx</string>
+		<string>__REPO_ROOT__/node_modules/.bin/tsx</string>
 		<string>src/index.ts</string>
 	</array>
 	<key>WorkingDirectory</key>
-	<string>/Users/crfrsr/Projects/nw-tracker/server</string>
+	<string>__REPO_ROOT__/server</string>
 	<key>RunAtLoad</key>
 	<true/>
 	<key>KeepAlive</key>
@@ -38,15 +40,18 @@
 	<key>ThrottleInterval</key>
 	<integer>10</integer>
 	<key>StandardOutPath</key>
-	<string>/Users/crfrsr/Projects/nw-tracker/cfraser/server.log</string>
+	<string>__REPO_ROOT__/cfraser/server.log</string>
 	<key>StandardErrorPath</key>
-	<string>/Users/crfrsr/Projects/nw-tracker/cfraser/server.log</string>
+	<string>__REPO_ROOT__/cfraser/server.log</string>
 	<key>EnvironmentVariables</key>
 	<dict>
 		<!-- launchd starts with a minimal PATH and does not load nvm; upload parsers call
-		     python3 / poppler / qpdf from Homebrew. -->
+		     python3 / poppler / qpdf from MacPorts or Homebrew. -->
 		<key>PATH</key>
-		<string>/Users/crfrsr/.nvm/versions/node/v24.18.0/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<string>__PATH__</string>
+		<!-- The primary serves the built client (client/dist, a symlink the deploy repoints). -->
+		<key>SERVE_CLIENT_DIST</key>
+		<string>1</string>
 	</dict>
 	<key>ProcessType</key>
 	<string>Interactive</string>

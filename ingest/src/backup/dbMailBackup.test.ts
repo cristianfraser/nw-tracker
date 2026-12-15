@@ -145,20 +145,22 @@ describe("sealing (real xz, openssl and tar)", () => {
     expect(fs.readFileSync(path.join(restore("db", sealed), SNAPSHOT)).equals(plain)).toBe(true);
   });
 
-  it("bundles .env, PARSERS.md and cfraser's top-level json and md files, and unpacks them as they were", async () => {
+  it("bundles .env, PARSERS.md, cfraser's top-level json and md files and the goal map, and unpacks them as they were", async () => {
     const repo = path.join(dir, "repo");
     fs.mkdirSync(path.join(repo, "cfraser", "inbox"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "server", "data"), { recursive: true });
     const files: Record<string, string> = {
       ".env": "SYNTHETIC_KEY=1\n",
       "PARSERS.md": "# notes\n",
       "cfraser/a-config.json": "{\"a\":1}\n",
       "cfraser/notes.md": "notes\n",
+      "server/data/fintual-goal-map.json": "{\"byGoalId\":{}}\n",
     };
     for (const [rel, body] of Object.entries(files)) fs.writeFileSync(path.join(repo, rel), body);
     fs.writeFileSync(path.join(repo, "cfraser", ".state.json"), "{}");
     fs.writeFileSync(path.join(repo, "cfraser", "inbox", "doc.json"), "{}");
     fs.writeFileSync(path.join(repo, "cfraser", "statement.pdf"), "pdf");
-    expect(configBundleFiles(repo)).toEqual([".env", "PARSERS.md", "cfraser/a-config.json", "cfraser/notes.md"]);
+    expect(configBundleFiles(repo)).toEqual([".env", "PARSERS.md", "cfraser/a-config.json", "cfraser/notes.md", "server/data/fintual-goal-map.json"]);
 
     const sealed = await sealConfigBundle(repo, SNAPSHOT, passphrase, { iterations: 1000 });
     expect(sealed.facts.plainName).toBe("config-20300520-003000-auto-daily.tar");
