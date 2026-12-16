@@ -206,8 +206,8 @@ export type AfcCartola = {
 };
 
 const PERIOD_RE = /per[ií]odo del (\d{1,2}) de ([A-Za-zÁÉÍÓÚáéíóúñÑ]+) al (\d{1,2}) de ([A-Za-zÁÉÍÓÚáéíóúñÑ]+) de (\d{4})/i;
-// Two renderings of the same document: the sucursal virtual's download prints `Al 31-12-2025 … (1) $3.652.167`,
-// the mailed copy (2026-10-17) `Al 31/12/2025 … (1) $ 3.652.167` and a footnote on the detalle's Total line.
+// Two renderings of the same document: the sucursal virtual's download prints `Al 31-12-2025 … (1) $1.234.567`,
+// the mailed copy (2026-10-17) `Al 31/12/2025 … (1) $ 1.234.567` and a footnote on the detalle's Total line.
 const SALDO_INICIAL_RE = /Al (\d{2})[-/](\d{2})[-/](\d{4})\s+\(1\)\s+\$\s?([\d.]+)/;
 const SALDO_FINAL_RE = /Al (\d{2})[-/](\d{2})[-/](\d{4})\s+\(1\+2-3\)\s+\$\s?([\d.]+)/;
 const AMOUNTS_RE = /\$\s?-?[\d.]+/g;
