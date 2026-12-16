@@ -17,6 +17,8 @@ import { timeHeavy, timeHeavyAsync, HeavyWork } from "./heavyWork.js";
 import { buildUpcomingPayments } from "./upcomingPayments.js";
 import { withUpcomingIncoming } from "./calendar/upcomingIncoming.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
+import { buildLatestMovementsWithOrder, LATEST_MOVEMENTS_MAX_LIMIT } from "./latestMovements.js";
+import { recordLatestMovementOrder } from "./latestMovementOrderLog.js";
 
 
 
@@ -82,12 +84,22 @@ async function buildDashboardPageBundleInner(unit: TsUnit) {
       cacheKeyDashboardBundlePart("upcoming", unit, `${today}|incoming`),
       () => withUpcomingIncoming(cachedUpcoming(), today, unit)
     );
+    // «Últimos movimientos», the whole window the tile scrolls through: in this bundle, so the
+    // list, «Upcoming» and the strip always show one state of the data (a payment, the bill it
+    // settles and the balance it moves change on the page together). Its own entry: it reads no
+    // live price, so a price tick that rebuilds the bundle serves it as it is.
+    const latestMovements = getAggregationCached(cacheKeyDashboardBundlePart("latest_movements", unit, today), () => {
+      const { response, keyed } = buildLatestMovementsWithOrder(LATEST_MOVEMENTS_MAX_LIMIT, unit);
+      recordLatestMovementOrder("request", keyed);
+      return response;
+    });
     return {
       dash,
       ts: tsRaw,
       fx_coverage: fxCoverage,
       inversionesPerf,
       upcoming_payments: upcomingWithIncoming,
+      latest_movements: latestMovements,
     };
   });
 }

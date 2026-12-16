@@ -685,7 +685,12 @@ export function DashboardPage() {
                 error={bundle.error}
               />
             </div>
-            <LatestMovementsTable />
+            <LatestMovementsTable
+              data={bundle.data?.latestMovements ?? null}
+              unit={bundle.unit ?? null}
+              loading={contentLoading}
+              error={bundle.error}
+            />
           </>
         ),
         allocation: dashboardAllocation,

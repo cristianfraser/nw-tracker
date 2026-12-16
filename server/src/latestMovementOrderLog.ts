@@ -2,7 +2,7 @@
  * The order log of the home «Últimos movimientos» (`latestMovements.ts`): a record of the order the
  * list was served in, so that two rows changing places can be proven afterwards (migration 428).
  *
- * Every served response and the cache warmer's `latest_movements_order` step hand their keyed rows
+ * Every build of the page bundle's list and the cache warmer's `latest_movements_order` step hand their keyed rows
  * (`LatestKeyedRow`) to {@link recordLatestMovementOrder}, which keeps the top
  * {@link LATEST_MOVEMENTS_ORDER_LOG_LIMIT} rows' order inputs as a snapshot — unless they are the
  * first rows of the last snapshot, inputs and all, which writes nothing (a 15-row response after a

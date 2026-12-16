@@ -11,16 +11,16 @@ export type Invalidation = { queryKey: readonly unknown[]; exact?: boolean };
  * pieces edits skipped «Últimos gastos»).
  */
 export const resources = {
-  /** The expense lines and everything built from them: gastos views, flows overview, «Últimos gastos». */
+  /** The expense lines and everything built from them: gastos views, flows overview, «Últimos gastos» (the home bundle). */
   expenseLines: (): Invalidation[] => [
     { queryKey: queryKeys.flowsExpenses() },
-    { queryKey: queryKeys.latestMovementsAll() },
+    { queryKey: queryKeys.dashboardAll() },
   ],
   /** The lines' rows only (names, labels): the gastos views and the overview do not move. */
   expenseLineRows: (): Invalidation[] => [
     { queryKey: queryKeys.flowsExpensesLinesAll() },
     { queryKey: queryKeys.flowsExpensesSpentLinesAll() },
-    { queryKey: queryKeys.latestMovementsAll() },
+    { queryKey: queryKeys.dashboardAll() },
   ],
   /**
    * A big group on a line: the rows, the spent views (chart filter, usage), the summary (the
@@ -30,7 +30,7 @@ export const resources = {
     { queryKey: queryKeys.flowsExpensesSpentAll() },
     { queryKey: queryKeys.flowsExpensesLinesAll() },
     { queryKey: queryKeys.flowsExpensesSummaryAll() },
-    { queryKey: queryKeys.latestMovementsAll() },
+    { queryKey: queryKeys.dashboardAll() },
   ],
   /** The big-group catalog (labels) on the Expenses page. */
   expenseBigGroupCatalog: (): Invalidation[] => [{ queryKey: queryKeys.flowsExpenses() }],

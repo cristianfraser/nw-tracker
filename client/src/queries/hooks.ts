@@ -172,17 +172,6 @@ export function useHeldGroupPeriodReturns(surface: string, portfolioGroup: strin
 }
 
 /**
- * Home «Últimos movimientos»: the newest expense lines and income credits, interleaved; held across
- * a unit switch (the payload carries no `unit`: the view's `unit` is the one it was requested in).
- * The list grows `limit` as its end comes into view; a longer window holds the shorter one's rows
- * until it lands (`queryKeys.latestMovements` is one entity whatever the limit).
- */
-export function useHeldLatestMovements(surface: string, limit: number, unit: DisplayUnit) {
-  const queryKey = queryKeys.latestMovements(limit, unit);
-  return useHeldUnitQuery({ queryKey, queryFn: () => api.latestMovements(limit, unit) }, unit, surface);
-}
-
-/**
  * One server page of the consolidated detalle table (dashboard net_worth), as the table shows it:
  * held across a unit, page or period change. `installmentMode`: the expense mode net worth's
  * income and expenses are counted in.

@@ -46,7 +46,7 @@ export const DTO_SCHEMA_VERSIONS = {
    */
   upcoming_payments: 22,
   /**
-   * `GET /api/dashboard/latest-movements` («Últimos movimientos»: expense lines and income, by the
+   * The page bundle's `latest_movements` («Últimos movimientos»: expense lines and income, by the
    * day each happened); v2: rows carry `amount` (native currency) + `values` per unit; v3: `values`
    * replaced by `converted` in the requested unit (and an expense line's `value_clp`); v4: expense
    * and income rows carry the server's one shown `name` (`ShownName`) in place of the merchant fields;

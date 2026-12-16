@@ -144,14 +144,15 @@ export const CACHE_FAMILIES: Readonly<Record<string, CacheFamily>> = {
    * the order by yesterday's close. They read no live price, so a tick keeps them.
    */
   group_tab_rows: { prefix: "group.tab_rows|", reads: "valuation", accountScoped: false, historicalMarket: true, liveTick: "affected", ...pagePart },
-  /** The home page bundle (`dashboard.page_bundle|<unit>`); «Upcoming» reads bill rows and declared payments. */
   /** A Rentabilidad table's benchmark comparison (`benchmarkComparison.ts`), per scope, benchmark and unit. */
   benchmark_comparison: { prefix: "benchmark.comparison|", reads: "valuation", accountScoped: false, historicalMarket: true, liveTick: "affected", ...pagePart },
+  /** The home page bundle (`dashboard.page_bundle|<unit>`); «Upcoming» reads bill rows and declared payments. */
   home_bundle: { prefix: DASHBOARD_PAGE_BUNDLE_PREFIX, reads: "any", accountScoped: false, historicalMarket: true, liveTick: "affected", ...response },
   /**
    * Pieces of the home bundle that a stock price does not reach («Upcoming» with the money coming
-   * in, the fx coverage): their own entries, so a live tick rebuilds the bundle without them. They
-   * record what live inputs they read, like any tracked entry (the live dollar, `$fx`).
+   * in, the fx coverage, «Últimos movimientos»): their own entries, so a live tick rebuilds the
+   * bundle without them. They record what live inputs they read, like any tracked entry (the live
+   * dollar, `$fx`).
    */
   home_bundle_parts: { prefix: `${DASHBOARD_PAGE_BUNDLE_PREFIX}part|`, reads: "any", accountScoped: false, historicalMarket: true, liveTick: "affected", ...pagePart },
   account_detail_bundle: { prefix: `${DASHBOARD_PAGE_BUNDLE_PREFIX}account_detail|`, reads: "any", accountScoped: false, historicalMarket: true, liveTick: "affected", ...response },
@@ -262,7 +263,7 @@ export function cacheKeyGroupTabRows(groupSlug: string, tabSubgroup: string | nu
   return `group.tab_rows|${groupSlug}|${tabSubgroup ?? ""}`;
 }
 
-export function cacheKeyDashboardBundlePart(part: "upcoming" | "fx_coverage", unit: CacheUnit, today: string): string {
+export function cacheKeyDashboardBundlePart(part: "upcoming" | "fx_coverage" | "latest_movements", unit: CacheUnit, today: string): string {
   return `${DASHBOARD_PAGE_BUNDLE_PREFIX}part|${part}|${unit}|${today}`;
 }
 

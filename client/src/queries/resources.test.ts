@@ -6,7 +6,7 @@ import { invalidateResources, resources } from "./resources";
 describe("resources", () => {
   it("an expense-line write refetches «Últimos gastos» (bug 13)", () => {
     const keys = resources.expenseLines().map((i) => i.queryKey);
-    expect(keys).toContainEqual(queryKeys.latestMovementsAll());
+    expect(keys).toContainEqual(queryKeys.dashboardAll());
     expect(keys).toContainEqual(queryKeys.flowsExpenses());
   });
 
@@ -18,7 +18,7 @@ describe("resources", () => {
       return Promise.resolve();
     }) as QueryClient["invalidateQueries"];
     await invalidateResources(qc, resources.expenseLines(), resources.expenseLines(), resources.income());
-    expect(calls).toEqual([queryKeys.flowsExpenses(), queryKeys.latestMovementsAll(), queryKeys.income()]);
+    expect(calls).toEqual([queryKeys.flowsExpenses(), queryKeys.dashboardAll(), queryKeys.income()]);
   });
 
   it("display-unit keys declare their entity length; others throw", () => {
@@ -100,7 +100,7 @@ describe("resources", () => {
       includePreTax: false,
     });
     const keysFor = (unit: string) => [
-      queryKeys.latestMovements(15, unit),
+      queryKeys.dashboard(unit),
       queryKeys.flowsOverview(unit, "split"),
       queryKeys.flowsExpensesSummary(unit),
       queryKeys.flowsExpenseLines(unit, { kind: "uncategorized", include_pre_tax: false }, { page: 1, pageSize: 10 }),
@@ -151,7 +151,6 @@ describe("resources", () => {
     );
     expect(entity(queryKeys.flowsOverview("usd", "split", 90))).toBe(entity(queryKeys.flowsOverview("clp", "total")));
     expect(entity(queryKeys.flowsPl("usd", 90))).toBe(entity(queryKeys.flowsPl("clp")));
-    expect(entity(queryKeys.latestMovements(15, "usd"))).toBe(entity(queryKeys.latestMovements(15, "eur")));
     expect(entity(queryKeys.cardRefundCandidates("usd", 7, 8))).not.toBe(entity(queryKeys.cardRefundCandidates("usd", 7, 9)));
     expect(entity(queryKeys.projections("usd", "{}"))).toBe(entity(queryKeys.projections("clp", '{"a":1}')));
   });

@@ -8,7 +8,7 @@ import type {
 } from "./accounts.js";
 import type { PeriodReturnsPayload } from "./performance.js";
 import type { FxCoverage, DisplayUnitCode, UnitsKind } from "./core.js";
-import type { Money, ShownName, ShownNameDetail } from "./flows.js";
+import type { LatestMovementsResponse, Money, ShownName, ShownNameDetail } from "./flows.js";
 import type { UpcomingPaymentsDto } from "./creditCard.js";
 import type {
   DashboardAccountRow,
@@ -428,6 +428,8 @@ export interface DashboardPageBundleResponse {
   fx_coverage: FxCoverage | null;
   inversionesPerf: InversionesPerfMonthlyResponse;
   upcoming_payments: UpcomingPaymentsDto;
+  /** «Últimos movimientos»: the whole window the home tile scrolls through, in this bundle so it changes with «Upcoming» and the strip. */
+  latest_movements: LatestMovementsResponse;
 }
 
 /**
