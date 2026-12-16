@@ -33,6 +33,16 @@ describe("P/L identity (I6)", () => {
     expect(comparePlGrains("clp", "g", daily, monthly, "2098-04-02").differences).toEqual([]);
   });
 
+  it("sets aside the months it is told to (a debt member's first months)", () => {
+    const daily = dailyPlByMonth([...days("2098-01", [5]), ...days("2098-02", [7])]);
+    const monthly = [
+      { as_of_date: "2098-01-31", nominal_pl: 0 },
+      { as_of_date: "2098-02-28", nominal_pl: 7 },
+    ];
+    expect(comparePlGrains("clp", "g", daily, monthly, "2098-04-01").differences).toHaveLength(1);
+    expect(comparePlGrains("clp", "g", daily, monthly, "2098-04-01", new Set(["2098-01"]))).toEqual({ checked: 1, differences: [] });
+  });
+
   it("throws on a whole month of daily P/L with no monthly P/L", () => {
     expect(() =>
       comparePlGrains("clp", "g", dailyPlByMonth(days("2098-01", [1])), [{ as_of_date: "2098-01-31", nominal_pl: null }], "2098-03-01")

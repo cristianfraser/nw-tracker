@@ -486,20 +486,26 @@ below in these ways:
   builds each group's full-history daily series uncached, reduces it to month sums at once, and
   yields between scopes. It runs once per Chile day, not after every warm. On the demo person it
   took 1,3 s cold over every scope and 54 ms once the history tier is warm.
-- **Scopes.** Every Rentabilidad group (`rentabilidadGroupSlugs`) with **no debt account**.
-- **Liability groups and the drill-down are left out**, because the probes found the grains differ
-  there:
-  - The mortgage's monthly `nominal_pl` is 0 by design, while its days carry the UF move.
-  - The daily series takes a new loan's or a card's **opening balance as a loss on its first day**.
-    The monthly rows count it as borrowing. This shows on the Pasivos group pages' daily P/L (test
+- **Scopes.** Every Rentabilidad group (`rentabilidadGroupSlugs`) and every Pasivos group
+  (`liability_group`). The first version left out every group holding a debt account; the probes
+  had found:
+  - The daily series took a new loan's or a card's **opening balance as a loss on its first day**,
+    which the monthly rows count as borrowing. It showed on the Pasivos group pages' daily P/L (test
     person: −434.670 on a card's first day; demo person: the second mortgage, −163,9 M, and a card).
-    It is a defect of its own: `ccDerivedFlows` and the mortgage's daily flow skip the day before a
-    member's first mark. It needs a fix of its own (it changes a served figure); once fixed,
-    liability groups join the check.
-  - A foreign-currency card's days differ from its monthly row by a little (demo: 8.257 pesos in one
-    month).
+    **Fixed in its own commit** (`dailySeries.ts`): the day a debt enters or leaves a bucket, its
+    balance is a flow — a card through `ccDerivedFlows` (a missing mark reads as nothing owed), any
+    other debt by the step from or to no value.
+  - **A debt member's first months differ by convention, and are set aside**: from the month of its
+    first daily value through the month of its first monthly row. The monthly rows open a debt with a
+    row that has no prior close. A mortgage's first row has P/L 0 while its days after the
+    disbursement carry the UF move and interest (demo: 483.780 pesos on the second loan's first
+    month). A card's first row carries its whole cost since its opening, so a card opened late in a
+    month puts that month's cost in the next row while its days keep it in its own month (demo: the
+    euro card opened on 2025-05-25, its May cost 8.257 pesos in June's row). Both cost sides agree
+    (`ccFinancingCostByDateInUnit` summed over the days = `ccFinancingCostBetweenInUnit`).
 - **Probe results** (per-account and per-group, test person and demo person, CLP / USD / EUR): every
-  account and every group without a debt account agrees to 1e-9.
+  account and every group agrees to 1e-9 outside a debt member's first months. With the Pasivos
+  groups in, the demo person checks 1 980 months per unit (1 707 before) in 1,8 s cold.
 
 
 **What holds by construction.** Every P/L in the app is `periodPl` (`perfKernel.ts`), that is

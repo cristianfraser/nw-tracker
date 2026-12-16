@@ -8,11 +8,12 @@
  * enters the sum with no flow).
  *
  * Once per Chile day, after the first full warm (`dashboardCacheWarmer.ts`), for every warmed
- * unit and every group a Rentabilidad table reads (`rentabilidadGroupSlugs`) that holds no debt
- * account. A group holding one is left out, since the grains differ there by design or by a known
- * gap (docs/invariant-checks-plan.md §7c): a mortgage's monthly P/L is 0 while its days carry the
- * UF move, and the daily series takes a new loan's or card's opening balance as a loss on its
- * first day, which the monthly rows count as borrowing.
+ * unit and every group a Rentabilidad table reads (`rentabilidadGroupSlugs`) and every Pasivos
+ * group. A debt member's first months are set aside: from the month of its first daily value
+ * through the month of its first monthly row. The monthly rows open a debt with a row that has no
+ * prior close — a loan's P/L that month is 0 by convention, while its days after the disbursement
+ * carry the UF move and interest, and a card's first row carries its cost since its opening, which
+ * the days put in the month before when it opened late in one (docs/invariant-checks-plan.md §7c).
  * The daily side is built uncached and reduced to month sums at once (a full-history payload per
  * scope would stay on the heap), one scope at a time with requests going first. A closed month is
  * judged only when every one of its days has a P/L (a month a group starts in has days before its
@@ -21,12 +22,15 @@
  * difference stood for two days (`settleDifference`, key `pl-identity:<unit>`); the streak lives in
  * memory, so a restart starts it again. Never on the demo.
  */
+import { expandYearMonthsInclusive } from "nw-tracker-contracts/formats/months";
 import { accountIsDebt } from "./accountProfile.js";
 import { whenNoApiRequestsInFlight } from "./apiRequestsInFlight.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { getBucketDailySeries } from "./dailySeries.js";
+import { db } from "./db.js";
 import { settleDifference } from "./differenceStreak.js";
 import { getGroupConsolidatedMonthlyRows } from "./groupConsolidatedTables.js";
+import { monthlyPerfForAccountId } from "./groupMonthlyPerfConsolidation.js";
 import { zeroCloseEps } from "./perfKernel.js";
 import { rentabilidadGroupSlugs } from "./rentabilidadDailyWarm.js";
 import { nextSeriesStreak } from "./seriesIdentity.js";
@@ -61,7 +65,8 @@ export function comparePlGrains(
   scope: string,
   daily: ReadonlyMap<string, { sum: number; partial: boolean }>,
   monthly: readonly { as_of_date: string; nominal_pl: number | null }[],
-  today: string
+  today: string,
+  exempt: ReadonlySet<string> = new Set()
 ): { checked: number; differences: PlIdentityDifference[] } {
   const currentMonth = today.slice(0, 7);
   const tolerance = 2 * zeroCloseEps(unit);
@@ -69,7 +74,7 @@ export function comparePlGrains(
   let checked = 0;
   for (const row of monthly) {
     const month = row.as_of_date.slice(0, 7);
-    if (month >= currentMonth) continue;
+    if (month >= currentMonth || exempt.has(month)) continue;
     const d = daily.get(month);
     if (d == null || d.partial) continue;
     if (row.nominal_pl == null) throw new Error(`P/L identity: ${scope} ${month} has days with a P/L and no monthly P/L`);
@@ -82,9 +87,31 @@ export function comparePlGrains(
 /** One scope's comparison, the daily series built uncached and dropped once reduced. */
 function checkScope(slug: string, unit: TsUnit, today: string): { checked: number; differences: PlIdentityDifference[] } {
   const accounts = listAccountsForGroupTab(slug).filter((r) => r.account_id > 0);
-  if (accounts.length === 0 || accounts.some((a) => accountIsDebt(a.account_id))) return { checked: 0, differences: [] };
-  const daily = dailyPlByMonth(getBucketDailySeries(accounts, { unit, days: 0 }).points);
-  return comparePlGrains(unit, slug, daily, getGroupConsolidatedMonthlyRows(slug, unit), today);
+  if (accounts.length === 0) return { checked: 0, differences: [] };
+  const debtIds = new Set(accounts.filter((a) => accountIsDebt(a.account_id)).map((a) => a.account_id));
+  const series = getBucketDailySeries(accounts, { unit, days: 0, includeAccounts: debtIds.size > 0 });
+  const exempt = new Set<string>();
+  for (const line of series.accounts ?? []) {
+    if (!debtIds.has(line.account_id)) continue;
+    const firstValue = line.values.findIndex((v) => v != null);
+    const monthly = monthlyPerfForAccountId(line.account_id, unit)?.monthly ?? [];
+    const firstRow = monthly.reduce<string | null>((min, r) => (min == null || r.as_of_date < min ? r.as_of_date : min), null);
+    if (firstValue < 0 || firstRow == null) continue;
+    const point = series.points[firstValue];
+    if (point == null) throw new Error(`P/L identity: ${slug} account ${line.account_id} has a value past the series' days`);
+    const from = point.as_of_date.slice(0, 7);
+    for (const m of expandYearMonthsInclusive(from < firstRow.slice(0, 7) ? from : firstRow.slice(0, 7), firstRow.slice(0, 7))) exempt.add(m);
+  }
+  const daily = dailyPlByMonth(series.points);
+  return comparePlGrains(unit, slug, daily, getGroupConsolidatedMonthlyRows(slug, unit), today, exempt);
+}
+
+/** The Rentabilidad groups and the Pasivos groups, each once. */
+function plIdentityScopes(): string[] {
+  const liabilityGroups = (
+    db.prepare(`SELECT slug FROM portfolio_groups WHERE group_kind = 'liability_group' ORDER BY id`).all() as { slug: string }[]
+  ).map((r) => r.slug);
+  return [...new Set([...rentabilidadGroupSlugs(), ...liabilityGroups])];
 }
 
 const previous = new Map<TsUnit, { signature: string; streak: number }>();
@@ -99,7 +126,7 @@ function differenceSignature(v: PlIdentityVerdict): string {
 /** Checks every scope in one unit and settles its condition. */
 export async function checkPlIdentity(unit: TsUnit, today: string = chileCalendarTodayYmd()): Promise<PlIdentityVerdict> {
   const verdict: PlIdentityVerdict = { unit, checked: 0, differences: [] };
-  for (const slug of rentabilidadGroupSlugs()) {
+  for (const slug of plIdentityScopes()) {
     await whenNoApiRequestsInFlight();
     const r = checkScope(slug, unit, today);
     verdict.checked += r.checked;
