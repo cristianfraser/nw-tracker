@@ -243,13 +243,13 @@ describe("purchase.shipments: store and courier mails", () => {
     expect(openCarrierQuestions(id)).toBe(1);
     expect((db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE condition_key = ?`).get(shipmentCarrierConditionKey(id)) as { n: number }).n).toBe(1);
     const trackingOf = () => listOpenShipments("2096-03-03").find((s) => s.id === id)?.tracking;
-    expect(trackingOf()).toEqual({ carrier: null, carrier_printed: "VITEST FREIGHT SA", ref: "VTUNKNOWN01", enabled: true });
+    expect(trackingOf()).toEqual({ carrier: null, carrier_printed: "VITEST FREIGHT SA", ref: "VTUNKNOWN01", enabled: true, page: { site: "track17", url: "https://t.17track.net/en#nums=VTUNKNOWN01" } });
     const { setShipmentTrackingByHand } = await import("./shipments.js");
     setShipmentTrackingByHand(id, { carrier: null, tracking_ref: "VTUNKNOWN01", tracking_enabled: false });
     expect(openCarrierQuestions(id)).toBe(0);
-    expect(trackingOf()).toEqual({ carrier: null, carrier_printed: "VITEST FREIGHT SA", ref: "VTUNKNOWN01", enabled: false });
+    expect(trackingOf()).toEqual({ carrier: null, carrier_printed: "VITEST FREIGHT SA", ref: "VTUNKNOWN01", enabled: false, page: { site: "track17", url: "https://t.17track.net/en#nums=VTUNKNOWN01" } });
     setShipmentTrackingByHand(id, { carrier: "dhl_supply_chain_cl", tracking_ref: "VTKNOWN0002", tracking_enabled: true });
-    expect(trackingOf()).toEqual({ carrier: "dhl_supply_chain_cl", carrier_printed: "VITEST FREIGHT SA", ref: "VTKNOWN0002", enabled: true });
+    expect(trackingOf()).toEqual({ carrier: "dhl_supply_chain_cl", carrier_printed: "VITEST FREIGHT SA", ref: "VTKNOWN0002", enabled: true, page: { site: "dhl_supply_chain_cl", url: "https://mysctrackandtrace.dhl.com/cview/search?c=CL&lang=ES&num=VTKNOWN0002" } });
     expect(openCarrierQuestions(id)).toBe(0);
   });
 });
@@ -430,6 +430,11 @@ describe("shipment.tracking: 17TRACK reads a number with no carrier", () => {
       // The mail prints «VITEST LOGISTICS»: case and spacing aside, the mapped name.
       const id = mailedWithNumber("VTAGGR0006");
       expect(listed(id)).toEqual({ shipment_id: id, carrier: "track17", tracking_ref: "VTAGGR0006", track17_carrier: 999001 });
+      // Its 17TRACK page names that carrier too.
+      expect(listOpenShipments("2096-09-02").find((s) => s.id === id)?.tracking.page).toEqual({
+        site: "track17",
+        url: "https://t.17track.net/en#nums=VTAGGR0006&fc=999001",
+      });
     } finally {
       db.prepare(`DELETE FROM track17_printed_carriers WHERE printed_key = 'vitest logistics'`).run();
     }

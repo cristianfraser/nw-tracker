@@ -804,6 +804,12 @@
       "setDate": "Fijar fecha",
       "dateLabel": "Llega el",
       "tracking": "Transportista y número",
+      "trackPage": {
+        "track17": "Seguir en 17TRACK",
+        "dhl_supply_chain_cl": "Seguir en DHL"
+      },
+      "trackPageNewTab": "{{label}} (se abre en otra pestaña)",
+      "trackingNumber": "N.º {{ref}}",
       "carrierLabel": "Transportista",
       "carrierNone": "Ninguno",
       "carrierNone17track": "Ninguno — 17TRACK lo detecta",

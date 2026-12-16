@@ -7,6 +7,7 @@ import {
   type IngestResult,
   type IngestSource,
 } from "nw-tracker-contracts";
+import { db } from "./db.js";
 import { receiveIngestDocument, type IngestApplyContext, type IngestHandlerResult } from "./ingestReceiver.js";
 import { applyBankAccountMovements } from "./bankAccountMovementsApply.js";
 import { applyBankAccountBalances } from "./bankAccountBalances.js";
@@ -44,7 +45,7 @@ import { applyMortgagePaymentReceipt } from "./mortgagePaymentReceiptsApply.js";
 import { applyPurchaseShipments, applyShipmentTracking } from "./shipments.js";
 import { applyCardPromotions } from "./cardPromotions/cardPromotionsApply.js";
 import { applyHolidayCalendars } from "./holidayCalendars/holidayCalendarsApply.js";
-import { applyUtilityBills } from "./utilityBillsApply.js";
+import { applyUtilityBills, settleUtilityBills } from "./utilityBillsApply.js";
 import {
   applyCardUnbilledMovements,
   type CardUnbilledMovementsImportResult,
@@ -254,7 +255,51 @@ function syncingExpenseLinks(handlers: IngestHandlerMap): IngestHandlerMap {
   return out as IngestHandlerMap;
 }
 
-export const INGEST_HANDLERS: IngestHandlerMap = syncingExpenseLinks(HANDLERS);
+/**
+ * The tables whose rows a utility bill's charge is read from (`loadGastosLinesForRealEstateMatching`):
+ * a checking movement, a card line or cuota purchase, and the transfer mail that names who a transfer
+ * paid (it can turn a reading to one charge, `pickUtilityBillCharge`).
+ */
+const BILL_CHARGE_SOURCES = ["movements", "cc_statement_lines", "cc_installment_purchases", "movement_transfer_notices"] as const;
+const lastChangeIdStmt = db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM mark_input_changes`);
+const chargeChangedSinceStmt = db.prepare(
+  `SELECT 1 AS hit FROM mark_input_changes WHERE id > ? AND source IN (${BILL_CHARGE_SOURCES.map(() => "?").join(", ")}) LIMIT 1`
+);
+
+/**
+ * A document that wrote a charge settles the utility bills it may pay in its own transaction
+ * (`settleUtilityBills`), so the payment and the paid bill land together: the calendar's
+ * «Upcoming» never shows a bill unpaid beside the movement that paid it. Run only when the apply
+ * logged a write to a charge table (following the bills rebuilds the expense lines, seconds of
+ * work); `utility.bill` follows them itself. The `utility_bills_settle` task stays the backstop
+ * (a bill that arrives after its charge, and the overdue alarm). Bills it wrote rows for are
+ * reported as `utility_bills_settled`.
+ */
+export function settlingUtilityBills(handlers: IngestHandlerMap): IngestHandlerMap {
+  const out: Record<string, IngestHandler<unknown>> = {};
+  for (const [name, handler] of Object.entries(handlers) as [string, IngestHandler<unknown>][]) {
+    if (name === "utility.bill") {
+      out[name] = handler;
+      continue;
+    }
+    out[name] = {
+      ...handler,
+      apply: (ctx) => {
+        const before = (lastChangeIdStmt.get() as { id: number }).id;
+        const result = handler.apply(ctx);
+        if (chargeChangedSinceStmt.get(before, ...BILL_CHARGE_SOURCES) == null) return result;
+        const settled = settleUtilityBills().bills.filter(
+          (b) => b.outcome === "created" || b.outcome === "filled" || b.outcome === "already_filed" || b.outcome === "nothing_to_pay"
+        );
+        if (settled.length === 0) return result;
+        return { ...result, details: { ...result.details, utility_bills_settled: settled } };
+      },
+    };
+  }
+  return out as IngestHandlerMap;
+}
+
+export const INGEST_HANDLERS: IngestHandlerMap = syncingExpenseLinks(settlingUtilityBills(HANDLERS));
 
 /**
  * Receives one document the way `POST /api/ingest/<kind>` does, without HTTP (tests, and a

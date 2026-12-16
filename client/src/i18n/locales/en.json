@@ -804,6 +804,12 @@
       "setDate": "Set date",
       "dateLabel": "Expected on",
       "tracking": "Carrier and number",
+      "trackPage": {
+        "track17": "Track on 17TRACK",
+        "dhl_supply_chain_cl": "Track on DHL"
+      },
+      "trackPageNewTab": "{{label}} (opens in a new tab)",
+      "trackingNumber": "No. {{ref}}",
       "carrierLabel": "Carrier",
       "carrierNone": "None",
       "carrierNone17track": "None — 17TRACK detects it",
