@@ -66,6 +66,8 @@ export const DAILY_POLL_UNITS = {
       "payslips",
     ],
   },
+  // The ledger's invariants over what the run wrote (units, checking anchors, links).
+  "ledger-integrity": { label: "Ledger integrity", stage: "close", after: ["statement-json"] },
   // Last: nothing else writes under cfraser/ once every other unit settled.
   "cfraser-backup": { label: "cfraser backup", stage: "close", after: ["statement-json"] },
 } as const satisfies Record<string, RunUnitDescription>;

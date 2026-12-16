@@ -14,6 +14,8 @@ import { TRACKING_READERS } from "./kinds/purchaseShipments.js";
  * synthesized from a receipt has no bank listing by its deadline. `cc_bank_cupo_check`: judge the
  * bank's latest stated cupo against what the app says each card owes. `mortgage_card_match_check`:
  * fail when a recent mortgage cuota has no card line, or a mortgage card line no cuota, past its deadline.
+ * `ledger_integrity_check`: units never below zero, the checking anchor the cartolas derive, links that
+ * resolve; each finding a keyed notification (`notices`), the task failing only when it cannot run.
  * `contribuciones_bills`: write an owned property's contribuciones bill from the Tesorería payment
  * that pays a cuota (`dry_run` reports only; payments left for a person are `notices`).
  *
@@ -34,6 +36,7 @@ export const INGEST_TASK_NAMES = [
   "synthetic_cc_payments_check",
   "cc_bank_cupo_check",
   "mortgage_card_match_check",
+  "ledger_integrity_check",
   "contribuciones_bills",
   "transfer_notices_settle",
   "incoming_wires_settle",

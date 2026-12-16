@@ -59,6 +59,7 @@ export const VITEST_INSTRUMENTS: Readonly<Record<string, Partial<InstrumentFacts
   VTOPTX: {},
   VTRACBUY: {},
   VTLK: {},
+  VTLEDGERINT: {},
   VITESTRNA: {},
   VITESTRNC: {},
   VITESTRNE: {},

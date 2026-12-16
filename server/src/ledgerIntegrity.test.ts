@@ -1,0 +1,113 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { db } from "./db.js";
+import { insertMovement } from "./movementWrites.js";
+import { checkLinks, checkNegativeUnits, runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
+
+const PREFIX = "vitest ledger integrity";
+const TICKER = "VTLEDGERINT";
+
+let cashA = 0;
+let cashB = 0;
+let stock = 0;
+
+function account(slug: string, name: string, ticker: string | null = null): number {
+  const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = ?`).get(slug) as { id: number };
+  return Number(
+    db
+      .prepare(`INSERT INTO accounts (asset_group_id, name, exclude_from_group_totals, created_at, import_key, equity_ticker) VALUES (?, ?, 0, datetime('now'), ?, ?)`)
+      .run(group.id, `${PREFIX} ${name}`, `vitest:ledger-integrity|${name}`, ticker).lastInsertRowid
+  );
+}
+
+const key = () => `negative-units:${stock}`;
+
+function trade(kind: "stock_buy" | "stock_sell", units: string, day: string, cash = cashA): void {
+  const [from, to] = kind === "stock_buy" ? [cash, stock] : [stock, cash];
+  insertMovement({ fromAccountId: from, toAccountId: to, amount: 50, currency: "usd", occurredOn: day, unitsDelta: units, flowKind: kind });
+}
+
+const mine = () => checkNegativeUnits().findings.filter((f) => f.key === key());
+
+function openCount(): number {
+  return (
+    db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).get(key()) as { n: number }
+  ).n;
+}
+
+beforeAll(() => {
+  cashA = account("cash_eqs__cash_savings__broker_usd__usd", "USD A");
+  cashB = account("cash_eqs__cuenta_usd__usd", "USD B");
+  stock = account("brokerage_acciones__spy", "stock", TICKER);
+});
+
+afterEach(() => {
+  db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key());
+  db.prepare(`DELETE FROM movements WHERE from_account_id IN (?, ?, ?) OR to_account_id IN (?, ?, ?) OR account_id IN (?, ?, ?)`).run(
+    cashA, cashB, stock, cashA, cashB, stock, cashA, cashB, stock
+  );
+});
+
+afterAll(() => {
+  db.prepare(`DELETE FROM accounts WHERE id IN (?, ?, ?)`).run(cashA, cashB, stock);
+});
+
+describe("ledger integrity: units never below zero", () => {
+  it("finds a sale with no shares bought before it", () => {
+    trade("stock_sell", "1", "2097-03-04");
+    expect(mine()).toHaveLength(1);
+  });
+
+  it("passes a position bought before it is sold, and a buy and sale of one day in either order", () => {
+    trade("stock_sell", "1", "2097-03-02");
+    trade("stock_buy", "1", "2097-03-02");
+    trade("stock_buy", "2", "2097-03-05");
+    trade("stock_sell", "2", "2097-03-09");
+    expect(mine()).toEqual([]);
+  });
+
+  it("names the first day a sale leaves the position below zero", () => {
+    trade("stock_buy", "2", "2097-03-02");
+    trade("stock_sell", "3", "2097-03-04");
+    trade("stock_buy", "5", "2097-03-06");
+    const [f] = mine();
+    expect(f?.body).toContain("2097-03-04");
+    expect(f?.body).toContain("-1 units");
+  });
+
+  it("holds each broker's shares on their own: selling at one what was bought at the other is a finding", () => {
+    trade("stock_buy", "3", "2097-03-02", cashA);
+    trade("stock_sell", "1", "2097-03-03", cashB);
+    const [f] = mine();
+    expect(f?.body).toContain(`held against ${PREFIX} USD B`);
+  });
+
+  it("raises the condition once, keeps it open while found, and resolves it once the ledger is fixed", () => {
+    trade("stock_sell", "1", "2097-03-04");
+    expect(runLedgerIntegrityCheck({ dryRun: true }).raised).toContain(key());
+    expect(openCount()).toBe(0);
+    const first = runLedgerIntegrityCheck({ dryRun: false });
+    expect(first.raised).toContain(key());
+    expect(openCount()).toBe(1);
+    expect(runLedgerIntegrityCheck({ dryRun: false }).raised).not.toContain(key());
+    expect(openCount()).toBe(1);
+    trade("stock_buy", "1", "2097-03-01");
+    expect(runLedgerIntegrityCheck({ dryRun: false }).resolved).toContain(key());
+    expect(openCount()).toBe(0);
+  });
+});
+
+describe("ledger integrity: links resolve", () => {
+  it("names live flow evidence whose row is gone", () => {
+    trade("stock_buy", "1", "2097-03-02");
+    const mv = db.prepare(`SELECT id FROM movements WHERE to_account_id = ?`).get(stock) as { id: number };
+    const ghost = (db.prepare(`SELECT MAX(id) + 1000 AS id FROM movements`).get() as { id: number }).id;
+    expect(checkLinks().findings.map((f) => f.key)).not.toContain("flow-evidence");
+    db.prepare(`UPDATE flow_evidence SET source_row_id = ? WHERE source_table = 'movements' AND source_row_id = ?`).run(ghost, mv.id);
+    try {
+      const f = checkLinks().findings.find((x) => x.key === "flow-evidence");
+      expect(f?.body).toContain(`movements: 1 (first id ${ghost})`);
+    } finally {
+      db.prepare(`UPDATE flow_evidence SET source_row_id = ? WHERE source_table = 'movements' AND source_row_id = ?`).run(mv.id, ghost);
+    }
+  });
+});

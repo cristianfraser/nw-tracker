@@ -1,0 +1,246 @@
+/**
+ * The nightly ledger integrity check (server task `ledger_integrity_check`, docs/invariants.md I1,
+ * I2, I8; docs/invariant-checks-plan.md wave 3). Three sections, each a set of findings keyed as
+ * conditions: a finding raises one notification while none of its key is open, and a key no longer
+ * found is resolved. The findings concern history, so they never fail the step (plan §8 Q10); the
+ * task fails only when a section cannot run.
+ *
+ * - **I1 units never go below zero** (`negative-units:<account>`): every account whose holding is
+ *   counted in units — a stock (per broker: the shares held against each cash account, splits
+ *   scaling every group, the `equityBrokerHoldings` rule), a coin, fund or AFP/AFC cuotas (the cuota
+ *   and coin ledgers' rule, `ledgerUnitsDeltaForAccountMovement`) — replayed day by day; the first
+ *   day a running count ends below zero is the finding. Days, not rows: a buy and a sale on one day
+ *   may be stored in either order. Option contracts are signed by design and not checked.
+ * - **I2 the checking anchor still derives** (`checking-anchor:<account>`): for every account with
+ *   a cartola saldo on file, the anchor the newest cartola derives (`getCartolaDerivedAnchor`) must
+ *   be the one on file — the import guard's own `ledger_drift` test, asked every night instead of at
+ *   the next cartola.
+ * - **I8 links resolve** (`foreign-keys`, `flow-evidence`): `PRAGMA foreign_key_check` finds no
+ *   row, and every live flow evidence row (`flow_evidence`, a polymorphic link with no foreign key)
+ *   names a row that exists. Expense assignments are keyed by flow id since the flow model
+ *   (migration 279 onwards), so the foreign-key check covers them; no stored `purchase_key` is a
+ *   link any more (`flow_orphan_assignments` is an archive of the ones that resolved nothing).
+ */
+import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
+import { accountProfileOptional } from "./accountProfile.js";
+import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
+import { getCartolaDerivedAnchor, storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
+import { db } from "./db.js";
+import { liveEvidenceSql } from "./flows/flowEvidence.js";
+import {
+  isMovementTransferRow,
+  ledgerUnitsDeltaForAccountMovement,
+  unitsDeltaForAccountMovement,
+  type MovementUnitsDeltaRow,
+} from "./movementTransfer.js";
+
+export type IntegrityFinding = { key: string; title: string; body: string };
+
+export type IntegritySection = { section: "units" | "anchor" | "links"; checked: number; findings: IntegrityFinding[] };
+
+/** Below this a running count is negative: shares are stored to 1e-9, cuotas to 4 decimals, coins to 8. */
+const NEGATIVE_EPS = { stock: 1e-6, cuota: 5e-5, coin: 1e-8 } as const;
+
+export const INTEGRITY_KEY_PREFIXES = ["negative-units:", "checking-anchor:", "foreign-keys", "flow-evidence"] as const;
+
+type UnitsRow = MovementUnitsDeltaRow & { id: number; occurred_on: string };
+
+const UNIT_ROW_COLUMNS = `id, occurred_on, account_id, from_account_id, to_account_id, units_delta, counter_units_delta, flow_kind`;
+
+function accountName(id: number): string {
+  const r = db.prepare(`SELECT name FROM accounts WHERE id = ?`).get(id) as { name: string } | undefined;
+  if (!r) throw new Error(`ledger integrity: account ${id} not found`);
+  return r.name;
+}
+
+function sortedRows(rows: UnitsRow[]): UnitsRow[] {
+  return rows.sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.id - b.id);
+}
+
+/** Replays `rows` a day at a time; the first day ending with a group below `-eps`, or null. */
+function firstNegativeDay(
+  rows: UnitsRow[],
+  step: (groups: Map<string, number>, row: UnitsRow) => void,
+  eps: number
+): { day: string; group: string; units: number } | null {
+  const groups = new Map<string, number>();
+  for (let i = 0; i < rows.length; ) {
+    const day = rows[i]!.occurred_on;
+    for (; i < rows.length && rows[i]!.occurred_on === day; i++) step(groups, rows[i]!);
+    for (const [group, units] of groups) if (units < -eps) return { day, group, units };
+  }
+  return null;
+}
+
+/** A stock's shares per cash account on the other side of each trade (`equityBrokerHoldings.ts`). */
+function stockStep(accountId: number) {
+  return (groups: Map<string, number>, r: UnitsRow) => {
+    const units = unitsDeltaForAccountMovement(r, accountId);
+    if (units === 0) return;
+    if (r.flow_kind === "stock_split") {
+      const held = [...groups.values()].reduce((a, b) => a + b, 0);
+      if (!(held > 0)) throw new Error(`ledger integrity: split ${r.id} on account ${accountId} with no shares held`);
+      const ratio = (held + units) / held;
+      for (const [k, v] of groups) groups.set(k, v * ratio);
+      return;
+    }
+    let group = "no cash leg";
+    if (isMovementTransferRow(r)) {
+      const other = r.from_account_id === accountId ? r.to_account_id : r.from_account_id;
+      if (other == null) throw new Error(`ledger integrity: transfer ${r.id} on account ${accountId} has no other endpoint`);
+      group = String(other);
+    }
+    groups.set(group, (groups.get(group) ?? 0) + units);
+  };
+}
+
+function ledgerStep(accountId: number) {
+  return (groups: Map<string, number>, r: UnitsRow) => {
+    groups.set("ledger", (groups.get("ledger") ?? 0) + ledgerUnitsDeltaForAccountMovement(r, accountId));
+  };
+}
+
+export function checkNegativeUnits(): IntegritySection {
+  // Accounts with a ticker are share or coin accounts whatever their ledger holds (the profile
+  // reads a stock only once shares came in, so a sale with no buy before it would hide); the
+  // others by their profile's quantity (cuotas).
+  const accounts = db.prepare(`SELECT id, equity_ticker AS ticker FROM accounts ORDER BY id`).all() as { id: number; ticker: string | null }[];
+  const shareKinds = BROKERAGE_SHARE_UNITS_FLOW_KINDS.map(() => "?").join(", ");
+  const stockRows = db.prepare(
+    `SELECT ${UNIT_ROW_COLUMNS} FROM movements
+     WHERE (account_id = ? OR from_account_id = ? OR to_account_id = ?) AND flow_kind IN (${shareKinds})`
+  );
+  const ledgerRows = db.prepare(
+    `SELECT ${UNIT_ROW_COLUMNS} FROM movements
+     WHERE units_delta IS NOT NULL AND (account_id = ? OR from_account_id = ? OR to_account_id = ?)`
+  );
+  const findings: IntegrityFinding[] = [];
+  let checked = 0;
+  for (const { id, ticker } of accounts) {
+    const profiled = accountProfileOptional(id)?.quantity.kind;
+    const quantity = ticker != null && profiled !== "coin" ? "stock" : profiled;
+    let negative: ReturnType<typeof firstNegativeDay>;
+    if (quantity === "stock") {
+      const rows = sortedRows(stockRows.all(id, id, id, ...BROKERAGE_SHARE_UNITS_FLOW_KINDS) as UnitsRow[]);
+      negative = firstNegativeDay(rows, stockStep(id), NEGATIVE_EPS.stock);
+    } else if (quantity === "coin" || quantity === "cuota_ledger" || quantity === "fintual_goal") {
+      const rows = sortedRows(ledgerRows.all(id, id, id) as UnitsRow[]);
+      negative = firstNegativeDay(rows, ledgerStep(id), quantity === "coin" ? NEGATIVE_EPS.coin : NEGATIVE_EPS.cuota);
+    } else continue;
+    checked += 1;
+    if (!negative) continue;
+    const where =
+      negative.group === "ledger"
+        ? ""
+        : negative.group === "no cash leg"
+          ? " (rows with no cash leg)"
+          : ` (held against ${accountName(Number(negative.group))})`;
+    findings.push({
+      key: `negative-units:${id}`,
+      title: "Units below zero",
+      body:
+        `«${accountName(id)}» holds ${negative.units} units at the end of ${negative.day}${where}: ` +
+        `more left than came in — a sale or withdrawal booked twice, or a buy, deposit or split missing before it.`,
+    });
+  }
+  return { section: "units", checked, findings };
+}
+
+export function checkCheckingAnchors(): IntegritySection {
+  const ids = (
+    db.prepare(`SELECT DISTINCT account_id AS id FROM checking_cartola_imports WHERE saldo_final_clp IS NOT NULL ORDER BY 1`).all() as {
+      id: number;
+    }[]
+  ).map((r) => r.id);
+  const findings: IntegrityFinding[] = [];
+  for (const id of ids) {
+    const derived = getCartolaDerivedAnchor(id);
+    const stored = storedCheckingLedgerAnchor(id);
+    if (derived == null && stored == null) continue;
+    if (derived != null && stored != null && derived.amount_clp === stored.amount_clp && derived.occurred_on === stored.occurred_on) continue;
+    findings.push({
+      key: `checking-anchor:${id}`,
+      title: "Checking ledger off its cartolas",
+      body:
+        stored == null
+          ? `«${accountName(id)}» has cartolas on file but no ledger anchor: the next cartola would derive one around any row off its cartola.`
+          : derived == null
+            ? `«${accountName(id)}» has a ledger anchor (${stored.amount_clp} on ${stored.occurred_on}) the cartolas on file no longer derive.`
+            : `«${accountName(id)}»: the newest cartola (${derived.period_month}) derives an anchor of ${derived.amount_clp} on ${derived.occurred_on}, ` +
+              `the one on file is ${stored.amount_clp} on ${stored.occurred_on} (difference ${derived.amount_clp - stored.amount_clp}): ` +
+              `a row differs from a cartola; the next cartola import will refuse it (ledger_drift).`,
+    });
+  }
+  return { section: "anchor", checked: ids.length, findings };
+}
+
+/** The tables a live flow evidence row may name (`FlowSourceTable`, `flows/flowKeyResolve.ts`). */
+const EVIDENCE_TABLES = ["movements", "cc_statement_lines", "cc_installment_purchases", "expense_entries"] as const;
+
+export function checkLinks(): IntegritySection {
+  const findings: IntegrityFinding[] = [];
+  const fk = db.prepare(`PRAGMA foreign_key_check`).all() as { table: string; rowid: number | null; parent: string; fkid: number }[];
+  if (fk.length > 0) {
+    const byTable = new Map<string, number>();
+    for (const r of fk) byTable.set(`${r.table} → ${r.parent}`, (byTable.get(`${r.table} → ${r.parent}`) ?? 0) + 1);
+    findings.push({
+      key: "foreign-keys",
+      title: "Rows pointing at rows that are gone",
+      body: `PRAGMA foreign_key_check: ${[...byTable].map(([t, n]) => `${t} (${n})`).join(", ")}; first: ${fk[0]!.table} rowid ${fk[0]!.rowid}.`,
+    });
+  }
+  const unknown = db
+    .prepare(
+      `SELECT DISTINCT source_table AS t FROM flow_evidence e WHERE ${liveEvidenceSql("e")} AND source_table NOT IN (${EVIDENCE_TABLES.map(() => "?").join(", ")})`
+    )
+    .all(...EVIDENCE_TABLES) as { t: string }[];
+  if (unknown.length > 0) throw new Error(`ledger integrity: flow evidence names unknown tables: ${unknown.map((u) => u.t).join(", ")}`);
+  const dangling: string[] = [];
+  for (const t of EVIDENCE_TABLES) {
+    const rows = db
+      .prepare(
+        `SELECT e.source_row_id AS id FROM flow_evidence e
+         WHERE e.source_table = ? AND NOT EXISTS (SELECT 1 FROM ${t} x WHERE x.id = e.source_row_id)`
+      )
+      .all(t) as { id: number }[];
+    if (rows.length > 0) dangling.push(`${t}: ${rows.length} (first id ${rows[0]!.id})`);
+  }
+  if (dangling.length > 0) {
+    findings.push({
+      key: "flow-evidence",
+      title: "Flow evidence naming rows that are gone",
+      body: `Live flow evidence whose row no longer exists — ${dangling.join("; ")}: the flow keeps assignments for money no row records.`,
+    });
+  }
+  return { section: "links", checked: fk.length + EVIDENCE_TABLES.length, findings };
+}
+
+export type LedgerIntegrityResult = {
+  sections: IntegritySection[];
+  raised: string[];
+  resolved: string[];
+};
+
+/**
+ * Runs every section and settles the conditions: a found key without an open notification raises
+ * one, an open integrity key no section found is resolved. `dryRun`: nothing raised or resolved.
+ */
+export function runLedgerIntegrityCheck(opts: { dryRun: boolean }): LedgerIntegrityResult {
+  const sections = [checkNegativeUnits(), checkCheckingAnchors(), checkLinks()];
+  const found = new Map(sections.flatMap((s) => s.findings).map((f) => [f.key, f]));
+  const raised: string[] = [];
+  const resolved: string[] = [];
+  for (const f of found.values()) {
+    if (hasOpenAppMessage(f.key)) continue;
+    raised.push(f.key);
+    insertAppMessage("notification", f.title, f.body, { conditionKey: f.key, dryRun: opts.dryRun });
+  }
+  for (const prefix of INTEGRITY_KEY_PREFIXES) {
+    for (const key of openAppMessageKeys(prefix)) {
+      if (found.has(key)) continue;
+      resolved.push(key);
+      resolveAppMessages(key, opts.dryRun);
+    }
+  }
+  return { sections, raised, resolved };
+}

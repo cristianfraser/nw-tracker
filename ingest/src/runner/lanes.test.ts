@@ -268,12 +268,14 @@ describe("gates read the same values with lanes on", () => {
 });
 
 describe("the closing steps", () => {
-  it("the daily poll's statement JSON starts after every other step ended but the cfraser backup, which starts after it; the settles after their pairers", async () => {
+  it("the daily poll's statement JSON starts after every other step ended but the ledger integrity check and the cfraser backup, which start after it; the settles after their pairers", async () => {
     for (const seed of [31, 32, 33]) {
       const { events } = await daily(ON, random(seed));
       const closing = events.find((e) => e.key === "import:santander-statements")!;
+      const integrity = events.find((e) => e.key === "server-task ledger_integrity_check")!;
       const backup = events.find((e) => e.key === "backup:cfraser")!;
-      for (const e of events) if (e !== closing && e !== backup) expect(e.end, e.label).toBeLessThan(closing.start);
+      for (const e of events) if (e !== closing && e !== integrity && e !== backup) expect(e.end, e.label).toBeLessThan(closing.start);
+      expect(closing.end).toBeLessThan(integrity.start);
       expect(closing.end).toBeLessThan(backup.start);
       const end = (key: string) => events.find((e) => e.key === key)!.end;
       const start = (key: string) => events.find((e) => e.key === key)!.start;

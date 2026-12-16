@@ -23,6 +23,7 @@ import { db } from "./db.js";
 import { listOverdueUnconfirmedSyntheticCcPayments } from "./santanderSyntheticCcPayments.js";
 import { listOverdueUnconfirmedManualCardPayments } from "./ccManualPayments.js";
 import { checkMortgageCardMatches } from "./mortgagePaymentCardMatch.js";
+import { runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
 import { createContribucionesBillsFromPayments } from "./contribucionesAutoBills.js";
 
 /** `alarms`: `utility_bills_settle` only (absent = true). */
@@ -308,6 +309,22 @@ function utilityBillsSettle(o: TaskOptions): TaskOutcome {
   return settleOutcome(report, problems, filed, o);
 }
 
+/**
+ * The ledger's own invariants (`ledgerIntegrity.ts`): every finding is a keyed notification and a
+ * notice; the step passes (the findings are history, plan §8 Q10). A section that throws fails it.
+ */
+function ledgerIntegrityCheck(o: TaskOptions): TaskOutcome {
+  const r = runLedgerIntegrityCheck({ dryRun: o.dry_run });
+  const report = r.sections.map(
+    (s) => `${s.section}: ${s.checked} checked, ${s.findings.length === 0 ? "clean" : `${s.findings.length} finding(s)`}`
+  );
+  const notices = r.sections.flatMap((s) => s.findings.map((f) => `${f.title} (${f.key}): ${f.body}`));
+  for (const n of notices) report.push(`  ${n}`);
+  if (r.raised.length > 0) report.push(`raised: ${r.raised.join(", ")}`);
+  if (r.resolved.length > 0) report.push(`resolved: ${r.resolved.join(", ")}`);
+  return { ok: true, report: o.dry_run ? ["(dry run: nothing was raised or resolved)", ...report] : report, ...(notices.length > 0 ? { notices } : {}) };
+}
+
 /** The card cupo check and the deposit-account balance check: one product summary, one step. */
 function bankSummaryChecks(o: TaskOptions): TaskOutcome {
   const cupo = ccBankCupoCheck(o);
@@ -320,6 +337,7 @@ export const INGEST_TASKS: Readonly<Record<IngestTaskName, (o: TaskOptions) => T
   synthetic_cc_payments_check: syntheticCcPaymentsCheck,
   cc_bank_cupo_check: bankSummaryChecks,
   mortgage_card_match_check: () => checkMortgageCardMatches(),
+  ledger_integrity_check: ledgerIntegrityCheck,
   contribuciones_bills: contribucionesBills,
   transfer_notices_settle: transferNoticesSettle,
   incoming_wires_settle: incomingWiresSettle,
