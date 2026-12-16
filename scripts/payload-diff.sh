@@ -91,8 +91,14 @@ free_port() { node -e 'const s=require("net").createServer();s.listen(0,"127.0.0
 start_server() { # <checkout> <name>
   local checkout="$1" name="$2" port
   port="$(free_port)"
-  # A checkpointed copy: the base file may have a WAL beside it.
-  sqlite3 "$TEST_DB" "VACUUM INTO '$WORK/$name.db'"
+  # A checkpointed copy: the base file may have a WAL beside it. Made through the checkout's own
+  # better-sqlite3, never the system sqlite3: an older one (macOS ships 3.43) cannot VACUUM INTO a
+  # database with a generated column (cc_statements.source_kind).
+  ( cd "$checkout/server" && SRC="$TEST_DB" DST="$WORK/$name.db" node -e '
+const Database = require("better-sqlite3");
+const db = new Database(process.env.SRC, { readonly: true, fileMustExist: true });
+db.prepare("VACUUM INTO ?").run(process.env.DST);
+db.close();' ) || die "could not copy the input database for $name"
   (
     cd "$checkout/server"
     PORT="$port" HOST=127.0.0.1 NW_TRACKER_TEST_DB="$WORK/$name.db" BACKGROUND_JOBS_ENABLED=0 \
