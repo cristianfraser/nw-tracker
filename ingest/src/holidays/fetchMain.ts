@@ -28,7 +28,7 @@ import { resolveCfraserDir } from "../paths.js";
 import { ingestPython, pythonDir } from "../pythonEnv.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
-import { parseFeriadosClPage } from "./feriadosCl.js";
+import { feriadosClPageUrl, parseFeriadosClPage } from "./feriadosCl.js";
 
 const run = promisify(execFile);
 const args = process.argv.slice(2);
@@ -71,7 +71,7 @@ async function readReferencePages(firstYear: number): Promise<NonNullable<Holida
   const years: NonNullable<HolidayCalendarsPayload["monthly_check"]>["years"] = [];
   for (let year = firstYear; year <= firstYear + 2; year += 1) {
     try {
-      const res = await fetch(`${FERIADOS_URL_BASE}/${year}.php`, { headers: { "user-agent": "Mozilla/5.0 (holiday calendar check)" }, signal: AbortSignal.timeout(20_000) });
+      const res = await fetch(feriadosClPageUrl(FERIADOS_URL_BASE, year, firstYear), { headers: { "user-agent": "Mozilla/5.0 (holiday calendar check)" }, signal: AbortSignal.timeout(20_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       years.push({ year, dates: parseFeriadosClPage(await res.text(), year), error: null });
     } catch (err) {
