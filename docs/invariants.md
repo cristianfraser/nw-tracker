@@ -124,8 +124,8 @@ Each row was confirmed absent by searching the code on 2026-12-15. «Cost» is w
 |---|---|---|---|---|
 | S2 | AFC saldo (`unemployment_fund_reads.difference_clp`, stored every night) | the AFC account's value | compare (notify policy) | a missed contribution or fund drift, later absorbed silently by a cartola true-up |
 | S3 (built: `decodeFintualPesoBalance`, shape `{amount, currency}` to confirm on a real read) | Fintual peso balance `trxClCashBalance` (same `/gql/` wallet) | Fintual CLP cash | one field | peso deposits and retiros the mails missed |
-| S4 | Racional `cashInAccount` / `buyingPower` (home server function; only a supervised capture receives it) | Racional cash accounts | new reader | missed Racional dividends, deposits, liquidation caja |
-| S5 | Racional holdings | units per Racional stock account | new reader | as S1 |
+| S4 (built: `import:racional-movements` sends the crawl's home cash answer as `broker.balances`) | Racional `cashInAccount` | Racional USD | — | missed Racional dividends, deposits, liquidation caja |
+| S5 (built: the home positions answer as `broker.holdings`) | Racional `amountOfShares` per ticker | units per stock traded against Racional USD | — | as S1 |
 | S6 | Fintual goal shares vs ledger cuotas, goals NAV vs shares (computed each poll, logged) | each other | compare (notify policy) | a goal whose cuotas drift with no cash in transit |
 | S7 | MetLife `balance_uf` (read every portal visit; compared only when a paid cuota is matched) | the ledger's balance | compare | an extra prepayment, or a row edited after it was confirmed |
 | S8 | Fintual `pendingAssetBuysAmount` (stored beside the balance) | pending orders | compare | a buy placed or cancelled with no mail |
@@ -158,7 +158,7 @@ Each row was confirmed absent by searching the code on 2026-12-15. «Cost» is w
 3. **I1 + I2 + I8**: cheap nightly server tasks beside `cc_bank_cupo_check` (`ingestTasks.ts`).
 4. **S3**: one more field on the Fintual wallet read, `broker.balances` already takes any currency.
 5. **I3 + I4**: medium, but they guard history that only the import-time checks look at.
-6. **S4 / S5**: need a Racional reader from a captured home answer first.
+6. **S4 / S5**: built 2026-12-15: the crawl opens «Inicio» inside the app and reads the cash and positions answers (`ingest/src/racional/holdingsRead.ts`); judged only on nights the crawl runs.
 
 A check that finds a difference should say which side to read next (the wallet reconcile's shape):
 the evidence that can explain the difference, read only when the difference appears.

@@ -4,6 +4,11 @@
  * a position off the broker's own count by shares × price, which no cash figure shows when the cash
  * nets out (a dividend and its reinvestment) or never moves (a split).
  *
+ * Fintual's shares are read from `stocksPositionsV2`, Racional's from the positions answer its home
+ * loads (`ingest/src/racional/holdingsRead.ts`). Only dollar cash is judged: Racional's Bolsa ETFs,
+ * traded against its pesos, are not known to appear in that answer (a bare Bolsa symbol there would
+ * read as a symbol no account holds at the broker).
+ *
  * One account holds a ticker across every broker, so the app's figure is the account's units traded
  * against the broker's dollar cash account (`equityBrokerHoldings`: share units grouped by the cash
  * account on the other leg, splits applied to every group). The rows judged are every symbol the
@@ -119,9 +124,6 @@ type PreviousRead = { status: string; diff: number; streak: number; list_compare
  * back the rows and the notifications with it.
  */
 export function applyBrokerHoldings(payload: BrokerHoldingsPayload, sourceRef: string): BrokerHoldingsApplyDetails {
-  if (payload.broker !== "fintual") {
-    throw new Error(`broker.holdings: ${payload.broker} has no holdings reader yet — only Fintual's shares are judged`);
-  }
   const broker = payload.broker;
   const cash = brokerAdapter(broker).cashAccountId("usd");
   const ymd = chileWallClockAt(new Date(payload.read_at)).ymd;

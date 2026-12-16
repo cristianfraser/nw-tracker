@@ -3,8 +3,7 @@
 Plan of 2026-12-15 for the missing checks listed in `docs/invariants.md` §2, in the order of its §3.
 Status 2026-12-15 (branch `worktree-invariant-s1-holdings`, not merged): S1 (both steps; the relaxed
 gate dormant behind `import:fintual-wallet --holdings`), S2, S3, S6, S7, I1, I2, I3's cuotas half, I4
-(the monthly vs daily chart identity) and I8 are built. Out: Racional S4 / S5 (recommendation 9), I3's
-owed-walk-vs-saldo half (no stored figure is proven equal to the walk). The sections below are the plan
+(the monthly vs daily chart identity), I8 and Racional S4 / S5 are built. Out: I3's owed-walk-vs-saldo half (no stored figure is proven equal to the walk). The sections below are the plan
 as written; each built item says so where it is described.
 
 Every check follows the shape of the Fintual cash check (`brokerBalances.ts`): record each read with
@@ -430,6 +429,13 @@ holdings only in a home server function a supervised `--capture` has received; t
 
 **Risk:** the passkey/liveness session (a reader that needs a supervised login is not unattended).
 **Cost:** 1–2 days after the capture.
+
+**Built 2026-12-15, unattended.** A look at the live app on 2026-12-15 settled Q9: the home asks its server
+for the cash and the positions whenever it is opened from the app's menu, as «Movimientos» does, so the
+scheduled crawl (on its kept session) reads them with no person. The positions step (`openHoldings`)
+goes «Movimientos» → «Inicio» and decodes both answers (`holdingsRead.ts`, shapes seen that day; any other
+shape throws); `import:racional-movements` sends the newest staged read as `broker.balances` and
+`broker.holdings` after the movements. The check runs only on nights the crawl runs; no list reconcile.
 
 ## 7. Not planned here
 

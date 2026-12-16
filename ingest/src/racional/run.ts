@@ -12,7 +12,7 @@ import { assertRunAllowed } from "../runGuard.js";
 import { assertValidSteps, shouldRunStep } from "../steps.js";
 import { setForceRefetch } from "../documentLedger.js";
 import { login } from "./login.js";
-import { openHome, openMovements, openPositions, takeScrapedMovements } from "./steps.js";
+import { openHoldings, openHome, openMovements, takeHoldingsRead, takeScrapedMovements } from "./steps.js";
 import { readRacionalCrawlCursor } from "./crawlCursor.js";
 import type { RunOptions, StepResult } from "../runTypes.js";
 
@@ -62,7 +62,7 @@ export async function runRacional(opts: RunOptions): Promise<number> {
       await step(recorder, page, results, "movements", opts.only, "movements", () =>
         openMovements(page, recorder, readRacionalCrawlCursor()?.last_row_key ?? null),
       );
-      await step(recorder, page, results, "positions", opts.only, "positions", () => openPositions(page, recorder));
+      await step(recorder, page, results, "positions", opts.only, "positions", () => openHoldings(page, recorder));
     } finally {
       await context.close();
     }
@@ -80,6 +80,15 @@ export async function runRacional(opts: RunOptions): Promise<number> {
       const movFile = path.join(outDir, `movements-${stamp}.json`);
       fs.writeFileSync(movFile, JSON.stringify(movements, null, 2));
       log(`${movements.length} movement row(s) → ${movFile}`);
+    }
+
+    // What Racional states it holds (cash and shares), staged when the positions step read both;
+    // `import:racional-movements` sends it after the movements (`holdingsRead.ts`).
+    const holdingsRead = results.find((r) => r.name === "positions")?.ok ? takeHoldingsRead() : null;
+    if (holdingsRead != null) {
+      const holdingsFile = path.join(outDir, `holdings-${stamp}.json`);
+      fs.writeFileSync(holdingsFile, JSON.stringify(holdingsRead, null, 2));
+      log(`cash and ${holdingsRead.holdings.length} position(s) → ${holdingsFile}`);
     }
 
     // No `dividends-<stamp>.json` any more: the rebuilt app has no dividends list call, and each

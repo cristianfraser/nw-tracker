@@ -169,9 +169,21 @@ describe("applyBrokerHoldings", () => {
     }
   });
 
-  it("refuses a broker with no holdings reader", () => {
-    const payload = brokerHoldingsKind.payload.parse({ broker: "racional", read_at: READ_AT, holdings: [] });
-    expect(() => applyBrokerHoldings(payload, "vitest-broker-holdings")).toThrow(/no holdings reader/);
+  it("judges Racional's shares against the units traded against Racional's dollar cash only", () => {
+    const racional = account("cash_eqs__cash_savings__broker_usd__usd", "Racional USD");
+    db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'racional|usd')`).run(racional);
+    try {
+      buy("2");
+      buy("0.75", "2097-10-03", racional);
+      const payload = brokerHoldingsKind.payload.parse({ broker: "racional", read_at: READ_AT, holdings: [{ symbol: TICKER, shares: "0.75" }] });
+      const d = applyBrokerHoldings(payload, "vitest-broker-holdings");
+      const v = d.verdicts.find((x) => x.symbol === TICKER);
+      expect(v).toMatchObject({ status: "ok", app_units: 0.75, broker_shares: 0.75, account_id: stock });
+    } finally {
+      db.prepare(`DELETE FROM movements WHERE from_account_id = ? OR to_account_id = ?`).run(racional, racional);
+      db.prepare(`DELETE FROM account_roles WHERE account_id = ?`).run(racional);
+      db.prepare(`DELETE FROM accounts WHERE id = ?`).run(racional);
+    }
   });
 });
 

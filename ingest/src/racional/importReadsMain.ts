@@ -10,25 +10,111 @@
  * nothing left to fix moves, with the crawl's other files, to `imported/`. Anything else stays
  * staged and is sent again next run — one read never blocks the ones after it.
  *
+ * Then the newest staged cash and shares read (`holdings-<stamp>.json`, `holdingsRead.ts`) is sent as
+ * `broker.balances` and `broker.holdings` broker `racional`, after the movements so the ledger is as
+ * current as the mails and the crawl make it; the server holds the cash to Racional USD and each
+ * symbol to its units traded against it, and notifies a difference that stood for two reads. Older
+ * staged reads are superseded (moved to `imported/` unsent). A difference never fails the step.
+ *
  * Exit status: non-zero when a read cannot be decoded (an unmapped kind, a changed API shape) or
  * the server reports a problem (a blocked row, a ledger disagreement) — data errors that must reach the run's notification.
  */
 import path from "node:path";
-import { brokerMovementsKind, type BrokerMovementsApplyDetails } from "nw-tracker-contracts";
+import {
+  brokerBalancesKind,
+  brokerHoldingsKind,
+  brokerMovementsKind,
+  type BrokerBalancesApplyDetails,
+  type BrokerHoldingsApplyDetails,
+  type BrokerMovementsApplyDetails,
+} from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { advanceRacionalCrawlCursor, readRacionalCrawlCursor } from "./crawlCursor.js";
-import { archiveRacionalRead, decodeStagedRacionalRead, listStagedRacionalReads } from "./stagedReads.js";
+import {
+  archiveRacionalHoldings,
+  archiveRacionalRead,
+  decodeStagedRacionalHoldings,
+  decodeStagedRacionalRead,
+  listStagedRacionalHoldings,
+  listStagedRacionalReads,
+  type StagedRacionalHoldings,
+} from "./stagedReads.js";
+import type { RacionalHoldingsRead } from "./holdingsRead.js";
 import { reportStepResult } from "../stepResult.js";
 
 const apply = process.argv.includes("--apply");
 
 async function main(): Promise<number> {
   const reads = listStagedRacionalReads();
-  if (reads.length === 0) {
+  const holdingsReads = listStagedRacionalHoldings();
+  if (reads.length === 0 && holdingsReads.length === 0) {
     console.log("No staged Racional reads. Run: npm run fetch:racional");
     reportStepResult({ nothing_to_do: "no staged reads" });
     return 0;
   }
+  // Decoded before the movements are sent: a clean movements read archives every file of its
+  // crawl, the holdings file included.
+  const holdings = decodeNewestHoldings(holdingsReads);
+  const movementsExit = await sendMovementReads(reads);
+  const holdingsExit = await sendNewestHoldings(holdingsReads, holdings);
+  return Math.max(movementsExit, holdingsExit);
+}
+
+type DecodedHoldings = { read: StagedRacionalHoldings; holdings: RacionalHoldingsRead } | { read: StagedRacionalHoldings; error: string } | null;
+
+function decodeNewestHoldings(holdingsReads: StagedRacionalHoldings[]): DecodedHoldings {
+  const newest = holdingsReads.at(-1);
+  if (newest == null) return null;
+  try {
+    return { read: newest, holdings: decodeStagedRacionalHoldings(newest) };
+  } catch (err) {
+    return { read: newest, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * Send the newest staged cash and shares read; older ones are superseded. 1 when it cannot be read or
+ * sent (a difference is a verdict, never a failure).
+ */
+async function sendNewestHoldings(holdingsReads: StagedRacionalHoldings[], decoded: DecodedHoldings): Promise<number> {
+  if (decoded == null) return 0;
+  const newest = decoded.read;
+  if ("error" in decoded) {
+    console.log(`\nRacional cash and shares ${newest.stamp}: NOT sent — ${decoded.error}`);
+    return 1;
+  }
+  const read = decoded.holdings;
+  const meta = { channel: "web_session" as const, ref: path.basename(newest.file), fetched_at: newest.read_at };
+  try {
+    const balances = await ingestClient().send(
+      brokerBalancesKind,
+      brokerBalancesKind.payload.parse({ broker: "racional", read_at: newest.read_at, balances: [read.cash] }),
+      meta,
+      { dryRun: !apply }
+    );
+    console.log(`\nRacional cash ${newest.stamp}:`);
+    for (const v of (balances.details as BrokerBalancesApplyDetails).verdicts) console.log(`  ${v.line}`);
+    const holdings = await ingestClient().send(
+      brokerHoldingsKind,
+      brokerHoldingsKind.payload.parse({ broker: "racional", read_at: newest.read_at, holdings: read.holdings }),
+      meta,
+      { dryRun: !apply }
+    );
+    console.log(`Racional shares ${newest.stamp}:`);
+    for (const v of (holdings.details as BrokerHoldingsApplyDetails).verdicts) console.log(`  ${v.line}`);
+  } catch (err) {
+    console.log(`\nRacional cash and shares ${newest.stamp}: NOT sent — ${describeIngestFailure(err)}`);
+    return 1;
+  }
+  if (apply) {
+    for (const r of holdingsReads) archiveRacionalHoldings(r);
+    if (holdingsReads.length > 1) console.log(`  → ${holdingsReads.length - 1} older cash and shares read(s) superseded, moved to imported/`);
+  }
+  return 0;
+}
+
+async function sendMovementReads(reads: ReturnType<typeof listStagedRacionalReads>): Promise<number> {
+  if (reads.length === 0) return 0;
   const cursor = readRacionalCrawlCursor();
   console.log(cursor ? `Crawl cursor: ${cursor.last_row_key} (from ${cursor.read_file})` : "Crawl cursor: none — the next crawl reads the whole rendered list.");
   const client = ingestClient();
