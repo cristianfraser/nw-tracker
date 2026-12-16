@@ -1,6 +1,6 @@
 # Money as integers (minor units) — assessment and plan (2026-12-15)
 
-Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 432–437: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for phase 4 (boundary swap), the card tables (boundary swap and ledger arithmetic) and the movements family (boundary swap); steps 2 and 3 of the rest and phase 5 open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
+Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 432–437: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for every group (boundary swap; card ledger arithmetic in coins); step 3 (migration 438, the legacy columns dropped) built; phase 5 and the final rehearsal open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
 was not opened, so every «how many rows» question is a phase-0 audit below, not a finding.
 
 The idea under review: store financial amounts as integers instead of doubles, do the server's
@@ -508,6 +508,18 @@ read back identical (69 loan rows, 99 payslips, 874 lines in pesos and dollars, 
 payslip id sequence kept, integrity and foreign keys hold, every loan row rewritten through
 `insertLoanPaymentRow` and every dividend re-sent through its writer (unchanged) and rewritten read
 back equal, and the payroll breakdown builds in pesos and dollars (rolled back).
+
+**Step 3, every group at once: 438** (built). Every reader reads the coins after step 2, so one
+migration drops the 47 generated decimal columns of 432–437. Its hook first moves what the schema
+still read through them: the card line kind triggers (no builder before; now `cards/lineKindTriggers.ts`,
+held by `triggersCurrent.test.ts`), the card line and movement flow insert triggers (their builders
+read `amount_minor`), and the F22 settlement identity index; then `ALTER TABLE … DROP COLUMN` per
+column (SQLite refuses a drop a trigger, index or CHECK still names) and a check that no generated
+money column is left. No row moves. The full suite on the dropped schema, the `server/scripts` SQL
+prepared against it (one pre-existing break, `backfill-fx-bid-ask-from-movements.ts`, which reads
+`amount_clp`, gone since migration 169), payload-diff 0 on the test and demo databases. The real-data
+run is the final rehearsal's. `main` has numbered its own 432 and 433 meanwhile: the branch's 432–438
+are renumbered at the merge.
 
 **Phase 5 — cleanup:** the boot check and the CASE scale are gone with the last legacy column;
 `roundToCurrency` remains only for converted figures; AGENTS.md («Deferred: value + currency
