@@ -29,7 +29,7 @@ afterAll(() => {
 
 const PREFIX = "dashboard.page_bundle|";
 
-/** The latest day both markets traded, at 14:00 New York (as `liveTickIncrementalRebuild.test.ts`). */
+/** The latest day both markets traded, at 14:00 New York (as `test/liveTickParity.ts`). */
 function tradingAfternoon(): Date {
   let d = chileCalendarTodayYmd();
   while (!isNyseTradingDay(d) || !isChileBusinessDay(d)) d = chileCalendarAddDays(d, -1);

@@ -7,7 +7,7 @@ import { buildDashboardPageBundle } from "./dashboardPageBundle.js";
  * one in-flight build), not its contents: the pieces the bundle assembles are stubbed with a fresh
  * object per call, so each cold build is a real build through `getAggregationCached` without
  * computing the Vitest person's whole portfolio four times. The real pieces are exercised by
- * `requestPathCaches.test.ts` and `liveTickIncrementalRebuild.test.ts`.
+ * `requestPathCaches.test.ts` and `liveTick*.test.ts`.
  */
 vi.mock("./dashboardPagePayload.js", () => ({
   buildDashboardPagePayload: vi.fn(async () => ({})),

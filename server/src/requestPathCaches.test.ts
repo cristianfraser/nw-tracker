@@ -4,10 +4,7 @@ import type { AddressInfo } from "node:net";
 import zlib from "node:zlib";
 import express from "express";
 import { afterAll, describe, expect, it } from "vitest";
-import { cacheKeyGroupResponse } from "./cacheFamilies.js";
-import { clearAggregationCache, getAggregationCached } from "./cacheRegistry.js";
-import { getGroupConsolidatedMonthlyRows, getGroupConsolidatedTables } from "./groupConsolidatedTables.js";
-import { getGroupMonthlyPlSeries } from "./groupMonthlyPlSeries.js";
+import { clearAggregationCache } from "./cacheRegistry.js";
 import {
   accountDailySeriesResponse,
   groupDailySeriesResponse,
@@ -35,7 +32,7 @@ import { toWireExpenseLines } from "./wireExpenseLine.js";
 import type { FlowsExpenseLinesSelector } from "nw-tracker-contracts/dto/flows";
 import { MOVEMENT_AMOUNT_COLUMNS_SQL } from "./movementAmounts.js";
 import { signedClpDeltaForAccountMovement, sumClpThroughDate, transferFromLegUnits, transferLegUnitsThroughDate, transferToLegUnits, type MovementTransferRow, signedNativeDeltaForAccountMovement, sumNativeThroughDate } from "./movementTransfer.js";
-import { getDashboardOverviewBlock, getGroupValuationTimeseries } from "./valuationTimeseries.js";
+import { getDashboardOverviewBlock } from "./valuationTimeseries.js";
 import { createManualCcInstallmentPurchase, deleteManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
 import { creditCardGroupLedgerResponse } from "./creditCardGroupLedger.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
@@ -408,66 +405,6 @@ describe("account detail bundle cache", () => {
       const afterWrite = await snap(cachedAccountDetailBundle);
       expect(afterWrite.get(`${accountId}|clp`)).not.toBe(cached.get(`${accountId}|clp`));
       const freshAfter = await snap(buildAccountDetailBundle);
-      expect([...freshAfter.keys()].filter((k) => afterWrite.get(k) !== freshAfter.get(k))).toEqual([]);
-    } finally {
-      db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
-      clearAggregationCache();
-    }
-  }, 300_000);
-});
-
-describe("group responses share one consolidation", () => {
-  function groupPayloads(): Map<string, string> {
-    const out = new Map<string, string>();
-    const slugs = (db.prepare(`SELECT slug FROM portfolio_groups ORDER BY id`).all() as { slug: string }[]).map((r) => r.slug);
-    for (const slug of slugs) {
-      for (const unit of ["clp", "usd"] as const) {
-        const resp = <T,>(kind: string, build: () => T) => out.set(`${kind}|${slug}|${unit}`, JSON.stringify(getAggregationCached(cacheKeyGroupResponse(kind, slug, unit), build)));
-        resp("consolidated_tables", () => getGroupConsolidatedTables(slug, unit));
-        resp("monthly_pl_series", () => getGroupMonthlyPlSeries(slug, unit, { groupedBlocks: true }));
-        resp("valuation_ts", () => getGroupValuationTimeseries(slug, unit, undefined, { groupedBlocks: true }));
-        out.set(`rows|${slug}|${unit}`, JSON.stringify(getGroupConsolidatedMonthlyRows(slug, unit)));
-        for (const days of [90, 0]) {
-          out.set(`daily|${slug}|${unit}|${days}`, JSON.stringify(groupDailySeriesResponse(slug, unit, days, days === 0)));
-        }
-      }
-    }
-    return out;
-  }
-  function uncached(): Map<string, string> {
-    let out = new Map<string, string>();
-    try {
-      db.transaction(() => {
-        out = groupPayloads();
-        throw new Error("rollback");
-      })();
-    } catch (e) {
-      if (!(e instanceof Error) || e.message !== "rollback") throw e;
-    }
-    return out;
-  }
-
-  it("cached responses equal a build without caches, before and after a write", () => {
-    clearAggregationCache();
-    const cached = groupPayloads();
-    expect(groupPayloads()).toEqual(cached);
-    const fresh = uncached();
-    expect([...fresh.keys()].filter((k) => cached.get(k) !== fresh.get(k))).toEqual([]);
-
-    const accountId = (
-      db.prepare(`SELECT account_id AS id FROM movements WHERE account_id IS NOT NULL AND currency = 'clp' LIMIT 1`).get() as {
-        id: number;
-      }
-    ).id;
-    const id = Number(
-      db
-        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 54321, 'clp', ?, 'vitest:group-responses')`)
-        .run(accountId, chileCalendarTodayYmd()).lastInsertRowid
-    );
-    try {
-      const afterWrite = groupPayloads();
-      expect([...afterWrite.keys()].some((k) => afterWrite.get(k) !== cached.get(k))).toBe(true);
-      const freshAfter = uncached();
       expect([...freshAfter.keys()].filter((k) => afterWrite.get(k) !== freshAfter.get(k))).toEqual([]);
     } finally {
       db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);

@@ -23,12 +23,22 @@ if [ -n "$TIMINGS" ]; then
   mkdir -p "$TIMINGS"
 fi
 
+# The client's ESLint rules read no type information, so a file's result depends only on its own
+# text and the config: its cache is exact. It lives in the root node_modules (the path is from
+# client/), which `npm ci` replaces whenever a package changes, so a plugin upgrade starts from an
+# empty cache. The server and ingest rules are type-aware (no-floating-promises: an unchanged file
+# can break when another file's types change), so they are never cached; they lint on two
+# threads instead (each thread builds its own TypeScript program: on the home server's 4 cores and
+# 8 GB, server lint took 101 s on one thread, 59 s on two, 77 s on three, 99 s on four).
+CLIENT_LINT_CACHE="--cache --cache-strategy content --cache-location ../node_modules/.cache/eslint-client/"
+LINT_THREADS="${NW_GATE_LINT_THREADS:-2}"
+
 # name|suite|command — suite names a Vitest step's timing report (empty for every other step).
 STEPS=(
   "typecheck and conventions||npm run -s typecheck"
-  "client lint (errors only)||npm run -s lint -w nw-tracker-client -- --quiet"
-  "ingest lint||npm run -s lint -w nw-tracker-ingest"
-  "server lint||npm run -s lint -w nw-tracker-server"
+  "client lint (errors only)||npm run -s lint -w nw-tracker-client -- --quiet $CLIENT_LINT_CACHE"
+  "ingest lint||npm run -s lint -w nw-tracker-ingest -- --concurrency=$LINT_THREADS"
+  "server lint||npm run -s lint -w nw-tracker-server -- --concurrency=$LINT_THREADS"
   "unused code (knip)||npm run -s knip"
   "sql row shapes||npm run -s check:sql-rows -w nw-tracker-server"
   "contracts tests|contracts|npm run -s test -w nw-tracker-contracts"
