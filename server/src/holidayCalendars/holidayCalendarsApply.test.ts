@@ -2,6 +2,7 @@ import { holidayCalendarsKind, type HolidayCalendarsApplyDetails, type HolidayCa
 import { afterAll, describe, expect, it } from "vitest";
 import { db } from "../db.js";
 import { receiveIngest } from "../ingestHandlers.js";
+import { holidayCheckConditionKey } from "./holidayCalendarsApply.js";
 import { chileHolidayKey, isChileBankHoliday } from "../marketHolidays.js";
 
 /** `calendar.holidays` (`holidayCalendarsApply.ts`): a far-future window, the calendars' own rows put back afterwards. */
@@ -30,6 +31,17 @@ afterAll(() => {
     saved.refreshed_at
   );
   db.prepare(`DELETE FROM app_messages WHERE title IN ('Holiday calendar changed', 'Holiday check against feriados.cl') AND body LIKE '%209%'`).run();
+  db.prepare(`DELETE FROM app_messages WHERE condition_key LIKE 'holiday-check:209%'`).run();
+});
+
+/** The year's notifications, oldest first: body and whether still open. */
+const checkMessages = (year: number) =>
+  (db.prepare(`SELECT body, resolved_at IS NULL AS open FROM app_messages WHERE condition_key = ? ORDER BY id`).all(holidayCheckConditionKey(year)) as { body: string; open: number }[]).map(
+    (r) => ({ body: r.body, open: r.open === 1 })
+  );
+const check = (years: NonNullable<HolidayCalendarsPayload["monthly_check"]>["years"]): HolidayCalendarsPayload["monthly_check"] => ({
+  source_url_base: "https://reference.vitest.test",
+  years,
 });
 
 describe("calendar.holidays", () => {
@@ -51,21 +63,37 @@ describe("calendar.holidays", () => {
     expect(() => send(payload([{ date: "2090-03-03", key: "new_year" }, { date: "2090-03-03", key: "christmas" }]))).toThrow(/twice/);
   });
 
-  it("reports the reference page's differences in one notification and leaves the rest of the calendar alone", () => {
+  it("keeps each year's difference open until a reading of that year agrees, and leaves the rest of the calendar alone", () => {
     const before = db.prepare(`SELECT count(*) AS n FROM holidays WHERE calendar = 'chile' AND date < '2090-01-01'`).get() as { n: number };
+    const days = [{ date: "2090-01-01", key: "new_year" }];
     const d = send(
-      payload([{ date: "2090-01-01", key: "new_year" }], {
-        source_url_base: "https://reference.vitest.test",
-        years: [
-          { year: 2090, dates: ["2090-01-01", "2090-05-01"], error: null },
-          { year: 2091, dates: null, error: "HTTP 503" },
-        ],
-      })
+      payload(days, check([
+        { year: 2090, dates: ["2090-01-01", "2090-05-01"], error: null },
+        { year: 2091, dates: null, error: "HTTP 503" },
+      ]))
     );
     expect(d.check_differences).toBe(2);
-    const message = db.prepare(`SELECT body FROM app_messages WHERE title = 'Holiday check against feriados.cl' ORDER BY id DESC LIMIT 1`).get() as { body: string };
-    expect(message.body).toContain("2090: only in the library —; only on the reference page 2090-05-01");
-    expect(message.body).toContain("2091: the reference page could not be read (HTTP 503)");
+    expect(checkMessages(2090)).toEqual([{ body: "2090: only in the library —; only on the reference page 2090-05-01", open: true }]);
+    expect(checkMessages(2091)).toEqual([{ body: "2091: the reference page could not be read (HTTP 503)", open: true }]);
     expect((db.prepare(`SELECT count(*) AS n FROM holidays WHERE calendar = 'chile' AND date < '2090-01-01'`).get() as { n: number }).n).toBe(before.n);
+
+    // The same finding again raises nothing; 2091 now agrees and resolves.
+    send(payload(days, check([
+      { year: 2090, dates: ["2090-01-01", "2090-05-01"], error: null },
+      { year: 2091, dates: [], error: null },
+    ])));
+    expect(checkMessages(2090)).toEqual([{ body: "2090: only in the library —; only on the reference page 2090-05-01", open: true }]);
+    expect(checkMessages(2091)).toEqual([{ body: "2091: the reference page could not be read (HTTP 503)", open: false }]);
+
+    // A changed finding is notified again under the same key.
+    send(payload(days, check([{ year: 2090, dates: ["2090-01-01", "2090-06-01"], error: null }])));
+    expect(checkMessages(2090).map((m) => m.body)).toEqual([
+      "2090: only in the library —; only on the reference page 2090-05-01",
+      "2090: only in the library —; only on the reference page 2090-06-01",
+    ]);
+
+    // A year the check no longer reads is resolved.
+    send(payload(days, check([{ year: 2091, dates: [], error: null }])));
+    expect(checkMessages(2090).every((m) => !m.open)).toBe(true);
   });
 });

@@ -4,11 +4,30 @@
  * `holiday_calendars` takes the window's end as its coverage. Rows outside the window stay. Every
  * date added, removed or re-keyed is listed in one keyless notification; the reference page's
  * monthly reading of Chile's public holidays (when sent) is compared with the stored days after the
- * write, a difference is one more notification and never a change.
+ * write, year by year, and never changes a holiday: a year that differs or whose page could not be
+ * read is a condition of its own ({@link holidayCheckConditionKey}), notified once per finding (again
+ * when the finding changes) and resolved by the first reading of that year that agrees; a year the
+ * check no longer reads (the window moved past it) is resolved too.
  */
 import type { HolidayCalendarsApplyDetails, HolidayCalendarsPayload } from "nw-tracker-contracts";
 import { db } from "../db.js";
-import { insertAppMessage } from "../appMessages.js";
+import { insertAppMessage, openAppMessageKeys, resolveAppMessages } from "../appMessages.js";
+
+export const HOLIDAY_CHECK_TITLE = "Holiday check against feriados.cl";
+const HOLIDAY_CHECK_KEY_PREFIX = "holiday-check:";
+
+/** The condition of one year's comparison of Chile's stored public days with feriados.cl. */
+export function holidayCheckConditionKey(year: number): string {
+  return `${HOLIDAY_CHECK_KEY_PREFIX}${year}`;
+}
+
+/** The body of the condition's newest open notification (null when none is open). */
+function openHolidayCheckBody(key: string): string | null {
+  const row = db
+    .prepare(`SELECT body FROM app_messages WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL ORDER BY id DESC LIMIT 1`)
+    .get(key) as { body: string } | undefined;
+  return row?.body ?? null;
+}
 
 type Row = { date: string; key: string; bank_only: number };
 
@@ -66,23 +85,28 @@ export function applyHolidayCalendars(p: HolidayCalendarsPayload): HolidayCalend
   if (p.monthly_check) {
     differences = 0;
     const stored = db.prepare(`SELECT date FROM holidays WHERE calendar = 'chile' AND bank_only = 0 AND date BETWEEN ? AND ?`);
-    const lines: string[] = [];
+    const checked = new Set<string>();
     for (const y of p.monthly_check.years) {
+      const key = holidayCheckConditionKey(y.year);
+      checked.add(key);
+      let finding: string | null = null;
       if (y.dates == null) {
-        lines.push(`${y.year}: the reference page could not be read${y.error ? ` (${y.error})` : ""}`);
+        finding = `${y.year}: the reference page could not be read${y.error ? ` (${y.error})` : ""}`;
         differences += 1;
-        continue;
+      } else {
+        const mine = new Set((stored.all(`${y.year}-01-01`, `${y.year}-12-31`) as { date: string }[]).map((r) => r.date));
+        const theirs = new Set(y.dates);
+        const onlyMine = [...mine].filter((d) => !theirs.has(d));
+        const onlyTheirs = [...theirs].filter((d) => !mine.has(d));
+        if (onlyMine.length || onlyTheirs.length) {
+          differences += onlyMine.length + onlyTheirs.length;
+          finding = `${y.year}: only in the library ${onlyMine.join(" ") || "—"}; only on the reference page ${onlyTheirs.join(" ") || "—"}`;
+        }
       }
-      const mine = new Set((stored.all(`${y.year}-01-01`, `${y.year}-12-31`) as { date: string }[]).map((r) => r.date));
-      const theirs = new Set(y.dates);
-      const onlyMine = [...mine].filter((d) => !theirs.has(d));
-      const onlyTheirs = [...theirs].filter((d) => !mine.has(d));
-      if (onlyMine.length || onlyTheirs.length) {
-        differences += onlyMine.length + onlyTheirs.length;
-        lines.push(`${y.year}: only in the library ${onlyMine.join(" ") || "—"}; only on the reference page ${onlyTheirs.join(" ") || "—"}`);
-      }
+      if (finding == null) resolveAppMessages(key);
+      else if (openHolidayCheckBody(key) !== finding) insertAppMessage("notification", HOLIDAY_CHECK_TITLE, finding, { conditionKey: key });
     }
-    if (lines.length) insertAppMessage("notification", "Holiday check against feriados.cl", lines.join("\n"));
+    for (const key of openAppMessageKeys(HOLIDAY_CHECK_KEY_PREFIX)) if (!checked.has(key)) resolveAppMessages(key);
   }
   return { changes, check_differences: differences };
 }
