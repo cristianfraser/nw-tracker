@@ -29,13 +29,14 @@ import { convertValue } from "./valueConvert.js";
 export const UNEXPLAINED_FLOWS_TOLERANCE_CLP = 1_000;
 
 /**
- * The first month the nightly check judges. Null: not chosen yet. Real history holds months the
- * pipeline rebuilt (MACH from its mails, early cartolas, months before the dollar account), whose
- * residue is not known: the user picks the month from `scripts/report-unexplained-flows.ts` run on a
- * copy of the live database (plan §7c, I7 «Baseline»), and the choice is written here with the
- * report's date. Until then the section checks nothing.
+ * The first month the nightly check judges. Real history holds months the pipeline rebuilt (MACH
+ * from its mails, early cartolas, months before the dollar account), whose residue is not known: the
+ * user picked the month from `scripts/report-unexplained-flows.ts` run on a copy of the live
+ * database (plan §7c, I7 «Baseline»). Report of 2026-12-16 (the day's 00:47 snapshot): every month
+ * from 2026-04 through 2026-11 within the tolerance, 2026-03 the last one beyond it. Null would
+ * check nothing.
  */
-export const UNEXPLAINED_FLOWS_START_MONTH: string | null = null;
+export const UNEXPLAINED_FLOWS_START_MONTH: string | null = "2026-04";
 
 /** The known frame costs of each month, in pesos (positive = the residual they explain is positive). */
 export function unexplainedKnownCostsByMonth(): Map<string, number> {

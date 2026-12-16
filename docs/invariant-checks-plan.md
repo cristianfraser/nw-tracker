@@ -3,7 +3,7 @@
 Plan of 2026-12-15 for the missing checks listed in `docs/invariants.md` §2, in the order of its §3.
 Status 2026-12-15 (branch `worktree-invariant-s1-holdings`, not merged): S1 (both steps; the relaxed
 gate dormant behind `import:fintual-wallet --holdings`), S2, S3, S6, S7, I1, I2, I3's cuotas half, I4
-(the monthly vs daily chart identity), I8, Racional S4 / S5 and S10 (wave 7) are built; wave 8 is planned in §7c: I6 built, I7 built and dormant until its start month is chosen, I5 built and logging only until clean nights on the home server. Out: I3's owed-walk-vs-saldo half (no stored figure is proven equal to the walk). The sections below are the plan
+(the monthly vs daily chart identity), I8, Racional S4 / S5 and S10 (wave 7) are built; wave 8 is planned in §7c: I6 built, I7 built and judging from 2026-04 (picked 2026-12-16), I5 built and logging only until clean nights on the home server. Out: I3's owed-walk-vs-saldo half (no stored figure is proven equal to the walk). The sections below are the plan
 as written; each built item says so where it is described.
 
 Every check follows the shape of the Fintual cash check (`brokerBalances.ts`): record each read with
@@ -701,7 +701,7 @@ key list.
 Open questions, each with its recommendation:
 - **I6 units:** every warmed unit, or pesos only? Recommendation: every unit, as I4 does. A flow
   converted at a different rate on the two grains shows only in a foreign unit.
-- **I7 start month and tolerance:** decided after the report.
+- **I7 start month and tolerance:** decided after the report: 2026-04 (report of 2026-12-16 on that day's snapshot), 1.000 pesos.
 - **I5 rotation:** one unit a night, or all three? Recommendation: one a night, to keep a third of the
   memory and time; a stale entry usually shows in every unit.
 
