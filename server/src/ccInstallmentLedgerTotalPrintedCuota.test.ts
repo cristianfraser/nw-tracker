@@ -62,11 +62,11 @@ function cuotaLine(card: number, cuota: number, currency: string, k: number): nu
   return Number(
     db
       .prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, posting_date, merchant, amount, currency, installment_flag,
-           nro_cuota_current, nro_cuota_total, cuota_amount, kind, dedupe_key, raw_line)
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, posting_date, merchant, amount_minor, currency, installment_flag,
+           nro_cuota_current, nro_cuota_total, cuota_amount_minor, kind, dedupe_key, raw_line)
          VALUES (?, '10/03/2026', '10/03/2026', ?, ?, ?, 1, ?, 3, ?, 'installment_cuota', ?, 'vitest')`
       )
-      .run(statementId, MERCHANT, cuota, currency, k, cuota, `${NOTE}-${card}-${cuota}-${k}`).lastInsertRowid
+      .run(statementId, MERCHANT, toMinorIn(cuota, currency), currency, k, toMinorIn(cuota, currency), `${NOTE}-${card}-${cuota}-${k}`).lastInsertRowid
   );
 }
 

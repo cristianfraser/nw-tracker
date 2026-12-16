@@ -108,14 +108,23 @@ function assertScalesAgree(scales: MinorScales, digitsOf: ReadonlyMap<string, nu
 const quoted = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
 /**
- * The change-log triggers watch the integer column: in a `mark_input_*` / `write_log_*` trigger,
+ * Triggers keyed on a moved column follow the integer: a trigger's `UPDATE OF` list names the `_minor`
+ * column (writers set the integer; the generated column is never named in an UPDATE, so a trigger
+ * keyed on it would stop firing without a word), and in a `mark_input_*` / `write_log_*` trigger
  * `OLD.amount IS [NOT] NEW.amount` (quoted or not) becomes the `_minor` comparison — the same
  * condition, since one changes exactly when the other does. Every other use (a flow trigger copying
- * `NEW.amount` into `flows`) keeps reading the generated column.
+ * `NEW.amount` into `flows`, a kind trigger reading it) keeps reading the generated column.
  */
 function renameInTrigger(name: string, sql: string, columns: readonly string[]): string {
-  if (!/^(mark_input|write_log)_/.test(name)) return sql;
-  let out = sql;
+  const moved = new Set(columns);
+  let out = sql.replace(/(\bUPDATE\s+OF\s+)([\s\S]*?)(\s+ON\s)/i, (_m, head: string, list: string, tail: string) => {
+    const names = list.split(",").map((n) => {
+      const bare = n.trim().replace(/^"(.*)"$/, "$1");
+      return moved.has(bare) ? n.replace(bare, `${bare}_minor`) : n;
+    });
+    return `${head}${names.join(",")}${tail}`;
+  });
+  if (!/^(mark_input|write_log)_/.test(name)) return out;
   for (const c of columns) {
     out = out
       .replace(new RegExp(`OLD\\.${c} IS (NOT )?NEW\\.${c}(?![A-Za-z0-9_])`, "g"), `OLD.${c}_minor IS $1NEW.${c}_minor`)

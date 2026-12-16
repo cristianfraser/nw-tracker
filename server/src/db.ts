@@ -18,6 +18,7 @@ import { runShipmentTrackingStampsUnlogged424 } from "./migrationHooks/shipmentT
 import { runShipmentCarrierStage430 } from "./migrationHooks/shipmentCarrierStage430.js";
 import { runCardCuposMinor432 } from "./migrationHooks/cardCuposMinor432.js";
 import { runCardLedgerMinor433 } from "./migrationHooks/cardLedgerMinor433.js";
+import { runCardStatementsMinor434 } from "./migrationHooks/cardStatementsMinor434.js";
 import { runHolidays417 } from "./migrationHooks/holidays417.js";
 import { runPersonHolidayCalendars418 } from "./migrationHooks/personHolidayCalendars418.js";
 import {
@@ -177,6 +178,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "430_shipment_carrier_stage.sql": runShipmentCarrierStage430,
   "432_card_cupos_minor.sql": runCardCuposMinor432,
   "433_card_ledger_minor.sql": runCardLedgerMinor433,
+  "434_card_statements_minor.sql": runCardStatementsMinor434,
 };
 
 /**
@@ -188,7 +190,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
  * throws (rolling the migration back) when a row points at nothing (`assertNoForeignKeyViolations`).
  * Empty since the 2026-12 squash.
  */
-const FOREIGN_KEYS_OFF_MIGRATIONS = new Set<string>(["423_purchase_stores_carriers.sql", "433_card_ledger_minor.sql"]);
+const FOREIGN_KEYS_OFF_MIGRATIONS = new Set<string>(["423_purchase_stores_carriers.sql", "433_card_ledger_minor.sql", "434_card_statements_minor.sql"]);
 
 type ForeignKeyViolation = { table: string; rowid: number | null; parent: string; fkid: number };
 

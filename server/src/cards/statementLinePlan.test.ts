@@ -5,6 +5,7 @@ import {
   type CardCanonicalStatement,
 } from "nw-tracker-contracts";
 import { db } from "../db.js";
+import { toMinorIn } from "../displayUnits.js";
 import { snapshotTables } from "../test/snapshotTables.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { openWebPasteSourcePdf } from "../ccOpenWebPasteRepair.js";
@@ -117,10 +118,10 @@ describe("card statement-line planner", () => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (id, statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+          `INSERT INTO cc_statement_lines (id, statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
            VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 'vitest')`
         )
-        .run(opts.id ?? null, bucketOf(opts.currency ?? "clp"), `${d}/${m}/${y}`, merchant, amount, opts.currency ?? "clp", key, `web:${key}`).lastInsertRowid
+        .run(opts.id ?? null, bucketOf(opts.currency ?? "clp"), `${d}/${m}/${y}`, merchant, toMinorIn(amount, opts.currency ?? "clp"), opts.currency ?? "clp", key, `web:${key}`).lastInsertRowid
     );
     if (opts.stamp) {
       const flow = (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(id) as { flow_id: number }).flow_id;

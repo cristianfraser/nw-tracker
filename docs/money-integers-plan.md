@@ -1,6 +1,6 @@
 # Money as integers (minor units) — assessment and plan (2026-12-15)
 
-Status: **phase 0 tool, phase 1 and step 1 for the card tables but statements and lines (migrations 432–433) built (§6); the audit on real data not run yet; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
+Status: **phase 0 tool, phase 1 and step 1 for every card table (migrations 432–434) built (§6); the audit on real data not run yet; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
 was not opened, so every «how many rows» question is a phase-0 audit below, not a finding.
 
 The idea under review: store financial amounts as integers instead of doubles, do the server's
@@ -295,7 +295,15 @@ coin, so a fraction is a bug that throws). Checked: per-table schema diff (colum
 their actions, indexes, triggers, sequences equal but for the generated column), no `SELECT *`
 reader, no trigger `UPDATE OF` a moved column. The demo data holds rows only in the plans and their
 payments (pesos), so payload-diff exercises those two; the other nine move empty there and are
-proven by the real-data rehearsal. `cc_statements` and `cc_statement_lines` come next, on their own.
+proven by the real-data rehearsal.
+**Statements:** migration 434 (`cardStatementsMinor434.ts`) moves the six header amounts of
+`cc_statements` and a line's `amount` and `cuota_amount` (all nullable); `amount_orig` stays a decimal
+(its `orig_currency` is any code the bank prints, not a `currencies` row, so it has no scale). Writers:
+`storedDocumentLine` rows keep amounts in the currency and `cards/lineRowWrites.ts` binds the coins
+(a restate that changes an amount or the currency writes both, or the generated amount would rescale);
+the header upsert in `ccStatementsImport.ts` the same. The rebuild also rewrites a trigger's
+`UPDATE OF` list (`cc_statement_lines_kind_au` re-derives a line's kind when its amount changes: keyed on
+the generated column it would never fire again). Checked as 433, every table with rows in the demo.
 
 - Filled by a migration hook (pure TS, inside the migration transaction) that reads every row, asserts
   it is within float noise of a whole coin of its currency (`toMinor`), and throws naming the first
@@ -403,8 +411,8 @@ tax and payslip figures, `coinApportionment` (`apportionMinor` comes with its fi
 Proof: payload-diff against `c47d7ebef`.
 
 **Phase 2 — card tables:** step 1 for the group (built: `credit_card_cupos`, migration 432, and the card
-ledger, migration 433; payload-diff against the previous commit identical, 953 files; statements and
-lines still to do), then step 2 (the card
+ledger, migration 433, statements and lines, migration 434; payload-diff against the previous commit
+identical, 953 files), then step 2 (the card
 ledger: `ccBillingViews`, `ccBillingBalances`, `ccOwedWalk`, `ccGlance`, plan schedules and keys, the
 matchers in `matching/`, payment evidence keys), then step 3.
 

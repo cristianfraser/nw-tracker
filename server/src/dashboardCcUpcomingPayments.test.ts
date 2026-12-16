@@ -259,7 +259,7 @@ describe("upcoming card payments", () => {
       // A statements-only card that stopped billing months ago, settled: inactive.
       db.prepare(
         `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to,
-           card_last4, layout, currency, monto_facturado)
+           card_last4, layout, currency, monto_facturado_minor)
          VALUES (?, 'santander', 'vitest upcoming 2026-03.pdf', '24/03/2026', '24/02/2026', '24/03/2026', '9922', 'compact', 'clp', 150000)`
       ).run(accountId);
     });

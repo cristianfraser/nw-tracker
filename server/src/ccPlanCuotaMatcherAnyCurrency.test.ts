@@ -61,8 +61,8 @@ function twoPlans(accountId: number, currency: string, cardGroup: string): Fixtu
   );
   const insLine = db.prepare(
     `INSERT INTO cc_statement_lines (
-       statement_id, merchant, description_merged, amount, currency, installment_flag,
-       nro_cuota_current, nro_cuota_total, cuota_amount, transaction_date, parser_row_id
+       statement_id, merchant, description_merged, amount_minor, currency, installment_flag,
+       nro_cuota_current, nro_cuota_total, cuota_amount_minor, transaction_date, parser_row_id
      ) VALUES (?, ?, ?, ?, ?, 1, ?, 6, ?, '20/07/2026', ?)`
   );
   const insPayment = db.prepare(
@@ -74,10 +74,10 @@ function twoPlans(accountId: number, currency: string, cardGroup: string): Fixtu
       const cuota = total / 6;
       const id = Number(insPlan.run(accountId, cardGroup, `${TAG}-${currency}-${total}`, toMinorIn(total, currency), currency, merchant, merchant).lastInsertRowid);
       const billedPrid = `${TAG}-${currency}-${total}-01`;
-      const billed = Number(insLine.run(statementId, merchant, merchant, total, currency, 1, cuota, billedPrid).lastInsertRowid);
+      const billed = Number(insLine.run(statementId, merchant, merchant, toMinorIn(total, currency), currency, 1, toMinorIn(cuota, currency), billedPrid).lastInsertRowid);
       insPayment.run(id, toMinorIn(cuota, currency), currency, billedPrid);
       const preamble = Number(
-        insLine.run(statementId, merchant, merchant, total, currency, 0, cuota, `${TAG}-${currency}-${total}-00`).lastInsertRowid
+        insLine.run(statementId, merchant, merchant, toMinorIn(total, currency), currency, 0, toMinorIn(cuota, currency), `${TAG}-${currency}-${total}-00`).lastInsertRowid
       );
       return { id, total, billed, preamble };
     }),

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { db } from "../db.js";
+import { toMinorIn } from "../displayUnits.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { insertLines, replaceStatementLines } from "./lineWrites.js";
 import { openWebPasteSourcePdf, parseOpenWebPasteBucket } from "./openWebPasteSource.js";
@@ -144,10 +145,10 @@ describe("one open bucket per card currency", () => {
     const late = (merchant: string, currency: string, month: string) =>
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
-           SELECT id, '25/05/2026', ?, 3, ?, 0, ?, ?, 'vitest' FROM cc_statements WHERE account_id = ? AND source_pdf = ?`
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+           SELECT id, '25/05/2026', ?, ?, ?, 0, ?, ?, 'vitest' FROM cc_statements WHERE account_id = ? AND source_pdf = ?`
         )
-        .run(merchant, currency, `vitest-s1-${merchant}`, `vitest-s1-${merchant}`, accountId, openWebPasteSourcePdf(month, currency));
+        .run(merchant, toMinorIn(3, currency), currency, `vitest-s1-${merchant}`, `vitest-s1-${merchant}`, accountId, openWebPasteSourcePdf(month, currency));
     late("LATE S1", "clp", "2026-05");
     late("LATE USD S1", "usd", "2026-05");
     expect(repairMisplacedOpenWebPasteBuckets(accountId).lines_moved).toBe(2);

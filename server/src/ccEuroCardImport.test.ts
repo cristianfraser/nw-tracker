@@ -277,11 +277,11 @@ describe("the open cycle of a euro card", () => {
         .lastInsertRowid
     );
     const ins = db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key)
        VALUES (?, ?, ?, ?, 'eur', 0, ?)`
     );
-    ins.run(bucketId, ddmm(addDays(CLOSE_2, 1)), "CAFE VITEST", 40, "vitest-euronova|open|0");
-    ins.run(bucketId, ddmm(addDays(CLOSE_2, 1)), "NOTA DE CREDITO", -10, "vitest-euronova|open|1");
+    ins.run(bucketId, ddmm(addDays(CLOSE_2, 1)), "CAFE VITEST", 4000, "vitest-euronova|open|0");
+    ins.run(bucketId, ddmm(addDays(CLOSE_2, 1)), "NOTA DE CREDITO", -1000, "vitest-euronova|open|1");
     clearAggregationCache();
   });
 

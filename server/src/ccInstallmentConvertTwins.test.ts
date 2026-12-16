@@ -58,7 +58,7 @@ function pastedLine(amount: number, dedupeKey: string): number {
   return Number(
     db
       .prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
          VALUES (?, '05/05/2026', ?, ?, 'clp', 0, ?, ?, 'raw')`
       )
       .run(bucket, MERCHANT, amount, dedupeKey, `web:${dedupeKey}`).lastInsertRowid
@@ -181,8 +181,8 @@ describe("converting one of two identical purchases to cuotas", () => {
     const dollars = Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
-           VALUES (?, '05/05/2026', ?, 45.5, 'usd', 0, 'vitest-twinconv-usd', 'web:vitest-twinconv-usd', 'raw')`
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+           VALUES (?, '05/05/2026', ?, 4550, 'usd', 0, 'vitest-twinconv-usd', 'web:vitest-twinconv-usd', 'raw')`
         )
         .run(bucket, MERCHANT).lastInsertRowid
     );
@@ -205,8 +205,8 @@ describe("converting one of two identical purchases to cuotas", () => {
       const line = Number(
         db
           .prepare(
-            `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
-             VALUES (?, '05/05/2026', ?, 30, 'usd', 0, 'vitest-twinconv-us', 'web:vitest-twinconv-us', 'raw')`
+            `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+             VALUES (?, '05/05/2026', ?, 3000, 'usd', 0, 'vitest-twinconv-us', 'web:vitest-twinconv-us', 'raw')`
           )
           .run(statement, MERCHANT).lastInsertRowid
       );

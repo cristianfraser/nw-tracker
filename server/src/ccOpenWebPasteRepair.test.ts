@@ -32,7 +32,7 @@ describe("repairMisplacedOpenWebPasteBuckets", () => {
       db
         .prepare(
           `INSERT INTO cc_statement_lines (
-             statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key, parser_row_id, raw_line
+             statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key, parser_row_id, raw_line
            ) VALUES (?, ?, ?, 5000, 0, ?, ?, 'raw')`
         )
         .run(statementId, ddMmYyyy, merchant, dedupe, dedupe).lastInsertRowid

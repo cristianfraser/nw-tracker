@@ -77,7 +77,7 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
     ],
     watch: [
       "account_id", "statement_date", "period_from", "period_to", "pay_by", "currency",
-      "monto_pagado_anterior", "monto_pagado_anterior_date", "source_pdf",
+      "monto_pagado_anterior_minor", "monto_pagado_anterior_date", "source_pdf",
     ],
     // A statement header (pay-by, payment date) affects its whole billing period.
     rule: { backDays: 45 },
@@ -92,7 +92,7 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
       },
     ],
     watch: [
-      "statement_id", "transaction_date", "posting_date", "amount", "currency", "installment_flag",
+      "statement_id", "transaction_date", "posting_date", "amount_minor", "currency", "installment_flag",
       "dedupe_key", "merchant",
     ],
   },

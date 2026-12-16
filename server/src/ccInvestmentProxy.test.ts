@@ -381,7 +381,7 @@ describe("facturación proxy on a card ledger", () => {
         .prepare(
           `INSERT INTO cc_statements (
              account_id, card_group, source_pdf, statement_date, period_from, period_to, pay_by,
-             card_last4, layout, currency, monto_facturado, next_period_from, next_period_to
+             card_last4, layout, currency, monto_facturado_minor, next_period_from, next_period_to
            ) VALUES (?, 'santander', ?, ?, ?, ?, ?, ?, 'compact', 'clp', ?, ?, ?)`
         )
         .run(
@@ -408,7 +408,7 @@ describe("facturación proxy on a card ledger", () => {
       db
         .prepare(
           `INSERT INTO cc_statement_lines (
-             statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key,
+             statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key,
              cuota_purchase_kind, raw_line
            ) VALUES (?, ?, ?, ?, 0, ?, ?, 'vitest')`
         )

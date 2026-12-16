@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { cardStreams } from "./cards/cardCurrencies.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import {
@@ -43,7 +44,7 @@ function insertStatement(
       .prepare(
         `INSERT INTO cc_statements (
            account_id, card_group, source_pdf, statement_date, period_from, period_to,
-           card_last4, layout, currency, monto_facturado, monto_pagado_anterior, monto_pagado_anterior_date
+           card_last4, layout, currency, monto_facturado_minor, monto_pagado_anterior_minor, monto_pagado_anterior_date
          ) VALUES (?, 'santander', ?, ?, ?, ?, ?, 'compact', ?, ?, ?, ?)`
       )
       .run(
@@ -54,8 +55,8 @@ function insertStatement(
         opts.to,
         LAST4,
         opts.currency,
-        opts.monto ?? null,
-        opts.pagado ?? null,
+        opts.monto == null ? null : toMinorIn(opts.monto, opts.currency),
+        opts.pagado == null ? null : toMinorIn(opts.pagado, opts.currency),
         opts.pagadoOn ?? null
       ).lastInsertRowid
   );
@@ -66,10 +67,10 @@ function insertLine(statementId: number, line: { date: string; merchant: string;
     db
       .prepare(
         `INSERT INTO cc_statement_lines (
-           statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, raw_line
+           statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, raw_line
          ) VALUES (?, ?, ?, ?, ?, 0, ?, 'vitest')`
       )
-      .run(statementId, line.date, line.merchant, line.amount, line.currency, `${KEY}-${statementId}-${line.merchant}-${line.date}`)
+      .run(statementId, line.date, line.merchant, toMinorIn(line.amount, line.currency), line.currency, `${KEY}-${statementId}-${line.merchant}-${line.date}`)
       .lastInsertRowid
   );
 }

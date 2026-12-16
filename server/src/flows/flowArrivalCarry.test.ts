@@ -83,7 +83,7 @@ describe("a card statement closing over its open bucket", () => {
     const insertBucketLine = (day: string, merchant: string, amount: number) =>
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
            VALUES (?, ?, ?, ?, 'clp', 0, ?, ?, 'raw')`
         )
         .run(bucket, day, merchant, amount, `vitest-arrival-${merchant}`, `web:vitest-arrival-${merchant}`);
@@ -197,7 +197,7 @@ describe("a statement close writing the plan of a cuota purchase first listed as
       [`${PREFIX} PLAN LISTED`, "06/05/2026", 72_000],
     ] as const) {
       db.prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
          VALUES (?, ?, ?, ?, 'clp', 0, ?, ?, 'raw')`
       ).run(bucket, day, merchant, total, `vitest-arrival-${merchant}`, `web:vitest-arrival-${merchant}`);
     }
@@ -269,7 +269,7 @@ describe("carrying an arrival between two flows", () => {
         .run(accountId, `vitest-arrival-merge-${merchant}.pdf`).lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, raw_line)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, raw_line)
        VALUES (?, '10/06/2026', ?, 1000, 'clp', 0, ?, 'raw')`
     ).run(st, merchant, `vitest-arrival-merge-${merchant}`);
     return lineFlow(accountId, merchant).flow_id;

@@ -154,15 +154,19 @@ for (const fx of FIXTURES) {
         Number(
           db
             .prepare(
-              `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_to, currency, layout, monto_facturado, pay_by)
+              `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_to, currency, layout, monto_facturado_minor, pay_by)
                VALUES (?, ?, ?, ?, ?, ?, 'compact', ?, ?)`
             )
-            .run(cardId, fx.cardGroup, `${NOTE}-${close}.pdf`, ddmm(close), ddmm(close), fx.currency, facturado, ddmm(payBy)).lastInsertRowid
+            .run(cardId, fx.cardGroup, `${NOTE}-${close}.pdf`, ddmm(close), ddmm(close), fx.currency, toMinorIn(facturado, fx.currency), ddmm(payBy)).lastInsertRowid
         );
-      const line = db.prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, kind, dedupe_key)
+      const lineStmt = db.prepare(
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, kind, dedupe_key)
          VALUES (?, ?, ?, ?, ?, 0, ?, ?)`
       );
+      const line = {
+        run: (st: number, d: string, m: string, amt: number, cur: string, kind: string, key: string) =>
+          lineStmt.run(st, d, m, toMinorIn(amt, cur), cur, kind, key),
+      };
       const a = statement(days.closeA, days.payByA, 200);
       line.run(a, ddmm(days.purchaseA), "LIBRERIA VITEST", 190, fx.currency, "card_purchase", `${NOTE}-a-purchase`);
       line.run(a, ddmm(days.interestA), "INTERESES", 10, fx.currency, "financing_charge", `${NOTE}-a-interest`);
@@ -235,16 +239,16 @@ for (const fx of FIXTURES) {
       expect(changeLogRows(floor, "cc_billing_month_metrics")).toBe(0);
       expect(listCcBillingMonthBalances(cardId)).toEqual(before);
 
-      const stmt = db.prepare(`UPDATE cc_statements SET monto_facturado = ? WHERE account_id = ? AND monto_facturado = ?`);
+      const stmt = db.prepare(`UPDATE cc_statements SET monto_facturado_minor = ? WHERE account_id = ? AND monto_facturado = ?`);
       try {
-        stmt.run(81, cardId, 80);
+        stmt.run(toMinorIn(81, fx.currency), cardId, 80);
         clearAggregationCache();
         const floorChanged = changeLogFloor();
         recomputeCcBillingMonthBalances(cardId);
         expect(changeLogRows(floorChanged, "cc_billing_month_metrics")).toBeGreaterThan(0);
         expect(listCcBillingMonthBalances(cardId).find((r) => r.billing_month === monthB)!.facturado_by_currency[fx.currency]).toBe(81);
       } finally {
-        stmt.run(80, cardId, 81);
+        stmt.run(toMinorIn(80, fx.currency), cardId, 81);
         clearAggregationCache();
         recomputeCcBillingMonthBalances(cardId);
       }
@@ -349,10 +353,13 @@ for (const fx of FIXTURES) {
           )
           .run(cardId, fx.cardGroup, `${NOTE}-traspaso-${other}.pdf`, ddmm(days.closeB), ddmm(days.closeB), other, ddmm(days.payByB)).lastInsertRowid
       );
-      const line = db.prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, kind, dedupe_key)
+      const lineStmt = db.prepare(
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, kind, dedupe_key)
          VALUES (?, ?, 'TRASPASO DEUDA VITEST', ?, ?, 0, 'card_debt_transfer', ?)`
       );
+      const line = {
+        run: (st: number, d: string, amt: number, cur: string, key: string) => lineStmt.run(st, d, toMinorIn(amt, cur), cur, key),
+      };
       const toLine = Number(line.run(mainStatement, ddmm(days.purchaseB), toAmount, fx.currency, `${NOTE}-traspaso-to`).lastInsertRowid);
       const fromLine = Number(line.run(otherStatement, ddmm(days.purchaseB), -fromAmount, other, `${NOTE}-traspaso-from`).lastInsertRowid);
       try {
@@ -377,7 +384,7 @@ for (const fx of FIXTURES) {
         expect(to.frame_value).toBe(toAmount);
         expect(from).toMatchObject({ currency: other, amount: -fromAmount, frame_value: -to.frame_value! });
         // A conversion far from the stored rate of the close is two unrelated lines.
-        db.prepare(`UPDATE cc_statement_lines SET amount = ? WHERE id = ?`).run(toAmount * 2, toLine);
+        db.prepare(`UPDATE cc_statement_lines SET amount_minor = ? WHERE id = ?`).run(toMinorIn(toAmount * 2, fx.currency), toLine);
         expect(() => computeCcTraspasoDeudaPairsForAccount(cardId)).toThrow(/implied rate .* is more than a factor of/);
         // The cargo belongs on the main statement: two legs outside it do not pair.
         db.prepare(`UPDATE cc_statement_lines SET currency = ? WHERE id = ?`).run(other, toLine);

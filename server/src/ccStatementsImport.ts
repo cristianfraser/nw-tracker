@@ -1,4 +1,5 @@
 import { DEFAULT_LISTING_ORDER, listedOldestFirst, type ListingOrder } from "nw-tracker-contracts";
+import { toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { recordCardLineFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { ccStatementSourceKindOf, isListingSourceKind } from "./ccStatementSourceKind.js";
@@ -192,8 +193,8 @@ const insStmt = db.prepare(`
   INSERT INTO cc_statements (
     account_id, card_group, source_pdf, statement_date, period_from, period_to, pay_by,
     card_last4, card_product, layout, currency,
-    saldo_anterior, abono, compras_cargos, deuda_total, monto_facturado,
-    monto_pagado_anterior, monto_pagado_anterior_date, next_period_from, next_period_to,
+    saldo_anterior_minor, abono_minor, compras_cargos_minor, deuda_total_minor, monto_facturado_minor,
+    monto_pagado_anterior_minor, monto_pagado_anterior_date, next_period_from, next_period_to,
     import_fingerprint
   ) VALUES (
     @account_id, @card_group, @source_pdf, @statement_date, @period_from, @period_to, @pay_by,
@@ -209,15 +210,30 @@ const updStmt = db.prepare(`
     statement_date = @statement_date,
     period_from = @period_from, period_to = @period_to, pay_by = @pay_by,
     card_last4 = @card_last4, card_product = @card_product, layout = @layout, currency = @currency,
-    saldo_anterior = @saldo_anterior, abono = @abono, compras_cargos = @compras_cargos,
-    deuda_total = @deuda_total, monto_facturado = @monto_facturado,
-    monto_pagado_anterior = @monto_pagado_anterior,
+    saldo_anterior_minor = @saldo_anterior, abono_minor = @abono, compras_cargos_minor = @compras_cargos,
+    deuda_total_minor = @deuda_total, monto_facturado_minor = @monto_facturado,
+    monto_pagado_anterior_minor = @monto_pagado_anterior,
     monto_pagado_anterior_date = @monto_pagado_anterior_date,
     next_period_from = @next_period_from, next_period_to = @next_period_to,
     import_fingerprint = @import_fingerprint
   WHERE id = @id
 `);
 
+
+/** The header amounts stored as coins of the statement's currency (migration 434). */
+const HEADER_MINOR = [
+  "saldo_anterior", "abono", "compras_cargos", "deuda_total", "monto_facturado", "monto_pagado_anterior",
+] as const;
+
+/** The header's bindings: each amount as coins of the statement's currency. */
+function headerBindings(params: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...params };
+  for (const c of HEADER_MINOR) {
+    const v = params[c];
+    out[c] = v == null ? null : toMinorIn(v as number, params.currency as string);
+  }
+  return out;
+}
 
 /** The columns the header update writes (`updStmt`), compared to tell an unchanged header. */
 const HEADER_COLUMNS = [
@@ -278,10 +294,10 @@ export function upsertCcStatementHeader(
 ): { statementId: number; existed: boolean; changed: boolean } {
   const r = resolveCcStatementHeader(accountId, statement, lines, opts);
   if (r.statementId != null) {
-    if (!r.unchanged) updStmt.run({ ...r.params, id: r.statementId });
+    if (!r.unchanged) updStmt.run({ ...headerBindings(r.params), id: r.statementId });
     return { statementId: r.statementId, existed: true, changed: !r.unchanged };
   }
-  return { statementId: Number(insStmt.run(r.params).lastInsertRowid), existed: false, changed: true };
+  return { statementId: Number(insStmt.run(headerBindings(r.params)).lastInsertRowid), existed: false, changed: true };
 }
 
 /**

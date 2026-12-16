@@ -33,12 +33,10 @@ const findOpenStmt = db.prepare(
 const insOpenStmt = db.prepare(`
   INSERT INTO cc_statements (
     account_id, card_group, source_pdf, statement_date, period_from, period_to, pay_by,
-    card_last4, card_product, layout, currency,
-    saldo_anterior, abono, compras_cargos, deuda_total, monto_facturado
+    card_last4, card_product, layout, currency
   ) VALUES (
     ?, ?, ?, ?, NULL, NULL, NULL,
-    ?, NULL, 'compact', ?,
-    NULL, NULL, NULL, NULL, NULL
+    ?, NULL, 'compact', ?
   )
 `);
 

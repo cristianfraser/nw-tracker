@@ -85,7 +85,7 @@ describe("groceryBranchLearning", () => {
     const r = db
       .prepare(
         `INSERT INTO cc_statement_lines (
-           statement_id, transaction_date, merchant, amount, currency,
+           statement_id, transaction_date, merchant, amount_minor, currency,
            installment_flag, dedupe_key, parser_row_id, raw_line
          ) VALUES (?, ?, ?, ?, 'clp', 0, ?, ?, ?)`
       )

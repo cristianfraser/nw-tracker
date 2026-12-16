@@ -19,7 +19,7 @@ function insertStatement(accountId: number, suffix: string): number {
       `INSERT INTO cc_statements (
          account_id, card_group, source_pdf, statement_date, period_from, period_to, pay_by,
          card_last4, card_product, layout, currency,
-         saldo_anterior, abono, compras_cargos, deuda_total, monto_facturado
+         saldo_anterior_minor, abono_minor, compras_cargos_minor, deuda_total_minor, monto_facturado_minor
        ) VALUES (?, 'A', ?, '30/06/2026', '2026-06-01', '2026-06-30', '10/07/2026',
          '0000', NULL, 'compact', 'clp', 0, 0, 0, 0, NULL)`
     )
@@ -36,8 +36,8 @@ function insertOneShotLine(
   db.prepare(
     `INSERT INTO cc_statement_lines (
        statement_id, transaction_date, posting_date, place, merchant, description_merged,
-       country, amount_orig, orig_currency, amount, currency, installment_flag,
-       nro_cuota_current, nro_cuota_total, cuota_amount,
+       country, amount_orig, orig_currency, amount_minor, currency, installment_flag,
+       nro_cuota_current, nro_cuota_total, cuota_amount_minor,
        interest_rate_text, tipo_cuota, dedupe_key, parser_row_id, raw_line
      ) VALUES (?, '30/06/2026', NULL, NULL, ?, NULL, NULL, NULL, NULL, ?, 'clp', 0,
        NULL, NULL, NULL, NULL, NULL, ?, ?, 'raw')`

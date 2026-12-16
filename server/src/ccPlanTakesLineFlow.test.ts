@@ -66,7 +66,7 @@ function listedLine(merchant: string, day: string, amount: number, tag: string):
   return Number(
     db
       .prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
          VALUES (?, ?, ?, ?, 'clp', 0, ?, ?, 'raw')`
       )
       .run(bucket, day, merchant, amount, `vitest-plan-flow-${tag}`, `web:vitest-plan-flow-${tag}`).lastInsertRowid

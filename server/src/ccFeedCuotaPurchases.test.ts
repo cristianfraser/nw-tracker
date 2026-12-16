@@ -26,6 +26,7 @@ import { buildCcExpenseLines } from "./flowsExpenses.js";
 import { recomputeCcBillingMonthBalances } from "./ccBillingMonthBalancesRecompute.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import { webPasteLineDedupeKey, type CcListingLine } from "./ccWebPasteParse.js";
+import { toMinorIn } from "./displayUnits.js";
 import { listOpenBucketLines, tagFeedCuotaPurchaseLines } from "./ccFeedCuotaPurchases.js";
 
 describe("feed cuota purchase rules", () => {
@@ -91,7 +92,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
         .prepare(
           `INSERT INTO cc_statements (
              account_id, card_group, source_pdf, statement_date, period_from, period_to,
-             card_last4, layout, currency, monto_facturado, next_period_from, next_period_to
+             card_last4, layout, currency, monto_facturado_minor, next_period_from, next_period_to
            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'compact', ?, ?, ?, ?)`
         )
         .run(
@@ -103,7 +104,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
           opts.to ?? null,
           LAST4,
           opts.currency,
-          opts.monto ?? null,
+          opts.monto == null ? null : toMinorIn(opts.monto, opts.currency),
           opts.nextFrom ?? null,
           opts.nextTo ?? null
         ).lastInsertRowid
@@ -122,7 +123,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       db
         .prepare(
           `INSERT INTO cc_statement_lines (
-             statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key, parser_row_id, raw_line
+             statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key, parser_row_id, raw_line
            ) VALUES (?, ?, ?, ?, 0, ?, ?, 'vitest')`
         )
         .run(bucketId, `${Number(d)}/${Number(m)}/${y}`, merchant, clp, key, `web:${key}`).lastInsertRowid
@@ -169,10 +170,10 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       db
         .prepare(
           `INSERT INTO cc_statement_lines (
-             statement_id, transaction_date, merchant, currency, amount, installment_flag, dedupe_key, parser_row_id, raw_line
+             statement_id, transaction_date, merchant, currency, amount_minor, installment_flag, dedupe_key, parser_row_id, raw_line
            ) VALUES (?, ?, ?, 'usd', ?, 0, ?, ?, 'vitest')`
         )
-        .run(bucketId, `${Number(d)}/${Number(m)}/${y}`, merchant, usd, key, `web:${key}`).lastInsertRowid
+        .run(bucketId, `${Number(d)}/${Number(m)}/${y}`, merchant, toMinorIn(usd, "usd"), key, `web:${key}`).lastInsertRowid
     );
   }
 
@@ -256,7 +257,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       .prepare(`SELECT id FROM cc_statements WHERE account_id = ? AND currency = 'clp'`)
       .get(accountId) as { id: number };
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, origin_card_last4)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, origin_card_last4)
        VALUES (?, '10/08/2026', 'VITEST ADICIONAL AGOSTO', 5000, 0, '4999')`
     ).run(aug.id);
 
@@ -518,8 +519,8 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const usdLine = Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, raw_line)
-           VALUES (?, '10/9/2026', 'APPLE.COM/BILL', 13.79, 'usd', 0, 'vitest-usd', 'vitest')`
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, raw_line)
+           VALUES (?, '10/9/2026', 'APPLE.COM/BILL', 1379, 'usd', 0, 'vitest-usd', 'vitest')`
         )
         .run(septUsd).lastInsertRowid
     );

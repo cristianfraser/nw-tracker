@@ -27,6 +27,7 @@ function fixture(rows: { id: number; currency: string; amount: number | null; fe
     CREATE TRIGGER flow_plans_ai AFTER INSERT ON plans BEGIN INSERT INTO log VALUES ('flow ' || NEW.amount); END;
     CREATE TRIGGER write_log_plans_au AFTER UPDATE ON plans WHEN OLD.amount IS NEW.amount AND (OLD."fee" IS NOT NEW."fee")
     BEGIN INSERT INTO log VALUES ('write'); END;
+    CREATE TRIGGER plans_kind_au AFTER UPDATE OF fee, amount ON plans BEGIN INSERT INTO log VALUES ('kind ' || NEW.amount); END;
     CREATE TRIGGER payments_ai AFTER INSERT ON payments BEGIN INSERT INTO log SELECT 'paid ' || amount FROM plans WHERE id = NEW.plan_id; END;
   `);
   const insert = dbi.prepare(`INSERT INTO plans (id, currency, amount, fee) VALUES (?, ?, ?, ?)`);
@@ -113,12 +114,17 @@ describe("rebuildWithMinorColumns", () => {
     expect(sqlOf("mark_input_plans_au")).toContain("OLD.amount_minor IS NOT NEW.amount_minor");
     expect(sqlOf("write_log_plans_au")).toContain("OLD.amount_minor IS NEW.amount_minor");
     expect(sqlOf("flow_plans_ai")).toContain("'flow ' || NEW.amount)");
+    expect(sqlOf("plans_kind_au")).toContain("UPDATE OF fee, amount_minor ON plans");
+    expect(sqlOf("plans_kind_au")).toContain("'kind ' || NEW.amount)");
 
     dbi.prepare(`INSERT INTO plans (id, currency, amount_minor) VALUES (2, 'usd', 1250)`).run();
     dbi.prepare(`UPDATE plans SET amount_minor = 1300 WHERE id = 2`).run();
     dbi.prepare(`UPDATE plans SET fee = 1 WHERE id = 2`).run();
     dbi.prepare(`INSERT INTO payments (plan_id) VALUES (2)`).run();
-    expect(dbi.prepare(`SELECT what FROM log`).pluck().all()).toEqual(["flow 12.5", "mark", "write", "paid 13.0"]);
+    const log = dbi.prepare(`SELECT what FROM log`).pluck().all() as string[];
+    expect(log.filter((w) => !w.startsWith("kind"))).toEqual(["flow 12.5", "mark", "write", "paid 13.0"]);
+    // A trigger keyed on the amount fires when the integer is written, as on the fee.
+    expect(log.filter((w) => w.startsWith("kind"))).toEqual(["kind 13.0", "kind 13.0"]);
     expect(dbi.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'idx_plans_currency'`).get()).toEqual({ n: 1 });
   });
 

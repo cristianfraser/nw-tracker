@@ -6,6 +6,7 @@ import { cardIssuerStatementSchema, type CardIssuerStatementPayload, type CardSt
 import { applyCardStatement } from "./cardStatementApply.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { openWebPasteSourcePdf } from "./ccOpenWebPasteRepair.js";
 
 const BANK_ACCOUNT = "800000007311";
@@ -190,7 +191,7 @@ describe("applyCardStatement", () => {
   it("only cross-checks a close a PDF holds, and names an unexplained difference", () => {
     const clp = insertStatement("clp", "24/09/2026", "vitest card statement 2026-09-24.pdf");
     const insertLine = db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, merchant, amount, installment_flag, transaction_date, dedupe_key) VALUES (?, ?, ?, ?, '05/09/2026', ?)`
+      `INSERT INTO cc_statement_lines (statement_id, merchant, amount_minor, installment_flag, transaction_date, dedupe_key) VALUES (?, ?, ?, ?, '05/09/2026', ?)`
     );
     insertLine.run(clp, "VITEST MERCADO", 12_000, 0, "vitest-pdf-1");
     insertLine.run(clp, "VITEST MUEBLES", 30_000, 1, "vitest-pdf-2");
@@ -214,10 +215,10 @@ describe("applyCardStatement", () => {
       const id = Number(
         db
           .prepare(
-            `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+            `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
              VALUES (?, ?, ?, ?, ?, 0, ?, ?, 'vitest')`
           )
-          .run(bucket, day, merchant, amount, currency, key, `web:${key}`).lastInsertRowid
+          .run(bucket, day, merchant, toMinorIn(amount, currency), currency, key, `web:${key}`).lastInsertRowid
       );
       if (stamp) {
         db.prepare(

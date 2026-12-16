@@ -19,7 +19,7 @@ function line(statementId: number, opts: { prid: string; cur: number; amount: nu
   return Number(
     db
       .prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, cuota_amount, installment_flag,
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, cuota_amount_minor, installment_flag,
            nro_cuota_current, nro_cuota_total, dedupe_key, parser_row_id)
          VALUES (?, '05/06/2026', 'TIENDA CUOTAS VITEST', ?, ?, 1, ?, 3, ?, ?)`
       )

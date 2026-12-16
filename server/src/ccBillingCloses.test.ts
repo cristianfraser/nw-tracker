@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { closeDayOffsetDays, closeEvidenceForBillingMonth, nextPeriodStartIsoForBillingMonth } from "./cards/facturacion.js";
 import { feedCloseStatementMismatches, recordFeedBillingClose } from "./ccBillingCloses.js";
 import { billingMonthContainingPurchase, billingMonthForLedgerPurchase, billingMonthForManualLedgerPurchase, isProvisionallyClosedBillingMonth, lastClosedBillingMonthForAccount, lastPdfBillingMonthForAccount, pdfClosedBillingMonthsForAccount, statementCloseDdMmYyyyForBillingMonth, targetBillingMonthForManualImports } from "./cards/facturacion.js";
@@ -78,7 +79,7 @@ describe("credit-card close evidence", () => {
         .prepare(
           `INSERT INTO cc_statements (
              account_id, card_group, source_pdf, statement_date, period_from, period_to,
-             card_last4, layout, currency, monto_facturado, next_period_from, next_period_to
+             card_last4, layout, currency, monto_facturado_minor, next_period_from, next_period_to
            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'compact', ?, ?, ?, ?)`
         )
         .run(
@@ -90,7 +91,7 @@ describe("credit-card close evidence", () => {
           opts.to ?? null,
           LAST4,
           opts.currency,
-          opts.monto ?? null,
+          opts.monto == null ? null : toMinorIn(opts.monto, opts.currency),
           opts.nextFrom ?? null,
           opts.nextTo ?? null
         ).lastInsertRowid
@@ -102,7 +103,7 @@ describe("credit-card close evidence", () => {
       db
         .prepare(
           `INSERT INTO cc_statement_lines (
-             statement_id, transaction_date, merchant, amount, currency, installment_flag,
+             statement_id, transaction_date, merchant, amount_minor, currency, installment_flag,
              dedupe_key, parser_row_id, raw_line
            ) VALUES (?, ?, ?, ?, ?, 0, ?, ?, 'vitest')`
         )
@@ -110,7 +111,7 @@ describe("credit-card close evidence", () => {
           statementId,
           line.date,
           line.merchant,
-          line.usd ?? line.clp ?? 0,
+          line.usd != null ? toMinorIn(line.usd, "usd") : (line.clp ?? 0),
           line.usd != null ? "usd" : "clp",
           line.key ?? `vitest-${line.merchant}-${line.date}`,
           line.key ? `web:${line.key}` : null
@@ -571,7 +572,7 @@ describe("credit-card close evidence", () => {
       nextFrom: "24/09/2026",
       nextTo: "24/10/2026",
     });
-    db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(
+    db.prepare(`UPDATE cc_statements SET monto_pagado_anterior_minor = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(
       3_476_163,
       "2026-09-10",
       sept
@@ -1182,7 +1183,7 @@ describe("credit-card close evidence", () => {
     expect(september.facturado_total).toBe(10_000 + facturadoOtherStreamIn(september, "usd")!.billing_amount!);
 
     // A payment read as a charge (a dollar MONTO CANCELADO read as positive) disagrees.
-    db.prepare(`UPDATE cc_statement_lines SET amount = 50 WHERE id = ? AND currency = 'usd'`).run(payment);
+    db.prepare(`UPDATE cc_statement_lines SET amount_minor = 5000 WHERE id = ? AND currency = 'usd'`).run(payment);
     expect(feedCloseStatementMismatches(accountId)).toEqual([
       expect.stringMatching(/bills 80\.52, the feed's SALDO INICIAL for that close is 30\.52/),
     ]);

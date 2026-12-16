@@ -183,7 +183,7 @@ describe("streamFacturadoByCloseIso", () => {
     accountId = createTempCardMaster({ issuer: "santander", last4: "9605", key: "vitest-cc-retirement-close-dates" });
     // «25/08/2511»: MCC digits glued onto the year — the parser reads 25/08/25.
     db.prepare(
-      `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, layout, currency, monto_facturado)
+      `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, layout, currency, monto_facturado_minor)
        VALUES (?, 'A', 'vitest jammed close.pdf', '25/08/2511', 'compact', 'clp', 100000)`
     ).run(accountId);
     expect([...streamFacturadoByCloseIso(accountId, "clp")]).toEqual([["2025-08-25", 100_000]]);

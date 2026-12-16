@@ -45,7 +45,7 @@ beforeAll(() => {
       .run(ccId, `${PREFIX}.pdf`).lastInsertRowid
   );
   db.prepare(
-    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
      VALUES (?, '10/09/2026', 'TIENDA VITEST', 45000, 0, ?)`
   ).run(st, `${PREFIX}-1`);
 });

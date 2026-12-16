@@ -54,7 +54,7 @@ beforeEach(() => {
   cardId = createTempCardMaster({ issuer: "bci", last4: LAST4, key: REF });
   // The August facturación on record: the close the identity reads its facturado from.
   db.prepare(
-    `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, layout, currency, monto_facturado, next_period_from, next_period_to)
+    `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, layout, currency, monto_facturado_minor, next_period_from, next_period_to)
      VALUES (?, 'BCI', 'vitest lider 2026-08-25 clp.pdf', '25/08/2026', '26/07/2026', '25/08/2026', ?, 'compact', 'clp', ?, '26/08/2026', '25/09/2026')`
   ).run(cardId, LAST4, AUG);
 });

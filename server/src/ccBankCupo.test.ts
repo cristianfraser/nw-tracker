@@ -48,7 +48,7 @@ describe("bank cupo check", () => {
     db.prepare(
       `INSERT INTO cc_statements (
          account_id, card_group, source_pdf, statement_date, period_from, period_to,
-         card_last4, layout, currency, monto_facturado, next_period_from, next_period_to
+         card_last4, layout, currency, monto_facturado_minor, next_period_from, next_period_to
        ) VALUES (?, ?, ?, '25/08/2026', '23/07/2026', '25/08/2026', ?, 'compact', ?, ?, ?, ?)`
     ).run(
       accountId,
@@ -56,7 +56,7 @@ describe("bank cupo check", () => {
       `vitest bank cupo 2026-08-25 ${currency}.pdf`,
       LAST4,
       currency,
-      monto,
+      toMinorIn(monto, currency),
       currency === "clp" ? "25/08/2026" : null,
       currency === "clp" ? "24/09/2026" : null
     );
@@ -253,7 +253,7 @@ describe("bank cupo check", () => {
       );
       const rowId = `vitest-bank-cupo-${key}|1`;
       db.prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, cuota_amount,
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, cuota_amount_minor,
            installment_flag, nro_cuota_current, nro_cuota_total, interest_rate_text, parser_row_id)
          VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?)`
       ).run(statementId, `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`, `VITEST ${key}`, principal, cuota, count, rate, rowId);

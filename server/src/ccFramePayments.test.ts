@@ -54,14 +54,14 @@ describe("a card billed in dollars (frame usd)", () => {
         .prepare(
           `INSERT INTO cc_statements (
              account_id, card_group, source_pdf, statement_date, period_from, period_to,
-             card_last4, layout, currency, monto_facturado, pay_by
-           ) VALUES (?, 'A', 'vitest-frame-payments-usd.pdf', '24/09/2026', '25/08/2026', '24/09/2026', '8801', 'compact', 'usd', 250, '21/10/2026')`
+             card_last4, layout, currency, monto_facturado_minor, pay_by
+           ) VALUES (?, 'A', 'vitest-frame-payments-usd.pdf', '24/09/2026', '25/08/2026', '24/09/2026', '8801', 'compact', 'usd', 25000, '21/10/2026')`
         )
         .run(card).lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, raw_line, kind)
-       VALUES (?, '05/10/2026', 'PAGO', -250.4, 'usd', 0, 'vitest-frame-payments-pago', 'vitest', 'card_payment')`
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, raw_line, kind)
+       VALUES (?, '05/10/2026', 'PAGO', -25040, 'usd', 0, 'vitest-frame-payments-pago', 'vitest', 'card_payment')`
     ).run(statementId);
 
     const payments = cardPayments(card, []);

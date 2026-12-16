@@ -66,11 +66,11 @@ beforeAll(() => {
     );
   }
   db.prepare(
-    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key)
-     VALUES (?, ?, 'TIENDA VITEST', 50, 'usd', 0, 'vitest-native-owed-usd')`
+    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key)
+     VALUES (?, ?, 'TIENDA VITEST', 5000, 'usd', 0, 'vitest-native-owed-usd')`
   ).run(statementIds[1], ddmmyyyy(USD_CHARGE_DATE));
   db.prepare(
-    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
      VALUES (?, ?, 'TIENDA VITEST', 30000, 0, 'vitest-native-owed-clp')`
   ).run(statementIds[0], ddmmyyyy(CLP_CHARGE_DATE));
   writeCcOwedAnchor(ccId, ANCHOR, { clp: 100_000, usd: 100 });
@@ -99,8 +99,8 @@ beforeAll(() => {
   );
   statementIds.push(payStmt);
   db.prepare(
-    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key)
-     VALUES (?, ?, 'ABONO DE DIVISAS', -100, 'usd', 0, 'vitest-real-rate-abono')`
+    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key)
+     VALUES (?, ?, 'ABONO DE DIVISAS', -10000, 'usd', 0, 'vitest-real-rate-abono')`
   ).run(payStmt, ddmmyyyy(PAY_DATE));
   const from = db
     .prepare(`SELECT id FROM accounts WHERE id NOT IN (?, ?) AND asset_group_id IS NOT NULL ORDER BY id LIMIT 1`)

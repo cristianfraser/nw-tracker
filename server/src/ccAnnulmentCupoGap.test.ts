@@ -44,7 +44,7 @@ describe("planCupoGap", () => {
     return Number(
       db
         .prepare(
-          `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, layout, currency, monto_facturado, next_period_from, next_period_to)
+          `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, layout, currency, monto_facturado_minor, next_period_from, next_period_to)
            VALUES (?, ?, ?, ?, ?, ?, ?, 'compact', 'clp', ?, ?, ?)`
         )
         .run(accountId, CARD_GROUP, source, date, extra.from ?? null, extra.to ?? null, LAST4, extra.monto ?? null, extra.nextFrom ?? null, extra.nextTo ?? null).lastInsertRowid
@@ -57,7 +57,7 @@ describe("planCupoGap", () => {
     return Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key, parser_row_id, raw_line)
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key, parser_row_id, raw_line)
            VALUES (?, ?, ?, ?, 0, ?, ?, 'vitest')`
         )
         .run(statementId, `${Number(d)}/${Number(m)}/${y}`, merchant, clp, key, `web:${key}`).lastInsertRowid

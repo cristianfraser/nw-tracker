@@ -118,7 +118,7 @@ describe("upsertCreditCardValuationsFromLedger — today's stamp", () => {
         .run(ccId, `${PREFIX}.pdf`).lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
        VALUES (?, '2026-02-10', 'TIENDA VITEST', 50000, 0, ?)`
     ).run(statementId, `${PREFIX}-1`);
     seedPlan("2026-03-02");

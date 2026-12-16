@@ -65,8 +65,8 @@ beforeAll(() => {
   lineId = Number(
     db
       .prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key)
-         VALUES (?, ?, 'BOULANGERIE VITEST', 40.5, 'eur', 0, 'vitest-euro-line')`
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key)
+         VALUES (?, ?, 'BOULANGERIE VITEST', 4050, 'eur', 0, 'vitest-euro-line')`
       )
       .run(statementId, ddmmyyyy(CHARGE)).lastInsertRowid
   );

@@ -457,19 +457,19 @@ for (const c of FRAME_CARDS) {
         .prepare(`SELECT id, monto_pagado_anterior AS amt, monto_pagado_anterior_date AS day FROM cc_statements WHERE account_id = ? AND statement_date = ?`)
         .get(c.id, ddmm(CLOSE_2)) as { id: number; amt: number | null; day: string | null };
       expect(line[0]!.statement_id).toBe(stmt.id);
-      db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(PAID_1, PAYMENT_DAY, stmt.id);
+      db.prepare(`UPDATE cc_statements SET monto_pagado_anterior_minor = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(toMinorIn(PAID_1, c.currency), PAYMENT_DAY, stmt.id);
       try {
         const rows = listCcPaymentEvidenceRows(c.id);
         expect(rows.filter((r) => r.kind === "header")).toEqual([]);
         expect(rows.filter((r) => r.key === line[0]!.key).map((r) => r.kind)).toEqual(["line"]);
         // A header payment no line carries is listed, in the frame currency, after every line.
-        db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(-7, PAYMENT_DAY, stmt.id);
+        db.prepare(`UPDATE cc_statements SET monto_pagado_anterior_minor = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(toMinorIn(-7, c.currency), PAYMENT_DAY, stmt.id);
         const withHeader = listCcPaymentEvidenceRows(c.id);
         const header = withHeader.filter((r) => r.kind === "header");
         expect(header).toEqual([expect.objectContaining({ id: stmt.id, pago_iso: PAYMENT_DAY, currency: c.currency, amount: 7 })]);
         expect(withHeader.at(-1)!.kind).toBe("header");
       } finally {
-        db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(stmt.amt, stmt.day, stmt.id);
+        db.prepare(`UPDATE cc_statements SET monto_pagado_anterior_minor = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(stmt.amt == null ? null : toMinorIn(stmt.amt, c.currency), stmt.day, stmt.id);
       }
     });
 
