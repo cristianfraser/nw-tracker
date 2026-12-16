@@ -1,5 +1,5 @@
 import { CartesianGrid, Line, ReferenceLine, XAxis, YAxis } from "recharts";
-import { useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import i18n from "../../i18n";
 import { formatMoney } from "../../format";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
@@ -122,6 +122,17 @@ export function trimLeadingInactivePoints(
     if (prevActive) start = i - 1;
   }
   return { ...block, points: points.slice(start) };
+}
+
+/**
+ * The key that turns hover highlighting off while held: Cmd on a Mac, Ctrl elsewhere (the
+ * Windows / Super key opens the Start menu or the desktop's launcher).
+ */
+const HIGHLIGHT_OFF_KEY_IS_META =
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
+
+function highlightOffKeyHeld(e: { metaKey: boolean; ctrlKey: boolean }): boolean {
+  return HIGHLIGHT_OFF_KEY_IS_META ? e.metaKey : e.ctrlKey;
 }
 
 /** Clear line focus when the pointer leaves a hit target, unless it moves to another hit line. */
@@ -454,6 +465,16 @@ export function LineChartPanel({
 }: BlockProps) {
   const timeRange = timeRangeProp ?? "total";
   const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
+  // Holding Cmd (Ctrl off a Mac) turns hover highlighting off, so lines can be read side by side:
+  // pressing it drops a focus already shown, and hovering a line while it is held highlights nothing.
+  useEffect(() => {
+    if (highlightedKey == null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (highlightOffKeyHeld(e)) setHighlightedKey(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [highlightedKey]);
   const blockPlotted = useMemo(
     () => (trimLeadingInactive ? trimLeadingInactivePoints(block, includeAccumulatedLines) : block),
     [block, includeAccumulatedLines, trimLeadingInactive]
@@ -698,7 +719,10 @@ export function LineChartPanel({
                   legendType="none"
                   className="line-chart-hit-target"
                   style={{ pointerEvents: "stroke" }}
-                  onPointerEnter={() => setHighlightedKey(s.dataKey)}
+                  onPointerEnter={(_curve, e) => {
+                    if (e && highlightOffKeyHeld(e)) return;
+                    setHighlightedKey(s.dataKey);
+                  }}
                   onMouseLeave={(_curve, e) => {
                     if (e) {
                       clearLineHighlightUnlessMovingToHitLine(e, () => setHighlightedKey(null));
