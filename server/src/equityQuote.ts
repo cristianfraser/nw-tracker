@@ -1,20 +1,5 @@
 import { db } from "./db.js";
-import { chileWallClockAt, dateAtTimeZoneWallClock } from "./chileDate.js";
-import { isChileBusinessDay, isNyseTradingDay, priorChileBusinessDayYmd, priorLondonSessionYmd, priorNyseSessionYmd } from "./marketHolidays.js";
-import {
-  isAfterLondonRegularClose,
-  isLondonRegularSessionOpen,
-  londonDisplaySessionYmd,
-  londonSessionYmd,
-} from "./londonSession.js";
-import {
-  isAfterNyseRegularClose,
-  isNyseRegularSessionOpen,
-  nyseDisplaySessionYmd,
-  nyseSessionYmd,
-  nyseWallClock,
-  utcTodayYmd,
-} from "./nyseSession.js";
+import { dateAtTimeZoneWallClock } from "./chileDate.js";
 import { noteLiveTickerRead, noteOffHoursModeRead } from "./cacheDependencies.js";
 import {
   getLatestLiveEquityQuoteRow,
@@ -24,13 +9,22 @@ import {
 import { offHoursVariantActive, type OffHoursSession } from "./offHoursPrices.js";
 import { liveQuotesMaxAgeMs } from "./liveMarketQuotesConfig.js";
 import { quoteCurrencyLabel, requireMarketSymbol, type MarketQuoteCurrency } from "./marketSymbols.js";
+import {
+  NYSE,
+  isAfterMarketClose,
+  isMarketSessionOpen,
+  isMarketTradingDay,
+  marketDisplaySessionYmd,
+  marketPriceDayYmd,
+  marketWallClock,
+  priorMarketSessionYmd,
+  requireMarket,
+  utcTodayYmd,
+  type MarketId,
+} from "./marketSession.js";
 
-export type EquityMarketKind = "nyse" | "santiago" | "london" | "crypto24";
-
-/** Throws at a `kind` no branch handles: every per-market branch ends here, never in a default. */
-export function unknownEquityMarketKind(kind: never): never {
-  throw new Error(`Unhandled equity market kind ${String(kind)}`);
-}
+/** A ticker's market: an id of the `markets` table (`marketSession.ts`). */
+export type EquityMarketKind = MarketId;
 
 /** The currency a held instrument is priced in: a code of `currencies` (never an index). */
 export type EquityQuoteCurrency = string;
@@ -162,9 +156,10 @@ function sessionPairEodQuote(
   };
 }
 
-function resolveNyseEodQuote(ticker: string, now: Date): ResolvedEquityQuote | null {
-  const displayYmd = nyseDisplaySessionYmd(now);
-  const priorYmd = priorNyseSessionYmd(displayYmd);
+/** A session market's EOD display: its display session's bar against the prior session's. */
+function resolveSessionEodQuote(ticker: string, market: MarketId, now: Date): ResolvedEquityQuote | null {
+  const displayYmd = marketDisplaySessionYmd(market, now);
+  const priorYmd = priorMarketSessionYmd(market, displayYmd);
   return sessionPairEodQuote(ticker, displayYmd, priorYmd);
 }
 
@@ -199,89 +194,24 @@ export function equityMarketKind(ticker: string): EquityMarketKind {
   return requireMarketSymbol(ticker).market_kind;
 }
 
-/** The market kind's regular session is open at `now` (crypto trades around the clock). */
+/** The market's regular session is open at `now` (a 24/7 market always is). */
 export function isEquityRegularSessionOpen(kind: EquityMarketKind, now: Date): boolean {
-  switch (kind) {
-    case "crypto24":
-      return true;
-    case "santiago":
-      return isSantiagoRegularSessionOpen(now);
-    case "london":
-      return isLondonRegularSessionOpen(now);
-    case "nyse":
-      return isNyseRegularSessionOpen(now);
-    default:
-      return unknownEquityMarketKind(kind);
-  }
+  return isMarketSessionOpen(kind, now);
 }
+
+
+
 
 /**
- * Bolsa de Santiago regular session ≈ 09:30–17:05 Chile wall clock on Chile business days
- * (weekdays minus `CHILE_CLOSED_YMD`; the NYSE calendar plays no part).
- * Approximate on purpose: live rows are additionally freshness-gated by `liveQuotesMaxAgeMs`.
- */
-export function isSantiagoRegularSessionOpen(now: Date): boolean {
-  const cl = chileWallClockAt(now);
-  if (!isChileBusinessDay(cl.ymd)) return false;
-  const mins = cl.hour * 60 + cl.minute;
-  return mins >= 9 * 60 + 30 && mins <= 17 * 60 + 5;
-}
-
-/**
- * The Bolsa de Santiago session a live day reads (`liveDayAnchor.ts`): today's from its open
- * (09:30 Chile) on, before it the previous Chile business day's, on a closed day the last one.
- * For the live day only: which bar a Santiago price reads stays `equityDisplaySessionYmd`'s.
- */
-export function santiagoDisplaySessionYmd(now: Date = new Date()): string {
-  const cl = chileWallClockAt(now);
-  if (isChileBusinessDay(cl.ymd) && cl.hour * 60 + cl.minute >= 9 * 60 + 30) return cl.ymd;
-  const prior = priorChileBusinessDayYmd(cl.ymd);
-  if (prior == null) throw new Error(`no Chile business day before ${cl.ymd}`);
-  return prior;
-}
-
-/** Bolsa de Santiago session of Chile today has ended (after 17:05 Chile on a Chile business day). */
-function isAfterSantiagoRegularClose(now: Date): boolean {
-  const cl = chileWallClockAt(now);
-  if (!isChileBusinessDay(cl.ymd)) return false;
-  return cl.hour * 60 + cl.minute > 17 * 60 + 5;
-}
-
-/**
- * The ticker's session for today has already closed (NYSE after 16:05 New York, Santiago after
- * 17:05 Chile, London after 16:30 London, each on its own trading days). Never true before the
- * open, on the exchange's closed days, or for crypto (24/7 — its live window never ends).
+ * The ticker's session for today has already closed (from its close + grace, `marketSession.ts`:
+ * NYSE 16:05 New York, Santiago 17:06 Chile, London 16:31 London). Never true before the open, on
+ * the exchange's closed days, or for a 24/7 market (its live window never ends).
  */
 export function equitySessionClosedForDay(ticker: string, now = new Date()): boolean {
-  const kind = equityMarketKind(ticker);
-  switch (kind) {
-    case "crypto24":
-      return false;
-    case "santiago":
-      return isAfterSantiagoRegularClose(now);
-    case "london":
-      return isAfterLondonRegularClose(now);
-    case "nyse":
-      return isAfterNyseRegularClose(now);
-    default:
-      return unknownEquityMarketKind(kind);
-  }
+  return isAfterMarketClose(equityMarketKind(ticker), now);
 }
 
-/**
- * Santiago EOD display: latest `equity_daily` bar ≤ Chile today (on-or-before absorbs
- * Chilean holidays), prior = previous stored bar.
- */
-function resolveSantiagoEodQuote(ticker: string, now: Date): ResolvedEquityQuote | null {
-  return eodQuote(ticker, chileWallClockAt(now).ymd);
-}
 
-/** London EOD display: the LSE display session's bar against the prior LSE session's (the NYSE shape). */
-function resolveLondonEodQuote(ticker: string, now: Date): ResolvedEquityQuote | null {
-  const displayYmd = londonDisplaySessionYmd(now);
-  const priorYmd = priorLondonSessionYmd(displayYmd);
-  return sessionPairEodQuote(ticker, displayYmd, priorYmd);
-}
 
 function liveRowToQuote(ticker: string, row: LiveMarketQuoteRow): ResolvedEquityQuote {
   // A NULL currency is an index level: it must be an instrument registered as one.
@@ -330,9 +260,9 @@ export function equityHeldSessionQuote(ticker: string, now = new Date()): Resolv
 
 /** The instant of the latest official NYSE close at or before `now` (16:00 New York of the last session that has closed). */
 function latestNyseCloseInstantMs(now: Date): number {
-  const ny = nyseWallClock(now);
-  const closed = isNyseTradingDay(ny.ymd) && ny.hour * 60 + ny.minute >= 16 * 60;
-  const day = closed ? ny.ymd : priorNyseSessionYmd(ny.ymd);
+  const ny = marketWallClock(NYSE, now);
+  const closed = isMarketTradingDay(NYSE, ny.ymd) && ny.hour * 60 + ny.minute >= 16 * 60;
+  const day = closed ? ny.ymd : priorMarketSessionYmd(NYSE, ny.ymd);
   if (day == null) throw new Error(`no NYSE session found before ${ny.ymd}`);
   return dateAtTimeZoneWallClock(day, 16, 0, "America/New_York").getTime();
 }
@@ -355,7 +285,7 @@ export function equityOffHoursTodayQuote(
   ticker: string,
   now = new Date()
 ): (ResolvedEquityQuote & Required<Pick<ResolvedEquityQuote, "session" | "traded_at" | "official_session_ymd">>) | null {
-  if (equityMarketKind(ticker) !== "nyse") return null;
+  if (requireMarket(equityMarketKind(ticker)).off_hours_quotes !== 1) return null;
   noteOffHoursModeRead();
   if (!offHoursVariantActive(now)) return null;
   // The regular price too, whatever this returns: an entry built on an off-hours trade must go
@@ -367,7 +297,7 @@ export function equityOffHoursTodayQuote(
   if (!Number.isFinite(tradedMs)) throw new Error(`off-hours quote of ${ticker}: unreadable traded_at ${row.traded_at}`);
   if (tradedMs <= latestNyseCloseInstantMs(now)) return null;
   const currency = requireStoredQuoteCurrency(ticker, row.currency);
-  const officialYmd = row.price_session === "post" ? row.session_ymd : priorNyseSessionYmd(row.session_ymd);
+  const officialYmd = row.price_session === "post" ? row.session_ymd : priorMarketSessionYmd(NYSE, row.session_ymd);
   if (officialYmd == null) throw new Error(`off-hours quote of ${ticker}: no NYSE session before ${row.session_ymd}`);
   let previous: number | null = eodCloseOnDate(ticker, officialYmd);
   if (previous == null) {
@@ -392,63 +322,34 @@ export function shouldUseLiveEquityQuote(ticker: string, asOfYmd: string, now = 
   // The gate reports the ticker whatever it decides: a cached figure that read the stored close
   // before the open must go when the session's first tick moves the price (`cacheDependencies.ts`).
   noteLiveTickerRead(ticker);
-  const kind = equityMarketKind(ticker);
-  switch (kind) {
-    case "crypto24":
-      return asOfYmd >= utcTodayYmd(now);
-    case "santiago":
-      if (asOfYmd < chileWallClockAt(now).ymd) return false;
-      return isSantiagoRegularSessionOpen(now);
-    case "london":
-      if (asOfYmd < londonSessionYmd(now)) return false;
-      return isLondonRegularSessionOpen(now);
-    case "nyse":
-      if (asOfYmd < nyseSessionYmd(now)) return false;
-      return isNyseRegularSessionOpen(now);
-    default:
-      return unknownEquityMarketKind(kind);
-  }
+  const market = equityMarketKind(ticker);
+  if (asOfYmd < marketPriceDayYmd(market, now)) return false;
+  return isMarketSessionOpen(market, now);
 }
 
 /**
- * Session date used for “today” pricing (NYSE session, Chile calendar day for Santiago, the LSE
- * session for London, UTC day for crypto).
+ * The day a "today" price of the ticker is labelled with (`marketPriceDayYmd`: the session label,
+ * the Chile calendar day for Santiago, the UTC day for crypto).
  */
 export function equitySessionYmdForTicker(ticker: string, now = new Date()): string {
-  const kind = equityMarketKind(ticker);
-  switch (kind) {
-    case "crypto24":
-      return utcTodayYmd(now);
-    case "santiago":
-      return chileWallClockAt(now).ymd;
-    case "london":
-      return londonSessionYmd(now);
-    case "nyse":
-      return nyseSessionYmd(now);
-    default:
-      return unknownEquityMarketKind(kind);
-  }
+  return marketPriceDayYmd(equityMarketKind(ticker), now);
 }
 
 /**
- * EOD display day per market kind. NYSE uses its display session (prior close before open,
- * same-day close after close) — but that is New York's calendar: a Santiago ticker must use
- * the Chile calendar day, otherwise just after midnight Chile (NY still on yesterday) the
- * display day lags and same-day units/marks are missed.
+ * EOD display day by the market's `day_basis`: a session market's display session (the prior
+ * close before the open, the same-day close after it); a Chile-calendar market the Chile day
+ * (just after midnight Chile, New York's session still reads yesterday, and same-day units and
+ * marks would be missed); a 24/7 market its latest completed UTC day on file.
  */
 export function equityDisplaySessionYmd(ticker: string, now = new Date()): string {
-  const kind = equityMarketKind(ticker);
-  switch (kind) {
-    case "crypto24":
+  const market = equityMarketKind(ticker);
+  switch (requireMarket(market).day_basis) {
+    case "session":
+      return marketDisplaySessionYmd(market, now);
+    case "chile_calendar":
+      return marketPriceDayYmd(market, now);
+    case "utc":
       return cryptoDisplaySessionYmd(ticker, now);
-    case "santiago":
-      return chileWallClockAt(now).ymd;
-    case "london":
-      return londonDisplaySessionYmd(now);
-    case "nyse":
-      return nyseDisplaySessionYmd(now);
-    default:
-      return unknownEquityMarketKind(kind);
   }
 }
 
@@ -481,18 +382,15 @@ export function resolveEquityQuote(
     if (held) return held;
   }
 
-  const kind = equityMarketKind(ticker);
-  switch (kind) {
-    case "crypto24":
+  const market = equityMarketKind(ticker);
+  switch (requireMarket(market).day_basis) {
+    case "session":
+      return resolveSessionEodQuote(ticker, market, now);
+    case "chile_calendar":
+      // The latest bar on or before the Chile day (on-or-before absorbs its holidays), against the bar before it.
+      return eodQuote(ticker, marketPriceDayYmd(market, now));
+    case "utc":
       return resolveCryptoEodQuote(ticker, now);
-    case "santiago":
-      return resolveSantiagoEodQuote(ticker, now);
-    case "london":
-      return resolveLondonEodQuote(ticker, now);
-    case "nyse":
-      return resolveNyseEodQuote(ticker, now);
-    default:
-      return unknownEquityMarketKind(kind);
   }
 }
 

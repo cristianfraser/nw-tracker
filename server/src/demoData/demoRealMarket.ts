@@ -80,6 +80,7 @@ import {
   upsertSpAfpFundUnits,
   type SpAfpFundUnitRow,
 } from "../spAfpFundUnits.js";
+import { isAroundTheClockMarket, requireMarket } from "../marketSession.js";
 /** The AFP the demo's history starts on (switched into UNO later). */
 export const DEMO_AFP_MODELO = "modelo";
 
@@ -385,7 +386,7 @@ export async function loadDemoRealMarket(
       ? parseDemoSantiagoSnapshotCsv(readFileSync(DEMO_SANTIAGO_SNAPSHOT_CSV_PATH, "utf8"))
       : new Map<string, EodCloseSeries>();
   for (const { ticker, firstUse } of tickers) {
-    const last = equityMarketKind(ticker) === "crypto24" ? cryptoCompletedUtcYmd(now) : yesterday;
+    const last = isAroundTheClockMarket(equityMarketKind(ticker)) ? cryptoCompletedUtcYmd(now) : yesterday;
     const withDividends = benchmarkTickers.has(ticker);
     // A `.SN` ticker's history is the committed snapshot (see DEMO_SANTIAGO_SNAPSHOT_CSV_PATH):
     // Yahoo keeps no past bars for the thin Santiago tickers (on 2026-11-09 it answered one bar,
@@ -428,7 +429,7 @@ export async function loadDemoRealMarket(
         const fetched = await fetchYahooDailyClosesWithMeta(ticker, unixSeconds(from), p2);
         // A London line is stored only in the currency the app values it in (the LSE also quotes
         // in pence): the same check the stocks_london sync makes at every write.
-        if (equityMarketKind(ticker) === "london") checkYahooSeriesCurrency(ticker, fetched.meta);
+        if (requireMarket(equityMarketKind(ticker)).eod_currency_check === 1) checkYahooSeriesCurrency(ticker, fetched.meta);
         raw = fetched.series;
       }
       const s = closesThrough(santiagoSnapshot ? spliceSantiagoSnapshotWithLiveBars(santiagoSnapshot, raw, yesterday) : raw, last);

@@ -20,7 +20,7 @@ import "../src/db.js";
 import { upsertEquityDailySeries } from "../src/brokerageEquityMtm.js";
 import { equityMarketKind } from "../src/equityQuote.js";
 import { fetchYahooRecentDailyCloses, type EodCloseSeries } from "../src/equityYahooEod.js";
-import { utcTodayYmd } from "../src/nyseSession.js";
+import { isAroundTheClockMarket, utcTodayYmd } from "../src/marketSession.js";
 import { listWatchlistEquitySeriesKeys, syncWatchlistFromApp } from "../src/watchlist.js";
 
 const DRY = process.argv.includes("--dry-run");
@@ -60,7 +60,7 @@ async function main(): Promise<void> {
   // EOD must only store completed UTC days (the crypto_eod sync writes today's close later).
   const todayUtc = utcTodayYmd();
   function dropInProgressCryptoDay(ticker: string, series: EodCloseSeries): EodCloseSeries {
-    if (equityMarketKind(ticker) !== "crypto24") return series;
+    if (!isAroundTheClockMarket(equityMarketKind(ticker))) return series;
     const keep = series.dates.map((d) => d < todayUtc);
     return {
       dates: series.dates.filter((_, i) => keep[i]),

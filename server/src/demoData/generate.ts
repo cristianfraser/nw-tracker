@@ -75,7 +75,7 @@ import { upsertCheckingIncomeMovementOverride } from "../flowsCheckingIncomeOver
 import { syncMortgageExpenseDepositLinksFromSheet } from "../expenseDepositLinks.js";
 import { expenseLinesForDepositLinkSync } from "../flowsExpenses.js";
 import { lineAmount } from "../lineMoney.js";
-import { isChileBusinessDay, isNyseTradingDay } from "../marketHolidays.js";
+import { isChileBusinessDay } from "../marketHolidays.js";
 import { recordEquitySplit } from "../equitySplits.js";
 import { ccIssuerBySlug, ccMasterImportKeyPrefix } from "../ccIssuers.js";
 import { isLoanLenderMerchant } from "../expenseDepositLinks.js";
@@ -126,6 +126,7 @@ import {
 import { resetDemoDatabaseToPristine, saveDemoPristineCopy } from "../demoWritable.js";
 import fs from "node:fs";
 import { toMinorIn } from "../displayUnits.js";
+import { NYSE, isMarketTradingDay } from "../marketSession.js";
 
 /** Passes of the life simulation before the April settlements must agree with the tax module. */
 const MAX_TAX_PASSES = 6;
@@ -293,7 +294,7 @@ function writeUsRetirementFundSeries(market: MarketReader, from: Ymd, today: Ymd
   const spy0 = market.close("SPY", from);
   const rows: { day: string; unit_value: number; note: string }[] = [];
   for (let d = from; d <= today; d = addDays(d, 1)) {
-    if (!isNyseTradingDay(d)) continue;
+    if (!isMarketTradingDay(NYSE, d)) continue;
     const years = (Date.parse(d) - Date.parse(from)) / (365.25 * 86_400_000);
     const v = 25 * (0.9 * (market.close("SPY", d) / spy0) + 0.1 * Math.pow(1.035, years));
     rows.push({ day: d, unit_value: Math.round(v * 1e4) / 1e4, note: "demo" });

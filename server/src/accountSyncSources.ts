@@ -1,5 +1,5 @@
 import { db } from "./db.js";
-import { equityMarketKind, unknownEquityMarketKind } from "./equityQuote.js";
+import { equityMarketKind } from "./equityQuote.js";
 import { isFintualCertV2AccountNotes } from "./fintualCertV2.js";
 import type { GlobalSyncSource } from "./globalSyncStale.js";
 import { AFC_CIC_SERIES_KEY } from "./afcCicSeries.js";
@@ -32,7 +32,7 @@ export function inferSyncSourcesForAccount(row: AccountSyncSourceRow): GlobalSyn
     else if (kind === "santiago") out.push("stocks_santiago");
     else if (kind === "london") out.push("stocks_london");
     else if (kind === "crypto24") out.push("crypto_eod");
-    else unknownEquityMarketKind(kind);
+    else throw new Error(`no sync source for the market ${kind}`);
   }
   return out;
 }

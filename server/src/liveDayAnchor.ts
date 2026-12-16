@@ -1,12 +1,11 @@
 import { accountProfileOptional } from "./accountProfile.js";
 import { noteDayAnchorRead } from "./cacheDependencies.js";
 import { chileWallClockAt } from "./chileDate.js";
-import { equityMarketKind, santiagoDisplaySessionYmd } from "./equityQuote.js";
-import { londonDisplaySessionYmd } from "./londonSession.js";
-import { nyseDisplaySessionYmd } from "./nyseSession.js";
+import { equityMarketKind } from "./equityQuote.js";
 import { priorCalendarDayYmd } from "./periodAnchorDates.js";
 import { isRiskyNorrisProxyMtmSeries } from "./riskyNorrisProxyMtm.js";
 import { heldProxyValuationDayYmd } from "./rnProxyValuationDay.js";
+import { NYSE, marketDisplaySessionYmd, requireMarket, type MarketId } from "./marketSession.js";
 
 /**
  * The live «Día» (docs/live-day-anchor-plan.md): the change of the market's regular session,
@@ -28,8 +27,11 @@ import { heldProxyValuationDayYmd } from "./rnProxyValuationDay.js";
  * years) is untouched: this only says where today's live figure starts.
  */
 
-/** The market whose session sets an account's live day; `chile_day` = the Chile calendar day. */
-export type DayMarket = "nyse" | "santiago" | "london" | "rn_proxy" | "chile_day";
+/**
+ * The market whose session sets an account's live day: a `markets` id with a calendar, the Risky
+ * Norris proxy, or `chile_day` = the Chile calendar day.
+ */
+export type DayMarket = MarketId | "rn_proxy" | "chile_day";
 
 /**
  * The account's day market: a stock's (or an option's underlying's) exchange; every other
@@ -43,8 +45,8 @@ export function dayMarketOf(accountId: number): DayMarket {
   const holding = profile.holding;
   const ticker = holding.kind === "stock" ? holding.ticker : holding.kind === "option" ? holding.underlying : null;
   if (ticker == null) return "chile_day";
-  const kind = equityMarketKind(ticker);
-  return kind === "crypto24" ? "chile_day" : kind;
+  const market = equityMarketKind(ticker);
+  return requireMarket(market).session_source === "always" ? "chile_day" : market;
 }
 
 /** The session `market`'s live day reads at `now` (Chile today for the Chile day). */
@@ -52,7 +54,7 @@ export function liveDaySessionYmd(market: DayMarket, now: Date = new Date()): st
   // A market's live day rolls at its open: what read it is dropped then (`marketSessionEdges.ts`).
   // The proxy's rolls at the NYSE open, or on an fx-only day with the first interbank prints,
   // which its reader reports as a live dollar read. The Chile day rolls at midnight, with every cache.
-  if (market === "rn_proxy") noteDayAnchorRead("nyse");
+  if (market === "rn_proxy") noteDayAnchorRead(NYSE);
   else if (market !== "chile_day") noteDayAnchorRead(market);
   const today = chileWallClockAt(now).ymd;
   const session = sessionOf(market, now, today);
@@ -64,17 +66,13 @@ function sessionOf(market: DayMarket, now: Date, today: string): string {
   switch (market) {
     case "chile_day":
       return today;
-    case "nyse":
-      return nyseDisplaySessionYmd(now);
-    case "london":
-      return londonDisplaySessionYmd(now);
-    case "santiago":
-      return santiagoDisplaySessionYmd(now);
     case "rn_proxy": {
       const day = heldProxyValuationDayYmd(now);
       if (day == null) throw new Error(`live day: no Risky Norris proxy valuation day at ${now.toISOString()}`);
       return day;
     }
+    default:
+      return marketDisplaySessionYmd(market, now);
   }
 }
 

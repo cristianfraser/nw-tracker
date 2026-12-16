@@ -7,18 +7,15 @@ import {
 import { chileCalendarAddDays, chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import type { OffHoursSession } from "./offHoursPrices.js";
-import { nyseWallClock } from "./nyseSession.js";
 import {
   equityCloseEod,
   equityMarketKind,
   marketQuoteCurrency,
   equitySessionYmdForTicker,
   resolveEquityQuote,
-  unknownEquityMarketKind,
   type EquityMarketKind,
 } from "./equityQuote.js";
 import { convertCurrency, pairRateOnOrBefore, type DisplayUnitCode, storedPairRate } from "./rates.js";
-import { londonSessionsBack, nyseSessionsBack } from "./marketHolidays.js";
 import type { MarketDisplaySeriesRow } from "./marketDisplaySeriesTypes.js";
 import {
   WATCHLIST_ANCHOR_KEYS,
@@ -34,6 +31,7 @@ import {
   loadCompositeMeta,
   RISKY_NORRIS_PROXY_BUCKET,
 } from "./watchlistComposite.js";
+import { NYSE, marketSessionsBack, marketWallClock, requireMarket } from "./marketSession.js";
 
 /**
  * The unit the watchlist and the marquee are asked to express values in — the app's display
@@ -205,21 +203,12 @@ function toDisplayUnit(
 }
 
 /**
- * The 1W anchor: five sessions back on a market with a session calendar (NYSE, London), seven
- * calendar days back where the series moves on calendar days (Santiago, crypto).
+ * The 1W anchor: five sessions back on a market whose prices are labelled by session (NYSE,
+ * London), seven calendar days back where the series moves on calendar days (Santiago, crypto).
  */
 function weekAnchorYmd(kind: EquityMarketKind, asOf: string): string | null {
-  switch (kind) {
-    case "nyse":
-      return nyseSessionsBack(asOf, 5);
-    case "london":
-      return londonSessionsBack(asOf, 5);
-    case "santiago":
-    case "crypto24":
-      return chileCalendarAddDays(asOf, -7);
-    default:
-      return unknownEquityMarketKind(kind);
-  }
+  if (requireMarket(kind).day_basis === "session") return marketSessionsBack(kind, asOf, 5);
+  return chileCalendarAddDays(asOf, -7);
 }
 
 function nativeForEquity(row: MarketDisplaySeriesRow, today: string, now: Date): NativeRowStats | null {
@@ -233,7 +222,7 @@ function nativeForEquity(row: MarketDisplaySeriesRow, today: string, now: Date):
 
   // An off-hours trade is dated the New York day it was made (an overnight trade's session is the
   // next trading day, which may not have started on the Chile calendar).
-  const asOf = q.session != null && q.traded_at != null ? nyseWallClock(new Date(q.traded_at)).ymd : q.trade_date;
+  const asOf = q.session != null && q.traded_at != null ? marketWallClock(NYSE, new Date(q.traded_at)).ymd : q.trade_date;
   const weekYmd = weekAnchorYmd(equityMarketKind(ticker), asOf);
   // An off-hours trade's day change is its move off the latest official close, both legs at
   // that session's rate: the off-hours line beside the regular session's «Día».
@@ -359,7 +348,7 @@ function nativeForComposite(row: MarketDisplaySeriesRow, today: string, now: Dat
   if (live.value == null || live.as_of_date == null) return null;
 
   const asOf = live.as_of_date;
-  const ymds = watchlistAnchorYmds(today, asOf, nyseSessionsBack(asOf, 5) ?? chileCalendarAddDays(asOf, -7));
+  const ymds = watchlistAnchorYmds(today, asOf, marketSessionsBack(NYSE, asOf, 5) ?? chileCalendarAddDays(asOf, -7));
   const values = compositeValuesAtYmds(meta, holdings, ymds, now);
   const anchors = {} as Record<WatchlistAnchorKey, DatedValue>;
   for (const key of WATCHLIST_ANCHOR_KEYS) anchors[key] = { value: values[key], ymd: ymds[key] ?? "" };

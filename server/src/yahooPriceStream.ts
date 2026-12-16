@@ -34,6 +34,7 @@ import { requireMarketSymbol } from "./marketSymbols.js";
 import { listWatchlistEquitySeriesKeys } from "./watchlist.js";
 import { listCompositeConstituentTickers, RISKY_NORRIS_PROXY_BUCKET } from "./watchlistComposite.js";
 import { decodeYahooStreamFrame, type YahooPricingTick } from "./yahooPricingData.js";
+import { isAroundTheClockMarket, marketKeepsOffHoursQuotes } from "./marketSession.js";
 
 /** A symbol with a kept tick this recent is the stream's, not the poll's. */
 export const STREAM_COVER_MS = 5 * 60_000;
@@ -82,7 +83,7 @@ export function streamTickInSession(tick: YahooPricingTick, now: Date): boolean 
   const pair = liveFxPairForYahooSymbol(tick.symbol);
   if (pair != null) return shouldUseLivePairQuote(pair.key, now);
   const kind = equityMarketKind(tick.symbol);
-  if (kind === "crypto24") return true;
+  if (isAroundTheClockMarket(kind)) return true;
   if (!isEquityRegularSessionOpen(kind, now)) return false;
   // A print from an earlier session (the subscribe snapshot of a symbol that has not traded
   // today) is not today's price.
@@ -105,7 +106,7 @@ export function offHoursStreamTick(
 ): { session: OffHoursSession; sessionYmd: string } | null {
   if (!enabled) return null;
   if (tick.marketHours !== "pre" && tick.marketHours !== "post" && tick.marketHours !== "overnight") return null;
-  if (liveFxPairForYahooSymbol(tick.symbol) != null || equityMarketKind(tick.symbol) !== "nyse") return null;
+  if (liveFxPairForYahooSymbol(tick.symbol) != null || !marketKeepsOffHoursQuotes(equityMarketKind(tick.symbol))) return null;
   // Stocks and funds only: an index on the New York calendar (`^GSPC`, `DX-Y.NYB`) has no
   // off-hours session of the exchange's.
   const type = requireMarketSymbol(tick.symbol).instrument_type;
@@ -298,7 +299,7 @@ function subscribedMarketOpen(now: Date, offHours: boolean): boolean {
     }
     const kind = equityMarketKind(symbol);
     if (isEquityRegularSessionOpen(kind, now)) return true;
-    if (offHoursWindow && kind === "nyse") return true;
+    if (offHoursWindow && marketKeepsOffHoursQuotes(kind)) return true;
   }
   return false;
 }

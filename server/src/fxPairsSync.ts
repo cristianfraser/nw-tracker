@@ -10,10 +10,10 @@
  */
 import { db } from "./db.js";
 import { chileCalendarAddDays } from "./chileDate.js";
-import { londonWallClock } from "./londonSession.js";
 import { fetchYahooDailyCloses } from "./equityYahooEod.js";
 import { isWeekendYmd } from "./marketHolidays.js";
 import { portfolioStartYmd } from "./portfolioStart.js";
+import { wallClockIn } from "./marketSession.js";
 
 export type LoadedPair = { code: string; base: string; quote: string; yahoo_symbol: string };
 
@@ -41,14 +41,14 @@ export function latestFxPairDate(p: Pick<LoadedPair, "base" | "quote">): string 
 
 /** The newest London weekday that has ended: the last bar a pair can have. */
 export function fxPairDueYmd(now: Date = new Date()): string {
-  let d = chileCalendarAddDays(londonWallClock(now).ymd, -1);
+  let d = chileCalendarAddDays(wallClockIn("Europe/London", now).ymd, -1);
   while (isWeekendYmd(d)) d = chileCalendarAddDays(d, -1);
   return d;
 }
 
 /** Ten minutes after the next London midnight. */
 export function fxPairsNextSync(now: Date = new Date()): { ymd: string; hour: number; minute: number; timeZone: "Europe/London" } {
-  return { ymd: chileCalendarAddDays(londonWallClock(now).ymd, 1), hour: 0, minute: 10, timeZone: "Europe/London" };
+  return { ymd: chileCalendarAddDays(wallClockIn("Europe/London", now).ymd, 1), hour: 0, minute: 10, timeZone: "Europe/London" };
 }
 
 /** Every loaded pair has its due day (and its history from the portfolio start). */

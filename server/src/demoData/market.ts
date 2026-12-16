@@ -11,13 +11,14 @@
  */
 import { db } from "../db.js";
 import { storedPairRate } from "../rates.js";
-import { isChileBusinessDay, isLondonTradingDay, isNyseTradingDay, isWeekendYmd } from "../marketHolidays.js";
-import { equityMarketKind, equityQuoteCurrency, unknownEquityMarketKind } from "../equityQuote.js";
+import { isWeekendYmd } from "../marketHolidays.js";
+import { equityMarketKind, equityQuoteCurrency } from "../equityQuote.js";
 import { registerInstrument, type InstrumentFacts, type MarketQuoteCurrency, type MarketSymbolKind } from "../marketSymbols.js";
 import { upsertSpAfpFundUnits, type SpAfpFundUnitRow } from "../spAfpFundUnits.js";
 import { stream } from "./rng.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { addDays, addMonths, BTC_TICKER, DEMO_PERSON, type Month, type Person, type Ymd } from "./person.js";
+import { isMarketTradingDay, requireMarket } from "../marketSession.js";
 
 /**
  * An instrument the synthetic databases hold, with the facts the generator declares for it
@@ -196,22 +197,9 @@ export function writeSyntheticMarket(person: Person, fromMonth: Month, lastDay: 
       const noise = stream(seed, `market|${ticker}`);
       const kind = equityMarketKind(ticker);
       const currency = equityQuoteCurrency(ticker);
-      const sd = TICKER_NOISE_SD[ticker] ?? (kind === "crypto24" ? 0.02 : 0.008);
+      const sd = TICKER_NOISE_SD[ticker] ?? (requireMarket(kind).session_source === "always" ? 0.02 : 0.008);
       // Each market's own trading days (a coin every day).
-      const tradesOn = (d: Ymd): boolean => {
-        switch (kind) {
-          case "nyse":
-            return isNyseTradingDay(d);
-          case "santiago":
-            return isChileBusinessDay(d);
-          case "london":
-            return isLondonTradingDay(d);
-          case "crypto24":
-            return true;
-          default:
-            return unknownEquityMarketKind(kind);
-        }
-      };
+      const tradesOn = (d: Ymd): boolean => isMarketTradingDay(kind, d);
       for (let d = start < anchors[0]![0] ? anchors[0]![0] : start; d <= lastDay; d = addDays(d, 1)) {
         if (!tradesOn(d)) continue;
         insEq.run(ticker, d, Math.round(anchorValue(anchors, d) * (1 + noise.gauss() * sd) * 100) / 100, currency);

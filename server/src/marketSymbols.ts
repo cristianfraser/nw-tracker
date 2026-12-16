@@ -19,7 +19,8 @@ import { dbStateMemo } from "./dbStateMemo.js";
  * same null is stored in `equity_daily.currency` and `live_market_quotes.currency`.
  */
 export type MarketQuoteCurrency = string | null;
-export type MarketSymbolKind = "nyse" | "santiago" | "london" | "crypto24";
+/** A `markets` id (`market_symbols.market_kind` references it, migration 442). */
+export type MarketSymbolKind = string;
 
 /** Who stated an instrument's facts: a price provider's adapter, or a declaration (the demo, a fixture). */
 export type InstrumentSource = "yahoo" | "coingecko" | "bolsa_santiago" | "declared";

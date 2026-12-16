@@ -15,7 +15,8 @@
  * once it has dropped some, or from before this process started — reads as "everything moved".
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import { SESSION_MARKETS, sortFxPairKeys, type SessionMarket } from "nw-tracker-contracts";
+import { sortFxPairKeys, type SessionMarket } from "nw-tracker-contracts";
+import { listSessionMarketIds } from "./marketSession.js";
 
 export type LiveQuoteMoveSet = {
   /** Unknown or everything (a fresh process, a truncated log, the day's `fx_daily` close). */
@@ -78,7 +79,7 @@ export function liveQuotesStamp(): string | null {
 /** What moved after `since` (a stamp the client saw), or null when nothing did. */
 export function liveQuoteMovesSince(since: string | null | undefined): LiveQuoteMoveSet | null {
   if (since == null || since === "" || since < knownSince) {
-    return publishedAt == null ? null : { all: true, tickers: [], fx: [], dimming: false, data: true, mode: true, anchors: [...SESSION_MARKETS] };
+    return publishedAt == null ? null : { all: true, tickers: [], fx: [], dimming: false, data: true, mode: true, anchors: listSessionMarketIds() };
   }
   const tickers = new Set<string>();
   const fx = new Set<string>();
@@ -99,7 +100,7 @@ export function liveQuoteMovesSince(since: string | null | undefined): LiveQuote
   if (!any) return null;
   set.tickers = [...tickers].sort();
   set.fx = sortFxPairKeys(fx);
-  set.anchors = SESSION_MARKETS.filter((m) => anchors.has(m));
+  set.anchors = [...anchors].sort();
   return set;
 }
 

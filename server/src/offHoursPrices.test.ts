@@ -10,13 +10,13 @@ import {
 } from "./liveMarketQuotesDb.js";
 import { writeStreamOffHoursQuotes } from "./liveMarketQuotesSync.js";
 import { liveQuoteMovesSince, resetLiveQuotesStampForTest } from "./liveQuotesStamp.js";
-import { nextNyseSessionYmd } from "./marketHolidays.js";
 import {
   forgetOffHoursPricesSettingForTest,
   nyseOffHoursSessionAt,
   offHoursLiveInputKey,
   setOffHoursPricesSetting,
 } from "./offHoursPrices.js";
+import { NYSE, nextMarketSessionYmd } from "./marketSession.js";
 
 const T = "VTOFFH";
 
@@ -55,7 +55,7 @@ describe("nyseOffHoursSessionAt (EST, New York = UTC−5)", () => {
     expect(nyseOffHoursSessionAt(at("2026-11-26T03:00:00Z"))).toBeNull(); // Wed 22:00
     expect(nyseOffHoursSessionAt(at("2026-11-26T20:00:00Z"))).toBeNull(); // Thu 15:00
     expect(nyseOffHoursSessionAt(at("2026-11-27T03:00:00Z"))).toEqual({ session: "overnight", sessionYmd: "2026-11-27" }); // Thu 22:00
-    expect(nextNyseSessionYmd("2026-11-25")).toBe("2026-11-27");
+    expect(nextMarketSessionYmd(NYSE, "2026-11-25")).toBe("2026-11-27");
   });
 });
 

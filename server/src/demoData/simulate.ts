@@ -32,7 +32,7 @@ import { splitPrincipalIntoCuotaAmounts } from "../cards/cuotaSplit.js";
 import { equityMarketKind, equityQuoteCurrency } from "../equityQuote.js";
 import { occSymbol } from "../optionContracts.js";
 import { isWheelSaleMonth, pickWheelUnderlying, planWheelTrade, wheelOutcome, wheelTradeDayOf } from "./optionsWheel.js";
-import { isChileBusinessDay, isLondonTradingDay, isNyseTradingDay, nextChileBusinessDayYmd, priorChileBusinessDayYmd, priorLondonSessionYmd } from "../marketHolidays.js";
+import { isChileBusinessDay, nextChileBusinessDayYmd, priorChileBusinessDayYmd } from "../marketHolidays.js";
 import { demoTickerFirstUse, type MarketReader } from "./market.js";
 import {
   addDays,
@@ -58,6 +58,7 @@ import type { UsW2 } from "../usW2.js";
 import { f1040LinesFromW2s } from "../us1040/draft.js";
 import { usDividendWithholdingRateForChileanResident } from "../usLegalParameters.js";
 import { liveEnvText } from "../config.js";
+import { NYSE, isMarketTradingDay, priorMarketSessionYmd } from "../marketSession.js";
 
 /* ----------------------------------- shapes ------------------------------------- */
 
@@ -615,7 +616,7 @@ function lastBusinessDay(month: Month): Ymd {
 }
 /** The LSE trading day on or before `d` (a `.L` line trades on London's calendar, not Chile's). */
 function londonTradingDayOnOrBefore(d: Ymd): Ymd {
-  return isLondonTradingDay(d) ? d : priorLondonSessionYmd(d)!;
+  return isMarketTradingDay("london", d) ? d : priorMarketSessionYmd("london", d)!;
 }
 
 /** Close date of `card` in `month`. */
@@ -1289,7 +1290,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
     const open = optionContracts.find((c) => c.outcome === "open");
     if (open && monthOf(open.expiry) === month && open.expiry < today) settleWheelContract(open);
     if (!isWheelSaleMonth(w, month)) return;
-    const day = wheelTradeDayOf(month, w.tradeDay, isNyseTradingDay);
+    const day = wheelTradeDayOf(month, w.tradeDay, (d: string) => isMarketTradingDay(NYSE, d));
     if (day >= today) return;
     if (optionContracts.some((c) => c.outcome === "open")) throw new Error(`demo wheel: a contract is still open on the sale day ${day}`);
     if (!ibkrUsPhase(month) || !person.ibkr) throw new Error(`demo wheel: ${day} is before the US broker's US phase`);
@@ -1304,7 +1305,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
       if (!candidates.some((c) => c.close * 100 <= collateral)) return;
       wheelUnderlying = pickWheelUnderlying(candidates, collateral).ticker;
     }
-    const trade = planWheelTrade(w, day, heldClose(wheelUnderlying, day), heldUnits(wheelUnderlying, "ibkrUsd"), isNyseTradingDay);
+    const trade = planWheelTrade(w, day, heldClose(wheelUnderlying, day), heldUnits(wheelUnderlying, "ibkrUsd"), (d: string) => isMarketTradingDay(NYSE, d));
     if (trade.right === "P") {
       // Cash-secured: the cash and the SGOV he holds cover the strike.
       const secured = Math.max(0, book.lowestFrom("ibkrUsd", day)) + heldUnits("SGOV", "ibkrUsd") * heldClose("SGOV", day);
@@ -1944,7 +1945,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
       // hands. The proceeds stay in the sweep until the US-domiciled phase invests them.
       const ucits = person.ibkr?.ucits;
       if (ucits && monthOf(ucits.sellAllOn) === month && ucits.sellAllOn <= today) {
-        if (!isLondonTradingDay(ucits.sellAllOn)) throw new Error(`demo: the UCITS sell-all ${ucits.sellAllOn} is not an LSE trading day`);
+        if (!isMarketTradingDay("london", ucits.sellAllOn)) throw new Error(`demo: the UCITS sell-all ${ucits.sellAllOn} is not an LSE trading day`);
         for (const ticker of ucits.tickers) if (heldUnits(ticker, "ibkrUsd") > 0) sellStock(ucits.sellAllOn, ticker, 1, "ibkrUsd");
       }
       // SGOV pays its T-bill interest monthly (a distribution, no withholding at the US broker).
@@ -2247,7 +2248,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
       if (s.facturado <= 0) continue;
       if (card.issuer === "lonestar") {
         let payDay = s.payBy;
-        while (!isNyseTradingDay(payDay)) payDay = addDays(payDay, -1);
+        while (!isMarketTradingDay(NYSE, payDay)) payDay = addDays(payDay, -1);
         if (payDay > today) continue;
         book.transfer({ from: "usChecking", to: `card:${card.key}`, date: payDay, usd: s.facturado, flowKind: "pago_tarjeta", note: `Autopay ${card.displayName}` });
         st.paid.usd = { amount: s.facturado, date: payDay, viaDivisas: false };
@@ -2255,7 +2256,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
       }
       if (card.issuer === "euronova") {
         let payDay = s.payBy;
-        while (!isNyseTradingDay(payDay)) payDay = addDays(payDay, -1);
+        while (!isMarketTradingDay(NYSE, payDay)) payDay = addDays(payDay, -1);
         if (payDay > today) continue;
         const usd = cents(s.facturado * market.eurUsd(payDay) * (1 + US!.europe!.autopayMarkup));
         book.transfer({
@@ -2405,7 +2406,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
     };
     const usBusinessDayOnOrAfter = (d: Ymd) => {
       let x = d;
-      while (!isNyseTradingDay(x)) x = addDays(x, 1);
+      while (!isMarketTradingDay(NYSE, x)) x = addDays(x, 1);
       return x;
     };
     const grown = (usd: number, day: Ymd) => usd * austinIndex(day);

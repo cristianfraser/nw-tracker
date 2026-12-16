@@ -10,11 +10,12 @@ import { netDepositFlowBetween } from "./flowsDeposits.js";
 import { dayMarketOf, liveDayAnchorYmd, liveDayConversionYmd } from "./liveDayAnchor.js";
 import * as rnProxyValuationDay from "./rnProxyValuationDay.js";
 import { insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
-import { isChileBusinessDay, nextNyseSessionYmd, priorChileBusinessDayYmd, priorNyseSessionYmd } from "./marketHolidays.js";
+import { isChileBusinessDay, priorChileBusinessDayYmd } from "./marketHolidays.js";
 import { forgetOffHoursPricesSettingForTest, offHoursLiveInputKey, setOffHoursPricesSetting } from "./offHoursPrices.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 import { declareTestInstrument } from "./test/instrumentFixtures.js";
 import type { TsUnit } from "./rates.js";
+import { NYSE, nextMarketSessionYmd, priorMarketSessionYmd } from "./marketSession.js";
 
 /**
  * The live «Día» of a market account is its regular session's change (docs/live-day-anchor-plan.md):
@@ -57,8 +58,8 @@ beforeAll(() => {
       .all(c.ticker) as { d: string }[];
     // Walk back from a few sessions before the last bar, so N's bar and fx are on file.
     for (const { d } of bars.slice(5)) {
-      const n = nextNyseSessionYmd(d);
-      const prev = priorNyseSessionYmd(d);
+      const n = nextMarketSessionYmd(NYSE, d);
+      const prev = priorMarketSessionYmd(NYSE, d);
       if (n == null || prev == null) continue;
       vi.setSystemTime(ny(n, 12, 0));
       const qty = (ymd: string) => accountHoldingQtyAt(c.id, ymd)?.qty ?? 0;

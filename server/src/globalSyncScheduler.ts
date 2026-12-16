@@ -26,11 +26,11 @@ import { runGlobalSyncAll } from "./globalSyncAll.js";
 import { notifyGlobalSyncScheduler, registerGlobalSyncSchedulerNotifier } from "./globalSyncSchedulerSignal.js";
 import { allSyncSourceStatuses, staleSyncSources, type GlobalSyncSource } from "./globalSyncStale.js";
 import { equityEodLondonSyncDue, equityEodNyseSyncDue, equityEodSantiagoSyncDue, equityNyseEodCaughtUp } from "./equityEodSync.js";
-import { londonWallClock } from "./londonSession.js";
 import { loadGlobalSyncState } from "./globalSyncState.js";
 import { loadRootDotenv } from "./rootDotenv.js";
 import { ScheduledJob, type KernelRunResult } from "./schedulerKernel.js";
 import { syncWallTimeToMs } from "./syncSourceSchedule.js";
+import { marketWallClock } from "./marketSession.js";
 
 /** After a resume, how long to give the network before the first sync. */
 export const GLOBAL_SYNC_RESUME_NETWORK_WAIT_MS = 10_000;
@@ -62,7 +62,7 @@ export function pollIntervalMsForStaleSources(stale: readonly GlobalSyncSource[]
     return nyseStaleIntervalMs;
   }
   // London: the same rule on the LSE's own day — fast on the evening of its close, never all day.
-  if (stale.includes("stocks_london") && equityEodLondonSyncDue(now) === londonWallClock(now).ymd) {
+  if (stale.includes("stocks_london") && equityEodLondonSyncDue(now) === marketWallClock("london", now).ymd) {
     return nyseStaleIntervalMs;
   }
   return intervalMs;

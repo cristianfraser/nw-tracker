@@ -2,8 +2,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { getAccountPositionMeta } from "./accountPosition.js";
 import { db } from "./db.js";
 import { clearLiveMarketQuotesForTest, insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
-import { utcTodayYmd } from "./nyseSession.js";
 import { pairRateOnOrBefore } from "./rates.js";
+import { utcTodayYmd } from "./marketSession.js";
 
 /**
  * Regression: crypto position meta must value a TODAY position with the cached live quote

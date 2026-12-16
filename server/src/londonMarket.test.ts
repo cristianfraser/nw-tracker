@@ -18,18 +18,11 @@ import { yahooBarYmdFromUnix } from "./equityYahooEod.js";
 import { SYNC_SOURCES, attachSyncSourceSchedule, isStocksLondonStale } from "./globalSyncStale.js";
 import { loadGlobalSyncState } from "./globalSyncState.js";
 import { clearLiveMarketQuotesForTest, insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
-import {
-  isAfterLondonRegularClose,
-  isLondonRegularSessionOpen,
-  londonDisplaySessionYmd,
-  londonSessionYmd,
-  londonWallClock,
-} from "./londonSession.js";
-import { isLondonTradingDay, londonSessionsBack, priorLondonSessionYmd } from "./marketHolidays.js";
 import { registerInstrument, requireMarketSymbol } from "./marketSymbols.js";
 import { inferSyncSourcesForAccount } from "./accountSyncSources.js";
 import { classifyYahooSymbol } from "./priceProviders/yahoo.js";
 import { LONDON_FIXTURE_TICKER, installLondonTickerFixture, removeLondonTickerFixture } from "./test/londonTickerFixture.js";
+import { isAfterMarketClose, isMarketSessionOpen, isMarketTradingDay, marketDisplaySessionYmd, marketSessionYmd, marketSessionsBack, marketWallClock, priorMarketSessionYmd } from "./marketSession.js";
 
 /** The instant the Europe/London wall clock reads `ymd` HH:mm. */
 function london(ymd: string, hour: number, minute = 0): Date {
@@ -87,29 +80,29 @@ describe("equityMarketKind: the registry decides, never the suffix", () => {
 
 describe("the LSE calendar (England and Wales bank holidays, half days as full sessions)", () => {
   it("closes on bank holidays and their substitute days, trades on the December half days", () => {
-    expect(isLondonTradingDay("2026-12-28")).toBe(false); // Boxing Day substitute (Monday)
-    expect(isLondonTradingDay("2023-05-08")).toBe(false); // the coronation
-    expect(isLondonTradingDay("2024-05-06")).toBe(false); // Early May bank holiday
-    expect(isLondonTradingDay("2024-12-24")).toBe(true);
-    expect(isLondonTradingDay("2024-12-31")).toBe(true);
-    expect(isLondonTradingDay("2026-11-07")).toBe(false); // Saturday
+    expect(isMarketTradingDay("london", "2026-12-28")).toBe(false); // Boxing Day substitute (Monday)
+    expect(isMarketTradingDay("london", "2023-05-08")).toBe(false); // the coronation
+    expect(isMarketTradingDay("london", "2024-05-06")).toBe(false); // Early May bank holiday
+    expect(isMarketTradingDay("london", "2024-12-24")).toBe(true);
+    expect(isMarketTradingDay("london", "2024-12-31")).toBe(true);
+    expect(isMarketTradingDay("london", "2026-11-07")).toBe(false); // Saturday
     // A Chilean holiday and a US holiday the LSE trades on.
-    expect(isLondonTradingDay("2026-09-18")).toBe(true);
-    expect(isLondonTradingDay("2026-07-03")).toBe(true);
+    expect(isMarketTradingDay("london", "2026-09-18")).toBe(true);
+    expect(isMarketTradingDay("london", "2026-07-03")).toBe(true);
   });
 
   it("walks prior sessions over the Christmas block", () => {
-    expect(priorLondonSessionYmd("2026-12-29")).toBe("2026-12-24");
-    expect(londonSessionsBack("2027-01-04", 5)).toBe("2026-12-23");
+    expect(priorMarketSessionYmd("london", "2026-12-29")).toBe("2026-12-24");
+    expect(marketSessionsBack("london", "2027-01-04", 5)).toBe("2026-12-23");
   });
 });
 
 describe("the London session gates at fixed instants", () => {
   it("10:00 London on a weekday is live (GMT in November, BST in July)", () => {
     const nov = london("2026-11-04", 10, 0);
-    expect(londonWallClock(nov)).toMatchObject({ ymd: "2026-11-04", hour: 10, minute: 0 });
+    expect(marketWallClock("london", nov)).toMatchObject({ ymd: "2026-11-04", hour: 10, minute: 0 });
     expect(nov.toISOString()).toBe("2026-11-04T10:00:00.000Z");
-    expect(isLondonRegularSessionOpen(nov)).toBe(true);
+    expect(isMarketSessionOpen("london", nov)).toBe(true);
     expect(isEquityRegularSessionOpen("london", nov)).toBe(true);
     expect(shouldUseLiveEquityQuote("CSPX.L", "2026-11-04", nov)).toBe(true);
     expect(equitySessionClosedForDay("CSPX.L", nov)).toBe(false);
@@ -118,15 +111,15 @@ describe("the London session gates at fixed instants", () => {
 
     const jul = london("2026-07-15", 10, 0);
     expect(jul.toISOString()).toBe("2026-07-15T09:00:00.000Z");
-    expect(isLondonRegularSessionOpen(jul)).toBe(true);
-    expect(isLondonRegularSessionOpen(london("2026-07-15", 16, 30))).toBe(true);
-    expect(isLondonRegularSessionOpen(london("2026-07-15", 16, 31))).toBe(false);
-    expect(isLondonRegularSessionOpen(london("2026-07-15", 7, 59))).toBe(false);
+    expect(isMarketSessionOpen("london", jul)).toBe(true);
+    expect(isMarketSessionOpen("london", london("2026-07-15", 16, 30))).toBe(true);
+    expect(isMarketSessionOpen("london", london("2026-07-15", 16, 31))).toBe(false);
+    expect(isMarketSessionOpen("london", london("2026-07-15", 7, 59))).toBe(false);
   });
 
   it("17:00 London holds the session's last print until the bar lands", () => {
     const at = london("2026-11-04", 17, 0);
-    expect(isAfterLondonRegularClose(at)).toBe(true);
+    expect(isAfterMarketClose("london", at)).toBe(true);
     expect(shouldUseLiveEquityQuote(TEST_TICKER, "2026-11-04", at)).toBe(false);
     expect(equitySessionClosedForDay(TEST_TICKER, at)).toBe(true);
     insertLiveMarketQuote({
@@ -150,7 +143,7 @@ describe("the London session gates at fixed instants", () => {
     db.prepare(`INSERT INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, '2026-11-02', 800, 'usd')`).run(TEST_TICKER);
     db.prepare(`INSERT INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, '2026-11-03', 804, 'usd')`).run(TEST_TICKER);
     const at = london("2026-11-04", 7, 30);
-    expect(londonDisplaySessionYmd(at)).toBe("2026-11-03");
+    expect(marketDisplaySessionYmd("london", at)).toBe("2026-11-03");
     expect(resolveEquityQuote(TEST_TICKER, "2026-11-04", { preferLive: true, now: at })).toMatchObject({
       price: 804,
       trade_date: "2026-11-03",
@@ -161,11 +154,11 @@ describe("the London session gates at fixed instants", () => {
 
   it("a UK bank holiday is closed: no live window, the last session's bar", () => {
     const holiday = london("2026-12-28", 10, 0); // Boxing Day substitute; NYSE and the Bolsa trade
-    expect(isLondonRegularSessionOpen(holiday)).toBe(false);
-    expect(isAfterLondonRegularClose(holiday)).toBe(false);
+    expect(isMarketSessionOpen("london", holiday)).toBe(false);
+    expect(isAfterMarketClose("london", holiday)).toBe(false);
     expect(shouldUseLiveEquityQuote("CSPX.L", "2026-12-28", holiday)).toBe(false);
     expect(equitySessionClosedForDay("CSPX.L", holiday)).toBe(false);
-    expect(londonSessionYmd(holiday)).toBe("2026-12-24");
+    expect(marketSessionYmd("london", holiday)).toBe("2026-12-24");
   });
 
   it("labels a Yahoo bar by its London day (Yahoo stamps LSE bars at the 08:00 open)", () => {
@@ -192,8 +185,8 @@ describe("stocks_london: the EOD due rule, carry-over and the source row", () =>
   afterAll(() => removeLondonTickerFixture());
 
   it("is due today from 16:40 London on an LSE trading day, the prior session before that", () => {
-    expect(isLondonEodSyncWindow(londonWallClock(london("2026-11-04", 16, 39)))).toBe(false);
-    expect(isLondonEodSyncWindow(londonWallClock(london("2026-11-04", 16, 40)))).toBe(true);
+    expect(isLondonEodSyncWindow(marketWallClock("london", london("2026-11-04", 16, 39)))).toBe(false);
+    expect(isLondonEodSyncWindow(marketWallClock("london", london("2026-11-04", 16, 40)))).toBe(true);
     expect(equityEodLondonSyncDue(london("2026-11-04", 16, 39))).toBe("2026-11-03");
     expect(equityEodLondonSyncDue(london("2026-11-04", 16, 40))).toBe("2026-11-04");
     expect(equityEodLondonSyncDue(london("2026-11-04", 23, 50))).toBe("2026-11-04");

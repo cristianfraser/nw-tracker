@@ -35,7 +35,7 @@ import { resolveGroupDailySeries } from "../groupDailySeries.js";
 import { monthlyPerfForAccountId } from "../groupMonthlyPerfConsolidation.js";
 import { LIVE_FX_SYMBOL } from "../liveMarketQuotesConfig.js";
 import { insertLiveMarketQuote } from "../liveMarketQuotesDb.js";
-import { isChileBusinessDay, isNyseTradingDay } from "../marketHolidays.js";
+import { isChileBusinessDay } from "../marketHolidays.js";
 import { warmRentabilidadDailySeries } from "../rentabilidadDailyWarm.js";
 import { removeAccountPlacement } from "../accountPlacement.js";
 import { creditCardGroupLedgerResponse } from "../creditCardGroupLedger.js";
@@ -43,6 +43,7 @@ import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
 import { listCreditCardMasterAccountIds } from "../creditCardTree.js";
 import { getGroupValuationTimeseries } from "../valuationTimeseries.js";
 import { snapshotTables } from "./snapshotTables.js";
+import { NYSE, isMarketTradingDay } from "../marketSession.js";
 
 /** The note on movements a dated-change case writes. */
 export const TRIM_NOTE = "vitest:history-trim";
@@ -71,7 +72,7 @@ export function installLiveTickCleanup(): void {
 /** The latest day both markets traded, at 14:00 New York: NYSE, the Bolsa and the fx day open. */
 export function tradingAfternoon(): Date {
   let d = chileCalendarTodayYmd();
-  while (!isNyseTradingDay(d) || !isChileBusinessDay(d)) d = chileCalendarAddDays(d, -1);
+  while (!isMarketTradingDay(NYSE, d) || !isChileBusinessDay(d)) d = chileCalendarAddDays(d, -1);
   return dateAtTimeZoneWallClock(d, 14, 0, "America/New_York");
 }
 

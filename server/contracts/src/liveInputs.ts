@@ -6,7 +6,7 @@
  * is USD/CLP (the live dollar, the token it has always had), `$fx:EUR_USD` any other pair
  * (2026-11-12). `$mode`: the response read the off-hours setting (a NYSE stock's today price;
  * docs/off-hours-prices-plan.md), and an off-hours price is announced under `<TICKER>@OH`, a
- * ticker token of its own. `$anchor:<market>` (`nyse`, `santiago`, `london`): the response read that market's live day anchor
+ * ticker token of its own. `$anchor:<market>` (a `markets` id: `nyse`, `santiago`, `london`, …): the response read that market's live day anchor
  * (docs/live-day-anchor-plan.md), which rolls at the market's regular open. The server writes it (`server/src/liveInputsHeader.ts`), the client reads it to
  * refetch a query only when one of its inputs moved (`client/src/liveInputs.ts`).
  */
@@ -23,12 +23,14 @@ const MODE_TOKEN = "$mode";
 const ANCHOR_PREFIX = "$anchor:";
 const NONE_TOKEN = "none";
 
-/** The markets whose live day anchor rolls at their regular open. */
-export const SESSION_MARKETS = ["nyse", "santiago", "london"] as const;
-export type SessionMarket = (typeof SESSION_MARKETS)[number];
+/**
+ * A market whose live day anchor rolls at its regular open: an id of the server's `markets` table
+ * (lower case letters, digits and `_`), so a new exchange needs no client change.
+ */
+export type SessionMarket = string;
 
-function isSessionMarket(value: string): value is SessionMarket {
-  return (SESSION_MARKETS as readonly string[]).includes(value);
+function isSessionMarket(value: string): boolean {
+  return /^[a-z0-9_]+$/.test(value);
 }
 
 /** `fx`: the pair keys of the live rates read (`USD_CLP`, `EUR_USD`, …). */

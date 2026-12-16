@@ -25,6 +25,7 @@ import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
 import type { CurrencyCode } from "./rates.js";
 import { cashCurrencyForKind, isCashLedgerKindSlug } from "./cashCurrency.js";
 import { isHomeCurrency } from "./displayUnits.js";
+import { isAroundTheClockMarket } from "./marketSession.js";
 
 export type Holding =
   | { kind: "currency"; code: CurrencyCode }
@@ -355,7 +356,7 @@ function coinPriceTicker(accountId: number, kind: string, equityTicker: string |
     }
     return null;
   }
-  if (equityMarketKind(equityTicker) !== "crypto24") return null;
+  if (!isAroundTheClockMarket(equityMarketKind(equityTicker))) return null;
   return stmtHasOwnUnits.get(accountId) != null ? equityTicker : null;
 }
 

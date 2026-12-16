@@ -60,10 +60,10 @@ describe("liveQuotesStamp", () => {
   it("carries the anchor moves of the markets that opened, and an `all` answer covers every market", () => {
     noteLiveQuotesChanged("2026-11-04T13:30:00.000Z", { anchors: ["nyse"] });
     noteLiveQuotesChanged("2026-11-04T13:31:00.000Z", { anchors: ["london", "nyse"] });
-    expect(liveQuoteMovesSince(BOOT)?.anchors).toEqual(["nyse", "london"]);
-    expect(liveQuoteMovesSince("2026-11-04T13:30:00.000Z")?.anchors).toEqual(["nyse", "london"]);
+    expect(liveQuoteMovesSince(BOOT)?.anchors).toEqual(["london", "nyse"]);
+    expect(liveQuoteMovesSince("2026-11-04T13:30:00.000Z")?.anchors).toEqual(["london", "nyse"]);
     expect(liveQuoteMovesSince("2026-11-04T12:00:00.000Z")?.all).toBe(true);
-    expect(liveQuoteMovesSince("2026-11-04T12:00:00.000Z")?.anchors).toEqual(["nyse", "santiago", "london"]);
+    expect(liveQuoteMovesSince("2026-11-04T12:00:00.000Z")?.anchors).toEqual(["london", "nyse", "santiago"]);
   });
 
   it("passes on a data write beside the prices that moved", () => {

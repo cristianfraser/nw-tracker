@@ -53,7 +53,8 @@ describe("nextLiveQuotesTickAtMs", () => {
   });
 
   it("finds an open edge with the real NYSE calendar across the Chile/New York offset", async () => {
-    const { isNyseRegularSessionOpen } = await import("./nyseSession.js");
+    const { isMarketSessionOpen } = await import("./marketSession.js");
+    const isNyseRegularSessionOpen = (now: Date) => isMarketSessionOpen("nyse", now);
     // 2026-10-27 09:29:50 New York (EDT) = 13:29:50Z; the open is 13:30:00Z.
     expect(nextLiveQuotesTickAtMs(t("13:29:50"), base, session, isNyseRegularSessionOpen)).toBe(
       t("13:30:00")

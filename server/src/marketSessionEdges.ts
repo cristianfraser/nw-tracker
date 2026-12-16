@@ -1,30 +1,30 @@
 import { dropKeyVariant, publishLiveInputChange } from "./cacheRegistry.js";
-import { chileWallClockAt, dateAtTimeZoneWallClock } from "./chileDate.js";
 import { deploymentProfile } from "./config.js";
 import type { SessionMarket } from "./cacheDependencies.js";
-import { londonWallClock } from "./londonSession.js";
-import {
-  isChileBusinessDay,
-  isLondonTradingDay,
-  isNyseTradingDay,
-  nextChileBusinessDayYmd,
-  nextLondonSessionYmd,
-  nextNyseSessionYmd,
-} from "./marketHolidays.js";
-import { nyseWallClock } from "./nyseSession.js";
 import { OFF_HOURS_KEY_SUFFIX, offHoursPricesEnabled, outsideOffHoursMode } from "./offHoursPrices.js";
 import { ScheduledJob } from "./schedulerKernel.js";
+import {
+  NYSE,
+  isMarketTradingDay,
+  listSessionMarketIds,
+  marketLocalInstant,
+  marketSessionTimes,
+  marketWallClock,
+  nextMarketSessionYmd,
+  requireMarket,
+  type MarketId,
+} from "./marketSession.js";
 
 /**
  * The regular sessions' edges (docs/off-hours-prices-plan.md Phase 4, docs/live-day-anchor-plan.md).
  *
- * **Opens** (NYSE 09:30 New York, London 08:00 London, Santiago 09:30 Chile, each on its market's
- * trading days): the market's live day anchor rolls, so an `anchors` move is published for it
+ * **Opens** (each market's open on its trading days, `marketSession.ts`: NYSE 09:30 New York,
+ * London 08:00 London, Santiago 09:30 Chile): the market's live day anchor rolls, so an `anchors` move is published for it
  * (what read the anchor is dropped and open tabs refetch it) and the warmer rebuilds. On the demo
  * too: it shows stocks as well.
  *
  * **NYSE edges** (the open and 16:05 New York, the end of the close's grace,
- * `isNyseRegularSessionOpen`): the off-hours cache variant turns on or off. Its key (`|oh:1`,
+ * `isMarketSessionOpen(NYSE)`; every market whose `off_hours_quotes` is set): the off-hours cache variant turns on or off. Its key (`|oh:1`,
  * `cacheKeyVariantSuffix`) is looked up only while the setting is on and the session is closed,
  * so at 09:30 its entries stop being read and at 16:05 they are read again — an entry built
  * before the open (a pre-market price) must not be the one read after the close. Both edges drop
@@ -35,81 +35,57 @@ import { ScheduledJob } from "./schedulerKernel.js";
 
 export type SessionEdge = { market: SessionMarket; kind: "open" | "close"; atMs: number };
 
-type MarketSpec = {
-  market: SessionMarket;
-  timeZone: string;
-  /** The wall-clock edges of a trading day. */
-  edges: readonly { kind: "open" | "close"; hour: number; minute: number }[];
-  ymdAt: (now: Date) => string;
-  isTradingDay: (ymd: string) => boolean;
-  nextTradingDay: (ymd: string) => string | null;
-};
+/**
+ * The edges of `market`'s trading day `ymd`, in time order: its open, and for a market whose
+ * off-hours trades are kept (`off_hours_quotes`: NYSE) the end of its close's grace too.
+ */
+function edgesOfDay(market: MarketId, ymd: string): SessionEdge[] {
+  const times = marketSessionTimes(market, ymd);
+  if (times == null) return [];
+  const out: SessionEdge[] = [{ market, kind: "open", atMs: marketLocalInstant(market, ymd, times.open).getTime() }];
+  const row = requireMarket(market);
+  if (row.off_hours_quotes === 1) {
+    out.push({ market, kind: "close", atMs: marketLocalInstant(market, ymd, times.close + row.close_grace_minutes).getTime() });
+  }
+  return out;
+}
 
-const SPECS: readonly MarketSpec[] = [
-  {
-    market: "nyse",
-    timeZone: "America/New_York",
-    edges: [
-      { kind: "open", hour: 9, minute: 30 },
-      { kind: "close", hour: 16, minute: 5 },
-    ],
-    ymdAt: (now) => nyseWallClock(now).ymd,
-    isTradingDay: isNyseTradingDay,
-    nextTradingDay: nextNyseSessionYmd,
-  },
-  {
-    market: "london",
-    timeZone: "Europe/London",
-    edges: [{ kind: "open", hour: 8, minute: 0 }],
-    ymdAt: (now) => londonWallClock(now).ymd,
-    isTradingDay: isLondonTradingDay,
-    nextTradingDay: nextLondonSessionYmd,
-  },
-  {
-    market: "santiago",
-    timeZone: "America/Santiago",
-    edges: [{ kind: "open", hour: 9, minute: 30 }],
-    ymdAt: (now) => chileWallClockAt(now).ymd,
-    isTradingDay: isChileBusinessDay,
-    nextTradingDay: nextChileBusinessDayYmd,
-  },
-];
-
-function nextEdgeOf(spec: MarketSpec, nowMs: number): SessionEdge {
-  let ymd = spec.ymdAt(new Date(nowMs));
-  if (!spec.isTradingDay(ymd)) {
-    const next = spec.nextTradingDay(ymd);
-    if (next == null) throw new Error(`no ${spec.market} session found after ${ymd}`);
+function nextEdgeOf(market: MarketId, nowMs: number, kinds: ReadonlySet<SessionEdge["kind"]> = ALL_KINDS): SessionEdge {
+  let ymd = marketWallClock(market, new Date(nowMs)).ymd;
+  if (!isMarketTradingDay(market, ymd)) {
+    const next = nextMarketSessionYmd(market, ymd);
+    if (next == null) throw new Error(`no ${market} session found after ${ymd}`);
     ymd = next;
   }
   for (let i = 0; i < 2; i += 1) {
-    for (const e of spec.edges) {
-      const atMs = dateAtTimeZoneWallClock(ymd, e.hour, e.minute, spec.timeZone).getTime();
-      if (atMs > nowMs) return { market: spec.market, kind: e.kind, atMs };
+    for (const e of edgesOfDay(market, ymd)) {
+      if (kinds.has(e.kind) && e.atMs > nowMs) return e;
     }
-    const next = spec.nextTradingDay(ymd);
-    if (next == null) throw new Error(`no ${spec.market} session found after ${ymd}`);
+    const next = nextMarketSessionYmd(market, ymd);
+    if (next == null) throw new Error(`no ${market} session found after ${ymd}`);
     ymd = next;
   }
-  throw new Error(`no ${spec.market} session edge found after ${new Date(nowMs).toISOString()}`);
+  throw new Error(`no ${market} session edge found after ${new Date(nowMs).toISOString()}`);
 }
 
-/** The earliest session edge of the three markets strictly after `nowMs`. */
+const ALL_KINDS: ReadonlySet<SessionEdge["kind"]> = new Set(["open", "close"]);
+const OPEN_ONLY: ReadonlySet<SessionEdge["kind"]> = new Set(["open"]);
+
+/** The earliest session edge of every market with a calendar strictly after `nowMs`. */
 export function nextSessionEdge(nowMs: number): SessionEdge {
-  return SPECS.map((spec) => nextEdgeOf(spec, nowMs)).reduce((a, b) => (b.atMs < a.atMs ? b : a));
+  return listSessionMarketIds()
+    .map((m) => nextEdgeOf(m, nowMs))
+    .reduce((a, b) => (b.atMs < a.atMs ? b : a));
 }
 
 /** The next NYSE edge (09:30 or 16:05 New York on a NYSE trading day) strictly after `nowMs`. */
 export function nextNyseSessionEdgeMs(nowMs: number): number {
-  return nextEdgeOf(SPECS[0]!, nowMs).atMs;
+  return nextEdgeOf(NYSE, nowMs).atMs;
 }
 
 /** The next regular open of `market` strictly after `nowMs`. */
 export function nextMarketOpenMs(market: SessionMarket, nowMs: number): number {
-  const spec = SPECS.find((s) => s.market === market);
-  if (!spec) throw new Error(`unknown market ${market}`);
-  const open = spec.edges.find((e) => e.kind === "open")!;
-  return nextEdgeOf({ ...spec, edges: [open] }, nowMs).atMs;
+  return nextEdgeOf(market, nowMs, OPEN_ONLY).atMs;
 }
 
 let onSessionEdge: (() => void) | null = null;
@@ -140,17 +116,17 @@ export function runDayAnchorRoll(market: SessionMarket, now: Date = new Date()):
 /** Everything due at `edge`. */
 export function runSessionEdge(edge: SessionEdge, now: Date = new Date()): { droppedOffHours: number } {
   let droppedOffHours = 0;
-  if (edge.market === "nyse" && !deploymentProfile().demo) droppedOffHours = runOffHoursSessionEdge(now);
+  if (requireMarket(edge.market).off_hours_quotes === 1 && !deploymentProfile().demo) droppedOffHours = runOffHoursSessionEdge(now);
   if (edge.kind === "open") runDayAnchorRoll(edge.market, now);
   return { droppedOffHours };
 }
 
-/** Every edge of the three markets in `(fromMs, toMs]`, in time order. */
+/** Every edge of every market with a calendar in `(fromMs, toMs]`, in time order. */
 export function sessionEdgesBetween(fromMs: number, toMs: number): SessionEdge[] {
   const out: SessionEdge[] = [];
-  for (const spec of SPECS) {
+  for (const market of listSessionMarketIds()) {
     for (let at = fromMs; ; ) {
-      const edge = nextEdgeOf(spec, at);
+      const edge = nextEdgeOf(market, at);
       if (edge.atMs > toMs) break;
       out.push(edge);
       at = edge.atMs;

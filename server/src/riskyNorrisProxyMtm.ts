@@ -4,16 +4,11 @@ import { latestPublishedFintualCuotaDay } from "./fintualFundUnitDaily.js";
 import { fintualPollDayCaughtUp } from "./fintualPublishDate.js";
 import { fintualCertV2PollReconciled } from "./fintualCertV2Reconcile.js";
 import { loadGlobalSyncState } from "./globalSyncState.js";
-import { isChileBusinessDay, isNyseTradingDay, nextChileBusinessDayYmd } from "./marketHolidays.js";
+import { isChileBusinessDay, nextChileBusinessDayYmd } from "./marketHolidays.js";
 import {
   heldProxyValuationDayYmd,
   proxyValuationDayOnOrBefore,
 } from "./rnProxyValuationDay.js";
-import {
-  isBeforeNyseRegularOpen,
-  isNyseRegularSessionOpen,
-  nyseWallClock,
-} from "./nyseSession.js";
 import { noteLiveFxRead, noteLiveTickerRead } from "./cacheDependencies.js";
 import { LIVE_FX_SYMBOL } from "./liveMarketQuotesConfig.js";
 import {
@@ -25,6 +20,7 @@ import {
   RISKY_NORRIS_PROXY_BUCKET,
   APV_PROXY_NEGLIGIBLE_REL_DIFF,
 } from "./watchlistComposite.js";
+import { NYSE, isBeforeMarketOpen, isMarketSessionOpen, isMarketTradingDay, marketWallClock } from "./marketSession.js";
 
 /** Fintual cert / legacy series that use RN proxy for intraday MTM (`fintualGoals.ts`). */
 export const RISKY_NORRIS_MTM_SERIES_KEYS: ReadonlySet<string> = RISKY_NORRIS_PROXY_SERIES_KEYS;
@@ -57,7 +53,7 @@ export function proxyBucketSlugForSeriesKey(seriesKey: string | null | undefined
  * Global evening Fintual sync caught up for the Chile day `ymd` (official cuotas in DB).
  *
  * Keyed by a DAY, not the clock: the proxy gate asks about the NYSE session it would be
- * tracking (`nyseWallClock(now).ymd`), never about the Chile calendar day. Chile runs ahead of
+ * tracking (`marketWallClock(NYSE, now).ymd`), never about the Chile calendar day. Chile runs ahead of
  * New York by 0–2 hours depending on the two DST calendars, so between Chile midnight and
  * New York midnight the Chile day has rolled while the session — already settled by that
  * evening's poll — has not. Asking "settled for Chile today" there was false (no poll for the
@@ -181,14 +177,14 @@ export function shouldUseRiskyNorrisProxyMtm(seriesKey: string, now = new Date()
   noteLiveFxRead(LIVE_FX_SYMBOL);
   if (inPendingCuotaProxyHold(seriesKey, now)) return true;
 
-  const sessionYmd = nyseWallClock(now).ymd;
-  if (!isNyseTradingDay(sessionYmd)) return false;
+  const sessionYmd = marketWallClock(NYSE, now).ymd;
+  if (!isMarketTradingDay(NYSE, sessionYmd)) return false;
 
   // Settled for the SESSION day, not Chile today: after Chile midnight New York can still be
   // on the session whose cuota the evening poll already landed — the proxy stays off until
   // the next open (see fintualGlobalSyncSettledForChileDay).
   if (fintualGlobalSyncSettledForChileDay(sessionYmd)) return false;
-  if (isBeforeNyseRegularOpen(now)) return false;
+  if (isBeforeMarketOpen(NYSE, now)) return false;
   return true;
 }
 
@@ -220,7 +216,7 @@ export function riskyNorrisProxyCuotaForMtm(
 
   const today = chileCalendarTodayYmd();
   const isToday = asOfYmd == null || asOfYmd === today;
-  const preferLive = isToday && isNyseRegularSessionOpen(now);
+  const preferLive = isToday && isMarketSessionOpen(NYSE, now);
   if (legPrice != null && (!isToday || preferLive)) {
     throw new Error("riskyNorrisProxyCuotaForMtm: off-hours legs apply only to today outside the session");
   }

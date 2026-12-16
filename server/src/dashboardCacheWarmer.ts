@@ -24,9 +24,9 @@ import { cachedSidebarNavPayload } from "./sidebarNavChartBuckets.js";
 import { supersededOneShotLineIds } from "./cards/purchases.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { deploymentProfile } from "./config.js";
-import { isNyseRegularSessionOpen } from "./nyseSession.js";
 import { outsideOffHoursMode, runInOffHoursMode, storedOffHoursPricesSetting } from "./offHoursPrices.js";
 import { setSessionEdgeListener } from "./marketSessionEdges.js";
+import { NYSE, isMarketSessionOpen } from "./marketSession.js";
 
 /** The home net-worth chart's default Rango (3y) in days, as the client asks for it (timeRange.ts). */
 
@@ -402,7 +402,7 @@ function scheduleWarm(reason: string, delayMs = INVALIDATION_DEBOUNCE_MS): void 
  * (`writeStreamOffHoursQuotes`), so the next run rebuilds only those.
  */
 async function runSlowLane(): Promise<void> {
-  if (warming || isNyseRegularSessionOpen()) return;
+  if (warming || isMarketSessionOpen(NYSE)) return;
   warming = true;
   const t0 = performance.now();
   const steps = new WarmSteps();

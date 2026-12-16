@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearEquityLiveQuoteCache, equitySessionYmdForTicker, shouldUseLiveEquityQuote } from "./equityQuote.js";
-import { utcTodayYmd } from "./nyseSession.js";
 import {
   accountUsesCryptoMtm,
   cryptoEquityTickerForAccount,
 } from "./cryptoValuation.js";
 import { db } from "./db.js";
 import { cryptoTodayClp } from "./test/todayClpMarks.js";
+import { utcTodayYmd } from "./marketSession.js";
 
 const cachedLive = vi.hoisted(() => ({
   quote: null as { price: number; trade_date: string; source: "live" } | null,

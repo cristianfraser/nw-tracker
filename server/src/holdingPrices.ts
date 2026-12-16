@@ -24,7 +24,6 @@ import {
   getLiveEquityQuoteFromDb,
   shouldUseLiveEquityQuote,
 } from "./equityQuote.js";
-import { nyseWallClock } from "./nyseSession.js";
 import type { OffHoursSession } from "./offHoursPrices.js";
 import { equityAsTradedClose } from "./equitySplits.js";
 import { assertFundSeriesClp, fundUnitRowOnOrBeforeForDisplay } from "./fundUnitDaily.js";
@@ -38,6 +37,7 @@ import {
   shouldUseRiskyNorrisProxyMtm,
 } from "./riskyNorrisProxyMtm.js";
 import { rnOffHoursLegPrice, rnTodayOffHours } from "./rnProxyOffHours.js";
+import { NYSE, marketWallClock } from "./marketSession.js";
 
 export type HoldingPrice = {
   price: number;
@@ -161,7 +161,7 @@ function stockTodayPrice(ticker: string, quote: CurrencyCode, now: Date, offHour
       return {
         price: oh.price,
         currency: quote,
-        as_of: nyseWallClock(new Date(oh.traded_at)).ymd,
+        as_of: marketWallClock(NYSE, new Date(oh.traded_at)).ymd,
         session: oh.session,
         traded_at: oh.traded_at,
       };

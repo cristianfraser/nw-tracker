@@ -273,8 +273,8 @@ export type PositionGlanceInstrumentDto =
       ticker: string;
       /** The registry's instrument name; null when none is on file (the client omits it). */
       name: string | null;
-      /** The registry's market (`market_symbols.market_kind`); the client words it through i18n (nyse → «NYSE»). */
-      market_kind: "nyse" | "santiago" | "london" | "crypto24";
+      /** The registry's market (`market_symbols.market_kind`, a `markets` id); the client words it through i18n (`accountDetail.positionGlance.market.<id>`: nyse → «NYSE»). */
+      market_kind: string;
       /** `open`: the market's regular session is open (the price is live, «en vivo»); `closed`: the price is a close («al cierre»). */
       session: "open" | "closed";
     }
