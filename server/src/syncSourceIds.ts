@@ -3,6 +3,29 @@
  * name them without importing what each source does). What a source does — its stale rule,
  * schedule and runner — is its row in `globalSyncSources.ts`.
  */
+/**
+ * The markets whose end-of-day closes the global sync reads one source each, `stocks_<market>`, by
+ * one rule (`equityEodMarketSyncDue`, `syncStocksMarketFromYahoo`): due the market's `eod_due_local`
+ * lag after the session's close, carried over until every ticker of the market has the bar. The
+ * NYSE keeps a source of its own (a close is settled only by Yahoo's own daily bar) and crypto its
+ * UTC day. A new exchange is a `markets` row, its entry here (the step label of the sync log) and
+ * its label in i18n (`importSync.sync.sources.stocks_<market>`).
+ */
+export const MARKET_EOD_SOURCES = [
+  { source: "stocks_santiago", market: "santiago", label: "Santiago stocks" },
+  { source: "stocks_london", market: "london", label: "London stocks" },
+  { source: "stocks_seoul", market: "seoul", label: "Seoul stocks" },
+  { source: "stocks_tokyo", market: "tokyo", label: "Tokyo stocks" },
+  { source: "stocks_hong_kong", market: "hong_kong", label: "Hong Kong stocks" },
+] as const;
+
+export type MarketEodSource = (typeof MARKET_EOD_SOURCES)[number]["source"];
+
+/** The per-market EOD source of a market, or null (NYSE, crypto, a market with no source). */
+export function marketEodSourceOf(market: string): MarketEodSource | null {
+  return MARKET_EOD_SOURCES.find((m) => m.market === market)?.source ?? null;
+}
+
 export const GLOBAL_SYNC_SOURCES = [
   "afp_uno",
   "afc_cic",
@@ -16,8 +39,7 @@ export const GLOBAL_SYNC_SOURCES = [
   "sbif_utm",
   "sbif_ipc",
   "stocks_nyse",
-  "stocks_santiago",
-  "stocks_london",
+  ...MARKET_EOD_SOURCES.map((m) => m.source),
   "yahoo_fx_usd",
   "fx_pairs",
   "crypto_eod",

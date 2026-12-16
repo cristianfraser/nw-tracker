@@ -32,6 +32,7 @@ import type { Form8949Lot } from "./form8949.js";
 import { usdOn } from "./fx.js";
 import { isPficEquityTicker, isTreatyPensionAccount, isUsRetirementAccount } from "./pfic.js";
 import type { ScheduleBDividendItem, ScheduleBInterestItem } from "./scheduleB.js";
+import { requireMarket } from "../marketSession.js";
 
 /**
  * US-listed funds whose distributions are interest passed through (a T-bill or bond ETF): never a
@@ -87,7 +88,7 @@ function dividendItem(f: DividendFact): UsDividendItem {
   const ticker = f.instrumentTicker;
   const market = ticker != null ? equityMarketKind(ticker) : null;
   const pfic = ticker != null && isPficEquityTicker(ticker);
-  const usSource = market === "nyse" && !pfic;
+  const usSource = market != null && requireMarket(market).country === "US" && !pfic;
   let gross: number;
   let withheld = 0;
   let jurisdiction: string | null = null;

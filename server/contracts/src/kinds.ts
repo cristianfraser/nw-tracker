@@ -33,11 +33,12 @@ import { purchaseShipmentsKind } from "./kinds/purchaseShipments.js";
 import { shipmentTrackingKind } from "./kinds/shipmentTracking.js";
 import { cardPromotionsKind } from "./kinds/cardPromotions.js";
 import { holidayCalendarsKind } from "./kinds/holidayCalendars.js";
+import { marketSessionsKind } from "./kinds/marketSessions.js";
 
 export { defineIngestKind, type IngestKindDefinition, type IngestRefMode } from "./defineKind.js";
 
 /** Every kind the server accepts. */
-export const INGEST_KINDS = [cardUnbilledMovementsKind, bankAccountMovementsKind, cardPaymentReceiptKind, brokerNotificationsKind, brokerMovementsKind, brokerPositionsKind, brokerBalancesKind, brokerHoldingsKind, pensionAccountCertificatesKind, pensionAccountBalanceKind, cardStatementKind, merchantPurchaseDocumentKind, cardParsedStatementsKind, bankAccountStatementsKind, storeReceiptKind, employmentPayslipsKind, brokerDividendStatementKind, fundAccountTransactionsKind, unemploymentFundDocumentsKind, unemploymentFundBalanceKind, bankAccountBalancesKind, bankProductSummaryKind, bankAccountTransferNoticesKind, bankAccountIncomingWiresKind, paymentProcessorReceiptsKind, payrollParametersKind, utilityBillKind, mortgagePaymentReceiptKind, mortgageLenderStatementKind, purchaseShipmentsKind, shipmentTrackingKind, cardPromotionsKind, holidayCalendarsKind] as const satisfies readonly IngestKindDefinition[];
+export const INGEST_KINDS = [cardUnbilledMovementsKind, bankAccountMovementsKind, cardPaymentReceiptKind, brokerNotificationsKind, brokerMovementsKind, brokerPositionsKind, brokerBalancesKind, brokerHoldingsKind, pensionAccountCertificatesKind, pensionAccountBalanceKind, cardStatementKind, merchantPurchaseDocumentKind, cardParsedStatementsKind, bankAccountStatementsKind, storeReceiptKind, employmentPayslipsKind, brokerDividendStatementKind, fundAccountTransactionsKind, unemploymentFundDocumentsKind, unemploymentFundBalanceKind, bankAccountBalancesKind, bankProductSummaryKind, bankAccountTransferNoticesKind, bankAccountIncomingWiresKind, paymentProcessorReceiptsKind, payrollParametersKind, utilityBillKind, mortgagePaymentReceiptKind, mortgageLenderStatementKind, purchaseShipmentsKind, shipmentTrackingKind, cardPromotionsKind, holidayCalendarsKind, marketSessionsKind] as const satisfies readonly IngestKindDefinition[];
 
 export type IngestKind = (typeof INGEST_KINDS)[number];
 export type IngestKindName = IngestKind["kind"];

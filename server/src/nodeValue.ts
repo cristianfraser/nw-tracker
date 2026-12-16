@@ -105,8 +105,8 @@ function finite(v: number | null | undefined): number | null {
   return v != null && Number.isFinite(v) ? v : null;
 }
 
-function memberValueAt(m: NodeValueMember, ymd: string, unit: CurrencyCode): number | null {
-  return finite(accountValueAt(m.account_id, ymd, unit)?.value);
+function memberValueAt(m: NodeValueMember, ymd: string, unit: CurrencyCode, settled = false): number | null {
+  return finite(accountValueAt(m.account_id, ymd, unit, settled ? { settled } : undefined)?.value);
 }
 
 /**
@@ -168,7 +168,9 @@ export function nodeValueAtMemberDates(
   unit: CurrencyCode,
   policy: NodeValuePolicy
 ): number | null {
-  const sum = nodeMembersSum(nodeValueMembers(members).map((m) => memberValueAt(m, memberYmd(m.account_id), unit)));
+  // Each member's date is a window start (a live day anchor, a week back): read as settled, so an
+  // anchor dated Chile today (a session that opened in the Chile evening) is that day's stored close.
+  const sum = nodeMembersSum(nodeValueMembers(members).map((m) => memberValueAt(m, memberYmd(m.account_id), unit, true)));
   const owed = policy.netsLinkedCards ? linkedCardsOwedInUnit(cardsYmd, unit) : undefined;
   return nodeValueFromSum(sum, owed);
 }

@@ -13,7 +13,7 @@ import {
   resolveEquityQuote,
   shouldUseLiveEquityQuote,
 } from "./equityQuote.js";
-import { nyseDisplaySessionYmd } from "./nyseSession.js";
+import { NYSE, marketDisplaySessionYmd } from "./marketSession.js";
 
 const TEST_TICKER = "SPY_TEST_DELTA";
 const SN_TEST = "VITEST.SN";
@@ -68,7 +68,7 @@ describe("resolveEquityQuote NYSE session pair", () => {
     upsertEod(TEST_TICKER, "2026-05-22", 500);
     upsertEod(TEST_TICKER, "2026-05-21", 400);
     const memorial = new Date("2026-05-25T18:00:00-04:00");
-    const q = resolveEquityQuote(TEST_TICKER, nyseDisplaySessionYmd(memorial), {
+    const q = resolveEquityQuote(TEST_TICKER, marketDisplaySessionYmd(NYSE, memorial), {
       preferLive: false,
       now: memorial,
     });

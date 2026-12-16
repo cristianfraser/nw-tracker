@@ -1062,6 +1062,10 @@
       "resolve": "Resolver",
       "resolvePending": "Resolviendo…"
     },
+    "other": {
+      "title": "Otra actividad",
+      "empty": "Sin mensajes fuera de los trabajos de la cola."
+    },
     "triage": {
       "title": "Triaje",
       "status": {
@@ -1211,10 +1215,6 @@
       "patterns": {
         "brokerListedMissing": "Falta un movimiento que la lista del corredor indica"
       }
-    },
-    "other": {
-      "title": "Otra actividad",
-      "empty": "Sin mensajes fuera de los trabajos de la cola."
     }
   },
   "importSync": {
@@ -1317,6 +1317,9 @@
         "stocks_nyse": "Acciones — NYSE",
         "stocks_santiago": "Acciones — Bolsa de Santiago",
         "stocks_london": "Acciones — Bolsa de Londres",
+        "stocks_seoul": "Acciones — Bolsa de Corea (Seúl)",
+        "stocks_tokyo": "Acciones — Bolsa de Tokio",
+        "stocks_hong_kong": "Acciones — Bolsa de Hong Kong",
         "yahoo_fx_usd": "Yahoo — USD/CLP (CLP=X EOD)",
         "fx_pairs": "Yahoo — pares de divisas (EUR/USD EOD)",
         "crypto_eod": "Cripto"
@@ -1865,7 +1868,10 @@
         "nyse": "NYSE",
         "santiago": "la Bolsa de Santiago",
         "london": "la Bolsa de Londres",
-        "crypto24": "el mercado 24 h"
+        "crypto24": "el mercado 24 h",
+        "seoul": "la Bolsa de Corea",
+        "tokyo": "la Bolsa de Tokio",
+        "hong_kong": "la Bolsa de Hong Kong"
       },
       "high": "máximo",
       "valueToday": "valor hoy",

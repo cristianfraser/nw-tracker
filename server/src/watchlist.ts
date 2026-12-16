@@ -32,6 +32,7 @@ import {
   loadCompositeMeta,
   RISKY_NORRIS_PROXY_BUCKET,
 } from "./watchlistComposite.js";
+import { isAroundTheClockMarket, NYSE, type MarketId } from "./marketSession.js";
 
 export type { WatchlistCompositeHoldingRow } from "./watchlistCompositeHoldings.js";
 export type { WatchlistDisplayUnit } from "./watchlistStats.js";
@@ -215,24 +216,21 @@ export function listWatchlistNyseTickersForEodSync(): string[] {
   // Benchmark tickers (the Rentabilidad comparison) need their closes and dividends kept current
   // whether or not anything holds or watches them.
   const tickers = new Set([...listWatchlistEquitySeriesKeys(), ...listBenchmarkEquityTickers()]);
-  return [...tickers].filter((t) => equityMarketKind(t) === "nyse");
+  return [...tickers].filter((t) => equityMarketKind(t) === NYSE);
 }
 
-/** Bolsa de Santiago tickers — drives the stocks_santiago caught-up/stale state (Chile calendar). */
-export function listWatchlistSantiagoTickersForEodSync(): string[] {
+/**
+ * The watched tickers of one market with a per-market EOD source (`MARKET_EOD_SOURCES`: Santiago,
+ * London, …) — what its caught-up / stale state and its sync read.
+ */
+export function listWatchlistMarketTickersForEodSync(market: MarketId): string[] {
   syncWatchlistFromApp();
-  return listWatchlistEquitySeriesKeys().filter((t) => equityMarketKind(t) === "santiago");
-}
-
-/** London Stock Exchange tickers — drives the stocks_london caught-up/stale state (LSE calendar). */
-export function listWatchlistLondonTickersForEodSync(): string[] {
-  syncWatchlistFromApp();
-  return listWatchlistEquitySeriesKeys().filter((t) => equityMarketKind(t) === "london");
+  return listWatchlistEquitySeriesKeys().filter((t) => equityMarketKind(t) === market);
 }
 
 export function listWatchlistCryptoTickersForEodSync(): string[] {
   syncWatchlistFromApp();
-  return listWatchlistEquitySeriesKeys().filter((t) => equityMarketKind(t) === "crypto24");
+  return listWatchlistEquitySeriesKeys().filter((t) => isAroundTheClockMarket(equityMarketKind(t)));
 }
 
 /** Idempotent sync of builtin + account instruments into market_display_series. */

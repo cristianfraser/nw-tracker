@@ -4,28 +4,13 @@ import { fintualOfficialSerieNextDue } from "./fintualPublicSeriePrice.js";
 import {
   CRYPTO_EOD_SYNC_AFTER_HOUR_CHILE,
   CRYPTO_EOD_SYNC_AFTER_MINUTE_CHILE,
-  LONDON_EOD_SYNC_AFTER_HOUR_LONDON,
-  LONDON_EOD_SYNC_AFTER_MINUTE_LONDON,
-  SANTIAGO_EOD_SYNC_AFTER_HOUR_CHILE,
-  SANTIAGO_EOD_SYNC_AFTER_MINUTE_CHILE,
   isCryptoEodSyncWindow,
-  isLondonEodSyncWindow,
-  isSantiagoEodSyncWindow,
+  isMarketEodSyncWindow,
 } from "./equityEodSync.js";
 import { FX_DAY_END_HOUR_NY, FX_DAY_END_MINUTE_NY, fxDayEndInstant, nextWeekdayYmd } from "./forexDay.js";
 import { isFintualFundPublishDay } from "./fintualPublishDate.js";
 import type { GlobalSyncStateFile } from "./globalSyncState.js";
-import {
-  isChileBusinessDay,
-  isChileHoliday,
-  isLondonTradingDay,
-  isLseHoliday,
-  isNyseHoliday,
-  isNyseTradingDay,
-  isWeekendYmd,
-} from "./marketHolidays.js";
-import { londonWallClock } from "./londonSession.js";
-import { isAfterNyseRegularClose, nyseWallClock } from "./nyseSession.js";
+import { isChileBusinessDay, isChileHoliday, isWeekendYmd } from "./marketHolidays.js";
 import { EVENING_PUBLISH_HOUR_CHILE, nextPublishDue, type PublisherSchedule } from "./publisherSchedule.js";
 import {
   FINTUAL_RN_COMPOSITION_SLOTS_CHILE,
@@ -33,6 +18,7 @@ import {
   rnCompositionCurrentSlotKey,
   rnCompositionLaterSlotToday,
 } from "./rnCompositionSlots.js";
+import { isAfterMarketClose, isMarketTradingDay, marketEodDueMinutes, marketWallClock, NYSE, requireMarket, type MarketId } from "./marketSession.js";
 
 export { isFintualRnCompositionDueDay } from "./rnCompositionSlots.js";
 
@@ -57,8 +43,8 @@ export type SyncWallTime = {
   ymd: string;
   hour: number;
   minute: number;
-  /** IANA zone for display (`America/Santiago`, `America/New_York` or `Europe/London`). */
-  timeZone: "America/Santiago" | "America/New_York" | "Europe/London";
+  /** IANA zone for display: Chile's, or the market's own for an end-of-day source. */
+  timeZone: string;
 };
 
 /** UTC epoch ms for a scheduled sync wall time. */
@@ -84,10 +70,6 @@ function chileTimeOnYmd(ymd: string, hour: number, minute: number): SyncWallTime
   return { ymd, hour, minute, timeZone: "America/Santiago" };
 }
 
-function nyTimeToday(ny: ReturnType<typeof nyseWallClock>, hour: number, minute: number): SyncWallTime {
-  return { ymd: ny.ymd, hour, minute, timeZone: "America/New_York" };
-}
-
 function nextChileBusinessDayYmd(fromYmd: string, maxSteps = 14): string | null {
   let cur = chileCalendarAddDays(fromYmd, 1);
   for (let i = 0; i < maxSteps; i++) {
@@ -109,7 +91,7 @@ function nextFintualPublishDayYmd(fromYmd: string, maxSteps = 14): string | null
 function nextNyseTradingDayYmd(fromYmd: string, maxSteps = 14): string | null {
   let cur = fromYmd;
   for (let i = 0; i < maxSteps; i++) {
-    if (isNyseTradingDay(cur)) return cur;
+    if (isMarketTradingDay(NYSE, cur)) return cur;
     cur = chileCalendarAddDays(cur, 1);
   }
   return null;
@@ -121,22 +103,20 @@ export function chileDayKind(ymd: string): SyncSourceDayKind {
   return "open";
 }
 
+/** A market's local day: a weekend, a weekday it does not trade (a holiday), or a trading day. */
+export function marketDayKind(market: MarketId, ymd: string): SyncSourceDayKind {
+  if (isWeekendYmd(ymd)) return "weekend";
+  return isMarketTradingDay(market, ymd) ? "open" : "holiday";
+}
+
 export function nyDayKind(ymd: string): SyncSourceDayKind {
-  if (isNyseHoliday(ymd)) return "holiday";
-  if (!isNyseTradingDay(ymd)) return "weekend";
-  return "open";
+  return marketDayKind(NYSE, ymd);
 }
 
-export function londonDayKind(ymd: string): SyncSourceDayKind {
-  if (isLseHoliday(ymd)) return "holiday";
-  if (!isLondonTradingDay(ymd)) return "weekend";
-  return "open";
-}
-
-function nextLondonTradingDayYmd(fromYmd: string, maxSteps = 14): string | null {
+function nextMarketTradingDayYmd(market: MarketId, fromYmd: string, maxSteps = 14): string | null {
   let cur = fromYmd;
   for (let i = 0; i < maxSteps; i++) {
-    if (isLondonTradingDay(cur)) return cur;
+    if (isMarketTradingDay(market, cur)) return cur;
     cur = chileCalendarAddDays(cur, 1);
   }
   return null;
@@ -205,53 +185,52 @@ export function sbifMonthlyNextSync(cl: ChileWallClock): SyncWallTime {
   return nextSbifMonthlyDue(cl);
 }
 
-/** NYSE EOD: 16:05 New York on the next trading day still before its close. */
+/** NYSE EOD: the session's due time (16:05 New York, 13:05 on an early close) on the next trading day still before it. */
 export function stocksNyseNextSync(cl: ChileWallClock): SyncWallTime | null {
   const instant = scheduleInstant(cl);
-  const nowNy = nyseWallClock(instant);
-  if (isNyseTradingDay(nowNy.ymd) && !isAfterNyseRegularClose(instant)) return nyTimeToday(nowNy, 16, 5);
-  const scanFrom = isNyseTradingDay(nowNy.ymd) ? chileCalendarAddDays(nowNy.ymd, 1) : nowNy.ymd;
+  const nowNy = marketWallClock(NYSE, instant);
+  const dueAt = (ymd: string): SyncWallTime => {
+    const due = marketEodDueMinutes(NYSE, ymd);
+    if (due == null) throw new Error(`nyse: ${ymd} is no trading day`);
+    return { ymd, hour: Math.floor(due / 60), minute: due % 60, timeZone: "America/New_York" };
+  };
+  if (isMarketTradingDay(NYSE, nowNy.ymd) && !isAfterMarketClose(NYSE, instant)) return dueAt(nowNy.ymd);
+  const scanFrom = isMarketTradingDay(NYSE, nowNy.ymd) ? chileCalendarAddDays(nowNy.ymd, 1) : nowNy.ymd;
   const next = nextNyseTradingDayYmd(scanFrom);
-  return next ? { ymd: next, hour: 16, minute: 5, timeZone: "America/New_York" } : null;
+  return next ? dueAt(next) : null;
 }
 
 /** The NYSE day kind of the injected clock's instant. */
 export function nyseDayKindAt(cl: ChileWallClock): SyncSourceDayKind {
-  return nyDayKind(nyseWallClock(scheduleInstant(cl)).ymd);
-}
-
-/** The LSE day kind of the injected clock's instant (London's calendar day, not Chile's). */
-export function londonDayKindAt(cl: ChileWallClock): SyncSourceDayKind {
-  return londonDayKind(londonWallClock(scheduleInstant(cl)).ymd);
+  return nyDayKind(marketWallClock(NYSE, scheduleInstant(cl)).ymd);
 }
 
 /**
- * London Stock Exchange EOD — London calendar only: today 16:40 London while the session is
- * still open or closing, else the next LSE trading day; UK bank holidays and weekends skip,
- * Chilean and US holidays do not.
+ * A per-market EOD source's day kind at the injected clock's instant, on the market's own day. A
+ * market on the Chile calendar (Santiago) reads the Chile day's kind, a holiday on a weekend
+ * included.
  */
-export function stocksLondonNextSync(cl: ChileWallClock): SyncWallTime | null {
-  const lon = londonWallClock(scheduleInstant(cl));
-  if (isLondonTradingDay(lon.ymd) && !isLondonEodSyncWindow(lon)) {
-    return { ymd: lon.ymd, hour: LONDON_EOD_SYNC_AFTER_HOUR_LONDON, minute: LONDON_EOD_SYNC_AFTER_MINUTE_LONDON, timeZone: "Europe/London" };
-  }
-  const next = nextLondonTradingDayYmd(chileCalendarAddDays(lon.ymd, 1));
-  return next
-    ? { ymd: next, hour: LONDON_EOD_SYNC_AFTER_HOUR_LONDON, minute: LONDON_EOD_SYNC_AFTER_MINUTE_LONDON, timeZone: "Europe/London" }
-    : null;
+export function marketDayKindAt(market: MarketId, cl: ChileWallClock): SyncSourceDayKind {
+  if (requireMarket(market).day_basis === "chile_calendar") return chileDayKind(cl.ymd);
+  return marketDayKind(market, marketWallClock(market, scheduleInstant(cl)).ymd);
 }
 
 /**
- * Bolsa de Santiago EOD — Chile calendar only: today 17:10 while the session is still
- * open/closing, else the next Chile business day; Chilean holidays and weekends skip, NYSE
- * holidays do not.
+ * A per-market EOD source's next wake, on the market's calendar only: today's EOD due time
+ * (`marketEodDueMinutes`: the session's close plus the market's lag) while it is still ahead,
+ * else the due time of its next trading day, in the market's own zone.
  */
-export function stocksSantiagoNextSync(cl: ChileWallClock): SyncWallTime | null {
-  if (isChileBusinessDay(cl.ymd) && !isSantiagoEodSyncWindow(cl)) {
-    return chileTimeToday(cl, SANTIAGO_EOD_SYNC_AFTER_HOUR_CHILE, SANTIAGO_EOD_SYNC_AFTER_MINUTE_CHILE);
-  }
-  const next = nextChileBusinessDayYmd(cl.ymd);
-  return next ? chileTimeOnYmd(next, SANTIAGO_EOD_SYNC_AFTER_HOUR_CHILE, SANTIAGO_EOD_SYNC_AFTER_MINUTE_CHILE) : null;
+export function stocksMarketNextSync(market: MarketId, cl: ChileWallClock): SyncWallTime | null {
+  const local = marketWallClock(market, scheduleInstant(cl));
+  const timeZone = requireMarket(market).time_zone;
+  const dueAt = (ymd: string): SyncWallTime => {
+    const due = marketEodDueMinutes(market, ymd);
+    if (due == null) throw new Error(`${market}: ${ymd} is no trading day`);
+    return { ymd, hour: Math.floor(due / 60), minute: due % 60, timeZone };
+  };
+  if (isMarketTradingDay(market, local.ymd) && !isMarketEodSyncWindow(market, local)) return dueAt(local.ymd);
+  const next = nextMarketTradingDayYmd(market, chileCalendarAddDays(local.ymd, 1));
+  return next ? dueAt(next) : null;
 }
 
 /** Yahoo USD/CLP: the fx day end, 17:05 New York on weekdays (`forexDay.ts`). */

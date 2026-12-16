@@ -29,6 +29,7 @@ import { nextLiveQuotesTickAtMs, tickFailedWholesale } from "./liveMarketQuotesS
 import { ScheduledJob, atStartThen, nextAlignedMs, type ScheduledJobSpec } from "./schedulerKernel.js";
 import { ensureWatchlistEquityHistoryDepth, listWatchlistEquitySeriesKeys } from "./watchlist.js";
 import { liveStreamConnected, liveStreamCoverage, startYahooPriceStream } from "./yahooPriceStream.js";
+import { isAroundTheClockMarket } from "./marketSession.js";
 
 /** After a resume, how long to give the network before the first fetch. */
 export const LIVE_QUOTES_RESUME_NETWORK_WAIT_MS = 10_000;
@@ -42,7 +43,7 @@ export const LIVE_QUOTES_RETRY_DELAYS_MS: readonly number[] = [15_000, 45_000];
  * crypto trades around the clock and keeps the base cadence.
  */
 function pricedSessionOpenPredicate(): (at: Date) => boolean {
-  const kinds = [...new Set(listWatchlistEquitySeriesKeys().map((t) => equityMarketKind(t)))].filter((k) => k !== "crypto24");
+  const kinds = [...new Set(listWatchlistEquitySeriesKeys().map((t) => equityMarketKind(t)))].filter((k) => !isAroundTheClockMarket(k));
   return (at) => kinds.some((kind) => isEquityRegularSessionOpen(kind, at));
 }
 

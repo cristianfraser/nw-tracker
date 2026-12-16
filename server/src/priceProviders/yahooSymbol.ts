@@ -24,6 +24,8 @@ const YAHOO_EXCHANGE_SUFFIXES: Readonly<Record<string, string | null>> = {
   ".MC": "XMAD",
   ".SW": "XSWX",
   ".HK": "XHKG",
+  ".KS": "XKRX", // KOSPI (Korea Exchange)
+  ".KQ": "XKOS", // KOSDAQ
   ".T": "XTKS",
   ".AX": "XASX",
   ".SA": "BVMF",

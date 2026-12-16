@@ -4,8 +4,9 @@ import { chileCalendarAddDays, chileCalendarTodayYmd, dateAtTimeZoneWallClock } 
 import { buildDashboardAccountRows } from "./dashboardAccounts.js";
 import { db } from "./db.js";
 import { insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
-import { isChileBusinessDay, isNyseTradingDay } from "./marketHolidays.js";
+import { isChileBusinessDay } from "./marketHolidays.js";
 import { snapshotTables } from "./test/snapshotTables.js";
+import { NYSE, isMarketTradingDay } from "./marketSession.js";
 
 /**
  * Each dashboard row is its own cache entry (`dashboardAccounts.ts`): a live-quote tick that moves
@@ -32,7 +33,7 @@ const PREFIX = "dashboard.page_bundle|";
 /** The latest day both markets traded, at 14:00 New York (as `test/liveTickParity.ts`). */
 function tradingAfternoon(): Date {
   let d = chileCalendarTodayYmd();
-  while (!isNyseTradingDay(d) || !isChileBusinessDay(d)) d = chileCalendarAddDays(d, -1);
+  while (!isMarketTradingDay(NYSE, d) || !isChileBusinessDay(d)) d = chileCalendarAddDays(d, -1);
   return dateAtTimeZoneWallClock(d, 14, 0, "America/New_York");
 }
 

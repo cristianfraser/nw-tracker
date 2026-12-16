@@ -14,8 +14,12 @@ export type SyncSourceId =
   | "sbif_utm"
   | "sbif_ipc"
   | "stocks_nyse"
+  // One per server `MARKET_EOD_SOURCES` entry (`syncSourceIds.ts`).
   | "stocks_santiago"
   | "stocks_london"
+  | "stocks_seoul"
+  | "stocks_tokyo"
+  | "stocks_hong_kong"
   | "yahoo_fx_usd"
   | "fx_pairs"
   | "crypto_eod";
@@ -28,7 +32,8 @@ export interface SyncSourceWallTime {
   ymd: string;
   hour: number;
   minute: number;
-  timeZone: "America/Santiago" | "America/New_York" | "Europe/London";
+  /** IANA zone of the wall time: Chile's, or the market's own for an end-of-day source. */
+  timeZone: string;
 }
 
 /** A stale source that holds everything its publisher has: the publisher is the one behind. */

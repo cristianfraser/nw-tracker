@@ -1,6 +1,7 @@
 import { isChileanNumber, parseChileanNumber } from "nw-tracker-contracts";
 import { insertAppMessage } from "./appMessages.js";
 import { recordScheduledJobRun, scheduledJobLastRunAt } from "./scheduledJobRuns.js";
+import { MARKET_EOD_SOURCES, type MarketEodSource } from "./syncSourceIds.js";
 
 export type SyncChangeGroup =
   | "afp"
@@ -12,8 +13,7 @@ export type SyncChangeGroup =
   | "sbif_ipc"
   | "fintual"
   | "stocks_nyse"
-  | "stocks_santiago"
-  | "stocks_london"
+  | MarketEodSource
   | "yahoo_fx_usd"
   | "crypto_eod"
   | "tickers";
@@ -114,8 +114,7 @@ const FLAT_GROUP_ORDER: SyncChangeGroup[] = [
 const SECTION_GROUPS: { group: SyncChangeGroup; title: string }[] = [
   { group: "fintual", title: "Fintual" },
   { group: "stocks_nyse", title: "NYSE stocks" },
-  { group: "stocks_santiago", title: "Santiago stocks" },
-  { group: "stocks_london", title: "London stocks" },
+  ...MARKET_EOD_SOURCES.map(({ source, label }) => ({ group: source, title: label })),
   { group: "yahoo_fx_usd", title: "Yahoo USD/CLP" },
   { group: "crypto_eod", title: "Crypto" },
   { group: "tickers", title: "Tickers" },
@@ -139,6 +138,7 @@ function parseSyncFormattedNumber(raw: string): number | null {
 }
 
 function formatDeltaForGroup(group: SyncChangeGroup, delta: number): string {
+  if (MARKET_EOD_SOURCES.some((m) => m.source === group)) return formatSyncClose(delta);
   switch (group) {
     case "afp":
     case "fintual":
@@ -150,8 +150,6 @@ function formatDeltaForGroup(group: SyncChangeGroup, delta: number): string {
     case "sbif_uf":
       return formatSyncUfRate(delta);
     case "stocks_nyse":
-    case "stocks_santiago":
-    case "stocks_london":
     case "crypto_eod":
       return formatSyncClose(delta);
     case "sbif_ipc":
@@ -184,7 +182,7 @@ export type EquityEodRow = { trade_date: string; close: number };
 
 /** Build a sync-log change when trade date or close moved forward. */
 export function equityEodSyncFieldChange(
-  group: Extract<SyncChangeGroup, "stocks_nyse" | "stocks_santiago" | "stocks_london" | "crypto_eod">,
+  group: Extract<SyncChangeGroup, "stocks_nyse" | MarketEodSource | "crypto_eod">,
   label: string,
   before: EquityEodRow | null,
   after: EquityEodRow | null

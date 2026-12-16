@@ -30,6 +30,7 @@ import {
   type PanelAccountCreate,
   type PanelAccountUpdate,
 } from "nw-tracker-contracts/requests/accounts";
+import { isAroundTheClockMarket } from "./marketSession.js";
 
 /**
  * Unified Panel → Accounts create. The account's *behavior* is carried by its leaf category
@@ -134,7 +135,7 @@ function createOptionContractAccount(acc: PanelAccountCreateBody["account"]): Pa
   const underlying = (o.underlying ?? "").trim().toUpperCase();
   if (!underlying || !/^[A-Z0-9.-]+$/.test(underlying)) fail(400, "account.option.underlying is invalid");
   requireRegisteredTicker(underlying, "the underlying");
-  if (equityMarketKind(underlying) === "crypto24") fail(400, "an option's underlying is a listed stock or ETF, not a coin");
+  if (isAroundTheClockMarket(equityMarketKind(underlying))) fail(400, "an option's underlying is a listed stock or ETF, not a coin");
   if (equityQuoteCurrency(underlying) !== "usd") fail(400, `the underlying ${underlying} is not quoted in USD (USD options only)`);
   if (o.right !== "C" && o.right !== "P") fail(400, "account.option.right must be C or P");
   const strike = typeof o.strike === "number" ? o.strike : Number(o.strike);
@@ -209,7 +210,7 @@ export function createPanelAccount(body: PanelAccountCreateBody): PanelAccountCr
       if (!["BTC-USD", "ETH-USD"].includes(ticker)) {
         fail(400, "crypto accounts only support BTC-USD or ETH-USD tickers");
       }
-    } else if (equityMarketKind(ticker) === "crypto24") {
+    } else if (isAroundTheClockMarket(equityMarketKind(ticker))) {
       fail(400, "equity accounts do not support crypto tickers (use account_type crypto)");
     }
     const categoryKey = (acc.category_slug?.trim() || slugify(ticker)).toLowerCase();

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { equityHeldSessionQuote } from "./equityQuote.js";
-import { enrichNyseEodSeriesFromMeta, parseYahooDailyCloseSeries } from "./equityYahooEod.js";
+import { enrichEodSeriesFromMeta, parseYahooDailyCloseSeries } from "./equityYahooEod.js";
 import {
   getLatestLiveEquityQuoteRow,
   getLatestOffHoursEquityQuoteRow,
@@ -10,13 +10,13 @@ import {
 } from "./liveMarketQuotesDb.js";
 import { writeStreamOffHoursQuotes } from "./liveMarketQuotesSync.js";
 import { liveQuoteMovesSince, resetLiveQuotesStampForTest } from "./liveQuotesStamp.js";
-import { nextNyseSessionYmd } from "./marketHolidays.js";
 import {
   forgetOffHoursPricesSettingForTest,
   nyseOffHoursSessionAt,
   offHoursLiveInputKey,
   setOffHoursPricesSetting,
 } from "./offHoursPrices.js";
+import { NYSE, nextMarketSessionYmd } from "./marketSession.js";
 
 const T = "VTOFFH";
 
@@ -55,7 +55,12 @@ describe("nyseOffHoursSessionAt (EST, New York = UTC−5)", () => {
     expect(nyseOffHoursSessionAt(at("2026-11-26T03:00:00Z"))).toBeNull(); // Wed 22:00
     expect(nyseOffHoursSessionAt(at("2026-11-26T20:00:00Z"))).toBeNull(); // Thu 15:00
     expect(nyseOffHoursSessionAt(at("2026-11-27T03:00:00Z"))).toEqual({ session: "overnight", sessionYmd: "2026-11-27" }); // Thu 22:00
-    expect(nextNyseSessionYmd("2026-11-25")).toBe("2026-11-27");
+    expect(nextMarketSessionYmd(NYSE, "2026-11-25")).toBe("2026-11-27");
+  });
+
+  it("starts post-market at the early close (13:00 on 2026-11-27)", () => {
+    expect(nyseOffHoursSessionAt(at("2026-11-27T17:59:00Z"))).toBeNull(); // 12:59, regular
+    expect(nyseOffHoursSessionAt(at("2026-11-27T18:00:00Z"))).toEqual({ session: "post", sessionYmd: "2026-11-27" }); // 13:00
   });
 });
 
@@ -190,9 +195,9 @@ describe("Yahoo guards (off-hours trading from 2026-12-06)", () => {
   it("never stores a stock's off-hours meta price as the close", () => {
     const series = { dates: ["2026-12-03"], closes: [600] };
     expect(() =>
-      enrichNyseEodSeriesFromMeta("SPY", series, { regularMarketPrice: 605, regularMarketTime: sec("2026-12-04T23:30:00Z"), instrumentType: "ETF" }, "2026-12-04")
+      enrichEodSeriesFromMeta(NYSE, "SPY", series, { regularMarketPrice: 605, regularMarketTime: sec("2026-12-04T23:30:00Z"), instrumentType: "ETF" }, "2026-12-04")
     ).toThrow(/outside the regular session/);
-    const ok = enrichNyseEodSeriesFromMeta(
+    const ok = enrichEodSeriesFromMeta(NYSE,
       "SPY",
       series,
       { regularMarketPrice: 605, regularMarketTime: sec("2026-12-04T21:00:00Z"), instrumentType: "ETF" },
@@ -200,7 +205,7 @@ describe("Yahoo guards (off-hours trading from 2026-12-06)", () => {
     );
     expect(ok.series.closes).toEqual([600, 605]);
     // An index's late print (^GSPC at 16:45) is not held to the stock window.
-    const index = enrichNyseEodSeriesFromMeta(
+    const index = enrichEodSeriesFromMeta(NYSE,
       "DX-Y.NYB",
       series,
       { regularMarketPrice: 105, regularMarketTime: sec("2026-12-04T21:45:00Z"), instrumentType: "INDEX" },

@@ -17,7 +17,11 @@ import {
   shouldUseRiskyNorrisProxyMtm,
 } from "./riskyNorrisProxyMtm.js";
 import * as marketHolidays from "./marketHolidays.js";
-import * as nyseSession from "./nyseSession.js";
+import * as marketSession from "./marketSession.js";
+
+const realMarketWallClock = marketSession.marketWallClock;
+const realIsMarketTradingDay = marketSession.isMarketTradingDay;
+const realIsBeforeMarketOpen = marketSession.isBeforeMarketOpen;
 import * as fintualPublishDate from "./fintualPublishDate.js";
 import * as fintualFundUnitDaily from "./fintualFundUnitDaily.js";
 import * as fintualCertV2Reconcile from "./fintualCertV2Reconcile.js";
@@ -94,19 +98,21 @@ describe("shouldUseRiskyNorrisProxyMtm", () => {
   }
 
   function stubNyClock(ymd: string, hour: number, minute = 0) {
-    vi.spyOn(nyseSession, "nyseWallClock").mockReturnValue({
-      ymd,
-      year: Number(ymd.slice(0, 4)),
-      month: Number(ymd.slice(5, 7)),
-      day: Number(ymd.slice(8, 10)),
-      hour,
-      minute,
-      weekday: 1,
-    });
+    vi.spyOn(marketSession, "marketWallClock").mockImplementation((market, now) =>
+      market === "nyse" ? {
+        ymd,
+        year: Number(ymd.slice(0, 4)),
+        month: Number(ymd.slice(5, 7)),
+        day: Number(ymd.slice(8, 10)),
+        hour,
+        minute,
+        weekday: 1,
+      } : realMarketWallClock(market, now)
+    );
   }
 
   function stubNyseTrading(trading: boolean) {
-    vi.spyOn(marketHolidays, "isNyseTradingDay").mockReturnValue(trading);
+    vi.spyOn(marketSession, "isMarketTradingDay").mockImplementation((market, ymd) => (market === "nyse" ? trading : realIsMarketTradingDay(market, ymd)));
     stubNyClock("2026-06-29", 10);
   }
 
@@ -151,7 +157,7 @@ describe("shouldUseRiskyNorrisProxyMtm", () => {
     // 2026-11-26 (Thu): NYSE closed, Chile works. Fintual's cuota for the day carries Wednesday's
     // US closes at Thursday's observado, so it moves by the fx alone; the proxy follows it.
     // Chile UTC−3, New York EST UTC−5.
-    expect(marketHolidays.isNyseTradingDay("2026-11-26")).toBe(false);
+    expect(marketSession.isMarketTradingDay("nyse", "2026-11-26")).toBe(false);
     expect(marketHolidays.isChileBusinessDay("2026-11-26")).toBe(true);
     stubSettledForDay("2026-11-25");
     stubObservadoWindowFrom09();
@@ -191,7 +197,7 @@ describe("shouldUseRiskyNorrisProxyMtm", () => {
     stubNyseTrading(true);
     stubToday("2026-06-29"); // Mon, Chile holiday
     vi.spyOn(marketHolidays, "isChileBusinessDay").mockImplementation((ymd: string) => ymd !== "2026-06-29");
-    vi.spyOn(nyseSession, "isBeforeNyseRegularOpen").mockReturnValue(false);
+    vi.spyOn(marketSession, "isBeforeMarketOpen").mockImplementation((market, now) => (market === "nyse" ? false : realIsBeforeMarketOpen(market, now)));
     expect(shouldUseRiskyNorrisProxyMtm(APV, new Date())).toBe(true);
   });
 
@@ -200,22 +206,22 @@ describe("shouldUseRiskyNorrisProxyMtm", () => {
     stubNyseTrading(true);
     stubToday("2026-06-29");
     vi.spyOn(marketHolidays, "isChileBusinessDay").mockImplementation((ymd: string) => ymd !== "2026-06-29");
-    vi.spyOn(nyseSession, "isBeforeNyseRegularOpen").mockReturnValue(true);
+    vi.spyOn(marketSession, "isBeforeMarketOpen").mockImplementation((market, now) => (market === "nyse" ? true : realIsBeforeMarketOpen(market, now)));
     expect(shouldUseRiskyNorrisProxyMtm(APV, new Date())).toBe(false);
   });
 
   // Chile runs ahead of New York (1h since Chile's 2026-09-06 spring-forward, 2h once New York
   // falls back): between Chile midnight and New York midnight the Chile day has rolled but the
   // session has not. 2026-09-11 00:00–01:00 Chile re-armed the proxy against the settled 09-10
-  // cuota (APV +286k) and snapped back at 01:00. These scenarios use real instants — the NYSE
-  // clock helpers call each other inside their module, so a namespace spy on nyseWallClock
-  // would not reach isBeforeNyseRegularOpen.
+  // cuota (APV +286k) and snapped back at 01:00. These scenarios use real instants — the session
+  // engine's helpers call each other inside their module, so a namespace spy on marketWallClock
+  // would not reach isBeforeMarketOpen.
   it("keeps the official cuota in the Chile-midnight gap after a settled evening (business day)", () => {
     stubSettledForDay("2026-09-10"); // Thu evening poll landed the 09-10 cuota; no 09-11 poll yet
     const now = new Date("2026-09-11T03:09:00Z"); // Chile Fri 00:09 (UTC−3), New York Thu 23:09 (EDT)
     expect(chileDate.chileWallClockAt(now).ymd).toBe("2026-09-11");
-    expect(nyseSession.nyseWallClock(now).ymd).toBe("2026-09-10");
-    expect(nyseSession.isBeforeNyseRegularOpen(now)).toBe(false);
+    expect(marketSession.marketWallClock("nyse", now).ymd).toBe("2026-09-10");
+    expect(marketSession.isBeforeMarketOpen("nyse", now)).toBe(false);
     expect(shouldUseRiskyNorrisProxyMtm(APV, now)).toBe(false);
   });
 
@@ -227,7 +233,7 @@ describe("shouldUseRiskyNorrisProxyMtm", () => {
     const now = new Date("2026-09-12T03:30:00Z");
     expect(chileDate.chileWallClockAt(now).ymd).toBe("2026-09-12");
     expect(marketHolidays.isChileBusinessDay("2026-09-12")).toBe(false);
-    expect(nyseSession.nyseWallClock(now).ymd).toBe("2026-09-11");
+    expect(marketSession.marketWallClock("nyse", now).ymd).toBe("2026-09-11");
     expect(inPendingCuotaProxyHold(APV, now)).toBe(false);
     expect(shouldUseRiskyNorrisProxyMtm(APV, now)).toBe(false);
   });
@@ -235,10 +241,10 @@ describe("shouldUseRiskyNorrisProxyMtm", () => {
   it("re-arms at the next NYSE open, not at Chile midnight", () => {
     stubSettledForDay("2026-09-10");
     const preOpen = new Date("2026-09-11T13:29:00Z"); // Fri 09:29 New York
-    expect(nyseSession.isBeforeNyseRegularOpen(preOpen)).toBe(true);
+    expect(marketSession.isBeforeMarketOpen("nyse", preOpen)).toBe(true);
     expect(shouldUseRiskyNorrisProxyMtm(APV, preOpen)).toBe(false);
     const open = new Date("2026-09-11T13:30:00Z"); // Fri 09:30 New York: the 09-10 settle no longer covers the session
-    expect(nyseSession.isBeforeNyseRegularOpen(open)).toBe(false);
+    expect(marketSession.isBeforeMarketOpen("nyse", open)).toBe(false);
     expect(shouldUseRiskyNorrisProxyMtm(APV, open)).toBe(true);
   });
 
@@ -252,8 +258,8 @@ describe("shouldUseRiskyNorrisProxyMtm", () => {
     );
     const now = new Date("2026-12-09T03:30:00Z");
     expect(chileDate.chileWallClockAt(now).ymd).toBe("2026-12-09");
-    expect(nyseSession.nyseWallClock(now).ymd).toBe("2026-12-08");
-    expect(marketHolidays.isNyseTradingDay("2026-12-08")).toBe(true);
+    expect(marketSession.marketWallClock("nyse", now).ymd).toBe("2026-12-08");
+    expect(marketSession.isMarketTradingDay("nyse", "2026-12-08")).toBe(true);
     expect(inPendingCuotaProxyHold(APV, now)).toBe(true);
     expect(shouldUseRiskyNorrisProxyMtm(APV, now)).toBe(true);
   });
@@ -264,7 +270,7 @@ describe("shouldUseRiskyNorrisProxyMtm", () => {
     // Until 2026-09-17 the hold ended at New York midnight and the weekend showed the carries.
     stubSettledForDay("2026-09-20"); // last (forward-published) cuota; Monday not polled yet
     expect(marketHolidays.isChileBusinessDay("2026-09-18")).toBe(false);
-    expect(marketHolidays.isNyseTradingDay("2026-09-18")).toBe(true);
+    expect(marketSession.isMarketTradingDay("nyse", "2026-09-18")).toBe(true);
     const probes: [string, boolean][] = [
       ["2026-09-18T12:00:00Z", false], // Fri 09:00 Chile, pre-open: last official cuota
       ["2026-09-18T14:00:00Z", true], // Fri 11:00 Chile: live session
@@ -357,15 +363,17 @@ describe("inPendingCuotaProxyHold", () => {
     vi.spyOn(fintualCertV2Reconcile, "fintualCertV2PollReconciled").mockReturnValue(settled);
   }
   function stubNyYmd(ymd: string) {
-    vi.spyOn(nyseSession, "nyseWallClock").mockReturnValue({
-      ymd,
-      year: Number(ymd.slice(0, 4)),
-      month: Number(ymd.slice(5, 7)),
-      day: Number(ymd.slice(8, 10)),
-      hour: 8,
-      minute: 0,
-      weekday: 2,
-    });
+    vi.spyOn(marketSession, "marketWallClock").mockImplementation((market, now) =>
+      market === "nyse" ? {
+        ymd,
+        year: Number(ymd.slice(0, 4)),
+        month: Number(ymd.slice(5, 7)),
+        day: Number(ymd.slice(8, 10)),
+        hour: 8,
+        minute: 0,
+        weekday: 2,
+      } : realMarketWallClock(market, now)
+    );
   }
 
   it("keeps the proxy pre-open the morning after a holiday (prior session was a Chile holiday)", () => {
@@ -376,7 +384,7 @@ describe("inPendingCuotaProxyHold", () => {
       (ymd: string) => ymd !== "2026-06-29"
     );
     stubNyYmd("2026-06-30");
-    vi.spyOn(nyseSession, "isBeforeNyseRegularOpen").mockReturnValue(true);
+    vi.spyOn(marketSession, "isBeforeMarketOpen").mockImplementation((market, now) => (market === "nyse" ? true : realIsBeforeMarketOpen(market, now)));
     expect(inPendingCuotaProxyHold(APV, new Date())).toBe(true);
   });
 
@@ -386,7 +394,7 @@ describe("inPendingCuotaProxyHold", () => {
     vi.spyOn(chileDate, "chileCalendarTodayYmd").mockReturnValue("2026-06-30");
     vi.spyOn(marketHolidays, "isChileBusinessDay").mockReturnValue(true);
     stubNyYmd("2026-06-30");
-    vi.spyOn(nyseSession, "isBeforeNyseRegularOpen").mockReturnValue(true);
+    vi.spyOn(marketSession, "isBeforeMarketOpen").mockImplementation((market, now) => (market === "nyse" ? true : realIsBeforeMarketOpen(market, now)));
     expect(inPendingCuotaProxyHold(APV, new Date())).toBe(false);
   });
 
@@ -398,7 +406,7 @@ describe("inPendingCuotaProxyHold", () => {
       (ymd: string) => ymd !== "2026-06-29"
     );
     stubNyYmd("2026-06-30");
-    vi.spyOn(nyseSession, "isBeforeNyseRegularOpen").mockReturnValue(true);
+    vi.spyOn(marketSession, "isBeforeMarketOpen").mockImplementation((market, now) => (market === "nyse" ? true : realIsBeforeMarketOpen(market, now)));
     expect(inPendingCuotaProxyHold(APV, new Date())).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { chileCalendarAddDays } from "./chileDate.js";
 import { observadoFrameFxForDay } from "./fxObservadoFrame.js";
-import { isChileBusinessDay, isNyseTradingDay } from "./marketHolidays.js";
-import { isBeforeNyseRegularOpen, nyseWallClock } from "./nyseSession.js";
+import { isChileBusinessDay } from "./marketHolidays.js";
+import { NYSE, isBeforeMarketOpen, isMarketTradingDay, marketWallClock } from "./marketSession.js";
 
 /**
  * The days the Risky Norris proxy values on their own, shared by the account marks
@@ -15,7 +15,7 @@ import { isBeforeNyseRegularOpen, nyseWallClock } from "./nyseSession.js";
  * basket at its last closes, the fx leg on the day itself.
  */
 export function isFxOnlyProxyDay(ymd: string): boolean {
-  return !isNyseTradingDay(ymd) && isChileBusinessDay(ymd);
+  return !isMarketTradingDay(NYSE, ymd) && isChileBusinessDay(ymd);
 }
 
 /**
@@ -24,7 +24,7 @@ export function isFxOnlyProxyDay(ymd: string): boolean {
  * one before it.
  */
 export function isProxyValuationDay(ymd: string): boolean {
-  return isNyseTradingDay(ymd) || isFxOnlyProxyDay(ymd);
+  return isMarketTradingDay(NYSE, ymd) || isFxOnlyProxyDay(ymd);
 }
 
 /** The proxy valuation day strictly before `ymd` ({@link isProxyValuationDay}). */
@@ -54,8 +54,8 @@ export function proxyValuationDayOnOrBefore(ymd: string): string | null {
  * weekend, the US holiday before a session's open).
  */
 export function heldProxyValuationDayYmd(now: Date): string | null {
-  const ny = nyseWallClock(now).ymd;
-  if (isNyseTradingDay(ny)) return isBeforeNyseRegularOpen(now) ? priorProxyValuationDayYmd(ny) : ny;
+  const ny = marketWallClock(NYSE, now).ymd;
+  if (isMarketTradingDay(NYSE, ny)) return isBeforeMarketOpen(NYSE, now) ? priorProxyValuationDayYmd(ny) : ny;
   if (isFxOnlyProxyDay(ny) && observadoFrameFxForDay(ny, now).source === "carry") {
     return priorProxyValuationDayYmd(ny);
   }

@@ -1,6 +1,7 @@
 /**
  * Read the holiday libraries and send the calendars as one `calendar.holidays`
- * (docs/holiday-calendars-plan.md).
+ * (docs/holiday-calendars-plan.md), then the exchanges' sessions as one `calendar.sessions`
+ * (`python/market_sessions.py`, the exchange_calendars library; docs/market-data-model-plan.md).
  *
  *   npm run fetch:holiday-calendars -w nw-tracker-ingest           # nightly; reads at most once a week
  *   … -- --force                                                   # read now whatever the last read was
@@ -19,7 +20,10 @@ import { promisify } from "node:util";
 import {
   holidayCalendarsKind,
   holidayKeyOfLibraryName,
+  marketSessionsKind,
   type HolidayCalendarCode,
+  type MarketCalendar,
+  type MarketSessionsApplyDetails,
   type HolidayCalendarsApplyDetails,
   type HolidayCalendarsPayload,
 } from "nw-tracker-contracts";
@@ -65,6 +69,19 @@ async function readLibrary(throughYear: number): Promise<ScriptOutput> {
   });
   // json-ok: stdout of our own holiday_calendars.py
   return JSON.parse(stdout) as ScriptOutput;
+}
+
+/** The exchanges whose sessions are read (a calendar no market uses is listed by the server, never stored). */
+const SESSION_CALENDARS = ["XNYS", "XLON", "XKRX", "XTKS", "XHKG"] as const;
+
+async function readSessions(throughYear: number): Promise<{ library_version: string; calendars: MarketCalendar[] }> {
+  const { stdout } = await run(
+    ingestPython(),
+    ["-W", "ignore", path.join(pythonDir(), "market_sessions.py"), `--from=${FROM_YEAR}-01-01`, `--through=${throughYear}-12-31`, ...SESSION_CALENDARS],
+    { maxBuffer: 16 * 1024 * 1024 }
+  );
+  // json-ok: stdout of our own market_sessions.py; the client validates the payload before sending
+  return JSON.parse(stdout) as { library_version: string; calendars: MarketCalendar[] };
 }
 
 async function readReferencePages(firstYear: number): Promise<NonNullable<HolidayCalendarsPayload["monthly_check"]>> {
@@ -114,10 +131,27 @@ async function main(): Promise<number> {
       reportStepResult({ problems: [`CONFLICT: ${result.message ?? ""}`] });
       return 1;
     }
+    const sessions = await readSessions(year + YEARS_AHEAD);
+    const sent = await ingestClient().send(
+      marketSessionsKind,
+      { read_at: payload.read_at, library_version: sessions.library_version, calendars: sessions.calendars },
+      { channel: "api", ref: `sessions|${payload.read_at}` },
+      { dryRun }
+    );
+    const s = sent.details as MarketSessionsApplyDetails | undefined;
+    log(
+      `sessions ${sessions.library_version}: ${sent.status}; changed ${s?.changes.map((c) => `${c.market} +${c.added.length} -${c.removed.length} ~${c.retimed.length}`).join(", ") || "nothing"}` +
+        (s?.unused_calendars.length ? `; no market yet for ${s.unused_calendars.join(", ")}` : "")
+    );
+    if (sent.status === "conflict") {
+      reportStepResult({ problems: [`CONFLICT (sessions): ${sent.message ?? ""}`] });
+      return 1;
+    }
     if (!dryRun) {
       fs.writeFileSync(stateFile(), JSON.stringify({ last_read_at: payload.read_at, last_check_month: checkDue ? month : state.last_check_month }, null, 2) + "\n");
     }
-    reportStepResult(d != null && d.changes.length === 0 ? { nothing_to_do: "no holiday changed" } : { inserted: d?.changes.length ?? 0 });
+    const changed = (d?.changes.length ?? 0) + (s?.changes.length ?? 0);
+    reportStepResult(changed === 0 ? { nothing_to_do: "no holiday or session changed" } : { inserted: changed });
     return 0;
   } catch (err) {
     reportStepResult({ problems: [`FAILED: ${describeIngestFailure(err)}`] });

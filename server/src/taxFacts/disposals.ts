@@ -22,6 +22,7 @@ import { equityMarketKind, type EquityMarketKind } from "../equityQuote.js";
 import { loadEquityTaxLotEvents } from "../equityTaxLotEvents.js";
 import { optionAssignmentAdjustments } from "../optionTaxLotEvents.js";
 import { realizeTaxLots, type TaxLotDisposal, type TaxLotEvent, type TaxLotMethod } from "../taxLots.js";
+import { isAroundTheClockMarket } from "../marketSession.js";
 
 export type DisposalKind = "equity" | "crypto" | "fund";
 
@@ -52,7 +53,7 @@ export function equityLotAccounts(): EquityLotAccount[] {
     .all() as { id: number; name: string; equity_ticker: string }[];
   return rows
     .map((a) => ({ accountId: a.id, accountName: a.name, ticker: a.equity_ticker, market: equityMarketKind(a.equity_ticker) }))
-    .filter((a) => a.market !== "crypto24");
+    .filter((a) => !isAroundTheClockMarket(a.market));
 }
 
 /**

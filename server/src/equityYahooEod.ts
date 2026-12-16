@@ -3,14 +3,11 @@
  * Requires a normal browser User-Agent or Yahoo returns 401.
  */
 
-import { chileWallClockAt } from "./chileDate.js";
-import { equityMarketKind, unknownEquityMarketKind, type EquityMarketKind } from "./equityQuote.js";
+import { equityMarketKind } from "./equityQuote.js";
 import { BROWSER_USER_AGENT, fetchOutboundText } from "./outboundFetch.js";
 import { isWeekendYmd } from "./marketHolidays.js";
-import { nyseWallClock, nyseYmdFromUnix } from "./nyseSession.js";
-import { isNyseTradingDay } from "./marketHolidays.js";
-import { londonYmdFromUnix } from "./londonSession.js";
 import { yearMonthNumbers } from "./requireAt.js";
+import { isMarketTradingDay, marketSessionTimes, marketWallClock, marketYmdFromUnix, NYSE, requireMarket, ymdInZoneFromUnix, type MarketId } from "./marketSession.js";
 
 export type EodCloseSeries = { dates: string[]; closes: number[] };
 
@@ -138,22 +135,23 @@ export async function fetchYahooLiveQuote(symbol: string): Promise<YahooLiveQuot
  */
 function isNyseListedStock(symbol: string, meta: YahooChartMeta | undefined): boolean {
   if (meta?.instrumentType !== "EQUITY" && meta?.instrumentType !== "ETF") return false;
-  return yahooSymbolCalendar(symbol) === "nyse";
+  return yahooSymbolCalendar(symbol).market === NYSE;
 }
 
-const NYSE_REGULAR_TIME_FROM_MIN = 9 * 60 + 30;
-/** The 16:00 close prints a second or two late (QQQ 16:00:01); a few minutes more for the auction. */
-const NYSE_REGULAR_TIME_UNTIL_MIN = 16 * 60 + 10;
+/** The close prints a second or two late (QQQ 16:00:01); a few minutes more for the auction. */
+const NYSE_REGULAR_TIME_AFTER_CLOSE_MIN = 10;
 
 /**
- * A NYSE stock's `regularMarketTime` outside about 09:30–16:10 New York on a trading day is not a
- * regular-session price (off-hours trading from 2026-12-06): the message, or null when it is one.
+ * A NYSE stock's `regularMarketTime` outside its session (09:30 to ten minutes past the close,
+ * 16:10 New York, 13:10 on an early close) is not a regular-session price (off-hours trading from
+ * 2026-12-06): the message, or null when it is one.
  */
 function nyseRegularMarketTimeError(symbol: string, meta: YahooChartMeta | undefined, rt: number): string | null {
   if (!isNyseListedStock(symbol, meta)) return null;
-  const ny = nyseWallClock(new Date(rt * 1000));
+  const ny = marketWallClock(NYSE, new Date(rt * 1000));
   const minutes = ny.hour * 60 + ny.minute;
-  if (isNyseTradingDay(ny.ymd) && minutes >= NYSE_REGULAR_TIME_FROM_MIN && minutes <= NYSE_REGULAR_TIME_UNTIL_MIN) return null;
+  const times = marketSessionTimes(NYSE, ny.ymd);
+  if (times != null && minutes >= times.open && minutes <= times.close + NYSE_REGULAR_TIME_AFTER_CLOSE_MIN) return null;
   return `Yahoo regularMarketTime for ${symbol} is outside the regular session (${ny.ymd} ${String(ny.hour).padStart(2, "0")}:${String(ny.minute).padStart(2, "0")} New York)`;
 }
 
@@ -164,9 +162,9 @@ function nyseRegularMarketTimeError(symbol: string, meta: YahooChartMeta | undef
  * shift the history by a day: refused.
  */
 function nyseBarStampError(symbol: string, sec: number): string | null {
-  const ny = nyseWallClock(new Date(sec * 1000));
+  const ny = marketWallClock(NYSE, new Date(sec * 1000));
   const minutes = ny.hour * 60 + ny.minute;
-  if (isNyseTradingDay(ny.ymd) && minutes >= 4 * 60 && minutes < 20 * 60) return null;
+  if (isMarketTradingDay(NYSE, ny.ymd) && minutes >= 4 * 60 && minutes < 20 * 60) return null;
   return `Yahoo daily bar for ${symbol} is stamped outside its trading day (${ny.ymd} ${String(ny.hour).padStart(2, "0")}:${String(ny.minute).padStart(2, "0")} New York)`;
 }
 
@@ -183,45 +181,36 @@ export function yahooChartPeriodSeconds(firstMk: string, lastMk: string): { peri
 /** Yahoo's USD/CLP pair: the live dollar and the `fx_daily` source, not an instrument the app holds. */
 export const YAHOO_USD_CLP_SYMBOL = "CLP=X";
 
+/** How a Yahoo chart's bars are dated: the zone a bar's instant is read in, and whether weekend bars are dropped. */
+type YahooChartCalendar = { market: MarketId | null; timeZone: string; weekdaysOnly: boolean };
+
 /**
- * The calendar a Yahoo chart is dated on: an instrument's registered market (`market_symbols`), or
- * the forex day (New York) for the USD/CLP pair — the one Yahoo symbol the app reads that is not
- * in the instrument registry.
+ * The calendar a Yahoo chart is dated on: an instrument's registered market (`market_symbols`,
+ * its zone; a session market drops weekend bars, a Chile-calendar or 24/7 one keeps them), or a
+ * forex pair — the one kind of Yahoo symbol the app reads that is not in the instrument registry.
+ * `CLP=X` prints at 17:00 New York on the day it labels (the fx-day convention `forexDay.ts`
+ * builds on); other pairs (`EURUSD=X`) stamp their daily bar at 00:00 London — the previous evening
+ * in New York, which would label Monday's bar a Sunday — so they are dated on the London clock.
  */
-function yahooSymbolCalendar(symbol: string): EquityMarketKind {
-  // `CLP=X` prints at 17:00 New York on the day it labels. Other forex pairs (`EURUSD=X`) stamp
-  // their daily bar at 00:00 London — the previous evening in New York, which would label
-  // Monday's bar a Sunday — so they are dated on the London calendar.
-  if (symbol === YAHOO_USD_CLP_SYMBOL) return "nyse";
-  if (symbol.endsWith("=X")) return "london";
-  return equityMarketKind(symbol);
+function yahooSymbolCalendar(symbol: string): YahooChartCalendar {
+  if (symbol === YAHOO_USD_CLP_SYMBOL) return { market: null, timeZone: "America/New_York", weekdaysOnly: true };
+  if (symbol.endsWith("=X")) return { market: null, timeZone: "Europe/London", weekdaysOnly: true };
+  const market = equityMarketKind(symbol);
+  const row = requireMarket(market);
+  return { market, timeZone: row.time_zone, weekdaysOnly: row.day_basis === "session" };
 }
 
 /**
- * Bar timestamp → exchange calendar day, explicit per market kind (crypto: UTC, Santiago: Chile,
- * London: Europe/London — Yahoo stamps an LSE daily bar at its 08:00 open —, NYSE and forex `=X`
- * pairs: New York — a CLP=X print at 17:00 NY on D labels D, which is the fx-day convention
- * `forexDay.ts` builds on).
+ * Bar timestamp → calendar day in the chart's zone (crypto: UTC, Santiago: Chile, London:
+ * Europe/London — Yahoo stamps an LSE daily bar at its 08:00 open —, NYSE and `CLP=X`: New York).
  */
 export function yahooBarYmdFromUnix(symbol: string, sec: number): string {
-  const kind = yahooSymbolCalendar(symbol);
-  switch (kind) {
-    case "crypto24":
-      return new Date(sec * 1000).toISOString().slice(0, 10);
-    case "santiago":
-      return chileWallClockAt(new Date(sec * 1000)).ymd;
-    case "london":
-      return londonYmdFromUnix(sec);
-    case "nyse":
-      return nyseYmdFromUnix(sec);
-    default:
-      return unknownEquityMarketKind(kind);
-  }
+  return ymdInZoneFromUnix(yahooSymbolCalendar(symbol).timeZone, sec);
 }
 
 /**
  * Parse daily OHLC series from a Yahoo chart result (drops bars with null close). A symbol on
- * a weekday calendar (NYSE, London) never has a weekend bar: an instrument that trades nearly
+ * a weekday calendar (a session market, a forex pair) never has a weekend bar: an instrument that trades nearly
  * around the clock (the ICE dollar index `DX-Y.NYB`) opens Sunday evening, and the in-progress
  * quote Yahoo appends then is dated Sunday — its own Sunday bars carry no close.
  */
@@ -233,8 +222,7 @@ export function parseYahooDailyCloseSeries(symbol: string, result: YahooChartRes
   }
   const dates: string[] = [];
   const closes: number[] = [];
-  const kind = yahooSymbolCalendar(symbol);
-  const weekdayCalendar = kind === "nyse" || kind === "london";
+  const weekdayCalendar = yahooSymbolCalendar(symbol).weekdaysOnly;
   const stock = isNyseListedStock(symbol, result.meta);
   for (let i = 0; i < ts.length; i++) {
     const c = close[i];
@@ -320,11 +308,17 @@ export async function fetchYahooDailyClosesAndDividends(
 }
 
 /**
- * When Yahoo's daily series omits today's close (null bar after the bell), use chart `meta.regularMarketPrice`
- * for the due NYSE session when `regularMarketTime` matches that session. A stock's meta time
- * outside the regular session throws: an off-hours price is never stored as the close.
+ * When Yahoo's daily series omits a session's close (a null bar after the bell, hours on: Seoul,
+ * Tokyo and Hong Kong fill it the next day), the chart's `meta.regularMarketPrice` stands in for
+ * the due session when `regularMarketTime` is that session's. On NYSE a stock's meta time outside
+ * the regular session throws (an off-hours price is never stored as the close), and the meta print
+ * can precede the closing auction, so the NYSE source settles on the bar alone
+ * (`dueSessionBarClosed`). On another market (`eod_meta_close`) the print counts only when it is
+ * the closing print — stamped from the session's close through its grace (Seoul 15:30:08, Hong
+ * Kong 16:08 after the closing auction); anything else leaves the series as it is.
  */
-export function enrichNyseEodSeriesFromMeta(
+export function enrichEodSeriesFromMeta(
+  market: MarketId,
   symbol: string,
   series: EodCloseSeries,
   meta: YahooChartMeta | undefined,
@@ -340,12 +334,16 @@ export function enrichNyseEodSeriesFromMeta(
   }
   const rt = meta?.regularMarketTime;
   if (rt == null || !Number.isFinite(rt)) throw new Error(`Yahoo chart meta has a price but no regularMarketTime (due ${dueSessionYmd})`);
-  const sessionYmd = nyseYmdFromUnix(rt);
+  const sessionYmd = marketYmdFromUnix(market, rt);
   if (sessionYmd !== dueSessionYmd) {
     return { series, usedMetaClose: false };
   }
-  const outside = nyseRegularMarketTimeError(symbol, meta, rt);
-  if (outside != null) throw new Error(outside);
+  if (market === NYSE) {
+    const outside = nyseRegularMarketTimeError(symbol, meta, rt);
+    if (outside != null) throw new Error(outside);
+  } else if (!isClosingPrint(market, rt, dueSessionYmd)) {
+    return { series, usedMetaClose: false };
+  }
   return {
     series: {
       dates: [...series.dates, dueSessionYmd],
@@ -353,6 +351,15 @@ export function enrichNyseEodSeriesFromMeta(
     },
     usedMetaClose: true,
   };
+}
+
+/** Whether `rt` is stamped from the session's close through its grace (the closing auction's print). */
+function isClosingPrint(market: MarketId, rt: number, sessionYmd: string): boolean {
+  const times = marketSessionTimes(market, sessionYmd);
+  if (times == null) return false;
+  const local = marketWallClock(market, new Date(rt * 1000));
+  const minutes = local.hour * 60 + local.minute;
+  return minutes >= times.close && minutes <= times.close + requireMarket(market).close_grace_minutes;
 }
 
 export async function fetchYahooDailyCloses(
@@ -395,7 +402,7 @@ export async function fetchYahooNyseEodForSync(
   const parsed = parseYahooDailyCloseSeries(symbol, result);
   const dividends = parseYahooDividends(symbol, result);
   const splits = parseYahooSplits(symbol, result);
-  const enriched = enrichNyseEodSeriesFromMeta(symbol, parsed.series, result.meta, opts.dueSessionYmd);
+  const enriched = enrichEodSeriesFromMeta(NYSE, symbol, parsed.series, result.meta, opts.dueSessionYmd);
   const yahooLatestDate = enriched.series.dates[enriched.series.dates.length - 1] ?? null;
   const stillMissingDueSession =
     yahooLatestDate == null || yahooLatestDate < opts.dueSessionYmd;

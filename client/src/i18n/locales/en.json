@@ -1062,6 +1062,10 @@
       "resolve": "Resolve",
       "resolvePending": "Resolving…"
     },
+    "other": {
+      "title": "Other activity",
+      "empty": "No messages outside the queue's jobs."
+    },
     "triage": {
       "title": "Triage",
       "status": {
@@ -1211,10 +1215,6 @@
       "patterns": {
         "brokerListedMissing": "A movement the broker's list states is missing"
       }
-    },
-    "other": {
-      "title": "Other activity",
-      "empty": "No messages outside the queue's jobs."
     }
   },
   "importSync": {
@@ -1317,6 +1317,9 @@
         "stocks_nyse": "Stocks — NYSE",
         "stocks_santiago": "Stocks — Bolsa de Santiago",
         "stocks_london": "Stocks — London Stock Exchange",
+        "stocks_seoul": "Stocks — Korea Exchange (Seoul)",
+        "stocks_tokyo": "Stocks — Tokyo Stock Exchange",
+        "stocks_hong_kong": "Stocks — Hong Kong Stock Exchange",
         "yahoo_fx_usd": "Yahoo — USD/CLP (CLP=X EOD)",
         "fx_pairs": "Yahoo — currency pairs (EUR/USD EOD)",
         "crypto_eod": "Crypto"
@@ -1863,9 +1866,12 @@
       "sessionOpen": "live · {{market}}",
       "market": {
         "nyse": "NYSE",
-        "santiago": "the Santiago Exchange",
-        "london": "the London Stock Exchange",
-        "crypto24": "the 24h market"
+        "santiago": "Santiago Exchange",
+        "london": "London Stock Exchange",
+        "crypto24": "24h market",
+        "seoul": "Korea Exchange",
+        "tokyo": "Tokyo Stock Exchange",
+        "hong_kong": "Hong Kong Stock Exchange"
       },
       "high": "high",
       "valueToday": "value today",

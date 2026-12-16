@@ -616,9 +616,16 @@ const PLAYS: Play[] = [
   { kind: "buy", date: "2026-05-12", ticker: "OILK", usd: 5_000 },
   { kind: "buy", date: "2026-05-12", ticker: "LNG", usd: 5_000 },
   { kind: "sell", date: "2026-06-23", ticker: "OILK", fraction: 1 },
+  // The memory play, at IBKR in dollars: the two Korean memory makers on the Korea Exchange.
+  { kind: "buy", date: "2025-06-16", ticker: "000660.KS", usd: 4_000 },
+  { kind: "buy", date: "2025-06-16", ticker: "005930.KS", usd: 3_000 },
+  // …and the rest of the chip chain, a month at a time: equipment in Tokyo (lots of 100), the foundry in Hong Kong (lots of 500).
+  { kind: "buy", date: "2025-09-16", ticker: "6857.T", usd: 11_000 },
+  { kind: "buy", date: "2025-12-15", ticker: "8035.T", usd: 6_000 },
+  { kind: "buy", date: "2025-11-17", ticker: "0981.HK", usd: 6_000 },
 ];
 
-const BROKER_TICKERS = ["SPY", "AAPL", "AMD", "MSFT", "ZM", "NVDA", "INTC", "OILK", "LNG", "SGOV", "CFIETFIPSA.SN", "CSPX.L", "VWRA.L"];
+const BROKER_TICKERS = ["SPY", "AAPL", "AMD", "MSFT", "ZM", "NVDA", "INTC", "OILK", "LNG", "SGOV", "CFIETFIPSA.SN", "CSPX.L", "VWRA.L", "000660.KS", "005930.KS", "8035.T", "6857.T", "0981.HK"];
 
 /** A stock split as the exchange states it (shares × numerator / denominator from the ex-date). */
 export type StockSplit = { ticker: string; exDate: Ymd; numerator: number; denominator: number };

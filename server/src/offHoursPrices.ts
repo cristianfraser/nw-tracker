@@ -20,10 +20,9 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { noteLiveTickerRead, setCacheKeyVariantPinner, setCacheKeyVariantProvider } from "./cacheDependencies.js";
 import { deploymentProfile } from "./config.js";
 import { db } from "./db.js";
-import { isNyseTradingDay, nextNyseSessionYmd } from "./marketHolidays.js";
-import { isNyseRegularSessionOpen, nyseWallClock } from "./nyseSession.js";
 
 import type { OffHoursSession } from "nw-tracker-contracts/dto/market";
+import { isMarketSessionOpen, marketSessionTimes, marketWallClock, nextMarketSessionYmd, NYSE } from "./marketSession.js";
 
 export type { OffHoursSession };
 /** What a `live_market_quotes` row was traded in. */
@@ -111,7 +110,7 @@ export function outsideOffHoursMode<T>(fn: () => T): T {
 export function offHoursVariantActive(now: Date = new Date()): boolean {
   const pinned = variantPin.getStore();
   if (pinned !== undefined) return pinned;
-  return offHoursPricesEnabled() && !isNyseRegularSessionOpen(now);
+  return offHoursPricesEnabled() && !isMarketSessionOpen(NYSE, now);
 }
 
 /** The cache key suffix of the off-hours variant (`cacheKeyVariantSuffix`, cacheDependencies.ts). */
@@ -131,16 +130,18 @@ function addDaysYmd(ymd: string, days: number): string {
  * own trading day; overnight to the next one.
  */
 export function nyseOffHoursSessionAt(at: Date): { session: OffHoursSession; sessionYmd: string } | null {
-  const ny = nyseWallClock(at);
+  const ny = marketWallClock(NYSE, at);
   const minutes = ny.hour * 60 + ny.minute;
   if (minutes >= 20 * 60) {
-    const next = nextNyseSessionYmd(ny.ymd);
+    const next = nextMarketSessionYmd(NYSE, ny.ymd);
     return next != null && next === addDaysYmd(ny.ymd, 1) ? { session: "overnight", sessionYmd: next } : null;
   }
-  if (!isNyseTradingDay(ny.ymd)) return null;
+  const times = marketSessionTimes(NYSE, ny.ymd);
+  if (times == null) return null;
   if (minutes < 4 * 60) return { session: "overnight", sessionYmd: ny.ymd };
-  if (minutes < 9 * 60 + 30) return { session: "pre", sessionYmd: ny.ymd };
-  if (minutes < 16 * 60) return null;
+  if (minutes < times.open) return { session: "pre", sessionYmd: ny.ymd };
+  // Post-market starts at the session's own close (13:00 on an early close).
+  if (minutes < times.close) return null;
   return { session: "post", sessionYmd: ny.ymd };
 }
 

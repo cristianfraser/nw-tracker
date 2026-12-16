@@ -24,7 +24,6 @@ import {
   getLiveEquityQuoteFromDb,
   shouldUseLiveEquityQuote,
 } from "./equityQuote.js";
-import { nyseWallClock } from "./nyseSession.js";
 import type { OffHoursSession } from "./offHoursPrices.js";
 import { equityAsTradedClose } from "./equitySplits.js";
 import { assertFundSeriesClp, fundUnitRowOnOrBeforeForDisplay } from "./fundUnitDaily.js";
@@ -38,6 +37,7 @@ import {
   shouldUseRiskyNorrisProxyMtm,
 } from "./riskyNorrisProxyMtm.js";
 import { rnOffHoursLegPrice, rnTodayOffHours } from "./rnProxyOffHours.js";
+import { NYSE, marketWallClock } from "./marketSession.js";
 
 export type HoldingPrice = {
   price: number;
@@ -161,7 +161,7 @@ function stockTodayPrice(ticker: string, quote: CurrencyCode, now: Date, offHour
       return {
         price: oh.price,
         currency: quote,
-        as_of: nyseWallClock(new Date(oh.traded_at)).ymd,
+        as_of: marketWallClock(NYSE, new Date(oh.traded_at)).ymd,
         session: oh.session,
         traded_at: oh.traded_at,
       };
@@ -219,10 +219,13 @@ const PRICE_BY_DAY = historyTrimByDay<string, HoldingPrice | null>((ymd) => ymd)
 export function holdingPriceAt(
   h: InstrumentHolding,
   ymd: string,
-  opts?: { now?: Date }
+  opts?: { now?: Date; settled?: boolean }
 ): HoldingPrice | null {
   const now = opts?.now ?? new Date();
   const today = opts?.now ? chileWallClockAt(opts.now).ymd : chileCalendarTodayYmd();
+  // `settled`: the day as stored (its bar on or before it), never a live price, even for today —
+  // a live day anchor dated Chile today (a session that opened in the Chile evening, decision B1).
+  if (opts?.settled && ymd >= today) return pastPriceUncached(h, ymd, now);
   if (ymd === today) {
     if (h.kind === "stock") return stockTodayPrice(h.ticker, h.quote, now);
     if (h.kind === "coin") return coinTodayPrice(h.priceTicker, now);

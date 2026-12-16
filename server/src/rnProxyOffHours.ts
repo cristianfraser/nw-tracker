@@ -17,7 +17,6 @@ import {
   equityHeldSessionQuote,
   equityOffHoursTodayQuote,
 } from "./equityQuote.js";
-import { isNyseTradingDay, priorNyseSessionYmd } from "./marketHolidays.js";
 import { type OffHoursSession } from "./offHoursPrices.js";
 import { heldProxyValuationDayYmd } from "./rnProxyValuationDay.js";
 import {
@@ -28,6 +27,7 @@ import {
   loadCompositeMeta,
   RISKY_NORRIS_PROXY_BUCKET,
 } from "./watchlistComposite.js";
+import { NYSE, isMarketTradingDay, priorMarketSessionYmd } from "./marketSession.js";
 
 export type RnOffHoursLegs = {
   /** Each traded leg's latest off-hours trade (USD); untraded legs are absent. */
@@ -89,7 +89,7 @@ export function rnOfficialCuotaOffHoursRatio(legs: RnOffHoursLegs, now: Date): n
     throw new Error("Risky Norris off-hours overlay: missing composite meta or holdings");
   }
   const held = heldProxyValuationDayYmd(now);
-  const session = held == null ? null : isNyseTradingDay(held) ? held : priorNyseSessionYmd(held);
+  const session = held == null ? null : isMarketTradingDay(NYSE, held) ? held : priorMarketSessionYmd(NYSE, held);
   if (session == null) {
     throw new Error(`Risky Norris off-hours overlay: no NYSE session before ${now.toISOString()}`);
   }

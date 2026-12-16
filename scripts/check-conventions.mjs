@@ -43,6 +43,13 @@
  *     through `parseJsonWith(schema, text, what)` (server/contracts/src/formats/json.ts) instead.
  *     `JSON_PARSE_PENDING` lists the external-input reads still waiting for a schema.
  *
+ * 17. No comparison with a market id outside the session engine (server/src, client/src,
+ *     ingest/src; `marketSession.ts`, `syncSourceIds.ts`, migration hooks, the demo's data and
+ *     tests excepted): a market is a row of `markets` (docs/market-data-model-plan.md), so code asks
+ *     the row's fields (`requireMarket`, `isAroundTheClockMarket`, `marketEodSourceOf`) or names the
+ *     engine's `NYSE` where New York is the code's nature. Flags `=== "london"`, `!== "crypto24"`,
+ *     `case "santiago":` for the ids in `MARKET_IDS`.
+ *
  * Escape hatch: append `// convention-ok: <reason>` to a line to exempt it.
  * Run: `npm run check:conventions` (root) — part of `npm run typecheck`.
  */
@@ -142,6 +149,39 @@ for (const root of TICKER_SUFFIX_ROOTS) {
         if (re.test(line)) {
           problems.push(`${rel}:${i + 1}: ${what} — an instrument's market and currency come from the registry (requireMarketSymbol), not its spelling\n    ${line.trim().slice(0, 100)}`);
         }
+      }
+    });
+  }
+}
+
+/** Market-id comparisons (rule 17). Every id a `markets` row has, or a phase of the plan adds. */
+const MARKET_IDS = ["nyse", "santiago", "london", "crypto24", "seoul", "tokyo", "hong_kong"];
+const MARKET_ID_ALT = MARKET_IDS.join("|");
+const MARKET_ID_PATTERNS = [
+  new RegExp(`(===|!==|==|!=)\\s*["'\`](${MARKET_ID_ALT})["'\`]`),
+  new RegExp(`["'\`](${MARKET_ID_ALT})["'\`]\\s*(===|!==|==|!=)`),
+  new RegExp(`\\bcase\\s+["'\`](${MARKET_ID_ALT})["'\`]\\s*:`),
+];
+const MARKET_ID_ALLOWED = [
+  path.join("server", "src", "marketSession.ts"),
+  path.join("server", "src", "syncSourceIds.ts"),
+];
+const MARKET_ID_ALLOWED_DIRS = [
+  path.join("server", "src", "migrationHooks") + path.sep,
+  path.join("server", "src", "demoData") + path.sep,
+  path.join("server", "src", "test") + path.sep,
+];
+for (const root of TICKER_SUFFIX_ROOTS) {
+  if (!fs.existsSync(root)) continue;
+  for (const file of walk(root)) {
+    const rel = path.relative(process.cwd(), file);
+    if (MARKET_ID_ALLOWED.includes(rel) || MARKET_ID_ALLOWED_DIRS.some((d) => rel.startsWith(d))) continue;
+    const raw = fs.readFileSync(file, "utf8");
+    const rawLines = raw.split("\n");
+    stripComments(raw).split("\n").forEach((line, i) => {
+      if (/\/\/ convention-ok/.test(rawLines[i] ?? "")) return;
+      if (MARKET_ID_PATTERNS.some((re) => re.test(line))) {
+        problems.push(`${rel}:${i + 1}: a comparison with a market id — ask the market's row (requireMarket, isAroundTheClockMarket, marketEodSourceOf) or name NYSE\n    ${line.trim().slice(0, 100)}`);
       }
     });
   }

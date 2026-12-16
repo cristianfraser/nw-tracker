@@ -1,8 +1,9 @@
 /**
  * Exchange and bank holiday calendars. Chile and NYSE live in the database (`holiday_calendars` +
  * `holidays`, migration 417; the ingest kind `calendar.holidays` keeps them current), read through
- * one in-memory index rebuilt after any write this process made. The London Stock Exchange for the
- * `.L` lines is still a static list: extend `LSE_CLOSED_YMD` when scheduling future years.
+ * one in-memory index rebuilt after any write this process made. A market's trading days are the
+ * session engine's (`marketSession.ts`), which reads these calendars for the markets that close
+ * on public holidays.
  */
 
 import { db } from "./db.js";
@@ -70,63 +71,6 @@ export function isChileBankHoliday(ymd: string): boolean {
   return calendar("chile").days.has(ymd);
 }
 
-/**
- * London Stock Exchange closures 2023–2027: the England and Wales bank holidays as gov.uk lists
- * them (https://www.gov.uk/bank-holidays, read 2026-11-10), substitute days included (New Year's
- * Day 2023 on Monday the 2nd; Boxing Day 2026 on Monday the 28th; Christmas and Boxing Day 2027
- * on the 27th and 28th) and the 2023-05-08 coronation holiday. The LSE closes at 12:30 on 24 and
- * 31 December when they fall on a weekday: those half days are modelled as FULL sessions here —
- * the bar exists (Yahoo prints it at the 08:00 open like every other), the day is a trading
- * day, and the live window simply sees no new prints after 12:30.
- */
-const LSE_CLOSED_YMD = new Set([
-  // 2023
-  "2023-01-02",
-  "2023-04-07",
-  "2023-04-10",
-  "2023-05-01",
-  "2023-05-08",
-  "2023-05-29",
-  "2023-08-28",
-  "2023-12-25",
-  "2023-12-26",
-  // 2024
-  "2024-01-01",
-  "2024-03-29",
-  "2024-04-01",
-  "2024-05-06",
-  "2024-05-27",
-  "2024-08-26",
-  "2024-12-25",
-  "2024-12-26",
-  // 2025
-  "2025-01-01",
-  "2025-04-18",
-  "2025-04-21",
-  "2025-05-05",
-  "2025-05-26",
-  "2025-08-25",
-  "2025-12-25",
-  "2025-12-26",
-  // 2026
-  "2026-01-01",
-  "2026-04-03",
-  "2026-04-06",
-  "2026-05-04",
-  "2026-05-25",
-  "2026-08-31",
-  "2026-12-25",
-  "2026-12-28",
-  // 2027
-  "2027-01-01",
-  "2027-03-26",
-  "2027-03-29",
-  "2027-05-03",
-  "2027-05-31",
-  "2027-08-30",
-  "2027-12-27",
-  "2027-12-28",
-]);
 
 const weekdayByYmd = new Map<string, number>();
 /** The weekday of a calendar day (0 = Sunday). Kept per day: every daily series asks it for every grid day. */
@@ -160,27 +104,19 @@ export function personHolidayCalendars(): HolidayDisplayCalendar[] {
   return shownIndex;
 }
 
-export function isNyseHoliday(ymd: string): boolean {
-  return calendar("nyse").days.has(ymd);
+/**
+ * A public holiday of the calendar `code` (a market's `holiday_calendar`, `marketSession.ts`): a
+ * bank-only row is no closure. A day past the calendar's coverage reads as none, as the NYSE and
+ * Chile predicates always have.
+ */
+export function isPublicHolidayIn(code: string, ymd: string): boolean {
+  const day = calendar(code).days.get(ymd);
+  return day != null && !day.bankOnly;
 }
 
 export function isChileHoliday(ymd: string): boolean {
   const day = calendar("chile").days.get(ymd);
   return day != null && !day.bankOnly;
-}
-
-export function isLseHoliday(ymd: string): boolean {
-  return LSE_CLOSED_YMD.has(ymd);
-}
-
-/** London Stock Exchange regular session scheduled on this calendar day (Europe/London date). */
-export function isLondonTradingDay(ymd: string): boolean {
-  return !isWeekendYmd(ymd) && !isLseHoliday(ymd);
-}
-
-/** NYSE regular session scheduled on this calendar day (America/New_York date). */
-export function isNyseTradingDay(ymd: string): boolean {
-  return !isWeekendYmd(ymd) && !isNyseHoliday(ymd);
 }
 
 export function isChileBusinessDay(ymd: string): boolean {
@@ -211,72 +147,3 @@ export function nextChileBusinessDayYmd(ymd: string, maxSteps = 14): string | nu
   return null;
 }
 
-/** Previous NYSE session date strictly before `ymd`. */
-export function priorNyseSessionYmd(ymd: string, maxSteps = 14): string | null {
-  let cur = ymd;
-  for (let i = 0; i < maxSteps; i++) {
-    const [y, m, d] = cur.split("-").map(Number);
-    const dt = new Date(Date.UTC(y!, m! - 1, d! - 1));
-    cur = dt.toISOString().slice(0, 10);
-    if (isNyseTradingDay(cur)) return cur;
-  }
-  return null;
-}
-
-/** Next NYSE session date strictly after `ymd` (the trade date an overnight session counts toward). */
-export function nextNyseSessionYmd(ymd: string, maxSteps = 14): string | null {
-  let cur = ymd;
-  for (let i = 0; i < maxSteps; i++) {
-    const [y, m, d] = cur.split("-").map(Number);
-    const dt = new Date(Date.UTC(y!, m! - 1, d! + 1));
-    cur = dt.toISOString().slice(0, 10);
-    if (isNyseTradingDay(cur)) return cur;
-  }
-  return null;
-}
-
-/** NYSE session `sessions` trading days strictly before `fromYmd` (e.g. 5 ≈ one week). */
-export function nyseSessionsBack(fromYmd: string, sessions: number): string | null {
-  let cur = fromYmd;
-  for (let i = 0; i < sessions; i++) {
-    const prior = priorNyseSessionYmd(cur);
-    if (prior == null) return null;
-    cur = prior;
-  }
-  return cur;
-}
-
-/** Previous London Stock Exchange session date strictly before `ymd`. */
-export function priorLondonSessionYmd(ymd: string, maxSteps = 14): string | null {
-  let cur = ymd;
-  for (let i = 0; i < maxSteps; i++) {
-    const [y, m, d] = cur.split("-").map(Number);
-    const dt = new Date(Date.UTC(y!, m! - 1, d! - 1));
-    cur = dt.toISOString().slice(0, 10);
-    if (isLondonTradingDay(cur)) return cur;
-  }
-  return null;
-}
-
-/** Next London Stock Exchange session date strictly after `ymd`. */
-export function nextLondonSessionYmd(ymd: string, maxSteps = 14): string | null {
-  let cur = ymd;
-  for (let i = 0; i < maxSteps; i++) {
-    const [y, m, d] = cur.split("-").map(Number);
-    const dt = new Date(Date.UTC(y!, m! - 1, d! + 1));
-    cur = dt.toISOString().slice(0, 10);
-    if (isLondonTradingDay(cur)) return cur;
-  }
-  return null;
-}
-
-/** London session `sessions` trading days strictly before `fromYmd` (e.g. 5 ≈ one week). */
-export function londonSessionsBack(fromYmd: string, sessions: number): string | null {
-  let cur = fromYmd;
-  for (let i = 0; i < sessions; i++) {
-    const prior = priorLondonSessionYmd(cur);
-    if (prior == null) return null;
-    cur = prior;
-  }
-  return cur;
-}

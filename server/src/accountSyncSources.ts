@@ -1,9 +1,11 @@
 import { db } from "./db.js";
-import { equityMarketKind, unknownEquityMarketKind } from "./equityQuote.js";
+import { equityMarketKind } from "./equityQuote.js";
 import { isFintualCertV2AccountNotes } from "./fintualCertV2.js";
 import type { GlobalSyncSource } from "./globalSyncStale.js";
 import { AFC_CIC_SERIES_KEY } from "./afcCicSeries.js";
 import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
+import { isAroundTheClockMarket, NYSE } from "./marketSession.js";
+import { marketEodSourceOf } from "./syncSourceIds.js";
 
 export type AccountSyncSourceRow = {
   id: number;
@@ -28,11 +30,11 @@ export function inferSyncSourcesForAccount(row: AccountSyncSourceRow): GlobalSyn
   const ticker = row.equity_ticker?.trim();
   if (ticker) {
     const kind = equityMarketKind(ticker);
-    if (kind === "nyse") out.push("stocks_nyse");
-    else if (kind === "santiago") out.push("stocks_santiago");
-    else if (kind === "london") out.push("stocks_london");
-    else if (kind === "crypto24") out.push("crypto_eod");
-    else unknownEquityMarketKind(kind);
+    const perMarket = marketEodSourceOf(kind);
+    if (kind === NYSE) out.push("stocks_nyse");
+    else if (perMarket != null) out.push(perMarket);
+    else if (isAroundTheClockMarket(kind)) out.push("crypto_eod");
+    else throw new Error(`no sync source for the market ${kind}`);
   }
   return out;
 }

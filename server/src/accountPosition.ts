@@ -25,7 +25,6 @@ import {
   shouldUseLiveEquityQuote,
   equityOffHoursTodayQuote,
 } from "./equityQuote.js";
-import { nyseWallClock } from "./nyseSession.js";
 import type { OffHoursSession } from "./offHoursPrices.js";
 import { fundSeriesKeyForAccount } from "./accountFundSeriesKey.js";
 import { optionContractsThroughDate } from "./optionPosition.js";
@@ -48,6 +47,7 @@ import {
   shouldUseRiskyNorrisProxyMtm,
 } from "./riskyNorrisProxyMtm.js";
 import { rnOffHoursLegPrice, rnTodayOffHours } from "./rnProxyOffHours.js";
+import { NYSE, marketWallClock } from "./marketSession.js";
 
 export type UnitsKind = "shares" | "coin" | "contracts";
 
@@ -193,7 +193,7 @@ export function equityBrokeragePositionMeta(
     const oh = equityOffHoursTodayQuote(ticker, now);
     if (oh) {
       close = oh.price;
-      markDate = nyseWallClock(new Date(oh.traded_at)).ymd;
+      markDate = marketWallClock(NYSE, new Date(oh.traded_at)).ymd;
       out.price_session = oh.session;
       out.price_traded_at = oh.traded_at;
     }

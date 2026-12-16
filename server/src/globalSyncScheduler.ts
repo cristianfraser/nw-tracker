@@ -20,17 +20,18 @@
  * (suspended time that counts as a wake, default 5 min).
  */
 import { demoMarketAwake, onDemoMarketWake } from "./demoMarketActivity.js";
-import { chileWallClockAt, chileWallClockNow } from "./chileDate.js";
+import { chileWallClockNow } from "./chileDate.js";
 import { serverConfig } from "./config.js";
 import { runGlobalSyncAll } from "./globalSyncAll.js";
 import { notifyGlobalSyncScheduler, registerGlobalSyncSchedulerNotifier } from "./globalSyncSchedulerSignal.js";
 import { allSyncSourceStatuses, staleSyncSources, type GlobalSyncSource } from "./globalSyncStale.js";
-import { equityEodLondonSyncDue, equityEodNyseSyncDue, equityEodSantiagoSyncDue, equityNyseEodCaughtUp } from "./equityEodSync.js";
-import { londonWallClock } from "./londonSession.js";
+import { equityEodMarketSyncDue, equityEodNyseSyncDue, equityNyseEodCaughtUp } from "./equityEodSync.js";
 import { loadGlobalSyncState } from "./globalSyncState.js";
 import { loadRootDotenv } from "./rootDotenv.js";
 import { ScheduledJob, type KernelRunResult } from "./schedulerKernel.js";
 import { syncWallTimeToMs } from "./syncSourceSchedule.js";
+import { marketWallClock } from "./marketSession.js";
+import { MARKET_EOD_SOURCES } from "./syncSourceIds.js";
 
 /** After a resume, how long to give the network before the first sync. */
 export const GLOBAL_SYNC_RESUME_NETWORK_WAIT_MS = 10_000;
@@ -56,14 +57,13 @@ export function pollIntervalMsForStaleSources(stale: readonly GlobalSyncSource[]
   // waiting for Yahoo's daily bar) re-asks at the base interval, overnight included.
   const nyseDue = equityEodNyseSyncDue(now);
   if (stale.includes("stocks_nyse") && nyseDue != null && !equityNyseEodCaughtUp(nyseDue)) return nyseStaleIntervalMs;
-  // Santiago: fast only on the evening of the close. Its due carries over to the last closed
-  // session, so an unlisted Chilean holiday would otherwise hit Yahoo every 3 minutes all day.
-  if (stale.includes("stocks_santiago") && equityEodSantiagoSyncDue(now) === chileWallClockAt(now).ymd) {
-    return nyseStaleIntervalMs;
-  }
-  // London: the same rule on the LSE's own day — fast on the evening of its close, never all day.
-  if (stale.includes("stocks_london") && equityEodLondonSyncDue(now) === londonWallClock(now).ymd) {
-    return nyseStaleIntervalMs;
+  // A per-market source (Santiago, London, …): fast only on the evening of its close, on the
+  // market's own day. Its due carries over to the last closed session, so an unlisted holiday
+  // would otherwise hit Yahoo every 3 minutes all day.
+  for (const { source, market } of MARKET_EOD_SOURCES) {
+    if (stale.includes(source) && equityEodMarketSyncDue(market, now) === marketWallClock(market, now).ymd) {
+      return nyseStaleIntervalMs;
+    }
   }
   return intervalMs;
 }

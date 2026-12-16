@@ -50,8 +50,8 @@ export function isUsRetirementAccount(accountId: number): boolean {
 /** An equity-quoted instrument that is a foreign fund (a PFIC), from the registry. */
 export function isPficEquityTicker(ticker: string): boolean {
   const s = requireMarketSymbol(ticker);
-  if (s.market_kind === "santiago") return art107InstrumentKind(ticker) === "fund";
-  if (s.market_kind === "london") return s.instrument_type === "ETF";
+  if (s.market_kind === "santiago") return art107InstrumentKind(ticker) === "fund"; // convention-ok: the reading names the Bolsa de Santiago's art. 107 funds
+  if (s.market_kind === "london") return s.instrument_type === "ETF"; // convention-ok: the reading names the LSE's UCITS ETFs
   return false;
 }
 

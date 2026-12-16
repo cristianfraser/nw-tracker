@@ -18,11 +18,11 @@ import {
   requireMarketSymbol,
   type InstrumentFacts,
   type MarketQuoteCurrency,
-  type MarketSymbolKind,
 } from "../marketSymbols.js";
 import { isCurrencyCode } from "../rates.js";
 import type { PriceProvider, ProviderSymbolSearchResult } from "./types.js";
 import { yahooDisplaySymbol } from "./yahooSymbol.js";
+import { aroundTheClockMarketId, listMarketIds, marketForYahooTimeZone, type MarketId } from "../marketSession.js";
 
 export { yahooDisplaySymbol } from "./yahooSymbol.js";
 
@@ -56,17 +56,10 @@ export async function searchYahooSymbols(query: string): Promise<ProviderSymbolS
     }));
 }
 
-/** Yahoo's `exchangeTimezoneName` → the market whose calendar the app values on. */
-const YAHOO_TIMEZONE_MARKET: Readonly<Record<string, MarketSymbolKind>> = {
-  "America/New_York": "nyse",
-  "America/Santiago": "santiago",
-  "Europe/London": "london",
-};
-
 /**
- * What a chart `meta` says about `symbol`, or why the app cannot value it. The app values on four
- * calendars (NYSE, Bolsa de Santiago, the London Stock Exchange, crypto around the clock) and in
- * any currency the `currencies` table holds, so a listing on another exchange, or quoted in a
+ * What a chart `meta` says about `symbol`, or why the app cannot value it. The app values on the
+ * calendars of the `markets` table (Yahoo's `exchangeTimezoneName` → a market through
+ * `market_yahoo_zones`; coins on the around-the-clock market) and in any currency the `currencies` table holds, so a listing on another exchange, or quoted in a
  * currency the app has no rates for, is refused rather than valued on the wrong calendar or at no
  * rate. Pence (`GBp`, how the LSE quotes many lines) is a hundredth of a pound, not a currency, and
  * is refused by name. An index has no currency (null).
@@ -79,10 +72,10 @@ export function classifyYahooSymbol(symbol: string, meta: YahooChartMeta): Instr
   const type = meta.instrumentType ?? null;
 
   const tz = meta.exchangeTimezoneName ?? "";
-  const marketKind: MarketSymbolKind | undefined = type === "CRYPTOCURRENCY" ? "crypto24" : YAHOO_TIMEZONE_MARKET[tz];
+  const marketKind: MarketId | null = type === "CRYPTOCURRENCY" ? aroundTheClockMarketId() : marketForYahooTimeZone(tz);
   if (marketKind == null) {
     throw new Error(
-      `${symbol} trades on ${meta.fullExchangeName ?? "an exchange"} (${tz || "unknown time zone"}); only US, Santiago, London and crypto markets are supported`
+      `${symbol} trades on ${meta.fullExchangeName ?? "an exchange"} (${tz || "unknown time zone"}); no market of the app trades in that zone (markets: ${listMarketIds().join(", ")})`
     );
   }
 

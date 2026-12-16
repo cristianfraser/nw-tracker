@@ -9,7 +9,6 @@ import { chileCalendarAddDays, chileCalendarTodayYmd, chileWallClockAt } from ".
 import { deptoLedgerForAccount } from "./deptoLedgerFromMovements.js";
 import { deptoPaymentFlowsInUnit } from "./flowsDeposits.js";
 import { flowEventInUnit } from "./rates.js";
-import { isChileBusinessDay, isLondonTradingDay, isNyseTradingDay } from "./marketHolidays.js";
 import { accountMarkClpSeriesOnGrid, accountValueSeriesOnGrid } from "./accountMarkDailyCache.js";
 import type { ChartBucketPlan } from "./groupChartBuckets.js";
 import { nodeMembersSum } from "./nodeValue.js";
@@ -30,6 +29,7 @@ import { trailingZeroRunClipStartIndex } from "./timeseriesTailClip.js";
 import { dbInTransaction } from "./db.js";
 import { convertFlow, type CurrencyCode, type TsUnit } from "./rates.js";
 import { addAt, requireAt } from "./requireAt.js";
+import { isAnyPricedMarketTradingDay } from "./marketSymbols.js";
 
 /**
  * Daily bucket series on the **calendar-day** grid: one point per Chile calendar day ending
@@ -389,7 +389,7 @@ function buildDailySeriesPast(
     flows: gridFlows(accounts, grid, flowUnit),
     depositCums: withAccounts ? accountDepositCumsOnGrid(included, grid, flowUnit) : null,
     // A day any priced market trades on (NYSE, Santiago, London); false = weekend / shared holiday.
-    marketDay: grid.map((ymd) => isNyseTradingDay(ymd) || isChileBusinessDay(ymd) || isLondonTradingDay(ymd)),
+    marketDay: grid.map((ymd) => isAnyPricedMarketTradingDay(ymd)),
   };
 }
 

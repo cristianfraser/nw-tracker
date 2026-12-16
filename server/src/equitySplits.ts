@@ -30,6 +30,7 @@ import { dbStateMemo } from "./dbStateMemo.js";
 import { equityCloseEod, equityMarketKind, equityQuoteCurrency } from "./equityQuote.js";
 import { sumUnitsThroughDate } from "./movementTransfer.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
+import { isAroundTheClockMarket } from "./marketSession.js";
 
 export type EquitySplitSource = "yahoo" | "broker" | "manual";
 
@@ -83,7 +84,7 @@ export function equityAsTradedClose(ticker: string, ymd: string): number | null 
 
 /** Splits guard only listed shares: a coin trades round the clock and can move that far in a day. */
 function guardsSplits(ticker: string): boolean {
-  return equityMarketKind(ticker) !== "crypto24";
+  return !isAroundTheClockMarket(equityMarketKind(ticker));
 }
 
 /**

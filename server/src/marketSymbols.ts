@@ -1,5 +1,6 @@
 import { db } from "./db.js";
 import { dbStateMemo } from "./dbStateMemo.js";
+import { isMarketTradingDay, listSessionMarketIds, type MarketId } from "./marketSession.js";
 
 /**
  * The instrument registry (`market_symbols`, migrations 210 / 303 / 305 / 315): the one source of an
@@ -19,7 +20,8 @@ import { dbStateMemo } from "./dbStateMemo.js";
  * same null is stored in `equity_daily.currency` and `live_market_quotes.currency`.
  */
 export type MarketQuoteCurrency = string | null;
-export type MarketSymbolKind = "nyse" | "santiago" | "london" | "crypto24";
+/** A `markets` id (`market_symbols.market_kind` references it, migration 442). */
+export type MarketSymbolKind = string;
 
 /** Who stated an instrument's facts: a price provider's adapter, or a declaration (the demo, a fixture). */
 export type InstrumentSource = "yahoo" | "coingecko" | "bolsa_santiago" | "declared";
@@ -76,6 +78,20 @@ export function quoteCurrencyLabel(currency: MarketQuoteCurrency): string {
 /** Every registered row by ticker: a database memo, dropped by any write of this connection or a logged write of another. */
 function symbolsByTicker(): ReadonlyMap<string, MarketSymbolRow> {
   return dbStateMemo("market_symbols", 0, () => new Map((stmtAll.all() as MarketSymbolRow[]).map((r) => [r.ticker, r])));
+}
+
+/**
+ * The session markets the app prices on: those an instrument is registered on. A market row with
+ * nothing registered (an exchange seeded for later) marks no trading day and has no session edges.
+ */
+export function listPricedSessionMarketIds(): MarketId[] {
+  const registered = new Set([...symbolsByTicker().values()].map((r) => r.market_kind));
+  return listSessionMarketIds().filter((id) => registered.has(id));
+}
+
+/** Whether any market the app prices on trades on `ymd` (the daily series' `market_day`). */
+export function isAnyPricedMarketTradingDay(ymd: string): boolean {
+  return listPricedSessionMarketIds().some((id) => isMarketTradingDay(id, ymd));
 }
 
 /** The registered row, or null. Prefer {@link requireMarketSymbol} wherever the facts are needed. */

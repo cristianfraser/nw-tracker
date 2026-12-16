@@ -15,11 +15,12 @@ describe("X-Live-Inputs", () => {
     expect(formatLiveInputs({ tickers: [], fx: ["EUR_USD"], dimming: false })).toBe("$fx:EUR_USD");
   });
 
-  it("names the markets whose live day anchor was read, and refuses an unknown one", () => {
+  it("names the markets whose live day anchor was read, and refuses a token that is no market id", () => {
     const header = formatLiveInputs({ tickers: ["SPY"], fx: [], dimming: false, anchors: ["santiago", "nyse"] });
     expect(header).toBe("$anchor:nyse,$anchor:santiago,SPY");
     expect(parseLiveInputs(header)?.anchors).toEqual(new Set(["nyse", "santiago"]));
-    expect(() => parseLiveInputs("$anchor:tokyo")).toThrow();
+    expect(parseLiveInputs("$anchor:tokyo")?.anchors).toEqual(new Set(["tokyo"]));
+    expect(() => parseLiveInputs("$anchor:Tokyo-1")).toThrow();
   });
 
   it("names the off-hours mode as its own token", () => {

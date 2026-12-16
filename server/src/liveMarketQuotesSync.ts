@@ -14,7 +14,6 @@ import {
 import { fxDayDueYmd } from "./forexDay.js";
 import { printEntersInterbankWindow } from "./fxObservadoFrame.js";
 import { syncYahooFxUsdFromYahoo, yahooFxUsdSyncDue } from "./fxYahooEodSync.js";
-import { priorLondonSessionYmd, priorNyseSessionYmd } from "./marketHolidays.js";
 import { dropKeyVariantAffected, publishLiveInputChange } from "./cacheRegistry.js";
 import { recordYahooSplits } from "./equitySplitsSync.js";
 import { listEquitySplits, splitLikeMoveError } from "./equitySplits.js";
@@ -34,6 +33,7 @@ import {
   clearMarketSymbolFetchError,
   recordMarketSymbolFetchError,
 } from "./marketSymbols.js";
+import { priorMarketSessionYmd, requireMarket } from "./marketSession.js";
 
 const stmtEodPrior = db.prepare(
   `SELECT close FROM equity_daily WHERE ticker = ? AND trade_date < ? ORDER BY trade_date DESC LIMIT 1`
@@ -128,12 +128,11 @@ function writeEquityLiveQuote(ticker: string, live: LiveEquityObservation, fetch
   assertNoUnrecordedSplit(ticker, live.session_ymd, live.price);
   // On a split's ex-date the source's previous close may still be pre-split: read the stored one.
   const yahooPrior = listEquitySplits(ticker).some((s) => s.ex_date === live.session_ymd) ? null : live.previous_close;
+  // A market labelled by session reads the prior session's close; one labelled by calendar day the prior stored close.
   const prior =
-    kind === "nyse"
-      ? priorCloseForLiveSession(ticker, live.session_ymd, yahooPrior, priorNyseSessionYmd)
-      : kind === "london"
-        ? priorCloseForLiveSession(ticker, live.session_ymd, yahooPrior, priorLondonSessionYmd)
-        : priorCloseForLiveNonSession(ticker, live.session_ymd, yahooPrior);
+    requireMarket(kind).day_basis === "session"
+      ? priorCloseForLiveSession(ticker, live.session_ymd, yahooPrior, (d) => priorMarketSessionYmd(kind, d))
+      : priorCloseForLiveNonSession(ticker, live.session_ymd, yahooPrior);
   const changed = quoteValueChanged(getLatestLiveEquityQuoteRow(ticker), live.price);
   insertLiveMarketQuote({
     symbol: ticker.toUpperCase(),
@@ -493,7 +492,7 @@ export function writeStreamOffHoursQuotes(quotes: readonly StreamOffHoursQuote[]
   const changedTickers: string[] = [];
   for (const q of quotes) {
     try {
-      if (equityMarketKind(q.symbol) !== "nyse") throw new Error(`off-hours price for ${q.symbol}, not a NYSE ticker`);
+      if (requireMarket(equityMarketKind(q.symbol)).off_hours_quotes !== 1) throw new Error(`off-hours price for ${q.symbol}, not on a market whose off-hours trades are kept`);
       assertNoUnrecordedSplit(q.symbol, q.sessionYmd, q.price);
       const prev = getLatestOffHoursEquityQuoteRow(q.symbol);
       insertLiveMarketQuote({

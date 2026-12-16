@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { NYSE } from "./marketSession.js";
 import {
-  enrichNyseEodSeriesFromMeta,
+  enrichEodSeriesFromMeta,
   parseYahooDailyCloseSeries,
   type YahooChartResult,
 } from "./equityYahooEod.js";
@@ -40,13 +41,13 @@ describe("parseYahooDailyCloseSeries", () => {
   });
 });
 
-describe("enrichNyseEodSeriesFromMeta", () => {
+describe("enrichEodSeriesFromMeta", () => {
   it("appends due session close from chart meta when daily bar is missing", () => {
     const series = {
       dates: ["2026-06-16"],
       closes: [600],
     };
-    const enriched = enrichNyseEodSeriesFromMeta(
+    const enriched = enrichEodSeriesFromMeta(NYSE,
       "SPY",
       series,
       {
@@ -62,7 +63,7 @@ describe("enrichNyseEodSeriesFromMeta", () => {
 
   it("does not use meta when session date does not match due session", () => {
     const series = { dates: ["2026-06-16"], closes: [600] };
-    const enriched = enrichNyseEodSeriesFromMeta(
+    const enriched = enrichEodSeriesFromMeta(NYSE,
       "SPY",
       series,
       {
@@ -77,7 +78,7 @@ describe("enrichNyseEodSeriesFromMeta", () => {
 
   it("does not duplicate when daily series already includes due session", () => {
     const series = { dates: ["2026-06-17"], closes: [605.25] };
-    const enriched = enrichNyseEodSeriesFromMeta(
+    const enriched = enrichEodSeriesFromMeta(NYSE,
       "SPY",
       series,
       {
@@ -85,6 +86,37 @@ describe("enrichNyseEodSeriesFromMeta", () => {
         regularMarketTime: Math.floor(new Date("2026-06-17T20:00:00-04:00").getTime() / 1000),
       },
       "2026-06-17"
+    );
+    expect(enriched.usedMetaClose).toBe(false);
+    expect(enriched.series).toEqual(series);
+  });
+
+  // 2026-12-16 Seoul: Yahoo's daily bar still null 11 hours after the close, the meta print
+  // stamped 15:30:08 (the closing auction). Read live on 2026-12-16 for 000660.KS.
+  const seoul = (local: string) => Math.floor(new Date(`2026-12-16T${local}+09:00`).getTime() / 1000);
+
+  it("Seoul: the closing print stands in for the null bar", () => {
+    const series = { dates: ["2026-12-15"], closes: [1_155_000] };
+    const enriched = enrichEodSeriesFromMeta(
+      "seoul",
+      "000660.KS",
+      series,
+      { regularMarketPrice: 1_176_000, regularMarketTime: seoul("15:30:08") },
+      "2026-12-16"
+    );
+    expect(enriched.usedMetaClose).toBe(true);
+    expect(enriched.series.dates).toEqual(["2026-12-15", "2026-12-16"]);
+    expect(enriched.series.closes).toEqual([1_155_000, 1_176_000]);
+  });
+
+  it("Seoul: a print from before the close is not the close", () => {
+    const series = { dates: ["2026-12-15"], closes: [1_155_000] };
+    const enriched = enrichEodSeriesFromMeta(
+      "seoul",
+      "000660.KS",
+      series,
+      { regularMarketPrice: 1_170_000, regularMarketTime: seoul("15:19:00") },
+      "2026-12-16"
     );
     expect(enriched.usedMetaClose).toBe(false);
     expect(enriched.series).toEqual(series);

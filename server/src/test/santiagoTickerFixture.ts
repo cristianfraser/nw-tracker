@@ -2,7 +2,7 @@
  * Synthetic Bolsa de Santiago ticker fixture for the `stocks_santiago` due/stale tests — the
  * `.SN` twin of `cryptoTickerFixture.ts`.
  *
- * `equitySantiagoEodCaughtUp` iterates the Santiago watchlist (derived from
+ * `equityMarketEodCaughtUp` iterates the Santiago watchlist (derived from
  * `accounts.equity_ticker`), so the fixture guarantees at least one `.SN` account and gives
  * EVERY listed `.SN` ticker one `equity_daily` bar at 2050-01-01: above any 2026 fixture date
  * ("caught up ⇒ not stale" holds) and below the 2099 dates the carry-over tests probe
@@ -10,7 +10,7 @@
  * bars, which is why the bar is planted per listed ticker rather than per fixture account.
  */
 import { db } from "../db.js";
-import { listWatchlistSantiagoTickersForEodSync } from "../watchlist.js";
+import { listWatchlistMarketTickersForEodSync } from "../watchlist.js";
 
 const FIXTURE_NOTE = "test:santiago-eod-fixture";
 const FIXTURE_TICKER = "VITEST.SN";
@@ -40,7 +40,7 @@ export function installSantiagoTickerFixture(): void {
     `INSERT INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, ?, 1, 'clp')
      ON CONFLICT(ticker, trade_date) DO NOTHING`
   );
-  for (const ticker of listWatchlistSantiagoTickersForEodSync()) {
+  for (const ticker of listWatchlistMarketTickersForEodSync("santiago")) {
     if (plant.run(ticker, FIXTURE_BAR_DATE).changes > 0) plantedBarTickers.push(ticker);
   }
 }
