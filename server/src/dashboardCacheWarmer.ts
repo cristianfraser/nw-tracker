@@ -1,6 +1,7 @@
 import { getHeapStatistics } from "node:v8";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import { noteWorkEnded } from "./eventLoopStallLog.js";
+import { checkSeriesIdentity } from "./seriesIdentity.js";
 import { ensureCacheFresh, setAggregationInvalidationListener, type CacheDropReport } from "./cacheRegistry.js";
 import { warmSlicer, whenNoApiRequestsInFlight, type WarmSlicer } from "./apiRequestsInFlight.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd, dateAtTimeZoneWallClock } from "./chileDate.js";
@@ -299,6 +300,25 @@ async function warmStepsInOrder(
   };
 }
 
+/**
+ * I4 on what the warm just cached (`seriesIdentity.ts`): each warmed unit's monthly and daily
+ * net-worth overviews at their shared past month-ends. A check that throws is logged and never
+ * fails the warm.
+ */
+async function checkSeriesIdentityAfterWarm(): Promise<void> {
+  for (const unit of warmedDisplayUnits()) {
+    await whenNoApiRequestsInFlight();
+    try {
+      const v = await checkSeriesIdentity(unit, HOME_OVERVIEW_DEFAULT_DAYS);
+      if (v.differences.length > 0) {
+        console.error(`cache-warm: series identity in ${unit}: ${v.differences.length} differing month-end line(s) of ${v.checked}`);
+      }
+    } catch (e) {
+      console.error(`cache-warm: series identity check failed in ${unit} — ${e instanceof Error ? e.message : e}`);
+    }
+  }
+}
+
 async function runWarm(reason: string, delayMs = INVALIDATION_DEBOUNCE_MS): Promise<void> {
   if (warming) {
     rewarmQueued = true;
@@ -317,6 +337,7 @@ async function runWarm(reason: string, delayMs = INVALIDATION_DEBOUNCE_MS): Prom
         `longest holds (max/total ms): ${describeLongestSteps(r.stepSyncMs, 8)}; ` +
         `longest stalls: ${describeLongestStalls(r.stepStallMs, 5)}`
     );
+    if (!deploymentProfile().demo) await checkSeriesIdentityAfterWarm();
   } catch (e) {
     console.error(`cache-warm: failed (${reason}) — ${e instanceof Error ? e.message : e}`);
   } finally {

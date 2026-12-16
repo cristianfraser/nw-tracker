@@ -6,6 +6,7 @@ import { listCcStatementsForAccount } from "./ccStatementsDb.js";
 import { db } from "./db.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { cardBillingCurrency, cardNonFramePlanCurrencies } from "./cards/cardCurrencies.js";
+import { findLines } from "./cards/purchases.js";
 
 /**
  * One facturación of one stream: every figure in the stream's currency (docs/card-statement-streams-plan.md
@@ -43,14 +44,15 @@ export function ccBilledCuotasIdentity(accountId: number): CcBilledCuotasMonth[]
 }
 
 function streamIdentity(accountId: number, currency: string): Omit<CcBilledCuotasMonth, "currency">[] {
-  const sumPrintedCuotas = db.prepare(
-    `SELECT COALESCE(SUM(cuota_amount), 0) AS billed FROM cc_statement_lines
-     WHERE statement_id = ? AND currency = ? AND installment_flag = 1 AND nro_cuota_current >= 1`
-  );
+  const printedByStatement = new Map<number, number>();
+  for (const line of findLines({ accountId, currency, installmentFlag: 1 })) {
+    if (line.nro_cuota_current == null || line.nro_cuota_current < 1) continue;
+    printedByStatement.set(line.statement_id, (printedByStatement.get(line.statement_id) ?? 0) + (line.cuota_amount ?? 0));
+  }
   const billedByMonth = new Map<string, number>();
   for (const st of listCcStatementsForAccount(accountId)) {
     if (st.currency !== currency || !st.billing_month || !isStatementSourceKind(st.source_kind)) continue;
-    const { billed } = sumPrintedCuotas.get(st.id, currency) as { billed: number };
+    const billed = printedByStatement.get(st.id) ?? 0;
     billedByMonth.set(st.billing_month, roundToCurrency((billedByMonth.get(st.billing_month) ?? 0) + billed, currency));
   }
 
@@ -59,11 +61,11 @@ function streamIdentity(accountId: number, currency: string): Omit<CcBilledCuota
   if (cancelledIds.length > 0) {
     const rows = db
       .prepare(
-        `SELECT c.statement_period_month AS ym, SUM(c.amount) AS amount FROM cc_installment_payments c
-         JOIN cc_installment_purchases p ON p.id = c.purchase_id
-         WHERE c.purchase_id IN (${cancelledIds.map(() => "?").join(",")}) AND p.currency = ?
-           AND (c.parser_row_id IS NULL OR c.parser_row_id NOT LIKE 'synthetic:%')
-         GROUP BY c.statement_period_month`
+        // A plan's payments are in the plan's currency (migration 396).
+        `SELECT statement_period_month AS ym, SUM(amount) AS amount FROM cc_installment_payments
+         WHERE purchase_id IN (${cancelledIds.map(() => "?").join(",")}) AND currency = ?
+           AND (parser_row_id IS NULL OR parser_row_id NOT LIKE 'synthetic:%')
+         GROUP BY statement_period_month`
       )
       .all(...cancelledIds, currency) as { ym: string | null; amount: number }[];
     for (const r of rows) if (r.ym) cancelledByMonth.set(r.ym, roundToCurrency(r.amount, currency));
