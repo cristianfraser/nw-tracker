@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { pruneConditionTriage } from "./conditionTriage/prune.js";
 import path from "node:path";
 import { createDbSnapshot, listDbSnapshots, removeStaleSnapshotTemps, snapshotTempPath } from "./dbSnapshot.js";
 import { planSnapshotRetention } from "nw-tracker-contracts/formats/snapshotRetention";
@@ -170,7 +171,11 @@ export function pruneAppMessagesAfterDailySnapshot(now: Date = new Date()): void
   const today = chileCalendarTodayYmd();
   if (lastBackupChileYmd !== today || lastMessagePruneChileYmd === today) return;
   const pruned = pruneAppMessages(now);
+  const triage = pruneConditionTriage();
   lastMessagePruneChileYmd = today;
+  if (triage.lists + triage.answers + triage.attempts > 0) {
+    console.log(`db-backup: pruned ${triage.lists} broker list(s), ${triage.answers} triage answer(s) and ${triage.attempts} triage attempt(s)`);
+  }
   if (pruned.logs + pruned.notifications > 0) {
     console.log(`db-backup: pruned ${pruned.logs} log message(s) and ${pruned.notifications} read notification(s)`);
   }

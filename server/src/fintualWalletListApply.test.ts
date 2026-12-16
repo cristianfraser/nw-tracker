@@ -4,6 +4,7 @@ import { brokerMovementsKind, type BrokerMovement } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
 import { applyFintualWalletList } from "./fintualWalletListApply.js";
+import { latestBrokerListCompares } from "./conditionTriage/brokerListCompares.js";
 import { markFintualDuplicates, type FintualPlannedMovement } from "./fintualEmailImport.js";
 import { brokerNotification } from "./test/brokerNotificationFixtures.js";
 
@@ -81,6 +82,7 @@ afterEach(() => {
   db.prepare(`DELETE FROM broker_holding_reads WHERE source_ref = 'vitest-fintual-wallet-list'`).run();
   db.prepare(`DELETE FROM movements WHERE from_account_id = ? OR to_account_id = ?`).run(stockB, stockB);
   db.prepare(`DELETE FROM broker_withdrawal_requests WHERE message_id LIKE 'vitest-fintual-wallet-list%'`).run();
+  db.prepare(`DELETE FROM broker_list_compares WHERE read_at = ?`).run(READ_AT);
   db.prepare(`DELETE FROM movements WHERE from_account_id IN (?, ?, ?, ?) OR to_account_id IN (?, ?, ?, ?) OR account_id IN (?, ?, ?, ?)`).run(
     wallet, pesos, bank, stock, wallet, pesos, bank, stock, wallet, pesos, bank, stock
   );
@@ -187,6 +189,34 @@ describe("applyFintualWalletList", () => {
     const d = applyFintualWalletList(list([...SEEDED.slice(0, 1), mv("buy", "2097-10-02", 60, { units: "1.6" }), ...SEEDED.slice(2)], SEEDED_BALANCE));
     expect(d.movements[1]!.state).toBe("duplicate");
     expect(d.problems).toEqual([expect.stringMatching(/books 1\.5 shares, Fintual's fill states 1\.6/)]);
+  });
+
+  it("keeps each difference as a structured problem of the list's compare row", () => {
+    seedLedger();
+    const extra = insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 7, currency: "usd", occurredOn: "2097-10-25", flowKind: "dividend_payout" });
+    const missing = mv("dividend", "2097-11-05", 1);
+    const d = applyFintualWalletList(list([...SEEDED, missing], SEEDED_BALANCE + 1));
+    const [row] = latestBrokerListCompares("fintual", 1);
+    expect(row).toMatchObject({ read_at: READ_AT, written: 0, clean: false });
+    expect(row!.problems.map((p) => p.kind).sort()).toEqual(["ledger_only", "listed_missing"]);
+    expect(row!.problems.find((p) => p.kind === "ledger_only")).toMatchObject({ movement_id: extra, listed: null });
+    expect(row!.problems.find((p) => p.kind === "listed_missing")).toMatchObject({
+      gate: "cash",
+      listed: { list_id: missing.movement_id, occurred_on: "2097-11-05", kind: "dividend", ticker: TICKER, amount: 1, currency: "usd" },
+    });
+    expect(row!.problems).toHaveLength(d.problems.length);
+    // json-ok: the test reads back the list it sent
+    expect(JSON.parse(row!.list_json!)).toMatchObject({ broker: "fintual", read_at: READ_AT });
+  });
+
+  it("records a clean compare with what it wrote, and the units a paired trade books against the fill", () => {
+    seedLedger();
+    applyFintualWalletList(list([...SEEDED.slice(0, 1), mv("buy", "2097-10-02", 60, { units: "1.6" }), ...SEEDED.slice(2)], SEEDED_BALANCE));
+    expect(latestBrokerListCompares("fintual", 1)[0]!.problems).toEqual([
+      expect.objectContaining({ kind: "units_differ", booked_units: 1.5, listed: expect.objectContaining({ units: 1.6 }) }),
+    ]);
+    applyFintualWalletList(list(SEEDED, SEEDED_BALANCE));
+    expect(latestBrokerListCompares("fintual", 1)[0]).toMatchObject({ clean: true, written: 0, problems: [] });
   });
 
   it("stamps the standing dollar difference as compared", () => {
