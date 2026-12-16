@@ -1,11 +1,11 @@
 import { afterAll, describe, expect, it } from "vitest";
 import {
-  buildCanarySnapshot,
   canarySnapshotOf,
   canaryUnitForDay,
   compareCanarySnapshots,
   nextCacheCanaryMs,
-  readWarmCanarySnapshot,
+  runCacheCanary,
+  servedCanarySnapshot,
 } from "./cacheCanary.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
@@ -63,15 +63,19 @@ describe("cache canary: cached against cold", () => {
     clearAggregationCache();
   });
 
+  it("is inconclusive while the server is too young for its caches to be older than a cold build", async () => {
+    expect(await runCacheCanary("clp", chileCalendarTodayYmd(), 60_000)).toMatchObject({ status: "inconclusive" });
+  });
+
   it("finds nothing while the cache followed every write, and catches a write the change log never saw", async () => {
     clearAggregationCache();
     const today = chileCalendarTodayYmd();
-    expect(await readWarmCanarySnapshot("clp", today)).toBeNull();
-    const built = await buildCanarySnapshot("clp", today);
-    const warm = await readWarmCanarySnapshot("clp", today);
-    if (warm == null) throw new Error("the payloads were not cached");
-    expect(Object.keys(warm).length).toBeGreaterThan(100);
-    expect(compareCanarySnapshots("clp", warm, built)).toEqual([]);
+    const first = await servedCanarySnapshot("clp", today);
+    expect(first.cached).toEqual({ bundle: false, daily: false });
+    const warm = await servedCanarySnapshot("clp", today);
+    expect(warm.cached).toEqual({ bundle: true, daily: true });
+    expect(Object.keys(warm.snapshot).length).toBeGreaterThan(100);
+    expect(compareCanarySnapshots("clp", warm.snapshot, first.snapshot)).toEqual([]);
 
     // A past write on the server's own connection whose change-log rows are taken back: no cache hears of it.
     const checking = cartolaCashAccountIdOptional("cuenta_corriente");
@@ -80,12 +84,11 @@ describe("cache canary: cached against cold", () => {
     planted = insertMovement({ accountId: checking, amount: 3_000_000, currency: "clp", occurredOn: chileCalendarAddDays(today, -100), note: "vitest cache canary" });
     db.prepare(`DELETE FROM mark_input_changes WHERE id > ?`).run(head);
 
-    const stale = await readWarmCanarySnapshot("clp", today);
-    if (stale == null) throw new Error("the payloads were dropped");
-    expect(stale).toEqual(warm);
+    const stale = await servedCanarySnapshot("clp", today);
+    expect(stale.snapshot).toEqual(warm.snapshot);
     clearAggregationCache();
-    const cold = await buildCanarySnapshot("clp", today);
-    const differences = compareCanarySnapshots("clp", stale, cold);
+    const cold = await servedCanarySnapshot("clp", today);
+    const differences = compareCanarySnapshots("clp", stale.snapshot, cold.snapshot);
     expect(differences.length).toBeGreaterThan(0);
     expect(differences.some((d) => d.key.startsWith("overview_daily|") && d.key.endsWith("|net_worth"))).toBe(true);
   }, 120_000);

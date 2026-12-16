@@ -148,6 +148,9 @@ function buildOverviewDaily(unit: TsUnit, days: number): OverviewDailyPayload {
 
 export const OVERVIEW_DAILY_DEFAULT_DAYS = 90;
 
+/** The home net-worth chart's default daily view (Diario, Rango 3y): what the warmer builds and the cache canary reads. */
+export const HOME_OVERVIEW_DAILY_DAYS = 1096;
+
 /** Validated + aggregation-cached overview series. Throws on an out-of-bounds window. */
 export function getDashboardOverviewDaily(
   unit: TsUnit,

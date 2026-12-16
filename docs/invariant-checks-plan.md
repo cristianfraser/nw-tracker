@@ -622,9 +622,13 @@ plan below in these ways:
   fresh rebuild and the canary would mostly repeat I4. It runs at 23:20 Chile instead, when the
   caches have lived a whole day of writes, with a snapshot of its own (`createDbSnapshot` into
   `server/data/cache-canary/`, emptied every night, outside snapshot retention and `cfraser/`).
-- **Only what is cached.** The server side reads the cache without building
-  (`peekAggregationCached`); a payload not cached makes the night inconclusive (a build on a miss
-  would compare a cold build with another).
+- **The served side.** The server reads the payloads through their cached getters. A live tick drops
+  the home bundle and the daily overview whenever a held price moves (coins move all night, and the
+  warmer does not rebuild on ticks), so a cache-only read would miss most nights; a rebuild on a miss
+  stands on what survives every tick — the history tier and the mark store, the layers the canary is
+  for. The verdict says whether each payload was cached or rebuilt (`peekAggregationCached`). A
+  server up less than 3 hours is inconclusive: its caches are no older than a cold build, so an
+  agreement would prove nothing.
 - **What is compared.** The home bundle's monthly overview and Inversiones class combo before the
   current month, and the overview-daily window (1 096 days, the home page's) before today: every
   numeric field of every point, money to two of the unit's coins, fractions to 1e-9. The plan's net-worth
@@ -633,7 +637,7 @@ plan below in these ways:
 - **Same state on both sides.** The change log's head is read before the cached side and after the
   snapshot; the child reports its own head and day. Any difference makes the night inconclusive: no
   verdict, never a mismatch.
-- **Verdicts.** Every night logs its verdict. A conclusive difference notifies (`cache-canary:<unit>`,
+- **Verdicts.** Every night logs its verdict, with the server's uptime and which payloads were cached. A conclusive difference notifies (`cache-canary:<unit>`,
   one read decides: the night compares one exact state, so a second read adds nothing; an agreeing
   night resolves it) only once `CACHE_CANARY_NOTIFIES` is on. That waits for clean nights on the home
   server, since by-design differences between a warm and a cold build can only be found on real data.

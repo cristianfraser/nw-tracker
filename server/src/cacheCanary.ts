@@ -6,15 +6,19 @@
  *
  * Once a Chile day, late (before the day rollover drops what bakes in «today», so the caches have
  * lived a whole day of writes), for one display unit (rotating by day): the server reads the past
- * part of what the warm left cached — never building on a miss —, snapshots the database, and a
- * child process (`scripts/cache-canary.ts`) builds the same payloads cold on that snapshot; the two
- * are compared figure by figure. Compared: the home bundle's monthly net-worth overview and the
+ * part of the payloads as it serves them — through their cached getters, so a payload a live tick
+ * dropped is rebuilt on top of what survives every tick (the history tier, the mark store), which
+ * is what the canary tests —, snapshots the database, and a child process
+ * (`scripts/cache-canary.ts`) builds the same payloads cold on that snapshot; the two are compared
+ * figure by figure. Compared: the home bundle's monthly net-worth overview and the
  * Inversiones class P/L combo before the current month, and the home overview-daily window before
  * today (`canarySnapshotOf`). Live quotes and today's rates enter none of them.
  *
- * A night is inconclusive (no verdict) when the payloads are not cached, the change log moved
- * while the snapshot was taken, or the child's day or log head differs: the two sides would not
- * describe the same state. A conclusive night is logged; it notifies only once
+ * A night is inconclusive (no verdict) when the server has been up less than
+ * {@link CACHE_CANARY_MIN_UPTIME_MS} (its caches are a cold build too: agreeing would prove
+ * nothing), the change log moved while the snapshot was taken, or the child's day or log head
+ * differs: the two sides would not describe the same state. A verdict says whether each payload was
+ * served from the cache or rebuilt on top of it. A conclusive night is logged; it notifies only once
  * {@link CACHE_CANARY_NOTIFIES} is on (key `cache-canary:<unit>`, one read decides, an agreeing
  * night resolves it), which waits for clean nights on the home server.
  */
@@ -25,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { insertAppMessage, resolveAppMessages, hasOpenAppMessage } from "./appMessages.js";
 import { peekAggregationCached } from "./cacheRegistry.js";
 import { cacheKeyDailyOverview, cacheKeyDashboardPageBundle } from "./cacheFamilies.js";
+import { HOME_OVERVIEW_DAILY_DAYS } from "./dashboardOverviewDaily.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd, chileWallClockAt, dateAtTimeZoneWallClock } from "./chileDate.js";
 import { deploymentProfile, serverConfig } from "./config.js";
 import { createDbSnapshot } from "./dbSnapshot.js";
@@ -37,8 +42,8 @@ import type { TsUnit } from "./valuationTimeseries.js";
 /** Whether a conclusive difference notifies; off until the home server shows clean nights. */
 export const CACHE_CANARY_NOTIFIES = false;
 
-/** The overview-daily window the home page asks for (`dashboardCacheWarmer.ts`). */
-export const CACHE_CANARY_DAILY_DAYS = 1096;
+/** A server up less than this has caches no older than a cold build: the night is inconclusive. */
+export const CACHE_CANARY_MIN_UPTIME_MS = 3 * 60 * 60_000;
 
 /** Every past figure compared, keyed `payload|date|field`. */
 export type CanarySnapshot = Record<string, number | null>;
@@ -113,20 +118,22 @@ export function canaryUnitForDay(today: string, units: readonly string[] = warme
   return unit;
 }
 
-/** What the warm left cached for `unit`, past part only; null when either payload is not cached. */
-export async function readWarmCanarySnapshot(unit: TsUnit, today: string): Promise<CanarySnapshot | null> {
-  const bundle = peekAggregationCached(cacheKeyDashboardPageBundle(unit));
-  const daily = peekAggregationCached(cacheKeyDailyOverview(unit, CACHE_CANARY_DAILY_DAYS));
-  if (bundle == null || daily == null) return null;
-  return canarySnapshotOf(await (bundle as Promise<Parameters<typeof canarySnapshotOf>[0]>), daily as { points: unknown }, today);
-}
+/** Whether each payload was in the cache when read (else rebuilt on top of what survives). */
+export type CanaryCacheState = { bundle: boolean; daily: boolean };
 
-/** The same payloads built (cold in the child process), past part only. */
-export async function buildCanarySnapshot(unit: TsUnit, today: string): Promise<CanarySnapshot> {
+/**
+ * The payloads as the server serves them for `unit` (cached, or rebuilt on a miss), past part only,
+ * and whether each was cached. In the child, with nothing cached, this is the cold build.
+ */
+export async function servedCanarySnapshot(unit: TsUnit, today: string): Promise<{ snapshot: CanarySnapshot; cached: CanaryCacheState }> {
+  const cached = {
+    bundle: peekAggregationCached(cacheKeyDashboardPageBundle(unit)) != null,
+    daily: peekAggregationCached(cacheKeyDailyOverview(unit, HOME_OVERVIEW_DAILY_DAYS)) != null,
+  };
   const { buildDashboardPageBundle } = await import("./dashboardPageBundle.js");
   const { getDashboardOverviewDaily } = await import("./dashboardOverviewDaily.js");
   const bundle = await buildDashboardPageBundle(unit);
-  return canarySnapshotOf(bundle, getDashboardOverviewDaily(unit, CACHE_CANARY_DAILY_DAYS), today);
+  return { snapshot: canarySnapshotOf(bundle, getDashboardOverviewDaily(unit, HOME_OVERVIEW_DAILY_DAYS), today), cached };
 }
 
 /** What the child prints on its last line. */
@@ -134,7 +141,14 @@ export type CanaryChildResult = { today: string; head: number; snapshot: CanaryS
 
 export type CanaryVerdict =
   | { status: "inconclusive"; unit: TsUnit; reason: string }
-  | { status: "ok" | "mismatch"; unit: TsUnit; compared: number; differences: CanaryDifference[] };
+  | {
+      status: "ok" | "mismatch";
+      unit: TsUnit;
+      compared: number;
+      differences: CanaryDifference[];
+      cached: CanaryCacheState;
+      uptime_hours: number;
+    };
 
 const serverDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 /** The canary's own folder: never the snapshots' (their retention), never `cfraser/` (uploaded nightly). */
@@ -192,11 +206,18 @@ function emptyCanaryDir(): void {
   fs.mkdirSync(CACHE_CANARY_DIR, { recursive: true });
 }
 
-/** One night's canary for `unit`: cached side, snapshot, cold child, comparison. Throws on a failure. */
-export async function runCacheCanary(unit: TsUnit, today: string = chileCalendarTodayYmd()): Promise<CanaryVerdict> {
+/** One night's canary for `unit`: served side, snapshot, cold child, comparison. Throws on a failure. */
+export async function runCacheCanary(
+  unit: TsUnit,
+  today: string = chileCalendarTodayYmd(),
+  uptimeMs: number = process.uptime() * 1000
+): Promise<CanaryVerdict> {
+  const uptime_hours = Math.round((uptimeMs / 3_600_000) * 10) / 10;
+  if (uptimeMs < CACHE_CANARY_MIN_UPTIME_MS) {
+    return { status: "inconclusive", unit, reason: `the server has been up ${uptime_hours} h: its caches are a cold build too` };
+  }
   const head = changeLogHeadId();
-  const warm = await readWarmCanarySnapshot(unit, today);
-  if (warm == null) return { status: "inconclusive", unit, reason: "the payloads are not cached" };
+  const served = await servedCanarySnapshot(unit, today);
   emptyCanaryDir();
   try {
     const snap = await createDbSnapshot({ destDir: CACHE_CANARY_DIR, label: `cache-canary-${unit}` });
@@ -206,9 +227,9 @@ export async function runCacheCanary(unit: TsUnit, today: string = chileCalendar
     const cold = JSON.parse(fs.readFileSync(outPath, "utf8")) as CanaryChildResult; // json-ok: written by our own child just now
     if (cold.today !== today) return { status: "inconclusive", unit, reason: `the child built on ${cold.today}` };
     if (cold.head !== head) return { status: "inconclusive", unit, reason: `the snapshot's log head is ${cold.head}, not ${head}` };
-    const differences = compareCanarySnapshots(unit, warm, cold.snapshot);
-    const compared = new Set([...Object.keys(warm), ...Object.keys(cold.snapshot)]).size;
-    return { status: differences.length === 0 ? "ok" : "mismatch", unit, compared, differences };
+    const differences = compareCanarySnapshots(unit, served.snapshot, cold.snapshot);
+    const compared = new Set([...Object.keys(served.snapshot), ...Object.keys(cold.snapshot)]).size;
+    return { status: differences.length === 0 ? "ok" : "mismatch", unit, compared, differences, cached: served.cached, uptime_hours };
   } finally {
     fs.rmSync(CACHE_CANARY_DIR, { recursive: true, force: true });
   }
@@ -228,15 +249,18 @@ export function settleCacheCanary(v: CanaryVerdict, notifies = CACHE_CANARY_NOTI
     return;
   }
   const key = cacheCanaryConditionKey(v.unit);
+  const state =
+    ` (server up ${v.uptime_hours} h; home bundle ${v.cached.bundle ? "cached" : "rebuilt"}, ` +
+    `daily overview ${v.cached.daily ? "cached" : "rebuilt"})`;
   if (v.status === "ok") {
-    insertAppMessage("log", "Cache canary: cached payloads agree", `${v.unit.toUpperCase()}: ${v.compared} past figures equal a cold build.`);
+    insertAppMessage("log", "Cache canary: cached payloads agree", `${v.unit.toUpperCase()}: ${v.compared} past figures equal a cold build${state}.`);
     if (notifies) resolveAppMessages(key);
     return;
   }
   const body =
     `In ${v.unit.toUpperCase()}, ${v.differences.length} of ${v.compared} past figures the server holds cached differ ` +
     `from a build with nothing cached; first: ${v.differences.slice(0, 5).map(describe).join("; ")}. ` +
-    "A cache missed an invalidation.";
+    `A cache missed an invalidation${state}.`;
   if (notifies && !hasOpenAppMessage(key)) insertAppMessage("notification", "Cached figures differ from a fresh build", body, { conditionKey: key });
   else insertAppMessage("log", "Cache canary: cached payloads differ", body);
 }

@@ -34,12 +34,12 @@ if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) {
 const fs = await import("node:fs");
 const { changeLogHeadId } = await import("../src/markInputChanges.js");
 const { chileCalendarTodayYmd } = await import("../src/chileDate.js");
-const { buildCanarySnapshot } = await import("../src/cacheCanary.js");
+const { servedCanarySnapshot } = await import("../src/cacheCanary.js");
 
 const head = changeLogHeadId();
 const day = chileCalendarTodayYmd();
 const started = Date.now();
-const snapshot = day === today ? await buildCanarySnapshot(unit, today) : {};
+const snapshot = day === today ? (await servedCanarySnapshot(unit, today)).snapshot : {};
 fs.writeFileSync(out, JSON.stringify({ today: day, head, snapshot }));
 console.log(
   `cache-canary: ${Object.keys(snapshot).length} past figures in ${unit} built cold in ${Date.now() - started} ms; ` +

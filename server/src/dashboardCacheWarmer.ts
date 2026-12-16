@@ -15,7 +15,7 @@ import { buildLatestMovementsOrder } from "./latestMovements.js";
 import { LATEST_MOVEMENTS_ORDER_LOG_LIMIT, recordLatestMovementOrder } from "./latestMovementOrderLog.js";
 import { warmFlowsExpenseLines } from "./flowsMortgageCarrying.js";
 import { warmNetWorthAllTimeHigh } from "./netWorthAllTimeHigh.js";
-import { getDashboardOverviewDaily } from "./dashboardOverviewDaily.js";
+import { getDashboardOverviewDaily, HOME_OVERVIEW_DAILY_DAYS } from "./dashboardOverviewDaily.js";
 import { rentabilidadGroupSlugs, warmRentabilidadDailySeries } from "./rentabilidadDailyWarm.js";
 import { groupDailyPctPoints } from "./dailyPctSeries.js";
 import { warmVisitedPages, type VisitedWarmPlan } from "./visitedPagesWarm.js";
@@ -29,7 +29,6 @@ import { outsideOffHoursMode, runInOffHoursMode, storedOffHoursPricesSetting } f
 import { setSessionEdgeListener } from "./marketSessionEdges.js";
 
 /** The home net-worth chart's default Rango (3y) in days, as the client asks for it (timeRange.ts). */
-const HOME_OVERVIEW_DEFAULT_DAYS = 1096;
 
 /**
  * Proactive dashboard cache warmer: rebuilds the page-bundle aggregation caches, the pages the
@@ -275,7 +274,7 @@ async function warmStepsInOrder(
   }
   // The net-worth chart's default view (Diario, Rango 3y = 1096 days): a first visit's chart
   // waits on it, and its first build takes seconds.
-  for (const unit of units) await piece(`overview_daily:${unit}`, () => getDashboardOverviewDaily(unit, HOME_OVERVIEW_DEFAULT_DAYS));
+  for (const unit of units) await piece(`overview_daily:${unit}`, () => getDashboardOverviewDaily(unit, HOME_OVERVIEW_DAILY_DAYS));
   const tBundles = performance.now();
   // The home dashboard's flows section (Por cuota, month rows), on the lines warmed above.
   await piece("flows_income", () => cachedFlowsIncome());
@@ -310,7 +309,7 @@ async function checkSeriesIdentityAfterWarm(): Promise<void> {
   for (const unit of warmedDisplayUnits()) {
     await whenNoApiRequestsInFlight();
     try {
-      const v = await checkSeriesIdentity(unit, HOME_OVERVIEW_DEFAULT_DAYS);
+      const v = await checkSeriesIdentity(unit, HOME_OVERVIEW_DAILY_DAYS);
       if (v.differences.length > 0) {
         console.error(`cache-warm: series identity in ${unit}: ${v.differences.length} differing month-end line(s) of ${v.checked}`);
       }
