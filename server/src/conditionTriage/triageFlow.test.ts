@@ -172,7 +172,7 @@ describe("condition triage, over HTTP", () => {
     firstJob = queued.body.job.id;
     const snap = await call<ConditionTriageSnapshotResponse>("POST", "/api/conditions/triage/snapshot", { job_id: firstJob });
     expect(snap.status).toBe(200);
-    expect(path.dirname(snap.body.path)).toBe(triageDir);
+    expect(path.dirname(snap.body.path)).toBe(path.join(triageDir, "work"));
     expect(fs.existsSync(snap.body.path)).toBe(true);
     expect(snap.body.targets).toEqual([
       { key: KEY, episode_message_id: episodeOf(KEY), newest_message_id: expect.any(Number), reason: "manual", disclosure: "synthetic" },

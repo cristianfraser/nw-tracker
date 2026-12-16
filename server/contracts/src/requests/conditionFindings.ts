@@ -183,13 +183,73 @@ export const triageFixPatternPatchSchema = z
   .strict();
 export type TriageFixPatternPatchInput = z.input<typeof triageFixPatternPatchSchema>;
 
+/** `POST /api/conditions/findings/:id/review`: build the review of one option (§4.7). */
+export const conditionFixReviewBuildSchema = z.object({ option: z.enum(TRIAGE_OPTION_IDS) }).strict();
+export type ConditionFixReviewBuildInput = z.input<typeof conditionFixReviewBuildSchema>;
+
+const reviewFieldSchema = z.object({ endpoint: z.string().min(1).max(200), path: z.string().min(1).max(500) }).strict();
+
+/**
+ * `PUT /api/conditions/findings/:id/review` (worker): a review built, or failed. The captures are
+ * files the worker wrote in the review's folder (`<triage dir>/reviews/<finding id>/`), named here.
+ */
+export const conditionFixReviewSubmitSchema = z
+  .object({
+    option_id: z.enum(TRIAGE_OPTION_IDS),
+    kind: z.enum(["code", "data"]),
+    status: z.enum(["ready", "failed"]),
+    branch: z.string().regex(/^triage\/\d+$/).nullable(),
+    explanation: z
+      .object({
+        what_went_wrong: z.string().min(1).max(2000),
+        why: z.string().min(1).max(2000),
+        the_fix: z.string().min(1).max(1000),
+        what_else: z.string().min(1).max(2000),
+        the_test: z.string().min(1).max(1000),
+      })
+      .strict()
+      .nullable(),
+    predicted: z.array(reviewFieldSchema).max(200),
+    measured: z.array(reviewFieldSchema.extend({ before: z.unknown(), after: z.unknown() }).strict()).max(500),
+    judge: z.object({ before_diff: z.number(), after_diff: z.number(), within_tolerance: z.boolean() }).strict().nullable(),
+    captures: z
+      .array(
+        z
+          .object({
+            name: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,99}$/),
+            page: z.string().min(1).max(200),
+            kind: z.enum(["before", "after", "diff", "gif_before", "gif_after"]),
+            unchanged: z.boolean(),
+          })
+          .strict()
+      )
+      .max(40),
+    diff_text: z.string().max(200_000).nullable(),
+    error: z.string().max(2000).nullable(),
+  })
+  .strict();
+export type ConditionFixReviewSubmit = z.infer<typeof conditionFixReviewSubmitSchema>;
+
 /** `POST /api/conditions/findings/:id/review/acknowledge`: «I've seen this» on a review's unpredicted change (§4.6). */
 export const conditionFixReviewAcknowledgeSchema = z.object({ option: z.enum(TRIAGE_OPTION_IDS) }).strict();
 export type ConditionFixReviewAcknowledgeInput = z.input<typeof conditionFixReviewAcknowledgeSchema>;
 
-/** A `condition.triage` job's payload: the keys the 07:40 pick chose, and those asked for by hand. */
+/** One option whose fix review the user asked for (§4.7: a finding with several options builds each on demand). */
+export const conditionReviewRequestSchema = z
+  .object({ finding_id: z.number().int().positive(), option_id: z.enum(TRIAGE_OPTION_IDS) })
+  .strict();
+export type ConditionReviewRequest = z.infer<typeof conditionReviewRequestSchema>;
+
+/**
+ * A `condition.triage` job's payload: the keys the 07:40 pick chose, those asked for by hand, and the
+ * fix reviews asked for.
+ */
 export const conditionTriageJobPayloadSchema = z
-  .object({ keys: z.array(z.string().min(1)), manual_keys: z.array(z.string().min(1)) })
+  .object({
+    keys: z.array(z.string().min(1)),
+    manual_keys: z.array(z.string().min(1)),
+    reviews: z.array(conditionReviewRequestSchema),
+  })
   .strict();
 export type ConditionTriageJobPayload = z.infer<typeof conditionTriageJobPayloadSchema>;
 
@@ -216,6 +276,8 @@ export const conditionTriageSnapshotResponseSchema = z
     /** The change log's head when it was taken. */
     change_head: z.number().int().nonnegative(),
     targets: z.array(conditionTriageTargetSchema),
+    /** The fix reviews to build on the snapshot (each one still `building`). */
+    reviews: z.array(conditionReviewRequestSchema),
   })
   .strict();
 export type ConditionTriageSnapshotResponse = z.infer<typeof conditionTriageSnapshotResponseSchema>;

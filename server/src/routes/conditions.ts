@@ -10,7 +10,12 @@ import {
   conditionFindingApplySchema,
   conditionFindingSubmitSchema,
   conditionTriageNowSchema,
+  conditionFixReviewAcknowledgeSchema,
+  conditionFixReviewBuildSchema,
+  conditionFixReviewSubmitSchema,
   conditionTriageSnapshotRequestSchema,
+  TRIAGE_OPTION_IDS,
+  type TriageOptionId,
   TRIAGE_FIX_PATTERNS,
   triageFixPatternPatchSchema,
   type TriageFixPattern,
@@ -28,7 +33,8 @@ import {
   openEpisode,
 } from "../conditionTriage/findings.js";
 import { autoFixesView, setFixPatternMode } from "../conditionTriage/ladder.js";
-import { investigateNow, takeTriageSnapshot, triageShouldYield } from "../conditionTriage/triageQueue.js";
+import { acknowledgeReview, markReviewBuilding, reviewCaptureFile, reviewOf, storeReview } from "../conditionTriage/reviews.js";
+import { enqueueConditionTriage, investigateNow, takeTriageSnapshot, triageShouldYield } from "../conditionTriage/triageQueue.js";
 import { ingestAuthMiddleware, type IngestAuthConfig } from "../ingestAuth.js";
 import { InputError, writeHandler } from "../inputError.js";
 import { parseBody } from "./shared.js";
@@ -37,6 +43,12 @@ function idParam(req: express.Request): number {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) throw new InputError("id must be a positive integer");
   return id;
+}
+
+function optionParam(req: express.Request): TriageOptionId {
+  const o = String(req.query.option ?? "");
+  if (!(TRIAGE_OPTION_IDS as readonly string[]).includes(o)) throw new InputError("option must be a, b or c");
+  return o as TriageOptionId;
 }
 
 function requireOpen(key: string): void {
@@ -68,7 +80,49 @@ export function registerConditionRoutes(app: express.Express, options: { auth?: 
     })
   );
 
+  app.put(
+    "/api/conditions/findings/:id/review",
+    worker,
+    writeHandler((req, res) => {
+      res.json({ review: storeReview(idParam(req), parseBody(conditionFixReviewSubmitSchema, req)) });
+    })
+  );
+
   // ── The client ──
+  app.get(
+    "/api/conditions/findings/:id/review",
+    writeHandler((req, res) => {
+      res.json(reviewOf(idParam(req), optionParam(req)));
+    })
+  );
+  app.get(
+    "/api/conditions/findings/:id/review/files/:name",
+    writeHandler((req, res) => {
+      res.sendFile(reviewCaptureFile(idParam(req), String(req.params.name)), { headers: { "cache-control": "private, no-store" } });
+    })
+  );
+  app.post(
+    "/api/conditions/findings/:id/review",
+    writeHandler((req, res) => {
+      const { option } = parseBody(conditionFixReviewBuildSchema, req);
+      const finding = findingById(idParam(req));
+      const o = finding.options.find((x) => x.id === option);
+      if (!o) throw new InputError(`finding ${finding.id} has no option ${option}`, 404);
+      const kind = finding.verdict === "code_bug" ? "code" : "data";
+      if (kind === "data" && o.actions.length === 0) throw new InputError(`option ${option} of finding ${finding.id} writes nothing to review`, 409);
+      if (markReviewBuilding(finding.id, option, kind)) {
+        enqueueConditionTriage({ keys: [], manual: true, reason: `review of finding ${finding.id} option ${option}`, reviews: [{ finding_id: finding.id, option_id: option }] }, new Date());
+      }
+      res.json(reviewOf(finding.id, option));
+    })
+  );
+  app.post(
+    "/api/conditions/findings/:id/review/acknowledge",
+    writeHandler((req, res) => {
+      const { option } = parseBody(conditionFixReviewAcknowledgeSchema, req);
+      res.json(acknowledgeReview(idParam(req), option));
+    })
+  );
   app.get("/api/conditions/auto-fixes", (_req, res) => {
     res.json(autoFixesView());
   });

@@ -79,7 +79,7 @@ describe("enqueueConditionTriage", () => {
     enqueueConditionTriage({ keys: ["broker-holding:fintual:ZZ"], manual: true, reason: "manual" }, now);
     const again = enqueueConditionTriage({ keys: ["broker-balance:1:usd", "broker-balance:2:clp"], manual: false, reason: "pick" }, now);
     expect(again.id).toBe(first.id);
-    expect(jobPayload(again)).toEqual({ keys: ["broker-balance:1:usd", "broker-balance:2:clp"], manual_keys: ["broker-holding:fintual:ZZ"] });
+    expect(jobPayload(again)).toEqual({ keys: ["broker-balance:1:usd", "broker-balance:2:clp"], manual_keys: ["broker-holding:fintual:ZZ"], reviews: [] });
     // A manual key starts the waiting job at once.
     expect(again.not_before).toBeNull();
   });

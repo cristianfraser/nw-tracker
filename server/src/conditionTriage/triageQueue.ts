@@ -6,12 +6,12 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   CONDITION_TRIAGE_CONDITION_KEY,
   conditionTriageJobPayloadSchema,
   conditionTriageJobResultSchema,
   triageFamilyOf,
+  type ConditionReviewRequest,
   type ConditionTriageJobPayload,
   type ConditionTriageSnapshotResponse,
   type ConditionTriageTarget,
@@ -28,6 +28,8 @@ import { notifyJobQueue } from "../jobQueueSignal.js";
 import { changeLogHeadId } from "../markInputChanges.js";
 import { ScheduledJob } from "../schedulerKernel.js";
 import { latestFindingOfEpisode, openEpisode, recordTriageAttempt } from "./findings.js";
+import { failReviewsLeftBuilding, reviewIsBuilding } from "./reviews.js";
+import { conditionTriageDir } from "./triageDir.js";
 import { loadPickInputs, pickConditionsToTriage } from "./picker.js";
 
 export const CONDITION_TRIAGE_KIND = "condition.triage";
@@ -37,30 +39,30 @@ const PICK_MINUTE = 40;
 /** A yielded condition is queued again this long after the job gave way to a deploy. */
 const YIELD_RETRY_MS = 30 * 60_000;
 
-const serverDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-/**
- * The triage's own folder: never the snapshots' (retention), never `cfraser/` (uploaded nightly).
- * `NW_CONDITION_TRIAGE_DIR` moves it (tests: one per file, since forks run in parallel).
- */
-export function conditionTriageDir(): string {
-  return process.env.NW_CONDITION_TRIAGE_DIR ?? path.join(serverDir, "data", "condition-triage");
-}
 
 /**
  * Queues the triage job, or adds keys to the one waiting (the queue's coalescing replaces a payload,
  * so the keys are merged here first). `manual` keys are taken whatever their finding says.
  */
-export function enqueueConditionTriage(input: { keys: readonly string[]; manual: boolean; reason: string; notBefore?: Date | null }, now: Date): JobRow {
+export function enqueueConditionTriage(
+  input: { keys: readonly string[]; manual: boolean; reason: string; notBefore?: Date | null; reviews?: readonly ConditionReviewRequest[] },
+  now: Date
+): JobRow {
   for (const k of input.keys) {
     if (k === CONDITION_TRIAGE_CONDITION_KEY || triageFamilyOf(k) == null) throw new InputError(`condition ${k} is not one the triage investigates`);
   }
   const waiting = queuedByDedupeKey(CONDITION_TRIAGE_KIND);
   const before: ConditionTriageJobPayload = waiting
     ? conditionTriageJobPayloadSchema.parse(jobPayload(waiting))
-    : { keys: [], manual_keys: [] };
+    : { keys: [], manual_keys: [], reviews: [] };
+  const reviews = [...before.reviews];
+  for (const r of input.reviews ?? []) {
+    if (!reviews.some((x) => x.finding_id === r.finding_id && x.option_id === r.option_id)) reviews.push(r);
+  }
   const payload: ConditionTriageJobPayload = {
     keys: input.manual ? before.keys : union(before.keys, input.keys),
     manual_keys: input.manual ? union(before.manual_keys, input.keys) : before.manual_keys,
+    reviews,
   };
   const { job } = enqueueJob(
     {
@@ -69,7 +71,7 @@ export function enqueueConditionTriage(input: { keys: readonly string[]; manual:
       payload,
       enqueued_by: input.manual ? "manual" : "condition-triage",
       reason: input.reason,
-      // A manual key starts the waiting job at once; a coalesced job keeps the earliest start.
+      // A manual key (or a review the user asked for) starts the waiting job at once; a coalesced job keeps the earliest start.
       not_before: input.manual ? null : (input.notBefore ?? null),
     },
     now
@@ -132,14 +134,20 @@ export function triageTargetsOfJob(job: JobRow, now: Date): ConditionTriageTarge
  * `POST /api/conditions/triage/snapshot`: a fresh snapshot for the job, in the triage folder (emptied
  * first), proven by `quick_check`, with the change log's head and the conditions to look at.
  */
+/** The folder a job's snapshot and work copies live in, emptied at each snapshot (the reviews' folder is beside it). */
+export function conditionTriageWorkDir(): string {
+  return path.join(conditionTriageDir(), "work");
+}
+
 export async function takeTriageSnapshot(jobId: number, now: Date): Promise<ConditionTriageSnapshotResponse> {
   const job = requireTriageJob(jobId);
-  const dir = conditionTriageDir();
+  const dir = conditionTriageWorkDir();
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   const head = changeLogHeadId();
   const snap = await createDbSnapshot({ destDir: dir, label: `condition-triage-${jobId}` });
-  return { path: snap.path, taken_at: now.toISOString(), change_head: head, targets: triageTargetsOfJob(job, now) };
+  const reviews = conditionTriageJobPayloadSchema.parse(jobPayload(job)).reviews.filter((r) => reviewIsBuilding(r.finding_id, r.option_id));
+  return { path: snap.path, taken_at: now.toISOString(), change_head: head, targets: triageTargetsOfJob(job, now), reviews };
 }
 
 /** A triage job written off as lost: an attempt that failed on each open condition its payload names. */
@@ -149,6 +157,7 @@ export function recordLostTriageJob(job: JobRow, error: string): void {
     const episode = openEpisode(key);
     if (episode) recordTriageAttempt({ key, episodeMessageId: episode.episode_message_id, jobId: job.id, outcome: "failed", detail: `job lost: ${error}` });
   }
+  failReviewsLeftBuilding(p.reviews, `job ${job.id} lost: ${error}`);
 }
 
 /**
@@ -163,9 +172,19 @@ export function onConditionTriageJobComplete(job: JobRow, request: { ok: boolean
     recordTriageAttempt({ key: c.key, episodeMessageId: c.episode_message_id, jobId: job.id, outcome: c.outcome, detail: c.detail });
   }
   const yielded = (result?.conditions ?? []).filter((c) => c.outcome === "yielded").map((c) => c.key);
-  if (yielded.length > 0) {
+  // A review the job did not reach: built by the next job when it gave way to a deploy, else failed.
+  const asked = conditionTriageJobPayloadSchema.parse(jobPayload(job)).reviews.filter((r) => reviewIsBuilding(r.finding_id, r.option_id));
+  const gaveWay = request.ok && result?.conditions.some((c) => c.outcome === "yielded") === true;
+  if (!gaveWay) failReviewsLeftBuilding(asked, request.ok ? `job ${job.id} ended without building it` : `job ${job.id} failed: ${result?.failure ?? request.error ?? "no reason"}`);
+  if (yielded.length > 0 || (gaveWay && asked.length > 0)) {
     enqueueConditionTriage(
-      { keys: yielded, manual: false, reason: `yielded to a deploy in job ${job.id}`, notBefore: new Date(now.getTime() + YIELD_RETRY_MS) },
+      {
+        keys: yielded,
+        manual: false,
+        reason: `yielded to a deploy in job ${job.id}`,
+        notBefore: new Date(now.getTime() + YIELD_RETRY_MS),
+        reviews: gaveWay ? asked : [],
+      },
       now
     );
   }
