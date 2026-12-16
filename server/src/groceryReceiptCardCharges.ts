@@ -128,16 +128,6 @@ export function loadCardPaidReceipts(accountIds: ReadonlySet<number>): CardPaidR
   return out;
 }
 
-/** Card line (`statement_line_id`) → its grocery receipt's printed purchase time (Chile wall clock). */
-export function groceryReceiptTimeByCardLine(lines: readonly ReceiptChargeLine[]): Map<number, string> {
-  const accountIds = new Set(lines.filter((l) => l.source === "cc").map((l) => l.account_id));
-  const out = new Map<number, string>();
-  for (const { receipt, line } of pairReceiptsWithCardLines(loadCardPaidReceipts(accountIds), lines)) {
-    if (receipt.purchased_at) out.set(line.statement_line_id, receipt.purchased_at);
-  }
-  return out;
-}
-
 /** Card line (`statement_line_id`) → the bank merchant of the branch its grocery receipt names. */
 export function groceryBranchMerchantByCardLine(lines: readonly ReceiptChargeLine[]): Map<number, string> {
   const accountIds = new Set(lines.filter((l) => l.source === "cc").map((l) => l.account_id));

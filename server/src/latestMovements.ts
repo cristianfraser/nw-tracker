@@ -36,14 +36,10 @@ import { cardPaymentEvidence, latestCardPayment, loadCardPaymentTransfers, type 
 import { isPaymentLine } from "./expensePaymentNames.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import {
-  arrivalBatchOf,
   compareLatestRowOrderKeys,
-  happenedEstimateMs,
-  type ArrivalBatch,
   type LatestRowOrderKey,
   type LatestRowRef,
   type LatestRowSources,
-  type LatestWriteStamp,
 } from "./latestMovementOrder.js";
 import { latestRowSources } from "./latestMovementTimes.js";
 import { transferCounterpartiesByMovementSide } from "./bankTransferNotices.js";
@@ -211,8 +207,6 @@ export type LatestKeyedRow = {
   key: LatestRowOrderKey;
   /** The last tie-break (a row's id order). */
   tie: number;
-  /** The row's write stamp (epoch ms); null for a row with none. */
-  stampAtMs: number | null;
 };
 
 export function latestMovementRows(
@@ -236,7 +230,7 @@ export function latestMovementRowsKeyed(
   unit: string = "clp",
   /** Each checking credit's payer and shown name; none = the bank's description alone. */
   incomeNames?: IncomeCreditNames,
-  /** The rows' arrival and moments (`latestMovementOrder.ts`); none = by day, then id. */
+  /** The rows' write stamps and flows (`latestMovementOrder.ts`); none = by day, then id. */
   sources?: LatestRowSources
 ): LatestKeyedRow[] {
   type Ranked = { row: LatestMovementRow; ref: LatestRowRef; tie: number };
@@ -281,33 +275,13 @@ export function latestMovementRowsKeyed(
       tie: m.id * 1000,
     });
   }
-  // Newest arrival first (`latestMovementOrder.ts`): the batches the list reaches are resolved and
-  // put in order by moment; rows with no write stamp follow, by day.
+  // Newest first seen on top (`latestMovementOrder.ts`); rows with no write stamp follow, by day.
   const stamps = sources ? sources.stamps(ranked.map((r) => r.ref)) : ranked.map(() => null);
-  const stamped: (Ranked & { stamp: LatestWriteStamp; batch: ArrivalBatch })[] = [];
-  const unstamped: (Ranked & { key: LatestRowOrderKey; stamp?: undefined })[] = [];
-  ranked.forEach((r, i) => {
+  const keyed = ranked.map((r, i) => {
     const stamp = stamps[i];
-    if (stamp && sources) stamped.push({ ...r, stamp, batch: arrivalBatchOf(stamp.atMs, sources.runs) });
-    else unstamped.push({ ...r, key: { stamped: false, on: r.row.on } });
+    const key: LatestRowOrderKey = stamp ? { stamped: true, atMs: stamp.atMs, seq: stamp.seq } : { stamped: false, on: r.row.on };
+    return { ...r, key };
   });
-  stamped.sort((a, b) => b.batch.atMs - a.batch.atMs);
-  const lastBatchAt = stamped[Math.min(limit, stamped.length) - 1]?.batch.atMs;
-  const reached = lastBatchAt === undefined ? [] : stamped.filter((r) => r.batch.atMs >= lastBatchAt);
-  const times = sources && reached.length > 0 ? sources.times(reached.map((r) => r.ref)) : [];
-  const keyed = [
-    ...reached.map((r, i) => ({
-      ...r,
-      key: {
-        stamped: true,
-        batchAtMs: r.batch.atMs,
-        on: r.row.on,
-        happenedMs: happenedEstimateMs(times[i]!, r.stamp, r.batch),
-        seq: r.stamp.seq,
-      } as LatestRowOrderKey,
-    })),
-    ...(reached.length < limit ? unstamped : []),
-  ];
   keyed.sort((a, b) => compareLatestRowOrderKeys(a.key, b.key) || b.tie - a.tie);
   const shownRows = keyed.slice(0, limit);
   // A row is the same row for as long as its flow lives (a re-import, a cartola replacing the daily
@@ -319,7 +293,6 @@ export function latestMovementRowsKeyed(
       row: flowId == null ? r.row : { ...r.row, arrival_key: `flow:${flowId}` },
       key: r.key,
       tie: r.tie,
-      stampAtMs: r.stamp?.atMs ?? null,
     };
   });
   for (const { row: r } of rows) {

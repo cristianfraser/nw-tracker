@@ -154,7 +154,7 @@ describe("latestMovementRows", () => {
     expect(inUsd[0]).toMatchObject({ kind: "income", income: { converted: { value: 5_000, currency: "usd", rate_source: "native" } } });
   });
 
-  it("puts the newest arrival on top, ordered inside a run by day, then by when it happened", () => {
+  it("puts the newest first seen on top, whatever the row's day or the run that wrote it", () => {
     const income: FlowsOverviewIncome = {
       ...noIncome,
       lines: [
@@ -162,11 +162,12 @@ describe("latestMovementRows", () => {
       ],
     };
     const lines = [
-      line({ statement_line_id: 1, flow_id: 101, purchase_on: "2026-09-20" }), // the bar, fed by the 20:30 run
-      line({ statement_line_id: 2, flow_id: 102, purchase_on: "2026-09-20" }), // fed by the 19:30 run
+      line({ statement_line_id: 1, flow_id: 101, purchase_on: "2026-09-20" }), // first seen 20:33
+      line({ statement_line_id: 2, flow_id: 102, purchase_on: "2026-09-20" }), // first seen 19:33
       line({ statement_line_id: 3, flow_id: 103, purchase_on: "2026-09-20" }), // written before the stamps
-      line({ statement_line_id: 4, flow_id: 104, purchase_on: "2026-09-13" }), // a week late, in the 20:30 run
+      line({ statement_line_id: 4, flow_id: 104, purchase_on: "2026-09-13" }), // a week late, first seen 20:34
       line({ statement_line_id: 5, flow_id: 105, purchase_on: "2026-09-20" }), // entered by hand at 21:00
+      line({ statement_line_id: 6, flow_id: 106, purchase_on: "2026-09-20" }), // same instant as 101, written after it
     ];
     const at = (hhmm: string) => Date.parse(`2026-09-20T${hhmm}:00-03:00`);
     const stampByFlow: Record<number, { atMs: number; seq: number }> = {
@@ -174,40 +175,31 @@ describe("latestMovementRows", () => {
       102: { atMs: at("19:33"), seq: 3 },
       104: { atMs: at("20:34"), seq: 12 },
       105: { atMs: at("21:00"), seq: 13 },
+      106: { atMs: at("20:33"), seq: 11 },
     };
     const sources: LatestRowSources = {
-      runs: [
-        { startedMs: at("19:30"), endMs: at("19:40") },
-        { startedMs: at("20:30"), endMs: at("20:41") },
-      ],
       flows: (refs) => refs.map((r) => (r.kind === "line" ? r.line.flow_id! : r.kind === "movement" ? 900 : null)),
       stamps: (refs) =>
         refs.map((r) =>
-          r.kind === "line" ? (stampByFlow[r.line.flow_id!] ?? null) : r.kind === "movement" ? { atMs: at("20:36"), seq: 11 } : null
+          r.kind === "line" ? (stampByFlow[r.line.flow_id!] ?? null) : r.kind === "movement" ? { atMs: at("20:36"), seq: 14 } : null
         ),
-      // The transfer's mail was sent 20:15; the bar has no time of its own (≈ 20:01, mid-window).
-      times: (refs) => refs.map((r) => (r.kind === "movement" ? { stated: [], bounds: [at("20:15")] } : { stated: [], bounds: [] })),
     };
     const rows = latestMovementRows(lines, income, known, 10, today, noDollars, [], "clp", undefined, sources);
     expect(ids(rows)).toEqual([
       "cc:5@2026-09-20",
       "checking:40@2026-09-20",
-      "cc:1@2026-09-20",
-      // A week late in the same run: below the run's later days.
+      // A week late, but first seen after the rows below it: above them.
       "cc:4@2026-09-13",
+      "cc:6@2026-09-20",
+      "cc:1@2026-09-20",
       "cc:2@2026-09-20",
       "cc:3@2026-09-20",
     ]);
     // Each row is known to the animation by its flow, whatever its key.
-    expect(rows.map((r) => r.arrival_key)).toEqual(["flow:105", "flow:900", "flow:101", "flow:104", "flow:102", "flow:103"]);
-    // A list that ends inside the newest run leaves the older rows out.
-    expect(ids(latestMovementRows(lines, income, known, 2, today, noDollars, [], "clp", undefined, sources))).toEqual([
-      "cc:5@2026-09-20",
-      "checking:40@2026-09-20",
-    ]);
-    // A shorter list is the longer one's start, whatever batch or unstamped row it ends in: the
-    // dashboard's list grows its window without the rows on screen reordering.
-    for (let n = 1; n <= 6; n++) {
+    expect(rows.map((r) => r.arrival_key)).toEqual(["flow:105", "flow:900", "flow:104", "flow:106", "flow:101", "flow:102", "flow:103"]);
+    // A shorter list is the longer one's start: the dashboard's list grows its window without the
+    // rows on screen reordering.
+    for (let n = 1; n <= 7; n++) {
       expect(ids(latestMovementRows(lines, income, known, n, today, noDollars, [], "clp", undefined, sources))).toEqual(
         ids(rows).slice(0, n)
       );

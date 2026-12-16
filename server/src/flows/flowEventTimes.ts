@@ -1,9 +1,7 @@
 /**
  * When a flow's money moved, as its own source document states it (`flow_event_times`, migration
- * 368): written at insert by the source that knows the moment, carried through flow merges. Read
- * to order a day's «Últimos movimientos» (`latestMovementOrder.ts`). Times that come from a
- * pairing decided at read (a grocery receipt, a processor receipt, a transfer mail) are not stored
- * here; they are read beside it.
+ * 368): written at insert by the source that knows the moment, carried through flow merges. No
+ * runtime reader since «Últimos movimientos» orders by first seen alone (`latestMovementOrder.ts`).
  */
 import type { Database } from "better-sqlite3";
 import { db } from "../db.js";
@@ -49,10 +47,4 @@ export function carryFlowEventTime(from: number, to: number, dbHandle: Database 
     )
     .run(to, from);
   dbHandle.prepare(`DELETE FROM flow_event_times WHERE flow_id = ?`).run(from);
-}
-
-/** Every flow's stated event time (epoch ms), by flow id. */
-export function flowEventTimeMsByFlowId(dbHandle: Database = db): Map<number, number> {
-  const rows = dbHandle.prepare(`SELECT flow_id, occurred_at FROM flow_event_times`).all() as { flow_id: number; occurred_at: string }[];
-  return new Map(rows.map((r) => [r.flow_id, Date.parse(r.occurred_at)]));
 }

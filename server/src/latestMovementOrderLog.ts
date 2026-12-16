@@ -29,14 +29,12 @@ export type OrderSnapshotRow = {
   label: string;
   row_on: string;
   stamped: number;
-  batch_at_ms: number | null;
   stamp_at_ms: number | null;
   stamp_seq: number | null;
-  happened_ms: number | null;
   tie: number;
 };
 
-const COMPONENTS = ["batch_at_ms", "row_on", "happened_ms", "stamp_seq", "stamp_at_ms", "stamped", "tie"] as const;
+const COMPONENTS = ["stamp_at_ms", "stamp_seq", "stamped", "row_on", "tie"] as const;
 type OrderComponent = (typeof COMPONENTS)[number];
 
 /** One row of a flipped pair: where its inputs were and are, and which of them moved. */
@@ -90,15 +88,15 @@ function rowLabel(row: LatestMovementRow): string {
 function snapshotRowOf(r: LatestKeyedRow): OrderSnapshotRow {
   const base = { arrival_key: r.row.arrival_key, label: rowLabel(r.row), row_on: r.row.on, tie: r.tie };
   if (!r.key.stamped) {
-    return { ...base, stamped: 0, batch_at_ms: null, stamp_at_ms: null, stamp_seq: null, happened_ms: null };
+    return { ...base, stamped: 0, stamp_at_ms: null, stamp_seq: null };
   }
-  return { ...base, stamped: 1, batch_at_ms: r.key.batchAtMs, stamp_at_ms: r.stampAtMs, stamp_seq: r.key.seq, happened_ms: r.key.happenedMs };
+  return { ...base, stamped: 1, stamp_at_ms: r.key.atMs, stamp_seq: r.key.seq };
 }
 
 /** What identifies a snapshot's content: each row's key and inputs, in order (the label is derived). */
 function signatureOf(rows: readonly OrderSnapshotRow[]): string[] {
   return rows.map((r) =>
-    JSON.stringify([r.arrival_key, r.row_on, r.stamped, r.batch_at_ms, r.stamp_at_ms, r.stamp_seq, r.happened_ms, r.tie])
+    JSON.stringify([r.arrival_key, r.row_on, r.stamped, r.stamp_at_ms, r.stamp_seq, r.tie])
   );
 }
 
@@ -113,7 +111,7 @@ function isPrefixOf(next: readonly string[], last: readonly string[]): boolean {
 
 type StoredSnapshot = { id: number; taken_at: string; app_commit: string | null };
 
-const ROW_COLUMNS = "arrival_key, label, row_on, stamped, batch_at_ms, stamp_at_ms, stamp_seq, happened_ms, tie";
+const ROW_COLUMNS = "arrival_key, label, row_on, stamped, stamp_at_ms, stamp_seq, tie";
 
 function newestSnapshot(): { snapshot: StoredSnapshot; rows: OrderSnapshotRow[] } | null {
   const snapshot = db
@@ -140,8 +138,6 @@ function iso(ms: number | null): string {
 
 function componentValue(c: OrderComponent, r: OrderSnapshotRow): string {
   switch (c) {
-    case "batch_at_ms":
-    case "happened_ms":
     case "stamp_at_ms":
       return iso(r[c]);
     case "row_on":
@@ -196,10 +192,10 @@ export function recordLatestMovementOrder(source: "request" | "warm", keyed: rea
         .run(takenAt, source, commit, rows.length).lastInsertRowid
     );
     const insertRow = db.prepare(
-      `INSERT INTO latest_movement_order_snapshot_rows (snapshot_id, position, ${ROW_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO latest_movement_order_snapshot_rows (snapshot_id, position, ${ROW_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     rows.forEach((r, position) =>
-      insertRow.run(id, position, r.arrival_key, r.label, r.row_on, r.stamped, r.batch_at_ms, r.stamp_at_ms, r.stamp_seq, r.happened_ms, r.tie)
+      insertRow.run(id, position, r.arrival_key, r.label, r.row_on, r.stamped, r.stamp_at_ms, r.stamp_seq, r.tie)
     );
     if (previous) {
       const flips = findOrderFlips(previous.rows, rows);
