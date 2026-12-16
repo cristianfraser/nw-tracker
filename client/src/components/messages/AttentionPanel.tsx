@@ -7,6 +7,7 @@ import { useMarkMessagesReadMutation, useResolveMessageConditionMutation } from 
 import { formatWhen } from "../../storedInstant";
 import { jobRowAnchor } from "../sync/jobRowAnchor";
 import { MessageList } from "./MessageList";
+import { TriageBlock, TriageStatusWord } from "./TriageBlock";
 import styles from "./AttentionPanel.module.css";
 
 /**
@@ -52,6 +53,7 @@ export function AttentionPanel({
           </p>
         ) : null}
         {jobLink}
+        <TriageBlock condition={condition} canWrite={canWrite} />
         {canWrite && key != null ? (
           <div className={styles.actions}>
             <Button
@@ -67,10 +69,14 @@ export function AttentionPanel({
       </>
     );
   };
+  const statusExtra = (row: AppMessageDto) => {
+    const condition = conditions.get(row.id);
+    return condition ? <TriageStatusWord condition={condition} /> : null;
+  };
   const canMarkRead = canWrite && attention != null && attention.has_unread;
   return (
     <>
-      <MessageList rows={rows} showAll extra={extra} emptyLabel={t("activity.attention.allClear")} loading={loading} />
+      <MessageList rows={rows} showAll extra={extra} statusExtra={statusExtra} emptyLabel={t("activity.attention.allClear")} loading={loading} />
       {canMarkRead ? (
         <div className={styles.actions}>
           <Button variant="secondary" size="sm" disabled={markRead.isPending} onClick={() => markRead.mutate()}>

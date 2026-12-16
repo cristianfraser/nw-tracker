@@ -13,6 +13,7 @@ import { chileWallClockAt } from "../chileDate.js";
 import { serverConfig } from "../config.js";
 import { db } from "../db.js";
 import { InputError } from "../inputError.js";
+import { toMinorIn } from "../displayUnits.js";
 import { findingById } from "./findings.js";
 
 /** Confirmed fixes in a row that earn the offer to apply a kind automatically. */
@@ -45,7 +46,31 @@ function patternRow(pattern: TriageFixPattern): PatternRow {
 }
 
 function patternDto(r: PatternRow): TriageFixPatternDto {
-  return { ...r, eligible: r.confirmed_in_a_row >= FIXES_TO_EARN_AUTO };
+  return { ...r, eligible: r.confirmed_in_a_row >= FIXES_TO_EARN_AUTO, ...proposedCaps(r.pattern) };
+}
+
+/** The caps the switch offers: the largest amount and share count among the kind's last five confirmed fixes. */
+function proposedCaps(pattern: TriageFixPattern): { proposed_max_amount_minor: number | null; proposed_max_shares: number | null } {
+  const ids = db
+    .prepare(`SELECT id FROM condition_findings WHERE confirmed_at IS NOT NULL AND applied_option IS NOT NULL ORDER BY confirmed_at DESC LIMIT 50`)
+    .all() as { id: number }[];
+  let amount: number | null = null;
+  let shares: number | null = null;
+  let seen = 0;
+  for (const { id } of ids) {
+    if (seen === 5) break;
+    const f = findingById(id);
+    const option = f.options.find((o) => o.id === f.applied_option);
+    if (option?.pattern !== pattern) continue;
+    seen += 1;
+    for (const a of option.actions) {
+      const { amount: amt, currency } = a.body;
+      if (typeof amt === "number" && typeof currency === "string") amount = Math.max(amount ?? 0, Math.abs(toMinorIn(amt, currency)));
+      const units = a.body.units_delta ?? a.body.unit_amount;
+      if (typeof units === "number") shares = Math.max(shares ?? 0, Math.abs(units));
+    }
+  }
+  return { proposed_max_amount_minor: amount, proposed_max_shares: shares };
 }
 
 export function listFixPatterns(): TriageFixPatternDto[] {

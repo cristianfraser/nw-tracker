@@ -15,6 +15,7 @@ import {
   triageReproductionSchema,
   type ConditionAnswersInput,
   type ConditionFindingSubmit,
+  type TriageOption,
   type TriageOptionId,
 } from "nw-tracker-contracts/requests/conditionFindings";
 import type { ConditionAnswerDto, ConditionFindingDto } from "nw-tracker-contracts/dto";
@@ -183,6 +184,7 @@ function toDto(r: FindingRow): ConditionFindingDto {
   const reviews = db
     .prepare(`SELECT option_id, kind, status FROM condition_fix_reviews WHERE finding_id = ? ORDER BY option_id`)
     .all(r.id) as ConditionFindingDto["reviews"];
+  const options = parseJsonWith(optionsSchema, r.options_json, `${what} options`);
   return {
     id: r.id,
     condition_key: r.condition_key,
@@ -193,7 +195,7 @@ function toDto(r: FindingRow): ConditionFindingDto {
     confidence: r.confidence,
     summary: r.summary,
     evidence: parseJsonWith(evidenceSchema, r.evidence_json, `${what} evidence`),
-    options: parseJsonWith(optionsSchema, r.options_json, `${what} options`),
+    options,
     questions: parseJsonWith(questionsSchema, r.questions_json, `${what} questions`),
     missing_evidence: r.missing_evidence,
     expect_by: r.expect_by,
@@ -216,7 +218,25 @@ function toDto(r: FindingRow): ConditionFindingDto {
     stale: newest.id != null && newest.id > r.basis_message_id,
     can_undo: r.applied_at != null && r.undone_at == null && fixMovementsIntact(r),
     reviews,
+    accounts: accountsOfOptions(options),
   };
+}
+
+/** The accounts the options' actions name: each action's own and its counterpart. */
+function accountsOfOptions(options: TriageOption[]): ConditionFindingDto["accounts"] {
+  const ids = new Set<number>();
+  for (const o of options) {
+    for (const a of o.actions) {
+      ids.add(a.account_id);
+      const counterpart = a.body.counterpart_account_id;
+      if (typeof counterpart === "number") ids.add(counterpart);
+    }
+  }
+  if (ids.size === 0) return [];
+  const list = [...ids];
+  return db
+    .prepare(`SELECT id, name, equity_ticker AS ticker FROM accounts WHERE id IN (${list.map(() => "?").join(", ")}) ORDER BY id`)
+    .all(...list) as ConditionFindingDto["accounts"];
 }
 
 /** Every movement the applied fix wrote is still on file (a fold or a hand delete cascades its record away). */

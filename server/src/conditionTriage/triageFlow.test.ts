@@ -206,6 +206,10 @@ describe("condition triage, over HTTP", () => {
     read("1.6");
     const attention = await call<{ findings: ConditionFindingDto[] }>("GET", `/api/conditions/${encodeURIComponent(KEY)}/findings`);
     expect(attention.body.findings[0]).toMatchObject({ id: posted.body.id, confirmed_at: expect.any(String), unconfirmed_at: null });
+    expect(attention.body.findings[0]!.accounts.map((a) => [a.id, a.ticker])).toEqual([
+      [wallet, null],
+      [stock, TICKER],
+    ].sort((x, y) => Number(x[0]) - Number(y[0])));
     expect(patternCount()).toBe(before + 1);
   });
 

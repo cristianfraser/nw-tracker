@@ -169,7 +169,7 @@ export function appMessagesAttention(): AppMessagesAttentionResponse {
        ORDER BY created_at DESC, id DESC`
     )
     .all() as (AppMessageRow & { open_count: number; since: string })[];
-  const open = openRows.map(({ open_count, since, ...message }) => ({ message, open_count, since, finding: null, triage: null }));
+  const open = openRows.map(({ open_count, since, ...message }) => ({ message, open_count, since, finding: null, triageable: false, triage: null }));
   const unread = db
     .prepare(
       `SELECT ${APP_MESSAGE_COLUMNS} FROM app_messages

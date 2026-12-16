@@ -11,6 +11,7 @@ import type { SetShipmentDateInput, SetShipmentTrackingInput } from "nw-tracker-
 import type * as MovementsReq from "nw-tracker-contracts/requests/movements";
 import type * as MortgageReq from "nw-tracker-contracts/requests/mortgage";
 import type * as SyncReq from "nw-tracker-contracts/requests/sync";
+import type * as ConditionReq from "nw-tracker-contracts/requests/conditionFindings";
 import type { OffHoursPricesSetting } from "nw-tracker-contracts/requests/settings";
 import type { IncomeRegimeBody, IncomeRegimeSimulateBody } from "nw-tracker-contracts/requests/incomeRegimes";
 import type {
@@ -972,6 +973,29 @@ export const api = {
   resolveMessageCondition: (body: SyncReq.ResolveMessageCondition) =>
     j<import("./types").AppMessagesResolveResponse>("/api/messages/resolve", {
       method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** «Investigate now» on one open condition (condition triage, docs/condition-triage-plan.md §3.4). */
+  conditionTriageNow: (body: ConditionReq.ConditionTriageNowInput) =>
+    j<unknown>("/api/conditions/triage", { method: "POST", body: JSON.stringify(body) }),
+  /** The user's answers to a finding's questions, and a free note; queues an investigation. */
+  conditionAnswers: (body: ConditionReq.ConditionAnswersInput) =>
+    j<unknown>("/api/conditions/answers", { method: "POST", body: JSON.stringify(body) }),
+  /** Preview (`dry_run`) or apply one option of a finding. */
+  conditionFindingApply: (id: number, body: ConditionReq.ConditionFindingApplyInput) =>
+    j<import("nw-tracker-contracts/dto/conditionFindings").ConditionFindingApplyResponse>(
+      `/api/conditions/findings/${id}/apply`,
+      { method: "POST", body: JSON.stringify(body) }
+    ),
+  conditionFindingUndo: (id: number) => j<unknown>(`/api/conditions/findings/${id}/undo`, { method: "POST" }),
+  conditionFindingDismiss: (id: number) => j<unknown>(`/api/conditions/findings/${id}/dismiss`, { method: "POST" }),
+  conditionFindingDisclosure: (id: number, body: ConditionReq.ConditionDisclosureInput) =>
+    j<unknown>(`/api/conditions/findings/${id}/disclosure`, { method: "POST", body: JSON.stringify(body) }),
+  conditionAutoFixes: () =>
+    j<import("nw-tracker-contracts/dto/conditionFindings").ConditionAutoFixesResponse>("/api/conditions/auto-fixes"),
+  conditionFixPatternMode: (pattern: string, body: ConditionReq.TriageFixPatternPatchInput) =>
+    j<unknown>(`/api/conditions/fix-patterns/${encodeURIComponent(pattern)}`, {
+      method: "PATCH",
       body: JSON.stringify(body),
     }),
   syncStatus: () => j<import("./types").SyncStatusResponse>("/api/sync/status"),

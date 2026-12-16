@@ -114,6 +114,8 @@ describe("mayAutoApply", () => {
     eligible: true,
     max_amount_minor: 2000,
     max_shares: 1,
+    proposed_max_amount_minor: null,
+    proposed_max_shares: null,
     promoted_at: null,
     demoted_at: null,
     demoted_reason: null,

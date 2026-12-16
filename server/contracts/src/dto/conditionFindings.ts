@@ -60,6 +60,8 @@ export interface ConditionFindingDto {
   can_undo: boolean;
   /** Per option: a prepared review exists (`ready`), is being built, or failed. */
   reviews: { option_id: TriageOptionId; kind: "code" | "data"; status: "building" | "ready" | "failed" }[];
+  /** Every account an option's action names (its own and the counterpart), for the action's sentence. */
+  accounts: { id: number; name: string; ticker: string | null }[];
 }
 
 /** The triage state of an open condition on the attention list. */
@@ -100,6 +102,12 @@ export interface TriageFixPatternDto {
   eligible: boolean;
   max_amount_minor: number | null;
   max_shares: number | null;
+  /**
+   * The caps the switch offers (§4.4): the largest amount (in minor units of its currency) and the
+   * largest share count among the kind's last five confirmed fixes; null with none on file.
+   */
+  proposed_max_amount_minor: number | null;
+  proposed_max_shares: number | null;
   promoted_at: string | null;
   demoted_at: string | null;
   demoted_reason: string | null;

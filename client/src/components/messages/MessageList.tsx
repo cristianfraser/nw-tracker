@@ -26,7 +26,7 @@ function MessageStatus({ row }: { row: AppMessageDto }) {
   return <StatusWord tone="ok">{t("messages.status.resolved")}</StatusWord>;
 }
 
-function MessageRow({ row, extra }: { row: AppMessageDto; extra: ReactNode }) {
+function MessageRow({ row, extra, statusExtra }: { row: AppMessageDto; extra: ReactNode; statusExtra: ReactNode }) {
   const { t } = useTranslation();
   // An unread notification's title is bold; an open one never says «unread», only when it was read.
   const isNew = row.kind === "notification" && !row.read_at;
@@ -40,7 +40,14 @@ function MessageRow({ row, extra }: { row: AppMessageDto; extra: ReactNode }) {
         </>
       }
       titleStrong={isNew}
-      status={row.kind === "notification" ? <MessageStatus row={row} /> : undefined}
+      status={
+        row.kind === "notification" ? (
+          <>
+            <MessageStatus row={row} />
+            {statusExtra}
+          </>
+        ) : undefined
+      }
       first={firstLine(row.body)}
       // Open, the whole detail is right below: the first line would show twice.
       hideFirstWhenOpen
@@ -68,6 +75,7 @@ export function MessageList({
   emptyLabel,
   showAll,
   extra,
+  statusExtra,
   loading,
 }: {
   rows: readonly AppMessageDto[];
@@ -75,6 +83,8 @@ export function MessageList({
   /** Every row at once: no «Show more…» fold. */
   showAll?: boolean;
   extra?: (row: AppMessageDto) => ReactNode;
+  /** A second status word beside a notification's own (the triage verdict of an open condition). */
+  statusExtra?: (row: AppMessageDto) => ReactNode;
   loading?: boolean;
 }) {
   const { t } = useTranslation();
@@ -85,7 +95,7 @@ export function MessageList({
     <div className={loadableClass(loading)} aria-busy={loading || undefined}>
       <OpenRows leadInline empty={rows.length === 0 && !loading ? emptyLabel : undefined}>
         {shown.map((r) => (
-          <MessageRow key={r.id} row={r} extra={extra?.(r) ?? null} />
+          <MessageRow key={r.id} row={r} extra={extra?.(r) ?? null} statusExtra={statusExtra?.(r) ?? null} />
         ))}
       </OpenRows>
       {hasHidden ? (

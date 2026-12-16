@@ -1,0 +1,100 @@
+/* The «Triage» block of an opened condition (TriageBlock.tsx): one rendering at every width. The
+   options sit side by side while their frame is wide and stack when it is narrow (auto-fit tracks of
+   a minimum width inside the row's own frame, no table). */
+.block {
+  margin-top: 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--hairline);
+  font-size: var(--font-size-prose);
+}
+
+.title {
+  margin: 0 0 0.4rem;
+}
+
+.summary {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.meta,
+.hint {
+  margin: 0.25rem 0 0;
+  font-size: var(--font-size-card-meta);
+  color: var(--muted);
+}
+
+.section {
+  margin-top: 0.75rem;
+}
+
+.sectionTitle {
+  display: block;
+  margin: 0 0 0.3rem;
+  font-size: var(--font-size-card-meta);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.plain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.3rem;
+  overflow-wrap: anywhere;
+}
+
+.question {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.questionText {
+  margin: 0;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.options {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 0.75rem;
+}
+
+.card {
+  min-width: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+}
+
+.cardTitle {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.why {
+  margin: 0.25rem 0 0.4rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.proof {
+  margin: 0.4rem 0 0;
+  font-size: var(--font-size-card-meta);
+}
+
+.applied {
+  margin: 0.4rem 0 0;
+  font-size: var(--font-size-card-meta);
+  color: var(--accent);
+}

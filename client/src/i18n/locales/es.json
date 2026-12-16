@@ -1062,6 +1062,115 @@
       "resolve": "Resolver",
       "resolvePending": "Resolviendo…"
     },
+    "triage": {
+      "title": "Triaje",
+      "status": {
+        "dataFix": "Arreglo de datos",
+        "codeBug": "Error de código",
+        "transient": "Transitorio",
+        "unknown": "Sin conclusión",
+        "needsInput": "Necesita tu respuesta",
+        "investigating": "Investigando…",
+        "queued": "En cola",
+        "older": "{{word}} (anterior)"
+      },
+      "summaryMeta": "{{model}} · foto de {{when}}",
+      "seen": {
+        "none": "Investigado en local, sin enviar nada",
+        "synthetic": "Investigado sobre una reproducción sintética",
+        "real": "Investigado con cifras reales (tu elección, {{when}})"
+      },
+      "reproduction": {
+        "failedTitle": "No se pudo reproducir con datos sintéticos",
+        "differsIn": "La reproducción difirió en: {{parts}}.",
+        "keepLocal": "Mantenerlo local",
+        "investigateReal": "Investigar con cifras reales (solo este caso)",
+        "keptLocal": "Se mantiene en local: no se envió nada.",
+        "realRequested": "Investigación con cifras reales solicitada."
+      },
+      "evidence": {
+        "title": "Evidencia",
+        "row": "Fila",
+        "read": "Lectura",
+        "file": "Archivo",
+        "hypothesis": "Hipótesis"
+      },
+      "questions": {
+        "title": "Preguntas",
+        "other": "Otra…",
+        "placeholder": "Tu respuesta",
+        "answered": "Respondida",
+        "blocking": "Impide aplicar"
+      },
+      "reply": {
+        "label": "Cuéntale algo al investigador",
+        "placeholder": "Lo que no podía saber, o por qué una opción está mal",
+        "send": "Enviar",
+        "sending": "Enviando…"
+      },
+      "investigateAgain": "Investigar de nuevo",
+      "investigateAgainPending": "Iniciando…",
+      "notRight": "No es correcto",
+      "notRightPending": "Guardando…",
+      "dismissed": "Marcado como incorrecto el {{when}}.",
+      "option": {
+        "title": "Opciones",
+        "preview": "Previsualizar",
+        "previewPending": "Previsualizando…",
+        "apply": "Aplicar",
+        "applyPending": "Aplicando…",
+        "undo": "Deshacer",
+        "undoPending": "Deshaciendo…",
+        "proofCloses": "Cierra la diferencia",
+        "proofLeaves": "Deja una diferencia de {{amount}}",
+        "noProof": "Sin prueba registrada",
+        "previewResult": "Previsualización: la diferencia pasa de {{before}} a {{after}}.",
+        "previewNotClosing": "La previsualización no cierra la diferencia, así que no se puede aplicar.",
+        "needsPreview": "Primero previsualiza: Aplicar se habilita cuando la previsualización cierra la diferencia.",
+        "blockedByQuestion": "Responde primero la pregunta que lo impide.",
+        "applied": "Aplicado {{when}} · esperando la verificación",
+        "appliedAuto": "Aplicado automáticamente {{when}} · esperando la verificación",
+        "confirmed": "Aplicado {{when}} · confirmado por la verificación {{confirmed}}",
+        "unconfirmed": "Aplicado {{when}} · la verificación no lo confirmó",
+        "copyBrief": "Copiar instrucciones para Claude Code",
+        "copied": "Copiado",
+        "copyFailed": "No se pudo copiar al portapapeles."
+      },
+      "action": {
+        "create": "Crear en {{account}}{{against}}: {{date}} · {{kind}} · {{amount}}",
+        "createUnits": "Crear en {{account}}{{against}}: {{date}} · {{kind}} {{units}} · {{amount}}",
+        "against": " (contra {{account}})",
+        "accountId": "la cuenta #{{id}}"
+      },
+      "expectedBy": "Debería despejarse hacia el {{date}}",
+      "missingEvidence": "Lo que lo decidiría: {{what}}",
+      "auto": {
+        "title": "Arreglos automáticos",
+        "noFixes": "Ningún arreglo se aplicó automáticamente en los últimos 30 días.",
+        "kindsTitle": "Tipos de arreglo",
+        "outcome": {
+          "confirmed": "Confirmado por la verificación",
+          "waiting": "Esperando la verificación",
+          "unconfirmed": "Sin confirmar, deshecho",
+          "undone": "Deshecho"
+        },
+        "modeAuto": "Automático",
+        "modeAsk": "Pregunta antes",
+        "inARow": "{{count}} confirmados seguidos",
+        "offer": "¿Arreglar este tipo automáticamente de ahora en adelante?",
+        "capAmount": "Monto máximo por arreglo (moneda más pequeña de su divisa)",
+        "capShares": "Máximo de acciones por arreglo",
+        "capsNeeded": "Se necesitan los dos topes, como números mayores que cero.",
+        "caps": "Topes: {{amount}} · {{shares}} acciones",
+        "demoted": "De vuelta a preguntar: {{reason}}",
+        "switchAuto": "Arreglar automáticamente",
+        "switchAsk": "Preguntarme antes otra vez",
+        "switching": "Guardando…"
+      },
+      "patterns": {
+        "brokerListedMissing": "Falta un movimiento que la lista del corredor indica"
+      }
+    },
     "other": {
       "title": "Otra actividad",
       "empty": "Sin mensajes fuera de los trabajos de la cola."

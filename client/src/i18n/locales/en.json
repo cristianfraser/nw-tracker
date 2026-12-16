@@ -1062,6 +1062,115 @@
       "resolve": "Resolve",
       "resolvePending": "Resolving…"
     },
+    "triage": {
+      "title": "Triage",
+      "status": {
+        "dataFix": "Data fix",
+        "codeBug": "Code bug",
+        "transient": "Transient",
+        "unknown": "Unknown",
+        "needsInput": "Needs your input",
+        "investigating": "Investigating…",
+        "queued": "Queued",
+        "older": "{{word}} (older)"
+      },
+      "summaryMeta": "{{model}} · snapshot {{when}}",
+      "seen": {
+        "none": "Investigated locally, nothing sent",
+        "synthetic": "Investigated on a synthetic reproduction",
+        "real": "Investigated with real figures (your choice, {{when}})"
+      },
+      "reproduction": {
+        "failedTitle": "Could not reproduce on synthetic data",
+        "differsIn": "The reproduction differed in: {{parts}}.",
+        "keepLocal": "Keep it local",
+        "investigateReal": "Investigate with real figures (this one only)",
+        "keptLocal": "Kept local: nothing was sent.",
+        "realRequested": "Investigation with real figures requested."
+      },
+      "evidence": {
+        "title": "Evidence",
+        "row": "Row",
+        "read": "Read",
+        "file": "File",
+        "hypothesis": "Hypothesis"
+      },
+      "questions": {
+        "title": "Questions",
+        "other": "Other…",
+        "placeholder": "Your answer",
+        "answered": "Answered",
+        "blocking": "Blocks applying"
+      },
+      "reply": {
+        "label": "Tell the investigator something",
+        "placeholder": "What it could not know, or why an option is wrong",
+        "send": "Send",
+        "sending": "Sending…"
+      },
+      "investigateAgain": "Investigate again",
+      "investigateAgainPending": "Starting…",
+      "notRight": "Not right",
+      "notRightPending": "Saving…",
+      "dismissed": "Marked as not right on {{when}}.",
+      "option": {
+        "title": "Options",
+        "preview": "Preview",
+        "previewPending": "Previewing…",
+        "apply": "Apply",
+        "applyPending": "Applying…",
+        "undo": "Undo",
+        "undoPending": "Undoing…",
+        "proofCloses": "Closes the difference",
+        "proofLeaves": "Leaves a difference of {{amount}}",
+        "noProof": "No proof on file",
+        "previewResult": "Preview: the difference goes from {{before}} to {{after}}.",
+        "previewNotClosing": "The preview does not close the difference, so it cannot be applied.",
+        "needsPreview": "Preview first: Apply opens once the preview closes the difference.",
+        "blockedByQuestion": "Answer the blocking question first.",
+        "applied": "Applied {{when}} · waiting for the check",
+        "appliedAuto": "Applied automatically {{when}} · waiting for the check",
+        "confirmed": "Applied {{when}} · confirmed by the check {{confirmed}}",
+        "unconfirmed": "Applied {{when}} · the check did not confirm it",
+        "copyBrief": "Copy brief for Claude Code",
+        "copied": "Copied",
+        "copyFailed": "Could not copy to the clipboard."
+      },
+      "action": {
+        "create": "Create on {{account}}{{against}}: {{date}} · {{kind}} · {{amount}}",
+        "createUnits": "Create on {{account}}{{against}}: {{date}} · {{kind}} {{units}} · {{amount}}",
+        "against": " (against {{account}})",
+        "accountId": "account #{{id}}"
+      },
+      "expectedBy": "Expected to clear by {{date}}",
+      "missingEvidence": "What would decide it: {{what}}",
+      "auto": {
+        "title": "Automatic fixes",
+        "noFixes": "No fix was applied automatically in the last 30 days.",
+        "kindsTitle": "Kinds of fix",
+        "outcome": {
+          "confirmed": "Confirmed by the check",
+          "waiting": "Waiting for the check",
+          "unconfirmed": "Unconfirmed, undone",
+          "undone": "Undone"
+        },
+        "modeAuto": "Automatic",
+        "modeAsk": "Asks first",
+        "inARow": "{{count}} confirmed in a row",
+        "offer": "Fix this kind automatically from now on?",
+        "capAmount": "Largest amount per fix (smallest coin of its currency)",
+        "capShares": "Largest share count per fix",
+        "capsNeeded": "Both caps are needed, as numbers above zero.",
+        "caps": "Caps: {{amount}} · {{shares}} shares",
+        "demoted": "Back to asking: {{reason}}",
+        "switchAuto": "Fix automatically",
+        "switchAsk": "Ask me first again",
+        "switching": "Saving…"
+      },
+      "patterns": {
+        "brokerListedMissing": "A movement the broker's list states is missing"
+      }
+    },
     "other": {
       "title": "Other activity",
       "empty": "No messages outside the queue's jobs."

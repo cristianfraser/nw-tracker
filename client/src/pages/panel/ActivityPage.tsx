@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { PageGridTile } from "../../components/layout/PageGridTile";
+import { AutoFixesPanel } from "../../components/messages/AutoFixesPanel";
 import { AttentionPanel } from "../../components/messages/AttentionPanel";
 import { MessageList } from "../../components/messages/MessageList";
 import { IngestCatalogPanel } from "../../components/sync/IngestCatalogPanel";
@@ -7,6 +8,7 @@ import { IngestRunsPanel } from "../../components/sync/IngestRunsPanel";
 import { JobQueuePanel } from "../../components/sync/JobQueuePanel";
 import { SyncLogStatusPanel } from "../../components/sync/SyncLogStatusPanel";
 import {
+  useConditionAutoFixes,
   useIngestCatalog,
   useIngestRunsStatus,
   useJobQueue,
@@ -24,6 +26,7 @@ import { queryLoadError } from "../../queries/pageShapeReady";
 export function ActivityPage() {
   const { t } = useTranslation();
   const { data: attention, error: attentionError, isPending: attentionPending } = useMessagesAttention();
+  const { data: autoFixes, error: autoFixesError, isPending: autoFixesPending } = useConditionAutoFixes();
   const { data: other, error: otherError, isPending: otherPending } = useUnattachedMessages();
   const {
     data: syncStatus,
@@ -41,6 +44,7 @@ export function ActivityPage() {
   // A failed background refetch (these poll) keeps the data on screen (`queryLoadError`).
   const loadErrors = [
     queryLoadError({ data: attention, error: attentionError }),
+    queryLoadError({ data: autoFixes, error: autoFixesError }),
     queryLoadError({ data: other, error: otherError }),
     queryLoadError({ data: syncStatus, error: syncStatusError }),
     queryLoadError({ data: ingestRuns, error: ingestRunsError }),
@@ -64,6 +68,12 @@ export function ActivityPage() {
         <h2 className="flow-section-title">{t("activity.attention.title")}</h2>
         <AttentionPanel attention={attention} listedJobIds={listedJobIds} loading={attentionPending} />
       </PageGridTile>
+
+      {autoFixes && (autoFixes.fixes.length > 0 || autoFixes.patterns.some((p) => p.mode === "auto" || p.eligible)) ? (
+        <PageGridTile id="auto-fixes">
+          <AutoFixesPanel data={autoFixes} loading={autoFixesPending} />
+        </PageGridTile>
+      ) : null}
 
       <PageGridTile id="ingest-runs">
         <h2 className="flow-section-title">{t("importSync.ingestRunsTitle")}</h2>

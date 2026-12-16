@@ -18,12 +18,30 @@
         "es": "Estilo de gráficos"
       },
       "chartStyles": {
-        "plain": { "en": "Normal", "es": "Normal" },
-        "pen": { "en": "Hand-drawn: pen", "es": "A mano: lápiz pasta" },
-        "pencil": { "en": "Hand-drawn: pencil", "es": "A mano: lápiz grafito" },
-        "marker": { "en": "Hand-drawn: marker", "es": "A mano: plumón" },
-        "watercolor": { "en": "Hand-drawn: watercolor", "es": "A mano: acuarela" },
-        "crayon": { "en": "Hand-drawn: crayon", "es": "A mano: crayón" }
+        "plain": {
+          "en": "Normal",
+          "es": "Normal"
+        },
+        "pen": {
+          "en": "Hand-drawn: pen",
+          "es": "A mano: lápiz pasta"
+        },
+        "pencil": {
+          "en": "Hand-drawn: pencil",
+          "es": "A mano: lápiz grafito"
+        },
+        "marker": {
+          "en": "Hand-drawn: marker",
+          "es": "A mano: plumón"
+        },
+        "watercolor": {
+          "en": "Hand-drawn: watercolor",
+          "es": "A mano: acuarela"
+        },
+        "crayon": {
+          "en": "Hand-drawn: crayon",
+          "es": "A mano: crayón"
+        }
       },
       "offHoursPrices": {
         "en": "Off-hours prices",
@@ -36,9 +54,18 @@
     },
     "offHours": {
       "sessions": {
-        "pre": { "en": "Pre-market", "es": "Pre-apertura" },
-        "post": { "en": "Post-market", "es": "Post-cierre" },
-        "overnight": { "en": "Overnight", "es": "Nocturno" }
+        "pre": {
+          "en": "Pre-market",
+          "es": "Pre-apertura"
+        },
+        "post": {
+          "en": "Post-market",
+          "es": "Post-cierre"
+        },
+        "overnight": {
+          "en": "Overnight",
+          "es": "Nocturno"
+        }
       },
       "tooltip": {
         "en": "{{session}} · {{time}} NY",
@@ -1352,20 +1379,62 @@
   },
   "realEstate": {
     "group": {
-      "propertyCount": { "en": "{{count}} properties", "es": "{{count}} propiedades" },
-      "propertiesLabel": { "en": "Properties", "es": "Propiedades" },
-      "colProperty": { "en": "property", "es": "propiedad" },
-      "colEquity": { "en": "net equity", "es": "patrimonio neto" },
-      "colOwned": { "en": "owned", "es": "propio" },
-      "ownedOf": { "en": "of {{appraisal}}", "es": "de {{appraisal}}" },
-      "noLoan": { "en": "no loan", "es": "sin crédito" },
-      "noLedger": { "en": "No payments on file yet.", "es": "Aún no tiene pagos registrados." },
-      "none": { "en": "No property has payments on file yet.", "es": "Ninguna propiedad tiene pagos registrados aún." },
-      "valueChart": { "en": "Value, mortgages and net equity by property", "es": "Valor, hipotecas y patrimonio neto por propiedad" },
-      "appraisal": { "en": "appraisal", "es": "tasación" },
-      "atPurchase": { "en": "at purchase", "es": "a la compra" },
-      "downPayment": { "en": "down payments", "es": "pies" },
-      "expensesLink": { "en": "real-estate expenses", "es": "gastos de inmuebles" }
+      "propertyCount": {
+        "en": "{{count}} properties",
+        "es": "{{count}} propiedades"
+      },
+      "propertiesLabel": {
+        "en": "Properties",
+        "es": "Propiedades"
+      },
+      "colProperty": {
+        "en": "property",
+        "es": "propiedad"
+      },
+      "colEquity": {
+        "en": "net equity",
+        "es": "patrimonio neto"
+      },
+      "colOwned": {
+        "en": "owned",
+        "es": "propio"
+      },
+      "ownedOf": {
+        "en": "of {{appraisal}}",
+        "es": "de {{appraisal}}"
+      },
+      "noLoan": {
+        "en": "no loan",
+        "es": "sin crédito"
+      },
+      "noLedger": {
+        "en": "No payments on file yet.",
+        "es": "Aún no tiene pagos registrados."
+      },
+      "none": {
+        "en": "No property has payments on file yet.",
+        "es": "Ninguna propiedad tiene pagos registrados aún."
+      },
+      "valueChart": {
+        "en": "Value, mortgages and net equity by property",
+        "es": "Valor, hipotecas y patrimonio neto por propiedad"
+      },
+      "appraisal": {
+        "en": "appraisal",
+        "es": "tasación"
+      },
+      "atPurchase": {
+        "en": "at purchase",
+        "es": "a la compra"
+      },
+      "downPayment": {
+        "en": "down payments",
+        "es": "pies"
+      },
+      "expensesLink": {
+        "en": "real-estate expenses",
+        "es": "gastos de inmuebles"
+      }
     },
     "propertyValue": {
       "en": "value",
@@ -1914,7 +1983,10 @@
         "en": "Includes the expected salary that has not arrived yet.",
         "es": "Incluye el sueldo esperado que aún no llega."
       },
-      "expectedSr": { "en": "(expected)", "es": "(esperado)" },
+      "expectedSr": {
+        "en": "(expected)",
+        "es": "(esperado)"
+      },
       "projectionError": {
         "en": "The expected salary could not be estimated; check the income regime.",
         "es": "No se pudo estimar el sueldo esperado; revisa el régimen de ingresos."
@@ -1939,13 +2011,34 @@
       "es": "No hay cuentas aún. Agrega una desde el panel."
     },
     "percentMode": {
-      "retirementMonthly": { "en": "Monthly retirement %", "es": "% retiro mensual" },
-      "retirementYearly": { "en": "Annual retirement %", "es": "% retiro anual" },
-      "brokerageMonthly": { "en": "Monthly brokerage %", "es": "% brokerage mensual" },
-      "brokerageYearly": { "en": "Annual brokerage %", "es": "% brokerage anual" },
-      "combinedMonthly": { "en": "Monthly investments %", "es": "% inversiones mensual" },
-      "combinedYearly": { "en": "Annual investments %", "es": "% inversiones anual" },
-      "accumulated": { "en": "All-time total %", "es": "Total acumulado %" }
+      "retirementMonthly": {
+        "en": "Monthly retirement %",
+        "es": "% retiro mensual"
+      },
+      "retirementYearly": {
+        "en": "Annual retirement %",
+        "es": "% retiro anual"
+      },
+      "brokerageMonthly": {
+        "en": "Monthly brokerage %",
+        "es": "% brokerage mensual"
+      },
+      "brokerageYearly": {
+        "en": "Annual brokerage %",
+        "es": "% brokerage anual"
+      },
+      "combinedMonthly": {
+        "en": "Monthly investments %",
+        "es": "% inversiones mensual"
+      },
+      "combinedYearly": {
+        "en": "Annual investments %",
+        "es": "% inversiones anual"
+      },
+      "accumulated": {
+        "en": "All-time total %",
+        "es": "Total acumulado %"
+      }
     },
     "combinedMonthlyDelta": {
       "en": "Σ monthly Δ",
@@ -2010,19 +2103,49 @@
         "en": "See every movement in Expenses",
         "es": "Ver todos los movimientos en Gastos"
       },
-      "cardPayment": { "en": "Payment to {{brand}} ·{{last4}} · from {{from}}", "es": "Pago {{brand}} ·{{last4}} · desde {{from}}" },
-      "fromCard": { "en": "{{brand}} ·{{last4}}", "es": "{{brand}} ·{{last4}}" },
-      "cardPaymentPill": { "en": "Card payment", "es": "Pago de tarjeta" },
+      "cardPayment": {
+        "en": "Payment to {{brand}} ·{{last4}} · from {{from}}",
+        "es": "Pago {{brand}} ·{{last4}} · desde {{from}}"
+      },
+      "fromCard": {
+        "en": "{{brand}} ·{{last4}}",
+        "es": "{{brand}} ·{{last4}}"
+      },
+      "cardPaymentPill": {
+        "en": "Card payment",
+        "es": "Pago de tarjeta"
+      },
       "direction": {
-        "in": { "en": "Money in", "es": "Entra dinero" },
-        "neutral": { "en": "Between your own accounts", "es": "Entre cuentas propias" },
-        "paysDebt": { "en": "Leaves your account: pays the card", "es": "Sale de tu cuenta: paga la tarjeta" },
-        "refund": { "en": "Refund: money back", "es": "Reembolso: vuelve dinero" },
-        "annulment": { "en": "Annulment: money back", "es": "Anulación: vuelve dinero" }
+        "in": {
+          "en": "Money in",
+          "es": "Entra dinero"
+        },
+        "neutral": {
+          "en": "Between your own accounts",
+          "es": "Entre cuentas propias"
+        },
+        "paysDebt": {
+          "en": "Leaves your account: pays the card",
+          "es": "Sale de tu cuenta: paga la tarjeta"
+        },
+        "refund": {
+          "en": "Refund: money back",
+          "es": "Reembolso: vuelve dinero"
+        },
+        "annulment": {
+          "en": "Annulment: money back",
+          "es": "Anulación: vuelve dinero"
+        }
       },
       "creditKind": {
-        "refund": { "en": "Refund", "es": "Reembolso" },
-        "annulment": { "en": "Annulment", "es": "Anulación" }
+        "refund": {
+          "en": "Refund",
+          "es": "Reembolso"
+        },
+        "annulment": {
+          "en": "Annulment",
+          "es": "Anulación"
+        }
       }
     }
   },
@@ -2254,48 +2377,156 @@
         "en": "expected {{date}}",
         "es": "esperado {{date}}"
       },
-      "actions": { "en": "Actions for the delivery from {{name}}", "es": "Acciones del envío de {{name}}" },
-      "closeHint": { "en": "Arrived or won't come closes it for good: it leaves the calendar.", "es": "Llegó o no llegará lo cierra para siempre: sale del calendario." },
-      "markDelivered": { "en": "Arrived today", "es": "Llegó hoy" },
-      "cancel": { "en": "Won't come", "es": "No llegará" },
-      "closing": { "en": "Saving…", "es": "Guardando…" },
-      "setDate": { "en": "Set date", "es": "Fijar fecha" },
-      "dateLabel": { "en": "Expected on", "es": "Llega el" },
-      "tracking": { "en": "Carrier and number", "es": "Transportista y número" },
-      "trackPage": {
-        "track17": { "en": "Track on 17TRACK", "es": "Seguir en 17TRACK" },
-        "dhl_supply_chain_cl": { "en": "Track on DHL", "es": "Seguir en DHL" }
+      "actions": {
+        "en": "Actions for the delivery from {{name}}",
+        "es": "Acciones del envío de {{name}}"
       },
-      "trackPageNewTab": { "en": "{{label}} (opens in a new tab)", "es": "{{label}} (se abre en otra pestaña)" },
-      "trackingNumber": { "en": "No. {{ref}}", "es": "N.º {{ref}}" },
-      "carrierLabel": { "en": "Carrier", "es": "Transportista" },
-      "carrierNone": { "en": "None", "es": "Ninguno" },
-      "carrierNone17track": { "en": "None — 17TRACK detects it", "es": "Ninguno — 17TRACK lo detecta" },
-      "trackingRefLabel": { "en": "Tracking number", "es": "Número de seguimiento" },
-      "trackingEnabled": { "en": "Track it", "es": "Seguirlo" },
-      "trackingRefInvalid": { "en": "The number is 4 to 40 letters, digits or dashes.", "es": "El número tiene de 4 a 40 letras, dígitos o guiones." },
-      "carrierNeedsRef": { "en": "A carrier needs its tracking number.", "es": "Un transportista necesita su número de seguimiento." },
-      "mailNames": { "en": "The mail names «{{carrier}}».", "es": "El correo dice «{{carrier}}»." },
+      "closeHint": {
+        "en": "Arrived or won't come closes it for good: it leaves the calendar.",
+        "es": "Llegó o no llegará lo cierra para siempre: sale del calendario."
+      },
+      "markDelivered": {
+        "en": "Arrived today",
+        "es": "Llegó hoy"
+      },
+      "cancel": {
+        "en": "Won't come",
+        "es": "No llegará"
+      },
+      "closing": {
+        "en": "Saving…",
+        "es": "Guardando…"
+      },
+      "setDate": {
+        "en": "Set date",
+        "es": "Fijar fecha"
+      },
+      "dateLabel": {
+        "en": "Expected on",
+        "es": "Llega el"
+      },
+      "tracking": {
+        "en": "Carrier and number",
+        "es": "Transportista y número"
+      },
+      "trackPage": {
+        "track17": {
+          "en": "Track on 17TRACK",
+          "es": "Seguir en 17TRACK"
+        },
+        "dhl_supply_chain_cl": {
+          "en": "Track on DHL",
+          "es": "Seguir en DHL"
+        }
+      },
+      "trackPageNewTab": {
+        "en": "{{label}} (opens in a new tab)",
+        "es": "{{label}} (se abre en otra pestaña)"
+      },
+      "trackingNumber": {
+        "en": "No. {{ref}}",
+        "es": "N.º {{ref}}"
+      },
+      "carrierLabel": {
+        "en": "Carrier",
+        "es": "Transportista"
+      },
+      "carrierNone": {
+        "en": "None",
+        "es": "Ninguno"
+      },
+      "carrierNone17track": {
+        "en": "None — 17TRACK detects it",
+        "es": "Ninguno — 17TRACK lo detecta"
+      },
+      "trackingRefLabel": {
+        "en": "Tracking number",
+        "es": "Número de seguimiento"
+      },
+      "trackingEnabled": {
+        "en": "Track it",
+        "es": "Seguirlo"
+      },
+      "trackingRefInvalid": {
+        "en": "The number is 4 to 40 letters, digits or dashes.",
+        "es": "El número tiene de 4 a 40 letras, dígitos o guiones."
+      },
+      "carrierNeedsRef": {
+        "en": "A carrier needs its tracking number.",
+        "es": "Un transportista necesita su número de seguimiento."
+      },
+      "mailNames": {
+        "en": "The mail names «{{carrier}}».",
+        "es": "El correo dice «{{carrier}}»."
+      },
       "word": {
-        "ordered": { "en": "ordered", "es": "pedido" },
-        "labelCreated": { "en": "label", "es": "etiqueta" },
-        "sent": { "en": "shipped", "es": "enviado" },
-        "outForDelivery": { "en": "out for delivery", "es": "en reparto" },
-        "pickup": { "en": "at pickup", "es": "para retiro" },
-        "failedAttempt": { "en": "missed attempt", "es": "intento fallido" },
-        "held": { "en": "held", "es": "retenido" },
-        "arrived": { "en": "arrived?", "es": "¿llegó?" },
-        "delivered": { "en": "delivered", "es": "entregado" }
+        "ordered": {
+          "en": "ordered",
+          "es": "pedido"
+        },
+        "labelCreated": {
+          "en": "label",
+          "es": "etiqueta"
+        },
+        "sent": {
+          "en": "shipped",
+          "es": "enviado"
+        },
+        "outForDelivery": {
+          "en": "out for delivery",
+          "es": "en reparto"
+        },
+        "pickup": {
+          "en": "at pickup",
+          "es": "para retiro"
+        },
+        "failedAttempt": {
+          "en": "missed attempt",
+          "es": "intento fallido"
+        },
+        "held": {
+          "en": "held",
+          "es": "retenido"
+        },
+        "arrived": {
+          "en": "arrived?",
+          "es": "¿llegó?"
+        },
+        "delivered": {
+          "en": "delivered",
+          "es": "entregado"
+        }
       },
       "updated": {
-        "justNow": { "en": "upd. just now", "es": "act. recién" },
-        "minutes": { "en": "upd. {{n}} min ago", "es": "act. hace {{n}} min" },
-        "hours": { "en": "upd. {{n}} h ago", "es": "act. hace {{n}} h" },
-        "days": { "en": "upd. {{n}} d ago", "es": "act. hace {{n}} d" }
+        "justNow": {
+          "en": "upd. just now",
+          "es": "act. recién"
+        },
+        "minutes": {
+          "en": "upd. {{n}} min ago",
+          "es": "act. hace {{n}} min"
+        },
+        "hours": {
+          "en": "upd. {{n}} h ago",
+          "es": "act. hace {{n}} h"
+        },
+        "days": {
+          "en": "upd. {{n}} d ago",
+          "es": "act. hace {{n}} d"
+        }
       },
-      "lastEvent": { "en": "Carrier's latest update: {{when}}", "es": "Última novedad del transportista: {{when}}" },
-      "lastEventPlace": { "en": "Carrier's latest update: {{when}}, {{place}}", "es": "Última novedad del transportista: {{when}}, {{place}}" },
-      "staleHint": { "en": "No news from the carrier for 4 days or more", "es": "Sin novedades del transportista hace 4 días o más" }
+      "lastEvent": {
+        "en": "Carrier's latest update: {{when}}",
+        "es": "Última novedad del transportista: {{when}}"
+      },
+      "lastEventPlace": {
+        "en": "Carrier's latest update: {{when}}, {{place}}",
+        "es": "Última novedad del transportista: {{when}}, {{place}}"
+      },
+      "staleHint": {
+        "en": "No news from the carrier for 4 days or more",
+        "es": "Sin novedades del transportista hace 4 días o más"
+      }
     },
     "holidayKinds": {
       "chile": {
@@ -2606,13 +2837,34 @@
       "es": "Δ mensual y depósitos (muestra)"
     },
     "series": {
-      "total": { "en": "Total", "es": "Total" },
-      "brokerage": { "en": "Brokerage", "es": "Brokerage" },
-      "retirement": { "en": "Retirement", "es": "Retiro" },
-      "cash": { "en": "Cash", "es": "Efectivo" },
-      "pl": { "en": "Monthly Δ", "es": "Δ mensual" },
-      "deposits": { "en": "Deposits", "es": "Depósitos" },
-      "ytd": { "en": "YTD", "es": "YTD" }
+      "total": {
+        "en": "Total",
+        "es": "Total"
+      },
+      "brokerage": {
+        "en": "Brokerage",
+        "es": "Brokerage"
+      },
+      "retirement": {
+        "en": "Retirement",
+        "es": "Retiro"
+      },
+      "cash": {
+        "en": "Cash",
+        "es": "Efectivo"
+      },
+      "pl": {
+        "en": "Monthly Δ",
+        "es": "Δ mensual"
+      },
+      "deposits": {
+        "en": "Deposits",
+        "es": "Depósitos"
+      },
+      "ytd": {
+        "en": "YTD",
+        "es": "YTD"
+      }
     }
   },
   "settings": {
@@ -3058,6 +3310,370 @@
       "resolvePending": {
         "en": "Resolving…",
         "es": "Resolviendo…"
+      }
+    },
+    "triage": {
+      "title": {
+        "en": "Triage",
+        "es": "Triaje"
+      },
+      "status": {
+        "dataFix": {
+          "en": "Data fix",
+          "es": "Arreglo de datos"
+        },
+        "codeBug": {
+          "en": "Code bug",
+          "es": "Error de código"
+        },
+        "transient": {
+          "en": "Transient",
+          "es": "Transitorio"
+        },
+        "unknown": {
+          "en": "Unknown",
+          "es": "Sin conclusión"
+        },
+        "needsInput": {
+          "en": "Needs your input",
+          "es": "Necesita tu respuesta"
+        },
+        "investigating": {
+          "en": "Investigating…",
+          "es": "Investigando…"
+        },
+        "queued": {
+          "en": "Queued",
+          "es": "En cola"
+        },
+        "older": {
+          "en": "{{word}} (older)",
+          "es": "{{word}} (anterior)"
+        }
+      },
+      "summaryMeta": {
+        "en": "{{model}} · snapshot {{when}}",
+        "es": "{{model}} · foto de {{when}}"
+      },
+      "seen": {
+        "none": {
+          "en": "Investigated locally, nothing sent",
+          "es": "Investigado en local, sin enviar nada"
+        },
+        "synthetic": {
+          "en": "Investigated on a synthetic reproduction",
+          "es": "Investigado sobre una reproducción sintética"
+        },
+        "real": {
+          "en": "Investigated with real figures (your choice, {{when}})",
+          "es": "Investigado con cifras reales (tu elección, {{when}})"
+        }
+      },
+      "reproduction": {
+        "failedTitle": {
+          "en": "Could not reproduce on synthetic data",
+          "es": "No se pudo reproducir con datos sintéticos"
+        },
+        "differsIn": {
+          "en": "The reproduction differed in: {{parts}}.",
+          "es": "La reproducción difirió en: {{parts}}."
+        },
+        "keepLocal": {
+          "en": "Keep it local",
+          "es": "Mantenerlo local"
+        },
+        "investigateReal": {
+          "en": "Investigate with real figures (this one only)",
+          "es": "Investigar con cifras reales (solo este caso)"
+        },
+        "keptLocal": {
+          "en": "Kept local: nothing was sent.",
+          "es": "Se mantiene en local: no se envió nada."
+        },
+        "realRequested": {
+          "en": "Investigation with real figures requested.",
+          "es": "Investigación con cifras reales solicitada."
+        }
+      },
+      "evidence": {
+        "title": {
+          "en": "Evidence",
+          "es": "Evidencia"
+        },
+        "row": {
+          "en": "Row",
+          "es": "Fila"
+        },
+        "read": {
+          "en": "Read",
+          "es": "Lectura"
+        },
+        "file": {
+          "en": "File",
+          "es": "Archivo"
+        },
+        "hypothesis": {
+          "en": "Hypothesis",
+          "es": "Hipótesis"
+        }
+      },
+      "questions": {
+        "title": {
+          "en": "Questions",
+          "es": "Preguntas"
+        },
+        "other": {
+          "en": "Other…",
+          "es": "Otra…"
+        },
+        "placeholder": {
+          "en": "Your answer",
+          "es": "Tu respuesta"
+        },
+        "answered": {
+          "en": "Answered",
+          "es": "Respondida"
+        },
+        "blocking": {
+          "en": "Blocks applying",
+          "es": "Impide aplicar"
+        }
+      },
+      "reply": {
+        "label": {
+          "en": "Tell the investigator something",
+          "es": "Cuéntale algo al investigador"
+        },
+        "placeholder": {
+          "en": "What it could not know, or why an option is wrong",
+          "es": "Lo que no podía saber, o por qué una opción está mal"
+        },
+        "send": {
+          "en": "Send",
+          "es": "Enviar"
+        },
+        "sending": {
+          "en": "Sending…",
+          "es": "Enviando…"
+        }
+      },
+      "investigateAgain": {
+        "en": "Investigate again",
+        "es": "Investigar de nuevo"
+      },
+      "investigateAgainPending": {
+        "en": "Starting…",
+        "es": "Iniciando…"
+      },
+      "notRight": {
+        "en": "Not right",
+        "es": "No es correcto"
+      },
+      "notRightPending": {
+        "en": "Saving…",
+        "es": "Guardando…"
+      },
+      "dismissed": {
+        "en": "Marked as not right on {{when}}.",
+        "es": "Marcado como incorrecto el {{when}}."
+      },
+      "option": {
+        "title": {
+          "en": "Options",
+          "es": "Opciones"
+        },
+        "preview": {
+          "en": "Preview",
+          "es": "Previsualizar"
+        },
+        "previewPending": {
+          "en": "Previewing…",
+          "es": "Previsualizando…"
+        },
+        "apply": {
+          "en": "Apply",
+          "es": "Aplicar"
+        },
+        "applyPending": {
+          "en": "Applying…",
+          "es": "Aplicando…"
+        },
+        "undo": {
+          "en": "Undo",
+          "es": "Deshacer"
+        },
+        "undoPending": {
+          "en": "Undoing…",
+          "es": "Deshaciendo…"
+        },
+        "proofCloses": {
+          "en": "Closes the difference",
+          "es": "Cierra la diferencia"
+        },
+        "proofLeaves": {
+          "en": "Leaves a difference of {{amount}}",
+          "es": "Deja una diferencia de {{amount}}"
+        },
+        "noProof": {
+          "en": "No proof on file",
+          "es": "Sin prueba registrada"
+        },
+        "previewResult": {
+          "en": "Preview: the difference goes from {{before}} to {{after}}.",
+          "es": "Previsualización: la diferencia pasa de {{before}} a {{after}}."
+        },
+        "previewNotClosing": {
+          "en": "The preview does not close the difference, so it cannot be applied.",
+          "es": "La previsualización no cierra la diferencia, así que no se puede aplicar."
+        },
+        "needsPreview": {
+          "en": "Preview first: Apply opens once the preview closes the difference.",
+          "es": "Primero previsualiza: Aplicar se habilita cuando la previsualización cierra la diferencia."
+        },
+        "blockedByQuestion": {
+          "en": "Answer the blocking question first.",
+          "es": "Responde primero la pregunta que lo impide."
+        },
+        "applied": {
+          "en": "Applied {{when}} · waiting for the check",
+          "es": "Aplicado {{when}} · esperando la verificación"
+        },
+        "appliedAuto": {
+          "en": "Applied automatically {{when}} · waiting for the check",
+          "es": "Aplicado automáticamente {{when}} · esperando la verificación"
+        },
+        "confirmed": {
+          "en": "Applied {{when}} · confirmed by the check {{confirmed}}",
+          "es": "Aplicado {{when}} · confirmado por la verificación {{confirmed}}"
+        },
+        "unconfirmed": {
+          "en": "Applied {{when}} · the check did not confirm it",
+          "es": "Aplicado {{when}} · la verificación no lo confirmó"
+        },
+        "copyBrief": {
+          "en": "Copy brief for Claude Code",
+          "es": "Copiar instrucciones para Claude Code"
+        },
+        "copied": {
+          "en": "Copied",
+          "es": "Copiado"
+        },
+        "copyFailed": {
+          "en": "Could not copy to the clipboard.",
+          "es": "No se pudo copiar al portapapeles."
+        }
+      },
+      "action": {
+        "create": {
+          "en": "Create on {{account}}{{against}}: {{date}} · {{kind}} · {{amount}}",
+          "es": "Crear en {{account}}{{against}}: {{date}} · {{kind}} · {{amount}}"
+        },
+        "createUnits": {
+          "en": "Create on {{account}}{{against}}: {{date}} · {{kind}} {{units}} · {{amount}}",
+          "es": "Crear en {{account}}{{against}}: {{date}} · {{kind}} {{units}} · {{amount}}"
+        },
+        "against": {
+          "en": " (against {{account}})",
+          "es": " (contra {{account}})"
+        },
+        "accountId": {
+          "en": "account #{{id}}",
+          "es": "la cuenta #{{id}}"
+        }
+      },
+      "expectedBy": {
+        "en": "Expected to clear by {{date}}",
+        "es": "Debería despejarse hacia el {{date}}"
+      },
+      "missingEvidence": {
+        "en": "What would decide it: {{what}}",
+        "es": "Lo que lo decidiría: {{what}}"
+      },
+      "auto": {
+        "title": {
+          "en": "Automatic fixes",
+          "es": "Arreglos automáticos"
+        },
+        "noFixes": {
+          "en": "No fix was applied automatically in the last 30 days.",
+          "es": "Ningún arreglo se aplicó automáticamente en los últimos 30 días."
+        },
+        "kindsTitle": {
+          "en": "Kinds of fix",
+          "es": "Tipos de arreglo"
+        },
+        "outcome": {
+          "confirmed": {
+            "en": "Confirmed by the check",
+            "es": "Confirmado por la verificación"
+          },
+          "waiting": {
+            "en": "Waiting for the check",
+            "es": "Esperando la verificación"
+          },
+          "unconfirmed": {
+            "en": "Unconfirmed, undone",
+            "es": "Sin confirmar, deshecho"
+          },
+          "undone": {
+            "en": "Undone",
+            "es": "Deshecho"
+          }
+        },
+        "modeAuto": {
+          "en": "Automatic",
+          "es": "Automático"
+        },
+        "modeAsk": {
+          "en": "Asks first",
+          "es": "Pregunta antes"
+        },
+        "inARow": {
+          "en": "{{count}} confirmed in a row",
+          "es": "{{count}} confirmados seguidos"
+        },
+        "offer": {
+          "en": "Fix this kind automatically from now on?",
+          "es": "¿Arreglar este tipo automáticamente de ahora en adelante?"
+        },
+        "capAmount": {
+          "en": "Largest amount per fix (smallest coin of its currency)",
+          "es": "Monto máximo por arreglo (moneda más pequeña de su divisa)"
+        },
+        "capShares": {
+          "en": "Largest share count per fix",
+          "es": "Máximo de acciones por arreglo"
+        },
+        "capsNeeded": {
+          "en": "Both caps are needed, as numbers above zero.",
+          "es": "Se necesitan los dos topes, como números mayores que cero."
+        },
+        "caps": {
+          "en": "Caps: {{amount}} · {{shares}} shares",
+          "es": "Topes: {{amount}} · {{shares}} acciones"
+        },
+        "demoted": {
+          "en": "Back to asking: {{reason}}",
+          "es": "De vuelta a preguntar: {{reason}}"
+        },
+        "switchAuto": {
+          "en": "Fix automatically",
+          "es": "Arreglar automáticamente"
+        },
+        "switchAsk": {
+          "en": "Ask me first again",
+          "es": "Preguntarme antes otra vez"
+        },
+        "switching": {
+          "en": "Saving…",
+          "es": "Guardando…"
+        }
+      },
+      "patterns": {
+        "brokerListedMissing": {
+          "en": "A movement the broker's list states is missing",
+          "es": "Falta un movimiento que la lista del corredor indica"
+        }
       }
     },
     "other": {
@@ -5183,117 +5799,375 @@
       }
     },
     "depto": {
-      "day": { "en": "day", "es": "día" },
-      "month": { "en": "month", "es": "mes" },
-      "year": { "en": "year", "es": "año" },
-      "total": { "en": "total", "es": "total" },
-      "valueChart": { "en": "Value, mortgage and net equity", "es": "Valor, hipoteca y patrimonio neto" },
-      "plChart": { "en": "Monthly and cumulative P/L", "es": "P/L mensual y acumulado" },
-      "costChart": { "en": "Monthly cost of the home", "es": "Costo mensual de la vivienda" },
-      "balanceChart": { "en": "Mortgage balance", "es": "Saldo de la hipoteca" },
-      "projectionChart": { "en": "Payoff projection", "es": "Proyección de pago" },
-      "plMode": { "en": "P/L", "es": "P/L" },
-      "valueChangeMode": { "en": "Δ value", "es": "Δ valor" },
-      "cuotas": { "en": "payment {{list}}", "es": "cuota {{list}}" },
-      "expensesLink": { "en": "expenses", "es": "gastos" },
-      "movements": { "en": "movements ({{count}})", "es": "movimientos ({{count}})" },
-      "prepayLoadFailed": { "en": "The comparison could not be loaded.", "es": "No se pudo cargar la comparación." },
+      "day": {
+        "en": "day",
+        "es": "día"
+      },
+      "month": {
+        "en": "month",
+        "es": "mes"
+      },
+      "year": {
+        "en": "year",
+        "es": "año"
+      },
+      "total": {
+        "en": "total",
+        "es": "total"
+      },
+      "valueChart": {
+        "en": "Value, mortgage and net equity",
+        "es": "Valor, hipoteca y patrimonio neto"
+      },
+      "plChart": {
+        "en": "Monthly and cumulative P/L",
+        "es": "P/L mensual y acumulado"
+      },
+      "costChart": {
+        "en": "Monthly cost of the home",
+        "es": "Costo mensual de la vivienda"
+      },
+      "balanceChart": {
+        "en": "Mortgage balance",
+        "es": "Saldo de la hipoteca"
+      },
+      "projectionChart": {
+        "en": "Payoff projection",
+        "es": "Proyección de pago"
+      },
+      "plMode": {
+        "en": "P/L",
+        "es": "P/L"
+      },
+      "valueChangeMode": {
+        "en": "Δ value",
+        "es": "Δ valor"
+      },
+      "cuotas": {
+        "en": "payment {{list}}",
+        "es": "cuota {{list}}"
+      },
+      "expensesLink": {
+        "en": "expenses",
+        "es": "gastos"
+      },
+      "movements": {
+        "en": "movements ({{count}})",
+        "es": "movimientos ({{count}})"
+      },
+      "prepayLoadFailed": {
+        "en": "The comparison could not be loaded.",
+        "es": "No se pudo cargar la comparación."
+      },
       "prepayCoveredFrom": {
         "en": "Σ from {{date}}: {{covered}} of {{total}} payments",
         "es": "Σ desde {{date}}: {{covered}} de {{total}} pagos"
       },
-      "paymentsTitle": { "en": "Payments", "es": "Dividendos" },
-      "colPaid": { "en": "paid", "es": "pago" },
-      "colAmortization": { "en": "principal", "es": "amortización" },
-      "colInterest": { "en": "interest", "es": "interés" },
-      "colBalance": { "en": "balance", "es": "saldo" },
-      "colMin": { "en": "min", "es": "mín" },
-      "compareWith": { "en": "Compare prepayments with", "es": "Comparar prepagos con" },
+      "paymentsTitle": {
+        "en": "Payments",
+        "es": "Dividendos"
+      },
+      "colPaid": {
+        "en": "paid",
+        "es": "pago"
+      },
+      "colAmortization": {
+        "en": "principal",
+        "es": "amortización"
+      },
+      "colInterest": {
+        "en": "interest",
+        "es": "interés"
+      },
+      "colBalance": {
+        "en": "balance",
+        "es": "saldo"
+      },
+      "colMin": {
+        "en": "min",
+        "es": "mín"
+      },
+      "compareWith": {
+        "en": "Compare prepayments with",
+        "es": "Comparar prepagos con"
+      },
       "prepayDeltaTitle": {
         "en": "What was paid above the minimum, today: prepaid in the loan vs invested in the benchmark on the same day. Δ = prepaid − invested: positive when prepaying came out ahead, negative when investing would have. A prepago counts its principal and prepayment charge (its interest had accrued and would have been paid anyway), so one with a charge starts behind by it.",
         "es": "Lo pagado sobre el mínimo, hoy: prepagado en el crédito frente a invertido en el benchmark el mismo día. Δ = prepagado − invertido: positivo cuando prepagar salió mejor, negativo cuando invertir habría salido mejor. Un prepago cuenta su amortización y comisión de prepago (sus intereses ya estaban devengados y se habrían pagado igual), así que uno con comisión parte atrás por ella."
       },
-      "prepagoNumber": { "en": "P{{n}}", "es": "P{{n}}" },
-      "registerPayment": { "en": "Record payment", "es": "Registrar pago" },
-      "paymentsCount": { "en": "{{count}} payments", "es": "{{count}} pagos" },
-      "paymentsCollapse": { "en": "fewer", "es": "menos" },
-      "partAmortization": { "en": "principal", "es": "amortización" },
-      "partExtra": { "en": "extra principal", "es": "amortización extra" },
-      "partInterest": { "en": "interest", "es": "interés" },
-      "partInsurance": { "en": "insurance", "es": "seguros" },
-      "partCharge": { "en": "prepayment charge", "es": "comisión de prepago" },
-      "partPrepago": { "en": "prepayment", "es": "prepago" },
-      "prepaid": { "en": "prepaid", "es": "prepagado" },
-      "invested": { "en": "invested", "es": "invertido" },
-      "usualPace": { "en": "{{amount}}/month", "es": "{{amount}}/mes" },
-      "minimum": { "en": "minimum", "es": "mínimo" },
-      "saving": { "en": "saving", "es": "ahorro" },
-      "cuotasYears": { "en": "{{cuotas}} payments · {{years}} years", "es": "{{cuotas}} cuotas · {{years}} años" },
-      "yearsEarlier": { "en": "{{years}} years sooner", "es": "{{years}} años antes" },
-      "termYears": { "en": "{{years}} years", "es": "{{years}} años" },
-      "termMax": { "en": "maximum", "es": "máximo" },
-      "noLedger": { "en": "This loan has no payments on file yet.", "es": "Este crédito aún no tiene pagos registrados." },
-      "editMinimum": { "en": "Correct the minimum payment", "es": "Corregir la cuota mínima" },
-      "editMinimumTitle": { "en": "Minimum payment of cuota {{cuota}}", "es": "Cuota mínima de la cuota {{cuota}}" },
-      "editMinimumLabel": { "en": "Minimum payment ({{currency}})", "es": "Cuota mínima ({{currency}})" },
-      "editMinimumHint": { "en": "As the lender's statement prints it. On a cuota logged by hand, the scheduled and extra principal are split again from it; the balance stays.", "es": "Como la imprime la cartola del banco. En una cuota registrada a mano se vuelve a separar la amortización de la amortización extra; el saldo no cambia." },
-      "editMinimumSave": { "en": "Save", "es": "Guardar" }
+      "prepagoNumber": {
+        "en": "P{{n}}",
+        "es": "P{{n}}"
+      },
+      "registerPayment": {
+        "en": "Record payment",
+        "es": "Registrar pago"
+      },
+      "paymentsCount": {
+        "en": "{{count}} payments",
+        "es": "{{count}} pagos"
+      },
+      "paymentsCollapse": {
+        "en": "fewer",
+        "es": "menos"
+      },
+      "partAmortization": {
+        "en": "principal",
+        "es": "amortización"
+      },
+      "partExtra": {
+        "en": "extra principal",
+        "es": "amortización extra"
+      },
+      "partInterest": {
+        "en": "interest",
+        "es": "interés"
+      },
+      "partInsurance": {
+        "en": "insurance",
+        "es": "seguros"
+      },
+      "partCharge": {
+        "en": "prepayment charge",
+        "es": "comisión de prepago"
+      },
+      "partPrepago": {
+        "en": "prepayment",
+        "es": "prepago"
+      },
+      "prepaid": {
+        "en": "prepaid",
+        "es": "prepagado"
+      },
+      "invested": {
+        "en": "invested",
+        "es": "invertido"
+      },
+      "usualPace": {
+        "en": "{{amount}}/month",
+        "es": "{{amount}}/mes"
+      },
+      "minimum": {
+        "en": "minimum",
+        "es": "mínimo"
+      },
+      "saving": {
+        "en": "saving",
+        "es": "ahorro"
+      },
+      "cuotasYears": {
+        "en": "{{cuotas}} payments · {{years}} years",
+        "es": "{{cuotas}} cuotas · {{years}} años"
+      },
+      "yearsEarlier": {
+        "en": "{{years}} years sooner",
+        "es": "{{years}} años antes"
+      },
+      "termYears": {
+        "en": "{{years}} years",
+        "es": "{{years}} años"
+      },
+      "termMax": {
+        "en": "maximum",
+        "es": "máximo"
+      },
+      "noLedger": {
+        "en": "This loan has no payments on file yet.",
+        "es": "Este crédito aún no tiene pagos registrados."
+      },
+      "editMinimum": {
+        "en": "Correct the minimum payment",
+        "es": "Corregir la cuota mínima"
+      },
+      "editMinimumTitle": {
+        "en": "Minimum payment of cuota {{cuota}}",
+        "es": "Cuota mínima de la cuota {{cuota}}"
+      },
+      "editMinimumLabel": {
+        "en": "Minimum payment ({{currency}})",
+        "es": "Cuota mínima ({{currency}})"
+      },
+      "editMinimumHint": {
+        "en": "As the lender's statement prints it. On a cuota logged by hand, the scheduled and extra principal are split again from it; the balance stays.",
+        "es": "Como la imprime la cartola del banco. En una cuota registrada a mano se vuelve a separar la amortización de la amortización extra; el saldo no cambia."
+      },
+      "editMinimumSave": {
+        "en": "Save",
+        "es": "Guardar"
+      }
     },
     "positionGlance": {
-      "sessionClosed": { "en": "at the {{market}} close", "es": "al cierre de {{market}}" },
-      "sessionOpen": { "en": "live · {{market}}", "es": "en vivo · {{market}}" },
-      "market": {
-        "nyse": { "en": "NYSE", "es": "NYSE" },
-        "santiago": { "en": "the Santiago Exchange", "es": "la Bolsa de Santiago" },
-        "london": { "en": "the London Stock Exchange", "es": "la Bolsa de Londres" },
-        "crypto24": { "en": "the 24h market", "es": "el mercado 24 h" }
+      "sessionClosed": {
+        "en": "at the {{market}} close",
+        "es": "al cierre de {{market}}"
       },
-      "high": { "en": "high", "es": "máximo" },
-      "valueToday": { "en": "value today", "es": "valor hoy" },
-      "valueOn": { "en": "value on {{date}}", "es": "valor al {{date}}" },
-      "deposited": { "en": "deposited", "es": "depositado" },
-      "withdrawn": { "en": "net withdrawn", "es": "retirado neto" },
-      "price": { "en": "price", "es": "precio" },
-      "gain": { "en": "gain", "es": "ganancia" },
-      "loss": { "en": "loss", "es": "pérdida" },
-      "bookAsOf": { "en": "Stored balance as of {{date}}", "es": "Saldo informado al {{date}}" },
+      "sessionOpen": {
+        "en": "live · {{market}}",
+        "es": "en vivo · {{market}}"
+      },
+      "market": {
+        "nyse": {
+          "en": "NYSE",
+          "es": "NYSE"
+        },
+        "santiago": {
+          "en": "the Santiago Exchange",
+          "es": "la Bolsa de Santiago"
+        },
+        "london": {
+          "en": "the London Stock Exchange",
+          "es": "la Bolsa de Londres"
+        },
+        "crypto24": {
+          "en": "the 24h market",
+          "es": "el mercado 24 h"
+        }
+      },
+      "high": {
+        "en": "high",
+        "es": "máximo"
+      },
+      "valueToday": {
+        "en": "value today",
+        "es": "valor hoy"
+      },
+      "valueOn": {
+        "en": "value on {{date}}",
+        "es": "valor al {{date}}"
+      },
+      "deposited": {
+        "en": "deposited",
+        "es": "depositado"
+      },
+      "withdrawn": {
+        "en": "net withdrawn",
+        "es": "retirado neto"
+      },
+      "price": {
+        "en": "price",
+        "es": "precio"
+      },
+      "gain": {
+        "en": "gain",
+        "es": "ganancia"
+      },
+      "loss": {
+        "en": "loss",
+        "es": "pérdida"
+      },
+      "bookAsOf": {
+        "en": "Stored balance as of {{date}}",
+        "es": "Saldo informado al {{date}}"
+      },
       "option": {
         "terms": {
           "en": "{{right}} · {{underlying}} · strike {{strike}} · expires {{expiry}} · ×{{multiplier}}",
           "es": "{{right}} · {{underlying}} · strike {{strike}} · vence {{expiry}} · ×{{multiplier}}"
         },
-        "intrinsic": { "en": "at intrinsic value (time value is not priced)", "es": "a valor intrínseco (sin valor temporal)" }
+        "intrinsic": {
+          "en": "at intrinsic value (time value is not priced)",
+          "es": "a valor intrínseco (sin valor temporal)"
+        }
       },
-      "dividends": { "en": "dividends", "es": "dividendos" },
-      "day": { "en": "day", "es": "día" },
-      "month": { "en": "month", "es": "mes" },
-      "year": { "en": "year", "es": "año" },
-      "dayPl": { "en": "Day P/L", "es": "P/L del día" },
-      "sparkline": { "en": "{{ticker}} price since first held", "es": "Precio de {{ticker}} desde la primera compra" },
-      "plMonthlyTitle": { "en": "Monthly P/L", "es": "P/L mensual" },
-      "movementsTitle": { "en": "Movements", "es": "Movimientos" },
-      "stateBonus": { "en": "state bonus", "es": "aporte estatal" },
-      "fundAsOf": { "en": "as of {{date}}", "es": "al {{date}}" },
-      "fundEstimated": { "en": "estimate", "es": "estimado" },
+      "dividends": {
+        "en": "dividends",
+        "es": "dividendos"
+      },
+      "day": {
+        "en": "day",
+        "es": "día"
+      },
+      "month": {
+        "en": "month",
+        "es": "mes"
+      },
+      "year": {
+        "en": "year",
+        "es": "año"
+      },
+      "dayPl": {
+        "en": "Day P/L",
+        "es": "P/L del día"
+      },
+      "sparkline": {
+        "en": "{{ticker}} price since first held",
+        "es": "Precio de {{ticker}} desde la primera compra"
+      },
+      "plMonthlyTitle": {
+        "en": "Monthly P/L",
+        "es": "P/L mensual"
+      },
+      "movementsTitle": {
+        "en": "Movements",
+        "es": "Movimientos"
+      },
+      "stateBonus": {
+        "en": "state bonus",
+        "es": "aporte estatal"
+      },
+      "fundAsOf": {
+        "en": "as of {{date}}",
+        "es": "al {{date}}"
+      },
+      "fundEstimated": {
+        "en": "estimate",
+        "es": "estimado"
+      },
       "fundSeries": {
-        "afp": { "en": "Fund {{fund}} · {{manager}}", "es": "Fondo {{fund}} · {{manager}}" },
-        "afc": { "en": "Unemployment Fund (CIC)", "es": "Fondo de Cesantía (CIC)" },
+        "afp": {
+          "en": "Fund {{fund}} · {{manager}}",
+          "es": "Fondo {{fund}} · {{manager}}"
+        },
+        "afc": {
+          "en": "Unemployment Fund (CIC)",
+          "es": "Fondo de Cesantía (CIC)"
+        },
         "afpManager": {
-          "uno": { "en": "AFP UNO", "es": "AFP UNO" },
-          "planvital": { "en": "AFP PlanVital", "es": "AFP PlanVital" },
-          "modelo": { "en": "AFP Modelo", "es": "AFP Modelo" }
+          "uno": {
+            "en": "AFP UNO",
+            "es": "AFP UNO"
+          },
+          "planvital": {
+            "en": "AFP PlanVital",
+            "es": "AFP PlanVital"
+          },
+          "modelo": {
+            "en": "AFP Modelo",
+            "es": "AFP Modelo"
+          }
         }
       },
       "basket": {
-        "title": { "en": "Fund holdings", "es": "Cartera del fondo" },
-        "asOf": { "en": "stated {{date}}", "es": "declarada al {{date}}" },
-        "other": { "en": "Other", "es": "Otros" }
+        "title": {
+          "en": "Fund holdings",
+          "es": "Cartera del fondo"
+        },
+        "asOf": {
+          "en": "stated {{date}}",
+          "es": "declarada al {{date}}"
+        },
+        "other": {
+          "en": "Other",
+          "es": "Otros"
+        }
       },
       "unitsColumn": {
-        "cuotas": { "en": "Fund units", "es": "Cuotas" },
-        "BTC": { "en": "BTC", "es": "BTC" },
-        "ETH": { "en": "ETH", "es": "ETH" },
-        "unidades": { "en": "Units", "es": "Unidades" }
+        "cuotas": {
+          "en": "Fund units",
+          "es": "Cuotas"
+        },
+        "BTC": {
+          "en": "BTC",
+          "es": "BTC"
+        },
+        "ETH": {
+          "en": "ETH",
+          "es": "ETH"
+        },
+        "unidades": {
+          "en": "Units",
+          "es": "Unidades"
+        }
       }
     },
     "brokerHoldings": {
@@ -5313,29 +6187,86 @@
   },
   "surfaceControls": {
     "short": {
-      "day": { "en": "D", "es": "D" },
-      "month": { "en": "M", "es": "M" },
-      "year": { "en": "Y", "es": "A" }
+      "day": {
+        "en": "D",
+        "es": "D"
+      },
+      "month": {
+        "en": "M",
+        "es": "M"
+      },
+      "year": {
+        "en": "Y",
+        "es": "A"
+      }
     },
     "shortRange": {
-      "30d": { "en": "30d", "es": "30d" },
-      "60d": { "en": "60d", "es": "60d" },
-      "90d": { "en": "90d", "es": "90d" },
-      "1y": { "en": "1y", "es": "1a" },
-      "3y": { "en": "3y", "es": "3a" },
-      "5y": { "en": "5y", "es": "5a" },
-      "10y": { "en": "10y", "es": "10a" },
-      "total": { "en": "total", "es": "total" }
+      "30d": {
+        "en": "30d",
+        "es": "30d"
+      },
+      "60d": {
+        "en": "60d",
+        "es": "60d"
+      },
+      "90d": {
+        "en": "90d",
+        "es": "90d"
+      },
+      "1y": {
+        "en": "1y",
+        "es": "1a"
+      },
+      "3y": {
+        "en": "3y",
+        "es": "3a"
+      },
+      "5y": {
+        "en": "5y",
+        "es": "5a"
+      },
+      "10y": {
+        "en": "10y",
+        "es": "10a"
+      },
+      "total": {
+        "en": "total",
+        "es": "total"
+      }
     },
     "rangeName": {
-      "30d": { "en": "Last 30 days", "es": "Últimos 30 días" },
-      "60d": { "en": "Last 60 days", "es": "Últimos 60 días" },
-      "90d": { "en": "Last 90 days", "es": "Últimos 90 días" },
-      "1y": { "en": "Last year", "es": "Último año" },
-      "3y": { "en": "Last 3 years", "es": "Últimos 3 años" },
-      "5y": { "en": "Last 5 years", "es": "Últimos 5 años" },
-      "10y": { "en": "Last 10 years", "es": "Últimos 10 años" },
-      "total": { "en": "Whole history", "es": "Todo el historial" }
+      "30d": {
+        "en": "Last 30 days",
+        "es": "Últimos 30 días"
+      },
+      "60d": {
+        "en": "Last 60 days",
+        "es": "Últimos 60 días"
+      },
+      "90d": {
+        "en": "Last 90 days",
+        "es": "Últimos 90 días"
+      },
+      "1y": {
+        "en": "Last year",
+        "es": "Último año"
+      },
+      "3y": {
+        "en": "Last 3 years",
+        "es": "Últimos 3 años"
+      },
+      "5y": {
+        "en": "Last 5 years",
+        "es": "Últimos 5 años"
+      },
+      "10y": {
+        "en": "Last 10 years",
+        "es": "Últimos 10 años"
+      },
+      "total": {
+        "en": "Whole history",
+        "es": "Todo el historial"
+      }
     }
   },
   "periodReturns": {
@@ -5391,7 +6322,10 @@
       "en": "Compare with",
       "es": "Comparar con"
     },
-    "versus": { "en": "vs", "es": "frente a" },
+    "versus": {
+      "en": "vs",
+      "es": "frente a"
+    },
     "delta": {
       "en": "Δ {{amount}}",
       "es": "Δ {{amount}}"
@@ -5416,11 +6350,26 @@
       "en": "Internal rate of return of the money: the rate that turns the starting value and every deposit and withdrawal, on their dates, into the value at the end. Yearly on periods of a year or more, over the period on shorter ones. Blank when no single rate fits the flows.",
       "es": "Tasa interna de retorno del dinero: la tasa que convierte el valor inicial y cada aporte y retiro, en sus fechas, en el valor final. Anual en períodos de un año o más, del período en los más cortos. En blanco cuando ninguna tasa única calza con los flujos."
     },
-    "colPct": { "en": "%", "es": "%" },
-    "colPl": { "en": "P/L", "es": "P/L" },
-    "colIrr": { "en": "IRR", "es": "TIR" },
-    "colDelta": { "en": "Δ P/L", "es": "Δ P/L" },
-    "annualizedValue": { "en": "{{pct}} p.a.", "es": "{{pct}} a.a." },
+    "colPct": {
+      "en": "%",
+      "es": "%"
+    },
+    "colPl": {
+      "en": "P/L",
+      "es": "P/L"
+    },
+    "colIrr": {
+      "en": "IRR",
+      "es": "TIR"
+    },
+    "colDelta": {
+      "en": "Δ P/L",
+      "es": "Δ P/L"
+    },
+    "annualizedValue": {
+      "en": "{{pct}} p.a.",
+      "es": "{{pct}} a.a."
+    },
     "barsTitle": {
       "en": "Your return (top) and {{benchmark}}'s (bottom) over the period, on the row's own scale",
       "es": "Tu rentabilidad (arriba) y la de {{benchmark}} (abajo) en el período, a la escala de la fila"
@@ -5491,7 +6440,10 @@
         "es": "Ocultar los miembros de {{name}}"
       },
       "col": {
-        "name": { "en": "name", "es": "nombre" },
+        "name": {
+          "en": "name",
+          "es": "nombre"
+        },
         "value": {
           "en": "value",
           "es": "valor"
@@ -6196,10 +7148,22 @@
     }
   },
   "incomeRegime": {
-    "title": { "en": "Income regime", "es": "Régimen de ingresos" },
-    "add": { "en": "Add regime", "es": "Agregar régimen" },
-    "edit": { "en": "Edit", "es": "Editar" },
-    "delete": { "en": "Delete", "es": "Eliminar" },
+    "title": {
+      "en": "Income regime",
+      "es": "Régimen de ingresos"
+    },
+    "add": {
+      "en": "Add regime",
+      "es": "Agregar régimen"
+    },
+    "edit": {
+      "en": "Edit",
+      "es": "Editar"
+    },
+    "delete": {
+      "en": "Delete",
+      "es": "Eliminar"
+    },
     "deleteConfirm": {
       "en": "Delete the income regime of {{employer}}?",
       "es": "¿Eliminar el régimen de ingresos de {{employer}}?"
@@ -6212,11 +7176,26 @@
       "en": "Simulated payslip of {{month}}, expected on {{day}}",
       "es": "Liquidación simulada de {{month}}, esperada el {{day}}"
     },
-    "earnings": { "en": "Earnings", "es": "Haberes" },
-    "deductions": { "en": "Deductions", "es": "Descuentos" },
-    "gross": { "en": "Gross pay", "es": "Total haberes" },
-    "deductionsTotal": { "en": "Total deductions", "es": "Total descuentos" },
-    "net": { "en": "Net pay", "es": "Líquido a pagar" },
+    "earnings": {
+      "en": "Earnings",
+      "es": "Haberes"
+    },
+    "deductions": {
+      "en": "Deductions",
+      "es": "Descuentos"
+    },
+    "gross": {
+      "en": "Gross pay",
+      "es": "Total haberes"
+    },
+    "deductionsTotal": {
+      "en": "Total deductions",
+      "es": "Total descuentos"
+    },
+    "net": {
+      "en": "Net pay",
+      "es": "Líquido a pagar"
+    },
     "simulationErrors": {
       "no_parameters": {
         "en": "The payroll indicators (Previred) needed to estimate it are missing.",
@@ -6257,8 +7236,14 @@
         "es": "La última liquidación tiene un plan de salud pero no el valor de la UF para calcularlo."
       }
     },
-    "deleteTitle": { "en": "Delete income regime", "es": "Eliminar régimen de ingresos" },
-    "healthPlanPesos": { "en": "Plan price (pesos)", "es": "Precio del plan (pesos)" },
+    "deleteTitle": {
+      "en": "Delete income regime",
+      "es": "Eliminar régimen de ingresos"
+    },
+    "healthPlanPesos": {
+      "en": "Plan price (pesos)",
+      "es": "Precio del plan (pesos)"
+    },
     "simulationError": {
       "en": "The payslip could not be estimated:",
       "es": "No se pudo estimar la liquidación:"
@@ -6267,112 +7252,333 @@
       "en": "No AFP rates are on file yet, so a regime cannot be saved.",
       "es": "Aún no hay tasas de AFP registradas, por eso no se puede guardar un régimen."
     },
-    "pensionFundPick": { "en": "Choose an AFP", "es": "Elige una AFP" },
-    "noSalaryThisMonth": { "en": "No salary this month", "es": "Sin sueldo este mes" },
-    "baseSalaryFact": { "en": "Base salary", "es": "Sueldo base" },
-    "payDayRule": { "en": "Pay day rule: last business day of the month", "es": "Regla de pago: último día hábil del mes" },
+    "pensionFundPick": {
+      "en": "Choose an AFP",
+      "es": "Elige una AFP"
+    },
+    "noSalaryThisMonth": {
+      "en": "No salary this month",
+      "es": "Sin sueldo este mes"
+    },
+    "baseSalaryFact": {
+      "en": "Base salary",
+      "es": "Sueldo base"
+    },
+    "payDayRule": {
+      "en": "Pay day rule: last business day of the month",
+      "es": "Regla de pago: último día hábil del mes"
+    },
     "segmentDays": {
-      "indefinite": { "en": "{{days}} days indefinite", "es": "{{days}} días indefinido" },
-      "fixed_term": { "en": "{{days}} days fixed term", "es": "{{days}} días plazo fijo" }
+      "indefinite": {
+        "en": "{{days}} days indefinite",
+        "es": "{{days}} días indefinido"
+      },
+      "fixed_term": {
+        "en": "{{days}} days fixed term",
+        "es": "{{days}} días plazo fijo"
+      }
     },
     "paidInOnePayslip": {
       "en": "Paid in one payslip with the contract in force.",
       "es": "Se paga en una sola liquidación con el contrato vigente."
     },
-    "partialMonth": { "en": "Partial month: {{days}} of 30 days", "es": "Mes parcial: {{days}} de 30 días" },
+    "partialMonth": {
+      "en": "Partial month: {{days}} of 30 days",
+      "es": "Mes parcial: {{days}} de 30 días"
+    },
     "contract": {
-      "indefinite": { "en": "Indefinite contract", "es": "Contrato indefinido" },
-      "fixed_term": { "en": "Fixed-term contract", "es": "Contrato a plazo fijo" }
+      "indefinite": {
+        "en": "Indefinite contract",
+        "es": "Contrato indefinido"
+      },
+      "fixed_term": {
+        "en": "Fixed-term contract",
+        "es": "Contrato a plazo fijo"
+      }
     },
-    "jurisdiction": { "en": "Payroll", "es": "Nómina" },
+    "jurisdiction": {
+      "en": "Payroll",
+      "es": "Nómina"
+    },
     "jurisdictionOption": {
-      "cl": { "en": "Chile (monthly liquidación)", "es": "Chile (liquidación mensual)" },
-      "us": { "en": "United States (W-2, biweekly)", "es": "Estados Unidos (W-2, quincenal)" }
+      "cl": {
+        "en": "Chile (monthly liquidación)",
+        "es": "Chile (liquidación mensual)"
+      },
+      "us": {
+        "en": "United States (W-2, biweekly)",
+        "es": "Estados Unidos (W-2, quincenal)"
+      }
     },
-    "jurisdictionFact": { "us": { "en": "US W-2 job", "es": "Empleo W-2 en EE. UU." } },
-    "employerEin": { "en": "Employer EIN", "es": "EIN del empleador" },
-    "payAnchorDate": { "en": "A pay date", "es": "Una fecha de pago" },
+    "jurisdictionFact": {
+      "us": {
+        "en": "US W-2 job",
+        "es": "Empleo W-2 en EE. UU."
+      }
+    },
+    "employerEin": {
+      "en": "Employer EIN",
+      "es": "EIN del empleador"
+    },
+    "payAnchorDate": {
+      "en": "A pay date",
+      "es": "Una fecha de pago"
+    },
     "payAnchorHint": {
       "en": "A scheduled pay date (as scheduled, before any holiday move): the job pays every 14 days from it.",
       "es": "Una fecha de pago programada (la del calendario, antes de moverla por un feriado): el empleo paga cada 14 días desde ella."
     },
-    "annualSalary": { "en": "Annual salary (USD)", "es": "Sueldo anual (USD)" },
-    "annualSalaryFact": { "en": "Annual salary", "es": "Sueldo anual" },
-    "usPayRule": { "en": "Paid every 14 days from {{date}}", "es": "Pago cada 14 días desde el {{date}}" },
-    "w4Status": { "en": "W-4 filing status", "es": "Estado civil del W-4" },
-    "w4Option": {
-      "single": { "en": "Single", "es": "Soltero" },
-      "married_jointly": { "en": "Married filing jointly", "es": "Casado, declaración conjunta" }
+    "annualSalary": {
+      "en": "Annual salary (USD)",
+      "es": "Sueldo anual (USD)"
     },
-    "retirement401kPct": { "en": "401(k) deferral (% of gross)", "es": "Aporte 401(k) (% del bruto)" },
-    "employerMatchPct": { "en": "Employer match (% of gross)", "es": "Aporte del empleador (% del bruto)" },
-    "perPeriodHint": { "en": "Per pay period, in dollars.", "es": "Por período de pago, en dólares." },
-    "medical": { "en": "Medical", "es": "Seguro médico" },
-    "dentalVision": { "en": "Dental and vision", "es": "Dental y visión" },
-    "hsa": { "en": "HSA", "es": "HSA" },
-    "usPays": { "en": "Pays this month", "es": "Pagos de este mes" },
-    "usPayOnFile": { "en": "{{date}}: pay stub on file", "es": "{{date}}: liquidación registrada" },
-    "usPayNet": { "en": "{{date}}: net {{net}}", "es": "{{date}}: líquido {{net}}" },
-    "usPayDetail": { "en": "gross {{gross}} · deductions {{deductions}}", "es": "bruto {{gross}} · descuentos {{deductions}}" },
-    "noUsPayThisMonth": { "en": "No pay date this month", "es": "Sin fecha de pago este mes" },
-    "titleNew": { "en": "New income regime", "es": "Nuevo régimen de ingresos" },
-    "titleEdit": { "en": "Edit income regime", "es": "Editar régimen de ingresos" },
+    "annualSalaryFact": {
+      "en": "Annual salary",
+      "es": "Sueldo anual"
+    },
+    "usPayRule": {
+      "en": "Paid every 14 days from {{date}}",
+      "es": "Pago cada 14 días desde el {{date}}"
+    },
+    "w4Status": {
+      "en": "W-4 filing status",
+      "es": "Estado civil del W-4"
+    },
+    "w4Option": {
+      "single": {
+        "en": "Single",
+        "es": "Soltero"
+      },
+      "married_jointly": {
+        "en": "Married filing jointly",
+        "es": "Casado, declaración conjunta"
+      }
+    },
+    "retirement401kPct": {
+      "en": "401(k) deferral (% of gross)",
+      "es": "Aporte 401(k) (% del bruto)"
+    },
+    "employerMatchPct": {
+      "en": "Employer match (% of gross)",
+      "es": "Aporte del empleador (% del bruto)"
+    },
+    "perPeriodHint": {
+      "en": "Per pay period, in dollars.",
+      "es": "Por período de pago, en dólares."
+    },
+    "medical": {
+      "en": "Medical",
+      "es": "Seguro médico"
+    },
+    "dentalVision": {
+      "en": "Dental and vision",
+      "es": "Dental y visión"
+    },
+    "hsa": {
+      "en": "HSA",
+      "es": "HSA"
+    },
+    "usPays": {
+      "en": "Pays this month",
+      "es": "Pagos de este mes"
+    },
+    "usPayOnFile": {
+      "en": "{{date}}: pay stub on file",
+      "es": "{{date}}: liquidación registrada"
+    },
+    "usPayNet": {
+      "en": "{{date}}: net {{net}}",
+      "es": "{{date}}: líquido {{net}}"
+    },
+    "usPayDetail": {
+      "en": "gross {{gross}} · deductions {{deductions}}",
+      "es": "bruto {{gross}} · descuentos {{deductions}}"
+    },
+    "noUsPayThisMonth": {
+      "en": "No pay date this month",
+      "es": "Sin fecha de pago este mes"
+    },
+    "titleNew": {
+      "en": "New income regime",
+      "es": "Nuevo régimen de ingresos"
+    },
+    "titleEdit": {
+      "en": "Edit income regime",
+      "es": "Editar régimen de ingresos"
+    },
     "prefillHint": {
       "en": "Values taken from your latest payslip; correct whatever has changed.",
       "es": "Valores tomados de tu última liquidación; corrige lo que haya cambiado."
     },
-    "employer": { "en": "Employer", "es": "Empleador" },
-    "shortName": { "en": "Short name", "es": "Nombre corto" },
-    "employerRut": { "en": "Employer RUT (optional)", "es": "RUT del empleador (opcional)" },
-    "contractType": { "en": "Contract", "es": "Contrato" },
-    "startsOn": { "en": "Starts on", "es": "Desde" },
-    "endsOn": { "en": "Ends on (optional)", "es": "Hasta (opcional)" },
-    "endsOnHint": { "en": "Optional: when the contract ends.", "es": "Opcional: cuándo termina el contrato." },
-    "baseSalary": { "en": "Base salary", "es": "Sueldo base" },
-    "gratification": { "en": "Gratification", "es": "Gratificación" },
+    "employer": {
+      "en": "Employer",
+      "es": "Empleador"
+    },
+    "shortName": {
+      "en": "Short name",
+      "es": "Nombre corto"
+    },
+    "employerRut": {
+      "en": "Employer RUT (optional)",
+      "es": "RUT del empleador (opcional)"
+    },
+    "contractType": {
+      "en": "Contract",
+      "es": "Contrato"
+    },
+    "startsOn": {
+      "en": "Starts on",
+      "es": "Desde"
+    },
+    "endsOn": {
+      "en": "Ends on (optional)",
+      "es": "Hasta (opcional)"
+    },
+    "endsOnHint": {
+      "en": "Optional: when the contract ends.",
+      "es": "Opcional: cuándo termina el contrato."
+    },
+    "baseSalary": {
+      "en": "Base salary",
+      "es": "Sueldo base"
+    },
+    "gratification": {
+      "en": "Gratification",
+      "es": "Gratificación"
+    },
     "gratificationOption": {
-      "legal": { "en": "Legal", "es": "Legal" },
-      "none": { "en": "None", "es": "Sin gratificación" }
+      "legal": {
+        "en": "Legal",
+        "es": "Legal"
+      },
+      "none": {
+        "en": "None",
+        "es": "Sin gratificación"
+      }
     },
-    "pensionFund": { "en": "AFP", "es": "AFP" },
-    "health": { "en": "Health", "es": "Salud" },
+    "pensionFund": {
+      "en": "AFP",
+      "es": "AFP"
+    },
+    "health": {
+      "en": "Health",
+      "es": "Salud"
+    },
     "healthOption": {
-      "legal": { "en": "Legal 7 %", "es": "7 % legal" },
-      "plan": { "en": "Plan in UF", "es": "Plan en UF" }
+      "legal": {
+        "en": "Legal 7 %",
+        "es": "7 % legal"
+      },
+      "plan": {
+        "en": "Plan in UF",
+        "es": "Plan en UF"
+      }
     },
-    "healthPlanUf": { "en": "Plan price (UF)", "es": "Precio del plan (UF)" },
-    "extraLines": { "en": "Extra lines", "es": "Líneas adicionales" },
-    "lineSide": { "en": "Type", "es": "Tipo" },
+    "healthPlanUf": {
+      "en": "Plan price (UF)",
+      "es": "Precio del plan (UF)"
+    },
+    "extraLines": {
+      "en": "Extra lines",
+      "es": "Líneas adicionales"
+    },
+    "lineSide": {
+      "en": "Type",
+      "es": "Tipo"
+    },
     "side": {
-      "haber": { "en": "Earning", "es": "Haber" },
-      "descuento": { "en": "Deduction", "es": "Descuento" }
+      "haber": {
+        "en": "Earning",
+        "es": "Haber"
+      },
+      "descuento": {
+        "en": "Deduction",
+        "es": "Descuento"
+      }
     },
-    "lineKind": { "en": "Kind", "es": "Clase" },
+    "lineKind": {
+      "en": "Kind",
+      "es": "Clase"
+    },
     "kind": {
-      "bonus": { "en": "Bonus", "es": "Bono" },
-      "allowance": { "en": "Allowance", "es": "Asignación" },
-      "life_insurance_benefit": { "en": "Life insurance benefit", "es": "Beneficio seguro de vida" },
-      "voluntary_pension": { "en": "Voluntary pension (APV)", "es": "Ahorro previsional voluntario" },
-      "life_insurance": { "en": "Life insurance", "es": "Seguro de vida" }
+      "bonus": {
+        "en": "Bonus",
+        "es": "Bono"
+      },
+      "allowance": {
+        "en": "Allowance",
+        "es": "Asignación"
+      },
+      "life_insurance_benefit": {
+        "en": "Life insurance benefit",
+        "es": "Beneficio seguro de vida"
+      },
+      "voluntary_pension": {
+        "en": "Voluntary pension (APV)",
+        "es": "Ahorro previsional voluntario"
+      },
+      "life_insurance": {
+        "en": "Life insurance",
+        "es": "Seguro de vida"
+      }
     },
-    "lineLabel": { "en": "Label", "es": "Descripción" },
-    "lineAmount": { "en": "Amount", "es": "Monto" },
-    "taxable": { "en": "Taxable", "es": "Imponible" },
-    "removeLine": { "en": "Remove", "es": "Quitar" },
-    "addLine": { "en": "Add line", "es": "Agregar línea" },
-    "preview": { "en": "Preview", "es": "Vista previa" },
+    "lineLabel": {
+      "en": "Label",
+      "es": "Descripción"
+    },
+    "lineAmount": {
+      "en": "Amount",
+      "es": "Monto"
+    },
+    "taxable": {
+      "en": "Taxable",
+      "es": "Imponible"
+    },
+    "removeLine": {
+      "en": "Remove",
+      "es": "Quitar"
+    },
+    "addLine": {
+      "en": "Add line",
+      "es": "Agregar línea"
+    },
+    "preview": {
+      "en": "Preview",
+      "es": "Vista previa"
+    },
     "previewPending": {
       "en": "Complete the form to see the simulated payslip.",
       "es": "Completa el formulario para ver la liquidación simulada."
     },
-    "saving": { "en": "Saving…", "es": "Guardando…" },
-    "save": { "en": "Save", "es": "Guardar" },
+    "saving": {
+      "en": "Saving…",
+      "es": "Guardando…"
+    },
+    "save": {
+      "en": "Save",
+      "es": "Guardar"
+    },
     "errors": {
-      "required": { "en": "Required", "es": "Obligatorio" },
-      "positive": { "en": "Must be greater than zero", "es": "Debe ser mayor que cero" },
-      "date": { "en": "Not a valid day", "es": "Día no válido" },
-      "percent": { "en": "Between 0 and 100", "es": "Entre 0 y 100" },
-      "notNegative": { "en": "Must not be negative", "es": "No puede ser negativo" }
+      "required": {
+        "en": "Required",
+        "es": "Obligatorio"
+      },
+      "positive": {
+        "en": "Must be greater than zero",
+        "es": "Debe ser mayor que cero"
+      },
+      "date": {
+        "en": "Not a valid day",
+        "es": "Día no válido"
+      },
+      "percent": {
+        "en": "Between 0 and 100",
+        "es": "Entre 0 y 100"
+      },
+      "notNegative": {
+        "en": "Must not be negative",
+        "es": "No puede ser negativo"
+      }
     }
   },
   "income": {
@@ -7782,51 +8988,162 @@
         }
       },
       "paymentName": {
-        "paysCard": { "en": "Payment to {{brand}} ·{{last4}}", "es": "Pago {{brand}} ·{{last4}}" },
-        "paidByCard": { "en": "Payment with {{brand}} card ·{{last4}}", "es": "Pago con tarjeta {{brand}} ·{{last4}}" },
-        "paidFromAccount": { "en": "Payment from {{account}}", "es": "Pago desde {{account}}" }
+        "paysCard": {
+          "en": "Payment to {{brand}} ·{{last4}}",
+          "es": "Pago {{brand}} ·{{last4}}"
+        },
+        "paidByCard": {
+          "en": "Payment with {{brand}} card ·{{last4}}",
+          "es": "Pago con tarjeta {{brand}} ·{{last4}}"
+        },
+        "paidFromAccount": {
+          "en": "Payment from {{account}}",
+          "es": "Pago desde {{account}}"
+        }
       },
       "lineRow": {
         "tools": {
-          "aria": { "en": "Line actions", "es": "Acciones de la línea" },
-          "group": { "en": "Group", "es": "Grupo" },
-          "cuotas": { "en": "Installments", "es": "Cuotas" },
-          "cuotasLabel": { "en": "Pay in installments", "es": "Pasar a cuotas" },
-          "note": { "en": "Note", "es": "Nota" },
-          "refund": { "en": "Refund of…", "es": "Reembolso de…" },
-          "annul": { "en": "Annul", "es": "Anular" }
+          "aria": {
+            "en": "Line actions",
+            "es": "Acciones de la línea"
+          },
+          "group": {
+            "en": "Group",
+            "es": "Grupo"
+          },
+          "cuotas": {
+            "en": "Installments",
+            "es": "Cuotas"
+          },
+          "cuotasLabel": {
+            "en": "Pay in installments",
+            "es": "Pasar a cuotas"
+          },
+          "note": {
+            "en": "Note",
+            "es": "Nota"
+          },
+          "refund": {
+            "en": "Refund of…",
+            "es": "Reembolso de…"
+          },
+          "annul": {
+            "en": "Annul",
+            "es": "Anular"
+          }
         },
         "refund": {
-          "label": { "en": "Refund of", "es": "Reembolso de" },
-          "suggestion": { "en": "Refund of this purchase?", "es": "¿Reembolso de esta compra?" },
-          "confirm": { "en": "Confirm", "es": "Confirmar" },
-          "pick": { "en": "Find the purchase…", "es": "Buscar la compra…" },
-          "other": { "en": "Another purchase…", "es": "Otra compra…" },
-          "close": { "en": "Close", "es": "Cerrar" },
-          "unlink": { "en": "Unlink", "es": "Quitar" },
-          "broken": { "en": "The purchase this refund was linked to is no longer listed.", "es": "La compra de este reembolso ya no aparece." },
-          "pickAria": { "en": "Purchases this credit may refund", "es": "Compras que este abono puede reembolsar" },
-          "empty": { "en": "No purchase on this card fits: same currency, at least the credit, up to 120 days before.", "es": "Ninguna compra de esta tarjeta calza: misma moneda, al menos el abono, hasta 120 días antes." }
+          "label": {
+            "en": "Refund of",
+            "es": "Reembolso de"
+          },
+          "suggestion": {
+            "en": "Refund of this purchase?",
+            "es": "¿Reembolso de esta compra?"
+          },
+          "confirm": {
+            "en": "Confirm",
+            "es": "Confirmar"
+          },
+          "pick": {
+            "en": "Find the purchase…",
+            "es": "Buscar la compra…"
+          },
+          "other": {
+            "en": "Another purchase…",
+            "es": "Otra compra…"
+          },
+          "close": {
+            "en": "Close",
+            "es": "Cerrar"
+          },
+          "unlink": {
+            "en": "Unlink",
+            "es": "Quitar"
+          },
+          "broken": {
+            "en": "The purchase this refund was linked to is no longer listed.",
+            "es": "La compra de este reembolso ya no aparece."
+          },
+          "pickAria": {
+            "en": "Purchases this credit may refund",
+            "es": "Compras que este abono puede reembolsar"
+          },
+          "empty": {
+            "en": "No purchase on this card fits: same currency, at least the credit, up to 120 days before.",
+            "es": "Ninguna compra de esta tarjeta calza: misma moneda, al menos el abono, hasta 120 días antes."
+          }
         },
-        "refundOf": { "en": "Refund · {{name}}", "es": "Reembolso · {{name}}" },
-        "refundOfPurchase": { "en": "Refund of the purchase of {{date}}", "es": "Reembolso de la compra del {{date}}" },
+        "refundOf": {
+          "en": "Refund · {{name}}",
+          "es": "Reembolso · {{name}}"
+        },
+        "refundOfPurchase": {
+          "en": "Refund of the purchase of {{date}}",
+          "es": "Reembolso de la compra del {{date}}"
+        },
         "annulled": {
-          "action": { "en": "Annulled by the bank", "es": "Anulada por el banco" },
-          "dateLabel": { "en": "Annulled on (YYYY-MM-DD)", "es": "Anulada el (AAAA-MM-DD)" },
-          "confirm": { "en": "Mark as annulled", "es": "Marcar como anulada" },
-          "dateInvalid": { "en": "Enter the day as YYYY-MM-DD.", "es": "Ingresa el día como AAAA-MM-DD." },
-          "badge": { "en": "Annulled {{date}}", "es": "Anulada {{date}}" },
-          "annulmentBadge": { "en": "Annulment", "es": "Anulación" },
-          "annulmentOf": { "en": "Annulment of the purchase of {{date}}", "es": "Anulación de la compra del {{date}}" },
-          "undo": { "en": "Undo annulment", "es": "Deshacer anulación" },
-          "undoConfirmTitle": { "en": "Undo the annulment?", "es": "¿Deshacer la anulación?" },
-          "undoConfirmBody": { "en": "{{merchant}} will be listed again as a purchase of the open facturación.", "es": "{{merchant}} volverá a figurar como compra de la facturación abierta." },
-          "decided": { "en": "Annulled {{date}} · {{basis}}", "es": "Anulada el {{date}} · {{basis}}" },
+          "action": {
+            "en": "Annulled by the bank",
+            "es": "Anulada por el banco"
+          },
+          "dateLabel": {
+            "en": "Annulled on (YYYY-MM-DD)",
+            "es": "Anulada el (AAAA-MM-DD)"
+          },
+          "confirm": {
+            "en": "Mark as annulled",
+            "es": "Marcar como anulada"
+          },
+          "dateInvalid": {
+            "en": "Enter the day as YYYY-MM-DD.",
+            "es": "Ingresa el día como AAAA-MM-DD."
+          },
+          "badge": {
+            "en": "Annulled {{date}}",
+            "es": "Anulada {{date}}"
+          },
+          "annulmentBadge": {
+            "en": "Annulment",
+            "es": "Anulación"
+          },
+          "annulmentOf": {
+            "en": "Annulment of the purchase of {{date}}",
+            "es": "Anulación de la compra del {{date}}"
+          },
+          "undo": {
+            "en": "Undo annulment",
+            "es": "Deshacer anulación"
+          },
+          "undoConfirmTitle": {
+            "en": "Undo the annulment?",
+            "es": "¿Deshacer la anulación?"
+          },
+          "undoConfirmBody": {
+            "en": "{{merchant}} will be listed again as a purchase of the open facturación.",
+            "es": "{{merchant}} volverá a figurar como compra de la facturación abierta."
+          },
+          "decided": {
+            "en": "Annulled {{date}} · {{basis}}",
+            "es": "Anulada el {{date}} · {{basis}}"
+          },
           "basis": {
-            "feed_drop": { "en": "the bank's listing stopped showing it", "es": "el listado del banco dejó de mostrarla" },
-            "cupo_gap": { "en": "the bank's cupo dropped by its amount", "es": "el cupo del banco bajó por su monto" },
-            "statement_close": { "en": "the statement that closed its cycle did not bill it", "es": "el estado de cuenta que cerró su ciclo no la facturó" },
-            "manual": { "en": "marked by you", "es": "marcada por ti" }
+            "feed_drop": {
+              "en": "the bank's listing stopped showing it",
+              "es": "el listado del banco dejó de mostrarla"
+            },
+            "cupo_gap": {
+              "en": "the bank's cupo dropped by its amount",
+              "es": "el cupo del banco bajó por su monto"
+            },
+            "statement_close": {
+              "en": "the statement that closed its cycle did not bill it",
+              "es": "el estado de cuenta que cerró su ciclo no la facturó"
+            },
+            "manual": {
+              "en": "marked by you",
+              "es": "marcada por ti"
+            }
           }
         },
         "planCountSave": {
@@ -8992,34 +10309,112 @@
       "es": "Supermercado"
     },
     "photos": {
-      "title": { "en": "Receipt photos", "es": "Fotos de boletas" },
-      "add": { "en": "Add photos", "es": "Agregar fotos" },
-      "hint": { "en": "A photo or PDF per receipt; it is imported right away. The date is the one printed on it.", "es": "Una foto o PDF por boleta; se importa de inmediato. La fecha es la impresa en ella." },
-      "uploading": { "en": "Uploading {{name}}…", "es": "Subiendo {{name}}…" },
-      "uploadFailed": { "en": "{{name}} was not uploaded", "es": "{{name}} no se subió" },
-      "retryUpload": { "en": "Retry upload", "es": "Reintentar subida" },
-      "retryUploads": { "en": "Retry the {{count}} failed uploads", "es": "Reintentar las {{count}} subidas fallidas" },
-      "discardUpload": { "en": "Discard", "es": "Descartar" },
-      "duplicate": { "en": "Already uploaded: {{names}}", "es": "Ya estaban subidas: {{names}}" },
-      "importing": { "en": "Importing…", "es": "Importando…" },
-      "importQueued": { "en": "Import queued…", "es": "Importación en cola…" },
-      "importNotStarted": { "en": "Uploaded; the import runs at the next hourly poll.", "es": "Subida; la importación corre en la próxima consulta horaria." },
-      "failedCount": { "en": "{{count}} not read", "es": "{{count}} sin leer" },
-      "state": {
-        "waiting": { "en": "Waiting", "es": "Pendiente" },
-        "failed": { "en": "Not read", "es": "No se pudo leer" },
-        "imported": { "en": "Imported", "es": "Importada" },
-        "duplicate": { "en": "Already on file", "es": "Ya registrada" }
+      "title": {
+        "en": "Receipt photos",
+        "es": "Fotos de boletas"
       },
-      "retry": { "en": "Read again", "es": "Leer de nuevo" },
-      "remove": { "en": "Remove", "es": "Quitar" },
-      "none": { "en": "No receipt photos uploaded recently.", "es": "No hay fotos de boletas subidas recientemente." },
-      "colPhoto": { "en": "Photo", "es": "Foto" },
-      "colFile": { "en": "File", "es": "Archivo" },
-      "colState": { "en": "State", "es": "Estado" },
-      "colReceipt": { "en": "Receipt", "es": "Boleta" },
-      "thumbAlt": { "en": "Receipt photo {{name}}", "es": "Foto de boleta {{name}}" },
-      "stagedOn": { "en": "uploaded {{at}}", "es": "subida {{at}}" }
+      "add": {
+        "en": "Add photos",
+        "es": "Agregar fotos"
+      },
+      "hint": {
+        "en": "A photo or PDF per receipt; it is imported right away. The date is the one printed on it.",
+        "es": "Una foto o PDF por boleta; se importa de inmediato. La fecha es la impresa en ella."
+      },
+      "uploading": {
+        "en": "Uploading {{name}}…",
+        "es": "Subiendo {{name}}…"
+      },
+      "uploadFailed": {
+        "en": "{{name}} was not uploaded",
+        "es": "{{name}} no se subió"
+      },
+      "retryUpload": {
+        "en": "Retry upload",
+        "es": "Reintentar subida"
+      },
+      "retryUploads": {
+        "en": "Retry the {{count}} failed uploads",
+        "es": "Reintentar las {{count}} subidas fallidas"
+      },
+      "discardUpload": {
+        "en": "Discard",
+        "es": "Descartar"
+      },
+      "duplicate": {
+        "en": "Already uploaded: {{names}}",
+        "es": "Ya estaban subidas: {{names}}"
+      },
+      "importing": {
+        "en": "Importing…",
+        "es": "Importando…"
+      },
+      "importQueued": {
+        "en": "Import queued…",
+        "es": "Importación en cola…"
+      },
+      "importNotStarted": {
+        "en": "Uploaded; the import runs at the next hourly poll.",
+        "es": "Subida; la importación corre en la próxima consulta horaria."
+      },
+      "failedCount": {
+        "en": "{{count}} not read",
+        "es": "{{count}} sin leer"
+      },
+      "state": {
+        "waiting": {
+          "en": "Waiting",
+          "es": "Pendiente"
+        },
+        "failed": {
+          "en": "Not read",
+          "es": "No se pudo leer"
+        },
+        "imported": {
+          "en": "Imported",
+          "es": "Importada"
+        },
+        "duplicate": {
+          "en": "Already on file",
+          "es": "Ya registrada"
+        }
+      },
+      "retry": {
+        "en": "Read again",
+        "es": "Leer de nuevo"
+      },
+      "remove": {
+        "en": "Remove",
+        "es": "Quitar"
+      },
+      "none": {
+        "en": "No receipt photos uploaded recently.",
+        "es": "No hay fotos de boletas subidas recientemente."
+      },
+      "colPhoto": {
+        "en": "Photo",
+        "es": "Foto"
+      },
+      "colFile": {
+        "en": "File",
+        "es": "Archivo"
+      },
+      "colState": {
+        "en": "State",
+        "es": "Estado"
+      },
+      "colReceipt": {
+        "en": "Receipt",
+        "es": "Boleta"
+      },
+      "thumbAlt": {
+        "en": "Receipt photo {{name}}",
+        "es": "Foto de boleta {{name}}"
+      },
+      "stagedOn": {
+        "en": "uploaded {{at}}",
+        "es": "subida {{at}}"
+      }
     },
     "showAll": {
       "en": "Show all {{count}}",
@@ -9130,7 +10525,10 @@
       }
     },
     "history": {
-      "priceMode": { "en": "Price", "es": "Precio" },
+      "priceMode": {
+        "en": "Price",
+        "es": "Precio"
+      },
       "priceEffective": {
         "en": "Effective price",
         "es": "Precio efectivo"
@@ -9283,7 +10681,10 @@
       }
     },
     "config": {
-      "contentUnit": { "en": "Content unit", "es": "Unidad del contenido" },
+      "contentUnit": {
+        "en": "Content unit",
+        "es": "Unidad del contenido"
+      },
       "title": {
         "en": "Product configuration",
         "es": "Configuración del producto"
@@ -10171,10 +11572,22 @@
         }
       },
       "residency": {
-        "full": { "en": "US tax resident all year.", "es": "Residente tributario en EE.UU. todo el año." },
-        "dual_status": { "en": "Dual-status year: US tax resident from {{from}}.", "es": "Año de doble estatus: residente tributario en EE.UU. desde el {{from}}." },
-        "nonresident": { "en": "Not a US tax resident in {{year}}.", "es": "No residente tributario en EE.UU. en {{year}}." },
-        "undeclared": { "en": "No tax residency declared.", "es": "Sin residencia tributaria declarada." }
+        "full": {
+          "en": "US tax resident all year.",
+          "es": "Residente tributario en EE.UU. todo el año."
+        },
+        "dual_status": {
+          "en": "Dual-status year: US tax resident from {{from}}.",
+          "es": "Año de doble estatus: residente tributario en EE.UU. desde el {{from}}."
+        },
+        "nonresident": {
+          "en": "Not a US tax resident in {{year}}.",
+          "es": "No residente tributario en EE.UU. en {{year}}."
+        },
+        "undeclared": {
+          "en": "No tax residency declared.",
+          "es": "Sin residencia tributaria declarada."
+        }
       },
       "notDrafted": {
         "nonresident_alien": {
@@ -10183,19 +11596,43 @@
         }
       },
       "schedules": {
-        "title": { "en": "Schedules and worksheets", "es": "Anexos y hojas de cálculo" },
+        "title": {
+          "en": "Schedules and worksheets",
+          "es": "Anexos y hojas de cálculo"
+        },
         "explain": {
           "en": "The lines behind the return, as each form numbers them; whole dollars.",
           "es": "Las líneas detrás de la declaración, con la numeración de cada formulario; dólares enteros."
         },
-        "amount": { "en": "Amount", "es": "Monto" },
+        "amount": {
+          "en": "Amount",
+          "es": "Monto"
+        },
         "forms": {
-          "schedule_b": { "en": "Schedule B · interest and ordinary dividends", "es": "Anexo B · intereses y dividendos ordinarios" },
-          "schedule_d": { "en": "Schedule D · capital gains and losses", "es": "Anexo D · ganancias y pérdidas de capital" },
-          "schedule_1": { "en": "Schedule 1 · additional income", "es": "Anexo 1 · ingreso adicional" },
-          "schedule_2": { "en": "Schedule 2 · additional taxes", "es": "Anexo 2 · impuestos adicionales" },
-          "qdcg_worksheet": { "en": "Qualified Dividends and Capital Gain Tax Worksheet", "es": "Hoja de impuesto sobre dividendos calificados y ganancias de capital" },
-          "form_8960": { "en": "Form 8960 · net investment income tax", "es": "Formulario 8960 · impuesto sobre el ingreso neto de inversiones" },
+          "schedule_b": {
+            "en": "Schedule B · interest and ordinary dividends",
+            "es": "Anexo B · intereses y dividendos ordinarios"
+          },
+          "schedule_d": {
+            "en": "Schedule D · capital gains and losses",
+            "es": "Anexo D · ganancias y pérdidas de capital"
+          },
+          "schedule_1": {
+            "en": "Schedule 1 · additional income",
+            "es": "Anexo 1 · ingreso adicional"
+          },
+          "schedule_2": {
+            "en": "Schedule 2 · additional taxes",
+            "es": "Anexo 2 · impuestos adicionales"
+          },
+          "qdcg_worksheet": {
+            "en": "Qualified Dividends and Capital Gain Tax Worksheet",
+            "es": "Hoja de impuesto sobre dividendos calificados y ganancias de capital"
+          },
+          "form_8960": {
+            "en": "Form 8960 · net investment income tax",
+            "es": "Formulario 8960 · impuesto sobre el ingreso neto de inversiones"
+          },
           "schedule_3": {
             "en": "Schedule 3 · credits and payments",
             "es": "Anexo 3 · créditos y pagos"
@@ -10203,67 +11640,220 @@
         },
         "lines": {
           "schedule_b": {
-            "2": { "en": "Total interest", "es": "Total intereses" },
-            "4": { "en": "Taxable interest → 1040 line 2b", "es": "Intereses gravados → línea 2b del 1040" },
-            "6": { "en": "Ordinary dividends → 1040 line 3b", "es": "Dividendos ordinarios → línea 3b del 1040" }
+            "2": {
+              "en": "Total interest",
+              "es": "Total intereses"
+            },
+            "4": {
+              "en": "Taxable interest → 1040 line 2b",
+              "es": "Intereses gravados → línea 2b del 1040"
+            },
+            "6": {
+              "en": "Ordinary dividends → 1040 line 3b",
+              "es": "Dividendos ordinarios → línea 3b del 1040"
+            }
           },
           "schedule_d": {
-            "1b": { "en": "Short-term, basis reported (box A)", "es": "Corto plazo, base informada (casilla A)" },
-            "2": { "en": "Short-term, basis not reported (box B)", "es": "Corto plazo, base no informada (casilla B)" },
-            "3": { "en": "Short-term, no 1099-B (box C / I)", "es": "Corto plazo, sin 1099-B (casilla C / I)" },
-            "6": { "en": "Short-term loss carried from last year", "es": "Pérdida de corto plazo arrastrada del año anterior" },
-            "7": { "en": "Net short-term gain or (loss)", "es": "Ganancia o (pérdida) neta de corto plazo" },
-            "8b": { "en": "Long-term, basis reported (box D)", "es": "Largo plazo, base informada (casilla D)" },
-            "9": { "en": "Long-term, basis not reported (box E)", "es": "Largo plazo, base no informada (casilla E)" },
-            "10": { "en": "Long-term, no 1099-B (box F / L)", "es": "Largo plazo, sin 1099-B (casilla F / L)" },
-            "13": { "en": "Capital gain distributions", "es": "Distribuciones de ganancias de capital" },
-            "14": { "en": "Long-term loss carried from last year", "es": "Pérdida de largo plazo arrastrada del año anterior" },
-            "15": { "en": "Net long-term gain or (loss)", "es": "Ganancia o (pérdida) neta de largo plazo" },
-            "16": { "en": "Net gain or (loss)", "es": "Ganancia o (pérdida) neta" },
-            "21": { "en": "Loss allowed this year", "es": "Pérdida admitida este año" }
+            "1b": {
+              "en": "Short-term, basis reported (box A)",
+              "es": "Corto plazo, base informada (casilla A)"
+            },
+            "2": {
+              "en": "Short-term, basis not reported (box B)",
+              "es": "Corto plazo, base no informada (casilla B)"
+            },
+            "3": {
+              "en": "Short-term, no 1099-B (box C / I)",
+              "es": "Corto plazo, sin 1099-B (casilla C / I)"
+            },
+            "6": {
+              "en": "Short-term loss carried from last year",
+              "es": "Pérdida de corto plazo arrastrada del año anterior"
+            },
+            "7": {
+              "en": "Net short-term gain or (loss)",
+              "es": "Ganancia o (pérdida) neta de corto plazo"
+            },
+            "8b": {
+              "en": "Long-term, basis reported (box D)",
+              "es": "Largo plazo, base informada (casilla D)"
+            },
+            "9": {
+              "en": "Long-term, basis not reported (box E)",
+              "es": "Largo plazo, base no informada (casilla E)"
+            },
+            "10": {
+              "en": "Long-term, no 1099-B (box F / L)",
+              "es": "Largo plazo, sin 1099-B (casilla F / L)"
+            },
+            "13": {
+              "en": "Capital gain distributions",
+              "es": "Distribuciones de ganancias de capital"
+            },
+            "14": {
+              "en": "Long-term loss carried from last year",
+              "es": "Pérdida de largo plazo arrastrada del año anterior"
+            },
+            "15": {
+              "en": "Net long-term gain or (loss)",
+              "es": "Ganancia o (pérdida) neta de largo plazo"
+            },
+            "16": {
+              "en": "Net gain or (loss)",
+              "es": "Ganancia o (pérdida) neta"
+            },
+            "21": {
+              "en": "Loss allowed this year",
+              "es": "Pérdida admitida este año"
+            }
           },
           "schedule_1": {
-            "5": { "en": "Rental real estate (Schedule E)", "es": "Bienes raíces arrendados (anexo E)" },
-            "8z": { "en": "Other income (Form 8621 mark-to-market)", "es": "Otros ingresos (marca a mercado del formulario 8621)" },
-            "9": { "en": "Total other income", "es": "Total otros ingresos" },
-            "10": { "en": "Additional income → 1040 line 8", "es": "Ingreso adicional → línea 8 del 1040" },
-            "26": { "en": "Adjustments to income → 1040 line 10", "es": "Ajustes al ingreso → línea 10 del 1040" }
+            "5": {
+              "en": "Rental real estate (Schedule E)",
+              "es": "Bienes raíces arrendados (anexo E)"
+            },
+            "8z": {
+              "en": "Other income (Form 8621 mark-to-market)",
+              "es": "Otros ingresos (marca a mercado del formulario 8621)"
+            },
+            "9": {
+              "en": "Total other income",
+              "es": "Total otros ingresos"
+            },
+            "10": {
+              "en": "Additional income → 1040 line 8",
+              "es": "Ingreso adicional → línea 8 del 1040"
+            },
+            "26": {
+              "en": "Adjustments to income → 1040 line 10",
+              "es": "Ajustes al ingreso → línea 10 del 1040"
+            }
           },
           "schedule_2": {
-            "3": { "en": "Part I → 1040 line 17", "es": "Parte I → línea 17 del 1040" },
-            "11": { "en": "Additional Medicare tax (Form 8959)", "es": "Impuesto adicional de Medicare (formulario 8959)" },
-            "12": { "en": "Net investment income tax (Form 8960)", "es": "Impuesto sobre el ingreso neto de inversiones (formulario 8960)" },
-            "21": { "en": "Other taxes → 1040 line 23", "es": "Otros impuestos → línea 23 del 1040" }
+            "3": {
+              "en": "Part I → 1040 line 17",
+              "es": "Parte I → línea 17 del 1040"
+            },
+            "11": {
+              "en": "Additional Medicare tax (Form 8959)",
+              "es": "Impuesto adicional de Medicare (formulario 8959)"
+            },
+            "12": {
+              "en": "Net investment income tax (Form 8960)",
+              "es": "Impuesto sobre el ingreso neto de inversiones (formulario 8960)"
+            },
+            "21": {
+              "en": "Other taxes → 1040 line 23",
+              "es": "Otros impuestos → línea 23 del 1040"
+            }
           },
           "qdcg_worksheet": {
-            "1": { "en": "Taxable income", "es": "Ingreso imponible" },
-            "2": { "en": "Qualified dividends", "es": "Dividendos calificados" },
-            "3": { "en": "Net capital gain", "es": "Ganancia neta de capital" },
-            "5": { "en": "Ordinary part", "es": "Parte ordinaria" },
-            "6": { "en": "0 % edge", "es": "Tope del 0 %" },
-            "9": { "en": "Taxed at 0 %", "es": "Gravado al 0 %" },
-            "13": { "en": "15 % edge", "es": "Tope del 15 %" },
-            "17": { "en": "Taxed at 15 %", "es": "Gravado al 15 %" },
-            "18": { "en": "Tax at 15 %", "es": "Impuesto al 15 %" },
-            "20": { "en": "Taxed at 20 %", "es": "Gravado al 20 %" },
-            "21": { "en": "Tax at 20 %", "es": "Impuesto al 20 %" },
-            "22": { "en": "Tax on the ordinary part", "es": "Impuesto sobre la parte ordinaria" },
-            "23": { "en": "Tax with the preferential rates", "es": "Impuesto con las tasas preferentes" },
-            "24": { "en": "Ordinary tax on all of it", "es": "Impuesto ordinario sobre todo" },
-            "25": { "en": "Line 16 tax (the smaller)", "es": "Impuesto de la línea 16 (el menor)" }
+            "1": {
+              "en": "Taxable income",
+              "es": "Ingreso imponible"
+            },
+            "2": {
+              "en": "Qualified dividends",
+              "es": "Dividendos calificados"
+            },
+            "3": {
+              "en": "Net capital gain",
+              "es": "Ganancia neta de capital"
+            },
+            "5": {
+              "en": "Ordinary part",
+              "es": "Parte ordinaria"
+            },
+            "6": {
+              "en": "0 % edge",
+              "es": "Tope del 0 %"
+            },
+            "9": {
+              "en": "Taxed at 0 %",
+              "es": "Gravado al 0 %"
+            },
+            "13": {
+              "en": "15 % edge",
+              "es": "Tope del 15 %"
+            },
+            "17": {
+              "en": "Taxed at 15 %",
+              "es": "Gravado al 15 %"
+            },
+            "18": {
+              "en": "Tax at 15 %",
+              "es": "Impuesto al 15 %"
+            },
+            "20": {
+              "en": "Taxed at 20 %",
+              "es": "Gravado al 20 %"
+            },
+            "21": {
+              "en": "Tax at 20 %",
+              "es": "Impuesto al 20 %"
+            },
+            "22": {
+              "en": "Tax on the ordinary part",
+              "es": "Impuesto sobre la parte ordinaria"
+            },
+            "23": {
+              "en": "Tax with the preferential rates",
+              "es": "Impuesto con las tasas preferentes"
+            },
+            "24": {
+              "en": "Ordinary tax on all of it",
+              "es": "Impuesto ordinario sobre todo"
+            },
+            "25": {
+              "en": "Line 16 tax (the smaller)",
+              "es": "Impuesto de la línea 16 (el menor)"
+            }
           },
           "form_8960": {
-            "1": { "en": "Taxable interest", "es": "Intereses gravados" },
-            "2": { "en": "Ordinary dividends", "es": "Dividendos ordinarios" },
-            "4a": { "en": "Rental income (Schedule E)", "es": "Ingreso por arriendos (anexo E)" },
-            "5a": { "en": "Net gain (incl. §1296 inclusions)", "es": "Ganancia neta (incl. inclusiones del §1296)" },
-            "8": { "en": "Total investment income", "es": "Total ingreso de inversiones" },
-            "12": { "en": "Net investment income", "es": "Ingreso neto de inversiones" },
-            "13": { "en": "Modified adjusted gross income", "es": "Ingreso bruto ajustado modificado" },
-            "14": { "en": "Threshold", "es": "Umbral" },
-            "15": { "en": "MAGI above the threshold", "es": "MAGI sobre el umbral" },
-            "16": { "en": "The smaller", "es": "El menor" },
-            "17": { "en": "Tax (3,8 %)", "es": "Impuesto (3,8 %)" }
+            "1": {
+              "en": "Taxable interest",
+              "es": "Intereses gravados"
+            },
+            "2": {
+              "en": "Ordinary dividends",
+              "es": "Dividendos ordinarios"
+            },
+            "4a": {
+              "en": "Rental income (Schedule E)",
+              "es": "Ingreso por arriendos (anexo E)"
+            },
+            "5a": {
+              "en": "Net gain (incl. §1296 inclusions)",
+              "es": "Ganancia neta (incl. inclusiones del §1296)"
+            },
+            "8": {
+              "en": "Total investment income",
+              "es": "Total ingreso de inversiones"
+            },
+            "12": {
+              "en": "Net investment income",
+              "es": "Ingreso neto de inversiones"
+            },
+            "13": {
+              "en": "Modified adjusted gross income",
+              "es": "Ingreso bruto ajustado modificado"
+            },
+            "14": {
+              "en": "Threshold",
+              "es": "Umbral"
+            },
+            "15": {
+              "en": "MAGI above the threshold",
+              "es": "MAGI sobre el umbral"
+            },
+            "16": {
+              "en": "The smaller",
+              "es": "El menor"
+            },
+            "17": {
+              "en": "Tax (3,8 %)",
+              "es": "Impuesto (3,8 %)"
+            }
           },
           "schedule_3": {
             "1": {
@@ -10286,54 +11876,138 @@
         }
       },
       "scheduleB": {
-        "title": { "en": "Schedule B · payers", "es": "Anexo B · pagadores" },
-        "interest": { "en": "Interest (Part I)", "es": "Intereses (parte I)" },
-        "dividends": { "en": "Dividends (Part II) · qualified {{qualified}}", "es": "Dividendos (parte II) · calificados {{qualified}}" },
-        "payer": { "en": "Payer", "es": "Pagador" },
-        "items": { "en": "Payments", "es": "Pagos" }
+        "title": {
+          "en": "Schedule B · payers",
+          "es": "Anexo B · pagadores"
+        },
+        "interest": {
+          "en": "Interest (Part I)",
+          "es": "Intereses (parte I)"
+        },
+        "dividends": {
+          "en": "Dividends (Part II) · qualified {{qualified}}",
+          "es": "Dividendos (parte II) · calificados {{qualified}}"
+        },
+        "payer": {
+          "en": "Payer",
+          "es": "Pagador"
+        },
+        "items": {
+          "en": "Payments",
+          "es": "Pagos"
+        }
       },
       "form8949": {
-        "title": { "en": "Form 8949 · sales", "es": "Formulario 8949 · ventas" },
+        "title": {
+          "en": "Form 8949 · sales",
+          "es": "Formulario 8949 · ventas"
+        },
         "carryover": {
           "en": "Capital loss carried in: {{inShort}} short-term, {{inLong}} long-term · carried to next year: {{outShort}} short-term, {{outLong}} long-term.",
           "es": "Pérdida de capital arrastrada: {{inShort}} de corto plazo, {{inLong}} de largo plazo · al año siguiente: {{outShort}} de corto plazo, {{outLong}} de largo plazo."
         },
-        "box": { "en": "Box", "es": "Casilla" },
-        "description": { "en": "Description", "es": "Descripción" },
-        "acquired": { "en": "Acquired", "es": "Adquirido" },
-        "sold": { "en": "Sold", "es": "Vendido" },
-        "proceeds": { "en": "Proceeds", "es": "Producto" },
-        "cost": { "en": "Cost", "es": "Costo" },
-        "gain": { "en": "Gain or (loss)", "es": "Ganancia o (pérdida)" },
+        "box": {
+          "en": "Box",
+          "es": "Casilla"
+        },
+        "description": {
+          "en": "Description",
+          "es": "Descripción"
+        },
+        "acquired": {
+          "en": "Acquired",
+          "es": "Adquirido"
+        },
+        "sold": {
+          "en": "Sold",
+          "es": "Vendido"
+        },
+        "proceeds": {
+          "en": "Proceeds",
+          "es": "Producto"
+        },
+        "cost": {
+          "en": "Cost",
+          "es": "Costo"
+        },
+        "gain": {
+          "en": "Gain or (loss)",
+          "es": "Ganancia o (pérdida)"
+        },
         "term": {
-          "short_term": { "en": "short", "es": "corto" },
-          "long_term": { "en": "long", "es": "largo" }
+          "short_term": {
+            "en": "short",
+            "es": "corto"
+          },
+          "long_term": {
+            "en": "long",
+            "es": "largo"
+          }
         }
       },
       "dualStatus": {
-        "title": { "en": "Dual-status statement · January 1 to the day before {{from}}", "es": "Anexo de doble estatus · 1 de enero al día anterior al {{from}}" },
+        "title": {
+          "en": "Dual-status statement · January 1 to the day before {{from}}",
+          "es": "Anexo de doble estatus · 1 de enero al día anterior al {{from}}"
+        },
         "explain": {
           "en": "US-source dividends of the nonresident part, taxed at the rate withheld (30 % before 2024-02-01, the convention's 15 % from then) with no deductions: tax {{tax}}, withheld {{withheld}}.",
           "es": "Dividendos de fuente estadounidense de la parte no residente, gravados a la tasa retenida (30 % antes del 2024-02-01, el 15 % del convenio desde entonces) sin deducciones: impuesto {{tax}}, retenido {{withheld}}."
         },
-        "date": { "en": "Paid", "es": "Pagado" },
-        "instrument": { "en": "Instrument", "es": "Instrumento" },
-        "gross": { "en": "Gross", "es": "Bruto" },
-        "rate": { "en": "Rate", "es": "Tasa" },
-        "tax": { "en": "Tax", "es": "Impuesto" },
-        "withheld": { "en": "Withheld", "es": "Retenido" }
+        "date": {
+          "en": "Paid",
+          "es": "Pagado"
+        },
+        "instrument": {
+          "en": "Instrument",
+          "es": "Instrumento"
+        },
+        "gross": {
+          "en": "Gross",
+          "es": "Bruto"
+        },
+        "rate": {
+          "en": "Rate",
+          "es": "Tasa"
+        },
+        "tax": {
+          "en": "Tax",
+          "es": "Impuesto"
+        },
+        "withheld": {
+          "en": "Withheld",
+          "es": "Retenido"
+        }
       },
       "foreignAccounts": {
-        "title": { "en": "Foreign accounts · Schedule B Part III, FBAR, Form 8938", "es": "Cuentas extranjeras · anexo B parte III, FBAR, formulario 8938" },
+        "title": {
+          "en": "Foreign accounts · Schedule B Part III, FBAR, Form 8938",
+          "es": "Cuentas extranjeras · anexo B parte III, FBAR, formulario 8938"
+        },
         "summary": {
           "en": "Aggregate at year end {{yearEnd}}, highest month end {{peak}}. FBAR (over US$10.000 at any time): {{fbar}}. Form 8938 (over US$50.000 at year end or US$75.000 at any time): {{f8938}}. The app files neither.",
           "es": "Total al cierre del año {{yearEnd}}, mayor fin de mes {{peak}}. FBAR (más de US$10.000 en algún momento): {{fbar}}. Formulario 8938 (más de US$50.000 al cierre o US$75.000 en algún momento): {{f8938}}. La aplicación no presenta ninguno."
         },
-        "required": { "en": "required", "es": "requerido" },
-        "notRequired": { "en": "not required", "es": "no requerido" },
-        "account": { "en": "Account", "es": "Cuenta" },
-        "yearEnd": { "en": "Year end", "es": "Cierre del año" },
-        "peak": { "en": "Highest month end", "es": "Mayor fin de mes" }
+        "required": {
+          "en": "required",
+          "es": "requerido"
+        },
+        "notRequired": {
+          "en": "not required",
+          "es": "no requerido"
+        },
+        "account": {
+          "en": "Account",
+          "es": "Cuenta"
+        },
+        "yearEnd": {
+          "en": "Year end",
+          "es": "Cierre del año"
+        },
+        "peak": {
+          "en": "Highest month end",
+          "es": "Mayor fin de mes"
+        }
       },
       "settlement": {
         "title": {
@@ -12042,12 +13716,30 @@
         "es": "Comparar en gráficos reales"
       },
       "chartStyleShort": {
-        "plain": { "en": "Normal", "es": "Normal" },
-        "pen": { "en": "Pen", "es": "Lápiz pasta" },
-        "pencil": { "en": "Pencil", "es": "Grafito" },
-        "marker": { "en": "Marker", "es": "Plumón" },
-        "watercolor": { "en": "Watercolor", "es": "Acuarela" },
-        "crayon": { "en": "Crayon", "es": "Crayón" }
+        "plain": {
+          "en": "Normal",
+          "es": "Normal"
+        },
+        "pen": {
+          "en": "Pen",
+          "es": "Lápiz pasta"
+        },
+        "pencil": {
+          "en": "Pencil",
+          "es": "Grafito"
+        },
+        "marker": {
+          "en": "Marker",
+          "es": "Plumón"
+        },
+        "watercolor": {
+          "en": "Watercolor",
+          "es": "Acuarela"
+        },
+        "crayon": {
+          "en": "Crayon",
+          "es": "Crayón"
+        }
       }
     },
     "taxResidency": {

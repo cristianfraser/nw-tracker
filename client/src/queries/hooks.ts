@@ -496,6 +496,15 @@ export function useMessagesAttention() {
   });
 }
 
+/** The fixes applied on their own in the last 30 days and each kind of fix's place on the ladder. */
+export function useConditionAutoFixes() {
+  return useQuery({
+    queryKey: queryKeys.conditionAutoFixes(),
+    queryFn: () => api.conditionAutoFixes(),
+    refetchInterval: 30_000,
+  });
+}
+
 /** Both kinds of message that no queue job caused. */
 export function useUnattachedMessages() {
   return useQuery({
@@ -689,6 +698,58 @@ export function useResolveMessageConditionMutation() {
       void invalidateResources(queryClient, resources.messageReadState());
     },
   });
+}
+
+/**
+ * A write on an open condition's triage (answers, investigate now, apply, undo, dismiss, disclosure,
+ * a kind of fix's mode): the attention list, the auto-fixes and the job rows refetch after it.
+ */
+function useConditionWriteMutation<V, R>(fn: (v: V) => Promise<R>, invalidateWhen: (v: V) => boolean = () => true) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (_data, variables) => {
+      if (invalidateWhen(variables)) void invalidateResources(queryClient, resources.messageReadState());
+    },
+  });
+}
+
+export function useConditionTriageNowMutation() {
+  return useConditionWriteMutation((conditionKey: string) => api.conditionTriageNow({ condition_key: conditionKey }));
+}
+
+export function useConditionAnswersMutation() {
+  return useConditionWriteMutation((body: Parameters<typeof api.conditionAnswers>[0]) => api.conditionAnswers(body));
+}
+
+/** A preview (`dry_run`) changes nothing, so it refetches nothing. */
+export function useConditionApplyMutation() {
+  return useConditionWriteMutation(
+    (v: { id: number; option: "a" | "b" | "c"; dry_run: boolean }) =>
+      api.conditionFindingApply(v.id, { option: v.option, dry_run: v.dry_run }),
+    (v) => !v.dry_run
+  );
+}
+
+export function useConditionUndoMutation() {
+  return useConditionWriteMutation((id: number) => api.conditionFindingUndo(id));
+}
+
+export function useConditionDismissMutation() {
+  return useConditionWriteMutation((id: number) => api.conditionFindingDismiss(id));
+}
+
+export function useConditionDisclosureMutation() {
+  return useConditionWriteMutation((v: { id: number; level: "local" | "real" }) =>
+    api.conditionFindingDisclosure(v.id, { level: v.level })
+  );
+}
+
+export function useConditionFixPatternMutation() {
+  return useConditionWriteMutation(
+    (v: { pattern: string; body: Parameters<typeof api.conditionFixPatternMode>[1] }) =>
+      api.conditionFixPatternMode(v.pattern, v.body)
+  );
 }
 
 /** The income page payload with its aggregates in `unit`, held across a unit switch, in its own unit. */
