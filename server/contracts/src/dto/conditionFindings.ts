@@ -76,7 +76,7 @@ export interface ConditionFixWrite {
   movement_id: number | null;
   account_id: number;
   occurred_on: string;
-  flow_kind: string;
+  flow_kind: string | null;
   amount: number;
   currency: string;
   units: number | null;

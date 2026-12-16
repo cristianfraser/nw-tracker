@@ -1,4 +1,5 @@
 /** Global sync status/force, import-sync admin, messages. Split verbatim from index.ts; paths unchanged. */
+import { withTriage } from "../conditionTriage/attention.js";
 import express from "express";
 import {
   APP_MESSAGES_JOB_FILTERS,
@@ -290,7 +291,7 @@ app.get("/api/messages/unread-count", (_req, res) => {
 });
 
 app.get("/api/messages/attention", (_req, res) => {
-  const body: AppMessagesAttentionResponse = appMessagesAttention();
+  const body: AppMessagesAttentionResponse = withTriage(appMessagesAttention());
   res.json(body);
 });
 

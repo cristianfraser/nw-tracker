@@ -24,6 +24,7 @@
  * The broker's movement list explains a difference: each verdict says whether a list was compared
  * since the difference appeared (`list_compared`), stamped by {@link stampBrokerListCompared}.
  */
+import { settleFixOutcomes } from "./conditionTriage/ladder.js";
 import type { BrokerHoldingsApplyDetails, BrokerHoldingsPayload, BrokerHoldingVerdict } from "nw-tracker-contracts";
 import { accountsWithEquityTickerAtBroker, equityTickerForAccount } from "./accountEquityTicker.js";
 import { brokerAdapter } from "./brokerAdapter.js";
@@ -204,6 +205,8 @@ export function applyBrokerHoldings(payload: BrokerHoldingsPayload, sourceRef: s
     );
     verdicts.push({ ...verdict, line: formatBrokerHoldingVerdict(broker, verdict) });
   }
+  // An applied condition-triage fix is confirmed or not by this read (docs/condition-triage-plan.md §4.1).
+  settleFixOutcomes();
   return { broker, verdicts };
 }
 

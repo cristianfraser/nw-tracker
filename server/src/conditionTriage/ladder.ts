@@ -1,0 +1,216 @@
+/**
+ * What became of an applied fix, and the ladder a kind of fix climbs (docs/condition-triage-plan.md
+ * §4.1, §4.4). A fix is **confirmed** when the check itself resolved its episode
+ * (`resolved_by = 'check'`) and **unconfirmed** when two reads after it still differed. Each kind of
+ * fix (`triage_fix_patterns`) counts its confirmed fixes in a row; five earn the offer to apply that
+ * kind automatically, which only the user turns on; the first Undo, unconfirmed fix or failed live
+ * proof sends it back to asking.
+ */
+import { TRIAGE_FIX_PATTERNS, type TriageFixPattern, type TriageFixPatternPatchInput, type TriageOption } from "nw-tracker-contracts/requests/conditionFindings";
+import type { ConditionAutoFixesResponse, ConditionFindingDto, TriageFixPatternDto } from "nw-tracker-contracts/dto";
+import { insertAppMessage } from "../appMessages.js";
+import { chileWallClockAt } from "../chileDate.js";
+import { serverConfig } from "../config.js";
+import { db } from "../db.js";
+import { InputError } from "../inputError.js";
+import { findingById } from "./findings.js";
+
+/** Confirmed fixes in a row that earn the offer to apply a kind automatically. */
+export const FIXES_TO_EARN_AUTO = 5;
+/** Automatic fixes per Chile day, across every kind. */
+export const MAX_AUTO_FIXES_PER_DAY = 3;
+/** Reads after a fix that still differ before it counts as unconfirmed. */
+const UNCONFIRMED_AFTER_READS = 2;
+
+type PatternRow = {
+  pattern: TriageFixPattern;
+  mode: "ask" | "auto";
+  confirmed_in_a_row: number;
+  max_amount_minor: number | null;
+  max_shares: number | null;
+  promoted_at: string | null;
+  demoted_at: string | null;
+  demoted_reason: string | null;
+};
+
+function patternRow(pattern: TriageFixPattern): PatternRow {
+  const row = db
+    .prepare(
+      `SELECT pattern, mode, confirmed_in_a_row, max_amount_minor, max_shares, promoted_at, demoted_at, demoted_reason
+       FROM triage_fix_patterns WHERE pattern = ?`
+    )
+    .get(pattern) as PatternRow | undefined;
+  if (!row) throw new Error(`triage_fix_patterns has no row for ${pattern}`);
+  return row;
+}
+
+function patternDto(r: PatternRow): TriageFixPatternDto {
+  return { ...r, eligible: r.confirmed_in_a_row >= FIXES_TO_EARN_AUTO };
+}
+
+export function listFixPatterns(): TriageFixPatternDto[] {
+  return TRIAGE_FIX_PATTERNS.map((p) => patternDto(patternRow(p)));
+}
+
+/** The user's switch (`PATCH /api/conditions/fix-patterns/:pattern`). Auto only once earned. */
+export function setFixPatternMode(pattern: TriageFixPattern, patch: TriageFixPatternPatchInput): TriageFixPatternDto {
+  const row = patternRow(pattern);
+  if (patch.mode === "auto" && row.mode !== "auto" && row.confirmed_in_a_row < FIXES_TO_EARN_AUTO) {
+    throw new InputError(`${pattern} has ${row.confirmed_in_a_row} confirmed fixes in a row, ${FIXES_TO_EARN_AUTO} earn automatic`, 409, {
+      code: "not_eligible",
+    });
+  }
+  db.prepare(
+    `UPDATE triage_fix_patterns SET mode = ?,
+       max_amount_minor = CASE WHEN ? THEN ? ELSE max_amount_minor END,
+       max_shares = CASE WHEN ? THEN ? ELSE max_shares END,
+       promoted_at = CASE WHEN ? = 'auto' AND mode <> 'auto' THEN datetime('now') ELSE promoted_at END
+     WHERE pattern = ?`
+  ).run(
+    patch.mode,
+    patch.max_amount_minor !== undefined ? 1 : 0,
+    patch.max_amount_minor ?? null,
+    patch.max_shares !== undefined ? 1 : 0,
+    patch.max_shares ?? null,
+    patch.mode,
+    pattern
+  );
+  return patternDto(patternRow(pattern));
+}
+
+/** Back to asking, at once, with a notification saying which kind and why (§4.4). */
+export function demotePattern(pattern: TriageFixPattern, reason: string): void {
+  const row = patternRow(pattern);
+  db.prepare(
+    `UPDATE triage_fix_patterns SET mode = 'ask', confirmed_in_a_row = 0, demoted_at = datetime('now'), demoted_reason = ? WHERE pattern = ?`
+  ).run(reason, pattern);
+  if (row.mode === "auto") {
+    insertAppMessage("notification", "A kind of fix went back to asking", `${pattern} is no longer applied automatically: ${reason}.`);
+  }
+}
+
+/** The kind of the option a finding applied, or null (a model's option has none). */
+export function appliedPatternOf(f: ConditionFindingDto): TriageFixPattern | null {
+  if (f.applied_option == null) return null;
+  return f.options.find((o) => o.id === f.applied_option)?.pattern ?? null;
+}
+
+type AppliedRow = { id: number; condition_key: string; episode_message_id: number; applied_at: string };
+
+/** Reads of the key's check recorded after `since` (SQLite UTC), with whether each differed. */
+function readsAfter(key: string, since: string): { mismatch: boolean }[] {
+  if (key.startsWith("broker-balance:")) {
+    const [, account, currency] = key.split(":");
+    return (
+      db
+        .prepare(`SELECT status FROM broker_balance_reads WHERE account_id = ? AND currency = ? AND created_at > ? ORDER BY id`)
+        .all(Number(account), currency, since) as { status: string }[]
+    ).map((r) => ({ mismatch: r.status === "mismatch" }));
+  }
+  if (key.startsWith("broker-holding:")) {
+    const [, broker, symbol] = key.split(":");
+    return (
+      db
+        .prepare(`SELECT status FROM broker_holding_reads WHERE broker = ? AND symbol = ? AND created_at > ? ORDER BY id`)
+        .all(broker, symbol, since) as { status: string }[]
+    ).map((r) => ({ mismatch: r.status === "mismatch" }));
+  }
+  return [];
+}
+
+/**
+ * Stamps the outcome of every applied fix still waiting: confirmed when the check resolved its
+ * episode, unconfirmed when two reads after it still differed (the kind goes back to asking). Run
+ * after each broker read and before the outcomes are listed.
+ */
+export function settleFixOutcomes(): void {
+  const waiting = db
+    .prepare(
+      `SELECT id, condition_key, episode_message_id, applied_at FROM condition_findings
+       WHERE applied_at IS NOT NULL AND undone_at IS NULL AND confirmed_at IS NULL AND unconfirmed_at IS NULL`
+    )
+    .all() as AppliedRow[];
+  for (const w of waiting) {
+    const episode = db.prepare(`SELECT resolved_at, resolved_by FROM app_messages WHERE id = ?`).get(w.episode_message_id) as
+      | { resolved_at: string | null; resolved_by: "check" | "hand" | null }
+      | undefined;
+    const f = findingById(w.id);
+    const pattern = appliedPatternOf(f);
+    if (episode?.resolved_by === "check") {
+      db.prepare(`UPDATE condition_findings SET confirmed_at = ? WHERE id = ?`).run(episode.resolved_at, w.id);
+      if (pattern) db.prepare(`UPDATE triage_fix_patterns SET confirmed_in_a_row = confirmed_in_a_row + 1 WHERE pattern = ?`).run(pattern);
+      continue;
+    }
+    const mismatches = readsAfter(w.condition_key, w.applied_at).filter((r) => r.mismatch).length;
+    if (mismatches >= UNCONFIRMED_AFTER_READS) {
+      db.prepare(`UPDATE condition_findings SET unconfirmed_at = datetime('now') WHERE id = ?`).run(w.id);
+      if (pattern) demotePattern(pattern, `fix of finding ${w.id} on ${w.condition_key} was not confirmed by the next two reads`);
+    }
+  }
+}
+
+/** Automatic fixes applied this Chile day (`applied_at` is SQLite UTC). */
+function autoFixesToday(now: Date): number {
+  const today = chileWallClockAt(now).ymd;
+  const since = new Date(now.getTime() - 36 * 3_600_000).toISOString().slice(0, 19).replace("T", " ");
+  const rows = db
+    .prepare(`SELECT applied_at FROM condition_findings WHERE applied_by = 'auto' AND applied_at >= ?`)
+    .all(since) as { applied_at: string }[];
+  return rows.filter((r) => chileWallClockAt(new Date(`${r.applied_at.replace(" ", "T")}Z`)).ymd === today).length;
+}
+
+export type AutoApplyDecision = { apply: true; option: TriageOption } | { apply: false; why: string };
+
+/** The pure rule (§4.4): whether a received finding is applied without asking, before the live proof. */
+export function mayAutoApply(
+  f: Pick<ConditionFindingDto, "verdict" | "options" | "questions">,
+  patterns: readonly TriageFixPatternDto[],
+  input: { enabled: boolean; autoFixesToday: number; minorOf: (amount: number, currency: string) => number }
+): AutoApplyDecision {
+  if (!input.enabled) return { apply: false, why: "CONDITION_TRIAGE_AUTO_APPLY is off" };
+  if (f.verdict !== "data_fix") return { apply: false, why: "not a data fix" };
+  if (f.options.length !== 1) return { apply: false, why: "not exactly one option" };
+  if (f.questions.length > 0) return { apply: false, why: "it asks a question" };
+  const option = f.options[0];
+  if (!option) return { apply: false, why: "no option" };
+  if (option.pattern == null) return { apply: false, why: "the option has no kind" };
+  const pattern = patterns.find((p) => p.pattern === option.pattern);
+  if (!pattern || pattern.mode !== "auto") return { apply: false, why: `${option.pattern} is not automatic` };
+  if (!option.proof?.within_tolerance) return { apply: false, why: "its proof does not close the difference" };
+  if (input.autoFixesToday >= MAX_AUTO_FIXES_PER_DAY) return { apply: false, why: `${MAX_AUTO_FIXES_PER_DAY} automatic fixes already today` };
+  if (option.actions.length === 0) return { apply: false, why: "no action" };
+  for (const a of option.actions) {
+    if (pattern.max_amount_minor == null || pattern.max_shares == null) return { apply: false, why: "the kind has no caps" };
+    const amount = a.body.amount;
+    const currency = a.body.currency;
+    if (typeof amount !== "number" || typeof currency !== "string") return { apply: false, why: "an action states no amount" };
+    if (Math.abs(input.minorOf(amount, currency)) > pattern.max_amount_minor) return { apply: false, why: "an action is over the amount cap" };
+    const units = a.body.units_delta;
+    if (units != null && (typeof units !== "number" || Math.abs(units) > pattern.max_shares)) return { apply: false, why: "an action is over the shares cap" };
+  }
+  return { apply: true, option };
+}
+
+export function autoApplyInputs(now: Date): { enabled: boolean; autoFixesToday: number } {
+  return { enabled: serverConfig().conditionTriageAutoApply, autoFixesToday: autoFixesToday(now) };
+}
+
+/** `GET /api/conditions/auto-fixes`: the last 30 days' automatic fixes and every kind's mode. */
+export function autoFixesView(): ConditionAutoFixesResponse {
+  settleFixOutcomes();
+  const ids = db
+    .prepare(`SELECT id FROM condition_findings WHERE applied_by = 'auto' AND applied_at >= datetime('now', '-30 days') ORDER BY applied_at DESC`)
+    .all() as { id: number }[];
+  const fixes = ids.map(({ id }) => {
+    const finding = findingById(id);
+    const outcome = finding.undone_at
+      ? ("undone" as const)
+      : finding.unconfirmed_at
+        ? ("unconfirmed" as const)
+        : finding.confirmed_at
+          ? ("confirmed" as const)
+          : ("waiting" as const);
+    return { finding, outcome };
+  });
+  return { fixes, patterns: listFixPatterns() };
+}

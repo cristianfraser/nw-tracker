@@ -1,124 +1,27 @@
-import { isHomeCurrency } from "../displayUnits.js";
 import { valuationCurrency, valuationsAreAppraisals } from "../valuationValue.js";
 import { accountKindSlugForAccountId } from "../accountBucket.js";
 import { accountHasRole } from "../accountRoles.js";
 /** Manual movement create, valuations upsert, aggregation cache clear. Split verbatim from index.ts; paths unchanged. */
 import express from "express";
-import { accountRowForId } from "../accountRowForMovement.js";
-import { validateMovementCreate } from "../movementUnitsPolicy.js";
 import { db } from "../db.js";
-import { insertMovement } from "../movementWrites.js";
-import { supersedeImportedCheckingRowsForTransfer } from "../checkingTransferLegReconcile.js";
-import { isCheckingLedgerAnchorNote } from "../checkingCartolaBalances.js";
-import { guardCheckingLedgerWrite, type CheckingLedgerDrift } from "../checkingLedgerWriteGuard.js";
+import { createMovementForAccount } from "../movementCreate.js";
 import { accountIdFromReq, parseBody } from "./shared.js";
-import { InputError, writeHandler } from "../inputError.js";
-import { recordHandEnteredCryptoMovementKind } from "../cryptoMovementKinds.js";
+import { writeHandler } from "../inputError.js";
 import {
   movementCreateBodySchema,
   valuationUpsertSchema,
 } from "nw-tracker-contracts/requests/movements";
 import { cryptoEquityTickerForAccount } from "../cryptoValuation.js";
 
-/**
- * The ledger already disagreed with its cartolas before this write (not the write's doing):
- * reported beside the result, and logged.
- */
-function driftField(drift: CheckingLedgerDrift[]): { checking_ledger_drift?: CheckingLedgerDrift[] } {
-  if (drift.length === 0) return {};
-  for (const d of drift) {
-    console.warn(`account ${d.account_id}: the ledger disagrees with its cartolas (anchor on file ${d.stored_anchor_clp}, derived ${d.derived_anchor_clp})`);
-  }
-  return { checking_ledger_drift: drift };
-}
-
 export function registerMovementsRoutes(app: express.Express): void {
 app.post("/api/accounts/:id/movements", writeHandler((req, res) => {
   const accountId = accountIdFromReq(req);
-  const account = accountRowForId(accountId);
-  if (!account) {
-    res.status(404).json({ error: "Account not found." });
+  const out = createMovementForAccount(accountId, parseBody(movementCreateBodySchema, req));
+  if (!out.ok) {
+    res.status(out.status).json({ error: out.error });
     return;
   }
-  const validated = validateMovementCreate(account, parseBody(movementCreateBodySchema, req), accountId);
-  if (!validated.ok) {
-    res.status(validated.status).json({ error: validated.error });
-    return;
-  }
-  if (validated.mode === "transfer") {
-    // A coin account's tax lots read single-leg rows with their kind only (`loadCryptoTaxLotEvents`
-    // throws on any transfer touching it): no transfer is written to a coin account.
-    for (const end of [validated.from_account_id, validated.to_account_id]) {
-      if (cryptoEquityTickerForAccount(end) != null) {
-        throw new InputError(
-          `account ${end} holds coin: its tax lots read single-leg rows only, so a transfer (a trade against cash included) cannot be written to it; a coin trade is the exchange's to import`
-        );
-      }
-    }
-    // The transfer, the bank rows it supersedes and the ledger check in one transaction: a hand
-    // transfer that changes a balance a cartola on file states is refused (`checkingLedgerWriteGuard.ts`).
-    const { result, drift } = guardCheckingLedgerWrite([validated.from_account_id, validated.to_account_id], validated.occurred_on, () => {
-      const id = insertMovement({
-        fromAccountId: validated.from_account_id,
-        toAccountId: validated.to_account_id,
-        amount: validated.amount,
-        currency: validated.currency,
-        counterAmount: validated.counter_amount,
-        counterCurrency: validated.counter_currency,
-        occurredOn: validated.occurred_on,
-        note: validated.note,
-        unitsDelta: validated.units_delta,
-        counterUnitsDelta: validated.counter_units_delta,
-        flowKind: validated.flow_kind,
-      });
-      // Reverse dedup: if a matching checking bank row was already imported, this transfer supersedes it.
-      // Checking rows are CLP; a non-CLP transfer has no CLP leg to supersede.
-      const superseded = isHomeCurrency(validated.currency)
-        ? supersedeImportedCheckingRowsForTransfer(id, validated.from_account_id, validated.to_account_id, validated.amount, validated.occurred_on)
-        : { removed_ids: [] as number[] };
-      return { id, superseded };
-    });
-    res.status(201).json({
-      id: result.id,
-      from_account_id: validated.from_account_id,
-      to_account_id: validated.to_account_id,
-      units_delta: validated.units_delta,
-      counter_units_delta: validated.counter_units_delta,
-      flow_kind: validated.flow_kind,
-      superseded_imported_checking_ids: result.superseded.removed_ids,
-      ...driftField(drift),
-    });
-    return;
-  }
-  if (validated.mode === "brokerage") {
-    // A coin movement (a coin account takes these kinds) records its tax-lot kind with it, in one
-    // transaction (`recordHandEnteredCryptoMovementKind`); the position page and tax facts read it.
-    const { id, crypto_kind } = db.transaction(() => {
-      const id = insertMovement({
-        accountId,
-        amount: validated.amount,
-        currency: validated.currency,
-        occurredOn: validated.occurred_on,
-        note: validated.note,
-        unitsDelta: validated.units_delta,
-        flowKind: validated.flow_kind,
-      });
-      return { id, crypto_kind: recordHandEnteredCryptoMovementKind(id) };
-    })();
-    res.status(201).json({
-      id,
-      units_delta: validated.units_delta,
-      flow_kind: validated.flow_kind,
-      ...(crypto_kind ? { crypto_kind } : {}),
-    });
-    return;
-  }
-  const { amount, currency, occurred_on, note, units_delta } = validated;
-  const write = () => insertMovement({ accountId, amount, currency, occurredOn: occurred_on, note, unitsDelta: units_delta });
-  // The anchor row itself is not judged against the anchor; any other movement on a cash cartola
-  // account is refused when it changes a balance a cartola on file states.
-  const { result: id, drift } = isCheckingLedgerAnchorNote(note) ? { result: write(), drift: [] } : guardCheckingLedgerWrite([accountId], occurred_on, write);
-  res.status(201).json({ id, units_delta, ...driftField(drift) });
+  res.status(201).json(out.body);
 }));
 
 app.get("/api/accounts/:id/valuations", (req, res) => {

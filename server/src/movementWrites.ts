@@ -285,6 +285,17 @@ export function deleteMovements(ids: readonly number[], dbHandle: Database = db)
   return n;
 }
 
+/**
+ * Deletes the movements a condition-triage fix wrote (`condition_fix_movements`), its Undo: the
+ * caller has checked each is as written and nothing else names it. Returns how many went.
+ */
+export function deleteFixMovements(findingId: number, dbHandle: Database = db): number {
+  const ids = (dbHandle.prepare(`SELECT movement_id FROM condition_fix_movements WHERE finding_id = ?`).all(findingId) as { movement_id: number }[]).map(
+    (r) => r.movement_id
+  );
+  return deleteMovements(ids, dbHandle);
+}
+
 /** Deletes the account's single-leg rows whose note matches a LIKE pattern; returns how many went. */
 export function deleteAccountMovementsByNote(accountId: number, noteLike: string, dbHandle: Database = db): number {
   return dbHandle.prepare(`DELETE FROM movements WHERE account_id = ? AND note LIKE ?`).run(accountId, noteLike).changes;

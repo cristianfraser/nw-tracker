@@ -15,6 +15,7 @@
  * (`list_compared`, stamped by `stampBrokerListCompared` in brokerHoldings.ts): the feeder reads the
  * list while it is false, so a list skipped for a pending order is read on a later run.
  */
+import { settleFixOutcomes } from "./conditionTriage/ladder.js";
 import type { BrokerBalancesApplyDetails, BrokerBalancesPayload, BrokerBalanceVerdict } from "nw-tracker-contracts";
 import { brokerAdapter } from "./brokerAdapter.js";
 import { chileWallClockAt } from "./chileDate.js";
@@ -141,5 +142,7 @@ export function applyBrokerBalances(payload: BrokerBalancesPayload, sourceRef: s
     );
     verdicts.push({ ...verdict, line: formatBrokerBalanceVerdict(payload.broker, verdict) });
   }
+  // An applied condition-triage fix is confirmed or not by this read (docs/condition-triage-plan.md §4.1).
+  settleFixOutcomes();
   return { broker: payload.broker, verdicts };
 }

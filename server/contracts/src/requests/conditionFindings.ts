@@ -186,3 +186,57 @@ export type TriageFixPatternPatchInput = z.input<typeof triageFixPatternPatchSch
 /** `POST /api/conditions/findings/:id/review/acknowledge`: «I've seen this» on a review's unpredicted change (§4.6). */
 export const conditionFixReviewAcknowledgeSchema = z.object({ option: z.enum(TRIAGE_OPTION_IDS) }).strict();
 export type ConditionFixReviewAcknowledgeInput = z.input<typeof conditionFixReviewAcknowledgeSchema>;
+
+/** A `condition.triage` job's payload: the keys the 07:40 pick chose, and those asked for by hand. */
+export const conditionTriageJobPayloadSchema = z
+  .object({ keys: z.array(z.string().min(1)), manual_keys: z.array(z.string().min(1)) })
+  .strict();
+export type ConditionTriageJobPayload = z.infer<typeof conditionTriageJobPayloadSchema>;
+
+/** One condition the worker takes up, as the snapshot route hands it out. */
+export const conditionTriageTargetSchema = z
+  .object({
+    key: z.string().min(1),
+    episode_message_id: z.number().int().positive(),
+    newest_message_id: z.number().int().positive(),
+    reason: z.enum(["no_finding", "notified_again", "answered", "expect_by_passed", "unconfirmed", "manual"]),
+  })
+  .strict();
+export type ConditionTriageTarget = z.infer<typeof conditionTriageTargetSchema>;
+
+/** `POST /api/conditions/triage/snapshot` (worker): the job's snapshot copy and what to look at. */
+export const conditionTriageSnapshotRequestSchema = z.object({ job_id: z.number().int().positive() }).strict();
+export const conditionTriageSnapshotResponseSchema = z
+  .object({
+    path: z.string().min(1),
+    /** When the snapshot was taken (ISO instant). */
+    taken_at: z.iso.datetime({ offset: true }),
+    /** The change log's head when it was taken. */
+    change_head: z.number().int().nonnegative(),
+    targets: z.array(conditionTriageTargetSchema),
+  })
+  .strict();
+export type ConditionTriageSnapshotResponse = z.infer<typeof conditionTriageSnapshotResponseSchema>;
+
+export const CONDITION_TRIAGE_OUTCOMES = ["finding", "no_answer", "not_reached", "yielded", "skipped", "failed"] as const;
+
+/**
+ * The `result` of a completed `condition.triage` job (`POST /api/jobs/:id/complete`): what became of
+ * each condition it took up. `failure` names why the whole job failed (with `ok: false`).
+ */
+export const conditionTriageJobResultSchema = z
+  .object({
+    conditions: z.array(
+      z
+        .object({
+          key: z.string().min(1),
+          episode_message_id: z.number().int().positive(),
+          outcome: z.enum(CONDITION_TRIAGE_OUTCOMES),
+          detail: z.string().max(500).nullable(),
+        })
+        .strict()
+    ),
+    failure: z.string().max(500).nullable(),
+  })
+  .strict();
+export type ConditionTriageJobResult = z.infer<typeof conditionTriageJobResultSchema>;

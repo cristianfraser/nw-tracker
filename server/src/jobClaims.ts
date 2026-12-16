@@ -1,4 +1,6 @@
 import type { ClaimedJobKind, JobCompleteRequest, JobEnqueueRequest } from "nw-tracker-contracts";
+import { conditionTriageJobResultSchema } from "nw-tracker-contracts/requests/conditionFindings";
+import { CONDITION_TRIAGE_KIND, onConditionTriageJobComplete } from "./conditionTriage/triageQueue.js";
 import { currentJobQueueDecision } from "./jobQueueExecutor.js";
 import { JOB_KINDS, claimJob, completeJob, enqueueJob, isJobKind, jobById, listJobsByStatus, type JobRow } from "./jobQueue.js";
 import { describeJobWait } from "./jobQueuePolicy.js";
@@ -70,7 +72,13 @@ export function completeClaimedJob(id: number, request: JobCompleteRequest, now:
   if (!isJobKind(job.kind) || JOB_KINDS[job.kind].dispatch !== "claim") {
     throw new InputError(`Job ${id} (${job.kind}) is not completed by an outside worker`, 409);
   }
+  const triage = job.kind === CONDITION_TRIAGE_KIND;
+  if (triage && request.result != null) {
+    const r = conditionTriageJobResultSchema.safeParse(request.result);
+    if (!r.success) throw new InputError(`Job ${id}: not a condition triage result (${r.error.issues[0]?.message ?? "invalid"})`);
+  }
   const done = completeJob(id, { ok: request.ok, result: request.result ?? undefined, error: request.error }, now);
+  if (triage) onConditionTriageJobComplete(job, request, now);
   console.log(`job-queue: ${job.kind} job ${id} ${done.status}${request.error ? ` — ${request.error}` : ""}`);
   notifyJobQueue();
   return done;

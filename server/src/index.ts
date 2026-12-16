@@ -56,6 +56,8 @@ import { registerFlowsRoutes } from "./routes/flows.js";
 import { registerSyncRoutes } from "./routes/sync.js";
 import { registerIngestRoutes } from "./routes/ingest.js";
 import { registerJobRoutes } from "./routes/jobs.js";
+import { registerConditionRoutes } from "./routes/conditions.js";
+import { startConditionTriagePick } from "./conditionTriage/triageQueue.js";
 import { startIngestRunScheduler } from "./ingestRunScheduler.js";
 import { startJobQueueExecutor } from "./jobQueueExecutor.js";
 import { syncCardToCardPaymentTransfersAtBoot } from "./cardToCardPayments.js";
@@ -168,6 +170,7 @@ registerFlowsRoutes(app);
 registerSyncRoutes(app);
 registerIngestRoutes(app);
 registerJobRoutes(app);
+registerConditionRoutes(app);
 registerUsageRoutes(app);
 
 if (serveClientDistEnabled()) {
@@ -187,6 +190,7 @@ const server = app.listen(PORT, HOST, () => {
   startLiveMarketQuotesScheduler();
   startDbBackupScheduler();
   startLateDocumentCheck();
+  startConditionTriagePick();
   startDemoMarketPublishJob();
   startDashboardCacheWarmer();
   startCacheCanaryJob();
