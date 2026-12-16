@@ -57,6 +57,11 @@ describe("nyseOffHoursSessionAt (EST, New York = UTC−5)", () => {
     expect(nyseOffHoursSessionAt(at("2026-11-27T03:00:00Z"))).toEqual({ session: "overnight", sessionYmd: "2026-11-27" }); // Thu 22:00
     expect(nextMarketSessionYmd(NYSE, "2026-11-25")).toBe("2026-11-27");
   });
+
+  it("starts post-market at the early close (13:00 on 2026-11-27)", () => {
+    expect(nyseOffHoursSessionAt(at("2026-11-27T17:59:00Z"))).toBeNull(); // 12:59, regular
+    expect(nyseOffHoursSessionAt(at("2026-11-27T18:00:00Z"))).toEqual({ session: "post", sessionYmd: "2026-11-27" }); // 13:00
+  });
 });
 
 function seedRow(value: number, session: "regular" | "pre" | "post" | "overnight", sessionYmd: string, tradedAt: string, fetchedAt: string): void {

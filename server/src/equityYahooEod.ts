@@ -7,7 +7,7 @@ import { equityMarketKind } from "./equityQuote.js";
 import { BROWSER_USER_AGENT, fetchOutboundText } from "./outboundFetch.js";
 import { isWeekendYmd } from "./marketHolidays.js";
 import { yearMonthNumbers } from "./requireAt.js";
-import { NYSE, isMarketTradingDay, marketWallClock, marketYmdFromUnix, requireMarket, ymdInZoneFromUnix, type MarketId } from "./marketSession.js";
+import { isMarketTradingDay, marketSessionTimes, marketWallClock, marketYmdFromUnix, NYSE, requireMarket, ymdInZoneFromUnix, type MarketId } from "./marketSession.js";
 
 export type EodCloseSeries = { dates: string[]; closes: number[] };
 
@@ -138,19 +138,20 @@ function isNyseListedStock(symbol: string, meta: YahooChartMeta | undefined): bo
   return yahooSymbolCalendar(symbol).market === NYSE;
 }
 
-const NYSE_REGULAR_TIME_FROM_MIN = 9 * 60 + 30;
-/** The 16:00 close prints a second or two late (QQQ 16:00:01); a few minutes more for the auction. */
-const NYSE_REGULAR_TIME_UNTIL_MIN = 16 * 60 + 10;
+/** The close prints a second or two late (QQQ 16:00:01); a few minutes more for the auction. */
+const NYSE_REGULAR_TIME_AFTER_CLOSE_MIN = 10;
 
 /**
- * A NYSE stock's `regularMarketTime` outside about 09:30–16:10 New York on a trading day is not a
- * regular-session price (off-hours trading from 2026-12-06): the message, or null when it is one.
+ * A NYSE stock's `regularMarketTime` outside its session (09:30 to ten minutes past the close,
+ * 16:10 New York, 13:10 on an early close) is not a regular-session price (off-hours trading from
+ * 2026-12-06): the message, or null when it is one.
  */
 function nyseRegularMarketTimeError(symbol: string, meta: YahooChartMeta | undefined, rt: number): string | null {
   if (!isNyseListedStock(symbol, meta)) return null;
   const ny = marketWallClock(NYSE, new Date(rt * 1000));
   const minutes = ny.hour * 60 + ny.minute;
-  if (isMarketTradingDay(NYSE, ny.ymd) && minutes >= NYSE_REGULAR_TIME_FROM_MIN && minutes <= NYSE_REGULAR_TIME_UNTIL_MIN) return null;
+  const times = marketSessionTimes(NYSE, ny.ymd);
+  if (times != null && minutes >= times.open && minutes <= times.close + NYSE_REGULAR_TIME_AFTER_CLOSE_MIN) return null;
   return `Yahoo regularMarketTime for ${symbol} is outside the regular session (${ny.ymd} ${String(ny.hour).padStart(2, "0")}:${String(ny.minute).padStart(2, "0")} New York)`;
 }
 

@@ -13,6 +13,8 @@ dependencies = [
   "typing_extensions==4.15.0",
   # Older releases lack Chile's 31 December bank holiday (holiday_calendars.py checks the version too).
   "holidays>=0.110",
+  # Exchange sessions (open, close, breaks, early closes) for the markets table (calendar.sessions).
+  "exchange_calendars==4.13.4",
 ]
 
 [tool.uv]

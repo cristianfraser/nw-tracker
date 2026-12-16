@@ -22,7 +22,7 @@ import { deploymentProfile } from "./config.js";
 import { db } from "./db.js";
 
 import type { OffHoursSession } from "nw-tracker-contracts/dto/market";
-import { NYSE, isMarketSessionOpen, isMarketTradingDay, marketWallClock, nextMarketSessionYmd } from "./marketSession.js";
+import { isMarketSessionOpen, marketSessionTimes, marketWallClock, nextMarketSessionYmd, NYSE } from "./marketSession.js";
 
 export type { OffHoursSession };
 /** What a `live_market_quotes` row was traded in. */
@@ -136,10 +136,12 @@ export function nyseOffHoursSessionAt(at: Date): { session: OffHoursSession; ses
     const next = nextMarketSessionYmd(NYSE, ny.ymd);
     return next != null && next === addDaysYmd(ny.ymd, 1) ? { session: "overnight", sessionYmd: next } : null;
   }
-  if (!isMarketTradingDay(NYSE, ny.ymd)) return null;
+  const times = marketSessionTimes(NYSE, ny.ymd);
+  if (times == null) return null;
   if (minutes < 4 * 60) return { session: "overnight", sessionYmd: ny.ymd };
-  if (minutes < 9 * 60 + 30) return { session: "pre", sessionYmd: ny.ymd };
-  if (minutes < 16 * 60) return null;
+  if (minutes < times.open) return { session: "pre", sessionYmd: ny.ymd };
+  // Post-market starts at the session's own close (13:00 on an early close).
+  if (minutes < times.close) return null;
   return { session: "post", sessionYmd: ny.ymd };
 }
 

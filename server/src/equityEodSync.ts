@@ -26,7 +26,7 @@ import { recordYahooSplits } from "./equitySplitsSync.js";
 import { checkYahooSeriesCurrency } from "./priceProviders/yahoo.js";
 import { isChileBusinessDay, priorChileBusinessDayYmd } from "./marketHolidays.js";
 import { clearEquityLiveQuoteCache } from "./equityQuote.js";
-import { NYSE, type WallClock, isAfterMarketClose, isMarketTradingDay, marketSessionYmd, marketWallClock, priorMarketSessionYmd, utcTodayYmd } from "./marketSession.js";
+import { isAfterMarketClose, isMarketTradingDay, marketEodDueMinutes, marketSessionYmd, marketWallClock, NYSE, priorMarketSessionYmd, utcTodayYmd, type WallClock } from "./marketSession.js";
 
 /** Evening crypto EOD sync window (America/Santiago). */
 export const CRYPTO_EOD_SYNC_AFTER_HOUR_CHILE = 23;
@@ -139,18 +139,13 @@ export function equityEodSantiagoSyncDue(now: Date = new Date()): string | null 
 }
 
 /**
- * London Stock Exchange EOD sync window (Europe/London). The `.L` live window ends at 16:30
- * (the `london` row of `markets`) and the held print carries the close until the bar lands, so the day's
- * bar is due ten minutes after the close.
+ * London Stock Exchange EOD sync window (Europe/London). The `.L` live window ends at the
+ * session's close (16:30, 12:30 on a half day) and the held print carries the close until the bar
+ * lands, so the day's bar is due ten minutes after the close (`marketEodDueMinutes`).
  */
-export const LONDON_EOD_SYNC_AFTER_HOUR_LONDON = 16;
-export const LONDON_EOD_SYNC_AFTER_MINUTE_LONDON = 40;
-
 export function isLondonEodSyncWindow(lon: WallClock): boolean {
-  return (
-    lon.hour > LONDON_EOD_SYNC_AFTER_HOUR_LONDON ||
-    (lon.hour === LONDON_EOD_SYNC_AFTER_HOUR_LONDON && lon.minute >= LONDON_EOD_SYNC_AFTER_MINUTE_LONDON)
-  );
+  const due = marketEodDueMinutes("london", lon.ymd);
+  return due != null && lon.hour * 60 + lon.minute >= due;
 }
 
 /**

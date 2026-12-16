@@ -6,13 +6,14 @@ import {
   isMarketSessionOpen,
   isMarketTradingDay,
   marketDisplaySessionYmd,
+  marketEodDueMinutes,
   marketPhase,
   marketPriceDayYmd,
   marketSessionYmd,
   priorMarketSessionYmd,
 } from "./marketSession.js";
 
-describe("NYSE (holiday-sourced, closed from 16:05)", () => {
+describe("NYSE (stored sessions, closed from close + 5)", () => {
   it("before the open, open, and closed from close + grace", () => {
     expect(isBeforeMarketOpen("nyse", new Date("2026-05-19T08:00:00-04:00"))).toBe(true);
     expect(isMarketSessionOpen("nyse", new Date("2026-05-19T09:30:00-04:00"))).toBe(true);
@@ -49,7 +50,7 @@ describe("Santiago (Chile public holidays, labelled by the Chile day)", () => {
   });
 });
 
-describe("London (sessions on file 2023–2027, weekdays outside)", () => {
+describe("London (sessions on file 2015–2030, weekdays outside)", () => {
   it("reads the stored sessions, Boxing Day's substitute closed, BST-shifted UTC times", () => {
     expect(isMarketTradingDay("london", "2026-12-28")).toBe(false);
     expect(isMarketTradingDay("london", "2026-12-24")).toBe(true);
@@ -58,7 +59,7 @@ describe("London (sessions on file 2023–2027, weekdays outside)", () => {
   });
 
   it("a weekday outside the coverage is a session", () => {
-    expect(isMarketTradingDay("london", "2030-12-25")).toBe(true);
+    expect(isMarketTradingDay("london", "2031-12-25")).toBe(true);
   });
 });
 
@@ -89,5 +90,27 @@ describe("a market with stored sessions and a lunch break", () => {
   it("a day with no row inside the coverage is closed; outside the coverage it throws", () => {
     expect(isMarketTradingDay("vitest_hk", "2026-12-25")).toBe(false);
     expect(() => isMarketTradingDay("vitest_hk", "2027-01-04")).toThrow(/outside/);
+  });
+});
+
+describe("sessions from the exchange calendar (migration 443)", () => {
+  it("the NYSE's early close: open until 13:05, then closed; the regular day still runs to 16:05", () => {
+    expect(isMarketSessionOpen("nyse", new Date("2026-11-27T13:04:00-05:00"))).toBe(true);
+    expect(isAfterMarketClose("nyse", new Date("2026-11-27T13:05:00-05:00"))).toBe(true);
+    expect(isMarketSessionOpen("nyse", new Date("2026-11-30T15:00:00-05:00"))).toBe(true);
+    expect(marketEodDueMinutes("nyse", "2026-11-27")).toBe(13 * 60 + 5);
+  });
+
+  it("London's half day closes at 12:30 and its bar is due at 12:40; its history reaches 2015", () => {
+    expect(isAfterMarketClose("london", new Date("2026-12-24T12:31:00Z"))).toBe(true);
+    expect(isMarketSessionOpen("london", new Date("2026-12-23T16:00:00Z"))).toBe(true);
+    expect(marketEodDueMinutes("london", "2026-12-24")).toBe(12 * 60 + 40);
+    expect(marketEodDueMinutes("london", "2026-12-23")).toBe(16 * 60 + 40);
+    expect(isMarketTradingDay("london", "2016-12-27")).toBe(false);
+    expect(isMarketTradingDay("london", "2016-12-28")).toBe(true);
+  });
+
+  it("outside its sessions on file the NYSE trades on weekdays at its usual hours, as before", () => {
+    expect(isMarketTradingDay("nyse", "2099-01-07")).toBe(true);
   });
 });

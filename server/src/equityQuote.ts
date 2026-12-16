@@ -1,5 +1,4 @@
 import { db } from "./db.js";
-import { dateAtTimeZoneWallClock } from "./chileDate.js";
 import { noteLiveTickerRead, noteOffHoursModeRead } from "./cacheDependencies.js";
 import {
   getLatestLiveEquityQuoteRow,
@@ -9,19 +8,7 @@ import {
 import { offHoursVariantActive, type OffHoursSession } from "./offHoursPrices.js";
 import { liveQuotesMaxAgeMs } from "./liveMarketQuotesConfig.js";
 import { quoteCurrencyLabel, requireMarketSymbol, type MarketQuoteCurrency } from "./marketSymbols.js";
-import {
-  NYSE,
-  isAfterMarketClose,
-  isMarketSessionOpen,
-  isMarketTradingDay,
-  marketDisplaySessionYmd,
-  marketPriceDayYmd,
-  marketWallClock,
-  priorMarketSessionYmd,
-  requireMarket,
-  utcTodayYmd,
-  type MarketId,
-} from "./marketSession.js";
+import { isAfterMarketClose, isMarketSessionOpen, marketDisplaySessionYmd, marketLocalInstant, marketPriceDayYmd, marketSessionTimes, marketWallClock, NYSE, priorMarketSessionYmd, requireMarket, utcTodayYmd, type MarketId } from "./marketSession.js";
 
 /** A ticker's market: an id of the `markets` table (`marketSession.ts`). */
 export type EquityMarketKind = MarketId;
@@ -258,13 +245,15 @@ export function equityHeldSessionQuote(ticker: string, now = new Date()): Resolv
   return liveRowToQuote(ticker, row);
 }
 
-/** The instant of the latest official NYSE close at or before `now` (16:00 New York of the last session that has closed). */
+/** The instant of the latest official NYSE close at or before `now` (the close of the last session that has closed: 16:00 New York, 13:00 on an early close). */
 function latestNyseCloseInstantMs(now: Date): number {
   const ny = marketWallClock(NYSE, now);
-  const closed = isMarketTradingDay(NYSE, ny.ymd) && ny.hour * 60 + ny.minute >= 16 * 60;
-  const day = closed ? ny.ymd : priorMarketSessionYmd(NYSE, ny.ymd);
+  const today = marketSessionTimes(NYSE, ny.ymd);
+  const day = today != null && ny.hour * 60 + ny.minute >= today.close ? ny.ymd : priorMarketSessionYmd(NYSE, ny.ymd);
   if (day == null) throw new Error(`no NYSE session found before ${ny.ymd}`);
-  return dateAtTimeZoneWallClock(day, 16, 0, "America/New_York").getTime();
+  const times = marketSessionTimes(NYSE, day);
+  if (times == null) throw new Error(`NYSE ${day}: a prior session with no times`);
+  return marketLocalInstant(NYSE, day, times.close).getTime();
 }
 
 /**

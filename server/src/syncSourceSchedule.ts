@@ -4,8 +4,6 @@ import { fintualOfficialSerieNextDue } from "./fintualPublicSeriePrice.js";
 import {
   CRYPTO_EOD_SYNC_AFTER_HOUR_CHILE,
   CRYPTO_EOD_SYNC_AFTER_MINUTE_CHILE,
-  LONDON_EOD_SYNC_AFTER_HOUR_LONDON,
-  LONDON_EOD_SYNC_AFTER_MINUTE_LONDON,
   SANTIAGO_EOD_SYNC_AFTER_HOUR_CHILE,
   SANTIAGO_EOD_SYNC_AFTER_MINUTE_CHILE,
   isCryptoEodSyncWindow,
@@ -23,7 +21,7 @@ import {
   rnCompositionCurrentSlotKey,
   rnCompositionLaterSlotToday,
 } from "./rnCompositionSlots.js";
-import { NYSE, isAfterMarketClose, isMarketTradingDay, marketWallClock, type MarketId, type WallClock } from "./marketSession.js";
+import { isAfterMarketClose, isMarketTradingDay, marketEodDueMinutes, marketWallClock, NYSE, type MarketId } from "./marketSession.js";
 
 export { isFintualRnCompositionDueDay } from "./rnCompositionSlots.js";
 
@@ -73,10 +71,6 @@ function chileTimeToday(cl: ChileWallClock, hour: number, minute: number): SyncW
 
 function chileTimeOnYmd(ymd: string, hour: number, minute: number): SyncWallTime {
   return { ymd, hour, minute, timeZone: "America/Santiago" };
-}
-
-function nyTimeToday(ny: WallClock, hour: number, minute: number): SyncWallTime {
-  return { ymd: ny.ymd, hour, minute, timeZone: "America/New_York" };
 }
 
 function nextChileBusinessDayYmd(fromYmd: string, maxSteps = 14): string | null {
@@ -198,14 +192,19 @@ export function sbifMonthlyNextSync(cl: ChileWallClock): SyncWallTime {
   return nextSbifMonthlyDue(cl);
 }
 
-/** NYSE EOD: 16:05 New York on the next trading day still before its close. */
+/** NYSE EOD: the session's due time (16:05 New York, 13:05 on an early close) on the next trading day still before it. */
 export function stocksNyseNextSync(cl: ChileWallClock): SyncWallTime | null {
   const instant = scheduleInstant(cl);
   const nowNy = marketWallClock(NYSE, instant);
-  if (isMarketTradingDay(NYSE, nowNy.ymd) && !isAfterMarketClose(NYSE, instant)) return nyTimeToday(nowNy, 16, 5);
+  const dueAt = (ymd: string): SyncWallTime => {
+    const due = marketEodDueMinutes(NYSE, ymd);
+    if (due == null) throw new Error(`nyse: ${ymd} is no trading day`);
+    return { ymd, hour: Math.floor(due / 60), minute: due % 60, timeZone: "America/New_York" };
+  };
+  if (isMarketTradingDay(NYSE, nowNy.ymd) && !isAfterMarketClose(NYSE, instant)) return dueAt(nowNy.ymd);
   const scanFrom = isMarketTradingDay(NYSE, nowNy.ymd) ? chileCalendarAddDays(nowNy.ymd, 1) : nowNy.ymd;
   const next = nextNyseTradingDayYmd(scanFrom);
-  return next ? { ymd: next, hour: 16, minute: 5, timeZone: "America/New_York" } : null;
+  return next ? dueAt(next) : null;
 }
 
 /** The NYSE day kind of the injected clock's instant. */
@@ -225,13 +224,14 @@ export function londonDayKindAt(cl: ChileWallClock): SyncSourceDayKind {
  */
 export function stocksLondonNextSync(cl: ChileWallClock): SyncWallTime | null {
   const lon = marketWallClock("london", scheduleInstant(cl));
-  if (isMarketTradingDay("london", lon.ymd) && !isLondonEodSyncWindow(lon)) {
-    return { ymd: lon.ymd, hour: LONDON_EOD_SYNC_AFTER_HOUR_LONDON, minute: LONDON_EOD_SYNC_AFTER_MINUTE_LONDON, timeZone: "Europe/London" };
-  }
+  const dueAt = (ymd: string): SyncWallTime => {
+    const due = marketEodDueMinutes("london", ymd);
+    if (due == null) throw new Error(`london: ${ymd} is no trading day`);
+    return { ymd, hour: Math.floor(due / 60), minute: due % 60, timeZone: "Europe/London" };
+  };
+  if (isMarketTradingDay("london", lon.ymd) && !isLondonEodSyncWindow(lon)) return dueAt(lon.ymd);
   const next = nextLondonTradingDayYmd(chileCalendarAddDays(lon.ymd, 1));
-  return next
-    ? { ymd: next, hour: LONDON_EOD_SYNC_AFTER_HOUR_LONDON, minute: LONDON_EOD_SYNC_AFTER_MINUTE_LONDON, timeZone: "Europe/London" }
-    : null;
+  return next ? dueAt(next) : null;
 }
 
 /**
