@@ -13,6 +13,7 @@ import { db } from "../../db.js";
 import { insertMovement } from "../../movementWrites.js";
 import { proveOption } from "../apply.js";
 import { recordBrokerListCompare, type BrokerListProblem } from "../brokerListCompares.js";
+import { scrubAnswers, scrubText, withoutAnswered } from "./answers.js";
 import { buildTriageBundle, sliceRefs } from "./bundle.js";
 import { explainSlice, rulesFinding } from "./explain.js";
 import { plantedLeaks } from "./leakCheck.js";
@@ -137,7 +138,7 @@ describe("the broker.listed_missing rule on the wallet's balance", () => {
     expect(slice.family).toBe("broker-balance:");
     const explanation = explainSlice(slice);
     expect(explanation.class).toBe("listed_missing");
-    const draft = rulesFinding(slice, explanation, { wallet, pesoBalance: null });
+    const draft = rulesFinding(slice, explanation, { wallet, pesoBalance: null })?.draft;
     const option = draft?.options[0];
     if (option == null) throw new Error("no option");
     expect(option.actions[0]).toMatchObject({ account_id: wallet, body: { flow_kind: "savings_earnings" } });
@@ -174,7 +175,7 @@ describe("the broker.listed_missing rule", () => {
 
     const explanation = explainSlice(slice);
     expect(explanation.class).toBe("listed_missing");
-    const draft = rulesFinding(slice, explanation, { wallet, pesoBalance: null });
+    const draft = rulesFinding(slice, explanation, { wallet, pesoBalance: null })?.draft;
     expect(draft?.model).toBe("rules");
     expect(draft?.disclosure).toBe("none");
     const option = draft?.options[0];
@@ -217,6 +218,31 @@ describe("the synthetic reproduction", () => {
     expect(plantedLeaks(real, synthetic, heldByBase)).toEqual([]);
     // A slice compared with itself leaks every value: the check sees what it should.
     expect(plantedLeaks(real, real, heldByBase)).toEqual(expect.arrayContaining([`text «${ticker}»`, "day 2097-03-24", "figure 0.875"]));
+
+    // The user's answers, scrubbed for the prompt: the slice's figures and names become references,
+    // its days move with the reproduction; a figure the slice does not explain leaves the answer out.
+    expect(scrubText(`The 33,1 ${ticker} buy of 2097-03-25 is the same as the one of 2097-03-24`, real, -14)).toEqual({
+      text: "The {M2} {A2} buy of 2097-03-11 is the same as the one of 2097-03-10",
+    });
+    expect(scrubText("I bought 2 times, once only on my side", real, -14)).toEqual({ text: "I bought 2 times, once only on my side" });
+    expect(scrubText("my balance there was 1.234,56", real, -14)).toEqual({ dropped: expect.stringContaining("figure") });
+    expect(scrubText(`see «${PREFIX} USD»`, real, -14)).toEqual({ text: "see «{A1}»" });
+    const shown = scrubAnswers(
+      [
+        { id: 1, finding_id: 9, question_id: "q1", answer: "Twice", question: `Did you buy ${ticker} twice?` },
+        { id: 2, finding_id: null, question_id: null, answer: "account 555123", question: null },
+      ],
+      real,
+      -14
+    );
+    expect(shown).toEqual([
+      { id: 1, question: "Did you buy {A2} twice?", answer: "Twice" },
+      { id: 2, dropped: expect.stringContaining("figure") },
+    ]);
+    const asked = [{ text: `Did you buy  ${ticker} twice?` }, { text: "Was the second one cancelled?" }];
+    expect(withoutAnswered(asked, [{ id: 1, finding_id: 9, question_id: "q1", answer: "Twice", question: `did you buy ${ticker} twice?` }])).toEqual([
+      { text: "Was the second one cancelled?" },
+    ]);
 
     const bundle = buildTriageBundle(synthetic, explainSlice(synthetic), verdictSignature(synthetic, explainSlice(synthetic)), "repro-1.db");
     expect(bundle.hypotheses.explaining_ledger).toEqual(["M2", "M3"]);

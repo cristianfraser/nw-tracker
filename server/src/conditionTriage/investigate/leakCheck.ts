@@ -73,3 +73,28 @@ export function fileLeaks(real: ConditionSlice, file: string, baseFile: string):
     .filter((t) => inFile(t) && !inBase(t))
     .map((t) => `text in the file: «${t.slice(0, 40)}»`);
 }
+
+/**
+ * The real slice's values a prepared code fix must not carry (§4.5 privacy scan): figures and ids
+ * as written in code (three digits or more: shorter ones are everywhere in code), days, texts and
+ * symbols. The shape `codeReview.ts`'s `privacyHits` searches.
+ */
+export function privacyTerms(real: ConditionSlice): { figures: string[]; days: string[]; ids: string[]; texts: string[]; symbols: string[] } {
+  const digits = (s: string) => s.replace(/\D/g, "").length;
+  const figures = new Set<string>();
+  for (const n of sliceNumbers(real)) {
+    const abs = Math.abs(n);
+    for (const form of [String(abs), Number.isInteger(abs) ? null : abs.toFixed(2)]) if (form != null && digits(form) >= 3) figures.add(form);
+  }
+  const days = new Set<string>([...real.movements.map((m) => m.occurred_on), ...real.reads.map((r) => r.day)]);
+  for (const p of real.list_problems) if (p.problem.listed) days.add(p.problem.listed.occurred_on);
+  const ids = new Set<string>(
+    [...real.accounts.map((a) => a.id), ...real.movements.map((m) => m.id), ...real.reads.map((r) => r.id), ...real.list_problems.map((p) => p.compare_id)]
+      .map(String)
+      .filter((s) => s.length >= 3)
+  );
+  const symbols = new Set<string>();
+  if (real.family === "broker-holding:") symbols.add(real.symbol);
+  for (const p of real.list_problems) if (p.problem.listed?.ticker) symbols.add(p.problem.listed.ticker);
+  return { figures: [...figures], days: [...days], ids: [...ids], texts: sliceTexts(real), symbols: [...symbols] };
+}

@@ -1,6 +1,4 @@
-You are investigating why one of nw-tracker's broker checks disagrees with the broker. The data below
-is a synthetic reproduction: invented accounts, days and figures planted so the check fails in the
-same way, for the same reason, as on the real ledger. Explain that reason.
+You are investigating why one of nw-tracker's broker checks disagrees with the broker. {{DATA_NOTE}}
 
 ## The check
 
@@ -11,15 +9,14 @@ same way, for the same reason, as on the real ledger. Explain that reason.
 - The bundle below. Every row has a reference: `A1`… accounts, `M1`… movements in date order,
   `R1`… reads oldest first (the last one is the read the condition stands on), `L1`… problems the
   broker's movement list showed, `diff` the judge's difference.
-- `mcp__triage__sql` and `mcp__triage__schema` on the reproduction `{{DATABASE}}` (read-only, one
-  statement per call). Its tables are the app's own; the bundle's ids are its row ids.
+- {{DATABASE_LINE}}
 - Read, Grep and Glob over this repository, to see how the check and the imports work. Start with
   `server/src/brokerHoldings.ts`, `server/src/brokerBalances.ts`, `server/src/fintualWalletListApply.ts`
   and `server/src/conditionTriage/brokerListCompares.ts`.
 
 ## How to answer
 
-Answer with the JSON the schema asks for. The figures and days you see are invented, so:
+Answer with the JSON the schema asks for. Write figures and days only as references, so:
 
 - Never write a digit in any text (summary, notes, labels, reasons, questions, choices, missing
   evidence) except inside a reference in braces: write `{M2}`, `{L1}`, `{diff}`, never the values.
@@ -34,6 +31,8 @@ Answer with the JSON the schema asks for. The figures and days you see are inven
 - `unknown` when the data cannot decide: ask the user (`questions`, short, with choices when they
   fit; `blocks` when nothing can be done before the answer) or say what evidence would decide it.
 - Keep it short and certain only as far as the data goes (`confidence`).
+
+{{ANSWERS}}
 
 ## The bundle
 

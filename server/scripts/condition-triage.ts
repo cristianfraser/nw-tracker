@@ -39,6 +39,8 @@ async function main(): Promise<void> {
   const sudoUser = env("CONDITION_TRIAGE_SUDO_USER");
   const main = env("CONDITION_TRIAGE_MAIN_CHECKOUT");
   await loadAnswerSchema();
+  // The deployed commit: the triage user's clone runs it, and a prepared fix's branch is cut from it.
+  const commit = execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   const job = await runTriageWorker({
     baseUrl: env("CONDITION_TRIAGE_SERVER_URL") ?? "http://127.0.0.1:3001",
     worker: `condition-triage@${process.pid}`,
@@ -59,10 +61,11 @@ async function main(): Promise<void> {
               user: sudoUser,
               wrapper: env("CONDITION_TRIAGE_WRAPPER") ?? `/Users/${sudoUser}/bin/triage-claude`,
               // The triage user's clone runs the same commit as this worktree.
-              commit: execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
+              commit,
             },
       timeoutMs: 10 * 60_000,
     }),
+    commit,
     send: parseEnvFlag("CONDITION_TRIAGE_SEND", process.env.CONDITION_TRIAGE_SEND) ?? false,
     model,
     capMs: 30 * 60_000,

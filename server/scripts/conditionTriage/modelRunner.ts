@@ -64,7 +64,8 @@ export function readCliAnswer(text: string, exitCode: number): ModelAnswer {
 }
 
 export function cliModelRunner(opts: CliRunnerOptions): ModelRunner {
-  return async (callDir: string): Promise<ModelAnswer> => {
+  return async (callDir: string, limitMs?: number): Promise<ModelAnswer> => {
+    const limit = limitMs ?? opts.timeoutMs;
     let token: string;
     try {
       token = opts.token();
@@ -76,7 +77,8 @@ export function cliModelRunner(opts: CliRunnerOptions): ModelRunner {
       HOME: process.env.HOME ?? "/",
       CLAUDE_CODE_OAUTH_TOKEN: token,
       CONDITION_TRIAGE_MODEL: opts.model,
-      CONDITION_TRIAGE_CALL_TIMEOUT_MS: String(opts.timeoutMs),
+      // Read by claudeCall only without sudo (which keeps no such variable): production uses each mode's own limit.
+      CONDITION_TRIAGE_CALL_TIMEOUT_MS: String(limit),
       ...(opts.claudeBin == null ? {} : { CONDITION_TRIAGE_CLAUDE_BIN: opts.claudeBin }),
       ...opts.extraEnv,
     };
@@ -100,7 +102,7 @@ export function cliModelRunner(opts: CliRunnerOptions): ModelRunner {
           }
         }
         resolve(1);
-      }, opts.timeoutMs + BACKSTOP_GRACE_MS);
+      }, limit + BACKSTOP_GRACE_MS);
       child.on("error", () => {
         clearTimeout(backstop);
         resolve("spawn_failed");
@@ -111,7 +113,7 @@ export function cliModelRunner(opts: CliRunnerOptions): ModelRunner {
       });
     });
     if (code === "spawn_failed") return { fatal: `could not start ${command}` };
-    if (abandoned || code === CALL_TIMEOUT_EXIT) return { failure: `the CLI timed out after ${Math.round(opts.timeoutMs / 60_000)} min` };
+    if (abandoned || code === CALL_TIMEOUT_EXIT) return { failure: `the call timed out after ${Math.max(1, Math.round(limit / 60_000))} min` };
     if (code === CLI_MISSING_EXIT) return { fatal: "the Claude CLI is not installed where the call looks for it" };
     const answer = path.join(callDir, "answer.json");
     if (!fs.existsSync(answer)) return { failure: `the call wrote no answer (exit ${code})` };

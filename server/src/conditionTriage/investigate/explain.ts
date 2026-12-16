@@ -114,24 +114,100 @@ export function listedMissingAction(listed: BrokerListedMovement, accounts: Fint
   };
 }
 
+/** One answer on the key, with the text of the question it answers (null for a free note). */
+export type KeyAnswer = { id: number; finding_id: number | null; question_id: string | null; answer: string; question: string | null };
+
+/** Two question texts are one question when they read the same, spacing and case aside. */
+export function sameQuestion(a: string, b: string): boolean {
+  const n = (q: string) => q.trim().replace(/\s+/g, " ").toLowerCase();
+  return n(a) === n(b);
+}
+
+/** The rules' question when several listed movements each close the difference (§3.6: asked once). */
+export const WHICH_LISTED_QUESTION =
+  "Fintual lists more than one movement the ledger lacks, and booking any one of them closes the difference. Which one did you make?";
+
+/** A listed movement as a choice: kind, day and size, as the list states them. */
+function choiceOf(l: BrokerListedMovement): string {
+  const size = l.units != null ? `${l.units} ${l.ticker ?? ""}`.trim() : `${l.amount} ${l.currency}`;
+  return `${l.kind} of ${l.occurred_on}, ${size}`.slice(0, 80);
+}
+
+/** The rules' finding and the answers it took into account (`answers_seen`). */
+export type RulesFinding = { draft: FindingDraft; answers_seen: number[] };
+
 /**
- * The rules' finding, when one listed movement of Fintual's list explains the whole difference;
- * else null (the worker reproduces and may ask the model). `accounts` names the Fintual wallet and
- * peso balance (the slice's stock account is the holder).
+ * The rules' finding, when Fintual's list explains the whole difference; else null (the worker
+ * reproduces and may ask the model). One listed movement that closes it is the fix. Two to four are
+ * a question (which one?), asked once: an answer naming one of them makes that one the fix; any
+ * other answer («Other…», a note) goes on to the investigation with the answers. `accounts` names
+ * the Fintual wallet and peso balance (the slice's stock account is the holder).
  */
-export function rulesFinding(slice: ConditionSlice, explanation: Explanation, accounts: Omit<FintualListedAccounts, "stock">): FindingDraft | null {
-  if (slice.broker !== "fintual" || explanation.class !== "listed_missing" || explanation.missing.length !== 1) return null;
-  const only = explanation.missing[0];
-  const listed = only?.problem.listed;
-  if (only == null || listed == null) return null;
+export function rulesFinding(
+  slice: ConditionSlice,
+  explanation: Explanation,
+  accounts: Omit<FintualListedAccounts, "stock">,
+  answers: readonly KeyAnswer[] = []
+): RulesFinding | null {
+  if (slice.broker !== "fintual" || explanation.class !== "listed_missing") return null;
   const stock = slice.family === "broker-holding:" ? slice.holder : null;
-  if (!bookedFromTheList(listed, { ...accounts, stock })) return null;
-  const action = listedMissingAction(listed, { ...accounts, stock });
+  const candidates = explanation.missing.filter((p) => p.problem.listed != null && bookedFromTheList(p.problem.listed, { ...accounts, stock }));
+  if (candidates.length !== explanation.missing.length || candidates.length === 0 || candidates.length > 4) return null;
+  if (candidates.length === 1) {
+    const only = candidates[0];
+    return only == null ? null : { draft: listedFix(slice, only, { ...accounts, stock }, null), answers_seen: [] };
+  }
+  const answered = answers.filter((a) => a.question != null && sameQuestion(a.question, WHICH_LISTED_QUESTION));
+  const newest = answered.at(-1);
+  if (newest != null) {
+    const chosen = candidates.find((p) => p.problem.listed != null && sameQuestion(choiceOf(p.problem.listed), newest.answer));
+    return chosen == null ? null : { draft: listedFix(slice, chosen, { ...accounts, stock }, newest.answer), answers_seen: [newest.id] };
+  }
+  return {
+    draft: {
+      verdict: "unknown",
+      confidence: "medium",
+      summary: `Fintual's list has ${candidates.length} movements the ledger lacks, and booking any one of them closes the difference.`,
+      evidence: [
+        ...candidates.map((p) => ({ kind: "row" as const, ref: `broker_list_compares:${p.compare_id}`, note: `listed_missing: ${p.problem.why}`.slice(0, 300) })),
+        ...newestReadEvidence(slice),
+      ],
+      options: [],
+      questions: [
+        {
+          id: "q1",
+          text: WHICH_LISTED_QUESTION,
+          choices: candidates.flatMap((p) => (p.problem.listed == null ? [] : [choiceOf(p.problem.listed)])),
+          blocks: true,
+        },
+      ],
+      missing_evidence: null,
+      expect_by: null,
+      disclosure: "none",
+      reproduced: null,
+      reproduction: null,
+      model: "rules",
+    },
+    answers_seen: [],
+  };
+}
+
+function newestReadEvidence(slice: ConditionSlice): FindingDraft["evidence"] {
+  return slice.reads.slice(-1).map((r) => ({ kind: "read" as const, ref: `${readTable(slice)}:${r.id}`, note: `status ${r.status}, streak ${r.streak}` }));
+}
+
+/** The data fix booking one listed movement; `chosen` is the user's answer that picked it, if any. */
+function listedFix(slice: ConditionSlice, missing: SliceListProblem, accounts: FintualListedAccounts, chosen: string | null): FindingDraft {
+  const listed = missing.problem.listed;
+  if (listed == null) throw new Error("listedFix: a problem without its listed movement");
   const option: TriageOption = {
     id: "a",
     label: `Book the listed ${listed.kind} of ${listed.occurred_on}`,
-    why: `Fintual lists this movement and the ledger does not have it; booking it as the list's import does closes the difference.`,
-    actions: [action],
+    why:
+      chosen == null
+        ? "Fintual lists this movement and the ledger does not have it; booking it as the list's import does closes the difference."
+        : `You answered that you made this one («${chosen}»); booking it as the list's import does closes the difference.`.slice(0, 400),
+    actions: [listedMissingAction(listed, accounts)],
     code_pointers: [],
     pattern: "broker.listed_missing",
     proof: null,
@@ -141,8 +217,8 @@ export function rulesFinding(slice: ConditionSlice, explanation: Explanation, ac
     confidence: "high",
     summary: `Fintual's list has a ${listed.kind} on ${listed.occurred_on} that the ledger does not; it accounts for the whole difference.`,
     evidence: [
-      { kind: "row", ref: `broker_list_compares:${only.compare_id}`, note: `listed_missing: ${only.problem.why}`.slice(0, 300) },
-      ...slice.reads.slice(-1).map((r) => ({ kind: "read" as const, ref: `${readTable(slice)}:${r.id}`, note: `status ${r.status}, streak ${r.streak}` })),
+      { kind: "row", ref: `broker_list_compares:${missing.compare_id}`, note: `listed_missing: ${missing.problem.why}`.slice(0, 300) },
+      ...newestReadEvidence(slice),
     ],
     options: [option],
     questions: [],

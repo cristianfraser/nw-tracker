@@ -30,7 +30,8 @@ export type MapContext = {
   real: ConditionSlice;
   /** The Fintual wallet and peso balance (a listed booking's legs); null on a broker with no list import. */
   fintual: Omit<FintualListedAccounts, "stock"> | null;
-  reproduction: TriageReproduction;
+  /** The verified reproduction the model saw; null when it saw the real slice (`disclosure: "real"`, §2.5). */
+  reproduction: TriageReproduction | null;
   model: string;
 };
 
@@ -101,8 +102,8 @@ export function mapFinding(answer: ModelFinding, ctx: MapContext): FindingDraft 
     })),
     missing_evidence: answer.missing_evidence == null ? null : text(answer.missing_evidence, "missing evidence").slice(0, 400),
     expect_by: answer.verdict === "transient" && newestDay != null && answer.expect_by_days != null ? addDaysIso(newestDay, answer.expect_by_days) : null,
-    disclosure: "synthetic",
-    reproduced: true,
+    disclosure: ctx.reproduction == null ? "real" : "synthetic",
+    reproduced: ctx.reproduction == null ? null : true,
     reproduction: ctx.reproduction,
     model: ctx.model,
   };

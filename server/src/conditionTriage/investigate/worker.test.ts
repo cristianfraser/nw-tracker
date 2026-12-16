@@ -6,6 +6,7 @@
  * the answer is mapped back onto the real rows. The stub records the CLI's arguments and environment.
  * Synthetic fixtures only.
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -29,11 +30,14 @@ import { recordBrokerListCompare } from "../brokerListCompares.js";
 import type { ModelFinding } from "./modelAnswer.js";
 
 const PREFIX = "vitest triage worker";
-const READ_DAY = "2098-05-29";
+const READ_DAY = "2025-05-29";
 const RULE_TICKER = "ZZWR";
 const MODEL_TICKER = "ZZWM";
 const SHADOW_TICKER = "ZZWS";
 const NO_CLI_TICKER = "ZZWN";
+const ASK_TICKER = "ZZWQ";
+const REAL_TICKER = "ZZWX";
+const CODE_TICKER = "ZZWC";
 const serverDir = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..", "..");
 const repoRoot = path.resolve(serverDir, "..");
 
@@ -45,9 +49,19 @@ let jobFloor = 0;
 let compareFloor = 0;
 let messageFloor = 0;
 let minute = 0;
+/** A stand-in for the triage user's clone: a git repository of its own, at `cloneCommit`. */
+let clone = "";
+let cloneCommit = "";
 const envBefore = process.env.NW_CONDITION_TRIAGE_DIR;
 
 function account(slug: string, name: string, ticker: string | null = null): number {
+  // A held ticker is a registered instrument: the payload builders the fix review measures read it.
+  if (ticker != null) {
+    db.prepare(
+      `INSERT OR IGNORE INTO market_symbols (ticker, quote_currency, market_kind, display_symbol, source, verified_at) VALUES (?, 'usd', 'nyse', ?, 'declared', '2025-01-01T00:00:00.000Z')`
+    ).run(ticker, ticker);
+    db.prepare(`INSERT OR IGNORE INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, '2025-01-02', 35, 'usd')`).run(ticker);
+  }
   const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = ?`).get(slug) as { id: number };
   return Number(
     db
@@ -80,19 +94,123 @@ function options(runModel: ModelRunner, send: boolean): WorkerOptions {
     handoffDir: path.join(triageDir, "work", "handoff"),
     denyPaths: [path.join(serverDir, "data")],
     runModel,
+    commit: cloneCommit,
     send,
     model: "stub",
     capMs: 10 * 60_000,
     heartbeatMs: 1_000,
-    log: () => {},
+    log: (line: string) => {
+      if (process.env.TRIAGE_TEST_LOG === "1") console.log(`[worker] ${line}`);
+    },
   };
 }
 
-type FindingRow = { id: number; verdict: string; model: string; disclosure: string; reproduced: number | null; options_json: string; summary: string; evidence_json: string };
+/**
+ * A stand-in `claude`: records its arguments, environment and folder, and prints the canned answer;
+ * a call with Edit allowed (a code fix) first writes the files `STUB_FILES` names into its folder.
+ */
+function stubCli(dir: string): string {
+  const stub = path.join(dir, "claude");
+  fs.writeFileSync(
+    stub,
+    [
+      "#!/usr/bin/env node",
+      'const fs = require("node:fs");',
+      'const path = require("node:path");',
+      "const argv = process.argv.slice(2);",
+      'const code = (argv[argv.indexOf("--tools") + 1] || "").includes("Edit");',
+      "fs.writeFileSync(code ? process.env.STUB_RECORD_CODE : process.env.STUB_RECORD, JSON.stringify({ argv, env: Object.keys(process.env), cwd: process.cwd() }));",
+      "if (code) for (const [file, text] of Object.entries(JSON.parse(process.env.STUB_FILES))) {",
+      "  fs.mkdirSync(path.dirname(path.join(process.cwd(), file)), { recursive: true });",
+      "  fs.writeFileSync(path.join(process.cwd(), file), text);",
+      "}",
+      "process.stdout.write(fs.readFileSync(code ? process.env.STUB_CODE_ANSWER : process.env.STUB_ANSWER, 'utf8'));",
+    ].join("\n")
+  );
+  fs.chmodSync(stub, 0o755);
+  return stub;
+}
+
+type StubCall = { argv: string[]; env: string[]; cwd: string };
+function stubRecord(file: string): StubCall {
+  return parseJsonWith(z.object({ argv: z.array(z.string()), env: z.array(z.string()), cwd: z.string() }), fs.readFileSync(file, "utf8"), "stub record");
+}
+
+/** A runner over the stub, answering `answer` to an investigation and `code` to a code fix (writing `files`). */
+function stubRunner(name: string, answer: ModelFinding, code?: { answer: unknown; files: Record<string, string> }): { runner: ModelRunner; record: string; recordCode: string } {
+  const dir = fs.mkdtempSync(path.join(triageDir, `stub-${name}-`));
+  const write = (file: string, structured: unknown) => {
+    fs.writeFileSync(path.join(dir, file), JSON.stringify({ type: "result", subtype: "success", is_error: false, structured_output: structured }));
+    return path.join(dir, file);
+  };
+  const gate = path.join(dir, "gate.sh");
+  fs.writeFileSync(gate, "#!/bin/sh\necho \"gate on $(git rev-parse --abbrev-ref HEAD)\"\nexit 0\n");
+  fs.chmodSync(gate, 0o755);
+  const record = path.join(dir, "record.json");
+  const recordCode = path.join(dir, "record-code.json");
+  const runner = cliModelRunner({
+    token: () => "vitest-token",
+    model: "stub-model",
+    claudeBin: stubCli(dir),
+    sudo: null,
+    timeoutMs: 120_000,
+    extraEnv: {
+      STUB_ANSWER: write("answer.json", answer),
+      STUB_CODE_ANSWER: write("code.json", code?.answer ?? {}),
+      STUB_FILES: JSON.stringify(code?.files ?? {}),
+      STUB_RECORD: record,
+      STUB_RECORD_CODE: recordCode,
+      CONDITION_TRIAGE_CLONE: clone,
+      CONDITION_TRIAGE_GATE: gate,
+      // An API key the caller's environment had must never reach the CLI.
+      ANTHROPIC_API_KEY: "vitest-must-not-pass",
+      ANTHROPIC_AUTH_TOKEN: "vitest-must-not-pass",
+    },
+  });
+  return { runner, record, recordCode };
+}
+
+/** A doubled buy of `ticker`: the ledger holds the last purchase twice. */
+function doubledBuy(ticker: string, days: [string, string, string], shares: [number, number], amounts: [number, number]): number {
+  const stock = account("brokerage_acciones__spy", ticker, ticker);
+  insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: amounts[0], currency: "usd", occurredOn: days[0], unitsDelta: shares[0], flowKind: "stock_buy" });
+  insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: amounts[1], currency: "usd", occurredOn: days[1], unitsDelta: shares[1], flowKind: "stock_buy" });
+  insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: amounts[1], currency: "usd", occurredOn: days[2], unitsDelta: shares[1], flowKind: "stock_buy" });
+  read(ticker, String(shares[0] + shares[1]));
+  read(ticker, String(shares[0] + shares[1]));
+  return stock;
+}
+
+type ReviewRow = { status: string; kind: string; branch: string | null; error: string | null; measured_json: string; diff_text: string | null; explanation_json: string | null };
+function reviewOf(findingId: number | undefined): ReviewRow | undefined {
+  return db
+    .prepare(`SELECT status, kind, branch, error, measured_json, diff_text, explanation_json FROM condition_fix_reviews WHERE finding_id = ?`)
+    .get(findingId) as ReviewRow | undefined;
+}
+
+type FindingRow = {
+  id: number;
+  verdict: string;
+  model: string;
+  disclosure: string;
+  reproduced: number | null;
+  options_json: string;
+  questions_json: string;
+  answers_seen_json: string;
+  summary: string;
+  evidence_json: string;
+};
 function findingsOf(key: string): FindingRow[] {
   return db
-    .prepare(`SELECT id, verdict, model, disclosure, reproduced, options_json, summary, evidence_json FROM condition_findings WHERE condition_key = ? ORDER BY id`)
+    .prepare(
+      `SELECT id, verdict, model, disclosure, reproduced, options_json, questions_json, answers_seen_json, summary, evidence_json
+       FROM condition_findings WHERE condition_key = ? ORDER BY id`
+    )
     .all(key) as FindingRow[];
+}
+
+function answersSeen(f: FindingRow | undefined): number[] {
+  return parseJsonWith(z.array(z.number()), f?.answers_seen_json ?? "[]", "answers_seen");
 }
 
 function jobResult(id: number): { status: string; result: string | null } {
@@ -100,6 +218,8 @@ function jobResult(id: number): { status: string; result: string | null } {
 }
 
 beforeAll(async () => {
+  // The triage is off by default; these tests run it (the file reset puts the env back).
+  process.env.CONDITION_TRIAGE_ENABLED = "1";
   triageDir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-triage-worker-"));
   process.env.NW_CONDITION_TRIAGE_DIR = triageDir;
   jobFloor = (db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM jobs`).get() as { id: number }).id;
@@ -108,6 +228,15 @@ beforeAll(async () => {
   wallet = account("cash_eqs__cash_savings__broker_usd__usd", "USD");
   db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'fintual|usd')`).run(wallet);
   await loadAnswerSchema();
+  clone = path.join(triageDir, "clone");
+  fs.mkdirSync(path.join(clone, "server", "src"), { recursive: true });
+  fs.writeFileSync(path.join(clone, "server", "src", "holdings.ts"), "export const shares = (n: number): number => n;\n");
+  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=vitest", "-c", "user.email=vitest@localhost", ...args], { cwd: clone, encoding: "utf8" });
+  git("init", "--quiet");
+  git("add", "--all");
+  git("commit", "--quiet", "-m", "start");
+  cloneCommit = git("rev-parse", "HEAD").trim();
+  git("checkout", "--quiet", "--detach", cloneCommit);
   const app = express();
   app.use(express.json());
   const auth = { token: null, allowRemote: false, demoMode: false };
@@ -123,7 +252,14 @@ afterAll(async () => {
   await new Promise<void>((r) => server.close(() => r()));
   const ids = (db.prepare(`SELECT id FROM accounts WHERE name LIKE ?`).all(`${PREFIX}%`) as { id: number }[]).map((r) => r.id);
   const ph = ids.map(() => "?").join(", ");
-  for (const t of [RULE_TICKER, MODEL_TICKER, SHADOW_TICKER, NO_CLI_TICKER]) db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(brokerHoldingConditionKey("fintual", t));
+  for (const t of [RULE_TICKER, MODEL_TICKER, SHADOW_TICKER, NO_CLI_TICKER, ASK_TICKER, REAL_TICKER, CODE_TICKER]) {
+    const key = brokerHoldingConditionKey("fintual", t);
+    db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key);
+    db.prepare(`DELETE FROM condition_answers WHERE condition_key = ?`).run(key);
+    db.prepare(`DELETE FROM condition_triage_attempts WHERE condition_key = ?`).run(key);
+    db.prepare(`DELETE FROM equity_daily WHERE ticker = ?`).run(t);
+    db.prepare(`DELETE FROM market_symbols WHERE ticker = ?`).run(t);
+  }
   db.prepare(`DELETE FROM app_messages WHERE id > ? AND (condition_key = 'condition-triage' OR job_id > ?)`).run(messageFloor, jobFloor);
   db.prepare(`DELETE FROM broker_holding_reads WHERE source_ref = 'vitest-triage-worker'`).run();
   db.prepare(`DELETE FROM broker_list_compares WHERE id > ?`).run(compareFloor);
@@ -139,7 +275,7 @@ afterAll(async () => {
 describe("the triage worker", () => {
   it("answers a listed buy the ledger lacks with the coded rule, and builds its fix review", { timeout: 120_000 }, async () => {
     const stock = account("brokerage_acciones__spy", RULE_TICKER, RULE_TICKER);
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 70, currency: "usd", occurredOn: "2098-05-04", unitsDelta: 2, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 70, currency: "usd", occurredOn: "2025-05-04", unitsDelta: 2, flowKind: "stock_buy" });
     read(RULE_TICKER, "2");
     read(RULE_TICKER, "2.5");
     read(RULE_TICKER, "2.5");
@@ -153,8 +289,8 @@ describe("the triage worker", () => {
           movement_id: null,
           listed: {
             list_id: "vitest-worker-1",
-            occurred_on: "2098-05-20",
-            occurred_at: "2098-05-20T15:00:00Z",
+            occurred_on: "2025-05-20",
+            occurred_at: "2025-05-20T15:00:00Z",
             kind: "buy",
             ticker: RULE_TICKER,
             amount: 17.5,
@@ -192,6 +328,7 @@ describe("the triage worker", () => {
     const done = jobResult(jobId ?? 0);
     expect(done.status).toBe("done");
     expect(done.result).toContain('"outcome":"finding"');
+    expect(reviewOf(finding?.id)?.error ?? null).toBeNull();
     const review = db.prepare(`SELECT status, kind FROM condition_fix_reviews WHERE finding_id = ?`).get(finding?.id) as { status: string; kind: string } | undefined;
     expect(review).toEqual({ status: "ready", kind: "data" });
 
@@ -206,16 +343,28 @@ describe("the triage worker", () => {
 
   it("reproduces a doubled buy, asks the stub CLI and maps its answer back", { timeout: 180_000 }, async () => {
     const stock = account("brokerage_acciones__spy", MODEL_TICKER, MODEL_TICKER);
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 52.4, currency: "usd", occurredOn: "2098-05-05", unitsDelta: 1.5, flowKind: "stock_buy" });
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 33.1, currency: "usd", occurredOn: "2098-05-21", unitsDelta: 0.875, flowKind: "stock_buy" });
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 33.1, currency: "usd", occurredOn: "2098-05-22", unitsDelta: 0.875, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 52.4, currency: "usd", occurredOn: "2025-05-05", unitsDelta: 1.5, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 33.1, currency: "usd", occurredOn: "2025-05-21", unitsDelta: 0.875, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 33.1, currency: "usd", occurredOn: "2025-05-22", unitsDelta: 0.875, flowKind: "stock_buy" });
     read(MODEL_TICKER, "2.375");
     read(MODEL_TICKER, "2.375");
     const key = brokerHoldingConditionKey("fintual", MODEL_TICKER);
     const queued = await call<{ job: { id: number } }>("POST", "/api/conditions/triage", { condition_key: key });
     expect(queued.status).toBe(200);
 
-    const stubDir = fs.mkdtempSync(path.join(triageDir, "stub-"));
+    // The user's notes before the job: one with the real figure and day (scrubbed into references),
+    // one with a figure the slice does not explain (left out).
+    const noted = await call<{ answers: { id: number }[] }>("POST", "/api/conditions/answers", {
+      condition_key: key,
+      finding_id: null,
+      answers: [{ question_id: null, text: "I think the 33,1 buy of 2025-05-21 was entered twice" }],
+    });
+    expect(noted.status).toBe(201);
+    const left = await call<{ answers: { id: number }[] }>("POST", "/api/conditions/answers", {
+      condition_key: key,
+      finding_id: null,
+      answers: [{ question_id: null, text: "it went to account 4417-2290" }],
+    });
     const answer: ModelFinding = {
       verdict: "unknown",
       confidence: "medium",
@@ -226,30 +375,7 @@ describe("the triage worker", () => {
       missing_evidence: null,
       expect_by_days: null,
     };
-    const answerFile = path.join(stubDir, "answer.json");
-    fs.writeFileSync(answerFile, JSON.stringify({ type: "result", subtype: "success", is_error: false, structured_output: answer }));
-    const record = path.join(stubDir, "record.json");
-    const stub = path.join(stubDir, "claude");
-    fs.writeFileSync(
-      stub,
-      [
-        "#!/usr/bin/env node",
-        'const fs = require("node:fs");',
-        "fs.writeFileSync(process.env.STUB_RECORD, JSON.stringify({ argv: process.argv.slice(2), env: Object.keys(process.env), cwd: process.cwd() }));",
-        "process.stdout.write(fs.readFileSync(process.env.STUB_ANSWER, 'utf8'));",
-      ].join("\n")
-    );
-    fs.chmodSync(stub, 0o755);
-
-    const runner = cliModelRunner({
-      token: () => "vitest-token",
-      model: "stub-model",
-      claudeBin: stub,
-      sudo: null,
-      timeoutMs: 120_000,
-      // An API key the caller's environment had must never reach the CLI.
-      extraEnv: { STUB_ANSWER: answerFile, STUB_RECORD: record, ANTHROPIC_API_KEY: "vitest-must-not-pass", ANTHROPIC_AUTH_TOKEN: "vitest-must-not-pass" },
-    });
+    const { runner, record } = stubRunner("model", answer);
     const jobId = await runTriageWorker(options(runner, true));
     expect(jobId).toBe(queued.body.job.id);
     const done = jobResult(jobId ?? 0);
@@ -257,8 +383,8 @@ describe("the triage worker", () => {
 
     const [finding] = findingsOf(key);
     expect(finding).toMatchObject({ verdict: "unknown", model: "stub", disclosure: "synthetic", reproduced: 1 });
-    expect(finding?.summary).toContain("2098-05-21");
-    const realThird = db.prepare(`SELECT id FROM movements WHERE to_account_id = ? AND occurred_on = '2098-05-22'`).get(stock) as { id: number };
+    expect(finding?.summary).toContain("2025-05-21");
+    const realThird = db.prepare(`SELECT id FROM movements WHERE to_account_id = ? AND occurred_on = '2025-05-22'`).get(stock) as { id: number };
     expect(finding?.evidence_json).toContain(`movements:${realThird.id}`);
 
     // The model's SQL tool opens the read-only copy in the call folder, as the CLI would.
@@ -275,7 +401,7 @@ describe("the triage worker", () => {
     );
     expect(rows.rows[0]?.n).toBeGreaterThanOrEqual(3);
 
-    const seen = parseJsonWith(z.object({ argv: z.array(z.string()), env: z.array(z.string()), cwd: z.string() }), fs.readFileSync(record, "utf8"), "stub record");
+    const seen = stubRecord(record);
     expect(seen.env).toContain("CLAUDE_CODE_OAUTH_TOKEN");
     expect(seen.env).not.toContain("ANTHROPIC_API_KEY");
     expect(seen.env).not.toContain("ANTHROPIC_AUTH_TOKEN");
@@ -290,13 +416,19 @@ describe("the triage worker", () => {
     const prompt = flag("-p") ?? "";
     expect(prompt).toContain("repro-");
     expect(prompt).not.toContain(MODEL_TICKER);
-    expect(prompt).not.toContain("2098-05-21");
+    expect(prompt).not.toContain("2025-05-21");
+    // The note is in its own block, its figure a reference; the other is left out, and only the first was taken into account.
+    expect(prompt).toMatch(/A note: I think the \{M\d\} buy of \d{4}-\d{2}-\d{2} was entered twice/);
+    expect(prompt).toContain("one answer is left out");
+    expect(prompt).not.toContain("4417");
+    expect(answersSeen(finding)).toEqual([noted.body.answers[0]?.id]);
+    expect(answersSeen(finding)).not.toContain(left.body.answers[0]?.id);
   });
 
   it("in the shadow fortnight records a verified reproduction as what it would have sent, and sends nothing", { timeout: 180_000 }, async () => {
     const stock = account("brokerage_acciones__spy", SHADOW_TICKER, SHADOW_TICKER);
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 21.9, currency: "usd", occurredOn: "2098-05-12", unitsDelta: 0.625, flowKind: "stock_buy" });
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 21.9, currency: "usd", occurredOn: "2098-05-13", unitsDelta: 0.625, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 21.9, currency: "usd", occurredOn: "2025-05-12", unitsDelta: 0.625, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 21.9, currency: "usd", occurredOn: "2025-05-13", unitsDelta: 0.625, flowKind: "stock_buy" });
     read(SHADOW_TICKER, "0.625");
     read(SHADOW_TICKER, "0.625");
     const key = brokerHoldingConditionKey("fintual", SHADOW_TICKER);
@@ -315,8 +447,8 @@ describe("the triage worker", () => {
 
   it("fails the job when the CLI is not installed: no other condition would get an answer either", { timeout: 180_000 }, async () => {
     const stock = account("brokerage_acciones__spy", NO_CLI_TICKER, NO_CLI_TICKER);
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 44.6, currency: "usd", occurredOn: "2098-05-14", unitsDelta: 1.25, flowKind: "stock_buy" });
-    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 44.6, currency: "usd", occurredOn: "2098-05-15", unitsDelta: 1.25, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 44.6, currency: "usd", occurredOn: "2025-05-14", unitsDelta: 1.25, flowKind: "stock_buy" });
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 44.6, currency: "usd", occurredOn: "2025-05-15", unitsDelta: 1.25, flowKind: "stock_buy" });
     read(NO_CLI_TICKER, "1.25");
     read(NO_CLI_TICKER, "1.25");
     const key = brokerHoldingConditionKey("fintual", NO_CLI_TICKER);
@@ -327,5 +459,194 @@ describe("the triage worker", () => {
     expect(done.status).toBe("failed");
     expect(done.result).toContain("not installed");
     expect(findingsOf(key)).toEqual([]);
+  });
+
+  it("asks which listed movement it was, once; the answer makes that one the fix", { timeout: 180_000 }, async () => {
+    const stock = account("brokerage_acciones__spy", ASK_TICKER, ASK_TICKER);
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 70, currency: "usd", occurredOn: "2025-05-04", unitsDelta: 2, flowKind: "stock_buy" });
+    read(ASK_TICKER, "2");
+    read(ASK_TICKER, "2.5");
+    read(ASK_TICKER, "2.5");
+    const listed = (day: string, id: string) => ({
+      kind: "listed_missing" as const,
+      movement_id: null,
+      listed: {
+        list_id: id,
+        occurred_on: day,
+        occurred_at: `${day}T15:00:00Z`,
+        kind: "buy",
+        ticker: ASK_TICKER,
+        amount: 17.5,
+        currency: "usd",
+        units: 0.5,
+        counter_amount: null,
+        counter_currency: null,
+        title: "Compra listed",
+      },
+      why: "not in the ledger",
+      booked_units: null,
+      gate: "shares" as const,
+    });
+    recordBrokerListCompare({
+      broker: "fintual",
+      readAt: `${READ_DAY}T12:58:00-04:00`,
+      list: null,
+      problems: [listed("2025-05-18", "vitest-ask-1"), listed("2025-05-20", "vitest-ask-2")],
+      written: 0,
+    });
+    const key = brokerHoldingConditionKey("fintual", ASK_TICKER);
+    expect((await call("POST", "/api/conditions/triage", { condition_key: key })).status).toBe(200);
+    const noModel: ModelRunner = async () => ({ failure: "not expected" });
+    await runTriageWorker(options(noModel, true));
+    const [asked] = findingsOf(key);
+    expect(asked).toMatchObject({ verdict: "unknown", model: "rules" });
+    const question = parseJsonWith(z.array(z.object({ id: z.string(), choices: z.array(z.string()) }).passthrough()), asked?.questions_json ?? "[]", "questions")[0];
+    expect(question?.choices).toHaveLength(2);
+    const choice = question?.choices.find((c) => c.includes("2025-05-20"));
+    if (choice == null) throw new Error("no choice for the second listed buy");
+
+    // The answer queues the next job at once.
+    const answered = await call<{ answers: { id: number }[] }>("POST", "/api/conditions/answers", {
+      condition_key: key,
+      finding_id: asked?.id ?? 0,
+      answers: [{ question_id: "q1", text: choice }],
+    });
+    expect(answered.status).toBe(201);
+    await runTriageWorker(options(noModel, true));
+    const fixed = findingsOf(key)[1];
+    expect(fixed).toMatchObject({ verdict: "data_fix", model: "rules" });
+    expect(answersSeen(fixed)).toEqual([answered.body.answers[0]?.id]);
+    expect(parseJsonWith(z.array(z.unknown()), fixed?.questions_json ?? "[]", "questions")).toEqual([]);
+    expect(fixed?.options_json).toContain("2025-05-20");
+    // Its review measured what the fix moves: the stock account's own bundle among the payloads.
+    const review = reviewOf(fixed?.id);
+    expect(review?.status).toBe("ready");
+    const measured = parseJsonWith(z.array(z.object({ endpoint: z.string(), path: z.string() }).passthrough()), review?.measured_json ?? "[]", "measured");
+    expect(measured.length).toBeGreaterThan(0);
+    expect(measured.some((m) => m.endpoint === `/api/accounts/${stock}/detail-bundle?unit=clp`)).toBe(true);
+  });
+
+  it("investigates with real figures only at the user's click and with sending on; a real finding gets no prepared code fix", { timeout: 240_000 }, async () => {
+    doubledBuy(REAL_TICKER, ["2025-05-06", "2025-05-23", "2025-05-24"], [1.125, 0.75], [61.3, 27.8]);
+    const key = brokerHoldingConditionKey("fintual", REAL_TICKER);
+    // A finding that did not reproduce, as the worker writes it, then the user's «Investigate with real figures».
+    const episode = db.prepare(`SELECT MIN(id) AS first, MAX(id) AS newest FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).get(key) as {
+      first: number;
+      newest: number;
+    };
+    const local = Number(
+      db
+        .prepare(
+          `INSERT INTO condition_findings (condition_key, episode_message_id, basis_message_id, verdict, confidence, summary, evidence_json, missing_evidence, model, disclosure, reproduced, snapshot_at)
+           VALUES (?, ?, ?, 'unknown', 'low', 'Could not reproduce.', '[]', 'The real rows.', 'rules', 'none', 0, ?)`
+        )
+        .run(key, episode.first, episode.newest, new Date().toISOString()).lastInsertRowid
+    );
+    expect((await call("POST", `/api/conditions/findings/${local}/disclosure`, { level: "real" })).status).toBe(200);
+
+    let modelCalls = 0;
+    const shadowJob = await runTriageWorker(
+      options(async () => {
+        modelCalls += 1;
+        return { failure: "not expected" };
+      }, false)
+    );
+    expect(modelCalls).toBe(0);
+    const shadow = jobResult(shadowJob ?? 0);
+    expect(shadow.result).toContain('"outcome":"skipped"');
+    expect(shadow.result).toContain("shadow: would investigate with real figures");
+
+    const answer: ModelFinding = {
+      verdict: "code_bug",
+      confidence: "high",
+      summary: "{M3} repeats {M2}: the import books a fill twice.",
+      evidence: [{ kind: "row", ref: "M3", note: "The same fill as {M2}." }],
+      options: [
+        {
+          id: "a",
+          label: "Book each fill once",
+          why: "The wallet list import does not see a fill it already booked.",
+          book_listed: null,
+          code_pointers: [{ file: "server/src/fintualWalletListApply.ts", line: 1, change: "match a fill already booked" }],
+        },
+      ],
+      questions: [],
+      missing_evidence: null,
+      expect_by_days: null,
+    };
+    const { runner, record } = stubRunner("real", answer);
+    expect((await call("POST", "/api/conditions/triage", { condition_key: key })).status).toBe(200);
+    await runTriageWorker(options(runner, true));
+    const real = findingsOf(key).find((f) => f.model === "stub");
+    expect(real).toMatchObject({ verdict: "code_bug", disclosure: "real", reproduced: null });
+    const prompt = stubRecord(record).argv[stubRecord(record).argv.indexOf("-p") + 1] ?? "";
+    expect(prompt).toContain("real slice");
+    expect(prompt).toContain(REAL_TICKER);
+    // Seen real figures: no code fix was prepared at triage time, and one asked for is refused with why.
+    expect(reviewOf(real?.id)).toBeUndefined();
+    expect((await call("POST", `/api/conditions/findings/${real?.id}/review`, { option: "a" })).status).toBe(200);
+    await runTriageWorker(options(runner, true));
+    const review = reviewOf(real?.id);
+    expect(review).toMatchObject({ status: "failed", kind: "code", branch: null });
+    expect(review?.error).toContain("disclosure is real");
+  });
+
+  it("prepares a sure code bug's fix on a branch of the clone, checks it and runs the gate", { timeout: 240_000 }, async () => {
+    doubledBuy(CODE_TICKER, ["2025-05-07", "2025-05-25", "2025-05-26"], [2.25, 0.375], [83.6, 14.9]);
+    const key = brokerHoldingConditionKey("fintual", CODE_TICKER);
+    const answer: ModelFinding = {
+      verdict: "code_bug",
+      confidence: "high",
+      summary: "{M3} repeats {M2}: the import books a fill twice.",
+      evidence: [{ kind: "row", ref: "M3", note: "The same fill as {M2}." }],
+      options: [
+        {
+          id: "a",
+          label: "Book each fill once",
+          why: "The import does not see a fill it already booked.",
+          book_listed: null,
+          code_pointers: [{ file: "server/src/holdings.ts", line: 1, change: "count each fill once" }],
+        },
+      ],
+      questions: [],
+      missing_evidence: null,
+      expect_by_days: null,
+    };
+    const code = {
+      answer: {
+        what_went_wrong: "A fill was booked twice.",
+        why: "server/src/holdings.ts counts every row.",
+        the_fix: "Count each fill once.",
+        what_else: "Nothing else calls it.",
+        the_test: "A fill booked twice counts once.",
+        predicted: [{ endpoint: "/api/dashboard/page-bundle", path: "rows[].value" }],
+        commit_message: "Holdings: count each fill once",
+      },
+      files: {
+        "server/src/holdings.ts": "export const shares = (n: number): number => Math.max(0, n);\n",
+        "server/src/holdings.test.ts": "import { shares } from './holdings';\nif (shares(-1) !== 0) throw new Error('fill counted twice');\n",
+      },
+    };
+    const { runner, recordCode } = stubRunner("code", answer, code);
+    expect((await call("POST", "/api/conditions/triage", { condition_key: key })).status).toBe(200);
+    await runTriageWorker(options(runner, true));
+    const [finding] = findingsOf(key);
+    expect(finding).toMatchObject({ verdict: "code_bug", disclosure: "synthetic" });
+    const review = reviewOf(finding?.id);
+    expect(review).toMatchObject({ status: "ready", kind: "code", branch: `triage/${finding?.id}`, error: null });
+    expect(review?.diff_text).toContain("Math.max(0, n)");
+    expect(review?.explanation_json).toContain("Count each fill once.");
+
+    // The call could edit the clone, not the migrations or scripts; the branch holds the commit and the clone is back where it was.
+    const seen = stubRecord(recordCode);
+    expect(fs.realpathSync(seen.cwd)).toBe(fs.realpathSync(clone));
+    const allowed = seen.argv[seen.argv.indexOf("--allowedTools") + 1] ?? "";
+    expect(allowed).toContain(`Edit(/${fs.realpathSync(clone)}/**)`);
+    const settings = fs.readFileSync(path.join(triageDir, "work", "handoff", `code-${finding?.id}`, "a", "settings.json"), "utf8");
+    expect(settings).toContain(`Edit(/${path.join(fs.realpathSync(clone), "server/migrations")}/**)`);
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: clone, encoding: "utf8" }).trim();
+    expect(git("log", "--format=%s", "-1", `triage/${finding?.id}`)).toBe("Holdings: count each fill once");
+    expect(git("rev-parse", "HEAD")).toBe(cloneCommit);
+    expect(git("status", "--porcelain")).toBe("");
   });
 });

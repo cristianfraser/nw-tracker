@@ -6,12 +6,15 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import Database from "better-sqlite3";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { claudeArgs, cliEnvironment, denySettings } from "../../../scripts/conditionTriage/claudeCall.js";
 import { assertNoPersonalFiles, assertWorkDatabase, unrecordedMigrations } from "../../../scripts/conditionTriage/guards.js";
+import { parseNumstat, patchSizeProblems, privacyHits, type PrivacyTerms } from "../../../scripts/conditionTriage/codeReview.js";
+import { payloadDifferences } from "../../../scripts/conditionTriage/measure.js";
 import { cliModelRunner, readCliAnswer } from "../../../scripts/conditionTriage/modelRunner.js";
 import { handleMessage, runTool } from "../../../scripts/conditionTriage/sqlMcp.js";
 
@@ -99,6 +102,15 @@ describe("the worker's refusals", () => {
 });
 
 describe("the CLI call", () => {
+  it("lets a code call edit its checkout only, never migrations, scripts, hooks or git", () => {
+    const args = claudeArgs({ prompt: "p", schema: "{}", model: "opus", mcpConfig: "/m.json", settings: "/s.json", editRoot: "/srv/clone" });
+    expect(args[args.indexOf("--tools") + 1]).toBe("Read,Grep,Glob,Edit,Write,mcp__triage__*");
+    expect(args[args.indexOf("--allowedTools") + 1]).toBe("mcp__triage__sql,mcp__triage__schema,Edit(//srv/clone/**),Write(//srv/clone/**)");
+    expect(denySettings([], "/srv/clone").permissions.deny).toEqual(
+      expect.arrayContaining(["Edit(//srv/clone/server/migrations/**)", "Write(//srv/clone/scripts/**)", "Edit(//srv/clone/.githooks/**)", "Edit(//srv/clone/.git/**)"])
+    );
+  });
+
   it("passes the flags of §1.4 and denies the owner's files", () => {
     const args = claudeArgs({ prompt: "p", schema: "{}", model: "opus", mcpConfig: "/m.json", settings: "/s.json" });
     expect(args).toEqual(expect.arrayContaining(["--output-format", "json", "--strict-mcp-config", "--permission-mode", "dontAsk", "--max-turns", "30"]));
@@ -123,6 +135,23 @@ describe("the CLI call", () => {
     expect(readCliAnswer(text, 0)).toEqual(expected);
   });
 
+  it("never moves a checkout with uncommitted work: a code call there is refused and the work stays", { timeout: 30_000 }, async () => {
+    const checkout = fs.mkdtempSync(path.join(dir, "checkout-dirty-"));
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=vitest", "-c", "user.email=vitest@localhost", ...args], { cwd: checkout, encoding: "utf8" });
+    fs.writeFileSync(path.join(checkout, "a.ts"), "export {};\n");
+    git("init", "--quiet");
+    git("add", "--all");
+    git("commit", "--quiet", "-m", "start");
+    const commit = git("rev-parse", "HEAD").trim();
+    fs.writeFileSync(path.join(checkout, "a.ts"), "export const unsaved = 1;\n");
+    const callDir = fs.mkdtempSync(path.join(dir, "call-code-"));
+    fs.writeFileSync(path.join(callDir, "request.json"), JSON.stringify({ mode: "code", branch: "triage/1", commit }));
+    const run = cliModelRunner({ token: () => "t", model: "m", claudeBin: "/bin/false", sudo: null, timeoutMs: 20_000, extraEnv: { CONDITION_TRIAGE_CLONE: checkout } });
+    expect(await run(callDir)).toEqual({ failure: expect.stringMatching(/no answer/) });
+    expect(fs.readFileSync(path.join(checkout, "a.ts"), "utf8")).toBe("export const unsaved = 1;\n");
+    expect(git("branch", "--list", "triage/*").trim()).toBe("");
+  });
+
   it("stops a call at its time limit, the whole process group", { timeout: 30_000 }, async () => {
     const callDir = fs.mkdtempSync(path.join(dir, "call-"));
     for (const f of ["prompt.md", "schema.json"]) fs.writeFileSync(path.join(callDir, f), f === "schema.json" ? "{}" : "p");
@@ -134,5 +163,58 @@ describe("the CLI call", () => {
     const started = Date.now();
     expect(await run(callDir)).toEqual({ failure: expect.stringMatching(/timed out/) });
     expect(Date.now() - started).toBeLessThan(20_000);
+  });
+});
+
+describe("a prepared code fix's checks (§4.5)", () => {
+  it.each([
+    ["a small fix with its test", "3\t1\tserver/src/a.ts\n12\t0\tserver/src/a.test.ts\n", []],
+    ["nothing", "", ["the call changed nothing"]],
+    ["six files", Array.from({ length: 6 }, (_v, i) => `1\t0\tserver/src/f${i}.ts`).join("\n"), ["6 files changed (at most 5)"]],
+    ["too many lines", "150\t60\tserver/src/a.ts\n", ["210 lines changed (at most 200)"]],
+    ["a migration", "4\t0\tserver/migrations/450_x.sql\n", ["server/migrations/450_x.sql is under server/migrations/"]],
+    ["a script", "1\t1\tscripts/gate.sh\n", ["scripts/gate.sh is under scripts/"]],
+    ["a hook", "1\t1\t.githooks/pre-push\n", [".githooks/pre-push is under .githooks/"]],
+    ["a binary file", "-\t-\tserver/src/logo.png\n", ["server/src/logo.png is a binary file"]],
+  ])("size: %s", (_what, numstat, problems) => {
+    expect(patchSizeProblems(parseNumstat(numstat))).toEqual(problems);
+  });
+
+  const terms: PrivacyTerms = { figures: ["33.1", "1234.56"], days: ["2026-03-24"], ids: ["4711"], texts: ["Cuenta Ahorro Personal"], symbols: ["VOO"] };
+  const diff = (line: string) => `diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-const old = 33.1;\n+${line}\n`;
+
+  it.each([
+    ["clean synthetic values", diff("const shares = 0.875; const day = '2097-01-05';"), [], []],
+    ["a real amount", diff("expect(total).toBe(1234.56);"), [], ["an amount or share count of the real slice"]],
+    ["a real day", diff("const day = '2026-03-24';"), [], ["a day of the real slice"]],
+    ["a real id", diff("const account = 4711;"), [], ["a row id of the real slice"]],
+    ["the real symbol", diff("const ticker = 'VOO';"), [], ["the real symbol"]],
+    ["an account name, any case", diff("name: 'cuenta ahorro personal'"), [], ["a name or text of the real slice"]],
+    ["a figure in the commit message", diff("const x = 1;"), ["Fix the 33.1 fill"], ["an amount or share count of the real slice"]],
+    // Only added lines count: a value the old code had is not the patch's.
+    ["a removed line", diff("const old = 0;"), [], []],
+    // Whole numbers only: 33.15 or 4711.5 are not the slice's values.
+    ["a longer number", diff("const a = 33.15; const b = 47110;"), [], []],
+  ])("privacy: %s", (_what, d, texts, hits) => {
+    expect(privacyHits(d, texts, terms)).toEqual(hits);
+  });
+});
+
+describe("a data fix's measured effect (§4.7)", () => {
+  it("lists the leaves that differ, endpoint by endpoint, without build stamps", () => {
+    const before = { "/a": { generated_at: "t1", rows: [{ v: 1 }, { v: 2 }], total: 3 }, "/b": { n: 1 } };
+    const after = { "/a": { generated_at: "t2", rows: [{ v: 1 }, { v: 5 }, { v: 1 }], total: 7 }, "/b": { n: 1 } };
+    expect(payloadDifferences(before, after)).toEqual([
+      { endpoint: "/a", path: "rows[1].v", before: 2, after: 5 },
+      { endpoint: "/a", path: "rows[2]", before: null, after: { v: 1 } },
+      { endpoint: "/a", path: "total", before: 3, after: 7 },
+    ]);
+  });
+
+  it("shares its limit among the endpoints, so one long series cannot hide another", () => {
+    const series = (k: number) => ({ points: Array.from({ length: 50 }, (_v, i) => i * k) });
+    const out = payloadDifferences({ "/series": series(1), "/card": { value: 1 } }, { "/series": series(2), "/card": { value: 2 } }, 10);
+    expect(out.filter((f) => f.endpoint === "/series")).toHaveLength(5);
+    expect(out.filter((f) => f.endpoint === "/card")).toEqual([{ endpoint: "/card", path: "value", before: 1, after: 2 }]);
   });
 });

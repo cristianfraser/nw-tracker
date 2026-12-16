@@ -79,6 +79,10 @@ if [ ! -d "$HOME_DIR/nw-tracker/.git" ]; then
   as_triage git clone --quiet "$REPO_URL" "$HOME_DIR/nw-tracker"
 fi
 as_triage bash -c "cd '$HOME_DIR/nw-tracker' && npm ci --no-audit --no-fund >/dev/null"
+# The gate a prepared code fix runs includes the Python parser tests: the clone needs its own environment.
+UV_BIN="$(command -v uv || true)"
+[ -n "$UV_BIN" ] || { echo "uv is not installed (https://docs.astral.sh/uv/)" >&2; exit 1; }
+as_triage bash -c "cd '$HOME_DIR/nw-tracker/ingest/python' && '$UV_BIN' sync --frozen --quiet"
 as_triage npm install --prefix "$HOME_DIR/.local" --global --no-audit --no-fund @anthropic-ai/claude-code >/dev/null
 
 echo "== wrapper $WRAPPER"
@@ -107,9 +111,11 @@ export CONDITION_TRIAGE_CLAUDE_BIN="$HOME_DIR/.local/bin/claude"
 cd "$HOME_DIR/nw-tracker"
 if [ "\$(git rev-parse HEAD)" != "\$commit" ]; then
   before="\$(git rev-parse HEAD:package-lock.json)"
+  before_uv="\$(git rev-parse HEAD:ingest/python/uv.lock)"
   git fetch --quiet origin
   git checkout --quiet --detach "\$commit"
   [ "\$(git rev-parse HEAD:package-lock.json)" = "\$before" ] || npm ci --no-audit --no-fund >/dev/null
+  [ "\$(git rev-parse HEAD:ingest/python/uv.lock)" = "\$before_uv" ] || (cd ingest/python && $UV_BIN sync --frozen --quiet)
 fi
 exec "$HOME_DIR/nw-tracker/node_modules/.bin/tsx" server/scripts/conditionTriage/claudeCall.ts "\$dir"
 WRAPPER

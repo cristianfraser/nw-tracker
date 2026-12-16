@@ -26,14 +26,35 @@ const sliceSchema = z.custom<import("../../src/conditionTriage/investigate/slice
   "a condition slice"
 );
 
+const keyAnswerSchema = z
+  .object({ id: z.number().int(), finding_id: z.number().int().nullable(), question_id: z.string().nullable(), answer: z.string(), question: z.string().nullable() })
+  .strict();
+
 const childRequestSchema = z.discriminatedUnion("mode", [
-  z.object({ mode: z.literal("investigate"), key: z.string().min(1), window_days: z.number().int().positive() }).strict(),
+  z
+    .object({ mode: z.literal("investigate"), key: z.string().min(1), window_days: z.number().int().positive(), with_bundle: z.boolean().optional() })
+    .strict(),
   z.object({ mode: z.literal("prove"), key: z.string().min(1), options: z.array(triageOptionSchema) }).strict(),
   z.object({ mode: z.literal("review"), finding_id: z.number().int().positive(), option_id: z.string().min(1) }).strict(),
-  z.object({ mode: z.literal("reproduce"), real: sliceSchema, seed: z.number().int(), base: z.string().min(1) }).strict(),
   z
-    .object({ mode: z.literal("map"), answer: z.unknown(), real: sliceSchema, reproduction: triageReproductionSchema, model: z.string().min(1) })
+    .object({ mode: z.literal("reproduce"), real: sliceSchema, seed: z.number().int(), base: z.string().min(1), answers: z.array(keyAnswerSchema) })
     .strict(),
+  z
+    .object({
+      mode: z.literal("map"),
+      answer: z.unknown(),
+      real: sliceSchema,
+      reproduction: triageReproductionSchema.nullable(),
+      model: z.string().min(1),
+      answers: z.array(keyAnswerSchema),
+    })
+    .strict(),
+  // The payloads a data fix moves (§4.7): built on this copy, with the option's actions written first when given.
+  z.object({ mode: z.literal("payloads"), option: triageOptionSchema, apply: z.boolean() }).strict(),
+  // What a code review needs of the finding: its options, disclosure and reproduction, and the real slice the privacy scan searches.
+  z.object({ mode: z.literal("code_context"), finding_id: z.number().int().positive() }).strict(),
+  // The real slice's values a prepared fix must not carry (§4.5), for a finding posted in this job (not in the copy yet).
+  z.object({ mode: z.literal("privacy_terms"), real: sliceSchema }).strict(),
 ]);
 export type ChildRequest = z.infer<typeof childRequestSchema>;
 
@@ -62,6 +83,15 @@ async function main(): Promise<void> {
   fs.writeFileSync(responseFile, JSON.stringify(out));
 }
 
+/** The user's answers on a key, each with the text of the question it answers (§3.6). */
+async function keyAnswers(key: string): Promise<z.infer<typeof keyAnswerSchema>[]> {
+  const { answersOfKey, findingById } = await import("../../src/conditionTriage/findings.js");
+  return answersOfKey(key).map((a) => {
+    const question = a.finding_id == null || a.question_id == null ? null : (findingById(a.finding_id).questions.find((q) => q.id === a.question_id)?.text ?? null);
+    return { id: a.id, finding_id: a.finding_id, question_id: a.question_id, answer: a.answer, question };
+  });
+}
+
 async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
   // Imported only now: opening the database happens on import.
   const { db } = await import("../../src/db.js");
@@ -87,15 +117,23 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
     case "investigate": {
       const slice = cutSlice(request.key, request.window_days);
       const explanation = explainSlice(slice);
+      const answers = await keyAnswers(request.key);
       const wallet = accountOrNull(fintualUsdAccountId);
-      let draft =
-        wallet == null ? null : rulesFinding(slice, explanation, { wallet, pesoBalance: accountOrNull(fintualClpBalanceAccountId) });
+      const rules =
+        wallet == null ? null : rulesFinding(slice, explanation, { wallet, pesoBalance: accountOrNull(fintualClpBalanceAccountId) }, answers);
+      let draft = rules?.draft ?? null;
       if (draft != null) {
         const proved = prove(request.key, draft.options);
         // The rules post only a fix their proof closes; anything less goes on to the reproduction.
         draft = proved.options.every((o) => o.proof?.within_tolerance === true) ? { ...draft, options: proved.options } : null;
       }
-      return { slice, explanation_class: explanation.class, draft };
+      let bundle: unknown = null;
+      if (request.with_bundle === true) {
+        const { buildTriageBundle } = await import("../../src/conditionTriage/investigate/bundle.js");
+        const { verdictSignature } = await import("../../src/conditionTriage/investigate/signature.js");
+        bundle = buildTriageBundle(slice, explanation, verdictSignature(slice, explanation), "none");
+      }
+      return { slice, explanation_class: explanation.class, draft, answers_seen: draft == null ? [] : (rules?.answers_seen ?? []), answers, bundle };
     }
     case "prove":
       return prove(request.key, request.options);
@@ -104,9 +142,10 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
       const finding = findingById(request.finding_id);
       const option = finding.options.find((o) => o.id === request.option_id);
       if (option == null) throw new Error(`finding ${request.finding_id} has no option ${request.option_id}`);
-      if (option.actions.length === 0) return { judge: null, error: `option ${request.option_id} writes nothing to review` };
+      if (finding.verdict === "code_bug") return { verdict: finding.verdict, option, judge: null, error: null };
+      if (option.actions.length === 0) return { verdict: finding.verdict, option, judge: null, error: `option ${request.option_id} writes nothing to review` };
       const r = proveOption(finding.condition_key, option);
-      return { judge: r.proof, error: r.refusal == null ? null : r.refusal.message };
+      return { verdict: finding.verdict, option, judge: r.proof, error: r.refusal == null ? null : r.refusal.message };
     }
     case "map": {
       const { modelFindingSchema } = await import("../../src/conditionTriage/investigate/modelAnswer.js");
@@ -115,6 +154,7 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
       if (!parsed.success) return { draft: null, refused: `the answer does not fit the schema: ${parsed.error.issues[0]?.message ?? "invalid"}` };
       const wallet = accountOrNull(fintualUsdAccountId);
       try {
+        const { withoutAnswered } = await import("../../src/conditionTriage/investigate/answers.js");
         const draft = mapFinding(parsed.data, {
           real: request.real,
           fintual: wallet == null ? null : { wallet, pesoBalance: accountOrNull(fintualClpBalanceAccountId) },
@@ -122,7 +162,8 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
           model: request.model,
         });
         const proved = prove(request.real.key, draft.options);
-        return { draft: { ...draft, options: proved.options }, refused: null };
+        // A question the user already answered is not asked again (§3.6).
+        return { draft: { ...draft, options: proved.options, questions: withoutAnswered(draft.questions, request.answers) }, refused: null };
       } catch (err) {
         if (err instanceof ModelAnswerRefused) return { draft: null, refused: err.message };
         throw err;
@@ -133,15 +174,32 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
       const { fileHolds, fileLeaks, plantedLeaks } = await import("../../src/conditionTriage/investigate/leakCheck.js");
       const { buildTriageBundle } = await import("../../src/conditionTriage/investigate/bundle.js");
       const { verdictSignature } = await import("../../src/conditionTriage/investigate/signature.js");
+      const { scrubAnswers } = await import("../../src/conditionTriage/investigate/answers.js");
       const synthesis = synthesize(request.real, request.seed);
       const verified = verifyReproduction(request.real, synthesis);
       const { synthetic, ...verification } = verified;
-      if (!verified.reproduced || synthetic == null) return { verification, leaks: [], bundle: null };
+      if (!verified.reproduced || synthetic == null) return { verification, leaks: [], bundle: null, answers: [] };
       db.pragma("wal_checkpoint(TRUNCATE)");
       const leaks = [...plantedLeaks(request.real, synthetic, fileHolds(request.base)), ...fileLeaks(request.real, dbFile, request.base)];
       const explanation = explainSlice(synthetic);
       const bundle = leaks.length > 0 ? null : buildTriageBundle(synthetic, explanation, verdictSignature(synthetic, explanation), path.basename(dbFile));
-      return { verification, leaks, bundle };
+      return { verification, leaks, bundle, answers: scrubAnswers(request.answers, request.real, synthesis.shift_days) };
+    }
+    case "payloads": {
+      const { buildMeasuredPayloads } = await import("./measure.js");
+      return { payloads: await buildMeasuredPayloads(request.option, request.apply) };
+    }
+    case "privacy_terms": {
+      const { privacyTerms } = await import("../../src/conditionTriage/investigate/leakCheck.js");
+      return privacyTerms(request.real);
+    }
+    case "code_context": {
+      const { findingById } = await import("../../src/conditionTriage/findings.js");
+      const finding = findingById(request.finding_id);
+      const window = finding.reproduction?.widened === true ? 90 : 30;
+      const { privacyTerms } = await import("../../src/conditionTriage/investigate/leakCheck.js");
+      const slice = cutSlice(finding.condition_key, window);
+      return { finding, slice, privacy_terms: privacyTerms(slice) };
     }
   }
 }
