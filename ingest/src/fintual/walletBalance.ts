@@ -56,33 +56,38 @@ export async function fetchFintualWalletBalance(): Promise<BrokerBalance> {
   return decodeFintualWalletBalance(data);
 }
 
-const PESO_OPERATION = "NwTrackerStocksWalletPesos";
+const PESO_OPERATION = "NwTrackerCashBalance";
 /**
- * The peso balance (`trxClCashBalance` on `stocksWallet`, the field docs/invariants.md S3 names). Its
- * shape is not captured yet: read as the dollar `balance` beside it is, `{ amount currency }`. A
- * scalar there fails the query itself (a GraphQL error), anything else fails the decoder — never a
- * guessed figure. Asked in its own query, so a failing peso read leaves the dollar read standing.
+ * The peso balance: the root field `trxClCashBalance { amountClp error }` Fintual's web app asks for
+ * beside `stocksWallet` (query text from its bundle; read on the home server 2026-12-16: type
+ * `TrxClCashBalance`, `amountClp` a string, «"0"» that day, `error` null). Asked in its own query, so a
+ * failing peso read leaves the dollar read standing. A stated `error`, a missing field or an amount that
+ * is not whole pesos throws — never a guessed figure.
  */
-const PESO_QUERY = `query ${PESO_OPERATION} { stocksWallet { id trxClCashBalance { amount currency } } }`;
+const PESO_QUERY = `query ${PESO_OPERATION} { trxClCashBalance { amountClp error } }`;
 
-/** Decode `stocksWallet.trxClCashBalance` into Fintual's stated peso balance: whole pesos, currency CLP. */
+/**
+ * Whole digits, or one or two decimals («125000», «125000.0»). Three decimals are refused: «125.000»
+ * would be 125 as a decimal and 125.000 in a Chilean rendering, and the read must not choose.
+ */
+const RE_DECIMAL = /^-?\d+(?:\.\d{1,2})?$/;
+
+/** Decode `trxClCashBalance` into Fintual's stated peso balance: whole pesos. */
 export function decodeFintualPesoBalance(data: unknown): BrokerBalance {
-  const w = (data as { stocksWallet?: unknown } | null)?.stocksWallet;
-  if (w == null || typeof w !== "object" || Array.isArray(w)) throw new Error("Fintual /gql: stocksWallet missing");
-  const { trxClCashBalance } = w as Record<string, unknown>;
-  if (trxClCashBalance == null || typeof trxClCashBalance !== "object" || Array.isArray(trxClCashBalance)) {
-    throw new Error(`Fintual stocksWallet: trxClCashBalance ${JSON.stringify(trxClCashBalance)} is not { amount, currency }`);
+  const b = (data as { trxClCashBalance?: unknown } | null)?.trxClCashBalance;
+  if (b == null || typeof b !== "object" || Array.isArray(b)) {
+    throw new Error(`Fintual /gql: trxClCashBalance ${JSON.stringify(b)} is not { amountClp, error }`);
   }
-  const keys = Object.keys(trxClCashBalance).sort().join(",");
-  if (keys !== "amount,currency") throw new Error(`Fintual stocksWallet: trxClCashBalance has fields ${keys}, expected amount,currency`);
-  const { amount, currency } = trxClCashBalance as { amount: unknown; currency: unknown };
-  if (typeof currency !== "string" || currency.toLowerCase() !== "clp") {
-    throw new Error(`Fintual stocksWallet: trxClCashBalance currency ${JSON.stringify(currency)}, expected CLP`);
+  const keys = Object.keys(b).sort().join(",");
+  if (keys !== "amountClp,error") throw new Error(`Fintual trxClCashBalance has fields ${keys}, expected amountClp,error`);
+  const { amountClp, error } = b as { amountClp: unknown; error: unknown };
+  if (error != null) throw new Error(`Fintual trxClCashBalance states an error: ${JSON.stringify(error)}`);
+  if (typeof amountClp !== "string" || !RE_DECIMAL.test(amountClp)) {
+    throw new Error(`Fintual trxClCashBalance.amountClp ${JSON.stringify(amountClp)} is not plain digits (at most two decimals)`);
   }
-  if (typeof amount !== "number" || !Number.isInteger(amount)) {
-    throw new Error(`Fintual stocksWallet: trxClCashBalance.amount ${JSON.stringify(amount)} is not whole pesos`);
-  }
-  return { currency: "clp", cash: amount, stated: {}, stated_at: null };
+  const cash = Number(amountClp);
+  if (!Number.isSafeInteger(cash)) throw new Error(`Fintual trxClCashBalance.amountClp ${JSON.stringify(amountClp)} is not whole pesos`);
+  return { currency: "clp", cash: cash === 0 ? 0 : cash, stated: {}, stated_at: null };
 }
 
 /** Fintual's peso balance as it states it now. */
