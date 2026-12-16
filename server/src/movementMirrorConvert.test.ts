@@ -357,7 +357,7 @@ describe("the legs' flow identity through a conversion and its undo", () => {
     const bill = () =>
       Number(
         db
-          .prepare(`INSERT INTO expense_entries (amount, currency, spent_on, category, expense_account_id) VALUES (6060607, 'clp', '2026-05-31', 'rent', ?)`)
+          .prepare(`INSERT INTO expense_entries (amount_minor, currency, spent_on, category, expense_account_id) VALUES (6060607, 'clp', '2026-05-31', 'rent', ?)`)
           .run(placeId).lastInsertRowid
       );
     const outId = insLeg(genericId, -6_060_607, "2026-05-11");

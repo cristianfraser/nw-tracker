@@ -67,7 +67,7 @@ describe("manual expenses in any currency (migration 316)", () => {
     const place = db.prepare(`SELECT id FROM expense_accounts WHERE slug = 'vitest_eur_bill_place'`).get() as { id: number };
     try {
       const insert = db.prepare(
-        `INSERT INTO expense_entries (amount, currency, spent_on, category, expense_account_id) VALUES (10, ?, ?, 'water', ?)`
+        `INSERT INTO expense_entries (amount_minor, currency, spent_on, category, expense_account_id) VALUES (10, ?, ?, 'water', ?)`
       );
       expect(() => insert.run("eur", DAY, place.id)).toThrow(/CHECK constraint failed/);
       const pesos = Number(insert.run("clp", DAY, place.id).lastInsertRowid);

@@ -29,7 +29,7 @@
 import { cardPaymentDebitConflict, foldMirrorLegFlowsIntoTransfer } from "./flows/mirrorLegFlows.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
-import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
+import { HOME_CURRENCY, isHomeCurrency, toMinorIn } from "./displayUnits.js";
 import { dayWithinWindow, daysBetweenIso } from "nw-tracker-contracts";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 
@@ -374,8 +374,8 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
   const insMerge = db.prepare(
     `INSERT INTO movement_mirror_merges (
        transfer_movement_id,
-       out_movement_id, out_occurred_on, out_amount, out_currency, out_units_delta, out_note,
-       in_movement_id, in_statement_line_id, in_statement_id, in_occurred_on, in_amount, in_currency, in_note,
+       out_movement_id, out_occurred_on, out_amount_minor, out_currency, out_units_delta, out_note,
+       in_movement_id, in_statement_line_id, in_statement_id, in_occurred_on, in_amount_minor, in_currency, in_note,
        ${mirrorLegListingColumns("out")}
      ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
@@ -420,14 +420,14 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
         transferId,
         cand.out.movement_id,
         cand.out.occurred_on,
-        cand.out.amount_clp,
+        toMinorIn(cand.out.amount_clp, HOME_CURRENCY),
         HOME_CURRENCY,
         null,
         cand.out.note,
         cand.evidence.statement_line_id,
         cand.evidence.statement_id,
         cand.evidence.pago_iso,
-        -transferClp,
+        toMinorIn(-transferClp, HOME_CURRENCY),
         HOME_CURRENCY,
         cand.evidence.label,
         // The checking debit's listing, for an undo (`restoreMirrorLegListing`).

@@ -436,7 +436,7 @@ describe("a tax settlement on a row the import replaces", () => {
     // A second listing of «Compra C» (the pending row re-listed): the cartola folds it into the first.
     importCheckingPartialMovements(account, [{ occurred_on: "1807-02-10", amount_clp: -5_000, description: `${TAG} Compra C Comercio`, document_no: "" }], READ_AFTER_ROWS);
     const twins = rows(account).filter((r) => r.amount === -5_000);
-    db.prepare(`INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount, description) VALUES (1807, 'payment', ?, ?, '1807-02-10', 5000, 'vitest')`).run(account, twins[twins.length - 1]!.id);
+    db.prepare(`INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount_minor, description) VALUES (1807, 'payment', ?, ?, '1807-02-10', 5000, 'vitest')`).run(account, twins[twins.length - 1]!.id);
     expect(run(account, [FEB("1807-02 cartola.xlsx", [FEB_MOVES()[0]!, mv("1807-02-10", -5_000, "Compra C Comercio"), FEB_MOVES()[2]!])]).map((f) => f.status)).toEqual(["imported"]);
     const kept = rows(account).filter((r) => r.amount === -5_000);
     expect(kept).toHaveLength(1);
@@ -449,7 +449,7 @@ describe("a tax settlement on a row the import replaces", () => {
     febDailyRows(account);
     run(account, [FEB()]);
     const compraC = rows(account).find((r) => r.amount === -5_000)!;
-    db.prepare(`INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount, description) VALUES (1807, 'payment', ?, ?, '1807-02-10', 5000, 'vitest')`).run(account, compraC.id);
+    db.prepare(`INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount_minor, description) VALUES (1807, 'payment', ?, ?, '1807-02-10', 5000, 'vitest')`).run(account, compraC.id);
     // Corrected February: the 5.000 on another day under other text — no row takes the settled one's money.
     const corrected = FEB("1807-02 cartola.xlsx", [FEB_MOVES()[0]!, mv("1807-02-11", -5_000, "Compra Z"), FEB_MOVES()[2]!]);
     const [log] = run(account, [corrected], { forceReimport: true });

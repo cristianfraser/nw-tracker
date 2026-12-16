@@ -22,6 +22,7 @@
  * figure (`aprilSettlementsFromTaxModules`); see generate.ts.
  */
 import { db } from "../db.js";
+import { HOME_CURRENCY, toMinorIn } from "../displayUnits.js";
 import { buildF22Draft } from "../f22/draft.js";
 import type { F22Codes } from "../f22/types.js";
 import { mortgageInterestForYear } from "../f22/estimates.js";
@@ -344,7 +345,7 @@ function linkSettlement(taxYear: number, result305: number): void {
   if (rows.length > 1) throw new Error(`demo taxes: AT${taxYear} settlement of ${result305} matches ${rows.length} movements`);
   const m = rows[0]!;
   db.prepare(
-    `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount, description)
+    `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount_minor, description)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(taxYear, refund ? "refund" : "payment", m.account_id, m.id, m.occurred_on, Math.abs(m.amount), wording);
+  ).run(taxYear, refund ? "refund" : "payment", m.account_id, m.id, m.occurred_on, toMinorIn(Math.abs(m.amount), HOME_CURRENCY), wording);
 }

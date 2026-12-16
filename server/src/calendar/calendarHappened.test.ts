@@ -48,7 +48,7 @@ function insertArrival(ref: string, o: { state: "landed" | "cancelled"; movement
   const id = Number(
     db
       .prepare(
-        `INSERT INTO pending_arrivals (source, source_ref, requested_at, from_label, to_account_id, amount, currency, amount_final, expected_on, expected_on_stated, state, landed_movement_id, resolved_at, resolved_by)
+        `INSERT INTO pending_arrivals (source, source_ref, requested_at, from_label, to_account_id, amount_minor, currency, amount_final, expected_on, expected_on_stated, state, landed_movement_id, resolved_at, resolved_by)
          VALUES ('manual', ?, ?, 'vitest Happened Goal', ?, 100000, 'clp', 0, ?, 1, ?, ?, datetime('now'), 'hand')`
       )
       .run(`<${TAG}-${ref}>`, `${LAST_MONTH_DAY}T12:00:00Z`, ids.account, o.expectedOn, o.state, o.movementId).lastInsertRowid

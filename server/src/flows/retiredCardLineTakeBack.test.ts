@@ -77,7 +77,7 @@ describe("a card line takes back the flow retired with its document", () => {
       placeId = Number(db.prepare(`INSERT INTO expense_accounts (group_id, slug, label) VALUES (?, 'vitest-takeback', 'vitest')`).run(group).lastInsertRowid);
     }
     const bill = Number(
-      db.prepare(`INSERT INTO expense_entries (amount, currency, spent_on, category, expense_account_id) VALUES (1000, 'clp', ?, 'rent', ?)`).run(today, placeId)
+      db.prepare(`INSERT INTO expense_entries (amount_minor, currency, spent_on, category, expense_account_id) VALUES (1000, 'clp', ?, 'rent', ?)`).run(today, placeId)
         .lastInsertRowid
     );
     db.prepare(`INSERT INTO flow_links (flow_id, kind, counterpart_entry_id, link_source) VALUES (?, 'bill', ?, 'manual')`).run(flowId, bill);

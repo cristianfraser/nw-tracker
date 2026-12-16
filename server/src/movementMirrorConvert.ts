@@ -38,7 +38,7 @@ import {
 import { listMirrorPairCandidates, mirrorLegIsMonthPrecision, resolveMirrorPairRef } from "./movementMirrorPairs.js";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { type MovementAmountFields } from "./movementAmounts.js";
-import { HOME_CURRENCY, roundToCurrency } from "./displayUnits.js";
+import { HOME_CURRENCY, roundToCurrency, toMinorIn } from "./displayUnits.js";
 import type { RefusedMirrorPair } from "nw-tracker-contracts/dto/mirrors";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
 import { cartolaRowPurchaseKey } from "./bankRowFacts.js";
@@ -126,8 +126,8 @@ export function convertMirrorPairs(pairs: MirrorPairRef[]): { converted: Convert
   const insMirrorMerge = db.prepare(
     `INSERT INTO movement_mirror_merges (
        transfer_movement_id,
-       out_movement_id, out_occurred_on, out_amount, out_currency, out_units_delta, out_note,
-       in_movement_id, in_occurred_on, in_amount, in_currency, in_units_delta, in_note,
+       out_movement_id, out_occurred_on, out_amount_minor, out_currency, out_units_delta, out_note,
+       in_movement_id, in_occurred_on, in_amount_minor, in_currency, in_units_delta, in_note,
        ${mirrorLegListingColumns("out")},
        ${mirrorLegListingColumns("in")}
      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -192,13 +192,13 @@ export function convertMirrorPairs(pairs: MirrorPairRef[]): { converted: Convert
         transferId,
         out.id,
         out.occurred_on,
-        outAmount,
+        toMinorIn(outAmount, out.currency),
         out.currency,
         out.units_delta,
         out.note,
         inn.id,
         inn.occurred_on,
-        innAmount,
+        toMinorIn(innAmount, inn.currency),
         inn.currency,
         inn.units_delta,
         inn.note,

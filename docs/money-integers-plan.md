@@ -419,6 +419,24 @@ matchers in `matching/`, payment evidence keys), then step 3.
 **Phase 3 — movements family**, same three steps (the flow triggers read `amount` through step 2 and
 move to `amount_minor` before step 3).
 
+Step 1 runs in two migrations. **435, the leaves** (built; no other table's trigger writes into them):
+`f22_settlements` (pesos by law, a fixed-currency generated column), `us_f1040_settlements` (dollars),
+the two synthetic-transfer tables (`amount_clp`, pesos by source), `pending_arrivals`, `expense_entries`,
+`income_entries` (their own flow triggers read `NEW.amount`, which the generated column serves) and
+`movement_mirror_merges`; payload-diff against the previous commit identical (953 files; 42 mirror
+merges and one F22 settlement migrated in the comparison, the other tables empty in the demo, checked by
+the per-table schema diff and the tests). **436, the core** (next): `movements`, `flows` and
+`flow_evidence` together, since ten triggers on other tables insert into `flows` and six into
+`flow_evidence` — a generated column cannot be inserted into, so the flow trigger specs
+(`flowTriggerSpecs.ts`) and the baseline-only `flow_movements_evidence_au` /
+`flow_links_counterpart_movement_ad` must write the `_minor` columns in the same migration, copying the
+source's integer where its currency is the flow's. Open before 436: `flow_parts.amount` has no currency
+column (its flow's), which a generated column cannot read — add a currency held to the flow's, or move
+the table whole without a legacy column; `flow_evidence.stated_currency` is nullable, and if it can hold
+a code with no scale it stays a decimal like `amount_orig`. The real-data audit of the movements family
+(non-coin `movements` amounts: fx-derived dollars, pro-rata pesos) should run on a home-server snapshot
+before 436 is built, since a finding changes its design.
+
 **Phase 4 — loans, payroll, dividends.**
 
 **Phase 5 — cleanup:** the boot check and the CASE scale are gone with the last legacy column;

@@ -17,6 +17,7 @@
  */
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
+import { HOME_CURRENCY, toMinorIn } from "./displayUnits.js";
 import { documentLateOn } from "./documentLateDays.js";
 import { nextChileBusinessDayYmd } from "./marketHolidays.js";
 
@@ -38,10 +39,10 @@ export function recordSyntheticRetiroTransfer(
 ): void {
   dbHandle
     .prepare(
-      `INSERT INTO fintual_synthetic_retiro_transfers (movement_id, message_id, amount_clp, paid_on)
+      `INSERT INTO fintual_synthetic_retiro_transfers (movement_id, message_id, amount_clp_minor, paid_on)
        VALUES (?, ?, ?, ?)`
     )
-    .run(movementId, messageId, amountClp, paidOnYmd);
+    .run(movementId, messageId, toMinorIn(amountClp, HOME_CURRENCY), paidOnYmd);
 }
 
 /**

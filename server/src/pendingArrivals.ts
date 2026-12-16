@@ -36,6 +36,7 @@ import { accountOrNull, fintualClpBalanceAccountId } from "./brokerAdapter.js";
 import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest } from "./brokerNotifications.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { fintualGoalAccountId, retiroDestinationAccount } from "./fintualWithdrawalPairing.js";
 import { InputError } from "./inputError.js";
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
@@ -106,12 +107,12 @@ const selectBySource = () => db.prepare(`SELECT * FROM pending_arrivals WHERE so
 function insertArrival(a: NewArrival): number {
   const r = db
     .prepare(
-      `INSERT INTO pending_arrivals (source, source_ref, requested_at, from_account_id, from_label, to_account_id, amount,
+      `INSERT INTO pending_arrivals (source, source_ref, requested_at, from_account_id, from_label, to_account_id, amount_minor,
          currency, amount_final, expected_on, expected_on_stated, cancel_until, state)
        VALUES (@source, @source_ref, @requested_at, @from_account_id, @from_label, @to_account_id, @amount,
          @currency, @amount_final, @expected_on, @expected_on_stated, @cancel_until, 'pending')`
     )
-    .run({ ...a, amount_final: a.amount_final ? 1 : 0, expected_on_stated: a.expected_on_stated ? 1 : 0 });
+    .run({ ...a, amount: toMinorIn(a.amount, a.currency), amount_final: a.amount_final ? 1 : 0, expected_on_stated: a.expected_on_stated ? 1 : 0 });
   return Number(r.lastInsertRowid);
 }
 

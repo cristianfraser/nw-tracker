@@ -7,6 +7,7 @@
  * `f1040Settlement`.
  */
 import { db } from "../db.js";
+import { toMinorIn } from "../displayUnits.js";
 import { assertF1040Identities, isF1040Line, type F1040Lines } from "./identities.js";
 import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "../movementTransfer.js";
 import { US_FILING_STATUSES, type UsFilingStatus } from "../usLegalParameters.js";
@@ -121,9 +122,9 @@ export function linkF1040Settlement(input: { taxYear: number; movementId: number
     return;
   }
   db.prepare(
-    `INSERT INTO us_f1040_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount, description)
+    `INSERT INTO us_f1040_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount_minor, description)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(input.taxYear, kind, m.account_id, input.movementId, m.occurred_on, Math.abs(signed), input.description);
+  ).run(input.taxYear, kind, m.account_id, input.movementId, m.occurred_on, toMinorIn(Math.abs(signed), "usd"), input.description); // convention-ok: a 1040 settlement is paid in dollars
 }
 
 export type F1040SettlementLink = {

@@ -35,7 +35,7 @@ function ensureFixtureExpenseAccount(): number {
 function insertFixtureEntry(accountId: number, note: string | null): number {
   const r = db
     .prepare(
-      `INSERT INTO expense_entries (amount, spent_on, category, note, expense_account_id)
+      `INSERT INTO expense_entries (amount_minor, spent_on, category, note, expense_account_id)
        VALUES (12345, '2024-05-31', 'gas', ?, ?)`
     )
     .run(note, accountId);
@@ -89,7 +89,7 @@ describe("updateRealEstateExpenseConsumption", () => {
     const luzEntryId = Number(
       db
         .prepare(
-          `INSERT INTO expense_entries (amount, spent_on, category, expense_account_id)
+          `INSERT INTO expense_entries (amount_minor, spent_on, category, expense_account_id)
            VALUES (12345, '2024-05-31', 'electricidad', ?)`
         )
         .run(accountId).lastInsertRowid

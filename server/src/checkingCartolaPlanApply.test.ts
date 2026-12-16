@@ -282,7 +282,7 @@ describe("cartola plan applied", () => {
     const c = cartola([mv("1803-05-19", -150_000, "Pago Impuesto Vitest")]);
     rolledBack(() => {
       db.prepare(
-        `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount, description) VALUES (1803, 'payment', ?, ?, '1803-05-19', 150000, 'vitest')`
+        `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount_minor, description) VALUES (1803, 'payment', ?, ?, '1803-05-19', 150000, 'vitest')`
       ).run(checking, row);
       const result = importCheckingCartola(checking, c);
       expect(result.left_alone).toEqual([]);

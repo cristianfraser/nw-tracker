@@ -255,7 +255,7 @@ describe("a one-shot line its cuota plan replaces", () => {
     const merchant = `${PREFIX} BOILER SHOP`;
     const line = listedLine(merchant, "11/05/2026", 66_000, "e2");
     const entry = Number(
-      db.prepare(`INSERT INTO expense_entries (amount, currency, spent_on, category) VALUES (66000, 'clp', '2026-05-31', 'bills')`).run().lastInsertRowid
+      db.prepare(`INSERT INTO expense_entries (amount_minor, currency, spent_on, category) VALUES (66000, 'clp', '2026-05-31', 'bills')`).run().lastInsertRowid
     );
     createdEntries.push(entry);
     const lineKey = resolveCcExpensePurchaseKey(line);
@@ -277,7 +277,7 @@ describe("a one-shot line its cuota plan replaces", () => {
     const line = listedLine(merchant, "12/05/2026", 72_000, "e3");
     fileOnLine(line, categories[0]!.id, "the fridge", null);
     const entry = Number(
-      db.prepare(`INSERT INTO expense_entries (amount, currency, spent_on, category) VALUES (72000, 'clp', '2026-05-31', 'bills')`).run().lastInsertRowid
+      db.prepare(`INSERT INTO expense_entries (amount_minor, currency, spent_on, category) VALUES (72000, 'clp', '2026-05-31', 'bills')`).run().lastInsertRowid
     );
     createdEntries.push(entry);
     insertBillLink(entry, resolveCcExpensePurchaseKey(line), "manual");
@@ -321,7 +321,7 @@ describe("a statement close writing the plan (its cuota lines on file first)", (
     const merchant = `${PREFIX} HEATER SHOP`;
     const line = listedLine(merchant, "13/05/2026", 42_000, "i");
     const entry = Number(
-      db.prepare(`INSERT INTO expense_entries (amount, currency, spent_on, category) VALUES (42000, 'clp', '2026-05-31', 'bills')`).run().lastInsertRowid
+      db.prepare(`INSERT INTO expense_entries (amount_minor, currency, spent_on, category) VALUES (42000, 'clp', '2026-05-31', 'bills')`).run().lastInsertRowid
     );
     createdEntries.push(entry);
     insertBillLink(entry, resolveCcExpensePurchaseKey(line), "manual");

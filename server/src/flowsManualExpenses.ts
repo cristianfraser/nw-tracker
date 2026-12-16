@@ -7,7 +7,7 @@ import {
 import { db } from "./db.js";
 import { deleteKeyedRow } from "./flows/flowKeyedAssignments.js";
 import { buildExpenseKey } from "./expenseKeys.js";
-import { coreCurrencyCodes, currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
+import { coreCurrencyCodes, currencyMinorDigits, roundToCurrency, toMinorIn } from "./displayUnits.js";
 import { expenseGastosAmountUsdAtDate } from "./flowMoneyAtDate.js";
 import { convertFlow } from "./rates.js";
 import type { FlowCcExpenseLineRowDraft } from "./expenseLineTypes.js";
@@ -171,8 +171,8 @@ export function createManualExpense(input: ManualExpenseInput): { id: number } {
   const v = validManualExpense(input);
   return db.transaction(() => {
     const result = db
-      .prepare(`INSERT INTO expense_entries (amount, currency, spent_on, category, note, merchant) VALUES (?, ?, ?, ?, ?, ?)`)
-      .run(v.amount, v.currency, v.spentOn, v.category, v.note, v.merchant);
+      .prepare(`INSERT INTO expense_entries (amount_minor, currency, spent_on, category, note, merchant) VALUES (?, ?, ?, ?, ?, ?)`)
+      .run(toMinorIn(v.amount, v.currency), v.currency, v.spentOn, v.category, v.note, v.merchant);
     const id = Number(result.lastInsertRowid);
     // The flow row is the insert trigger's; it is stamped first seen now («Últimos movimientos» order).
     const { flow_id: flowId } = db.prepare(`SELECT flow_id FROM expense_entries WHERE id = ?`).get(id) as { flow_id: number };
@@ -186,8 +186,8 @@ export function updateManualExpense(id: number, input: ManualExpenseInput): void
   const v = validManualExpense(input);
   db.transaction(() => {
     db.prepare(
-      `UPDATE expense_entries SET amount = ?, currency = ?, spent_on = ?, category = ?, note = ?, merchant = ? WHERE id = ?`
-    ).run(v.amount, v.currency, v.spentOn, v.category, v.note, v.merchant, id);
+      `UPDATE expense_entries SET amount_minor = ?, currency = ?, spent_on = ?, category = ?, note = ?, merchant = ? WHERE id = ?`
+    ).run(toMinorIn(v.amount, v.currency), v.currency, v.spentOn, v.category, v.note, v.merchant, id);
     // The flow and its evidence state the row's amount (the insert trigger wrote them once).
     db.prepare(
       `UPDATE flows SET amount = ?, currency = ?

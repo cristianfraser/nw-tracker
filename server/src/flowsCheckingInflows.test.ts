@@ -348,7 +348,7 @@ describe("flowsCheckingInflows", () => {
   it("returns manual income_entries alongside cartola lines", () => {
     const ins = db
       .prepare(
-        `INSERT INTO income_entries (amount, received_on, source, note)
+        `INSERT INTO income_entries (amount_minor, received_on, source, note)
          VALUES (?, ?, ?, ?)`
       )
       .run(250_000, "2099-05-01", "Bono", "vitest-manual-income");
@@ -364,7 +364,7 @@ describe("flowsCheckingInflows", () => {
   it("lists every income entry: the note is provenance, never a filter", () => {
     const ins = db
       .prepare(
-        `INSERT INTO income_entries (amount, received_on, source, note)
+        `INSERT INTO income_entries (amount_minor, received_on, source, note)
          VALUES (?, ?, ?, ?)`
       )
       .run(1, "2099-04-01", "Vitest", "import:excel|vitest provenance text");

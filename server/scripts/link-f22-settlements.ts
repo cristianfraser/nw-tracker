@@ -12,6 +12,7 @@
  * Descriptions are read here, once, to propose; the app reads the stored link.
  */
 import { db } from "../src/db.js";
+import { HOME_CURRENCY, toMinorIn } from "../src/displayUnits.js";
 import { parseDdMmYyToIso } from "../src/ccInstallmentPayBy.js";
 
 function isoDay(raw: string): string {
@@ -125,7 +126,7 @@ if (!apply) {
 }
 db.transaction(() => {
   const ins = db.prepare(
-    `INSERT OR IGNORE INTO f22_settlements (tax_year, kind, account_id, movement_id, offset_tax_year, occurred_on, amount, description)
+    `INSERT OR IGNORE INTO f22_settlements (tax_year, kind, account_id, movement_id, offset_tax_year, occurred_on, amount_minor, description)
      VALUES (@tax_year, @kind, @account_id, @movement_id, @offset_tax_year, @occurred_on, @amount, @description)`
   );
   for (const p of proposals) {
@@ -137,7 +138,7 @@ db.transaction(() => {
         throw new Error(`AT${p.tax_year}: movement ${p.movement_id} is not ${p.account_id} ${p.occurred_on} ${p.amount}`);
       }
     }
-    ins.run(p);
+    ins.run({ ...p, amount: toMinorIn(p.amount, HOME_CURRENCY) });
   }
 })();
 console.log(`written: ${proposals.length} link(s)`);
