@@ -353,6 +353,12 @@ loan payments and two dividends, so each swap is also diffed on a full demo data
 dividend breakdown through `minorAmountSql`): payload-diff identical on the test person (953 files)
 and a full demo database (1759 files); no runtime SQL names those legacy columns.
 
+**Scope (user decision 2026-12-16):** every other group's step 2 is a boundary swap too, with one
+exception: the card ledger's arithmetic (owed walk, facturado and cuota sums, payment matching) moves
+to `MinorMoney` in commits of its own, each coin difference listed. Order: cards (SQL swap, then the
+ledger arithmetic), then the movements family (shared seams first: `MOVEMENT_CLP_LEG_SQL`,
+`movementAmounts.ts`), then the step 3 drops.
+
 **Step 3 — drop the legacy column (one migration).** When nothing reads `amount` (`grep`, plus a
 `check:conventions` rule naming the migrated columns), rebuild without it — as migration 324 dropped
 the card lines' generated peso and dollar columns. Proof: payload-diff identical.
