@@ -712,7 +712,7 @@ export function listSchedulePurchaseEvents(accountId: number, currency: string):
   );
   const events: { iso: string; amount: number }[] = scheduled.map((p) => ({
     iso: String(p.purchase_date),
-    amount: interest.get(p.id)?.principal ?? roundToCurrency(p.total_amount, p.currency),
+    amount: interest.get(p.id)?.principal ?? p.total_amount,
   }));
   const scheduledIds = new Set(scheduled.map((p) => p.id));
   if ([...interest.keys()].some((id) => scheduledIds.has(id))) {
@@ -852,7 +852,7 @@ function loadCancelledInstallmentPurchaseIds(
     const occurredIso = normalizeTransactionDateIso(row.occurred);
     if (!occurredIso || !/^\d{4}-\d{2}-\d{2}$/.test(occurredIso)) continue;
     notaCredits.push({
-      amountAbs: Math.abs(roundToCurrency(row.amount, frame)),
+      amountAbs: Math.abs(row.amount),
       occurredIso,
       statementYm: statementPeriodMonthFromParsedRow({
         period_to: row.stmt_period_to,
@@ -980,7 +980,7 @@ function installmentRemainderReader(accountId: number, purchasedThroughIso: stri
       if (printed.conflicting.has(pr.id)) {
         throw new Error(`installment plan ${pr.id}: its cuota lines print different principals`);
       }
-      const principal = printed.principal.get(pr.id) ?? roundToCurrency(pr.total_amount, currency);
+      const principal = printed.principal.get(pr.id) ?? pr.total_amount;
       const remainder = roundToCurrency(principal - billed + billedInterest, currency);
       if (remainder <= 0) {
         throw new Error(

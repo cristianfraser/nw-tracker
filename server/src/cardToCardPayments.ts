@@ -123,7 +123,7 @@ export function expectedCardToCardParts(): CardToCardPart[] {
       part_ref: c.flow_id,
       from_account_id: c.account_id,
       to_account_id: link.financed_account_id,
-      amount: roundToCurrency(Number(line.amount), paidFrame),
+      amount: Number(line.amount),
       currency: paidFrame,
       occurred_on: iso,
     });
@@ -308,7 +308,7 @@ export function syncCardToCardPaymentTransfers(): CardToCardSyncResult {
         s.currency === want.currency &&
         s.counter_amount == null &&
         s.flow_kind === FLOW_KIND_PAGO_TARJETA &&
-        roundToCurrency(s.amount, s.currency) === want.amount &&
+        s.amount === want.amount &&
         s.occurred_on === want.occurred_on;
       if (same) {
         result.unchanged += 1;

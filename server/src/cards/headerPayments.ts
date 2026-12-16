@@ -11,7 +11,7 @@
  */
 import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
-import { roundToCurrency, roundToMinorIn } from "../displayUnits.js";
+import { roundToMinorIn } from "../displayUnits.js";
 import { requireHeaderPagoIso } from "../ccPaymentLines.js";
 import { ddMmYyyyFromIso } from "nw-tracker-contracts";
 
@@ -82,7 +82,7 @@ export function headerPaymentEvents(
     pago_iso: string | null;
   }[]) {
     if (opts.dated && r.pago_iso == null) continue;
-    const amount = roundToCurrency(Math.abs(r.amt), r.currency);
+    const amount = Math.abs(r.amt);
     if (!Number.isFinite(amount) || amount === 0) continue;
     headers.push({
       statement_id: r.statement_id,

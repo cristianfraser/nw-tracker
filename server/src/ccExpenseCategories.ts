@@ -26,7 +26,7 @@ import { identityPlanTotalForCuotaLine, identityPlanTotals } from "./cards/planI
 import { sameCoin } from "./matching/money.js";
 import { planKeyTotalIn } from "./cards/planScale.js";
 import { planRows } from "./cards/purchases.js";
-import { currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
+import { currencyMinorDigits } from "./displayUnits.js";
 
 export const UNCLASSIFIED_CC_EXPENSE_SLUG = "unclassified";
 /** Where a charge a document shows is a subscription's lands when nothing else categorizes it. */
@@ -711,7 +711,7 @@ export function loadCcStatementLineExpenseCtx(statementLineId: number): CcStatem
   // The line's own plan gives its total (tier 1 of `installmentLedgerTotalForStatementLine`).
   const installment_plan_total =
     ledger_plan != null
-      ? roundToCurrency(ledger_plan.total_amount, ledger_plan.currency)
+      ? ledger_plan.total_amount
       : installmentLedgerTotalForCtx(ctx, { amount: cuota_amount, currency });
   return { ...ctx, installment_plan_total, ledger_plan };
 }
@@ -791,7 +791,7 @@ function installmentLedgerTotalViaPaymentRow(
   parserRowId: string | null | undefined
 ): number | null {
   const plan = ledgerPlanViaPaymentRow(accountId, parserRowId);
-  return plan == null ? null : roundToCurrency(plan.total_amount, plan.currency);
+  return plan == null ? null : plan.total_amount;
 }
 
 /** The plan a statement cuota line was matched to at import; see {@link installmentLedgerTotalViaPaymentRow}. */
@@ -870,7 +870,7 @@ export function installmentPurchaseSiblingStatementLines(statementLineId: number
     const p = planIdOfParserRow(c.parser_row_id);
     if (p == null) continue;
     const plan = stmtPlanTotal.get(p) as { total_amount: number; currency: string };
-    plans.set(p, roundToCurrency(plan.total_amount, plan.currency));
+    plans.set(p, plan.total_amount);
   }
   if (new Set(plans.values()).size > 1) {
     return { line_ids: [statementLineId], ambiguous_plan_ids: [...plans.keys()].sort((a, b) => a - b) };

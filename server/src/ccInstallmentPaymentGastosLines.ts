@@ -13,7 +13,6 @@ import { installmentMerchantStemsMatch } from "./matching/installmentAmount.js";
 import { merchantStemForInstallmentDedupe } from "./ccInstallmentLineDedupe.js";
 import type { FlowCcExpenseLineRowDraft } from "./expenseLineTypes.js";
 import { draftOwnAmount, draftOwnCurrency, planLineMoney } from "./cards/planLineMoney.js";
-import { roundToCurrency } from "./displayUnits.js";
 import type { CcExpenseLineRole } from "./ccExpensePeriodMonth.js";
 import { planCuotas, type CardPlanCuota } from "./cards/purchases.js";
 import { purchaseMonthFromLine } from "./ccExpensePeriodMonth.js";
@@ -144,7 +143,7 @@ export function buildInstallmentPaymentGastosLines(
     const purchaseOn =
       row.purchase_date.length >= 10 ? row.purchase_date.slice(0, 10) : row.purchase_date;
     const merchantKey = normalizeCcExpenseMerchantKey(row.merchant);
-    const amount = roundToCurrency(row.amount, row.currency);
+    const amount = row.amount;
 
     if (
       installmentCuotaSlotCovered(

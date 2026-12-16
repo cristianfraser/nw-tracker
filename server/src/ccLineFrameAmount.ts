@@ -83,9 +83,8 @@ export function cardLineNativeAmount(row: CcLineNativeInput): { amount: number; 
 }
 
 /**
- * What a statement line bills in `frame`: a frame line's amount as stored (rounded to the frame's
- * coin), or its non-frame amount through `toFrame(amount, currency)` (only called with a finite,
- * non-zero amount).
+ * What a statement line bills in `frame`: a frame line's amount as stored, or its non-frame amount
+ * through `toFrame(amount, currency)` (only called with a finite, non-zero amount).
  */
 export function cardLineFrameAmountWith(
   row: CcLineNativeInput,
@@ -94,5 +93,5 @@ export function cardLineFrameAmountWith(
 ): number | null {
   const native = cardLineNativeAmount(row);
   if (!native) return null;
-  return native.currency === frame ? roundToCurrency(native.amount, frame) : toFrame(native.amount, native.currency);
+  return native.currency === frame ? native.amount : toFrame(native.amount, native.currency);
 }

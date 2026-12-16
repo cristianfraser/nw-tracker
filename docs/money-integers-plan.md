@@ -1,6 +1,6 @@
 # Money as integers (minor units) — assessment and plan (2026-12-15)
 
-Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 432–437: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for every group (boundary swap; card ledger arithmetic in coins); step 3 (migration 438, the legacy columns dropped) and phase 5 built, but for the `roundToCurrency` pass; that pass and the final rehearsal open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
+Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 432–437: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for every group (boundary swap; card ledger arithmetic in coins); step 3 (migration 438, the legacy columns dropped) and phase 5 built; the merge with `main` (renumbering) and the final rehearsal open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
 was not opened, so every «how many rows» question is a phase-0 audit below, not a finding.
 
 The idea under review: store financial amounts as integers instead of doubles, do the server's
@@ -523,7 +523,7 @@ prepared against it (one pre-existing break, `backfill-fx-bid-ask-from-movements
 run is the final rehearsal's. `main` has numbered its own 432 and 433 meanwhile: the branch's 432–438
 are renumbered at the merge.
 
-**Phase 5 — cleanup** (built, but for the `roundToCurrency` pass). There was never a boot check (see
+**Phase 5 — cleanup** (built). There was never a boot check (see
 §5). The CASE scale is gone with the generated columns: the nullable `_minor` columns of 432–437 had
 carried it into a CHECK that refused any currency outside `MINOR_SCALES_V1`, which outlived 438 (a
 GBP card line would have been refused); `minorAmountColumnsSql` now writes `CHECK (<col>_minor IS NULL
@@ -534,13 +534,17 @@ foreign key to `currencies`: its writers copy the currency of a source row that 
 («Deferred: value + currency refactor», a «Money is stored in whole coins» entry) and
 `.claude/rules/cards.md` state the integer columns.
 
-**Open: `roundToCurrency` only for converted figures.** 261 call sites in about 75 files
-(`ccBillingViews.ts` 40, `ccInstallmentLedgerDb.ts` 18, `ccInstallmentDebtDaily.ts` 13,
-`flowsExpenses.ts` 11, …). Each is one of three: a value just read from `_minor` (a no-op, deleted),
-a converted figure (kept), or a computed sum or split of stored amounts (moves to coins, `addStoredIn`
-/ `sumStoredIn` / `roundToMinorIn`). The third is the risky one: a throwing helper can fail on real
-rows the synthetic data does not have, so the pass is its own wave, file by file, with payload-diff on
-both databases and the final rehearsal on real data.
+**`roundToCurrency` only for figures that are not exact** (built). Of 261 call sites, each was
+classified by tracing its operands, and 44 calls are gone: a value just read from `_minor` (the call
+deleted) or an exact sum or difference of stored amounts in one currency (now `addStoredIn` /
+`sumStoredIn`, which
+throw on an amount off the coin: the checking statement's walk, month totals and hidden net, a plan's
+interest as total − printed principal, pieces' total, the next cycle's one-shot net, a facturado
+payment's running sum); everything else kept (217 left) — a conversion at a rate, a division or
+split, a percentage, a frame figure holding a converted stream, parsed input before it is stored, or
+an operand not traceable to stored amounts alone (kept when in doubt). Payload-diff 0 on both
+databases; the final rehearsal runs every payload on real data, where a moved sum would throw on an
+amount the synthetic data lacks.
 
 **Landing: one merge, after the last phase (user decision 2026-12-15).** Every phase is committed on
 the branch `worktree-money-integers`; nothing reaches `main` (and so the home server) before the whole

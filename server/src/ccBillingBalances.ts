@@ -222,7 +222,7 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
       const financing = isFinancingChargeLine(r) ? { financing: true } : {};
       if (native != null && native.amount < 0 && isCardPaymentLine(r)) bodyPayments.add(statementPaymentKey(r.statement_id, r.currency, native.amount));
       if (r.currency === frame) {
-        const v = native != null ? roundToCurrency(native.amount, frame) : null;
+        const v = native != null ? native.amount : null;
         lines.push({ iso, key, frame_value: v, currency: r.currency, amount: v, ...financing, statement_date: r.statement_date });
         continue;
       }
@@ -332,7 +332,7 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
     for (const a of annulledPurchaseRowsForAccount(accountId)) {
       const frameValue =
         a.currency === frame
-          ? roundToCurrency(a.amount, frame)
+          ? a.amount
           : (() => {
               const v = convertCurrency(a.amount, a.currency, frame, a.purchase_date, { side: "debt" });
               if (v == null || !Number.isFinite(v)) {
@@ -397,7 +397,7 @@ export function normalizedInstallmentPurchaseEvents(
       for (const pu of purchases) {
         const iso = normalizeTransactionDateIso(pu.purchase_date);
         if (!iso) continue;
-        const amt = roundToCurrency(pu.total_amount, pu.currency);
+        const amt = pu.total_amount;
         if (!Number.isFinite(amt) || amt === 0) continue;
         const key = `inst-purchase|${pu.id}`;
         events.push({ iso, key, frame_value: frameValue(amt, pu.currency, iso, key), currency: pu.currency, amount: amt, statement_date: null });
@@ -636,7 +636,7 @@ function openCycleLinesByStream(
         if (!native) continue;
         const value =
           native.currency === frame
-            ? roundToCurrency(native.amount, frame)
+            ? native.amount
             : debtFrameAmount(native.amount, native.currency, frame, fxDateIso, `Account ${accountId} statement ${statementDate} line ${r.id}`);
         const cur = out.get(native.currency) ?? { native: 0, frame: 0 };
         out.set(native.currency, {
@@ -701,7 +701,7 @@ export function openFacturacionCredits(accountId: number, billingMonth: string):
       }
     }
   });
-  return Object.fromEntries(Object.entries(credits).map(([c, v]) => [c, roundToCurrency(v, c)]));
+  return credits;
 }
 
 /**
@@ -820,7 +820,7 @@ export function streamStatementFacturado(
   const header = statementHeaderFacturado(stmt);
   let amount: number | null = null;
   if (header != null) {
-    amount = roundToCurrency(header, currency);
+    amount = header;
   } else {
     const own = statementOwnBilling(stmt.id, currency);
     if (own.lines > 0) {

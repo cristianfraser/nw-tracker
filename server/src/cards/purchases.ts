@@ -296,7 +296,7 @@ export function withTakenRenderings<P extends CardPlanForMatching>(accountId: nu
   const taken = new Map<number, string[]>();
   const byId = [...plans].sort((a, b) => a.id - b.id);
   for (const r of rows) {
-    const amount = Math.abs(roundToCurrency(r.stated_amount, r.stated_currency));
+    const amount = Math.abs(r.stated_amount);
     const holders = byId.filter((p) => flowOf.get(p.id) === r.flow_id && planMatchesOneShotLine(p, r.stated_description, r.stated_on, amount, r.stated_currency));
     if (holders.length === 0) continue;
     const rendering = oneShotLineRendering(r.stated_description, amount);
@@ -434,7 +434,7 @@ export function plansCoveringOneShotLine(accountId: number, lineId: number): Car
   if (!line) throw new Error(`card line ${lineId} is not on account ${accountId}`);
   if (line.installment_flag !== 0 || line.amount == null) return [];
   const iso = purchaseDateIsoFromLine(line.transaction_date, line.posting_date);
-  const abs = Math.abs(roundToCurrency(line.amount, line.currency));
+  const abs = Math.abs(line.amount);
   if (abs <= 0) return [];
   return listPlansForLineMatching(accountId).filter((p) => planMatchesOneShotLine(p, line.merchant, iso, abs, line.currency));
 }
@@ -491,7 +491,7 @@ function listOneShotLinesForAccountUncached(accountId: number): CardOneShotLine[
   const out: CardOneShotLine[] = [];
   for (const r of rows) {
     if (r.amount == null) continue;
-    const amount = roundToCurrency(r.amount, r.currency);
+    const amount = r.amount;
     if (amount <= 0) continue;
     out.push({
       statement_line_id: r.statement_line_id,

@@ -39,7 +39,7 @@ import {
 import { listMirrorPairCandidates, mirrorLegIsMonthPrecision, resolveMirrorPairRef } from "./movementMirrorPairs.js";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { type MovementAmountFields } from "./movementAmounts.js";
-import { HOME_CURRENCY, roundToCurrency, toMinorIn } from "./displayUnits.js";
+import { HOME_CURRENCY, toMinorIn } from "./displayUnits.js";
 import type { RefusedMirrorPair } from "nw-tracker-contracts/dto/mirrors";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
 import { cartolaRowPurchaseKey } from "./bankRowFacts.js";
@@ -183,7 +183,7 @@ export function convertMirrorPairs(pairs: MirrorPairRef[]): { converted: Convert
       const transferId = insertMovement({
         fromAccountId: out.account_id,
         toAccountId: inn.account_id,
-        amount: roundToCurrency(Math.abs(outAmount), currency),
+        amount: Math.abs(outAmount),
         currency,
         occurredOn: transferDate,
         note,

@@ -1,7 +1,7 @@
 import { requireStoredCardLineKind } from "./cards/lineKinds.js";
 import { lineAmount, lineMoneyFromBuilderFields, withLineMoney } from "./lineMoney.js";
 import { convertCurrency } from "./rates.js";
-import { currencySmallestCoin, roundToCurrency, isHomeCurrency, HOME_CURRENCY } from "./displayUnits.js";
+import { currencySmallestCoin, roundToCurrency, isHomeCurrency, sumStoredIn } from "./displayUnits.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { draftOwnAmount, draftOwnCurrency, nativePesosAtDay } from "./cards/planLineMoney.js";
 import { apportionToCoin } from "./coinApportionment.js";
@@ -453,7 +453,7 @@ export function buildCcExpenseLines(
     const amount = pesoFrame
       ? frameAmount
       : isHomeCurrency(native.currency)
-        ? roundToCurrency(native.amount, HOME_CURRENCY)
+        ? native.amount
         : nativePesosAtDay(native.amount, native.currency, expenseFxDate, `card line ${row.statement_line_id}`);
     const clpRateSource: LineRateSource = pesoFrame ? frameRateSource : isHomeCurrency(native.currency) ? "native" : "day";
     const amountUsdAtExpense =
@@ -935,8 +935,8 @@ export function expandLineSplitsInDrafts(
       }
     }
     const coin = currencySmallestCoin(native.currency);
-    const piecesTotal = roundToCurrency(
-      splits.reduce((sum, p) => sum + p.amount, 0),
+    const piecesTotal = sumStoredIn(
+      splits.map((p) => p.amount),
       native.currency
     );
     if (piecesTotal > native.value + coin) {
@@ -958,7 +958,7 @@ export function expandLineSplitsInDrafts(
       billing == null
         ? undefined
         : {
-            value: native.currency === billing.currency ? roundToCurrency(part, billing.currency) : roundToCurrency(share(billing.value, part)!, billing.currency),
+            value: native.currency === billing.currency ? part : roundToCurrency(share(billing.value, part)!, billing.currency),
             currency: billing.currency,
           };
     const { category_from_bank_name: _fromBankName, ...parent } = draft;

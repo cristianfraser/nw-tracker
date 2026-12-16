@@ -35,7 +35,7 @@ import type {
   CheckingStatementVendorDto,
   CheckingStripRange,
 } from "nw-tracker-contracts/dto/accounts";
-import { HOME_CURRENCY, isHomeCurrency, roundToCurrency, currencyMinorDigits, currencySmallestCoin } from "./displayUnits.js";
+import { HOME_CURRENCY, isHomeCurrency, addStoredIn, sumStoredIn, currencyMinorDigits, currencySmallestCoin } from "./displayUnits.js";
 import { accountIdsUnderCheckingAccounts } from "./movementBalanceCashAccounts.js";
 import { OPTION_PREMIUM_PAID_FLOW_KINDS, OPTION_PREMIUM_RECEIVED_FLOW_KINDS } from "./optionFlowKinds.js";
 import { accountProfileOptional } from "./accountProfile.js";
@@ -232,7 +232,7 @@ function loadLedger(accountId: number, withNames = true): Ledger {
     const movement = stored.get(r.id);
     if (movement == null) throw new Error(`checking statement: movement ${r.id} on account ${accountId} has no ledger row`);
     const amount = ledgerDelta(movement);
-    balance += amount;
+    balance = addStoredIn(balance, amount, currency);
     if (cartola && isCheckingLedgerAnchorNote(r.note)) {
       if (rows.length > 0 || opening != null) {
         throw new Error(`checking statement: account ${accountId}'s ledger anchor ${r.id} is not its first movement`);
@@ -302,16 +302,16 @@ function loadLedger(accountId: number, withNames = true): Ledger {
             ? Math.abs(movement.units_delta)
             : null,
         amount,
-        balance_after: roundToCurrency(balance, currency),
+        balance_after: balance,
       },
     });
   }
   const live = liveBalance(accountId, pageLedger, today);
-  // The reader adds the same deltas in its own order and rounds to the coin: the two float sums may
-  // sit either side of a half coin, never further apart.
+  // The walk adds stored coins, exactly; the reader adds the same deltas as floats in its own order
+  // and rounds to the coin, so the two may sit either side of a half coin, never further apart.
   if (Math.abs(balance - live) > currencySmallestCoin(currency) / 2 + 1e-6) {
     throw new Error(
-      `checking statement: account ${accountId}'s walk ends at ${roundToCurrency(balance, currency)}, the balance reads ${live}`
+      `checking statement: account ${accountId}'s walk ends at ${balance}, the balance reads ${live}`
     );
   }
   return { currency, cartola, today, rows, opening, balance: live };
@@ -328,7 +328,7 @@ function makeEndOfDay(ledger: Ledger): (day: string) => number {
       values.push(row.balance_after);
     }
   }
-  const before = ledger.opening != null ? roundToCurrency(ledger.opening.amount, ledger.currency) : 0;
+  const before = ledger.opening != null ? ledger.opening.amount : 0;
   return (day) => {
     let lo = 0;
     let hi = days.length - 1;
@@ -476,7 +476,7 @@ function rowMatches(r: LedgerRow, query: CheckingStatementQuery, currency: strin
     const typed = typedAmount(q, currency);
     if (typed != null) {
       const abs = Math.abs(r.row.amount);
-      return typed.exact ? roundToCurrency(abs, currency) === typed.value : Math.round(abs) === typed.value;
+      return typed.exact ? abs === typed.value : Math.round(abs) === typed.value;
     }
     return r.haystack.includes(q);
   }
@@ -504,8 +504,7 @@ export function buildCheckingStatement(accountId: number, query: CheckingStateme
   const ledger = loadLedger(accountId);
   const todayMonth = ledger.today.slice(0, 7);
   const imports = ledger.cartola ? loadCartolaImportsByMonth(accountId) : null;
-  const round = (v: number) => roundToCurrency(v, ledger.currency);
-  const opening = ledger.opening != null ? round(ledger.opening.amount) : 0;
+  const opening = ledger.opening != null ? ledger.opening.amount : 0;
 
   const byMonth = new Map<string, LedgerRow[]>();
   for (const r of ledger.rows) {
@@ -546,21 +545,21 @@ export function buildCheckingStatement(accountId: number, query: CheckingStateme
     let moneyIn = 0;
     let moneyOut = 0;
     for (const r of all) {
-      if (r.row.amount > 0) moneyIn += r.row.amount;
-      else moneyOut -= r.row.amount;
+      if (r.row.amount > 0) moneyIn = addStoredIn(moneyIn, r.row.amount, ledger.currency);
+      else moneyOut = addStoredIn(moneyOut, -r.row.amount, ledger.currency);
     }
     const hiddenRows = all.filter((r) => !kept.includes(r));
     months.push({
       period_month: ym,
       opening_balance: openingBalance,
       closing_balance: all.length > 0 ? all[all.length - 1]!.row.balance_after : openingBalance,
-      money_in: round(moneyIn),
-      money_out: round(moneyOut),
+      money_in: moneyIn,
+      money_out: moneyOut,
       reconciliation: reconciliation(accountId, ym, todayMonth, imports, ledger.cartola),
       rows: kept.map((r) => r.row).reverse(),
       hidden:
         hiddenRows.length > 0
-          ? { count: hiddenRows.length, net: round(hiddenRows.reduce((s, r) => s + r.row.amount, 0)) }
+          ? { count: hiddenRows.length, net: sumStoredIn(hiddenRows.map((r) => r.row.amount), ledger.currency) }
           : null,
     });
     shown += kept.length;

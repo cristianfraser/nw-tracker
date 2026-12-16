@@ -21,7 +21,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import { cardPrimaryStatementCurrency } from "./cards/cardCurrencies.js";
 import { debtFrameAmount } from "./ccLineFrameAmount.js";
-import { roundToCurrency, toMinorIn } from "./displayUnits.js";
+import { toMinorIn } from "./displayUnits.js";
 import { convertCurrency } from "./rates.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
@@ -141,7 +141,7 @@ export function computeCcTraspasoDeudaPairsForAccount(accountId: number): CcTras
       to_line_id: to.id,
       to_currency: to.currency,
       // To the coin of its currency (pesos are whole), as its line prints it.
-      to_amount: roundToCurrency(to.amount, to.currency),
+      to_amount: to.amount,
       from_line_id: from.id,
       from_currency: from.currency,
       from_amount: Math.abs(from.amount),
@@ -216,7 +216,7 @@ export function traspasoToLegInFrame(
   frameDateIso: string | null,
   what: string
 ): number {
-  if (to.currency === frame) return roundToCurrency(to.amount, frame);
+  if (to.currency === frame) return to.amount;
   return debtFrameAmount(to.amount, to.currency, frame, frameDateIso, what);
 }
 

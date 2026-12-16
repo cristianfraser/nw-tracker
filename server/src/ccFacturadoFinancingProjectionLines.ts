@@ -87,7 +87,7 @@ export function statementFacturadoInFrameForBillingMonth(
   for (const r of rows) {
     if (!isStatementSourceKind(r.source_kind)) continue;
     if (billingMonthForCcStatement(r) !== billingMonth) continue;
-    totals.add(roundToCurrency(r.monto_facturado, frame));
+    totals.add(r.monto_facturado);
   }
   if (totals.size === 0) return null;
   if (totals.size > 1) {

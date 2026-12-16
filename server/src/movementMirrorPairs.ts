@@ -47,7 +47,7 @@ import { MONTH_BUCKET_INTERNAL_TRANSFER_CATEGORIES } from "./flowsCheckingGastos
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { EXPENSE_DEPOSIT_LINKS_SQL } from "./flows/flowLinks.js";
 import { isForeignCashAccountIn } from "./cashCurrency.js";
-import { HOME_CURRENCY, roundToCurrency } from "./displayUnits.js";
+import { HOME_CURRENCY } from "./displayUnits.js";
 
 export type MirrorLegDto = {
   movement_id: number;
@@ -435,7 +435,7 @@ function pairingWindow(
 ): { gap: number; monthPrecision: boolean } | null {
   if (inn.account_id === out.account_id) return null;
   if (inn.currency !== out.currency) return null;
-  if (roundToCurrency(inn.amount, inn.currency) !== roundToCurrency(Math.abs(out.amount), out.currency)) return null;
+  if (inn.amount !== Math.abs(out.amount)) return null;
   // One transfer row carries one units_delta — a pair where both legs move cuotas
   // (fund → fund) cannot be represented; leave those as two rows.
   if (legHasUnits(out) && legHasUnits(inn)) return null;

@@ -24,7 +24,7 @@ import { framePaymentLines, otherStreamDebtAbonoLines } from "./cards/purchases.
 import { headerCarriedByBodyLine, headerPaymentEvents, statementPaymentKey } from "./cards/headerPayments.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { db } from "./db.js";
-import { currencyMinorDigits, isHomeCurrency, roundToCurrency, roundToMinorIn } from "./displayUnits.js";
+import { currencyMinorDigits, isHomeCurrency, roundToMinorIn } from "./displayUnits.js";
 
 /** The currency of the card debt a payment pays: the card's billing frame or one of its other streams. */
 export type CcPaymentEvidenceCurrency = string;
@@ -117,7 +117,7 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
     const iso = normalizeTransactionDateIso(r.transaction_date);
     if (!iso) continue;
     const frame = frameOf(r.account_id);
-    const amount = roundToCurrency(Math.abs(r.amount), frame);
+    const amount = Math.abs(r.amount);
     if (amount === 0) continue;
     push({
       kind: "line",
