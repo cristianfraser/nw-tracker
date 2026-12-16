@@ -1715,9 +1715,12 @@
       "sessionOpen": "live · {{market}}",
       "market": {
         "nyse": "NYSE",
-        "santiago": "the Santiago Exchange",
-        "london": "the London Stock Exchange",
-        "crypto24": "the 24h market"
+        "santiago": "Santiago Exchange",
+        "london": "London Stock Exchange",
+        "crypto24": "24h market",
+        "seoul": "Korea Exchange",
+        "tokyo": "Tokyo Stock Exchange",
+        "hong_kong": "Hong Kong Stock Exchange"
       },
       "high": "high",
       "valueToday": "value today",

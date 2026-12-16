@@ -1717,7 +1717,10 @@
         "nyse": "NYSE",
         "santiago": "la Bolsa de Santiago",
         "london": "la Bolsa de Londres",
-        "crypto24": "el mercado 24 h"
+        "crypto24": "el mercado 24 h",
+        "seoul": "la Bolsa de Corea",
+        "tokyo": "la Bolsa de Tokio",
+        "hong_kong": "la Bolsa de Hong Kong"
       },
       "high": "máximo",
       "valueToday": "valor hoy",

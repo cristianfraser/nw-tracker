@@ -5252,9 +5252,12 @@
       "sessionOpen": { "en": "live · {{market}}", "es": "en vivo · {{market}}" },
       "market": {
         "nyse": { "en": "NYSE", "es": "NYSE" },
-        "santiago": { "en": "the Santiago Exchange", "es": "la Bolsa de Santiago" },
-        "london": { "en": "the London Stock Exchange", "es": "la Bolsa de Londres" },
-        "crypto24": { "en": "the 24h market", "es": "el mercado 24 h" }
+        "santiago": { "en": "Santiago Exchange", "es": "la Bolsa de Santiago" },
+        "london": { "en": "London Stock Exchange", "es": "la Bolsa de Londres" },
+        "crypto24": { "en": "24h market", "es": "el mercado 24 h" },
+        "seoul": { "en": "Korea Exchange", "es": "la Bolsa de Corea" },
+        "tokyo": { "en": "Tokyo Stock Exchange", "es": "la Bolsa de Tokio" },
+        "hong_kong": { "en": "Hong Kong Stock Exchange", "es": "la Bolsa de Hong Kong" }
       },
       "high": { "en": "high", "es": "máximo" },
       "valueToday": { "en": "value today", "es": "valor hoy" },
