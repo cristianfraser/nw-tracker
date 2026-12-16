@@ -9,7 +9,7 @@
 # The worktree (NW_DEPLOY_GATE_DIR, default `<repo>-gate` beside the repo) is kept between runs
 # with its own node_modules, Python environment and test database: `npm ci` runs only when a
 # package file changed since the last run that installed and `uv sync --frozen` only when the
-# Python lockfile did; the test database is built anew by every run.
+# Python lockfile did; the test database is kept while nothing that builds it changed (below).
 #
 # Exit status: 0 the commit passed; 1 a check failed (the commit is bad); 2 the gate could not run
 # (worktree, install: nothing is known about the commit). One line on stdout says which. The
@@ -77,10 +77,24 @@ if [[ -z "$deps_sha" || ! -d ingest/python/.venv ]] || grep -qE '^ingest/python/
   (cd ingest/python && uv sync --frozen) >>"$LOG" 2>&1 || setup_failed "uv sync failed"
 fi
 
-# The test database is generated once and then only migrated (server/src/vitest.globalSetup.ts),
-# so a kept one would carry the migrations of a commit that failed here into the next commit's
-# run: every run builds it anew (seconds). A killed run's clones go too.
-rm -f server/data/nw-tracker.test.db server/data/nw-tracker.test.db-wal server/data/nw-tracker.test.db-shm
+# The test database is generated when missing and otherwise only migrated
+# (server/src/vitest.globalSetup.ts), so a kept one must have been built from exactly this commit's
+# inputs: scripts/test-db-key.mjs hashes every file the generator and the migration runner read,
+# the lockfile, the Node version and today's Chile date. The database is kept while its key is the
+# one stored for it, which is written only after a run passed; any other run builds it anew
+# (about 30 s on the home server). A killed run's clones always go.
+TEST_DB=server/data/nw-tracker.test.db
+# Kept outside the tree, like the install marker: `git clean` would take an untracked file.
+TEST_DB_KEY_FILE="$(git -C "$GATE" rev-parse --absolute-git-dir)/gate-test-db-key"
+test_db_key="$(node "$REPO/scripts/test-db-key.mjs" "$GATE" 2>>"$LOG")" || setup_failed "the test database key could not be computed"
+test_db_key="${test_db_key%% *}"
+if [[ -f "$TEST_DB" && "$(cat "$TEST_DB_KEY_FILE" 2>/dev/null || true)" == "$test_db_key" ]]; then
+  echo "== test database kept (key $test_db_key)" >>"$LOG"
+else
+  echo "== test database built anew (key $test_db_key)" >>"$LOG"
+  rm -f "$TEST_DB" "$TEST_DB-wal" "$TEST_DB-shm"
+fi
+rm -f "$TEST_DB_KEY_FILE"
 rm -f server/data/nw-tracker.test.r*.db server/data/nw-tracker.test.r*.db-wal server/data/nw-tracker.test.r*.db-shm
 
 echo "$sha" >"$marker"
@@ -97,6 +111,7 @@ export NW_GATE_TIMINGS_DIR="$TIMINGS_ROOT/$short"
 echo "== gate for $short: $GATE_CMD" >>"$LOG"
 started=$SECONDS
 if nice -n 10 $GATE_CMD >>"$LOG" 2>&1; then
+  [[ -f "$TEST_DB" ]] && echo "$test_db_key" >"$TEST_DB_KEY_FILE"
   echo "passed in $((SECONDS - started)) s"
   exit 0
 fi
