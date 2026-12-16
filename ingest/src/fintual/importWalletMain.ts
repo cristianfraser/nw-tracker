@@ -132,9 +132,23 @@ async function reconcileWalletList(): Promise<number | null> {
     );
     return null;
   }
+  // The shares Fintual states ride along, so the server may book a symbol's trades the cash gate holds
+  // back once its units come out equal to them; a failed read sends the list without them (cash gate only).
+  let holdings: { symbol: string; shares: string }[] | undefined;
+  try {
+    holdings = (await fetchFintualPositions()).map((p) => ({ symbol: p.symbol, shares: p.shares }));
+  } catch (err) {
+    console.log(`Fintual shares NOT read for the wallet list (sent without them) — ${err instanceof Error ? err.message : String(err)}`);
+  }
   let details: BrokerMovementsApplyDetails;
   try {
-    const payload = brokerMovementsKind.payload.parse({ broker: "fintual", read_at: readAt, movements, wallet_balance: balance.cash });
+    const payload = brokerMovementsKind.payload.parse({
+      broker: "fintual",
+      read_at: readAt,
+      movements,
+      wallet_balance: balance.cash,
+      ...(holdings ? { holdings } : {}),
+    });
     const result = await ingestClient().send(
       brokerMovementsKind,
       payload,

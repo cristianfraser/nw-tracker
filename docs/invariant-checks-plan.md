@@ -216,6 +216,11 @@ Three changes on the server side of the list (`fintualWalletListApply.ts`):
    books what it can while other rows stay `open` (a withdrawal waiting for its wire) or `manual`, so the
    ledger cannot equal the balance after a partial booking, and a cash-wide proof would discard valid writes
    until the wire lands. Interest and dollar purchases keep today's cash gate and no proof.
+   **Built 2026-12-16** (`fintualWalletListApply.ts`; `import:fintual-wallet` sends `holdings` from
+   `stocksPositionsV2` beside the list, and without them when that read fails). A symbol whose only relaxed
+   rows are dividends is not relaxed (a dividend moves no shares, so the proof cannot judge it); a symbol
+   absent from `holdings` counts as 0 shares, as `broker.holdings` does. Not proven: that the relaxed
+   writes net to zero dollars — a booking that does not is seen by the balance read sent again after it.
 
 4. **A difference must be compared once, even when the list is skipped.** Today the list is read only on a
    streak-1 verdict, and `reconcileWalletList` returns 0 without comparing when anything is pending; the next
