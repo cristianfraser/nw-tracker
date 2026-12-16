@@ -126,3 +126,47 @@ describe("applyBrokerBalances", () => {
     expect(openNotifications(key)).toBe(0);
   });
 });
+
+describe("applyBrokerBalances: Fintual's peso balance", () => {
+  let accountId = 0;
+
+  beforeAll(() => {
+    const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__cash_savings__broker_clp__clp'`).get() as { id: number };
+    accountId = Number(
+      db
+        .prepare(
+          `INSERT INTO accounts (asset_group_id, name, exclude_from_group_totals, created_at, import_key)
+           VALUES (?, 'vitest broker balances CLP', 0, datetime('now'), 'vitest:broker-balances|clp')`
+        )
+        .run(group.id).lastInsertRowid
+    );
+    db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'fintual|clp')`).run(accountId);
+    expect(brokerAdapter("fintual").cashAccountId("clp")).toBe(accountId);
+  });
+
+  afterAll(() => {
+    db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
+  });
+
+  afterEach(() => {
+    db.prepare(`DELETE FROM broker_balance_reads WHERE source_ref = ?`).run(REF);
+    db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(brokerBalanceConditionKey(accountId, "clp"));
+  });
+
+  it("holds whole pesos to the Fintual CLP ledger, under its own condition key", () => {
+    const ledger = brokerCashLedgerBalance(accountId, "clp", "2097-10-31");
+    const pesos = (cash: number) =>
+      brokerBalancesKind.payload.parse({
+        broker: "fintual",
+        read_at: READ_AT,
+        balances: [{ currency: "clp", cash, stated: {}, stated_at: null }],
+      });
+    expect(applyBrokerBalances(pesos(ledger), REF).verdicts).toEqual([
+      expect.objectContaining({ account_id: accountId, currency: "clp", status: "ok", diff: 0 }),
+    ]);
+    const differs = applyBrokerBalances(pesos(ledger + 5000), REF).verdicts[0];
+    expect(differs).toMatchObject({ status: "mismatch", diff: -5000, streak: 1 });
+    applyBrokerBalances(pesos(ledger + 5000), REF);
+    expect(openNotifications(brokerBalanceConditionKey(accountId, "clp"))).toBe(1);
+  });
+});

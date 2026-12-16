@@ -123,7 +123,7 @@ Each row was confirmed absent by searching the code on 2026-12-15. «Cost» is w
 | # | Stated figure | Should equal | Cost | Silent error it catches |
 |---|---|---|---|---|
 | S2 | AFC saldo (`unemployment_fund_reads.difference_clp`, stored every night) | the AFC account's value | compare (notify policy) | a missed contribution or fund drift, later absorbed silently by a cartola true-up |
-| S3 | Fintual peso balance `trxClCashBalance` (same `/gql/` wallet; not read) | Fintual CLP cash | one field | peso deposits and retiros the mails missed |
+| S3 (built: `decodeFintualPesoBalance`, shape `{amount, currency}` to confirm on a real read) | Fintual peso balance `trxClCashBalance` (same `/gql/` wallet) | Fintual CLP cash | one field | peso deposits and retiros the mails missed |
 | S4 | Racional `cashInAccount` / `buyingPower` (home server function; only a supervised capture receives it) | Racional cash accounts | new reader | missed Racional dividends, deposits, liquidation caja |
 | S5 | Racional holdings | units per Racional stock account | new reader | as S1 |
 | S6 | Fintual goal shares vs ledger cuotas, goals NAV vs shares (computed each poll, logged) | each other | compare (notify policy) | a goal whose cuotas drift with no cash in transit |

@@ -6,10 +6,12 @@
  *   npm run import:fintual-wallet              # report only
  *   npm run import:fintual-wallet -- --apply   # write
  *
- * Then reads the wallet's stated dollar balance and sends it as `broker.balances`, after the credits
- * (and, in the polls, after the broker mail imports): the server holds it to the Fintual USD ledger
- * and notifies a difference that stood for two reads (brokerBalances.ts). A difference does not fail
- * the step; it is printed and, once it stands, an open notification.
+ * Then reads the wallet's stated dollar balance and Fintual's peso balance (`trxClCashBalance`) and
+ * sends them as one `broker.balances`, after the credits (and, in the polls, after the broker mail
+ * imports): the server holds each to its cash ledger (Fintual USD, Fintual CLP) and notifies a
+ * difference that stood for two reads (brokerBalances.ts). A difference does not fail the step; it is
+ * printed and, once it stands, an open notification. A peso balance that cannot be read fails the
+ * step but leaves the dollar balance sent; the peso figure never asks for the dollar list.
  *
  * Then reads the shares Fintual states per symbol (`stocksPositionsV2`) and sends them as
  * `broker.holdings`: the server holds each to the app's units of that stock traded against Fintual
@@ -36,7 +38,7 @@ import {
 } from "nw-tracker-contracts";
 import { reportStepResult } from "../stepResult.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
-import { fetchFintualWalletBalance } from "./walletBalance.js";
+import { fetchFintualPesoBalance, fetchFintualWalletBalance } from "./walletBalance.js";
 import { fetchFintualCashInterests } from "./walletInterest.js";
 import { decodeFintualWalletMovements, fetchFintualWalletLists, fintualWalletHasPending } from "./walletMovements.js";
 import { fintualWalletListCents } from "nw-tracker-contracts";
@@ -77,18 +79,21 @@ async function main(): Promise<number> {
   if (apply) reportStepResult({ inserted: details.inserted });
   console.log(apply ? `  → ${details.inserted} inserted, ${details.duplicates} already present` : "Report only — nothing written.");
   for (const p of details.problems) console.log(`  PROBLEM: ${p}`);
-  const verdicts = await sendWalletBalance();
-  if (verdicts == null) return 1;
+  const cash = await sendWalletBalance();
+  if (cash == null) return 1;
   // A shares read that fails fails the step, but never holds back the cash reconcile.
   const holdings = await sendHoldings();
-  let failed = holdings == null;
+  let failed = holdings == null || cash.pesoFailed;
   // A difference reads the list until one list was compared for it (a difference that stands was
-  // already reconciled and reported by the run that compared it).
-  if (forceReconcile || walletListNeeded([...verdicts, ...(holdings ?? [])])) {
+  // already reconciled and reported by the run that compared it). The list is the dollar wallet's:
+  // a peso difference never asks for it (it is never stamped as compared).
+  const dollarVerdicts = cash.verdicts.filter((v) => v.currency === "usd");
+  if (forceReconcile || walletListNeeded([...dollarVerdicts, ...(holdings ?? [])])) {
     const written = await reconcileWalletList();
     if (written == null) failed = true;
     else if (written > 0) {
-      if ((await sendWalletBalance()) == null) failed = true;
+      const again = await sendWalletBalance();
+      if (again == null || again.pesoFailed) failed = true;
       if ((await sendHoldings()) == null) failed = true;
     }
   }
@@ -152,8 +157,11 @@ async function reconcileWalletList(): Promise<number | null> {
   return apply ? details.inserted : 0;
 }
 
-/** Read and send the wallet's stated balance; its verdicts, or null when it could not be read or sent. */
-async function sendWalletBalance(): Promise<BrokerBalancesApplyDetails["verdicts"] | null> {
+/**
+ * Read and send the stated dollar and peso balances; their verdicts and whether the peso read failed,
+ * or null when the dollar balance could not be read or nothing could be sent.
+ */
+async function sendWalletBalance(): Promise<{ verdicts: BrokerBalancesApplyDetails["verdicts"]; pesoFailed: boolean } | null> {
   const readAt = new Date().toISOString();
   let balance;
   try {
@@ -162,9 +170,17 @@ async function sendWalletBalance(): Promise<BrokerBalancesApplyDetails["verdicts
     console.log(`Fintual wallet balance NOT read — ${err instanceof Error ? err.message : String(err)}`);
     return null;
   }
+  const balances = [balance];
+  let pesoFailed = false;
+  try {
+    balances.push(await fetchFintualPesoBalance());
+  } catch (err) {
+    console.log(`Fintual peso balance NOT read — ${err instanceof Error ? err.message : String(err)}`);
+    pesoFailed = true;
+  }
   let details: BrokerBalancesApplyDetails;
   try {
-    const payload = brokerBalancesKind.payload.parse({ broker: "fintual", read_at: readAt, balances: [balance] });
+    const payload = brokerBalancesKind.payload.parse({ broker: "fintual", read_at: readAt, balances });
     const result = await ingestClient().send(
       brokerBalancesKind,
       payload,
@@ -177,7 +193,7 @@ async function sendWalletBalance(): Promise<BrokerBalancesApplyDetails["verdicts
     return null;
   }
   for (const v of details.verdicts) console.log(`  ${v.line}`);
-  return details.verdicts;
+  return { verdicts: details.verdicts, pesoFailed };
 }
 
 /** Read and send the shares Fintual states per symbol; their verdicts, or null when they could not be read or sent. */

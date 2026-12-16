@@ -55,3 +55,41 @@ export async function fetchFintualWalletBalance(): Promise<BrokerBalance> {
   });
   return decodeFintualWalletBalance(data);
 }
+
+const PESO_OPERATION = "NwTrackerStocksWalletPesos";
+/**
+ * The peso balance (`trxClCashBalance` on `stocksWallet`, the field docs/invariants.md S3 names). Its
+ * shape is not captured yet: read as the dollar `balance` beside it is, `{ amount currency }`. A
+ * scalar there fails the query itself (a GraphQL error), anything else fails the decoder — never a
+ * guessed figure. Asked in its own query, so a failing peso read leaves the dollar read standing.
+ */
+const PESO_QUERY = `query ${PESO_OPERATION} { stocksWallet { id trxClCashBalance { amount currency } } }`;
+
+/** Decode `stocksWallet.trxClCashBalance` into Fintual's stated peso balance: whole pesos, currency CLP. */
+export function decodeFintualPesoBalance(data: unknown): BrokerBalance {
+  const w = (data as { stocksWallet?: unknown } | null)?.stocksWallet;
+  if (w == null || typeof w !== "object" || Array.isArray(w)) throw new Error("Fintual /gql: stocksWallet missing");
+  const { trxClCashBalance } = w as Record<string, unknown>;
+  if (trxClCashBalance == null || typeof trxClCashBalance !== "object" || Array.isArray(trxClCashBalance)) {
+    throw new Error(`Fintual stocksWallet: trxClCashBalance ${JSON.stringify(trxClCashBalance)} is not { amount, currency }`);
+  }
+  const keys = Object.keys(trxClCashBalance).sort().join(",");
+  if (keys !== "amount,currency") throw new Error(`Fintual stocksWallet: trxClCashBalance has fields ${keys}, expected amount,currency`);
+  const { amount, currency } = trxClCashBalance as { amount: unknown; currency: unknown };
+  if (typeof currency !== "string" || currency.toLowerCase() !== "clp") {
+    throw new Error(`Fintual stocksWallet: trxClCashBalance currency ${JSON.stringify(currency)}, expected CLP`);
+  }
+  if (typeof amount !== "number" || !Number.isInteger(amount)) {
+    throw new Error(`Fintual stocksWallet: trxClCashBalance.amount ${JSON.stringify(amount)} is not whole pesos`);
+  }
+  return { currency: "clp", cash: amount, stated: {}, stated_at: null };
+}
+
+/** Fintual's peso balance as it states it now. */
+export async function fetchFintualPesoBalance(): Promise<BrokerBalance> {
+  const data = await fintualGql(PESO_OPERATION, PESO_QUERY, {}, {
+    cookie: fintualSessionCookie(),
+    referer: "https://fintual.cl/f/stocks/wallet/",
+  });
+  return decodeFintualPesoBalance(data);
+}
