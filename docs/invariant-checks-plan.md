@@ -3,7 +3,7 @@
 Plan of 2026-12-15 for the missing checks listed in `docs/invariants.md` §2, in the order of its §3.
 Status 2026-12-15 (branch `worktree-invariant-s1-holdings`, not merged): S1 (both steps; the relaxed
 gate dormant behind `import:fintual-wallet --holdings`), S2, S3, S6, S7, I1, I2, I3's cuotas half, I4
-(the monthly vs daily chart identity), I8 and Racional S4 / S5 are built. Out: I3's owed-walk-vs-saldo half (no stored figure is proven equal to the walk). The sections below are the plan
+(the monthly vs daily chart identity), I8, Racional S4 / S5 and S10 (wave 7) are built. Out: I3's owed-walk-vs-saldo half (no stored figure is proven equal to the walk). The sections below are the plan
 as written; each built item says so where it is described.
 
 Every check follows the shape of the Fintual cash check (`brokerBalances.ts`): record each read with
@@ -442,6 +442,34 @@ shape throws); `import:racional-movements` sends the newest staged read as `brok
 S8 (pending buys), S10 (payslip deductions vs credited contributions), S11 (statement minimum and due
 date), I5 (cache canary), I6 (P/L identity), I7 (unexplained rows) stay in `docs/invariants.md` §2 for a
 later plan; S9 rides with S2.
+
+## 7b. Wave 7 — the §7 items, read against the code on 2026-12-15
+
+- **S10, built** as a section of `ledger_integrity_check` (`contributionCredits.ts`): every salary
+  payslip month whose AFP or AFC line deducted a contribution must have that month in
+  `pension_contribution_periods` on an `afp` / `afc` account. Judged from the third month after the
+  period (Previred's 13th, the AFP's price day and the certificate read) and from the fund's first
+  credited month on file (older months were never read from a certificate). Keyed
+  `contribution-credit:<afp|afc>:<month>`. The amount is not judged: an AFP ledger row nets a day's
+  contributions with its commissions, so the deduction's pesos are not the row's (the income page's
+  `pension_credited` check stays the place to compare them). A report-only run on the synthetic test
+  database: 19 months, no finding. **Before merge:** a dry run of the task on a snapshot of the live
+  database, to see which old months it raises (an employer change, a month the certificates never covered).
+- **S9 rode with S2** (built: `unemployment-fund-month:<account>`, the newest credited month); S10 covers
+  every older month.
+- **S8, dropped.** Fintual's `pendingAssetBuysAmount` is kept in the balance read's `stated`, but the app
+  holds no record of pending orders to compare it with: a buy is booked when its mail arrives. The figure
+  already explains a balance difference for a person (it rides in the verdict).
+- **S11, half by construction.** «Upcoming» takes a card's due date from the statement's `pay_by` (a
+  derived one is marked «≈»), so the date cannot disagree. The minimum payment is parsed by no reader
+  (neither the PDF parser nor the Santander JSON keeps it): the check needs a parser field first, in
+  Python and the contract. Left for a later plan.
+- **I5 cache canary, I6 P/L identity, I7 unexplained rows** need a design of their own (I5: which payload
+  and unit each night, and the warm's event-loop budget; I6: whether the perf kernel builds P/L as
+  Δvalue − flows, in which case it holds by construction like I4's «Σ buckets»; I7: a baseline for the
+  real «sin explicar», which the demo takes from its story). Proposed as wave 8, after go.
+- **I3's saldo half** still needs an identity proven on live data (a snapshot run of the owed walk
+  against every stored printed saldo, measuring which differences are by design).
 
 ## 8. Open questions for the user, with recommendations
 

@@ -130,7 +130,7 @@ Each row was confirmed absent by searching the code on 2026-12-15. «Cost» is w
 | S7 | MetLife `balance_uf` (read every portal visit; compared only when a paid cuota is matched) | the ledger's balance | compare | an extra prepayment, or a row edited after it was confirmed |
 | S8 | Fintual `pendingAssetBuysAmount` (stored beside the balance) | pending orders | compare | a buy placed or cancelled with no mail |
 | S9 | AFC `fechaUltimaCotizacion` | newest credited contribution period | compare | a deducted contribution never credited |
-| S10 | Payslip AFP / AFC deductions | contributions credited at UNO / AFC that month | compare | an employer that deducted and did not pay in |
+| S10 (built: `ledger_integrity_check`, a deducted month with no credit; the amount is not judged) | Payslip AFP / AFC deductions | contributions credited at UNO / AFC that month | compare | an employer that deducted and did not pay in |
 | S11 | Card statement minimum payment and due date | «Upcoming» | parse + compare | a wrong due date or minimum |
 
 ### Internal identities, never checked at runtime

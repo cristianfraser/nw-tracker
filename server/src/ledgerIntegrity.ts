@@ -20,12 +20,18 @@
  *   names a row that exists. Expense assignments are keyed by flow id since the flow model
  *   (migration 279 onwards), so the foreign-key check covers them; no stored `purchase_key` is a
  *   link any more (`flow_orphan_assignments` is an archive of the ones that resolved nothing).
+ * - **I3's cuotas half** (`card-history:…`, `checkCardCuotas`).
+ * - **S10 a deducted contribution was credited** (`contribution-credit:<afp|afc>:<month>`,
+ *   `contributionCredits.ts`): a salary payslip's AFP or AFC deduction has its month credited at the
+ *   fund, once the credit is due and from the fund's first credited month on file.
  */
 import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
 import { accountProfileOptional } from "./accountProfile.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
 import { getCartolaDerivedAnchor, storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
 import { ccBilledCuotasIdentity, type CcBilledCuotasMonth } from "./ccBilledCuotasIdentity.js";
+import { missingContributionCredits } from "./contributionCredits.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { requireAt } from "./requireAt.js";
 import { liveEvidenceSql } from "./flows/flowEvidence.js";
@@ -38,7 +44,7 @@ import {
 
 export type IntegrityFinding = { key: string; title: string; body: string };
 
-export type IntegritySection = { section: "units" | "anchor" | "links" | "card_cuotas"; checked: number; findings: IntegrityFinding[] };
+export type IntegritySection = { section: "units" | "anchor" | "links" | "card_cuotas" | "contributions"; checked: number; findings: IntegrityFinding[] };
 
 /** Below this a running count is negative: shares are stored to 1e-9, cuotas to 4 decimals, coins to 8. */
 const NEGATIVE_EPS = { stock: 1e-6, cuota: 5e-5, coin: 1e-8 } as const;
@@ -258,11 +264,31 @@ export function cardCuotaFindings(accountId: number, name: string, months: reado
     }));
 }
 
+/** S10: every salary payslip month that deducted an AFP or AFC contribution the fund never credited. */
+export function checkContributionCredits(todayYmd = chileCalendarTodayYmd()): IntegritySection {
+  const missing = missingContributionCredits(todayYmd);
+  const months = db
+    .prepare(`SELECT COUNT(DISTINCT period_month) AS n FROM payroll_work_earnings WHERE jurisdiction = 'cl' AND earning_type = 'salary'`)
+    .get() as { n: number };
+  return {
+    section: "contributions",
+    checked: months.n,
+    findings: missing.map((m) => ({
+      key: `contribution-credit:${m.fund}:${m.period_month}`,
+      title: m.fund === "afp" ? "AFP contribution not credited" : "AFC contribution not credited",
+      body:
+        `The ${m.period_month} payslip deducted ${m.deducted} pesos for the ${m.fund.toUpperCase()}, and no contribution ` +
+        `for that month is credited at the ${m.fund.toUpperCase()}: an employer that did not pay it in, or a certificate not read.`,
+    })),
+  };
+}
+
 const SECTIONS = [
   { section: "units", prefixes: ["negative-units:"], run: checkNegativeUnits },
   { section: "anchor", prefixes: ["checking-anchor:"], run: checkCheckingAnchors },
   { section: "links", prefixes: ["foreign-keys", "flow-evidence"], run: checkLinks },
   { section: "card_cuotas", prefixes: ["card-history:"], run: checkCardCuotas },
+  { section: "contributions", prefixes: ["contribution-credit:"], run: () => checkContributionCredits() },
 ] as const;
 
 /**
