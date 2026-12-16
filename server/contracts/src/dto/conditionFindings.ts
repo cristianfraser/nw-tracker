@@ -1,0 +1,140 @@
+/**
+ * Condition triage findings as the client reads them (docs/condition-triage-plan.md §3.4, §3.5).
+ * The stored shapes are `requests/conditionFindings.ts`; references in the model's text are
+ * resolved by the server before a finding is served.
+ */
+import type {
+  TriageDisclosure,
+  TriageEvidence,
+  TriageFixPattern,
+  TriageOption,
+  TriageOptionId,
+  TriageQuestion,
+  TriageReproduction,
+  TriageVerdict,
+} from "../requests/conditionFindings.js";
+
+/** An answer the user gave the investigator (a question's, or a free note when `question_id` is null). */
+export interface ConditionAnswerDto {
+  id: number;
+  finding_id: number | null;
+  question_id: string | null;
+  answer: string;
+  created_at: string;
+}
+
+export interface ConditionFindingDto {
+  id: number;
+  condition_key: string;
+  episode_message_id: number;
+  basis_message_id: number;
+  job_id: number | null;
+  verdict: TriageVerdict;
+  confidence: "high" | "medium" | "low";
+  summary: string;
+  evidence: TriageEvidence[];
+  options: TriageOption[];
+  questions: TriageQuestion[];
+  missing_evidence: string | null;
+  expect_by: string | null;
+  answers_seen: number[];
+  /** Questions of this finding the user has answered since (by question id). */
+  answered_question_ids: string[];
+  model: string;
+  disclosure: TriageDisclosure;
+  reproduced: boolean | null;
+  reproduction: TriageReproduction | null;
+  snapshot_at: string;
+  created_at: string;
+  applied_option: TriageOptionId | null;
+  applied_at: string | null;
+  applied_by: "user" | "auto" | null;
+  confirmed_at: string | null;
+  unconfirmed_at: string | null;
+  undone_at: string | null;
+  dismissed_at: string | null;
+  disclosure_choice: "local" | "real" | null;
+  /** A newer notification of the key exists than the one this finding investigated. */
+  stale: boolean;
+  /** Undo is possible: applied, not undone, every written movement untouched. */
+  can_undo: boolean;
+  /** Per option: a prepared review exists (`ready`), is being built, or failed. */
+  reviews: { option_id: TriageOptionId; kind: "code" | "data"; status: "building" | "ready" | "failed" }[];
+}
+
+/** The triage state of an open condition on the attention list. */
+export type ConditionTriageState = "queued" | "running" | null;
+
+/** `GET /api/conditions/:key/findings`. */
+export interface ConditionFindingsResponse {
+  findings: ConditionFindingDto[];
+  answers: ConditionAnswerDto[];
+}
+
+/** One write a fix made or would make, as the apply route reports it. */
+export interface ConditionFixWrite {
+  movement_id: number | null;
+  account_id: number;
+  occurred_on: string;
+  flow_kind: string;
+  amount: number;
+  currency: string;
+  units: number | null;
+}
+
+/** `POST /api/conditions/findings/:id/apply`. */
+export interface ConditionFindingApplyResponse {
+  dry_run: boolean;
+  writes: ConditionFixWrite[];
+  /** The judge on the live data: before and after the option. */
+  proof: { before_diff: number; after_diff: number; within_tolerance: boolean };
+  finding: ConditionFindingDto;
+}
+
+/** A kind of fix and where it stands on the ladder (§4.4). */
+export interface TriageFixPatternDto {
+  pattern: TriageFixPattern;
+  mode: "ask" | "auto";
+  confirmed_in_a_row: number;
+  /** Earned: the user may switch it to automatic. */
+  eligible: boolean;
+  max_amount_minor: number | null;
+  max_shares: number | null;
+  promoted_at: string | null;
+  demoted_at: string | null;
+  demoted_reason: string | null;
+}
+
+/** `GET /api/conditions/auto-fixes`. */
+export interface ConditionAutoFixesResponse {
+  fixes: { finding: ConditionFindingDto; outcome: "confirmed" | "waiting" | "unconfirmed" | "undone" }[];
+  patterns: TriageFixPatternDto[];
+}
+
+/** `GET /api/conditions/findings/:id/review?option=` (§4.6, §4.7). */
+export interface ConditionFixReviewDto {
+  finding_id: number;
+  option_id: TriageOptionId;
+  kind: "code" | "data";
+  status: "building" | "ready" | "failed";
+  branch: string | null;
+  explanation: {
+    what_went_wrong: string;
+    why: string;
+    the_fix: string;
+    what_else: string;
+    the_test: string;
+  } | null;
+  predicted: { endpoint: string; path: string }[];
+  /** Each field that moved, with whether the prediction named it. */
+  measured: { endpoint: string; path: string; before: unknown; after: unknown; predicted: boolean }[];
+  /** Predicted but did not move. */
+  predicted_not_moved: { endpoint: string; path: string }[];
+  judge: { before_diff: number; after_diff: number; within_tolerance: boolean } | null;
+  captures: { name: string; page: string; kind: "before" | "after" | "diff" | "gif_before" | "gif_after"; unchanged: boolean }[];
+  diff_text: string | null;
+  error: string | null;
+  acknowledged_at: string | null;
+  /** The commands «Take the fix» copies (code reviews only). */
+  take_commands: string[] | null;
+}

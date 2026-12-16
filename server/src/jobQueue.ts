@@ -56,6 +56,9 @@ export const JOB_KINDS = {
   // The deploy agent's test run of a commit before its deploy (docs/deploy-gate-job-plan.md): it
   // takes every core, so it starts only when nothing runs, but ingest runs may start beside it.
   "deploy.gate": { priority: 10, resources: [], lease_ms: 5 * 60_000, dispatch: "claim", ingest: null, starts_when_idle: true },
+  // The condition triage worker (docs/condition-triage-plan.md §1.2): reads a snapshot copy, so it
+  // holds nothing and runs beside any ingest run; it gives way to a deploy between conditions.
+  "condition.triage": { priority: 5, resources: [], lease_ms: 5 * 60_000, dispatch: "claim", ingest: null },
 } as const satisfies Record<string, JobKindDefinition>;
 
 export type JobKind = keyof typeof JOB_KINDS;

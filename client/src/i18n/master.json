@@ -3851,6 +3851,10 @@
         "deploy_gate": {
           "en": "Tests",
           "es": "Pruebas"
+        },
+        "condition_triage": {
+          "en": "Condition triage",
+          "es": "Investigación de condiciones"
         }
       },
       "resources": {

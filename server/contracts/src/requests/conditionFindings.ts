@@ -1,0 +1,188 @@
+/**
+ * Condition triage (docs/condition-triage-plan.md §3): what an investigation of an open condition
+ * stores (`conditionFindingSubmitSchema`, posted by the worker), and the bodies of the client's
+ * routes on findings (apply, answers, undo, disclosure, investigate now, fix kinds).
+ */
+import { z } from "zod";
+import { isoDateSchema } from "../formats/schemas.js";
+import { movementCreateBodySchema } from "./movements.js";
+
+export const TRIAGE_VERDICTS = ["data_fix", "code_bug", "transient", "unknown"] as const;
+export type TriageVerdict = (typeof TRIAGE_VERDICTS)[number];
+
+export const TRIAGE_CONFIDENCES = ["high", "medium", "low"] as const;
+
+/** Condition families the triage investigates (§1.5, first slice). A key belongs to a family by prefix. */
+export const TRIAGE_FAMILIES = ["broker-balance:", "broker-holding:"] as const;
+export type TriageFamily = (typeof TRIAGE_FAMILIES)[number];
+
+/** The triage's own condition (§1.6): never triaged itself. */
+export const CONDITION_TRIAGE_CONDITION_KEY = "condition-triage";
+
+/** The family of a condition key, or null when the triage does not investigate it. */
+export function triageFamilyOf(conditionKey: string): TriageFamily | null {
+  return TRIAGE_FAMILIES.find((f) => conditionKey.startsWith(f)) ?? null;
+}
+
+/**
+ * One write a data fix makes, through the route the app already has for it. `expect_absent` is the
+ * guard checked again at the click: a movement with that day, kind and amount must not exist on
+ * the account (the mail import booked it overnight).
+ */
+export const triageActionSchema = z.discriminatedUnion("kind", [
+  z
+    .object({
+      kind: z.literal("movement_create"),
+      account_id: z.number().int().positive(),
+      body: movementCreateBodySchema,
+      expect_absent: z.object({ occurred_on: isoDateSchema, flow_kind: z.string().min(1), amount: z.number() }).strict(),
+    })
+    .strict(),
+]);
+export type TriageAction = z.infer<typeof triageActionSchema>;
+
+export const codePointerSchema = z
+  .object({ file: z.string().min(1).max(300), line: z.number().int().positive().optional(), change: z.string().max(400) })
+  .strict();
+export type CodePointer = z.infer<typeof codePointerSchema>;
+
+/** Kinds of fix the server recognises, so one can earn automatic application (§4.4). Set by coded rules only. */
+export const TRIAGE_FIX_PATTERNS = ["broker.listed_missing"] as const;
+export type TriageFixPattern = (typeof TRIAGE_FIX_PATTERNS)[number];
+
+export const TRIAGE_OPTION_IDS = ["a", "b", "c"] as const;
+export type TriageOptionId = (typeof TRIAGE_OPTION_IDS)[number];
+
+/** The judge's difference before and after the option, on the snapshot copy (§3.3). */
+export const triageProofSchema = z.object({ before_diff: z.number(), after_diff: z.number(), within_tolerance: z.boolean() }).strict();
+export type TriageProof = z.infer<typeof triageProofSchema>;
+
+export const triageOptionSchema = z
+  .object({
+    id: z.enum(TRIAGE_OPTION_IDS),
+    label: z.string().min(1).max(120),
+    why: z.string().max(400),
+    actions: z.array(triageActionSchema).max(5),
+    code_pointers: z.array(codePointerSchema).max(5),
+    pattern: z.enum(TRIAGE_FIX_PATTERNS).nullable(),
+    proof: triageProofSchema.nullable(),
+  })
+  .strict();
+export type TriageOption = z.infer<typeof triageOptionSchema>;
+
+export const triageQuestionSchema = z
+  .object({
+    id: z.string().regex(/^q[1-3]$/),
+    text: z.string().min(1).max(300),
+    choices: z.array(z.string().min(1).max(80)).max(4),
+    blocks: z.boolean(),
+  })
+  .strict();
+export type TriageQuestion = z.infer<typeof triageQuestionSchema>;
+
+export const triageEvidenceSchema = z
+  .object({ kind: z.enum(["row", "read", "file", "hypothesis"]), ref: z.string().max(200), note: z.string().max(300) })
+  .strict();
+export type TriageEvidence = z.infer<typeof triageEvidenceSchema>;
+
+/** What the model saw (§2.5): nothing, a synthetic reproduction, or the real slice by the user's click. */
+export const TRIAGE_DISCLOSURES = ["none", "synthetic", "real"] as const;
+export type TriageDisclosure = (typeof TRIAGE_DISCLOSURES)[number];
+
+/** What a finding says on why it could not be investigated on synthetic data (§2.4), shown in words. */
+export const triageReproductionSchema = z
+  .object({
+    seed: z.number().int().nullable(),
+    real_signature: z.record(z.string(), z.unknown()),
+    synthetic_signature: z.record(z.string(), z.unknown()).nullable(),
+    differs_in: z.array(z.string()),
+    widened: z.boolean(),
+  })
+  .strict();
+export type TriageReproduction = z.infer<typeof triageReproductionSchema>;
+
+const findingFields = {
+  condition_key: z.string().min(1).max(200),
+  episode_message_id: z.number().int().positive(),
+  basis_message_id: z.number().int().positive(),
+  verdict: z.enum(TRIAGE_VERDICTS),
+  confidence: z.enum(TRIAGE_CONFIDENCES),
+  summary: z.string().min(1).max(800),
+  evidence: z.array(triageEvidenceSchema).max(20),
+  options: z.array(triageOptionSchema).max(3),
+  questions: z.array(triageQuestionSchema).max(3),
+  missing_evidence: z.string().max(400).nullable(),
+  expect_by: isoDateSchema.nullable(),
+  answers_seen: z.array(z.number().int().positive()),
+  disclosure: z.enum(TRIAGE_DISCLOSURES),
+  reproduced: z.boolean().nullable(),
+  reproduction: triageReproductionSchema.nullable(),
+  model: z.string().min(1).max(80),
+  snapshot_at: z.iso.datetime({ offset: true }),
+  job_id: z.number().int().positive(),
+};
+
+/** The rules every finding obeys, whoever wrote it (§3.1). */
+function checkFindingShape(
+  f: { verdict: TriageVerdict; options: TriageOption[]; questions: TriageQuestion[]; missing_evidence: string | null; expect_by: string | null },
+  ctx: z.RefinementCtx
+): void {
+  const issue = (message: string, path: (string | number)[]) => ctx.addIssue({ code: "custom", message, path });
+  for (const [i, o] of f.options.entries()) {
+    if (o.actions.length > 0 && f.verdict !== "data_fix") issue("only a data_fix option carries actions", ["options", i, "actions"]);
+    if (o.code_pointers.length > 0 && f.verdict !== "code_bug") issue("only a code_bug option carries code pointers", ["options", i, "code_pointers"]);
+  }
+  if ((f.verdict === "data_fix" || f.verdict === "code_bug") && f.options.length === 0) issue(`a ${f.verdict} finding needs an option`, ["options"]);
+  if ((f.verdict === "transient" || f.verdict === "unknown") && f.options.length > 0) issue(`a ${f.verdict} finding has no options`, ["options"]);
+  if ((f.verdict === "transient") !== (f.expect_by != null)) issue("expect_by goes with a transient finding, and only with it", ["expect_by"]);
+  if (f.verdict === "unknown" && f.questions.length === 0 && f.missing_evidence == null) {
+    issue("an unknown finding asks a question or says what evidence would decide it", ["missing_evidence"]);
+  }
+  const ids = f.options.map((o) => o.id);
+  if (new Set(ids).size !== ids.length) issue("option ids repeat", ["options"]);
+  const qids = f.questions.map((q) => q.id);
+  if (new Set(qids).size !== qids.length) issue("question ids repeat", ["questions"]);
+}
+
+/** `POST /api/conditions/findings` (worker): one finding of one condition's episode. */
+export const conditionFindingSubmitSchema = z.object(findingFields).strict().superRefine(checkFindingShape);
+export type ConditionFindingSubmit = z.infer<typeof conditionFindingSubmitSchema>;
+
+/** `POST /api/conditions/findings/:id/apply`: preview (`dry_run`) or apply one option. */
+export const conditionFindingApplySchema = z.object({ option: z.enum(TRIAGE_OPTION_IDS), dry_run: z.boolean() }).strict();
+export type ConditionFindingApplyInput = z.input<typeof conditionFindingApplySchema>;
+
+/** `POST /api/conditions/answers`: answers to a finding's questions and a free note (`question_id` null). */
+export const conditionAnswersSchema = z
+  .object({
+    condition_key: z.string().min(1).max(200),
+    finding_id: z.number().int().positive().nullable(),
+    answers: z
+      .array(z.object({ question_id: z.string().regex(/^q[1-3]$/).nullable(), text: z.string().trim().min(1).max(1000) }).strict())
+      .min(1)
+      .max(4),
+  })
+  .strict();
+export type ConditionAnswersInput = z.input<typeof conditionAnswersSchema>;
+
+/** `POST /api/conditions/triage`: «Investigate now» on one open condition. */
+export const conditionTriageNowSchema = z.object({ condition_key: z.string().min(1).max(200) }).strict();
+export type ConditionTriageNowInput = z.input<typeof conditionTriageNowSchema>;
+
+/** `POST /api/conditions/findings/:id/disclosure`: the choice on a finding that did not reproduce (§2.5). */
+export const conditionDisclosureSchema = z.object({ level: z.enum(["local", "real"]) }).strict();
+export type ConditionDisclosureInput = z.input<typeof conditionDisclosureSchema>;
+
+/** `PATCH /api/conditions/fix-patterns/:pattern`: a kind of fix switched to automatic, or back to asking. */
+export const triageFixPatternPatchSchema = z
+  .object({
+    mode: z.enum(["auto", "ask"]),
+    max_amount_minor: z.number().int().positive().nullable().optional(),
+    max_shares: z.number().positive().nullable().optional(),
+  })
+  .strict();
+export type TriageFixPatternPatchInput = z.input<typeof triageFixPatternPatchSchema>;
+
+/** `POST /api/conditions/findings/:id/review/acknowledge`: «I've seen this» on a review's unpredicted change (§4.6). */
+export const conditionFixReviewAcknowledgeSchema = z.object({ option: z.enum(TRIAGE_OPTION_IDS) }).strict();
+export type ConditionFixReviewAcknowledgeInput = z.input<typeof conditionFixReviewAcknowledgeSchema>;

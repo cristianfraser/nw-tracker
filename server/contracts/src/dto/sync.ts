@@ -1,4 +1,5 @@
 import type { IngestRunStage } from "../runs.js";
+import type { ConditionFindingDto, ConditionTriageState } from "./conditionFindings.js";
 
 export type SyncSourceId =
   | "afp_uno"
@@ -441,6 +442,10 @@ export interface AppMessageOpenCondition {
   open_count: number;
   /** When its oldest open notification was written (UTC, `YYYY-MM-DD HH:MM:SS`). */
   since: string;
+  /** The newest triage finding of this episode, or null (docs/condition-triage-plan.md §3.4). */
+  finding: ConditionFindingDto | null;
+  /** Whether a triage job for this condition waits or runs. */
+  triage: ConditionTriageState;
 }
 
 /**

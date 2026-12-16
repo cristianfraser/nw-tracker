@@ -24,13 +24,19 @@ export function jobHeartbeatPath(jobId: number): string {
   return `${JOBS_API_PATH}/${jobId}/heartbeat`;
 }
 
-/** Kinds an outside worker enqueues and claims: the deploy, and the test gate run before it. */
-export const CLAIMED_JOB_KINDS = ["deploy", "deploy.gate"] as const;
+/**
+ * Kinds an outside worker claims and completes: the deploy, the test gate run before it, and the
+ * condition triage (docs/condition-triage-plan.md §1.2), which the server itself enqueues.
+ */
+export const CLAIMED_JOB_KINDS = ["deploy", "deploy.gate", "condition.triage"] as const;
 export type ClaimedJobKind = (typeof CLAIMED_JOB_KINDS)[number];
+
+/** Kinds an outside worker may enqueue (`POST /api/jobs`): only the deploy agent's. */
+export const WORKER_ENQUEUED_JOB_KINDS = ["deploy", "deploy.gate"] as const;
 
 export const jobEnqueueRequestSchema = z
   .object({
-    kind: z.enum(CLAIMED_JOB_KINDS),
+    kind: z.enum(WORKER_ENQUEUED_JOB_KINDS),
     /** The commit to deploy or test (a full sha); a second enqueue while one waits moves the target. */
     sha: z.string().regex(/^[0-9a-f]{40}$/),
     reason: z.string().min(1),

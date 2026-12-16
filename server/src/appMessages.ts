@@ -36,6 +36,11 @@ export function withAppMessageJob<T>(jobId: number | null, fn: () => T): T {
   }
 }
 
+/** The job of the open {@link withAppMessageJob} scope, or null outside one. */
+export function currentAppMessageJobId(): number | null {
+  return scopeJobId;
+}
+
 export type InsertAppMessageOptions = {
   /** Write nothing (returns null). */
   dryRun?: boolean;
@@ -76,7 +81,7 @@ export function resolveAppMessages(conditionKey: string, dryRun = false): number
   if (dryRun) return 0;
   return db
     .prepare(
-      `UPDATE app_messages SET resolved_at = datetime('now')
+      `UPDATE app_messages SET resolved_at = datetime('now'), resolved_by = 'check'
        WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL`
     )
     .run(conditionKey).changes;
@@ -93,7 +98,7 @@ export function resolveAppMessages(conditionKey: string, dryRun = false): number
 export function resolveAppMessagesByHand(conditionKey: string): number {
   return db
     .prepare(
-      `UPDATE app_messages SET resolved_at = datetime('now'), read_at = COALESCE(read_at, datetime('now'))
+      `UPDATE app_messages SET resolved_at = datetime('now'), resolved_by = 'hand', read_at = COALESCE(read_at, datetime('now'))
        WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL`
     )
     .run(conditionKey).changes;
@@ -164,7 +169,7 @@ export function appMessagesAttention(): AppMessagesAttentionResponse {
        ORDER BY created_at DESC, id DESC`
     )
     .all() as (AppMessageRow & { open_count: number; since: string })[];
-  const open = openRows.map(({ open_count, since, ...message }) => ({ message, open_count, since }));
+  const open = openRows.map(({ open_count, since, ...message }) => ({ message, open_count, since, finding: null, triage: null }));
   const unread = db
     .prepare(
       `SELECT ${APP_MESSAGE_COLUMNS} FROM app_messages

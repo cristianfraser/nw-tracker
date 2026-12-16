@@ -1283,7 +1283,8 @@
         "ingest_hourly": "Hourly poll",
         "ingest_unit": "Unit run",
         "deploy": "Deploy",
-        "deploy_gate": "Tests"
+        "deploy_gate": "Tests",
+        "condition_triage": "Condition triage"
       },
       "resources": {
         "ingest-service": "the ingest service",

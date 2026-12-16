@@ -1283,7 +1283,8 @@
         "ingest_hourly": "Consulta horaria",
         "ingest_unit": "Corrida de una unidad",
         "deploy": "Despliegue",
-        "deploy_gate": "Pruebas"
+        "deploy_gate": "Pruebas",
+        "condition_triage": "Investigación de condiciones"
       },
       "resources": {
         "ingest-service": "el servicio de ingesta",
