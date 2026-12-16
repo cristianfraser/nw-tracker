@@ -271,9 +271,12 @@ through the generated column before the old table goes and **counts the rows who
 differs from their coins' double** (a whole coin such as 1680,3799999999999, which reads back 1680,38 —
 the one place the old and new bytes differ, reported per column), drops and renames with
 `legacy_alter_table` on (other tables' triggers name the table; the modern rename re-parses them while
-it is gone and fails), re-creates indexes and triggers in their original order, with only the
+it is gone and fails), keeps an AUTOINCREMENT table's `sqlite_sequence` high-water mark (the drop
+removes it), refuses to drop a table other tables reference while foreign keys are on (the drop would
+delete their rows through the cascades, which `foreign_key_check` cannot see), re-creates indexes and triggers in their original order, with only the
 `mark_input_*` / `write_log_*` comparisons moved to `_minor` (a flow trigger copying `NEW.amount` into
-`flows` keeps reading the generated column), and asserts the scales agree with `currencies`.
+`flows` keeps reading the generated column), and asserts the scales agree with `currencies`. Each hook logs one line per table (`logMinorRebuild`:
+rows moved, non-canonical doubles per column), which the real-data rehearsal reads.
 `pragma_table_info` does not list a generated column (`table_xinfo` does), so the write-log builder and
 `triggersCurrent.test.ts` see `amount_minor` and the mark specs' `watch` lists name `amount_minor` from
 step 1: step 3 needs no trigger change. Unit test: `moneyMinorRebuild.test.ts` (in-memory database).
@@ -290,10 +293,13 @@ records it as applied and keeps the old shape.
   164328 → 1643.28, 12345678 → 1234.5678, −12044 → −120.44 on SQLite 3.49, the version the server
   ships), so every `SELECT amount` — readers, triggers, `MOVEMENT_CLP_LEG_SQL`, `cc_line_kind_native`,
   views — is unchanged. Generated columns cannot be written, so step 1 includes the writers.
-- **The scale in the CASE** is the one place a currency's digits are restated: boot asserts that the
-  `currencies` rows agree with it (a currency with other digits is refused until the CASE knows it),
-  and the CASE goes away in step 3. Generated columns cannot read another table, so it cannot join
-  `currencies`.
+- **The scale in the CASE** is the one place a currency's digits are restated. It is a frozen, versioned
+  list (`MINOR_SCALES_V1`) each migration names, so a fresh database and a migrated one build the same
+  column; every rebuild asserts the `currencies` rows agree with it and refuses a row in a currency the
+  version lacks. A new currency is a new version plus a rebuild of each moved table that must take it;
+  until then a moved table refuses that currency (NOT NULL / CHECK). There is no boot check: no code
+  writes `minor_digits`. The CASE goes away in step 3. Generated columns cannot read another table, so
+  it cannot join `currencies`.
 - `CHECK (amount > 0)` and similar become checks on `amount_minor`; indexes on `amount` move.
 - Triggers re-created in order (`tableTriggerReinstall.ts`, `movementFlowTrigger.ts`;
   `triggersCurrent.test.ts`, the trigger builders and the baseline-only triggers in

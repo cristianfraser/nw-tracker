@@ -22,8 +22,10 @@ import type { Database as DatabaseType } from "better-sqlite3";
  *    change log depends on it — with only the watched / logged column renamed to `_minor` (the
  *    trigger builders state the same: `markInputTriggers.ts`), and checks the order.
  *
- * Foreign keys must be off when the table is referenced by ON DELETE CASCADE children (db.ts
- * `FOREIGN_KEYS_OFF_MIGRATIONS`). Pure: no `db` import (migration hooks run it); the whole-coin test is
+ * Foreign keys must be off when another table references this one (db.ts `FOREIGN_KEYS_OFF_MIGRATIONS`):
+ * with them on, the DROP deletes the children through their cascades, and `foreign_key_check` cannot see
+ * rows that are gone — so the helper throws instead. An AUTOINCREMENT table keeps its `sqlite_sequence`
+ * high-water mark (the drop removes it; a deleted id must never come back). Pure: no `db` import (migration hooks run it); the whole-coin test is
  * the money module's (`isWholeCoin`), copied so the hook keeps doing what it did when it was written.
  */
 
@@ -36,6 +38,8 @@ export type MinorColumnSpec = {
 
 export type MinorRebuildSpec = {
   table: string;
+  /** The scale list the generated columns divide by: the version current when the migration was written. */
+  scales: MinorScales;
   /** The new table, named `<table>__minor`. */
   createSql: string;
   columns: readonly MinorColumnSpec[];
@@ -53,17 +57,22 @@ function isWholeCoin(amount: number, minorDigits: number): boolean {
   return Math.abs(Math.round(inCoins) - inCoins) <= Math.max(1e-4, 4 * Number.EPSILON * Math.abs(inCoins));
 }
 
+/** Currency code → the divisor from its minor units to the amount (10 ^ `currencies.minor_digits`). */
+export type MinorScales = Readonly<Record<string, number>>;
+
 /**
- * The scale of each currency a generated amount column knows, frozen when migration 432 was written
- * (`currencies.minor_digits`). A currency missing here has no scale: its generated amount is NULL, so
- * a NOT NULL amount refuses the row and a nullable one must say so in a CHECK
- * ({@link minorAmountColumnsSql}). Every rebuild asserts the `currencies` rows still agree.
+ * The scales of migration 432's time (`currencies.minor_digits`), frozen: a migration states the
+ * version it was written with, so a fresh database and a migrated one build the same generated
+ * columns. A new currency is a new version (and a rebuild of every moved table that must take it);
+ * until then a moved column has no scale for it: its generated amount is NULL, so a NOT NULL amount
+ * refuses the row and a nullable one says so in a CHECK ({@link minorAmountColumnsSql}). Every rebuild
+ * asserts the `currencies` rows agree with the version it is given.
  */
-const MINOR_SCALES: Readonly<Record<string, number>> = { clp: 1, usd: 100, eur: 100, uf: 10000 };
+export const MINOR_SCALES_V1: MinorScales = { clp: 1, usd: 100, eur: 100, uf: 10000 };
 
 /** The generated column's divisor for the row's currency (`currencyExpr`: a column or a literal). */
-function scaleCaseSql(currencyExpr: string): string {
-  return `CASE ${currencyExpr} ${Object.entries(MINOR_SCALES)
+function scaleCaseSql(scales: MinorScales, currencyExpr: string): string {
+  return `CASE ${currencyExpr} ${Object.entries(scales)
     .map(([code, scale]) => `WHEN '${code}' THEN ${scale}`)
     .join(" ")} END`;
 }
@@ -77,19 +86,19 @@ function scaleCaseSql(currencyExpr: string): string {
 export function minorAmountColumnsSql(
   column: string,
   currency: { column: string } | { fixed: string },
-  opts: { notNull: boolean; checks?: readonly string[] }
+  opts: { scales: MinorScales; notNull: boolean; checks?: readonly string[] }
 ): string {
   const minor = `${column}_minor`;
   const cur = "column" in currency ? currency.column : `'${currency.fixed}'`;
   const checks = [`CHECK (typeof(${minor}) = 'integer'${opts.notNull ? "" : ` OR ${minor} IS NULL`})`, ...(opts.checks ?? []).map((c) => `CHECK (${c})`)];
-  const generated = `${column} REAL GENERATED ALWAYS AS (${minor} * 1.0 / ${scaleCaseSql(cur)}) VIRTUAL`;
+  const generated = `${column} REAL GENERATED ALWAYS AS (${minor} * 1.0 / ${scaleCaseSql(opts.scales, cur)}) VIRTUAL`;
   if (opts.notNull) return `${minor} INTEGER NOT NULL ${checks.join(" ")},\n  ${generated} NOT NULL`;
-  return `${minor} INTEGER ${checks.join(" ")} CHECK (${minor} IS NULL OR ${scaleCaseSql(cur)} IS NOT NULL),\n  ${generated}`;
+  return `${minor} INTEGER ${checks.join(" ")} CHECK (${minor} IS NULL OR ${scaleCaseSql(opts.scales, cur)} IS NOT NULL),\n  ${generated}`;
 }
 
-/** The `currencies` rows agree with {@link MINOR_SCALES}; throws naming the first that does not. */
-function assertScalesAgree(dbi: DatabaseType, digitsOf: ReadonlyMap<string, number>, label: string): void {
-  for (const [code, scale] of Object.entries(MINOR_SCALES)) {
+/** The `currencies` rows agree with `scales`; throws naming the first that does not. */
+function assertScalesAgree(scales: MinorScales, digitsOf: ReadonlyMap<string, number>, label: string): void {
+  for (const [code, scale] of Object.entries(scales)) {
     const d = digitsOf.get(code);
     if (d != null && 10 ** d !== scale) throw new Error(`${label}: currency ${code} has ${d} minor digits, the generated columns divide by ${scale}`);
   }
@@ -135,7 +144,19 @@ export function rebuildWithMinorColumns(dbi: DatabaseType, spec: MinorRebuildSpe
       r.minor_digits,
     ])
   );
-  assertScalesAgree(dbi, digitsOf, label);
+  assertScalesAgree(spec.scales, digitsOf, label);
+  const referencedBy = dbi
+    .prepare(
+      `SELECT m.name FROM sqlite_master m, pragma_foreign_key_list(m.name) f
+        WHERE m.type = 'table' AND f."table" = ? AND m.name <> ?`
+    )
+    .all(table, table) as { name: string }[];
+  if (referencedBy.length > 0 && (dbi.pragma("foreign_keys", { simple: true }) as number) !== 0) {
+    throw new Error(
+      `${label}: ${table} is referenced by ${[...new Set(referencedBy.map((r) => r.name))].join(", ")}; ` +
+        `rebuild it with foreign keys off (db.ts FOREIGN_KEYS_OFF_MIGRATIONS), or the drop deletes their rows`
+    );
+  }
   const currencyExpr = (c: MinorColumnSpec) => ("column" in c.currency ? quoted(c.currency.column) : `'${c.currency.fixed}'`);
 
   // 1. Every amount a whole coin of a known currency.
@@ -148,8 +169,12 @@ export function rebuildWithMinorColumns(dbi: DatabaseType, spec: MinorRebuildSpe
     let nonCanonical = 0;
     for (const r of rows) {
       const digits = r.cur == null ? undefined : digitsOf.get(r.cur);
-      if (digits == null) {
+      if (r.cur == null || digits == null) {
         bad.push(`row ${r.id}: currency ${JSON.stringify(r.cur)} is not in currencies`);
+        continue;
+      }
+      if (spec.scales[r.cur] == null) {
+        bad.push(`row ${r.id}: currency ${r.cur} has no scale in the generated column's version`);
         continue;
       }
       if (typeof r.v !== "number" || !isWholeCoin(r.v, digits) || !Number.isSafeInteger(Math.round(r.v * 10 ** digits))) {
@@ -159,7 +184,7 @@ export function rebuildWithMinorColumns(dbi: DatabaseType, spec: MinorRebuildSpe
       if (Math.round(r.v * 10 ** digits) / 10 ** digits !== r.v) nonCanonical += 1;
     }
     if (bad.length > 0) {
-      throw new Error(`${label}: ${table}.${c.column} has ${bad.length} amount(s) that are no whole coin: ${bad.slice(0, 5).join("; ")}`);
+      throw new Error(`${label}: ${table}.${c.column} has ${bad.length} amount(s) it cannot store as coins: ${bad.slice(0, 5).join("; ")}`);
     }
     report.nonCanonical[c.column] = nonCanonical;
     report.rows = Math.max(report.rows, rows.length);
@@ -174,8 +199,7 @@ export function rebuildWithMinorColumns(dbi: DatabaseType, spec: MinorRebuildSpe
     .all(table) as { name: string; sql: string }[];
   dbi.exec(spec.createSql);
   const moved = new Map(spec.columns.map((c) => [c.column, c]));
-  const scaleCase = (c: MinorColumnSpec) =>
-    `CASE ${currencyExpr(c)} ${[...digitsOf].map(([code, d]) => `WHEN '${code}' THEN ${10 ** d}`).join(" ")} END`;
+  const scaleCase = (c: MinorColumnSpec) => scaleCaseSql(spec.scales, currencyExpr(c));
   const targets = oldColumns.map((n) => quoted(moved.has(n) ? `${n}_minor` : n));
   const sources = oldColumns.map((n) => {
     const c = moved.get(n);
@@ -203,7 +227,12 @@ export function rebuildWithMinorColumns(dbi: DatabaseType, spec: MinorRebuildSpe
     }
   }
 
-  // 4. Swap, then indexes and triggers in their order.
+  // 4. Swap, then indexes and triggers in their order; an AUTOINCREMENT table keeps its high-water mark.
+  const hasSequence =
+    (dbi.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'`).get() as { n: number }).n > 0;
+  const sequence = hasSequence
+    ? (dbi.prepare(`SELECT seq FROM sqlite_sequence WHERE name = ?`).get(table) as { seq: number } | undefined)
+    : undefined;
   dbi.exec(`DROP TABLE ${quoted(table)}`);
   const legacy = dbi.pragma("legacy_alter_table", { simple: true }) as number;
   dbi.pragma("legacy_alter_table = ON");
@@ -211,6 +240,10 @@ export function rebuildWithMinorColumns(dbi: DatabaseType, spec: MinorRebuildSpe
     dbi.exec(`ALTER TABLE ${quoted(fresh)} RENAME TO ${quoted(table)}`);
   } finally {
     dbi.pragma(`legacy_alter_table = ${legacy ? "ON" : "OFF"}`);
+  }
+  if (sequence != null) {
+    const kept = dbi.prepare(`UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = ?`).run(sequence.seq, table);
+    if (kept.changes !== 1) throw new Error(`${label}: ${table} is not AUTOINCREMENT after the rebuild, its createSql must keep it`);
   }
   for (const ix of indexes) dbi.exec(ix.sql);
   const renamed = spec.columns.map((c) => c.column);
@@ -222,4 +255,16 @@ export function rebuildWithMinorColumns(dbi: DatabaseType, spec: MinorRebuildSpe
     throw new Error(`${label}: ${table} triggers changed order`);
   }
   return report;
+}
+
+/**
+ * One line per rebuild, for the migration log: the rows moved and, per column, how many stored doubles
+ * read back as another double of the same coins — the one place the rebuild changes what a reader sees
+ * (the real-data rehearsal reads these lines).
+ */
+export function logMinorRebuild(label: string, report: MinorRebuildReport): void {
+  const columns = Object.entries(report.nonCanonical)
+    .map(([column, n]) => `${column} ${n} non-canonical`)
+    .join(", ");
+  console.log(`${label}: ${report.table} moved to minor units, ${report.rows} row(s); ${columns}`);
 }

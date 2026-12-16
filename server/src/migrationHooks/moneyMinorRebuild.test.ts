@@ -1,19 +1,20 @@
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
-import { minorAmountColumnsSql, rebuildWithMinorColumns } from "./moneyMinorRebuild.js";
+import { MINOR_SCALES_V1, minorAmountColumnsSql, rebuildWithMinorColumns } from "./moneyMinorRebuild.js";
 
 /**
  * The step-1 rebuild on a database of its own: a parent table with money, a child that cascades
  * from it and a log table whose triggers read both, so the rebuild is seen to keep rows, refuse a
  * fraction of a coin, keep the triggers in order and leave the child's rows and triggers whole.
  */
-function fixture(rows: { id: number; currency: string; amount: number | null; fee?: number }[]) {
+function fixture(rows: { id: number; currency: string; amount: number | null; fee?: number }[], opts: { autoincrement?: boolean } = {}) {
   const dbi = new Database(":memory:");
+  const pk = opts.autoincrement ? "id INTEGER PRIMARY KEY AUTOINCREMENT" : "id INTEGER PRIMARY KEY";
   dbi.exec(`
     CREATE TABLE currencies (code TEXT PRIMARY KEY, minor_digits INTEGER NOT NULL);
     INSERT INTO currencies VALUES ('clp', 0), ('usd', 2), ('eur', 2), ('uf', 4);
     CREATE TABLE plans (
-      id INTEGER PRIMARY KEY,
+      ${pk},
       currency TEXT NOT NULL REFERENCES currencies(code),
       amount REAL,
       fee REAL NOT NULL DEFAULT 0
@@ -30,30 +31,44 @@ function fixture(rows: { id: number; currency: string; amount: number | null; fe
   `);
   const insert = dbi.prepare(`INSERT INTO plans (id, currency, amount, fee) VALUES (?, ?, ?, ?)`);
   for (const r of rows) insert.run(r.id, r.currency, r.amount, r.fee ?? 0);
-  dbi.prepare(`INSERT INTO payments (plan_id) VALUES (?)`).run(rows[0]!.id);
+  const [first] = rows;
+  if (first == null) throw new Error("fixture: no rows");
+  dbi.prepare(`INSERT INTO payments (plan_id) VALUES (?)`).run(first.id);
   dbi.exec(`DELETE FROM log`);
   return dbi;
 }
 
 const currency = { column: "currency" };
-const spec = {
-  table: "plans",
-  label: "test",
-  columns: [{ column: "amount", currency }],
-  createSql: `CREATE TABLE "plans__minor" (
-  id INTEGER PRIMARY KEY,
+const specFor = (opts: { autoincrement?: boolean; scales?: Readonly<Record<string, number>> } = {}) => {
+  const scales = opts.scales ?? MINOR_SCALES_V1;
+  return {
+    table: "plans",
+    label: "test",
+    scales,
+    columns: [{ column: "amount", currency }],
+    createSql: `CREATE TABLE "plans__minor" (
+  id INTEGER PRIMARY KEY${opts.autoincrement ? " AUTOINCREMENT" : ""},
   currency TEXT NOT NULL REFERENCES currencies(code),
-  ${minorAmountColumnsSql("amount", currency, { notNull: false })},
+  ${minorAmountColumnsSql("amount", currency, { scales, notNull: false })},
   fee REAL NOT NULL DEFAULT 0
 )`,
+  };
 };
 
-function rebuild(dbi: Database.Database) {
+function rebuild(dbi: Database.Database, spec = specFor()) {
   dbi.pragma("foreign_keys = OFF");
-  const report = dbi.transaction(() => rebuildWithMinorColumns(dbi, spec))();
-  dbi.pragma("foreign_keys = ON");
-  return report;
+  try {
+    return dbi.transaction(() => rebuildWithMinorColumns(dbi, spec))();
+  } finally {
+    dbi.pragma("foreign_keys = ON");
+  }
 }
+
+const triggersOf = (dbi: Database.Database) =>
+  dbi.prepare(`SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'plans' ORDER BY rowid`).all() as {
+    name: string;
+    sql: string;
+  }[];
 
 describe("rebuildWithMinorColumns", () => {
   it("stores whole coins and reads the old amounts back through the old name", () => {
@@ -79,7 +94,7 @@ describe("rebuildWithMinorColumns", () => {
 
   it("refuses a fraction of a coin and an unknown currency, writing nothing", () => {
     const fraction = fixture([{ id: 1, currency: "usd", amount: 19.995 }]);
-    expect(() => rebuild(fraction)).toThrow(/plans\.amount has 1 amount\(s\) that are no whole coin: row 1/);
+    expect(() => rebuild(fraction)).toThrow(/plans\.amount has 1 amount\(s\) it cannot store as coins: row 1: not a whole coin/);
     expect(fraction.prepare(`SELECT amount FROM plans`).get()).toEqual({ amount: 19.995 });
 
     const unknown = fixture([{ id: 1, currency: "usd", amount: 1 }]);
@@ -90,12 +105,11 @@ describe("rebuildWithMinorColumns", () => {
 
   it("keeps the triggers in order, the change-log ones watching the integer", () => {
     const dbi = fixture([{ id: 1, currency: "usd", amount: 10 }]);
-    const names = () => (dbi.prepare(`SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'plans' ORDER BY rowid`).all() as { name: string; sql: string }[]);
-    const before = names().map((t) => t.name);
+    const before = triggersOf(dbi).map((t) => t.name);
     rebuild(dbi);
-    const after = names();
+    const after = triggersOf(dbi);
     expect(after.map((t) => t.name)).toEqual(before);
-    const sqlOf = (name: string) => after.find((t) => t.name === name)!.sql;
+    const sqlOf = (name: string) => after.find((t) => t.name === name)?.sql ?? "";
     expect(sqlOf("mark_input_plans_au")).toContain("OLD.amount_minor IS NOT NEW.amount_minor");
     expect(sqlOf("write_log_plans_au")).toContain("OLD.amount_minor IS NEW.amount_minor");
     expect(sqlOf("flow_plans_ai")).toContain("'flow ' || NEW.amount)");
@@ -106,6 +120,33 @@ describe("rebuildWithMinorColumns", () => {
     dbi.prepare(`INSERT INTO payments (plan_id) VALUES (2)`).run();
     expect(dbi.prepare(`SELECT what FROM log`).pluck().all()).toEqual(["flow 12.5", "mark", "write", "paid 13.0"]);
     expect(dbi.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'idx_plans_currency'`).get()).toEqual({ n: 1 });
+  });
+
+  it("refuses a currency the scale version does not know, though currencies has it", () => {
+    const dbi = fixture([{ id: 1, currency: "eur", amount: 10 }]);
+    const { eur: _eur, ...withoutEuro } = MINOR_SCALES_V1;
+    expect(() => rebuild(dbi, specFor({ scales: withoutEuro }))).toThrow(/currency eur has no scale/);
+  });
+
+  it("refuses to drop a referenced table with foreign keys on", () => {
+    const dbi = fixture([{ id: 1, currency: "usd", amount: 10 }]);
+    dbi.pragma("foreign_keys = ON");
+    expect(() => dbi.transaction(() => rebuildWithMinorColumns(dbi, specFor()))()).toThrow(/referenced by payments/);
+    expect(dbi.prepare(`SELECT COUNT(*) AS n FROM payments`).get()).toEqual({ n: 1 });
+  });
+
+  it("keeps an AUTOINCREMENT table's high-water mark", () => {
+    const dbi = fixture(
+      [
+        { id: 1, currency: "usd", amount: 10 },
+        { id: 7, currency: "usd", amount: 20 },
+      ],
+      { autoincrement: true }
+    );
+    dbi.exec(`DELETE FROM plans WHERE id = 7`);
+    rebuild(dbi, specFor({ autoincrement: true }));
+    dbi.prepare(`INSERT INTO plans (currency, amount_minor) VALUES ('usd', 100)`).run();
+    expect(dbi.prepare(`SELECT MAX(id) AS id FROM plans`).get()).toEqual({ id: 8 });
   });
 
   it("refuses a REAL in the integer column", () => {
