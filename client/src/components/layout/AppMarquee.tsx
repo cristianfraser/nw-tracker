@@ -114,9 +114,9 @@ function pointerPositions(e: ReactPointerEvent<HTMLElement>): { t: number; clien
  *
  * The strip is only held while the pointer is on it: a pointer that leaves it (sideways, more
  * than `LEAVE_SLOP_Y_PX` above or below, or to the window's side edge) lets go there, as a
- * release, glide included. A drag also
- * ends when its `pointerup` never comes (the browser dropped the capture): on a lost capture, on a
- * move that has no button down, and when the window loses focus, each without a glide.
+ * release, glide included. A drag also ends when its `pointerup` never comes: on a move that
+ * has no button down (thrown, like a release), and on a lost capture or the window losing focus
+ * (both without a glide).
  */
 function useMarqueeDrag(handlers: DragHandlers, mouseOnly: boolean) {
   const drag = useRef<DragState | null>(null);
@@ -159,9 +159,10 @@ function useMarqueeDrag(handlers: DragHandlers, mouseOnly: boolean) {
       const right = Math.min(box.right, window.innerWidth - VIEWPORT_EDGE_PX);
       const onStrip =
         e.clientX > left && e.clientX < right && e.clientY >= box.top - LEAVE_SLOP_Y_PX && e.clientY <= box.bottom + LEAVE_SLOP_Y_PX;
-      // The button was let go where no `pointerup` reached us.
+      // The button was let go and no `pointerup` reached us (some browsers skip it under a capture):
+      // a release like any other, thrown; the rest fade covers a button let go long before.
       if (!state.touch && (e.buttons & 1) === 0) {
-        end(e, false, !onStrip);
+        end(e, true, !onStrip);
         return;
       }
       if (!state.dragging && Math.abs(e.clientX - state.startX) >= DRAG_THRESHOLD_PX) state.dragging = true;
