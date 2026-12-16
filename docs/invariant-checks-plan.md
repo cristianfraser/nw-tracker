@@ -3,7 +3,7 @@
 Plan of 2026-12-15 for the missing checks listed in `docs/invariants.md` §2, in the order of its §3.
 Status 2026-12-15 (branch `worktree-invariant-s1-holdings`, not merged): S1 (both steps; the relaxed
 gate dormant behind `import:fintual-wallet --holdings`), S2, S3, S6, S7, I1, I2, I3's cuotas half, I4
-(the monthly vs daily chart identity), I8, Racional S4 / S5 and S10 (wave 7) are built. Out: I3's owed-walk-vs-saldo half (no stored figure is proven equal to the walk). The sections below are the plan
+(the monthly vs daily chart identity), I8, Racional S4 / S5 and S10 (wave 7) are built; wave 8 (I6, I7, I5) is planned in §7c, not built. Out: I3's owed-walk-vs-saldo half (no stored figure is proven equal to the walk). The sections below are the plan
 as written; each built item says so where it is described.
 
 Every check follows the shape of the Fintual cash check (`brokerBalances.ts`): record each read with
@@ -470,6 +470,154 @@ later plan; S9 rides with S2.
   real «sin explicar», which the demo takes from its story). Proposed as wave 8, after go.
 - **I3's saldo half** still needs an identity proven on live data (a snapshot run of the owed walk
   against every stored printed saldo, measuring which differences are by design).
+
+## 7c. Wave 8 — I5, I6, I7 (planned 2026-12-15, not built)
+
+Read against the code on 2026-12-15. All three run where I4 runs or beside the nightly integrity task.
+Never on the demo, and never under `BACKGROUND_JOBS_ENABLED=0`. Each one notifies through
+`settleDifference`: a difference must stand for two reads before it notifies, it has its own key,
+and it resolves when the figures agree again.
+
+### I6 — the month's P/L, summed from days vs the monthly row (do first: cheapest, reads cached payloads)
+
+**What holds by construction.** Every P/L in the app is `periodPl` (`perfKernel.ts`), that is
+Δvalue − flow: the daily series per day (`dailySeries.ts`), the monthly rows (`accountPerformance.ts`,
+`groupMonthlyPerfConsolidation.ts`) and the short horizons. So "P/L = Δvalue − flows" cannot fail
+inside one builder. That is the same situation as I4's «Σ buckets», which is why that half was dropped.
+
+**What can still fail.** The two grains build their flows separately:
+- the monthly row's `netFlow` comes from the month's deposit events per account;
+- the daily series' `accFlows` comes from the same events, bucketed by day on the series grid.
+
+For a closed month, Σ of the daily `pl` over the month's days equals the monthly `nominal_pl` exactly
+when:
+- the two month-end values agree, which I4 already checks for net worth and the invested line; and
+- the two flow sums agree.
+
+So once I4 holds, an I6 difference isolates the flows side: an event counted on one grain and not the
+other, a flow dated outside its month on the grid (the bank posting day, forward-posted rows), or a
+transfer leg bucketed on its settlement day (the ±X couplet that `loadTransferLegSignedFlowEvents`
+avoids).
+
+**Check.**
+- *When:* after each full warm, beside I4 (`seriesIdentity.ts`), reading only cached payloads, for
+  every warmed unit.
+- *Inputs:* the net-worth group's consolidated monthly rows (the period-returns payload's monthly
+  input) and the group daily series that Rentabilidad chains (`rentabilidadDailyWarm.ts`).
+- *Scope:* every closed month the daily window fully covers.
+- *Tolerance:* the month's day count × `zeroCloseEps(unit)`, because each daily P/L is rounded to the coin.
+- *Key:* `pl-identity:<unit>`. The body lists each month that differs, with both figures and their
+  difference.
+- *Drill-down on a finding:* the same comparison per member account (`monthlyPerfForAccountId` against
+  the account's daily series) names the account. It runs only on a finding, so the usual cost stays
+  one read of two cached payloads.
+
+**Verify first.**
+- On the test database: the per-account daily `pl` must sum to the monthly row's `nominal_pl` for every
+  account kind. Cards are the risky case: `cardPeriodLegs` derives the flow from the owed balance, so
+  check whether the daily series does the same.
+- Any account kind where the two grains differ by design (a card, the mortgage, a month-precision
+  account) is listed and excluded *in code with its reason*, never by tolerance.
+- Then do a dry run on a snapshot of live data.
+
+**Cost:** milliseconds (two cached payloads). **Risk:** low.
+
+### I7 — «sin explicar» stays explained (second)
+
+**What the figure is.** `flowsOverview.ts` already computes, per month:
+
+`cash_unexplained = cash_change − (savings − deposits + card_spent − card_paid + cash_fx)`
+
+It is shown in the app and never forced to zero.
+
+**What the demo does.** The demo holds each month to a known residue (`demoData/invariants.ts`,
+`checkCashExplained`), with two parts:
+- the bank's spread on conversions between two checking accounts;
+- the half spread on dollar flows the legs count at the day's mid while the dollars are held at the
+  sell rate.
+
+Both parts are computed from movements and the app's own rates, not from the story. So the same code
+applies to real data.
+
+**Check.**
+- *Shared code:* move the known-cost computation to a shared module (`flowsUnexplainedKnownCosts.ts`).
+  The demo invariant and the real check then read one rule.
+- *Where:* a new section of `ledger_integrity_check`, `unexplained`.
+- *What it judges:* each closed month's residual in pesos, i.e. `cash_unexplained` minus the known
+  costs.
+- *When a month is judged:* only once every cartola account's cartola for that month is on file (the
+  import-sync coverage, the late-documents rule: the 25th of the following month), and only from a
+  start month on.
+- *Notify:* when |residual| > tolerance, after two reads.
+- *Key:* `unexplained-flows:<month>`.
+
+**Baseline (the open part).** Real history holds months the pipeline rebuilt (MACH from mails, early
+cartolas, months before the dollar account existed), and their residue is not known.
+- Step 1 is a report-only run on a snapshot of live data, on the home server, listing the residual
+  per month.
+- The user then picks the start month (the first month after which every residual is rounding) and the
+  tolerance. Recommendation: 1.000 pesos, as on the demo, unless the report shows a by-design residue.
+- Both are stated in code with the report's date. No stored table is needed: a month's verdict comes
+  from the overview at read time, and the two-read rule lives in the section's open keys.
+
+**Cost:** one flows-overview build in pesos (already warmed) plus the movement scan the demo invariant
+does (seconds on the real data). **Risk:** medium. The baseline decides whether the check is quiet.
+
+### I5 — cache canary (last; the heaviest)
+
+**What it catches.** A cached payload that a missing invalidation left stale: the cache families and
+change log (`cacheRegistry.ts`), the history-tier memos, and the per-account mark store
+(`markSeriesStore.ts`). I4 catches one kind of this (the mark store against direct marks); I5 catches
+the rest by comparing against a build that starts with nothing cached.
+
+**Where the fresh build runs.** In a child process, not in the server, for two reasons:
+- an in-process fresh build would have to bypass every memo layer, and only some families have
+  `bypassInTransaction`;
+- a cold build is the boot warm's size (60–79 s on the home server), which the event-loop budget
+  («Requests go first», `warmSlicer`) does not allow in one go.
+
+The demo-market publish already runs its loader in a child process on a scratch database, so there is
+precedent.
+
+**Sequence, once a night, right after the daily snapshot:**
+1. In the same tick as the snapshot (no write in between), the server serializes the **past-only part**
+   of the payloads it holds cached for tonight's unit (rotating CLP, USD, EUR, one a night):
+   - the monthly overview points before the current month;
+   - the overview-daily window's days before today;
+   - the net-worth group's consolidated monthly rows of closed months.
+
+   It writes these to a scratch file with the snapshot's name and the change log's head id. Live
+   quotes and today's rates touch none of them.
+2. It starts a child process (`scripts/cache-canary.ts`) with `NW_TRACKER_TEST_DB` set to a **copy** of
+   the snapshot under `server/data/` (never the live file; the same code, so no migration is pending)
+   and `BACKGROUND_JOBS_ENABLED=0`. The child builds the same payloads cold at the same `today` and
+   writes the same serialization.
+3. The server compares the two at the unit's two coins (the I4 tolerance), deletes the copy, and
+   settles `cache-canary:<unit>`. A difference notifies after two nights (one per unit rotation, so the
+   streak is kept per unit). The body names each payload, date and line that differs.
+
+**Verify first.**
+- On the test database, mutate a past movement through a raw SQL write that skips the change log.
+  The canary must report it (the positive control).
+- A normal write through the app must leave it quiet.
+- Measure the child's wall time and peak memory on a copy of the live database on the home server.
+
+**Cost:** one cold build a night in a separate process (about a minute), plus one copy of the database.
+**Risk:** medium. Equality has to hold exactly on past days, so any by-design difference between a warm
+and a cold build (a memo that legitimately keeps an older rate) must be found and stated in code first.
+
+### Order, and what this wave adds to `docs/invariants.md`
+
+The order is I6, then I7 (the report first, then the check after the user picks the start month), then
+I5. Each one marks its row in `docs/invariants.md` as built and adds its key to AGENTS.md's condition
+key list.
+
+Open questions, each with its recommendation:
+- **I6 units:** every warmed unit, or pesos only? Recommendation: every unit, as I4 does. A flow
+  converted at a different rate on the two grains shows only in a foreign unit.
+- **I7 start month and tolerance:** decided after the report.
+- **I5 rotation:** one unit a night, or all three? Recommendation: one a night, to keep a third of the
+  memory and time; a stale entry usually shows in every unit.
 
 ## 8. Open questions for the user, with recommendations
 
