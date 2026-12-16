@@ -16,7 +16,8 @@
  *   nothing around it. A copy's slots get their true widths back only while the copy is off
  *   screen: when it goes back on at the right end, or while it waits there.
  * - A hand can hold the strip (`grab`), move it either way (`dragBy`) and let go (`release`),
- *   which glides on with the hand's speed and slows to a stop. Meanwhile the clock is paused and
+ *   which glides on with the hand's speed and eases into the cruise (or to a stop, when the
+ *   strip is to stand: a pointer over it, a touch's pause before it starts again). Meanwhile the clock is paused and
  *   set by hand, and a copy that a backward drag uncovers on the left comes over from the right.
  */
 
@@ -38,10 +39,12 @@ const SLOWEST_RATE = 0.05;
 const HELD_FLOOR_PX = 2_000;
 /** Where a held position is put back when it nears zero or `REBASE_PX`. */
 const HELD_REBASE_TO_PX = 20_000;
-/** The glide after a release slows by e every this many ms (a phone's scroll feel). */
-const GLIDE_TIME_CONSTANT_MS = 325;
-/** A release slower than this (px/ms) does not glide; a glide ends below it. */
+/** The glide after a release closes on its end speed by e every this many ms (a phone's scroll feel). */
+const GLIDE_TIME_CONSTANT_MS = 450;
+/** A release slower than this (px/ms) does not glide; a glide toward a stop ends below it. */
 const GLIDE_MIN_SPEED = 0.02;
+/** A glide into the cruise hands over to it this close to its speed (px/ms). */
+const GLIDE_CRUISE_HANDOVER = 0.003;
 /** The longest frame a glide steps over at once (a frame lost to the main thread). */
 const GLIDE_MAX_STEP_MS = 50;
 
@@ -232,7 +235,9 @@ export class MarqueeConveyor {
 
   /**
    * The hand let go, moving at `velocityPxPerMs` (rightward positive): the strip glides on and
-   * slows to a stop, then starts again if it should (`options`).
+   * eases into the cruise when it is to move at once, else slows to a stop and starts again if
+   * it should (`options`). The end is decided each frame: a pointer coming over the strip
+   * mid-glide turns it toward a stop.
    */
   release(velocityPxPerMs: number, options: MarqueeReleaseOptions): void {
     if (!this.held || this.destroyed) return;
@@ -250,8 +255,15 @@ export class MarqueeConveyor {
       const dt = lastAt == null ? 0 : Math.min(GLIDE_MAX_STEP_MS, Math.max(0, now - lastAt));
       lastAt = now;
       this.setHeldPosition(this.travelledPx() + velocity * dt);
-      velocity *= Math.exp(-dt / GLIDE_TIME_CONSTANT_MS);
-      if (Math.abs(velocity) < GLIDE_MIN_SPEED) {
+      const intoCruise = this.wantsMotion && this.releaseOptions.resumeDelayMs === 0;
+      const endSpeed = intoCruise ? this.speed / 1000 : 0;
+      velocity = endSpeed + (velocity - endSpeed) * Math.exp(-dt / GLIDE_TIME_CONSTANT_MS);
+      if (intoCruise && Math.abs(velocity - endSpeed) < GLIDE_CRUISE_HANDOVER) {
+        this.glideFrame = null;
+        this.cruiseOn();
+        return;
+      }
+      if (!intoCruise && Math.abs(velocity) < GLIDE_MIN_SPEED) {
         this.glideFrame = null;
         this.settle();
         return;
@@ -478,6 +490,15 @@ export class MarqueeConveyor {
     this.recycleForward();
     this.recycleBackward();
     this.cover();
+  }
+
+  /** A glide reached the cruise's speed: the clock runs again from here, at full rate. */
+  private cruiseOn(): void {
+    this.held = false;
+    this.cancelResume();
+    this.resumeClock(1);
+    this.followClock();
+    this.scheduleRecycle();
   }
 
   /** Nothing holds the strip any more: it starts again after the release's pause, or stays. */

@@ -17,8 +17,12 @@ const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 /** How far a pointer moves before it drags the strip (a shorter move is a tap). */
 const DRAG_THRESHOLD_PX = 5;
-/** The release speed is the hand's over its last this many ms of movement. */
-const VELOCITY_WINDOW_MS = 100;
+/** The throw is read from the hand's last this many ms of movement. */
+const INTENT_WINDOW_MS = 150;
+/** The shortest stretch of movement whose speed counts (shorter ones are timing noise). */
+const MIN_SPAN_MS = 24;
+/** Movement samples kept, enough to cover the window after a rest. */
+const SAMPLE_HISTORY_MS = 400;
 /**
  * A hand that stops and lets go within this long still throws at full speed (letting go is
  * rarely at the very instant the hand stops).
@@ -64,18 +68,43 @@ type DragState = {
 };
 
 /**
- * The throw: the hand's speed over its last `VELOCITY_WINDOW_MS` of movement, kept whole for a
- * hand that let go within `REST_GRACE_MS` of stopping, then fading (ease-out) to nothing over
+ * The throw the hand meant: the fastest stretch (at least `MIN_SPAN_MS` long) of its last
+ * `INTENT_WINDOW_MS` of movement in the direction it was going. A hand slows before it lets go,
+ * and the speed of its last instant reads as a stop the hand did not mean. Kept whole for a hand
+ * that let go within `REST_GRACE_MS` of stopping, then fading (ease-out) to nothing over
  * `REST_FADE_MS` of rest.
  */
 function releaseVelocity(samples: DragState["samples"], releasedAt: number): number {
   const last = samples.at(-1);
-  const first = samples.find((sample) => last != null && last.t - sample.t <= VELOCITY_WINDOW_MS);
-  if (last == null || first == null || last === first) return 0;
-  const velocity = (last.x - first.x) / (last.t - first.t);
+  if (last == null) return 0;
+  const recent = samples.filter((sample) => last.t - sample.t <= INTENT_WINDOW_MS);
+  const first = recent[0];
+  if (first == null || first === last || last.t <= first.t) return 0;
+  const direction = Math.sign(last.x - first.x);
+  if (direction === 0) return 0;
+  let intent = (last.x - first.x) / (last.t - first.t);
+  for (let i = 1; i < recent.length; i++) {
+    const end = recent[i];
+    if (end == null) continue;
+    // The latest start at least `MIN_SPAN_MS` before this sample.
+    for (let j = i - 1; j >= 0; j--) {
+      const start = recent[j];
+      if (start == null || end.t - start.t < MIN_SPAN_MS) continue;
+      const speed = (end.x - start.x) / (end.t - start.t);
+      if (Math.sign(speed) === direction && Math.abs(speed) > Math.abs(intent)) intent = speed;
+      break;
+    }
+  }
   const fade = Math.min(1, Math.max(0, releasedAt - last.t - REST_GRACE_MS) / REST_FADE_MS);
-  const kept = velocity * (1 - fade) ** 2;
+  const kept = intent * (1 - fade) ** 2;
   return Math.max(-MAX_THROW_SPEED, Math.min(MAX_THROW_SPEED, kept));
+}
+
+/** Every position the pointer reported since the last event (the browser batches them per frame). */
+function pointerPositions(e: ReactPointerEvent<HTMLElement>): { t: number; clientX: number }[] {
+  const native = e.nativeEvent;
+  const batched = typeof native.getCoalescedEvents === "function" ? native.getCoalescedEvents() : [];
+  return (batched.length > 0 ? batched : [native]).map((event) => ({ t: event.timeStamp, clientX: event.clientX }));
 }
 
 /**
@@ -138,12 +167,16 @@ function useMarqueeDrag(handlers: DragHandlers, mouseOnly: boolean) {
       if (!state.dragging && Math.abs(e.clientX - state.startX) >= DRAG_THRESHOLD_PX) state.dragging = true;
       if (state.dragging) {
         // Up to the strip's edge: the part of the move past it is not the strip's.
-        const x = Math.min(right, Math.max(left, e.clientX));
+        const clamp = (clientX: number) => Math.min(right, Math.max(left, clientX));
+        const x = clamp(e.clientX);
         handlers.onDrag(x - state.lastX);
         state.lastX = x;
-        const lastSample = state.samples.at(-1);
-        if (lastSample == null || Math.abs(x - lastSample.x) >= JITTER_PX) state.samples.push({ t: e.timeStamp, x });
-        while (state.samples.length > 2 && e.timeStamp - (state.samples[0]?.t ?? e.timeStamp) > VELOCITY_WINDOW_MS) state.samples.shift();
+        for (const position of pointerPositions(e)) {
+          const sampleX = clamp(position.clientX);
+          const lastSample = state.samples.at(-1);
+          if (lastSample == null || Math.abs(sampleX - lastSample.x) >= JITTER_PX) state.samples.push({ t: position.t, x: sampleX });
+        }
+        while (state.samples.length > 2 && e.timeStamp - (state.samples[0]?.t ?? e.timeStamp) > SAMPLE_HISTORY_MS) state.samples.shift();
       }
       if (!onStrip) {
         // Let go where it left, with the speed it had.
