@@ -425,17 +425,21 @@ the two synthetic-transfer tables (`amount_clp`, pesos by source), `pending_arri
 `income_entries` (their own flow triggers read `NEW.amount`, which the generated column serves) and
 `movement_mirror_merges`; payload-diff against the previous commit identical (953 files; 42 mirror
 merges and one F22 settlement migrated in the comparison, the other tables empty in the demo, checked by
-the per-table schema diff and the tests). **436, the core** (next): `movements`, `flows` and
+the per-table schema diff and the tests). The real-data audit (2026-12-15, a copy of that night's
+server snapshot) found every column of the group on the coin except six monthly totals of the retired
+Excel import («Total mensual (Gasto)», 2017–2018: the spreadsheet's unrounded sums, under half a peso
+each), copied into their flows and evidence; 435 rounds them to the peso first (decision 1, repaired in
+the data; half up, decision 3), and the hook run on that copy rounded six, moved every table with no
+non-coin row and kept integrity and foreign keys. **436, the core** (next): `movements`, `flows` and
 `flow_evidence` together, since ten triggers on other tables insert into `flows` and six into
 `flow_evidence` — a generated column cannot be inserted into, so the flow trigger specs
 (`flowTriggerSpecs.ts`) and the baseline-only `flow_movements_evidence_au` /
 `flow_links_counterpart_movement_ad` must write the `_minor` columns in the same migration, copying the
-source's integer where its currency is the flow's. Open before 436: `flow_parts.amount` has no currency
-column (its flow's), which a generated column cannot read — add a currency held to the flow's, or move
-the table whole without a legacy column; `flow_evidence.stated_currency` is nullable, and if it can hold
-a code with no scale it stays a decimal like `amount_orig`. The real-data audit of the movements family
-(non-coin `movements` amounts: fx-derived dollars, pro-rata pesos) should run on a home-server snapshot
-before 436 is built, since a finding changes its design.
+source's integer where its currency is the flow's. The same audit found `movements` (amount and counter amount), `flow_parts`
+and `flow_evidence` on the coin once the six totals are rounded, and `flow_evidence.stated_currency`
+always set (pesos and dollars only), so it moves like the others. Open before 436: `flow_parts.amount`
+has no currency column (its flow's), which a generated column cannot read — add a currency held to the
+flow's, or move the table whole without a legacy column.
 
 **Phase 4 — loans, payroll, dividends.**
 

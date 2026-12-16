@@ -179,7 +179,43 @@ const TABLES: readonly { table: string; columns: readonly MinorColumnSpec[]; cre
   },
 ];
 
+/**
+ * The retired Excel import stored six monthly totals («Total mensual (Gasto)», 2017–2018) as the
+ * spreadsheet's unrounded sums, fractions of a peso included (the real-data audit of 2026-12-15).
+ * Stated money off the coin is repaired in the data (§9, decision 1): each is rounded to the peso,
+ * half up (decision 3), with the flow and the evidence the insert trigger copied it into. Any other
+ * off-coin row is left for the rebuild to refuse.
+ */
+function roundLegacyExcelMonthlyTotals(dbi: DatabaseType): void {
+  const rows = dbi
+    .prepare(
+      `SELECT e.id, e.amount, e.flow_id FROM expense_entries e
+       WHERE e.category = 'Total mensual (Gasto)' AND e.note LIKE 'import:excel|%' AND e.currency = 'clp'
+         AND e.amount <> ROUND(e.amount)`
+    )
+    .all() as { id: number; amount: number; flow_id: number | null }[];
+  const roundEntry = dbi.prepare(`UPDATE expense_entries SET amount = ? WHERE id = ?`);
+  const roundFlow = dbi.prepare(`UPDATE flows SET amount = ? WHERE id = ? AND amount = ? AND currency = 'clp' AND counter_amount IS NULL`);
+  const roundEvidence = dbi.prepare(
+    `UPDATE flow_evidence SET stated_amount = ?
+     WHERE source_table = 'expense_entries' AND source_row_id = ? AND flow_id = ? AND stated_amount = ? AND stated_currency = 'clp'`
+  );
+  for (const r of rows) {
+    const pesos = Math.round(r.amount);
+    roundEntry.run(pesos, r.id);
+    if (r.flow_id == null) throw new Error(`migration 435: Excel total ${r.id} has no flow`);
+    if (roundFlow.run(pesos, r.flow_id, r.amount).changes !== 1) {
+      throw new Error(`migration 435: Excel total ${r.id}: flow ${r.flow_id} does not state the entry's amount`);
+    }
+    if (roundEvidence.run(pesos, r.id, r.flow_id, r.amount).changes !== 1) {
+      throw new Error(`migration 435: Excel total ${r.id}: its evidence does not state the entry's amount`);
+    }
+  }
+  if (rows.length > 0) console.log(`migration 435: ${rows.length} Excel monthly total(s) rounded to the peso, with their flows and evidence`);
+}
+
 export function runMovementLeavesMinor435(dbi: DatabaseType): void {
+  roundLegacyExcelMonthlyTotals(dbi);
   for (const t of TABLES) {
     const report = rebuildWithMinorColumns(dbi, { table: t.table, scales, label: "migration 435", columns: t.columns, createSql: t.createSql });
     logMinorRebuild("migration 435", report);
