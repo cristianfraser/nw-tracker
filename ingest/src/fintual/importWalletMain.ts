@@ -79,17 +79,20 @@ async function main(): Promise<number> {
   for (const p of details.problems) console.log(`  PROBLEM: ${p}`);
   const verdicts = await sendWalletBalance();
   if (verdicts == null) return 1;
+  // A shares read that fails fails the step, but never holds back the cash reconcile.
   const holdings = await sendHoldings();
-  if (holdings == null) return 1;
-  let reconcileFailed = false;
+  let failed = holdings == null;
   // A difference reads the list until one list was compared for it (a difference that stands was
   // already reconciled and reported by the run that compared it).
-  if (forceReconcile || walletListNeeded([...verdicts, ...holdings])) {
+  if (forceReconcile || walletListNeeded([...verdicts, ...(holdings ?? [])])) {
     const written = await reconcileWalletList();
-    if (written == null) reconcileFailed = true;
-    else if (written > 0 && ((await sendWalletBalance()) == null || (await sendHoldings()) == null)) reconcileFailed = true;
+    if (written == null) failed = true;
+    else if (written > 0) {
+      if ((await sendWalletBalance()) == null) failed = true;
+      if ((await sendHoldings()) == null) failed = true;
+    }
   }
-  return details.problems.length > 0 || reconcileFailed ? 1 : 0;
+  return details.problems.length > 0 || failed ? 1 : 0;
 }
 
 /**

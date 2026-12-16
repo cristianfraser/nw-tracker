@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { brokerHoldingsKind } from "nw-tracker-contracts";
 import { db } from "./db.js";
+import { rolledBack } from "./ingestReceiver.js";
 import { insertMovement } from "./movementWrites.js";
 import {
   applyBrokerHoldings,
@@ -137,6 +138,35 @@ describe("applyBrokerHoldings", () => {
     stampBrokerListCompared("fintual", "2097-10-31T12:05:00-03:00");
     expect(mine(read([{ symbol: TICKER, shares: "1.6" }]))[0]).toMatchObject({ streak: 2, list_compared: true });
     expect(mine(read([{ symbol: TICKER, shares: "1.7" }]))[0]).toMatchObject({ streak: 1, list_compared: false });
+  });
+
+  it("leaves nothing behind on a dry run: no read, no notification, no stamp", () => {
+    buy("1.5");
+    read([{ symbol: TICKER, shares: "1.6" }]);
+    rolledBack(() => {
+      read([{ symbol: TICKER, shares: "1.6" }]);
+      stampBrokerListCompared("fintual", READ_AT);
+    });
+    expect(db.prepare(`SELECT COUNT(*) AS n, MAX(list_compared_at) AS at FROM broker_holding_reads WHERE source_ref = 'vitest-broker-holdings'`).get()).toEqual({
+      n: 1,
+      at: null,
+    });
+    expect(openMessages(TICKER)).toBe(0);
+  });
+
+  it("throws on a units row with no cash leg that is not a split, and on two holders at the broker", () => {
+    buy("1.5");
+    insertMovement({ accountId: stock, amount: 0, currency: "usd", occurredOn: "2097-10-03", unitsDelta: "1", flowKind: "stock_buy" });
+    expect(() => read([{ symbol: TICKER, shares: "2.5" }])).toThrow(/no cash leg/);
+    db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(stock);
+    const twin = account("brokerage_acciones__spy", "twin", TICKER);
+    try {
+      insertMovement({ fromAccountId: wallet, toAccountId: twin, amount: 10, currency: "usd", occurredOn: "2097-10-02", unitsDelta: "0.5", flowKind: "stock_buy" });
+      expect(() => read([{ symbol: TICKER, shares: "2" }])).toThrow(/both hold ZZHA/);
+    } finally {
+      db.prepare(`DELETE FROM movements WHERE to_account_id = ?`).run(twin);
+      db.prepare(`DELETE FROM accounts WHERE id = ?`).run(twin);
+    }
   });
 
   it("refuses a broker with no holdings reader", () => {
