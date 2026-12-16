@@ -20,6 +20,7 @@ import { db } from "./db.js";
 import { payslipHaberIsTaxable, splitPensionLine, type PayrollJurisdiction, type PayslipLineKind, type PayslipLineSide } from "./payslipLineKinds.js";
 import { usPayslipClpPerUsd } from "./payrollUsdRate.js";
 import { convertCurrency, convertFlowOrNull } from "./rates.js";
+import { PAYSLIP_LINES_SQL } from "./payslipLines.js";
 
 export const PAYROLL_BREAKDOWN_FIELDS = [
   "gross",
@@ -205,7 +206,7 @@ export function buildPayrollBreakdown(unit: string = "clp"): PayrollBreakdownPay
     )
     .all() as PayslipRow[];
   const linesBy = new Map<number, LineRow[]>();
-  for (const l of db.prepare(`SELECT payslip_id, side, section, kind, amount FROM payslip_lines ORDER BY payslip_id, position`).all() as LineRow[]) {
+  for (const l of db.prepare(`SELECT payslip_id, side, section, kind, amount FROM ${PAYSLIP_LINES_SQL} ORDER BY payslip_id, position`).all() as LineRow[]) {
     const list = linesBy.get(l.payslip_id) ?? [];
     list.push(l);
     linesBy.set(l.payslip_id, list);

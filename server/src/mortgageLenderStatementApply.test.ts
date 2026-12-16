@@ -227,7 +227,7 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
     rolledBack(() => {
       // The lender's own row short of what was paid (the property leg is the one the parts follow).
       db.prepare(
-        `UPDATE loan_payments SET interest = interest - 772
+        `UPDATE loan_payments SET interest_minor = interest_minor - 772
          WHERE cuota = '1' AND loan_account_id = ? AND leg = 'property'`
       ).run(mortgageId);
       expect(() => syncLoanPaymentFlowParts([])).toThrow(/cuota 1 .*parts_difference_reason/);

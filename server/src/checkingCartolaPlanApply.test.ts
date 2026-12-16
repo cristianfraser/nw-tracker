@@ -259,7 +259,7 @@ describe("cartola plan applied", () => {
     rolledBack(() => {
       const payslip = Number(
         db
-          .prepare(`INSERT INTO payroll_work_earnings (period_month, employer_name, liquido, source_pdf) VALUES ('1803-05', 'Vitest', 90000, 'vitest-15b-payslip.pdf')`)
+          .prepare(`INSERT INTO payroll_work_earnings (period_month, employer_name, liquido_minor, source_pdf) VALUES ('1803-05', 'Vitest', 90000, 'vitest-15b-payslip.pdf')`)
           .run().lastInsertRowid
       );
       db.prepare(`INSERT INTO payslip_advances (payslip_id, movement_id) VALUES (?, ?)`).run(payslip, row);

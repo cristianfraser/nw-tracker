@@ -6,6 +6,7 @@
  */
 import { db } from "../db.js";
 import { windowMonths, type DateWindow } from "../dateWindow.js";
+import { PAYSLIP_LINES_SQL } from "../payslipLines.js";
 
 /** A Chilean liquidación's totals (`payroll_work_earnings`, `jurisdiction = 'cl'`); pesos unless `liquidoCurrency` says otherwise. */
 export type ChileanPayslipFact = {
@@ -92,7 +93,7 @@ export function usPayStubFacts(window: DateWindow): UsPayStubFact[] {
         WHERE jurisdiction = 'us' AND pay_date >= ? AND pay_date <= ? ORDER BY pay_date, id`
     )
     .all(window.fromYmd, window.throughYmd) as { id: number; pay_date: string; employer_name: string; source_pdf: string }[];
-  const lineStmt = db.prepare(`SELECT side, kind, amount FROM payslip_lines WHERE payslip_id = ? ORDER BY position`);
+  const lineStmt = db.prepare(`SELECT side, kind, amount FROM ${PAYSLIP_LINES_SQL} WHERE payslip_id = ? ORDER BY position`);
   return heads.map((h) => ({
     payslipId: h.id,
     payDate: h.pay_date,

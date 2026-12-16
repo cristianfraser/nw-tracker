@@ -1,5 +1,7 @@
+import { isWholeCoin } from "nw-tracker-contracts/formats/money";
 import { InputError } from "./inputError.js";
-import { sumPresent, type DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
+import { DEPTO_LOAN_CURRENCY, sumPresent, type DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
+import { currencyMinorDigits } from "./displayUnits.js";
 import {
   computeMortgagePaymentAnalytics,
   mortgageAnalyticsMetaFromLedger,
@@ -30,6 +32,19 @@ export type MortgagePaymentComputeResult = {
   credito_restante_derived_uf: number;
   credito_restante_used_override: boolean;
 };
+
+/**
+ * A figure typed in the loan's currency (a minimum or maximum payment, a stated balance) is a whole
+ * coin of it, as `loan_payments` stores it (migration 437): more decimals is a typo, refused here.
+ */
+export function requireLoanCoins(figures: Readonly<Record<string, number | null>>): void {
+  const digits = currencyMinorDigits(DEPTO_LOAN_CURRENCY);
+  for (const [field, v] of Object.entries(figures)) {
+    if (v != null && !isWholeCoin(v, digits)) {
+      throw new InputError(`${field} must have at most ${digits} decimals (${v})`);
+    }
+  }
+}
 
 function roundUf5(v: number): number {
   return Math.round(v * 1e5) / 1e5;
@@ -210,6 +225,7 @@ export function computeMortgagePaymentRow(
   if (max_uf != null && max_uf <= 0) {
     throw new InputError("max_uf must be a positive number when provided");
   }
+  requireLoanCoins({ min_uf, max_uf, credito_restante_uf: rawInput.credito_restante_uf ?? null });
 
   let amortizacion_clp: number;
   let amortizacion_ext_clp: number;

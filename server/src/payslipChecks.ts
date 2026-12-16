@@ -43,6 +43,7 @@ import {
   type UsFilingStatus,
   type UsPayFrequency,
 } from "./usLegalParameters.js";
+import { PAYSLIP_LINES_SQL } from "./payslipLines.js";
 
 export const PAYSLIP_CHECKS = [
   "taxable_base",
@@ -88,7 +89,7 @@ type LineRow = { payslip_id: number; side: PayslipLineSide; section: string | nu
 
 function loadLinesByPayslip(): Map<number, LineRow[]> {
   const linesBy = new Map<number, LineRow[]>();
-  for (const l of db.prepare(`SELECT payslip_id, side, section, kind, amount FROM payslip_lines`).all() as LineRow[]) {
+  for (const l of db.prepare(`SELECT payslip_id, side, section, kind, amount FROM ${PAYSLIP_LINES_SQL}`).all() as LineRow[]) {
     const list = linesBy.get(l.payslip_id) ?? [];
     list.push(l);
     linesBy.set(l.payslip_id, list);

@@ -41,9 +41,9 @@ function movement(row: { from: number; to: number; amount: number; day: string; 
 
 function detail(movementId: number, gross: number, withholding: number): void {
   db.prepare(
-    `INSERT INTO movement_dividend_details (movement_id, gross_amount, withholding_amount, currency, withholding_rate_pct, withholding_jurisdiction, tax_residency_country, source)
+    `INSERT INTO movement_dividend_details (movement_id, gross_amount_minor, withholding_amount_minor, currency, withholding_rate_pct, withholding_jurisdiction, tax_residency_country, source)
      VALUES (?, ?, ?, 'usd', ?, ?, 'CHL', 'manual')`
-  ).run(movementId, gross, withholding, gross > 0 ? (withholding / gross) * 100 : 0, withholding > 0 ? "US" : null);
+  ).run(movementId, toMinorIn(gross, "usd"), toMinorIn(withholding, "usd"), gross > 0 ? (withholding / gross) * 100 : 0, withholding > 0 ? "US" : null);
 }
 
 describe("the 1040's facts", () => {

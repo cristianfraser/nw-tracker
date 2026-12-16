@@ -127,6 +127,26 @@ describe("mortgagePaymentCompute", () => {
     ).toThrow(/cuota mínima/);
   });
 
+  it("refuses a typed UF figure finer than the UF's stored 4 decimals", () => {
+    const prior = basePrior({
+      cuota: "28",
+      occurred_on: "2026-06-11",
+      credito_restante_uf: 1800.0,
+      uf_clp_day: TEST_UF_CLP,
+    });
+    expect(() =>
+      computeMortgagePaymentRow([prior], {
+        occurred_on: TEST_UF_YMD,
+        pago_clp: 750_200,
+        interes_clp: 298_968,
+        incendio_clp: 42_242,
+        desgravamen_clp: 2912,
+        cuota: "29",
+        min_uf: 18.12345,
+      })
+    ).toThrow(/min_uf must have at most 4 decimals/);
+  });
+
   it("uses explicit amortización extra when given (min_uf display-only)", () => {
     const prior = basePrior({
       cuota: "28",

@@ -1,5 +1,6 @@
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { storedPairRate } from "./rates.js";
 
 /**
@@ -394,18 +395,36 @@ export function deptoPieMovementIdSet(): Set<number> {
   return new Set(rows.map((r) => r.movement_id));
 }
 
+/** A stated figure of a `loan_payments` row as the count of coins the table stores (migration 437). */
+export function loanPaymentMinor(v: number | null, currency: string): number | null {
+  return v == null ? null : toMinorIn(v, currency);
+}
+
 export function insertLoanPaymentRow(row: LoanPaymentRow): void {
+  const loan = (v: number | null) => loanPaymentMinor(v, row.loan_currency);
+  const pay = (v: number | null) => loanPaymentMinor(v, row.payment_currency);
   db.prepare(
     `INSERT INTO loan_payments (
        movement_id, loan_account_id, leg, origin, cuota,
-       loan_currency, balance_after, min_payment, max_payment,
-       payment_currency, principal, extra_principal, interest, insurance_fire, insurance_life, prepayment_charge
+       loan_currency, balance_after_minor, min_payment_minor, max_payment_minor,
+       payment_currency, principal_minor, extra_principal_minor, interest_minor, insurance_fire_minor, insurance_life_minor, prepayment_charge_minor
      ) VALUES (
        @movement_id, @loan_account_id, @leg, @origin, @cuota,
        @loan_currency, @balance_after, @min_payment, @max_payment,
        @payment_currency, @principal, @extra_principal, @interest, @insurance_fire, @insurance_life, @prepayment_charge
      )`
-  ).run(row);
+  ).run({
+    ...row,
+    balance_after: loan(row.balance_after),
+    min_payment: loan(row.min_payment),
+    max_payment: loan(row.max_payment),
+    principal: pay(row.principal),
+    extra_principal: pay(row.extra_principal),
+    interest: pay(row.interest),
+    insurance_fire: pay(row.insurance_fire),
+    insurance_life: pay(row.insurance_life),
+    prepayment_charge: pay(row.prepayment_charge),
+  });
 }
 
 /** `loan_payments` columns for a depto payment row (shared by manual entry, recompute, and demo data). */

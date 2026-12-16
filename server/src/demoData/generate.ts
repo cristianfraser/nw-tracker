@@ -479,11 +479,11 @@ function writeContractorPayslips(ledger: Ledger): void {
   const ins = db.prepare(
     `INSERT INTO payroll_work_earnings (
        period_month, employer_name, employer_rut, pay_period_label, earning_type,
-       total_haberes_clp, desc_other_clp, total_descuentos_clp, liquido, liquido_currency,
+       total_haberes_clp, desc_other_clp, total_descuentos_clp, liquido_minor, liquido_currency,
        source_pdf, parse_version, movement_id, link_source, wire_received_on, origin, rebuilt_basis, pension_fund
      ) VALUES (?, ?, NULL, ?, 'salary', ?, ?, ?, ?, 'usd', ?, 'demo', NULL, NULL, ?, 'rebuilt', ?, NULL)`
   );
-  const insLine = db.prepare(`INSERT INTO payslip_lines (payslip_id, position, side, section, label, amount, kind) VALUES (?, ?, ?, NULL, ?, ?, ?)`);
+  const insLine = db.prepare(`INSERT INTO payslip_lines (payslip_id, position, side, section, label, amount_minor, kind) VALUES (?, ?, ?, NULL, ?, ?, ?)`);
   db.transaction(() => {
     for (const p of ledger.contractorPayslips) {
       const net = Math.round((p.grossUsd - p.feeUsd) * 100) / 100;
@@ -494,14 +494,14 @@ function writeContractorPayslips(ledger: Ledger): void {
         Math.round(p.grossUsd * p.fx),
         Math.round(p.feeUsd * p.fx),
         Math.round(p.feeUsd * p.fx),
-        net,
+        toMinorIn(net, "usd"),
         `contractor/${p.job.id}/${p.month}.pdf`,
         p.wireDate,
         `${p.job.platform} contractor invoice`
       );
       const pid = Number(r.lastInsertRowid);
-      insLine.run(pid, 0, "haber", "Honorarios (contrato en USD)", p.grossUsd, payslipLineKind("haber", "Honorarios (contrato en USD)", "cl"));
-      insLine.run(pid, 1, "descuento", "Comisión de transferencia", p.feeUsd, payslipLineKind("descuento", "Comisión de transferencia", "cl"));
+      insLine.run(pid, 0, "haber", "Honorarios (contrato en USD)", toMinorIn(p.grossUsd, "usd"), payslipLineKind("haber", "Honorarios (contrato en USD)", "cl"));
+      insLine.run(pid, 1, "descuento", "Comisión de transferencia", toMinorIn(p.feeUsd, "usd"), payslipLineKind("descuento", "Comisión de transferencia", "cl"));
     }
   })();
 }
@@ -523,7 +523,6 @@ function writeMortgage(m: Ledger["mortgages"][number], ids: Map<Acct, number>): 
   // The card line that pays a cuota must be one the app recognizes as this loan's lender.
   if (!isLoanLenderMerchant(h.lender.merchant, loanId)) throw new Error(`demo: ${h.lender.merchant} is not ${h.label}'s lender`);
   const r4 = roundStoredUf;
-  const r5 = (v: number) => Math.round(v * 1e5) / 1e5;
   const valueUfAt = (day: Ymd) => h.valueUf * Math.pow(1 + h.monthlyAppreciation, Math.max(0, (Date.parse(day) - Date.parse(m.pieDate)) / (30.44 * 86_400_000)));
   // Not one transaction: each payment is the writer's own, and inside an outer one the depto
   // ledger it re-reads would be rebuilt from scratch for every cuota.
@@ -563,8 +562,8 @@ function writeMortgage(m: Ledger["mortgages"][number], ids: Map<Acct, number>): 
           incendio_clp: regular ? h.lender.incendioClp : 0,
           desgravamen_clp: regular ? h.lender.desgravamenClp : 0,
           amortizacion_ext_clp: regular ? Math.round(c.extUf * c.ufDay) : c.clp,
-          min_uf: regular ? r5(c.pmtUf) : null,
-          max_uf: regular ? r5(c.pmtUf * 1.2 + c.extUf) : null,
+          min_uf: regular ? r4(c.pmtUf) : null,
+          max_uf: regular ? r4(c.pmtUf * 1.2 + c.extUf) : null,
           credito_restante_uf: r4(c.balanceAfterUf),
         },
         { origin: "import" }

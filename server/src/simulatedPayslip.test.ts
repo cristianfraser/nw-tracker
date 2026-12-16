@@ -465,10 +465,10 @@ describe("a payslip that cannot be read as a regime", () => {
   it("is a prefill error, not a crash: no base-salary line", () => {
     const id = Number(
       db
-        .prepare(`INSERT INTO payroll_work_earnings (period_month, employer_name, earning_type, liquido, source_pdf) VALUES ('2098-04', 'VITEST ROTO SPA', 'salary', 100000, ?)`)
+        .prepare(`INSERT INTO payroll_work_earnings (period_month, employer_name, earning_type, liquido_minor, source_pdf) VALUES ('2098-04', 'VITEST ROTO SPA', 'salary', 100000, ?)`)
         .run(BROKEN).lastInsertRowid
     );
-    db.prepare(`INSERT INTO payslip_lines (payslip_id, position, side, section, label, amount, kind) VALUES (?, 0, 'haber', 'imponible', 'Bono', 100000, 'bonus')`).run(id);
+    db.prepare(`INSERT INTO payslip_lines (payslip_id, position, side, section, label, amount_minor, kind) VALUES (?, 0, 'haber', 'imponible', 'Bono', 100000, 'bonus')`).run(id);
     expect(() => regimePrefillFromPayslip(id)).toThrow(PayslipPrefillError);
     expect(() => regimePrefillFromPayslip(id)).toThrow(expect.objectContaining({ code: "no_base_salary" }));
   });

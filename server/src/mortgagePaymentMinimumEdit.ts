@@ -21,11 +21,12 @@ import { InputError } from "./inputError.js";
 import {
   deptoLedgerChronoCompare,
   loanPaymentColumnsFromPaymentRow,
+  loanPaymentMinor,
   sheetRowToPaymentRow,
   type LoanPaymentRow,
 } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
-import { computeMortgagePaymentRow, numericCuota } from "./mortgagePaymentCompute.js";
+import { computeMortgagePaymentRow, numericCuota, requireLoanCoins } from "./mortgagePaymentCompute.js";
 import { requireDeptoMortgageAccount } from "./mortgagePaymentCreate.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 
@@ -43,6 +44,7 @@ export function editMortgagePaymentMinimum(loanAccountId: number, cuota: string,
   const label = cuota.trim();
   if (numericCuota(label) == null) throw new InputError(`Cuota ${label} has no minimum payment (only a regular cuota has one)`);
   if (!Number.isFinite(minLoan) || minLoan <= 0) throw new InputError("min_loan must be a positive number");
+  requireLoanCoins({ min_loan: minLoan });
 
   const legs = db
     .prepare(`SELECT * FROM loan_payments WHERE loan_account_id = ? AND cuota = ? ORDER BY leg`)
@@ -95,9 +97,15 @@ export function editMortgagePaymentMinimum(loanAccountId: number, cuota: string,
 
   db.transaction(() => {
     db.prepare(
-      `UPDATE loan_payments SET min_payment = ?, principal = ?, extra_principal = ?
+      `UPDATE loan_payments SET min_payment_minor = ?, principal_minor = ?, extra_principal_minor = ?
        WHERE loan_account_id = ? AND cuota = ?`
-    ).run(minLoan, principal, extra, loanAccountId, label);
+    ).run(
+      loanPaymentMinor(minLoan, loanLeg.loan_currency),
+      loanPaymentMinor(principal, loanLeg.payment_currency),
+      loanPaymentMinor(extra, loanLeg.payment_currency),
+      loanAccountId,
+      label
+    );
     syncLoanPaymentFlowParts([]);
   })();
 

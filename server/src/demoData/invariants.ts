@@ -46,6 +46,7 @@ import { buildDashboardCcUpcomingPayments } from "../dashboardCcUpcomingPayments
 import { ccOwedByCurrency } from "../ccOwedByCurrency.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { HOME_CURRENCY } from "../displayUnits.js";
+import { PAYSLIP_LINES_SQL } from "../payslipLines.js";
 
 /** A UF figure as the generator stores it: 4 decimals. */
 export const roundStoredUf = (v: number): number => Math.round(v * 1e4) / 1e4;
@@ -295,7 +296,7 @@ function checkUsChapter(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, prob
       db
         .prepare(
           `SELECT SUBSTR(w.pay_date, 1, 4) AS year, l.kind AS kind, SUM(l.amount) AS total
-             FROM payslip_lines l JOIN payroll_work_earnings w ON w.id = l.payslip_id
+             FROM ${PAYSLIP_LINES_SQL} l JOIN payroll_work_earnings w ON w.id = l.payslip_id
             WHERE w.jurisdiction = 'us' GROUP BY year, l.kind`
         )
         .all() as { year: string; kind: string; total: number }[]

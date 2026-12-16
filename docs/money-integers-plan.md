@@ -1,6 +1,6 @@
 # Money as integers (minor units) — assessment and plan (2026-12-15)
 
-Status: **phase 0 tool, phase 1 and step 1 for every card table (migrations 432–434) built (§6); the audit on real data not run yet; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
+Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 432–437: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); steps 2 and 3 and phase 5 open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
 was not opened, so every «how many rows» question is a phase-0 audit below, not a finding.
 
 The idea under review: store financial amounts as integers instead of doubles, do the server's
@@ -452,7 +452,23 @@ parts are unchanged and the sums too, except the peso flows and evidence by the 
 integrity and foreign keys hold, and a peso movement and a dollar counter leg written through
 `insertMovement` (rolled back) give their flow and evidence in coins.
 
-**Phase 4 — loans, payroll, dividends.**
+**Phase 4 — loans, payroll, dividends.** Step 1 is **437** (built): `loan_payments` (balance, minimum
+and maximum in the loan's currency, the UF at 4 decimals; principal, extra principal, interest, both
+insurances and the prepayment charge in the payment currency), `payroll_work_earnings.liquido`,
+`payslip_lines.amount` and `movement_dividend_details` gross and withholding (`per_share_amount` and
+`position_qty` stay decimals: a price and a quantity, not money). **`payslip_lines` moved whole, like
+`flow_parts`**: a line has no currency of its own (its payslip's `liquido_currency`), so the table keeps
+`amount_minor` only and every reader goes through `PAYSLIP_LINES_SQL` (`payslipLines.ts`), which
+serves the old columns with the amount in the payslip's currency; a re-import that would change a
+payslip's currency throws. Writers: `insertLoanPaymentRow` and the minimum edit (`loanPaymentMinor`),
+the payslip upsert, the dividend detail writer, the demo generator (its mortgage minimum and maximum
+now rounded to the UF's 4 decimals, not 5). A typed UF figure finer than 4 decimals (minimum, maximum,
+stated balance) is an input error (`requireLoanCoins`). The real-data audit found every column on the
+coin. Rehearsed on a copy of the 2026-12-15 server snapshot, 432→437: every value of the four tables
+read back identical (69 loan rows, 99 payslips, 874 lines in pesos and dollars, 15 dividends), the
+payslip id sequence kept, integrity and foreign keys hold, every loan row rewritten through
+`insertLoanPaymentRow` and every dividend re-sent through its writer (unchanged) and rewritten read
+back equal, and the payroll breakdown builds in pesos and dollars (rolled back).
 
 **Phase 5 — cleanup:** the boot check and the CASE scale are gone with the last legacy column;
 `roundToCurrency` remains only for converted figures; AGENTS.md («Deferred: value + currency

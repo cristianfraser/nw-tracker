@@ -146,8 +146,8 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
       },
     ],
     watch: [
-      "movement_id", "leg", "cuota", "loan_currency", "balance_after", "payment_currency",
-      "principal", "extra_principal", "interest",
+      "movement_id", "leg", "cuota", "loan_currency", "balance_after_minor", "payment_currency",
+      "principal_minor", "extra_principal_minor", "interest_minor",
     ],
   },
   {

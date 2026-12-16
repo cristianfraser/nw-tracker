@@ -58,7 +58,7 @@ describe("calendar: a received salary shows once", () => {
     payslip = Number(
       db
         .prepare(
-          `INSERT INTO payroll_work_earnings (period_month, employer_name, earning_type, liquido, liquido_currency, source_pdf, movement_id)
+          `INSERT INTO payroll_work_earnings (period_month, employer_name, earning_type, liquido_minor, liquido_currency, source_pdf, movement_id)
            VALUES (?, 'VITEST SALARY TWICE OTHER NAME SA', 'salary', 700000, 'clp', 'vitest-salary-twice.pdf', ?)`
         )
         .run(MONTH, linked).lastInsertRowid

@@ -241,7 +241,7 @@ describe("checkingCartolaPartialReconcile", () => {
       listed: dailyListingFacts({ occurred_on: occurredOn, amount_clp: amountClp, description, document_no: "" }),
     });
     db.prepare(
-      `INSERT INTO payroll_work_earnings (period_month, employer_name, liquido, source_pdf, movement_id, link_source)
+      `INSERT INTO payroll_work_earnings (period_month, employer_name, liquido_minor, source_pdf, movement_id, link_source)
        VALUES (?, 'Vitest Employer', ?, ?, ?, 'auto')`
     ).run(periodMonth, amountClp, sourcePdf, partialId);
     db.prepare(

@@ -215,7 +215,7 @@ describe("listMirrorPairCandidates", () => {
     const out = insLeg(ids.generic, -1_919_193, "2026-03-29");
     const dep = insLeg(ids.checking, 1_919_193, "2026-03-29");
     db.prepare(
-      `INSERT INTO payroll_work_earnings (period_month, employer_name, liquido, liquido_currency, source_pdf, movement_id)
+      `INSERT INTO payroll_work_earnings (period_month, employer_name, liquido_minor, liquido_currency, source_pdf, movement_id)
        VALUES ('2026-03', 'vitest-mirror-employer', 1919193, 'clp', 'vitest-mirror.pdf', ?)`
     ).run(dep);
     try {

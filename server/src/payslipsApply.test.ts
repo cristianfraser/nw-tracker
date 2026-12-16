@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { rolledBack } from "./ingestReceiver.js";
 import { employmentPayslipsKind, type ClPayslip } from "nw-tracker-contracts";
 import { db } from "./db.js";
+import { PAYSLIP_LINES_SQL } from "./payslipLines.js";
 import { applyEmploymentPayslips } from "./payslipsApply.js";
 import { accountIdsUnderCheckingAccounts } from "./movementBalanceCashAccounts.js";
 import { dailyListingFacts } from "./movementListingFacts.js";
@@ -24,7 +25,7 @@ const LINES: ClPayslip["lines"] = [
 function lines() {
   return db
     .prepare(
-      `SELECT l.position, l.side, l.section, l.label, l.amount FROM payslip_lines l
+      `SELECT l.position, l.side, l.section, l.label, l.amount FROM ${PAYSLIP_LINES_SQL} l
          JOIN payroll_work_earnings p ON p.id = l.payslip_id WHERE p.source_pdf = ? ORDER BY l.position`
     )
     .all(DOC);

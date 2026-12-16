@@ -101,7 +101,7 @@ describe("calendar: what happened stays on its day (the month in progress)", () 
     payslip = Number(
       db
         .prepare(
-          `INSERT INTO payroll_work_earnings (period_month, employer_name, earning_type, liquido, liquido_currency, source_pdf, wire_received_on)
+          `INSERT INTO payroll_work_earnings (period_month, employer_name, earning_type, liquido_minor, liquido_currency, source_pdf, wire_received_on)
            VALUES (?, 'VITEST HAPPENED LLC', 'salary', 1234567, 'clp', ?, ?)`
         )
         .run(MONTH, `${TAG}.pdf`, PAST_DAY).lastInsertRowid
