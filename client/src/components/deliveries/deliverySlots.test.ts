@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import i18n from "../../i18n";
 import { deliveryUpdatedAgo, deliveryValueSlot } from "./deliverySlots";
 
@@ -40,6 +40,10 @@ describe("a delivery row's value slot", () => {
 });
 
 describe("a delivery's last update", () => {
+  afterEach(async () => {
+    await i18n.changeLanguage("es");
+  });
+
   it("ages in minutes, hours, then days", async () => {
     await i18n.changeLanguage("en");
     const at = "2096-12-10T12:00:00.000Z";
@@ -48,6 +52,5 @@ describe("a delivery's last update", () => {
     expect(after(45 * 60_000)).toBe("upd. 45 min ago");
     expect(after(3 * 3600_000 + 59 * 60_000)).toBe("upd. 3 h ago");
     expect(after(4 * 86400_000 + 3600_000)).toBe("upd. 4 d ago");
-    await i18n.changeLanguage("es");
   });
 });
