@@ -52,7 +52,7 @@ import {
 import { addCalendarMonths, parseYearMonth } from "nw-tracker-contracts";
 import { cardBillingCurrency, cardNonFramePlanCurrencies, cardPlanCurrencies } from "./cards/cardCurrencies.js";
 import { planStreamAmountInFrame, planStreamPartsInFrame } from "./cards/planStreamFrame.js";
-import { currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
+import { currencyMinorDigits, roundToCurrency, sumStoredIn } from "./displayUnits.js";
 import { pesoScaledCardThreshold } from "./cards/planScale.js";
 import { splitPrincipalIntoCuotaAmounts } from "./cards/cuotaSplit.js";
 export { splitPrincipalIntoCuotaAmounts } from "./cards/cuotaSplit.js";
@@ -438,32 +438,25 @@ function scheduledCuotaDueInMonth(
 ): number {
   if (!purchaseExistsThroughMonthEnd(sched.purchase, ym)) return 0;
   const start = opts?.unpaidOnly ? sched.planSlotsConsumed : 0;
-  let sum = 0;
+  const due: number[] = [];
   for (let i = start; i < sched.cuotaAmounts.length; i++) {
-    if (installmentDueYm(sched.firstDueYm, i) === ym) sum += sched.cuotaAmounts[i]!;
+    if (installmentDueYm(sched.firstDueYm, i) === ym) due.push(sched.cuotaAmounts[i]!);
   }
-  return roundToCurrency(sum, sched.purchase.currency);
+  return sumStoredIn(due, sched.purchase.currency);
 }
 
 /** Outstanding principal on the plan (unbilled / unpaid cuotas from next slot). */
 function scheduledOutstandingPrincipal(sched: PurchaseInstallmentSchedule): number {
-  let sum = 0;
-  for (let i = sched.planSlotsConsumed; i < sched.cuotaAmounts.length; i++) {
-    sum += sched.cuotaAmounts[i]!;
-  }
-  return roundToCurrency(sum, sched.purchase.currency);
+  return sumStoredIn(sched.cuotaAmounts.slice(sched.planSlotsConsumed), sched.purchase.currency);
 }
 
 /** End-of-month plan balance: cuotas with due month after `ym` (full plan for historial). */
 function scheduledRemainingPrincipalAfterYm(sched: PurchaseInstallmentSchedule, ym: string): number {
   if (!purchaseExistsThroughMonthEnd(sched.purchase, ym)) return 0;
-  let sum = 0;
-  for (let i = 0; i < sched.cuotaAmounts.length; i++) {
-    if (ymCompare(installmentDueYm(sched.firstDueYm, i), ym) > 0) {
-      sum += sched.cuotaAmounts[i]!;
-    }
-  }
-  return roundToCurrency(sum, sched.purchase.currency);
+  return sumStoredIn(
+    sched.cuotaAmounts.filter((_, i) => ymCompare(installmentDueYm(sched.firstDueYm, i), ym) > 0),
+    sched.purchase.currency
+  );
 }
 
 /** A sum over the card's schedules rounded to their (one) plan currency's coin; no schedule: as is. */
@@ -1041,16 +1034,16 @@ export function ledgerFacturadoForBillingMonth(
     accountId
   );
   const statements = listCcStatementsForAccount(accountId);
-  let sum = 0;
+  const next: number[] = [];
   for (const pr of purchasesRaw) {
     if (billingMonthForLedgerPurchase(accountId, pr, statements) !== billingMonth) continue;
     const sched = schedules.get(pr.id);
     if (!sched) continue;
     const idx = sched.planSlotsConsumed;
     if (idx >= sched.cuotaAmounts.length) continue;
-    sum += sched.cuotaAmounts[idx]!;
+    next.push(sched.cuotaAmounts[idx]!);
   }
-  return roundToCurrency(sum, currency);
+  return sumStoredIn(next, currency);
 }
 
 /**

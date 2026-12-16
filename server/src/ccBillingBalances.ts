@@ -26,7 +26,7 @@ import { statementOwnBilling } from "./ccStreamStatementBilled.js";
 import { db } from "./db.js";
 import { loadCreditCardBillingConfig } from "./cards/config.js";
 import { ledgerFacturadoForBillingMonth } from "./ccInstallmentLedgerDb.js";
-import { fromMinorIn, roundToCurrency, roundToMinorIn, toMinorIn } from "./displayUnits.js";
+import { addStoredIn, fromMinorIn, roundToCurrency, roundToMinorIn, toMinorIn } from "./displayUnits.js";
 import { sameCoin } from "./matching/money.js";
 import { convertCurrency } from "./rates.js";
 import { statementDatesForFacturacion } from "./cards/facturacionByStatementDate.js";
@@ -640,7 +640,7 @@ function openCycleLinesByStream(
             : debtFrameAmount(native.amount, native.currency, frame, fxDateIso, `Account ${accountId} statement ${statementDate} line ${r.id}`);
         const cur = out.get(native.currency) ?? { native: 0, frame: 0 };
         out.set(native.currency, {
-          native: roundToCurrency(cur.native + native.amount, native.currency),
+          native: addStoredIn(cur.native, native.amount, native.currency),
           frame: roundToCurrency(cur.frame + value, frame),
         });
       }
@@ -697,8 +697,7 @@ export function openFacturacionCredits(accountId: number, billingMonth: string):
         if (isCardPaymentLine(r) || isCardDebtTransferLine(r)) continue;
         const native = cardLineNativeAmount({ ...r, installment_flag: 0 });
         if (!native) continue;
-        const amount = roundToCurrency(native.amount, native.currency);
-        if (amount < 0) credits[native.currency] = (credits[native.currency] ?? 0) - amount;
+        if (native.amount < 0) credits[native.currency] = addStoredIn(credits[native.currency] ?? 0, -native.amount, native.currency);
       }
     }
   });
@@ -718,7 +717,7 @@ export function oneShotNetInStream(accountId: number, billingMonth: string, curr
       for (const r of billedOneShotLines(accountId, stmtDate)) {
         if (isCardPaymentLine(r) || isCardDebtTransferLine(r)) continue;
         const native = cardLineNativeAmount({ ...r, installment_flag: 0 });
-        if (native && native.currency === currency) sum = roundToCurrency(sum + native.amount, currency);
+        if (native && native.currency === currency) sum = addStoredIn(sum, native.amount, currency);
       }
     }
   });

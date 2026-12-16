@@ -132,6 +132,22 @@ export function wholeMinorIn(amount: number, code: string): number | null {
   return isWholeCoin(amount, digits) ? roundToMinor(amount, digits) : null;
 }
 
+/**
+ * `sum` plus a stored `amount`, both in `code`, added as counts of its coins: the running sum of a
+ * stream's stored figures, exact. `amount` must be a whole coin (`toMinorIn` throws otherwise);
+ * `sum` is rounded to the coin (a running sum of coins is one already).
+ */
+export function addStoredIn(sum: number, amount: number, code: string): number {
+  return fromMinorIn(roundToMinorIn(sum, code) + toMinorIn(amount, code), code);
+}
+
+/** The sum of stored `amounts` in `code`, added as counts of its coins (each a whole coin, `toMinorIn` throws otherwise). */
+export function sumStoredIn(amounts: Iterable<number>, code: string): number {
+  let minor = 0;
+  for (const a of amounts) minor += toMinorIn(a, code);
+  return fromMinorIn(minor, code);
+}
+
 /** `amount` in `code` as a count of its coins; throws unless it is a whole coin (`toMinor`): what a writer stores. */
 export function toMinorIn(amount: number, code: string): number {
   return toMinor(amount, currencyMinorDigits(code));
