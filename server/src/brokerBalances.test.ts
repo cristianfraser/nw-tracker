@@ -73,7 +73,7 @@ describe("applyBrokerBalances", () => {
     const ledger = brokerCashLedgerBalance(accountId, "usd", "2097-10-31");
     const d = applyBrokerBalances(read(ledger), REF);
     expect(d.verdicts).toEqual([
-      expect.objectContaining({ account_id: accountId, status: "ok", diff: 0, streak: 0, notified: false, broker_cash: ledger, ledger_cash: ledger }),
+      expect.objectContaining({ account_id: accountId, status: "ok", diff: 0, streak: 0, notified: false, list_compared: true, broker_cash: ledger, ledger_cash: ledger }),
     ]);
     expect(openNotifications(key)).toBe(0);
   });
@@ -83,7 +83,7 @@ describe("applyBrokerBalances", () => {
     const off = Math.round((ledger + 12.34) * 100) / 100;
 
     const first = applyBrokerBalances(read(off), REF).verdicts[0];
-    expect(first).toMatchObject({ status: "mismatch", diff: -12.34, streak: 1, notified: false });
+    expect(first).toMatchObject({ status: "mismatch", diff: -12.34, streak: 1, notified: false, list_compared: false });
     expect(openNotifications(key)).toBe(0);
 
     const second = applyBrokerBalances(read(off), REF).verdicts[0];

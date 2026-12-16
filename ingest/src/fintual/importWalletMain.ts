@@ -11,18 +11,27 @@
  * and notifies a difference that stood for two reads (brokerBalances.ts). A difference does not fail
  * the step; it is printed and, once it stands, an open notification.
  *
- * When the balance differs, the wallet's whole dollar list is read and sent too (`broker.movements`
- * with `wallet_balance`): the server pairs every movement with the ledger and books what the mails
- * missed (fintualWalletListApply.ts); what it cannot book is printed and listed as step notices.
- * After a write the balance is read and sent again, so a fixed difference resolves in the same run.
+ * Then reads the shares Fintual states per symbol (`stocksPositionsV2`) and sends them as
+ * `broker.holdings`: the server holds each to the app's units of that stock traded against Fintual
+ * USD and notifies a difference that stood for two reads (brokerHoldings.ts).
+ *
+ * When the balance or a symbol's shares differ and no list was compared for that difference yet
+ * (`list_compared` false: a new difference, or one whose list a pending order postponed), the
+ * wallet's whole dollar list is read and sent too (`broker.movements` with `wallet_balance`): the
+ * server pairs every movement with the ledger, books what the mails missed and reports paired trades
+ * booked with other shares (fintualWalletListApply.ts); what it cannot book is printed and listed as
+ * step notices. After a write the balance and the shares are read and sent again, so a fixed
+ * difference resolves in the same run.
  *
  * Exit status: non-zero when Fintual's answer cannot be read (an expired cookie, a changed shape),
  * the server is unreachable, or the ledger disagrees with a credit.
  */
 import {
   brokerBalancesKind,
+  brokerHoldingsKind,
   brokerMovementsKind,
   type BrokerBalancesApplyDetails,
+  type BrokerHoldingsApplyDetails,
   type BrokerMovementsApplyDetails,
 } from "nw-tracker-contracts";
 import { reportStepResult } from "../stepResult.js";
@@ -31,6 +40,8 @@ import { fetchFintualWalletBalance } from "./walletBalance.js";
 import { fetchFintualCashInterests } from "./walletInterest.js";
 import { decodeFintualWalletMovements, fetchFintualWalletLists, fintualWalletHasPending } from "./walletMovements.js";
 import { fintualWalletListCents } from "nw-tracker-contracts";
+import { fetchFintualPositions } from "./positions.js";
+import { walletListNeeded } from "./walletReconcileDecision.js";
 
 const apply = process.argv.includes("--apply");
 /** Read and compare the whole list even when the balance agrees (a check by hand; report only without `--apply`). */
@@ -68,13 +79,15 @@ async function main(): Promise<number> {
   for (const p of details.problems) console.log(`  PROBLEM: ${p}`);
   const verdicts = await sendWalletBalance();
   if (verdicts == null) return 1;
+  const holdings = await sendHoldings();
+  if (holdings == null) return 1;
   let reconcileFailed = false;
-  // Only a new or changed difference reads the list (streak 1): a difference that stands was
-  // already reconciled and reported by the run that first saw it.
-  if (forceReconcile || verdicts.some((v) => v.status === "mismatch" && v.streak === 1)) {
+  // A difference reads the list until one list was compared for it (a difference that stands was
+  // already reconciled and reported by the run that compared it).
+  if (forceReconcile || walletListNeeded([...verdicts, ...holdings])) {
     const written = await reconcileWalletList();
     if (written == null) reconcileFailed = true;
-    else if (written > 0 && (await sendWalletBalance()) == null) reconcileFailed = true;
+    else if (written > 0 && ((await sendWalletBalance()) == null || (await sendHoldings()) == null)) reconcileFailed = true;
   }
   return details.problems.length > 0 || reconcileFailed ? 1 : 0;
 }
@@ -158,6 +171,38 @@ async function sendWalletBalance(): Promise<BrokerBalancesApplyDetails["verdicts
     details = result.details as BrokerBalancesApplyDetails;
   } catch (err) {
     console.log(`Fintual wallet balance NOT sent — ${describeIngestFailure(err)}`);
+    return null;
+  }
+  for (const v of details.verdicts) console.log(`  ${v.line}`);
+  return details.verdicts;
+}
+
+/** Read and send the shares Fintual states per symbol; their verdicts, or null when they could not be read or sent. */
+async function sendHoldings(): Promise<BrokerHoldingsApplyDetails["verdicts"] | null> {
+  const readAt = new Date().toISOString();
+  let positions;
+  try {
+    positions = await fetchFintualPositions();
+  } catch (err) {
+    console.log(`Fintual shares NOT read — ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+  let details: BrokerHoldingsApplyDetails;
+  try {
+    const payload = brokerHoldingsKind.payload.parse({
+      broker: "fintual",
+      read_at: readAt,
+      holdings: positions.map((p) => ({ symbol: p.symbol, shares: p.shares })),
+    });
+    const result = await ingestClient().send(
+      brokerHoldingsKind,
+      payload,
+      { channel: "web_session", ref: `fintual-holdings-${readAt}`, fetched_at: readAt },
+      { dryRun: !apply }
+    );
+    details = result.details as BrokerHoldingsApplyDetails;
+  } catch (err) {
+    console.log(`Fintual shares NOT sent — ${describeIngestFailure(err)}`);
     return null;
   }
   for (const v of details.verdicts) console.log(`  ${v.line}`);

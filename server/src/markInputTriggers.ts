@@ -383,7 +383,7 @@ export function markInputRuleForSource(source: string): MarkInputRule {
  * neither list.
  */
 export const UNLOGGED_TABLES: readonly string[] = [
-  "app_messages", "bank_account_balance_checks", "bank_account_balance_snapshots", "broker_balance_reads",
+  "app_messages", "bank_account_balance_checks", "bank_account_balance_snapshots", "broker_balance_reads", "broker_holding_reads",
   "cc_bank_cupo_captures", "cc_bank_cupo_checks", "cc_bank_cupo_snapshots", "app_notifications", "display_settings", "flow_contribuciones_marks", "fx_daily_yahoo_rejected", "ingest_documents", "ingest_runs",
   "jobs", "late_document_notifications", "latest_movement_order_snapshot_rows", "latest_movement_order_snapshots", "live_market_quotes", "mark_input_changes", "market_symbol_fetch_errors", "scheduled_job_last_runs",
   "schema_migrations", "sqlite_sequence", "sync_log_entries", "sync_source_failure_streaks", "track17_printed_carriers", "usage_endpoint_hourly", "usage_page_views",

@@ -11,6 +11,7 @@ import { receiveIngestDocument, type IngestApplyContext, type IngestHandlerResul
 import { applyBankAccountMovements } from "./bankAccountMovementsApply.js";
 import { applyBankAccountBalances } from "./bankAccountBalances.js";
 import { applyBrokerBalances } from "./brokerBalances.js";
+import { applyBrokerHoldings } from "./brokerHoldings.js";
 import { applyBankProductSummary } from "./bankProductSummaryApply.js";
 import { applyBankTransferNotices } from "./bankTransferNotices.js";
 import { applyIncomingWires } from "./incomingWires.js";
@@ -184,6 +185,9 @@ const HANDLERS: IngestHandlerMap = {
   },
   "broker.balances": {
     apply: ({ payload, envelope }) => ({ details: applyBrokerBalances(payload, envelope.source.ref) }),
+  },
+  "broker.holdings": {
+    apply: ({ payload, envelope }) => ({ details: applyBrokerHoldings(payload, envelope.source.ref) }),
   },
   "broker.notifications": { apply: ({ payload }) => ({ details: applyBrokerNotifications(payload) }) },
   "card.payment_receipt": {

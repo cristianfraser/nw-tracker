@@ -10,6 +10,10 @@
  * notifies once it stood for two reads in a row unchanged (under {@link brokerBalanceConditionKey},
  * once per difference), and a read that agrees resolves it. A difference that keeps changing is in
  * every read's verdict (the run log) but notifies only when it settles.
+ *
+ * Each verdict says whether the broker's movement list was compared since its difference appeared
+ * (`list_compared`, stamped by `stampBrokerListCompared` in brokerHoldings.ts): the feeder reads the
+ * list while it is false, so a list skipped for a pending order is read on a later run.
  */
 import type { BrokerBalancesApplyDetails, BrokerBalancesPayload, BrokerBalanceVerdict } from "nw-tracker-contracts";
 import { brokerAdapter } from "./brokerAdapter.js";
@@ -92,13 +96,13 @@ export function applyBrokerBalances(payload: BrokerBalancesPayload, sourceRef: s
   const adapter = brokerAdapter(payload.broker);
   const ymd = chileWallClockAt(new Date(payload.read_at)).ymd;
   const previousOf = db.prepare(
-    `SELECT status, diff, streak FROM broker_balance_reads
+    `SELECT status, diff, streak, list_compared_at FROM broker_balance_reads
      WHERE account_id = ? AND currency = ? ORDER BY id DESC LIMIT 1`
   );
   const ins = db.prepare(
     `INSERT INTO broker_balance_reads
-       (broker, source_ref, read_at, currency, account_id, broker_cash, stated_json, stated_at, ledger_cash, diff, status, streak)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       (broker, source_ref, read_at, currency, account_id, broker_cash, stated_json, stated_at, ledger_cash, diff, status, streak, list_compared_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
   const verdicts: BrokerBalanceVerdict[] = [];
   for (const b of payload.balances) {
@@ -108,10 +112,13 @@ export function applyBrokerBalances(payload: BrokerBalancesPayload, sourceRef: s
     const brokerCash = roundToCurrency(b.cash, currency);
     const ledger = brokerCashLedgerBalance(accountId, currency, ymd);
     const diff = roundToCurrency(ledger - brokerCash, currency);
-    const previous = (previousOf.get(accountId, currency) as { status: string; diff: number; streak: number } | undefined) ?? null;
+    const previous =
+      (previousOf.get(accountId, currency) as { status: string; diff: number; streak: number; list_compared_at: string | null } | undefined) ?? null;
     const streak = nextMismatchStreak(diff, previous);
     const status = diff === 0 ? "ok" : "mismatch";
-    ins.run(payload.broker, sourceRef, payload.read_at, currency, accountId, brokerCash, JSON.stringify(b.stated), b.stated_at, ledger, diff, status, streak);
+    // A later read of the same difference carries the stamp of the list compared for it.
+    const listComparedAt = status === "mismatch" && streak > 1 ? (previous?.list_compared_at ?? null) : null;
+    ins.run(payload.broker, sourceRef, payload.read_at, currency, accountId, brokerCash, JSON.stringify(b.stated), b.stated_at, ledger, diff, status, streak, listComparedAt);
     const key = brokerBalanceConditionKey(accountId, currency);
     const verdict: Omit<BrokerBalanceVerdict, "line"> = {
       currency,
@@ -124,6 +131,7 @@ export function applyBrokerBalances(payload: BrokerBalancesPayload, sourceRef: s
       streak,
       notified: false,
       resolved: 0,
+      list_compared: status === "ok" || listComparedAt != null,
       open_withdrawals: openWithdrawals(payload.broker, currency),
     };
     if (status === "ok") {

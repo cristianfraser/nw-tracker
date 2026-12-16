@@ -1,0 +1,162 @@
+# Invariants: what the app checks, and what nobody checks yet
+
+Inventory of 2026-12-15. A check is read with the loop anatomy of the agent-harness guides:
+**trigger** (what starts it), **goal** (the exact condition), **evidence** (the independent figure it is
+held to), **exit** (what a failure does), **repairs** (whether it writes the fix itself).
+
+Exits, weakest to strongest action:
+
+- **report**: printed or logged; someone has to read it.
+- **notify**: an app notification; a keyed one (`condition_key`) stays open until the condition ends.
+- **fail step**: the run's step fails and the run notification lists it.
+- **refuse**: the write is refused, nothing is stored (422 / `IngestConflict` / `CartolaImportRefusal`).
+- **throw**: a payload builder throws; the surface shows an error (a 500), not an alert.
+- **repair**: the check books what is missing when the evidence is unambiguous.
+
+The Fintual dollar wallet showed the gap this file hunts: the API the ingest already called stated a
+balance, nothing compared it with the ledger, and movements the mails missed went unseen. Section 2
+lists the places with the same shape found on 2026-12-15.
+
+## 1. Checked today
+
+### Bank
+
+| Check | Trigger | Goal | Evidence | Exit | Repairs | Code |
+|---|---|---|---|---|---|---|
+| Cartola opening / closing vs ledger | cartola import | ledger at DESDE = printed opening; at HASTA = printed closing | printed saldos | refuse (`ledger_opening`, `ledger_closing`) | no | `checkingCartolaLedgerGuard.ts` |
+| Ledger drift / anchor would move | cartola import | the anchor the cartolas on file derive = the stored anchor | cartolas on file | refuse (`ledger_drift`, `anchor_would_move`) | no | `checkingCartolaLedgerGuard.ts` |
+| Saldo identity and chain | cartola parse / import | printed saldos = the cartola's movements; opening = previous closing | the cartola | fail the file | no | `checkingCartolaSaldoValidation.ts` |
+| Second document confirms the month | xlsx + PDF of one month | same rows, days, pesos, texts, saldos | the month on file | refuse, every difference listed | no | `checkingCartolaCrossCheck.ts` |
+| Restatement keeps filed work | month re-import | no category or name lost; filed rows fold into one kept row | rows on file | refuse (`restatement_identity`) | carries categories / names | `checkingRestatementCarry.ts` |
+| Hand movement vs cartola | `POST …/movements` | a write must not move the cartola-derived anchor | cartolas | refuse 409 | no | `checkingLedgerWriteGuard.ts` |
+| Deposit-account balance | nightly + hourly on difference | ledger = bank's stated balance to the coin | bank product summary | notify `bank-balance:<account>:<currency>` | no | `bankAccountBalances.ts`, `ingestTasks.ts` |
+| Transfer mails land | `transfer_notices_settle` | a mail-written movement is listed by the bank within 2 business days | bank listing | fail step (`overdue`, `redate_conflicts`) | writes from mail, re-dates | `bankTransferNotices.ts` |
+| Incoming wires | `incoming_wires_settle` | a dollar withdrawal request gets its wire within 3 days of pay day | wire mails | fail step | books transfer + fee | `incomingWires.ts` |
+| Pending arrivals | settle after import | promised money lands within 2 bank days of its day | movements | notify `pending-arrival:<id>` | lands on its movement | `pendingArrivals.ts` |
+| Late documents | daily 09:00 | every cartola / statement month arrives by its late day | document matrix | notify `late-document:…` | no | `lateDocuments.ts` |
+
+### Cards
+
+| Check | Trigger | Goal | Evidence | Exit | Repairs | Code |
+|---|---|---|---|---|---|---|
+| Statement reconcile | statement import (and the parser before it) | parsed lines = printed totals to the coin, per layout family | the statement's printed figures | refuse 422 `statement_not_reconciled` | no | `ccStatementImportReconcile.ts`, `cc_statement_reconcile.py` |
+| Feed close vs statement | card merge / feed import | statement bills exactly the feed's SALDO INICIAL | card feed | throw, nothing written | no | `ccBillingCloses.ts` |
+| One statement per facturación | every card write / read | no two statements for one billing month | statements | throw | no | `cards/facturacion.ts` |
+| Bank cupo | nightly + hourly on difference | bank «cupo utilizado» = app's owed per currency | bank product summary | notify `bank-cupo:<account>:<currency>` | no | `ccBankCupoCheck.ts` |
+| Listing cupo identity (Lider) | Lider listing import | site cupo = facturado + cuotas + listed rows | site's cupo | unproved currency held back; after-write miss reported | no | `ccListingCupoIdentity.ts` |
+| Card-line plan | listing / statement write | every row paired, inserted or skipped by name; nothing claimed twice | the plan | throw; refused merges notified | no | `cards/statementLinePlan.ts` |
+| Synthesized card payments | every pipeline run | a receipt-synthesized payment is confirmed within 2 business days (manual: 5) | bank listing | fail step | no | `santanderSyntheticCcPayments.ts`, `ccManualPayments.ts` |
+| Payment mirrors | nightly | checking debit and card credit pair exactly (ambiguity blocks) | feeds | report | converts to transfer | `ccPaymentMirrors.ts` |
+| Billed cuotas | by hand | printed cuotas = `cuota_a_pagar` per closed facturación | statements | report (script) | no | `server/scripts/verify-cc-billed-cuotas.ts` |
+
+### Brokers
+
+| Check | Trigger | Goal | Evidence | Exit | Repairs | Code |
+|---|---|---|---|---|---|---|
+| Broker cash vs ledger | `import:fintual-wallet` (Fintual dollars only) | ledger = stated cash to the coin | `stocksWallet.balance` | notify `broker-balance:<account>:<currency>` after two equal reads | no | `brokerBalances.ts` |
+| Broker shares vs ledger | `import:fintual-wallet` (Fintual only) | units traded against the broker's dollar cash = stated shares per symbol, within 1e-6 | `stocksPositionsV2` | notify `broker-holding:<broker>:<symbol>` after two equal reads; a whole ratio named as a split | no | `brokerHoldings.ts` |
+| Fintual wallet list | a cash or shares difference no list was compared for yet (`list_compared`); `--reconcile` | every listed movement pairs with one ledger row; list sum = balance; a paired trade's shares = the fill's | Fintual's movement lists | step notices | books what is missing after the last agreeing cash read | `fintualWalletListApply.ts` |
+| Unbookable broker mail | broker mail import | every notification books or is a named problem | mail | fail step | no | `brokerNotificationsApply.ts` |
+| Dividend statement | `broker.dividend_statement` | each printed dividend pairs one `dividend_payout` at its net (±5 days) | Alpaca cartola / certificado | conflict, fail step | no | `brokerDividendStatementApply.ts` |
+| Dividend gross / withholding | dividend detail write | gross − withholding = movement | movement | throw | no | `movementDividendDetails.ts` |
+| Split notice | Racional split mail | whole ratio, ledger holds «before» the day before | ledger | conflict | records the split | `brokerSplitNotifications.ts` |
+| Fintual goal shares / NAV | Fintual poll | goals NAV = shares + pending; ledger cuotas vs shares | goals API | **report** (log line) | no | `fintualRealAssetNav.ts` |
+
+### Pension, AFC, payroll, mortgage, utilities
+
+| Check | Trigger | Goal | Evidence | Exit | Repairs | Code |
+|---|---|---|---|---|---|---|
+| AFP certificates vs ledger | nightly when cuotas differ | each certificate row has its ledger row; total = stated balance | UNO certificates | fail step | writes missing rows when nothing disagrees | `pensionAccountCertificatesApply.ts` |
+| AFP stated value | every AFP read | app value = UNO pesos to 1 peso | UNO home balance | fail step | no | `pensionAccountCertificatesApply.ts` |
+| AFC documents | `import:afc-cert` | cartola identity; certificate cotizaciones = cartola's | AFC PDFs | refuse | cotizaciones + true-ups | `afcCertImport.ts` |
+| AFC contribution overdue | nightly from the 14th | the month's contribution is credited | AFC certificate | fail step when overdue | no | `ingestRunPolicy.ts` |
+| AFC balance | nightly read | app value vs AFC saldo | AFC home | **report** (stored, no notification) | no | `unemploymentFundBalanceApply.ts` |
+| Payslip recompute | every payslip read | AFP, health, AFC, tax recompute to the printed lines | law + Previred parameters | report («Revisión») | no | `payslipChecks.ts` |
+| Payslip sums | parse | lines = totals; haberes − descuentos = líquido | the payslip | fail | no | `parse-payroll-liquidaciones.py` |
+| Payslip deposit | payslip import | each payslip pairs one deposit | checking | exit 1 | links | `payslipsApply.ts` |
+| Mortgage lender statement | MetLife read | each paid cuota's parts, day and balance chain = ledger | lender portal | conflict, nothing written | writes the last paid cuota | `mortgageLenderStatementApply.ts` |
+| Mortgage cuota ↔ card line | nightly | each cuota has its card line and back, within 5 business days | card lines | fail step | no | `mortgagePaymentCardMatch.ts` |
+| Prepago sequencing | ledger build | a prepago never raises the balance | ledger | throw | no | `deptoDividendosLedger.ts` |
+| Utility bills | `utility_bills_settle` | each bill finds its one charge in its window | card / checking charges | fail step (conflict; overdue nightly) | creates the bill row | `utilityBillsApply.ts` |
+| Resends | every stored-once kind | a resend states the same content | stored row | conflict | no | `ingestReceiver.ts` |
+
+### Market data
+
+| Check | Trigger | Goal | Evidence | Exit | Repairs | Code |
+|---|---|---|---|---|---|---|
+| IPC vs its variation | sync | index ratio = published variation | BCentral variation series | throw | no | `bcentralApi.ts`, `ipcSeries.ts` |
+| Official IPC vs UF | sync | SII variation = UF growth | `uf_daily` | throw | no | `siiOfficialIpc.ts` |
+| Fintual cuota vs official serie | after every Fintual poll | evening cuota = public serie within 1e-4 | public serie | step error | corrects the bar | `fintualPublicSeriePrice.ts` |
+| Risky Norris self-check | composition sync | previous anchor's prediction = official cuota within 40 bp | official cuota | step error | no | `fintualRiskyNorrisComposition.ts` |
+| CMF vs Fintual basket | nightly while the month is missing | same tickers, weights within 3 points | CMF filing | step error | records the basket | `cmfRnPortfolioSync.ts` |
+| Split-like price moves | EOD / live write | no ~1.6× move without a recorded split | neighbour closes | throw / not written | heals unadjusted closes | `equitySplits.ts` |
+| Quote currency | London write / watchlist add | Yahoo's currency = registered | Yahoo meta | refuse | no | `priceProviders/yahoo.ts` |
+| Holidays vs feriados.cl | monthly | stored public days = feriados.cl | feriados.cl | notify (keyless) | replaces the window | `holidayCalendarsApply.ts` |
+| Sync source failing | each sync attempt | a source does not fail for 12 h | outcomes | notify `sync:<source>` | no | `syncSourceFailures.ts` |
+
+### Valuation and display (read time)
+
+| Check | Goal | Exit | Code |
+|---|---|---|---|
+| Value map | each nav node = its headline card to the coin; root = Σ buckets (today only) | throw | `navValueMap.ts` |
+| Group glance | rows sum to the group's value; no account twice | throw | `groupGlance.ts` |
+| Card ledger | facturación bars = total; other streams = frame figure | throw | `creditCardGroupLedger.ts` |
+| Depto glance | months = year P/L; month P/L same on both surfaces | throw | `deptoGlance.ts` |
+| Cash currency | each account has one cash currency agreeing with its leaf | throw | `cashCurrency.ts` |
+| Placement | every account sits in its bucket's nav item | refuse to boot | `accountPlacement.ts` |
+| Flow trigger | installed trigger = the code's spec | refuse to boot | `flows/flowTriggerCheck.ts` |
+| F22 / 1040 identities | form arithmetic holds | violations listed / throw | `f22/identities.ts`, `us1040/identities.ts` |
+
+### Only on synthetic data (they do not protect the live database)
+
+The demo invariants (`demoData/invariants.ts`: units never negative, broker cash never negative, card
+statements bill their charges, «sin explicar» bounded), the cache-equals-rebuild tests, Σ buckets = net
+worth in the daily series, and the property tests.
+
+## 2. Not checked yet
+
+Each row was confirmed absent by searching the code on 2026-12-15. «Cost» is what is missing:
+**compare** = the figure is already fetched or stored, only a comparison and a notification are missing.
+
+### Stated by a source, never compared (the Fintual-wallet shape)
+
+| # | Stated figure | Should equal | Cost | Silent error it catches |
+|---|---|---|---|---|
+| S2 | AFC saldo (`unemployment_fund_reads.difference_clp`, stored every night) | the AFC account's value | compare (notify policy) | a missed contribution or fund drift, later absorbed silently by a cartola true-up |
+| S3 | Fintual peso balance `trxClCashBalance` (same `/gql/` wallet; not read) | Fintual CLP cash | one field | peso deposits and retiros the mails missed |
+| S4 | Racional `cashInAccount` / `buyingPower` (home server function; only a supervised capture receives it) | Racional cash accounts | new reader | missed Racional dividends, deposits, liquidation caja |
+| S5 | Racional holdings | units per Racional stock account | new reader | as S1 |
+| S6 | Fintual goal shares vs ledger cuotas, goals NAV vs shares (computed each poll, logged) | each other | compare (notify policy) | a goal whose cuotas drift with no cash in transit |
+| S7 | MetLife `balance_uf` (read every portal visit; compared only when a paid cuota is matched) | the ledger's balance | compare | an extra prepayment, or a row edited after it was confirmed |
+| S8 | Fintual `pendingAssetBuysAmount` (stored beside the balance) | pending orders | compare | a buy placed or cancelled with no mail |
+| S9 | AFC `fechaUltimaCotizacion` | newest credited contribution period | compare | a deducted contribution never credited |
+| S10 | Payslip AFP / AFC deductions | contributions credited at UNO / AFC that month | compare | an employer that deducted and did not pay in |
+| S11 | Card statement minimum payment and due date | «Upcoming» | parse + compare | a wrong due date or minimum |
+
+### Internal identities, never checked at runtime
+
+| # | Identity | Where it would run | Cost | Silent error it catches |
+|---|---|---|---|---|
+| I1 | units held ≥ 0 per stock, coin, fund and cuota account, every day (only options are guarded) | nightly task, one scan | low | a missing buy, doubled sale, split applied twice |
+| I2 | cartola-derived anchor = stored anchor for every cartola account (today only re-checked when someone writes) | nightly task; both functions exist (`checkingCartolaBalances.ts`) | low | a checking balance drifting from the bank's statements |
+| I3 | card owed walk at every past close = that statement's saldo; billed cuotas = `cuota_a_pagar` (a script by hand today) | nightly task | medium | a later restate, annulment or prepayment changing an old Pasivos figure |
+| I4 | Σ buckets = net worth on every past day; the net-worth card = the series' last point (the value map covers today) | nightly after the warm | medium | a chart that disagrees with its own total on past days |
+| I5 | a cached payload = a fresh build (a canary) | nightly, one unit a night | high | stale money from a missing invalidation |
+| I6 | P/L = Δvalue − net flows per account per day | nightly | medium | flows double-counted or missed in Rentabilidad |
+| I7 | rows that are neither income, expense nor a matched transfer stay bounded (asserted on the demo only) | nightly count, notify on growth | low | money moving with no explanation |
+| I8 | text links (`purchase_key` naming a movement or line) resolve; `PRAGMA foreign_key_check` outside migrations | boot or nightly | low | categories or links silently dropping out of totals |
+
+## 3. Order of work
+
+1. **S1 Fintual shares**: built (`broker.holdings`, `brokerHoldings.ts`, migration 432); moved to §1.
+   Its second step (booking from a holdings agreement, the per-symbol proof) is in
+   `docs/invariant-checks-plan.md` §1.
+2. **S2 + S6 + S7**: figures already stored or computed; each needs only the «notify once a difference
+   stood for two reads» policy (`broker-balance:` is the template).
+3. **I1 + I2 + I8**: cheap nightly server tasks beside `cc_bank_cupo_check` (`ingestTasks.ts`).
+4. **S3**: one more field on the Fintual wallet read, `broker.balances` already takes any currency.
+5. **I3 + I4**: medium, but they guard history that only the import-time checks look at.
+6. **S4 / S5**: need a Racional reader from a captured home answer first.
+
+A check that finds a difference should say which side to read next (the wallet reconcile's shape):
+the evidence that can explain the difference, read only when the difference appears.

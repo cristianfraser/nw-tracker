@@ -20,7 +20,11 @@
  *   else), and with no agreeing read on file nothing is written.
  *
  * Ledger rows of the wallet no listed movement stands for are reported (`ledger_only`) as problems:
- * in the app, not at Fintual.
+ * in the app, not at Fintual. A paired buy or sell whose shares differ from the fill's by more than
+ * `HOLDING_SHARES_EPS` is a problem too (pairing is by dollars; the row is reported, never restated).
+ *
+ * Applying a list stamps the latest dollar-cash and holdings differences as compared
+ * (`stampBrokerListCompared`), so the feeder reads the list again only for a new difference.
  */
 import type { BrokerMovement, BrokerMovementsApplyDetails, BrokerMovementsPayload } from "nw-tracker-contracts";
 import { daysBetweenIso } from "nw-tracker-contracts";
@@ -30,7 +34,8 @@ import { BROKER_SETTLEMENT_WINDOW_DAYS, fintualClpBalanceAccountId, fintualUsdAc
 import { accountsWithEquityTicker, accountsWithEquityTickerAtBroker, equityTickerForAccount } from "./accountEquityTicker.js";
 import { SAVINGS_EARNINGS_FLOW_KIND } from "./cashAccountInterest.js";
 import { claimLedgerRows, type LedgerCandidate } from "./matching/ledgerClaims.js";
-import { signedNativeDeltaForAccountMovement } from "./movementTransfer.js";
+import { signedNativeDeltaForAccountMovement, transferFromLegUnits, transferToLegUnits } from "./movementTransfer.js";
+import { HOLDING_SHARES_EPS, stampBrokerListCompared } from "./brokerHoldings.js";
 
 /** A withdrawal's wire lands on its value day, a few business days after Fintual executes it. */
 const WITHDRAWAL_WIRE_DAYS = 10;
@@ -47,6 +52,7 @@ type LedgerRow = {
   counter_currency: string | null;
   flow_kind: string | null;
   units_delta: number | null;
+  counter_units_delta: number | null;
 };
 
 type Row = BrokerMovementsApplyDetails["movements"][number];
@@ -73,7 +79,7 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
   const ledger = db
     .prepare(
       `SELECT id, occurred_on, account_id, from_account_id, to_account_id, amount, currency,
-              counter_amount, counter_currency, flow_kind, units_delta
+              counter_amount, counter_currency, flow_kind, units_delta, counter_units_delta
        FROM movements WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?
        ORDER BY occurred_on, id`
     )
@@ -178,6 +184,19 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
     )
     .all() as { gross_amount: number }[];
 
+  // Pairing is by dollars: a paired trade whose shares differ from the fill's is a problem.
+  movements.forEach((m, i) => {
+    const id = claimed[i];
+    if ((m.kind !== "buy" && m.kind !== "sell") || id == null || m.units == null) return;
+    const r = byId.get(id)!;
+    const booked = Math.abs((m.kind === "buy" ? transferToLegUnits(r) : transferFromLegUnits(r)) ?? 0);
+    if (Math.abs(booked - Number(m.units)) > HOLDING_SHARES_EPS) {
+      problems.push(
+        `movement ${id} (${r.occurred_on} ${m.kind} ${m.ticker} ${m.amount.toFixed(2)} usd) books ${booked} shares, Fintual's fill states ${m.units}`
+      );
+    }
+  });
+
   type Write = { index: number; write: () => number };
   const writes: Write[] = [];
   const rows: Row[] = movements.map((m, i) => {
@@ -261,6 +280,7 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
     problems.push(`movement ${r.movement_id} (${r.occurred_on}, ${r.amount.toFixed(2)} usd, ${r.flow_kind ?? "no flow kind"}) is in the app but not in Fintual's list`);
   }
 
+  stampBrokerListCompared("fintual", payload.read_at);
   if (writes.length > 0) {
     db.transaction(() => {
       for (const w of writes) rows[w.index]!.detail = `movement ${w.write()}`;

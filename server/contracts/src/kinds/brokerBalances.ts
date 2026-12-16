@@ -65,6 +65,11 @@ export type BrokerBalanceVerdict = {
   /** Open notifications of this account and currency this agreeing read resolved. */
   resolved: number;
   /**
+   * Whether the broker's movement list was compared since this difference first appeared: the
+   * feeder reads the list while a mismatch says false (a pending order can postpone it).
+   */
+  list_compared: boolean;
+  /**
    * Withdrawals requested in this currency whose wire is not booked yet: the ledger books one only
    * when its wire lands, so it may explain a difference (named, never subtracted).
    */

@@ -169,6 +169,23 @@ describe("applyFintualWalletList", () => {
     expect(d.problems).toEqual([expect.stringMatching(/in the app but not in Fintual's list/)]);
   });
 
+  it("reports a paired buy booked with other shares than Fintual's fill", () => {
+    seedLedger();
+    const d = applyFintualWalletList(list([...SEEDED.slice(0, 1), mv("buy", "2097-10-02", 60, { units: "1.6" }), ...SEEDED.slice(2)], SEEDED_BALANCE));
+    expect(d.movements[1]!.state).toBe("duplicate");
+    expect(d.problems).toEqual([expect.stringMatching(/books 1\.5 shares, Fintual's fill states 1\.6/)]);
+  });
+
+  it("stamps the standing dollar difference as compared", () => {
+    seedLedger();
+    db.prepare(
+      `INSERT INTO broker_balance_reads (broker, source_ref, read_at, currency, account_id, broker_cash, stated_json, ledger_cash, diff, status, streak)
+       VALUES ('fintual', 'vitest-fintual-wallet-list', ?, 'usd', ?, 1, '{}', 0, -1, 'mismatch', 1)`
+    ).run(READ_AT, wallet);
+    applyFintualWalletList(list(SEEDED, SEEDED_BALANCE));
+    expect(db.prepare(`SELECT list_compared_at FROM broker_balance_reads WHERE account_id = ?`).get(wallet)).toEqual({ list_compared_at: READ_AT });
+  });
+
   it("pairs two same-money dividends with two rows, never one row twice", () => {
     agreeingReadAt("2097-01-01T00:00:00Z");
     insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 2, currency: "usd", occurredOn: "2097-10-10", flowKind: "dividend_payout" });

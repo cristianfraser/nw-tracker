@@ -1,0 +1,475 @@
+# Invariant checks: implementation plan
+
+Plan of 2026-12-15 for the missing checks listed in `docs/invariants.md` §2, in the order of its §3.
+Planning only: nothing here is built. Wave 1 (S1) is detailed enough to build next; later waves
+give files, shape, cost, risks and what to verify first.
+
+Every check follows the shape of the Fintual cash check (`brokerBalances.ts`): record each read with
+its verdict, notify once a difference stood unchanged for two reads (keyed, so it stays open), resolve
+on agreement, and — where the source can explain a difference — read that evidence only when the
+difference first appears (the wallet-list reconcile). Fail fast: a read that cannot be judged throws
+or fails the step; nothing is guessed.
+
+## 0. Corrections to `docs/invariants.md`
+
+Read against the code on 2026-12-15:
+
+- **S7, clarified (the inventory is right, the gap is narrow).** `mortgageLenderStatementApply.ts`
+  compares the portal's `balance_uf` only against the last paid cuota (`credit.last_paid_cuota`, else
+  the newest paid history row): `compareStored` adds a `balance_after` difference beyond
+  `UF_TOLERANCE` when that cuota is stored, and any difference is an `IngestConflict` (step fails).
+  Since the last paid cuota is normally stored, that runs on most visits. The gap: a ledger row after
+  that cuota (a prepago entered by hand), or a last paid cuota not stored. See wave 2.
+- **S2's "notify policy" is not the cash check's policy.** The AFC apply's own header says a small
+  drift below the app is normal (commission charged in cuotas between cartolas), and a peso
+  difference moves with the valor cuota every day, so "the same difference twice" never holds. It
+  needs a band, or a comparison in cuotas. See wave 2.
+- **S6 runs in the server, not in an ingest step** (`fintualRealAssetNav.ts` is imported by
+  `globalSyncAll.ts`, `fintualApplyShared.ts` and `fintualPublicSeriePrice.ts`; the exact call site that
+  emits the line is unverified), and its line already exempts cash in transit. Its
+  streak has to live in its own table, and its trigger is the poll, not a run.
+- **S3's field name** `trxClCashBalance` appears nowhere in the code; it comes from a capture.
+  The query shape must be captured before it is built.
+- **I1 is unverified.** One search found no units ≥ 0 guard outside options and the demo simulator;
+  `positionGlance.ts` throws at read time when no open lots cover the units held, which is a partial,
+  read-time guard. Confirm with a wider search before building.
+- **S1 needs a second read.** The positions read the inventory cites is sent by `import:fintual-emails`
+  **before** the mails are booked (it registers new symbols for them), so judging that read would see
+  every new trade as missing. The judged read must come after the imports (§1.3).
+
+## 1. Wave 1 — S1: Fintual shares held to the ledger
+
+### 1.1 What is compared
+
+**Fintual's figure:** `stocksPositionsV2.positions[].shares` per symbol (`ingest/src/fintual/positions.ts`,
+decoded to a plain decimal string, up to 9 decimals; trade mails also print 9 decimals, e.g.
+«0,002152366 acciones»).
+
+**The app's figure: the units of the stock at Fintual.** One account holds a ticker across every broker,
+so the app's figure is not the account's units but its **Fintual group**: `equityBrokerHoldings(accountId,
+readYmd, null)` (`equityBrokerHoldings.ts`) groups the share units (`BROKERAGE_SHARE_UNITS_FLOW_KINDS`:
+`fx_purchase`, `stock_buy`, `stock_sell`, `stock_split`) by the cash account on the other leg, and applies
+a split to every group. The Fintual figure is the group whose cash account is Fintual USD
+(`fintualUsdAccountId()`). Dividend reinvestments are `stock_buy` from Fintual USD (`fintualEmailImport.ts`),
+so they count.
+
+- A **null group** (a single-leg units row that is not a split) on an account with a Fintual group makes
+  the per-broker split undefined: the check **throws** naming the account (fails the step). Verify first
+  that none exist (§1.9).
+- A **Fintual group funded from another account** (e.g. a trade against the Fintual peso balance) would be
+  missed. Verify first that every Fintual trade is against Fintual USD; if not, the group set is "every cash
+  account of `brokerAdapter("fintual")`", stated in code, not guessed.
+
+**The rows compared:** the union of
+1. every symbol Fintual lists, and
+2. every stock account with a non-zero Fintual group on the read's Chile day (sold out at Fintual in the app
+   but still listed would be in (1); held in the app but not listed is caught by (2), broker figure 0).
+
+**Symbol → account:** `accountsWithEquityTickerAtBroker(symbol, fintualUsd)` (`accountEquityTicker.ts`):
+- one → that account;
+- none, but the symbol has holders elsewhere → the Fintual figure of the app is 0 (a missing first buy at
+  Fintual), a mismatch with `account_id` null;
+- none at all → mismatch with `account_id` null, «no account holds <symbol>»;
+- several → throw (two accounts traded the ticker against Fintual: needs a person).
+
+The symbol is matched to `accounts.equity_ticker` as is (upper case), the rule the wallet-list apply and the
+mail planner already use. A symbol whose Fintual form differs from Yahoo's (a class share, `BRK.B` vs
+`BRK-B`) would read as "no account": verify on the current holdings; if one exists, the mapping belongs in
+`server/src/priceProviders/` (ticker-suffix rule of `check:conventions`), not here.
+
+### 1.2 Tolerance
+
+Units are `REAL`; mail units and Fintual's shares are 9-decimal; a split scales each group by a ratio.
+Exact equality will not hold to the last bit, and the goals check's 0,001 is far too loose for stocks.
+
+- **`HOLDING_SHARES_EPS = 1e-6` shares**: a millionth of a share is under a tenth of a cent for any share
+  under US$1.000, far below a missed fractional trade (the mail fixtures in `brokerEmail.test.ts` carry
+  buys of ~0,002 shares) and above float noise (~1e-12 over hundreds of rows).
+- `diff = round9(app − broker)`; `status = |diff| ≤ EPS ? ok : mismatch`. The exact diff is stored, so the
+  tolerance can be tightened to 1e-8 after a month of reads show the real noise (open question Q2).
+- The streak compares the rounded `diff` (same rule as `nextMismatchStreak`, which can be reused as is).
+
+### 1.3 Timing
+
+- The judged read runs in **`import:fintual-wallet`** (atom `fintual-wallet`, `needs: ["broker-movements"]`:
+  after the Fintual and Racional mail imports), right after the cash balance (`sendWalletBalance`). It runs
+  in the nightly and every hourly poll, so two reads are about an hour apart: a mail that trails its fill by
+  minutes is absorbed by the two-read streak, as for cash.
+- The pre-mail `broker.positions` send in `import:fintual-emails` stays as it is: it registers symbols and
+  names, and is never judged.
+- **Pending orders (assumed, verify — §1.9):** an unfilled order should move no shares in
+  `stocksPositionsV2` (the app books a trade only on its fill), so the holdings read is judged even when
+  `pending_asset_buys > 0`; only the list reconcile skips on pending (as today). If Fintual counts a
+  pending or partly filled order in `shares`, the holdings read must skip while anything is pending, like
+  the list.
+- **Day:** app units through the read's Chile day (`chileWallClockAt(read_at).ymd`), the cash check's rule.
+  The mail planner dates a trade by the mail's Chile day (`eventChileYmd`), the list by the fill's
+  (`fulfilledAt`); whether they can differ (a fill late in the evening, a mail after midnight) is to verify
+  (§1.9). A one-day offset only matters for a read in that window and is absorbed by the two-read streak.
+
+### 1.4 Contract: a new kind `broker.holdings` v1
+
+Rather than a flag on `broker.positions` (which would make one kind both a registry write and a check,
+and bump its version), a separate read kind, the shares twin of `broker.balances`:
+
+`server/contracts/src/kinds/brokerHoldings.ts`
+
+```ts
+export const brokerHoldingsKind = defineIngestKind({
+  kind: "broker.holdings",
+  schema_version: 1,
+  description: "The shares a broker states the account holds, per symbol, at one moment, after the movements were imported.",
+  ref: "read",
+  payload: z.object({
+    broker: z.enum(["fintual", "racional"]),
+    read_at: z.iso.datetime({ offset: true }),
+    holdings: z.array(z.object({
+      symbol: <same regex as broker.positions>,
+      shares: z.string().regex(/^\d+(\.\d+)?$/),  // the broker.positions rule: sharesString is uncapped
+    }).strict()).max(500).refine(<no symbol twice>),
+  }).strict(),
+});
+```
+
+- The share string is not capped at 9 decimals: `sharesString` (`positions.ts`) prints `String(shares)`,
+  which may carry more; capping would refuse a valid read. The server compares at `HOLDING_SHARES_EPS`.
+- An empty `holdings` list is valid (everything sold): every Fintual group in the app is then compared with 0.
+- `BrokerHoldingVerdict` / `BrokerHoldingsApplyDetails` beside it (symbol, account_id | null, account_name |
+  null, broker_shares, app_units, diff, status, streak, notified, resolved, `split_hint`, line).
+- Registered in `INGEST_KINDS` (`server/contracts/src/kinds.ts`) and `INGEST_HANDLERS` (`ingestHandlers.ts`).
+- The ingest side reuses `fetchFintualPositions()` and maps `{symbol, shares}`; the name is not sent.
+
+### 1.5 Server: `server/src/brokerHoldings.ts` + migration
+
+**Migration `432_broker_holding_reads.sql`** (432 = next after `431_broker_balance_reads.sql`; take the next
+free number at build time):
+
+```sql
+CREATE TABLE broker_holding_reads (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  broker TEXT NOT NULL CHECK (broker IN ('fintual', 'racional')),
+  source_ref TEXT NOT NULL,
+  read_at TEXT NOT NULL,
+  symbol TEXT NOT NULL,
+  account_id INTEGER REFERENCES accounts(id) ON DELETE CASCADE,  -- null: no account at this broker
+  broker_shares REAL NOT NULL,
+  app_units REAL NOT NULL,
+  diff REAL NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('ok', 'mismatch')),
+  streak INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX broker_holding_reads_symbol ON broker_holding_reads (broker, symbol, id);
+```
+
+A check log read only by the check: added to `UNLOGGED_TABLES` (`markInputTriggers.ts`) in the same commit;
+no hook needed. A separate table rather than reusing `broker_balance_reads` (its `currency` and
+`REFERENCES currencies` columns do not fit a symbol, and a union table would need a kind column every
+reader filters on).
+
+**`applyBrokerHoldings(payload, sourceRef)`** (runs in the receiver's transaction):
+1. Resolve the broker's cash account (`brokerAdapter(broker).cashAccountId("usd")`); build the union of §1.1.
+2. Per row: `app_units` from the Fintual group, `broker_shares = Number(shares)`, diff, status, streak from
+   the previous read of `(broker, symbol)`; insert the row.
+3. **Condition key `broker-holding:<broker>:<symbol>`** (symbol, not account: the row may have no account,
+   and one account is shared across brokers). Exported as `brokerHoldingConditionKey` beside the title
+   `BROKER_HOLDING_DIFFERS_TITLE = "Broker shares differ from the app"`.
+4. `ok` → `resolveAppMessages(key)`; `streak === 2` → one notification naming symbol, account, both figures,
+   the diff and the hint below.
+5. **Split hint:** when both figures are > 0 and `broker / app` is within 1e-6 of a whole ratio or its
+   inverse (2, 3, 1/2…), the verdict and the notification say «a split of N:1 not recorded?» — a hint for a
+   person; nothing is booked (`brokerSplitNotifications.ts` books splits only from Racional's mails).
+6. Racional: the contract accepts it, but `applyBrokerHoldings` throws for a broker without a reader until
+   wave 6 (no silent default).
+
+`details.verdicts[].line` is printed by the feeder, like the cash verdicts.
+
+### 1.6 A difference reads the wallet list
+
+`importWalletMain.ts` after the change:
+
+```
+interest → cash balance (verdicts) → holdings (verdicts)
+if forceReconcile or any cash or holding verdict is a mismatch with streak 1:
+    reconcileWalletList(positions)       // positions from the holdings read
+    if written > 0: send cash balance and holdings again
+```
+
+Three changes on the server side of the list (`fintualWalletListApply.ts`):
+
+1. **Units of paired trades are compared.** `candidatesOf` pairs buys and sells by ticker, legs and cents,
+   never by units, so a buy booked with the wrong shares pairs as a duplicate. After claiming, each paired
+   `buy` / `sell` whose ledger units differ from the list's by more than `HOLDING_SHARES_EPS` is a problem
+   («movement N books X shares, Fintual's fill states Y»). Report only — restating units is open question Q4.
+2. **The write gate for trades and dividends.** Today a listed movement is writable only after the last
+   agreeing **cash** read. A missed dividend with its reinvestment nets to zero dollars, so cash keeps agreeing
+   and the pair would never be writable. Proposed gate per movement:
+   - interest, dollar purchase: after the last agreeing cash read (unchanged);
+   - buy, sell, dividend of symbol T: after the **earlier** of the last agreeing cash read and the last
+     agreeing holdings read of T (both agreed at some point after which the gap opened). With no agreeing
+     holdings read of T on file (or no agreeing cash read), nothing of T is writable — the cash rule.
+3. **Trades written under the relaxed gate must prove themselves in shares.** The list payload gains an
+   optional `holdings` (only with `wallet_balance`; optional, so `broker.movements` stays v3). After the
+   writes, still inside the transaction, the apply recomputes the Fintual group of every symbol it wrote a
+   trade or dividend for: when one symbol's units are not Fintual's shares, that symbol's writes roll back
+   (savepoint per symbol) and the result says why. Cash is left out of the proof on purpose: today the apply
+   books what it can while other rows stay `open` (a withdrawal waiting for its wire) or `manual`, so the
+   ledger cannot equal the balance after a partial booking, and a cash-wide proof would discard valid writes
+   until the wire lands. Interest and dollar purchases keep today's cash gate and no proof.
+
+4. **A difference must be compared once, even when the list is skipped.** Today the list is read only on a
+   streak-1 verdict, and `reconcileWalletList` returns 0 without comparing when anything is pending; the next
+   read is streak 2, so that difference never gets its list read. **This hole is in the shipped cash path
+   too** (a finding, fixed in this wave). Rule: a difference is reconciled until one list was actually
+   compared for it — the feeder reads the list on any mismatch whose difference has no compared list yet.
+   The server states it: each verdict carries `list_compared: boolean` (a `broker_balance_reads` /
+   `broker_holding_reads` column `list_compared_at`, stamped when a `broker.movements` list with
+   `wallet_balance` is applied after that read with the same difference), and the feeder reconciles when
+   any mismatch says `false`.
+
+A difference the list cannot explain stays a notification: a split (hint above), a non-wallet transfer of
+shares (ACAT — the list decoder already throws on ACAT activity), or a hand-entered row.
+
+### 1.7 Ingest changes
+
+- `ingest/src/fintual/importWalletMain.ts`: `sendHoldings()` after `sendWalletBalance()`; reconcile trigger
+  as in §1.6; exit status unchanged (a difference never fails the step; a read or send failure does).
+- No new atom: the step already has the right `needs` and cadence. Its label («Fintual wallet interest») can
+  become «Fintual wallet» (atoms.ts) — cosmetic.
+
+### 1.8 Tests
+
+All on synthetic fixtures (prefixed accounts, cleaned in `afterAll`; `cd server && npm run test`):
+
+- `server/src/brokerHoldings.test.ts`: agree; mismatch streak 1 → 2 notifies once → agreeing read resolves;
+  a changing diff restarts the streak; app holds units Fintual does not list (broker 0); Fintual lists a
+  symbol no account holds; a symbol held only against another broker's cash counts 0 at Fintual; a split
+  scales the Fintual group; the split hint; a null group throws; two accounts traded against Fintual throws;
+  the EPS boundary; dry run rolls back rows and notifications.
+- `fintualWalletListApply.test.ts`: units disagreement on a paired buy is a problem; a dividend + reinvestment
+  pair with agreeing cash is written under the new gate; a symbol whose written trades would not make its
+  units agree is rolled back while another symbol's writes stay; nothing of T is written with no agreeing
+  holdings read of T; a pending list leaves `list_compared` false and the next mismatch read reconciles.
+- Contract: `broker.holdings` refuses a duplicate symbol and a 10-decimal share string;
+  `broker.movements` with `holdings` but no `wallet_balance` is refused.
+- Ingest: none new for decoding (`positions.test.ts` covers it); a test of the reconcile trigger if
+  `importWalletMain`'s decision is pulled into a pure function (it is inline today; pull it out).
+
+### 1.9 Verify first (before writing code)
+
+On the home server's database, read-only:
+1. Every stock trade against Fintual is against Fintual USD (no `stock_buy` / `stock_sell` /
+   `fx_purchase` between a stock account and another Fintual account).
+2. No stock account with a Fintual group has a single-leg units row other than `stock_split`.
+3. Every symbol `stocksPositionsV2` lists today equals the `equity_ticker` of its account.
+4. That `stocksPositionsV2` leaves pending and partly filled orders out of `shares` (place nothing: read it
+   while an order is pending, the next time one is).
+5. Whether a trade's mail day and its fill day can differ (compare `occurred_on` of mail-booked trades with
+   the list's `fulfilledAt` days in a `--reconcile` report).
+6. A report-only dry run (`import:fintual-wallet` without `--apply` once the code exists, or a one-off
+   script) of today's diffs per symbol: expected all within 1e-6; anything else is a data fix first,
+   so the check does not open a notification on day one.
+
+### 1.10 Docs
+
+- `.claude/rules/ingest-sources.md`: a `broker.holdings` v1 entry after `broker.balances`; the
+  `broker.movements` Fintual entry (units compared, the new gate, all-or-nothing with `holdings`).
+- `AGENTS.md`: `broker-holding:<broker>:<symbol>` in the condition-key list.
+- `docs/invariants.md`: S1 moves to §1 Brokers.
+
+**Cost:** one to two days — one kind, one table plus the `list_compared_at` column on
+`broker_balance_reads`, one apply module, four changes in the list apply, one feeder function, tests.
+The lost-trigger fix (§1.6 item 4) can ship first on its own: it fixes the shipped cash path. **Risk:** the null-group and symbol-form cases (verify first); the relaxed gate
+(mitigated by the all-or-nothing proof).
+
+## 2. Wave 2 — S2, S6, S7: stored differences get the notify policy
+
+A shared helper first: the streak rule of `brokerBalances.ts` (`nextMismatchStreak`, notify at 2, resolve on
+ok) is reused by three more checks. Extract `server/src/differenceStreak.ts` (`judgeDifference({key, title,
+previous, diff, withinTolerance, body}) → {status, streak, notified, resolved}`) and move the cash and
+holdings checks onto it in the same commit (no behaviour change; `payload-diff` is not needed, the tests
+are).
+
+### S2 — AFC balance (`unemploymentFundBalanceApply.ts`)
+
+- **Shape:** compare in **cuotas**, not pesos: stated pesos ÷ the AFC valor cuota vs the ledger's cuotas
+  (`afc_cic` series). Price moves drop out; the commission drift is a slow cuota loss. **Which day's valor
+  cuota the AFC's saldo uses is unknown** (the read day, the previous business day, the last published):
+  a wrong day brings back a price-sized difference, so this is verified before the band is chosen.
+  Status `ok` within a band (proposed 0,05 % of the cuotas, or the commission of one month — open Q6);
+  outside it, two reads in a row (nightly) with a difference within 1 % of the previous one → notify
+  `unemployment-fund:<account>`; ok resolves. A cartola true-up brings it back to ok.
+- **Files:** `unemploymentFundBalanceApply.ts`; migration adding `status`, `streak` (and `difference_cuotas`)
+  to `unemployment_fund_reads`.
+- **Risk:** `unemployment_fund_reads` is **write-logged** (it has `write_log_*` triggers): adding columns needs
+  the trigger reinstall hook (`migrationHooks/tableTriggerReinstall.ts`) and the spec change in
+  `markInputTriggers.ts` — or, if nothing derived reads it, move it to `UNLOGGED_TABLES` in that migration.
+  Verify who reads the table first.
+- **Verify first:** whether the AFC home states cuotas (then compare those directly); the size of a normal
+  month's drift from the stored reads.
+- **S9 rides along:** the read already carries `last_contribution_month`; comparing it with
+  `latestUnemploymentFundContributionPeriod()` is a second verdict on the same row (cheap; overlaps the
+  existing overdue-contribution step — decide whether it replaces it).
+
+### S6 — Fintual goal shares (`fintualRealAssetNav.ts`)
+
+- **Shape:** the line it logs today becomes a verdict per goal: `ledger cuotas − Fintual shares` beyond
+  `SHARES_MISMATCH_UNITS` with **no cash in transit** is a mismatch; in transit it is not judged (streak
+  unchanged). Notify at streak 2, key `fintual-goal-shares:<account>`; ok resolves. The NAV identity
+  (goals NAV = shares + pending, `MISMATCH_CLP`) is a second verdict, key `fintual-goal-nav:<account>`.
+- **Files:** `fintualRealAssetNav.ts`, its caller in the global sync; a table `fintual_goal_reads` (unlogged)
+  for the streak. No ingest change: it runs in the server's Fintual poll.
+- **Risk:** messages from the global sync carry no job (`jobId: null`), as the other sync messages.
+  Cadence is the poll's, so "two reads" may be minutes apart: require the two reads on different Chile
+  days, or a minimum gap (open Q7).
+- **Verify first:** how often the line fires today in `cfraser/server.log` on the home server (the user reads it).
+
+### S7 — MetLife balance after the last paid cuota (`mortgageLenderStatementApply.ts`)
+
+- **Shape:** the existing per-cuota comparison stays. Added: when the ledger has rows after the last paid
+  cuota (a prepago) or the last paid cuota is not stored, compare `credit.balance_uf` with the ledger's
+  newest `credito_restante_uf` on the read day; beyond `UF_TOLERANCE` → a difference in the same conflict
+  (fails the step), or a keyed notification `mortgage-balance:<loan>` if a failed step every visit is too
+  loud (open Q8).
+- **Risk:** right after a payment the portal blanks the last-paid fields while the balance already counts it
+  (seen 2026-11-11) — the newest-history-row fallback already handles that; the new comparison must use the
+  same "which cuota is last" decision.
+- **Verify first:** whether any loan has a ledger row after its last portal-paid cuota today.
+
+**Cost of wave 2:** ~1 day. S2's migration is the riskiest part (logged table).
+
+## 3. Wave 3 — I1, I2, I8: one nightly integrity task
+
+One server task, **`ledger_integrity_check`**, beside the others in `server/src/ingestTasks.ts`, three
+sections each with its own condition keys. Answers the task shape (`{task, ok, report, notices?,
+problems?}`): findings go to `notices` (listed in the run message, step passing) and to keyed
+notifications; `ok: false` only when the check cannot run. Touches:
+- `server/contracts/src/tasks.ts` (`INGEST_TASK_NAMES` and the doc comment), `ingestTasks.ts`;
+- `ingest/src/runner/atoms.ts`: a `serverTaskAtom("ledger_integrity_check", …)` with a DAILY form and a
+  stored label of its own (labels are stored state; `atoms.test.ts` pins them unique), `needs` on what the
+  nightly writes (`broker-movements`, `checking-lines`, `card-lines`);
+- the unit that runs it in `server/contracts/src/runUnits.ts` (`DAILY_POLL_UNITS`, stage `close`) and the
+  daily runner's declaration (`LanePlan` refuses a unit not in the table), with `lanes.test.ts` /
+  `runRequest.test.ts` following;
+- `ingest-protocol.md` «Server tasks», `ingest-sources.md` where the nightly's steps are listed.
+
+- **I1 units ≥ 0.** For every account whose holding is units (stocks, coins, fund cuotas, AFP/AFC cuotas;
+  `accountHolding(id)`), one ordered scan of its unit rows (`unitsDeltaForAccountMovement`, transfer legs
+  through `transferToLegUnits` / `transferFromLegUnits`), splits applied; the first day the running units go
+  below −1e-9 is a finding. Keyed `negative-units:<account>`, resolved when the scan is clean. Per-broker
+  groups (`equityBrokerHoldings`) too: a sale at one broker of shares bought at another is a finding of its
+  own (`negative-units:<account>:<cash account>`). Cost: one query of unit rows, linear.
+  **Verify first:** the wider search for an existing guard (§0); run it report-only once — historic
+  oversells, if any, are data fixes before the alarm goes live.
+- **I2 cartola anchor.** For every cartola account: `getCartolaDerivedAnchor` = `storedCheckingLedgerAnchor`
+  (`checkingCartolaBalances.ts`), else keyed `checking-anchor:<account>`. Cost: the import-time guard's own
+  functions, one call each. **Verify first:** their exact signatures and that the derivation is
+  side-effect free (no `ensure…` writes).
+- **I8 links.** `PRAGMA foreign_key_check` (cheap; any row is a finding, key `foreign-keys`) and the
+  text links: every `purchase_key` stored in a link table resolves to its movement or card line. Files
+  holding `purchase_key` include `ccFacturadoFinancingLinksDb.ts`, `checkingRestatementIdentity.ts`,
+  `merchantExpenseNotes.ts`, `recurringLineNames.ts`. **Verify first:** list every table with a text key
+  that names a row elsewhere and its format; the resolver must be the one the readers use (no second
+  parser).
+
+Exit: findings are keyed notifications (they stay open until fixed); the step itself fails only when the
+task cannot run. Dry run reports only. **Cost:** ~1 day. **Risk:** findings on day one from history —
+hence the report-only first run.
+
+## 4. Wave 4 — S3: Fintual's peso balance
+
+- **Shape:** a second entry in the `broker.balances` send, currency `clp`; the server side already handles it
+  (`brokerBalances.ts`: `pesosOrDollars`, `clpCashBalanceClpAt`, the Fintual CLP account via
+  `brokerAdapter("fintual").cashAccountId("clp")`). Same streak, key `broker-balance:<account>:clp`.
+- **Files:** `ingest/src/fintual/walletBalance.ts` (the decoder allows only USD today: add a peso decoder
+  for its own field rather than loosening the dollar one), `importWalletMain.ts`.
+- **Risk:** a peso deposit received but not yet converted (`stocksDomesticBankDeposits` without
+  `forexOrder.executedAt`) — which side counts it while in transit decides whether the ledger can agree;
+  a peso-side list reconcile does not exist (differences are notify-only).
+- **Verify first:** capture the query that states the peso balance (the field name comes from a capture
+  only); compare it by hand with the Fintual CLP ledger over a few days with a deposit in flight.
+- **Cost:** half a day after the capture.
+
+## 5. Wave 5 — I3, I4: history guards
+
+- **I3 card history.** A nightly server task `card_history_check`: for every closed facturación, the owed
+  walk at its close (`ccOwedByCurrencyAtYmd` per stream) = the statement's printed saldo per currency, and
+  billed cuotas = `cuota_a_pagar` (port `server/scripts/verify-cc-billed-cuotas.ts` into `server/src/`, the
+  script then calls it). Keyed `card-history:<account>:<billing month>`. **Risk:** known by-design
+  differences (a nota-cancelled plan) — they need a structured marker on the row, never a skip list in
+  code. **Verify first:** run the existing script on every card; record which differences are by design
+  and whether a column already says so. **Cost:** 1–2 days.
+- **I4 series identity.** After each warm (`dashboardCacheWarmer.ts`), for each core unit: on every past
+  day of the daily series, Σ buckets = net worth, and the net-worth card = the series' last point. Runs
+  on the warmed payloads (no rebuild), in slices like the warm itself. Keyed `series-identity:<unit>`.
+  **Risk:** event-loop holds on the demo (keep it off there or slice it); float tolerance per unit
+  (`zeroCloseEps(unit)`). **Verify first:** that the warmed bundle carries both series at full length.
+  **Cost:** 1 day.
+
+## 6. Wave 6 — S4, S5: Racional
+
+Both need a reader the scheduled crawl does not have: Racional states `cashInAccount` / `buyingPower` and
+holdings only in a home server function a supervised `--capture` has received; the crawl reads labels only.
+
+1. Capture the function's answer (supervised `fetch:racional -- --capture` on the server), keep it in the
+   captures folder, and write a decoder that throws on any changed shape.
+2. **S4:** send `broker.balances` broker `racional` (the contract and `brokerBalances.ts` already accept it;
+   `brokerAdapter("racional").cashAccountId`). **S5:** send `broker.holdings` broker `racional` (wave 1's
+   kind), with the Racional cash account as the group (`equityBrokerHoldings` already separates brokers).
+3. No list reconcile at first: Racional's movements come from the crawl, which already runs when mails
+   nudge it; a difference could set the crawl's decision (`racionalFetchDecision`) instead — open Q9.
+
+**Risk:** the passkey/liveness session (a reader that needs a supervised login is not unattended).
+**Cost:** 1–2 days after the capture.
+
+## 7. Not planned here
+
+S8 (pending buys), S10 (payslip deductions vs credited contributions), S11 (statement minimum and due
+date), I5 (cache canary), I6 (P/L identity), I7 (unexplained rows) stay in `docs/invariants.md` §2 for a
+later plan; S9 rides with S2.
+
+## 8. Open questions for the user, with recommendations
+
+Each question is followed by the recommendation (2026-12-15); the user's answers decide.
+
+1. **S1 kind:** a new `broker.holdings` kind or judging a flag on `broker.positions`?
+   **Recommended: the new kind.** `broker.positions` runs before the mails and registers symbols; a flag
+   would give one kind two meanings, and a mistaken flag would raise false alarms. A separate kind keeps
+   each read single-purpose and mirrors `broker.balances`.
+2. **S1 tolerance:** start at 1e-6 shares and tighten later, or require 1e-9 from the start?
+   **Recommended: 1e-6 first.** Mails and Fintual print 9 decimals, but units are floats and splits multiply
+   by a ratio; 1e-9 risks a day-one alarm for float noise. The exact diff is stored: after a month, tighten
+   to 1e-8 if every read sits below it. One report-only run before the alarm goes live (§1.9).
+3. **S1 write gate:** the relaxed gate for trades and dividends, or cash-gated writes only (shares-only
+   differences notify-only)?
+   **Recommended: the relaxed gate, shipped second.** Without it a dividend plus its reinvestment can never
+   be booked (cash agrees, nothing is written). The per-symbol shares proof (§1.6 item 3) undoes any
+   booking that does not make the shares agree. Ship it after a week of S1 running notify-only, so the real
+   differences are seen before anything writes.
+4. **Units restatement:** when the list's fill states other shares than a mail-booked row, report or restate?
+   **Recommended: report only for now.** Restating changes the row's value history and its tax lots, and
+   overrides what the mail stated. Fintual's fill is better evidence than the mail, so restating may be right
+   later; if differences turn out frequent and always rounding, add it then, limited to mail-written rows.
+5. **Split hint:** report a near-whole ratio, or also book the split?
+   **Recommended: report only.** A ratio is a guess; a split must be booked on its day, across every broker
+   holding the stock, and agree with the price history (`equitySplits.ts`). Booking it from a ratio alone
+   breaks fail-fast; splits are rare enough for a person to enter.
+6. **S2 band:** compare the AFC in cuotas with a band of ~0,05 %, or another threshold?
+   **Recommended: cuotas, with the band sized from data.** First confirm which day's valor cuota the AFC's
+   saldo uses; then set the band at about two months of the commission drift measured in the stored reads,
+   so a missed contribution (a whole month's cuotas) stays far outside it. A fixed 0,05 % chosen now is a guess.
+7. **S6 cadence:** two reads on different Chile days, or a minimum gap of hours?
+   **Recommended: different Chile days.** The poll runs often; two reads minutes apart prove nothing (the
+   mail-lag argument). At most one alarm a day; the in-transit exemption stays.
+8. **S7 exit:** a failed step on every visit, or a keyed notification?
+   **Recommended: a keyed notification** for the new balance comparison. A hand-entered prepago the portal
+   has not caught up with would otherwise fail every visit until it does; a notification stays open and
+   resolves itself on agreement. Differences inside the portal reading keep failing the step, as today.
+9. **S4/S5:** a periodic supervised capture of the Racional home function, or wait for an unattended read?
+   **Recommended: wait for an unattended read.** A check that needs a supervised capture runs when someone
+   remembers, and a rarely run check gives false comfort. If the crawl can never read these figures, run the
+   comparison by hand at each supervised login, outside the nightly.
+10. **Wave 3 exit:** keyed notifications with the step passing, or fail the nightly step while a finding is open?
+    **Recommended: keyed notifications, step passing.** The findings concern history; tonight's run does
+    not make them worse, and a step failing every night until old data is fixed would make a red nightly
+    mean nothing. The step fails only when the check cannot run; one report-only run first clears history.
