@@ -22,7 +22,7 @@
  * ({@link settlePlantedPaymentsOfListing}). Several candidates on either side: nothing pairs, reported.
  */
 import { minorAmountSql } from "./moneySql.js";
-import { toMinorIn } from "./displayUnits.js";
+import { toMinorIn, roundToMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { isCcPaymentOrUsdDebtAbonoMerchant } from "./ccPaymentLines.js";
@@ -185,11 +185,11 @@ export function confirmManualPaymentForPlanted(planted: PlantedPaymentRow, bankM
      SET confirmed_on = ?, confirmed_by_line_merchant = ?
      WHERE id = (
        SELECT id FROM cc_manual_payments
-       WHERE card_account_id = ? AND currency = ? AND ABS(${minorAmountSql("amount_minor", "currency")} - ?) < 0.005 AND paid_on = ?
+       WHERE card_account_id = ? AND currency = ? AND amount_minor = ? AND paid_on = ?
          AND confirmed_on IS NULL
        ORDER BY id LIMIT 1
      )`
-  ).run(chileCalendarTodayYmd(), bankMerchant, planted.account_id, planted.currency, planted.amount, planted.paid_on);
+  ).run(chileCalendarTodayYmd(), bankMerchant, planted.account_id, planted.currency, roundToMinorIn(planted.amount, planted.currency), planted.paid_on);
 }
 
 /** A planted payment line the listing planner paired with a bank row (`cards/listingLinePlan.ts` pass 1 or 4d), or folded into the bank's own line (4d). */

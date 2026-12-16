@@ -4,6 +4,7 @@
  * card's lines it can relate to (every open bucket line, every line holding one of the rows' keys,
  * the peso statement lines of the rows' amounts), its plans and its standing annulments.
  */
+import { wholeMinorIn } from "../displayUnits.js";
 import { minorAmountSql } from "../moneySql.js";
 import { cardStatementKey, normalizeMerchantText, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { db } from "../db.js";
@@ -73,7 +74,7 @@ const selKeyHolders = db.prepare(
 const selStatementLinesOfAmounts = db.prepare(
   `SELECT ${LINE_COLUMNS} FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND s.source_kind != 'listing_open' AND l.installment_flag = 0
-     AND l.currency = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} IN (SELECT value FROM json_each(?)) ORDER BY l.id`
+     AND l.currency = ? AND l.amount_minor IN (SELECT value FROM json_each(?)) ORDER BY l.id`
 );
 
 function lineRole(r: LineRow): ListingLineRole {
@@ -142,8 +143,11 @@ export function loadListingLinePlanInput(
   const scannedAmounts = new Map<string, Set<number>>();
   for (const r of rows) {
     if (!fuzzyDuplicateScanCovers(r.currency) || !(r.amount > 0)) continue;
+    // A stored line is a whole coin: an amount between two coins matches none.
+    const minor = wholeMinorIn(r.amount, r.currency);
+    if (minor == null) continue;
     const set = scannedAmounts.get(r.currency) ?? new Set<number>();
-    set.add(r.amount);
+    set.add(minor);
     scannedAmounts.set(r.currency, set);
   }
   for (const [currency, amounts] of scannedAmounts) {

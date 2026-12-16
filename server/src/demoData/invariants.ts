@@ -597,8 +597,8 @@ function checkAbroadCards(ledger: Ledger, ids: Map<Acct, number>, problems: stri
     const statements = db
       .prepare(
         `SELECT s.id, s.statement_date, ${minorAmountSql("s.monto_facturado_minor", "s.currency")} AS monto_facturado,
-                COALESCE((SELECT SUM(${minorAmountSql("l.amount_minor", "l.currency")}) FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 0 AND l.kind <> 'card_payment'), 0) AS charges,
-                COALESCE((SELECT SUM(${minorAmountSql("l.cuota_amount_minor", "l.currency")}) FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 1 AND l.nro_cuota_current >= 1), 0) AS cuotas,
+                COALESCE((SELECT ${minorAmountSql("SUM(l.amount_minor)", "s.currency")} FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 0 AND l.kind <> 'card_payment'), 0) AS charges,
+                COALESCE((SELECT ${minorAmountSql("SUM(l.cuota_amount_minor)", "s.currency")} FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 1 AND l.nro_cuota_current >= 1), 0) AS cuotas,
                 (SELECT COUNT(*) FROM cc_statement_lines l WHERE l.statement_id = s.id) AS lines
            FROM cc_statements s WHERE s.account_id = ? AND s.source_kind != 'listing_open'`
       )

@@ -28,7 +28,7 @@ import type { CcCuotaSplitRule } from "./cuotaSplit.js";
 import { ccCuotaSplitRuleForAccount } from "../ccIssuerForAccount.js";
 import { db } from "../db.js";
 import { dbStateMemo } from "../dbStateMemo.js";
-import { roundToCurrency } from "../displayUnits.js";
+import { roundToCurrency, wholeMinorIn } from "../displayUnits.js";
 import { cardBillingCurrency, cardPlanCurrencies } from "./cardCurrencies.js";
 import {
   isInstallmentContractSummaryMerchant,
@@ -816,8 +816,10 @@ export function findLines(q: FindLinesQuery = {}): CardLine[] {
     params.push(q.currency);
   }
   if (q.amount != null) {
-    where.push(`${minorAmountSql("l.amount_minor", "l.currency")} = ?`);
-    params.push(q.amount);
+    // A stored line is a whole coin: an amount between two coins matches none.
+    const minor = wholeMinorIn(q.amount, q.currency);
+    where.push(minor == null ? "0 = 1" : "l.amount_minor = ?");
+    if (minor != null) params.push(minor);
   }
   if (q.amountSign === "positive") where.push("l.amount_minor > 0");
   if (q.amountSign === "negative") where.push("l.amount_minor < 0");
@@ -934,7 +936,7 @@ const stmtSameCurrencyPaymentLines = db.prepare(
    FROM cc_statement_lines l
    JOIN cc_statements s ON s.id = l.statement_id
    JOIN accounts a ON a.id = s.account_id
-   WHERE l.currency = s.currency AND l.installment_flag = 0 AND ${minorAmountSql("l.amount_minor", "l.currency")} < 0
+   WHERE l.currency = s.currency AND l.installment_flag = 0 AND l.amount_minor < 0
      AND l.kind = 'card_payment'
      AND (@account_id IS NULL OR s.account_id = @account_id)
    ORDER BY l.id`
@@ -974,7 +976,7 @@ const stmtOtherStreamAbonoLines = db.prepare(
    FROM cc_statement_lines l
    JOIN cc_statements s ON s.id = l.statement_id
    JOIN accounts a ON a.id = s.account_id
-   WHERE l.installment_flag = 0 AND ${minorAmountSql("l.amount_minor", "l.currency")} < 0
+   WHERE l.installment_flag = 0 AND l.amount_minor < 0
      AND l.kind = 'card_payment'
      AND l.id NOT IN (SELECT from_line_id FROM cc_traspaso_deuda_links)
      AND (@account_id IS NULL OR s.account_id = @account_id)`
@@ -1140,7 +1142,7 @@ export function planCuotas(accountIds: readonly number[]): CardPlanCuota[] {
        FROM cc_installment_payments p
        JOIN cc_installment_purchases pr ON pr.id = p.purchase_id
        WHERE pr.account_id IN (${accountIds.map(() => "?").join(",")})
-         AND ${minorAmountSql("p.amount_minor", "p.currency")} > 0
+         AND p.amount_minor > 0
        ORDER BY p.pay_by_date, p.id`
     )
     .all(...accountIds) as CardPlanCuota[];
@@ -1411,8 +1413,8 @@ export function expenseEvidenceLines(accountIds: readonly number[]): CardExpense
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id IN (${accountIds.map(() => "?").join(",")})
          AND (
-           ${minorAmountSql("l.amount_minor", "l.currency")} IS NOT NULL
-           OR (l.installment_flag = 1 AND ${minorAmountSql("l.cuota_amount_minor", "l.currency")} IS NOT NULL AND ${minorAmountSql("l.cuota_amount_minor", "l.currency")} != 0)
+           l.amount_minor IS NOT NULL
+           OR (l.installment_flag = 1 AND l.cuota_amount_minor IS NOT NULL AND l.cuota_amount_minor != 0)
          )
        ORDER BY s.statement_date DESC, l.id DESC`
     )
@@ -1525,7 +1527,7 @@ export function planPrintedCuotaLines(accountId: number): {
        FROM cc_installment_purchases ip
        JOIN cc_installment_payments p ON p.purchase_id = ip.id
        JOIN cc_statement_lines l ON l.parser_row_id = p.parser_row_id
-       WHERE ip.account_id = ? AND ${minorAmountSql("ip.total_amount_minor", "ip.currency")} IS NOT NULL
+       WHERE ip.account_id = ? AND ip.total_amount_minor IS NOT NULL
        ORDER BY ip.id`
       )
       .all(accountId) as {
@@ -1558,7 +1560,7 @@ export function oneShotCreditLines(
        WHERE s.account_id = ?
          AND l.installment_flag = 0
          AND l.currency = ?
-         AND ${minorAmountSql("l.amount_minor", "l.currency")} < 0`
+         AND l.amount_minor < 0`
     )
     .all(accountId, frame) as {
     merchant: string | null;

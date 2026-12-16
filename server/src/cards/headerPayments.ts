@@ -45,7 +45,7 @@ const stmtHeaders = db.prepare(
   `SELECT s.id AS statement_id, s.source_pdf, s.account_id, s.statement_date, s.currency,
           ${minorAmountSql("s.monto_pagado_anterior_minor", "s.currency")} AS amt, s.monto_pagado_anterior_date AS pago_iso
    FROM cc_statements s
-   WHERE ${minorAmountSql("s.monto_pagado_anterior_minor", "s.currency")} IS NOT NULL
+   WHERE s.monto_pagado_anterior_minor IS NOT NULL
      AND (@account_id IS NULL OR s.account_id = @account_id)
      AND (@currency IS NULL OR s.currency = @currency)
    ORDER BY s.id`

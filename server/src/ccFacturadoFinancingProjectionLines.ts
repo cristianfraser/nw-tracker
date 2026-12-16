@@ -80,7 +80,7 @@ export function statementFacturadoInFrameForBillingMonth(
   const rows = db
     .prepare(
       `SELECT statement_date, period_to, source_kind, ${minorAmountSql("monto_facturado_minor", "currency")} AS monto_facturado FROM cc_statements
-       WHERE account_id = ? AND currency = ? AND ${minorAmountSql("monto_facturado_minor", "currency")} IS NOT NULL`
+       WHERE account_id = ? AND currency = ? AND monto_facturado_minor IS NOT NULL`
     )
     .all(accountId, frame) as { statement_date: string; period_to: string | null; source_kind: string; monto_facturado: number }[];
   const totals = new Set<number>();

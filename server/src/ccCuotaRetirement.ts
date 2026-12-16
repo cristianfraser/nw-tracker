@@ -123,7 +123,7 @@ export function streamFacturadoByCloseIso(accountId: number, currency: string): 
           `SELECT statement_date, ${minorAmountSql("monto_facturado_minor", "currency")} AS amt
            FROM cc_statements
            WHERE account_id = ? AND currency = ?
-             AND ${minorAmountSql("monto_facturado_minor", "currency")} IS NOT NULL AND ${minorAmountSql("monto_facturado_minor", "currency")} > 0`
+             AND monto_facturado_minor > 0`
         )
         .all(accountId, currency) as { statement_date: string; amt: number }[];
       const out = new Map<string, number>();

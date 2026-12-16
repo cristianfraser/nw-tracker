@@ -13,7 +13,7 @@
 import { minorAmountSql } from "./moneySql.js";
 import { isForeignCashAccount, isForeignCashAccountIn } from "./foreignCashAccounts.js";
 import { cardPrimaryStatementCurrency, requireCardCurrency } from "./cards/cardCurrencies.js";
-import { isHomeCurrency, roundToCurrency, toMinorIn } from "./displayUnits.js";
+import { isHomeCurrency, roundToCurrency, toMinorIn, roundToMinorIn } from "./displayUnits.js";
 import { importCcListingLines } from "./accountImports.js";
 
 import { confirmManualPaymentForPlanted, recordPlantedPaymentLine } from "./ccPlantedPayments.js";
@@ -127,10 +127,10 @@ export function recordManualCardPayment(input: ManualCardPaymentInput): ManualCa
           .prepare(
             `SELECT p.id, p.transfer_movement_id FROM cc_manual_payments p
              JOIN movements m ON m.id = p.transfer_movement_id
-             WHERE p.card_account_id = ? AND m.from_account_id = ? AND p.currency = ? AND ABS(${minorAmountSql("p.amount_minor", "p.currency")} - ?) < 0.005
+             WHERE p.card_account_id = ? AND m.from_account_id = ? AND p.currency = ? AND p.amount_minor = ?
                AND p.paid_on = ?`
           )
-          .get(cardId, fromId, currency, magnitude, paidOn) as { id: number } | undefined);
+          .get(cardId, fromId, currency, roundToMinorIn(magnitude, currency), paidOn) as { id: number } | undefined);
   if (prior) {
     const row = db
       .prepare(`SELECT id, transfer_movement_id, planted_line_id FROM cc_manual_payments WHERE id = ?`)

@@ -70,9 +70,9 @@ for (const y of years) {
       .prepare(
         // An F22 payment is pesos by law.
         `SELECT l.transaction_date, s.account_id, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount_clp, l.merchant FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-          WHERE l.currency = 'clp' AND ${minorAmountSql("l.amount_minor", "l.currency")} = ? AND (l.merchant LIKE 'SII%' OR l.merchant LIKE 'F22%' OR l.merchant LIKE 'TGR%')`
+          WHERE l.currency = 'clp' AND l.amount_minor = ? AND (l.merchant LIKE 'SII%' OR l.merchant LIKE 'F22%' OR l.merchant LIKE 'TGR%')`
       )
-      .all(pay) as { transaction_date: string; account_id: number; amount_clp: number; merchant: string }[];
+      .all(toMinorIn(pay, HOME_CURRENCY)) as { transaction_date: string; account_id: number; amount_clp: number; merchant: string }[];
     const inWindow = [...new Map(card.map((c) => [`${c.account_id}|${isoDay(c.transaction_date)}`, c])).values()].filter((c) => {
       const d = isoDay(c.transaction_date);
       return d >= `${y}-04-01` && d <= `${y}-06-30`;

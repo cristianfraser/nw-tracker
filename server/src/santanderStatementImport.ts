@@ -347,7 +347,7 @@ export function secondaryStatementIsStaleEcho(
       `SELECT l.transaction_date, l.merchant, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
-       WHERE s.account_id = ? AND s.currency = ? AND l.currency = s.currency AND ${minorAmountSql("l.amount_minor", "l.currency")} IS NOT NULL
+       WHERE s.account_id = ? AND s.currency = ? AND l.currency = s.currency AND l.amount_minor IS NOT NULL
          AND s.source_kind != 'listing_open'
          AND s.statement_date != ?`
     )

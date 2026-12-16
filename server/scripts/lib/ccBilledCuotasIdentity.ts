@@ -1,11 +1,10 @@
-import { minorAmountSql } from "../../src/moneySql.js";
 import { billingDetailCacheForAccount } from "../../src/ccBillingDetailCache.js";
 import { facturacionRowPlanCuotasByStream } from "../../src/ccBillingViews.js";
 import { cancelledInstallmentPurchaseIdsForAccount } from "../../src/ccInstallmentLedgerDb.js";
 import { isStatementSourceKind } from "../../src/ccStatementSourceKind.js";
 import { listCcStatementsForAccount } from "../../src/ccStatementsDb.js";
 import { db } from "../../src/db.js";
-import { roundToCurrency } from "../../src/displayUnits.js";
+import { fromMinorIn, roundToCurrency } from "../../src/displayUnits.js";
 import { cardBillingCurrency, cardNonFramePlanCurrencies } from "../../src/cards/cardCurrencies.js";
 
 /**
@@ -45,14 +44,15 @@ export function ccBilledCuotasIdentity(accountId: number): CcBilledCuotasMonth[]
 
 function streamIdentity(accountId: number, currency: string): Omit<CcBilledCuotasMonth, "currency">[] {
   const sumPrintedCuotas = db.prepare(
-    `SELECT COALESCE(SUM(${minorAmountSql("cuota_amount_minor", "currency")}), 0) AS billed FROM cc_statement_lines
+    `SELECT COALESCE(SUM(cuota_amount_minor), 0) AS billed_minor FROM cc_statement_lines
      WHERE statement_id = ? AND currency = ? AND installment_flag = 1 AND nro_cuota_current >= 1`
   );
+  /** Printed cuotas per facturación, in coins. */
   const billedByMonth = new Map<string, number>();
   for (const st of listCcStatementsForAccount(accountId)) {
     if (st.currency !== currency || !st.billing_month || !isStatementSourceKind(st.source_kind)) continue;
-    const { billed } = sumPrintedCuotas.get(st.id, currency) as { billed: number };
-    billedByMonth.set(st.billing_month, roundToCurrency((billedByMonth.get(st.billing_month) ?? 0) + billed, currency));
+    const { billed_minor } = sumPrintedCuotas.get(st.id, currency) as { billed_minor: number };
+    billedByMonth.set(st.billing_month, (billedByMonth.get(st.billing_month) ?? 0) + billed_minor);
   }
 
   const cancelledByMonth = new Map<string, number>();
@@ -60,20 +60,20 @@ function streamIdentity(accountId: number, currency: string): Omit<CcBilledCuota
   if (cancelledIds.length > 0) {
     const rows = db
       .prepare(
-        `SELECT c.statement_period_month AS ym, SUM(${minorAmountSql("c.amount_minor", "c.currency")}) AS amount FROM cc_installment_payments c
+        `SELECT c.statement_period_month AS ym, SUM(c.amount_minor) AS amount_minor FROM cc_installment_payments c
          JOIN cc_installment_purchases p ON p.id = c.purchase_id
-         WHERE c.purchase_id IN (${cancelledIds.map(() => "?").join(",")}) AND p.currency = ?
+         WHERE c.purchase_id IN (${cancelledIds.map(() => "?").join(",")}) AND p.currency = ? AND c.currency = p.currency
            AND (c.parser_row_id IS NULL OR c.parser_row_id NOT LIKE 'synthetic:%')
          GROUP BY c.statement_period_month`
       )
-      .all(...cancelledIds, currency) as { ym: string | null; amount: number }[];
-    for (const r of rows) if (r.ym) cancelledByMonth.set(r.ym, roundToCurrency(r.amount, currency));
+      .all(...cancelledIds, currency) as { ym: string | null; amount_minor: number }[];
+    for (const r of rows) if (r.ym) cancelledByMonth.set(r.ym, fromMinorIn(r.amount_minor, currency));
   }
 
   return billingDetailCacheForAccount(accountId)
     .facturaciones.filter((f) => !f.is_open_month && !f.is_provisional_close)
     .map((f) => {
-      const billed = billedByMonth.get(f.billing_month) ?? 0;
+      const billed = fromMinorIn(billedByMonth.get(f.billing_month) ?? 0, currency);
       // The row's cuota a pagar is every stream's in the frame: this stream's own, in its currency.
       const cuotaAPagar = facturacionRowPlanCuotasByStream(accountId, f).get(currency) ?? 0;
       const cancelled = cancelledByMonth.get(f.billing_month) ?? 0;
