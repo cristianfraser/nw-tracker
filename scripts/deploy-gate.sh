@@ -14,7 +14,9 @@
 # Exit status: 0 the commit passed; 1 a check failed (the commit is bad); 2 the gate could not run
 # (worktree, install: nothing is known about the commit). One line on stdout says which. The
 # checks' whole output is in cfraser/deploy-gate.log, replaced by each run; a failed run's log is
-# also kept as cfraser/deploy-gate-failed-<sha8>.log.
+# also kept as cfraser/deploy-gate-failed-<sha8>.log. Each Vitest step's JSON report goes to
+# cfraser/deploy-gate-timings/<sha8>/<suite>.json (its summary is in the log; the newest
+# TIMINGS_KEEP runs are kept).
 set -uo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -82,6 +84,15 @@ rm -f server/data/nw-tracker.test.db server/data/nw-tracker.test.db-wal server/d
 rm -f server/data/nw-tracker.test.r*.db server/data/nw-tracker.test.r*.db-wal server/data/nw-tracker.test.r*.db-shm
 
 echo "$sha" >"$marker"
+
+# Per-file test timings of this run (scripts/gate.sh reads the variable; a commit whose gate.sh
+# predates it ignores it). A retest of the commit replaces its reports.
+TIMINGS_ROOT="$REPO/cfraser/deploy-gate-timings"
+TIMINGS_KEEP=10
+rm -rf "${TIMINGS_ROOT:?}/$short"
+mkdir -p "$TIMINGS_ROOT/$short"
+ls -1t "$TIMINGS_ROOT" | tail -n +$((TIMINGS_KEEP + 1)) | while read -r old; do rm -rf "${TIMINGS_ROOT:?}/$old"; done
+export NW_GATE_TIMINGS_DIR="$TIMINGS_ROOT/$short"
 
 echo "== gate for $short: $GATE_CMD" >>"$LOG"
 started=$SECONDS
