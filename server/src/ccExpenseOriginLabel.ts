@@ -21,15 +21,19 @@ export function loadAccountNameById(accountIds: readonly number[]): Map<number, 
   return map;
 }
 
+/** A card account's own ending, as `cardLast4ForCreditCardAccount` reads it (passed down so a list asks once per account). */
+type CardLast4Of = (accountId: number) => string | null;
+
 export function expenseLineOriginLabel(
   accountId: number,
   source: FlowCcExpenseLineSource,
-  names: Map<number, string>
+  names: Map<number, string>,
+  cardLast4Of: CardLast4Of = cardLast4ForCreditCardAccount
 ): string {
   if (source === "manual") return "Manual";
   if (source === "payslip") return "Liquidación";
   if (source === "cc") {
-    const last4 = cardLast4ForCreditCardAccount(accountId);
+    const last4 = cardLast4Of(accountId);
     if (last4) return last4;
     return names.get(accountId) ?? "Tarjeta";
   }
@@ -53,7 +57,8 @@ export function expenseLineOrigin(
     origin_card_last4?: string | null;
     primary_card_last4?: string | null;
   },
-  names: Map<number, string>
+  names: Map<number, string>,
+  cardLast4Of: CardLast4Of = cardLast4ForCreditCardAccount
 ): ExpenseLineOrigin {
   const kind = ORIGIN_KIND[line.source];
   if (kind === "manual" || kind === "payslip") {
@@ -65,7 +70,7 @@ export function expenseLineOrigin(
   return {
     kind,
     account_name,
-    card_last4: origin || cardLast4ForCreditCardAccount(line.account_id) || null,
+    card_last4: origin || cardLast4Of(line.account_id) || null,
     additional: isAdditionalCardExpenseLine(line.origin_card_last4, line.primary_card_last4),
   };
 }
@@ -79,9 +84,14 @@ export function enrichFlowLinesWithOriginLabels<
   },
 >(lines: readonly T[]): (T & { origin_label: string; origin: ExpenseLineOrigin })[] {
   const names = loadAccountNameById(lines.map((ln) => ln.account_id));
+  const last4ByAccount = new Map<number, string | null>();
+  const cardLast4Of: CardLast4Of = (accountId) => {
+    if (!last4ByAccount.has(accountId)) last4ByAccount.set(accountId, cardLast4ForCreditCardAccount(accountId));
+    return last4ByAccount.get(accountId) ?? null;
+  };
   return lines.map((ln) => ({
     ...ln,
-    origin_label: expenseLineOriginLabel(ln.account_id, ln.source, names),
-    origin: expenseLineOrigin(ln, names),
+    origin_label: expenseLineOriginLabel(ln.account_id, ln.source, names, cardLast4Of),
+    origin: expenseLineOrigin(ln, names, cardLast4Of),
   }));
 }

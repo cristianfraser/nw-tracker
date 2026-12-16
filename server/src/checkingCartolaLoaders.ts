@@ -413,7 +413,8 @@ export function checkingGastosAccountCategorySlug(accountId: number): string {
   return row ? accountBucketKindSlug(row.bucket_slug) : "";
 }
 
-export function loadDepositMatchCandidates(): DepositMatchCandidate[] {
+/** Frozen: the checking matcher indexes the list by amount once (`depositsOfAmount`). */
+export function loadDepositMatchCandidates(): readonly DepositMatchCandidate[] {
   const budaFunded = loadCryptoCoinAccountIdsFundedByBuda();
   // A dollar checking account's credits (a US salary) are never deposits a checking debit funded.
   const dollarChecking = new Set(listForeignCheckingAccountIds());
@@ -446,5 +447,5 @@ export function loadDepositMatchCandidates(): DepositMatchCandidate[] {
       });
     }
   }
-  return uniqueDepositCandidatesByClaimKey([...out, ...loadCuentaVistaInternalTransferCredits(checkingIds)]);
+  return Object.freeze(uniqueDepositCandidatesByClaimKey([...out, ...loadCuentaVistaInternalTransferCredits(checkingIds)]));
 }

@@ -786,7 +786,7 @@ function findExactInternalCashTransferDeposit(
   // both greedily claiming the earliest deposit.
   let best: DepositMatchCandidate | null = null;
   let bestGap = Number.POSITIVE_INFINITY;
-  for (const d of deposits) {
+  for (const d of depositsOfAmount(deposits, want)) {
     if (d.group_slug !== CHECKING_GASTOS_CASH_GROUP) continue;
     if (MONTH_BUCKET_INTERNAL_TRANSFER_CATEGORIES.has(d.category_slug) !== (timing === "month_bucket")) {
       continue;
@@ -1072,6 +1072,30 @@ export function withdrawalMatchesInternalCashTransfer(
   return tryAllocateSplittableInternalTransfer(withdrawal, deposits, splittablePool);
 }
 
+/** Frozen deposit lists by rounded pesos, each amount's deposits in the list's order. */
+const depositsByAmount = new WeakMap<readonly DepositMatchCandidate[], Map<number, DepositMatchCandidate[]>>();
+
+/**
+ * The deposits of `deposits` that may be of `want` pesos, in their order: every outflow asks the
+ * whole list, so a frozen list (the loader's, which cannot change under the index) is indexed by
+ * rounded amount once; another list is handed back whole, the callers still check the amount.
+ */
+function depositsOfAmount(deposits: readonly DepositMatchCandidate[], want: number): readonly DepositMatchCandidate[] {
+  if (!Object.isFrozen(deposits)) return deposits;
+  let index = depositsByAmount.get(deposits);
+  if (!index) {
+    index = new Map();
+    for (const d of deposits) {
+      const amount = Math.round(d.amount_clp);
+      const list = index.get(amount);
+      if (list) list.push(d);
+      else index.set(amount, [d]);
+    }
+    depositsByAmount.set(deposits, index);
+  }
+  return index.get(want) ?? [];
+}
+
 export function matchWithdrawalToInvestmentDeposit(
   withdrawal: { occurred_on: string; amount_clp: number },
   deposits: readonly DepositMatchCandidate[],
@@ -1095,7 +1119,7 @@ export function matchWithdrawalToDeposit(
 ): DepositMatchCandidate | null {
   const want = Math.round(Math.abs(withdrawal.amount_clp));
   if (want <= 0) return null;
-  for (const d of deposits) {
+  for (const d of depositsOfAmount(deposits, want)) {
     const key = d.claim_key;
     if (usedDepositKeys?.has(key)) continue;
     if (Math.round(d.amount_clp) !== want) continue;

@@ -3,7 +3,9 @@
  * Readers ask `rates.ts` by pair (`pairBidAskOnOrBefore`, `pairKeepsBidAsk`); this module is the
  * table's rows, its writers and the inference from the mid.
  */
-import { db } from "./db.js";
+import { db, dbInTransaction } from "./db.js";
+import { dbStateMemo } from "./dbStateMemo.js";
+import { requireAt } from "./requireAt.js";
 
 export type FxBidAskRow = {
   date: string;
@@ -44,10 +46,7 @@ const stmtMidRowOnOrBefore = db.prepare(
  */
 export function fxBidAskRowOnOrBefore(date: string | null): FxBidAskRow | null {
   if (!date) return null;
-  const row = (stmtBuyOnOrBefore.get(date) as FxBidAskRow | undefined) ?? null;
-  const midRow = stmtMidRowOnOrBefore.get(date) as
-    | { date: string; clp_per_usd: number }
-    | undefined;
+  const { row, midRow } = storedRowsOnOrBefore(date);
   const canInferFromMid =
     midRow != null && Number.isFinite(midRow.clp_per_usd) && midRow.clp_per_usd > 0;
   if (row && row.source === "mid_spread_inferred" && canInferFromMid && midRow.date >= row.date) {
@@ -57,6 +56,40 @@ export function fxBidAskRowOnOrBefore(date: string | null): FxBidAskRow | null {
     return { date: midRow.date, ...inferBidAskFromMid(midRow.clp_per_usd), source: "mid_spread_inferred" };
   }
   return row;
+}
+
+type MidRow = { date: string; clp_per_usd: number };
+
+/**
+ * The newest stored bid/ask row and the newest mid on or before `date`. Outside a transaction both
+ * tables are read once per database state, ascending, and searched (every flow converts at its own
+ * day's buy rate: thousands of days a build); inside one, the two rows are asked for, as the
+ * statements above. Dates are ISO days, so text order is day order, as in SQLite.
+ */
+function storedRowsOnOrBefore(date: string): { row: FxBidAskRow | null; midRow: MidRow | undefined } {
+  if (dbInTransaction()) {
+    return {
+      row: (stmtBuyOnOrBefore.get(date) as FxBidAskRow | undefined) ?? null,
+      midRow: stmtMidRowOnOrBefore.get(date) as MidRow | undefined,
+    };
+  }
+  const bidAsk = dbStateMemo("fx.bid_ask_rows_asc", 0, () =>
+    db.prepare(`SELECT date, buy_clp_per_usd, sell_clp_per_usd, source FROM fx_daily_bid_ask ORDER BY date`).all() as FxBidAskRow[]
+  );
+  const mids = dbStateMemo("fx.usd_mid_rows_asc", 0, () => db.prepare(`SELECT date, clp_per_usd FROM fx_daily ORDER BY date`).all() as MidRow[]);
+  return { row: lastOnOrBefore(bidAsk, date) ?? null, midRow: lastOnOrBefore(mids, date) };
+}
+
+/** The last of `rows` (ascending by date) dated on or before `date`. */
+function lastOnOrBefore<R extends { date: string }>(rows: readonly R[], date: string): R | undefined {
+  let lo = 0;
+  let hi = rows.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (requireAt(rows, mid, "rate rows").date <= date) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo > 0 ? rows[lo - 1] : undefined;
 }
 
 export function upsertFxBidAskRow(row: FxBidAskRow): void {

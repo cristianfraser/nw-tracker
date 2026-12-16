@@ -12,6 +12,7 @@
  * evidences (`CcCuotaSplitRule.evidenced`) is matched by either split.
  */
 import type { CcCuotaSplit } from "../ccIssuers.js";
+import { requireAt } from "../requireAt.js";
 
 /** An issuer's split as the matchers read it: its rule, and whether the stored statements evidence it (`CcIssuerDef.cuota_split_evidenced`). */
 export type CcCuotaSplitRule = { split: CcCuotaSplit; evidenced: boolean };
@@ -85,8 +86,13 @@ export function printedCuotaMatcher(plan: PlanCuotaFacts, minorDigits: number): 
   return (cuota) => {
     const c = toMinor(cuota, minorDigits);
     // A set finds NaN where `===` never matched it: a cuota that is no number matches nothing.
-    const has = (set: ReadonlySet<number>) => !Number.isNaN(c) && set.has(c);
-    if (has((printed ??= minorSet(plan.printedCuotas)))) return true;
-    return rules.some((rule, i) => has((splits[i] ??= minorSet(splitPrincipalIntoCuotaAmounts(plan.total, plan.cuotas, minorDigits, rule)))));
+    const isNumber = !Number.isNaN(c);
+    printed ??= minorSet(plan.printedCuotas);
+    if (isNumber && printed.has(c)) return true;
+    for (let i = 0; i < rules.length; i++) {
+      const split = (splits[i] ??= minorSet(splitPrincipalIntoCuotaAmounts(plan.total, plan.cuotas, minorDigits, requireAt(rules, i, "split rules"))));
+      if (isNumber && split.has(c)) return true;
+    }
+    return false;
   };
 }
