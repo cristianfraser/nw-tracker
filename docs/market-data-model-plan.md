@@ -1,6 +1,14 @@
 # Markets as data: one session engine, any exchange — plan (2026-12-15)
 
-Status: **plan, nothing built; unblocked.** It waited for `docs/money-integers-plan.md` (the user's
+Status: **built, phases 1–6, on branch `markets-as-data` (2026-12-16; migrations 442–444).** Decisions
+taken at the recommendations: C keep the Chile bank-day calendar for Santiago, D keep the ids with
+`calendar_code`, F declared leaf names. E (dividends in won / yen at a dollar broker) is deferred: the
+demo holds the Asian stocks without dividends. Before the next demo release the home server must publish
+a new market asset (the spec grew by five tickers and their pairs). The rule set now lives in
+`.claude/rules/instruments.md` («Asian markets») and `market-data.md`; the rest of this file is the plan
+as written.
+
+Originally: **plan, nothing built; unblocked.** It waited for `docs/money-integers-plan.md` (the user's
 instruction, 2026-12-15), which is on `main` since 2026-12-16 (migrations 434–441). §8 lists where the
 two plans meet. Survey of the code at `c47d7ebef`, rechecked 2026-12-16 at `73edfa7e4`: of the files
 this plan touches only `holidayCalendarsApply.ts` changed (the feriados.cl check is now one condition

@@ -33,7 +33,7 @@ import { equityMarketKind, equityQuoteCurrency } from "../equityQuote.js";
 import { occSymbol } from "../optionContracts.js";
 import { isWheelSaleMonth, pickWheelUnderlying, planWheelTrade, wheelOutcome, wheelTradeDayOf } from "./optionsWheel.js";
 import { isChileBusinessDay, nextChileBusinessDayYmd, priorChileBusinessDayYmd } from "../marketHolidays.js";
-import { demoTickerFirstUse, type MarketReader } from "./market.js";
+import { demoBoardLot, demoTickerFirstUse, type MarketReader } from "./market.js";
 import {
   addDays,
   addMonths,
@@ -1179,9 +1179,28 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
   const heldClose = (ticker: string, day: Ymd) =>
     person.splits.filter((x) => x.ticker === ticker && x.exDate > day).reduce((f, x) => f * (x.numerator / x.denominator), market.close(ticker, day));
   const brokerLabel = (cash: CashAcct) => (cash === "ibkrUsd" ? "IBKR" : "Broker");
+  /**
+   * A dollar share price: a ticker quoted in another currency (a KRX listing in won) is bought with
+   * the broker's dollars at the day's stored rate, in whole board lots (the exchange trades no fractions).
+   */
+  const foreignQuote = (ticker: string) => {
+    const q = equityQuoteCurrency(ticker);
+    return q === "usd" ? null : q;
+  };
   const buyStock = (day: Ymd, ticker: string, usd: number, cash: UsdBrokerCash = "brokerUsd") => {
     usd = cents(usd);
     if (usd <= 0) return;
+    const quote = foreignQuote(ticker);
+    if (quote != null) {
+      const shareUsd = heldClose(ticker, day) * market.usdPer(quote, day);
+      const lot = demoBoardLot(ticker);
+      const whole = Math.floor(usd / (shareUsd * lot)) * lot;
+      if (whole <= 0) throw new Error(`demo: US$${usd} on ${day} buys no board lot of ${ticker} (${lot} × US$${shareUsd.toFixed(2)}): raise the play or move it`);
+      const paid = cents(whole * shareUsd);
+      addHeld(ticker, cash, whole);
+      book.transfer({ from: cash, to: `stock:${ticker}`, date: day, usd: paid, units: whole, flowKind: "stock_buy", note: `${brokerLabel(cash)}|compra ${ticker}` });
+      return;
+    }
     const units = Math.round((usd / heldClose(ticker, day)) * 1e6) / 1e6;
     addHeld(ticker, cash, units);
     book.transfer({ from: cash, to: `stock:${ticker}`, date: day, usd, units, flowKind: "stock_buy", note: `${brokerLabel(cash)}|compra ${ticker}` });
@@ -1195,9 +1214,10 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
     book.transfer({ from: "rothCash", to: "rothIra", date: day, usd, units, flowKind: "stock_buy", note });
   };
   const sellStock = (day: Ymd, ticker: string, fraction: number, cash: UsdBrokerCash = "brokerUsd"): number => {
-    const units = Math.round(heldUnits(ticker, cash) * fraction * 1e6) / 1e6;
+    const quote = foreignQuote(ticker);
+    const units = quote != null ? Math.floor((heldUnits(ticker, cash) * fraction + 1e-9) / demoBoardLot(ticker)) * demoBoardLot(ticker) : Math.round(heldUnits(ticker, cash) * fraction * 1e6) / 1e6;
     if (units <= 0) return 0;
-    const usd = cents(units * heldClose(ticker, day));
+    const usd = cents(units * heldClose(ticker, day) * (quote != null ? market.usdPer(quote, day) : 1));
     addHeld(ticker, cash, -units);
     book.transfer({ from: `stock:${ticker}`, to: cash, date: day, usd, units, flowKind: "stock_sell", note: `${brokerLabel(cash)}|venta ${ticker}` });
     return usd;
@@ -1990,9 +2010,13 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
           const usFree = Math.max(0, book.lowestFrom("usChecking", p.date) - US!.cashBand.low * usTrailingExpense());
           const savingsFree = usSavingsOn(month) ? Math.max(0, book.lowestFrom("usSavings", p.date) - SAVINGS_BAND.low * usTrailingExpense()) : 0;
           const reach = Math.floor((ibkrFree + usFree + savingsFree) / 50) * 50;
-          const usd = Math.min(p.usd, reach);
+          // A play on another exchange (whole board lots, priced in its own currency) takes what the
+          // free dollars lack from the SGOV reserve, which the monthly top-up refills.
+          const fromReserve = foreignQuote(p.ticker) != null ? Math.max(0, p.usd - reach) : 0;
+          if (fromReserve > 0) sellStockUsd(p.date, "SGOV", fromReserve + 1, "ibkrUsd");
+          const usd = Math.min(p.usd, reach + fromReserve);
           if (usd < 200) continue;
-          const lack = Math.max(0, usd - ibkrFree);
+          const lack = Math.max(0, usd - ibkrFree - fromReserve);
           const fromChecking = Math.ceil(Math.min(lack, usFree) / 100) * 100;
           const fromSavings = Math.ceil(Math.max(0, lack - fromChecking) / 100) * 100;
           if (fromChecking > 0) book.transfer({ from: "usChecking", to: "ibkrUsd", date: p.date, usd: fromChecking, flowKind: null, note: "IBKR|depósito USD (ACH)" });

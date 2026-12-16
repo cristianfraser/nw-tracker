@@ -33,6 +33,10 @@ export type DemoInstrument = {
   display_symbol: string;
   name: string;
   instrument_type: string;
+  /** The account's name when the display symbol is a bare code (a KRX listing is «000660»). */
+  leafName?: string;
+  /** The exchange's trading unit: a Tokyo share trades in 100s, a Hong Kong one in its board lot (default 1). */
+  boardLot?: number;
 };
 
 const us = (ticker: string, firstUse: Ymd, name: string, instrument_type: "EQUITY" | "ETF"): DemoInstrument => ({
@@ -69,6 +73,13 @@ export const DEMO_TICKERS: DemoInstrument[] = [
   // The Irish UCITS ETFs on the LSE's USD lines, held at IBKR as a Chilean resident (2023-05 → 2024-03).
   { ticker: "CSPX.L", firstUse: "2023-05-01", market_kind: "london", quote_currency: "usd", display_symbol: "CSPX", name: "iShares Core S&P 500 UCITS ETF USD (Acc)", instrument_type: "ETF" },
   { ticker: "VWRA.L", firstUse: "2023-05-01", market_kind: "london", quote_currency: "usd", display_symbol: "VWRA", name: "Vanguard FTSE All-World UCITS ETF USD Accumulation", instrument_type: "ETF" },
+  // The memory play (2025-06, at IBKR): the two Korean memory makers on the Korea Exchange, in won.
+  { ticker: "000660.KS", firstUse: "2025-06-01", market_kind: "seoul", quote_currency: "krw", display_symbol: "000660", name: "SK hynix Inc.", instrument_type: "EQUITY", leafName: "SK hynix" },
+  { ticker: "005930.KS", firstUse: "2025-06-01", market_kind: "seoul", quote_currency: "krw", display_symbol: "005930", name: "Samsung Electronics Co., Ltd.", instrument_type: "EQUITY", leafName: "Samsung Electronics" },
+  // The rest of the chip play (2025-09 → 12, at IBKR): chip equipment in Tokyo and the foundry in Hong Kong, in board lots.
+  { ticker: "8035.T", firstUse: "2025-09-01", market_kind: "tokyo", quote_currency: "jpy", display_symbol: "8035", name: "Tokyo Electron Limited", instrument_type: "EQUITY", leafName: "Tokyo Electron", boardLot: 100 },
+  { ticker: "6857.T", firstUse: "2025-09-01", market_kind: "tokyo", quote_currency: "jpy", display_symbol: "6857", name: "Advantest Corporation", instrument_type: "EQUITY", leafName: "Advantest", boardLot: 100 },
+  { ticker: "0981.HK", firstUse: "2025-09-01", market_kind: "hong_kong", quote_currency: "hkd", display_symbol: "0981", name: "Semiconductor Manufacturing International Corporation", instrument_type: "EQUITY", leafName: "SMIC", boardLot: 500 },
   { ticker: BTC_TICKER, firstUse: "2018-06-01", market_kind: "crypto24", quote_currency: "usd", display_symbol: BTC_TICKER, name: "Bitcoin USD", instrument_type: "CRYPTOCURRENCY" },
 ];
 
@@ -118,12 +129,26 @@ const EQUITY_ANCHORS: Record<string, readonly Anchor[]> = {
   "VWRA.L": [["2023-01-03", 97], ["2023-05-02", 104], ["2023-10-27", 100], ["2023-12-29", 112], ["2024-03-12", 126], ["2024-12-31", 139], ["2025-04-08", 120], ["2025-12-31", 171], ["2026-11-10", 187], ["2026-12-31", 189]],
   // The IPSA ETF in pesos (listed 2025-05; the Bolsa de Santiago's closes, rounded).
   "CFIETFIPSA.SN": [["2025-05-12", 1_008], ["2025-06-18", 978], ["2025-09-01", 1_081], ["2025-12-19", 1_252], ["2026-01-28", 1_408], ["2026-03-04", 1_266], ["2026-05-15", 1_255], ["2026-09-02", 1_395], ["2026-11-06", 1_281], ["2026-12-31", 1_300]],
+  // The Korean memory makers in won (Yahoo's closes, rounded).
+  "000660.KS": [["2025-01-02", 172_000], ["2025-04-09", 165_000], ["2025-06-30", 295_000], ["2025-09-30", 360_000], ["2025-11-03", 620_000], ["2025-12-31", 650_000], ["2026-12-10", 1_268_000], ["2026-12-31", 1_160_000]],
+  "005930.KS": [["2025-01-02", 53_000], ["2025-04-09", 54_000], ["2025-06-30", 60_000], ["2025-09-30", 83_000], ["2025-11-03", 110_000], ["2025-12-31", 120_000], ["2026-12-10", 186_900], ["2026-12-31", 172_000]],
+  // Tokyo in yen, Hong Kong in Hong Kong dollars (Yahoo's closes, rounded).
+  "8035.T": [["2025-01-06", 4_870], ["2025-04-09", 3_480], ["2025-06-30", 5_540], ["2025-09-30", 5_270], ["2025-11-04", 6_960], ["2025-12-30", 6_860], ["2026-03-02", 8_710], ["2026-06-01", 10_610], ["2026-09-01", 11_000], ["2026-12-01", 8_600], ["2026-12-31", 7_800]],
+  "6857.T": [["2025-01-06", 9_300], ["2025-04-09", 5_190], ["2025-06-30", 10_660], ["2025-09-30", 14_650], ["2025-11-04", 21_780], ["2025-12-30", 19_640], ["2026-03-02", 25_800], ["2026-06-01", 25_680], ["2026-09-01", 33_380], ["2026-12-01", 28_060], ["2026-12-31", 25_700]],
+  "0981.HK": [["2025-01-02", 29], ["2025-04-09", 43.25], ["2025-06-30", 44.7], ["2025-09-30", 79.55], ["2025-11-03", 72.85], ["2025-12-30", 72.5], ["2026-03-02", 64.6], ["2026-06-01", 79.45], ["2026-09-01", 68.85], ["2026-12-01", 53.3], ["2026-12-31", 50.85]],
   [BTC_TICKER]: [["2015-01-01", 315], ["2016-01-01", 430], ["2017-12-17", 19_100], ["2018-12-15", 3_250], ["2019-06-26", 12_900], ["2020-03-12", 4_900], ["2021-04-14", 63_500], ["2021-07-20", 29_800], ["2021-11-08", 67_500], ["2022-11-21", 15_800], ["2024-03-14", 73_000], ["2024-12-17", 106_000], ["2025-04-08", 77_000], ["2025-10-06", 124_000], ["2026-12-31", 110_000]],
 };
 
 const FX_ANCHORS: readonly Anchor[] = [
   ["2015-01-01", 607], ["2016-01-20", 722], ["2016-12-31", 669], ["2017-12-31", 615], ["2018-12-31", 694], ["2019-11-28", 828], ["2020-03-19", 867], ["2020-12-31", 711], ["2021-11-30", 830], ["2022-07-14", 1_040], ["2022-12-31", 855], ["2023-12-31", 877], ["2024-09-06", 945], ["2024-12-31", 994], ["2025-12-31", 935], ["2026-12-31", 925],
 ];
+/** Units per dollar of each Yahoo dollar pair a held instrument converts through (`KRW=X`, `JPY=X`, `HKD=X`; rounded). */
+const USD_PAIR_ANCHORS: Record<string, readonly Anchor[]> = {
+  krw: [["2015-01-01", 1_100], ["2016-02-25", 1_238], ["2018-04-02", 1_055], ["2020-03-19", 1_285], ["2021-01-04", 1_085], ["2022-10-24", 1_440], ["2023-12-29", 1_288], ["2024-12-30", 1_472], ["2025-06-30", 1_352], ["2025-12-31", 1_440], ["2026-12-31", 1_430]],
+  jpy: [["2015-01-01", 120], ["2016-06-24", 102], ["2018-12-31", 110], ["2020-03-23", 111], ["2021-01-06", 103], ["2022-10-21", 151], ["2023-01-16", 128], ["2024-07-10", 161], ["2024-09-16", 140], ["2025-01-10", 158], ["2025-04-21", 141], ["2025-12-31", 157], ["2026-12-31", 155]],
+  // The peg's band (7,75–7,85).
+  hkd: [["2015-01-01", 7.755], ["2018-06-29", 7.848], ["2020-06-30", 7.75], ["2023-04-28", 7.85], ["2025-05-02", 7.752], ["2025-06-30", 7.85], ["2025-09-30", 7.783], ["2026-12-31", 7.78]],
+};
 const UF_ANCHORS: readonly Anchor[] = [
   ["2015-01-01", 24_627], ["2016-01-01", 25_629], ["2017-01-01", 26_348], ["2018-01-01", 26_799], ["2019-01-01", 27_565], ["2020-01-01", 28_310], ["2021-01-01", 29_070], ["2022-01-01", 30_996], ["2023-01-01", 35_110], ["2024-01-01", 36_789], ["2025-01-01", 38_419], ["2026-01-01", 39_730], ["2027-01-01", 40_900],
 ];
@@ -172,6 +197,13 @@ export function writeSyntheticMarket(person: Person, fromMonth: Month, lastDay: 
   const insEq = db.prepare(`INSERT OR REPLACE INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, ?, ?, ?)`);
   const insEurUsd = db.prepare(`INSERT OR REPLACE INTO fx_rates (base, quote, date, mid, source) VALUES ('eur', 'usd', ?, ?, 'synthetic')`);
   const insEurClp = db.prepare(`INSERT OR REPLACE INTO eur_daily (date, clp_per_eur) VALUES (?, ?)`);
+  const insUsdPair = db.prepare(`INSERT OR REPLACE INTO fx_rates (base, quote, date, mid, source) VALUES ('usd', ?, ?, ?, 'synthetic')`);
+  // Every other currency a held instrument quotes in, as dollars per its Yahoo pair (`currencies.pair_base` usd).
+  const quoted = new Set([...tickers].map((t) => equityQuoteCurrency(t)));
+  const usdPairs = (db.prepare(`SELECT code FROM currencies WHERE pair_base = 'usd' AND pair_quote = code`).all() as { code: string }[])
+    .map((r) => r.code)
+    .filter((c) => quoted.has(c));
+  const pairNoise = new Map(usdPairs.map((c) => [c, stream(seed, `market|usd${c}`)] as const));
   const fxNoise = stream(seed, "market|fx");
   const eurNoise = stream(seed, "market|eurusd");
   const start: Ymd = `${fromMonth}-01`;
@@ -186,6 +218,11 @@ export function writeSyntheticMarket(person: Person, fromMonth: Month, lastDay: 
       const eurUsd = Math.round(1.1 * (1 + eurNoise.gauss() * 0.003) * 1e5) / 1e5;
       insEurUsd.run(d, eurUsd);
       insEurClp.run(d, Math.round(fx * eurUsd * 100) / 100);
+      for (const c of usdPairs) {
+        const anchors = USD_PAIR_ANCHORS[c];
+        if (!anchors) throw new Error(`demo: no synthetic USD/${c.toUpperCase()} anchors (USD_PAIR_ANCHORS in demoData/market.ts)`);
+        insUsdPair.run(c, d, Math.round(anchorValue(anchors, d) * (1 + pairNoise.get(c)!.gauss() * 0.003) * 1e4) / 1e4);
+      }
     }
     for (let m = fromMonth; `${m}-01` <= ufEnd; m = addMonths(m, 1)) {
       insUtm.run(`${m}-01`, Math.round(anchorValue(UTM_ANCHORS, `${m}-01`)));
@@ -229,6 +266,8 @@ export type MarketReader = {
   fx(day: Ymd): number;
   /** Dollars per euro: the stored EUR/USD mid on or before `day`. */
   eurUsd(day: Ymd): number;
+  /** Dollars per one unit of `currency` (a non-dollar quote currency of a held instrument): its stored mid on or before `day`. */
+  usdPer(currency: string, day: Ymd): number;
   uf(day: Ymd): number;
   /** The UTM of a month. */
   utm(month: Month): number;
@@ -279,6 +318,11 @@ export function dbMarketReader(): MarketReader {
       if (r == null) throw new Error(`demo: no EUR/USD on or before ${day}`);
       return r;
     },
+    usdPer(currency, day) {
+      const r = storedPairRate(currency, "usd", day)?.mid;
+      if (r == null) throw new Error(`demo: no ${currency.toUpperCase()}/USD on or before ${day}`);
+      return r;
+    },
     uf(day) {
       const r = storedPairRate("uf", "clp", day)?.mid;
       if (r == null) throw new Error(`demo: no UF on or before ${day}`);
@@ -310,6 +354,13 @@ export function dbMarketReader(): MarketReader {
 }
 
 /** What the real-market loader fetches for the hosted demo. */
+/** A demo ticker's board lot (the exchange's trading unit; 1 where any whole share trades). */
+export function demoBoardLot(ticker: string): number {
+  const row = DEMO_TICKERS.find((t) => t.ticker === ticker);
+  if (!row) throw new Error(`demo market: ${ticker} is not a demo ticker`);
+  return row.boardLot ?? 1;
+}
+
 /** The day the market holds a demo ticker's history from (its first use in the story). */
 export function demoTickerFirstUse(ticker: string): Ymd {
   const row = DEMO_TICKERS.find((t) => t.ticker === ticker);

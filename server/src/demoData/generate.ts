@@ -81,7 +81,7 @@ import { ccIssuerBySlug, ccMasterImportKeyPrefix } from "../ccIssuers.js";
 import { isLoanLenderMerchant } from "../expenseDepositLinks.js";
 import { buildPanelAccountNotes, buildPanelCashAccountNotes } from "../panelAccountNotes.js";
 import { DEMO_AFP_MODELO_CSV_PATH, parseDemoAfpModeloCsv } from "./demoRealMarket.js";
-import { dbMarketReader, declareDemoInstruments, writeSyntheticMarket, type MarketReader } from "./market.js";
+import { dbMarketReader, declareDemoInstruments, DEMO_TICKERS, writeSyntheticMarket, type MarketReader } from "./market.js";
 import { requireMarketSymbol } from "../marketSymbols.js";
 import { addDays, addMonths, BTC_TICKER, type Month, type Person, type Ymd } from "./person.js";
 import {
@@ -175,8 +175,9 @@ function createAccounts(person: Person): Map<Acct, number> {
   }
   for (const t of person.brokerTickers) {
     // The name is the instrument's display symbol: «CFIETFIPSA.SN» is the CFIETFIPSA account, «CSPX.L» CSPX.
-    const name = requireMarketSymbol(t).display_symbol;
-    const leaf = ensureAssetGroup(`brokerage_acciones__${name.toLowerCase()}`, name, "brokerage_acciones");
+    // A bare exchange code («000660») takes its declared leaf name instead.
+    const name = DEMO_TICKERS.find((d) => d.ticker === t)?.leafName ?? requireMarketSymbol(t).display_symbol;
+    const leaf = ensureAssetGroup(`brokerage_acciones__${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`, name, "brokerage_acciones");
     ids.set(`stock:${t}`, createAccount(leaf, name, { key: buildPanelAccountNotes(t, `demo_${t}`), ticker: t }));
   }
   if (person.ibkr) {

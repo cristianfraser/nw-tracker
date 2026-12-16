@@ -449,8 +449,8 @@ export async function loadDemoRealMarket(
     return rows;
   });
   const fx = insertFxRowsIfMissing(fxRows);
-  // EUR/USD (`currencies` → `fx_rates`): the euro reaches every other currency through it.
-  await withDemoMarketRetries("Yahoo EUR/USD", () => syncFxPairsFromYahoo({ fromYmd: fxFrom, throughYmd: yesterday }));
+  // The Yahoo pairs (`currencies` → `fx_rates`): EUR/USD, and USD/KRW for the KRX holdings (registered above, so `loadedFxPairs` lists their currency).
+  await withDemoMarketRetries("Yahoo fx pairs", () => syncFxPairsFromYahoo({ fromYmd: fxFrom, throughYmd: yesterday }));
 
   const ufEnd = chileCalendarAddDays(cl.ymd, 45); // the UF is published up to the 9th of next month
   const usd = await withDemoMarketRetries("Banco Central USD", () => fetchDolarAfterDate(chileCalendarAddDays(fxFrom, -1), creds, yesterday));
