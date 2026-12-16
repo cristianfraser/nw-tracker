@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { CARD_LINE_KIND_TRIGGERS } from "./cards/lineKindTriggers.js";
 import { db } from "./db.js";
+import { CURRENCY_MINOR_DIGITS_FIXED_TRIGGER } from "./moneySql.js";
 import { currentFlowInsertTriggerSql, FLOW_SOURCES, flowDeleteTriggerSql } from "./flows/flowTriggerSpecs.js";
 import { CURRENT_MARK_INPUT_SPECS, markInputTriggerSql, WRITE_LOGGED_TABLES, writeLogTriggerSql } from "./markInputTriggers.js";
 
 /**
  * Every mark-input, write-log and flow insert / delete trigger installed in the test database (the
  * schema baseline plus every later migration, as a fresh database gets them) is the one the current
- * builders give for the table as it is now (and the card line kind triggers, `cards/lineKindTriggers.ts`), text for text — the comparison the boot check makes for
+ * builders give for the table as it is now (and the card line kind triggers, `cards/lineKindTriggers.ts`, and
+ * the `currencies.minor_digits` guard, `moneySql.ts`), text for text — the comparison the boot check makes for
  * the movements flow trigger (`flows/flowTriggerCheck.ts`). A trigger built over a table's columns
  * before a later migration added one (a write log that misses a column, migration 397) or a builder
  * that no longer states what a migration wrote in place (the flow values of migrations 316, 319 and
@@ -18,7 +20,7 @@ import { CURRENT_MARK_INPUT_SPECS, markInputTriggerSql, WRITE_LOGGED_TABLES, wri
  */
 
 const nameOf = (sql: string) => /^CREATE TRIGGER (\S+)/.exec(sql)![1]!;
-const tableOf = (sql: string) => /^CREATE TRIGGER \S+\s+AFTER (?:INSERT|UPDATE|DELETE)(?: OF [^]*?)? ON (\S+)/.exec(sql)![1]!;
+const tableOf = (sql: string) => /^CREATE TRIGGER \S+\s+(?:BEFORE|AFTER) (?:INSERT|UPDATE|DELETE)(?: OF [^]*?)? ON (\S+)/.exec(sql)![1]!;
 
 /** Trigger name → its expected text, grouped by table. */
 function expectedTriggers(): Map<string, Map<string, string>> {
@@ -31,6 +33,7 @@ function expectedTriggers(): Map<string, Map<string, string>> {
     all.push(...writeLogTriggerSql(table, columns, spec?.watch ?? null));
   }
   all.push(...Object.values(CARD_LINE_KIND_TRIGGERS));
+  all.push(CURRENCY_MINOR_DIGITS_FIXED_TRIGGER);
   for (const spec of FLOW_SOURCES) {
     all.push(currentFlowInsertTriggerSql(spec.table));
     all.push(flowDeleteTriggerSql(spec));

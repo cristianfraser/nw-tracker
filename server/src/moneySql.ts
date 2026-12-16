@@ -9,3 +9,14 @@
 export function minorAmountSql(minor: string, currency: string): string {
   return `(${minor} * 1.0 / pow(10, (SELECT minor_digits FROM currencies WHERE code = ${currency})))`;
 }
+
+/**
+ * A currency's `minor_digits` cannot change (migration 441): every stored `<column>_minor` is a count
+ * of coins of it, read by {@link minorAmountSql}, so a changed digit count would rescale every stored
+ * amount of the currency tenfold per digit, silently. A deliberate rescale is a migration that drops
+ * this trigger, rescales the currency's `_minor` columns, sets the digits and creates it again.
+ */
+export const CURRENCY_MINOR_DIGITS_FIXED_TRIGGER = `CREATE TRIGGER currencies_minor_digits_fixed_bu BEFORE UPDATE OF minor_digits ON currencies
+WHEN OLD.minor_digits IS NOT NEW.minor_digits BEGIN
+  SELECT RAISE(ABORT, 'currencies.minor_digits is fixed: stored amounts are counts of its coins (a rescale is a migration, docs/money-integers-plan.md)');
+END`;

@@ -23,6 +23,7 @@ import { runMovementLeavesMinor437 } from "./migrationHooks/movementLeavesMinor4
 import { runMovementsFlowsMinor438 } from "./migrationHooks/movementsFlowsMinor438.js";
 import { runLoansPayrollDividendsMinor439 } from "./migrationHooks/loansPayrollDividendsMinor439.js";
 import { runDropLegacyMoney440 } from "./migrationHooks/dropLegacyMoney440.js";
+import { runCurrencyMinorDigitsFixed441 } from "./migrationHooks/currencyMinorDigitsFixed441.js";
 import { runHolidays417 } from "./migrationHooks/holidays417.js";
 import { runPersonHolidayCalendars418 } from "./migrationHooks/personHolidayCalendars418.js";
 import {
@@ -187,6 +188,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "438_movements_flows_minor.sql": runMovementsFlowsMinor438,
   "439_loans_payroll_dividends_minor.sql": runLoansPayrollDividendsMinor439,
   "440_drop_legacy_money_columns.sql": runDropLegacyMoney440,
+  "441_currency_minor_digits_fixed.sql": runCurrencyMinorDigitsFixed441,
 };
 
 /**

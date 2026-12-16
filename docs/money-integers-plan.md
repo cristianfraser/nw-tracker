@@ -1,6 +1,6 @@
 # Money as integers (minor units) — assessment and plan (2026-12-15)
 
-Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 434–439: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for every group (boundary swap; card ledger arithmetic in coins); step 3 (migration 440, the legacy columns dropped) and phase 5 built; `main` merged in (migrations renumbered 434–440) and the final real-data rehearsal passed (2026-12-16, §6); the single merge to `main` is what is left; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
+Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 434–439: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for every group (boundary swap; card ledger arithmetic in coins); step 3 (migration 440, the legacy columns dropped) and phase 5 built; `main` merged in (migrations renumbered 434–440) and the final real-data rehearsal passed (2026-12-16, §6); 441 guards `currencies.minor_digits`; the single merge to `main` is what is left; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
 was not opened, so every «how many rows» question is a phase-0 audit below, not a finding.
 
 The idea under review: store financial amounts as integers instead of doubles, do the server's
@@ -580,6 +580,13 @@ SQLite backup API, at `main`'s migration 433; everything deleted from the server
    change log, which the rounding writes, and `schema_migrations`), no generated column left but
    `cc_statements.source_kind`, and every rebuild logging 0 non-canonical values. The nightly ledger
    integrity check, run dry by both commits on copies, gives identical results with no findings.
+
+**441, after the rehearsal** (a suggestion of the market-data plan, 2026-12-16): a BEFORE trigger on
+`currencies.minor_digits` refuses a change (`CURRENCY_MINOR_DIGITS_FIXED_TRIGGER`, `moneySql.ts`, held
+to its text by `triggersCurrent.test.ts`): every stored `_minor` is a count of coins of the digits it
+reads at query time, so a changed digit count would rescale every stored amount of the currency
+silently. A deliberate rescale is a migration that drops the trigger, rescales the currency's columns,
+sets the digits and creates it again. It writes no row; payload-diff against `origin/main` 0.
 
 The rehearsal on a copy is the comparison. The `before-deploy-<sha>` snapshot the deploy takes is the
 only way back after the merge: the database is never restored automatically, and restoring it loses
