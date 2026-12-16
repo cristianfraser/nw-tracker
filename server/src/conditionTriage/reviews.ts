@@ -18,6 +18,7 @@ export const REVIEW_KEEP_DAYS = 14;
 
 type ReviewRow = {
   finding_id: number;
+  condition_key: string;
   option_id: TriageOptionId;
   kind: "code" | "data";
   status: "building" | "ready" | "failed";
@@ -42,9 +43,10 @@ export function reviewFolder(findingId: number): string {
 function reviewRow(findingId: number, optionId: TriageOptionId): ReviewRow | undefined {
   return db
     .prepare(
-      `SELECT finding_id, option_id, kind, status, branch, explanation_json, predicted_json, measured_json, judge_json, files_json,
-              diff_text, error, acknowledged_at
-         FROM condition_fix_reviews WHERE finding_id = ? AND option_id = ?`
+      `SELECT r.finding_id, f.condition_key, r.option_id, r.kind, r.status, r.branch, r.explanation_json, r.predicted_json, r.measured_json,
+              r.judge_json, r.files_json, r.diff_text, r.error, r.acknowledged_at
+         FROM condition_fix_reviews r JOIN condition_findings f ON f.id = r.finding_id
+        WHERE r.finding_id = ? AND r.option_id = ?`
     )
     .get(findingId, optionId) as ReviewRow | undefined;
 }
@@ -68,6 +70,7 @@ function toDto(r: ReviewRow): ConditionFixReviewDto {
   const measured = r.measured_json == null ? [] : parseJsonWith(sh.measured, r.measured_json, "condition_fix_reviews.measured_json");
   return {
     finding_id: r.finding_id,
+    condition_key: r.condition_key,
     option_id: r.option_id,
     kind: r.kind,
     status: r.status,

@@ -3669,6 +3669,156 @@
           "es": "Guardando…"
         }
       },
+      "review": {
+        "link": {
+          "en": "Review the fix",
+          "es": "Revisar el arreglo"
+        },
+        "build": {
+          "en": "Build the preview",
+          "es": "Construir la previsualización"
+        },
+        "buildPending": {
+          "en": "Starting…",
+          "es": "Iniciando…"
+        },
+        "building": {
+          "en": "Building the preview…",
+          "es": "Construyendo la previsualización…"
+        },
+        "failed": {
+          "en": "The preview failed to build.",
+          "es": "La previsualización no se pudo construir."
+        },
+        "title": {
+          "en": "Fix review",
+          "es": "Revisión del arreglo"
+        },
+        "back": {
+          "en": "Back to Activity",
+          "es": "Volver a Actividad"
+        },
+        "notFound": {
+          "en": "No review exists for this option yet.",
+          "es": "Aún no existe una revisión para esta opción."
+        },
+        "explanationTitle": {
+          "en": "What the problem was and what changes",
+          "es": "Cuál era el problema y qué cambia"
+        },
+        "whatWentWrong": {
+          "en": "What went wrong",
+          "es": "Qué salió mal"
+        },
+        "why": {
+          "en": "Why",
+          "es": "Por qué"
+        },
+        "theFix": {
+          "en": "The fix",
+          "es": "El arreglo"
+        },
+        "whatElse": {
+          "en": "What else it touches",
+          "es": "Qué más toca"
+        },
+        "theTest": {
+          "en": "The test",
+          "es": "La prueba"
+        },
+        "branch": {
+          "en": "Branch: {{branch}}",
+          "es": "Rama: {{branch}}"
+        },
+        "checkTitle": {
+          "en": "The check, run again",
+          "es": "La verificación, ejecutada de nuevo"
+        },
+        "checkLine": {
+          "en": "Difference before {{before}}, after {{after}}.",
+          "es": "Diferencia antes {{before}}, después {{after}}."
+        },
+        "checkOk": {
+          "en": "The difference closes.",
+          "es": "La diferencia se cierra."
+        },
+        "checkBad": {
+          "en": "The difference does not close: the fix is not ready.",
+          "es": "La diferencia no se cierra: el arreglo no está listo."
+        },
+        "movesTitle": {
+          "en": "What moves",
+          "es": "Qué se mueve"
+        },
+        "nothingElse": {
+          "en": "Nothing else moved.",
+          "es": "No se movió nada más."
+        },
+        "unpredicted": {
+          "en": "Moved, and not predicted",
+          "es": "Se movió y no estaba previsto"
+        },
+        "predictedNotMoved": {
+          "en": "Predicted, but did not move",
+          "es": "Estaba previsto, pero no se movió"
+        },
+        "moveLine": {
+          "en": "{{path}}: {{before}} → {{after}}",
+          "es": "{{path}}: {{before}} → {{after}}"
+        },
+        "capturesTitle": {
+          "en": "Pages before and after",
+          "es": "Páginas antes y después"
+        },
+        "before": {
+          "en": "Before",
+          "es": "Antes"
+        },
+        "after": {
+          "en": "After",
+          "es": "Después"
+        },
+        "diff": {
+          "en": "Difference",
+          "es": "Diferencia"
+        },
+        "unchangedPages": {
+          "en": "Pages that did not change: {{pages}}",
+          "es": "Páginas que no cambiaron: {{pages}}"
+        },
+        "diffTitle": {
+          "en": "The change in code",
+          "es": "El cambio en el código"
+        },
+        "takeFix": {
+          "en": "Take the fix",
+          "es": "Tomar el arreglo"
+        },
+        "takeCopied": {
+          "en": "Commands copied",
+          "es": "Comandos copiados"
+        },
+        "takeBlocked": {
+          "en": "Take the fix opens once you have seen the change nobody predicted.",
+          "es": "Tomar el arreglo se habilita cuando hayas visto el cambio que nadie previó."
+        },
+        "acknowledge": {
+          "en": "I've seen this",
+          "es": "Lo he visto"
+        },
+        "acknowledgePending": {
+          "en": "Saving…",
+          "es": "Guardando…"
+        },
+        "acknowledgedAt": {
+          "en": "Seen {{when}}.",
+          "es": "Visto {{when}}."
+        },
+        "noRemote": {
+          "en": "The clone remote is not configured, so there are no commands to copy.",
+          "es": "El remoto de clonado no está configurado, así que no hay comandos que copiar."
+        }
+      },
       "patterns": {
         "brokerListedMissing": {
           "en": "A movement the broker's list states is missing",

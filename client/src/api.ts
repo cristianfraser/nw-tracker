@@ -991,6 +991,24 @@ export const api = {
   conditionFindingDismiss: (id: number) => j<unknown>(`/api/conditions/findings/${id}/dismiss`, { method: "POST" }),
   conditionFindingDisclosure: (id: number, body: ConditionReq.ConditionDisclosureInput) =>
     j<unknown>(`/api/conditions/findings/${id}/disclosure`, { method: "POST", body: JSON.stringify(body) }),
+  /** One option's fix review (404 = none yet, null). */
+  conditionFixReview: async (id: number, option: ConditionReq.TriageOptionId) => {
+    try {
+      return await j<import("nw-tracker-contracts/dto/conditionFindings").ConditionFixReviewDto>(
+        `/api/conditions/findings/${id}/review?option=${option}`
+      );
+    } catch (e) {
+      if (e instanceof ApiStatusError && e.status === 404) return null;
+      throw e;
+    }
+  },
+  conditionFixReviewBuild: (id: number, option: ConditionReq.TriageOptionId) =>
+    j<import("nw-tracker-contracts/dto/conditionFindings").ConditionFixReviewDto>(`/api/conditions/findings/${id}/review`, {
+      method: "POST",
+      body: JSON.stringify({ option }),
+    }),
+  conditionFixReviewAcknowledge: (id: number, option: ConditionReq.TriageOptionId) =>
+    j<unknown>(`/api/conditions/findings/${id}/review/acknowledge`, { method: "POST", body: JSON.stringify({ option }) }),
   conditionAutoFixes: () =>
     j<import("nw-tracker-contracts/dto/conditionFindings").ConditionAutoFixesResponse>("/api/conditions/auto-fixes"),
   conditionFixPatternMode: (pattern: string, body: ConditionReq.TriageFixPatternPatchInput) =>

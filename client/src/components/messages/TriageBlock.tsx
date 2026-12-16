@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import { Button, Input, Textarea } from "@crfrsr/ui";
 import type {
   ConditionFindingApplyResponse,
@@ -13,6 +14,7 @@ import {
   useConditionAnswersMutation,
   useConditionApplyMutation,
   useConditionDismissMutation,
+  useConditionFixReviewBuildMutation,
   useConditionDisclosureMutation,
   useConditionTriageNowMutation,
   useConditionUndoMutation,
@@ -60,6 +62,45 @@ function AppliedLine({ finding }: { finding: ConditionFindingDto }) {
   return <p className={styles.applied}>{t(key, { when, confirmed: formatWhen(finding.confirmed_at) })}</p>;
 }
 
+/** «Review the fix» when the option has a ready review, else a way to build one (§4.7). */
+function ReviewControl({
+  finding,
+  option,
+  canWrite,
+  build,
+}: {
+  finding: ConditionFindingDto;
+  option: TriageOption;
+  canWrite: boolean;
+  build: ReturnType<typeof useConditionFixReviewBuildMutation>;
+}) {
+  const { t } = useTranslation();
+  const review = finding.reviews.find((r) => r.option_id === option.id);
+  const buildable = finding.verdict === "code_bug" || (finding.verdict === "data_fix" && option.actions.length > 0);
+  if (review?.status === "ready") {
+    return (
+      <p className={styles.hint}>
+        <Link to={`/panel/activity/fixes/${finding.id}?option=${option.id}`}>{t("activity.triage.review.link")}</Link>
+      </p>
+    );
+  }
+  if (review?.status === "building" || build.isPending) {
+    return <p className={styles.hint}>{t("activity.triage.review.building")}</p>;
+  }
+  if (!buildable || !canWrite) return null;
+  return (
+    <>
+      {review?.status === "failed" ? <p className="error">{t("activity.triage.review.failed")}</p> : null}
+      <div className={styles.buttons}>
+        <Button variant="secondary" size="sm" onClick={() => build.mutate({ id: finding.id, option: option.id })}>
+          {t("activity.triage.review.build")}
+        </Button>
+      </div>
+      <ErrorLine error={build.error} />
+    </>
+  );
+}
+
 function OptionCard({
   finding,
   option,
@@ -76,6 +117,7 @@ function OptionCard({
   const { t } = useTranslation();
   const apply = useConditionApplyMutation();
   const undo = useConditionUndoMutation();
+  const buildReview = useConditionFixReviewBuildMutation();
   const [copied, setCopied] = useState<"ok" | "failed" | null>(null);
   const applied = isApplied(finding);
   const mine = applied && finding.applied_option === option.id;
@@ -157,6 +199,7 @@ function OptionCard({
           ) : null}
         </div>
       ) : null}
+      <ReviewControl finding={finding} option={option} canWrite={canWrite} build={buildReview} />
       {finding.verdict === "data_fix" && !applied && !enabled ? (
         <p className={styles.hint}>
           {blocked ? t("activity.triage.option.blockedByQuestion") : t("activity.triage.option.needsPreview")}

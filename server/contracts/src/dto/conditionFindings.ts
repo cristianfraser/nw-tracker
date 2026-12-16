@@ -122,6 +122,8 @@ export interface ConditionAutoFixesResponse {
 /** `GET /api/conditions/findings/:id/review?option=` (§4.6, §4.7). */
 export interface ConditionFixReviewDto {
   finding_id: number;
+  /** The condition the finding is about (for «Investigate again»). */
+  condition_key: string;
   option_id: TriageOptionId;
   kind: "code" | "data";
   status: "building" | "ready" | "failed";

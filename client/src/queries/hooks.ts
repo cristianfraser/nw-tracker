@@ -492,7 +492,19 @@ export function useMessagesAttention() {
   return useQuery({
     queryKey: queryKeys.messagesAttention(),
     queryFn: () => api.messagesAttention(),
-    refetchInterval: 30_000,
+    // Faster while a fix review is being built, so its link appears (docs/condition-triage-plan.md §4.7).
+    refetchInterval: (query) =>
+      query.state.data?.open.some((c) => c.finding?.reviews.some((r) => r.status === "building")) ? 10_000 : 30_000,
+  });
+}
+
+/** One option's fix review (null while none exists); refetched every 10 s while it builds. */
+export function useConditionFixReview(findingId: number, option: "a" | "b" | "c", enabled: boolean) {
+  return useQuery({
+    enabled,
+    queryKey: queryKeys.conditionFixReview(findingId, option),
+    queryFn: () => api.conditionFixReview(findingId, option),
+    refetchInterval: (query) => (query.state.data?.status === "building" ? 10_000 : false),
   });
 }
 
@@ -728,6 +740,18 @@ export function useConditionApplyMutation() {
     (v: { id: number; option: "a" | "b" | "c"; dry_run: boolean }) =>
       api.conditionFindingApply(v.id, { option: v.option, dry_run: v.dry_run }),
     (v) => !v.dry_run
+  );
+}
+
+export function useConditionFixReviewBuildMutation() {
+  return useConditionWriteMutation((v: { id: number; option: "a" | "b" | "c" }) =>
+    api.conditionFixReviewBuild(v.id, v.option)
+  );
+}
+
+export function useConditionFixReviewAcknowledgeMutation() {
+  return useConditionWriteMutation((v: { id: number; option: "a" | "b" | "c" }) =>
+    api.conditionFixReviewAcknowledge(v.id, v.option)
   );
 }
 

@@ -61,6 +61,7 @@ const FlowsPlPage = lazyPage(() => import("./pages/FlowsPlPage"), "FlowsPlPage")
 const IncomePage = lazyPage(() => import("./pages/IncomePage"), "IncomePage");
 const AccountsPanelPage = lazyPage(() => import("./pages/panel/AccountsPanelPage"), "AccountsPanelPage");
 const ActivityPage = lazyPage(() => import("./pages/panel/ActivityPage"), "ActivityPage");
+const FixReviewPage = lazyPage(() => import("./pages/panel/FixReviewPage"), "FixReviewPage");
 const DocumentsPage = lazyPage(() => import("./pages/panel/DocumentsPage"), "DocumentsPage");
 const SettingsPage = lazyPage(() => import("./pages/panel/SettingsPage"), "SettingsPage");
 const MirrorPairsPanelPage = lazyPage(
@@ -192,6 +193,7 @@ function AppTree() {
                   element={PANEL_SUBROUTE_ELEMENTS[route.slug]}
                 />
               ))}
+              {DEMO_BUILD ? null : <Route path="activity/fixes/:findingId" element={<FixReviewPage />} />}
             </Route>
             <Route path="/account/:id" element={<AccountDetailPage />} />
             {DEMO_TOUR_ENABLED ? <Route path="/privacy" element={<PrivacyPage />} /> : null}

@@ -1,0 +1,101 @@
+/* The fix review page (FixReviewPage.tsx). The captures sit side by side while their tile is wide and
+   stack when it is narrow (container query); the code diff wraps inside its own box. */
+.explanation {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.explanation dt {
+  font-size: var(--font-size-card-meta);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.explanation dd {
+  margin: 0.1rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.moves {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.3rem;
+  overflow-wrap: anywhere;
+}
+
+.moveTag {
+  display: block;
+  font-size: var(--font-size-card-meta);
+  font-weight: 600;
+}
+
+.moveTag:empty {
+  display: none;
+}
+
+.unpredicted {
+  color: var(--negative);
+}
+
+.notMoved {
+  color: var(--warning);
+}
+
+.page {
+  container: review-page / inline-size;
+  margin-bottom: 1rem;
+}
+
+.shots {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+}
+
+@container review-page (min-width: 40rem) {
+  .shots {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.page figure {
+  margin: 0;
+  min-width: 0;
+}
+
+.page figcaption {
+  font-size: var(--font-size-card-meta);
+  color: var(--muted);
+}
+
+.page img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--hairline);
+}
+
+.diffImage {
+  margin-top: 0.5rem;
+}
+
+.diff {
+  margin: 0;
+  padding: 0.6rem;
+  max-height: 32rem;
+  overflow: auto;
+  border: 1px solid var(--hairline);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-card-meta);
+  white-space: pre;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}

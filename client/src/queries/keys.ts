@@ -104,6 +104,7 @@ export const queryKeys = {
   messagesUnattached: () => ["messages", "unattached"] as const,
   /** Under the messages prefix: a condition fix write invalidates it with the attention list. */
   conditionAutoFixes: () => ["messages", "conditionAutoFixes"] as const,
+  conditionFixReview: (findingId: number, option: string) => ["messages", "conditionFixReview", findingId, option] as const,
   usageReport: (days: number) => ["usage", "report", days] as const,
   usageEndpointTrend: (key: string, days: number) => ["usage", "trend", key, days] as const,
   syncStatus: () => ["syncStatus"] as const,
