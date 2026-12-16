@@ -1,0 +1,234 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { brokerMovementsKind, type BrokerMovement } from "nw-tracker-contracts";
+import { db } from "./db.js";
+import { insertMovement } from "./movementWrites.js";
+import { applyFintualWalletList } from "./fintualWalletListApply.js";
+import { markFintualDuplicates, type FintualPlannedMovement } from "./fintualEmailImport.js";
+import { brokerNotification } from "./test/brokerNotificationFixtures.js";
+
+const PREFIX = "vitest fintual wallet list";
+const TICKER = "ZZWL";
+const READ_AT = "2097-11-30T12:00:00-03:00";
+
+let wallet = 0;
+let pesos = 0;
+let bank = 0;
+let stock = 0;
+
+function account(slug: string, name: string, ticker: string | null = null): number {
+  const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = ?`).get(slug) as { id: number };
+  return Number(
+    db
+      .prepare(`INSERT INTO accounts (asset_group_id, name, exclude_from_group_totals, created_at, import_key, equity_ticker) VALUES (?, ?, 0, datetime('now'), ?, ?)`)
+      .run(group.id, `${PREFIX} ${name}`, `vitest:fintual-wallet-list|${name}`, ticker).lastInsertRowid
+  );
+}
+
+function mv(kind: BrokerMovement["kind"], day: string, amount: number, extra: Partial<BrokerMovement> = {}): BrokerMovement {
+  return {
+    movement_id: `vitest-${kind}-${day}-${amount}`,
+    kind,
+    ticker: kind === "buy" || kind === "sell" || kind === "dividend" ? TICKER : null,
+    occurred_on: day,
+    occurred_at: `${day}T15:00:00Z`,
+    amount,
+    currency: "usd",
+    units: kind === "buy" || kind === "sell" ? "1.5" : null,
+    price: null,
+    commission: null,
+    order_id: null,
+    title: `${kind} ${day}`,
+    dividend: null,
+    incomplete: null,
+    ...(kind === "deposit" ? { counter: { amount: 95000, currency: "clp" } } : {}),
+    ...extra,
+  };
+}
+
+function list(movements: BrokerMovement[], balance: number) {
+  return brokerMovementsKind.payload.parse({ broker: "fintual", read_at: READ_AT, movements, wallet_balance: balance });
+}
+
+function agreeingReadAt(readAt: string): void {
+  db.prepare(
+    `INSERT INTO broker_balance_reads (broker, source_ref, read_at, currency, account_id, broker_cash, stated_json, ledger_cash, diff, status, streak)
+     VALUES ('fintual', 'vitest-fintual-wallet-list', ?, 'usd', ?, 0, '{}', 0, 0, 'ok', 0)`
+  ).run(readAt, wallet);
+}
+
+beforeAll(() => {
+  wallet = account("cash_eqs__cash_savings__broker_usd__usd", "USD");
+  pesos = account("cash_eqs__cash_savings__broker_clp__clp", "CLP");
+  bank = account("cash_eqs__cuenta_usd__usd", "bank USD");
+  stock = account("brokerage_acciones__spy", "stock", TICKER);
+  db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'fintual|usd')`).run(wallet);
+  db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'fintual|clp')`).run(pesos);
+});
+
+afterEach(() => {
+  db.prepare(`DELETE FROM broker_balance_reads WHERE account_id = ?`).run(wallet);
+  db.prepare(`DELETE FROM broker_withdrawal_requests WHERE message_id LIKE 'vitest-fintual-wallet-list%'`).run();
+  db.prepare(`DELETE FROM movements WHERE from_account_id IN (?, ?, ?, ?) OR to_account_id IN (?, ?, ?, ?) OR account_id IN (?, ?, ?, ?)`).run(
+    wallet, pesos, bank, stock, wallet, pesos, bank, stock, wallet, pesos, bank, stock
+  );
+});
+
+afterAll(() => {
+  db.prepare(`DELETE FROM accounts WHERE id IN (?, ?, ?, ?)`).run(wallet, pesos, bank, stock);
+});
+
+/** The ledger shapes the mail importers and the wire booking write. */
+function seedLedger(): void {
+  insertMovement({ fromAccountId: pesos, toAccountId: wallet, amount: 95000, currency: "clp", counterAmount: 100, counterCurrency: "usd", occurredOn: "2097-10-01", flowKind: "fx_exchange" });
+  insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 60, currency: "usd", occurredOn: "2097-10-02", unitsDelta: "1.5", flowKind: "stock_buy" });
+  insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 2.5, currency: "usd", occurredOn: "2097-10-21", flowKind: "dividend_payout" });
+  insertMovement({ accountId: wallet, amount: 0.4, currency: "usd", occurredOn: "2097-10-31", flowKind: "savings_earnings" });
+  insertMovement({ fromAccountId: wallet, toAccountId: bank, amount: 20, currency: "usd", occurredOn: "2097-11-06", flowKind: null });
+  insertMovement({ accountId: wallet, amount: 5, currency: "usd", occurredOn: "2097-11-06", flowKind: "cash_fee" });
+}
+
+const SEEDED = [
+  mv("deposit", "2097-10-01", 100),
+  mv("buy", "2097-10-02", 60),
+  mv("dividend", "2097-10-20", 2.5),
+  mv("interest", "2097-10-31", 0.4),
+  mv("withdrawal", "2097-11-03", 25),
+];
+const SEEDED_BALANCE = 100 - 60 + 2.5 + 0.4 - 25;
+
+describe("applyFintualWalletList", () => {
+  it("pairs every listed movement with the row the mails and wires wrote, and writes nothing", () => {
+    seedLedger();
+    const d = applyFintualWalletList(list(SEEDED, SEEDED_BALANCE));
+    expect(d.movements.map((m) => m.state)).toEqual(["duplicate", "duplicate", "duplicate", "duplicate", "duplicate"]);
+    expect(d.movements[2]!.detail).toMatch(/\+1 d/);
+    expect(d.movements[4]!.detail).toMatch(/\+ fee/);
+    expect(d.inserted).toBe(0);
+    expect(d.problems).toEqual([]);
+    expect(d.ledger_only).toEqual([]);
+  });
+
+  it("books what the ledger lacks after the last agreeing read, in the mail planner's shapes, once", () => {
+    seedLedger();
+    agreeingReadAt("2097-11-10T12:00:00-03:00");
+    const fresh = [mv("dividend", "2097-11-20", 3), mv("buy", "2097-11-21", 3, { units: "0.1" }), mv("deposit", "2097-11-22", 50, { counter: { amount: 47500, currency: "clp" } }), mv("interest", "2097-11-30", 0.2)];
+    const payload = list([...SEEDED, ...fresh], SEEDED_BALANCE + 3 - 3 + 50 + 0.2);
+    const d = applyFintualWalletList(payload);
+    expect(d.inserted).toBe(4);
+    expect(d.problems).toEqual([]);
+    const written = db
+      .prepare(`SELECT from_account_id AS f, to_account_id AS t, account_id AS a, amount, currency, counter_amount AS ca, units_delta AS u, flow_kind AS k FROM movements WHERE occurred_on >= '2097-11-20' ORDER BY occurred_on`)
+      .all();
+    expect(written).toEqual([
+      { f: stock, t: wallet, a: null, amount: 3, currency: "usd", ca: null, u: null, k: "dividend_payout" },
+      { f: wallet, t: stock, a: null, amount: 3, currency: "usd", ca: null, u: 0.1, k: "stock_buy" },
+      { f: pesos, t: wallet, a: null, amount: 47500, currency: "clp", ca: 50, u: null, k: "fx_exchange" },
+      { f: null, t: null, a: wallet, amount: 0.2, currency: "usd", ca: null, u: null, k: "savings_earnings" },
+    ]);
+    // The same list again finds every row on file.
+    const again = applyFintualWalletList(payload);
+    expect(again.inserted).toBe(0);
+    expect(again.movements.every((m) => m.state === "duplicate")).toBe(true);
+  });
+
+  it("never books a movement older than the last agreeing read, nor anything with no agreeing read on file", () => {
+    seedLedger();
+    const missing = mv("dividend", "2097-11-05", 1);
+    const payload = list([...SEEDED, missing], SEEDED_BALANCE + 1);
+    const none = applyFintualWalletList(payload);
+    expect(none.inserted).toBe(0);
+    expect(none.movements[5]!.state).toBe("manual");
+    expect(none.problems[0]).toMatch(/no read of the wallet balance has agreed/);
+
+    agreeingReadAt("2097-11-10T12:00:00-03:00");
+    const older = applyFintualWalletList(payload);
+    expect(older.inserted).toBe(0);
+    expect(older.problems[0]).toMatch(/older than the last read that agreed/);
+  });
+
+  it("leaves an unbooked withdrawal to the wire mails while its request is on file, and reports one with none", () => {
+    agreeingReadAt("2097-01-01T00:00:00Z");
+    const wd = mv("withdrawal", "2097-11-25", 40);
+    const d = applyFintualWalletList(list([mv("deposit", "2097-11-20", 100), wd], 60));
+    expect(d.movements[1]!.state).toBe("manual");
+    expect(d.problems.some((p) => p.includes("withdrawal"))).toBe(true);
+    db.prepare(
+      `INSERT INTO broker_withdrawal_requests (message_id, broker, requested_at, subject, currency, gross_amount, net_amount, destination_account, due_on)
+       VALUES ('vitest-fintual-wallet-list-wd', 'fintual', '2097-11-25T10:00:00-03:00', 'vitest', 'usd', 40, 35, '000', '2097-11-28')`
+    ).run();
+    const open = applyFintualWalletList(list([mv("deposit", "2097-11-20", 100), wd], 60));
+    expect(open.movements[1]!.state).toBe("open");
+    expect(open.problems.some((p) => p.includes("withdrawal"))).toBe(false);
+  });
+
+  it("reports a wallet row no listed movement stands for", () => {
+    seedLedger();
+    const extra = insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 7, currency: "usd", occurredOn: "2097-10-25", flowKind: "dividend_payout" });
+    const d = applyFintualWalletList(list(SEEDED, SEEDED_BALANCE));
+    expect(d.ledger_only).toEqual([{ movement_id: extra, occurred_on: "2097-10-25", amount: 7, flow_kind: "dividend_payout" }]);
+    expect(d.problems).toEqual([expect.stringMatching(/in the app but not in Fintual's list/)]);
+  });
+
+  it("pairs two same-money dividends with two rows, never one row twice", () => {
+    agreeingReadAt("2097-01-01T00:00:00Z");
+    insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 2, currency: "usd", occurredOn: "2097-10-10", flowKind: "dividend_payout" });
+    const d = applyFintualWalletList(list([mv("dividend", "2097-10-10", 2), mv("dividend", "2097-10-11", 2, { movement_id: "twin" })], 4));
+    expect(d.movements.map((m) => m.state).sort()).toEqual(["duplicate", "new"]);
+    expect(d.inserted).toBe(1);
+  });
+});
+
+describe("a row the list booked, against the mail that comes later", () => {
+  function mailRow(over: Partial<FintualPlannedMovement>): FintualPlannedMovement {
+    return {
+      source: brokerNotification({ kind: "dividend", subject: "vitest", occurred_at: "2097-11-21T12:00:00Z", ticker: TICKER, amount: 1, currency: "usd" }),
+      occurred_on: "2097-11-21",
+      from_account_id: null,
+      to_account_id: null,
+      account_id: null,
+      amount: 0,
+      currency: "usd",
+      counter_amount: null,
+      counter_currency: null,
+      create_account: null,
+      units_delta: null,
+      flow_kind: null,
+      note: "vitest",
+      duplicate_of: null,
+      requires_manual: null,
+      ...over,
+    };
+  }
+
+  it("is the duplicate the mail planner finds for the dividend, the buy and the dollar purchase", () => {
+    agreeingReadAt("2097-01-01T00:00:00Z");
+    const d = applyFintualWalletList(
+      list(
+        [
+          mv("deposit", "2097-11-20", 100, { counter: { amount: 95000, currency: "clp" } }),
+          mv("dividend", "2097-11-20", 3),
+          mv("buy", "2097-11-21", 60, { units: "1.5" }),
+        ],
+        43
+      )
+    );
+    expect(d.inserted).toBe(3);
+    const ids = d.movements.map((m) => Number(/movement (\d+)/.exec(m.detail ?? "")?.[1]));
+    const mails = markFintualDuplicates([
+      mailRow({ from_account_id: pesos, to_account_id: wallet, amount: 95000, currency: "clp", counter_amount: 100, counter_currency: "usd", flow_kind: "fx_exchange", occurred_on: "2097-11-21" }),
+      mailRow({ from_account_id: stock, to_account_id: wallet, amount: 3, flow_kind: "dividend_payout", occurred_on: "2097-11-23" }),
+      mailRow({ from_account_id: wallet, to_account_id: stock, amount: 60, units_delta: "1.5", flow_kind: "stock_buy" }),
+    ]);
+    expect(mails.map((m) => m.duplicate_of)).toEqual(ids);
+  });
+});
+
+describe("the Fintual wallet list contract", () => {
+  it("refuses a list that does not add up to the balance, or a purchase without its pesos", () => {
+    expect(() => list([mv("deposit", "2097-10-01", 100)], 99.99)).toThrow(/does not add up/);
+    expect(() => list([mv("deposit", "2097-10-01", 100, { counter: undefined })], 100)).toThrow(/purchases with their pesos/);
+    expect(() =>
+      brokerMovementsKind.payload.parse({ broker: "fintual", read_at: READ_AT, movements: [mv("dividend", "2097-10-01", 1)] })
+    ).toThrow(/interest movements only/);
+  });
+});

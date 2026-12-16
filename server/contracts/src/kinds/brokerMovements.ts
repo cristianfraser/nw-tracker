@@ -72,8 +72,34 @@ export const brokerMovementSchema = z
      * it in the ledger: only one it would have to write blocks the read.
      */
     incomplete: z.string().min(1).max(500).nullable(),
+    /**
+     * The other leg of a currency purchase: a Fintual dollar purchase (`deposit` in dollars) states
+     * the pesos it cost here. Absent on every other movement.
+     */
+    counter: z.object({ amount: z.number().positive(), currency: currencyCodeSchema }).strict().optional(),
   })
   .strict();
+
+/** What a Fintual wallet movement does to the dollar balance: + in, − out. */
+const FINTUAL_WALLET_SIGN: Partial<Record<BrokerMovement["kind"], 1 | -1>> = {
+  interest: 1,
+  dividend: 1,
+  deposit: 1,
+  sell: 1,
+  buy: -1,
+  withdrawal: -1,
+};
+
+/**
+ * The balance a complete Fintual wallet list adds up to, in cents (movement amounts are positive);
+ * NaN when a movement is of a kind the wallet list never holds.
+ */
+export function fintualWalletListCents(movements: readonly BrokerMovement[]): number {
+  return movements.reduce((sum, m) => {
+    const sign = FINTUAL_WALLET_SIGN[m.kind];
+    return sign == null ? Number.NaN : sum + sign * Math.round(m.amount * 100);
+  }, 0);
+}
 
 export type BrokerMovement = z.infer<typeof brokerMovementSchema>;
 
@@ -89,6 +115,12 @@ export type BrokerMovement = z.infer<typeof brokerMovementSchema>;
  * v3 (2026-12-02): the dividends record (Racional's dividends API, staged before 2026-11-18) is
  * gone with its `dividends` field, and `movements` is always the list read; a movement's own
  * `dividend` carries its breakdown.
+ *
+ * A Fintual read with `wallet_balance` (2026-12-15) is the wallet's WHOLE dollar list — interest,
+ * dividends, dollar purchases (with their pesos in `counter`), filled buys and sells (with their
+ * shares), withdrawals — read when the stated balance differs from the ledger: every amount is
+ * positive, and the list must add up to the balance to the cent (a list that does not is
+ * incomplete and is refused). Without it a Fintual read is the interest list alone.
  */
 export const brokerMovementsKind = defineIngestKind({
   kind: "broker.movements",
@@ -100,10 +132,31 @@ export const brokerMovementsKind = defineIngestKind({
       broker: z.enum(["racional", "fintual"]),
       read_at: z.iso.datetime({ offset: true }),
       movements: z.array(brokerMovementSchema),
+      /** Fintual only: the dollar balance the wallet stated with this list (see above). */
+      wallet_balance: z.number().nonnegative().optional(),
     })
     .strict()
-    .refine((p) => p.broker !== "fintual" || p.movements.every((m) => m.kind === "interest"), {
-      message: "a Fintual read carries interest movements only",
+    .refine((p) => p.broker !== "fintual" || p.wallet_balance != null || p.movements.every((m) => m.kind === "interest"), {
+      message: "a Fintual read without its wallet balance carries interest movements only",
+    })
+    .refine((p) => p.wallet_balance == null || p.broker === "fintual", {
+      message: "only a Fintual read states a wallet balance",
+    })
+    .refine(
+      (p) =>
+        p.wallet_balance == null ||
+        p.movements.every(
+          (m) =>
+            m.currency === "usd" && // convention-ok: Fintual's stock wallet holds dollars only
+            m.amount > 0 &&
+            m.kind in FINTUAL_WALLET_SIGN &&
+            (m.kind === "deposit") === (m.counter != null) &&
+            ((m.kind === "buy" || m.kind === "sell") === (m.ticker != null && (m.units != null || m.incomplete != null)))
+        ),
+      { message: "a Fintual wallet list holds positive dollar movements of its kinds: purchases with their pesos, trades with their ticker and shares" }
+    )
+    .refine((p) => p.wallet_balance == null || fintualWalletListCents(p.movements) === Math.round(p.wallet_balance * 100), {
+      message: "the Fintual wallet list does not add up to the wallet balance — the list is incomplete",
     }),
 });
 
@@ -134,4 +187,9 @@ export type BrokerMovementsApplyDetails = {
   clean: boolean;
   /** Notifications sent before this instant are answered by a read (the server's coverage after this one). */
   clean_through: string | null;
+  /**
+   * A Fintual wallet list only: ledger rows of the dollar wallet no listed movement stands for
+   * (in the app, not at Fintual).
+   */
+  ledger_only?: { movement_id: number; occurred_on: string; amount: number; flow_kind: string | null }[];
 };

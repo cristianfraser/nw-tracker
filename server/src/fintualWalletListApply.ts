@@ -1,0 +1,281 @@
+/**
+ * Fintual's whole dollar-wallet list (`broker.movements` broker `fintual` with `wallet_balance`),
+ * read when the wallet's stated balance differs from the Fintual USD ledger (`brokerBalances.ts`):
+ * each listed movement is paired with the ledger row that stands for it, and what the mails never
+ * booked is booked from the list, in the shapes the mail planner writes, so a mail that arrives
+ * later finds the row on file (`markFintualDuplicates`).
+ *
+ * Pairing is one to one across the whole list (`claimLedgerRows`), nearest day first, by the legs
+ * and the dollars (a dollar purchase by both its dollars and its pesos), within the broker's
+ * settlement window (`BROKER_SETTLEMENT_WINDOW_DAYS`); a withdrawal pairs with the transfer that
+ * left the wallet for its net, plus the `cash_fee` of the rest, up to {@link WITHDRAWAL_WIRE_DAYS}
+ * later (the wire's value day).
+ *
+ * What may be written:
+ * - only interest, dividends, dollar purchases, buys and sells — a withdrawal is booked from the
+ *   wire mails (`incomingWires.ts`), which know the destination and the fee; one not booked yet is
+ *   `open` while Fintual's request mail is on file unbooked, else a problem;
+ * - only movements Fintual dated after the last read whose balance agreed with the ledger: a gap
+ *   older than that is a problem for a person (the ledger agreed with it once, so it is something
+ *   else), and with no agreeing read on file nothing is written.
+ *
+ * Ledger rows of the wallet no listed movement stands for are reported (`ledger_only`) as problems:
+ * in the app, not at Fintual.
+ */
+import type { BrokerMovement, BrokerMovementsApplyDetails, BrokerMovementsPayload } from "nw-tracker-contracts";
+import { daysBetweenIso } from "nw-tracker-contracts";
+import { db } from "./db.js";
+import { insertMovement } from "./movementWrites.js";
+import { BROKER_SETTLEMENT_WINDOW_DAYS, fintualClpBalanceAccountId, fintualUsdAccountId } from "./brokerAdapter.js";
+import { accountsWithEquityTicker, accountsWithEquityTickerAtBroker, equityTickerForAccount } from "./accountEquityTicker.js";
+import { SAVINGS_EARNINGS_FLOW_KIND } from "./cashAccountInterest.js";
+import { claimLedgerRows, type LedgerCandidate } from "./matching/ledgerClaims.js";
+import { signedNativeDeltaForAccountMovement } from "./movementTransfer.js";
+
+/** A withdrawal's wire lands on its value day, a few business days after Fintual executes it. */
+const WITHDRAWAL_WIRE_DAYS = 10;
+
+type LedgerRow = {
+  id: number;
+  occurred_on: string;
+  account_id: number | null;
+  from_account_id: number | null;
+  to_account_id: number | null;
+  amount: number;
+  currency: string;
+  counter_amount: number | null;
+  counter_currency: string | null;
+  flow_kind: string | null;
+  units_delta: number | null;
+};
+
+type Row = BrokerMovementsApplyDetails["movements"][number];
+
+const cents = (n: number): number => Math.round(n * 100);
+
+/** The dollars a ledger row moves on the wallet, signed: + into it, − out of it (the balance reader's rule). */
+function walletDollars(r: LedgerRow, walletId: number): number {
+  return signedNativeDeltaForAccountMovement(r, walletId, "usd");
+}
+
+function withinDays(listDay: string, ledgerDay: string, before: number, after: number): number | null {
+  const d = daysBetweenIso(listDay, ledgerDay);
+  return d >= -before && d <= after ? Math.abs(d) : null;
+}
+
+export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerMovementsApplyDetails {
+  if (payload.wallet_balance == null) throw new Error("applyFintualWalletList: a list without its wallet balance");
+  const wallet = fintualUsdAccountId();
+  const pesoBalance = fintualClpBalanceAccountId();
+  const problems: string[] = [];
+  const movements = payload.movements;
+
+  const ledger = db
+    .prepare(
+      `SELECT id, occurred_on, account_id, from_account_id, to_account_id, amount, currency,
+              counter_amount, counter_currency, flow_kind, units_delta
+       FROM movements WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?
+       ORDER BY occurred_on, id`
+    )
+    .all(wallet, wallet, wallet) as LedgerRow[];
+  const lastAgreeing = db
+    .prepare(
+      `SELECT read_at FROM broker_balance_reads
+       WHERE account_id = ? AND currency = 'usd' AND status = 'ok' ORDER BY id DESC LIMIT 1`
+    )
+    .get(wallet) as { read_at: string } | undefined;
+  const writableAfterMs = lastAgreeing ? Date.parse(lastAgreeing.read_at) : null;
+
+  const holders = new Map<string, number[]>();
+  const holdersOf = (ticker: string): number[] => {
+    let ids = holders.get(ticker);
+    if (!ids) holders.set(ticker, (ids = accountsWithEquityTicker(ticker)));
+    return ids;
+  };
+  const isStock = (id: number | null): boolean => id != null && equityTickerForAccount(id) != null;
+
+  const candidatesOf = (m: BrokerMovement): LedgerCandidate[] => {
+    const out: LedgerCandidate[] = [];
+    for (const r of ledger) {
+      let distance: number | null = null;
+      const dollars = walletDollars(r, wallet);
+      switch (m.kind) {
+        case "interest":
+          if (r.account_id === wallet && r.flow_kind === SAVINGS_EARNINGS_FLOW_KIND && cents(dollars) === cents(m.amount)) {
+            distance = withinDays(m.occurred_on, r.occurred_on, BROKER_SETTLEMENT_WINDOW_DAYS, BROKER_SETTLEMENT_WINDOW_DAYS);
+          }
+          break;
+        case "dividend":
+        case "sell":
+          if (r.to_account_id === wallet && r.from_account_id != null && holdersOf(m.ticker ?? "").includes(r.from_account_id) && cents(dollars) === cents(m.amount)) {
+            distance = withinDays(m.occurred_on, r.occurred_on, BROKER_SETTLEMENT_WINDOW_DAYS, BROKER_SETTLEMENT_WINDOW_DAYS);
+          }
+          break;
+        case "buy":
+          if (r.from_account_id === wallet && r.to_account_id != null && holdersOf(m.ticker ?? "").includes(r.to_account_id) && cents(-dollars) === cents(m.amount)) {
+            distance = withinDays(m.occurred_on, r.occurred_on, BROKER_SETTLEMENT_WINDOW_DAYS, BROKER_SETTLEMENT_WINDOW_DAYS);
+          }
+          break;
+        case "deposit":
+          if (
+            r.to_account_id === wallet &&
+            r.counter_currency === "usd" && // convention-ok: the Fintual wallet is the broker's dollar account
+            r.currency === m.counter?.currency &&
+            cents(r.counter_amount ?? 0) === cents(m.amount) &&
+            Math.round(r.amount) === Math.round(m.counter.amount)
+          ) {
+            distance = withinDays(m.occurred_on, r.occurred_on, BROKER_SETTLEMENT_WINDOW_DAYS, BROKER_SETTLEMENT_WINDOW_DAYS);
+          }
+          break;
+        case "withdrawal":
+          // The net leaves for a bank account; the fee is a `cash_fee` row of its own, paired below.
+          if (r.from_account_id === wallet && !isStock(r.to_account_id) && r.to_account_id !== pesoBalance && cents(-dollars) <= cents(m.amount)) {
+            distance = withinDays(m.occurred_on, r.occurred_on, 0, WITHDRAWAL_WIRE_DAYS);
+          }
+          break;
+        default:
+          throw new Error(`Fintual wallet movement ${m.movement_id}: kind ${m.kind}`);
+      }
+      if (distance != null) out.push({ id: r.id, distance });
+    }
+    return out;
+  };
+
+  const claimed = claimLedgerRows(movements.map(candidatesOf));
+  const taken = new Set<number>(claimed.filter((id): id is number => id != null));
+  const byId = new Map(ledger.map((r) => [r.id, r]));
+
+  // A withdrawal whose transfer is short of the gross needs the fee row for the rest.
+  const feeOf = new Map<number, number>();
+  movements.forEach((m, i) => {
+    const id = claimed[i];
+    if (m.kind !== "withdrawal" || id == null) return;
+    const transfer = byId.get(id)!;
+    const rest = cents(m.amount) - cents(-walletDollars(transfer, wallet));
+    if (rest === 0) return;
+    const fee = ledger.find(
+      (r) =>
+        !taken.has(r.id) &&
+        r.account_id === wallet &&
+        r.flow_kind === "cash_fee" &&
+        cents(-walletDollars(r, wallet)) === rest &&
+        withinDays(m.occurred_on, r.occurred_on, 0, WITHDRAWAL_WIRE_DAYS) != null
+    );
+    if (fee) {
+      taken.add(fee.id);
+      feeOf.set(i, fee.id);
+    } else {
+      taken.delete(id);
+      claimed[i] = null;
+    }
+  });
+
+  const openRequests = db
+    .prepare(
+      `SELECT r.gross_amount FROM broker_withdrawal_requests r
+       LEFT JOIN incoming_wire_bookings b ON b.request_message_id = r.message_id
+       WHERE r.broker = 'fintual' AND r.currency = 'usd' AND b.request_message_id IS NULL`
+    )
+    .all() as { gross_amount: number }[];
+
+  type Write = { index: number; write: () => number };
+  const writes: Write[] = [];
+  const rows: Row[] = movements.map((m, i) => {
+    const base: Row = { occurred_on: m.occurred_on, kind: m.kind, amount: m.amount, currency: "usd", legs: "", units: m.units, state: "", detail: null };
+    const id = claimed[i];
+    if (id != null) {
+      const r = byId.get(id)!;
+      const fee = feeOf.get(i);
+      const days = daysBetweenIso(m.occurred_on, r.occurred_on);
+      return {
+        ...base,
+        state: "duplicate",
+        detail: `movement ${id}${fee != null ? ` + fee ${fee}` : ""} (${days === 0 ? "same day" : `${days > 0 ? "+" : ""}${days} d`})`,
+      };
+    }
+    const what = `${m.occurred_on} ${m.kind}${m.ticker ? ` ${m.ticker}` : ""} ${m.amount.toFixed(2)} usd`;
+    if (m.kind === "withdrawal") {
+      if (openRequests.some((r) => cents(r.gross_amount) === cents(m.amount))) {
+        return { ...base, state: "open", detail: "requested at Fintual; booked when the wire mails arrive" };
+      }
+      problems.push(`${what} — no transfer out of the wallet for it, and no unbooked withdrawal request mail; enter it by hand`);
+      return { ...base, state: "manual", detail: "withdrawals are booked from the wire mails" };
+    }
+    if (writableAfterMs == null || Date.parse(m.occurred_at) <= writableAfterMs) {
+      const why = writableAfterMs == null
+        ? "no read of the wallet balance has agreed with the ledger yet, so nothing is booked from the list"
+        : `older than the last read that agreed with the ledger (${lastAgreeing!.read_at})`;
+      problems.push(`${what} — not in the ledger, ${why}; enter it by hand`);
+      return { ...base, state: "manual", detail: why };
+    }
+    if (m.incomplete) {
+      problems.push(`${what} — not in the ledger and cannot be written: ${m.incomplete}`);
+      return { ...base, state: "blocked", detail: m.incomplete };
+    }
+    const note = `${m.title} — import:fintual-wallet|${m.movement_id}`.slice(0, 300);
+    switch (m.kind) {
+      case "interest":
+        writes.push({ index: i, write: () => insertMovement({ accountId: wallet, amount: m.amount, currency: "usd", occurredOn: m.occurred_on, note, flowKind: SAVINGS_EARNINGS_FLOW_KIND }) });
+        return { ...base, legs: `→ ${wallet}`, state: "new" };
+      case "deposit": {
+        const pesos = m.counter!;
+        writes.push({
+          index: i,
+          write: () =>
+            insertMovement({ fromAccountId: pesoBalance, toAccountId: wallet, amount: pesos.amount, currency: pesos.currency, counterAmount: m.amount, counterCurrency: "usd", occurredOn: m.occurred_on, note, flowKind: "fx_exchange" }),
+        });
+        return { ...base, legs: `${pesoBalance} → ${wallet}`, state: "new" };
+      }
+      case "dividend":
+      case "buy":
+      case "sell": {
+        const atFintual = accountsWithEquityTickerAtBroker(m.ticker!, wallet);
+        const all = holdersOf(m.ticker!);
+        const stock = all.length === 1 ? all[0]! : atFintual.length === 1 ? atFintual[0]! : null;
+        if (stock == null) {
+          const detail = `ticker ${m.ticker} is held by ${all.length} account(s), ${atFintual.length} traded against Fintual USD`;
+          problems.push(`${what} — not in the ledger; ${detail}`);
+          return { ...base, state: "manual", detail };
+        }
+        const into = m.kind === "buy";
+        const flowKind = m.kind === "dividend" ? "dividend_payout" : into ? "stock_buy" : "stock_sell";
+        const from = into ? wallet : stock;
+        const to = into ? stock : wallet;
+        writes.push({
+          index: i,
+          write: () =>
+            insertMovement({ fromAccountId: from, toAccountId: to, amount: m.amount, currency: "usd", occurredOn: m.occurred_on, note, unitsDelta: m.kind === "dividend" ? null : m.units, flowKind }),
+        });
+        return { ...base, legs: `${from} → ${to}`, state: "new" };
+      }
+      default:
+        throw new Error(`Fintual wallet movement ${m.movement_id}: kind ${m.kind}`);
+    }
+  });
+
+  const ledgerOnly = ledger
+    .filter((r) => !taken.has(r.id))
+    .map((r) => ({ movement_id: r.id, occurred_on: r.occurred_on, amount: walletDollars(r, wallet), flow_kind: r.flow_kind }))
+    .filter((r) => cents(r.amount) !== 0);
+  for (const r of ledgerOnly) {
+    problems.push(`movement ${r.movement_id} (${r.occurred_on}, ${r.amount.toFixed(2)} usd, ${r.flow_kind ?? "no flow kind"}) is in the app but not in Fintual's list`);
+  }
+
+  if (writes.length > 0) {
+    db.transaction(() => {
+      for (const w of writes) rows[w.index]!.detail = `movement ${w.write()}`;
+    })();
+  }
+  return {
+    movements: rows,
+    movements_blocked: false,
+    inserted: writes.length,
+    duplicates: rows.filter((r) => r.state === "duplicate").length,
+    breakdowns_written: 0,
+    problems,
+    clean: problems.length === 0,
+    clean_through: null,
+    ledger_only: ledgerOnly,
+  };
+}
+

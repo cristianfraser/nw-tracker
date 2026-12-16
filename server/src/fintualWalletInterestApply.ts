@@ -16,12 +16,15 @@ import { fintualUsdAccountId } from "./brokerAdapter.js";
 import { SAVINGS_EARNINGS_FLOW_KIND } from "./cashAccountInterest.js";
 import { MOVEMENT_USD_LEG_SQL } from "./movementAmounts.js";
 import { dollarsOnly } from "./ingestCurrencies.js";
+import { applyFintualWalletList } from "./fintualWalletListApply.js";
 
 
 const cents = (usd: number): number => Math.round(usd * 100);
 
 export function applyFintualWalletRead(payload: BrokerMovementsPayload): BrokerMovementsApplyDetails {
   if (payload.broker !== "fintual") throw new Error(`applyFintualWalletRead: broker ${payload.broker}`);
+  // The wallet's whole list, read because its balance differs from the ledger.
+  if (payload.wallet_balance != null) return applyFintualWalletList(payload);
   const problems: string[] = [];
   const out: BrokerMovementsApplyDetails = {
     movements: [],

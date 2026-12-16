@@ -11,6 +11,11 @@
  * and notifies a difference that stood for two reads (brokerBalances.ts). A difference does not fail
  * the step; it is printed and, once it stands, an open notification.
  *
+ * When the balance differs, the wallet's whole dollar list is read and sent too (`broker.movements`
+ * with `wallet_balance`): the server pairs every movement with the ledger and books what the mails
+ * missed (fintualWalletListApply.ts); what it cannot book is printed and listed as step notices.
+ * After a write the balance is read and sent again, so a fixed difference resolves in the same run.
+ *
  * Exit status: non-zero when Fintual's answer cannot be read (an expired cookie, a changed shape),
  * the server is unreachable, or the ledger disagrees with a credit.
  */
@@ -24,8 +29,12 @@ import { reportStepResult } from "../stepResult.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { fetchFintualWalletBalance } from "./walletBalance.js";
 import { fetchFintualCashInterests } from "./walletInterest.js";
+import { decodeFintualWalletMovements, fetchFintualWalletLists, fintualWalletHasPending } from "./walletMovements.js";
+import { fintualWalletListCents } from "nw-tracker-contracts";
 
 const apply = process.argv.includes("--apply");
+/** Read and compare the whole list even when the balance agrees (a check by hand; report only without `--apply`). */
+const forceReconcile = process.argv.includes("--reconcile");
 
 async function main(): Promise<number> {
   const readAt = new Date().toISOString();
@@ -57,19 +66,85 @@ async function main(): Promise<number> {
   if (apply) reportStepResult({ inserted: details.inserted });
   console.log(apply ? `  → ${details.inserted} inserted, ${details.duplicates} already present` : "Report only — nothing written.");
   for (const p of details.problems) console.log(`  PROBLEM: ${p}`);
-  const balanceFailed = await sendWalletBalance();
-  return details.problems.length > 0 || balanceFailed ? 1 : 0;
+  const verdicts = await sendWalletBalance();
+  if (verdicts == null) return 1;
+  let reconcileFailed = false;
+  // Only a new or changed difference reads the list (streak 1): a difference that stands was
+  // already reconciled and reported by the run that first saw it.
+  if (forceReconcile || verdicts.some((v) => v.status === "mismatch" && v.streak === 1)) {
+    const written = await reconcileWalletList();
+    if (written == null) reconcileFailed = true;
+    else if (written > 0 && (await sendWalletBalance()) == null) reconcileFailed = true;
+  }
+  return details.problems.length > 0 || reconcileFailed ? 1 : 0;
 }
 
-/** Read and send the wallet's stated balance; true when it could not be read or sent. */
-async function sendWalletBalance(): Promise<boolean> {
+/**
+ * Read the wallet's whole list and send it with the balance it adds up to; the movements written,
+ * or null when the list could not be read, did not add up, or could not be sent.
+ */
+async function reconcileWalletList(): Promise<number | null> {
+  const readAt = new Date().toISOString();
+  let movements;
+  let balance;
+  try {
+    const lists = await fetchFintualWalletLists();
+    if (fintualWalletHasPending(lists)) {
+      console.log("Fintual wallet list: a withdrawal or sale is pending at Fintual — the list is compared on a later run");
+      return 0;
+    }
+    movements = decodeFintualWalletMovements(lists);
+    balance = await fetchFintualWalletBalance();
+    if ((balance.stated.pending_asset_buys ?? 0) > 0) {
+      console.log("Fintual wallet list: a buy is pending at Fintual — the list is compared on a later run");
+      return 0;
+    }
+  } catch (err) {
+    console.log(`Fintual wallet list NOT read — ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+  const listCents = fintualWalletListCents(movements);
+  if (listCents !== Math.round(balance.cash * 100)) {
+    console.log(
+      `Fintual wallet list NOT sent — its ${movements.length} movements add up to USD ${(listCents / 100).toFixed(2)}, ` +
+        `the wallet states USD ${balance.cash.toFixed(2)} (a movement moved meanwhile, or a list the app does not read)`
+    );
+    return null;
+  }
+  let details: BrokerMovementsApplyDetails;
+  try {
+    const payload = brokerMovementsKind.payload.parse({ broker: "fintual", read_at: readAt, movements, wallet_balance: balance.cash });
+    const result = await ingestClient().send(
+      brokerMovementsKind,
+      payload,
+      { channel: "web_session", ref: `fintual-wallet-list-${readAt}`, fetched_at: readAt },
+      { dryRun: !apply }
+    );
+    details = result.details as BrokerMovementsApplyDetails;
+  } catch (err) {
+    console.log(`Fintual wallet list NOT sent — ${describeIngestFailure(err)}`);
+    return null;
+  }
+  console.log(`Fintual wallet list: ${movements.length} movement(s), adding up to the stated balance`);
+  for (const m of details.movements) {
+    if (m.state === "duplicate" && apply && !forceReconcile) continue;
+    console.log(`  ${m.occurred_on}  ${m.kind.padEnd(10)} ${m.amount.toFixed(2).padStart(10)} usd  [${m.state}]${m.detail ? ` ${m.detail}` : ""}`);
+  }
+  console.log(`  → ${details.duplicates} on file, ${apply ? `${details.inserted} written` : `${details.inserted} would be written (report only)`}`);
+  for (const p of details.problems) console.log(`  PROBLEM: ${p}`);
+  if (apply) reportStepResult({ notices: details.problems.map((p) => `Fintual wallet: ${p}`) });
+  return apply ? details.inserted : 0;
+}
+
+/** Read and send the wallet's stated balance; its verdicts, or null when it could not be read or sent. */
+async function sendWalletBalance(): Promise<BrokerBalancesApplyDetails["verdicts"] | null> {
   const readAt = new Date().toISOString();
   let balance;
   try {
     balance = await fetchFintualWalletBalance();
   } catch (err) {
     console.log(`Fintual wallet balance NOT read — ${err instanceof Error ? err.message : String(err)}`);
-    return true;
+    return null;
   }
   let details: BrokerBalancesApplyDetails;
   try {
@@ -83,10 +158,10 @@ async function sendWalletBalance(): Promise<boolean> {
     details = result.details as BrokerBalancesApplyDetails;
   } catch (err) {
     console.log(`Fintual wallet balance NOT sent — ${describeIngestFailure(err)}`);
-    return true;
+    return null;
   }
   for (const v of details.verdicts) console.log(`  ${v.line}`);
-  return false;
+  return details.verdicts;
 }
 
 process.exitCode = await main();
