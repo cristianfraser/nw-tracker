@@ -101,8 +101,13 @@ db.prepare("VACUUM INTO ?").run(process.env.DST);
 db.close();' ) || die "could not copy the input database for $name"
   (
     cd "$checkout/server"
+    # Nothing from the checkout's own state, so both servers start alike (the base worktree has
+    # neither): NW_TRACKER_ROOT_DOTENV=0 leaves the root .env (credentials, flags) unread, and each
+    # server keeps its sync state (server/data/.global-sync-state.json and the like) in an empty
+    # folder of its own.
+    mkdir -p "$WORK/$name-sync-files"
     PORT="$port" HOST=127.0.0.1 NW_TRACKER_TEST_DB="$WORK/$name.db" BACKGROUND_JOBS_ENABLED=0 \
-      exec node --import tsx src/index.ts
+      NW_TRACKER_ROOT_DOTENV=0 NW_TRACKER_SYNC_FILES_DIR="$WORK/$name-sync-files" exec node --import tsx src/index.ts
   ) > "$WORK/$name.log" 2>&1 &
   PIDS+=("$!")
   echo "$port" > "$WORK/$name.port"

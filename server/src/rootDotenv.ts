@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseEnvFlag } from "nw-tracker-contracts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -19,8 +20,13 @@ const RECHECK_MS = 1000;
  * Load repo-root `.env` when keys are not already in `process.env`. Hot readers call this per
  * lookup (the live-quote config, once per quote read), so the file is looked at no more than
  * once a second and re-read only when it changed on disk.
+ *
+ * `NW_TRACKER_ROOT_DOTENV=0` leaves the file unread: a server that must not depend on the
+ * checkout's credentials and flags (`scripts/payload-diff.sh`, whose base worktree has no `.env`,
+ * so the checkout's copy would enable sync sources on one side only).
  */
 export function loadRootDotenv(): void {
+  if (parseEnvFlag("NW_TRACKER_ROOT_DOTENV", process.env.NW_TRACKER_ROOT_DOTENV) === false) return;
   const nowMs = Date.now();
   if (nowMs - checkedAtMs < RECHECK_MS && nowMs >= checkedAtMs) return;
   checkedAtMs = nowMs;
