@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { toMinorIn } from "./displayUnits.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
@@ -119,8 +120,8 @@ function account(leafId: number, name: string, ticker: string | null): number {
 function transfer(from: number, to: number, on: string, amount: number, kind: string, units: number | null): number {
   return Number(
     db
-      .prepare(`INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, units_delta, flow_kind) VALUES (?, ?, ?, 'usd', ?, ?, ?, ?)`)
-      .run(from, to, amount, on, NOTE, units, kind).lastInsertRowid
+      .prepare(`INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, units_delta, flow_kind) VALUES (?, ?, ?, 'usd', ?, ?, ?, ?)`)
+      .run(from, to, toMinorIn(amount, "usd"), on, NOTE, units, kind).lastInsertRowid
   );
 }
 function contract(right: "C" | "P", strike: number, expiry: string): number {
@@ -137,7 +138,7 @@ beforeAll(() => {
   declareTestInstrument(TICKER);
   cash = account(leaf("%\\_\\_usd"), "USD cash", null);
   stock = account(leaf("brokerage_acciones\\_\\_%"), "stock", TICKER);
-  db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, 50000, 'usd', '2026-01-02', ?, 'fx_purchase')`).run(cash, NOTE);
+  db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, 5000000, 'usd', '2026-01-02', ?, 'fx_purchase')`).run(cash, NOTE);
 });
 afterAll(() => {
   for (const a of created) {

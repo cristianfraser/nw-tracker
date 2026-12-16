@@ -49,7 +49,7 @@ describe("crypto position meta — per-unit price", () => {
         .run(leaf.id, TICKER).lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, 18000000, 'clp', '2099-01-02', 'vitest-crypto-unit-price-buy', ?)`
     ).run(accountId, UNITS);
     db.prepare(

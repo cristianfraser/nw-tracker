@@ -5,6 +5,7 @@
  * is the oracle here, read straight from the statements of each facturación (dollars at the
  * facturación's debt rate), so the two sources cannot drift apart unnoticed.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { isClpSection3FinancingChargeMerchant, isUsdSection3FinancingChargeMerchant } from "nw-tracker-contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
@@ -58,14 +59,14 @@ beforeAll(() => {
     .prepare(
       `SELECT s.id, s.account_id, l.transaction_date FROM cc_statements s
        JOIN cc_statement_lines l ON l.statement_id = s.id
-       WHERE s.currency = 'clp' AND l.installment_flag = 0 AND l.currency = 'clp' AND l.amount > 0
+       WHERE s.currency = 'clp' AND l.installment_flag = 0 AND l.currency = 'clp' AND ${minorAmountSql("l.amount_minor", "l.currency")} > 0
        ORDER BY s.statement_date DESC, l.id LIMIT 1`
     )
     .get() as { id: number; account_id: number; transaction_date: string } | undefined;
   if (!st) throw new Error("the test database has no peso card statement line");
   chargedCard = st.account_id;
   db.prepare(
-    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key, raw_line)
+    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key, raw_line)
      VALUES (?, ?, 'INTERESES ROTATIVO', ?, 0, 'test-financing-identity', 'test')`
   ).run(st.id, st.transaction_date, CHARGE_CLP);
 });

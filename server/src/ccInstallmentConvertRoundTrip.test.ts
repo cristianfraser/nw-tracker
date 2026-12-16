@@ -40,7 +40,7 @@ describe("convert a card line to cuotas, change the count, remove the plan (bug 
       db
         .prepare(
           `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, pay_by,
-             card_last4, layout, currency, saldo_anterior, abono, compras_cargos, deuda_total, monto_facturado)
+             card_last4, layout, currency, saldo_anterior_minor, abono_minor, compras_cargos_minor, deuda_total_minor, monto_facturado_minor)
            VALUES (?, 'A', ?, '24/07/2031', '2031-06-25', '2031-07-24', '10/08/2031', '0000', 'compact', 'clp', 0, 0, 0, 0, NULL)`
         )
         .run(accountId, `${suffix}.pdf`).lastInsertRowid
@@ -48,7 +48,7 @@ describe("convert a card line to cuotas, change the count, remove the plan (bug 
     const lineId = Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key, parser_row_id, raw_line)
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key, parser_row_id, raw_line)
            VALUES (?, '05/07/2031', ?, 456789, 0, ?, ?, 'raw')`
         )
         .run(statementId, MERCHANT, `dedupe-${suffix}`, suffix).lastInsertRowid

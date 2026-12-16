@@ -28,6 +28,7 @@
  * - `deferral_limit`: the stub's 401(k) deferrals (pre-tax + Roth) against what the year's
  *   elective-deferral limit still leaves (catch-up not counted: the app does not know the age).
  */
+import { minorAmountSql } from "./moneySql.js";
 import { accountProfileOptional } from "./accountProfile.js";
 import { db } from "./db.js";
 import { iuscTax, MANDATORY_PENSION_RATE } from "./legalParameters.js";
@@ -43,6 +44,7 @@ import {
   type UsFilingStatus,
   type UsPayFrequency,
 } from "./usLegalParameters.js";
+import { PAYSLIP_LINES_SQL } from "./payslipLines.js";
 
 export const PAYSLIP_CHECKS = [
   "taxable_base",
@@ -88,7 +90,7 @@ type LineRow = { payslip_id: number; side: PayslipLineSide; section: string | nu
 
 function loadLinesByPayslip(): Map<number, LineRow[]> {
   const linesBy = new Map<number, LineRow[]>();
-  for (const l of db.prepare(`SELECT payslip_id, side, section, kind, amount FROM payslip_lines`).all() as LineRow[]) {
+  for (const l of db.prepare(`SELECT payslip_id, side, section, kind, amount FROM ${PAYSLIP_LINES_SQL}`).all() as LineRow[]) {
     const list = linesBy.get(l.payslip_id) ?? [];
     list.push(l);
     linesBy.set(l.payslip_id, list);
@@ -116,7 +118,7 @@ function buildClPayslipChecks(linesBy: Map<number, LineRow[]>): PayslipChecksRow
   const creditedByMonth = new Map<string, number>();
   for (const r of db
     .prepare(
-      `SELECT p.period_month, m.account_id, m.amount FROM pension_contribution_periods p JOIN movements m ON m.id = p.movement_id
+      `SELECT p.period_month, m.account_id, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount FROM pension_contribution_periods p JOIN movements m ON m.id = p.movement_id
         WHERE (SELECT COUNT(*) FROM pension_contribution_periods x WHERE x.movement_id = p.movement_id) = 1 AND m.account_id IS NOT NULL`
     )
     .all() as { period_month: string; account_id: number; amount: number }[]) {

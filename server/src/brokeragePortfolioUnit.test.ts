@@ -55,7 +55,7 @@ describe("brokerage portfolio unit (holding + fee caja as one bucket)", () => {
     cajaId = Number(insAcc.run(agId(CAJA_LEAF), "Vitest PFU caja", `${NOTE}|caja`).lastInsertRowid);
 
     const single = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind)
        VALUES (?, ?, 'clp', ?, ?, ?)`
     );
     single.run(cajaId, 1_010_000, `${M1}-05`, NOTE, null);
@@ -63,7 +63,7 @@ describe("brokerage portfolio unit (holding + fee caja as one bucket)", () => {
     single.run(cajaId, -850, `${M2}-15`, NOTE, "cash_fee");
     // The caja buys the holding: internal to the unit.
     db.prepare(
-      `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
        VALUES (NULL, ?, ?, 1000000, 'clp', ?, ?)`
     ).run(cajaId, holdId, `${M1}-06`, NOTE);
     const val = db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, ?, ?, 'clp')`);

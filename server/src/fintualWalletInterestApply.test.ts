@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { brokerMovementsKind, type BrokerMovement } from "nw-tracker-contracts";
 import { db } from "./db.js";
@@ -52,7 +53,7 @@ describe("applyFintualWalletRead", () => {
 
   const ledger = () =>
     db
-      .prepare(`SELECT occurred_on, amount, currency, flow_kind FROM movements WHERE account_id = ? AND occurred_on LIKE '2097-%' ORDER BY occurred_on`)
+      .prepare(`SELECT occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, flow_kind FROM movements WHERE account_id = ? AND occurred_on LIKE '2097-%' ORDER BY occurred_on`)
       .all(usd);
 
   it("books a credit the ledger lacks as interest on Fintual USD, once", () => {
@@ -76,7 +77,7 @@ describe("applyFintualWalletRead", () => {
   it("reports a different interest amount on the same day and writes nothing", () => {
     const id = fintualUsd();
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, 0.39, 'usd', '2097-10-30', 'by hand', 'savings_earnings')`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, 39, 'usd', '2097-10-30', 'by hand', 'savings_earnings')`
     ).run(id);
     const result = applyFintualWalletRead(read([interest("2", "2097-10-30", 0.4)]));
     expect(result.movements[0]!.state).toBe("conflict");

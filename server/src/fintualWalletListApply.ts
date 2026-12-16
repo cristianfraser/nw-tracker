@@ -34,6 +34,8 @@
  * Applying a list stamps the latest dollar-cash and holdings differences as compared
  * (`stampBrokerListCompared`), so the feeder reads the list again only for a new difference.
  */
+import { minorAmountSql } from "./moneySql.js";
+import { roundToMinorIn } from "./displayUnits.js";
 import type { BrokerMovement, BrokerMovementsApplyDetails, BrokerMovementsPayload } from "nw-tracker-contracts";
 import { daysBetweenIso } from "nw-tracker-contracts";
 import { db } from "./db.js";
@@ -66,7 +68,7 @@ type LedgerRow = {
 
 type Row = BrokerMovementsApplyDetails["movements"][number];
 
-const cents = (n: number): number => Math.round(n * 100);
+const cents = (usd: number): number => roundToMinorIn(usd, "usd"); // convention-ok: the broker's dollar wallet and wires are dollars by source
 
 /** The dollars a ledger row moves on the wallet, signed: + into it, − out of it (the balance reader's rule). */
 function walletDollars(r: LedgerRow, walletId: number): number {
@@ -87,8 +89,8 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
 
   const ledger = db
     .prepare(
-      `SELECT id, occurred_on, account_id, from_account_id, to_account_id, amount, currency,
-              counter_amount, counter_currency, flow_kind, units_delta, counter_units_delta
+      `SELECT id, occurred_on, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency,
+              ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, flow_kind, units_delta, counter_units_delta
        FROM movements WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?
        ORDER BY occurred_on, id`
     )

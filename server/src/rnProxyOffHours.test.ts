@@ -210,7 +210,7 @@ describe("today's Risky Norris value", () => {
     );
     db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'fintual_goal', 'vitest-rn-oh')`).run(accountId);
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta) VALUES (?, 10000, 'clp', '2026-11-02', 'vitest-rn-oh', 10)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, 10000, 'clp', '2026-11-02', 'vitest-rn-oh', 10)`
     ).run(accountId);
     db.prepare(`INSERT INTO fund_unit_daily (series_key, day, unit_value, note) VALUES (?, ?, 1000, 'vitest-rn-oh')`).run(
       SERIES,

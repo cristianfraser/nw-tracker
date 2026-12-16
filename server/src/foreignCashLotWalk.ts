@@ -44,11 +44,12 @@
  * net, the booked fee exactly the rest, and a booked reservation must end empty; an unbooked
  * request keeps its reservation.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import { fintualUsdAccountId } from "./brokerAdapter.js";
 import { accountCashCurrency } from "./cashCurrency.js";
-import { currencyMinorDigits, isHomeCurrency } from "./displayUnits.js";
+import { currencyMinorDigits, fromMinorIn, isHomeCurrency, roundToMinorIn } from "./displayUnits.js";
 import { movementEventTimesMs } from "./movementEventTimes.js";
 import { isMovementTransferRow, signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
 
@@ -155,18 +156,8 @@ type Event =
   | { kind: "movement"; date: string; id: number; time_ms: number | null; accounts: number[]; row: ForeignWalkRow }
   | { kind: "request"; date: string; time_ms: number; accounts: number[]; request: Request };
 
-/** An amount of `currency` as an integer count of its smallest coin. */
-export function toMinor(amount: number, currency: string): number {
-  return Math.round(amount * 10 ** currencyMinorDigits(currency));
-}
-
-/** An integer count of `currency`'s smallest coin back as an amount. */
-export function fromMinor(minor: number, currency: string): number {
-  return minor / 10 ** currencyMinorDigits(currency);
-}
-
 const fmtAmount = (minor: number, currency: string) =>
-  `${fromMinor(minor, currency).toFixed(currencyMinorDigits(currency))} ${currency.toUpperCase()}`;
+  `${fromMinorIn(minor, currency).toFixed(currencyMinorDigits(currency))} ${currency.toUpperCase()}`;
 
 /**
  * One day's events in walk order: by time when every event has one, else by movement id with each
@@ -282,7 +273,7 @@ export function walkForeignCashLots(input: ForeignWalkInput): ForeignWalkResult 
     for (const accountId of new Set([row.account_id, row.from_account_id, row.to_account_id])) {
       if (accountId == null || !scope.has(accountId)) continue;
       const currency = currencyOf(accountId);
-      const delta = toMinor(signedNativeDeltaForAccountMovement(row, accountId, currency), currency);
+      const delta = roundToMinorIn(signedNativeDeltaForAccountMovement(row, accountId, currency), currency);
       if (delta !== 0) perAccount.set(accountId, delta);
     }
     if (perAccount.size === 0) {
@@ -473,7 +464,7 @@ export function loadForeignWalkRows(scope: ReadonlyMap<number, string>): Foreign
   const ph = ids.map(() => "?").join(",");
   return db
     .prepare(
-      `SELECT id, account_id, from_account_id, to_account_id, amount, currency, counter_amount,
+      `SELECT id, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount,
               counter_currency, occurred_on, note, units_delta, flow_kind
        FROM movements
        WHERE account_id IN (${ph}) OR from_account_id IN (${ph}) OR to_account_id IN (${ph})
@@ -512,8 +503,8 @@ export function loadForeignWalkRequests(scope: ReadonlyMap<number, string>): For
     requests.push({
       message_id: r.message_id,
       requested_at: r.requested_at,
-      gross_minor: toMinor(r.gross_amount, currency),
-      net_minor: toMinor(r.net_amount, currency),
+      gross_minor: roundToMinorIn(r.gross_amount, currency),
+      net_minor: roundToMinorIn(r.net_amount, currency),
       account_id: accountId,
       booking: booking ? { transfer_movement_id: booking.transfer_movement_id!, fee_movement_id: booking.fee_movement_id } : null,
     });

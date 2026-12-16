@@ -2,6 +2,7 @@ import { monthKeyFromYmd } from "./calendarMonth.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { countsTowardGastosMes } from "./flowsExpensesGastos.js";
 import { db } from "./db.js";
+import { HOME_CURRENCY, toMinorIn } from "./displayUnits.js";
 import { placeBillPesosSql, requirePlaceBillPesos } from "./placeBillAmount.js";
 import type { FlowCcExpenseLineRow } from "./flowsExpenses.js";
 import { cachedFlowsExpenseLines } from "./flowsMortgageCarrying.js";
@@ -475,14 +476,14 @@ export function assignPurchasesToRealEstateExpenses(
   });
 
   const insert = db.prepare(
-    `INSERT INTO expense_entries (amount, currency, spent_on, category, note, expense_account_id, kwh, m3)
+    `INSERT INTO expense_entries (amount_minor, currency, spent_on, category, note, expense_account_id, kwh, m3)
      VALUES (?, 'clp', ?, ?, ?, ?, ?, ?)`
   );
   const out: { expense_entry_id: number; link: RealEstateLinkRow }[] = [];
   db.transaction(() => {
     for (const p of planned) {
       const entryId = Number(
-        insert.run(linePesos(p.line), monthEndUtcYmd(p.billMonth), p.opts.kind, p.note, p.accountId, p.opts.kwh ?? null, p.opts.m3 ?? null)
+        insert.run(toMinorIn(linePesos(p.line), HOME_CURRENCY), monthEndUtcYmd(p.billMonth), p.opts.kind, p.note, p.accountId, p.opts.kwh ?? null, p.opts.m3 ?? null)
           .lastInsertRowid
       );
       const linkSource = p.opts.automatic ? "auto" : "manual";

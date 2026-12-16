@@ -1,7 +1,9 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { postCloseLiveBalanceAdjustmentFrame } from "./ccBillingBalances.js";
 import { ccTraspasoLinkedFrameByOtherStreamLineId, computeCcTraspasoDeudaPairsForAccount, relinkCcTraspasoDeudaLinksForAccount } from "./ccTraspasoDeudaLinks.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { VITEST_SANTANDER_CC_MASTER_NOTES } from "./test/vitestDbSeed.js";
 
 /**
@@ -54,12 +56,12 @@ describe("ccTraspasoDeudaLinks", () => {
     amounts: { clp?: number; usd?: number }
   ): number {
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, merchant, amount, currency, installment_flag, transaction_date, dedupe_key)
+      `INSERT INTO cc_statement_lines (statement_id, merchant, amount_minor, currency, installment_flag, transaction_date, dedupe_key)
        VALUES (?, ?, ?, ?, 0, ?, ?)`
     ).run(
       statementId,
       merchant,
-      amounts.usd ?? amounts.clp ?? 0,
+      amounts.usd != null ? toMinorIn(amounts.usd, "usd") : (amounts.clp ?? 0),
       amounts.usd != null ? "usd" : "clp",
       txnIso,
       `vitest-tras-${statementId}-${merchant}-${amounts.clp ?? amounts.usd}`
@@ -105,7 +107,7 @@ describe("ccTraspasoDeudaLinks", () => {
     const { clpLineId, usdLineId } = addPair(id, "20/08/2026", "2026-08-09");
     relinkCcTraspasoDeudaLinksForAccount(id);
     const linkRow = () =>
-      db.prepare(`SELECT id, to_line_id, from_line_id, to_amount FROM cc_traspaso_deuda_links WHERE account_id = ?`).all(id);
+      db.prepare(`SELECT id, to_line_id, from_line_id, ${minorAmountSql("to_amount_minor", "to_currency")} AS to_amount FROM cc_traspaso_deuda_links WHERE account_id = ?`).all(id);
     const onFile = linkRow();
     expect(onFile).toHaveLength(1);
 
@@ -117,7 +119,7 @@ describe("ccTraspasoDeudaLinks", () => {
     expect(linkRow()).toEqual(onFile);
 
     // The bank's conversion moved (within the rate tolerance): the stale link is replaced.
-    db.prepare(`UPDATE cc_statement_lines SET amount = 170000 WHERE id = ?`).run(clpLineId);
+    db.prepare(`UPDATE cc_statement_lines SET amount_minor = 170000 WHERE id = ?`).run(clpLineId);
     expect(relinkCcTraspasoDeudaLinksForAccount(id)).toEqual({ links: 1 });
     expect(logged()).toBeGreaterThan(0);
     expect(linkRow()).toEqual([expect.objectContaining({ from_line_id: usdLineId, to_line_id: clpLineId, to_amount: 170_000 })]);
@@ -160,7 +162,7 @@ describe("ccTraspasoDeudaLinks", () => {
     const badUsd = addLine(usdStmt, "2026-08-09", "TRASPASO DE DEUDA INTERNACIO", { usd: 176.7 });
     expect(() => computeCcTraspasoDeudaPairsForAccount(id)).toThrow(/negative abono/);
 
-    db.prepare(`UPDATE cc_statement_lines SET amount = ? WHERE id = ? AND currency = 'usd'`).run(-1.0, badUsd);
+    db.prepare(`UPDATE cc_statement_lines SET amount_minor = ? WHERE id = ? AND currency = 'usd'`).run(-100, badUsd);
     expect(() => computeCcTraspasoDeudaPairsForAccount(id)).toThrow(/implied rate/);
   });
 

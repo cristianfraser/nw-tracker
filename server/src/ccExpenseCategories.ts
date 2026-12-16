@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { FLOW_CATEGORIES_SQL, getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { oneShotCardLineExpenseKey } from "./cards/oneShotLineKey.js";
 import { InputError } from "./inputError.js";
@@ -26,7 +27,7 @@ import { identityPlanTotalForCuotaLine, identityPlanTotals } from "./cards/planI
 import { sameCoin } from "./matching/money.js";
 import { planKeyTotalIn } from "./cards/planScale.js";
 import { planRows } from "./cards/purchases.js";
-import { currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
+import { currencyMinorDigits } from "./displayUnits.js";
 
 export const UNCLASSIFIED_CC_EXPENSE_SLUG = "unclassified";
 /** Where a charge a document shows is a subscription's lands when nothing else categorizes it. */
@@ -378,7 +379,7 @@ function resolveInstallmentPurchaseIdsFromKey(
     // to its id instead (`planPurchaseKey`).
     const rows = db
       .prepare(
-        `SELECT id, merchant, total_amount, currency FROM cc_installment_purchases
+        `SELECT id, merchant, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency FROM cc_installment_purchases
          WHERE account_id = ? AND date(purchase_date) = date(?) AND cuotas_totales = ?
            AND source <> 'manual' AND twin_index = ?`
       )
@@ -696,7 +697,7 @@ type StatementLineCtxRow = Omit<CcStatementLineExpenseCtx, "installment_plan_tot
 };
 
 const STATEMENT_LINE_CTX_SQL = `SELECT l.id AS statement_line_id, s.account_id, l.installment_flag, l.merchant, l.transaction_date,
-        l.posting_date, l.nro_cuota_total, l.parser_row_id, l.cuota_amount, l.currency
+        l.posting_date, l.nro_cuota_total, l.parser_row_id, ${minorAmountSql("l.cuota_amount_minor", "l.currency")} AS cuota_amount, l.currency
  FROM cc_statement_lines l
  JOIN cc_statements s ON s.id = l.statement_id`;
 
@@ -736,7 +737,7 @@ export function loadCcStatementLineExpenseCtx(statementLineId: number): CcStatem
   // The line's own plan gives its total (tier 1 of `installmentLedgerTotalForStatementLine`).
   const installment_plan_total =
     ledger_plan != null
-      ? roundToCurrency(ledger_plan.total_amount, ledger_plan.currency)
+      ? ledger_plan.total_amount
       : installmentLedgerTotalForCtx(ctx, { amount: cuota_amount, currency });
   return { ...ctx, installment_plan_total, ledger_plan };
 }
@@ -816,10 +817,10 @@ function installmentLedgerTotalViaPaymentRow(
   parserRowId: string | null | undefined
 ): number | null {
   const plan = ledgerPlanViaPaymentRow(accountId, parserRowId);
-  return plan == null ? null : roundToCurrency(plan.total_amount, plan.currency);
+  return plan == null ? null : plan.total_amount;
 }
 
-const PLANS_OF_PAYMENT_ROW_SQL = `SELECT DISTINCT pay.parser_row_id, p.id, p.account_id, p.total_amount, p.currency, p.source, p.twin_index
+const PLANS_OF_PAYMENT_ROW_SQL = `SELECT DISTINCT pay.parser_row_id, p.id, p.account_id, ${minorAmountSql("p.total_amount_minor", "p.currency")} AS total_amount, p.currency, p.source, p.twin_index
  FROM cc_installment_payments pay
  JOIN cc_installment_purchases p ON p.id = pay.purchase_id`;
 
@@ -874,7 +875,7 @@ function ledgerPlanViaPaymentRow(accountId: number, parserRowId: string | null |
 /** The cuota amounts the statements printed for a plan (its indexed `cc_installment_payments`), in its currency. */
 function printedCuotasOfPlan(planId: number): number[] {
   return (
-    db.prepare(`SELECT amount FROM cc_installment_payments WHERE purchase_id = ? AND cuota_current >= 1`).all(planId) as {
+    db.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount FROM cc_installment_payments WHERE purchase_id = ? AND cuota_current >= 1`).all(planId) as {
       amount: number;
     }[]
   ).map((r) => r.amount);
@@ -918,7 +919,7 @@ export function installmentPurchaseSiblingStatementLines(statementLineId: number
     const p = planIdOfParserRow(c.parser_row_id);
     if (p == null) continue;
     const plan = stmtPlanTotal.get(p) as { total_amount: number; currency: string };
-    plans.set(p, roundToCurrency(plan.total_amount, plan.currency));
+    plans.set(p, plan.total_amount);
   }
   if (new Set(plans.values()).size > 1) {
     return { line_ids: [statementLineId], ambiguous_plan_ids: [...plans.keys()].sort((a, b) => a - b) };
@@ -941,10 +942,10 @@ const stmtLineOfParserRow = db.prepare(
    JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND l.parser_row_id = ?`
 );
-const stmtPlanTotal = db.prepare(`SELECT total_amount, currency FROM cc_installment_purchases WHERE id = ?`);
+const stmtPlanTotal = db.prepare(`SELECT ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency FROM cc_installment_purchases WHERE id = ?`);
 const stmtInstallmentLinesByCuotaCount = db.prepare(
   `SELECT l.id, l.merchant, l.transaction_date, l.posting_date, l.parser_row_id,
-          l.cuota_amount, l.currency
+          ${minorAmountSql("l.cuota_amount_minor", "l.currency")} AS cuota_amount, l.currency
    FROM cc_statement_lines l
    JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND l.installment_flag = 1 AND l.nro_cuota_total = ?`
@@ -1070,7 +1071,7 @@ function listInstallmentHHeuristicStatementLineIds(
   };
   const candidates = db
     .prepare(
-      `SELECT l.id, l.merchant, l.transaction_date, l.posting_date, l.cuota_amount, l.currency
+      `SELECT l.id, l.merchant, l.transaction_date, l.posting_date, ${minorAmountSql("l.cuota_amount_minor", "l.currency")} AS cuota_amount, l.currency
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id = ? AND l.installment_flag = 1 AND l.nro_cuota_total = ?`
@@ -1234,7 +1235,7 @@ function statementLineIdsForManualInstallmentHPurchaseKey(purchaseKey: string): 
 export function ccPlanCategoryTarget(purchaseId: number): ExpenseCategoryTargetFacts {
   const pr = db
     .prepare(
-      `SELECT id, account_id, source, purchase_date, cuotas_totales, total_amount, currency, merchant FROM cc_installment_purchases WHERE id = ?`
+      `SELECT id, account_id, source, purchase_date, cuotas_totales, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, merchant FROM cc_installment_purchases WHERE id = ?`
     )
     .get(purchaseId) as
     | {

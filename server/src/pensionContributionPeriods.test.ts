@@ -7,7 +7,7 @@ const NOTE = "vitest-contribution-periods";
 function contribution(amount: number, day: string): number {
   const account = (db.prepare(`SELECT id FROM accounts ORDER BY id LIMIT 1`).get() as { id: number }).id;
   return Number(
-    db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`).run(account, amount, day, NOTE)
+    db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`).run(account, amount, day, NOTE)
       .lastInsertRowid
   );
 }

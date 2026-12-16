@@ -1,4 +1,5 @@
 
+import { minorAmountSql } from "./moneySql.js";
 import { insertBankPesoMovement, movementWrite, restateBankRowDocument } from "./movementWrites.js";
 import { db } from "./db.js";
 import { chileWallClockAt } from "./chileDate.js";
@@ -39,7 +40,7 @@ function relistedDailyRow(accountId: number, mv: PartialBankMovement, claimed: R
     .prepare(
       `SELECT m.id, e.stated_description AS description, e.stated_document_no AS document_no FROM movements m
        JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = m.id AND e.source_kind = 'daily_listing'
-       WHERE m.account_id = ? AND e.stated_on = ? AND m.amount = ? AND m.currency = 'clp' -- convention-ok: the daily checking listing is in pesos
+       WHERE m.account_id = ? AND e.stated_on = ? AND ${minorAmountSql("m.amount_minor", "m.currency")} = ? AND m.currency = 'clp' -- convention-ok: the daily checking listing is in pesos
        ORDER BY m.id`
     )
     .all(accountId, mv.occurred_on, mv.amount_clp) as { id: number; description: string | null; document_no: string | null }[];

@@ -42,14 +42,14 @@ beforeAll(() => {
         .run(coinLeaf.id, "Vitest · Buda-funded coin", "vitest-buda-coin", "vitest-buda-coin").lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, 123456, 'clp', '2011-03-04', 'vitest-buda-coin-buy')`
     ).run(coinId);
   }
   abonoId = Number(
     db
       .prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
          VALUES (?, 123456, 'clp', '2011-03-04', 'import:buda|abono')`
       )
       .run(budaId).lastInsertRowid

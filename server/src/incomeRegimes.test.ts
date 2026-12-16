@@ -558,7 +558,7 @@ describe("current month's income projection", () => {
   };
   const insertPayslip = (employer_name: string, employer_rut: string | null = null, doc = PAYSLIP_DOC) =>
     db
-      .prepare(`INSERT INTO payroll_work_earnings (period_month, employer_name, employer_rut, earning_type, liquido, source_pdf) VALUES (?, ?, ?, 'salary', ?, ?)`)
+      .prepare(`INSERT INTO payroll_work_earnings (period_month, employer_name, employer_rut, earning_type, liquido_minor, source_pdf) VALUES (?, ?, ?, 'salary', ?, ?)`)
       .run(MONTH, employer_name, employer_rut, NET, doc);
 
   it("is null when no regime pays this month", () => {
@@ -829,12 +829,12 @@ describe("income regime routes", () => {
       Number(
         db
           .prepare(
-            `INSERT INTO payroll_work_earnings (period_month, employer_name, employer_rut, earning_type, liquido, source_pdf, pension_fund, total_imponible_clp, uf_mes)
+            `INSERT INTO payroll_work_earnings (period_month, employer_name, employer_rut, earning_type, liquido_minor, source_pdf, pension_fund, total_imponible_clp, uf_mes)
              VALUES (?, 'VITEST REGIMEN PREFILL SPA', NULL, 'salary', 900000, ?, 'uno', 1000000, 40000)`
           )
           .run(month, doc).lastInsertRowid
       );
-    const line = db.prepare(`INSERT INTO payslip_lines (payslip_id, position, side, section, label, amount, kind) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+    const line = db.prepare(`INSERT INTO payslip_lines (payslip_id, position, side, section, label, amount_minor, kind) VALUES (?, ?, ?, ?, ?, ?, ?)`);
     const good = insert("2097-07", "vitest-income-regimes/2097-07.pdf");
     line.run(good, 0, "haber", "imponible", "Sueldo base", 1_000_000, "base_salary");
     line.run(good, 1, "descuento", "legal", "Cotización salud", 70_000, "health");

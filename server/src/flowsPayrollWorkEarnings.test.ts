@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeAll, afterAll } from "vitest";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import {
   getPayrollWorkEarningById,
   incomeKindByMovementId,
@@ -36,7 +37,7 @@ function insertEarning(v: {
       .prepare(
         `INSERT INTO payroll_work_earnings
            (period_month, employer_name, earning_type, total_haberes_clp, total_descuentos_clp,
-            liquido, liquido_currency, source_pdf, movement_id, link_source)
+            liquido_minor, liquido_currency, source_pdf, movement_id, link_source)
          VALUES (?, ?, 'salary', ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
@@ -44,7 +45,7 @@ function insertEarning(v: {
         EMPLOYER,
         v.total_haberes_clp ?? null,
         v.total_descuentos_clp ?? null,
-        v.liquido,
+        toMinorIn(v.liquido, v.liquido_currency),
         v.liquido_currency,
         v.source_pdf,
         v.movement_id ?? null,
@@ -67,7 +68,7 @@ beforeAll(() => {
       .lastInsertRowid
   );
   const insMovement = db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
   );
   movementId = Number(insMovement.run(accountId, 1_500_000, "2031-02-05", MOVEMENT_NOTE).lastInsertRowid);
   otherMovementId = Number(
@@ -76,7 +77,7 @@ beforeAll(() => {
 
   clpRowId = insertEarning({
     period_month: "2031-01",
-    liquido: 1_500_000.6,
+    liquido: 1_500_001,
     liquido_currency: "clp",
     source_pdf: PDF_CLP,
     total_haberes_clp: 1_900_000,

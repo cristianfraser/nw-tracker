@@ -53,7 +53,7 @@ function seed(withChargedPrepago = false, withPrincipalColumnPrepago = false): n
     };
     const mid = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on) VALUES (?, ?, 'clp', ?)`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on) VALUES (?, ?, 'clp', ?)`)
         .run(propertyId, row.amount_clp, row.occurred_on).lastInsertRowid
     );
     insertLoanPaymentRow({ movement_id: mid, loan_account_id: accountId, leg: "property", origin: "import", ...loanPaymentColumnsFromPaymentRow(row) });
@@ -85,12 +85,12 @@ function seed(withChargedPrepago = false, withPrincipalColumnPrepago = false): n
     const mid = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, flow_kind) VALUES (?, ?, 'clp', ?, ?)`
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, flow_kind) VALUES (?, ?, 'clp', ?, ?)`
         )
         .run(accountId, amount, date, prepago ? "prepago_parcial_hipotecario" : null).lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO loan_payments (movement_id, loan_account_id, leg, origin, cuota, loan_currency, payment_currency, principal, extra_principal, interest, prepayment_charge)
+      `INSERT INTO loan_payments (movement_id, loan_account_id, leg, origin, cuota, loan_currency, payment_currency, principal_minor, extra_principal_minor, interest_minor, prepayment_charge_minor)
        VALUES (?, ?, ?, 'manual', ?, 'uf', 'clp', ?, ?, ?, ?)`
     ).run(
       mid,
@@ -184,10 +184,10 @@ describe("mortgage prepayment comparison", () => {
   it("without prepago interest, prepaying beats the UF alone by the loan's own rate", () => {
     const id = seed();
     db.prepare(
-      `UPDATE loan_payments SET interest = 0 WHERE cuota = 'prepago 1'
+      `UPDATE loan_payments SET interest_minor = 0 WHERE cuota = 'prepago 1'
          AND movement_id IN (SELECT id FROM movements WHERE account_id = ?)`
     ).run(id);
-    db.prepare(`UPDATE movements SET amount = 5000000 WHERE account_id = ? AND flow_kind = 'prepago_parcial_hipotecario'`).run(id);
+    db.prepare(`UPDATE movements SET amount_minor = 5000000 WHERE account_id = ? AND flow_kind = 'prepago_parcial_hipotecario'`).run(id);
     const r = computeMortgagePrepaymentComparison({
       accountId: id,
       benchmark: getBenchmark("uf")!,
@@ -201,7 +201,7 @@ describe("mortgage prepayment comparison", () => {
 
   it("throws when a prepago's parts do not add up to its payment", () => {
     const id = seed();
-    db.prepare(`UPDATE movements SET amount = 9 WHERE account_id = ? AND flow_kind = 'prepago_parcial_hipotecario'`).run(id);
+    db.prepare(`UPDATE movements SET amount_minor = 9 WHERE account_id = ? AND flow_kind = 'prepago_parcial_hipotecario'`).run(id);
     expect(() => listMortgageExtraPayments(id)).toThrow(/parts add up to/);
   });
 

@@ -5,6 +5,7 @@
  * source); a repeat writes nothing; three identical rows are three lines. Synthetic card,
  * merchants and amounts.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { insertLines } from "./cards/lineWrites.js";
@@ -19,7 +20,7 @@ const row = (merchant: string, amount: number, raw = merchant): CcListingLine =>
 let cardId = 0;
 const lines = () =>
   db
-    .prepare(`SELECT l.id, l.merchant, l.amount, l.flow_id, l.raw_line FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY l.id`)
+    .prepare(`SELECT l.id, l.merchant, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.flow_id, l.raw_line FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY l.id`)
     .all(cardId) as { id: number; merchant: string; amount: number; flow_id: number; raw_line: string }[];
 
 beforeEach(() => {

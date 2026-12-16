@@ -1,4 +1,6 @@
+import { minorAmountSql } from "../moneySql.js";
 import type { Database as DatabaseType } from "better-sqlite3";
+import { roundToMinor } from "nw-tracker-contracts/formats/money";
 import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 
 /**
@@ -32,7 +34,7 @@ export function cartolaKeyParts(row: CartolaKeyRow, minorDigits: (currency: stri
     accountId: row.account_id,
     periodMonth: row.stated_period,
     occurredOn: row.stated_on,
-    amountMinor: Math.round(signed * 10 ** minorDigits(row.currency)),
+    amountMinor: roundToMinor(signed, minorDigits(row.currency)),
     cartolaIndex: row.stated_position,
   };
 }
@@ -54,4 +56,4 @@ export function minorDigitsReader(dbi: DatabaseType): (currency: string) => numb
 }
 
 /** The SQL selecting a movement's {@link CartolaKeyRow} (movement alias `m`, its evidence `e`). */
-export const CARTOLA_KEY_COLUMNS_SQL = `m.account_id, m.amount, m.currency, m.flow_kind, e.stated_period, e.stated_on, e.stated_position`;
+export const CARTOLA_KEY_COLUMNS_SQL = `m.account_id, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.flow_kind, e.stated_period, e.stated_on, e.stated_position`;

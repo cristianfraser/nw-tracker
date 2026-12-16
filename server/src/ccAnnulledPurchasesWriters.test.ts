@@ -1,4 +1,6 @@
+import { minorAmountSql } from "./moneySql.js";
 import fs from "node:fs";
+import { toMinorIn } from "./displayUnits.js";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,7 +51,7 @@ describe("annulled purchases: the writers", () => {
         .prepare(
           `INSERT INTO cc_statements (
              account_id, card_group, source_pdf, statement_date, period_from, period_to,
-             card_last4, layout, currency, monto_facturado, next_period_from, next_period_to
+             card_last4, layout, currency, monto_facturado_minor, next_period_from, next_period_to
            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'compact', ?, ?, ?, ?)`
         )
         .run(
@@ -61,7 +63,7 @@ describe("annulled purchases: the writers", () => {
           opts.to ?? null,
           LAST4,
           opts.currency,
-          opts.monto ?? null,
+          opts.monto == null ? null : toMinorIn(opts.monto, opts.currency),
           opts.nextFrom ?? null,
           opts.nextTo ?? null
         ).lastInsertRowid
@@ -80,7 +82,7 @@ describe("annulled purchases: the writers", () => {
       db
         .prepare(
           `INSERT INTO cc_statement_lines (
-             statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key, parser_row_id, raw_line
+             statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key, parser_row_id, raw_line
            ) VALUES (?, ?, ?, ?, 0, ?, ?, 'vitest')`
         )
         .run(statementId, `${Number(d)}/${Number(m)}/${y}`, merchant, clp, withKey ? key : null, withKey ? `web:${key}` : null)
@@ -305,7 +307,7 @@ describe("annulled purchases: the writers", () => {
     expect(lineExists(voided)).toBe(false);
     expect(annulments()).toEqual([]);
     const fresh = db
-      .prepare(`SELECT l.id, l.amount, l.flow_id FROM cc_statement_lines l WHERE l.statement_id = ? ORDER BY l.id`)
+      .prepare(`SELECT l.id, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.flow_id FROM cc_statement_lines l WHERE l.statement_id = ? ORDER BY l.id`)
       .all(sept) as { id: number; amount: number; flow_id: number }[];
     expect(fresh.map((l) => l.amount)).toEqual([7_300]);
     expect(fresh[0]!.flow_id).not.toBe(voidedFlow);
@@ -417,7 +419,7 @@ describe("annulled purchases: the writers", () => {
     db
       .prepare(
         `SELECT l.id, l.merchant, l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ? AND l.amount = ?`
+         WHERE s.account_id = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = ?`
       )
       .all(accountId, clp) as { id: number; merchant: string; flow_id: number }[];
 
@@ -544,7 +546,7 @@ describe("annulled purchases: the writers", () => {
     const back = db
       .prepare(
         `SELECT l.id, l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ? AND l.amount = 71300`
+         WHERE s.account_id = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = 71300`
       )
       .all(accountId) as { id: number; flow_id: number }[];
     expect(back).toHaveLength(1);
@@ -590,7 +592,7 @@ describe("annulled purchases: the writers", () => {
     const planId = Number(
       db
         .prepare(
-          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
            VALUES (?, ?, 'vitest-annul-plan', '2026-09-10', 90000, 'clp', 3, 'VITEST CUOTAS STORE', 'manual')`
         )
         .run(accountId, CARD_GROUP).lastInsertRowid
@@ -603,7 +605,7 @@ describe("annulled purchases: the writers", () => {
     });
     expect(again.relisted_annulments.map((r) => [r.outcome, r.row_id])).toEqual([["plan", planId]]);
     expect(annulments()).toEqual([]);
-    const plan = db.prepare(`SELECT id, source, purchase_date, total_amount, cuotas_totales, merchant FROM cc_installment_purchases WHERE id = ?`).get(planId) as Parameters<typeof planExpenseKey>[1];
+    const plan = db.prepare(`SELECT id, source, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, cuotas_totales, merchant FROM cc_installment_purchases WHERE id = ?`).get(planId) as Parameters<typeof planExpenseKey>[1];
     const planKey = planExpenseKey(accountId, plan)!;
     expect(getFlowNote(accountId, planKey)).toBe("vitest: bought in cuotas");
     expect(flowArrival(flowIdForKey(planKey)!)).toEqual(arrival);
@@ -658,7 +660,7 @@ describe("annulled purchases: the writers", () => {
     // and the annulment, which either plan could take, stays standing with its flow.
     for (const n of [1, 2]) {
       db.prepare(
-        `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+        `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
          VALUES (?, ?, ?, '2026-09-10', 6000, 'clp', 2, 'VITEST TWIN STANDING', 'manual')`
       ).run(accountId, CARD_GROUP, `vitest-annul-standing-${n}`);
     }
@@ -740,7 +742,7 @@ describe("annulled purchases: the writers", () => {
     expect(result.keep_rows.annulled).toEqual([voided]);
     expect(result.keep_rows.restated).toEqual([resettled]);
     expect(lineExists(voided)).toBe(false);
-    expect(db.prepare(`SELECT amount FROM cc_statement_lines WHERE id = ?`).get(resettled)).toEqual({ amount: 10_500 });
+    expect(db.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount FROM cc_statement_lines WHERE id = ?`).get(resettled)).toEqual({ amount: 10_500 });
     expect(annulments()).toHaveLength(1);
     expect(annulments()[0]).toMatchObject({ merchant: "VITEST ANULADO", basis: "statement_close", annulled_on: "2026-09-24", purchase_date: "2026-09-04" });
   });

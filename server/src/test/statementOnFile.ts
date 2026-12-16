@@ -1,3 +1,4 @@
+import { minorAmountSql } from "../moneySql.js";
 import { EMPTY_CARD_STATEMENT_HEADER, parseDdMmYyToIso, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { db } from "../db.js";
 import { statementKeysOf } from "../ccInstallmentLedgerMerge.js";
@@ -101,8 +102,8 @@ export function importStatementOnFile(
     const lines = (
       db
         .prepare(
-          `SELECT id, transaction_date, posting_date, merchant, amount, currency, installment_flag, nro_cuota_current, nro_cuota_total,
-                  cuota_amount, dedupe_key, parser_row_id
+          `SELECT id, transaction_date, posting_date, merchant, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, installment_flag, nro_cuota_current, nro_cuota_total,
+                  ${minorAmountSql("cuota_amount_minor", "currency")} AS cuota_amount, dedupe_key, parser_row_id
            FROM cc_statement_lines WHERE statement_id = ? ORDER BY id`
         )
         .all(id) as LineRow[]

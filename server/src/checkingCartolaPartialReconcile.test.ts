@@ -241,7 +241,7 @@ describe("checkingCartolaPartialReconcile", () => {
       listed: dailyListingFacts({ occurred_on: occurredOn, amount_clp: amountClp, description, document_no: "" }),
     });
     db.prepare(
-      `INSERT INTO payroll_work_earnings (period_month, employer_name, liquido, source_pdf, movement_id, link_source)
+      `INSERT INTO payroll_work_earnings (period_month, employer_name, liquido_minor, source_pdf, movement_id, link_source)
        VALUES (?, 'Vitest Employer', ?, ?, ?, 'auto')`
     ).run(periodMonth, amountClp, sourcePdf, partialId);
     db.prepare(
@@ -298,7 +298,7 @@ describe("checkingCartolaPartialReconcile", () => {
       officialNote
     );
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, ?, 'clp', ?, ?, NULL)`
     ).run(accountId, amountClp, occurredOn, officialNote);
     stateListingFactsOfFixtures();
@@ -381,7 +381,7 @@ describe("checkingCartolaPartialReconcile", () => {
     const entryId = Number(
       db
         .prepare(
-          `INSERT INTO expense_entries (amount, spent_on, category, note, expense_account_id)
+          `INSERT INTO expense_entries (amount_minor, spent_on, category, note, expense_account_id)
            VALUES (68200, '1800-03-31', 'gastos_comunes', 'vitest',
                    (SELECT id FROM expense_accounts WHERE slug = 'vitest_cartola_place'))`
         )
@@ -418,7 +418,7 @@ describe("checkingCartolaPartialReconcile", () => {
       partialNote
     );
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, ?, 'clp', ?, ?, NULL)`
     ).run(accountId, amountClp, occurredOn, partialNote);
     stateListingFactsOfFixtures();

@@ -16,10 +16,12 @@
  * paired deposit's day, else the month's last day); in any other unit the payslip's own currency at
  * that day's mid (`rates.ts`). A payslip's deductions add up to gross − net, or the build throws.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import { payslipHaberIsTaxable, splitPensionLine, type PayrollJurisdiction, type PayslipLineKind, type PayslipLineSide } from "./payslipLineKinds.js";
 import { usPayslipClpPerUsd } from "./payrollUsdRate.js";
 import { convertCurrency, convertFlowOrNull } from "./rates.js";
+import { PAYSLIP_LINES_SQL } from "./payslipLines.js";
 
 export const PAYROLL_BREAKDOWN_FIELDS = [
   "gross",
@@ -198,14 +200,14 @@ function nativeBreakdown(p: PayslipRow, lines: readonly LineRow[]): Record<Payro
 export function buildPayrollBreakdown(unit: string = "clp"): PayrollBreakdownPayload {
   const payslipRows = db
     .prepare(
-      `SELECT p.id, p.period_month, p.employer_name, p.earning_type, p.origin, p.jurisdiction, p.pay_date, p.liquido, p.liquido_currency,
+      `SELECT p.id, p.period_month, p.employer_name, p.earning_type, p.origin, p.jurisdiction, p.pay_date, ${minorAmountSql("p.liquido_minor", "p.liquido_currency")} AS liquido, p.liquido_currency,
               p.total_imponible_clp, p.total_haberes_clp, m.occurred_on AS paid_on
          FROM payroll_work_earnings p LEFT JOIN movements m ON m.id = p.movement_id
         ORDER BY p.period_month, p.id`
     )
     .all() as PayslipRow[];
   const linesBy = new Map<number, LineRow[]>();
-  for (const l of db.prepare(`SELECT payslip_id, side, section, kind, amount FROM payslip_lines ORDER BY payslip_id, position`).all() as LineRow[]) {
+  for (const l of db.prepare(`SELECT payslip_id, side, section, kind, amount FROM ${PAYSLIP_LINES_SQL} ORDER BY payslip_id, position`).all() as LineRow[]) {
     const list = linesBy.get(l.payslip_id) ?? [];
     list.push(l);
     linesBy.set(l.payslip_id, list);

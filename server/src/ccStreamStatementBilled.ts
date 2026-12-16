@@ -2,7 +2,7 @@ import { billingLinesOfStatement, supersededOneShotLineIds } from "./cards/purch
 import { isCardDebtSettlementKind, requireStoredCardLineKind } from "./cards/lineKinds.js";
 import { debtFrameFxDateIso } from "./cards/debtFxDate.js";
 import { isInstallmentContractSummaryMerchant, redundantInstallmentSummaryLineIds } from "./ccInstallmentLineDedupe.js";
-import { currencyMinorDigits } from "./displayUnits.js";
+import { fromMinorIn, toMinorIn } from "./displayUnits.js";
 
 /**
  * A settlement credit: a card line that pays billed debt — a credit (negative `amount`, in its own
@@ -48,7 +48,6 @@ export type StatementOwnBilling = {
  */
 export function statementOwnBilling(statementId: number, currency: string): StatementOwnBilling {
   const rows = billingLinesOfStatement(statementId);
-  const scale = 10 ** currencyMinorDigits(currency);
   if (rows.length === 0) return { amount: 0, lines: 0 };
   const { account_id: accountId, statement_date: statementDate } = rows[0]!;
   const superseded = supersededOneShotLineIds(accountId);
@@ -77,7 +76,7 @@ export function statementOwnBilling(statementId: number, currency: string): Stat
       if (redundant.has(r.id)) continue;
       const cuota = r.cuota_amount;
       if (cuota != null && Number.isFinite(cuota) && cuota > 0) {
-        minor += Math.round(cuota * scale);
+        minor += toMinorIn(cuota, currency);
         lines += 1;
       }
       continue;
@@ -86,8 +85,8 @@ export function statementOwnBilling(statementId: number, currency: string): Stat
     const amount = r.amount;
     if (amount == null || !Number.isFinite(amount) || amount === 0) continue;
     if (isSettlementCreditLine({ id: r.id, kind: r.kind, amount })) continue;
-    minor += Math.round(amount * scale);
+    minor += toMinorIn(amount, currency);
     lines += 1;
   }
-  return { amount: minor / scale, lines };
+  return { amount: fromMinorIn(minor, currency), lines };
 }

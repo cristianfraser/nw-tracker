@@ -21,7 +21,7 @@ import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { closeDateForBillingMonth } from "./cards/facturacion.js";
 import { db } from "./db.js";
 import { planPrintedCuotaLines } from "./cards/purchases.js";
-import { currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
+import { addStoredIn, currencyMinorDigits } from "./displayUnits.js";
 import { parseDdMmYyToIso, addCalendarMonths } from "nw-tracker-contracts";
 
 export type CcInstallmentInterest = {
@@ -82,7 +82,7 @@ export function ccInstallmentPrintedPrincipalByPlan(accountId: number): {
     for (const [purchaseId, lines] of byPlan) {
       const stated = new Set(lines.map((l) => l.principal));
       if (stated.size === 1 && lines[0]!.principal != null) {
-        principal.set(purchaseId, roundToCurrency(lines[0]!.principal, lines[0]!.currency));
+        principal.set(purchaseId, lines[0]!.principal);
       } else conflicting.add(purchaseId);
     }
     return { principal, conflicting };
@@ -106,8 +106,8 @@ export function ccInstallmentInterestForAccount(accountId: number): CcInstallmen
       }
       const principal = principalOfPrintedCuotaLines(purchaseId, lines);
       const currency = lines[0]!.currency;
-      const total = roundToCurrency(lines[0]!.total_amount, currency);
-      const interest = roundToCurrency(total - roundToCurrency(principal, currency), currency);
+      const total = lines[0]!.total_amount;
+      const interest = addStoredIn(total, -principal, currency);
       if (!(interest > 0)) {
         throw new Error(
           `installment plan ${purchaseId}: printed rate ${positive[0]!.rate_text} but total ${total} ` +
@@ -119,7 +119,7 @@ export function ccInstallmentInterestForAccount(accountId: number): CcInstallmen
       out.push({
         purchase_id: purchaseId,
         iso,
-        principal: roundToCurrency(principal, currency),
+        principal,
         total,
         interest,
         rate_text: positive[0]!.rate_text!,

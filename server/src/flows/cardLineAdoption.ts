@@ -14,6 +14,7 @@
  * line's own category override is keyed by line id (`snapshotLineCategories` /
  * `restoreLineCategories`).
  */
+import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
 import { buildExpenseKey } from "../expenseKeys.js";
 import { statementLineDateIso } from "../ccInstallmentPayBy.js";
@@ -21,7 +22,7 @@ import { adoptFlow, flowExists, rowFlowId } from "./flowAdoption.js";
 import { ensureFlowForKey, flowIdForKey } from "./flowIdentity.js";
 import { FLOW_HOLDING_TABLES } from "./flowTriggerSpecs.js";
 import { legacyAmountColumn, legacyAmountSlots } from "../cards/statementStorage.js";
-import { currencyMinorDigits } from "../displayUnits.js";
+import { roundToMinorIn } from "../displayUnits.js";
 
 export type CcLineIdentitySource = {
   account_id: number;
@@ -88,13 +89,13 @@ export function merchantLettersAndDigits(merchant: string | null): string {
  */
 export function ccLineIdentity(row: CcLineIdentitySource): string {
   const slots = legacyAmountSlots({ amount: row.amount, currency: row.line_currency }, null);
-  const usdCents = slots.amount_usd == null ? "" : String(Math.round(slots.amount_usd * 100));
+  const usdCents = slots.amount_usd == null ? "" : String(roundToMinorIn(slots.amount_usd, "usd"));
   const amountPart =
     legacyAmountColumn(row.line_currency) != null
       ? (slots.amount_clp ?? "")
       : row.amount == null
         ? ""
-        : `${row.line_currency}:${Math.round(row.amount * 10 ** currencyMinorDigits(row.line_currency))}`;
+        : `${row.line_currency}:${roundToMinorIn(row.amount, row.line_currency)}`;
   return [
     row.account_id,
     row.currency,
@@ -128,7 +129,7 @@ export function ccLineRefFromRow(
 
 export const CC_LINE_REF_SELECT = `
   SELECT l.id, s.account_id, s.currency, l.transaction_date, l.posting_date, l.merchant,
-         l.amount, l.currency AS line_currency, l.installment_flag, l.nro_cuota_current, l.nro_cuota_total,
+         ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency AS line_currency, l.installment_flag, l.nro_cuota_current, l.nro_cuota_total,
          l.parser_row_id, l.flow_id
   FROM cc_statement_lines l
   JOIN cc_statements s ON s.id = l.statement_id`;
@@ -348,7 +349,7 @@ export function cardLineAssignmentSignature(ref: CcLineRef): string | null {
     ...["flow_categories", "flow_big_groups", "flow_notes"].map((t) =>
       db.prepare(`SELECT portion, piece_seq, ${t === "flow_categories" ? "category_id" : t === "flow_notes" ? "notes" : "group_slug"} AS v FROM ${t} WHERE flow_id = ? ORDER BY portion, piece_seq`).all(flowId)
     ),
-    db.prepare(`SELECT seq, kind, category_id, amount, note FROM flow_parts WHERE flow_id = ? ORDER BY seq`).all(partsFlowId),
+    db.prepare(`SELECT seq, kind, category_id, amount_minor, note FROM flow_parts WHERE flow_id = ? ORDER BY seq`).all(partsFlowId),
   ];
   return parts.every((p) => p.length === 0) ? null : JSON.stringify(parts);
 }

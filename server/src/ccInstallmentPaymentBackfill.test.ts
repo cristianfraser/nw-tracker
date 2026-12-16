@@ -3,6 +3,7 @@
  * card: which cuotas it infers, where it dates them, at what amount, and that it only ever
  * touches its own `synthetic:cuota-N` rows. Dates in 2087.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { backfillMissingInstallmentPaymentsForPlans } from "./ccInstallmentPaymentBackfill.js";
@@ -32,7 +33,7 @@ describe("backfillMissingInstallmentPaymentsForPlans", () => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant)
+          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant)
            VALUES (?, 'A', ?, ?, ?, 'clp', ?, 'VITEST GAP FILL')`
         )
         .run(accountId, `vitest-gap-${++seq}`, purchaseDate, total, cuotas).lastInsertRowid
@@ -43,13 +44,13 @@ describe("backfillMissingInstallmentPaymentsForPlans", () => {
 
   function payment(planId: number, payBy: string, amount: number, cuota: number | null, total: number | null = null): void {
     db.prepare(
-      `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount, currency, cuota_current, cuota_total, parser_row_id) VALUES (?, ?, ?, 'clp', ?, ?, ?)`
+      `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount_minor, currency, cuota_current, cuota_total, parser_row_id) VALUES (?, ?, ?, 'clp', ?, ?, ?)`
     ).run(planId, payBy, amount, cuota, total, `vitest-real-${planId}-${payBy}`);
   }
 
   const rows = (planId: number) =>
     db
-      .prepare(`SELECT pay_by_date, amount, cuota_current, cuota_total, parser_row_id, source_pdf FROM cc_installment_payments WHERE purchase_id = ? ORDER BY cuota_current, pay_by_date`)
+      .prepare(`SELECT pay_by_date, ${minorAmountSql("amount_minor", "currency")} AS amount, cuota_current, cuota_total, parser_row_id, source_pdf FROM cc_installment_payments WHERE purchase_id = ? ORDER BY cuota_current, pay_by_date`)
       .all(planId) as { pay_by_date: string; amount: number; cuota_current: number | null; cuota_total: number; parser_row_id: string; source_pdf: string | null }[];
 
   it("fills the cuotas before the first one printed, spread from the purchase day", () => {

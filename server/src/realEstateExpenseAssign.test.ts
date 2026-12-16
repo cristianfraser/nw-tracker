@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { withFixtureFacts } from "./test/dailyListingFacts.js";
 import { BILL_LINKS_SQL, billLinkPurchaseKey, insertBillLink } from "./flows/flowLinks.js";
@@ -35,7 +36,7 @@ function ensureFixtureExpenseAccount(): number {
 function insertFixtureEntry(accountId: number, note: string | null): number {
   const r = db
     .prepare(
-      `INSERT INTO expense_entries (amount, spent_on, category, note, expense_account_id)
+      `INSERT INTO expense_entries (amount_minor, spent_on, category, note, expense_account_id)
        VALUES (12345, '2024-05-31', 'gas', ?, ?)`
     )
     .run(note, accountId);
@@ -89,7 +90,7 @@ describe("updateRealEstateExpenseConsumption", () => {
     const luzEntryId = Number(
       db
         .prepare(
-          `INSERT INTO expense_entries (amount, spent_on, category, expense_account_id)
+          `INSERT INTO expense_entries (amount_minor, spent_on, category, expense_account_id)
            VALUES (12345, '2024-05-31', 'electricidad', ?)`
         )
         .run(accountId).lastInsertRowid
@@ -205,7 +206,7 @@ describe("listRealEstateUnlinkedPurchases", () => {
       withFixtureFacts(
         db
           .prepare(
-            `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+            `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
              VALUES (?, ?, 'clp', '2099-06-10', ?)`
           )
           .run(
@@ -266,7 +267,7 @@ describe("assignPurchasesToRealEstateExpenses", () => {
     expect(out).toHaveLength(2);
     expect(count()).toBe(before + 2);
     for (const [i, line] of [a!, b!].entries()) {
-      const row = db.prepare(`SELECT amount AS amount_clp, category FROM expense_entries WHERE id = ?`).get(out[i]!.expense_entry_id) as { amount_clp: number; category: string };
+      const row = db.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount_clp, category FROM expense_entries WHERE id = ?`).get(out[i]!.expense_entry_id) as { amount_clp: number; category: string };
       expect(row.amount_clp).toBe(line.amount_clp);
       expect(row.category).toBe(i === 0 ? "gas" : "gastos_comunes");
       expect(billLinkPurchaseKey(out[i]!.expense_entry_id)).toBe(line.purchase_key);

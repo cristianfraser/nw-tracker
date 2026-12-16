@@ -63,7 +63,7 @@ describe("converted card payments across statement writes", () => {
   const debit = (occurredOn: string, clp: number, description: string): number =>
     Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`)
         .run(checkingId, -clp, occurredOn, `vitest-evidence|${description}`).lastInsertRowid
     );
 
@@ -163,8 +163,8 @@ describe("converted card payments across statement writes", () => {
     const abonoId = Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key)
-           VALUES (?, '05/12/2037', 'ABONO DE DIVISAS', -50, 'usd', 0, 'vitest-evidence-bucket-abono')`
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key)
+           VALUES (?, '05/12/2037', 'ABONO DE DIVISAS', -5000, 'usd', 0, 'vitest-evidence-bucket-abono')`
         )
         .run(bucketId).lastInsertRowid
     );

@@ -17,6 +17,7 @@
 import { addCalendarMonths } from "nw-tracker-contracts/formats/months";
 import { accountProfileOptional } from "./accountProfile.js";
 import { db } from "./db.js";
+import { minorAmountSql } from "./moneySql.js";
 
 export type ContributionFund = "afp" | "afc";
 
@@ -47,9 +48,9 @@ export function missingContributionCredits(todayYmd: string): MissingContributio
     if (firstCredited == null) continue;
     const deducted = db
       .prepare(
-        `SELECT w.period_month, SUM(l.amount) AS deducted FROM payroll_work_earnings w JOIN payslip_lines l ON l.payslip_id = w.id
+        `SELECT w.period_month, SUM(${minorAmountSql("l.amount_minor", "w.liquido_currency")}) AS deducted FROM payroll_work_earnings w JOIN payslip_lines l ON l.payslip_id = w.id
           WHERE w.jurisdiction = 'cl' AND w.earning_type = 'salary' AND l.side = 'descuento' AND l.kind = ?
-          GROUP BY w.period_month HAVING SUM(l.amount) > 0 ORDER BY w.period_month`
+          GROUP BY w.period_month HAVING SUM(l.amount_minor) > 0 ORDER BY w.period_month`
       )
       .all(LINE_KIND[fund]) as { period_month: string; deducted: number }[];
     for (const d of deducted) {

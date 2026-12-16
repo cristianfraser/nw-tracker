@@ -31,6 +31,7 @@ import {
 } from "./payslipLineKinds.js";
 import { usPayslipClpPerUsd } from "./payrollUsdRate.js";
 import { withLineMoney } from "./lineMoney.js";
+import { PAYSLIP_LINES_SQL } from "./payslipLines.js";
 import type { LineUnitValue, Money } from "nw-tracker-contracts/dto/flows";
 
 /** `statement_line_id` of a payslip line: payslip id × this + the line's position (unique, positive). */
@@ -77,7 +78,7 @@ function loadPayslipDeductions(): PayslipDeduction[] {
     .all() as PayslipRow[];
   const linesBy = new Map<number, LineRow[]>();
   for (const l of db
-    .prepare(`SELECT payslip_id, position, side, kind, label, amount FROM payslip_lines ORDER BY payslip_id, position`)
+    .prepare(`SELECT payslip_id, position, side, kind, label, amount FROM ${PAYSLIP_LINES_SQL} ORDER BY payslip_id, position`)
     .all() as LineRow[]) {
     const list = linesBy.get(l.payslip_id) ?? [];
     list.push(l);

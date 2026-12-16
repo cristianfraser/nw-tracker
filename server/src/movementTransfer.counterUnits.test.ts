@@ -48,7 +48,7 @@ function insertSwitch(unitsSold: number, unitsBought: number | null, occurredOn 
   return Number(
     db
       .prepare(
-        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on,
+        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on,
                                 note, units_delta, counter_units_delta, flow_kind)
          VALUES (NULL, ?, ?, 1000000, 'clp', ?, ?, ?, ?, ?)`
       )

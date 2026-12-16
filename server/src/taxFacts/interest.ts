@@ -3,6 +3,7 @@
  * interest, a broker's sweep, a savings account's earnings), in the currency it was credited in,
  * with the payers behind the account (`payers.ts`). No conversion, no reajuste, no code.
  */
+import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
 import type { DateWindow } from "../dateWindow.js";
 import { loadAccountPayers, type AccountPayer } from "./payers.js";
@@ -23,7 +24,7 @@ export function interestFacts(window: DateWindow): InterestFact[] {
   const payers = loadAccountPayers();
   const rows = db
     .prepare(
-      `SELECT id, account_id, occurred_on, amount, currency FROM movements
+      `SELECT id, account_id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, currency FROM movements
         WHERE flow_kind = 'savings_earnings' AND account_id IS NOT NULL AND occurred_on >= ? AND occurred_on <= ?
         ORDER BY occurred_on, id`
     )

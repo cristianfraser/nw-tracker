@@ -31,6 +31,7 @@
  * tarjeta» row on a page holding both cards. The paid card's PAGO it explains is not offered to the
  * checking payment mirror (`ccPaymentMirrors.ts`), so a same-pesos checking debit cannot pair with it.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { db } from "./db.js";
@@ -122,7 +123,7 @@ export function expectedCardToCardParts(): CardToCardPart[] {
       part_ref: c.flow_id,
       from_account_id: c.account_id,
       to_account_id: link.financed_account_id,
-      amount: roundToCurrency(Number(line.amount), paidFrame),
+      amount: Number(line.amount),
       currency: paidFrame,
       occurred_on: iso,
     });
@@ -196,7 +197,7 @@ export function expectedCardToCardParts(): CardToCardPart[] {
 
 const selStored = db.prepare(
   `SELECT c.movement_id, c.financing_link_id, c.part_kind, c.part_ref,
-          m.account_id, m.from_account_id, m.to_account_id, m.amount, m.currency, m.counter_amount, m.occurred_on, m.flow_kind,
+          m.account_id, m.from_account_id, m.to_account_id, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.occurred_on, m.flow_kind,
           COALESCE(l.financed_billing_month, '') AS financed_billing_month
      FROM card_to_card_payments c
      JOIN movements m ON m.id = c.movement_id
@@ -307,7 +308,7 @@ export function syncCardToCardPaymentTransfers(): CardToCardSyncResult {
         s.currency === want.currency &&
         s.counter_amount == null &&
         s.flow_kind === FLOW_KIND_PAGO_TARJETA &&
-        roundToCurrency(s.amount, s.currency) === want.amount &&
+        s.amount === want.amount &&
         s.occurred_on === want.occurred_on;
       if (same) {
         result.unchanged += 1;

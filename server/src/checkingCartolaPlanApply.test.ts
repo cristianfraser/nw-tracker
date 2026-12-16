@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { importCheckingCartola } from "./checkingCartolaImport.js";
@@ -109,7 +110,7 @@ describe("cartola plan applied", () => {
   function movementsNow() {
     return db
       .prepare(
-        `SELECT m.id, m.occurred_on, m.amount, m.note,
+        `SELECT m.id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.note,
                 (SELECT posted_on FROM movement_bank_postings bp WHERE bp.movement_id = m.id AND bp.account_id = m.account_id) AS posted_on,
                 (SELECT group_concat(portion || ':' || category_id) FROM flow_categories c WHERE c.flow_id = m.flow_id) AS categories
          FROM movements m WHERE m.account_id = ? ORDER BY m.id`
@@ -259,7 +260,7 @@ describe("cartola plan applied", () => {
     rolledBack(() => {
       const payslip = Number(
         db
-          .prepare(`INSERT INTO payroll_work_earnings (period_month, employer_name, liquido, source_pdf) VALUES ('1803-05', 'Vitest', 90000, 'vitest-15b-payslip.pdf')`)
+          .prepare(`INSERT INTO payroll_work_earnings (period_month, employer_name, liquido_minor, source_pdf) VALUES ('1803-05', 'Vitest', 90000, 'vitest-15b-payslip.pdf')`)
           .run().lastInsertRowid
       );
       db.prepare(`INSERT INTO payslip_advances (payslip_id, movement_id) VALUES (?, ?)`).run(payslip, row);
@@ -282,7 +283,7 @@ describe("cartola plan applied", () => {
     const c = cartola([mv("1803-05-19", -150_000, "Pago Impuesto Vitest")]);
     rolledBack(() => {
       db.prepare(
-        `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount, description) VALUES (1803, 'payment', ?, ?, '1803-05-19', 150000, 'vitest')`
+        `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount_minor, description) VALUES (1803, 'payment', ?, ?, '1803-05-19', 150000, 'vitest')`
       ).run(checking, row);
       const result = importCheckingCartola(checking, c);
       expect(result.left_alone).toEqual([]);

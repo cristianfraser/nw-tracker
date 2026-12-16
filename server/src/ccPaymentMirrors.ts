@@ -26,10 +26,11 @@
  * A converted pair stays tied to its evidence by the payment's card, date and amount, never by the
  * statement row it was paired with — re-imports replace those rows (`ccPaymentMirrorEvidence.ts`).
  */
+import { minorAmountSql } from "./moneySql.js";
 import { cardPaymentDebitConflict, foldMirrorLegFlowsIntoTransfer } from "./flows/mirrorLegFlows.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
-import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
+import { HOME_CURRENCY, isHomeCurrency, toMinorIn } from "./displayUnits.js";
 import { dayWithinWindow, daysBetweenIso } from "nw-tracker-contracts";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 
@@ -163,7 +164,7 @@ function dedupeCcPaymentEvidence(rows: ReturnType<typeof listCcPaymentEvidenceRo
  */
 function manualPaymentEvidenceClaim(): (e: CcPaymentEvidence) => boolean {
   const rows = db
-    .prepare(`SELECT card_account_id, currency, amount, paid_on FROM cc_manual_payments`)
+    .prepare(`SELECT card_account_id, currency, ${minorAmountSql("amount_minor", "currency")} AS amount, paid_on FROM cc_manual_payments`)
     .all() as { card_account_id: number; currency: string; amount: number; paid_on: string }[];
   if (rows.length === 0) return () => false;
   return (e) =>
@@ -188,7 +189,7 @@ function manualPaymentEvidenceClaim(): (e: CcPaymentEvidence) => boolean {
 function cardToCardPaymentEvidenceClaim(): (e: CcPaymentEvidence) => boolean {
   const rows = db
     .prepare(
-      `SELECT c.financing_link_id, m.to_account_id, m.amount, m.occurred_on
+      `SELECT c.financing_link_id, m.to_account_id, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.occurred_on
          FROM card_to_card_payments c JOIN movements m ON m.id = c.movement_id`
     )
     .all() as { financing_link_id: number; to_account_id: number; amount: number; occurred_on: string }[];
@@ -231,7 +232,7 @@ export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
   const movements = db
     .prepare(
       `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on,
-              m.amount, m.currency, m.counter_amount, m.counter_currency, m.note
+              ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, m.note
        FROM movements m
        JOIN accounts a ON a.id = m.account_id
        WHERE m.account_id IS NOT NULL AND m.from_account_id IS NULL AND m.to_account_id IS NULL
@@ -374,8 +375,8 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
   const insMerge = db.prepare(
     `INSERT INTO movement_mirror_merges (
        transfer_movement_id,
-       out_movement_id, out_occurred_on, out_amount, out_currency, out_units_delta, out_note,
-       in_movement_id, in_statement_line_id, in_statement_id, in_occurred_on, in_amount, in_currency, in_note,
+       out_movement_id, out_occurred_on, out_amount_minor, out_currency, out_units_delta, out_note,
+       in_movement_id, in_statement_line_id, in_statement_id, in_occurred_on, in_amount_minor, in_currency, in_note,
        ${mirrorLegListingColumns("out")}
      ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
@@ -420,14 +421,14 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
         transferId,
         cand.out.movement_id,
         cand.out.occurred_on,
-        cand.out.amount_clp,
+        toMinorIn(cand.out.amount_clp, HOME_CURRENCY),
         HOME_CURRENCY,
         null,
         cand.out.note,
         cand.evidence.statement_line_id,
         cand.evidence.statement_id,
         cand.evidence.pago_iso,
-        -transferClp,
+        toMinorIn(-transferClp, HOME_CURRENCY),
         HOME_CURRENCY,
         cand.evidence.label,
         // The checking debit's listing, for an undo (`restoreMirrorLegListing`).

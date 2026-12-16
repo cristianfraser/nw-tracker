@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { FLOW_CATEGORY_ROWS_SQL } from "./test/flowFixtures.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import fs from "node:fs";
@@ -26,6 +27,7 @@ import { buildCcExpenseLines } from "./flowsExpenses.js";
 import { recomputeCcBillingMonthBalances } from "./ccBillingMonthBalancesRecompute.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import { webPasteLineDedupeKey, type CcListingLine } from "./ccWebPasteParse.js";
+import { toMinorIn } from "./displayUnits.js";
 import { listOpenBucketLines, tagFeedCuotaPurchaseLines } from "./ccFeedCuotaPurchases.js";
 
 describe("feed cuota purchase rules", () => {
@@ -91,7 +93,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
         .prepare(
           `INSERT INTO cc_statements (
              account_id, card_group, source_pdf, statement_date, period_from, period_to,
-             card_last4, layout, currency, monto_facturado, next_period_from, next_period_to
+             card_last4, layout, currency, monto_facturado_minor, next_period_from, next_period_to
            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'compact', ?, ?, ?, ?)`
         )
         .run(
@@ -103,7 +105,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
           opts.to ?? null,
           LAST4,
           opts.currency,
-          opts.monto ?? null,
+          opts.monto == null ? null : toMinorIn(opts.monto, opts.currency),
           opts.nextFrom ?? null,
           opts.nextTo ?? null
         ).lastInsertRowid
@@ -122,7 +124,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       db
         .prepare(
           `INSERT INTO cc_statement_lines (
-             statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key, parser_row_id, raw_line
+             statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key, parser_row_id, raw_line
            ) VALUES (?, ?, ?, ?, 0, ?, ?, 'vitest')`
         )
         .run(bucketId, `${Number(d)}/${Number(m)}/${y}`, merchant, clp, key, `web:${key}`).lastInsertRowid
@@ -169,10 +171,10 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       db
         .prepare(
           `INSERT INTO cc_statement_lines (
-             statement_id, transaction_date, merchant, currency, amount, installment_flag, dedupe_key, parser_row_id, raw_line
+             statement_id, transaction_date, merchant, currency, amount_minor, installment_flag, dedupe_key, parser_row_id, raw_line
            ) VALUES (?, ?, ?, 'usd', ?, 0, ?, ?, 'vitest')`
         )
-        .run(bucketId, `${Number(d)}/${Number(m)}/${y}`, merchant, usd, key, `web:${key}`).lastInsertRowid
+        .run(bucketId, `${Number(d)}/${Number(m)}/${y}`, merchant, toMinorIn(usd, "usd"), key, `web:${key}`).lastInsertRowid
     );
   }
 
@@ -256,7 +258,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       .prepare(`SELECT id FROM cc_statements WHERE account_id = ? AND currency = 'clp'`)
       .get(accountId) as { id: number };
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, origin_card_last4)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, origin_card_last4)
        VALUES (?, '10/08/2026', 'VITEST ADICIONAL AGOSTO', 5000, 0, '4999')`
     ).run(aug.id);
 
@@ -297,7 +299,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     ]);
     const plan = db
       .prepare(
-        `SELECT p.source, p.first_due_month, f.kind, f.cuotas_source, f.stamp_tax, f.stamp_tax_currency
+        `SELECT p.source, p.first_due_month, f.kind, f.cuotas_source, ${minorAmountSql("f.stamp_tax_minor", "f.stamp_tax_currency")} AS stamp_tax, f.stamp_tax_currency
          FROM cc_installment_purchases p JOIN cc_feed_installment_plans f ON f.purchase_id = p.id
          WHERE p.account_id = ?`
       )
@@ -443,7 +445,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     // Santander bills a cuota comercio's first cuota at the close AFTER its cycle — not the manual
     // guess (the purchase's own cycle, September).
     expect(
-      db.prepare(`SELECT first_due_month, cuotas_totales, total_amount FROM cc_installment_purchases WHERE id = ?`).get(plan.id)
+      db.prepare(`SELECT first_due_month, cuotas_totales, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount FROM cc_installment_purchases WHERE id = ?`).get(plan.id)
     ).toEqual({ first_due_month: "2026-10", cuotas_totales: 4, total_amount: 120_000 });
     expect(pendingCuotaPurchaseLines(accountId)).toEqual([]);
     // The plan takes the same contract over on the same day: the cuota line does not move.
@@ -455,7 +457,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const lineId = insertBucketLine(sept, "2026-09-10", "TIENDA PLANLINE VITEST", 88_000);
     const plan = convertStatementLineToInstallmentPurchase(accountId, lineId, 6);
     // The plan states another contract than the feed row: only the line's own flow says it is the plan's.
-    db.prepare(`UPDATE cc_installment_purchases SET total_amount = 99_000, purchase_date = '2026-09-12' WHERE id = ?`).run(plan.id);
+    db.prepare(`UPDATE cc_installment_purchases SET total_amount_minor = 99_000, purchase_date = '2026-09-12' WHERE id = ?`).run(plan.id);
     expect(listOpenBucketLines(accountId).find((b) => b.id === lineId)?.under_plan).toBe(1);
     const tagged = tagFeedCuotaPurchaseLines(accountId, [
       {
@@ -479,7 +481,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       db
         .prepare(
           `INSERT INTO cc_installment_purchases (
-             account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
+             account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales,
              merchant, description_merged, source, first_due_month
            ) VALUES (?, ?, 'vitest-feed-cuotas-manual', '2026-08-28', 1598924, 'clp', 3, 'EXPRESS PLAZA L', NULL, 'manual', '2026-09')`
         )
@@ -518,8 +520,8 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const usdLine = Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, raw_line)
-           VALUES (?, '10/9/2026', 'APPLE.COM/BILL', 13.79, 'usd', 0, 'vitest-usd', 'vitest')`
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, raw_line)
+           VALUES (?, '10/9/2026', 'APPLE.COM/BILL', 1379, 'usd', 0, 'vitest-usd', 'vitest')`
         )
         .run(septUsd).lastInsertRowid
     );
@@ -570,7 +572,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const lines = db
       .prepare(
         `SELECT l.id, l.merchant, l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ? AND l.amount = 17616`
+         WHERE s.account_id = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = 17616`
       )
       .all(accountId) as { id: number; merchant: string; flow_id: number }[];
     expect(lines.map((l) => [l.id, l.merchant])).toEqual([[fromReceipt, "SUPERMERCADO PLAZA VITEST LTDA."]]);
@@ -595,7 +597,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const flows = db
       .prepare(
         `SELECT l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ? AND l.amount = 17616`
+         WHERE s.account_id = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = 17616`
       )
       .all(accountId) as { flow_id: number }[];
     expect(flows).toHaveLength(2);
@@ -662,7 +664,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const restated = db
       .prepare(
         `SELECT l.id, l.transaction_date FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ? AND l.merchant = 'APPLE.COM/BILL' AND l.currency = 'usd' AND l.amount = 13.22`
+         WHERE s.account_id = ? AND l.merchant = 'APPLE.COM/BILL' AND l.currency = 'usd' AND ${minorAmountSql("l.amount_minor", "l.currency")} = 13.22`
       )
       .all(accountId);
     expect(restated).toEqual([{ id: stale, transaction_date: "17/09/2026" }]);

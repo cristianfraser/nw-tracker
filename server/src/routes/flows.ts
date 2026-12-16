@@ -1,4 +1,5 @@
 /** Flows: deposits, income, work earnings, expenses (manual, CC, real estate). Split verbatim from index.ts; paths unchanged. */
+import { minorAmountSql } from "../moneySql.js";
 import {
   cachedExpensesSpentLines,
   cachedExpensesSpentPayload,
@@ -346,7 +347,7 @@ app.post("/api/income/movements/:movement_id/restore", linkSyncingWrite((req, re
 app.get("/api/expenses", (_req, res) => {
   const rows = db
     .prepare(
-      `SELECT id, amount, currency, spent_on, category, note, import_batch_id, expense_account_id
+      `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, spent_on, category, note, import_batch_id, expense_account_id
        FROM expense_entries ORDER BY spent_on DESC, id DESC`
     )
     .all();

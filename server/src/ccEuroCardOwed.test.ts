@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { cardValueInUnit } from "./cardValueInUnit.js";
@@ -65,8 +66,8 @@ beforeAll(() => {
   lineId = Number(
     db
       .prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key)
-         VALUES (?, ?, 'BOULANGERIE VITEST', 40.5, 'eur', 0, 'vitest-euro-line')`
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key)
+         VALUES (?, ?, 'BOULANGERIE VITEST', 4050, 'eur', 0, 'vitest-euro-line')`
       )
       .run(statementId, ddmmyyyy(CHARGE)).lastInsertRowid
   );
@@ -90,7 +91,7 @@ describe("a card that bills in euros", () => {
   it("stores the line in euros", () => {
     const row = db
       .prepare(
-        `SELECT l.amount, l.currency, l.kind, f.amount AS flow_amount, f.currency AS flow_currency
+        `SELECT ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, l.kind, ${minorAmountSql("f.amount_minor", "f.currency")} AS flow_amount, f.currency AS flow_currency
          FROM cc_statement_lines l JOIN flows f ON f.id = l.flow_id WHERE l.id = ?`
       )
       .get(lineId);

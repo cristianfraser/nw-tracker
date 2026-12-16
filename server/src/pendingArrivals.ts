@@ -29,6 +29,7 @@
  *   days past it one notification is raised (condition key `pending-arrival:<id>`), resolved when
  *   the arrival lands or is cancelled.
  */
+import { minorAmountSql } from "./moneySql.js";
 import type { BrokerNotification, PendingArrivalsApplyReport } from "nw-tracker-contracts";
 import type { Money, PendingArrivalDto, PendingArrivalSource } from "nw-tracker-contracts/dto";
 import { addDaysIso } from "nw-tracker-contracts";
@@ -36,6 +37,7 @@ import { accountOrNull, fintualClpBalanceAccountId } from "./brokerAdapter.js";
 import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest } from "./brokerNotifications.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { fintualGoalAccountId, retiroDestinationAccount } from "./fintualWithdrawalPairing.js";
 import { InputError } from "./inputError.js";
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
@@ -101,17 +103,17 @@ function isoUtc(instant: string): string {
   return t.toISOString();
 }
 
-const selectBySource = () => db.prepare(`SELECT * FROM pending_arrivals WHERE source = ? AND source_ref = ?`);
+const selectBySource = () => db.prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount FROM pending_arrivals WHERE source = ? AND source_ref = ?`);
 
 function insertArrival(a: NewArrival): number {
   const r = db
     .prepare(
-      `INSERT INTO pending_arrivals (source, source_ref, requested_at, from_account_id, from_label, to_account_id, amount,
+      `INSERT INTO pending_arrivals (source, source_ref, requested_at, from_account_id, from_label, to_account_id, amount_minor,
          currency, amount_final, expected_on, expected_on_stated, cancel_until, state)
        VALUES (@source, @source_ref, @requested_at, @from_account_id, @from_label, @to_account_id, @amount,
          @currency, @amount_final, @expected_on, @expected_on_stated, @cancel_until, 'pending')`
     )
-    .run({ ...a, amount_final: a.amount_final ? 1 : 0, expected_on_stated: a.expected_on_stated ? 1 : 0 });
+    .run({ ...a, amount: toMinorIn(a.amount, a.currency), amount_final: a.amount_final ? 1 : 0, expected_on_stated: a.expected_on_stated ? 1 : 0 });
   return Number(r.lastInsertRowid);
 }
 
@@ -193,14 +195,14 @@ function landFintualRetiros(movementIds: readonly number[], report: PendingArriv
       (r) => r.landed_movement_id
     )
   );
-  const movement = db.prepare(`SELECT id, from_account_id, to_account_id, amount, currency, occurred_on FROM movements WHERE id = ?`);
+  const movement = db.prepare(`SELECT id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, occurred_on FROM movements WHERE id = ?`);
   const transfers = [...new Set(movementIds)]
     .filter((id) => !held.has(id))
     .map((id) => movement.get(id) as { id: number; from_account_id: number | null; to_account_id: number | null; amount: number; currency: string; occurred_on: string } | undefined)
     .filter((m): m is NonNullable<typeof m> => m != null && m.from_account_id != null && m.to_account_id != null)
     .sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.id - b.id);
   const arrivals = db
-    .prepare(`SELECT * FROM pending_arrivals WHERE source = 'fintual_mail' AND state = 'pending' ORDER BY requested_at, id`)
+    .prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount FROM pending_arrivals WHERE source = 'fintual_mail' AND state = 'pending' ORDER BY requested_at, id`)
     .all() as ArrivalRow[];
   const claimed = new Set<number>();
   for (const a of arrivals) {
@@ -227,7 +229,7 @@ function landFintualRetiros(movementIds: readonly number[], report: PendingArriv
  */
 function cancelFromMails(notifications: readonly BrokerNotification[], report: PendingArrivalsApplyReport): void {
   const candidates = db.prepare(
-    `SELECT * FROM pending_arrivals
+    `SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount FROM pending_arrivals
      WHERE source = 'fintual_mail' AND from_account_id = ? AND currency = ? AND substr(requested_at, 1, 16) = ?`
   );
   for (const n of notifications) {
@@ -264,7 +266,7 @@ function cancelFromMails(notifications: readonly BrokerNotification[], report: P
 function expireFirstImport(writtenNow: ReadonlySet<number>, today: string, report: PendingArrivalsApplyReport): void {
   if (writtenNow.size === 0) return;
   const cutoff = addDaysIso(today, -EXPIRED_AFTER_DAYS);
-  const row = db.prepare(`SELECT * FROM pending_arrivals WHERE id = ?`);
+  const row = db.prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount FROM pending_arrivals WHERE id = ?`);
   for (const id of writtenNow) {
     const a = row.get(id) as ArrivalRow;
     if (a.state !== "pending" || a.expected_on >= cutoff) continue;
@@ -288,7 +290,7 @@ export function lateNotificationDay(expectedOn: string): string {
 export function notifyLatePendingArrivals(today: string, report: PendingArrivalsApplyReport = emptyPendingArrivalsReport()): PendingArrivalsApplyReport {
   const rows = db
     .prepare(
-      `SELECT p.*, a.name AS to_account_name FROM pending_arrivals p LEFT JOIN accounts a ON a.id = p.to_account_id
+      `SELECT p.*, ${minorAmountSql("p.amount_minor", "p.currency")} AS amount, a.name AS to_account_name FROM pending_arrivals p LEFT JOIN accounts a ON a.id = p.to_account_id
        WHERE p.state = 'pending' AND p.late_notified_at IS NULL AND p.expected_on < ? ORDER BY p.expected_on, p.id`
     )
     .all(today) as (ArrivalRow & { to_account_name: string | null })[];
@@ -329,7 +331,7 @@ export function applyFintualPendingArrivals(
 }
 
 function recordWritten(ids: ReadonlySet<number>, report: PendingArrivalsApplyReport): void {
-  const row = db.prepare(`SELECT * FROM pending_arrivals WHERE id = ?`);
+  const row = db.prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount FROM pending_arrivals WHERE id = ?`);
   for (const id of ids) {
     const a = row.get(id) as ArrivalRow;
     report.written.push({ id, source_ref: a.source_ref, expected_on: a.expected_on, amount: a.amount, currency: a.currency, state: a.state });
@@ -400,7 +402,7 @@ export function recordWithdrawalRequestArrivals(
  */
 export function listPendingArrivals(today: string): PendingArrivalDto[] {
   const rows = db
-    .prepare(`SELECT * FROM pending_arrivals WHERE state = 'pending' ORDER BY expected_on, requested_at, id`)
+    .prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount FROM pending_arrivals WHERE state = 'pending' ORDER BY expected_on, requested_at, id`)
     .all() as ArrivalRow[];
   return rows.map((a) => ({
     id: a.id,
@@ -451,8 +453,8 @@ export type LandedArrival = Omit<PendingArrivalDto, "status"> & {
 export function listLandedArrivals(from: string, to: string): { arrivals: LandedArrival[]; without_movement: number } {
   const rows = db
     .prepare(
-      `SELECT a.*, m.occurred_on AS landed_on, m.amount AS m_amount, m.currency AS m_currency,
-              m.counter_amount AS m_counter_amount, m.counter_currency AS m_counter_currency
+      `SELECT a.*, ${minorAmountSql("a.amount_minor", "a.currency")} AS amount, m.occurred_on AS landed_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS m_amount, m.currency AS m_currency,
+              ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS m_counter_amount, m.counter_currency AS m_counter_currency
          FROM pending_arrivals a JOIN movements m ON m.id = a.landed_movement_id
         WHERE a.state = 'landed' AND m.occurred_on BETWEEN ? AND ?
         ORDER BY m.occurred_on, a.id`

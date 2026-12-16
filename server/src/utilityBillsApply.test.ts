@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { randomUUID } from "node:crypto";
 import { billLinkPurchaseKey } from "./flows/flowLinks.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -69,7 +70,7 @@ function cardLine(merchant: string, ddmmyyyy: string, amount: number): string {
     );
   const parserRowId = `vitest-util-${randomUUID().replace(/-/g, "").slice(0, 12)}`;
   db.prepare(
-    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, parser_row_id, dedupe_key)
+    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, parser_row_id, dedupe_key)
      VALUES (?, ?, ?, ?, 0, ?, ?)`
   ).run(statementId, ddmmyyyy, merchant, amount, parserRowId, `vitest-util-dedupe-${parserRowId}`);
   const line = loadGastosLinesForRealEstateMatching().find((l) => l.merchant === merchant && l.amount_clp === amount);
@@ -82,7 +83,7 @@ function map(provider: string, account: string, placeId: number): void {
 }
 
 function entry(id: number) {
-  return db.prepare(`SELECT amount AS amount_clp, spent_on, category, kwh, m3, expense_account_id FROM expense_entries WHERE id = ?`).get(id) as {
+  return db.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount_clp, spent_on, category, kwh, m3, expense_account_id FROM expense_entries WHERE id = ?`).get(id) as {
     amount_clp: number;
     spent_on: string;
     category: string;
@@ -291,7 +292,7 @@ describe("applyUtilityBills", () => {
     const b = bill({ amount: 33333, issued_on: "2036-06-05", due_on: "2036-06-20", period_to: "2036-06-01" });
     const o = outcomeOf(applyUtilityBills({ bills: [b] }, { todayYmd: "2036-06-15" }), b)!;
     expect(o.outcome).toBe("ambiguous");
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM expense_entries WHERE expense_account_id = ? AND amount = 33333`).get(placeId)).toEqual({ n: 0 });
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM expense_entries WHERE expense_account_id = ? AND ${minorAmountSql("amount_minor", "currency")} = 33333`).get(placeId)).toEqual({ n: 0 });
   });
 
   it("takes the one of two fitting charges already filed under a bill (a bill paid twice)", () => {
@@ -422,6 +423,6 @@ describe("gastos comunes statements", () => {
     expect(late.unbilled_hoa_payments).toEqual([
       { place: PLACE_SLUG, purchase_key: unbilled, day: "2036-11-26", amount: 61111, merchant: `Transf a ${PATTERN}` },
     ]);
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM expense_entries WHERE expense_account_id = ? AND amount = 61111`).get(placeId)).toEqual({ n: 0 });
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM expense_entries WHERE expense_account_id = ? AND ${minorAmountSql("amount_minor", "currency")} = 61111`).get(placeId)).toEqual({ n: 0 });
   });
 });

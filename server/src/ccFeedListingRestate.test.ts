@@ -1,9 +1,11 @@
+import { minorAmountSql } from "./moneySql.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardListingLine } from "nw-tracker-contracts";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { applyListing, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
 import { convertStatementLineToInstallmentPurchase } from "./ccInstallmentManual.js";
 import { flowArrival } from "./flows/flowFirstSeen.js";
@@ -70,7 +72,7 @@ describe("card feed: a listing restates the purchases on file (the 2026-12-01 in
   function cardLines(): LineRow[] {
     return db
       .prepare(
-        `SELECT l.id, l.merchant, l.transaction_date, l.amount, l.flow_id, l.cuota_purchase_kind
+        `SELECT l.id, l.merchant, l.transaction_date, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.flow_id, l.cuota_purchase_kind
          FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY l.id`
       )
       .all(accountId) as LineRow[];
@@ -94,7 +96,7 @@ describe("card feed: a listing restates the purchases on file (the 2026-12-01 in
     ).run(accountId, LAST4);
     db.prepare(
       `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to,
-         card_last4, layout, currency, monto_facturado, next_period_from, next_period_to)
+         card_last4, layout, currency, monto_facturado_minor, next_period_from, next_period_to)
        VALUES (?, ?, 'vitest-listing-restate 2026-11-25 clp.pdf', '25/11/2026', '25/10/2026', '25/11/2026', ?, 'compact', 'clp', ?, '25/11/2026', '24/12/2026')`
     ).run(accountId, CARD_GROUP, LAST4, CLOSE_CLP);
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-listing-restate-"));
@@ -209,13 +211,13 @@ describe("card feed: a listing restates the purchases on file (the 2026-12-01 in
     const snapshot = () => ({
       lines: db
         .prepare(
-          `SELECT l.* FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY l.id`
+          `SELECT l.*, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, ${minorAmountSql("l.cuota_amount_minor", "l.currency")} AS cuota_amount FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY l.id`
         )
         .all(accountId),
       plans: planRows(),
       evidence: db
         .prepare(
-          `SELECT e.* FROM flow_evidence e JOIN cc_statement_lines l ON l.id = e.source_row_id AND e.source_table = 'cc_statement_lines'
+          `SELECT e.*, ${minorAmountSql("e.stated_amount_minor", "e.stated_currency")} AS stated_amount FROM flow_evidence e JOIN cc_statement_lines l ON l.id = e.source_row_id AND e.source_table = 'cc_statement_lines'
            JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY e.id`
         )
         .all(accountId),
@@ -256,7 +258,7 @@ describe("card feed: a listing restates the purchases on file (the 2026-12-01 in
     // The last statement prints the additional card (what makes a feed row's «additional» its plastic).
     const closed = db.prepare(`SELECT id FROM cc_statements WHERE account_id = ? AND source_pdf LIKE 'vitest-listing-restate %'`).get(accountId) as { id: number };
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key, origin_card_last4)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key, origin_card_last4)
        VALUES (?, '15/11/2026', 'KIOSKO VITEST', 1000, 0, 'vitest-listing-restate-additional', '4999')`
     ).run(closed.id);
     const additional = { ...plain("2026-11-26", CUT, B), holder: "additional" as const };
@@ -291,10 +293,10 @@ describe("card feed: a listing restates the purchases on file (the 2026-12-01 in
     const second = Number(
       db
         .prepare(
-          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
            VALUES (?, ?, 'vitest-listing-restate-second-plan', '2026-11-26', ?, 'clp', 6, ?, 'manual')`
         )
-        .run(accountId, CARD_GROUP, A, CUT).lastInsertRowid
+        .run(accountId, CARD_GROUP, toMinorIn(A, "clp"), CUT).lastInsertRowid
     );
     db.prepare(`UPDATE cc_installment_purchases SET flow_id = ? WHERE id = ?`).run(flowId, second);
     expect(planCountOnFlow(flowId)).toBe(2);

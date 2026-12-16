@@ -14,7 +14,7 @@
  * purchase and the payoff, a refund credit still unpaired): it is the purchase's refund in gastos,
  * under the plan's category.
  */
-import { roundToCurrency } from "./displayUnits.js";
+import { roundToCurrency, toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { ledgerPlanCuotas, planRows, type CardPlanRow } from "./cards/purchases.js";
 import { noteCardLineEvidence, noteCardLineWritten, withCardLineSession } from "./cards/lineWriteSession.js";
@@ -91,7 +91,7 @@ export function matchPlanPrepayments(accountId: number, lines: readonly CcListin
 }
 
 const insPrepayment = db.prepare(
-  `INSERT INTO cc_plan_prepayments (purchase_id, account_id, paid_on, amount, currency, line_id) VALUES (?, ?, ?, ?, ?, ?)`
+  `INSERT INTO cc_plan_prepayments (purchase_id, account_id, paid_on, amount_minor, currency, line_id) VALUES (?, ?, ?, ?, ?, ?)`
 );
 const updLine = db.prepare(`UPDATE cc_plan_prepayments SET line_id = ? WHERE purchase_id = ?`);
 const updCredit = db.prepare(`UPDATE cc_plan_prepayments SET credit_line_id = ? WHERE purchase_id = ?`);
@@ -141,7 +141,7 @@ export function recordPlanPrepayments(
         throw new Error(`plan prepayment of plan ${plan.id}: the feed row is in ${feed.currency.toUpperCase()}, the plan in ${plan.currency.toUpperCase()}`);
       }
       const currency = plan.currency;
-      insPrepayment.run(plan.id, accountId, feed.transaction_date, roundToCurrency(Math.abs(feed.amount), currency), currency, hit?.id ?? null);
+      insPrepayment.run(plan.id, accountId, feed.transaction_date, toMinorIn(roundToCurrency(Math.abs(feed.amount), currency), currency), currency, hit?.id ?? null);
       if (hit) takenLines.add(hit.id);
       // The plan leaves every anchor's remainder from its purchase day on.
       noteCardLineEvidence(accountId, String(plan.purchase_date).slice(0, 10));

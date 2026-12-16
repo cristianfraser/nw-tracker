@@ -3,6 +3,7 @@
  * `importCcStatementsMerge` with `listingPlan`, writes): the check that what was written is what was
  * planned, the report of the plan, and the plan a written row's line stands for.
  */
+import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
 import type { PlantedSamePurchase } from "../ccPlantedCharges.js";
 import { claimedLineIds, type ListingLinePlan, type ListingLinePlanInput, type ListingRestateRule, type ListingSkipReason } from "./listingLinePlan.js";
@@ -72,7 +73,7 @@ export function listingLinePlanReport(
 }
 
 const selLine = db.prepare(
-  `SELECT l.id, l.dedupe_key, l.amount, l.currency FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+  `SELECT l.id, l.dedupe_key, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
    WHERE l.id = ? AND s.account_id = ?`
 );
 const selHolders = db.prepare(

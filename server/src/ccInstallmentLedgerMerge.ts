@@ -1,4 +1,6 @@
+import { minorAmountSql } from "./moneySql.js";
 import type { ListingOrder } from "nw-tracker-contracts";
+import { toMinorIn } from "./displayUnits.js";
 import { requireCardCurrency } from "./cards/cardCurrencies.js";
 import { ccCardGroupOrDefault } from "./ccIssuers.js";
 import { recordPlanFlowFirstSeen } from "./flows/flowFirstSeen.js";
@@ -281,7 +283,7 @@ function mergeInstallmentLedgerInSession(
   const insP = db.prepare(
     `INSERT INTO cc_installment_purchases (
        account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-       purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, source,
+       purchase_date, total_amount_minor, currency, cuotas_totales, merchant, description_merged, source,
        twin_index
      ) VALUES (
        @account_id, @card_group, @canonical_row_id, @dedupe_key, @parser_row_id_sample, @source_pdf_sample,
@@ -294,9 +296,9 @@ function mergeInstallmentLedgerInSession(
        parser_row_id_sample = COALESCE(excluded.parser_row_id_sample, parser_row_id_sample),
        source_pdf_sample = COALESCE(excluded.source_pdf_sample, source_pdf_sample),
        purchase_date = excluded.purchase_date,
-       total_amount = CASE WHEN cc_installment_purchases.source = 'manual'
-         THEN COALESCE(NULLIF(cc_installment_purchases.total_amount, 0), excluded.total_amount)
-         ELSE excluded.total_amount END,
+       total_amount_minor = CASE WHEN cc_installment_purchases.source = 'manual'
+         THEN COALESCE(NULLIF(cc_installment_purchases.total_amount_minor, 0), excluded.total_amount_minor)
+         ELSE excluded.total_amount_minor END,
        cuotas_totales = CASE WHEN cc_installment_purchases.source = 'manual'
          THEN COALESCE(NULLIF(cc_installment_purchases.cuotas_totales, 0), excluded.cuotas_totales)
          ELSE excluded.cuotas_totales END,
@@ -306,7 +308,7 @@ function mergeInstallmentLedgerInSession(
 
   const insPay = db.prepare(
     `INSERT INTO cc_installment_payments (
-       purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount, currency, cuota_current, cuota_total, parser_row_id
+       purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount_minor, currency, cuota_current, cuota_total, parser_row_id
      ) VALUES (
        @purchase_id, @pay_by_date, @statement_date, @statement_period_month, @source_pdf, @amount, @currency, @cuota_current, @cuota_total, @parser_row_id
      )
@@ -314,7 +316,7 @@ function mergeInstallmentLedgerInSession(
        statement_date = excluded.statement_date,
        statement_period_month = excluded.statement_period_month,
        source_pdf = excluded.source_pdf,
-       amount = excluded.amount,
+       amount_minor = excluded.amount_minor,
        currency = excluded.currency,
        cuota_current = excluded.cuota_current,
        cuota_total = excluded.cuota_total,
@@ -337,7 +339,7 @@ function mergeInstallmentLedgerInSession(
     const purchaseIdByFingerprint = new Map<string, number>();
     for (const row of db
       .prepare(
-        `SELECT id, purchase_date, total_amount, currency, cuotas_totales, merchant, twin_index
+        `SELECT id, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales, merchant, twin_index
          FROM cc_installment_purchases WHERE account_id = ?`
       )
       .all(accountId) as {
@@ -395,7 +397,7 @@ function mergeInstallmentLedgerInSession(
           parser_row_id_sample: first.line.document.line_id,
           source_pdf_sample: first.statement.document.trim() || null,
           purchase_date: purchaseDate,
-          total_amount: maxTotal,
+          total_amount: toMinorIn(maxTotal, currency),
           currency,
           cuotas_totales: maxCuotas,
           merchant,
@@ -419,7 +421,7 @@ function mergeInstallmentLedgerInSession(
         db.prepare(
           `UPDATE cc_installment_purchases SET
              purchase_date = @purchase_date,
-             total_amount = @total_amount,
+             total_amount_minor = @total_amount,
              cuotas_totales = @cuotas_totales,
              merchant = COALESCE(NULLIF(merchant, ''), @merchant),
              description_merged = COALESCE(NULLIF(description_merged, ''), @description_merged),
@@ -430,7 +432,7 @@ function mergeInstallmentLedgerInSession(
         ).run({
           id: pid,
           purchase_date: purchaseDate,
-          total_amount: maxTotal,
+          total_amount: toMinorIn(maxTotal, currency),
           cuotas_totales: maxCuotas,
           merchant,
           description_merged: first.line.description,
@@ -490,7 +492,7 @@ function mergeInstallmentLedgerInSession(
           statement_date: statement.close.trim() || null,
           statement_period_month: billingMonthForCcStatement({ statement_date: statement.close, period_to: statement.period_to }),
           source_pdf: statement.document.trim() || null,
-          amount: cuotaAmt,
+          amount: toMinorIn(cuotaAmt, currency),
           currency,
           cuota_current,
           cuota_total,

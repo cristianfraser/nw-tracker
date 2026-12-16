@@ -35,7 +35,7 @@ function insertCartolaLine(
     `on:${occurredOn}|amt:${amountClp}|idx:${idx}`;
   const ins = db
     .prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, ?, 'clp', ?, ?, NULL)`
     )
     .run(accountId, amountClp, occurredOn, note);

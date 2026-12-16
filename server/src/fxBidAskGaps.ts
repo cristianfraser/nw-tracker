@@ -57,7 +57,7 @@ export function collectDirectionalFxPaymentDates(): string[] {
 
   const expenseDates = db
     .prepare(
-      `SELECT DISTINCT spent_on AS d FROM expense_entries WHERE amount != 0
+      `SELECT DISTINCT spent_on AS d FROM expense_entries WHERE amount_minor != 0
        UNION
        SELECT DISTINCT occurred_on AS d FROM movements
        WHERE flow_kind IN ('fx_purchase', 'fx_exchange') AND ${MOVEMENT_CLP_LEG_SQL} > 0`

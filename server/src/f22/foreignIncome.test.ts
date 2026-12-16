@@ -106,10 +106,10 @@ describe("foreign income in the F22 draft", () => {
     );
     db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'ibkr|usd')`).run(ibkrAccount);
     const interest = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'usd', ?, 'vitest interest', 'savings_earnings')`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'usd', ?, 'vitest interest', 'savings_earnings')`
     );
-    interest.run(ibkrAccount, 12.5, `${INCOME_YEAR}-04-30`);
-    interest.run(ibkrAccount, 7.5, `${INCOME_YEAR}-11-28`);
+    interest.run(ibkrAccount, 1250, `${INCOME_YEAR}-04-30`);
+    interest.run(ibkrAccount, 750, `${INCOME_YEAR}-11-28`);
   });
 
   afterAll(cleanup);

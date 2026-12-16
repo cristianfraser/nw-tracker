@@ -85,7 +85,7 @@ describe("manual annulled purchases", () => {
     const pdfLine = Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
            VALUES (?, '2026-08-01', 'VITEST CLOSED', 1000, 0, 'vitest-annul-closed')`
         )
         .run(st).lastInsertRowid

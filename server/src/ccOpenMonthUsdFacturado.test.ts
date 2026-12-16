@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import {
   debtFrameFxDateIso,
   openCycleChargesByStream,
@@ -41,10 +42,10 @@ describe("the open cycle by stream (dollars)", () => {
     const addLine = (merchant: string, clp: number | null, usd: number | null) =>
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, merchant, amount, currency, orig_currency, installment_flag, transaction_date, dedupe_key)
+          `INSERT INTO cc_statement_lines (statement_id, merchant, amount_minor, currency, orig_currency, installment_flag, transaction_date, dedupe_key)
            VALUES (?, ?, ?, ?, ?, 0, '25/08/2026', ?)`
         )
-        .run(sid, merchant, usd ?? clp, usd != null ? "usd" : "clp", usd != null ? "usd" : null, `vitest-openusd-${merchant}`);
+        .run(sid, merchant, toMinorIn((usd ?? clp)!, usd != null ? "usd" : "clp"), usd != null ? "usd" : "clp", usd != null ? "usd" : null, `vitest-openusd-${merchant}`);
 
     // `amount_clp = 0` is what the importer actually stores for a non-frame line (the CSV cell is
     // empty and `Number("") === 0`); NULL only arises from the one-off web-paste USD backfill.
@@ -78,10 +79,10 @@ describe("the open cycle by stream (dollars)", () => {
     const addLine = (merchant: string, clp: number | null, usd: number | null) =>
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, merchant, amount, currency, orig_currency, installment_flag, transaction_date, dedupe_key)
+          `INSERT INTO cc_statement_lines (statement_id, merchant, amount_minor, currency, orig_currency, installment_flag, transaction_date, dedupe_key)
            VALUES (?, ?, ?, ?, ?, 0, '25/09/2026', ?)`
         )
-        .run(sid, merchant, usd ?? clp, usd != null ? "usd" : "clp", usd != null ? "usd" : null, `vitest-openusd2-${merchant}`);
+        .run(sid, merchant, toMinorIn((usd ?? clp)!, usd != null ? "usd" : "clp"), usd != null ? "usd" : "clp", usd != null ? "usd" : null, `vitest-openusd2-${merchant}`);
 
     addLine("ANTHROPIC USD", 0, 100); // non-frame charge → in the split
     addLine("APPLE REFUND USD", 0, -10); // refund = negative consumption → nets in the split

@@ -19,6 +19,7 @@
  * (`crypto_trade_details`; a buy, sell or swap_in without one throws). `included` keeps the ledger's
  * pesos (the economic view).
  */
+import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import { loadCryptoMovementKinds, type CryptoMovementKind } from "./cryptoMovementKinds.js";
 import { cryptoTradeFeeClp, loadCryptoTradeDetails, type CryptoTradeDetail } from "./cryptoTradeDetails.js";
@@ -90,7 +91,7 @@ export function loadCryptoTaxLotEvents(accountId: number, feePolicy: CryptoFeePo
     .get(accountId, accountId) as { n: number };
   if (transfers.n > 0) throw new Error(`Crypto tax lots: account ${accountId} has ${transfers.n} transfer(s)`);
   const rows = db
-    .prepare(`SELECT id, occurred_on, amount, currency, units_delta FROM movements WHERE account_id = ?`)
+    .prepare(`SELECT id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, units_delta FROM movements WHERE account_id = ?`)
     .all(accountId) as (CryptoTaxLotRow & { currency: string; units_delta: number | null })[];
   for (const r of rows) {
     if (r.currency !== "clp") throw new Error(`Crypto tax lots: movement ${r.id} is in ${r.currency}`); // convention-ok: Buda's crypto trades settle in pesos only

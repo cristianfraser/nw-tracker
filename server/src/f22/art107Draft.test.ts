@@ -58,7 +58,7 @@ describe("art. 107 fund on the F22 draft", () => {
     const cashId = Number(account.run(cashLeaf.id, CASH, null).lastInsertRowid);
 
     const trade = db.prepare(
-      `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note, units_delta, flow_kind)
+      `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note, units_delta, flow_kind)
        VALUES (NULL, ?, ?, ?, 'clp', ?, ?, ?, ?)`
     );
     trade.run(cashId, stockId, 1_000_000, "2024-03-15", `${NOTE}|buy1`, 1000, "stock_buy");

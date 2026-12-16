@@ -18,12 +18,13 @@
  *
  * Reads the payment lines through the purchases module (view 5) and the statement headers itself.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { framePaymentLines, otherStreamDebtAbonoLines } from "./cards/purchases.js";
 import { headerCarriedByBodyLine, headerPaymentEvents, statementPaymentKey } from "./cards/headerPayments.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { db } from "./db.js";
-import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { currencyMinorDigits, isHomeCurrency, roundToMinorIn } from "./displayUnits.js";
 
 /** The currency of the card debt a payment pays: the card's billing frame or one of its other streams. */
 export type CcPaymentEvidenceCurrency = string;
@@ -52,8 +53,7 @@ export function ccPaymentEvidenceKey(p: CcPaymentIdentity): string {
   if (!Number.isFinite(p.amount)) {
     throw new Error(`card payment ${p.cc_account_id} ${p.pago_iso}: a ${p.currency.toUpperCase()} payment needs its amount`);
   }
-  const scale = 10 ** currencyMinorDigits(p.currency);
-  return `${p.cc_account_id}|${p.pago_iso}|${p.currency}|${Math.round(p.amount * scale)}`;
+  return `${p.cc_account_id}|${p.pago_iso}|${p.currency}|${roundToMinorIn(p.amount, p.currency)}`;
 }
 
 /**
@@ -78,7 +78,7 @@ const stmtAccountName = db.prepare(`SELECT name FROM accounts WHERE id = ?`);
 // copies; dollar legs since migration 218). A leg whose close has no statement any more is bad stored state: listed with a null statement, and
 // `listCcPaymentEvidenceRows` throws on it.
 const stmtHeaderLegs = db.prepare(
-  `SELECT g.id AS leg_id, g.account_id, a.name AS account_name, g.statement_close_iso, g.currency, g.paid_on, g.amount,
+  `SELECT g.id AS leg_id, g.account_id, a.name AS account_name, g.statement_close_iso, g.currency, g.paid_on, ${minorAmountSql("g.amount_minor", "g.currency")} AS amount,
           (SELECT MIN(s.id) FROM cc_statements s
             WHERE s.account_id = g.account_id AND s.currency = g.currency
               AND s.statement_date = substr(g.statement_close_iso, 9, 2) || '/' || substr(g.statement_close_iso, 6, 2) || '/' || substr(g.statement_close_iso, 1, 4)
@@ -117,7 +117,7 @@ export function listCcPaymentEvidenceRows(accountId?: number): CcPaymentEvidence
     const iso = normalizeTransactionDateIso(r.transaction_date);
     if (!iso) continue;
     const frame = frameOf(r.account_id);
-    const amount = roundToCurrency(Math.abs(r.amount), frame);
+    const amount = Math.abs(r.amount);
     if (amount === 0) continue;
     push({
       kind: "line",
@@ -230,8 +230,8 @@ export type CcPaymentPairing = CcPaymentIdentity & {
 
 const stmtPairings = db.prepare(
   `SELECT mm.transfer_movement_id, mm.in_statement_line_id, mm.in_statement_id,
-          m.to_account_id, m.account_id, m.occurred_on, m.amount, m.currency,
-          m.counter_amount, m.counter_currency, m.flow_kind
+          m.to_account_id, m.account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency,
+          ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, m.flow_kind
    FROM movement_mirror_merges mm
    JOIN movements m ON m.id = mm.transfer_movement_id
    WHERE mm.in_movement_id IS NULL

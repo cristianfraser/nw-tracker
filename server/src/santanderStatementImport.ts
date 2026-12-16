@@ -29,6 +29,7 @@
  *   - The international RESPUESTA is all nulls (verified on an active card), so USD
  *     statements carry line data only; `streamStatementFacturado` falls back to line sums.
  */
+import { minorAmountSql } from "./moneySql.js";
 import type { CardLineRemovedWithoutPair, CardStatementCurrency, CardStatementLine } from "nw-tracker-contracts";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
 import { padCcStatementDate, santanderJsonSourcePdf } from "./ccStatementJsonSource.js";
@@ -55,7 +56,7 @@ import { copiesFoldedReport, foldConflictReport } from "./cards/foldedCardLines.
 const findContractCanonical = db.prepare(
   `SELECT canonical_row_id, merchant FROM cc_installment_purchases
    WHERE account_id = ? AND card_group = ? AND purchase_date = ?
-     AND cuotas_totales = ? AND total_amount = ?`
+     AND cuotas_totales = ? AND ${minorAmountSql("total_amount_minor", "currency")} = ?`
 );
 
 /**
@@ -343,10 +344,10 @@ export function secondaryStatementIsStaleEcho(
   // close's own lines are excluded so a JSON-owned rewrite never reads as an echo.
   const existing = db
     .prepare(
-      `SELECT l.transaction_date, l.merchant, l.amount
+      `SELECT l.transaction_date, l.merchant, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
-       WHERE s.account_id = ? AND s.currency = ? AND l.currency = s.currency AND l.amount IS NOT NULL
+       WHERE s.account_id = ? AND s.currency = ? AND l.currency = s.currency AND l.amount_minor IS NOT NULL
          AND s.source_kind != 'listing_open'
          AND s.statement_date != ?`
     )

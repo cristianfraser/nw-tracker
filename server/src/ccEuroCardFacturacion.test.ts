@@ -51,26 +51,26 @@ beforeAll(() => {
     db.prepare(`INSERT OR REPLACE INTO eur_daily (date, clp_per_eur) VALUES (?, ?)`).run(date, rate);
   }
   const mv = db.prepare(
-    `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, flow_kind)
+    `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note, flow_kind)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
   // 500 euros for 510.000 pesos; 200 of them pay the card's March facturación.
-  mv.run(clp.account_id, eur.account_id, 510_000, "clp", 500, "eur", days.buy, NOTE, "fx_exchange");
-  mv.run(eur.account_id, cardId, 200, "eur", null, null, days.pay, NOTE, "pago_tarjeta");
+  mv.run(clp.account_id, eur.account_id, 510_000, "clp", 50_000, "eur", days.buy, NOTE, "fx_exchange");
+  mv.run(eur.account_id, cardId, 20_000, "eur", null, null, days.pay, NOTE, "pago_tarjeta");
   statementId = Number(
     db
       .prepare(
-        `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, currency, layout, monto_facturado, pay_by)
-         VALUES (?, 'EURONOVA', 'vitest-euro-facturacion.pdf', ?, 'eur', 'compact', 200, ?)`
+        `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, currency, layout, monto_facturado_minor, pay_by)
+         VALUES (?, 'EURONOVA', 'vitest-euro-facturacion.pdf', ?, 'eur', 'compact', 20000, ?)`
       )
       .run(cardId, ddmm(days.close), ddmm(days.payBy)).lastInsertRowid
   );
   const line = db.prepare(
-    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key)
+    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key)
      VALUES (?, ?, ?, ?, 'eur', 0, ?)`
   );
-  line.run(statementId, ddmm(days.purchase), "LIBRAIRIE VITEST", 200, "vitest-euro-fact-line");
-  abonoLineId = Number(line.run(statementId, ddmm("2036-03-07"), "ABONO DE DIVISAS", -50, "vitest-euro-fact-abono").lastInsertRowid);
+  line.run(statementId, ddmm(days.purchase), "LIBRAIRIE VITEST", 20000, "vitest-euro-fact-line");
+  abonoLineId = Number(line.run(statementId, ddmm("2036-03-07"), "ABONO DE DIVISAS", -5000, "vitest-euro-fact-abono").lastInsertRowid);
   clearAggregationCache();
 });
 

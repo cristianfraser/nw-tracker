@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loanPaymentMoneySql } from "./deptoDividendosLedger.js";
 import { db } from "./db.js";
 import { loanAccountImportKey, propertyAccountImportKey } from "./accountIdentityKeys.js";
 import { propertyLoanPairs } from "./accountRoles.js";
@@ -50,7 +51,7 @@ describe("editMortgagePaymentMinimum", () => {
 
   const legs = (cuota: string) =>
     db
-      .prepare(`SELECT leg, min_payment, principal, extra_principal, balance_after FROM loan_payments WHERE loan_account_id = ? AND cuota = ? ORDER BY leg`)
+      .prepare(`SELECT p.leg, ${loanPaymentMoneySql()} FROM loan_payments p WHERE p.loan_account_id = ? AND p.cuota = ? ORDER BY p.leg`)
       .all(loan, cuota) as Leg[];
 
   beforeAll(() => {
@@ -68,7 +69,7 @@ describe("editMortgagePaymentMinimum", () => {
     prop = Number(ins.run(group("real_estate__property"), "Min edit", propertyAccountImportKey(KEY)).lastInsertRowid);
     loan = Number(ins.run(group("liabilities__mortgage"), "Min edit loan", loanAccountImportKey(KEY)).lastInsertRowid);
     upsertPropertyAppraisalUf(prop, "1991-01-10", 5400);
-    const insMov = db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`);
+    const insMov = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`);
     const imported: DeptoDividendosPaymentRow[] = [
       row({ cuota: "pie", occurred_on: "1991-01-10", amount_clp: 58_000_000, credito_restante_uf: 3950 }),
       row({

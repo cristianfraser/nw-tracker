@@ -90,7 +90,7 @@ describe("state contributions are P/L, not deposits", () => {
         .run(insertCashLeaf(LEAF_STATE_BONUS), "vitest-flows-deposits-state-bonus").lastInsertRowid
     );
     const ins = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind)
        VALUES (?, ?, 'clp', ?, ?, ?)`
     );
     ins.run(accountId, 100_000, fixtureYmd(100), "vitest personal deposit", null);
@@ -122,7 +122,7 @@ describe("forward-posted movements count today and move to their bank date when 
         .run(insertCashLeaf(LEAF_FUTURE_DATED), "vitest-flows-deposits-future-dated").lastInsertRowid
     );
     const ins = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind)
        VALUES (?, ?, 'clp', ?, ?, ?)`
     );
     ins.run(accountId, 100_000, fixtureYmd(100), "vitest past deposit", null);

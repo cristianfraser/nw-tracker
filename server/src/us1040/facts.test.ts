@@ -4,6 +4,7 @@
  * box, which dividends are qualified and where their US withholding goes, and the throw on a dollar
  * dividend without its broker document.
  */
+import { toMinorIn } from "../displayUnits.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "../db.js";
 import { usDisposalLots, usDividendItems } from "./facts.js";
@@ -30,9 +31,9 @@ function movement(row: { from: number; to: number; amount: number; day: string; 
   const id = Number(
     db
       .prepare(
-        `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind, units_delta) VALUES (?, ?, ?, 'usd', ?, ?, ?, ?)`
+        `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta) VALUES (?, ?, ?, 'usd', ?, ?, ?, ?)`
       )
-      .run(row.from, row.to, row.amount, row.day, `${PREFIX} movement`, row.kind, row.units ?? null).lastInsertRowid
+      .run(row.from, row.to, toMinorIn(row.amount, "usd"), row.day, `${PREFIX} movement`, row.kind, row.units ?? null).lastInsertRowid
   );
   movements.push(id);
   return id;
@@ -40,9 +41,9 @@ function movement(row: { from: number; to: number; amount: number; day: string; 
 
 function detail(movementId: number, gross: number, withholding: number): void {
   db.prepare(
-    `INSERT INTO movement_dividend_details (movement_id, gross_amount, withholding_amount, currency, withholding_rate_pct, withholding_jurisdiction, tax_residency_country, source)
+    `INSERT INTO movement_dividend_details (movement_id, gross_amount_minor, withholding_amount_minor, currency, withholding_rate_pct, withholding_jurisdiction, tax_residency_country, source)
      VALUES (?, ?, ?, 'usd', ?, ?, 'CHL', 'manual')`
-  ).run(movementId, gross, withholding, gross > 0 ? (withholding / gross) * 100 : 0, withholding > 0 ? "US" : null);
+  ).run(movementId, toMinorIn(gross, "usd"), toMinorIn(withholding, "usd"), gross > 0 ? (withholding / gross) * 100 : 0, withholding > 0 ? "US" : null);
 }
 
 describe("the 1040's facts", () => {

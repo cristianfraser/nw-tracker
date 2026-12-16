@@ -19,6 +19,9 @@
  */
 import type { ClPayslip, EmploymentPayslipsApplyDetails, EmploymentPayslipsPayload, Payslip, UsPayslip } from "nw-tracker-contracts";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
+import { minorAmountSql } from "./moneySql.js";
+import { PAYSLIP_LINES_SQL } from "./payslipLines.js";
 import { payslipLineKind, type PayslipLineSide } from "./payslipLineKinds.js";
 import { findPayrollAutoLinkMovement, findUsPayrollAutoLinkMovement, listPayrollLinkCandidates } from "./payrollWorkEarningsLinking.js";
 
@@ -28,7 +31,7 @@ INSERT INTO payroll_work_earnings (
   base_salary_clp, colacion_clp, movilizacion_clp, gratificacion_clp,
   total_imponible_clp, total_no_imponible_clp, total_haberes_clp,
   desc_afp_clp, desc_health_clp, desc_tax_clp, desc_cesantia_clp, desc_apv_clp, desc_other_clp,
-  total_descuentos_clp, liquido, liquido_currency,
+  total_descuentos_clp, liquido_minor, liquido_currency,
   uf_mes, utm_mes, tope_previsional_uf, tope_cesantia_uf,
   source_pdf, parse_version, movement_id, link_source, pension_fund,
   jurisdiction, pay_period, pay_date, w4_filing_status
@@ -37,7 +40,7 @@ INSERT INTO payroll_work_earnings (
   @base_salary_clp, @colacion_clp, @movilizacion_clp, @gratificacion_clp,
   @total_imponible_clp, @total_no_imponible_clp, @total_haberes_clp,
   @desc_afp_clp, @desc_health_clp, @desc_tax_clp, @desc_cesantia_clp, @desc_apv_clp, @desc_other_clp,
-  @total_descuentos_clp, @liquido, @liquido_currency,
+  @total_descuentos_clp, @liquido_minor, @liquido_currency,
   @uf_mes, @utm_mes, @tope_previsional_uf, @tope_cesantia_uf,
   @source_pdf, @parse_version, @movement_id, @link_source, @pension_fund,
   @jurisdiction, @pay_period, @pay_date, @w4_filing_status
@@ -65,7 +68,7 @@ ON CONFLICT(source_pdf) DO UPDATE SET
   desc_apv_clp = excluded.desc_apv_clp,
   desc_other_clp = excluded.desc_other_clp,
   total_descuentos_clp = excluded.total_descuentos_clp,
-  liquido = excluded.liquido,
+  liquido_minor = excluded.liquido_minor,
   liquido_currency = excluded.liquido_currency,
   uf_mes = excluded.uf_mes,
   utm_mes = excluded.utm_mes,
@@ -260,14 +263,14 @@ function lineKey(l: StoredLine): string {
 }
 
 export function applyEmploymentPayslips(payload: EmploymentPayslipsPayload): EmploymentPayslipsApplyDetails {
-  const selectStored = db.prepare(`SELECT * FROM payroll_work_earnings WHERE source_pdf = ?`);
+  const selectStored = db.prepare(`SELECT p.*, ${minorAmountSql("p.liquido_minor", "p.liquido_currency")} AS liquido FROM payroll_work_earnings p WHERE p.source_pdf = ?`);
   const upsert = db.prepare(UPSERT_SQL);
   const selectLines = db.prepare(
-    `SELECT position, side, section, label, amount, kind FROM payslip_lines WHERE payslip_id = ? ORDER BY position`
+    `SELECT position, side, section, label, amount, kind FROM ${PAYSLIP_LINES_SQL} WHERE payslip_id = ? ORDER BY position`
   );
   const deleteLines = db.prepare(`DELETE FROM payslip_lines WHERE payslip_id = ?`);
   const insertLine = db.prepare(
-    `INSERT INTO payslip_lines (payslip_id, position, side, section, label, amount, kind) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO payslip_lines (payslip_id, position, side, section, label, amount_minor, kind) VALUES (?, ?, ?, ?, ?, ?, ?)`
   );
   // Every line's kind is decided before anything is written: an unknown label fails the import.
   const kinds = new Map(
@@ -352,7 +355,13 @@ export function applyEmploymentPayslips(payload: EmploymentPayslipsPayload): Emp
       };
       // A hand-set earning type stays with the hand-made pairing.
       if (beforeManual) next.earning_type = before!.earning_type as PayslipDbRow["earning_type"];
-      if (!before || WRITE_COMPARED.some((f) => before[f] !== (next[f] ?? null))) upsert.run(next);
+      // Its lines are counted in its currency (`payslipLines.ts`): a payslip on file keeps it.
+      if (before && before.liquido_currency !== next.liquido_currency) {
+        throw new Error(`payslips: ${p.document} is stored in ${String(before.liquido_currency)}, sent in ${next.liquido_currency}`);
+      }
+      if (!before || WRITE_COMPARED.some((f) => before[f] !== (next[f] ?? null))) {
+        upsert.run({ ...next, liquido_minor: toMinorIn(next.liquido, next.liquido_currency) });
+      }
       const id = (before?.id ?? (selectStored.get(p.document) as { id: number } | undefined)?.id) as number | undefined;
       if (id === undefined) throw new Error(`payslips: ${p.document} not stored after the upsert`);
       const lineKinds = kinds.get(p.document)!;
@@ -360,7 +369,7 @@ export function applyEmploymentPayslips(payload: EmploymentPayslipsPayload): Emp
       const storedLines = before ? (selectLines.all(id) as StoredLine[]).map(lineKey).join("\n") : "";
       if (!before || storedLines !== nextLines.map((l, i) => lineKey({ ...l, kind: lineKinds[i]! })).join("\n")) {
         deleteLines.run(id);
-        nextLines.forEach((l, i) => insertLine.run(id, l.position, l.side, l.section, l.label, l.amount, lineKinds[i]));
+        nextLines.forEach((l, i) => insertLine.run(id, l.position, l.side, l.section, l.label, toMinorIn(l.amount, next.liquido_currency), lineKinds[i]));
       }
     }
   })();

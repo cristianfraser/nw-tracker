@@ -5,6 +5,7 @@ import {
   type CardCanonicalStatement,
 } from "nw-tracker-contracts";
 import { db } from "../db.js";
+import { toMinorIn } from "../displayUnits.js";
 import { snapshotTables } from "../test/snapshotTables.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { openWebPasteSourcePdf } from "../ccOpenWebPasteRepair.js";
@@ -117,10 +118,10 @@ describe("card statement-line planner", () => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (id, statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+          `INSERT INTO cc_statement_lines (id, statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
            VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 'vitest')`
         )
-        .run(opts.id ?? null, bucketOf(opts.currency ?? "clp"), `${d}/${m}/${y}`, merchant, amount, opts.currency ?? "clp", key, `web:${key}`).lastInsertRowid
+        .run(opts.id ?? null, bucketOf(opts.currency ?? "clp"), `${d}/${m}/${y}`, merchant, toMinorIn(amount, opts.currency ?? "clp"), opts.currency ?? "clp", key, `web:${key}`).lastInsertRowid
     );
     if (opts.stamp) {
       const flow = (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(id) as { flow_id: number }).flow_id;
@@ -263,7 +264,7 @@ describe("card statement-line planner", () => {
     const planId = Number(
       db
         .prepare(
-          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
            VALUES (?, 'santander', 'vitest-kr-prepaid', '2026-03-05', 120000, 'clp', 6, 'MUEBLES DEL SUR', 'manual')`
         )
         .run(accountId).lastInsertRowid
@@ -271,7 +272,7 @@ describe("card statement-line planner", () => {
     const prepayment = bucketLine("2026-06-10", "MP *MERCADOPAGO NT", 80_000);
     const credit = bucketLine("2026-06-10", "MP *MERCADOPAGO NT", -80_000);
     db.prepare(
-      `INSERT INTO cc_plan_prepayments (purchase_id, account_id, paid_on, amount, currency, line_id, credit_line_id) VALUES (?, ?, '2026-06-10', 80000, 'clp', ?, ?)`
+      `INSERT INTO cc_plan_prepayments (purchase_id, account_id, paid_on, amount_minor, currency, line_id, credit_line_id) VALUES (?, ?, '2026-06-10', 80000, 'clp', ?, ?)`
     ).run(planId, accountId, prepayment, credit);
     const sts = [statement([line("2026-06-10", "PREPAGO EN CUOTAS", 80_000)])];
     const { plan } = planFor(sts);

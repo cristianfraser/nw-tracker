@@ -219,7 +219,7 @@ describe("a statement re-import keeps the rows it pairs", () => {
     setCcExpensePurchaseBigGroup({ purchaseKey: oldKey, groupSlug: BIG_GROUP });
     setFlowNote(accountId, oldKey, "kept");
     db.prepare(
-      `INSERT INTO flow_parts (flow_id, seq, category_id, amount)
+      `INSERT INTO flow_parts (flow_id, seq, category_id, amount_minor)
        VALUES ((SELECT flow_id FROM cc_statement_lines WHERE id = ?), 1, ?, 1500), ((SELECT flow_id FROM cc_statement_lines WHERE id = ?), 2, ?, 1000)`
     ).run(oldLine, fun.id, oldLine, food.id);
 
@@ -242,7 +242,7 @@ describe("a statement re-import keeps the rows it pairs", () => {
     expect(oldLeft.n).toBe(0);
     const splits = db
       .prepare(
-        `SELECT l.id AS line_id, p.amount AS amount_clp FROM flow_parts p JOIN cc_statement_lines l ON l.flow_id = p.flow_id
+        `SELECT l.id AS line_id, p.amount_minor AS amount_clp FROM flow_parts p JOIN cc_statement_lines l ON l.flow_id = p.flow_id
          WHERE l.id IN (?, ?) ORDER BY p.seq`
       )
       .all(oldLine, newLine) as { line_id: number; amount_clp: number }[];
@@ -268,7 +268,7 @@ describe("a statement re-import keeps the rows it pairs", () => {
     const entryId = Number(
       db
         .prepare(
-          `INSERT INTO expense_entries (amount, spent_on, category, note, expense_account_id)
+          `INSERT INTO expense_entries (amount_minor, spent_on, category, note, expense_account_id)
            VALUES (2500, '2024-12-31', 'electricidad', 'vitest rekey bill', ?)`
         )
         .run(placeId).lastInsertRowid
@@ -333,7 +333,7 @@ describe("a plan line is never merged onto another plan's flow", () => {
       db
         .prepare(
           `INSERT INTO cc_installment_purchases
-             (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source, flow_id)
+             (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source, flow_id)
            VALUES (?, 'santander', ?, '2025-01-02', 60000, 'clp', 6, ?, 'manual', ?)`
         )
         .run(accountId, `${PLAN_REF}-${name}`, `VITEST PLAN ${name}`, flowOf(lineId)).lastInsertRowid

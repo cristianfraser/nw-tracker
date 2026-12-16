@@ -31,6 +31,7 @@
  *
  * Amounts stay in their own currency; `calendarPayload.ts` converts them into the display unit.
  */
+import { minorAmountSql } from "../moneySql.js";
 import type { CalendarCertainty, CalendarEventDto, CalendarEventKind, CalendarEventStatus, PendingArrivalDto } from "nw-tracker-contracts/dto";
 import { listLandedArrivals, listPendingArrivals } from "../pendingArrivals.js";
 import { listDeliveredShipments, listOpenShipments, type OpenShipment } from "../shipments.js";
@@ -794,7 +795,7 @@ const receivedPayslipsStmt = db.prepare<
   [string, string],
   { id: number; employer_name: string; liquido: number; liquido_currency: string; paid_on: string }
 >(
-  `SELECT p.id, p.employer_name, p.liquido, p.liquido_currency, COALESCE(m.occurred_on, p.wire_received_on) AS paid_on
+  `SELECT p.id, p.employer_name, ${minorAmountSql("p.liquido_minor", "p.liquido_currency")} AS liquido, p.liquido_currency, COALESCE(m.occurred_on, p.wire_received_on) AS paid_on
      FROM payroll_work_earnings p LEFT JOIN movements m ON m.id = p.movement_id
     WHERE p.earning_type = 'salary' AND COALESCE(m.occurred_on, p.wire_received_on) BETWEEN ? AND ?
     ORDER BY paid_on, p.id`

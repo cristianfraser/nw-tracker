@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 import type { TransferNotice } from "nw-tracker-contracts";
@@ -137,7 +138,7 @@ describe("movements written from transfer mails", () => {
     expect(first.synthesized).toHaveLength(1);
     const credit = first.synthesized[0]!;
     expect(credit).toMatchObject({ account_id: account, date: today, amount: 41_237 });
-    const row = db.prepare(`SELECT account_id, amount, occurred_on, note FROM movements WHERE id = ?`).get(credit.movement_id) as {
+    const row = db.prepare(`SELECT account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, occurred_on, note FROM movements WHERE id = ?`).get(credit.movement_id) as {
       account_id: number;
       amount: number;
       occurred_on: string;
@@ -206,7 +207,7 @@ describe("movements written from transfer mails", () => {
     const notice = outgoing(today, 76_282);
     const [debit] = applyBankTransferNotices({ issuer: "santander", notices: [notice] }).synthesized;
     expect(debit).toMatchObject({ account_id: account, amount: -76_282, date: today });
-    const row = db.prepare(`SELECT amount, note FROM movements WHERE id = ?`).get(debit!.movement_id) as { amount: number; note: string };
+    const row = db.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, note FROM movements WHERE id = ?`).get(debit!.movement_id) as { amount: number; note: string };
     expect(row).toEqual({ amount: -76_282, note: `import:santander-mail|${today} 20:19|Transf a COMUNIDAD EDIFICIO VITEST` });
     expect(listCheckingMovements(account, "out").some((m) => m.id === debit!.movement_id)).toBe(true);
     const bankDay = chileCalendarAddDays(today, 1);
@@ -226,7 +227,7 @@ describe("movements written from transfer mails", () => {
       const notice = outgoing(today, 700_000, { name: "FONDO VITEST", rut: "33.333.333-3" });
       const [written] = applyBankTransferNotices({ issuer: "santander", notices: [notice] }).synthesized;
       expect(written).toMatchObject({ account_id: account, amount: -700_000 });
-      expect(db.prepare(`SELECT account_id, from_account_id, to_account_id, amount FROM movements WHERE id = ?`).get(written!.movement_id)).toEqual({
+      expect(db.prepare(`SELECT account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount FROM movements WHERE id = ?`).get(written!.movement_id)).toEqual({
         account_id: null,
         from_account_id: account,
         to_account_id: fund.id,
@@ -277,7 +278,7 @@ describe("movements written from transfer mails", () => {
       const [written] = applyBankTransferNotices({ issuer: "santander", notices: [own] }).synthesized;
       expect(written).toMatchObject({ amount: -123_456, folded_listing_row_ids: [listed.id] });
       expect(db.prepare(`SELECT 1 FROM movements WHERE id = ?`).get(listed.id)).toBeUndefined();
-      expect(db.prepare(`SELECT from_account_id, to_account_id, amount FROM movements WHERE id = ?`).get(written!.movement_id)).toEqual({
+      expect(db.prepare(`SELECT from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount FROM movements WHERE id = ?`).get(written!.movement_id)).toEqual({
         from_account_id: vista,
         to_account_id: account,
         amount: 123_456,

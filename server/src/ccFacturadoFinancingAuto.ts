@@ -70,7 +70,7 @@ import { generalRuleCategoryIdReaching } from "./expenseCategoryRules.js";
 import { db } from "./db.js";
 import { headerPaymentEvents } from "./cards/headerPayments.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
-import { currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
+import { addStoredIn, currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
 import { findLines, planRows } from "./cards/purchases.js";
 import { ddMmYyyyFromIso, foldAccents, parseDdMmYyToIso } from "nw-tracker-contracts";
 import { isCardPaymentLine } from "./ccPaymentLines.js";
@@ -152,7 +152,7 @@ function financedFacturados(recorded: Set<string>): FinancedFacturado[] {
     const rows = db
       .prepare(
         `SELECT statement_date, period_to, pay_by, source_kind FROM cc_statements
-         WHERE account_id = ? AND currency = ? AND monto_facturado > 0`
+         WHERE account_id = ? AND currency = ? AND monto_facturado_minor > 0`
       )
       .all(accountId, frame) as { statement_date: string; period_to: string | null; pay_by: string | null; source_kind: string }[];
     const seen = new Set<string>();
@@ -204,7 +204,7 @@ function paymentPool(recordedPlanKeys: Set<string>): FacturadoPayment[] {
       account_id: p.account_id,
       iso,
       // In the plan's own currency (its statement's): a plan outside the paid card's frame is never a candidate.
-      principal: principalByPlan.get(p.id) ?? roundToCurrency(p.total_amount, p.currency),
+      principal: principalByPlan.get(p.id) ?? p.total_amount,
       currency: p.currency,
       merchant: String(p.merchant ?? ""),
       plan_id: p.id,
@@ -229,7 +229,7 @@ function paymentPool(recordedPlanKeys: Set<string>): FacturadoPayment[] {
       kind: l.cuota_purchase_kind != null ? "tagged_line" : "one_shot",
       account_id: l.account_id,
       iso,
-      principal: roundToCurrency(l.amount!, l.currency),
+      principal: l.amount!,
       currency: l.currency,
       merchant: String(l.merchant ?? ""),
       line_id: l.line_id,
@@ -297,7 +297,7 @@ function paidBetween(accountId: number, fromIso: string, toIso: string): number 
   for (const l of findLines({ accountId, amountSign: "negative", frameLines: true })) {
     if (!isCardPaymentLine({ id: l.line_id, kind: l.kind })) continue;
     const iso = normalizeTransactionDateIso(l.transaction_date ?? l.posting_date);
-    if (iso && iso >= fromIso && iso <= toIso) paid += -roundToCurrency(l.amount!, l.currency);
+    if (iso && iso >= fromIso && iso <= toIso) paid = addStoredIn(paid, -l.amount!, l.currency);
   }
   return paid;
 }

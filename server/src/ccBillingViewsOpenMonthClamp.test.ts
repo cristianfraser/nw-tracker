@@ -4,6 +4,7 @@ import { buildBillingDetailByMonthWithOwed, buildFacturaciones, facturadoOtherSt
 import { cardPayments, upcomingPaymentRows } from "./dashboardCcUpcomingPayments.js";
 import { insertLines } from "./cards/lineWrites.js";
 import type { CcListingLine } from "./ccWebPasteParse.js";
+import { toMinorIn } from "./displayUnits.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 
 /**
@@ -25,10 +26,10 @@ describe("the open-month clamp is display only", () => {
   const statement = (source: string, currency: string, monto: number) =>
     db
       .prepare(
-        `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, layout, currency, monto_facturado)
+        `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, layout, currency, monto_facturado_minor)
          VALUES (?, 'santander', ?, '20/05/2026', '21/04/2026', '20/05/2026', '7403', 'compact', ?, ?)`
       )
-      .run(accountId, source, currency, monto);
+      .run(accountId, source, currency, toMinorIn(monto, currency));
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });

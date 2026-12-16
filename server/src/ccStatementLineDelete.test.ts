@@ -48,7 +48,7 @@ describe("deleteCcWebPasteStatementLine", () => {
     Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
            VALUES (?, ?, 'VITEST LINE DELETE', 1234, 0, ?)`
         )
         .run(statementId, date, key).lastInsertRowid

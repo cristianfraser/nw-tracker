@@ -5,6 +5,7 @@
  * money. Jurisdiction-neutral: the F22 reads it to refuse or exclude options, the 1040 takes the
  * lots themselves (`optionTaxLotEvents.ts`).
  */
+import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
 import type { DateWindow } from "../dateWindow.js";
 import { OPTION_PREMIUM_PAID_FLOW_KINDS, OPTION_PREMIUM_RECEIVED_FLOW_KINDS, OPTION_UNITS_FLOW_KINDS } from "../optionFlowKinds.js";
@@ -21,7 +22,7 @@ export function optionMovementFacts(window: DateWindow): OptionMovementFacts {
   const kinds = OPTION_UNITS_FLOW_KINDS as readonly string[];
   const rows = db
     .prepare(
-      `SELECT flow_kind, amount, currency FROM movements
+      `SELECT flow_kind, ${minorAmountSql("amount_minor", "currency")} AS amount, currency FROM movements
         WHERE flow_kind IN (${kinds.map(() => "?").join(", ")}) AND occurred_on BETWEEN ? AND ?`
     )
     .all(...kinds, window.fromYmd, window.throughYmd) as { flow_kind: string; amount: number; currency: string }[];

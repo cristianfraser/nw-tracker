@@ -37,12 +37,12 @@ describe("CLP-funded stock_buy capital flows", () => {
 
     // Fund the CLP cash account, then buy the .SN stock from it.
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind)
        VALUES (?, 3_000_000, 'clp', '2026-07-02', ?, 'deposit')`
     ).run(clpId, `${FIXTURE_NOTE}|deposit`);
     db.prepare(
       `INSERT INTO movements (
-         account_id, from_account_id, to_account_id, amount, currency, occurred_on, note,
+         account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note,
          units_delta, flow_kind
        ) VALUES (NULL, ?, ?, 2_985_000, 'clp', '2026-07-03', ?, 2282, 'stock_buy')`
     ).run(clpId, stockId, `${FIXTURE_NOTE}|buy`);

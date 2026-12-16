@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { toMinorIn } from "./displayUnits.js";
 import { equityShareUnitsThroughYmd, upsertEquityDailySeries } from "./brokerageEquityMtm.js";
 import { db } from "./db.js";
 import { equityBrokerHoldings } from "./equityBrokerHoldings.js";
@@ -35,10 +36,10 @@ function trade(from: number, to: number, on: string, units: number, amount: numb
     Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, flow_kind, units_delta)
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, flow_kind, units_delta)
            VALUES (?, ?, ?, 'usd', ?, ?, ?)`
         )
-        .run(from, to, amount, on, kind, units).lastInsertRowid
+        .run(from, to, toMinorIn(amount, "usd"), on, kind, units).lastInsertRowid
     )
   );
 }

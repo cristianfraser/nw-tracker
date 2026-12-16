@@ -56,7 +56,7 @@ describe("refunds linked to their purchase", () => {
       vi.setSystemTime(new Date("2026-11-14T15:00:00Z"));
       accountId = createTempCardMaster({ issuer: "santander", last4: LAST4, key: `vitest-refund-links-${LAST4}` });
       const insert = db.prepare(
-        `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, layout, currency, monto_facturado, next_period_from, next_period_to)
+        `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, layout, currency, monto_facturado_minor, next_period_from, next_period_to)
          VALUES (?, 'santander', ?, '23/10/2026', '24/09/2026', '23/10/2026', ?, 'compact', ?, ?, '23/10/2026', '23/11/2026')`
       );
       insert.run(accountId, "vitest 2026-10-23 clp.pdf", LAST4, "clp", 500_000);

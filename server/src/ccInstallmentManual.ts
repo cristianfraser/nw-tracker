@@ -1,6 +1,7 @@
+import { minorAmountSql } from "./moneySql.js";
 import { InputError } from "./inputError.js";
 import { cardBillingCurrency, requireCardCurrency } from "./cards/cardCurrencies.js";
-import { roundToCurrency } from "./displayUnits.js";
+import { roundToCurrency, toMinorIn } from "./displayUnits.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { ccCardGroupOrDefault } from "./ccIssuers.js";
 import { db } from "./db.js";
@@ -91,7 +92,7 @@ export function createManualCcInstallmentPurchase(
     const r = db
       .prepare(
         `INSERT INTO cc_installment_purchases (
-           account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
+           account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency,
            cuotas_totales, merchant, description_merged, source
          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual')`
       )
@@ -100,7 +101,7 @@ export function createManualCcInstallmentPurchase(
         cardGroup,
         canonical,
         purchaseDate,
-        principal,
+        toMinorIn(principal, currency),
         currency,
         cuotas,
         merchant,
@@ -177,9 +178,9 @@ export function updateManualCcInstallmentPurchase(
     params.push(iso);
   }
   if (patch.total_amount != null) {
-    fields.push("total_amount = ?");
-    // In the plan's own currency.
-    params.push(planTotalInCurrency(patch.total_amount, row.currency));
+    fields.push("total_amount_minor = ?");
+    // In the plan's own currency, as its coins.
+    params.push(toMinorIn(planTotalInCurrency(patch.total_amount, row.currency), row.currency));
   }
   if (patch.cuotas_totales != null) {
     fields.push("cuotas_totales = ?");
@@ -206,7 +207,7 @@ export function updateManualCcInstallmentPurchase(
 }
 
 const selStatementLineForConvert = db.prepare(`
-  SELECT l.id, l.merchant, l.transaction_date, l.posting_date, l.amount, l.currency,
+  SELECT l.id, l.merchant, l.transaction_date, l.posting_date, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency,
          l.installment_flag, l.cuota_purchase_kind, s.account_id, s.card_group, s.currency AS statement_currency
   FROM cc_statement_lines l
   JOIN cc_statements s ON s.id = l.statement_id

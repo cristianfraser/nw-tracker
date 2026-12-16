@@ -7,6 +7,7 @@ const plantFinancingPayment = (accountId: number, parsed: CcListingParseResult) 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { snapshotTables } from "./test/snapshotTables.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import {
   applyFacturadoFinancingLinks,
   planFacturadoFinancingLinks,
@@ -48,7 +49,7 @@ function facturado(ym: string, amount: number): void {
   const ny = m === 12 ? y + 1 : y;
   const nm = m === 12 ? 1 : m + 1;
   db.prepare(
-    `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, pay_by, currency, monto_facturado)
+    `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, pay_by, currency, monto_facturado_minor)
      VALUES (?, 'A', ?, ?, ?, 'clp', ?)`
   ).run(financed, `${TAG}|${ym}.pdf`, `26/${String(m).padStart(2, "0")}/${y}`, `10/${String(nm).padStart(2, "0")}/${ny}`, amount);
 }
@@ -58,7 +59,7 @@ function plan(key: string, iso: string, total: number, merchant = "RECAUDACION E
     db
       .prepare(
         `INSERT INTO cc_installment_purchases
-           (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+           (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
          VALUES (?, 'A', ?, ?, ?, 'clp', 3, ?, 'manual')`
       )
       .run(financing, `${TAG}|${key}`, iso, total, `${merchant} ${key}`).lastInsertRowid
@@ -83,7 +84,7 @@ function line(
   const id = Number(
     db
       .prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, kind,
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, kind,
                                          cuota_purchase_kind, dedupe_key, parser_row_id, raw_line)
          VALUES (?, ?, ?, ?, ?, 0, 'card_purchase', ?, ?, ?, ?)`
       )
@@ -91,7 +92,7 @@ function line(
         stmt.lastInsertRowid,
         ddmmyyyy,
         merchant,
-        amount,
+        toMinorIn(amount, currency),
         currency,
         cuotaKind,
         `${TAG}|${key}`,

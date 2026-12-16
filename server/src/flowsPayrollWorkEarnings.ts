@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import { usPayslipClpPerUsd } from "./payrollUsdRate.js";
 
@@ -94,15 +95,15 @@ export function loadPayrollWorkEarnings(): FlowWorkEarningRow[] {
          p.base_salary_clp, p.colacion_clp, p.movilizacion_clp, p.gratificacion_clp,
          p.total_imponible_clp, p.total_no_imponible_clp, p.total_haberes_clp,
          p.desc_afp_clp, p.desc_health_clp, p.desc_tax_clp, p.desc_cesantia_clp,
-         p.desc_apv_clp, p.desc_other_clp, p.total_descuentos_clp, p.liquido,
+         p.desc_apv_clp, p.desc_other_clp, p.total_descuentos_clp, ${minorAmountSql("p.liquido_minor", "p.liquido_currency")} AS liquido,
          p.liquido_currency, p.wire_received_on,
          p.uf_mes, p.utm_mes, p.tope_previsional_uf, p.tope_cesantia_uf,
          p.source_pdf, p.movement_id, p.link_source,
          m.occurred_on AS linked_received_on,
          -- CLP leg of the linked movement; the LEFT JOIN miss must stay NULL (not 0).
          (CASE WHEN m.id IS NULL THEN NULL
-               WHEN m.currency = 'clp' THEN m.amount
-               WHEN m.counter_currency = 'clp' THEN m.counter_amount
+               WHEN m.currency = 'clp' THEN ${minorAmountSql("m.amount_minor", "m.currency")}
+               WHEN m.counter_currency = 'clp' THEN ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")}
                ELSE 0 END) AS linked_amount_clp,
          a.name AS linked_account_label
        FROM payroll_work_earnings p

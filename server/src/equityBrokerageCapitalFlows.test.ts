@@ -48,9 +48,9 @@ describe("equityBrokerageCapitalFlows fixture", () => {
       db
         .prepare(
           `INSERT INTO movements (
-             account_id, from_account_id, to_account_id, amount, currency, occurred_on, note,
+             account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note,
              units_delta, flow_kind
-           ) VALUES (NULL, ?, ?, 100, 'usd', '2026-05-28', ?, 1.5, 'stock_buy')`
+           ) VALUES (NULL, ?, ?, 10000, 'usd', '2026-05-28', ?, 1.5, 'stock_buy')`
         )
         .run(usdId, stockId, FIXTURE_NOTE).lastInsertRowid
     );
@@ -89,8 +89,8 @@ describe("equityBrokerageCapitalFlows fixture", () => {
       db
         .prepare(
           `INSERT INTO movements (
-             account_id, amount, currency, occurred_on, note, units_delta, flow_kind
-           ) VALUES (?, 50, 'usd', '2026-06-16', ?, 2, 'stock_buy')`
+             account_id, amount_minor, currency, occurred_on, note, units_delta, flow_kind
+           ) VALUES (?, 5000, 'usd', '2026-06-16', ?, 2, 'stock_buy')`
         )
         .run(stockId, `${FIXTURE_NOTE}|account-id-buy`).lastInsertRowid
     );
@@ -111,9 +111,9 @@ describe("equityBrokerageCapitalFlows fixture", () => {
       db
         .prepare(
           `INSERT INTO movements (
-             account_id, from_account_id, to_account_id, amount, currency, occurred_on, note,
+             account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note,
              units_delta, flow_kind
-           ) VALUES (NULL, ?, ?, 1.7, 'usd', '2026-03-26', ?, NULL, 'dividend_payout')`
+           ) VALUES (NULL, ?, ?, 170, 'usd', '2026-03-26', ?, NULL, 'dividend_payout')`
         )
         .run(stockId, usdId, `${FIXTURE_NOTE}|payout-div`).lastInsertRowid
     );
@@ -134,10 +134,10 @@ describe("equityBrokerageCapitalFlows fixture", () => {
     return Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, flow_kind)
+          `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note, flow_kind)
            VALUES (NULL, ?, ?, ?, 'clp', ?, 'usd', '2026-03-26', ?, 'fx_exchange')`
         )
-        .run(clpId, usdId, clp, usd, note).lastInsertRowid
+        .run(clpId, usdId, clp, Math.round(usd * 100), note).lastInsertRowid
     );
   }
 
@@ -146,11 +146,11 @@ describe("equityBrokerageCapitalFlows fixture", () => {
       db
         .prepare(
           `INSERT INTO movements (
-             account_id, from_account_id, to_account_id, amount, currency, occurred_on, note,
+             account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note,
              units_delta, flow_kind
            ) VALUES (NULL, ?, ?, ?, 'usd', '2026-03-26', ?, ?, 'stock_buy')`
         )
-        .run(usdId, stockId, usd, note, units).lastInsertRowid
+        .run(usdId, stockId, Math.round(usd * 100), note, units).lastInsertRowid
     );
   }
 
@@ -201,11 +201,11 @@ describe("equityBrokerageCapitalFlows fixture", () => {
       db
         .prepare(
           `INSERT INTO movements (
-             account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note,
+             account_id, from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note,
              units_delta, flow_kind
            ) VALUES (NULL, ?, ?, ?, 'clp', ?, 'usd', '2026-03-26', ?, NULL, 'fx_exchange')`
         )
-        .run(clpId, usdId, clp, usd, note).lastInsertRowid
+        .run(clpId, usdId, clp, Math.round(usd * 100), note).lastInsertRowid
     );
   }
 
@@ -278,9 +278,9 @@ describe("equityBrokerageCapitalFlows fixture", () => {
       db
         .prepare(
           `INSERT INTO movements (
-             account_id, from_account_id, to_account_id, amount, currency, occurred_on, note,
+             account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note,
              units_delta, flow_kind
-           ) VALUES (NULL, ?, ?, 2.13, 'usd', '2026-03-10', ?, NULL, 'dividend_payout')`
+           ) VALUES (NULL, ?, ?, 213, 'usd', '2026-03-10', ?, NULL, 'dividend_payout')`
         )
         .run(stockId, usdId, note).lastInsertRowid
     );

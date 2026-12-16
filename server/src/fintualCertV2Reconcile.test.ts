@@ -153,7 +153,7 @@ describe("fintualCertV2Reconcile", () => {
     const day = "2099-02-10";
     const { accountId, cleanup } = ensureCertV2Account(notes);
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, 1000, 'clp', ?, 'vitest-missing-row', 10)`
     ).run(accountId, day);
     db.prepare(`DELETE FROM fund_unit_daily WHERE series_key = ? AND day = ?`).run(seriesKey, day);
@@ -193,7 +193,7 @@ describe("fintualCertV2Reconcile", () => {
     const pollYmd = nextPublishDayOnOrAfter("2099-03-01");
     const { accountId, cleanup } = ensureCertV2Account(notes);
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, 1000, 'clp', ?, 'vitest-morning-carry', 10)`
     ).run(accountId, pollYmd);
     db.prepare(`DELETE FROM fund_unit_daily WHERE series_key = ? AND day = ?`).run(seriesKey, pollYmd);
@@ -239,7 +239,7 @@ describe("fintualCertV2Reconcile", () => {
     const d1 = "2099-04-02";
     const { accountId, cleanup } = ensureCertV2Account(notes);
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, 1000, 'clp', ?, 'vitest-prior-pos', 10)`
     ).run(accountId, d0);
     const ins = db.prepare(
@@ -306,7 +306,7 @@ describe("fintualCertV2Reconcile", () => {
       accountId = Number(r.lastInsertRowid);
     }
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, 1000, 'clp', ?, 'vitest', 10)`
     ).run(accountId, day);
     db.prepare(`DELETE FROM fund_unit_daily WHERE series_key = ? AND day = ?`).run(seriesKey, day);

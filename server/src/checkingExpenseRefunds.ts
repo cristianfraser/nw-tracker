@@ -10,6 +10,7 @@
  * A foreign checking account's credit is a refund of an expense in its currency: its own amount,
  * priced in pesos and dollars at the day's rate as its gastos lines are (`listForeignCheckingMovements`).
  */
+import { minorAmountSql } from "./moneySql.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { listForeignCheckingAccountIds } from "./checkingCartolaLoaders.js";
 import { getCcExpenseCategoryBySlug } from "./ccExpenseCategories.js";
@@ -53,7 +54,7 @@ export function loadCheckingExpenseRefunds(): CheckingExpenseRefund[] {
   const rows = db
     .prepare(
       `SELECT m.id AS movement_id, m.account_id, m.from_account_id, m.to_account_id, m.occurred_on AS received_on,
-              m.amount, m.currency, m.counter_amount, m.counter_currency, m.units_delta, m.flow_kind,
+              ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, m.units_delta, m.flow_kind,
               m.note, c.slug AS category_slug
        FROM flow_refunds r
        JOIN movements m ON m.flow_id = r.flow_id
@@ -117,7 +118,7 @@ function categoryIdFor(slug: string): number {
 function assertCheckingCredit(movementId: number): void {
   const row = db
     .prepare(
-      `SELECT account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, units_delta, flow_kind
+      `SELECT account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, units_delta, flow_kind
        FROM movements WHERE id = ?`
     )
     .get(movementId) as MovementNativeDeltaRow | undefined;

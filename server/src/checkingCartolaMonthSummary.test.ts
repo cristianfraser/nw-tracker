@@ -82,27 +82,27 @@ describe("getCheckingCartolaMonths", () => {
 
       // Cartola-note single leg, +50.000.
       db.prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
          VALUES (?, 50000, 'clp', '2099-01-15', 'import:cartola|2099-01|1|abono')`
       ).run(accountId);
       // Outbound transfer leg (account_id NULL), −30.000.
       db.prepare(
-        `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note)
+        `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
          VALUES (?, ?, 30000, 'clp', '2099-01-20', 'Traspaso espejo (vitest)')`
       ).run(accountId, counterpartId);
       // Inbound transfer leg, +5.000.
       db.prepare(
-        `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note)
+        `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
          VALUES (?, ?, 5000, 'clp', '2099-01-22', 'Traspaso espejo (vitest)')`
       ).run(counterpartId, accountId);
       // Manual single leg with a human note, −2.000.
       db.prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
          VALUES (?, -2000, 'clp', '2099-01-25', 'vitest manual')`
       ).run(accountId);
       // Next month has NO cartola import — a daily-xlsx partial row, −7.000.
       db.prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
          VALUES (?, -7000, 'clp', '2099-02-03', 'import:cartola-partial|2099-02-03|-7000|Giro')`
       ).run(accountId);
 

@@ -19,7 +19,7 @@ beforeAll(() => {
   accountId = Number(
     db.prepare(`INSERT INTO accounts (asset_group_id, name) VALUES (?, ?)`).run(group.id, `${PREFIX}`).lastInsertRowid
   );
-  const ins = db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`);
+  const ins = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`);
   // A mail-written row states its description on its evidence, as its writer does.
   const mailRow = (amount: number, day: string, note: string, description: string) =>
     stateMovementDescription(Number(ins.run(accountId, amount, day, note).lastInsertRowid), description, db);

@@ -24,12 +24,12 @@
  */
 import { foreignCashCurrencyOf } from "./cashCurrency.js";
 import { db } from "./db.js";
+import { fromMinorIn } from "./displayUnits.js";
 import { movementLeg } from "./movementAmounts.js";
 import { convertCurrency } from "./rates.js";
 
 import {
   foreignCashScope,
-  fromMinor,
   walkForeignCashLotsFromDb,
   type ForeignLotSlice,
   type ForeignWalkInput,
@@ -98,11 +98,11 @@ export const tracerInflowPrice: ForeignWalkInput["priceInflow"] = ({ row, curren
     if (!consumed) throw new Error(`movement ${row.id}: a conversion with no consumed lots`);
     return consumed.reduce((s, l) => s + l.clp, 0);
   }
-  return marketPesos(fromMinor(minor, currency), currency, row.occurred_on, row.id);
+  return marketPesos(fromMinorIn(minor, currency), currency, row.occurred_on, row.id);
 };
 
 function lotOut(slice: ForeignLotSlice, currency: string): ForeignOutflowLot {
-  const amount = fromMinor(slice.minor, currency);
+  const amount = fromMinorIn(slice.minor, currency);
   return slice.carriedBy != null
     ? { source: "own_transfer", amount, clp: slice.clp, movement_id: slice.carriedBy }
     : { source: slice.source, amount, clp: slice.clp, movement_id: slice.acquireMovementId };
@@ -122,7 +122,7 @@ export function foreignOutflowPesoCostByMovement(): Map<number, ForeignOutflowPe
     if (result.has(o.row.id)) throw new Error(`movement ${o.row.id}: money leaves two accounts in scope`);
     result.set(o.row.id, {
       currency: o.currency,
-      amount: fromMinor(o.minor, o.currency),
+      amount: fromMinorIn(o.minor, o.currency),
       clp: o.slices.reduce((s, l) => s + l.clp, 0),
       lots: o.slices.map((s) => lotOut(s, o.currency)),
     });

@@ -46,7 +46,7 @@ describe("AFC position — cuota ledger", () => {
        ON CONFLICT(series_key, day) DO UPDATE SET unit_value = excluded.unit_value, note = excluded.note`
     ).run(AFC_CIC_SERIES_KEY, asOf, px);
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, ?, 'clp', ?, ?, ?)`
     ).run(accountId, 2_000_000, asOf, "AFC cotizacion vitest", 500);
     db.prepare(

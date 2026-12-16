@@ -6,6 +6,7 @@
  * one is not a card (a routing bug) and throws — the old reader answered a default 21→20 cycle.
  * A stored NULL end day reads as the 20th, as billing math always took it.
  */
+import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
 
 export type CreditCardBillingConfig = {
@@ -25,7 +26,7 @@ const stmtConfig = db.prepare(
    FROM credit_card_account_config WHERE account_id = ?`
 );
 
-const stmtCupos = db.prepare(`SELECT currency, amount FROM credit_card_cupos WHERE account_id = ?`);
+const stmtCupos = db.prepare(`SELECT currency, ${minorAmountSql("amount_minor", "currency")} AS amount FROM credit_card_cupos WHERE account_id = ?`);
 
 /** The card master's configured cupo per currency (`credit_card_cupos`, migration 321); a currency with none is absent. */
 export function loadCreditCardCupos(accountId: number): Map<string, number> {

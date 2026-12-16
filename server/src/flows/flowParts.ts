@@ -9,6 +9,7 @@
  *   was made of, on the property leg's flow, adding up to the flow (± 1 peso) unless the user
  *   declared the difference; and the bank fee a prepago's cash leg carried.
  */
+import { minorAmountSql } from "../moneySql.js";
 import type { FlowKindClass } from "nw-tracker-contracts";
 
 /** Every part kind and the class its pesos belong to (a piece is spending, as its line is). */
@@ -45,14 +46,23 @@ export const LOAN_PRINCIPAL_PART_KINDS_SQL = `('principal', 'extra_principal')`;
 export const LOAN_CARRYING_PART_KINDS_SQL = `('interest', 'insurance_fire', 'insurance_life')`;
 
 /**
+ * A part's amount in its flow's currency, in SQL: `flow_parts` keeps only the coins (`amount_minor`,
+ * migration 438; a part has no currency of its own), so a reader divides by its flow's coin.
+ * `part` aliases `flow_parts`, `flowCurrency` is the flow's currency expression.
+ */
+export function flowPartAmountSql(part: string, flowCurrency: string): string {
+  return minorAmountSql(`${part}.amount_minor`, flowCurrency);
+}
+
+/**
  * A line's pieces, read by the line they break down: a card line or a checking movement, through
  * its flow. The old `(source, line_id, seq)` shape is what the pieces readers speak.
  */
 export const FLOW_PARTS_BY_LINE_SQL = `(
-  SELECT 'cc' AS source, l.id AS line_id, p.flow_id, p.seq, p.category_id, p.amount, f.currency, p.note, p.spent_on
+  SELECT 'cc' AS source, l.id AS line_id, p.flow_id, p.seq, p.category_id, ${flowPartAmountSql("p", "f.currency")} AS amount, f.currency, p.note, p.spent_on
   FROM flow_parts p JOIN flows f ON f.id = p.flow_id JOIN cc_statement_lines l ON l.flow_id = p.flow_id WHERE p.kind = 'piece'
   UNION ALL
-  SELECT 'checking' AS source, m.id AS line_id, p.flow_id, p.seq, p.category_id, p.amount, f.currency, p.note, p.spent_on
+  SELECT 'checking' AS source, m.id AS line_id, p.flow_id, p.seq, p.category_id, ${flowPartAmountSql("p", "f.currency")} AS amount, f.currency, p.note, p.spent_on
   FROM flow_parts p JOIN flows f ON f.id = p.flow_id JOIN movements m ON m.flow_id = p.flow_id WHERE p.kind = 'piece'
 )`;
 
@@ -90,15 +100,20 @@ export const LOAN_PAYMENT_PART_COLUMN: Readonly<Record<LoanPaymentPartKind, stri
  * The parts a `loan_payments` property-leg row states, as SQL rows `(flow_id, seq, kind,
  * amount_clp)` — pesos, the property leg's flow being in pesos — one per part column above zero, the pie left out (it is capital, not a
  * payment). `where` narrows the rows (an alias `p` for `loan_payments`, `m` for the movement).
- * Shared by the migration hook that seeds them and the runtime writer that keeps them.
+ * Read by the runtime writer that keeps them.
  */
+/** A loan payment part's stated figure in SQL, from its coins in the payment's currency (alias `p`). */
+function loanPartSql(kind: LoanPaymentPartKind): string {
+  return minorAmountSql(`p.${LOAN_PAYMENT_PART_COLUMN[kind]}_minor`, "p.payment_currency");
+}
+
 export function loanPaymentPartRowsSql(where = "1"): string {
   return LOAN_PAYMENT_PART_KINDS.map(
     (kind) =>
       `SELECT m.flow_id AS flow_id, ${LOAN_PAYMENT_PART_SEQ[kind]} AS seq, '${kind}' AS kind,
-              CAST(round(p.${LOAN_PAYMENT_PART_COLUMN[kind]}) AS INTEGER) AS amount_clp, p.cuota AS cuota
+              CAST(round(${loanPartSql(kind)}) AS INTEGER) AS amount_clp, p.cuota AS cuota
        FROM loan_payments p JOIN movements m ON m.id = p.movement_id
        WHERE p.leg = 'property' AND lower(trim(p.cuota)) <> 'pie' AND m.flow_id IS NOT NULL
-         AND round(p.${LOAN_PAYMENT_PART_COLUMN[kind]}) > 0 AND (${where})`
+         AND round(${loanPartSql(kind)}) > 0 AND (${where})`
   ).join("\n UNION ALL\n");
 }

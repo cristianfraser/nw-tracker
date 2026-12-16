@@ -25,7 +25,7 @@ let ccId: number | null = null;
 function seedPlan(purchaseDate: string): void {
   db.prepare(
     `INSERT INTO cc_installment_purchases (
-       account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
+       account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales,
        merchant, description_merged, source
      ) VALUES (?, 'A', ?, ?, 600000, 'clp', 6, 'VITEST TODAY STAMP', 'VITEST TODAY STAMP', 'pdf')`
   ).run(ccId, `${PREFIX}-plan`, purchaseDate);
@@ -118,7 +118,7 @@ describe("upsertCreditCardValuationsFromLedger — today's stamp", () => {
         .run(ccId, `${PREFIX}.pdf`).lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
        VALUES (?, '2026-02-10', 'TIENDA VITEST', 50000, 0, ?)`
     ).run(statementId, `${PREFIX}-1`);
     seedPlan("2026-03-02");

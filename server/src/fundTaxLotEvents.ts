@@ -20,6 +20,7 @@
  * Anything the ledger does not explain throws: a peso row whose pesos run against its cuotas, a
  * commission that adds cuotas, catch-up cuotas that remove them.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import { DEPOSIT_FLOW_KIND_STATE } from "./depositFlowKind.js";
 import { CASH_FEE_FLOW_KIND, SAVINGS_EARNINGS_FLOW_KIND } from "./accountDeposits.js";
@@ -109,7 +110,7 @@ export function fundTaxLotEventsFromRows(
 }
 
 const stmtFundRows = db.prepare(
-  `SELECT id, account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency,
+  `SELECT id, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency,
           occurred_on, note, units_delta, counter_units_delta, flow_kind
    FROM movements
    WHERE units_delta IS NOT NULL AND (account_id = ? OR from_account_id = ? OR to_account_id = ?)

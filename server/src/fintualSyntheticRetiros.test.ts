@@ -45,7 +45,7 @@ describe("fintualSyntheticRetiros", () => {
 
   function mkTransfer(fromId: number, toId: number, amount: number, ymd: string): number {
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, ?, ?, 'clp', ?, 'vitest synthetic retiro')`
     ).run(fromId, toId, amount, ymd);
     const id = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;

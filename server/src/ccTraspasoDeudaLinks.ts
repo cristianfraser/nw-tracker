@@ -17,10 +17,11 @@
  * fx-converted like today, and is superseded by the PDF import that then links the real pair.
  */
 
+import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import { cardPrimaryStatementCurrency } from "./cards/cardCurrencies.js";
 import { debtFrameAmount } from "./ccLineFrameAmount.js";
-import { roundToCurrency } from "./displayUnits.js";
+import { toMinorIn } from "./displayUnits.js";
 import { convertCurrency } from "./rates.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
@@ -50,7 +51,7 @@ type TraspasoLegRow = {
 export const TRASPASO_RATE_TOLERANCE_FACTOR = 1.25;
 
 const listTraspasoLegCandidates = db.prepare(
-  `SELECT l.id, s.statement_date, l.currency, l.amount
+  `SELECT l.id, s.statement_date, l.currency, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount
    FROM cc_statement_lines l
    JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND l.kind = 'card_debt_transfer'
@@ -61,17 +62,17 @@ const listTraspasoLegCandidates = db.prepare(
 const delLinkById = db.prepare(`DELETE FROM cc_traspaso_deuda_links WHERE id = ?`);
 
 const listLinkRowsForAccount = db.prepare(
-  `SELECT id, from_line_id, from_currency, from_amount, to_line_id, to_currency, to_amount
+  `SELECT id, from_line_id, from_currency, ${minorAmountSql("from_amount_minor", "from_currency")} AS from_amount, to_line_id, to_currency, ${minorAmountSql("to_amount_minor", "to_currency")} AS to_amount
    FROM cc_traspaso_deuda_links WHERE account_id = ?`
 );
 
 const insLink = db.prepare(
-  `INSERT INTO cc_traspaso_deuda_links (account_id, to_line_id, to_currency, to_amount, from_line_id, from_currency, from_amount)
+  `INSERT INTO cc_traspaso_deuda_links (account_id, to_line_id, to_currency, to_amount_minor, from_line_id, from_currency, from_amount_minor)
    VALUES (?, ?, ?, ?, ?, ?, ?)`
 );
 
 const listLinksForAccount = db.prepare(
-  `SELECT t.from_line_id, t.to_currency, t.to_amount, s.statement_date
+  `SELECT t.from_line_id, t.to_currency, ${minorAmountSql("t.to_amount_minor", "t.to_currency")} AS to_amount, s.statement_date
    FROM cc_traspaso_deuda_links t
    JOIN cc_statement_lines l ON l.id = t.from_line_id
    JOIN cc_statements s ON s.id = l.statement_id
@@ -140,7 +141,7 @@ export function computeCcTraspasoDeudaPairsForAccount(accountId: number): CcTras
       to_line_id: to.id,
       to_currency: to.currency,
       // To the coin of its currency (pesos are whole), as its line prints it.
-      to_amount: roundToCurrency(to.amount, to.currency),
+      to_amount: to.amount,
       from_line_id: from.id,
       from_currency: from.currency,
       from_amount: Math.abs(from.amount),
@@ -168,7 +169,15 @@ export function relinkCcTraspasoDeudaLinksForAccount(accountId: number): { links
     for (const id of stale) delLinkById.run(id);
     for (const p of pairs) {
       if (kept.has(p.from_line_id)) continue;
-      insLink.run(accountId, p.to_line_id, p.to_currency, p.to_amount, p.from_line_id, p.from_currency, p.from_amount);
+      insLink.run(
+        accountId,
+        p.to_line_id,
+        p.to_currency,
+        toMinorIn(p.to_amount, p.to_currency),
+        p.from_line_id,
+        p.from_currency,
+        toMinorIn(p.from_amount, p.from_currency)
+      );
     }
   })();
   return { links: pairs.length };
@@ -207,7 +216,7 @@ export function traspasoToLegInFrame(
   frameDateIso: string | null,
   what: string
 ): number {
-  if (to.currency === frame) return roundToCurrency(to.amount, frame);
+  if (to.currency === frame) return to.amount;
   return debtFrameAmount(to.amount, to.currency, frame, frameDateIso, what);
 }
 

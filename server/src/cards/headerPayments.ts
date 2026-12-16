@@ -9,8 +9,9 @@
  * 218: a bank debit's day, else the previous pay-by). Each stream reads its own: the headers of its
  * statements and the legs in its currency, by the same rule whatever the currency.
  */
+import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
-import { currencyMinorDigits, roundToCurrency } from "../displayUnits.js";
+import { roundToMinorIn } from "../displayUnits.js";
 import { requireHeaderPagoIso } from "../ccPaymentLines.js";
 import { ddMmYyyyFromIso } from "nw-tracker-contracts";
 
@@ -42,16 +43,16 @@ export type HeaderPaymentLeg = {
 
 const stmtHeaders = db.prepare(
   `SELECT s.id AS statement_id, s.source_pdf, s.account_id, s.statement_date, s.currency,
-          s.monto_pagado_anterior AS amt, s.monto_pagado_anterior_date AS pago_iso
+          ${minorAmountSql("s.monto_pagado_anterior_minor", "s.currency")} AS amt, s.monto_pagado_anterior_date AS pago_iso
    FROM cc_statements s
-   WHERE s.monto_pagado_anterior IS NOT NULL
+   WHERE s.monto_pagado_anterior_minor IS NOT NULL
      AND (@account_id IS NULL OR s.account_id = @account_id)
      AND (@currency IS NULL OR s.currency = @currency)
    ORDER BY s.id`
 );
 
 const stmtLegs = db.prepare(
-  `SELECT id AS leg_id, account_id, statement_close_iso, currency, paid_on, amount
+  `SELECT id AS leg_id, account_id, statement_close_iso, currency, paid_on, ${minorAmountSql("amount_minor", "currency")} AS amount
    FROM cc_header_payment_legs
    WHERE (@account_id IS NULL OR account_id = @account_id)
      AND (@currency IS NULL OR currency = @currency)
@@ -81,7 +82,7 @@ export function headerPaymentEvents(
     pago_iso: string | null;
   }[]) {
     if (opts.dated && r.pago_iso == null) continue;
-    const amount = roundToCurrency(Math.abs(r.amt), r.currency);
+    const amount = Math.abs(r.amt);
     if (!Number.isFinite(amount) || amount === 0) continue;
     headers.push({
       statement_id: r.statement_id,
@@ -106,8 +107,7 @@ export function headerPaymentEvents(
  * of the same amount share it.
  */
 export function statementPaymentKey(statementId: number, currency: string, amount: number): string {
-  const scale = 10 ** currencyMinorDigits(currency);
-  return `${statementId}|${currency}|${Math.round(Math.abs(amount) * scale)}`;
+  return `${statementId}|${currency}|${roundToMinorIn(Math.abs(amount), currency)}`;
 }
 
 /**

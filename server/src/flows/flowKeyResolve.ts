@@ -1,3 +1,4 @@
+import { minorAmountSql } from "../moneySql.js";
 import type { Database as DatabaseType } from "better-sqlite3";
 import { normalizeMerchantText, parseDdMmYyToIso } from "nw-tracker-contracts";
 import {
@@ -72,7 +73,7 @@ function linesWhere(dbi: DatabaseType, where: string, ...args: unknown[]) {
   return dbi
     .prepare(
       `SELECT l.id, s.account_id, l.installment_flag, l.merchant, l.transaction_date, l.posting_date,
-              l.nro_cuota_total, l.cuota_amount, l.currency, l.parser_row_id
+              l.nro_cuota_total, ${minorAmountSql("l.cuota_amount_minor", "l.currency")} AS cuota_amount, l.currency, l.parser_row_id
        FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
        WHERE ${where}`
     )
@@ -190,7 +191,7 @@ function rowsForInstallmentH(dbi: DatabaseType, key: Extract<ExpenseKey, { kind:
   const plans = (
     dbi
       .prepare(
-        `SELECT id, merchant, total_amount, currency FROM cc_installment_purchases
+        `SELECT id, merchant, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency FROM cc_installment_purchases
          WHERE account_id = ? AND date(purchase_date) = date(?) AND cuotas_totales = ?
            AND source <> 'manual' AND twin_index = ? ORDER BY id`
       )

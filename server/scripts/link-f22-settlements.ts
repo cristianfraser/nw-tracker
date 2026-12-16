@@ -11,7 +11,9 @@
  *
  * Descriptions are read here, once, to propose; the app reads the stored link.
  */
+import { minorAmountSql } from "../src/moneySql.js";
 import { db } from "../src/db.js";
+import { HOME_CURRENCY, toMinorIn } from "../src/displayUnits.js";
 import { parseDdMmYyToIso } from "../src/ccInstallmentPayBy.js";
 
 function isoDay(raw: string): string {
@@ -52,8 +54,8 @@ for (const y of years) {
     const refund = code(y, 87) ?? -result;
     const rows = db
       .prepare(
-        `SELECT id, account_id, occurred_on, amount, note FROM movements
-          WHERE account_id IS NOT NULL AND amount BETWEEN ? AND ? AND occurred_on BETWEEN ? AND ?
+        `SELECT id, account_id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, note FROM movements
+          WHERE account_id IS NOT NULL AND ${minorAmountSql("amount_minor", "currency")} BETWEEN ? AND ? AND occurred_on BETWEEN ? AND ?
             AND note LIKE '%DEV IMPUESTO%' ORDER BY occurred_on`
       )
       .all(refund, refund * 1.06, `${y}-04-01`, `${y}-12-31`) as { id: number; account_id: number; occurred_on: string; amount: number; note: string }[];
@@ -67,10 +69,10 @@ for (const y of years) {
     const card = db
       .prepare(
         // An F22 payment is pesos by law.
-        `SELECT l.transaction_date, s.account_id, l.amount AS amount_clp, l.merchant FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-          WHERE l.currency = 'clp' AND l.amount = ? AND (l.merchant LIKE 'SII%' OR l.merchant LIKE 'F22%' OR l.merchant LIKE 'TGR%')`
+        `SELECT l.transaction_date, s.account_id, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount_clp, l.merchant FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+          WHERE l.currency = 'clp' AND l.amount_minor = ? AND (l.merchant LIKE 'SII%' OR l.merchant LIKE 'F22%' OR l.merchant LIKE 'TGR%')`
       )
-      .all(pay) as { transaction_date: string; account_id: number; amount_clp: number; merchant: string }[];
+      .all(toMinorIn(pay, HOME_CURRENCY)) as { transaction_date: string; account_id: number; amount_clp: number; merchant: string }[];
     const inWindow = [...new Map(card.map((c) => [`${c.account_id}|${isoDay(c.transaction_date)}`, c])).values()].filter((c) => {
       const d = isoDay(c.transaction_date);
       return d >= `${y}-04-01` && d <= `${y}-06-30`;
@@ -125,19 +127,19 @@ if (!apply) {
 }
 db.transaction(() => {
   const ins = db.prepare(
-    `INSERT OR IGNORE INTO f22_settlements (tax_year, kind, account_id, movement_id, offset_tax_year, occurred_on, amount, description)
+    `INSERT OR IGNORE INTO f22_settlements (tax_year, kind, account_id, movement_id, offset_tax_year, occurred_on, amount_minor, description)
      VALUES (@tax_year, @kind, @account_id, @movement_id, @offset_tax_year, @occurred_on, @amount, @description)`
   );
   for (const p of proposals) {
     if (p.movement_id != null) {
-      const m = db.prepare(`SELECT account_id, amount, occurred_on FROM movements WHERE id = ?`).get(p.movement_id) as
+      const m = db.prepare(`SELECT account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, occurred_on FROM movements WHERE id = ?`).get(p.movement_id) as
         | { account_id: number; amount: number; occurred_on: string }
         | undefined;
       if (!m || m.account_id !== p.account_id || Math.abs(m.amount) !== p.amount || m.occurred_on !== p.occurred_on) {
         throw new Error(`AT${p.tax_year}: movement ${p.movement_id} is not ${p.account_id} ${p.occurred_on} ${p.amount}`);
       }
     }
-    ins.run(p);
+    ins.run({ ...p, amount: toMinorIn(p.amount, HOME_CURRENCY) });
   }
 })();
 console.log(`written: ${proposals.length} link(s)`);

@@ -21,6 +21,7 @@
  * or a mail-written row folds into that row the same way, unless the two cannot share one flow
  * (then the daily row goes as before and the import reports it).
  */
+import { minorAmountSql } from "./moneySql.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 import { checkingCartolaPurchaseKeyOf } from "./checkingCartolaParse.js";
@@ -41,7 +42,7 @@ type BankRow = { id: number; account_id: number | null; amount: number; currency
 function bankRow(movementId: number, accountId: number, dbHandle: Database): BankRow & { flow_id: number } {
   const row = dbHandle
     .prepare(
-      `SELECT m.id, m.account_id, m.amount, m.currency, m.flow_id, e.source_kind AS kind FROM movements m
+      `SELECT m.id, m.account_id, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.flow_id, e.source_kind AS kind FROM movements m
        LEFT JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = m.id
        WHERE m.id = ?`
     )

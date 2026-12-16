@@ -12,6 +12,7 @@
  * a daily row's description as its note kept it (bars turned into slashes, cut at 120 characters,
  * runs of spaces collapsed); a cartola row's cut at 180 characters.
  */
+import { minorAmountSql } from "./moneySql.js";
 import type { Database } from "better-sqlite3";
 import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import type { PartialBankMovement } from "./partialBankMovement.js";
@@ -93,7 +94,7 @@ export function recordBankListingFacts(
 }
 
 /** The evidence columns {@link listedFactsOfEvidence} reads (alias `e`). */
-export const LISTED_FACTS_COLUMNS_SQL = `e.stated_on, e.stated_amount, e.stated_description, e.stated_document_no, e.stated_period, e.stated_branch, e.stated_position`;
+export const LISTED_FACTS_COLUMNS_SQL = `e.stated_on, ${minorAmountSql("e.stated_amount_minor", "e.stated_currency")} AS stated_amount, e.stated_description, e.stated_document_no, e.stated_period, e.stated_branch, e.stated_position`;
 
 export type ListedFactsEvidence = {
   stated_on: string | null;

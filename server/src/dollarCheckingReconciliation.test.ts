@@ -44,9 +44,9 @@ describe("a dollar checking account in the deposits reconciliation and the mirro
   };
   const listedUsd = (accountId: number, description: string, usd: number, day: string, idx: number): number =>
     movement(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'usd', ?, ?, ?)`,
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'usd', ?, ?, ?)`,
       accountId,
-      Math.abs(usd),
+      Math.round(Math.abs(usd) * 100),
       day,
       `import:cartola|${day.slice(0, 7)}|Austin|${description}|doc:vitest-recon${idx}|on:${day}|amt:${Math.round(usd * 100)}|idx:${960 + idx}`,
       usd > 0 ? "fx_purchase" : "withdrawal"
@@ -72,17 +72,17 @@ describe("a dollar checking account in the deposits reconciliation and the mirro
     // The dollar checking lists a movement in the recent month, none in the ancient one.
     listedUsd(checkingUsd, "VITEST BROKER TRANSFER", -1_000, recent, 0);
     const present = movement(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta) VALUES (?, 1000, 'usd', ?, 'vitest shares in', 2)`,
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, 100000, 'usd', ?, 'vitest shares in', 2)`,
       stock,
       recent
     );
     const noSource = movement(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta) VALUES (?, 500.5, 'usd', ?, 'vitest shares in', 1)`,
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, 50050, 'usd', ?, 'vitest shares in', 1)`,
       stock,
       ancient
     );
     // A dollar row moving no units is not a deposit (as the deposit events read it).
-    const noUnits = movement(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 70, 'usd', ?, 'vitest no units')`, stock, recent);
+    const noUnits = movement(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 7000, 'usd', ?, 'vitest no units')`, stock, recent);
 
     const rows = classifyDepositsReconciliation().rows;
     expect(rows.find((r) => r.movement_id === present)).toMatchObject({
@@ -110,7 +110,7 @@ describe("a dollar checking account in the deposits reconciliation and the mirro
     expect(savings).toBeDefined();
     const out = listedUsd(checkingUsd, "VITEST TRANSFER TO SAVINGS", -2_468.13, recent, 1);
     const inn = movement(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, 2468.13, 'usd', ?, 'vitest savings credit', 'fx_purchase')`,
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, 246813, 'usd', ?, 'vitest savings credit', 'fx_purchase')`,
       savings!.id,
       recent
     );

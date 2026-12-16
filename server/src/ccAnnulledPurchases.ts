@@ -18,6 +18,8 @@
  * annulment holds the flow it names (migration 380), so the line's delete retires the flow — arrival
  * stamp, category, note, big group — instead of deleting it, even when nothing was filed on it.
  */
+import { minorAmountSql } from "./moneySql.js";
+import { toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
@@ -55,7 +57,7 @@ export type CcAnnulledPurchase = {
 
 type StoredRow = Omit<CcAnnulledPurchase, "purchase_key">;
 
-const COLUMNS = `id, account_id, currency, amount, merchant, purchase_date, annulled_on, basis, parser_row_id,
+const COLUMNS = `id, account_id, currency, ${minorAmountSql("amount_minor", "currency")} AS amount, merchant, purchase_date, annulled_on, basis, parser_row_id,
   flow_id, dedupe_key, origin_card_last4, evidence, bank_credit`;
 
 /** Every annulled purchase of a card, oldest purchase first. */
@@ -87,7 +89,7 @@ type BucketLineSnapshot = {
 };
 
 const selLine = db.prepare<[number]>(
-  `SELECT l.id, s.account_id, s.source_kind, l.transaction_date, l.posting_date, l.merchant, l.amount, l.currency,
+  `SELECT l.id, s.account_id, s.source_kind, l.transaction_date, l.posting_date, l.merchant, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency,
           l.installment_flag, l.dedupe_key, l.parser_row_id, l.origin_card_last4, l.flow_id
    FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
    WHERE l.id = ?`
@@ -97,7 +99,7 @@ const selLineOverride = db.prepare<[number]>(`SELECT category_id FROM cc_expense
 
 const insAnnulled = db.prepare(
   `INSERT INTO cc_annulled_purchases
-     (account_id, currency, amount, merchant, purchase_date, annulled_on, basis, parser_row_id, flow_id, dedupe_key,
+     (account_id, currency, amount_minor, merchant, purchase_date, annulled_on, basis, parser_row_id, flow_id, dedupe_key,
       origin_card_last4, evidence)
    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 );
@@ -124,8 +126,9 @@ export function annulOpenBucketLines(
       throw new Error(`annulOpenBucketLines: line ${lineId} is on a ${line.source_kind} statement, not a listing bucket`);
     }
     if (line.installment_flag) throw new Error(`annulOpenBucketLines: line ${lineId} is a cuota line`);
-    if (line.amount == null || !(line.amount > 0)) {
-      throw new Error(`annulOpenBucketLines: line ${lineId} is not a charge (amount ${line.amount})`);
+    const amount = line.amount;
+    if (amount == null || !(amount > 0)) {
+      throw new Error(`annulOpenBucketLines: line ${lineId} is not a charge (amount ${amount})`);
     }
     const purchaseDate =
       normalizeTransactionDateIso(line.transaction_date ?? "") ?? normalizeTransactionDateIso(line.posting_date ?? "");
@@ -157,7 +160,7 @@ export function annulOpenBucketLines(
     const res = insAnnulled.run(
       accountId,
       line.currency,
-      line.amount,
+      toMinorIn(amount, line.currency),
       merchant,
       purchaseDate,
       opts.annulledOn,

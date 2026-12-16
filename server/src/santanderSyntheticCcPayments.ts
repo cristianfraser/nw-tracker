@@ -15,8 +15,10 @@
  * Twin of `fintualSyntheticRetiros.ts`, and a leaf module for the same reason: the checking
  * importers depend on it without a cycle.
  */
+import { minorAmountSql } from "./moneySql.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
+import { HOME_CURRENCY, toMinorIn } from "./displayUnits.js";
 import {
   syntheticRetiroConfirmationDeadlineYmd,
   type SyntheticRetiroConfirmSource,
@@ -33,10 +35,10 @@ export function recordSyntheticCcPaymentTransfer(
 ): void {
   dbHandle
     .prepare(
-      `INSERT INTO santander_synthetic_cc_payment_transfers (movement_id, message_id, amount_clp, paid_on)
+      `INSERT INTO santander_synthetic_cc_payment_transfers (movement_id, message_id, amount_clp_minor, paid_on)
        VALUES (?, ?, ?, ?)`
     )
-    .run(movementId, messageId, amountClp, paidOnYmd);
+    .run(movementId, messageId, toMinorIn(amountClp, HOME_CURRENCY), paidOnYmd);
 }
 
 /** The transfer an earlier run synthesized from this exact receipt, if any. */
@@ -86,7 +88,7 @@ export function listOverdueUnconfirmedSyntheticCcPayments(
 ): OverdueSyntheticCcPayment[] {
   const rows = dbHandle
     .prepare(
-      `SELECT movement_id, message_id, amount_clp, paid_on
+      `SELECT movement_id, message_id, ${minorAmountSql("amount_clp_minor", "'clp'")} AS amount_clp, paid_on
        FROM santander_synthetic_cc_payment_transfers
        WHERE confirmed_on IS NULL
        ORDER BY paid_on, movement_id`

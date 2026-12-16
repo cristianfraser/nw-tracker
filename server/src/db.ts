@@ -16,6 +16,14 @@ import { runCardPromotions415 } from "./migrationHooks/cardPromotions415.js";
 import { runPurchaseStoresCarriers423 } from "./migrationHooks/purchaseStoresCarriers423.js";
 import { runShipmentTrackingStampsUnlogged424 } from "./migrationHooks/shipmentTrackingStampsUnlogged424.js";
 import { runShipmentCarrierStage430 } from "./migrationHooks/shipmentCarrierStage430.js";
+import { runCardCuposMinor434 } from "./migrationHooks/cardCuposMinor434.js";
+import { runCardLedgerMinor435 } from "./migrationHooks/cardLedgerMinor435.js";
+import { runCardStatementsMinor436 } from "./migrationHooks/cardStatementsMinor436.js";
+import { runMovementLeavesMinor437 } from "./migrationHooks/movementLeavesMinor437.js";
+import { runMovementsFlowsMinor438 } from "./migrationHooks/movementsFlowsMinor438.js";
+import { runLoansPayrollDividendsMinor439 } from "./migrationHooks/loansPayrollDividendsMinor439.js";
+import { runDropLegacyMoney440 } from "./migrationHooks/dropLegacyMoney440.js";
+import { runCurrencyMinorDigitsFixed441 } from "./migrationHooks/currencyMinorDigitsFixed441.js";
 import { runHolidays417 } from "./migrationHooks/holidays417.js";
 import { runPersonHolidayCalendars418 } from "./migrationHooks/personHolidayCalendars418.js";
 import {
@@ -173,6 +181,14 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "423_purchase_stores_carriers.sql": runPurchaseStoresCarriers423,
   "424_shipment_tracking_stamps_unlogged.sql": runShipmentTrackingStampsUnlogged424,
   "430_shipment_carrier_stage.sql": runShipmentCarrierStage430,
+  "434_card_cupos_minor.sql": runCardCuposMinor434,
+  "435_card_ledger_minor.sql": runCardLedgerMinor435,
+  "436_card_statements_minor.sql": runCardStatementsMinor436,
+  "437_movement_leaves_minor.sql": runMovementLeavesMinor437,
+  "438_movements_flows_minor.sql": runMovementsFlowsMinor438,
+  "439_loans_payroll_dividends_minor.sql": runLoansPayrollDividendsMinor439,
+  "440_drop_legacy_money_columns.sql": runDropLegacyMoney440,
+  "441_currency_minor_digits_fixed.sql": runCurrencyMinorDigitsFixed441,
 };
 
 /**
@@ -184,7 +200,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
  * throws (rolling the migration back) when a row points at nothing (`assertNoForeignKeyViolations`).
  * Empty since the 2026-12 squash.
  */
-const FOREIGN_KEYS_OFF_MIGRATIONS = new Set<string>(["423_purchase_stores_carriers.sql"]);
+const FOREIGN_KEYS_OFF_MIGRATIONS = new Set<string>(["423_purchase_stores_carriers.sql", "435_card_ledger_minor.sql", "436_card_statements_minor.sql", "437_movement_leaves_minor.sql", "438_movements_flows_minor.sql", "439_loans_payroll_dividends_minor.sql"]);
 
 type ForeignKeyViolation = { table: string; rowid: number | null; parent: string; fkid: number };
 

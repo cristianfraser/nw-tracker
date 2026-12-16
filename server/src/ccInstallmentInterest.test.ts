@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { ccInstallmentInterestBillingEvents, ccInstallmentInterestForAccount, printedInstallmentRatePct } from "./ccInstallmentInterest.js";
 import { listSchedulePurchaseEvents } from "./ccInstallmentLedgerDb.js";
 import { ccFinancingCostClpByDate } from "./ccFinancingCostDaily.js";
@@ -14,10 +15,10 @@ function insertPlan(key: string, date: string, total: number, count: number): nu
     db
       .prepare(
         `INSERT INTO cc_installment_purchases
-           (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+           (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
          VALUES (?, 'A', ?, ?, ?, 'clp', ?, ?, 'pdf')`
       )
-      .run(accountId, `${TAG}|${key}`, date, total, count, `${TAG} ${key}`).lastInsertRowid
+      .run(accountId, `${TAG}|${key}`, date, toMinorIn(total, "clp"), count, `${TAG} ${key}`).lastInsertRowid
   );
   planIds[key] = id;
   return id;
@@ -32,15 +33,15 @@ function insertCuotaLine(planId: number, key: string, statementDate: string, n: 
   const rowId = `${TAG}|${key}|${n}`;
   db.prepare(
     `INSERT INTO cc_statement_lines
-       (statement_id, transaction_date, merchant, amount, cuota_amount, nro_cuota_current,
+       (statement_id, transaction_date, merchant, amount_minor, cuota_amount_minor, nro_cuota_current,
         nro_cuota_total, interest_rate_text, parser_row_id)
      VALUES (?, '08/11/2036', ?, ?, ?, ?, 3, ?, ?)`
   ).run(st, `${TAG} ${key}`, principal, cuota, n, rate, rowId);
   db.prepare(
     `INSERT INTO cc_installment_payments
-       (purchase_id, pay_by_date, amount, currency, cuota_current, cuota_total, parser_row_id, statement_date, statement_period_month)
+       (purchase_id, pay_by_date, amount_minor, currency, cuota_current, cuota_total, parser_row_id, statement_date, statement_period_month)
      VALUES (?, ?, ?, 'clp', ?, 3, ?, ?, ?)`
-  ).run(planId, `2037-0${n}-10`, cuota, n, rowId, statementDate, `${statementDate.slice(6, 10)}-${statementDate.slice(3, 5)}`);
+  ).run(planId, `2037-0${n}-10`, toMinorIn(cuota, "clp"), n, rowId, statementDate, `${statementDate.slice(6, 10)}-${statementDate.slice(3, 5)}`);
 }
 
 function cleanup(): void {

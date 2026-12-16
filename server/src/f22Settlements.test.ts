@@ -15,11 +15,11 @@ describe("F22 settlement", () => {
   it("a refund received with its inflation adjustment", () => {
     const account = (db.prepare(`SELECT id FROM accounts ORDER BY id LIMIT 1`).get() as { id: number }).id;
     const mv = Number(
-      db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 1012, 'clp', '2099-05-10', ?)`).run(account, NOTE)
+      db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 1012, 'clp', '2099-05-10', ?)`).run(account, NOTE)
         .lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount, description) VALUES (2099, 'refund', ?, ?, '2099-05-10', 1012, 'x')`
+      `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount_minor, description) VALUES (2099, 'refund', ?, ?, '2099-05-10', 1012, 'x')`
     ).run(account, mv);
     expect(f22Settlement(2099, { 305: -1000, 87: 1000 })).toMatchObject({
       expected: { kind: "refund", amount: 1000 },
@@ -36,14 +36,14 @@ describe("F22 settlement", () => {
   it("a linked card payment whose line is gone fails", () => {
     const account = (db.prepare(`SELECT id FROM accounts ORDER BY id LIMIT 1`).get() as { id: number }).id;
     db.prepare(
-      `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount, description) VALUES (2099, 'payment', ?, NULL, '2099-04-20', 987654, 'x')`
+      `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount_minor, description) VALUES (2099, 'payment', ?, NULL, '2099-04-20', 987654, 'x')`
     ).run(account);
     expect(() => f22Settlement(2099, { 305: 987654, 91: 987654 })).toThrow(/no card line of 987654/);
   });
 
   it("a refund the Tesorería kept for another year's debt settles both years", () => {
     db.prepare(
-      `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, offset_tax_year, occurred_on, amount, description)
+      `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, offset_tax_year, occurred_on, amount_minor, description)
        VALUES (2099, 'offset', NULL, NULL, 2098, '2099-05-14', 1021, 'x')`
     ).run();
     expect(f22Settlement(2099, { 305: -1000, 87: 1000 })).toMatchObject({
@@ -61,7 +61,7 @@ describe("F22 settlement", () => {
   it("an offset row must name the other year and no account", () => {
     expect(() =>
       db.prepare(
-        `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, offset_tax_year, occurred_on, amount, description)
+        `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, offset_tax_year, occurred_on, amount_minor, description)
          VALUES (2099, 'offset', NULL, NULL, NULL, '2099-05-14', 1, 'x')`
       ).run()
     ).toThrow(/CHECK/);
@@ -71,11 +71,11 @@ describe("F22 settlement", () => {
     const checking = new Set(listMovementBalanceCashAccountIds());
     const account = (db.prepare(`SELECT id FROM accounts ORDER BY id`).all() as { id: number }[]).find((a) => !checking.has(a.id))!.id;
     const mv = Number(
-      db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 2034, 'clp', '2099-05-31', ?)`).run(account, NOTE)
+      db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 2034, 'clp', '2099-05-31', ?)`).run(account, NOTE)
         .lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount, description) VALUES (2099, 'refund', ?, ?, '2099-05-31', 2034, 'x')`
+      `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount_minor, description) VALUES (2099, 'refund', ?, ?, '2099-05-31', 2034, 'x')`
     ).run(account, mv);
     expect(buildFlowsCheckingIncomePayload().lines.filter((l) => l.movement_id === mv)).toMatchObject([
       { account_id: account, amount_clp: 2034, received_on: "2099-05-31", description: "F22 AT2099" },

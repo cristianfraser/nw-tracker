@@ -18,6 +18,7 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listForeignCheckingAccountIds } from "./checkingCartolaLoaders.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { db } from "./db.js";
+import { minorAmountSql } from "./moneySql.js";
 import { buildFlowsOverviewPayload } from "./flowsOverview.js";
 import { matrixMonthForCartolaPeriodMonth } from "./importSyncDocumentMonth.js";
 import { accountIdsUnderCheckingAccounts, cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
@@ -62,7 +63,7 @@ export function unexplainedKnownCostsByMonth(): Map<string, number> {
   // The conversions between two checking accounts: what the receiving leg is worth less what left.
   const conversions = db
     .prepare(
-      `SELECT from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on
+      `SELECT from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, occurred_on
          FROM movements WHERE from_account_id IS NOT NULL AND counter_currency IS NOT NULL`
     )
     .all() as {
@@ -80,7 +81,7 @@ export function unexplainedKnownCostsByMonth(): Map<string, number> {
   }
   // The dollar flows the legs count at the mid, held at the sell rate.
   const rowsOf = db.prepare(
-    `SELECT id, account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, units_delta, flow_kind
+    `SELECT id, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, occurred_on, note, units_delta, flow_kind
        FROM movements WHERE account_id = ? OR from_account_id = ?`
   );
   for (const id of listForeignCheckingAccountIds()) {

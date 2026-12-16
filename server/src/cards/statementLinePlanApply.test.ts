@@ -1,6 +1,8 @@
+import { minorAmountSql } from "../moneySql.js";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { db } from "../db.js";
+import { toMinorIn } from "../displayUnits.js";
 import { snapshotTables } from "../test/snapshotTables.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { openWebPasteSourcePdf } from "../ccOpenWebPasteRepair.js";
@@ -134,10 +136,10 @@ describe("statement-line plan applied", () => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
            VALUES (?, ?, ?, ?, ?, 0, ?, ?, 'vitest')`
         )
-        .run(bucketOf(opts.currency ?? "clp"), `${d}/${m}/${y}`, merchant, amount, opts.currency ?? "clp", key, `web:${key}`).lastInsertRowid
+        .run(bucketOf(opts.currency ?? "clp"), `${d}/${m}/${y}`, merchant, toMinorIn(amount, opts.currency ?? "clp"), opts.currency ?? "clp", key, `web:${key}`).lastInsertRowid
     );
     if (opts.stamp) {
       db.prepare(
@@ -161,7 +163,7 @@ describe("statement-line plan applied", () => {
   function lineFacts() {
     return db
       .prepare(
-        `SELECT l.id, s.source_pdf, l.transaction_date, l.merchant, l.amount, l.currency, l.installment_flag,
+        `SELECT l.id, s.source_pdf, l.transaction_date, l.merchant, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, l.installment_flag,
                 (SELECT group_concat(portion || ':' || piece_seq || ':' || category_id) FROM flow_categories c WHERE c.flow_id = l.flow_id) AS categories
          FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY l.id`
       )
@@ -190,10 +192,10 @@ describe("statement-line plan applied", () => {
     const result = importStatementDocuments(accountId, sts, { replaceStatementKeys }).keep_rows;
     const history = db
       .prepare(
-        `SELECT e.source_kind, e.stated_description, e.stated_amount, e.authority FROM flow_evidence e
+        `SELECT e.source_kind, e.stated_description, ${minorAmountSql("e.stated_amount_minor", "e.stated_currency")} AS stated_amount, e.authority FROM flow_evidence e
          WHERE e.source_table = 'restated:cc_statement_lines' AND e.flow_id IN (SELECT l.flow_id FROM cc_statement_lines l
            JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ?)
-         ORDER BY e.stated_description, e.stated_amount`
+         ORDER BY e.stated_description, ${minorAmountSql("e.stated_amount_minor", "e.stated_currency")}`
       )
       .all(accountId);
     const insertedStamped = rowsOf(result.inserted).map((x) => x.first_seen_on != null);
@@ -201,9 +203,9 @@ describe("statement-line plan applied", () => {
   }
 
   const annulledFacts = () =>
-    db.prepare(`SELECT merchant, amount, currency, purchase_date, annulled_on FROM cc_annulled_purchases WHERE account_id = ? ORDER BY purchase_date, merchant`).all(accountId);
+    db.prepare(`SELECT merchant, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, purchase_date, annulled_on FROM cc_annulled_purchases WHERE account_id = ? ORDER BY purchase_date, merchant`).all(accountId);
   const planFacts = () =>
-    db.prepare(`SELECT purchase_date, total_amount, cuotas_totales, merchant FROM cc_installment_purchases WHERE account_id = ? ORDER BY purchase_date, merchant`).all(accountId);
+    db.prepare(`SELECT purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, cuotas_totales, merchant FROM cc_installment_purchases WHERE account_id = ? ORDER BY purchase_date, merchant`).all(accountId);
 
   it("a listing line the statement bills is restated in place: same ledger, same row, flow and stamp; the listing stays as history", () => {
     const listed = bucketLine("2026-06-03", "FARMACIA CENTRAL", 8_500, { stamp: "2026-06-03T12:00:00.000Z" });
@@ -744,7 +746,7 @@ describe("statement-line plan applied", () => {
           expect(r.keep_rows.removed_without_pair).toEqual([]);
           expect(flowArrival(flowOf(two))).toEqual(earlier);
           expect(notesOf(flowOf(two))).toEqual(["with the kids"]);
-          expect(db.prepare(`SELECT parser_row_id AS p, merchant, amount FROM cc_statement_lines WHERE id = ?`).get(two)).toEqual({ p: prid, merchant: "CINE", amount: 6_000 });
+          expect(db.prepare(`SELECT parser_row_id AS p, merchant, ${minorAmountSql("amount_minor", "currency")} AS amount FROM cc_statement_lines WHERE id = ?`).get(two)).toEqual({ p: prid, merchant: "CINE", amount: 6_000 });
           // Settled: the same document again writes nothing.
           expect(reimport([statement([line("2026-06-02", "CINE", 6_000, { id: prid })])]).keep_rows.wrote).toBe(false);
         });

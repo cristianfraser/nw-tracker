@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -173,7 +174,7 @@ describe("a euro card imported through the card statement import", () => {
   it("stores its lines in euros", () => {
     const rows = db
       .prepare(
-        `SELECT l.currency, l.amount FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+        `SELECT l.currency, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
          WHERE s.account_id = ? ORDER BY l.id`
       )
       .all(cardId) as { currency: string; amount: number }[];
@@ -277,11 +278,11 @@ describe("the open cycle of a euro card", () => {
         .lastInsertRowid
     );
     const ins = db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key)
        VALUES (?, ?, ?, ?, 'eur', 0, ?)`
     );
-    ins.run(bucketId, ddmm(addDays(CLOSE_2, 1)), "CAFE VITEST", 40, "vitest-euronova|open|0");
-    ins.run(bucketId, ddmm(addDays(CLOSE_2, 1)), "NOTA DE CREDITO", -10, "vitest-euronova|open|1");
+    ins.run(bucketId, ddmm(addDays(CLOSE_2, 1)), "CAFE VITEST", 4000, "vitest-euronova|open|0");
+    ins.run(bucketId, ddmm(addDays(CLOSE_2, 1)), "NOTA DE CREDITO", -1000, "vitest-euronova|open|1");
     clearAggregationCache();
   });
 

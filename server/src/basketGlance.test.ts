@@ -97,16 +97,16 @@ beforeAll(() => {
 
   // 1.000.000 in; 400.000 into A (100 at 4.000), 300.000 into B (50 at 6.000); a 1.000 fee.
   movement(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, flow_kind) VALUES (?, 1000000, 'clp', ?, 'deposit')`,
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, flow_kind) VALUES (?, 1000000, 'clp', ?, 'deposit')`,
     cash,
     day(40)
   );
-  const buy = `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, flow_kind, units_delta)
+  const buy = `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, flow_kind, units_delta)
                VALUES (?, ?, ?, 'clp', ?, 'stock_buy', ?)`;
   movement(buy, cash, stockA, 400_000, day(40), 100);
   movement(buy, cash, stockB, 300_000, day(20), 50);
   movement(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, flow_kind) VALUES (?, -1000, 'clp', ?, 'cash_fee')`,
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, flow_kind) VALUES (?, -1000, 'clp', ?, 'cash_fee')`,
     cash,
     day(10)
   );

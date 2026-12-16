@@ -1,4 +1,5 @@
 import { db } from "../db.js";
+import { toMinorIn } from "../displayUnits.js";
 import { movementFlowId } from "../flows/flowIdentity.js";
 import { keyTarget, targetParams } from "../flows/flowKeyedAssignments.js";
 import { EXPENSE_DEPOSIT_LINKS_SQL } from "../flows/flowLinks.js";
@@ -16,7 +17,7 @@ import { ensureVitestCreditCardFixtures, getVitestSantanderCcMasterAccountId } f
 /** A single-leg peso movement `id` on account 1. */
 export function fixtureMovement(id: number, amount = -1000, occurredOn = "2021-11-22"): () => void {
   db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
-  db.prepare(`INSERT INTO movements (id, account_id, amount, currency, occurred_on, note) VALUES (?, 1, ?, 'clp', ?, 'vitest fixture')`).run(
+  db.prepare(`INSERT INTO movements (id, account_id, amount_minor, currency, occurred_on, note) VALUES (?, 1, ?, 'clp', ?, 'vitest fixture')`).run(
     id,
     amount,
     occurredOn
@@ -40,9 +41,9 @@ export function fixtureCardLine(id: number, amountClp = 1000): () => void {
       .run(accountId, `vitest fixture line ${id}.pdf`).lastInsertRowid
   );
   db.prepare(
-    `INSERT INTO cc_statement_lines (id, statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+    `INSERT INTO cc_statement_lines (id, statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
      VALUES (?, ?, '03/09/2026', 'VITEST FIXTURE LINE', ?, 0, ?)`
-  ).run(id, statementId, amountClp, `vitest-fixture-${id}`);
+  ).run(id, statementId, toMinorIn(amountClp, "clp"), `vitest-fixture-${id}`);
   return () => {
     db.prepare(`DELETE FROM cc_statements WHERE id = ?`).run(statementId);
   };

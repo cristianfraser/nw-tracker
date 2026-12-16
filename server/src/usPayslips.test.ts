@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { employmentPayslipsKind, type UsPayslip } from "nw-tracker-contracts";
 import { db } from "./db.js";
+import { PAYSLIP_LINES_SQL } from "./payslipLines.js";
 import { loadPayrollWorkEarnings } from "./flowsPayrollWorkEarnings.js";
 import { buildPayrollBreakdown } from "./payrollBreakdown.js";
 import { payrollTaxYear } from "./f22/salary.js";
@@ -100,13 +101,13 @@ describe("US payslips", () => {
       period_month: "2026-03",
       employer_rut: "12-3456789",
       pay_period_label: "2026-02-15 – 2026-02-28",
-      liquido: 2_836.27,
+      liquido_minor: 283_627,
       liquido_currency: "usd",
       total_haberes_clp: null,
       desc_tax_clp: null,
     });
     const lines = db
-      .prepare(`SELECT side, kind, amount FROM payslip_lines WHERE payslip_id = ? ORDER BY position`)
+      .prepare(`SELECT side, kind, amount FROM ${PAYSLIP_LINES_SQL} l WHERE payslip_id = ? ORDER BY position`)
       .all(storedId(`${PREFIX}2026-03-06.pdf`));
     expect(lines).toEqual([
       { side: "haber", kind: "wages", amount: 4_000 },

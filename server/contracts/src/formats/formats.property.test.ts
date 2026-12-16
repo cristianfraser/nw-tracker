@@ -38,8 +38,8 @@ import {
   parseChileanNumber,
   parseOptionalChileanInteger,
   parseUsNumber,
-  toCents,
 } from "./numbers.js";
+import { fromMinor, isWholeCoin, roundToMinor, toMinor } from "./money.js";
 import { collapseSpaces, decodeHtmlEntities, foldAccents, foldUpper } from "./text.js";
 
 /** A real calendar day, years 1000–9999 (the statements, receipts and ledgers carry days from 2015 on; `isIsoDate` refuses years 0000–0099 on purpose). */
@@ -526,8 +526,8 @@ describe("number styles", () => {
     fc.assert(
       fc.property(cents, (c) => {
         const [chilean, us] = printed(c, true);
-        expect(toCents(parseChileanNumber(chilean))).toBe(c);
-        expect(toCents(parseUsNumber(us))).toBe(c);
+        expect(roundToMinor(parseChileanNumber(chilean), 2)).toBe(c);
+        expect(roundToMinor(parseUsNumber(us), 2)).toBe(c);
         expect(parseChileanNumber(chilean)).toBe(parseUsNumber(us));
       })
     );
@@ -585,7 +585,27 @@ describe("number styles", () => {
     fc.assert(
       fc.property(fc.integer({ min: -100_000_000_000_000, max: 100_000_000_000_000 }), (c) => {
         expect(hasAtMostCents(c / 100)).toBe(true);
-        expect(toCents(c / 100)).toBe(c);
+        expect(roundToMinor(c / 100, 2)).toBe(c);
+      })
+    );
+  });
+
+  it("a count of coins goes to an amount and back unchanged, in any currency's digits", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: -100_000_000_000_000, max: 100_000_000_000_000 }), fc.constantFrom(0, 2, 4), (m, d) => {
+        const amount = fromMinor(m, d);
+        expect(isWholeCoin(amount, d)).toBe(true);
+        expect(toMinor(amount, d)).toBe(m);
+      })
+    );
+  });
+
+  it("the coins of a sum of a few coin amounts are the sum of their coins", () => {
+    const coins = fc.integer({ min: -1_000_000_000_00, max: 1_000_000_000_00 });
+    fc.assert(
+      fc.property(fc.array(coins, { minLength: 1, maxLength: 10 }), fc.constantFrom(0, 2, 4), (ms, d) => {
+        const sum = ms.reduce((s, m) => s + fromMinor(m, d), 0);
+        expect(toMinor(sum, d)).toBe(ms.reduce((s, m) => s + m, 0));
       })
     );
   });

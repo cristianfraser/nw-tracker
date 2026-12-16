@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { rulesFor } from "./test/expenseCategoryRulesFixture.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
@@ -65,7 +66,7 @@ type PlanRow = {
 function plansFor(accountId: number, merchant: string): PlanRow[] {
   return db
     .prepare(
-      `SELECT id, canonical_row_id, twin_index, purchase_date, total_amount, cuotas_totales
+      `SELECT id, canonical_row_id, twin_index, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, cuotas_totales
        FROM cc_installment_purchases WHERE account_id = ? AND merchant = ? ORDER BY twin_index`
     )
     .all(accountId, merchant) as PlanRow[];

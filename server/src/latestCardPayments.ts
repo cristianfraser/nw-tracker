@@ -7,6 +7,7 @@
  * paying part (the charge's lines by flow, the plan's whole-price line). Those lines are not rows of
  * their own.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
 import type { LatestCardPayment, LineUnitValue, Money } from "nw-tracker-contracts/dto/flows";
 import { db } from "./db.js";
@@ -36,7 +37,7 @@ export type CardPaymentTransfer = {
 let selTransfersStmt: ReturnType<typeof db.prepare> | null = null;
 const selTransfersSql = (
   `SELECT m.id AS movement_id, m.from_account_id, a.name AS from_name, m.to_account_id, m.occurred_on,
-          m.amount, m.currency, m.counter_amount, m.counter_currency, c.part_kind, c.part_ref
+          ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, c.part_kind, c.part_ref
      FROM movements m
      JOIN accounts a ON a.id = m.from_account_id
      LEFT JOIN card_to_card_payments c ON c.movement_id = m.id

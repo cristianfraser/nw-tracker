@@ -44,13 +44,12 @@
  */
 import { observadoClpOnOrBefore } from "./bcentralObservado.js";
 import { listForeignCashAccountIds } from "./cashCurrency.js";
-import { isHomeCurrency } from "./displayUnits.js";
+import { fromMinorIn, isHomeCurrency } from "./displayUnits.js";
 import { movementEventTimesMs } from "./movementEventTimes.js";
 import { isMovementTransferRow } from "./movementTransfer.js";
 import type { TaxLotDisposal, TaxLotSlice } from "./taxLots.js";
 import {
   foreignCashScope,
-  fromMinor,
   loadForeignWalkRequests,
   loadForeignWalkRows,
   walkForeignCashLots,
@@ -74,7 +73,7 @@ export type ForeignCashTaxDisposals = { disposals: ForeignFxDisposal[]; openLots
 export type ObservadoLookup = (currency: string, ymd: string) => number;
 
 function taxSlice(s: ForeignLotSlice, currency: string): TaxLotSlice {
-  return { acquiredOn: s.acquiredOn, acquireMovementId: s.acquireMovementId, units: fromMinor(s.minor, currency), cost: s.clp };
+  return { acquiredOn: s.acquiredOn, acquireMovementId: s.acquireMovementId, units: fromMinorIn(s.minor, currency), cost: s.clp };
 }
 
 /** How an outflow counts: its tag; null for an own transfer. */
@@ -124,7 +123,7 @@ export function foreignCashTaxDisposalsFromRows(input: {
     // The fee's money keeps its own cost: lost, never capitalized into the delivered money.
     feeCostToNet: false,
     priceInflow: ({ row, accountId, currency, minor, source }) => {
-      const amount = fromMinor(minor, currency);
+      const amount = fromMinorIn(minor, currency);
       if (source === "purchase") {
         if (row.flow_kind !== "fx_exchange" || row.counter_amount == null) {
           throw new Error(
@@ -154,7 +153,7 @@ export function foreignCashTaxDisposalsFromRows(input: {
   for (const o of walk.outflows) {
     const tag = classifyOutflow(o, scope, posture);
     if (tag == null) continue;
-    const units = fromMinor(o.minor, o.currency);
+    const units = fromMinorIn(o.minor, o.currency);
     const proceeds = tag === "fee" ? 0 : units * observadoOn(o.currency, o.row.occurred_on);
     const slices = o.slices.map((s) => taxSlice(s, o.currency));
     const cost = slices.reduce((s, x) => s + x.cost, 0);

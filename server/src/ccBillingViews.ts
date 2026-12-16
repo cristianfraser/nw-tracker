@@ -24,7 +24,7 @@ import {
   facturacionStreamRatesForAccount,
   type FacturacionStreamRateSource,
 } from "./ccFacturacionStreamRate.js";
-import { roundToCurrency, sumInCurrency } from "./displayUnits.js";
+import { addStoredIn, roundToCurrency, sumInCurrency } from "./displayUnits.js";
 import { withCcOneShotScanCache, planCount } from "./cards/purchases.js";
 import {
   primaryStatementOfSlot,
@@ -1019,7 +1019,7 @@ export function pendingCuotaPurchasesByStream(accountId: number): Map<string, Ma
     const byStream = out.get(bm) ?? new Map<string, StreamPair>();
     const cur = byStream.get(r.currency) ?? { native: 0, frame: 0 };
     byStream.set(r.currency, {
-      native: roundToCurrency(cur.native + Math.abs(r.amount), r.currency),
+      native: addStoredIn(cur.native, Math.abs(r.amount), r.currency),
       frame: roundToCurrency(cur.frame + pendingCuotaPrincipal(accountId, frame, r), frame),
     });
     out.set(bm, byStream);
@@ -1047,7 +1047,7 @@ function cuotaPurchaseLinesByBucketMonth(accountId: number): Map<string, number>
  */
 export function nextCycleOneShotNet(accountId: number, billingMonth: string, currency: string): number {
   const pending = pendingCuotaPurchasesByStream(accountId).get(billingMonth)?.get(currency)?.native ?? 0;
-  return roundToCurrency(oneShotNetInStream(accountId, billingMonth, currency) - pending, currency);
+  return addStoredIn(oneShotNetInStream(accountId, billingMonth, currency), -pending, currency);
 }
 
 
@@ -1142,7 +1142,7 @@ function provisionalFacturado(accountId: number, frame: string, billingMonth: st
   );
   for (const [currency, amount] of Object.entries(feed.saldo_inicial)) {
     if (currency === frame) {
-      facturado = roundToCurrency(amount, frame);
+      facturado = amount;
       total += facturado;
       byStream.set(currency, { native: facturado, frame: facturado });
       continue;

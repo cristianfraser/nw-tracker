@@ -23,6 +23,7 @@
  *    invariants;
  * 8. the ingest history the scheduler would have recorded (`ingestHistory.ts`).
  */
+import { minorAmountSql } from "../moneySql.js";
 import { setExpenseCategoryRule } from "../expenseCategoryRules.js";
 import { readFileSync } from "node:fs";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
@@ -124,6 +125,7 @@ import {
 } from "./taxDocuments.js";
 import { resetDemoDatabaseToPristine, saveDemoPristineCopy } from "../demoWritable.js";
 import fs from "node:fs";
+import { toMinorIn } from "../displayUnits.js";
 
 /** Passes of the life simulation before the April settlements must agree with the tax module. */
 const MAX_TAX_PASSES = 6;
@@ -233,11 +235,11 @@ function createAccounts(person: Person): Map<Acct, number> {
       usd: c.key === "main" ? 3_000 : 6_000, // convention-ok: the demo's fixed cupo per currency its issuers declare
       eur: 4_000, // convention-ok: the demo's fixed cupo per currency its issuers declare
     };
-    const cupo = db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount) VALUES (?, ?, ?)`);
+    const cupo = db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount_minor) VALUES (?, ?, ?)`);
     for (const currency of [issuer.statement_currencies.primary, ...issuer.statement_currencies.secondary]) {
       const amount = cupoAmounts[currency];
       if (amount == null) throw new Error(`demo: no cupo for a ${currency.toUpperCase()} card (${c.issuer})`);
-      cupo.run(id, currency, amount);
+      cupo.run(id, currency, toMinorIn(amount, currency));
     }
     ids.set(`card:${c.key}` as Acct, id);
   }
@@ -478,11 +480,11 @@ function writeContractorPayslips(ledger: Ledger): void {
   const ins = db.prepare(
     `INSERT INTO payroll_work_earnings (
        period_month, employer_name, employer_rut, pay_period_label, earning_type,
-       total_haberes_clp, desc_other_clp, total_descuentos_clp, liquido, liquido_currency,
+       total_haberes_clp, desc_other_clp, total_descuentos_clp, liquido_minor, liquido_currency,
        source_pdf, parse_version, movement_id, link_source, wire_received_on, origin, rebuilt_basis, pension_fund
      ) VALUES (?, ?, NULL, ?, 'salary', ?, ?, ?, ?, 'usd', ?, 'demo', NULL, NULL, ?, 'rebuilt', ?, NULL)`
   );
-  const insLine = db.prepare(`INSERT INTO payslip_lines (payslip_id, position, side, section, label, amount, kind) VALUES (?, ?, ?, NULL, ?, ?, ?)`);
+  const insLine = db.prepare(`INSERT INTO payslip_lines (payslip_id, position, side, section, label, amount_minor, kind) VALUES (?, ?, ?, NULL, ?, ?, ?)`);
   db.transaction(() => {
     for (const p of ledger.contractorPayslips) {
       const net = Math.round((p.grossUsd - p.feeUsd) * 100) / 100;
@@ -493,14 +495,14 @@ function writeContractorPayslips(ledger: Ledger): void {
         Math.round(p.grossUsd * p.fx),
         Math.round(p.feeUsd * p.fx),
         Math.round(p.feeUsd * p.fx),
-        net,
+        toMinorIn(net, "usd"),
         `contractor/${p.job.id}/${p.month}.pdf`,
         p.wireDate,
         `${p.job.platform} contractor invoice`
       );
       const pid = Number(r.lastInsertRowid);
-      insLine.run(pid, 0, "haber", "Honorarios (contrato en USD)", p.grossUsd, payslipLineKind("haber", "Honorarios (contrato en USD)", "cl"));
-      insLine.run(pid, 1, "descuento", "Comisión de transferencia", p.feeUsd, payslipLineKind("descuento", "Comisión de transferencia", "cl"));
+      insLine.run(pid, 0, "haber", "Honorarios (contrato en USD)", toMinorIn(p.grossUsd, "usd"), payslipLineKind("haber", "Honorarios (contrato en USD)", "cl"));
+      insLine.run(pid, 1, "descuento", "Comisión de transferencia", toMinorIn(p.feeUsd, "usd"), payslipLineKind("descuento", "Comisión de transferencia", "cl"));
     }
   })();
 }
@@ -522,7 +524,6 @@ function writeMortgage(m: Ledger["mortgages"][number], ids: Map<Acct, number>): 
   // The card line that pays a cuota must be one the app recognizes as this loan's lender.
   if (!isLoanLenderMerchant(h.lender.merchant, loanId)) throw new Error(`demo: ${h.lender.merchant} is not ${h.label}'s lender`);
   const r4 = roundStoredUf;
-  const r5 = (v: number) => Math.round(v * 1e5) / 1e5;
   const valueUfAt = (day: Ymd) => h.valueUf * Math.pow(1 + h.monthlyAppreciation, Math.max(0, (Date.parse(day) - Date.parse(m.pieDate)) / (30.44 * 86_400_000)));
   // Not one transaction: each payment is the writer's own, and inside an outer one the depto
   // ledger it re-reads would be rebuilt from scratch for every cuota.
@@ -562,8 +563,8 @@ function writeMortgage(m: Ledger["mortgages"][number], ids: Map<Acct, number>): 
           incendio_clp: regular ? h.lender.incendioClp : 0,
           desgravamen_clp: regular ? h.lender.desgravamenClp : 0,
           amortizacion_ext_clp: regular ? Math.round(c.extUf * c.ufDay) : c.clp,
-          min_uf: regular ? r5(c.pmtUf) : null,
-          max_uf: regular ? r5(c.pmtUf * 1.2 + c.extUf) : null,
+          min_uf: regular ? r4(c.pmtUf) : null,
+          max_uf: regular ? r4(c.pmtUf * 1.2 + c.extUf) : null,
           credito_restante_uf: r4(c.balanceAfterUf),
         },
         { origin: "import" }
@@ -589,7 +590,7 @@ function writePlaces(person: Person, ids: Map<Acct, number>): void {
 /** The single-leg checking movement the bank printed `description` on for `clp` that day. */
 function checkingMovementFor(checkingId: number, day: Ymd, clp: number, description: string): number {
   const rows = db
-    .prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = ? AND amount = ? AND note LIKE ?`)
+    .prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = ? AND ${minorAmountSql("amount_minor", "currency")} = ? AND note LIKE ?`)
     .all(checkingId, day, clp, `%${description}%`) as { id: number }[];
   if (rows.length !== 1) throw new Error(`demo: ${rows.length} checking movements for «${description}» ${clp} on ${day}`);
   return rows[0]!.id;

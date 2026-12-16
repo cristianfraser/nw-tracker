@@ -21,7 +21,9 @@
  * The generator runs the simulation until every April settlement it booked is the tax modules'
  * figure (`aprilSettlementsFromTaxModules`); see generate.ts.
  */
+import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
+import { HOME_CURRENCY, toMinorIn } from "../displayUnits.js";
 import { buildF22Draft } from "../f22/draft.js";
 import type { F22Codes } from "../f22/types.js";
 import { mortgageInterestForYear } from "../f22/estimates.js";
@@ -75,7 +77,7 @@ function writeDividendDetails(): void {
   const roth = new Set(usRetirementAccountIds("roth_ira"));
   const rows = db
     .prepare(
-      `SELECT id, amount, occurred_on, from_account_id, to_account_id FROM movements WHERE flow_kind = 'dividend_payout' AND currency = 'usd' ORDER BY occurred_on, id`
+      `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, occurred_on, from_account_id, to_account_id FROM movements WHERE flow_kind = 'dividend_payout' AND currency = 'usd' ORDER BY occurred_on, id`
     )
     .all() as { id: number; amount: number; occurred_on: string; from_account_id: number | null; to_account_id: number | null }[];
   for (const r of rows) {
@@ -268,7 +270,7 @@ function writeFiledUsReturn(ledger: Ledger, y: number, draft: UsDraft, today: Ym
   if (settlement.usd === 0 || settlement.settledOn > today) return;
   const desc = settlement.usd > 0 ? US_IRS_PAYMENT : US_IRS_REFUND;
   const rows = db
-    .prepare(`SELECT id FROM movements WHERE currency = 'usd' AND account_id IS NOT NULL AND note LIKE ? AND occurred_on = ? AND amount = ?`)
+    .prepare(`SELECT id FROM movements WHERE currency = 'usd' AND account_id IS NOT NULL AND note LIKE ? AND occurred_on = ? AND ${minorAmountSql("amount_minor", "currency")} = ?`)
     .all(`%|${desc}|%`, settlement.settledOn, Math.abs(settlement.usd)) as { id: number }[];
   if (rows.length !== 1) throw new Error(`demo taxes: 1040 ${y} settlement of US$${settlement.usd} matches ${rows.length} movements`);
   linkF1040Settlement({ taxYear: y, movementId: rows[0]!.id, description: desc });
@@ -330,8 +332,8 @@ function linkSettlement(taxYear: number, result305: number): void {
   const signed = -result305;
   const rows = db
     .prepare(
-      `SELECT id, account_id, occurred_on, amount, note FROM movements
-        WHERE account_id IS NOT NULL AND note LIKE ? AND amount = ? AND occurred_on BETWEEN ? AND ?`
+      `SELECT id, account_id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, note FROM movements
+        WHERE account_id IS NOT NULL AND note LIKE ? AND ${minorAmountSql("amount_minor", "currency")} = ? AND occurred_on BETWEEN ? AND ?`
     )
     .all(`%${wording}%`, signed, `${taxYear}-04-01`, `${taxYear}-06-30`) as {
     id: number;
@@ -344,7 +346,7 @@ function linkSettlement(taxYear: number, result305: number): void {
   if (rows.length > 1) throw new Error(`demo taxes: AT${taxYear} settlement of ${result305} matches ${rows.length} movements`);
   const m = rows[0]!;
   db.prepare(
-    `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount, description)
+    `INSERT INTO f22_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount_minor, description)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(taxYear, refund ? "refund" : "payment", m.account_id, m.id, m.occurred_on, Math.abs(m.amount), wording);
+  ).run(taxYear, refund ? "refund" : "payment", m.account_id, m.id, m.occurred_on, toMinorIn(Math.abs(m.amount), HOME_CURRENCY), wording);
 }

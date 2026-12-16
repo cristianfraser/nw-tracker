@@ -151,7 +151,7 @@ describe("buildMortgageUfReminder (assembler, synthetic fixture)", () => {
       )
       .run(masterId);
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor)
        VALUES (?, '2099-06-11', 'TOKU *METLIFE HIPOTE', 1200000)`
     ).run(Number(stmt.lastInsertRowid));
 
@@ -242,7 +242,7 @@ describe("buildMortgageUfReminder (assembler, synthetic fixture)", () => {
 
     // A prepago in the window must NOT count as paid.
     const prepagoMov = db
-      .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', '2099-06-12', NULL)`)
+      .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', '2099-06-12', NULL)`)
       .run(paidAccountId, 1_000_000);
     insertLoanPaymentRow({
       movement_id: Number(prepagoMov.lastInsertRowid),
@@ -266,7 +266,7 @@ describe("buildMortgageUfReminder (assembler, synthetic fixture)", () => {
 
     // A regular numeric cuota → already_paid.
     const paidMov = db
-      .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', '2099-06-11', NULL)`)
+      .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', '2099-06-11', NULL)`)
       .run(paidAccountId, 1_200_000);
     paidMovementId = Number(paidMov.lastInsertRowid);
     insertLoanPaymentRow({

@@ -102,7 +102,7 @@ describe("syncFintualFundUnitsFromResolutions", () => {
         .run(group.id, notes, notes).lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, 1000, 'clp', '2099-03-01', 'vitest-no-price', 10)`
     ).run(accountId);
     db.prepare(`DELETE FROM fund_unit_daily WHERE series_key = 'fintual_cert_risky_norris' AND day >= '2099-03-01'`).run();

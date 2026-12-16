@@ -8,6 +8,7 @@ import { db } from "./db.js";
 import type { PayslipLineKind, PayslipLineSide } from "./payslipLineKinds.js";
 import type { UsFilingStatus } from "./usLegalParameters.js";
 import type { UsW2Stub } from "./usW2.js";
+import { PAYSLIP_LINES_SQL } from "./payslipLines.js";
 
 /** An EIN as digits only («89-0000001» and «890000001» are one employer). */
 function einDigits(ein: string): string {
@@ -40,7 +41,7 @@ export function loadUsPayStubsOfYear(taxYear: number): { stubs: UsW2Stub[]; stat
     .all(`${taxYear}-%`) as StubRow[];
   const lineRows = db
     .prepare(
-      `SELECT l.payslip_id, l.side, l.kind, l.amount FROM payslip_lines l
+      `SELECT l.payslip_id, l.side, l.kind, l.amount FROM ${PAYSLIP_LINES_SQL} l
          JOIN payroll_work_earnings p ON p.id = l.payslip_id
         WHERE p.jurisdiction = 'us' AND p.pay_date LIKE ? ORDER BY l.payslip_id, l.position`
     )

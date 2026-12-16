@@ -14,7 +14,8 @@ import { db } from "./db.js";
 import { loadCreditCardConfigRow, loadCreditCardCupos } from "./cards/config.js";
 import { ccIssuerBySlug } from "./ccIssuers.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
-import { currencyMinorDigits, isLoadedCurrency } from "./displayUnits.js";
+import { isWholeCoin } from "nw-tracker-contracts/formats/money";
+import { currencyMinorDigits, isLoadedCurrency, toMinorIn } from "./displayUnits.js";
 import { InputError } from "./inputError.js";
 
 /** A currency code (`currencies.code`). */
@@ -103,8 +104,7 @@ function parseCupoEntries(raw: unknown): CcCupoEntry[] {
       if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
         throw new InputError(`cupo ${currency} value must be a finite number >= 0 (or null to clear)`);
       }
-      const f = 10 ** currencyMinorDigits(currency);
-      if (Math.abs(Math.round(value * f) - value * f) > 1e-6) {
+      if (!isWholeCoin(value, currencyMinorDigits(currency))) {
         throw new InputError(`cupo ${currency} value has more decimals than the currency's smallest coin`);
       }
     }
@@ -150,8 +150,8 @@ export function parseCreditCardConfigPatch(body: unknown): CreditCardConfigPatch
 }
 
 const upsertCupoStmt = db.prepare(
-  `INSERT INTO credit_card_cupos (account_id, currency, amount) VALUES (?, ?, ?)
-   ON CONFLICT(account_id, currency) DO UPDATE SET amount = excluded.amount`
+  `INSERT INTO credit_card_cupos (account_id, currency, amount_minor) VALUES (?, ?, ?)
+   ON CONFLICT(account_id, currency) DO UPDATE SET amount_minor = excluded.amount_minor`
 );
 const deleteCupoStmt = db.prepare(`DELETE FROM credit_card_cupos WHERE account_id = ? AND currency = ?`);
 
@@ -184,7 +184,7 @@ export function applyCreditCardConfigPatch(
     }
     for (const entry of patch.cupo) {
       if (entry.value == null) deleteCupoStmt.run(accountId, entry.currency);
-      else upsertCupoStmt.run(accountId, entry.currency, entry.value);
+      else upsertCupoStmt.run(accountId, entry.currency, toMinorIn(entry.value, entry.currency));
     }
   }
 

@@ -165,7 +165,7 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
         min_uf: 30,
       }),
     ];
-    const insMov = db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`);
+    const insMov = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`);
     upsertPropertyAppraisalUf(propertyId, "1990-01-10", 5400);
     for (const r of rows) {
       const prop = insMov.run(propertyId, r.amount_clp, r.occurred_on, deptoPaymentHumanNote("property", r.cuota, false), null);
@@ -232,7 +232,7 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
     rolledBack(() => {
       // The lender's own row short of what was paid (the property leg is the one the parts follow).
       db.prepare(
-        `UPDATE loan_payments SET interest = interest - 772
+        `UPDATE loan_payments SET interest_minor = interest_minor - 772
          WHERE cuota = '1' AND loan_account_id = ? AND leg = 'property'`
       ).run(mortgageId);
       expect(() => syncLoanPaymentFlowParts([])).toThrow(/cuota 1 .*parts_difference_reason/);
@@ -320,7 +320,7 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
       (db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).get(mortgageBalanceConditionKey(mortgageId!)) as { n: number }).n;
     // A prepago entered by hand after cuota 2, which the portal has not counted yet.
     const prepago = paymentRow({ cuota: "prepago 1", occurred_on: "1990-03-12", amount_clp: 3_544_000, credito_restante_uf: 2900, amortizacion_ext_clp: 3_544_000 });
-    const insMov = db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`);
+    const insMov = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`);
     const prop = insMov.run(propertyId, prepago.amount_clp, prepago.occurred_on, deptoPaymentHumanNote("property", prepago.cuota, false), null);
     insertLoanPaymentRow({ movement_id: Number(prop.lastInsertRowid), loan_account_id: mortgageId!, leg: "property", origin: "manual", ...loanPaymentColumnsFromPaymentRow(prepago) });
     const mort = insMov.run(mortgageId, prepago.amount_clp, prepago.occurred_on, deptoPaymentHumanNote("loan", prepago.cuota, false), "prepago_parcial_hipotecario");

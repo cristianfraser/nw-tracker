@@ -4,7 +4,7 @@ import { cancelledInstallmentPurchaseIdsForAccount } from "./ccInstallmentLedger
 import { isStatementSourceKind } from "./ccStatementSourceKind.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
 import { db } from "./db.js";
-import { roundToCurrency } from "./displayUnits.js";
+import { addStoredIn, fromMinorIn, roundToCurrency } from "./displayUnits.js";
 import { cardBillingCurrency, cardNonFramePlanCurrencies } from "./cards/cardCurrencies.js";
 import { findLines } from "./cards/purchases.js";
 
@@ -47,13 +47,13 @@ function streamIdentity(accountId: number, currency: string): Omit<CcBilledCuota
   const printedByStatement = new Map<number, number>();
   for (const line of findLines({ accountId, currency, installmentFlag: 1 })) {
     if (line.nro_cuota_current == null || line.nro_cuota_current < 1) continue;
-    printedByStatement.set(line.statement_id, (printedByStatement.get(line.statement_id) ?? 0) + (line.cuota_amount ?? 0));
+    printedByStatement.set(line.statement_id, addStoredIn(printedByStatement.get(line.statement_id) ?? 0, line.cuota_amount ?? 0, currency));
   }
   const billedByMonth = new Map<string, number>();
   for (const st of listCcStatementsForAccount(accountId)) {
     if (st.currency !== currency || !st.billing_month || !isStatementSourceKind(st.source_kind)) continue;
     const billed = printedByStatement.get(st.id) ?? 0;
-    billedByMonth.set(st.billing_month, roundToCurrency((billedByMonth.get(st.billing_month) ?? 0) + billed, currency));
+    billedByMonth.set(st.billing_month, addStoredIn(billedByMonth.get(st.billing_month) ?? 0, billed, currency));
   }
 
   const cancelledByMonth = new Map<string, number>();
@@ -62,13 +62,13 @@ function streamIdentity(accountId: number, currency: string): Omit<CcBilledCuota
     const rows = db
       .prepare(
         // A plan's payments are in the plan's currency (migration 396).
-        `SELECT statement_period_month AS ym, SUM(amount) AS amount FROM cc_installment_payments
+        `SELECT statement_period_month AS ym, SUM(amount_minor) AS amount_minor FROM cc_installment_payments
          WHERE purchase_id IN (${cancelledIds.map(() => "?").join(",")}) AND currency = ?
            AND (parser_row_id IS NULL OR parser_row_id NOT LIKE 'synthetic:%')
          GROUP BY statement_period_month`
       )
-      .all(...cancelledIds, currency) as { ym: string | null; amount: number }[];
-    for (const r of rows) if (r.ym) cancelledByMonth.set(r.ym, roundToCurrency(r.amount, currency));
+      .all(...cancelledIds, currency) as { ym: string | null; amount_minor: number }[];
+    for (const r of rows) if (r.ym) cancelledByMonth.set(r.ym, fromMinorIn(r.amount_minor, currency));
   }
 
   return billingDetailCacheForAccount(accountId)

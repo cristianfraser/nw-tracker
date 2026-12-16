@@ -124,7 +124,7 @@ describe("applyWebPasteInstallmentFirstDueNudges", () => {
     });
     trackPurchase(id);
     db.prepare(
-      `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount, currency, cuota_current, cuota_total, parser_row_id)
+      `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount_minor, currency, cuota_current, cuota_total, parser_row_id)
        VALUES (?, ?, ?, 'clp', 1, 6, ?)`
     ).run(id, `${openBm}-05`, 10_000, `vitest-nudge-pay-${Date.now()}`);
 
@@ -151,7 +151,7 @@ describe("applyWebPasteInstallmentFirstDueNudges", () => {
     const r = db
       .prepare(
         `INSERT INTO cc_installment_purchases (
-           account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
+           account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency,
            cuotas_totales, merchant, source
          ) VALUES (?, 'A', ?, ?, ?, 'clp', ?, ?, 'pdf')`
       )

@@ -4,6 +4,7 @@
  * statement line keeps its id and flow, takes every stated column, keeps the document's kind over
  * the kind trigger's, and moves its evidence to the statement (the listing's kept as history).
  */
+import { minorAmountSql } from "../moneySql.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "../db.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
@@ -31,7 +32,7 @@ describe("restateCardLineRow / foldCardLineFlowInto", () => {
     Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key, parser_row_id, raw_line)
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key, parser_row_id, raw_line)
            VALUES (?, ?, ?, ?, 0, ?, ?, 'vitest listing')`
         )
         .run(bucket, date, merchant, amount, key, `web:${key}`).lastInsertRowid
@@ -63,10 +64,10 @@ describe("restateCardLineRow / foldCardLineFlowInto", () => {
     ...over,
   });
 
-  const lineRow = (id: number) => db.prepare(`SELECT * FROM cc_statement_lines WHERE id = ?`).get(id) as Record<string, unknown>;
+  const lineRow = (id: number) => db.prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount, ${minorAmountSql("cuota_amount_minor", "currency")} AS cuota_amount FROM cc_statement_lines WHERE id = ?`).get(id) as Record<string, unknown>;
   const evidence = (flowId: number) =>
     db
-      .prepare(`SELECT source_kind, source_table, document_key, stated_on, stated_amount, stated_description, authority FROM flow_evidence WHERE flow_id = ? ORDER BY id`)
+      .prepare(`SELECT source_kind, source_table, document_key, stated_on, ${minorAmountSql("stated_amount_minor", "stated_currency")} AS stated_amount, stated_description, authority FROM flow_evidence WHERE flow_id = ? ORDER BY id`)
       .all(flowId) as Record<string, unknown>[];
 
   beforeEach(() => {

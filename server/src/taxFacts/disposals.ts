@@ -13,6 +13,7 @@
  * The dollars of a USD cash account are lots too (`foreignCashTaxLotEvents.ts`), but priced in pesos at
  * the dólar observado by the Chilean oficios' rules: that walk stays the F22's (`f22/foreignFx.ts`).
  */
+import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
 import { inDateWindow, type DateWindow } from "../dateWindow.js";
 import { loadCryptoCoinAccountIdsFundedByBuda } from "../budaWallet.js";
@@ -124,7 +125,7 @@ export function cryptoDisposalFacts(
 export function fundTaxLotEvents(accountId: number): { currency: string | null; events: TaxLotEvent[] } {
   const rows = db
     .prepare(
-      `SELECT id, occurred_on, account_id, to_account_id, amount, currency, units_delta FROM movements
+      `SELECT id, occurred_on, account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, units_delta FROM movements
         WHERE ? IN (account_id, from_account_id, to_account_id)`
     )
     .all(accountId) as {

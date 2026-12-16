@@ -122,7 +122,7 @@ describe("net-worth flows without spending (exclude_spending)", () => {
       withFixtureFacts(
         db
           .prepare(
-            `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+            `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
              VALUES (?, ?, 'clp', ?, ?, NULL)`
           )
           .run(
@@ -208,7 +208,7 @@ describe("group flows show a transfer between two of their accounts once", () =>
     return Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note)
+          `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
            VALUES (NULL, ?, ?, ?, 'clp', ?, ?)`
         )
         .run(from, to, amount, day, note).lastInsertRowid
@@ -316,7 +316,7 @@ describe("what a bank movement's flows row shows", () => {
     const insert = (amount: number, note: string): number =>
       withFixtureFacts(
         db
-          .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`)
+          .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`)
           .run(accountId, amount, day, note).lastInsertRowid
       );
     const plainId = insert(-50_000, `import:cartola-partial|${day}|-50000|Traspaso a Cuenta de Otro Banco VITESTDN`);

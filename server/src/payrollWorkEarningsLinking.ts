@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { monthEndUtcYmd } from "./calendarMonth.js";
 import { addCalendarMonths } from "./ccYearMonth.js";
 import { db } from "./db.js";
@@ -98,7 +99,7 @@ function loadMovementFactsById(movementIds: readonly number[]): Map<number, Move
   if (movementIds.length === 0) return out;
   const placeholders = movementIds.map(() => "?").join(", ");
   const rows = db
-    .prepare(`SELECT id, note, amount, currency FROM movements WHERE id IN (${placeholders})`)
+    .prepare(`SELECT id, note, ${minorAmountSql("amount_minor", "currency")} AS amount, currency FROM movements WHERE id IN (${placeholders})`)
     .all(...movementIds) as ({ id: number } & MovementFacts)[];
   for (const row of rows) {
     out.set(row.id, { note: row.note, amount: row.amount, currency: row.currency });

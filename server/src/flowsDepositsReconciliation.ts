@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { foreignCashToClpAt, isForeignCashAccount, isForeignCashAccountIn } from "./foreignCashAccounts.js";
 import { dayWithinWindow, daysBetweenIso } from "nw-tracker-contracts";
 import { pairOneToOne } from "./matching/pairing.js";
@@ -225,11 +226,11 @@ function loadPositiveInflowMovements(
   // A peso inflow, or a single-leg row in another currency buying units (the foreign deposit event).
   return db
     .prepare(
-      `SELECT m.id, m.account_id, m.occurred_on, m.amount, m.currency, m.counter_amount, m.counter_currency, m.units_delta, m.flow_kind, m.note
+      `SELECT m.id, m.account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, m.units_delta, m.flow_kind, m.note
        FROM movements m
        WHERE m.account_id IN (${ph})
          AND (${MOVEMENT_CLP_LEG_SQL} > 0
-              OR (m.currency <> '${HOME_CURRENCY}' AND m.counter_currency IS NULL AND m.amount > 0 AND m.units_delta IS NOT NULL))
+              OR (m.currency <> '${HOME_CURRENCY}' AND m.counter_currency IS NULL AND ${minorAmountSql("m.amount_minor", "m.currency")} > 0 AND m.units_delta IS NOT NULL))
          ${budaFilter}
        ORDER BY m.occurred_on, m.id`
     )
@@ -303,7 +304,7 @@ export function loadInternalNetWorthTransferOutflowKeys(
 ): Set<string> {
   const rows = db
     .prepare(
-      `SELECT m.id, m.flow_id, m.from_account_id, m.to_account_id, m.occurred_on, m.amount, m.currency, m.counter_amount, m.counter_currency,
+      `SELECT m.id, m.flow_id, m.from_account_id, m.to_account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency,
               EXISTS (SELECT 1 FROM movement_mirror_merges mm WHERE mm.transfer_movement_id = m.id) AS is_mirror_merge
        FROM movements m
        WHERE m.account_id IS NULL

@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import express from "express";
@@ -69,7 +70,7 @@ describe("a manual card payment over HTTP in the issuer's currency", () => {
       },
     }).account_id;
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, 500, 'eur', '2039-01-05', ?, 'deposit')`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, 50000, 'eur', '2039-01-05', ?, 'deposit')`
     ).run(cashId, NOTE);
     for (const date of RATE_DAYS) {
       db.prepare(`INSERT OR REPLACE INTO eur_daily (date, clp_per_eur) VALUES (?, 1020)`).run(date);
@@ -110,12 +111,12 @@ describe("a manual card payment over HTTP in the issuer's currency", () => {
     });
     expect(result).toMatchObject({ status: "recorded", card_line: "planted" });
     const transfer = db
-      .prepare(`SELECT from_account_id, to_account_id, amount, currency, flow_kind FROM movements WHERE id = ?`)
+      .prepare(`SELECT from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, flow_kind FROM movements WHERE id = ?`)
       .get(result.transfer_movement_id);
     expect(transfer).toEqual({ from_account_id: cashId, to_account_id: cardId, amount: 23.4, currency: "eur", flow_kind: "pago_tarjeta" });
-    const line = db.prepare(`SELECT amount, currency, kind FROM cc_statement_lines WHERE id = ?`).get(result.planted_line_id);
+    const line = db.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, currency, kind FROM cc_statement_lines WHERE id = ?`).get(result.planted_line_id);
     expect(line).toEqual({ amount: -23.4, currency: "eur", kind: "card_payment" });
-    const stored = db.prepare(`SELECT currency, amount FROM cc_manual_payments WHERE id = ?`).get(result.manual_payment_id);
+    const stored = db.prepare(`SELECT currency, ${minorAmountSql("amount_minor", "currency")} AS amount FROM cc_manual_payments WHERE id = ?`).get(result.manual_payment_id);
     expect(stored).toEqual({ currency: "eur", amount: 23.4 });
   });
 

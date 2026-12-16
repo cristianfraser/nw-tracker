@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { EMPTY_CARD_STATEMENT_HEADER, cardStatementLineSchema, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { accountValueAt } from "./accountValue.js";
@@ -33,6 +34,7 @@ import { convertCurrency } from "./rates.js";
 import { convertValue } from "./valueConvert.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { ccBilledCuotasIdentity } from "./ccBilledCuotasIdentity.js";
+import { toMinorIn } from "./displayUnits.js";
 
 /**
  * Cuota plans in any card currency (docs/card-statement-streams-plan.md §C, S3b): a statement in any
@@ -253,7 +255,7 @@ beforeAll(() => {
   restoreRates = pinRates();
   removeFixture();
   peso = createTempCardMaster({ issuer: "bci", last4: "7731", key: `${NOTE}-bci` });
-  db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount) VALUES (?, 'clp', 3000000), (?, 'usd', 2000)`).run(peso, peso);
+  db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount_minor) VALUES (?, 'clp', ?), (?, 'usd', ?)`).run(peso, toMinorIn(3_000_000, "clp"), peso, toMinorIn(2000, "usd"));
   importStatements([
     bciStatement("clp", C1, addDays(C1, -29), 0, 0, 125_000, [P(1), bciLine("clp", addDays(C1, -5), "SUPER VITEST", 25_000, "card_purchase", "clp|1|1")]),
     bciStatement("usd", C1, addDays(C1, -29), 0, 0, 127.27, [D(1), bciLine("usd", addDays(C1, -8), "DINER USD VITEST", 49.74, "card_purchase", "usd|1|1")]),
@@ -730,7 +732,7 @@ describe("(C) the writers", () => {
     ).id;
     const plan = setStatementLineCuotas(peso, lineId, 3)!;
     try {
-      expect(db.prepare(`SELECT total_amount, currency, cuotas_totales FROM cc_installment_purchases WHERE id = ?`).get(plan)).toEqual({
+      expect(db.prepare(`SELECT ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales FROM cc_installment_purchases WHERE id = ?`).get(plan)).toEqual({
         total_amount: 99.99,
         currency: "usd",
         cuotas_totales: 3,

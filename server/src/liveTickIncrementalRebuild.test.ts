@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   aggregationCacheKeysForTest,
@@ -266,7 +267,7 @@ describe("live-quote tick: incremental rebuild == full rebuild", () => {
       insClose.run(d, 40_000 + 25 * i);
     }
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, 3000000, 'clp', ?, 'Compra BTC|vitest', 0.05)`
     ).run(btcId, chileCalendarAddDays(today, -500));
 
@@ -464,7 +465,7 @@ describe("a dated change: rebuild on the trimmed history == full rebuild", () =>
       const m = db
         .prepare(
           `SELECT m.occurred_on AS d FROM movements m JOIN accounts a ON a.id = m.account_id
-           WHERE m.currency = 'usd' AND m.amount > 0 AND m.from_account_id IS NULL AND m.flow_kind = 'fx_purchase'
+           WHERE m.currency = 'usd' AND ${minorAmountSql("m.amount_minor", "m.currency")} > 0 AND m.from_account_id IS NULL AND m.flow_kind = 'fx_purchase'
              AND m.occurred_on < ? ORDER BY m.occurred_on DESC LIMIT 1`
         )
         .get(chileCalendarAddDays(today, -7)) as { d: string };

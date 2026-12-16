@@ -19,7 +19,7 @@ beforeAll(() => {
       .run(leaf.id).lastInsertRowid
   );
   db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind, units_delta)
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
      VALUES (?, 100000, 'clp', '2026-03-10', 'vitest-equity-returns-buy', 'stock_buy', 10)`
   ).run(accountId);
 });

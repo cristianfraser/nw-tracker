@@ -319,7 +319,7 @@ describe("cache registry", () => {
     expect(read()).toBe(1);
     expect(read()).toBe(1);
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 1, 'clp', '2020-01-02', 'vitest-stretch-write')`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 1, 'clp', '2020-01-02', 'vitest-stretch-write')`
     ).run(account.id);
     try {
       // The trigger logged the write; the lookup must apply it before serving.

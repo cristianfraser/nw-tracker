@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { buildDashboardNavContext } from "./dashboardAccounts.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
@@ -45,8 +46,8 @@ function deposit(accountId: number, amount: number, currency: string, on: string
   created.movements.push(
     Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, flow_kind) VALUES (?, ?, ?, ?, ?)`)
-        .run(accountId, amount, currency, on, amount < 0 ? "withdrawal" : "deposit").lastInsertRowid
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, flow_kind) VALUES (?, ?, ?, ?, ?)`)
+        .run(accountId, toMinorIn(amount, currency), currency, on, amount < 0 ? "withdrawal" : "deposit").lastInsertRowid
     )
   );
 }

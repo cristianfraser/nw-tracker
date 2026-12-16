@@ -17,6 +17,7 @@
  *   bank account, by the payment identity of `ccPaymentMirrorEvidence.ts` (card, currency, day,
  *   pesos — dollars for a dollar payment). Two transfers with one identity name nothing.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { isCcPaymentMerchant, isCcUsdDebtAbonoMerchant, parseDdMmYyToIso } from "nw-tracker-contracts";
 import type { ExpenseLinePaymentName, Money } from "nw-tracker-contracts/dto/flows";
@@ -226,7 +227,7 @@ export function nameExpensePaymentLines<L extends PaymentNameLine>(lines: readon
 }
 
 const selPagoTarjetaTransfers = db.prepare(
-  `SELECT m.to_account_id, m.occurred_on, m.amount, m.currency, m.counter_amount, m.counter_currency, a.name AS from_name, m.from_account_id
+  `SELECT m.to_account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, a.name AS from_name, m.from_account_id
      FROM movements m JOIN accounts a ON a.id = m.from_account_id
     WHERE m.flow_kind = 'pago_tarjeta' AND m.account_id IS NULL AND m.to_account_id IS NOT NULL`
 );

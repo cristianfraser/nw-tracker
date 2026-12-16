@@ -2,7 +2,7 @@
  * The one spelling of every expense purchase key (`purchase_key` in the assignment tables:
  * categories, «Único» rows, notes, big groups, deposit links, real-estate links). Every key is
  * built with {@link buildExpenseKey} and read with {@link parseExpenseKey}; nothing else tests a
- * key's prefix or slices it. Leaf module: no imports, so any reader can use it without a cycle.
+ * key's prefix or slices it. Leaf module: it imports only the contracts, so any reader can use it without a cycle.
  *
  * Families, newest identity first:
  * - `installment-h:<account>:<purchase day>:<cuotas>[:<total>]:<merchant key>[#twin:<n>]` — a
@@ -24,6 +24,7 @@
  *   before billing it (`cc_annulled_purchases`); the purchase itself keeps the key its bucket line carried.
  * - `<any key>#split:<seq>` — a piece of a line.
  */
+import { roundToMinor } from "nw-tracker-contracts/formats/money";
 
 export type CheckingPortion = "gastos" | "deposit";
 
@@ -103,7 +104,7 @@ function positiveInt(raw: string): number | null {
  * euros 2, cents). Pure: callers read the digits (`planKeyTotalIn`, or a reader of their database).
  */
 export function planKeyTotal(amount: number, minorDigits: number): number {
-  return Math.round(amount * 10 ** minorDigits);
+  return roundToMinor(amount, minorDigits);
 }
 
 export function buildExpenseKey(key: ExpenseKey): string {

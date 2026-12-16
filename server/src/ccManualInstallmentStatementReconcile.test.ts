@@ -48,7 +48,7 @@ describe("reconcileManualInstallmentPurchasesForStatements", () => {
       `INSERT INTO cc_statements (
          account_id, card_group, source_pdf, statement_date, period_from, period_to, pay_by,
          card_last4, card_product, layout, currency,
-         saldo_anterior, abono, compras_cargos, deuda_total, monto_facturado
+         saldo_anterior_minor, abono_minor, compras_cargos_minor, deuda_total_minor, monto_facturado_minor
        ) VALUES (?, 'A', ?, ?, ?, ?, '10/06/2026', '4242', NULL, 'compact', 'clp', 0, 0, 0, 0, NULL)`
     );
     const rStmt = insStmt.run(accountId, sourcePdf, statementDate, periodFrom, periodTo);
@@ -57,8 +57,8 @@ describe("reconcileManualInstallmentPurchasesForStatements", () => {
     db.prepare(
       `INSERT INTO cc_statement_lines (
          statement_id, transaction_date, posting_date, place, merchant, description_merged,
-         country, amount_orig, orig_currency, amount, currency, installment_flag,
-         nro_cuota_current, nro_cuota_total, cuota_amount,
+         country, amount_orig, orig_currency, amount_minor, currency, installment_flag,
+         nro_cuota_current, nro_cuota_total, cuota_amount_minor,
          interest_rate_text, tipo_cuota, dedupe_key, parser_row_id, raw_line
        ) VALUES (?, '25/04/2026', NULL, NULL, ?, NULL, NULL, NULL, NULL, ?, 'clp', 1,
          NULL, ?, NULL, NULL, NULL, ?, ?, 'raw')`
@@ -68,7 +68,7 @@ describe("reconcileManualInstallmentPurchasesForStatements", () => {
     const rMan = db
       .prepare(
         `INSERT INTO cc_installment_purchases (
-         account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
+         account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency,
          cuotas_totales, merchant, description_merged, source
        ) VALUES (?, 'A', ?, '2026-03-10', ?, 'clp', ?, ?, NULL, 'manual')`
       )
@@ -139,8 +139,8 @@ describe("reconcileManualInstallmentPurchasesForStatements — web-paste twins",
     );
     db.prepare(
       `INSERT INTO cc_statement_lines (
-         statement_id, transaction_date, merchant, amount, installment_flag,
-         nro_cuota_current, nro_cuota_total, cuota_amount, dedupe_key, parser_row_id, raw_line
+         statement_id, transaction_date, merchant, amount_minor, installment_flag,
+         nro_cuota_current, nro_cuota_total, cuota_amount_minor, dedupe_key, parser_row_id, raw_line
        ) VALUES (?, '25/06/26', 'MP     *MERCADO LIBRE', 544574, 1, 1, 12, 45381, 'vitest-twin-line', 'vitest-twin-line', 'raw')`
     ).run(statementId);
 
@@ -148,7 +148,7 @@ describe("reconcileManualInstallmentPurchasesForStatements — web-paste twins",
     // purchase-key migration derives its modern key from this row.
     db.prepare(
       `INSERT INTO cc_installment_purchases (
-         account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
+         account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency,
          cuotas_totales, merchant, source
        ) VALUES (?, 'A', 'vitest-pdf-twin', '2026-06-25', 544574, 'clp', 12, 'MP     *MERCADO LIBRE', 'pdf')`
     ).run(accountId);
@@ -157,7 +157,7 @@ describe("reconcileManualInstallmentPurchasesForStatements — web-paste twins",
       db
         .prepare(
           `INSERT INTO cc_installment_purchases (
-             account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
+             account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency,
              cuotas_totales, merchant, source
            ) VALUES (?, 'santander', 'vitest-manual-twin', '2026-06-26', 544574, 'clp', 12, 'MP *MERCADO', 'manual')`
         )
@@ -319,14 +319,14 @@ describe("reconcile against a «compras en cuotas en el período» row (00/N, e-
     );
     db.prepare(
       `INSERT INTO cc_statement_lines (
-         statement_id, transaction_date, merchant, amount, installment_flag,
-         nro_cuota_current, nro_cuota_total, cuota_amount, tipo_cuota, dedupe_key, parser_row_id, raw_line
+         statement_id, transaction_date, merchant, amount_minor, installment_flag,
+         nro_cuota_current, nro_cuota_total, cuota_amount_minor, tipo_cuota, dedupe_key, parser_row_id, raw_line
        ) VALUES (?, '28/08/2026', 'ZTIENDA PREAMBLE SPA', ?, 1, NULL, 3, 100000, '03 CUOTAS COMERC',
          'vitest-preamble-line', 'vitest-preamble-line', 'raw')`
     ).run(statementId, lineAmountClp);
     db.prepare(
       `INSERT INTO cc_installment_purchases (
-         account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
+         account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency,
          cuotas_totales, merchant, source
        ) VALUES (?, 'A', 'vitest-preamble-pdf', '2026-08-28', 300000, 'clp', 3, 'ZTIENDA PREAMBLE SPA', 'pdf')`
     ).run(accountId);
@@ -334,7 +334,7 @@ describe("reconcile against a «compras en cuotas en el período» row (00/N, e-
       db
         .prepare(
           `INSERT INTO cc_installment_purchases (
-             account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
+             account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency,
              cuotas_totales, merchant, source
            ) VALUES (?, 'santander', 'vitest-preamble-manual', '2026-08-28', 300000, 'clp', 3, 'ZTIENDA PREAMBL', 'manual')`
         )

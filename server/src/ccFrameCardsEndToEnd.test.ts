@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { accountValueAt } from "./accountValue.js";
@@ -18,7 +19,7 @@ import { createPanelAccount } from "./createPanelAccount.js";
 import { buildInstallmentProxy, creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { creditCardGroupLedgerResponse, resolveCcMasterAccountIds } from "./creditCardGroupLedger.js";
 import { db } from "./db.js";
-import { roundToCurrency } from "./displayUnits.js";
+import { roundToCurrency, toMinorIn } from "./displayUnits.js";
 import { cachedFlowsExpenseLinesList } from "./flowsExpenseLineLists.js";
 import { CREDIT_CARD_GROUP_SLUG, buildLiabilitiesGlance } from "./liabilitiesGlance.js";
 import { convertCurrency } from "./rates.js";
@@ -168,9 +169,9 @@ function cashAccount(currency: string, slug: string, deposit: number): number {
       exclude_from_group_totals: true,
     },
   });
-  db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, ?, ?, ?, 'deposit')`).run(
+  db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, ?, ?, ?, 'deposit')`).run(
     cash.account_id,
-    deposit,
+    toMinorIn(deposit, currency),
     currency,
     addDays(CLOSE_1, -60),
     NOTE
@@ -180,9 +181,9 @@ function cashAccount(currency: string, slug: string, deposit: number): number {
 
 function cardPayment(from: number, card: number, day: string, amount: number, currency: string, counter?: { amount: number; currency: string }): void {
   db.prepare(
-    `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, flow_kind)
+    `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note, flow_kind)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pago_tarjeta')`
-  ).run(from, card, amount, currency, counter?.amount ?? null, counter?.currency ?? null, day, NOTE);
+  ).run(from, card, toMinorIn(amount, currency), currency, counter ? toMinorIn(counter.amount, counter.currency) : null, counter?.currency ?? null, day, NOTE);
 }
 
 const NOTE = "vitest-frame-cards-e2e";
@@ -222,7 +223,7 @@ beforeAll(() => {
   removeFixture();
   for (const c of FRAME_CARDS) {
     c.id = createTempCardMaster({ issuer: c.issuer, last4: c.last4, key: `${NOTE}-${c.issuer}` });
-    db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount) VALUES (?, ?, ?)`).run(c.id, c.currency, CUPO);
+    db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount_minor) VALUES (?, ?, ?)`).run(c.id, c.currency, toMinorIn(CUPO, c.currency));
     c.cash = cashAccount(c.currency, `${CASH_SLUG}_${c.currency}`, 10_000);
     const k = `${NOTE}|${c.issuer}`;
     importStatements([
@@ -453,22 +454,22 @@ for (const c of FRAME_CARDS) {
       expect(line[1]).toMatchObject({ pago_iso: PAYMENT_DAY_2, currency: c.currency, amount: PAID_2, key: `${c.id}|${PAYMENT_DAY_2}|${c.currency}|10` });
       // The second close's header states the same payment its body line carries: one payment, the line.
       const stmt = db
-        .prepare(`SELECT id, monto_pagado_anterior AS amt, monto_pagado_anterior_date AS day FROM cc_statements WHERE account_id = ? AND statement_date = ?`)
+        .prepare(`SELECT id, ${minorAmountSql("monto_pagado_anterior_minor", "currency")} AS amt, monto_pagado_anterior_date AS day FROM cc_statements WHERE account_id = ? AND statement_date = ?`)
         .get(c.id, ddmm(CLOSE_2)) as { id: number; amt: number | null; day: string | null };
       expect(line[0]!.statement_id).toBe(stmt.id);
-      db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(PAID_1, PAYMENT_DAY, stmt.id);
+      db.prepare(`UPDATE cc_statements SET monto_pagado_anterior_minor = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(toMinorIn(PAID_1, c.currency), PAYMENT_DAY, stmt.id);
       try {
         const rows = listCcPaymentEvidenceRows(c.id);
         expect(rows.filter((r) => r.kind === "header")).toEqual([]);
         expect(rows.filter((r) => r.key === line[0]!.key).map((r) => r.kind)).toEqual(["line"]);
         // A header payment no line carries is listed, in the frame currency, after every line.
-        db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(-7, PAYMENT_DAY, stmt.id);
+        db.prepare(`UPDATE cc_statements SET monto_pagado_anterior_minor = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(toMinorIn(-7, c.currency), PAYMENT_DAY, stmt.id);
         const withHeader = listCcPaymentEvidenceRows(c.id);
         const header = withHeader.filter((r) => r.kind === "header");
         expect(header).toEqual([expect.objectContaining({ id: stmt.id, pago_iso: PAYMENT_DAY, currency: c.currency, amount: 7 })]);
         expect(withHeader.at(-1)!.kind).toBe("header");
       } finally {
-        db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(stmt.amt, stmt.day, stmt.id);
+        db.prepare(`UPDATE cc_statements SET monto_pagado_anterior_minor = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(stmt.amt == null ? null : toMinorIn(stmt.amt, c.currency), stmt.day, stmt.id);
       }
     });
 
@@ -616,14 +617,14 @@ describe("a dollar card with a euro side (atlantic)", () => {
     const planIds = merged.chain_plans.map((c) => c.plan_id);
     try {
       expect(planRows([atlantic]).map((p) => [p.total_amount, p.currency, p.cuotas_totales])).toEqual([[300.03, "usd", 3]]);
-      expect(db.prepare(`SELECT amount, currency FROM cc_installment_payments WHERE purchase_id = ?`).all(planIds[0])).toEqual([
+      expect(db.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, currency FROM cc_installment_payments WHERE purchase_id = ?`).all(planIds[0])).toEqual([
         { amount: 100.01, currency: "usd" },
       ]);
       // The feed's prepayment of a dollar plan is a dollar row: written in the plan's currency.
       const plan = planRows([atlantic])[0]!;
       const feed = { transaction_date: OPEN_DAY, merchant: "PREPAGO EN CUOTAS", currency: "usd", amount: 200.02, raw_line: "vitest", plan_prepayment: true as const };
       recordPlanPrepayments(atlantic, [feed], [{ feed, plan }], () => null);
-      expect(db.prepare(`SELECT amount, currency FROM cc_plan_prepayments WHERE purchase_id = ?`).get(plan.id)).toEqual({ amount: 200.02, currency: "usd" });
+      expect(db.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, currency FROM cc_plan_prepayments WHERE purchase_id = ?`).get(plan.id)).toEqual({ amount: 200.02, currency: "usd" });
       // A plan row on file in a currency none of the card's streams is in (bad stored state): the gap
       // fill and the plan readers refuse it.
       db.prepare(`UPDATE cc_installment_purchases SET currency = 'clp' WHERE id = ?`).run(plan.id);
@@ -643,7 +644,7 @@ describe("a dollar card with a euro side (atlantic)", () => {
       merchant: "VITEST PLAN",
     });
     try {
-      expect(db.prepare(`SELECT total_amount, currency FROM cc_installment_purchases WHERE id = ?`).get(id)).toEqual({ total_amount: 300.5, currency: "usd" });
+      expect(db.prepare(`SELECT ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency FROM cc_installment_purchases WHERE id = ?`).get(id)).toEqual({ total_amount: 300.5, currency: "usd" });
     } finally {
       db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ?`).run(id);
       clearAggregationCache();
@@ -710,7 +711,7 @@ describe("a card-to-card payment across billing frames", () => {
     const linkId = Number(
       db.prepare(`INSERT INTO cc_facturado_financing_links (financed_account_id, financed_billing_month) VALUES (?, '2035-07')`).run(pesoCard).lastInsertRowid
     );
-    db.prepare(`INSERT INTO cc_facturado_payment_charges (financing_link_id, flow_id, account_id, amount, currency) VALUES (?, ?, ?, 94, 'clp')`).run(linkId, flow, usdCard);
+    db.prepare(`INSERT INTO cc_facturado_payment_charges (financing_link_id, flow_id, account_id, amount_minor, currency) VALUES (?, ?, ?, 94, 'clp')`).run(linkId, flow, usdCard);
     try {
       const message = new RegExp(`facturado payment ${linkId}: charge flow ${flow} is a USD charge — a card-to-card payment is in the paid card's frame currency \\(CLP\\) only`);
       expect(() => expectedCardToCardParts()).toThrow(message);

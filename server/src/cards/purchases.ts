@@ -21,13 +21,14 @@
  * Import rule: this module imports only leaf modules (no card ledger, no expense pipeline), so the
  * card domain can depend on it without closing an import cycle.
  */
+import { minorAmountSql } from "../moneySql.js";
 import type { Database } from "better-sqlite3";
 import type { CcCuotaPurchaseKind } from "../ccCuotaPurchaseKinds.js";
 import type { CcCuotaSplitRule } from "./cuotaSplit.js";
 import { ccCuotaSplitRuleForAccount } from "../ccIssuerForAccount.js";
 import { db } from "../db.js";
 import { dbStateMemo } from "../dbStateMemo.js";
-import { roundToCurrency } from "../displayUnits.js";
+import { roundToCurrency, wholeMinorIn } from "../displayUnits.js";
 import { cardBillingCurrency, cardPlanCurrencies } from "./cardCurrencies.js";
 import {
   isInstallmentContractSummaryMerchant,
@@ -166,7 +167,7 @@ export function dedupeInstallmentPurchaseLedgerRows<
 export function plansForLineMatchingOnFile(accountId: number): CardPlanForMatching[] {
   const rows = db
     .prepare(
-      `SELECT id, purchase_date, total_amount, currency, cuotas_totales, merchant, twin_index, source
+      `SELECT id, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales, merchant, twin_index, source
        FROM cc_installment_purchases WHERE account_id = ?`
     )
     .all(accountId) as Omit<CardPlanForMatching, "cuota_split" | "printed_cuotas">[];
@@ -188,9 +189,9 @@ export function plansForLineMatchingOnFile(accountId: number): CardPlanForMatchi
 export function printedCuotasByPlanForAccount(accountId: number): Map<number, number[]> {
   const rows = db
     .prepare(
-      `SELECT DISTINCT c.purchase_id, c.amount FROM cc_installment_payments c
+      `SELECT DISTINCT c.purchase_id, ${minorAmountSql("c.amount_minor", "c.currency")} AS amount FROM cc_installment_payments c
        JOIN cc_installment_purchases p ON p.id = c.purchase_id
-       WHERE p.account_id = ? AND c.cuota_current >= 1 ORDER BY c.purchase_id, c.amount`
+       WHERE p.account_id = ? AND c.cuota_current >= 1 ORDER BY c.purchase_id, ${minorAmountSql("c.amount_minor", "c.currency")}`
     )
     .all(accountId) as { purchase_id: number; amount: number }[];
   const out = new Map<number, number[]>();
@@ -273,9 +274,9 @@ export function oneShotLineRendering(merchant: string | null, amount: number): s
 export function withTakenRenderings<P extends CardPlanForMatching>(accountId: number, plans: readonly P[]): P[] {
   const rows = db
     .prepare(
-      `SELECT p.flow_id, e.id AS evidence_id, e.stated_description, e.stated_amount, e.stated_currency, e.stated_on
+      `SELECT p.flow_id, e.id AS evidence_id, e.stated_description, ${minorAmountSql("e.stated_amount_minor", "e.stated_currency")} AS stated_amount, e.stated_currency, e.stated_on
        FROM cc_installment_purchases p JOIN flow_evidence e ON e.flow_id = p.flow_id
-       WHERE p.account_id = ? AND e.source_table = 'restated:cc_statement_lines' AND e.stated_amount IS NOT NULL
+       WHERE p.account_id = ? AND e.source_table = 'restated:cc_statement_lines' AND ${minorAmountSql("e.stated_amount_minor", "e.stated_currency")} IS NOT NULL
        GROUP BY e.id ORDER BY e.id`
     )
     .all(accountId) as {
@@ -295,7 +296,7 @@ export function withTakenRenderings<P extends CardPlanForMatching>(accountId: nu
   const taken = new Map<number, string[]>();
   const byId = [...plans].sort((a, b) => a.id - b.id);
   for (const r of rows) {
-    const amount = Math.abs(roundToCurrency(r.stated_amount, r.stated_currency));
+    const amount = Math.abs(r.stated_amount);
     const holders = byId.filter((p) => flowOf.get(p.id) === r.flow_id && planMatchesOneShotLine(p, r.stated_description, r.stated_on, amount, r.stated_currency));
     if (holders.length === 0) continue;
     const rendering = oneShotLineRendering(r.stated_description, amount);
@@ -436,7 +437,7 @@ export function plansCoveringOneShotLine(accountId: number, lineId: number): Car
   // A plan is a contract in its statement's currency: only a plan in the line's currency covers it.
   const line = db
     .prepare(
-      `SELECT l.merchant, l.transaction_date, l.posting_date, l.amount, l.currency, l.installment_flag
+      `SELECT l.merchant, l.transaction_date, l.posting_date, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, l.installment_flag
        FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE l.id = ? AND s.account_id = ?`
     )
     .get(lineId, accountId) as
@@ -445,7 +446,7 @@ export function plansCoveringOneShotLine(accountId: number, lineId: number): Car
   if (!line) throw new Error(`card line ${lineId} is not on account ${accountId}`);
   if (line.installment_flag !== 0 || line.amount == null) return [];
   const iso = purchaseDateIsoFromLine(line.transaction_date, line.posting_date);
-  const abs = Math.abs(roundToCurrency(line.amount, line.currency));
+  const abs = Math.abs(line.amount);
   if (abs <= 0) return [];
   return listPlansForLineMatching(accountId).filter((p) => planMatchesOneShotLine(p, line.merchant, iso, abs, line.currency));
 }
@@ -483,7 +484,7 @@ function listOneShotLinesForAccountUncached(accountId: number): CardOneShotLine[
   const rows = db
     .prepare(
       `SELECT l.id AS statement_line_id, l.merchant, l.transaction_date, l.posting_date,
-              l.amount, l.currency, s.statement_date
+              ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, s.statement_date
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id = ? AND l.installment_flag = 0`
@@ -502,7 +503,7 @@ function listOneShotLinesForAccountUncached(accountId: number): CardOneShotLine[
   const out: CardOneShotLine[] = [];
   for (const r of rows) {
     if (r.amount == null) continue;
-    const amount = roundToCurrency(r.amount, r.currency);
+    const amount = r.amount;
     if (amount <= 0) continue;
     out.push({
       statement_line_id: r.statement_line_id,
@@ -759,7 +760,7 @@ export type CardLine = {
 
 const CARD_LINE_COLUMNS = `l.id AS line_id, s.id AS statement_id, s.account_id, s.statement_date,
   s.currency AS statement_currency, s.source_pdf, s.source_kind, l.merchant, l.transaction_date,
-  l.posting_date, l.amount, l.currency, l.cuota_amount, l.amount_orig, l.orig_currency, l.installment_flag,
+  l.posting_date, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, ${minorAmountSql("l.cuota_amount_minor", "l.currency")} AS cuota_amount, l.amount_orig, l.orig_currency, l.installment_flag,
   l.nro_cuota_current, l.nro_cuota_total, l.cuota_purchase_kind, l.kind, l.origin_card_last4, l.dedupe_key, l.parser_row_id, l.raw_line, l.flow_id`;
 
 // ---------------------------------------------------------------------------------------------
@@ -828,11 +829,13 @@ export function findLines(q: FindLinesQuery = {}): CardLine[] {
     params.push(q.currency);
   }
   if (q.amount != null) {
-    where.push("l.amount = ?");
-    params.push(q.amount);
+    // A stored line is a whole coin: an amount between two coins matches none.
+    const minor = wholeMinorIn(q.amount, q.currency);
+    where.push(minor == null ? "0 = 1" : "l.amount_minor = ?");
+    if (minor != null) params.push(minor);
   }
-  if (q.amountSign === "positive") where.push("l.amount > 0");
-  if (q.amountSign === "negative") where.push("l.amount < 0");
+  if (q.amountSign === "positive") where.push("l.amount_minor > 0");
+  if (q.amountSign === "negative") where.push("l.amount_minor < 0");
   if (q.installmentFlag != null) {
     where.push("l.installment_flag = ?");
     params.push(q.installmentFlag);
@@ -942,11 +945,11 @@ export type CardPaymentLine = {
 
 const stmtSameCurrencyPaymentLines = db.prepare(
   `SELECT l.id AS line_id, s.id AS statement_id, s.source_pdf, s.account_id, a.name AS account_name,
-          l.transaction_date, l.amount, l.merchant, s.currency AS statement_currency
+          l.transaction_date, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.merchant, s.currency AS statement_currency
    FROM cc_statement_lines l
    JOIN cc_statements s ON s.id = l.statement_id
    JOIN accounts a ON a.id = s.account_id
-   WHERE l.currency = s.currency AND l.installment_flag = 0 AND l.amount < 0
+   WHERE l.currency = s.currency AND l.installment_flag = 0 AND l.amount_minor < 0
      AND l.kind = 'card_payment'
      AND (@account_id IS NULL OR s.account_id = @account_id)
    ORDER BY l.id`
@@ -982,11 +985,11 @@ export function paymentLinesInStream(accountId: number, currency: string): CardP
 // frame side of the same card, no cash moved.
 const stmtOtherStreamAbonoLines = db.prepare(
   `SELECT l.id AS line_id, s.id AS statement_id, s.source_pdf, s.account_id, a.name AS account_name,
-          l.transaction_date, l.amount AS amount, l.currency, l.merchant
+          l.transaction_date, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, l.merchant
    FROM cc_statement_lines l
    JOIN cc_statements s ON s.id = l.statement_id
    JOIN accounts a ON a.id = s.account_id
-   WHERE l.installment_flag = 0 AND l.amount < 0
+   WHERE l.installment_flag = 0 AND l.amount_minor < 0
      AND l.kind = 'card_payment'
      AND l.id NOT IN (SELECT from_line_id FROM cc_traspaso_deuda_links)
      AND (@account_id IS NULL OR s.account_id = @account_id)`
@@ -1006,7 +1009,7 @@ export function otherStreamDebtAbonoLines(accountId?: number): (CardPaymentLine 
 }
 
 const stmtTraspasoOtherStreamLegs = db.prepare(
-  `SELECT t.id AS link_id, l.transaction_date, s.statement_date, t.to_amount, t.to_currency, t.from_amount AS amount
+  `SELECT t.id AS link_id, l.transaction_date, s.statement_date, ${minorAmountSql("t.to_amount_minor", "t.to_currency")} AS to_amount, t.to_currency, ${minorAmountSql("t.from_amount_minor", "t.from_currency")} AS amount
    FROM cc_traspaso_deuda_links t
    INNER JOIN cc_statement_lines l ON l.id = t.from_line_id
    INNER JOIN cc_statements s ON s.id = l.statement_id
@@ -1053,7 +1056,7 @@ export type CardPlanRow = {
   flow_id: number | null;
 };
 
-const PLAN_COLUMNS = `id, account_id, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
+const PLAN_COLUMNS = `id, account_id, canonical_row_id, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales,
   merchant, twin_index, source, first_due_month, flow_id`;
 
 /**
@@ -1147,12 +1150,12 @@ export function planCuotas(accountIds: readonly number[]): CardPlanCuota[] {
   const rows = db
     .prepare(
       `SELECT p.id AS payment_id, pr.account_id, p.pay_by_date, p.statement_date, p.statement_period_month,
-              p.amount, p.currency, p.cuota_current, p.cuota_total,
-              pr.purchase_date, pr.merchant, pr.total_amount
+              ${minorAmountSql("p.amount_minor", "p.currency")} AS amount, p.currency, p.cuota_current, p.cuota_total,
+              pr.purchase_date, pr.merchant, ${minorAmountSql("pr.total_amount_minor", "pr.currency")} AS total_amount
        FROM cc_installment_payments p
        JOIN cc_installment_purchases pr ON pr.id = p.purchase_id
        WHERE pr.account_id IN (${accountIds.map(() => "?").join(",")})
-         AND p.amount > 0
+         AND p.amount_minor > 0
        ORDER BY p.pay_by_date, p.id`
     )
     .all(...accountIds) as CardPlanCuota[];
@@ -1225,7 +1228,7 @@ function backdatedPostingCutoffIso(closeIso: string): string {
 export function debtEventLines(accountId: number): DebtEventLine[] {
   const rows = db
     .prepare(
-      `SELECT l.id, l.statement_id, l.kind, l.merchant, l.amount, l.currency, s.currency AS statement_currency,
+      `SELECT l.id, l.statement_id, l.kind, l.merchant, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, s.currency AS statement_currency,
               l.installment_flag, l.transaction_date, l.posting_date, s.statement_date, l.dedupe_key
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
@@ -1281,7 +1284,7 @@ export function billedOneShotLines(accountId: number, statementDate: string): Bi
   const rows = db
     .prepare(
       `SELECT l.id, l.kind, l.merchant, s.currency AS statement_currency,
-              l.installment_flag, l.amount, l.currency, l.cuota_amount
+              l.installment_flag, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, ${minorAmountSql("l.cuota_amount_minor", "l.currency")} AS cuota_amount
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id = ? AND s.statement_date = ? AND l.installment_flag = 0`
@@ -1302,7 +1305,7 @@ export function billingLinesOfStatement(
   return db
     .prepare(
       `SELECT l.id, l.kind, l.merchant, l.installment_flag, s.currency AS statement_currency,
-              l.amount, l.currency, l.cuota_amount, s.account_id, s.statement_date
+              ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, ${minorAmountSql("l.cuota_amount_minor", "l.currency")} AS cuota_amount, s.account_id, s.statement_date
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE l.statement_id = ?`
@@ -1325,7 +1328,7 @@ export type StatementLineSummary = {
 export function linesOfStatement(statementId: number): StatementLineSummary[] {
   return db
     .prepare(
-      `SELECT id, kind, merchant, amount, currency, transaction_date, posting_date FROM cc_statement_lines WHERE statement_id = ?`
+      `SELECT id, kind, merchant, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, transaction_date, posting_date FROM cc_statement_lines WHERE statement_id = ?`
     )
     .all(statementId) as StatementLineSummary[];
 }
@@ -1352,7 +1355,7 @@ export type OpenCycleCuotaPurchaseLine = {
 export function openCycleCuotaPurchaseLines(accountId: number): OpenCycleCuotaPurchaseLine[] {
   const rows = db
     .prepare(
-      `SELECT l.id, l.merchant, l.transaction_date, l.posting_date, l.amount, l.currency, l.cuota_purchase_kind,
+      `SELECT l.id, l.merchant, l.transaction_date, l.posting_date, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, l.cuota_purchase_kind,
               s.source_pdf, s.statement_date
        FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id = ? AND s.source_kind = 'listing_open'
@@ -1415,7 +1418,7 @@ export function expenseEvidenceLines(accountIds: readonly number[]): CardExpense
       `SELECT l.id AS statement_line_id, s.id AS statement_id, s.account_id, s.statement_date, s.source_pdf, s.source_kind,
               s.currency AS statement_currency, s.card_last4 AS primary_card_last4,
               l.transaction_date, l.posting_date, l.origin_card_last4, l.parser_row_id,
-              l.amount, l.currency, l.cuota_amount,
+              ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, ${minorAmountSql("l.cuota_amount_minor", "l.currency")} AS cuota_amount,
               l.amount_orig, l.orig_currency, l.merchant, l.installment_flag,
               l.nro_cuota_current, l.nro_cuota_total,
               l.cuota_purchase_kind, l.kind
@@ -1423,8 +1426,8 @@ export function expenseEvidenceLines(accountIds: readonly number[]): CardExpense
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id IN (${accountIds.map(() => "?").join(",")})
          AND (
-           l.amount IS NOT NULL
-           OR (l.installment_flag = 1 AND l.cuota_amount IS NOT NULL AND l.cuota_amount != 0)
+           l.amount_minor IS NOT NULL
+           OR (l.installment_flag = 1 AND l.cuota_amount_minor IS NOT NULL AND l.cuota_amount_minor != 0)
          )
        ORDER BY s.statement_date DESC, l.id DESC`
     )
@@ -1475,7 +1478,7 @@ export type LedgerPlanCuota = {
 export function ledgerPlans(accountId: number): LedgerPlan[] {
   const rows = db
     .prepare(
-      `SELECT id, account_id, canonical_row_id, card_group, purchase_date, total_amount, currency, cuotas_totales,
+      `SELECT id, account_id, canonical_row_id, card_group, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales,
               merchant, description_merged, source, first_due_month,
               twin_index
        FROM cc_installment_purchases
@@ -1502,7 +1505,7 @@ export function ledgerPlanCuotas(accountId: number): LedgerPlanCuota[] {
   const rows = db
     .prepare(
       `SELECT p.id, p.purchase_id, p.pay_by_date, p.statement_date, p.statement_period_month,
-              p.source_pdf, p.amount, p.currency, p.cuota_current, p.cuota_total, s.period_to AS period_to_join, pr.account_id
+              p.source_pdf, ${minorAmountSql("p.amount_minor", "p.currency")} AS amount, p.currency, p.cuota_current, p.cuota_total, s.period_to AS period_to_join, pr.account_id
        FROM cc_installment_payments p
        JOIN cc_installment_purchases pr ON pr.id = p.purchase_id
        LEFT JOIN cc_statement_lines l ON l.parser_row_id IS NOT NULL AND l.parser_row_id != ''
@@ -1532,12 +1535,12 @@ export function planPrintedCuotaLines(accountId: number): {
   return assertPlanRowsOnCardStreams(
     db
       .prepare(
-        `SELECT ip.id AS purchase_id, ip.account_id, ip.purchase_date, ip.total_amount, ip.currency,
-              CASE WHEN l.currency = ip.currency THEN l.amount END AS principal, l.interest_rate_text AS rate_text
+        `SELECT ip.id AS purchase_id, ip.account_id, ip.purchase_date, ${minorAmountSql("ip.total_amount_minor", "ip.currency")} AS total_amount, ip.currency,
+              CASE WHEN l.currency = ip.currency THEN ${minorAmountSql("l.amount_minor", "l.currency")} END AS principal, l.interest_rate_text AS rate_text
        FROM cc_installment_purchases ip
        JOIN cc_installment_payments p ON p.purchase_id = ip.id
        JOIN cc_statement_lines l ON l.parser_row_id = p.parser_row_id
-       WHERE ip.account_id = ? AND ip.total_amount IS NOT NULL
+       WHERE ip.account_id = ? AND ip.total_amount_minor IS NOT NULL
        ORDER BY ip.id`
       )
       .all(accountId) as {
@@ -1563,14 +1566,14 @@ export function oneShotCreditLines(
 ): { merchant: string | null; amount: number; occurred: string | null; stmt_period_to: string | null; stmt_statement_date: string | null }[] {
   return db
     .prepare(
-      `SELECT l.merchant, l.amount, COALESCE(l.transaction_date, l.posting_date) AS occurred,
+      `SELECT l.merchant, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, COALESCE(l.transaction_date, l.posting_date) AS occurred,
               s.period_to AS stmt_period_to, s.statement_date AS stmt_statement_date
        FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id = ?
          AND l.installment_flag = 0
          AND l.currency = ?
-         AND l.amount < 0`
+         AND l.amount_minor < 0`
     )
     .all(accountId, frame) as {
     merchant: string | null;

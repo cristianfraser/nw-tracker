@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -6,6 +7,7 @@ import { cardIssuerStatementSchema, type CardIssuerStatementPayload, type CardSt
 import { applyCardStatement } from "./cardStatementApply.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { openWebPasteSourcePdf } from "./ccOpenWebPasteRepair.js";
 
 const BANK_ACCOUNT = "800000007311";
@@ -133,7 +135,7 @@ describe("applyCardStatement", () => {
   function linesOf(currency: "clp" | "usd"): { merchant: string; amount: number | null; currency: string }[] {
     return db
       .prepare(
-        `SELECT l.merchant, l.amount, l.currency FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+        `SELECT l.merchant, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
           WHERE s.account_id = ? AND s.statement_date = '24/09/2026' AND s.currency = ? ORDER BY l.merchant`
       )
       .all(accountId, currency) as { merchant: string; amount: number | null; currency: string }[];
@@ -157,7 +159,7 @@ describe("applyCardStatement", () => {
     ]);
     expect(linesOf("usd")).toEqual([{ merchant: "VITEST CLOUD", amount: 12.5, currency: "usd" }]);
     const header = db
-      .prepare(`SELECT monto_facturado, monto_pagado_anterior, monto_pagado_anterior_date, next_period_to FROM cc_statements WHERE account_id = ? AND statement_date = '24/09/2026' AND currency = 'clp'`)
+      .prepare(`SELECT ${minorAmountSql("monto_facturado_minor", "currency")} AS monto_facturado, ${minorAmountSql("monto_pagado_anterior_minor", "currency")} AS monto_pagado_anterior, monto_pagado_anterior_date, next_period_to FROM cc_statements WHERE account_id = ? AND statement_date = '24/09/2026' AND currency = 'clp'`)
       .get(accountId);
     expect(header).toEqual({ monto_facturado: 22_000, monto_pagado_anterior: -5_000, monto_pagado_anterior_date: "2026-09-10", next_period_to: "24/10/2026" });
 
@@ -190,7 +192,7 @@ describe("applyCardStatement", () => {
   it("only cross-checks a close a PDF holds, and names an unexplained difference", () => {
     const clp = insertStatement("clp", "24/09/2026", "vitest card statement 2026-09-24.pdf");
     const insertLine = db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, merchant, amount, installment_flag, transaction_date, dedupe_key) VALUES (?, ?, ?, ?, '05/09/2026', ?)`
+      `INSERT INTO cc_statement_lines (statement_id, merchant, amount_minor, installment_flag, transaction_date, dedupe_key) VALUES (?, ?, ?, ?, '05/09/2026', ?)`
     );
     insertLine.run(clp, "VITEST MERCADO", 12_000, 0, "vitest-pdf-1");
     insertLine.run(clp, "VITEST MUEBLES", 30_000, 1, "vitest-pdf-2");
@@ -214,10 +216,10 @@ describe("applyCardStatement", () => {
       const id = Number(
         db
           .prepare(
-            `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+            `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
              VALUES (?, ?, ?, ?, ?, 0, ?, ?, 'vitest')`
           )
-          .run(bucket, day, merchant, amount, currency, key, `web:${key}`).lastInsertRowid
+          .run(bucket, day, merchant, toMinorIn(amount, currency), currency, key, `web:${key}`).lastInsertRowid
       );
       if (stamp) {
         db.prepare(
@@ -230,7 +232,7 @@ describe("applyCardStatement", () => {
     const rowOf = (id: number) =>
       db
         .prepare(
-          `SELECT l.id, l.flow_id, l.merchant, l.amount, s.source_kind AS source_pdf, f.first_seen_on, f.first_seen_at FROM cc_statement_lines l
+          `SELECT l.id, l.flow_id, l.merchant, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, s.source_kind AS source_pdf, f.first_seen_on, f.first_seen_at FROM cc_statement_lines l
            JOIN cc_statements s ON s.id = l.statement_id LEFT JOIN flow_first_seen f ON f.flow_id = l.flow_id WHERE l.id = ?`
         )
         .get(id) as { id: number; flow_id: number; merchant: string; amount: number; source_pdf: string; first_seen_on: string | null; first_seen_at: string | null } | undefined;

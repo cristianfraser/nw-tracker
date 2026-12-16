@@ -481,7 +481,7 @@ describe("ccStatementImportReconcile", () => {
           .prepare(
             `INSERT INTO cc_statements (
                account_id, card_group, source_pdf, statement_date, period_from, period_to,
-               card_last4, layout, currency, monto_facturado
+               card_last4, layout, currency, monto_facturado_minor
              ) VALUES (?, 'santander', 'vitest 2026-05-20 clp.pdf', '20/05/2026', '21/04/2026', '20/05/2026',
                        '4242', 'compact', 'clp', 50000)`
           )
@@ -489,7 +489,7 @@ describe("ccStatementImportReconcile", () => {
       );
       db.prepare(
         `INSERT INTO cc_statement_lines (
-           statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key, parser_row_id, raw_line
+           statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key, parser_row_id, raw_line
          ) VALUES (?, '10/05/2026', 'ACME STORE', 50000, 0, 'vitest-wp-only-pdf', 'vitest-wp-only-pdf', 'raw')`
       ).run(pdfId);
 

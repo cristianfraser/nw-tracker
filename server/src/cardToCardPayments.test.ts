@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -53,7 +54,7 @@ function charge(key: string, ddmmyyyy: string, amount: number): { lineId: number
   const lineId = Number(
     db
       .prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, kind,
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, kind,
                                          dedupe_key, parser_row_id, raw_line)
          VALUES (?, ?, 'RECAUDACION EX TEST', ?, 0, 'card_purchase', ?, ?, ?)`
       )
@@ -70,7 +71,7 @@ function plan(key: string, iso: string, total: number): { id: number; key: strin
     db
       .prepare(
         `INSERT INTO cc_installment_purchases
-           (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+           (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
          VALUES (?, 'A', ?, ?, ?, 'clp', 3, ?, 'pdf')`
       )
       .run(paying, `${TAG}|${key}`, iso, total, `RECAUDACION PLAN ${key}`).lastInsertRowid
@@ -90,11 +91,11 @@ function plan(key: string, iso: string, total: number): { id: number; key: strin
 function transfers(): { id: number; from_account_id: number; to_account_id: number; amount: number; occurred_on: string; part_kind: string; part_ref: number }[] {
   return db
     .prepare(
-      `SELECT m.id, m.from_account_id, m.to_account_id, m.amount, m.occurred_on, c.part_kind, c.part_ref
+      `SELECT m.id, m.from_account_id, m.to_account_id, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.occurred_on, c.part_kind, c.part_ref
          FROM card_to_card_payments c JOIN movements m ON m.id = c.movement_id
          JOIN cc_facturado_financing_links l ON l.id = c.financing_link_id
         WHERE l.financed_billing_month LIKE '2035-%' OR l.financed_billing_month = '2034-12'
-        ORDER BY m.occurred_on, m.amount`
+        ORDER BY m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")}`
     )
     .all() as never;
 }
@@ -178,7 +179,7 @@ describe("card-to-card facturado payments as transfers", () => {
         db
           .prepare(
             `INSERT INTO cc_installment_purchases
-               (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+               (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
              VALUES (?, 'A', ?, '2035-02-15', 900000, 'clp', 3, 'RECAUDACION PLAN b', 'pdf')`
           )
           .run(paying, `${TAG}|b-again`).lastInsertRowid
@@ -226,7 +227,7 @@ describe("card-to-card facturado payments as transfers", () => {
       db
         .prepare(
           `INSERT INTO cc_installment_purchases
-             (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+             (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
            VALUES (?, 'A', ?, '2035-06-20', 640000, 'clp', 3, 'RECAUDACION PLAN conv', 'manual')`
         )
         .run(paying, `${TAG}|conv`).lastInsertRowid
@@ -262,12 +263,12 @@ describe("card-to-card facturado payments as transfers", () => {
     // The paid card's PAGOs and a same-pesos checking debit for each.
     const sid = statement(paid, "26/03/2035", "pagos");
     const insPago = db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
        VALUES (?, ?, 'PAGO', ?, 0, ?)`
     );
     insPago.run(sid, "11/03/2035", -111_111, `${TAG}|pago1`);
     insPago.run(sid, "13/03/2035", -222_222, `${TAG}|pago2`);
-    const insDebit = db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`);
+    const insDebit = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`);
     insDebit.run(checkingId, -111_111, "2035-03-12", `${TAG}|Traspaso Internet a T. Crédito|1`);
     insDebit.run(checkingId, -222_222, "2035-03-14", `${TAG}|Traspaso Internet a T. Crédito|2`);
     const mine = () => listCcPaymentMirrorCandidates().filter((x) => x.out.account_id === checkingId);
@@ -293,10 +294,10 @@ describe("card-to-card facturado payments as transfers", () => {
     const c2 = charge("s2", "05/05/2035", 70_000);
     const sid = statement(paid, "26/05/2035", "pago-sum");
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
        VALUES (?, '06/05/2035', 'PAGO', -120000, 0, ?)`
     ).run(sid, `${TAG}|pagosum`);
-    db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, -120000, 'clp', '2035-05-07', ?)`).run(
+    db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, -120000, 'clp', '2035-05-07', ?)`).run(
       checkingId,
       `${TAG}|Traspaso Internet a T. Crédito|sum`
     );

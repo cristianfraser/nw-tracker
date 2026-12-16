@@ -13,6 +13,7 @@ import { cardNativeValueInUnit } from "./cardValueInUnit.js";
 import { insertLines } from "./cards/lineWrites.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { convertValue } from "./valueConvert.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 
@@ -263,7 +264,7 @@ describe("the feed-close cross-check compares another stream's lines, never a fr
         .run(card, billingMonth, closeIso).lastInsertRowid
     );
     for (const [c, a] of Object.entries(amounts)) {
-      db.prepare(`INSERT INTO cc_feed_billing_close_amounts (close_id, currency, amount) VALUES (?, ?, ?)`).run(id, c, a);
+      db.prepare(`INSERT INTO cc_feed_billing_close_amounts (close_id, currency, amount_minor) VALUES (?, ?, ?)`).run(id, c, toMinorIn(a, c));
     }
     try {
       body();

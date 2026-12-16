@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { importCcListingLines } from "./accountImports.js";
@@ -47,9 +48,9 @@ beforeAll(() => {
   // Fund it: a dollar card payment is priced at the pesos its dollars cost (foreignCashCostLots.ts),
   // and an account with no dollars behind it refuses the payment.
   db.prepare(
-    `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency,
+    `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency,
        occurred_on, note, flow_kind)
-     VALUES (?, ?, 4700000, 'clp', 5000, 'usd', ?, 'vitest manual payment funding', 'fx_exchange')`
+     VALUES (?, ?, 4700000, 'clp', 500000, 'usd', ?, 'vitest manual payment funding', 'fx_exchange')`
   ).run(checkingAccountId(), usdAccountId, chileCalendarAddDays(today, -30));
 });
 
@@ -77,7 +78,7 @@ function creditLines(currency: "clp" | "usd", amount: number): { id: number; mer
   return db
     .prepare(
       `SELECT l.id, l.merchant FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-       WHERE s.account_id = ? AND l.currency = ? AND ROUND(l.amount, 2) = ROUND(?, 2)`
+       WHERE s.account_id = ? AND l.currency = ? AND ROUND(${minorAmountSql("l.amount_minor", "l.currency")}, 2) = ROUND(?, 2)`
     )
     .all(master, currency, -amount) as { id: number; merchant: string }[];
 }
@@ -116,7 +117,7 @@ describe("manual card payments", () => {
     expect(r.status).toBe("recorded");
     expect(r.card_line).toBe("planted");
     const mv = db
-      .prepare(`SELECT from_account_id, to_account_id, amount, currency, occurred_on, flow_kind FROM movements WHERE id = ?`)
+      .prepare(`SELECT from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, occurred_on, flow_kind FROM movements WHERE id = ?`)
       .get(r.transfer_movement_id);
     expect(mv).toEqual({
       from_account_id: checkingAccountId(),
@@ -142,7 +143,7 @@ describe("manual card payments", () => {
     });
     expect(r.card_line).toBe("planted");
     const mv = db
-      .prepare(`SELECT amount, currency, counter_amount FROM movements WHERE id = ?`)
+      .prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount FROM movements WHERE id = ?`)
       .get(r.transfer_movement_id);
     expect(mv).toEqual({ amount: 321.45, currency: "usd", counter_amount: null });
     expect(creditLines("usd", 321.45).map((l) => l.merchant)).toEqual(["ABONO DE DIVISAS"]);
@@ -162,7 +163,7 @@ describe("manual card payments", () => {
     });
     expect(creditLines("usd", 321.45).map((l) => l.merchant)).toEqual(["PAGO EN CAJA DIVISAS"]);
     expect(
-      db.prepare(`SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND l.amount = -321.45`).all(master)
+      db.prepare(`SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = -321.45`).all(master)
     ).toEqual([{ id: r.planted_line_id }]);
     // Its registration goes: a kept one would pair again.
     expect(db.prepare(`SELECT 1 FROM cc_planted_payment_lines WHERE line_id = ?`).get(r.planted_line_id)).toBeUndefined();
@@ -237,8 +238,8 @@ describe("manual card payments", () => {
   it("adopts an existing pago_tarjeta transfer, idempotently, and refuses one that does not fit", () => {
     const ins = db
       .prepare(
-        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind)
-         VALUES (NULL, ?, ?, 456.78, 'usd', ?, 'vitest manual payment', 'pago_tarjeta')`
+        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind)
+         VALUES (NULL, ?, ?, 45678, 'usd', ?, 'vitest manual payment', 'pago_tarjeta')`
       )
       .run(usdAccountId, master, P);
     const transferId = Number(ins.lastInsertRowid);
@@ -258,7 +259,7 @@ describe("manual card payments", () => {
     expect(second).toMatchObject({ status: "already_recorded", manual_payment_id: first.manual_payment_id });
     expect(creditLines("usd", 456.78)).toHaveLength(1);
     expect(
-      (db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE from_account_id = ? AND ROUND(amount, 2) = 456.78`).get(
+      (db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE from_account_id = ? AND ROUND(${minorAmountSql("amount_minor", "currency")}, 2) = 456.78`).get(
         usdAccountId
       ) as { n: number }).n
     ).toBe(1);
@@ -267,13 +268,13 @@ describe("manual card payments", () => {
   it("its card line is not evidence the checking payment-mirror pairing may claim", () => {
     record({ from_account_id: checkingAccountId(), card_account_id: master, amount: 66_611, currency: "clp", paid_on: P });
     const ins = db
-      .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, -66611, 'clp', ?, ?)`)
+      .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, -66611, 'clp', ?, ?)`)
       .run(checkingAccountId(), P, `import:cartola-partial|${P}|-66611|Traspaso Internet a T. Crédito`);
     createdMovements.push(Number(ins.lastInsertRowid));
     const offered = () => listCcPaymentMirrorCandidates().filter((c) => c.out.movement_id === Number(ins.lastInsertRowid));
     expect(offered()).toHaveLength(0);
     // Without the manual payment the same line would pair with the debit.
-    db.prepare(`DELETE FROM cc_manual_payments WHERE ROUND(amount) = 66611`).run();
+    db.prepare(`DELETE FROM cc_manual_payments WHERE currency = 'clp' AND amount_minor = 66611`).run();
     expect(offered()).toHaveLength(1);
   });
 

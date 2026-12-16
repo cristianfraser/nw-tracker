@@ -46,7 +46,7 @@ function writePayingLine(): void {
   );
   const rowId = `vitest-settle-${randomUUID().replace(/-/g, "").slice(0, 12)}`;
   db.prepare(
-    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, parser_row_id, dedupe_key)
+    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, parser_row_id, dedupe_key)
      VALUES (?, '20/03/2037', ?, 71234, 0, ?, ?)`
   ).run(statementId, `Transf a ${PATTERN}`, rowId, `vitest-settle-dedupe-${rowId}`);
 }

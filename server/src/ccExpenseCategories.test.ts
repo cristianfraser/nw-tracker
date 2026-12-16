@@ -305,7 +305,7 @@ describe("ccExpenseCategories", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, source
+         purchase_date, total_amount_minor, currency, cuotas_totales, merchant, description_merged, source
        ) VALUES (?, 'A', 'cat-cancelled-1', NULL, NULL, NULL, '2025-02-07', 54990, 'clp', 6, 'MP MERCADO LIBRE', 'MP MERCADO LIBRE', 'pdf')`
     ).run(master.id);
     const pid = (
@@ -322,7 +322,7 @@ describe("ccExpenseCategories", () => {
     const sid = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     try {
       db.prepare(
-        `INSERT INTO cc_statement_lines (statement_id, merchant, description_merged, amount, installment_flag, transaction_date)
+        `INSERT INTO cc_statement_lines (statement_id, merchant, description_merged, amount_minor, installment_flag, transaction_date)
          VALUES (?, 'NOTA DE CREDITO', 'SANTIAGO | NOTA DE CREDITO', -54990, 0, '2025-03-10')`
       ).run(sid);
 
@@ -419,7 +419,7 @@ function createMerchantPropagationFixture(tag: string): {
     const r = db
       .prepare(
         `INSERT INTO cc_statement_lines (
-           statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key
+           statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key
          ) VALUES (?, ?, ?, ?, 0, ?)`
       )
       .run(statementId, `0${i + 2}/05/2026`, merchant, amount, `vitest-merchant-${tag}-${i}`);
@@ -729,7 +729,7 @@ describe("installment statement lines resolve their plan total for the purchase 
     const merchant = "RECAUDACION VITEST TWIN";
     const insPlan = db.prepare(
       `INSERT INTO cc_installment_purchases (
-         account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
+         account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales,
          merchant, description_merged, source
        ) VALUES (?, 'A', ?, ?, ?, 'clp', 3, ?, ?, 'pdf')`
     );
@@ -745,8 +745,8 @@ describe("installment statement lines resolve their plan total for the purchase 
     const sid = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     const insLine = db.prepare(
       `INSERT INTO cc_statement_lines (
-         statement_id, merchant, description_merged, amount, installment_flag,
-         nro_cuota_current, nro_cuota_total, cuota_amount, transaction_date, parser_row_id
+         statement_id, merchant, description_merged, amount_minor, installment_flag,
+         nro_cuota_current, nro_cuota_total, cuota_amount_minor, transaction_date, parser_row_id
        ) VALUES (?, ?, ?, ?, 1, 1, 3, ?, ?, ?)`
     );
     const line = (amount: number, valor: number | null, txDate: string, prid: string) =>
@@ -755,7 +755,7 @@ describe("installment statement lines resolve their plan total for the purchase 
       // Tier 1: the line's own payment row names plan A.
       const viaPayment = line(1_200_000, 400_000, "30/06/2026", `${tag}-prid-a`);
       db.prepare(
-        `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount, currency, cuota_current, cuota_total, parser_row_id, statement_period_month)
+        `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount_minor, currency, cuota_current, cuota_total, parser_row_id, statement_period_month)
          VALUES (?, '2026-09-10', 400000, 'clp', 1, 3, ?, '2026-08')`
       ).run(planA, `${tag}-prid-a`);
       // Tier 3: no payment row, but the printed cuota (1.xxx.xxx ÷ 3) singles out plan B.
@@ -811,7 +811,7 @@ describe("installment statement lines resolve their plan total for the purchase 
     const merchant = "VITEST TWIN SAME TOTAL";
     const insPlan = db.prepare(
       `INSERT INTO cc_installment_purchases (
-         account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
+         account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales,
          merchant, description_merged, source, twin_index
        ) VALUES (?, 'A', ?, '2025-01-10', 60000, 'clp', 3, ?, ?, 'pdf', ?)`
     );
@@ -829,8 +829,8 @@ describe("installment statement lines resolve their plan total for the purchase 
         db
           .prepare(
             `INSERT INTO cc_statement_lines (
-               statement_id, merchant, description_merged, amount, installment_flag,
-               nro_cuota_current, nro_cuota_total, cuota_amount, transaction_date, parser_row_id
+               statement_id, merchant, description_merged, amount_minor, installment_flag,
+               nro_cuota_current, nro_cuota_total, cuota_amount_minor, transaction_date, parser_row_id
              ) VALUES (?, ?, ?, 60000, 1, 0, 3, 20000, '10/01/2025', ?)`
           )
           .run(sid, merchant, merchant, `${tag}-prid`).lastInsertRowid

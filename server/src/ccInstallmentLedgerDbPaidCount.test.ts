@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import {
@@ -83,14 +84,14 @@ describe("ccInstallmentsDbApiPayload", () => {
     const insPurchase = db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, source
+         purchase_date, total_amount_minor, currency, cuotas_totales, merchant, description_merged, source
        ) VALUES (?, 'A', ?, NULL, NULL, NULL, ?, ?, 'clp', ?, ?, ?, 'pdf')`
     );
     insPurchase.run(master.id, "dup-1", "2025-02-26", 120_000, 3, "VITEST DUP", "VITEST DUP");
     insPurchase.run(master.id, "dup-2", "2025-02-26", 120_000, 3, "VITEST DUP", "VITEST DUP");
     const rows = db
       .prepare(
-        `SELECT id, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, twin_index, source
+        `SELECT id, canonical_row_id, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales, merchant, twin_index, source
          FROM cc_installment_purchases
          WHERE account_id = ? AND canonical_row_id IN ('dup-1','dup-2') ORDER BY id`
       )
@@ -122,7 +123,7 @@ describe("ccInstallmentsDbApiPayload", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, source
+         purchase_date, total_amount_minor, currency, cuotas_totales, merchant, description_merged, source
        ) VALUES (?, 'A', ?, NULL, NULL, NULL, ?, ?, 'clp', ?, ?, ?, 'pdf')`
     ).run(master.id, "cancelled-1", "2025-02-07", 54_990, 6, "MP MERCADO LIBRE", "MP MERCADO LIBRE");
     const pid = (
@@ -139,7 +140,7 @@ describe("ccInstallmentsDbApiPayload", () => {
     const sid = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     insertedStatementIds.push(sid);
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, description_merged, amount, installment_flag)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, description_merged, amount_minor, installment_flag)
        VALUES (?, '2025-03-10', 'NOTA DE CREDITO', 'SANTIAGO | NOTA DE CREDITO', ?, 0)`
     ).run(sid, -54_990);
 

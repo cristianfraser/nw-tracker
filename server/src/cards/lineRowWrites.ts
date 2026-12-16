@@ -23,6 +23,7 @@
  * folds into the kept row's (the earlier arrival's assignments win, the older arrival stays,
  * `mergeFlowInto`), its evidence kept as history; the caller deletes the row.
  */
+import { minorAmountSql } from "../moneySql.js";
 import type { CardCanonicalLine, CardCanonicalStatement } from "nw-tracker-contracts";
 import { db } from "../db.js";
 import { assertStoredCardLineDates, storedLineColumns } from "./statementStorage.js";
@@ -38,6 +39,7 @@ import {
 } from "../flows/flowAdoption.js";
 import { compareArrival, flowArrival } from "../flows/flowFirstSeen.js";
 import { isListingSourceKind } from "../ccStatementSourceKind.js";
+import { toMinorIn } from "../displayUnits.js";
 
 /** The columns a document line is stored with (the line importer's INSERT). */
 const STORED = [
@@ -72,11 +74,32 @@ export function storedDocumentLine(
   } as StoredCardLine;
 }
 
-const insertSql = `INSERT INTO cc_statement_lines (${STORED.join(", ")}) VALUES (${STORED.map((c) => `@${c}`).join(", ")})`;
+/**
+ * The amounts a line stores as coins of its currency (migration 436): a stored line states them in
+ * the currency, the table keeps `<column>_minor` and reads the amount back through a generated column.
+ */
+type StoredColumn = (typeof STORED)[number];
+const MINOR_STORED: ReadonlySet<StoredColumn> = new Set<StoredColumn>(["amount", "cuota_amount"]);
+const storedColumn = (c: StoredColumn) => (MINOR_STORED.has(c) ? `${c}_minor` : c);
+/** The stored columns as read: a money column from its whole coins, under its own name. */
+const STORED_SELECT_SQL = STORED.map((c) => (MINOR_STORED.has(c) ? `${minorAmountSql(`${c}_minor`, "currency")} AS ${c}` : c)).join(", ");
+
+/** The statement's bindings for `columns` of `row`: an amount as coins of the row's currency. */
+function lineBindings(row: StoredCardLine, columns: readonly StoredColumn[]): Record<string, unknown> {
+  return Object.fromEntries(
+    columns.map((c) => {
+      if (!MINOR_STORED.has(c)) return [c, row[c]];
+      const v = row[c];
+      return [c, v == null ? null : toMinorIn(v as number, row.currency as string)];
+    })
+  );
+}
+
+const insertSql = `INSERT INTO cc_statement_lines (${STORED.map(storedColumn).join(", ")}) VALUES (${STORED.map((c) => `@${c}`).join(", ")})`;
 
 /** Inserts a stored document line; returns its id (its flow and evidence: the insert trigger's). */
 export function insertStoredCardLine(row: StoredCardLine): number {
-  return Number(db.prepare(insertSql).run(row).lastInsertRowid);
+  return Number(db.prepare(insertSql).run(lineBindings(row, STORED)).lastInsertRowid);
 }
 
 /**
@@ -103,7 +126,7 @@ const DOCUMENT_EVIDENCE_SQL = `
       CASE WHEN length(l.posting_date) = 8 THEN '20' || substr(l.posting_date, 7, 2) || '-' || substr(l.posting_date, 4, 2) || '-' || substr(l.posting_date, 1, 2)
            WHEN length(l.posting_date) = 10 THEN substr(l.posting_date, 7, 4) || '-' || substr(l.posting_date, 4, 2) || '-' || substr(l.posting_date, 1, 2) END
     ) AS stated_on,
-    CASE WHEN l.currency = s.currency THEN l.amount ELSE 0 END AS stated_amount,
+    CASE WHEN l.currency = s.currency THEN l.amount_minor ELSE 0 END AS stated_amount_minor,
     s.currency AS stated_currency, l.merchant AS stated_description,
     CASE s.source_kind WHEN 'listing_open' THEN 2 ELSE 3 END AS authority
   FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE l.id = ?`;
@@ -157,7 +180,7 @@ const same = (a: unknown, b: unknown): boolean => (a ?? null) === (b ?? null) ||
 
 /** Whether line `lineId` already states exactly the stored document line `row` (a restate would write nothing). */
 export function cardLineStatesRow(lineId: number, row: StoredCardLine): boolean {
-  const stored = db.prepare(`SELECT ${STORED.join(", ")} FROM cc_statement_lines WHERE id = ?`).get(lineId) as StoredCardLine | undefined;
+  const stored = db.prepare(`SELECT ${STORED_SELECT_SQL} FROM cc_statement_lines WHERE id = ?`).get(lineId) as StoredCardLine | undefined;
   if (!stored) throw new Error(`card line ${lineId}: gone`);
   return STORED.every((c) => same(stored[c], row[c]));
 }
@@ -183,17 +206,22 @@ export function restateCardLineRow(lineId: number, accountId: number, row: Store
   if (!target) throw new Error(`card line ${lineId}: statement ${String(row.statement_id)} does not exist`);
   if (target.account_id !== accountId) throw new Error(`card line ${lineId}: statement ${String(row.statement_id)} is on account ${target.account_id}`);
   if (before.flow_id == null) throw new Error(`card line ${lineId}: has no flow`);
-  const stored = db.prepare(`SELECT ${STORED.join(", ")} FROM cc_statement_lines WHERE id = ?`).get(lineId) as StoredCardLine;
+  const stored = db.prepare(`SELECT ${STORED_SELECT_SQL} FROM cc_statement_lines WHERE id = ?`).get(lineId) as StoredCardLine;
   const differing = STORED.filter((c) => !same(stored[c], row[c]));
   if (differing.length === 0) return { before, changed: false, moneyOrDayChanged: false };
   const was = db
     .prepare(`SELECT source_kind, document_key FROM flow_evidence WHERE source_table = 'cc_statement_lines' AND source_row_id = ?`)
     .get(lineId) as { source_kind: string; document_key: string | null } | undefined;
   if (!was) throw new Error(`card line ${lineId}: has no evidence`);
-  const columns = differing.filter((c) => c !== "kind");
+  const changed = differing.filter((c) => c !== "kind");
+  // The coins are counted in the currency: a new currency writes the amounts again, and a new amount
+  // writes the currency with it.
+  const columns = changed.some((c) => MINOR_STORED.has(c) || c === "currency")
+    ? [...new Set<StoredColumn>([...changed, "currency", ...MINOR_STORED])]
+    : changed;
   if (columns.length > 0) {
-    db.prepare(`UPDATE cc_statement_lines SET ${columns.map((c) => `${c} = @${c}`).join(", ")} WHERE id = @id`).run({
-      ...Object.fromEntries(columns.map((c) => [c, row[c]])),
+    db.prepare(`UPDATE cc_statement_lines SET ${columns.map((c) => `${storedColumn(c)} = @${c}`).join(", ")} WHERE id = @id`).run({
+      ...lineBindings(row, columns),
       id: lineId,
     });
   }
@@ -211,7 +239,7 @@ export function restateCardLineRow(lineId: number, accountId: number, row: Store
     source_kind: string;
     document_key: string | null;
     stated_on: string | null;
-    stated_amount: number | null;
+    stated_amount_minor: number | null;
     stated_currency: string;
     stated_description: string | null;
     authority: number;
@@ -220,17 +248,17 @@ export function restateCardLineRow(lineId: number, accountId: number, row: Store
   if (fromAnotherDocument) {
     keepEvidenceAsHistory(db, "cc_statement_lines", lineId);
     db.prepare(
-      `INSERT INTO flow_evidence (flow_id, source_kind, source_table, source_row_id, document_key, stated_on, stated_amount,
+      `INSERT INTO flow_evidence (flow_id, source_kind, source_table, source_row_id, document_key, stated_on, stated_amount_minor,
          stated_currency, stated_description, authority) VALUES (?, ?, 'cc_statement_lines', ?, ?, ?, ?, ?, ?, ?)`
-    ).run(doc.flow_id, doc.source_kind, lineId, doc.document_key, doc.stated_on, doc.stated_amount, doc.stated_currency, doc.stated_description, doc.authority);
+    ).run(doc.flow_id, doc.source_kind, lineId, doc.document_key, doc.stated_on, doc.stated_amount_minor, doc.stated_currency, doc.stated_description, doc.authority);
   } else {
     db.prepare(
-      `UPDATE flow_evidence SET stated_on = ?, stated_amount = ?, stated_currency = ?, stated_description = ?, authority = ?
+      `UPDATE flow_evidence SET stated_on = ?, stated_amount_minor = ?, stated_currency = ?, stated_description = ?, authority = ?
        WHERE source_table = 'cc_statement_lines' AND source_row_id = ?
-         AND NOT (stated_on IS ? AND stated_amount IS ? AND stated_currency IS ? AND stated_description IS ? AND authority IS ?)`
+         AND NOT (stated_on IS ? AND stated_amount_minor IS ? AND stated_currency IS ? AND stated_description IS ? AND authority IS ?)`
     ).run(
-      doc.stated_on, doc.stated_amount, doc.stated_currency, doc.stated_description, doc.authority, lineId,
-      doc.stated_on, doc.stated_amount, doc.stated_currency, doc.stated_description, doc.authority
+      doc.stated_on, doc.stated_amount_minor, doc.stated_currency, doc.stated_description, doc.authority, lineId,
+      doc.stated_on, doc.stated_amount_minor, doc.stated_currency, doc.stated_description, doc.authority
     );
   }
   // An earlier incarnation of the line's document, retired with what the user put on it: it folds

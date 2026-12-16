@@ -8,6 +8,7 @@
  * Every function here runs inside the caller's card-line write (the feed import's or the
  * statement's) and returns a report; none of them swallows a mismatch.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { daysBetweenIso } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { chileWallClockAt } from "./chileDate.js";
@@ -21,7 +22,7 @@ import {
   type CcOpenBucketLine,
   type ListingCurrency,
 } from "./ccFeedCuotaPurchases.js";
-import { currencyMinorDigits } from "./displayUnits.js";
+import { roundToMinorIn } from "./displayUnits.js";
 import { sameCoin } from "./matching/money.js";
 import {
   mirrorRemovedRow,
@@ -45,7 +46,7 @@ export type Currency = ListingCurrency;
 
 /** The amount of a card line in its own currency's coin (integer pesos, integer cents); `ccAnnulmentCupoGap.ts` reads it. */
 export function coin(amount: number, currency: Currency): number {
-  return Math.round(amount * 10 ** currencyMinorDigits(currency));
+  return roundToMinorIn(amount, currency);
 }
 
 // ── annulling what a feed no longer lists ─────────────────────────────────────────────────────────
@@ -106,14 +107,14 @@ export type CcRelistedAnnulmentPending = { annulment: CcAnnulledPurchase; feedLi
 type LineFacts = { id: number; transaction_date: string | null; posting_date: string | null; merchant: string | null; currency: string; amount: number | null; flow_id: number | null };
 
 const selStatementLines = db.prepare<[number]>(
-  `SELECT l.id, l.transaction_date, l.posting_date, l.merchant, l.currency, l.amount, l.flow_id
+  `SELECT l.id, l.transaction_date, l.posting_date, l.merchant, l.currency, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.flow_id
    FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND l.installment_flag = 0 AND s.source_kind != 'listing_open'
    ORDER BY l.id`
 );
 const selFlowHasParts = db.prepare(`SELECT 1 FROM flow_parts WHERE flow_id = ? LIMIT 1`);
 const selLineFacts = db.prepare<[number, number]>(
-  `SELECT l.id, l.transaction_date, l.posting_date, l.merchant, l.currency, l.amount, l.flow_id
+  `SELECT l.id, l.transaction_date, l.posting_date, l.merchant, l.currency, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.flow_id
    FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE l.id = ? AND s.account_id = ?`
 );
 

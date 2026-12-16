@@ -49,7 +49,7 @@ beforeAll(() => {
   px.run(AFC_CIC_SERIES_KEY, OLD_DAY, PX, NOTE);
   px.run(AFC_CIC_SERIES_KEY, PRICE_DAY, PX, NOTE);
   const mv = db
-    .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta) VALUES (?, ?, 'clp', ?, ?, ?)`)
+    .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, ?, 'clp', ?, ?, ?)`)
     .run(accountId, CUOTAS * PX, OLD_DAY, "AFC cotizacion vitest", CUOTAS);
   db.prepare(`INSERT INTO pension_contribution_periods (movement_id, period_month) VALUES (?, '1990-01')`).run(Number(mv.lastInsertRowid));
 });

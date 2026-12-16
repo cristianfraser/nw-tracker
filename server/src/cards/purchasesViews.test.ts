@@ -45,7 +45,7 @@ describe("purchases views on a card's lines and plans", () => {
 
   function line(statementId: number, date: string, merchant: string, amount: number, parserRowId: string | null = null): number {
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key, parser_row_id)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key, parser_row_id)
        VALUES (?, ?, ?, ?, 0, ?, ?)`
     ).run(statementId, date, merchant, amount, `vitest-views|${merchant}|${date}|${amount}`, parserRowId);
     return (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
@@ -53,7 +53,7 @@ describe("purchases views on a card's lines and plans", () => {
 
   function plan(accountId: number, purchaseDate: string, merchant: string, total: number, cuotas: number): number {
     db.prepare(
-      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency,
+      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency,
          cuotas_totales, merchant, description_merged, source)
        VALUES (?, 'A', ?, ?, ?, 'clp', ?, ?, ?, 'pdf')`
     ).run(accountId, `vitest-views-${merchant}`, purchaseDate, total, cuotas, merchant, merchant);
@@ -108,7 +108,7 @@ describe("purchases views on a card's lines and plans", () => {
     const cuotaLine = line(st, "06/03/2031", "VITEST VIEWS CUOTA", 100_000, "vitest-views-row-1");
     const p = plan(m, "2031-03-06", "VITEST VIEWS CUOTA", 300_000, 3);
     db.prepare(
-      `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, statement_date, amount, currency, cuota_current, cuota_total, parser_row_id)
+      `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, statement_date, amount_minor, currency, cuota_current, cuota_total, parser_row_id)
        VALUES (?, '2031-06-05', '20/05/2031', 100000, 'clp', 1, 3, 'vitest-views-row-1')`
     ).run(p);
     const paymentId = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;

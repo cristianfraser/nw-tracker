@@ -39,7 +39,7 @@ describe("accountChartInactive — ledger cash with no month-end closes", () => 
     created.push(id);
     for (const amount of deposits) {
       db.prepare(
-        `INSERT INTO movements (account_id, occurred_on, amount, currency, note)
+        `INSERT INTO movements (account_id, occurred_on, amount_minor, currency, note)
          VALUES (?, '2024-01-15', ?, 'clp', ?)`
       ).run(id, amount, `${PREFIX} row`);
     }

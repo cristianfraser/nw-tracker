@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
@@ -20,7 +21,7 @@ const [a, b] = (db.prepare(`SELECT id FROM accounts ORDER BY id LIMIT 2`).all() 
 const stored = (id: number) =>
   db
     .prepare(
-      `SELECT account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency,
+      `SELECT account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency,
               occurred_on, note, units_delta, counter_units_delta, flow_kind
          FROM movements WHERE id = ?`
     )

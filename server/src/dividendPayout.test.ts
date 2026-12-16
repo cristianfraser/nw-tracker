@@ -1,4 +1,5 @@
 import { foreignCashBalanceAt } from "./foreignCashAccounts.js";
+import { toMinorIn } from "./displayUnits.js";
 import { describe, expect, it, beforeAll, afterAll } from "vitest";
 import { db } from "./db.js";
 import { overrideFxDaily } from "./test/fxDailyFixture.js";
@@ -30,17 +31,17 @@ function insertValidatedTransfer(v: {
     db
       .prepare(
         `INSERT INTO movements (
-           account_id, from_account_id, to_account_id, amount, currency,
-           counter_amount, counter_currency, occurred_on, note,
+           account_id, from_account_id, to_account_id, amount_minor, currency,
+           counter_amount_minor, counter_currency, occurred_on, note,
            units_delta, flow_kind
          ) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         v.from_account_id,
         v.to_account_id,
-        v.amount,
+        toMinorIn(v.amount, v.currency),
         v.currency,
-        v.counter_amount,
+        v.counter_amount === null || v.counter_currency === null ? null : toMinorIn(v.counter_amount, v.counter_currency),
         v.counter_currency,
         v.occurred_on,
         v.note ?? FIXTURE_NOTE,

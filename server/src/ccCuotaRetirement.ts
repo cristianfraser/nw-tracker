@@ -30,6 +30,7 @@
  * payments — a dollar stream's ABONO DE DIVISAS), and the arithmetic is in that currency's smallest
  * coin (whole pesos, a dollar or euro stream's cents).
  */
+import { minorAmountSql } from "./moneySql.js";
 import { cacheKeyCcBillingPart } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
@@ -37,7 +38,6 @@ import { paymentLinesInStream } from "./cards/purchases.js";
 import { headerCarriedByBodyLine, headerPaymentEvents, statementPaymentKey } from "./cards/headerPayments.js";
 import { db } from "./db.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
-import { roundToCurrency } from "./displayUnits.js";
 
 /** A dated payment of a stream's billed debt, in the stream's currency. */
 export type StreamPaymentEvent = { iso: string; amount: number };
@@ -85,7 +85,7 @@ export function listStreamPaymentEventsForAccount(accountId: number, currency: s
     for (const r of lineRows) {
       const iso = normalizeTransactionDateIso(r.transaction_date);
       if (!iso) continue;
-      const amount = roundToCurrency(Math.abs(r.amount), currency);
+      const amount = Math.abs(r.amount);
       if (amount === 0) continue;
       const key = `${iso}|${amount}`;
       if (!byKey.has(key)) byKey.set(key, { iso, amount });
@@ -119,17 +119,17 @@ export function streamFacturadoByCloseIso(accountId: number, currency: string): 
     () => {
       const rows = db
         .prepare(
-          `SELECT statement_date, monto_facturado AS amt
+          `SELECT statement_date, ${minorAmountSql("monto_facturado_minor", "currency")} AS amt
            FROM cc_statements
            WHERE account_id = ? AND currency = ?
-             AND monto_facturado IS NOT NULL AND monto_facturado > 0`
+             AND monto_facturado_minor > 0`
         )
         .all(accountId, currency) as { statement_date: string; amt: number }[];
       const out = new Map<string, number>();
       for (const r of rows) {
         const iso = normalizeTransactionDateIso(r.statement_date);
         if (!iso) continue;
-        if (!out.has(iso)) out.set(iso, roundToCurrency(r.amt, currency));
+        if (!out.has(iso)) out.set(iso, r.amt);
       }
       return out;
     }

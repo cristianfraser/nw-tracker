@@ -48,10 +48,10 @@ describe("getAccountValuationTimeseries (cuota ledger without stored valuations)
 
     // A contribution in February, a fund switch received mid-April (a transfer leg carrying cuotas).
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta) VALUES (?, ?, 'clp', ?, ?, ?)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, ?, 'clp', ?, ?, ?)`
     ).run(afpId, 100 * px, "2025-02-10", "vitest contribution", 100);
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, ?, ?, 'clp', ?, ?, ?)`
     ).run(senderId, afpId, 40 * px, "2025-04-15", "vitest fund switch", 40);
 

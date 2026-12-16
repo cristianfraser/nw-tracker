@@ -225,7 +225,7 @@ describe("the property and mortgage pages on one ledger", () => {
       cuota(3, cuotaDates[2]!, 2770),
       cuota(4, cuotaDates[3]!, 2760),
     ];
-    const insMov = db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`);
+    const insMov = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`);
     for (const r of rows) {
       const p = insMov.run(prop, r.amount_clp, r.occurred_on, deptoPaymentHumanNote("property", r.cuota, false), null);
       insertLoanPaymentRow({ movement_id: Number(p.lastInsertRowid), loan_account_id: loan, leg: "property", origin: "import", ...loanPaymentColumnsFromPaymentRow(r) });

@@ -6,7 +6,9 @@
  * (`recordFiledF1040`, `linkF1040Settlement`); the 1040 page reads `filedF1040` and
  * `f1040Settlement`.
  */
+import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
+import { toMinorIn } from "../displayUnits.js";
 import { assertF1040Identities, isF1040Line, type F1040Lines } from "./identities.js";
 import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "../movementTransfer.js";
 import { US_FILING_STATUSES, type UsFilingStatus } from "../usLegalParameters.js";
@@ -99,7 +101,7 @@ export function linkF1040Settlement(input: { taxYear: number; movementId: number
   if (!filed) throw new Error(`1040 ${input.taxYear}: no filed return to settle`);
   const expected = f1040ExpectedSettlement(filed.lines);
   if (!expected) throw new Error(`1040 ${input.taxYear}: the filed return settles at zero`);
-  const m = db.prepare(`SELECT * FROM movements WHERE id = ?`).get(input.movementId) as MovementTransferRow | undefined;
+  const m = db.prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount FROM movements WHERE id = ?`).get(input.movementId) as MovementTransferRow | undefined;
   if (!m) throw new Error(`1040 ${input.taxYear}: no movement ${input.movementId}`);
   if (m.account_id == null || m.from_account_id != null || m.to_account_id != null) {
     throw new Error(`1040 ${input.taxYear}: movement ${input.movementId} is not a single-leg movement`);
@@ -121,9 +123,9 @@ export function linkF1040Settlement(input: { taxYear: number; movementId: number
     return;
   }
   db.prepare(
-    `INSERT INTO us_f1040_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount, description)
+    `INSERT INTO us_f1040_settlements (tax_year, kind, account_id, movement_id, occurred_on, amount_minor, description)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(input.taxYear, kind, m.account_id, input.movementId, m.occurred_on, Math.abs(signed), input.description);
+  ).run(input.taxYear, kind, m.account_id, input.movementId, m.occurred_on, toMinorIn(Math.abs(signed), "usd"), input.description); // convention-ok: a 1040 settlement is paid in dollars
 }
 
 export type F1040SettlementLink = {
@@ -151,7 +153,7 @@ export function f1040Settlement(taxYear: number): F1040Settlement | null {
   const expected = f1040ExpectedSettlement(filed.lines);
   const links = db
     .prepare(
-      `SELECT s.kind, s.account_id, a.name AS account_name, s.movement_id, s.occurred_on, s.amount, s.description
+      `SELECT s.kind, s.account_id, a.name AS account_name, s.movement_id, s.occurred_on, ${minorAmountSql("s.amount_minor", "'usd'")} AS amount, s.description
          FROM us_f1040_settlements s JOIN accounts a ON a.id = s.account_id
         WHERE s.tax_year = ? ORDER BY s.occurred_on, s.id`
     )

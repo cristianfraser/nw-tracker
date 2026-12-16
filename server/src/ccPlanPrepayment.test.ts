@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { toMinorIn } from "./displayUnits.js";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,10 +43,10 @@ describe("a plan the bank prepaid", () => {
         .prepare(
           `INSERT INTO cc_statements (
              account_id, card_group, source_pdf, statement_date, period_from, period_to,
-             card_last4, layout, currency, monto_facturado, next_period_from, next_period_to
+             card_last4, layout, currency, monto_facturado_minor, next_period_from, next_period_to
            ) VALUES (?, 'santander', ?, ?, ?, ?, ?, 'compact', ?, ?, ?, ?)`
         )
-        .run(accountId, opts.source, opts.date, opts.from ?? null, opts.to ?? null, LAST4, opts.currency, opts.monto ?? null, opts.nextFrom ?? null, opts.nextTo ?? null)
+        .run(accountId, opts.source, opts.date, opts.from ?? null, opts.to ?? null, LAST4, opts.currency, opts.monto == null ? null : toMinorIn(opts.monto, opts.currency), opts.nextFrom ?? null, opts.nextTo ?? null)
         .lastInsertRowid
     );
   }
@@ -60,7 +61,7 @@ describe("a plan the bank prepaid", () => {
     return Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key, parser_row_id, raw_line)
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key, parser_row_id, raw_line)
            VALUES (?, ?, ?, ?, 0, ?, ?, 'vitest')`
         )
         .run(statementId, `${Number(d)}/${Number(m)}/${y}`, merchant, clp, key, `web:${key}`).lastInsertRowid
@@ -248,7 +249,7 @@ describe("a plan the bank prepaid", () => {
     it("a plan with a cuota already billed is not a candidate", () => {
       const planId = addPlan();
       db.prepare(
-        `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, statement_date, amount, currency, cuota_current, cuota_total, source_pdf)
+        `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, statement_date, amount_minor, currency, cuota_current, cuota_total, source_pdf)
          VALUES (?, '2026-11-10', '23/10/2026', 11880, 'clp', 1, 6, 'vitest 2026-10-23 clp.pdf')`
       ).run(planId);
       expect(() => feed([prepagoRow()])).toThrow(/matches 0 plans/);

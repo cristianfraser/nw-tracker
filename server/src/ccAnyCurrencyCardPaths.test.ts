@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { aggregationCacheHasForTest, clearAggregationCache } from "./cacheRegistry.js";
 import { cacheKeyCcBillingDetail } from "./cacheFamilies.js";
@@ -19,6 +20,7 @@ import { dbLineToReconcileRow } from "./ccStatementImportReconcile.js";
 import { listCcStatementLinesForStatement } from "./ccStatementsDb.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { cardPaymentMoney, loadCardPaymentTransfers } from "./latestCardPayments.js";
 
@@ -144,8 +146,8 @@ for (const fx of FIXTURES) {
       cashId = cash.account_id;
       // The cash a hand payment will leave from, priced by the cost tracer at the day's stored rate.
       db.prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, 500, ?, ?, ?, 'deposit')`
-      ).run(cashId, fx.currency, `${y}-01-05`, NOTE);
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, ?, ?, ?, 'deposit')`
+      ).run(cashId, toMinorIn(500, fx.currency), fx.currency, `${y}-01-05`, NOTE);
       for (const [date, rate] of rateDays) {
         db.prepare(`INSERT OR REPLACE INTO ${fx.rateTable} (date, ${fx.rateColumn}) VALUES (?, ?)`).run(date, rate);
       }
@@ -153,15 +155,19 @@ for (const fx of FIXTURES) {
         Number(
           db
             .prepare(
-              `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_to, currency, layout, monto_facturado, pay_by)
+              `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_to, currency, layout, monto_facturado_minor, pay_by)
                VALUES (?, ?, ?, ?, ?, ?, 'compact', ?, ?)`
             )
-            .run(cardId, fx.cardGroup, `${NOTE}-${close}.pdf`, ddmm(close), ddmm(close), fx.currency, facturado, ddmm(payBy)).lastInsertRowid
+            .run(cardId, fx.cardGroup, `${NOTE}-${close}.pdf`, ddmm(close), ddmm(close), fx.currency, toMinorIn(facturado, fx.currency), ddmm(payBy)).lastInsertRowid
         );
-      const line = db.prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, kind, dedupe_key)
+      const lineStmt = db.prepare(
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, kind, dedupe_key)
          VALUES (?, ?, ?, ?, ?, 0, ?, ?)`
       );
+      const line = {
+        run: (st: number, d: string, m: string, amt: number, cur: string, kind: string, key: string) =>
+          lineStmt.run(st, d, m, toMinorIn(amt, cur), cur, kind, key),
+      };
       const a = statement(days.closeA, days.payByA, 200);
       line.run(a, ddmm(days.purchaseA), "LIBRERIA VITEST", 190, fx.currency, "card_purchase", `${NOTE}-a-purchase`);
       line.run(a, ddmm(days.interestA), "INTERESES", 10, fx.currency, "financing_charge", `${NOTE}-a-interest`);
@@ -169,9 +175,9 @@ for (const fx of FIXTURES) {
       line.run(b, ddmm(days.purchaseB), "CAFE VITEST", 80, fx.currency, "card_purchase", `${NOTE}-b-purchase`);
       line.run(b, ddmm(days.payment), "PAGO", -150, fx.currency, "card_payment", `${NOTE}-b-payment`);
       db.prepare(
-        `INSERT INTO cc_header_payment_legs (account_id, statement_close_iso, currency, paid_on, amount, source)
-         VALUES (?, ?, ?, ?, 30, 'pay_by')`
-      ).run(cardId, days.closeB, fx.currency, days.leg);
+        `INSERT INTO cc_header_payment_legs (account_id, statement_close_iso, currency, paid_on, amount_minor, source)
+         VALUES (?, ?, ?, ?, ?, 'pay_by')`
+      ).run(cardId, days.closeB, fx.currency, days.leg, toMinorIn(30, fx.currency));
       clearAggregationCache();
       const rows = buildFacturaciones(cardId, []);
       monthA = rows.find((r) => r.close_date_iso === days.closeA)!.billing_month;
@@ -234,16 +240,16 @@ for (const fx of FIXTURES) {
       expect(changeLogRows(floor, "cc_billing_month_metrics")).toBe(0);
       expect(listCcBillingMonthBalances(cardId)).toEqual(before);
 
-      const stmt = db.prepare(`UPDATE cc_statements SET monto_facturado = ? WHERE account_id = ? AND monto_facturado = ?`);
+      const stmt = db.prepare(`UPDATE cc_statements SET monto_facturado_minor = ? WHERE account_id = ? AND monto_facturado_minor = ?`);
       try {
-        stmt.run(81, cardId, 80);
+        stmt.run(toMinorIn(81, fx.currency), cardId, toMinorIn(80, fx.currency));
         clearAggregationCache();
         const floorChanged = changeLogFloor();
         recomputeCcBillingMonthBalances(cardId);
         expect(changeLogRows(floorChanged, "cc_billing_month_metrics")).toBeGreaterThan(0);
         expect(listCcBillingMonthBalances(cardId).find((r) => r.billing_month === monthB)!.facturado_by_currency[fx.currency]).toBe(81);
       } finally {
-        stmt.run(80, cardId, 81);
+        stmt.run(toMinorIn(80, fx.currency), cardId, toMinorIn(81, fx.currency));
         clearAggregationCache();
         recomputeCcBillingMonthBalances(cardId);
       }
@@ -316,7 +322,7 @@ for (const fx of FIXTURES) {
       const planted = listPlantedPaymentLines(cardId).find((p) => p.line_id === result.planted_line_id)!;
       expect(planted).toMatchObject({ currency: fx.currency, amount: 12.35, paid_on: days.manual });
       const stored = db
-        .prepare(`SELECT merchant, amount, currency, kind FROM cc_statement_lines WHERE id = ?`)
+        .prepare(`SELECT merchant, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, kind FROM cc_statement_lines WHERE id = ?`)
         .get(result.planted_line_id) as { merchant: string; amount: number; currency: string; kind: string };
       // The card's main statement is in this currency, so its payment is a «PAGO».
       expect(stored).toEqual({ merchant: "PAGO", amount: -12.35, currency: fx.currency, kind: "card_payment" });
@@ -348,10 +354,13 @@ for (const fx of FIXTURES) {
           )
           .run(cardId, fx.cardGroup, `${NOTE}-traspaso-${other}.pdf`, ddmm(days.closeB), ddmm(days.closeB), other, ddmm(days.payByB)).lastInsertRowid
       );
-      const line = db.prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, kind, dedupe_key)
+      const lineStmt = db.prepare(
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, kind, dedupe_key)
          VALUES (?, ?, 'TRASPASO DEUDA VITEST', ?, ?, 0, 'card_debt_transfer', ?)`
       );
+      const line = {
+        run: (st: number, d: string, amt: number, cur: string, key: string) => lineStmt.run(st, d, toMinorIn(amt, cur), cur, key),
+      };
       const toLine = Number(line.run(mainStatement, ddmm(days.purchaseB), toAmount, fx.currency, `${NOTE}-traspaso-to`).lastInsertRowid);
       const fromLine = Number(line.run(otherStatement, ddmm(days.purchaseB), -fromAmount, other, `${NOTE}-traspaso-from`).lastInsertRowid);
       try {
@@ -376,7 +385,7 @@ for (const fx of FIXTURES) {
         expect(to.frame_value).toBe(toAmount);
         expect(from).toMatchObject({ currency: other, amount: -fromAmount, frame_value: -to.frame_value! });
         // A conversion far from the stored rate of the close is two unrelated lines.
-        db.prepare(`UPDATE cc_statement_lines SET amount = ? WHERE id = ?`).run(toAmount * 2, toLine);
+        db.prepare(`UPDATE cc_statement_lines SET amount_minor = ? WHERE id = ?`).run(toMinorIn(toAmount * 2, fx.currency), toLine);
         expect(() => computeCcTraspasoDeudaPairsForAccount(cardId)).toThrow(/implied rate .* is more than a factor of/);
         // The cargo belongs on the main statement: two legs outside it do not pair.
         db.prepare(`UPDATE cc_statement_lines SET currency = ? WHERE id = ?`).run(other, toLine);
@@ -444,7 +453,7 @@ for (const fx of FIXTURES) {
       const stored = () =>
         db
           .prepare(
-            `SELECT l.merchant, l.amount, l.currency, s.monto_facturado, s.monto_pagado_anterior, s.next_period_to
+            `SELECT l.merchant, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, ${minorAmountSql("s.monto_facturado_minor", "s.currency")} AS monto_facturado, ${minorAmountSql("s.monto_pagado_anterior_minor", "s.currency")} AS monto_pagado_anterior, s.next_period_to
              FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
              WHERE s.account_id = ? AND s.statement_date = ?`
           )

@@ -9,8 +9,8 @@ function newFlow(): number {
   const id = Number(
     db
       .prepare(
-        `INSERT INTO flows (kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount, currency)
-         SELECT kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount, currency
+        `INSERT INTO flows (kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount_minor, currency)
+         SELECT kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount_minor, currency
          FROM flows ORDER BY id LIMIT 1`
       )
       .run().lastInsertRowid
@@ -23,7 +23,7 @@ function newAnnulment(flowId: number): number {
   const id = Number(
     db
       .prepare(
-        `INSERT INTO cc_annulled_purchases (account_id, currency, amount, merchant, purchase_date, annulled_on, basis, flow_id)
+        `INSERT INTO cc_annulled_purchases (account_id, currency, amount_minor, merchant, purchase_date, annulled_on, basis, flow_id)
          VALUES (?, 'clp', 1234, 'VITEST ANNUL MERGE', '2037-01-05', '2037-01-06', 'manual', ?)`
       )
       .run(accountId, flowId).lastInsertRowid

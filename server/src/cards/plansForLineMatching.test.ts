@@ -14,13 +14,13 @@ describe("plansForLineMatchingOnFile", () => {
     const planId = Number(
       db
         .prepare(
-          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
            VALUES (?, 'A', 'vitest-plans-matching', '2036-03-02', 60002, 'clp', 6, 'VITEST TIENDA', 'pdf')`
         )
         .run(card).lastInsertRowid
     );
     const pay = db.prepare(
-      `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount, currency, cuota_current, cuota_total) VALUES (?, ?, ?, 'clp', ?, 6)`
+      `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount_minor, currency, cuota_current, cuota_total) VALUES (?, ?, ?, 'clp', ?, 6)`
     );
     pay.run(planId, "2036-03-10", 60_003, 0);
     pay.run(planId, "2036-04-10", 10_001, 1);

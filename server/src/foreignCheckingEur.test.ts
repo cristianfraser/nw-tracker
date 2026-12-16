@@ -5,6 +5,7 @@
  * converts into one euro transfer and back; the bank's stated euro balance is judged to the cent;
  * and a euro listing confirms the transfer leg it lists.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 import { addDaysIso } from "nw-tracker-contracts";
@@ -39,8 +40,8 @@ describe("a euro checking account on the bank side", () => {
     const note = `import:cartola|${on.slice(0, 7)}|Madrid|${description}|doc:vitest-eur${idx}|on:${on}|amt:${Math.round(eur * 100)}|idx:${980 + idx}`;
     const id = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'eur', ?, ?, ?)`)
-        .run(checkingEur, Math.abs(eur), on, note, eur > 0 ? "deposit" : "withdrawal").lastInsertRowid
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'eur', ?, ?, ?)`)
+        .run(checkingEur, Math.round(Math.abs(eur) * 100), on, note, eur > 0 ? "deposit" : "withdrawal").lastInsertRowid
     );
     // A statement row states its listing, as the cartola import writes it.
     recordBankListingFacts(id, { bank_day: on, description, document_no: `vitest-eur${idx}`, period_month: on.slice(0, 7), branch: "Madrid", position: 980 + idx }, db);
@@ -133,14 +134,14 @@ describe("a euro checking account on the bank side", () => {
     const out = listed("VITEST TRASPASO A AHORRO", -250.75, 5, pairDay);
     const inn = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, 250.75, 'eur', ?, 'vitest eur savings in', 'deposit')`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, 25075, 'eur', ?, 'vitest eur savings in', 'deposit')`)
         .run(savingsEur, pairDay).lastInsertRowid
     );
     movements.push(inn);
     // A same-cents row in another currency never pairs.
     const usdTwin = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, 250.75, 'usd', ?, 'vitest usd twin', 'deposit')`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, 25075, 'usd', ?, 'vitest usd twin', 'deposit')`)
         .run(savingsEur, pairDay).lastInsertRowid
     );
     movements.push(usdTwin);
@@ -154,20 +155,20 @@ describe("a euro checking account on the bank side", () => {
 
     const before = { checking: foreignCashBalanceAt(checkingEur, today), savings: foreignCashBalanceAt(savingsEur, today) };
     const { converted } = convertMirrorPairs([{ out_movement_id: out, in_movement_id: inn }]);
-    const transfer = db.prepare(`SELECT amount, currency, from_account_id, to_account_id FROM movements WHERE id = ?`).get(converted[0]!.transfer_movement_id);
+    const transfer = db.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, currency, from_account_id, to_account_id FROM movements WHERE id = ?`).get(converted[0]!.transfer_movement_id);
     expect(transfer).toEqual({ amount: 250.75, currency: "eur", from_account_id: checkingEur, to_account_id: savingsEur });
     expect(foreignCashBalanceAt(checkingEur, today)).toBe(before.checking);
     expect(foreignCashBalanceAt(savingsEur, today)).toBe(before.savings);
     // The merge keeps each leg signed in its own currency.
     const merge = db
-      .prepare(`SELECT out_amount, out_currency, in_amount, in_currency FROM movement_mirror_merges WHERE transfer_movement_id = ?`)
+      .prepare(`SELECT ${minorAmountSql("out_amount_minor", "out_currency")} AS out_amount, out_currency, ${minorAmountSql("in_amount_minor", "in_currency")} AS in_amount, in_currency FROM movement_mirror_merges WHERE transfer_movement_id = ?`)
       .get(converted[0]!.transfer_movement_id);
     expect(merge).toEqual({ out_amount: -250.75, out_currency: "eur", in_amount: 250.75, in_currency: "eur" });
 
     const restored = undoMirrorConversion(converted[0]!.transfer_movement_id);
     movements.push(restored.restored_out_id, restored.restored_in_id);
     const legs = db
-      .prepare(`SELECT account_id, amount, currency, flow_kind FROM movements WHERE id IN (?, ?) ORDER BY id`)
+      .prepare(`SELECT account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, flow_kind FROM movements WHERE id IN (?, ?) ORDER BY id`)
       .all(restored.restored_out_id, restored.restored_in_id);
     expect(legs).toEqual([
       { account_id: checkingEur, amount: 250.75, currency: "eur", flow_kind: "withdrawal" },
@@ -198,7 +199,7 @@ describe("a euro checking account on the bank side", () => {
     const transfer = Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note) VALUES (?, ?, 75.5, 'eur', ?, 'vitest eur transfer')`
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 7550, 'eur', ?, 'vitest eur transfer')`
         )
         .run(checkingEur, savingsEur, transferDay).lastInsertRowid
     );

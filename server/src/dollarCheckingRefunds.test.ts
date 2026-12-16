@@ -4,6 +4,7 @@
  * debits, which the expense lines show.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { toMinorIn } from "./displayUnits.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
 import { getCcExpensePurchaseNote, setCcExpensePurchaseNote } from "./ccExpensePurchaseNotes.js";
 import { listForeignCheckingAccountIds } from "./checkingCartolaLoaders.js";
@@ -36,8 +37,8 @@ describe("a dollar checking account's refunds and notes", () => {
     const note = `import:cartola|${month}|Austin|${description}|doc:vitest-refund${idx}|on:${day}|amt:${Math.round(usd * 100)}|idx:${930 + idx}`;
     const id = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'usd', ?, ?, ?)`)
-        .run(accountId, Math.abs(usd), day, note, usd > 0 ? "fx_purchase" : "withdrawal").lastInsertRowid
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'usd', ?, ?, ?)`)
+        .run(accountId, toMinorIn(Math.abs(usd), "usd"), day, note, usd > 0 ? "fx_purchase" : "withdrawal").lastInsertRowid
     );
     ids.push(id);
     stateListingFactsOfFixtures();

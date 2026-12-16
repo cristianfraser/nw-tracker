@@ -2,6 +2,7 @@
  * What must hold after a synthetic database is generated. A failure throws (the build fails; the live demo
  * keeps its previous version). The report is printed by the generate script.
  */
+import { minorAmountSql } from "../moneySql.js";
 import { checkDemoIncomeRegime } from "./incomeRegimes.js";
 import { foreignCashBalanceAt } from "../foreignCashAccounts.js";
 import type { EmploymentPayslipsApplyDetails } from "nw-tracker-contracts";
@@ -42,6 +43,7 @@ import { buildDashboardCcUpcomingPayments } from "../dashboardCcUpcomingPayments
 import { ccOwedByCurrency } from "../ccOwedByCurrency.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { HOME_CURRENCY } from "../displayUnits.js";
+import { PAYSLIP_LINES_SQL } from "../payslipLines.js";
 
 /** A UF figure as the generator stores it: 4 decimals. */
 export const roundStoredUf = (v: number): number => Math.round(v * 1e4) / 1e4;
@@ -222,7 +224,7 @@ function checkUsChapter(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, prob
   // Day by day, every movement the app reads on the account (statement rows and transfers).
   const rows = db
     .prepare(
-      `SELECT id, account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, units_delta, flow_kind
+      `SELECT id, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, occurred_on, note, units_delta, flow_kind
        FROM movements WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?`
     )
     .all(usId, usId, usId) as MovementTransferRow[];
@@ -269,7 +271,7 @@ function checkUsChapter(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, prob
     if (Math.abs(savingsUsd - expectedSavings) > 0.005) problems.push(`US savings: app balance US$ ${savingsUsd}, story balance US$ ${expectedSavings}`);
     const savingsRows = db
       .prepare(
-        `SELECT id, account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, units_delta, flow_kind
+        `SELECT id, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, occurred_on, note, units_delta, flow_kind
          FROM movements WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?`
       )
       .all(savingsId, savingsId, savingsId) as MovementTransferRow[];
@@ -291,7 +293,7 @@ function checkUsChapter(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, prob
       db
         .prepare(
           `SELECT SUBSTR(w.pay_date, 1, 4) AS year, l.kind AS kind, SUM(l.amount) AS total
-             FROM payslip_lines l JOIN payroll_work_earnings w ON w.id = l.payslip_id
+             FROM ${PAYSLIP_LINES_SQL} l JOIN payroll_work_earnings w ON w.id = l.payslip_id
             WHERE w.jurisdiction = 'us' GROUP BY year, l.kind`
         )
         .all() as { year: string; kind: string; total: number }[]
@@ -361,10 +363,10 @@ function checkOptionsWheel(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, p
     if (dayBefore !== 0 || optionContractsThroughDate(id, c.soldOn) !== -1) problems.push(`options: ${c.occ} is not short one contract from its sale day ${c.soldOn}`);
   }
   const sum = (sql: string) => (db.prepare(sql).get() as { s: number | null }).s ?? 0;
-  const premiums = sum(`SELECT SUM(amount) AS s FROM movements WHERE flow_kind = 'option_sell_open'`);
+  const premiums = sum(`SELECT SUM(${minorAmountSql("amount_minor", "currency")}) AS s FROM movements WHERE flow_kind = 'option_sell_open'`);
   if (cents(premiums) !== cents(cs.reduce((a, c) => a + c.premiumUsd, 0))) problems.push(`options: premiums on the ledger ${premiums}, the story's ${cs.reduce((a, c) => a + c.premiumUsd, 0)}`);
   const assigned = cs.filter((c) => c.outcome === "assigned");
-  const links = db.prepare(`SELECT s.amount AS amount, s.units_delta AS units, s.flow_kind AS kind FROM option_assignments l JOIN movements s ON s.id = l.stock_movement_id`).all() as {
+  const links = db.prepare(`SELECT ${minorAmountSql("s.amount_minor", "s.currency")} AS amount, s.units_delta AS units, s.flow_kind AS kind FROM option_assignments l JOIN movements s ON s.id = l.stock_movement_id`).all() as {
     amount: number;
     units: number;
     kind: string;
@@ -590,9 +592,9 @@ function checkAbroadCards(ledger: Ledger, ids: Map<Acct, number>, problems: stri
     const frame = cardBillingCurrency(cardId);
     const statements = db
       .prepare(
-        `SELECT s.id, s.statement_date, s.monto_facturado,
-                COALESCE((SELECT SUM(l.amount) FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 0 AND l.kind <> 'card_payment'), 0) AS charges,
-                COALESCE((SELECT SUM(l.cuota_amount) FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 1 AND l.nro_cuota_current >= 1), 0) AS cuotas,
+        `SELECT s.id, s.statement_date, ${minorAmountSql("s.monto_facturado_minor", "s.currency")} AS monto_facturado,
+                COALESCE((SELECT ${minorAmountSql("SUM(l.amount_minor)", "s.currency")} FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 0 AND l.kind <> 'card_payment'), 0) AS charges,
+                COALESCE((SELECT ${minorAmountSql("SUM(l.cuota_amount_minor)", "s.currency")} FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 1 AND l.nro_cuota_current >= 1), 0) AS cuotas,
                 (SELECT COUNT(*) FROM cc_statement_lines l WHERE l.statement_id = s.id) AS lines
            FROM cc_statements s WHERE s.account_id = ? AND s.source_kind != 'listing_open'`
       )
@@ -607,14 +609,14 @@ function checkAbroadCards(ledger: Ledger, ids: Map<Acct, number>, problems: stri
     }
     const paymentLines = db
       .prepare(
-        `SELECT l.transaction_date AS day, l.amount FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+        `SELECT l.transaction_date AS day, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
           WHERE s.account_id = ? AND l.currency = ? AND l.installment_flag = 0 AND l.kind = 'card_payment'`
       )
       .all(cardId, frame) as { day: string; amount: number }[];
     // What reached the card in its own currency: the transfer's amount, or its counter leg (the euros a dollar autopay bought).
     const transfers = db
       .prepare(
-        `SELECT occurred_on AS day, CASE WHEN currency = ? THEN amount ELSE counter_amount END AS amount
+        `SELECT occurred_on AS day, CASE WHEN currency = ? THEN ${minorAmountSql("amount_minor", "currency")} ELSE ${minorAmountSql("counter_amount_minor", "counter_currency")} END AS amount
            FROM movements WHERE from_account_id = ? AND to_account_id = ? AND flow_kind = 'pago_tarjeta' AND (currency = ? OR counter_currency = ?)`
       )
       .all(frame, usId, cardId, frame, frame) as { day: string; amount: number }[];
@@ -717,7 +719,7 @@ function checkCardPlans(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, prob
     // open cycle is the next statement's.
     const story = ledger.plans.filter((p) => p.card === card.key && (p.preambleClose ?? p.firstClose) <= today);
     const rows = db
-      .prepare(`SELECT id, merchant, purchase_date, total_amount, currency, cuotas_totales FROM cc_installment_purchases WHERE account_id = ?`)
+      .prepare(`SELECT id, merchant, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales FROM cc_installment_purchases WHERE account_id = ?`)
       .all(cardId) as { id: number; merchant: string; purchase_date: string; total_amount: number; currency: string; cuotas_totales: number }[];
     if (rows.length !== story.length) problems.push(`${label}: ${story.length} plans in the story, ${rows.length} on file`);
     const split = cuotaSplitRuleOfIssuer(card.issuer);
@@ -736,7 +738,7 @@ function checkCardPlans(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, prob
         problems.push(`${label} ${p.merchant}: on file ${row.currency} ${row.total_amount} in ${row.cuotas_totales}, story ${p.currency} ${p.total} in ${p.cuotas}`);
       }
       const printed = db
-        .prepare(`SELECT cuota_current, amount, currency FROM cc_installment_payments WHERE purchase_id = ? AND cuota_current >= 1`)
+        .prepare(`SELECT cuota_current, ${minorAmountSql("amount_minor", "currency")} AS amount, currency FROM cc_installment_payments WHERE purchase_id = ? AND cuota_current >= 1`)
         .all(row.id) as { cuota_current: number; amount: number; currency: string }[];
       const issuerSplit = splitPrincipalIntoCuotaAmounts(p.total, p.cuotas, currencyMinorDigits(p.currency), split.split);
       for (const c of printed) {

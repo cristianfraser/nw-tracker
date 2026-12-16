@@ -33,6 +33,7 @@
  * mails of equal money are two events, each booked once). Mail dates are authoritative — there
  * is no bank-date skew on this side — so the window is same-day only.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { marketSymbol } from "./marketSymbols.js";
 import { accountsWithEquityTicker } from "./accountEquityTicker.js";
 import { createPanelAccount } from "./createPanelAccount.js";
@@ -81,7 +82,7 @@ function tryRacionalCashAccountId(currency: "clp" | "usd"): number | null { // c
 const mailChileYmd = notificationChileYmd;
 
 const stmtSameDayTransfers = db.prepare(
-  `SELECT id, amount, counter_amount FROM movements
+  `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount FROM movements
    WHERE occurred_on = ? AND from_account_id = ? AND to_account_id = ? AND currency = ?`
 );
 

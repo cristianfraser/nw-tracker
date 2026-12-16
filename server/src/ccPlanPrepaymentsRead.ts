@@ -9,6 +9,7 @@
  * normal bucket line that bills in the open facturación — puts the same debt back as facturado:
  * the prepayment moves debt from the plan remainder to the bill and is never new debt.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 
 export type PlanPrepaymentRow = {
@@ -24,7 +25,7 @@ export type PlanPrepaymentRow = {
   credit_line_id: number | null;
 };
 
-const COLUMNS = `purchase_id, account_id, paid_on, amount, currency, line_id, credit_line_id`;
+const COLUMNS = `purchase_id, account_id, paid_on, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, line_id, credit_line_id`;
 
 export function planPrepaymentRows(accountId: number): PlanPrepaymentRow[] {
   return db

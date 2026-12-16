@@ -66,7 +66,7 @@ describe("CLP ledger cash and checking: USD deposits event by event", () => {
     ]);
 
     const single = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind)
        VALUES (?, ?, 'clp', ?, ?, ?)`
     );
     single.run(clpId, 1_000_000, `${M1}-10`, FIXTURE_NOTE, null);
@@ -75,7 +75,7 @@ describe("CLP ledger cash and checking: USD deposits event by event", () => {
     single.run(checkingId, 300_000, `${M1}-12`, FIXTURE_NOTE, null);
     single.run(checkingId, -250_000, `${M3}-25`, FIXTURE_NOTE, null);
     db.prepare(
-      `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
        VALUES (NULL, ?, ?, 400000, 'clp', ?, ?)`
     ).run(clpId, checkingId, `${M3}-05`, FIXTURE_NOTE);
   });

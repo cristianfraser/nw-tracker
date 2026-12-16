@@ -61,7 +61,7 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
       movementTarget(r, "to_account_id"),
     ],
     watch: [
-      "account_id", "from_account_id", "to_account_id", "amount", "currency", "counter_amount",
+      "account_id", "from_account_id", "to_account_id", "amount_minor", "currency", "counter_amount_minor",
       "counter_currency", "occurred_on", "units_delta", "counter_units_delta", "flow_kind",
     ],
   },
@@ -77,7 +77,7 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
     ],
     watch: [
       "account_id", "statement_date", "period_from", "period_to", "pay_by", "currency",
-      "monto_pagado_anterior", "monto_pagado_anterior_date", "source_pdf",
+      "monto_pagado_anterior_minor", "monto_pagado_anterior_date", "source_pdf",
     ],
     // A statement header (pay-by, payment date) affects its whole billing period.
     rule: { backDays: 45 },
@@ -92,14 +92,14 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
       },
     ],
     watch: [
-      "statement_id", "transaction_date", "posting_date", "amount", "currency", "installment_flag",
+      "statement_id", "transaction_date", "posting_date", "amount_minor", "currency", "installment_flag",
       "dedupe_key", "merchant",
     ],
   },
   {
     table: "cc_installment_purchases",
     targets: (r) => [{ account: `${r}.account_id`, date: `${r}.purchase_date` }],
-    watch: ["account_id", "purchase_date", "total_amount", "currency", "cuotas_totales", "merchant"],
+    watch: ["account_id", "purchase_date", "total_amount_minor", "currency", "cuotas_totales", "merchant"],
   },
   {
     table: "cc_installment_payments",
@@ -109,7 +109,7 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
         date: `(SELECT purchase_date FROM cc_installment_purchases WHERE id = ${r}.purchase_id)`,
       },
     ],
-    watch: ["purchase_id", "pay_by_date", "amount", "currency"],
+    watch: ["purchase_id", "pay_by_date", "amount_minor", "currency"],
   },
   {
     table: "cc_traspaso_deuda_links",
@@ -120,7 +120,7 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
           WHERE l.id = ${r}.from_line_id)`,
       },
     ],
-    watch: ["account_id", "to_line_id", "from_line_id", "to_amount", "from_amount"],
+    watch: ["account_id", "to_line_id", "from_line_id", "to_amount_minor", "from_amount_minor"],
     rule: { backDays: 75 },
   },
   {
@@ -146,8 +146,8 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
       },
     ],
     watch: [
-      "movement_id", "leg", "cuota", "loan_currency", "balance_after", "payment_currency",
-      "principal", "extra_principal", "interest",
+      "movement_id", "leg", "cuota", "loan_currency", "balance_after_minor", "payment_currency",
+      "principal_minor", "extra_principal_minor", "interest_minor",
     ],
   },
   {
@@ -251,7 +251,7 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
   {
     table: "cc_header_payment_legs",
     targets: (r) => [{ account: `${r}.account_id`, date: `MIN(${r}.paid_on, ${r}.statement_close_iso)` }],
-    watch: ["account_id", "statement_close_iso", "currency", "paid_on", "amount"],
+    watch: ["account_id", "statement_close_iso", "currency", "paid_on", "amount_minor"],
     // A leg is header evidence of its statement: it can move the whole billing period.
     rule: { backDays: 45 },
   },
@@ -285,7 +285,7 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
     // A card's cupo per currency re-reads the card's whole history.
     table: "credit_card_cupos",
     targets: (r) => [{ account: `${r}.account_id`, date: FULL_HISTORY }],
-    watch: ["account_id", "currency", "amount"],
+    watch: ["account_id", "currency", "amount_minor"],
   },
   {
     // A feed close's SALDO INICIAL per currency re-frames its billing month.
@@ -296,7 +296,7 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
         date: `(SELECT close_date FROM cc_feed_billing_closes WHERE id = ${r}.close_id)`,
       },
     ],
-    watch: ["close_id", "currency", "amount"],
+    watch: ["close_id", "currency", "amount_minor"],
     rule: { backDays: 45 },
   },
   {
@@ -304,7 +304,7 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
     // its annulment on `annulled_on`; `bank_credit` drops the annulment leg).
     table: "cc_annulled_purchases",
     targets: (r) => [{ account: `${r}.account_id`, date: `${r}.purchase_date` }],
-    watch: ["account_id", "currency", "amount", "purchase_date", "annulled_on", "bank_credit"],
+    watch: ["account_id", "currency", "amount_minor", "purchase_date", "annulled_on", "bank_credit"],
   },
   {
     // A prepaid plan leaves its card's installment remainders and cuota schedule (from the plan's
@@ -316,7 +316,7 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
         date: `COALESCE((SELECT p.purchase_date FROM cc_installment_purchases p WHERE p.id = ${r}.purchase_id), ${r}.paid_on)`,
       },
     ],
-    watch: ["account_id", "purchase_id", "paid_on", "amount", "currency"],
+    watch: ["account_id", "purchase_id", "paid_on", "amount_minor", "currency"],
   },
 ];
 

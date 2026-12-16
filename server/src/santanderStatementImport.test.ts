@@ -192,7 +192,7 @@ describe("santanderStatementImport", () => {
     if (id == null) return;
     db.prepare(
       `INSERT INTO cc_installment_purchases
-         (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+         (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
        VALUES (?, 'vitest-json', 'VITEST-JSON-R1', '2026-04-01', 60000, 'clp', 6, 'MUEBLES VITEST', 'pdf')`
     ).run(id);
     expect(resolveJsonCuotaCanonicalRowId(id, "vitest-json", "2026-04-01", 60_000, 6, "MUEBLES VITEST")).toBe(
@@ -357,8 +357,8 @@ describe("santanderStatementImport", () => {
     ).run(id);
     const oldStmt = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, merchant, amount, currency, installment_flag, transaction_date, dedupe_key)
-       VALUES (?, 'ABONO DE DIVISAS', -84.77, 'usd', 0, '31/7/2026', 'vitest-json-echo-old')`
+      `INSERT INTO cc_statement_lines (statement_id, merchant, amount_minor, currency, installment_flag, transaction_date, dedupe_key)
+       VALUES (?, 'ABONO DE DIVISAS', -8477, 'usd', 0, '31/7/2026', 'vitest-json-echo-old')`
     ).run(oldStmt);
 
     const echo = [

@@ -7,6 +7,7 @@
  * returns both and writes one notification, so an unattended import cannot drop them unnoticed.
  * A fold where only one row holds anything, or all hold the same, is reported by `folded` alone.
  */
+import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
 import { insertAppMessage } from "../appMessages.js";
 import { statementLineDateIso } from "../ccInstallmentPayBy.js";
@@ -41,7 +42,7 @@ export type CardLineFoldConflict = {
 };
 
 const selLine = db.prepare(
-  `SELECT l.id, l.merchant, l.transaction_date, l.posting_date, l.amount, l.currency FROM cc_statement_lines l WHERE l.id = ?`
+  `SELECT l.id, l.merchant, l.transaction_date, l.posting_date, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency FROM cc_statement_lines l WHERE l.id = ?`
 );
 const selNotes = db.prepare(`SELECT portion, piece_seq, notes AS v FROM flow_notes WHERE flow_id = ?`);
 const selCategories = db.prepare(

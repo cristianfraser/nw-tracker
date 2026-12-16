@@ -46,7 +46,7 @@ beforeAll(() => {
       .run(accountId).lastInsertRowid
   );
   const insLine = db.prepare(
-    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+    `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
      VALUES (?, ?, ?, ?, 0, ?)`
   );
   insLine.run(statementId, "10/04/2026", "VITEST STORE", 120000, "vitest-daily-owed-1");
@@ -91,7 +91,7 @@ describe("CC per-day owed-on-date", () => {
     // Warm the memo, then add a line the memo doesn't know about.
     expect(markAt("2026-04-18")).toBe(120000);
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
        VALUES (?, '18/04/2026', 'VITEST STORE 2', 50000, 0, 'vitest-daily-owed-3')`
     ).run(statementId);
     expect(markAt("2026-04-18")).toBe(170000);
@@ -105,7 +105,7 @@ describe("CC per-day owed-on-date", () => {
       db
         .prepare(
           `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date,
-             period_from, period_to, currency, monto_pagado_anterior, monto_pagado_anterior_date)
+             period_from, period_to, currency, monto_pagado_anterior_minor, monto_pagado_anterior_date)
            VALUES (?, 'santander', 'vitest-daily-owed-2.pdf', '25/05/2026', '23/04/2026',
              '25/05/2026', 'clp', 170000, '2026-05-08')`
         )
@@ -125,7 +125,7 @@ describe("CC per-day owed-on-date", () => {
     const purchaseId = Number(
       db
         .prepare(
-          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source, dedupe_key)
+          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source, dedupe_key)
            VALUES (?, 'santander', 'vitest-daily-owed-purchase', '2026-04-22', 300000, 'clp', 3, 'VITEST CUOTAS', 'manual', 'vitest-daily-owed-purchase')`
         )
         .run(accountId).lastInsertRowid
@@ -147,14 +147,14 @@ describe("CC per-day owed-on-date", () => {
       db
         .prepare(
           `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date,
-             period_from, period_to, currency, monto_pagado_anterior, monto_pagado_anterior_date)
+             period_from, period_to, currency, monto_pagado_anterior_minor, monto_pagado_anterior_date)
            VALUES (?, 'santander', 'vitest-daily-owed-3.pdf', '23/06/2026', '25/05/2026',
              '23/06/2026', 'clp', 60000, '2026-06-09')`
         )
         .run(accountId).lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
        VALUES (?, '09/06/2026', 'MONTO CANCELADO', -60000, 0, 'vitest-daily-owed-4')`
     ).run(legacyStatementId);
     try {

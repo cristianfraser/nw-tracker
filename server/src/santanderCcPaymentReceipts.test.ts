@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 import { db } from "./db.js";
@@ -76,7 +77,7 @@ describe("santanderCcPaymentReceipts", () => {
 
   function insertCheckingDebit(occurredOn: string, amount: number): number {
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, ?, 'clp', ?, ?)`
     ).run(
       checkingAccountId(),
@@ -175,9 +176,9 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
   ): { amount: number; currency: string }[] {
     return db
       .prepare(
-        `SELECT l.amount, l.currency FROM cc_statement_lines l
+        `SELECT ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency FROM cc_statement_lines l
          JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ? AND l.merchant = ? AND l.currency = ? AND ROUND(ABS(l.amount), 2) = ROUND(?, 2)`
+         WHERE s.account_id = ? AND l.merchant = ? AND l.currency = ? AND ROUND(ABS(${minorAmountSql("l.amount_minor", "l.currency")}), 2) = ROUND(?, 2)`
       )
       .all(masterId, merchant, currency, absAmount) as { amount: number; currency: string }[];
   }
@@ -192,7 +193,7 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
     created.push(id);
 
     const mv = db
-      .prepare(`SELECT from_account_id, to_account_id, amount, currency, counter_amount, occurred_on, flow_kind FROM movements WHERE id = ?`)
+      .prepare(`SELECT from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, occurred_on, flow_kind FROM movements WHERE id = ?`)
       .get(id) as Record<string, unknown>;
     expect(mv).toMatchObject({
       from_account_id: checkingId,
@@ -236,7 +237,7 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
     expect(result.status).toBe("synthesized");
     created.push(result.movement_id!);
     const mv = db
-      .prepare(`SELECT amount, currency, counter_amount, counter_currency FROM movements WHERE id = ?`)
+      .prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency FROM movements WHERE id = ?`)
       .get(result.movement_id!) as Record<string, unknown>;
     expect(mv).toEqual({ amount: 115733, currency: "clp", counter_amount: 123.45, counter_currency: "usd" });
     const lines = cardLines(master, "ABONO DE DIVISAS", 123.45, "usd");

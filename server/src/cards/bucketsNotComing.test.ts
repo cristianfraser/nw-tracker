@@ -1,4 +1,6 @@
+import { minorAmountSql } from "../moneySql.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toMinorIn } from "../displayUnits.js";
 import { db } from "../db.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { parsedStatements, type ParsedRecord } from "../test/parsedStatementRecords.js";
@@ -50,10 +52,10 @@ describe("a bucket whose statement is not coming", () => {
     Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
            VALUES (?, ?, ?, ?, 'usd', 0, ?, ?, 'vitest')`
         )
-        .run(bucket, day, merchant, amount, `vitest-nc|${merchant}`, `web:vitest-nc|${merchant}`).lastInsertRowid
+        .run(bucket, day, merchant, toMinorIn(amount, "usd"), `vitest-nc|${merchant}`, `web:vitest-nc|${merchant}`).lastInsertRowid
     );
   const bucketOf = (lineId: number) =>
     db
@@ -103,7 +105,7 @@ describe("a bucket whose statement is not coming", () => {
       removed_without_pair: [],
     });
     expect(
-      db.prepare(`SELECT currency, amount, merchant, purchase_date, annulled_on, basis FROM cc_annulled_purchases WHERE account_id = ?`).all(accountId)
+      db.prepare(`SELECT currency, ${minorAmountSql("amount_minor", "currency")} AS amount, merchant, purchase_date, annulled_on, basis FROM cc_annulled_purchases WHERE account_id = ?`).all(accountId)
     ).toEqual([{ currency: "usd", amount: 12.5, merchant: "CLOUD NC", purchase_date: "2026-06-10", annulled_on: "2026-06-20", basis: "statement_close" }]);
     expect(bucketOf(inCycle)).toBeUndefined();
     const openBm = billingMonthForManualLedgerPurchase(accountId)!;
@@ -130,7 +132,7 @@ describe("a bucket whose statement is not coming", () => {
     // July's peso statement lands with no card write behind it: June is closed, its dollars proven
     // not coming, and the bucket is still on file (`settleBucketsOfStatementsNotComing` not run).
     db.prepare(
-      `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, layout, currency, monto_facturado)
+      `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, layout, currency, monto_facturado_minor)
        VALUES (?, 'santander', 'vitest-not-coming 2026-07-20 clp raw.pdf', '20/07/2026', '21/06/2026', '20/07/2026', ?, 'compact', 'clp', 30000)`
     ).run(accountId, LAST4);
     expect(pdfClosedBillingMonthsForAccount(accountId).has("2026-06")).toBe(true);

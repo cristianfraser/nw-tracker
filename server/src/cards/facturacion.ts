@@ -16,6 +16,7 @@
  * first-cuota timing `ccCuotaPurchaseKinds.ts` (by the issuer's data) — both data-driven.
  * The feed-close writer and the statement cross-check stay in `ccBillingCloses.ts`.
  */
+import { minorAmountSql } from "../moneySql.js";
 import { ccIssuerSlugForMasterAccount } from "../ccIssuerForAccount.js";
 import { ccIssuerBySlug } from "../ccIssuers.js";
 import { db } from "../db.js";
@@ -102,7 +103,7 @@ function daysBetweenIso(fromIso: string, toIso: string): number {
 
 /** The columns of a feed close with its per-currency SALDO INICIAL (alias `c`). */
 export const FEED_CLOSE_COLUMNS_SQL = `c.id, c.account_id, c.billing_month, c.close_date,
-  (SELECT json_group_object(a.currency, a.amount) FROM cc_feed_billing_close_amounts a WHERE a.close_id = c.id) AS saldo_inicial_json,
+  (SELECT json_group_object(a.currency, ${minorAmountSql("a.amount_minor", "a.currency")}) FROM cc_feed_billing_close_amounts a WHERE a.close_id = c.id) AS saldo_inicial_json,
   c.first_seen_at, c.last_seen_at, c.source_file`;
 
 type FeedCloseDbRow = Omit<CcFeedBillingClose, "saldo_inicial" | "saldo_inicial_clp" | "saldo_inicial_usd"> & {

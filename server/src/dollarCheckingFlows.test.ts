@@ -31,8 +31,8 @@ describe("a dollar checking account in the flows", () => {
     const note = `import:cartola|${month}|Austin|${description}|doc:vitest${idx}|on:${day}|amt:${Math.round(usd * 100)}|idx:${900 + idx}`;
     const id = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'usd', ?, ?, ?)`)
-        .run(accountId, Math.abs(usd), day, note, usd > 0 ? "fx_purchase" : "withdrawal").lastInsertRowid
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'usd', ?, ?, ?)`)
+        .run(accountId, Math.round(Math.abs(usd) * 100), day, note, usd > 0 ? "fx_purchase" : "withdrawal").lastInsertRowid
     );
     ids.push(id);
     stateListingFactsOfFixtures();
@@ -56,7 +56,7 @@ describe("a dollar checking account in the flows", () => {
     const debit = listed("VITEST GROCERY AUSTIN", -87.34, 1);
     const manual = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, 10, 'usd', ?, 'a hand entry', 'withdrawal')`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, 1000, 'usd', ?, 'a hand entry', 'withdrawal')`)
         .run(accountId, day).lastInsertRowid
     );
     ids.push(manual);
@@ -88,7 +88,7 @@ describe("a dollar checking account in the flows", () => {
   it("a listed row that moves no dollars throws", () => {
     const id = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 5, 'usd', ?, ?)`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 500, 'usd', ?, ?)`)
         .run(accountId, day, `import:cartola|${month}|Austin|VITEST NO KIND|on:${day}|amt:500|idx:950`).lastInsertRowid
     );
     ids.push(id);
@@ -116,9 +116,9 @@ describe("a dollar purchase of fund units", () => {
   });
 
   it("is a deposit event at its dollars, in pesos at the day's rate", () => {
-    db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta) VALUES (?, 624, 'usd', ?, '401(k) contribution', 24.5)`).run(accountId, day);
+    db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, 62400, 'usd', ?, '401(k) contribution', 24.5)`).run(accountId, day);
     // A single-leg dollar row with no units moves no capital here (as before).
-    db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 50, 'usd', ?, 'no units')`).run(accountId, day);
+    db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 5000, 'usd', ?, 'no units')`).run(accountId, day);
     const events = loadMergedDepositInflowEvents([accountId]).get(accountId) ?? [];
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ occurred_on: day, amt_usd: 624 });

@@ -31,6 +31,7 @@
  * exact pesos, bank date inside the posting window of the payment date
  * (`bankDateMatchesTransferDate`).
  */
+import { minorAmountSql } from "./moneySql.js";
 import type {
   CardListingLine,
   CardPaymentReceiptApplyDetails,
@@ -225,7 +226,7 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
     .prepare(
       `SELECT m.id, m.occurred_on, ${BANK_POSTED_ON_SQL} AS bank_posted_on FROM movements m ${BANK_POSTING_JOIN_SQL}
        WHERE m.account_id = ? AND m.from_account_id IS NULL AND m.to_account_id IS NULL
-         AND m.currency = 'clp' AND ROUND(m.amount) = ROUND(?)
+         AND m.currency = 'clp' AND ROUND(${minorAmountSql("m.amount_minor", "m.currency")}) = ROUND(?)
          AND ${BANK_POSTED_ON_SQL} > ?
        ORDER BY ${BANK_POSTED_ON_SQL}`
     )

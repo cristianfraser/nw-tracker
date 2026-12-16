@@ -21,6 +21,8 @@
  * reworded, folded) the registration goes and a manual payment is stamped confirmed
  * ({@link settlePlantedPaymentsOfListing}). Several candidates on either side: nothing pairs, reported.
  */
+import { minorAmountSql } from "./moneySql.js";
+import { toMinorIn, roundToMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { isCcPaymentOrUsdDebtAbonoMerchant } from "./ccPaymentLines.js";
@@ -108,7 +110,7 @@ export function isPaymentLikeCreditMerchant(merchant: string | null | undefined)
 export function listPlantedPaymentLines(accountId: number): PlantedPaymentRow[] {
   return db
     .prepare(
-      `SELECT line_id, account_id, source, currency, amount, paid_on
+      `SELECT line_id, account_id, source, currency, ${minorAmountSql("amount_minor", "currency")} AS amount, paid_on
        FROM cc_planted_payment_lines WHERE account_id = ? ORDER BY paid_on, line_id`
     )
     .all(accountId) as PlantedPaymentRow[];
@@ -157,9 +159,9 @@ export function recordPlantedPaymentLine(
     const lineId = unplanted[unplanted.length - 1];
     if (lineId == null) throw new Error(`Account ${accountId}: planted payment line ${dedupeKey} is not on file`);
     db.prepare(
-      `INSERT INTO cc_planted_payment_lines (line_id, account_id, source, currency, amount, paid_on)
+      `INSERT INTO cc_planted_payment_lines (line_id, account_id, source, currency, amount_minor, paid_on)
        VALUES (?, ?, ?, ?, ?, ?)`
-    ).run(lineId, accountId, source, payment.currency, payment.amount, payment.paid_on);
+    ).run(lineId, accountId, source, payment.currency, toMinorIn(payment.amount, payment.currency), payment.paid_on);
     return { kind: "planted", line_id: lineId };
   }
   if (already != null) return { kind: "already_planted", line_id: already };
@@ -183,11 +185,11 @@ export function confirmManualPaymentForPlanted(planted: PlantedPaymentRow, bankM
      SET confirmed_on = ?, confirmed_by_line_merchant = ?
      WHERE id = (
        SELECT id FROM cc_manual_payments
-       WHERE card_account_id = ? AND currency = ? AND ABS(amount - ?) < 0.005 AND paid_on = ?
+       WHERE card_account_id = ? AND currency = ? AND amount_minor = ? AND paid_on = ?
          AND confirmed_on IS NULL
        ORDER BY id LIMIT 1
      )`
-  ).run(chileCalendarTodayYmd(), bankMerchant, planted.account_id, planted.currency, planted.amount, planted.paid_on);
+  ).run(chileCalendarTodayYmd(), bankMerchant, planted.account_id, planted.currency, roundToMinorIn(planted.amount, planted.currency), planted.paid_on);
 }
 
 /** A planted payment line the listing planner paired with a bank row (`cards/listingLinePlan.ts` pass 1 or 4d), or folded into the bank's own line (4d). */

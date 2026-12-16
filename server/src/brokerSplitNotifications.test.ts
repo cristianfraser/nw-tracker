@@ -62,8 +62,8 @@ describe("Racional split notices", () => {
         .run(group.id, TICKER).lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, flow_kind, units_delta)
-       VALUES (?, ?, 600, 'usd', '2025-04-01', 'stock_buy', 2)`
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, flow_kind, units_delta)
+       VALUES (?, ?, 60000, 'usd', '2025-04-01', 'stock_buy', 2)`
     ).run(usd.id, stock);
     db.prepare(`INSERT INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, '2025-04-07', 300, 'usd')`).run(TICKER);
   });

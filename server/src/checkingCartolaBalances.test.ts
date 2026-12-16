@@ -78,7 +78,7 @@ describe("checkingCartolaBalances", () => {
     const accountId = createSyntheticAnchorAccount();
     const other = db.prepare(`SELECT id FROM accounts WHERE id <> ? ORDER BY id LIMIT 1`).get(accountId) as { id: number };
     const ins = db.prepare(
-      `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, ?, ?, ?, 'clp', ?, 'vitest checking cumsum')`
     );
     // Past dates: a read at today or later counts every movement already on file (displayLedgerCutoffYmd).
@@ -119,7 +119,7 @@ describe("checkingCartolaBalances", () => {
         seedCartolaImport(accountId, TEST_MONTH_LATE, 900, 500);
 
         db.prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
            VALUES (?, -100, 'clp', ?, ?, NULL)`
         ).run(
           accountId,
@@ -160,7 +160,7 @@ describe("checkingCartolaBalances", () => {
         expect(before?.amount_clp).toBe(900);
 
         db.prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
            VALUES (?, 50, 'clp', ?, 'manual gap-fill', NULL)`
         ).run(accountId, `${TEST_MONTH_LATE}-15`);
 
@@ -235,11 +235,11 @@ describe("cartola-derived anchor with transfer legs", () => {
       // One single-leg credit and one OUTBOUND transfer leg (account_id NULL — the shape the
       // broken query dropped). Net movement effect: +5x.xxx − 3x.xxx = +20.000.
       db.prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
          VALUES (?, 50000, 'clp', ?, 'import:cartola|2099-01|1|abono')`
       ).run(accountId, `${TEST_MONTH_EARLY}-15`);
       db.prepare(
-        `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note)
+        `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
          VALUES (?, ?, 30000, 'clp', ?, 'vitest transfer leg')`
       ).run(accountId, counterpartId, `${TEST_MONTH_EARLY}-20`);
 
@@ -273,13 +273,13 @@ describe("bank posting day: a transfer the bank posted in the next month", () =>
     let transferId = 0;
     try {
       db.prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
          VALUES (?, 500000, 'clp', ?, 'import:cartola|2099-01|1|abono')`
       ).run(accountId, `${TEST_MONTH_EARLY}-15`);
       transferId = Number(
         db
           .prepare(
-            `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind)
+            `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind)
              VALUES (?, ?, 200000, 'clp', ?, 'vitest card payment', 'pago_tarjeta')`
           )
           .run(accountId, cardId, `${TEST_MONTH_EARLY}-30`).lastInsertRowid
@@ -343,7 +343,7 @@ describe("bank posting day: a transfer the bank posted in the next month", () =>
       transferId = Number(
         db
           .prepare(
-            `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind)
+            `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind)
              VALUES (?, ?, 70000, 'clp', ?, 'vitest mirror payment', 'pago_tarjeta')`
           )
           .run(accountId, cardId, `${TEST_MONTH_EARLY}-26`).lastInsertRowid
@@ -383,7 +383,7 @@ describe("forward-posted rows: display balance vs strict reconciliation", () => 
       const yesterday = chileCalendarAddDays(today, -1);
       const nextMonthDay = chileCalendarAddDays(monthEnd, 1);
       const ins = db.prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
       );
       ins.run(accountId, 50000, yesterday, "vitest-forward-past");
       ins.run(accountId, -30000, nextMonthDay, "vitest-forward-next-month");

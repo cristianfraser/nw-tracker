@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { describe, expect, it, beforeAll, afterAll } from "vitest";
 import { db } from "./db.js";
 import { outflowFlowClaimKey } from "./flowsCheckingGastos.js";
@@ -38,7 +39,7 @@ function insLeg(accountId: number, amount: number, ymd: string, units: number | 
   return Number(
     db
       .prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, units_delta, note) VALUES (?,?,'clp',?,?,?)`
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, units_delta, note) VALUES (?,?,'clp',?,?,?)`
       )
       .run(accountId, amount, ymd, units, note).lastInsertRowid
   );
@@ -47,7 +48,7 @@ function insLeg(accountId: number, amount: number, ymd: string, units: number | 
 function movement(id: number) {
   return db
     .prepare(
-      `SELECT id, account_id, from_account_id, to_account_id, amount, currency, occurred_on, units_delta, note
+      `SELECT id, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, occurred_on, units_delta, note
        FROM movements WHERE id = ?`
     )
     .get(id) as
@@ -135,7 +136,7 @@ describe("convertMirrorPairs", () => {
 
     // The original legs' exact content lives in movement_mirror_merges (undo payload).
     const merge = db
-      .prepare(`SELECT * FROM movement_mirror_merges WHERE transfer_movement_id = ?`)
+      .prepare(`SELECT *, ${minorAmountSql("out_amount_minor", "out_currency")} AS out_amount, ${minorAmountSql("in_amount_minor", "in_currency")} AS in_amount FROM movement_mirror_merges WHERE transfer_movement_id = ?`)
       .get(t.id) as {
       out_movement_id: number;
       out_note: string | null;
@@ -357,7 +358,7 @@ describe("the legs' flow identity through a conversion and its undo", () => {
     const bill = () =>
       Number(
         db
-          .prepare(`INSERT INTO expense_entries (amount, currency, spent_on, category, expense_account_id) VALUES (6060607, 'clp', '2026-05-31', 'rent', ?)`)
+          .prepare(`INSERT INTO expense_entries (amount_minor, currency, spent_on, category, expense_account_id) VALUES (6060607, 'clp', '2026-05-31', 'rent', ?)`)
           .run(placeId).lastInsertRowid
       );
     const outId = insLeg(genericId, -6_060_607, "2026-05-11");
@@ -412,7 +413,7 @@ describe("reconciliation outflow keys for mirror-merge transfers", () => {
 
     const plain = db
       .prepare(
-        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note)
+        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
          VALUES (NULL, ?, ?, 303031, 'clp', '2026-04-28', ?)`
       )
       .run(generic2Id, checkingId, `${NOTE}|plain-transfer`).lastInsertRowid;

@@ -5,6 +5,7 @@ import { importCcListingLines } from "./accountImports.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { APP_STORE_MERCHANT, deriveMerchantChargeLinks, onBillingCycle, shortAppLabel } from "./merchantExpenseNotes.js";
 import { applyMerchantPurchaseDocument } from "./merchantPurchaseDocumentApply.js";
 import { IngestConflict } from "./ingestReceiver.js";
@@ -49,14 +50,14 @@ describe("merchantExpenseNotes", () => {
     const pr = `vitest-appstore|${seq}`;
     db.prepare(
       `INSERT INTO cc_statement_lines (
-         statement_id, transaction_date, merchant, currency, amount, amount_orig, orig_currency,
+         statement_id, transaction_date, merchant, currency, amount_minor, amount_orig, orig_currency,
          installment_flag, dedupe_key, parser_row_id, raw_line
        ) VALUES (?, ?, ?, 'usd', ?, ?, ?, 0, ?, ?, 'vitest')`
     ).run(
       statementId,
       date,
       opts.merchant ?? "APPLE.COM/BILL",
-      opts.usd ?? (opts.pesos != null ? opts.pesos / FX : null),
+      opts.usd != null || opts.pesos != null ? toMinorIn((opts.usd ?? opts.pesos! / FX), "usd") : null,
       opts.pesos ?? null,
       opts.pesos != null ? "clp" : null,
       pr,

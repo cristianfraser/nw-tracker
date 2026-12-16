@@ -33,7 +33,7 @@ describe("CLP-quoted equity MTM (.SN)", () => {
     const movId = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind, units_delta)
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
            VALUES (?, 2_966_600, 'clp', '2026-01-15', 'vitest-clp-equity-buy', 'stock_buy', 2282)`
         )
         .run(accountId).lastInsertRowid
@@ -82,7 +82,7 @@ describe("CLP-quoted equity MTM (.SN)", () => {
     const movId = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind, units_delta)
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
            VALUES (?, 2_985_000, 'clp', '2099-07-03', 'vitest-clp-display-buy', 'stock_buy', 2282)`
         )
         .run(accountId).lastInsertRowid
@@ -147,7 +147,7 @@ describe("CLP cash receiving a stock_sell is not an equity account", () => {
     const buyId = Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind, units_delta)
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
            VALUES (?, ?, 2_954_094, 'clp', '2026-01-15', 'vitest-clp-sell-buy', 'stock_buy', 2259)`
         )
         .run(walletId, equityId).lastInsertRowid
@@ -155,7 +155,7 @@ describe("CLP cash receiving a stock_sell is not an equity account", () => {
     const sellId = Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind, units_delta)
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
            VALUES (?, ?, 2_992_723, 'clp', '2026-02-20', 'vitest-clp-sell-sell', 'stock_sell', 2259)`
         )
         .run(equityId, walletId).lastInsertRowid

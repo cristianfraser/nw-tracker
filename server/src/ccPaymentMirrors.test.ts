@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { loadMergedDepositInflowEventsBankDated } from "./accountDeposits.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -5,6 +6,7 @@ import { listStreamPaymentEventsForAccount } from "./ccCuotaRetirement.js";
 import { ccPaymentPairingsWithoutEvidence } from "./ccPaymentMirrorEvidence.js";
 import { convertCcPaymentMirrors, listCcPaymentMirrorCandidates } from "./ccPaymentMirrors.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { netDepositFlowBetween } from "./flowsDeposits.js";
 import { undoMirrorConversion } from "./movementMirrorConvert.js";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
@@ -72,7 +74,7 @@ beforeAll(() => {
   pagoLineId = Number(
     db
       .prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
          VALUES (?, '09/04/2037', 'MONTO CANCELADO', -487331, 0, 'vitest-ccpago-line-1')`
       )
       .run(lineStatementId).lastInsertRowid
@@ -82,7 +84,7 @@ beforeAll(() => {
     db
       .prepare(
         `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, currency,
-           monto_pagado_anterior, monto_pagado_anterior_date)
+           monto_pagado_anterior_minor, monto_pagado_anterior_date)
          VALUES (?, 'santander', 'vitest-ccpago-hdr.pdf', '25/05/2037', '22/04/2037', '25/05/2037', 'clp', -612443, '2037-05-07')`
       )
       .run(ccId).lastInsertRowid
@@ -90,7 +92,7 @@ beforeAll(() => {
 
   // Checking debits, cartola-dated one day after each card credit (the classic skew).
   const insMov = db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
   );
   cleanupMovementIds.push(
     Number(
@@ -183,14 +185,14 @@ describe("listCcPaymentMirrorCandidates", () => {
       Number(
         db
           .prepare(
-            `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+            `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
              VALUES (?, ?, 'MONTO CANCELADO', ?, 0, ?)`
           )
           .run(lineStatementId, `1${5 + i}/04/2037`, -amount, `vitest-ccpago-line-x${i}`).lastInsertRowid
       )
     );
     const ins = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
     );
     ins.run(vistaId, -211_111, "2037-04-16", "vitest|Traspaso Internet a T. Crédito|vista");
     ins.run(savingsId, -322_222, "2037-04-17", "vitest|Traspaso Internet a T. Crédito|savings");
@@ -216,13 +218,13 @@ describe("a transfer to Khipu", () => {
     const lineId = Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
            VALUES (?, '18/04/2037', 'PAGO', -48250, 0, 'vitest-ccpago-khipu')`
         )
         .run(lineStatementId).lastInsertRowid
     );
     const ins = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
     );
     // The card's PAGO one day before the debit (posted the next business day).
     const paid = Number(ins.run(checkingId, -48_250, "2037-04-19", "vitest|0000000000 Transf a khipu CLBS E|a").lastInsertRowid);
@@ -250,19 +252,19 @@ describe("an undated header payment's legs", () => {
       db
         .prepare(
           `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, currency,
-             monto_pagado_anterior)
+             monto_pagado_anterior_minor)
            VALUES (?, 'santander', 'vitest-ccpago-legs.pdf', '24/06/2037', '25/05/2037', '24/06/2037', 'clp', -1000000)`
         )
         .run(ccId).lastInsertRowid
     );
     const insLeg = db.prepare(
-      `INSERT INTO cc_header_payment_legs (account_id, statement_close_iso, currency, paid_on, amount, source)
+      `INSERT INTO cc_header_payment_legs (account_id, statement_close_iso, currency, paid_on, amount_minor, source)
        VALUES (?, '2037-06-24', 'clp', ?, ?, 'bank_debit')`
     );
-    insLeg.run(ccId, "2037-06-03", 400_000);
-    insLeg.run(ccId, "2037-06-10", 600_000);
+    insLeg.run(ccId, "2037-06-03", toMinorIn(400_000, "clp"));
+    insLeg.run(ccId, "2037-06-10", toMinorIn(600_000, "clp"));
     const ins = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
     );
     const d1 = Number(ins.run(checkingId, -400_000, "2037-06-03", "vitest|Traspaso Internet a T. Crédito|leg1").lastInsertRowid);
     const d2 = Number(ins.run(checkingId, -600_000, "2037-06-10", "vitest|Traspaso Internet a T. Crédito|leg2").lastInsertRowid);
@@ -342,7 +344,7 @@ describe("convertCcPaymentMirrors", () => {
     expect(getFlowNote(checkingId, transferKey)).toBe("vitest pago note");
     expect(loadCcExpensePurchaseBigGroups().get(transferKey)).toBe(BIG_GROUP);
     const transfer = db
-      .prepare(`SELECT * FROM movements WHERE id = ?`)
+      .prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount FROM movements WHERE id = ?`)
       .get(converted[0]!.transfer_movement_id) as {
       account_id: number | null;
       from_account_id: number;
@@ -361,7 +363,7 @@ describe("convertCcPaymentMirrors", () => {
     expect(transfer.flow_kind).toBe("pago_tarjeta");
 
     const merge = db
-      .prepare(`SELECT * FROM movement_mirror_merges WHERE transfer_movement_id = ?`)
+      .prepare(`SELECT *, ${minorAmountSql("out_amount_minor", "out_currency")} AS out_amount, ${minorAmountSql("in_amount_minor", "in_currency")} AS in_amount FROM movement_mirror_merges WHERE transfer_movement_id = ?`)
       .get(converted[0]!.transfer_movement_id) as {
       out_occurred_on: string;
       out_amount: number;
@@ -393,7 +395,7 @@ describe("convertCcPaymentMirrors", () => {
     // Undo: the checking leg comes back exactly; the transfer disappears.
     const restored = undoMirrorConversion(converted[0]!.transfer_movement_id);
     const back = db
-      .prepare(`SELECT account_id, amount, currency, occurred_on, note FROM movements WHERE id = ?`)
+      .prepare(`SELECT account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, occurred_on, note FROM movements WHERE id = ?`)
       .get(restored.restored_out_id) as {
       account_id: number;
       amount: number;
@@ -428,7 +430,7 @@ describe("convertCcPaymentMirrors", () => {
       },
     ]);
     const merge = db
-      .prepare(`SELECT * FROM movement_mirror_merges WHERE transfer_movement_id = ?`)
+      .prepare(`SELECT *, ${minorAmountSql("out_amount_minor", "out_currency")} AS out_amount, ${minorAmountSql("in_amount_minor", "in_currency")} AS in_amount FROM movement_mirror_merges WHERE transfer_movement_id = ?`)
       .get(converted[0]!.transfer_movement_id) as {
       in_statement_id: number | null;
       in_statement_line_id: number | null;
@@ -453,15 +455,15 @@ describe("convertCcPaymentMirrors", () => {
     const abonoLineId = Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key)
-           VALUES (?, '09/06/2037', 'ABONO DE DIVISAS', -123.45, 'usd', 0, 'vitest-ccpago-usd-1')`
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key)
+           VALUES (?, '09/06/2037', 'ABONO DE DIVISAS', -12345, 'usd', 0, 'vitest-ccpago-usd-1')`
         )
         .run(usdStatementId).lastInsertRowid
     );
     const outId = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
            VALUES (?, -115733, 'clp', '2037-06-10', 'vitest|Egreso por Compra de Divisas|z')`
         )
         .run(checkingId).lastInsertRowid
@@ -481,7 +483,7 @@ describe("convertCcPaymentMirrors", () => {
         { out_movement_id: outId, statement_line_id: abonoLineId },
       ]);
       const transfer = db
-        .prepare(`SELECT * FROM movements WHERE id = ?`)
+        .prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount FROM movements WHERE id = ?`)
         .get(converted[0]!.transfer_movement_id) as {
         from_account_id: number;
         to_account_id: number;
@@ -526,8 +528,8 @@ describe("convertCcPaymentMirrors", () => {
     const abonoLineId = Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key)
-           VALUES (?, '09/08/2037', 'ABONO DE DIVISAS', -100, 'eur', 0, 'vitest-ccpago-eur-1')`
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key)
+           VALUES (?, '09/08/2037', 'ABONO DE DIVISAS', -10000, 'eur', 0, 'vitest-ccpago-eur-1')`
         )
         .run(eurStatementId).lastInsertRowid
     );
@@ -535,7 +537,7 @@ describe("convertCcPaymentMirrors", () => {
     const outId = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
            VALUES (?, -106000, 'clp', '2037-08-10', 'vitest|Egreso por Compra de Divisas|eur')`
         )
         .run(checkingId).lastInsertRowid
@@ -550,7 +552,7 @@ describe("convertCcPaymentMirrors", () => {
       expect(cand.blocked).toBe(false);
       const { converted } = convertCcPaymentMirrors([{ out_movement_id: outId, statement_line_id: abonoLineId }]);
       const transfer = db
-        .prepare(`SELECT amount, currency, counter_amount, counter_currency, flow_kind FROM movements WHERE id = ?`)
+        .prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, flow_kind FROM movements WHERE id = ?`)
         .get(converted[0]!.transfer_movement_id);
       expect(transfer).toEqual({ amount: 106000, currency: "clp", counter_amount: 100, counter_currency: "eur", flow_kind: "pago_tarjeta" });
       const restored = undoMirrorConversion(converted[0]!.transfer_movement_id);
@@ -576,8 +578,8 @@ describe("convertCcPaymentMirrors", () => {
     const abonoLineId = Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key)
-           VALUES (?, '09/07/2037', 'ABONO DE DIVISAS', -900.00, 'usd', 0, 'vitest-ccpago-usd-2')`
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key)
+           VALUES (?, '09/07/2037', 'ABONO DE DIVISAS', -90000, 'usd', 0, 'vitest-ccpago-usd-2')`
         )
         .run(usdStatementId).lastInsertRowid
     );
@@ -585,7 +587,7 @@ describe("convertCcPaymentMirrors", () => {
     const outId = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
            VALUES (?, -21930, 'clp', '2037-07-10', 'vitest|Egreso por Compra de Divisas|w')`
         )
         .run(checkingId).lastInsertRowid
@@ -609,7 +611,7 @@ describe("convertCcPaymentMirrors", () => {
  */
 describe("a converted pair when its statement rows are replaced", () => {
   const insMovement = () =>
-    db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`);
+    db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`);
 
   it("is never offered again after a re-import, and pairing stops once its payment is gone", () => {
     if (checkingId == null || ccId == null) return;
@@ -622,7 +624,7 @@ describe("a converted pair when its statement rows are replaced", () => {
         .run(ccId).lastInsertRowid
     );
     const insLine = db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
        VALUES (?, '09/10/2037', 'MONTO CANCELADO', -271000, 0, 'vitest-ccpago-reimport-1')`
     );
     const lineId = Number(insLine.run(statementId).lastInsertRowid);
@@ -647,7 +649,7 @@ describe("a converted pair when its statement rows are replaced", () => {
       // purchase line the parse now emits first.
       db.prepare(`DELETE FROM cc_statement_lines WHERE statement_id = ?`).run(statementId);
       db.prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
          VALUES (?, '03/10/2037', 'VITEST SHOP', 10000, 0, 'vitest-ccpago-reimport-0')`
       ).run(statementId);
       const reimportedId = Number(insLine.run(statementId).lastInsertRowid);
@@ -683,7 +685,7 @@ describe("a converted pair when its statement rows are replaced", () => {
     const pastedId = Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
            VALUES (?, '09/11/2037', 'PAGO', -333000, 0, 'vitest-ccpago-bucket-1')`
         )
         .run(bucketId).lastInsertRowid
@@ -710,7 +712,7 @@ describe("a converted pair when its statement rows are replaced", () => {
         db
           .prepare(
             `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, currency,
-               monto_pagado_anterior, monto_pagado_anterior_date)
+               monto_pagado_anterior_minor, monto_pagado_anterior_date)
              VALUES (?, 'santander', 'vitest-ccpago-bucket-close.pdf', '22/11/2037', '23/10/2037', '22/11/2037', 'clp', -333000, '2037-11-09')`
           )
           .run(ccId).lastInsertRowid
@@ -745,7 +747,7 @@ describe("CLP payment evidence (mirror pairing and cuota retirement)", () => {
         .run(ccId).lastInsertRowid
     );
     const insLine = db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, installment_flag, dedupe_key)
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
        VALUES (?, ?, ?, ?, 0, ?)`
     );
     const abonoLineId = Number(
@@ -755,7 +757,7 @@ describe("CLP payment evidence (mirror pairing and cuota retirement)", () => {
     // purchase on this card, not a payment of it.
     insLine.run(statementId, "06/08/2037", "PAGO EN LINEA PROM. CMR FALABE", -271828, "vitest-ccpago-abono-2");
     const insOut = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
     );
     const abonoOutId = Number(
       insOut.run(checkingId, -314159, "2037-08-06", "vitest|Traspaso Internet a T. Crédito|abono")
@@ -792,7 +794,7 @@ describe("CLP payment evidence (mirror pairing and cuota retirement)", () => {
       db
         .prepare(
           `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, currency,
-             monto_pagado_anterior, monto_pagado_anterior_date)
+             monto_pagado_anterior_minor, monto_pagado_anterior_date)
            VALUES (?, 'santander', 'vitest-ccpago-baddate.pdf', '23/09/2037', '23/08/2037', '23/09/2037', 'clp', -123457, '07/09/2037')`
         )
         .run(ccId).lastInsertRowid

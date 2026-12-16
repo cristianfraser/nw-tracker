@@ -14,11 +14,11 @@ const payslips: number[] = [];
 function payslip(month: string, unemployment: number): void {
   const id = Number(
     db
-      .prepare(`INSERT INTO payroll_work_earnings (period_month, employer_name, liquido, source_pdf) VALUES (?, ?, 900000, ?)`)
+      .prepare(`INSERT INTO payroll_work_earnings (period_month, employer_name, liquido_minor, source_pdf) VALUES (?, ?, 900000, ?)`)
       .run(month, PREFIX, `${PREFIX}-${month}.pdf`).lastInsertRowid
   );
   payslips.push(id);
-  db.prepare(`INSERT INTO payslip_lines (payslip_id, position, side, section, label, amount, kind) VALUES (?, 0, 'descuento', 'legal', 'Seguro de cesantía', ?, 'unemployment')`).run(
+  db.prepare(`INSERT INTO payslip_lines (payslip_id, position, side, section, label, amount_minor, kind) VALUES (?, 0, 'descuento', 'legal', 'Seguro de cesantía', ?, 'unemployment')`).run(
     id,
     unemployment
   );

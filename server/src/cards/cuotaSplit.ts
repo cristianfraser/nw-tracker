@@ -11,6 +11,7 @@
  * remainder (up to N − 1 coins from the regular cuota). An issuer whose split no stored statement
  * evidences (`CcCuotaSplitRule.evidenced`) is matched by either split.
  */
+import { roundToMinor } from "nw-tracker-contracts/formats/money";
 import type { CcCuotaSplit } from "../ccIssuers.js";
 import { requireAt } from "../requireAt.js";
 
@@ -59,11 +60,6 @@ export type PlanCuotaFacts = {
   printedCuotas: readonly number[];
 };
 
-function toMinor(amount: number, minorDigits: number): number {
-  // A cuota stated in cents is read in whole cents (30,10 × 100 is not exactly 3010 in floats).
-  return Math.round(amount * 10 ** minorDigits);
-}
-
 /**
  * Whether `cuota` (in the plan's currency, counted in `minorDigits`) is one of the plan's cuotas: one
  * of the cuotas statements printed for it, or one of the amounts its issuer's split of its total gives
@@ -82,16 +78,15 @@ export function printedCuotaMatcher(plan: PlanCuotaFacts, minorDigits: number): 
   const rules = plan.split.evidenced ? [plan.split.split] : SPLITS;
   let printed: ReadonlySet<number> | undefined;
   const splits: (ReadonlySet<number> | undefined)[] = [];
-  const minorSet = (amounts: readonly number[]) => new Set(amounts.map((a) => toMinor(a, minorDigits)));
+  const minorSet = (amounts: readonly number[]) => new Set(amounts.map((a) => roundToMinor(a, minorDigits)));
   return (cuota) => {
-    const c = toMinor(cuota, minorDigits);
-    // A set finds NaN where `===` never matched it: a cuota that is no number matches nothing.
-    const isNumber = !Number.isNaN(c);
+    // A cuota that is no finite number throws here (`roundToMinor`), before any set is built.
+    const c = roundToMinor(cuota, minorDigits);
     printed ??= minorSet(plan.printedCuotas);
-    if (isNumber && printed.has(c)) return true;
+    if (printed.has(c)) return true;
     for (let i = 0; i < rules.length; i++) {
       const split = (splits[i] ??= minorSet(splitPrincipalIntoCuotaAmounts(plan.total, plan.cuotas, minorDigits, requireAt(rules, i, "split rules"))));
-      if (isNumber && split.has(c)) return true;
+      if (split.has(c)) return true;
     }
     return false;
   };

@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { putFlowCategory } from "./flows/flowCategories.js";
 import {
   findOneShotLinesOfPlan,
@@ -9,6 +10,7 @@ import { db } from "./db.js";
 import { compareArrival, flowArrival, recordCardLineFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { ensureFlowForKey, flowIdForKey, mergeFlowInto } from "./flows/flowIdentity.js";
 import { WHOLE_FLOW_PIECE } from "./flows/flowKeyedAssignments.js";
+import { flowPartAmountSql } from "./flows/flowParts.js";
 import { keepEvidenceAsHistory } from "./flows/flowEvidence.js";
 import { insertAppMessage } from "./appMessages.js";
 import {
@@ -174,7 +176,7 @@ function refusePlanMerges(plan: CardLinePlan): {
 
 export const PLAN_MERGE_REFUSED_TITLE = "Card line merge refused";
 
-const selLineLabel = db.prepare(`SELECT merchant, transaction_date, posting_date, amount, currency FROM cc_statement_lines WHERE id = ?`);
+const selLineLabel = db.prepare(`SELECT merchant, transaction_date, posting_date, ${minorAmountSql("amount_minor", "currency")} AS amount, currency FROM cc_statement_lines WHERE id = ?`);
 
 function lineLabel(lineId: number): string {
   const l = selLineLabel.get(lineId) as
@@ -290,7 +292,7 @@ export function applyCardLinePlanDetailed(
 export type CcCrossImportDedupePlan = CardLinePlan & { removed_line_ids: number[] };
 
 const selPlanForKey = db.prepare(
-  `SELECT id, flow_id, source, twin_index, purchase_date, total_amount, currency, cuotas_totales, merchant FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
+  `SELECT id, flow_id, source, twin_index, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales, merchant FROM cc_installment_purchases WHERE id = ? AND account_id = ?`
 );
 const selFlowHasParts = db.prepare(`SELECT 1 FROM flow_parts WHERE flow_id = ? LIMIT 1`);
 
@@ -335,10 +337,10 @@ const PIECES_DROPPED_TITLE = "Card line pieces dropped";
  * purchase again). The two user-driven paths refuse instead ({@link cardLineHasPieces}).
  */
 function dropLinePieces(lineFlow: number, lineId: number, planId: number): CardLinePiecesDropped | null {
-  const pieces = db.prepare(`SELECT amount FROM flow_parts WHERE flow_id = ? AND kind = 'piece' ORDER BY seq`).all(lineFlow) as { amount: number }[];
+  const pieces = db.prepare(`SELECT ${flowPartAmountSql("p", "(SELECT currency FROM flows WHERE id = p.flow_id)")} AS amount FROM flow_parts p WHERE p.flow_id = ? AND p.kind = 'piece' ORDER BY p.seq`).all(lineFlow) as { amount: number }[];
   if (pieces.length === 0 && selFlowHasParts.get(lineFlow) == null) return null;
   const line = db
-    .prepare(`SELECT merchant, transaction_date, posting_date, amount, currency FROM cc_statement_lines WHERE id = ?`)
+    .prepare(`SELECT merchant, transaction_date, posting_date, ${minorAmountSql("amount_minor", "currency")} AS amount, currency FROM cc_statement_lines WHERE id = ?`)
     .get(lineId) as { merchant: string | null; transaction_date: string | null; posting_date: string | null; amount: number; currency: string };
   db.prepare(`DELETE FROM flow_parts WHERE flow_id = ?`).run(lineFlow);
   for (const table of ["flow_categories", "flow_notes", "flow_big_groups", "flow_links", "flow_link_rejections"]) {

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { toMinorIn } from "./displayUnits.js";
 import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
 import { facturacionStreamRatesForAccount, streamDebtPaymentsForAccount } from "./ccFacturacionStreamRate.js";
 import { ensureChildAssetGroupId } from "./assetGroupTree.js";
@@ -62,7 +63,7 @@ function movement(m: {
 }): number {
   const info = db
     .prepare(
-      `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, counter_amount,
+      `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, counter_amount_minor,
          counter_currency, occurred_on, note, units_delta, flow_kind)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
@@ -70,9 +71,9 @@ function movement(m: {
       m.account ?? null,
       m.from ?? null,
       m.to ?? null,
-      m.amount,
+      toMinorIn(m.amount, m.currency),
       m.currency,
-      m.counter_amount ?? null,
+      m.counter_amount == null ? null : toMinorIn(m.counter_amount, m.counter_currency!),
       m.counter_currency ?? null,
       m.date,
       `${PREFIX} ${++seq}`,

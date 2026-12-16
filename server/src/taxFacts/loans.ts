@@ -4,6 +4,7 @@
  * interest and the two insurances. No reajuste, no deduction rule. A property's loan is
  * `accountRoles.ts`' `loan_of`; a rental place names its property (`rentals.ts`).
  */
+import { loanPaymentMoneySql } from "../deptoDividendosLedger.js";
 import { db } from "../db.js";
 import type { DateWindow } from "../dateWindow.js";
 
@@ -25,8 +26,7 @@ export function loanPaymentFacts(window: DateWindow, loanAccountId?: number): Lo
   return (
     db
       .prepare(
-        `SELECT m.id, m.occurred_on, p.loan_account_id, p.payment_currency, p.principal, p.extra_principal, p.interest,
-                p.insurance_fire, p.insurance_life
+        `SELECT m.id, m.occurred_on, p.loan_account_id, p.payment_currency, ${loanPaymentMoneySql()}
            FROM loan_payments p JOIN movements m ON m.id = p.movement_id
           WHERE p.leg = 'loan' AND m.occurred_on >= ? AND m.occurred_on <= ? AND (? IS NULL OR p.loan_account_id = ?)
           ORDER BY m.occurred_on, m.id`

@@ -34,7 +34,7 @@ describe("movementTransfer", () => {
     const tomorrow = chileCalendarAddDays(today, 1);
     const strictToday = sumClpThroughDate(fromId, today);
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, 40000, 'clp', ?, 'vitest-forward-posted')`
     ).run(fromId, tomorrow);
     // Strict: the bank date is ahead, so the row is not "through today".
@@ -157,12 +157,12 @@ describe("movementTransfer", () => {
   it("sums CLP through date with transfer + legacy rows", () => {
     if (!fromId || !toId) return;
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, 50000, 'clp', '2026-03-01', 'vitest-single')`
     ).run(fromId);
     db.prepare(
       `INSERT INTO movements (
-         account_id, from_account_id, to_account_id, amount, currency, occurred_on, note
+         account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note
        ) VALUES (NULL, ?, ?, 25000, 'clp', '2026-03-02', 'vitest-transfer')`
     ).run(fromId, toId);
 

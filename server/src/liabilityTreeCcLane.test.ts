@@ -237,7 +237,7 @@ describe("«owes nothing» is a positive finding of the owed walk", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, source
+         purchase_date, total_amount_minor, currency, cuotas_totales, merchant, description_merged, source
        ) VALUES (?, 'A', 'vitest-cc-idle-today-plan', NULL, NULL, NULL, ?, 30000, 'clp', 3, 'VITEST IDLE', 'VITEST IDLE', 'pdf')`
     ).run(settled, `${month(8)}-01`);
     const pid = (
@@ -245,7 +245,7 @@ describe("«owes nothing» is a positive finding of the owed walk", () => {
     ).id;
     const pay = db.prepare(
       `INSERT INTO cc_installment_payments (
-         purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount, currency, cuota_current, cuota_total, parser_row_id
+         purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount_minor, currency, cuota_current, cuota_total, parser_row_id
        ) VALUES (?, ?, ?, ?, 'vitest-cc-idle-today.pdf', 10000, 'clp', ?, 3, NULL)`
     );
     for (const [i, back] of [7, 6, 5].entries()) {

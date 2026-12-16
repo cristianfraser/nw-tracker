@@ -1,5 +1,5 @@
 import type { ListingOrder } from "nw-tracker-contracts";
-import { currencyMinorDigits, isHomeCurrency } from "./displayUnits.js";
+import { isHomeCurrency, roundToMinorIn } from "./displayUnits.js";
 import crypto from "node:crypto";
 import {
   cardLineKindOfAmount,
@@ -137,7 +137,7 @@ export function webPasteLineDedupeKey(cardGroup: string, line: CcListingLine): s
   // Pesos as pasted; any other currency in its smallest coin (dollars in cents).
   const dedupeAmount = isHomeCurrency(line.currency)
     ? Math.abs(line.amount)
-    : Math.round(Math.abs(line.amount) * 10 ** currencyMinorDigits(line.currency));
+    : roundToMinorIn(Math.abs(line.amount), line.currency);
   return ccOneShotDedupeKey(cardGroup, line.merchant, dedupeAmount, line.transaction_date);
 }
 

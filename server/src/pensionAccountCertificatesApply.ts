@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import type {
   PensionAccountBalanceApplyDetails,
   PensionAccountBalancePayload,
@@ -238,11 +239,11 @@ function afpAccountId(): number {
 export function loadPensionLedger(accountId: number): PensionLedgerRow[] {
   return db
     .prepare(
-      `SELECT id, occurred_on, amount, COALESCE(units_delta, 0) AS units_delta FROM movements
+      `SELECT id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, COALESCE(units_delta, 0) AS units_delta FROM movements
         WHERE account_id = ? AND currency = 'clp'
        UNION ALL
        SELECT id, occurred_on,
-              CASE WHEN from_account_id = ? THEN -amount ELSE amount END AS amount,
+              CASE WHEN from_account_id = ? THEN -${minorAmountSql("amount_minor", "currency")} ELSE ${minorAmountSql("amount_minor", "currency")} END AS amount,
               CASE WHEN from_account_id = ? THEN -ABS(COALESCE(units_delta, 0))
                    ELSE ABS(COALESCE(counter_units_delta, units_delta, 0)) END AS units_delta
          FROM movements

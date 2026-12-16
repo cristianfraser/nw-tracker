@@ -53,7 +53,7 @@ describe("a deposit made in euros", () => {
     accounts.push(stock, fund);
     // The euro checking account lists one debit in the first month.
     insert(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, 300.4, 'eur', ?, ?, 'withdrawal')`,
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, 30040, 'eur', ?, ?, 'withdrawal')`,
       checkingEur,
       listedDay,
       `import:cartola|${listedDay.slice(0, 7)}|Madrid|VITEST BROKER|doc:vitest-eurdep|on:${listedDay}|amt:-30040|idx:990`
@@ -73,17 +73,17 @@ describe("a deposit made in euros", () => {
 
   it("reconciles at its euros, its coverage read from the euro checking's months", () => {
     const present = insert(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta) VALUES (?, 300.4, 'eur', ?, 'vitest shares in', 2)`,
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, 30040, 'eur', ?, 'vitest shares in', 2)`,
       stock,
       listedDay
     );
     const noSource = insert(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta) VALUES (?, 120.25, 'eur', ?, 'vitest shares in', 1)`,
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, 12025, 'eur', ?, 'vitest shares in', 1)`,
       stock,
       unlistedDay
     );
     // A euro row moving no units is not a deposit (as the deposit events read it).
-    const noUnits = insert(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 70, 'eur', ?, 'vitest no units')`, stock, listedDay);
+    const noUnits = insert(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 7000, 'eur', ?, 'vitest no units')`, stock, listedDay);
 
     const rows = classifyDepositsReconciliation().rows;
     const presentClp = foreignCashToClpAt(300.4, "eur", listedDay, "vitest");
@@ -114,8 +114,8 @@ describe("a deposit made in euros", () => {
   });
 
   it("is a deposit event carrying its euros, in pesos at the day's rate", () => {
-    db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta) VALUES (?, 624, 'eur', ?, 'vitest fund units', 24.5)`).run(fund, listedDay);
-    db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 50, 'eur', ?, 'no units')`).run(fund, listedDay);
+    db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, 62400, 'eur', ?, 'vitest fund units', 24.5)`).run(fund, listedDay);
+    db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 5000, 'eur', ?, 'no units')`).run(fund, listedDay);
     const events = loadMergedDepositInflowEvents([fund]).get(fund) ?? [];
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({

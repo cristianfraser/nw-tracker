@@ -55,7 +55,7 @@ function insertCredit(occurredOn: string, amountClp: number, idx: number): numbe
   const note = `import:cartola|${occurredOn.slice(0, 7)}|—|ARRIENDO ${idx}|on:${occurredOn}|amt:${amountClp}|idx:${idx}`;
   return Number(
     db
-      .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta) VALUES (?, ?, 'clp', ?, ?, NULL)`)
+      .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, ?, 'clp', ?, ?, NULL)`)
       .run(checkingAccountId(), amountClp, occurredOn, note).lastInsertRowid
   );
 }
@@ -97,7 +97,7 @@ describe("rents in the F22 draft", () => {
     }
     const tower = listRealEstatePlaces().find((p) => p.slug === "vitest_rent_tower")!;
     const centro = listRealEstatePlaces().find((p) => p.slug === "vitest_rent_centro")!;
-    const bill = db.prepare(`INSERT INTO expense_entries (amount, spent_on, category, expense_account_id) VALUES (?, ?, 'contribuciones', ?)`);
+    const bill = db.prepare(`INSERT INTO expense_entries (amount_minor, spent_on, category, expense_account_id) VALUES (?, ?, 'contribuciones', ?)`);
     bill.run(120_000, `${INCOME_YEAR}-04-30`, tower.id);
     bill.run(30_000, `${INCOME_YEAR}-04-30`, centro.id);
     // An informed year whose real interest came out negative.

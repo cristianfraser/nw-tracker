@@ -1,3 +1,4 @@
+import { toMinorIn } from "./displayUnits.js";
 import Database from "better-sqlite3";
 import { afterAll, describe, expect, it } from "vitest";
 import {
@@ -75,8 +76,14 @@ describe("currency validation", () => {
 describe("movement leg SQL fragments", () => {
   const mem = new Database(":memory:");
   afterAll(() => mem.close());
-  mem.exec("CREATE TABLE movements (id INTEGER PRIMARY KEY, amount REAL, currency TEXT, counter_amount REAL, counter_currency TEXT)");
-  const ins = mem.prepare(`INSERT INTO movements (amount, currency, counter_amount, counter_currency) VALUES (?, ?, ?, ?)`);
+  mem.exec(`CREATE TABLE currencies (code TEXT PRIMARY KEY, minor_digits INTEGER NOT NULL);
+    INSERT INTO currencies VALUES ('clp', 0), ('usd', 2), ('eur', 2);
+    CREATE TABLE movements (id INTEGER PRIMARY KEY, amount_minor INTEGER, currency TEXT, counter_amount_minor INTEGER, counter_currency TEXT)`);
+  const insMinor = mem.prepare(`INSERT INTO movements (amount_minor, currency, counter_amount_minor, counter_currency) VALUES (?, ?, ?, ?)`);
+  const ins = {
+    run: (amount: number, currency: string, counterAmount: number | null, counterCurrency: string | null) =>
+      insMinor.run(toMinorIn(amount, currency), currency, counterAmount == null ? null : toMinorIn(counterAmount, counterCurrency!), counterCurrency),
+  };
   const rows = [clpToUsd, row({ amount: 5, currency: "usd" }), row({ amount: 4_000, currency: "usd", counter_amount: 4_000, counter_currency: "clp" }), eurOnly, row({ amount: 12, currency: "clp" })];
   for (const r of rows) ins.run(r.amount, r.currency, r.counter_amount, r.counter_currency);
 

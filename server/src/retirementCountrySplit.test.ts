@@ -4,6 +4,7 @@
  * 401(k) is a cuota ledger on a dollar fund series (`fund_unit_daily.currency`). Synthetic
  * fixtures only (`vitest_us_` series, «Vitest US» account), removed afterwards along with the split.
  */
+import { toMinorIn } from "./displayUnits.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -105,8 +106,8 @@ beforeAll(() => {
     rows: Array.from({ length: 31 }, (_, i) => ({ day: chileCalendarAddDays(today, i - 30), unit_value: UNIT_USD })),
   });
   db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, flow_kind, units_delta) VALUES (?, ?, 'usd', ?, NULL, ?)`
-  ).run(accountId, CUOTAS * UNIT_USD, chileCalendarAddDays(today, -20), CUOTAS);
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, flow_kind, units_delta) VALUES (?, ?, 'usd', ?, NULL, ?)`
+  ).run(accountId, toMinorIn(CUOTAS * UNIT_USD, "usd"), chileCalendarAddDays(today, -20), CUOTAS);
   ensureRetirementCountrySplit();
   clearAggregationCache();
 });

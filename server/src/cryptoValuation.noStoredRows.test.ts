@@ -41,7 +41,7 @@ describe("crypto valuation without stored rows", () => {
     );
     createdIds.push(id);
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, 18000000, 'clp', ?, ?, ?)`
     ).run(id, buyYmd, `${PREFIX}-${suffix}-buy`, UNITS);
     return id;

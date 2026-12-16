@@ -14,6 +14,7 @@
  * A bill exists only when a purchase backs it: `assign` creates it from the purchase (amount taken
  * from the line), `delete` removes one that has none. Plans name personal data — keep them in cfraser/.
  */
+import { minorAmountSql } from "../src/moneySql.js";
 import { readFileSync } from "node:fs";
 import { markCheckingExpenseRefund } from "../src/checkingExpenseRefunds.js";
 import { db } from "../src/db.js";
@@ -74,7 +75,7 @@ try {
         updateRealEstateExpenseMonthsCovered(step.cover, step.months);
         console.log(`cover   ${before} → ${step.months} month(s) ending at its bill month`);
       } else if ("refund" in step) {
-        const mv = db.prepare(`SELECT occurred_on, amount, note FROM movements WHERE id = ?`).get(step.refund) as
+        const mv = db.prepare(`SELECT occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, note FROM movements WHERE id = ?`).get(step.refund) as
           | { occurred_on: string; amount: number; note: string | null }
           | undefined;
         if (!mv) throw new Error(`movement ${step.refund} not found`);

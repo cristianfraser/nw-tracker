@@ -1,4 +1,6 @@
+import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { cardBillingCurrency, requireFrameCurrency } from "./cards/cardCurrencies.js";
 import { expenseKeySql } from "./expenseKeys.js";
 import { keyTarget, targetParams } from "./flows/flowKeyedAssignments.js";
@@ -21,7 +23,7 @@ export type CcFacturadoFinancingLink = {
 };
 
 const selCharges = db.prepare(
-  `SELECT financing_link_id AS link_id, account_id, flow_id, amount, currency
+  `SELECT financing_link_id AS link_id, account_id, flow_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency
      FROM cc_facturado_payment_charges ORDER BY rowid`
 );
 
@@ -119,7 +121,7 @@ export function upsertCcFacturadoFinancingLink(args: {
 }
 
 const insCharge = db.prepare(
-  `INSERT INTO cc_facturado_payment_charges (financing_link_id, flow_id, account_id, amount, currency) VALUES (?, ?, ?, ?, ?)`
+  `INSERT INTO cc_facturado_payment_charges (financing_link_id, flow_id, account_id, amount_minor, currency) VALUES (?, ?, ?, ?, ?)`
 );
 
 /**
@@ -152,7 +154,7 @@ export function recordCcFacturadoPayment(args: {
     for (const f of args.plans) {
       insLinkPurchase.run(...targetParams(keyTarget(f.purchase_key, true)), row.id, f.account_id);
     }
-    for (const c of args.charges) insCharge.run(row.id, c.flow_id, c.account_id, c.amount, c.currency);
+    for (const c of args.charges) insCharge.run(row.id, c.flow_id, c.account_id, toMinorIn(c.amount, c.currency), c.currency);
     return row.id;
   });
   return { id: run() };
@@ -196,7 +198,7 @@ export function restateCcFacturadoPayment(args: {
     delLinkPurchases.run(args.linkId);
     delCharges.run(args.linkId);
     for (const f of args.plans) insLinkPurchase.run(...targetParams(keyTarget(f.purchase_key, true)), args.linkId, f.account_id);
-    for (const c of args.charges) insCharge.run(args.linkId, c.flow_id, c.account_id, c.amount, c.currency);
+    for (const c of args.charges) insCharge.run(args.linkId, c.flow_id, c.account_id, toMinorIn(c.amount, c.currency), c.currency);
   })();
 }
 

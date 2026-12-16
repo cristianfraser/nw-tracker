@@ -10,6 +10,7 @@
 import { db } from "./db.js";
 import type { CurrenciesResponse, CurrencyDto } from "nw-tracker-contracts/dto";
 import { dbStateMemo } from "./dbStateMemo.js";
+import { fromMinor, isWholeCoin, roundToMinor, toMinor } from "nw-tracker-contracts/formats/money";
 
 const selCore = db.prepare(`SELECT code FROM currencies WHERE tier = 'core' ORDER BY code`);
 
@@ -120,6 +121,46 @@ export function sumInCurrency(values: Iterable<number>, code: string): number {
   let sum = 0;
   for (const v of values) sum = roundToCurrency(sum + v, code);
   return sum;
+}
+
+/** `value` in `code` rounded to its smallest coin, as a count of coins (`roundToMinor`, half up). */
+export function roundToMinorIn(value: number, code: string): number {
+  return roundToMinor(value, currencyMinorDigits(code));
+}
+
+/**
+ * `amount` in `code` as a count of its coins, or null when it is not a whole coin: the key of an exact
+ * match against stored coins, which no amount between two coins can meet.
+ */
+export function wholeMinorIn(amount: number, code: string): number | null {
+  const digits = currencyMinorDigits(code);
+  return isWholeCoin(amount, digits) ? roundToMinor(amount, digits) : null;
+}
+
+/**
+ * `sum` plus a stored `amount`, both in `code`, added as counts of its coins: the running sum of a
+ * stream's stored figures, exact. `amount` must be a whole coin (`toMinorIn` throws otherwise);
+ * `sum` is rounded to the coin (a running sum of coins is one already).
+ */
+export function addStoredIn(sum: number, amount: number, code: string): number {
+  return fromMinorIn(roundToMinorIn(sum, code) + toMinorIn(amount, code), code);
+}
+
+/** The sum of stored `amounts` in `code`, added as counts of its coins (each a whole coin, `toMinorIn` throws otherwise). */
+export function sumStoredIn(amounts: Iterable<number>, code: string): number {
+  let minor = 0;
+  for (const a of amounts) minor += toMinorIn(a, code);
+  return fromMinorIn(minor, code);
+}
+
+/** `amount` in `code` as a count of its coins; throws unless it is a whole coin (`toMinor`): what a writer stores. */
+export function toMinorIn(amount: number, code: string): number {
+  return toMinor(amount, currencyMinorDigits(code));
+}
+
+/** A count of `code`'s coins back as an amount (`fromMinor`). */
+export function fromMinorIn(minor: number, code: string): number {
+  return fromMinor(minor, currencyMinorDigits(code));
 }
 
 /** `code`'s smallest coin: 1 peso, 0,01 dollars, 0,0001 UF. */

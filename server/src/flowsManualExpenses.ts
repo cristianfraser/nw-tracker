@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { monthKeyFromYmd } from "./calendarMonth.js";
 import {
   getCcExpenseCategoryBySlug,
@@ -6,8 +7,9 @@ import {
 } from "./ccExpenseCategories.js";
 import { db } from "./db.js";
 import { deleteKeyedRow } from "./flows/flowKeyedAssignments.js";
+import { assertFlowPartsKeepCurrency } from "./flows/flowAdoption.js";
 import { buildExpenseKey } from "./expenseKeys.js";
-import { coreCurrencyCodes, currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
+import { coreCurrencyCodes, currencyMinorDigits, roundToCurrency, toMinorIn } from "./displayUnits.js";
 import { expenseGastosAmountUsdAtDate } from "./flowMoneyAtDate.js";
 import { convertFlow } from "./rates.js";
 import type { FlowCcExpenseLineRowDraft } from "./expenseLineTypes.js";
@@ -57,7 +59,7 @@ function isFlowsManualExpenseEntryRow(row: ManualExpenseEntryRow): boolean {
 function loadManualExpenseEntryRows(): ManualExpenseEntryRow[] {
   return db
     .prepare(
-      `SELECT id, amount, currency, spent_on, category, merchant
+      `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, spent_on, category, merchant
        FROM expense_entries
        WHERE category IS NOT NULL AND expense_account_id IS NULL
        ORDER BY spent_on, id`
@@ -171,8 +173,8 @@ export function createManualExpense(input: ManualExpenseInput): { id: number } {
   const v = validManualExpense(input);
   return db.transaction(() => {
     const result = db
-      .prepare(`INSERT INTO expense_entries (amount, currency, spent_on, category, note, merchant) VALUES (?, ?, ?, ?, ?, ?)`)
-      .run(v.amount, v.currency, v.spentOn, v.category, v.note, v.merchant);
+      .prepare(`INSERT INTO expense_entries (amount_minor, currency, spent_on, category, note, merchant) VALUES (?, ?, ?, ?, ?, ?)`)
+      .run(toMinorIn(v.amount, v.currency), v.currency, v.spentOn, v.category, v.note, v.merchant);
     const id = Number(result.lastInsertRowid);
     // The flow row is the insert trigger's; it is stamped first seen now («Últimos movimientos» order).
     const { flow_id: flowId } = db.prepare(`SELECT flow_id FROM expense_entries WHERE id = ?`).get(id) as { flow_id: number };
@@ -186,17 +188,19 @@ export function updateManualExpense(id: number, input: ManualExpenseInput): void
   const v = validManualExpense(input);
   db.transaction(() => {
     db.prepare(
-      `UPDATE expense_entries SET amount = ?, currency = ?, spent_on = ?, category = ?, note = ?, merchant = ? WHERE id = ?`
-    ).run(v.amount, v.currency, v.spentOn, v.category, v.note, v.merchant, id);
+      `UPDATE expense_entries SET amount_minor = ?, currency = ?, spent_on = ?, category = ?, note = ?, merchant = ? WHERE id = ?`
+    ).run(toMinorIn(v.amount, v.currency), v.currency, v.spentOn, v.category, v.note, v.merchant, id);
     // The flow and its evidence state the row's amount (the insert trigger wrote them once).
+    const flowId = (db.prepare(`SELECT flow_id FROM expense_entries WHERE id = ?`).get(id) as { flow_id: number | null }).flow_id;
+    if (flowId != null) assertFlowPartsKeepCurrency(flowId, v.currency);
     db.prepare(
-      `UPDATE flows SET amount = ?, currency = ?
+      `UPDATE flows SET amount_minor = ?, currency = ?
        WHERE id = (SELECT flow_id FROM expense_entries WHERE id = ?)`
-    ).run(v.amount, v.currency, id);
+    ).run(toMinorIn(v.amount, v.currency), v.currency, id);
     db.prepare(
-      `UPDATE flow_evidence SET stated_amount = ?, stated_currency = ?
+      `UPDATE flow_evidence SET stated_amount_minor = ?, stated_currency = ?
        WHERE source_table = 'expense_entries' AND source_row_id = ?`
-    ).run(v.amount, v.currency, id);
+    ).run(toMinorIn(v.amount, v.currency), v.currency, id);
   })();
 }
 

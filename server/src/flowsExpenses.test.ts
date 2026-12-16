@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { FLOW_CATEGORY_ROWS_SQL, uniqueCategoryInsert } from "./test/flowFixtures.js";
 import { assignFlowExpenseLineCategory } from "./expenseAssignmentWrites.js";
 import { randomUUID } from "node:crypto";
@@ -104,7 +105,7 @@ describe("flowsExpenses", () => {
     const line = db
       .prepare(
         `INSERT INTO cc_statement_lines (
-           statement_id, transaction_date, merchant, amount, installment_flag,
+           statement_id, transaction_date, merchant, amount_minor, installment_flag,
            parser_row_id, origin_card_last4, dedupe_key
          ) VALUES (?, '19/05/2026', 'Additional card payload fixture', 12345, 0, ?, '4999', ?)`
       )
@@ -138,7 +139,7 @@ describe("flowsExpenses", () => {
     const line = db
       .prepare(
         `INSERT INTO cc_statement_lines (
-           statement_id, transaction_date, merchant, amount, installment_flag,
+           statement_id, transaction_date, merchant, amount_minor, installment_flag,
            parser_row_id, origin_card_last4, dedupe_key
          ) VALUES (?, '19/05/2026', 'Additional card cleared fixture', 22222, 0, ?, '4999', ?)`
       )
@@ -179,8 +180,8 @@ describe("flowsExpenses", () => {
     const line = db
       .prepare(
         `INSERT INTO cc_statement_lines (
-           statement_id, transaction_date, merchant, amount, installment_flag,
-           nro_cuota_current, nro_cuota_total, cuota_amount,
+           statement_id, transaction_date, merchant, amount_minor, installment_flag,
+           nro_cuota_current, nro_cuota_total, cuota_amount_minor,
            parser_row_id, origin_card_last4, dedupe_key
          ) VALUES (?, '10/05/2026', 'Additional card installment fixture', 10000, 1, 1, 3, 10000, ?, '4999', ?)`
       )
@@ -444,7 +445,7 @@ describe("flowsExpenses", () => {
         `SELECT l.id FROM cc_statement_lines l
          JOIN cc_statements s ON s.id = l.statement_id
          WHERE s.account_id IN (${ph})
-           AND l.currency = 'usd' AND l.amount IS NOT NULL AND l.amount != 0`
+           AND l.currency = 'usd' AND ${minorAmountSql("l.amount_minor", "l.currency")} IS NOT NULL AND ${minorAmountSql("l.amount_minor", "l.currency")} != 0`
       )
       .all(...accountIds) as { id: number }[];
     // The Vitest person's dollar purchase («HOTEL PRUEBA» on its second card).

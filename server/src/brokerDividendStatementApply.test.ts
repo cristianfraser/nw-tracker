@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { applyFintualDividendDetails, planFintualDividendDetails } from "./brokerDividendStatementApply.js";
 import { getMovementDividendDetail } from "./movementDividendDetails.js";
 
@@ -26,10 +27,10 @@ describe("broker.dividend_statement pairing", () => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind)
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind)
            VALUES (?, ?, ?, 'usd', ?, 'vitest-fintual-acciones', 'dividend_payout')`
         )
-        .run(holder, cash, amount, day).lastInsertRowid
+        .run(holder, cash, toMinorIn(amount, "usd"), day).lastInsertRowid
     );
     created.push(id);
     return id;

@@ -42,7 +42,7 @@ function withdrawal(): FlowCcExpenseLineRowDraft {
 
 function insertPiece(seq: number, slug: string, amount: number, spentOn: string | null): void {
   db.prepare(
-    `INSERT INTO flow_parts (flow_id, seq, category_id, amount, spent_on)
+    `INSERT INTO flow_parts (flow_id, seq, category_id, amount_minor, spent_on)
      VALUES ((SELECT flow_id FROM movements WHERE id = ?), ?, ?, ?, ?)`
   ).run(LINE_ID, seq, getCcExpenseCategoryBySlug(slug)!.id, amount, spentOn);
 }

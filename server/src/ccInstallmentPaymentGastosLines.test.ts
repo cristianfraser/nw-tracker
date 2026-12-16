@@ -15,14 +15,14 @@ describe("ccInstallmentPaymentGastosLines", () => {
       db
         .prepare(
           `INSERT INTO cc_installment_purchases (
-             account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source
+             account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source
            ) VALUES (?, 'santander', 'vitest-payment-gastos', '2026-03-10', 300000, 'clp', 3, 'ACME STORE', 'pdf')`
         )
         .run(accountId).lastInsertRowid
     );
     const insPayment = db.prepare(
       `INSERT INTO cc_installment_payments (
-         purchase_id, pay_by_date, amount, currency, cuota_current, cuota_total, statement_period_month
+         purchase_id, pay_by_date, amount_minor, currency, cuota_current, cuota_total, statement_period_month
        ) VALUES (?, ?, 100000, 'clp', ?, 3, ?)`
     );
     paymentIds.length = 0;

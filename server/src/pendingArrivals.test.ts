@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import express from "express";
@@ -97,13 +98,13 @@ function cancellation(o: { at: string; amount: number; goal?: string; message_id
 /** A paid retiro's transfer goal → `to`, as the apply writes it. */
 function transfer(to: number, amount: number, on: string): number {
   db.prepare(
-    `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note) VALUES (?, ?, ?, 'clp', ?, 'vitest-pa transfer')`
+    `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, ?, 'clp', ?, 'vitest-pa transfer')`
   ).run(goal, to, amount, on);
   return (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
 }
 
 function arrival(sourceRef: string) {
-  return db.prepare(`SELECT * FROM pending_arrivals WHERE source = 'fintual_mail' AND source_ref = ?`).get(sourceRef) as
+  return db.prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount FROM pending_arrivals WHERE source = 'fintual_mail' AND source_ref = ?`).get(sourceRef) as
     | { id: number; state: string; landed_movement_id: number | null; resolved_by: string | null; from_account_id: number; to_account_id: number; amount: number; amount_final: number; expected_on: string }
     | undefined;
 }
@@ -320,7 +321,7 @@ describe("pending arrivals: dollar requests", () => {
     expect(arrival(messageId)).toMatchObject({ state: "pending", to_account_id: usdBank, amount: 1000, expected_on: "2097-06-04" });
     expect(listPendingArrivals(TODAY).find((a) => a.source_ref === messageId)?.amount).toEqual({ value: 1000, currency: "usd" });
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note) VALUES (?, ?, 1000, 'usd', '2097-06-04', 'vitest-pa wire')`
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 100000, 'usd', '2097-06-04', 'vitest-pa wire')`
     ).run(goal, usdBank);
     const wire = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     db.prepare(`INSERT INTO incoming_wire_bookings (request_message_id, value_date, transfer_movement_id) VALUES (?, '2097-06-04', ?)`).run(messageId, wire);
@@ -342,7 +343,7 @@ describe("pending arrivals: dollar requests", () => {
 
 describe("pending arrivals: through the broker.notifications apply", () => {
   const ledger = () => ({
-    movements: db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS s FROM movements`).get(),
+    movements: db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(${minorAmountSql("amount_minor", "currency")}), 0) AS s FROM movements`).get(),
     flows: (db.prepare(`SELECT COUNT(*) AS n FROM flows`).get() as { n: number }).n,
     valuations: db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(value), 0) AS s FROM valuations`).get(),
     balances: db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE from_account_id = ? OR to_account_id = ?`).get(goal, goal),
@@ -373,7 +374,7 @@ describe("pending arrivals: through the broker.notifications apply", () => {
     });
     const details = applyBrokerNotifications({ broker: "fintual", notifications: [n, paid] });
     expect(details.written).toBe(1);
-    const movement = db.prepare(`SELECT id FROM movements WHERE from_account_id = ? AND to_account_id = ? AND amount = 119500`).get(goal, balance) as { id: number };
+    const movement = db.prepare(`SELECT id FROM movements WHERE from_account_id = ? AND to_account_id = ? AND ${minorAmountSql("amount_minor", "currency")} = 119500`).get(goal, balance) as { id: number };
     expect(arrival(n.message_id)).toMatchObject({ state: "landed", landed_movement_id: movement.id });
     expect(details.pending_arrivals!.landed).toEqual([{ id: arrival(n.message_id)!.id, movement_id: movement.id }]);
   });

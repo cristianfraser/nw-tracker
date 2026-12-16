@@ -3,7 +3,9 @@
  * (`fintualWithdrawalPairing.ts`); the planner that uses it is `fintualEmailImport.test.ts`'.
  * Dates in March 2087, where no other row of the checking account lives.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
 import { bankPostedOn } from "./movementBankPostings.js";
@@ -26,8 +28,8 @@ describe("fintualWithdrawalPairing", () => {
   const credit = (on: string, amount: number, currency = "clp"): number => {
     const id = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, ?, ?, ?)`)
-        .run(checking, amount, currency, on, `${PREFIX} credit`).lastInsertRowid
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, ?, ?, ?)`)
+        .run(checking, toMinorIn(amount, currency), currency, on, `${PREFIX} credit`).lastInsertRowid
     );
     created.push(id);
     return id;
@@ -109,7 +111,7 @@ describe("fintualWithdrawalPairing", () => {
   it("promotes the credit in place: same id, goal → checking, with the cuotas", () => {
     const id = credit("2087-03-03", 900_000);
     promoteBankCreditToTransfer(id, goalId, checking, `${PREFIX} retiro`, "620.1234");
-    const row = db.prepare(`SELECT account_id, from_account_id, to_account_id, amount, occurred_on, units_delta, note FROM movements WHERE id = ?`).get(id);
+    const row = db.prepare(`SELECT account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, occurred_on, units_delta, note FROM movements WHERE id = ?`).get(id);
     expect(row).toEqual({
       account_id: null,
       from_account_id: goalId,

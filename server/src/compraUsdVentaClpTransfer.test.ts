@@ -1,5 +1,6 @@
 import { foreignCashBalanceAt } from "./foreignCashAccounts.js";
 import { describe, expect, it, beforeAll, afterAll } from "vitest";
+import { toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { ensureChildAssetGroupId } from "./assetGroupTree.js";
 import { overrideFxDaily } from "./test/fxDailyFixture.js";
@@ -30,17 +31,17 @@ function insertTransfer(v: {
     db
       .prepare(
         `INSERT INTO movements (
-           account_id, from_account_id, to_account_id, amount, currency,
-           counter_amount, counter_currency, occurred_on, note,
+           account_id, from_account_id, to_account_id, amount_minor, currency,
+           counter_amount_minor, counter_currency, occurred_on, note,
            units_delta, flow_kind
          ) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`
       )
       .run(
         v.from_account_id,
         v.to_account_id,
-        v.amount,
+        toMinorIn(v.amount, v.currency),
         v.currency,
-        v.counter_amount,
+        v.counter_amount == null ? null : toMinorIn(v.counter_amount, v.counter_currency!),
         v.counter_currency,
         v.occurred_on,
         FIXTURE_NOTE,
@@ -81,7 +82,7 @@ describe("fx_exchange with a CLP source counterpart", () => {
 
     // Seed the CLP account with an opening balance so it has funds to spend.
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', '2026-06-01', ?)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', '2026-06-01', ?)`
     ).run(clpId, 8_000_000, FIXTURE_NOTE);
   });
 

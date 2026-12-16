@@ -129,8 +129,8 @@ beforeAll(() => {
   ids.stockF = account("F", stockLeaf, TICKER_F);
   ids.cajaE = account("caja E", cashLeaf, null);
 
-  const deposit = `INSERT INTO movements (account_id, amount, currency, occurred_on, flow_kind) VALUES (?, ?, 'clp', ?, ?)`;
-  const trade = `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, flow_kind, units_delta)
+  const deposit = `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, flow_kind) VALUES (?, ?, 'clp', ?, ?)`;
+  const trade = `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, flow_kind, units_delta)
                  VALUES (?, ?, ?, 'clp', ?, ?, ?)`;
   // Basket «S1»: 500.000 in, 400.000 into A (100 at 4.000) → A 440.000 + caja 100.000.
   movement(deposit, ids.cajaA, 500_000, day(40), "deposit");
@@ -516,8 +516,8 @@ describe("others fold of a long held list", () => {
     const stockLeaf = leafGroupId("brokerage_acciones__%");
     const cashLeaf = leafGroupId("%broker_clp__clp");
     const caja = account("caja O", cashLeaf, null);
-    const deposit = `INSERT INTO movements (account_id, amount, currency, occurred_on, flow_kind) VALUES (?, ?, 'clp', ?, ?)`;
-    const trade = `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, flow_kind, units_delta)
+    const deposit = `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, flow_kind) VALUES (?, ?, 'clp', ?, ?)`;
+    const trade = `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, flow_kind, units_delta)
                    VALUES (?, ?, ?, 'clp', ?, ?, ?)`;
     movement(deposit, caja, 10_000_000, day(10), "deposit");
     // Held: 1..17 shares at 1.000 → 1.100, so account k is worth 1.100 × k.

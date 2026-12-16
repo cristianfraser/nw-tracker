@@ -31,7 +31,7 @@ beforeAll(() => {
     `INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, ?, 500000, 'clp')`
   ).run(accountId, chileCalendarAddDays(today, -10));
   db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
      VALUES (?, 50000, 'clp', ?, 'vitest-account-display-value-deposit')`
   ).run(accountId, chileCalendarAddDays(today, -3));
 

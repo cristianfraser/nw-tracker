@@ -7,8 +7,8 @@ import {
   parseChileanNumber,
   parseOptionalChileanInteger,
   parseUsNumber,
-  toCents,
 } from "./numbers.js";
+import { roundToMinor } from "./money.js";
 
 /**
  * Python's `parse_chilean_decimal` (`ingest/python/statement_values.py`) asserts the same table. (The
@@ -65,6 +65,6 @@ describe("cents", () => {
     expect(hasAtMostCents(0.29)).toBe(true);
     expect(hasAtMostCents(13.775)).toBe(false);
     expect(hasAtMostCents(Number.NaN)).toBe(false);
-    expect(toCents(1.17)).toBe(117);
+    expect(roundToMinor(1.17, 2)).toBe(117);
   });
 });

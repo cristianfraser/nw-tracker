@@ -10,6 +10,7 @@
  * by the kind: foreign single-leg rows are stored positive by convention, and a CLP fee row is stored
  * negative for the balance walk — either way the fee reduces net interest here.
  */
+import { minorAmountSql } from "./moneySql.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 
@@ -24,7 +25,7 @@ export function foreignCashInterestThroughDate(
   currency: string,
   dbHandle: Database = db
 ): number {
-  const leg = "(CASE WHEN currency = @c THEN amount WHEN counter_currency = @c THEN counter_amount END)";
+  const leg = `(CASE WHEN currency = @c THEN ${minorAmountSql("amount_minor", "currency")} WHEN counter_currency = @c THEN ${minorAmountSql("counter_amount_minor", "counter_currency")} END)`;
   const row = dbHandle
     .prepare(
       `SELECT COALESCE(SUM(CASE WHEN flow_kind = '${SAVINGS_EARNINGS_FLOW_KIND}'

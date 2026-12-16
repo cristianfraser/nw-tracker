@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { buildBillingDetailByMonth, buildFacturaciones } from "./ccBillingViews.js";
 import { facturacionStreamRates, streamDebtPaymentsForAccount, type StreamDebtPayment } from "./ccFacturacionStreamRate.js";
@@ -118,10 +119,10 @@ describe("facturación dollars at the rate actually paid", () => {
         .prepare(
           `INSERT INTO cc_statements (
              account_id, card_group, source_pdf, statement_date, period_from, period_to,
-             card_last4, layout, currency, monto_facturado, pay_by
+             card_last4, layout, currency, monto_facturado_minor, pay_by
            ) VALUES (?, 'santander', ?, ?, ?, ?, ?, 'compact', ?, ?, ?)`
         )
-        .run(accountId, `vitest-usd-rate ${date} ${currency}.pdf`, date, from, to, LAST4, currency, monto, payBy)
+        .run(accountId, `vitest-usd-rate ${date} ${currency}.pdf`, date, from, to, LAST4, currency, toMinorIn(monto, currency), payBy)
           .lastInsertRowid
     );
   }
@@ -154,13 +155,13 @@ describe("facturación dollars at the rate actually paid", () => {
     insertStatement("24/09/2026", "25/08/2026", "24/09/2026", "clp", 300_000, "09/10/2026");
     insertStatement("24/09/2026", "25/08/2026", "24/09/2026", "usd", 1138.53, "09/10/2026");
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, raw_line)
-       VALUES (?, '10/08/2026', 'VITEST USD SHOP', 100, 'usd', 0, 'vitest-usd-rate-shop', 'vitest')`
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, raw_line)
+       VALUES (?, '10/08/2026', 'VITEST USD SHOP', 10000, 'usd', 0, 'vitest-usd-rate-shop', 'vitest')`
     ).run(augustUsd);
     // The August dollars, bought and credited on 2026-09-08 at 942,30 CLP/USD.
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, flow_kind)
-       VALUES (?, ?, 524117, 'clp', 556.21, 'usd', '2026-09-08', 'vitest-usd-rate-divisas', 'pago_tarjeta')`
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note, flow_kind)
+       VALUES (?, ?, 524117, 'clp', 55621, 'usd', '2026-09-08', 'vitest-usd-rate-divisas', 'pago_tarjeta')`
     ).run(checkingId, accountId);
     clearAggregationCache();
   });
@@ -226,10 +227,10 @@ describe("dollar payment lines show the pesos actually paid for them", () => {
         .prepare(
           `INSERT INTO cc_statements (
              account_id, card_group, source_pdf, statement_date, period_from, period_to,
-             card_last4, layout, currency, monto_facturado, pay_by
+             card_last4, layout, currency, monto_facturado_minor, pay_by
            ) VALUES (?, 'santander', ?, ?, ?, ?, ?, 'compact', ?, ?, ?)`
         )
-        .run(accountId, `vitest-usd-payment ${date} ${currency}.pdf`, date, from, to, LAST4, currency, monto, payBy)
+        .run(accountId, `vitest-usd-payment ${date} ${currency}.pdf`, date, from, to, LAST4, currency, toMinorIn(monto, currency), payBy)
           .lastInsertRowid
     );
     statementIds[`${date} ${currency}`] = id;
@@ -240,14 +241,14 @@ describe("dollar payment lines show the pesos actually paid for them", () => {
     return Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, raw_line)
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, raw_line)
            VALUES (?, ?, ?, ?, ?, 0, ?, 'vitest')`
         )
         .run(
           statementIds[statement],
           date,
           merchant,
-          amount.usd ?? amount.clp ?? 0,
+          amount.usd != null ? toMinorIn(amount.usd, "usd") : (amount.clp ?? 0),
           amount.usd != null ? "usd" : "clp",
           `vitest-usd-payment|${statement}|${merchant}|${date}|${amount.clp ?? amount.usd}`
         ).lastInsertRowid
@@ -259,10 +260,10 @@ describe("dollar payment lines show the pesos actually paid for them", () => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, flow_kind)
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note, flow_kind)
            VALUES (?, ?, ?, 'clp', ?, 'usd', ?, 'vitest-usd-payment-divisas', 'pago_tarjeta')`
         )
-        .run(checkingId, accountId, clp, usd, date).lastInsertRowid
+        .run(checkingId, accountId, clp, Math.round(usd * 100), date).lastInsertRowid
     );
     if (pairedLineId != null) pair(id, pairedLineId, date, clp);
     return id;
@@ -271,8 +272,8 @@ describe("dollar payment lines show the pesos actually paid for them", () => {
   function pair(transferId: number, lineId: number, date: string, clp: number): void {
     db.prepare(
       `INSERT INTO movement_mirror_merges (
-         transfer_movement_id, out_movement_id, out_occurred_on, out_amount, out_currency,
-         in_statement_line_id, in_occurred_on, in_amount, in_currency
+         transfer_movement_id, out_movement_id, out_occurred_on, out_amount_minor, out_currency,
+         in_statement_line_id, in_occurred_on, in_amount_minor, in_currency
        ) VALUES (?, ?, ?, ?, 'clp', ?, ?, ?, 'clp')`
     ).run(transferId, transferId, date, -clp, lineId, date, -clp);
   }
@@ -357,8 +358,8 @@ describe("dollar payment lines show the pesos actually paid for them", () => {
     db.prepare(`DELETE FROM cc_statement_lines WHERE id = ?`).run(recordedId);
     const reimported = insertLine("25/08/2026 usd", "07/08/2026", "ABONO DE DIVISAS", { usd: -400 });
     db.prepare(
-      `INSERT INTO cc_statement_lines (id, statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, raw_line)
-       VALUES (?, ?, '20/08/2026', 'ABONO DE DIVISAS', -50, 'usd', 0, 'vitest-usd-payment|reused-id', 'vitest')`
+      `INSERT INTO cc_statement_lines (id, statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, raw_line)
+       VALUES (?, ?, '20/08/2026', 'ABONO DE DIVISAS', -5000, 'usd', 0, 'vitest-usd-payment|reused-id', 'vitest')`
     ).run(recordedId, statementIds["25/08/2026 usd"]);
     clearAggregationCache();
     const july = buildFacturaciones(accountId, []).find((f) => f.billing_month === "2026-07")!;
@@ -374,7 +375,7 @@ describe("dollar payment lines show the pesos actually paid for them", () => {
       listCcPaymentEvidenceRows(accountId).filter((r) => r.currency === "usd" && r.amount === 400).map((r) => [r.kind, r.id, r.pago_iso]);
     const headerEntries = () => normalizedPostCloseLines(accountId).filter((e) => e.key.startsWith("hdr-pago|usd|"));
     for (const printedOn of ["2026-08-07", "2026-08-08"]) {
-      db.prepare(`UPDATE cc_statements SET monto_pagado_anterior = -400, monto_pagado_anterior_date = ? WHERE id = ?`).run(
+      db.prepare(`UPDATE cc_statements SET monto_pagado_anterior_minor = -40000, monto_pagado_anterior_date = ? WHERE id = ?`).run(
         printedOn,
         statementIds["25/08/2026 usd"]
       );
@@ -393,8 +394,8 @@ describe("dollar payment lines show the pesos actually paid for them", () => {
     expect(db.prepare(`SELECT id FROM cc_statements WHERE id = ?`).get(collidingId)).toBeUndefined();
     db.prepare(
       `INSERT INTO cc_statements (id, account_id, card_group, source_pdf, statement_date, card_last4, layout, currency,
-         monto_pagado_anterior, monto_pagado_anterior_date)
-       VALUES (?, ?, 'santander', ?, '20/10/2026', ?, 'compact', 'usd', -30, '2026-09-05')`
+         monto_pagado_anterior_minor, monto_pagado_anterior_date)
+       VALUES (?, ?, 'santander', ?, '20/10/2026', ?, 'compact', 'usd', -3000, '2026-09-05')`
     ).run(collidingId, accountId, openWebPasteSourcePdf("2026-10", "usd"), LAST4);
     insertDivisas("2026-09-05", 28_000, 30, lineIds.septemberShopUsd!);
     clearAggregationCache();

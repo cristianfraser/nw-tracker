@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import type { IncomingWireNotice } from "nw-tracker-contracts";
 import { rolledBack } from "./ingestReceiver.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -149,9 +150,9 @@ describe("incoming dollar wires", () => {
       already_in_ledger: false,
     });
     expect(new Set(b.notices)).toEqual(new Set([sec.message_id, san.message_id]));
-    const transfer = db.prepare(`SELECT * FROM movements WHERE id = ?`).get(b.transfer_movement_id) as Record<string, unknown>;
+    const transfer = db.prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount FROM movements WHERE id = ?`).get(b.transfer_movement_id) as Record<string, unknown>;
     expect(transfer).toMatchObject({ from_account_id: fintualUsd, to_account_id: santanderUsd, amount: 1138.53, currency: "usd", occurred_on: "2097-10-08" });
-    const fee = db.prepare(`SELECT * FROM movements WHERE id = ?`).get(b.fee_movement_id) as Record<string, unknown>;
+    const fee = db.prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount FROM movements WHERE id = ?`).get(b.fee_movement_id) as Record<string, unknown>;
     expect(fee).toMatchObject({ account_id: fintualUsd, amount: 10, currency: "usd", flow_kind: "cash_fee", occurred_on: "2097-10-08" });
 
     // Resending everything books nothing more.
@@ -206,7 +207,7 @@ describe("incoming dollar wires", () => {
 
   it("takes a transfer entered by hand as the booked one", () => {
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note) VALUES (?, ?, 700, 'usd', '2098-02-10', 'vitest-wire hand')`
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 70000, 'usd', '2098-02-10', 'vitest-wire hand')`
     ).run(fintualUsd, santanderUsd);
     const handId = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     applyBrokerNotifications({

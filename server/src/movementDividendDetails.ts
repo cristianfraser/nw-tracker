@@ -21,8 +21,10 @@
  * and a poorer document only FILL the fields the richer one left null. No field is ever
  * derived: a withholding rate is stored when the statement prints one, never computed.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { isCurrencyCode, type CurrencyCode } from "./rates.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 
 export const DIVIDEND_DETAIL_SOURCES = [
   "racional_api",
@@ -108,10 +110,12 @@ const ENRICHABLE_FIELDS = [
   "broker_event_id",
 ] as const;
 
-const stmtGet = db.prepare(`SELECT * FROM movement_dividend_details WHERE movement_id = ?`);
+const stmtGet = db.prepare(
+  `SELECT d.*, ${minorAmountSql("d.gross_amount_minor", "d.currency")} AS gross_amount, ${minorAmountSql("d.withholding_amount_minor", "d.currency")} AS withholding_amount FROM movement_dividend_details d WHERE d.movement_id = ?`
+);
 
 const stmtMovement = db.prepare(
-  `SELECT id, amount, currency, flow_kind, from_account_id, to_account_id
+  `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, flow_kind, from_account_id, to_account_id
    FROM movements WHERE id = ?`
 );
 
@@ -127,11 +131,11 @@ export function dividendMovementCurrency(movementId: number): CurrencyCode {
 
 const stmtInsert = db.prepare(
   `INSERT INTO movement_dividend_details (
-     movement_id, gross_amount, withholding_amount, currency, withholding_rate_pct,
+     movement_id, gross_amount_minor, withholding_amount_minor, currency, withholding_rate_pct,
      withholding_jurisdiction, tax_residency_country, per_share_amount, position_qty,
      record_date, pay_date, broker_event_id, source, source_ref
    ) VALUES (
-     @movement_id, @gross_amount, @withholding_amount, @currency, @withholding_rate_pct,
+     @movement_id, @gross_amount_minor, @withholding_amount_minor, @currency, @withholding_rate_pct,
      @withholding_jurisdiction, @tax_residency_country, @per_share_amount, @position_qty,
      @record_date, @pay_date, @broker_event_id, @source, @source_ref
    )`
@@ -139,7 +143,7 @@ const stmtInsert = db.prepare(
 
 const stmtReplace = db.prepare(
   `UPDATE movement_dividend_details SET
-     gross_amount = @gross_amount, withholding_amount = @withholding_amount, currency = @currency,
+     gross_amount_minor = @gross_amount_minor, withholding_amount_minor = @withholding_amount_minor, currency = @currency,
      withholding_rate_pct = @withholding_rate_pct, withholding_jurisdiction = @withholding_jurisdiction,
      tax_residency_country = @tax_residency_country, per_share_amount = @per_share_amount,
      position_qty = @position_qty, record_date = @record_date, pay_date = @pay_date,
@@ -168,6 +172,15 @@ function normalized(input: MovementDividendDetailInput): Omit<MovementDividendDe
     broker_event_id: input.broker_event_id ?? null,
     source: input.source,
     source_ref: input.source_ref ?? null,
+  };
+}
+
+/** The statements' parameters: the gross and withholding as counts of the currency's coins (migration 439). */
+function withMinor<T extends { gross_amount: number; withholding_amount: number; currency: string }>(row: T) {
+  return {
+    ...row,
+    gross_amount_minor: toMinorIn(row.gross_amount, row.currency),
+    withholding_amount_minor: toMinorIn(row.withholding_amount, row.currency),
   };
 }
 
@@ -223,7 +236,7 @@ export function upsertMovementDividendDetail(
   const next = normalized(input);
   const existing = getMovementDividendDetail(input.movement_id);
   if (!existing) {
-    stmtInsert.run(next);
+    stmtInsert.run(withMinor(next));
     return { outcome: "inserted", row: getMovementDividendDetail(input.movement_id)! };
   }
 
@@ -249,7 +262,7 @@ export function upsertMovementDividendDetail(
       (k) => k === "source_ref" || sameValue(existing[k], next[k])
     );
     if (unchanged) return { outcome: "unchanged", row: existing };
-    stmtReplace.run(next);
+    stmtReplace.run(withMinor(next));
     return { outcome: "replaced", row: getMovementDividendDetail(input.movement_id)! };
   }
 
@@ -263,6 +276,6 @@ export function upsertMovementDividendDetail(
     }
   }
   if (!touched) return { outcome: "unchanged", row: existing };
-  stmtReplace.run(filled);
+  stmtReplace.run(withMinor(filled as MovementDividendDetailRow));
   return { outcome: "enriched", row: getMovementDividendDetail(input.movement_id)! };
 }

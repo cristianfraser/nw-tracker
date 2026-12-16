@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { billingMonthForCcStatement } from "./cards/statementMonth.js";
 import { isStatementSourceKind } from "./ccStatementSourceKind.js";
 import { BILLS_CC_EXPENSE_SLUG, countsTowardCcExpenseGastosMes } from "./ccExpenseCategories.js";
@@ -11,7 +12,7 @@ import { db } from "./db.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { planLineMoney } from "./cards/planLineMoney.js";
 import { planRow } from "./cards/purchases.js";
-import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { currencyMinorDigits, fromMinorIn, isHomeCurrency, roundToCurrency, roundToMinorIn } from "./displayUnits.js";
 import { resolveExpenseKey } from "./flows/flowKeyResolve.js";
 import { ccInstallmentInterestForAccount, ccInstallmentPrintedPrincipalByPlan } from "./ccInstallmentInterest.js";
 import { ccCuotaSplitForAccount } from "./ccIssuerForAccount.js";
@@ -78,15 +79,15 @@ export function statementFacturadoInFrameForBillingMonth(
   const frame = cardBillingCurrency(accountId);
   const rows = db
     .prepare(
-      `SELECT statement_date, period_to, source_kind, monto_facturado FROM cc_statements
-       WHERE account_id = ? AND currency = ? AND monto_facturado IS NOT NULL`
+      `SELECT statement_date, period_to, source_kind, ${minorAmountSql("monto_facturado_minor", "currency")} AS monto_facturado FROM cc_statements
+       WHERE account_id = ? AND currency = ? AND monto_facturado_minor IS NOT NULL`
     )
     .all(accountId, frame) as { statement_date: string; period_to: string | null; source_kind: string; monto_facturado: number }[];
   const totals = new Set<number>();
   for (const r of rows) {
     if (!isStatementSourceKind(r.source_kind)) continue;
     if (billingMonthForCcStatement(r) !== billingMonth) continue;
-    totals.add(roundToCurrency(r.monto_facturado, frame));
+    totals.add(r.monto_facturado);
   }
   if (totals.size === 0) return null;
   if (totals.size > 1) {
@@ -102,13 +103,12 @@ export function statementFacturadoInFrameForBillingMonth(
  * currency's coins (whole pesos; a dollar's cents).
  */
 function splitEvenlyInCoins(total: number, n: number, currency: string): number[] {
-  const f = 10 ** currencyMinorDigits(currency);
-  const coins = Math.round(total * f);
+  const coins = roundToMinorIn(total, currency);
   const out: number[] = [];
   let prev = 0;
   for (let k = 1; k <= n; k++) {
     const cum = Math.round((coins * k) / n);
-    out.push((cum - prev) / f);
+    out.push(fromMinorIn(cum - prev, currency));
     prev = cum;
   }
   return out;
@@ -252,7 +252,7 @@ export function financingPurchaseInterest(financingAccountId: number, purchaseKe
   const rated = new Set(ccInstallmentInterestForAccount(financingAccountId).map((p) => p.purchase_id));
   const split = ccCuotaSplitForAccount(financingAccountId);
   const selPrinted = db.prepare(
-    `SELECT cuota_current, amount FROM cc_installment_payments WHERE purchase_id = ? AND cuota_current >= 1`
+    `SELECT cuota_current, ${minorAmountSql("amount_minor", "currency")} AS amount FROM cc_installment_payments WHERE purchase_id = ? AND cuota_current >= 1`
   );
   let interest = 0;
   for (const id of planIds) {

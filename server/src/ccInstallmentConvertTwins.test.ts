@@ -3,6 +3,7 @@
  * converted plan knows its purchase by the line on its flow, so the identical purchase beside it
  * stays a plain line (convertible, counted once on the card) and each plan keeps its own row.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -58,7 +59,7 @@ function pastedLine(amount: number, dedupeKey: string): number {
   return Number(
     db
       .prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
          VALUES (?, '05/05/2026', ?, ?, 'clp', 0, ?, ?, 'raw')`
       )
       .run(bucket, MERCHANT, amount, dedupeKey, `web:${dedupeKey}`).lastInsertRowid
@@ -181,8 +182,8 @@ describe("converting one of two identical purchases to cuotas", () => {
     const dollars = Number(
       db
         .prepare(
-          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
-           VALUES (?, '05/05/2026', ?, 45.5, 'usd', 0, 'vitest-twinconv-usd', 'web:vitest-twinconv-usd', 'raw')`
+          `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+           VALUES (?, '05/05/2026', ?, 4550, 'usd', 0, 'vitest-twinconv-usd', 'web:vitest-twinconv-usd', 'raw')`
         )
         .run(bucket, MERCHANT).lastInsertRowid
     );
@@ -205,8 +206,8 @@ describe("converting one of two identical purchases to cuotas", () => {
       const line = Number(
         db
           .prepare(
-            `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
-             VALUES (?, '05/05/2026', ?, 30, 'usd', 0, 'vitest-twinconv-us', 'web:vitest-twinconv-us', 'raw')`
+            `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+             VALUES (?, '05/05/2026', ?, 3000, 'usd', 0, 'vitest-twinconv-us', 'web:vitest-twinconv-us', 'raw')`
           )
           .run(statement, MERCHANT).lastInsertRowid
       );
@@ -216,7 +217,7 @@ describe("converting one of two identical purchases to cuotas", () => {
       const cycle = billingMonthContainingPurchase(usCard, "2026-05-05");
       const [y, m] = cycle.split("-").map(Number) as [number, number];
       const nextCycle = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
-      expect(db.prepare(`SELECT total_amount, currency, cuotas_totales, first_due_month FROM cc_installment_purchases WHERE id = ?`).get(plan)).toEqual({
+      expect(db.prepare(`SELECT ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales, first_due_month FROM cc_installment_purchases WHERE id = ?`).get(plan)).toEqual({
         total_amount: 30,
         currency: "usd",
         cuotas_totales: 3,

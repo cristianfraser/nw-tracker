@@ -20,6 +20,7 @@
  * day with the bank's day kept as its posting (`redatePairedRowsToMailDay`); the pairing reads the
  * posting, so it holds on every later apply.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { movementNotAnchorSql } from "./flows/flowEvidence.js";
 import { addDaysIso, normalizeAccountNumber, normalizeRut } from "nw-tracker-contracts";
 import { repairMojibake } from "./textRepair.js";
@@ -204,16 +205,16 @@ export function loadTransferCandidateLegs(accountIds: readonly number[]): Transf
   const ids = accountIds.join(",");
   return db
     .prepare(
-      `SELECT m.id AS movement_id, m.account_id, NULL AS other_account_id, COALESCE(p.posted_on, m.occurred_on) AS day, m.amount
+      `SELECT m.id AS movement_id, m.account_id, NULL AS other_account_id, COALESCE(p.posted_on, m.occurred_on) AS day, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount
        FROM movements m LEFT JOIN movement_bank_postings p ON p.movement_id = m.id AND p.account_id = m.account_id
        WHERE m.account_id IN (${ids}) AND m.currency = 'clp' AND ${movementNotAnchorSql("m")}
        UNION ALL
-       SELECT m.id, m.from_account_id, m.to_account_id, COALESCE(p.posted_on, m.occurred_on), -m.amount
+       SELECT m.id, m.from_account_id, m.to_account_id, COALESCE(p.posted_on, m.occurred_on), -${minorAmountSql("m.amount_minor", "m.currency")} AS amount
        FROM movements m LEFT JOIN movement_bank_postings p ON p.movement_id = m.id AND p.account_id = m.from_account_id
        WHERE m.from_account_id IN (${ids}) AND m.currency = 'clp'
        UNION ALL
        SELECT m.id, m.to_account_id, m.from_account_id, COALESCE(p.posted_on, m.occurred_on),
-              CASE WHEN m.counter_currency = 'clp' THEN m.counter_amount ELSE m.amount END
+              CASE WHEN m.counter_currency = 'clp' THEN ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} ELSE ${minorAmountSql("m.amount_minor", "m.currency")} END
        FROM movements m LEFT JOIN movement_bank_postings p ON p.movement_id = m.id AND p.account_id = m.to_account_id
        WHERE m.to_account_id IN (${ids}) AND COALESCE(m.counter_currency, m.currency) = 'clp'`
     )
@@ -402,7 +403,7 @@ function foldListedRowIntoMailTransfer(transferId: number, accountId: number, si
          FROM movements m
          ${BANK_POSTING_JOIN_SQL}
          JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = m.id AND e.source_kind = 'daily_listing'
-         WHERE m.account_id = ? AND m.currency = ? AND ROUND(m.amount) = ?
+         WHERE m.account_id = ? AND m.currency = ? AND ROUND(${minorAmountSql("m.amount_minor", "m.currency")}) = ?
            AND NOT EXISTS (SELECT 1 FROM movement_transfer_notices n WHERE n.movement_id = m.id)
          ORDER BY m.id`
       )

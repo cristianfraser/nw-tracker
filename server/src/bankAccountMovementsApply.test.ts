@@ -132,11 +132,11 @@ describe("applyBankAccountMovements for a dollar account", () => {
     // The wire's booking (broker USD → the account) and a card payment entered by hand, dated the
     // day before the bank listed them, as a 14:00-cutoff posting would be.
     const wire = db
-      .prepare(`INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note) VALUES (?, ?, 1138.53, 'usd', '2097-10-07', ?)`)
+      .prepare(`INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 113853, 'usd', '2097-10-07', ?)`)
       .run(brokerUsdId, usdAccountId, `${PREFIX} wire booking`);
     const payment = db
       .prepare(
-        `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, 1138.53, 'usd', '2097-10-09', ?, 'pago_tarjeta')`
+        `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 113853, 'usd', '2097-10-09', ?, 'pago_tarjeta')`
       )
       .run(usdAccountId, cardId, `${PREFIX} card payment`);
     const before = movementsOf(usdAccountId).n;

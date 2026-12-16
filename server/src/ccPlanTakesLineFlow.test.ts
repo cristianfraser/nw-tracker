@@ -66,7 +66,7 @@ function listedLine(merchant: string, day: string, amount: number, tag: string):
   return Number(
     db
       .prepare(
-        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, parser_row_id, raw_line)
          VALUES (?, ?, ?, ?, 'clp', 0, ?, ?, 'raw')`
       )
       .run(bucket, day, merchant, amount, `vitest-plan-flow-${tag}`, `web:vitest-plan-flow-${tag}`).lastInsertRowid
@@ -255,7 +255,7 @@ describe("a one-shot line its cuota plan replaces", () => {
     const merchant = `${PREFIX} BOILER SHOP`;
     const line = listedLine(merchant, "11/05/2026", 66_000, "e2");
     const entry = Number(
-      db.prepare(`INSERT INTO expense_entries (amount, currency, spent_on, category) VALUES (66000, 'clp', '2026-05-31', 'bills')`).run().lastInsertRowid
+      db.prepare(`INSERT INTO expense_entries (amount_minor, currency, spent_on, category) VALUES (66000, 'clp', '2026-05-31', 'bills')`).run().lastInsertRowid
     );
     createdEntries.push(entry);
     const lineKey = resolveCcExpensePurchaseKey(line);
@@ -277,7 +277,7 @@ describe("a one-shot line its cuota plan replaces", () => {
     const line = listedLine(merchant, "12/05/2026", 72_000, "e3");
     fileOnLine(line, categories[0]!.id, "the fridge", null);
     const entry = Number(
-      db.prepare(`INSERT INTO expense_entries (amount, currency, spent_on, category) VALUES (72000, 'clp', '2026-05-31', 'bills')`).run().lastInsertRowid
+      db.prepare(`INSERT INTO expense_entries (amount_minor, currency, spent_on, category) VALUES (72000, 'clp', '2026-05-31', 'bills')`).run().lastInsertRowid
     );
     createdEntries.push(entry);
     insertBillLink(entry, resolveCcExpensePurchaseKey(line), "manual");
@@ -286,7 +286,7 @@ describe("a one-shot line its cuota plan replaces", () => {
     // The statement's plan of the same purchase: keyed by its identity, it is not the converted
     // plan's (keyed by its id), so it has a flow of its own.
     db.prepare(
-      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
        VALUES (?, 'santander', 'vitest-plan-flow-twin', '2026-05-12', 72000, 'clp', 3, ?, 'pdf')`
     ).run(accountId, merchant);
 
@@ -321,7 +321,7 @@ describe("a statement close writing the plan (its cuota lines on file first)", (
     const merchant = `${PREFIX} HEATER SHOP`;
     const line = listedLine(merchant, "13/05/2026", 42_000, "i");
     const entry = Number(
-      db.prepare(`INSERT INTO expense_entries (amount, currency, spent_on, category) VALUES (42000, 'clp', '2026-05-31', 'bills')`).run().lastInsertRowid
+      db.prepare(`INSERT INTO expense_entries (amount_minor, currency, spent_on, category) VALUES (42000, 'clp', '2026-05-31', 'bills')`).run().lastInsertRowid
     );
     createdEntries.push(entry);
     insertBillLink(entry, resolveCcExpensePurchaseKey(line), "manual");
@@ -385,7 +385,7 @@ describe("a cuota-tagged bucket line the statement's plan prints under another m
     // The chain's canonical row is on file under another merchant and day: the planner reads the
     // statement's plan as new, the upsert keeps the row's merchant, so it fingerprints otherwise.
     db.prepare(
-      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
        VALUES (?, 'santander', 'vitest-plan-flow-cuota-plan', '2026-04-01', 60000, 'clp', 6, ?, 'pdf')`
     ).run(accountId, onFile);
     const line = listedLine(`${PREFIX} MP *ELECTRO`, "05/05/2026", 60_000, "t2");

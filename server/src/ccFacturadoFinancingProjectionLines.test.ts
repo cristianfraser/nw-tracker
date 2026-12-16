@@ -12,6 +12,7 @@ import { withLineMoney } from "./lineMoney.js";
 import type { FlowCcExpenseLineRow } from "./flowsExpenses.js";
 import type { CcFacturadoFinancingLink } from "./ccFacturadoFinancingLinksDb.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
+import { toMinorIn } from "./displayUnits.js";
 
 // The financed card and the card whose cuotas finance it: peso card masters of the file's own.
 let FINANCED = 0;
@@ -466,12 +467,12 @@ describe("statementFacturadoInFrameForBillingMonth", () => {
     if (accountId == null) return;
     const tag = "vitest-facturado-financing";
     const ins = db.prepare(
-      `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, currency, monto_facturado)
+      `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, currency, monto_facturado_minor)
        VALUES (?, ?, ?, ?, ?, ?)`
     );
     const ids: number[] = [];
     const add = (src: string, date: string, currency: string, total: number | null, cardGroup = "A") =>
-      ids.push(Number(ins.run(accountId, cardGroup, src, date, currency, total).lastInsertRowid));
+      ids.push(Number(ins.run(accountId, cardGroup, src, date, currency, total == null ? null : toMinorIn(total, currency)).lastInsertRowid));
     try {
       add(`${tag}.pdf`, "25/08/2026", "clp", 1_234_567);
       // Second physical copy of the same statement (filed under another card slot, as the

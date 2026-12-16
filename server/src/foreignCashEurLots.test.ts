@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { observadoClpOnOrBefore } from "./bcentralObservado.js";
@@ -40,10 +41,10 @@ describe("euro cash lots", () => {
     Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, flow_kind)
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note, flow_kind)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(m.from, m.to, m.amount, m.currency, m.counter_amount ?? null, m.counter_currency ?? null, m.date, NOTE, m.flow_kind)
+        .run(m.from, m.to, toMinorIn(m.amount, m.currency), m.currency, m.counter_amount == null ? null : toMinorIn(m.counter_amount, m.counter_currency!), m.counter_currency ?? null, m.date, NOTE, m.flow_kind)
         .lastInsertRowid
     );
 

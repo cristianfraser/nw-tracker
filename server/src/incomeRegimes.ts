@@ -52,6 +52,7 @@ import { US_FILING_STATUSES, type UsFilingStatus } from "./usLegalParameters.js"
 import { usBiweeklyPayDates } from "./usBankCalendar.js";
 import { usRegimePaysOfMonth } from "./usRegimePays.js";
 import { employerMatchTokens } from "./payrollWorkEarningsLinking.js";
+import { PAYSLIP_LINES_SQL } from "./payslipLines.js";
 
 export type IncomeRegimeLine = SimulatedRegimeLine & { position: number };
 
@@ -847,7 +848,7 @@ export function regimePrefillFromPayslip(payslipId: number): IncomeRegimePrefill
     .get(payslipId) as PayslipRow | undefined;
   if (!p) throw new Error(`income regime prefill: no payslip ${payslipId}`);
   const lines = db
-    .prepare(`SELECT side, section, kind, label, amount FROM payslip_lines WHERE payslip_id = ? ORDER BY position`)
+    .prepare(`SELECT side, section, kind, label, amount FROM ${PAYSLIP_LINES_SQL} WHERE payslip_id = ? ORDER BY position`)
     .all(p.id) as PayslipLineRow[];
   const sum = (side: PayslipLineSide, kind: PayslipLineKind) => lines.filter((l) => l.side === side && l.kind === kind).reduce((s, l) => s + l.amount, 0);
 

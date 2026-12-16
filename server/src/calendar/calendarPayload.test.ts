@@ -199,7 +199,7 @@ describe("calendar and «Upcoming»: pending arrivals", () => {
   const REF = "<vitest-cal-arrival-";
   function insertArrival(tag: string, o: { amount: number; expectedOn: string; final: boolean }): number {
     db.prepare(
-      `INSERT INTO pending_arrivals (source, source_ref, requested_at, from_label, amount, currency, amount_final, expected_on, expected_on_stated, state)
+      `INSERT INTO pending_arrivals (source, source_ref, requested_at, from_label, amount_minor, currency, amount_final, expected_on, expected_on_stated, state)
        VALUES ('manual', ?, ?, 'vitest Cal Goal', ?, 'clp', ?, ?, 1, 'pending')`
     ).run(`${REF}${tag}>`, `${TODAY}T12:00:00Z`, o.amount, o.final ? 1 : 0, o.expectedOn);
     return (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;

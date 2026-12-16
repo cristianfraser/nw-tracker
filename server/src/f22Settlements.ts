@@ -7,6 +7,7 @@
  * throws. An `offset` is a refund the Tesorería kept to pay another year's debt: it settles the
  * refund's year (`offset_kept`) and pays the debt's year (`offset_paid`).
  */
+import { minorAmountSql } from "./moneySql.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
 import { findLines } from "./cards/purchases.js";
@@ -58,7 +59,7 @@ export function f22Settlement(taxYear: number, filed: Record<number, number> | n
   const rows = db
     .prepare(
       `SELECT f.tax_year, f.kind, f.account_id, a.name AS account_name, f.movement_id, f.offset_tax_year,
-              f.occurred_on, f.amount, f.description
+              f.occurred_on, ${minorAmountSql("f.amount_minor", "'clp'")} AS amount, f.description
          FROM f22_settlements f LEFT JOIN accounts a ON a.id = f.account_id
         WHERE f.tax_year = ? OR f.offset_tax_year = ? ORDER BY f.occurred_on, f.id`
     )
@@ -97,7 +98,7 @@ export type F22RefundMovement = { movement_id: number; tax_year: number; account
 export function loadF22RefundMovements(): F22RefundMovement[] {
   return db
     .prepare(
-      `SELECT movement_id, tax_year, account_id, occurred_on, amount FROM f22_settlements
+      `SELECT movement_id, tax_year, account_id, occurred_on, ${minorAmountSql("amount_minor", "'clp'")} AS amount FROM f22_settlements
         WHERE kind = 'refund' AND movement_id IS NOT NULL ORDER BY occurred_on, id`
     )
     .all() as F22RefundMovement[];

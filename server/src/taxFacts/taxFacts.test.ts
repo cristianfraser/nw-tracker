@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { toMinorIn } from "../displayUnits.js";
 import { db } from "../db.js";
 import { usRetirementAccountImportKey } from "../accountIdentityKeys.js";
 import { createRealEstatePlace, listRealEstatePlaces } from "../flowsRealEstateExpenses.js";
@@ -46,10 +47,10 @@ function movement(row: {
   const id = Number(
     db
       .prepare(
-        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind, units_delta)
+        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(row.account ?? null, row.from ?? null, row.to ?? null, row.amount, row.currency, row.day, `${PREFIX} movement`, row.kind, row.units ?? null)
+      .run(row.account ?? null, row.from ?? null, row.to ?? null, toMinorIn(row.amount, row.currency), row.currency, row.day, `${PREFIX} movement`, row.kind, row.units ?? null)
       .lastInsertRowid
   );
   movements.push(id);
@@ -88,8 +89,8 @@ describe("tax facts", () => {
     // Dividends: one at the US broker with its statement detail, one inside the Roth.
     const atIbkr = movement({ from: spy, to: ibkrCash, amount: 8.5, currency: "usd", day: `${YEAR}-03-09`, kind: "dividend_payout" });
     db.prepare(
-      `INSERT INTO movement_dividend_details (movement_id, gross_amount, withholding_amount, currency, withholding_rate_pct, withholding_jurisdiction, tax_residency_country, source)
-       VALUES (?, 10, 1.5, 'usd', 15, 'US', 'CHL', 'manual')`
+      `INSERT INTO movement_dividend_details (movement_id, gross_amount_minor, withholding_amount_minor, currency, withholding_rate_pct, withholding_jurisdiction, tax_residency_country, source)
+       VALUES (?, 1000, 150, 'usd', 15, 'US', 'CHL', 'manual')`
     ).run(atIbkr);
     movement({ from: roth, to: ibkrCash, amount: 3.25, currency: "usd", day: `${YEAR}-03-09`, kind: "dividend_payout" });
     // Interest at the foreign broker, the US bank and a Chilean bank.
@@ -108,21 +109,21 @@ describe("tax facts", () => {
     // A mortgage payment's loan leg.
     const pay = movement({ account: loan, amount: 0, currency: "clp", day: `${YEAR}-06-11`, kind: null });
     db.prepare(
-      `INSERT INTO loan_payments (movement_id, loan_account_id, leg, origin, cuota, loan_currency, payment_currency, principal, extra_principal, interest, insurance_fire, insurance_life)
+      `INSERT INTO loan_payments (movement_id, loan_account_id, leg, origin, cuota, loan_currency, payment_currency, principal_minor, extra_principal_minor, interest_minor, insurance_fire_minor, insurance_life_minor)
        VALUES (?, ?, 'loan', 'manual', '7', 'uf', 'clp', 200000, 0, 350000, 9000, 4000)`
     ).run(pay, loan);
     // A US pay stub, lines stored out of printed order.
     stub = Number(
       db
         .prepare(
-          `INSERT INTO payroll_work_earnings (period_month, employer_name, earning_type, liquido, liquido_currency, source_pdf, jurisdiction, pay_date)
-           VALUES (?, 'Vitest Labs', 'salary', 4000, 'usd', ?, 'us', ?)`
+          `INSERT INTO payroll_work_earnings (period_month, employer_name, earning_type, liquido_minor, liquido_currency, source_pdf, jurisdiction, pay_date)
+           VALUES (?, 'Vitest Labs', 'salary', 400000, 'usd', ?, 'us', ?)`
         )
         .run(`${YEAR}-01`, `${PREFIX}-stub.pdf`, `${YEAR}-01-15`).lastInsertRowid
     );
-    const line = db.prepare(`INSERT INTO payslip_lines (payslip_id, position, side, label, amount, kind) VALUES (?, ?, ?, ?, ?, ?)`);
-    line.run(stub, 1, "descuento", "Federal income tax", 600, "federal_income_tax");
-    line.run(stub, 0, "haber", "Regular", 5000, "wages");
+    const line = db.prepare(`INSERT INTO payslip_lines (payslip_id, position, side, label, amount_minor, kind) VALUES (?, ?, ?, ?, ?, ?)`);
+    line.run(stub, 1, "descuento", "Federal income tax", 60000, "federal_income_tax");
+    line.run(stub, 0, "haber", "Regular", 500000, "wages");
     db.prepare(
       `INSERT INTO sii_issued_fee_receipts (number, issued_on, payer_name, gross_clp, retention_clp, retained_by, source_file) VALUES (?, ?, 'Vitest SpA', 1000000, 137500, 'payer', ?)`
     ).run(99_096_001, `${YEAR}-03-03`, PREFIX);
@@ -133,13 +134,13 @@ describe("tax facts", () => {
     const day = `${YEAR}-03-05`;
     const credit = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 400000, 'clp', ?, ?)`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 400000, 'clp', ?, ?)`)
         .run(checkingAccountId(), day, `import:cartola|${day.slice(0, 7)}|—|ARRIENDO VITEST|on:${day}|amt:400000|idx:996001`)
         .lastInsertRowid
     );
     movements.push(credit);
     upsertCheckingIncomeMovementOverride(credit, { income_kind: "rent", rent_place_slug: "vitest_tax_facts_place" });
-    const bill = db.prepare(`INSERT INTO expense_entries (amount, spent_on, category, expense_account_id) VALUES (?, ?, ?, ?)`);
+    const bill = db.prepare(`INSERT INTO expense_entries (amount_minor, spent_on, category, expense_account_id) VALUES (?, ?, ?, ?)`);
     bill.run(30_000, `${YEAR}-04-30`, "contribuciones", place.id);
     bill.run(80_000, `${YEAR}-03-31`, "gastos_comunes", place.id);
     bill.run(28_000, `${YEAR}-03-31`, "management_fee", place.id);

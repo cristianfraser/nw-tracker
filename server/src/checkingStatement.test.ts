@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { checkingLedgerAnchorNote } from "./checkingCartolaBalances.js";
@@ -27,10 +28,10 @@ beforeAll(() => {
   accountId = createCuentaVista("Vitest · statement");
   otherId = createCuentaVista("Vitest · statement other");
   const single = db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`
   );
   const transfer = db.prepare(
-    `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, ?, 'clp', ?, ?, ?)`
+    `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, ?, 'clp', ?, ?, ?)`
   );
   // The opening balance carrier, then January: a credit and the bank's fee; February: two transfers out.
   single.run(accountId, 1000, "2020-12-31", checkingLedgerAnchorNote("2021-01"), null);
@@ -159,13 +160,43 @@ describe("checking statement of a cash ledger without cartolas", () => {
         .prepare(`INSERT INTO accounts (asset_group_id, name, notes, equity_ticker) VALUES (?, ?, 'vitest:cash-statement', ?)`)
         .run(stock.asset_group_id, "Vitest · cash statement holding", stock.equity_ticker).lastInsertRowid
     );
-    const single = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, ?, ?, ?, ?)`
+    const singleStmt = db.prepare(
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, ?, ?, ?, ?)`
     );
-    const transfer = db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, flow_kind, units_delta)
+    const transferStmt = db.prepare(
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note, flow_kind, units_delta)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
+    const single = {
+      run: (id: number, amount: number, currency: string, on: string, note: string, kind: string | null) =>
+        singleStmt.run(id, toMinorIn(amount, currency), currency, on, note, kind),
+    };
+    const transfer = {
+      run: (
+        from: number,
+        to: number,
+        amount: number,
+        currency: string,
+        counter: number | null,
+        counterCurrency: string | null,
+        on: string,
+        note: string,
+        kind: string | null,
+        units: number | null
+      ) =>
+        transferStmt.run(
+          from,
+          to,
+          toMinorIn(amount, currency),
+          currency,
+          counter == null ? null : toMinorIn(counter, counterCurrency!),
+          counterCurrency,
+          on,
+          note,
+          kind,
+          units
+        ),
+    };
     // Dated where the test person has dollar rates on file (the deposit readers price a dollar flow on its day).
     // Dollars: a wire in, a share purchase, a dividend, a sale of dollars into the peso checking account, a fee.
     single.run(usdId, 1000.5, "usd", "2025-03-01", CASH_NOTE, "fx_purchase");
@@ -328,10 +359,10 @@ describe("checking statement of the exchange's peso wallet", () => {
     );
     fromId = createCuentaVista("Vitest · exchange wallet source");
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note) VALUES (?, ?, 50000, 'clp', '2025-02-10', 'vitest exchange wallet')`
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 50000, 'clp', '2025-02-10', 'vitest exchange wallet')`
     ).run(fromId, walletId);
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, -30000, 'clp', '2025-02-11', 'vitest exchange wallet')`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, -30000, 'clp', '2025-02-11', 'vitest exchange wallet')`
     ).run(walletId);
     // A mark stored while the wallet was book-valued, disagreeing with the ledger: never read.
     db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, '2025-02-28', 999, 'clp')`).run(walletId);

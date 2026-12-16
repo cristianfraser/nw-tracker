@@ -27,6 +27,7 @@
  * overwritten. Report-first: `planAfcCertImport` / `planAfcCartolaTrueUps` compute, `apply…`
  * write.
  */
+import { minorAmountSql } from "./moneySql.js";
 import type { UnemploymentFundDocumentsApplyDetails, UnemploymentFundDocumentsPayload } from "nw-tracker-contracts";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
@@ -108,7 +109,7 @@ export type AfcMovementRow = {
 function listAccountMovements(accountId: number): AfcMovementRow[] {
   return db
     .prepare(
-      `SELECT id, occurred_on, amount, currency, units_delta, flow_kind, note, account_id, from_account_id, to_account_id
+      `SELECT id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, units_delta, flow_kind, note, account_id, from_account_id, to_account_id
        FROM movements
        WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?
        ORDER BY date(occurred_on), id`
@@ -350,7 +351,7 @@ export type AfcCartolaPlan = {
 
 function trueUpRowFor(accountId: number, dayYmd: string): AfcMovementRow | null {
   const rows = db
-    .prepare(`SELECT id, occurred_on, amount, currency, units_delta, flow_kind, note, account_id, from_account_id, to_account_id
+    .prepare(`SELECT id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, units_delta, flow_kind, note, account_id, from_account_id, to_account_id
               FROM movements WHERE account_id = ? AND note LIKE ? ORDER BY id`)
     .all(accountId, `${afcCartolaTrueUpNoteKey(dayYmd)} %`) as AfcMovementRow[];
   if (rows.length > 1) throw new Error(`afc: ${rows.length} true-up rows carry the saldo of ${dayYmd}`);

@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { facturacionRowFigures, type CcFacturacionRow } from "./ccBillingViews.js";
 import { db } from "./db.js";
@@ -54,14 +55,14 @@ describe("a card billed in dollars (frame usd)", () => {
         .prepare(
           `INSERT INTO cc_statements (
              account_id, card_group, source_pdf, statement_date, period_from, period_to,
-             card_last4, layout, currency, monto_facturado, pay_by
-           ) VALUES (?, 'A', 'vitest-frame-payments-usd.pdf', '24/09/2026', '25/08/2026', '24/09/2026', '8801', 'compact', 'usd', 250, '21/10/2026')`
+             card_last4, layout, currency, monto_facturado_minor, pay_by
+           ) VALUES (?, 'A', 'vitest-frame-payments-usd.pdf', '24/09/2026', '25/08/2026', '24/09/2026', '8801', 'compact', 'usd', 25000, '21/10/2026')`
         )
         .run(card).lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount, currency, installment_flag, dedupe_key, raw_line, kind)
-       VALUES (?, '05/10/2026', 'PAGO', -250.4, 'usd', 0, 'vitest-frame-payments-pago', 'vitest', 'card_payment')`
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, raw_line, kind)
+       VALUES (?, '05/10/2026', 'PAGO', -25040, 'usd', 0, 'vitest-frame-payments-pago', 'vitest', 'card_payment')`
     ).run(statementId);
 
     const payments = cardPayments(card, []);
@@ -154,7 +155,7 @@ describe("a card billed in dollars (frame usd)", () => {
       merchant: "VITEST PLAN",
     });
     try {
-      expect(db.prepare(`SELECT total_amount, currency FROM cc_installment_purchases WHERE id = ?`).get(id)).toEqual({
+      expect(db.prepare(`SELECT ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency FROM cc_installment_purchases WHERE id = ?`).get(id)).toEqual({
         total_amount: 300.05,
         currency: "usd",
       });
@@ -182,8 +183,8 @@ describe("a dollar card's euro side paid with euros bought with pesos", () => {
         .run(group.id, "vitest-frame-payments-checking", "vitest-frame-payments-checking").lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, flow_kind)
-       VALUES (?, ?, 108000, 'clp', 100, 'eur', '2097-03-05', 'vitest-frame-payments-divisas', 'pago_tarjeta')`
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note, flow_kind)
+       VALUES (?, ?, 108000, 'clp', 10000, 'eur', '2097-03-05', 'vitest-frame-payments-divisas', 'pago_tarjeta')`
     ).run(checking, card);
     clearAggregationCache();
   });
