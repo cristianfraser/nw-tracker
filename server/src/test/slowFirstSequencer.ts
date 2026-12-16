@@ -18,7 +18,7 @@ import { BaseSequencer, type TestSpecification } from "vitest/node";
  * The seed is printed, and `--sequence.seed=<n>` replays an order (as with Vitest's own random
  * sequencer, which this replaces).
  */
-const SLOW_SHARE = 0.03;
+const SLOW_SHARE = 0.02;
 
 /** Mulberry32: a small seeded generator, so one seed gives one order on every machine. */
 function seededRandom(seed: number): () => number {
