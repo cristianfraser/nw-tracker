@@ -1,6 +1,6 @@
 # Condition triage: an investigation per open condition
 
-Plan of 2026-12-16. Not built.
+Plan of 2026-12-16; decisions taken the same day (§8). Not built.
 
 Today a check that finds a difference raises a keyed notification (`app_messages.condition_key`,
 `appMessages.ts`), which «Needs attention» on `/panel/activity` lists (`GET /api/messages/attention`).
@@ -16,8 +16,8 @@ synthetic test person, with invented names, amounts and dates. Only the relation
 on are kept, generated anew rather than derived from the real values. Before anything is sent, the
 same check code must fail the same way on the reproduction. The model's answer refers to rows, never
 to values, and the worker maps it back to the real rows locally. A condition that cannot be
-reproduced is investigated locally only, unless the user chooses, for that one finding, to send
-masked or real figures (§2.5). Ingest failures follow the same rule through the capture scrubber
+reproduced is investigated locally only, unless the user chooses, for that one finding, to send its
+real figures (§2.5). Ingest failures follow the same rule through the capture scrubber
 (§2.6).
 
 Who closes what (§4):
@@ -134,7 +134,8 @@ the worker's requests (`ingest_disabled`), and the demo has no agent.
      deploy that brings migrations moves the worktree on the next run.
    - **No copy of the snapshot goes to the model.** The model's database is the synthetic
      reproduction (step 5), a separate file built from the synthetic person.
-3. **A clean checkout to read code from, and to run from.** The worker uses a worktree at the
+3. **A clean checkout to run the worker's own code from** (the model reads code from the triage
+   user's clone instead, §1.7). The worker uses a worktree at the
    deployed commit, `<repo>-triage` beside the repo. It is kept the way the gate keeps `<repo>-gate`,
    with its own `node_modules`, and runs `npm ci` only when the lockfile changed. It has no
    `cfraser/`, no `.env` and no `PARSERS.md`. The worker refuses to start when any of the three
@@ -164,7 +165,7 @@ the worker's requests (`ingest_disabled`), and the demo has no agent.
 
 ```
 claude -p "<prompt>" \
-  --model "$CONDITION_TRIAGE_MODEL" \             # default sonnet; opus by setting
+  --model "$CONDITION_TRIAGE_MODEL" \             # default opus; sonnet by setting
   --output-format json --json-schema <finding schema> \
   --max-turns 30 \
   --tools "Read,Grep,Glob,mcp__triage__*" \       # no Bash, Edit, Write, WebFetch or WebSearch
@@ -180,17 +181,18 @@ claude -p "<prompt>" \
   only when better-sqlite3's `stmt.readonly` is true. It caps each answer at 500 rows and refuses
   `ATTACH` and `load_extension`. A second tool, `mcp__triage__schema`, returns the `CREATE` text of a
   table. There is no shell: a Bash allow pattern is not a read-only guarantee.
-- **Read, Grep and Glob are scoped to the triage worktree.** The worktree is the working directory,
+- **Read, Grep and Glob are scoped to the triage user's clone** (§1.7). The clone is the working directory,
   and `--add-dir` is never passed. That is the default, not a guarantee. So the call also takes
   `--settings <file>` with explicit deny rules: `Read`, `Grep` and `Glob` of the main checkout, of
   `server/data/`, and of any `.env` or `cfraser/` path. **A build-time test** runs the real CLI once
   with a prompt that asks to read the main checkout's `.env`, and checks that the read is refused.
-  The strongest form is to run the worker as a separate macOS user with no access to the main
-  checkout (§8).
+  These rules are the second line: the CLI runs as a separate macOS user that cannot reach the
+  main checkout at all (§1.7).
 - **Sign-in:** run `claude setup-token` once on the home server. It prints a token that lasts a year.
   Store it in the Keychain (`nw-tracker-claude`). The agent runs in the GUI session, as the ingest
   agents do, which already read their Keychain items there. It reads the item with `security` at each
-  run and hands it to the CLI as `CLAUDE_CODE_OAUTH_TOKEN`; no API key is involved. The token's expiry date is written down so it
+  run and hands it to the CLI as `CLAUDE_CODE_OAUTH_TOKEN` across the user switch of §1.7 (the
+  sudoers rule keeps only that variable); no API key is involved. The token's expiry date is written down so it
   can be renewed in time. When a run fails on sign-in, the triage condition (§1.6) says so, and the
   fix is to run `setup-token` again.
 - **Time limit:** 10 minutes per call. At the limit the worker sends SIGTERM to the CLI's process
@@ -256,6 +258,39 @@ the others).
 - **Resolution:** the next job that completes with every picked condition answered or not reached
   resolves the key.
 
+### 1.7 Two macOS users: real data and the model never share one
+
+Decided 2026-12-16. The model's database is synthetic, but the worker reads the real work copy, and a
+CLI running as the same user could reach it, the live database, `.env` and `cfraser/` with its own
+read tools. Deny rules only configure that. A second user makes it impossible:
+
+- **The owner's user** (the one that runs the server, ingest and deploy) runs the worker
+  LaunchAgent and every step that touches real data: claiming the job, the snapshot and work copy,
+  the slice, the coded rules, the synthesizer and its verification, the leak check, the map back,
+  the proofs, the payload diffs and captures (§4.6, on real data), and the POST of the finding.
+- **A triage user** (`nwtriage`, standard account, no admin, not in the owner's groups) runs only
+  the CLI. It owns:
+  - **a clone of the public repo**, `~nwtriage/nw-tracker`, from GitHub over HTTPS with no
+    credential (the repo is public), moved to the deployed commit at each job. Not a worktree: a
+    worktree's `.git` lives in the owner's checkout, which this user cannot read. It has its own
+    `node_modules` and synthetic test base (for the gate of §4.5);
+  - **a handoff folder**, `~nwtriage/handoff/<job>/`, where the owner's worker writes the
+    reproduction file and the bundle (the owner's user is in a group `nwhandoff` that may write
+    there; the triage user cannot write anywhere of the owner's).
+- **The switch:** the worker runs one wrapper, `sudo -u nwtriage /Users/nwtriage/bin/triage-claude
+  <job>`, allowed by a sudoers rule for that exact path with `env_keep` for
+  `CLAUDE_CODE_OAUTH_TOKEN` only. The wrapper starts the CLI in the clone with the flags of §1.4 and
+  writes the answer to the handoff folder; the worker reads it from there.
+- **The owner's files are closed to it** by the default macOS home permissions (`/Users/<owner>` is
+  not readable by other users) and checked at build time: the wrapper's first act is to try to open
+  the main checkout's `.env` and `server/data/`, and it refuses to start the CLI if either opens.
+- **A prepared code fix** (§4.5) is made in the triage clone on `triage/<finding id>`. The owner
+  fetches it into the work area for the payload diff and captures, which need real data; the laptop
+  fetches it from the clone over SSH as the triage user (a key the user adds, read-only use).
+- **Cost:** one account on the home server, one sudoers line, one more clone with its own
+  `node_modules`. The setup goes into an installer, `scripts/install-triage-user.sh`, run once by
+  hand with an admin password, like the other agent installers.
+
 ## 2. Input per condition
 
 ### 2.1 What the checks already keep
@@ -295,7 +330,7 @@ judged the difference is in the worktree.
    that column) so the bundle shows what the broker listed beside each symbol.
 3. **The mail decision is outside the database** (`cfraser/.broker-email-decision.json`, never read
    by the triage). The bundle names the movements the mail import wrote (their `flow_kind`, day,
-   units, the notes as provenance) and leaves mails out. Mail access is a later question (§8).
+   units, the notes as provenance) and leaves mails out. Mail access is a later step (§8, decision 8).
 
 ### 2.3 The slice, the bundle and the prompt (first slice)
 
@@ -408,8 +443,9 @@ the coded hypotheses) and compares the **verdict signature** with the real one:
 - whether a code path threw, and where (the throw's site, not its message).
 
 Equal signatures: the reproduction is faithful for this check, and it is what the model gets.
-Different: it is discarded, and the finding is «Could not reproduce on synthetic data» (§2.5). Three
-seeds are tried before giving up.
+Different: it is discarded, and the finding is «Could not reproduce on synthetic data» (§2.5). Three seeds are tried. When all three fail, the slice is widened once (a 90-day window instead of
+30, and the rows on the same days at the broker's other accounts) and three more seeds are tried.
+Only then is the condition «Could not reproduce».
 
 **4. Leak check, last** (as in the scrubber): every amount, unit count, date, name, ticker, note and
 identifier of the slice is searched in the reproduction file (rows and text). Any hit discards the
@@ -436,14 +472,16 @@ Each finding records its `disclosure`:
 |---|---|---|
 | `none` | nothing (coded rules on the real data, locally) | the rules explained it, or nothing else was allowed |
 | `synthetic` | the verified reproduction (§2.4) | **default** for every condition the rules do not explain |
-| `masked` | the real slice with names as tokens, notes dropped, amounts and units multiplied by one secret integer per job (dates, ids, kinds, prices and rates real) | only by the user's click, for one finding |
-| `real` | the real slice | only by the user's click, for one finding |
+| `real` | the real slice (for an ingest failure: the scrubbed document with only the failing field exact, §2.6) | only by the user's click, for one finding |
 
-A condition that did not reproduce shows «Could not reproduce on synthetic data» and three buttons:
-«Keep it local» (dismiss the model step; the rules' evidence stays), «Investigate with masked
-figures», «Investigate with real figures». The masked level hides names and absolute amounts but
-keeps the shape and the relative sizes; the button says so. The click is per finding and per
-episode: it never becomes a setting.
+A condition that did not reproduce shows «Could not reproduce on synthetic data» and two buttons:
+«Keep it local» (dismiss the model step; the rules' evidence stays) and «Investigate with real
+figures (this one only)». The click is per finding and per episode: it never becomes a setting.
+
+**No masked middle level (decided 2026-12-16).** A condition fails to reproduce mostly because an
+exact value matters: a rounding magnitude, float noise near a tolerance, a text no rule classifies.
+Masking (names as tokens, amounts scaled) breaks those same cases, while still showing the shape and
+the relative sizes. So the choice is local or real.
 
 ### 2.6 Ingest failures: the input document, scrubbed
 
@@ -466,7 +504,8 @@ the ingest service, which owns those files, does the scrubbing:
      characters) and nothing else. The scrubber already reads format families this way
      (`dotInt`, `decComma`, `padded`); this level applies them to the failing paths too.
   3. **One field exact:** only the field at the failing key path keeps its real value; everything else
-     is invented. Never automatic: it is the `masked` click of §2.5 for ingest.
+     is invented. Never automatic: it is the `real` click of §2.5 for ingest, and the least real
+     data that click can send.
 - **Kinds:** the four the scrubber has tables for (the Santander and Lider BCI card feeds, the
   Santander statement JSON, the Santander dollar account capture). A kind without a table, a PDF the
   parser reads through `pdftotext`, or a mail, is «no scrubber for this kind» and stays local until
@@ -520,7 +559,7 @@ export const triageQuestionSchema = z.object({
   blocks: z.boolean(),                             // true: no option can be chosen without the answer
 }).strict();
 
-export const TRIAGE_DISCLOSURES = ["none", "synthetic", "masked", "real"] as const;
+export const TRIAGE_DISCLOSURES = ["none", "synthetic", "real"] as const;
 
 export const conditionFindingSubmitSchema = z.object({
   condition_key: z.string().min(1).max(200),
@@ -586,7 +625,7 @@ sibling of the stored schema):
 movement (only manual expenses have them), and a proposal must go through a route the app already
 has. A finding about a doubled or misbooked movement names the movement in its evidence, and the user
 fixes it by hand. A `movement_delete` action comes only with a general delete path in
-`movementWrites.ts` and a route (§8). The Undo of §4.4 is narrower: it deletes only movements that a
+`movementWrites.ts` and a route, not in slice 1 (§8, decision 6). The Undo of §4.4 is narrower: it deletes only movements that a
 fix wrote, recorded in `condition_fix_movements`.
 
 ### 3.2 The store
@@ -610,7 +649,7 @@ CREATE TABLE condition_findings (
   expect_by TEXT,
   answers_seen_json TEXT NOT NULL DEFAULT '[]',
   model TEXT NOT NULL,
-  disclosure TEXT NOT NULL CHECK (disclosure IN ('none', 'synthetic', 'masked', 'real')),
+  disclosure TEXT NOT NULL CHECK (disclosure IN ('none', 'synthetic', 'real')),
   reproduced INTEGER,          -- 1 / 0 / null (§2.4)
   reproduction_json TEXT,      -- seed, verdict signatures (real and synthetic), the correspondence
                                -- synthetic reference → real row; never sent anywhere
@@ -652,7 +691,8 @@ CREATE TABLE triage_fix_patterns (
   mode TEXT NOT NULL CHECK (mode IN ('ask', 'auto')) DEFAULT 'ask',
   confirmed_in_a_row INTEGER NOT NULL DEFAULT 0,
   max_amount_minor INTEGER,   -- per action, in the action's currency coins; null = no auto at all
-  max_shares REAL,
+                              -- (broker.listed_missing starts at US$ 200 = 20000)
+  max_shares REAL,            -- broker.listed_missing starts at 1 share
   promoted_at TEXT,
   demoted_at TEXT,
   demoted_reason TEXT
@@ -698,7 +738,7 @@ Each `data_fix` option whose actions are offered as a button must be **proven tw
 |---|---|---|
 | `GET /api/messages/attention` | client | each `open[]` entry gains `finding: ConditionFindingDto \| null` (the newest for its episode, with `stale: boolean`) and `triage: "queued" \| "running" \| null`. Fields are only added, so `API_VERSION` does not change. |
 | `GET /api/conditions/:key/findings` | client | every finding of the key, newest first (history across episodes) |
-| `POST /api/conditions/findings/:id/disclosure` `{level: "local" \| "masked" \| "real"}` | client | the choice on a finding that did not reproduce (§2.5): `local` closes the model step for this episode; `masked` / `real` enqueue a job for this one condition at that level, recorded on the next finding |
+| `POST /api/conditions/findings/:id/disclosure` `{level: "local" \| "real"}` | client | the choice on a finding that did not reproduce (§2.5): `local` closes the model step for this episode; `real` enqueues a job for this one condition at that level, recorded on the next finding |
 | `POST /api/conditions/triage` `{condition_key}` | client | «Investigate now»: enqueue or extend the job (404 when no condition of that key is open; refused on the demo) |
 | `POST /api/conditions/findings/:id/apply` `{option: "a" \| "b" \| "c", dry_run: boolean}` | client | §3.3. `dry_run: true` returns what would be written and the difference after; `false` applies in one transaction, refused while a blocking question is unanswered, stamps `applied_option`, `applied_at`, `applied_by: user` and `applied_result_json`, records the movement ids in `condition_fix_movements`, and queues an `ingest.unit` run of the unit holding the check's atom (`fintual-wallet`, or `racional-movements`; take the unit name from the runner's lanes). **To verify:** whether a unit run forces the Racional crawl the way it forces the hourly reads; if it does not, the Racional confirmation waits for the nightly |
 | `POST /api/conditions/answers` `{condition_key, finding_id: number \| null, answers: [{question_id: string \| null, text}]}` | client | stores the answers (a null `question_id` is a free note) and enqueues a triage job for the key at once (§3.6); 404 when no condition of the key is open |
@@ -745,14 +785,14 @@ mobile change together by construction (client-ui.md «Rows that open in place»
   - **the reply box** (§3.6), always there;
   - «Investigate again» and «Not right» (dismiss);
   - a small line under the summary saying what the model saw: «Investigated locally, nothing sent» /
-    «Investigated on a synthetic reproduction» / «Investigated with masked figures (your choice on
-    2026-12-16)» / «… with real figures (your choice …)»;
+    «Investigated on a synthetic reproduction» / «Investigated with real figures (your choice on
+    2026-12-16)»;
   - when the reproduction failed: «Could not reproduce on synthetic data», why (which part of the
-    signature differed, in words), and the three buttons of §2.5.
+    signature differed, in words), and the two buttons of §2.5.
 - **The demo** shows findings if any exist in its data and hides every button, as it hides Resolve.
 - Every label goes into `master.json` (es + en), then run `npm run i18n:generate -w
   nw-tracker-client`. Numbers and dates use `format.ts` / `formatDateLabel.ts`. The model's summary
-  is shown as written (§8, language).
+  is shown as written, in English (§8, decision 3).
 - `Loadable`: the block dims with the attention query's `queryShowsLoading`, never on `isFetching`.
 - **«Automatic fixes»**: a section of the page under «Needs attention», shown once any kind of fix is
   automatic. It lists the fixes applied on their own in the last 30 days (`GET
@@ -868,15 +908,16 @@ hand. The undo is available for manual applies too.
 Code never deploys on its own. The loop goes as far as a branch that passed the gate:
 
 1. **Prepare.** For a `code_bug` finding with `confidence: high` and one option, the worker makes a
-   second, separate call: `claude -p` with Edit and Write allowed only inside the triage worktree,
+   second, separate call: `claude -p` as the triage user (§1.7), with Edit and Write allowed only
+   inside the triage clone,
    on a local branch `triage/<finding id>` cut from the deployed commit. The patch must add a test
    that fails without the fix and passes with it. **Its fixture is the reproduction itself:** the
    worker exports the injected scenario (§2.4) as a test fixture builder (prefixed synthetic
    accounts, created and removed by the test, the repo's test rules), so the failing-first test is the
    very case the investigation ran on. For an ingest failure the fixture is the scrubbed document
    (§2.6), next to the replay fixtures. Only a finding at disclosure `synthetic` gets a prepared fix:
-   a model that saw masked or real figures could carry them into the patch.
-2. **Check.** The worker then runs, in the worktree:
+   a model that saw real figures could carry them into the patch.
+2. **Check.** The worker then runs, in the triage clone, as the triage user:
    - `scripts/gate.sh`, the same gate as a deploy, on the branch;
    - **a privacy scan.** Every amount, symbol, account name and id of the **real slice** is searched
      in the diff and in the commit message. Any hit refuses the branch. With a synthetic
@@ -886,12 +927,15 @@ Code never deploys on its own. The loop goes as far as a branch that passed the 
      `server/migrations/`, `scripts/` or `.githooks/`.
 3. **Show.** The finding shows «Fix prepared · tests passed» and opens the **fix review** (§4.6):
    an explanation, the measured effect on the real figures, before/after captures where the change
-   shows on screen, and the diff last. **«Merge»** is at the foot of the review.
-4. **Merge** is the user's click. A small script on the home server rebases the branch on
-   `origin/main`, runs the pre-push checks, and pushes with a **separate write key** that only this
-   script can use. The deploy key stays read-only. From there the usual deploy runs, with its own
-   test gate. The check's next read after the deploy confirms the fix, or sends the condition back
-   to investigation.
+   shows on screen, and the diff last. **«Take the fix»** is at the foot of the review.
+4. **Take the fix** is the user's click, and it pushes nothing. It copies two commands for the
+   laptop: a `git fetch` of `triage/<finding id>` from the triage clone on the home server over SSH
+   (§1.7), and the cherry-pick onto `main`. The user commits and pushes from the laptop as usual
+   (the pre-push hook, the public-repo scan), and the usual deploy runs with its own test gate. The
+   check's next read after the deploy confirms the fix, or sends the condition back to
+   investigation. The home server gets **no write key** for now (decided 2026-12-16). A key used
+   only by a merge script, so that the click merges from the server, can come once a few prepared
+   fixes were taken unchanged.
 
 A prepared branch that is not merged within 14 days is deleted, with its review. Preparation runs at
 most once a day.
@@ -918,7 +962,7 @@ each a short paragraph, shown as sections):
 
 **2. The check, re-run on the branch.** The worker runs the family's judge on the work copy with the
 branch's code and shows «Before: differs by 0,0021 shares · After: agrees». When the judge still
-differs after the fix, the review says so in red, and «Merge» is replaced by «Investigate again».
+differs after the fix, the review says so in red, and «Take the fix» is replaced by «Investigate again».
 
 **3. The measured effect on the real figures.** `scripts/payload-diff.sh <deployed sha>` in the
 triage worktree, with `PAYLOAD_DIFF_DB=<work copy>` (the script already serves a snapshot copy that
@@ -929,7 +973,7 @@ payload under the branch, on the same real data. The review shows:
   values, formatted by the client's helpers (money in its currency, dates ISO);
 - **a comparison with the prediction:** fields that moved and were predicted (green), predicted but
   did not move (amber), moved but were not predicted (red, at the top: the change does more than
-  the explanation says). Any red line disables «Merge» until the user opens it and ticks «I've seen
+  the explanation says). Any red line disables «Take the fix» until the user opens it and ticks «I've seen
   this»;
 - «nothing else moved» when that is the case: the strongest single sign that the fix is narrow.
 
@@ -972,7 +1016,7 @@ branch is (merged and confirmed, or 14 days old).
 **The page.** A review is too large for a row that opens in place. «Review the fix» on the finding
 opens `/panel/activity/fixes/:findingId`: the sections above in order, one rendering at every width.
 The captures sit side by side when wide and stack when narrow, with a container query. Every label
-goes through i18n; the model's text is shown as written (§8, language).
+goes through i18n; the model's text is shown as written, in English (§8, decision 3).
 
 **Cost.** One payload diff and two capture runs on the home server: a few minutes under `nice`,
 inside the preparing step's budget, giving way to a deploy like the rest of the job.
@@ -989,8 +1033,11 @@ diff, no test and no prediction to check:
 - **captures** of the account page and the pages that read the moved endpoints, before and after,
   only for options whose proof closes the difference, at most two pages each.
 
-This runs only for proven options, at most three per finding, and is kept like a code review. The
-explanation for a data fix stays the finding's summary and its option's «why».
+**When it is built:** at triage time only for a finding with **exactly one** proven option and no
+question: the case the user most likely applies, which then opens at once. When a finding has two or
+three proven options, or a question, each option's review is built when the user opens that option
+(a «Building the preview…» state for a few minutes, as a queued job of the same kind). Kept like a
+code review. The explanation for a data fix stays the finding's summary and its option's «why».
 
 ### 4.8 What never closes on its own
 
@@ -1015,14 +1062,15 @@ explanation for a data fix stays the finding's summary and its option's «why».
       verdict signature, the leak check and the map back (§2.4), tested on the synthetic person
       alone. **Run with no model first:** for two weeks, only
       findings with `model: "rules"` are written. Any condition left without a finding shows where
-      the model is needed.
+      the model is needed. The synthesizer runs in shadow during the same two weeks: it builds and
+      verifies reproductions and records whether each would have been sent, and sends nothing.
    4. The worker with `claude -p`, the SQL MCP tool, the worktree checks, the triage condition.
    5. The Activity block: options with preview and apply, questions, the reply box, «Investigate
       now», the transient watch (§4.3), and Undo with `condition_fix_movements`.
    6. **The ladder (§4.4)**, after the above has run for a month, with `CONDITION_TRIAGE_AUTO_APPLY`
       off until a kind has earned it and the user switched it on.
    7. **Prepared code fixes (§4.5) with their review (§4.6)**, last: they need the second CLI call,
-      the gate in the triage worktree, the privacy scan, the write key, and the payload diff and
+      the gate in the triage clone, the privacy scan, and the payload diff and
       capture runs on a snapshot copy. The smaller data-fix review (§4.7) can come earlier, with the
       ladder: it is the same machinery without the branch.
 2. **Lender, AFC, Fintual goals** (`mortgage-balance:`, `unemployment-fund…:`, `fintual-goal-…:`).
@@ -1066,7 +1114,7 @@ as the families grow.
 - **No answer:** §1.6. Nothing is stored, the attempt counts, the condition is picked the next day
   (3 attempts per episode), and two quiet days with conditions waiting raise `condition-triage`.
 - **Flags** (`config.ts`): `CONDITION_TRIAGE_ENABLED` (default off; off under
-  `BACKGROUND_JOBS_ENABLED=0` and on the demo), `CONDITION_TRIAGE_MODEL` (default `sonnet`),
+  `BACKGROUND_JOBS_ENABLED=0` and on the demo), `CONDITION_TRIAGE_MODEL` (default `opus`),
   `CONDITION_TRIAGE_MAX_CONDITIONS` (5), `CONDITION_TRIAGE_AUTO_APPLY` (default off),
   `CONDITION_TRIAGE_PREPARE_CODE` (default off).
 
@@ -1074,13 +1122,12 @@ as the families grow.
 
 - **Findings and answers stay in the database:** they are served by the local API and kept in the
   backups like every other table. They never reach GitHub. The worker has no push credential. The
-  only push is the Merge click of §4.5, through its own key, after the privacy scan. The brief tells
+  home server pushes nothing: a prepared fix is fetched to the laptop and pushed from there (§4.5). The brief tells
   a session to keep figures out of the repo, and tests use synthetic fixtures.
 - **By default nothing of the user's data goes to the model provider.** The model sees a synthetic
   reproduction (§2.4) or a scrubbed document (§2.6), both checked for leaks before sending. What goes
   out is the bug's shape: a handful of row kinds in an order, inside a synthetic person.
-- **Masked and real figures go out only by the user's click,** per finding (§2.5). The masked level
-  still shows the shape and the relative sizes; its button says so.
+- **Real figures go out only by the user's click,** per finding (§2.5). There is no masked level.
 - **What the model writes holds no values**: references only, mapped back locally (§3.1). So a
   finding's text cannot carry a figure the model invented or guessed.
 - The snapshot copy, the reproductions and the scrubbed fixtures are deleted at the end of each job,
@@ -1123,7 +1170,7 @@ All run through `cd server && npm run test` on synthetic fixtures (prefixed acco
   across episodes; `answers_seen` lists them.
 - Code preparation (worker, fake runner): a patch without a failing-first test is refused; a diff
   holding a bundle amount or name is refused by the privacy scan; the size and path limits refuse;
-  a failing gate leaves no «Merge».
+  a failing gate leaves no «Take the fix».
 - Synthetic reproduction (`synthesize.test.ts`, on the synthetic person only): each explanation
   class (listed-missing, ledger-only, doubled, split, units gap, none) reproduces with an equal
   signature; a slice whose signature cannot be met is rejected after three seeds; the leak check
@@ -1132,17 +1179,17 @@ All run through `cd server && npm run test` on synthetic fixtures (prefixed acco
   synthetic ones; no invented value equals its source (a property test with `fast-check`).
 - Map back: every reference kind resolves; a reference outside the slice makes the option text only;
   a literal number in an action and a digit outside braces in the summary are refused by the schema.
-- Disclosure: a family without a synthesizer never reaches the model; `masked` and `real` happen only
+- Disclosure: a family without a synthesizer never reaches the model; `real` happens only
   after the disclosure route, for that finding only; a prepared code fix is refused for a finding
   that is not `synthetic`.
 - Ingest scrub (`ingest/src/replay/`): the failure signature of a planted decoder bug survives level
   1; a format bug needs level 2 and survives it; level 3 is never taken without the disclosure click;
   a kind without a table answers «no scrubber».
 - Fix review: the prediction comparison sorts fields into predicted-and-moved, predicted-not-moved
-  and moved-not-predicted, and any of the last disables Merge until acknowledged; the capture plan
+  and moved-not-predicted, and any of the last disables «Take the fix» until acknowledged; the capture plan
   maps a moved endpoint to its pages and a server-only change with no moved payload to no captures;
   the files route serves only names listed in the review's row and refuses a path; a judge that
-  still differs on the branch replaces Merge; the folder and row go with the branch.
+  still differs on the branch replaces «Take the fix»; the folder and row go with the branch.
 - Apply: the dry run writes nothing; a passing proof applies through `insertMovement` and queues the
   unit run; a failed `expect_absent` guard or a proof that no longer closes the difference returns
   409 and writes nothing; the condition stays open after applying.
@@ -1167,43 +1214,45 @@ All run through `cd server && npm run test` on synthetic fixtures (prefixed acco
 - AGENTS.md: the key `condition-triage` joins the condition-key list, and a short «Condition triage»
   bullet goes beside «Late documents». `docs/invariants.md`: a column «triaged» on the checks.
 
-## 8. Open questions for the user
+## 8. Decisions (2026-12-16) and what is left to verify
 
-1. **Masked level.** When a condition does not reproduce on synthetic data, should the choice offer
-   «masked figures» (names hidden, amounts scaled, shape kept) as a middle step, or only «keep it
-   local» and «real figures»?
-2. **Verdicts.** This plan adds `transient` (it will close by itself, e.g. a wire in transit) to
-   `data_fix | code_bug | unknown`. Keep it, or fold it into `unknown`?
-3. **Language of the summary.** Notification bodies are in English today. Should the model write the
-   summary in English, in Spanish, or in both (two fields, shown by the UI language)?
-4. **Model.** Sonnet by default, with Opus by setting. Or Opus always, given only a few conditions a
-   month?
-5. **Rules-only fortnight.** Run two weeks with only coded hypotheses (`model: "rules"`) before the
-   first model call?
-6. **Delete and edit actions.** Doubled or misbooked broker movements need a delete or edit path that
-   the app does not have. Build one (with a `movementWrites.ts` shape and a guard) as part of slice 1,
-   or keep those fixes by hand?
-7. **Prepared code fixes and the write key (§4.5).** Should the worker prepare a branch for a
-   `code_bug` and offer «Merge»? That needs a second GitHub key with write access on the home
-   server, usable only by the merge script. Or should the brief to paste stay the only path?
-8. **Mail evidence.** Should the triage get the broker mails behind a movement, scrubbed by the ingest
-   service like a capture (a mail scrubber table per sender), or is the ledger enough?
-9. **Separate macOS user.** Should the worker run as a separate macOS user that cannot read the main
-   checkout (`.env`, `cfraser/`, the live database)? The model's database is now synthetic, but the
-   worker still reads the real work copy and the CLI runs beside it: a separate user guarantees,
-   rather than configures, what the CLI's own read tools can reach. It costs one more account on the
-   home server and its own Keychain item.
-10. **Schedule.** Is 07:40 Chile right, and is one scheduled job a day enough, or should a new
-   condition also be investigated within the hour it opens?
-11. **The ladder's numbers (§4.4).** Are 5 confirmed fixes in a row before a kind may become
-    automatic, and 3 automatic fixes a day, the right numbers? What caps for `broker.listed_missing`:
-    for example US$ 500 and 5 shares per movement?
-12. **Fully automatic code.** The plan never merges or deploys code on its own (§4.8). Keep that
-    for good, or revisit once one-click merges have a long clean record?
-13. **Captures.** Are still images with the changed pixels highlighted enough, with GIFs only for
-    changes to interactions? Or do you want a GIF of every affected page?
-14. **The data-fix review (§4.7).** Should it run for every proven option, which costs a few minutes
-    per finding at triage time, or only when you open the option?
-15. **Unreproducible conditions.** When three seeds fail to reproduce, should the job also try a
-    «wider slice» (more rows around the difference, a longer window) before giving up, at the cost of
-    a larger synthetic scenario?
+The user took every recommendation. Where a decision changed the plan, the section is named.
+
+1. **No masked level.** When a condition does not reproduce, the choice is «Keep it local» or
+   «Investigate with real figures (this one only)» (§2.5).
+2. **`transient` stays a verdict.** Its `expect_by` drives the transient watch (§4.3).
+3. **The model writes English.** Like notification bodies; references in braces are filled with the
+   real names and formatted values when served, through the client's helpers (§3.1, §3.5).
+4. **Opus by default,** Sonnet by setting (`CONDITION_TRIAGE_MODEL`, §1.4, §6.1).
+5. **Two weeks of coded rules first,** with the synthesizer in shadow: it builds and verifies
+   reproductions and records whether each would have been sent, and sends nothing (§5).
+6. **No general movement delete or edit in slice 1.** Doubled or misbooked movements stay manual
+   fixes; the narrow Undo of §4.4 is the only delete.
+7. **Prepared code fixes, taken from the laptop.** The branch, its review and «Take the fix», which
+   copies the fetch and cherry-pick commands; no write key on the home server for now (§4.5). A
+   merge key may come once a few prepared fixes were taken unchanged.
+8. **No mail evidence in the first slices.** Revisit when findings often end «the mail would
+   decide»; then a scrubber table per sender, run by the ingest service (§2.2, §2.6).
+9. **A separate macOS user runs the CLI** (§1.7).
+10. **One scheduled job a day at 07:40 Chile,** plus «Investigate now», answers and transients past
+    their day (§1.2, §1.5).
+11. **The ladder's numbers:** 5 confirmed fixes in a row before a kind may be switched on; at most 3
+    automatic fixes a day; `broker.listed_missing` starts capped at US$ 200 and 1 share per movement
+    (§4.4, §3.2).
+12. **Code is never merged or deployed on its own** (§4.8).
+13. **Still captures with the changed pixels highlighted;** GIFs only for changes to an interaction
+    or animation (§4.6).
+14. **The data-fix review is built at triage time only for a single proven option with no
+    question;** the others when the user opens them (§4.7).
+15. **One wider slice** (90 days, the broker's other accounts on the same days) before a condition is
+    «Could not reproduce» (§2.4).
+
+**Still to verify at build time:**
+
+- what a usage-limit failure returns in print mode (exit code, `is_error`, `subtype`), with one call
+  on the home server (§1.4);
+- that the installed CLI has `--json-schema`, `--tools`, `--setting-sources`, `dontAsk` and, if
+  present, `--permission-prompts none` (§1.4);
+- whether a unit run forces the Racional crawl, or the Racional confirmation waits for the nightly
+  (§3.4);
+- that the triage user cannot open the owner's files, by the wrapper's own check (§1.7).
