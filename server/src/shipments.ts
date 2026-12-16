@@ -168,13 +168,21 @@ export function printedCarrierKey(printed: string): string {
 }
 
 /**
- * 17TRACK's public tracking page for a number (every event the carriers state, whichever carrier
- * it is); `fc` names the carrier when the printed name maps to a 17TRACK code, else 17TRACK detects it.
+ * The public page a person opens to track a number: its carrier's own (DHL Supply Chain Chile's is
+ * where Apple's «trackshipment» link lands; 17TRACK does not know those numbers), else 17TRACK's,
+ * with `fc` naming the carrier when the printed name maps to a 17TRACK code (else it detects it).
  */
-export function track17PageUrl(trackingRef: string, track17Carrier: number | null): string {
-  const hash = new URLSearchParams({ nums: trackingRef });
-  if (track17Carrier != null) hash.set("fc", String(track17Carrier));
-  return `https://t.17track.net/en#${hash.toString()}`;
+export function trackingPage(
+  s: Pick<ShipmentRow, "carrier" | "carrier_printed"> & { tracking_ref: string }
+): { site: TrackingReader; url: string } {
+  if (s.carrier === "dhl_supply_chain_cl") {
+    const q = new URLSearchParams({ c: "CL", lang: "ES", num: s.tracking_ref });
+    return { site: s.carrier, url: `https://mysctrackandtrace.dhl.com/cview/search?${q.toString()}` };
+  }
+  const hash = new URLSearchParams({ nums: s.tracking_ref });
+  const fc = track17CarrierOf(s);
+  if (fc != null) hash.set("fc", String(fc));
+  return { site: "track17", url: `https://t.17track.net/en#${hash.toString()}` };
 }
 
 /** The 17TRACK carrier code the shipment's printed carrier name maps to, if any. */
@@ -603,7 +611,7 @@ export function listOpenShipments(today: string): OpenShipment[] {
         carrier_printed: r.carrier_printed,
         ref: r.tracking_ref,
         enabled: r.tracking_enabled === 1,
-        url: r.tracking_ref == null ? null : track17PageUrl(r.tracking_ref, track17CarrierOf(r)),
+        page: r.tracking_ref == null ? null : trackingPage({ ...r, tracking_ref: r.tracking_ref }),
       },
     });
   }

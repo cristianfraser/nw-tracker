@@ -2262,8 +2262,12 @@
       "setDate": { "en": "Set date", "es": "Fijar fecha" },
       "dateLabel": { "en": "Expected on", "es": "Llega el" },
       "tracking": { "en": "Carrier and number", "es": "Transportista y número" },
-      "trackPage": { "en": "Track on 17TRACK", "es": "Seguir en 17TRACK" },
-      "trackPageNewTab": { "en": "Track on 17TRACK (opens in a new tab)", "es": "Seguir en 17TRACK (se abre en otra pestaña)" },
+      "trackPage": {
+        "track17": { "en": "Track on 17TRACK", "es": "Seguir en 17TRACK" },
+        "dhl_supply_chain_cl": { "en": "Track on DHL", "es": "Seguir en DHL" }
+      },
+      "trackPageNewTab": { "en": "{{label}} (opens in a new tab)", "es": "{{label}} (se abre en otra pestaña)" },
+      "trackingNumber": { "en": "No. {{ref}}", "es": "N.º {{ref}}" },
       "carrierLabel": { "en": "Carrier", "es": "Transportista" },
       "carrierNone": { "en": "None", "es": "Ninguno" },
       "carrierNone17track": { "en": "None — 17TRACK detects it", "es": "Ninguno — 17TRACK lo detecta" },
