@@ -149,7 +149,8 @@ Each row was confirmed absent by searching the code on 2026-12-15. «Cost» is w
 ## 3. Order of work
 
 1. **S1 Fintual shares**: built (`broker.holdings`, `brokerHoldings.ts`, migration 432); moved to §1.
-   Its second step is built too: the wallet list carries the shares Fintual states, and a buy, sell or
+   Its second step is built too, dormant until `import:fintual-wallet --holdings` is run: the wallet list
+   then carries the shares Fintual states, and a buy, sell or
    dividend the cash gate holds back is booked when the symbol's shares agreed earlier and its units come out
    equal to Fintual's (`fintualWalletListApply.ts`; `docs/invariant-checks-plan.md` §1.6 item 3).
 2. **S2 + S6 + S7**: figures already stored or computed; each needs only the «notify once a difference

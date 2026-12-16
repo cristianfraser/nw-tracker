@@ -22,7 +22,9 @@
  * wallet's whole dollar list is read and sent too (`broker.movements` with `wallet_balance`): the
  * server pairs every movement with the ledger, books what the mails missed and reports paired trades
  * booked with other shares (fintualWalletListApply.ts); what it cannot book is printed and listed as
- * step notices. After a write the balance and the shares are read and sent again, so a fixed
+ * step notices. With `--holdings` the list carries the shares Fintual states, so the server may book a
+ * symbol's trades the cash gate holds back once its units prove them (off in the runs until the shares
+ * check has run notify-only for a while: docs/invariant-checks-plan.md §1.6 item 3). After a write the balance and the shares are read and sent again, so a fixed
  * difference resolves in the same run.
  *
  * Exit status: non-zero when Fintual's answer cannot be read (an expired cookie, a changed shape),
@@ -49,6 +51,8 @@ import { walletListNeeded } from "./walletReconcileDecision.js";
 const apply = process.argv.includes("--apply");
 /** Read and compare the whole list even when the balance agrees (a check by hand; report only without `--apply`). */
 const forceReconcile = process.argv.includes("--reconcile");
+/** Send the shares Fintual states with the wallet list (the server's shares gate); off unless asked. */
+const sendHoldingsWithList = process.argv.includes("--holdings");
 
 async function main(): Promise<number> {
   const readAt = new Date().toISOString();
@@ -132,13 +136,15 @@ async function reconcileWalletList(): Promise<number | null> {
     );
     return null;
   }
-  // The shares Fintual states ride along, so the server may book a symbol's trades the cash gate holds
-  // back once its units come out equal to them; a failed read sends the list without them (cash gate only).
+  // With --holdings the shares Fintual states ride along, so the server may book a symbol's trades the
+  // cash gate holds back once its units come out equal to them; a failed read sends the list without them.
   let holdings: { symbol: string; shares: string }[] | undefined;
-  try {
-    holdings = (await fetchFintualPositions()).map((p) => ({ symbol: p.symbol, shares: p.shares }));
-  } catch (err) {
-    console.log(`Fintual shares NOT read for the wallet list (sent without them) — ${err instanceof Error ? err.message : String(err)}`);
+  if (sendHoldingsWithList) {
+    try {
+      holdings = (await fetchFintualPositions()).map((p) => ({ symbol: p.symbol, shares: p.shares }));
+    } catch (err) {
+      console.log(`Fintual shares NOT read for the wallet list (sent without them) — ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
   let details: BrokerMovementsApplyDetails;
   try {

@@ -1,8 +1,11 @@
 # Invariant checks: implementation plan
 
 Plan of 2026-12-15 for the missing checks listed in `docs/invariants.md` §2, in the order of its §3.
-Planning only: nothing here is built. Wave 1 (S1) is detailed enough to build next; later waves
-give files, shape, cost, risks and what to verify first.
+Status 2026-12-15 (branch `worktree-invariant-s1-holdings`, not merged): S1 (both steps; the relaxed
+gate dormant behind `import:fintual-wallet --holdings`), S2, S3, S6, S7, I1, I2, I3's cuotas half, I4
+(the monthly vs daily chart identity) and I8 are built. Out: Racional S4 / S5 (recommendation 9), I3's
+owed-walk-vs-saldo half (no stored figure is proven equal to the walk). The sections below are the plan
+as written; each built item says so where it is described.
 
 Every check follows the shape of the Fintual cash check (`brokerBalances.ts`): record each read with
 its verdict, notify once a difference stood unchanged for two reads (keyed, so it stays open), resolve
@@ -216,8 +219,9 @@ Three changes on the server side of the list (`fintualWalletListApply.ts`):
    books what it can while other rows stay `open` (a withdrawal waiting for its wire) or `manual`, so the
    ledger cannot equal the balance after a partial booking, and a cash-wide proof would discard valid writes
    until the wire lands. Interest and dollar purchases keep today's cash gate and no proof.
-   **Built 2026-12-16** (`fintualWalletListApply.ts`; `import:fintual-wallet` sends `holdings` from
-   `stocksPositionsV2` beside the list, and without them when that read fails). A symbol whose only relaxed
+   **Built 2026-12-15** (`fintualWalletListApply.ts`). `import:fintual-wallet --holdings` sends `holdings`
+   from `stocksPositionsV2` beside the list (without them when that read fails); the runs do not pass it
+   yet, so the gate stays dormant until the shares check has run notify-only for a while (Q3). A symbol whose only relaxed
    rows are dividends is not relaxed (a dividend moves no shares, so the proof cannot judge it); a symbol
    absent from `holdings` counts as 0 shares, as `broker.holdings` does. Not proven: that the relaxed
    writes net to zero dollars — a booking that does not is seen by the balance read sent again after it.

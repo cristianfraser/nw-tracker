@@ -123,7 +123,7 @@ export type BrokerMovement = z.infer<typeof brokerMovementSchema>;
  * positive, and the list must add up to the balance to the cent (a list that does not is
  * incomplete and is refused). Without it a Fintual read is the interest list alone.
  *
- * Such a list may carry `holdings` (2026-12-16): the shares Fintual stated per symbol when the list
+ * Such a list may carry `holdings` (2026-12-15): the shares Fintual stated per symbol when the list
  * was read (`broker.holdings`' list). With them a trade or dividend the cash gate holds back may be
  * written when the symbol's shares agreed more recently, and it is kept only if the symbol's units
  * then equal Fintual's shares (the server's shares proof). Optional, so the schema stays v3.

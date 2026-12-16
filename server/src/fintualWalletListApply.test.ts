@@ -259,6 +259,21 @@ describe("applyFintualWalletList: the shares gate", () => {
     expect(unitsOf(stockB)).toBeCloseTo(2, 9);
   });
 
+  it("proves a sale of every share by the symbol's absence from Fintual's shares", () => {
+    seedLedger();
+    agreeingReadAt(CASH_OK);
+    agreeingSharesReadAt(TICKER, SHARES_OK);
+    const sold = mv("sell", "2097-11-05", 70, { units: "1.5" });
+    const d = applyFintualWalletList(list([...SEEDED, sold], SEEDED_BALANCE + 70, [{ symbol: TICKER_B, shares: "0" }]));
+    expect(d.problems).toEqual([]);
+    expect(d.inserted).toBe(1);
+    expect(d.movements[5]?.state).toBe("new");
+    const units = db
+      .prepare(`SELECT COALESCE(SUM(CASE WHEN to_account_id = ? THEN units_delta ELSE -units_delta END), 0) AS u FROM movements WHERE ? IN (from_account_id, to_account_id) AND units_delta IS NOT NULL`)
+      .get(stock, stock) as { u: number };
+    expect(units.u).toBeCloseTo(0, 9);
+  });
+
   it("keeps the cash gate whole without holdings in the list", () => {
     seedLedger();
     agreeingReadAt(CASH_OK);
