@@ -1,5 +1,6 @@
 import { LEGACY_FLOW_KIND_MAP } from "nw-tracker-contracts";
 import type { FlowSourceTable } from "./flowKeyResolve.js";
+import { cardLineKindSql } from "../cards/lineKindTriggers.js";
 
 /**
  * The flow triggers of the source tables, as the current code specifies them (docs/untangle-flow-identity.md,
@@ -35,13 +36,13 @@ function movementKindSql(a: string): string {
   return `COALESCE(CASE ${a}.flow_kind ${cases} END,
     CASE WHEN ${a}.account_id IS NULL THEN 'transfer'
          WHEN ${movementOutgoingSql(a)} THEN 'withdrawal'
-         WHEN ${a}.amount > 0 THEN 'deposit'
+         WHEN ${a}.amount_minor > 0 THEN 'deposit'
          ELSE 'transfer' END)`;
 }
 
 /** A single-leg row that takes money out of its account (`signedNativeDeltaForAccountMovement`'s rule). */
 function movementOutgoingSql(a: string): string {
-  return `(${a}.amount < 0 OR (${a}.currency <> 'clp' AND COALESCE(${a}.flow_kind, '') IN ('withdrawal', 'cash_fee')))`;
+  return `(${a}.amount_minor < 0 OR (${a}.currency <> 'clp' AND COALESCE(${a}.flow_kind, '') IN ('withdrawal', 'cash_fee')))`;
 }
 
 function movementFlowValues(a: string): string {
@@ -65,8 +66,7 @@ function lineFlowValues(a: string): string {
   const amount = lineAmountSql(a);
   const negative = `(COALESCE(${amount}, 0) < 0)`;
   const account = `(SELECT account_id FROM cc_statements WHERE id = ${a}.statement_id)`;
-  return `COALESCE(${a}.kind, cc_line_kind_native(${a}.installment_flag, ${a}.merchant, ${a}.amount, ${a}.currency,
-      (SELECT currency FROM cc_statements WHERE id = ${a}.statement_id))),
+  return `COALESCE(${a}.kind, ${cardLineKindSql(a, "\n      ")}),
     CASE WHEN ${negative} THEN NULL ELSE ${account} END,
     CASE WHEN ${negative} THEN ${account} END,
     CASE WHEN ${negative} THEN ${UNKNOWN_PARTY} END,
