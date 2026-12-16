@@ -1134,7 +1134,8 @@
         "unconfirmed": "Aplicado {{when}} · la verificación no lo confirmó",
         "copyBrief": "Copiar instrucciones para Claude Code",
         "copied": "Copiado",
-        "copyFailed": "No se pudo copiar al portapapeles."
+        "copyFailed": "No se pudo copiar al portapapeles.",
+        "undone": "Aplicado {{when}} · deshecho {{undone}}: la condición se investiga de nuevo en su próxima notificación"
       },
       "action": {
         "create": "Crear en {{account}}{{against}}: {{date}} · {{kind}} · {{amount}}",

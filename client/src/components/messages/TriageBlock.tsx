@@ -25,7 +25,6 @@ import {
   actionSentence,
   canApply,
   codeFixBrief,
-  isApplied,
   proofLine,
   triageStatus,
   unansweredQuestions,
@@ -57,6 +56,7 @@ function AppliedLine({ finding }: { finding: ConditionFindingDto }) {
   const { t } = useTranslation();
   const when = formatWhen(finding.applied_at);
   let key = finding.applied_by === "auto" ? "activity.triage.option.appliedAuto" : "activity.triage.option.applied";
+  if (finding.undone_at) return <p className={styles.applied}>{t("activity.triage.option.undone", { when, undone: formatWhen(finding.undone_at) })}</p>;
   if (finding.confirmed_at) key = "activity.triage.option.confirmed";
   else if (finding.unconfirmed_at) key = "activity.triage.option.unconfirmed";
   return <p className={styles.applied}>{t(key, { when, confirmed: formatWhen(finding.confirmed_at) })}</p>;
@@ -119,8 +119,9 @@ function OptionCard({
   const undo = useConditionUndoMutation();
   const buildReview = useConditionFixReviewBuildMutation();
   const [copied, setCopied] = useState<"ok" | "failed" | null>(null);
-  const applied = isApplied(finding);
-  const mine = applied && finding.applied_option === option.id;
+  // Applied once, undone or not: the finding is settled (the server refuses a second apply).
+  const settled = finding.applied_at != null;
+  const mine = settled && finding.applied_option === option.id;
   const blocked = unansweredQuestions(finding).some((q) => q.blocks);
   const enabled = canApply(finding, option.id, preview);
   const busy = apply.isPending || undo.isPending;
@@ -163,7 +164,7 @@ function OptionCard({
       {mine ? <AppliedLine finding={finding} /> : null}
       {canWrite ? (
         <div className={styles.buttons}>
-          {finding.verdict === "data_fix" && !applied ? (
+          {finding.verdict === "data_fix" && !settled ? (
             <>
               <Button
                 variant="secondary"
@@ -199,8 +200,8 @@ function OptionCard({
           ) : null}
         </div>
       ) : null}
-      <ReviewControl finding={finding} option={option} canWrite={canWrite} build={buildReview} />
-      {finding.verdict === "data_fix" && !applied && !enabled ? (
+      {settled ? null : <ReviewControl finding={finding} option={option} canWrite={canWrite} build={buildReview} />}
+      {finding.verdict === "data_fix" && !settled && !enabled ? (
         <p className={styles.hint}>
           {blocked ? t("activity.triage.option.blockedByQuestion") : t("activity.triage.option.needsPreview")}
         </p>

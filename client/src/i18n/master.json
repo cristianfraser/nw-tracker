@@ -3561,6 +3561,10 @@
         "copyFailed": {
           "en": "Could not copy to the clipboard.",
           "es": "No se pudo copiar al portapapeles."
+        },
+        "undone": {
+          "en": "Applied {{when}} · undone {{undone}}: the condition is investigated again on its next notification",
+          "es": "Aplicado {{when}} · deshecho {{undone}}: la condición se investiga de nuevo en su próxima notificación"
         }
       },
       "action": {

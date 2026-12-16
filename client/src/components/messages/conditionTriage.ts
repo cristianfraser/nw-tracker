@@ -64,21 +64,17 @@ export function triageStatus(finding: ConditionFindingDto | null, triage: Condit
   return { ...VERDICT_STATUS[finding.verdict], older: false };
 }
 
-/** A finding whose fix is applied and not undone: its options are settled. */
-export function isApplied(finding: ConditionFindingDto): boolean {
-  return finding.applied_at != null && finding.undone_at == null;
-}
-
 /**
  * Apply is enabled only after a preview of this option that closes the difference, with no
- * blocking question unanswered, while nothing is applied yet and the finding stands (§3.5).
+ * blocking question unanswered, while nothing was ever applied and the finding stands (§3.5).
  */
 export function canApply(
   finding: ConditionFindingDto,
   optionId: TriageOptionId,
   preview: ConditionFindingApplyResponse | undefined
 ): boolean {
-  if (finding.dismissed_at != null || isApplied(finding)) return false;
+  // Applied once (undone or not) is settled: the server refuses a second apply.
+  if (finding.dismissed_at != null || finding.applied_at != null) return false;
   if (preview == null || !preview.dry_run) return false;
   if (!preview.proof.within_tolerance) return false;
   if (!finding.options.some((o) => o.id === optionId)) return false;

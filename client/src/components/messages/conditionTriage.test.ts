@@ -99,14 +99,14 @@ describe("canApply", () => {
     expect(canApply(finding(), "a", preview(true))).toBe(true);
   });
 
-  it("is off while a blocking question is unanswered, once applied, and once dismissed", () => {
+  it("is off while a blocking question is unanswered, once applied (undone too), and once dismissed", () => {
     const blocking = { id: "q1", text: "?", choices: [], blocks: true };
     expect(canApply(finding({ questions: [blocking] }), "a", preview(true))).toBe(false);
     expect(canApply(finding({ questions: [blocking], answered_question_ids: ["q1"] }), "a", preview(true))).toBe(true);
     const nonBlocking = { ...blocking, blocks: false };
     expect(canApply(finding({ questions: [nonBlocking] }), "a", preview(true))).toBe(true);
     expect(canApply(finding({ applied_at: "2031-02-03 11:00:00", applied_option: "a" }), "a", preview(true))).toBe(false);
-    expect(canApply(finding({ applied_at: "x", undone_at: "y" }), "a", preview(true))).toBe(true);
+    expect(canApply(finding({ applied_at: "x", undone_at: "y" }), "a", preview(true))).toBe(false);
     expect(canApply(finding({ dismissed_at: "x" }), "a", preview(true))).toBe(false);
     expect(canApply(finding(), "b", preview(true))).toBe(false);
   });

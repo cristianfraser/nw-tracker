@@ -1134,7 +1134,8 @@
         "unconfirmed": "Applied {{when}} · the check did not confirm it",
         "copyBrief": "Copy brief for Claude Code",
         "copied": "Copied",
-        "copyFailed": "Could not copy to the clipboard."
+        "copyFailed": "Could not copy to the clipboard.",
+        "undone": "Applied {{when}} · undone {{undone}}: the condition is investigated again on its next notification"
       },
       "action": {
         "create": "Create on {{account}}{{against}}: {{date}} · {{kind}} · {{amount}}",
