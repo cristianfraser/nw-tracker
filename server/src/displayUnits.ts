@@ -102,7 +102,12 @@ export function currencyMinorDigits(code: string): number {
  * difference of float noise below zero (120,44 − 120,34 − 0,1) rounds to 0, never −0.
  */
 export function roundToCurrency(value: number, code: string): number {
-  const f = 10 ** currencyMinorDigits(code);
+  return roundToMinorDigits(value, currencyMinorDigits(code));
+}
+
+/** {@link roundToCurrency} for a currency whose minor digits the caller already read. */
+export function roundToMinorDigits(value: number, minorDigits: number): number {
+  const f = 10 ** minorDigits;
   return Math.round(value * f) / f + 0;
 }
 

@@ -1,7 +1,8 @@
 import { FLOW_CATEGORIES_SQL, getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { oneShotCardLineExpenseKey } from "./cards/oneShotLineKey.js";
 import { InputError } from "./inputError.js";
-import { db } from "./db.js";
+import { db, dbInTransaction } from "./db.js";
+import { dbStateMemo } from "./dbStateMemo.js";
 import {
   generalRuleCategory,
   loadExpenseCategoryRules,
@@ -689,19 +690,44 @@ function cuotaAmountMatches(
   return printedCuotaFitsPlan(facts, anchor, digits) && printedCuotaFitsPlan(facts, row, digits);
 }
 
+type StatementLineCtxRow = Omit<CcStatementLineExpenseCtx, "installment_plan_total" | "line_cuota"> & {
+  cuota_amount: number | null;
+  currency: string;
+};
+
+const STATEMENT_LINE_CTX_SQL = `SELECT l.id AS statement_line_id, s.account_id, l.installment_flag, l.merchant, l.transaction_date,
+        l.posting_date, l.nro_cuota_total, l.parser_row_id, l.cuota_amount, l.currency
+ FROM cc_statement_lines l
+ JOIN cc_statements s ON s.id = l.statement_id`;
+
+/**
+ * A statement line's context row. Outside a transaction every line's row is read in one query per
+ * database state (the expense lines ask for each card line twice per build); inside one — an import
+ * writing lines and reading them back — the line alone, so a write does not reload them all.
+ */
+function statementLineCtxRow(statementLineId: number): StatementLineCtxRow | undefined {
+  if (dbInTransaction()) {
+    const row = db.prepare(`${STATEMENT_LINE_CTX_SQL} WHERE l.id = ?`).get(statementLineId) as
+      | (StatementLineCtxRow & { statement_line_id: number })
+      | undefined;
+    return row && withoutLineId(row);
+  }
+  return dbStateMemo("cc.statement_line_ctx_rows", 0, () => {
+    const out = new Map<number, StatementLineCtxRow>();
+    for (const row of db.prepare(STATEMENT_LINE_CTX_SQL).all() as (StatementLineCtxRow & { statement_line_id: number })[]) {
+      out.set(row.statement_line_id, withoutLineId(row));
+    }
+    return out;
+  }).get(statementLineId);
+}
+
+function withoutLineId(row: StatementLineCtxRow & { statement_line_id: number }): StatementLineCtxRow {
+  const { statement_line_id: _id, ...rest } = row;
+  return rest;
+}
+
 export function loadCcStatementLineExpenseCtx(statementLineId: number): CcStatementLineExpenseCtx | null {
-  const row = db
-    .prepare(
-      `SELECT s.account_id, l.installment_flag, l.merchant, l.transaction_date, l.posting_date,
-              l.nro_cuota_total, l.parser_row_id,
-              l.cuota_amount, l.currency
-       FROM cc_statement_lines l
-       JOIN cc_statements s ON s.id = l.statement_id
-       WHERE l.id = ?`
-    )
-    .get(statementLineId) as
-    | (Omit<CcStatementLineExpenseCtx, "installment_plan_total" | "line_cuota"> & { cuota_amount: number | null; currency: string })
-    | undefined;
+  const row = statementLineCtxRow(statementLineId);
   if (!row) return null;
   const { cuota_amount, ...rest } = row;
   const { currency } = row;
@@ -793,18 +819,41 @@ function installmentLedgerTotalViaPaymentRow(
   return plan == null ? null : roundToCurrency(plan.total_amount, plan.currency);
 }
 
+const PLANS_OF_PAYMENT_ROW_SQL = `SELECT DISTINCT pay.parser_row_id, p.id, p.account_id, p.total_amount, p.currency, p.source, p.twin_index
+ FROM cc_installment_payments pay
+ JOIN cc_installment_purchases p ON p.id = pay.purchase_id`;
+
+type PlanOfPaymentRow = LedgerPlanOfLine & { account_id: number };
+
+/**
+ * The plans a payment row (`parser_row_id`) is matched to: outside a transaction all of them read in
+ * one query per database state, inside one the row's alone (as {@link statementLineCtxRow}).
+ */
+function plansOfPaymentRow(parserRowId: string): readonly PlanOfPaymentRow[] {
+  const strip = ({ parser_row_id: _prid, ...plan }: PlanOfPaymentRow & { parser_row_id: string }): PlanOfPaymentRow => plan;
+  if (dbInTransaction()) {
+    return (db.prepare(`${PLANS_OF_PAYMENT_ROW_SQL} WHERE pay.parser_row_id = ?`).all(parserRowId) as (PlanOfPaymentRow & { parser_row_id: string })[]).map(strip);
+  }
+  return (
+    dbStateMemo("cc.plans_of_payment_row", 0, () => {
+      const out = new Map<string, PlanOfPaymentRow[]>();
+      for (const row of db.prepare(`${PLANS_OF_PAYMENT_ROW_SQL} WHERE pay.parser_row_id IS NOT NULL`).all() as (PlanOfPaymentRow & {
+        parser_row_id: string;
+      })[]) {
+        const list = out.get(row.parser_row_id) ?? [];
+        list.push(strip(row));
+        out.set(row.parser_row_id, list);
+      }
+      return out;
+    }).get(parserRowId) ?? []
+  );
+}
+
 /** The plan a statement cuota line was matched to at import; see {@link installmentLedgerTotalViaPaymentRow}. */
 function ledgerPlanViaPaymentRow(accountId: number, parserRowId: string | null | undefined): LedgerPlanOfLine | null {
   const prid = String(parserRowId ?? "").trim();
   if (!prid || prid.startsWith("synthetic:")) return null;
-  const rows = db
-    .prepare(
-      `SELECT DISTINCT p.id, p.account_id, p.total_amount, p.currency, p.source, p.twin_index
-       FROM cc_installment_payments pay
-       JOIN cc_installment_purchases p ON p.id = pay.purchase_id
-       WHERE pay.parser_row_id = ?`
-    )
-    .all(prid) as (LedgerPlanOfLine & { account_id: number })[];
+  const rows = plansOfPaymentRow(prid);
   if (rows.length === 0) return null;
   if (rows.length > 1) {
     throw new Error(

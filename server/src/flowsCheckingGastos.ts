@@ -1078,17 +1078,20 @@ export function matchWithdrawalToInvestmentDeposit(
   maxDayGap = 3,
   usedDepositKeys?: Set<string>
 ): DepositMatchCandidate | null {
-  const investment = deposits.filter(
-    (d) => isInvestmentDepositTarget(d.group_slug) || isForeignCashKindSlug(d.category_slug)
+  // The target test is a lookup that never throws: asked only of deposits of the amount (a scan of
+  // every deposit per withdrawal read the nav tree thousands of times per build).
+  return matchWithdrawalToDeposit(withdrawal, deposits, maxDayGap, usedDepositKeys, (d) =>
+    isInvestmentDepositTarget(d.group_slug) || isForeignCashKindSlug(d.category_slug)
   );
-  return matchWithdrawalToDeposit(withdrawal, investment, maxDayGap, usedDepositKeys);
 }
 
 export function matchWithdrawalToDeposit(
   withdrawal: { occurred_on: string; amount_clp: number },
   deposits: readonly DepositMatchCandidate[],
   maxDayGap = 3,
-  usedDepositKeys?: Set<string>
+  usedDepositKeys?: Set<string>,
+  /** Only deposits this accepts (asked after the amount agrees). */
+  accept?: (d: DepositMatchCandidate) => boolean
 ): DepositMatchCandidate | null {
   const want = Math.round(Math.abs(withdrawal.amount_clp));
   if (want <= 0) return null;
@@ -1096,6 +1099,7 @@ export function matchWithdrawalToDeposit(
     const key = d.claim_key;
     if (usedDepositKeys?.has(key)) continue;
     if (Math.round(d.amount_clp) !== want) continue;
+    if (accept && !accept(d)) continue;
     if (depositMatchesInternalTransferTiming(withdrawal, d, maxDayGap)) return d;
   }
   return null;

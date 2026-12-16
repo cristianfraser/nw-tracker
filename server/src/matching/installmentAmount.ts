@@ -4,9 +4,9 @@
  * a plan's total line are all asked these questions, and must get the same answer.
  */
 import { merchantStemForInstallmentDedupe } from "../ccInstallmentLineDedupe.js";
-import { pesoScaledCardThreshold } from "../cards/planScale.js";
-import { printedCuotaFitsPlan, type CcCuotaSplitRule } from "../cards/cuotaSplit.js";
-import { currencyMinorDigits, roundToCurrency } from "../displayUnits.js";
+import { pesoScaledCardThresholdForDigits } from "../cards/planScale.js";
+import { printedCuotaMatcher, type CcCuotaSplitRule } from "../cards/cuotaSplit.js";
+import { currencyMinorDigits, roundToMinorDigits } from "../displayUnits.js";
 
 /**
  * Two purchase amounts in `currency` agree to 2 % (rounded to its coin), at least the plan
@@ -19,8 +19,14 @@ import { currencyMinorDigits, roundToCurrency } from "../displayUnits.js";
  * (e.g. on the restated row's history evidence, `flowEvidence.ts`) for a few closes and measure.
  */
 export function purchaseAmountsMatch(a: number, b: number, currency: string): boolean {
+  return purchaseAmountsMatchWithDigits(a, b, currency, () => currencyMinorDigits(currency));
+}
+
+/** {@link purchaseAmountsMatch}, the currency's minor digits read through `digits` (once a caller has them). */
+function purchaseAmountsMatchWithDigits(a: number, b: number, currency: string, digits: () => number): boolean {
   if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) return false;
-  const tol = Math.max(pesoScaledCardThreshold(500, currency), roundToCurrency(0.02 * Math.max(a, b), currency));
+  const d = digits();
+  const tol = Math.max(pesoScaledCardThresholdForDigits(500, currency, d), roundToMinorDigits(0.02 * Math.max(a, b), d));
   return Math.abs(a - b) <= tol;
 }
 
@@ -42,11 +48,32 @@ export function amountIsPrincipalOrOneCuota(
   split: CcCuotaSplitRule,
   printedCuotas: readonly number[]
 ): boolean {
-  if (purchaseAmountsMatch(total, amount, currency)) return true;
-  if (cuotas && cuotas > 1 && Number.isFinite(total) && total > 0 && Number.isFinite(amount) && amount > 0) {
-    return printedCuotaFitsPlan({ total, cuotas, split, printedCuotas }, amount, currencyMinorDigits(currency));
-  }
-  return false;
+  return installmentAmountMatcher(total, cuotas, currency, split, printedCuotas)(amount);
+}
+
+/**
+ * {@link amountIsPrincipalOrOneCuota} for one plan asked about many amounts (a scan of lines ×
+ * plans): the currency's digits and the plan's cuotas are read once, on the first question that
+ * needs them, in the same order (an unknown currency or a corrupt plan throws where it did).
+ */
+export function installmentAmountMatcher(
+  total: number,
+  cuotas: number | null | undefined,
+  currency: string,
+  split: CcCuotaSplitRule,
+  printedCuotas: readonly number[]
+): (amount: number) => boolean {
+  let digits: number | undefined;
+  const digitsOf = () => (digits ??= currencyMinorDigits(currency));
+  let fitsCuota: ((amount: number) => boolean) | undefined;
+  return (amount) => {
+    if (purchaseAmountsMatchWithDigits(total, amount, currency, digitsOf)) return true;
+    if (cuotas && cuotas > 1 && Number.isFinite(total) && total > 0 && Number.isFinite(amount) && amount > 0) {
+      fitsCuota ??= printedCuotaMatcher({ total, cuotas, split, printedCuotas }, digitsOf());
+      return fitsCuota(amount);
+    }
+    return false;
+  };
 }
 
 /** Whether two merchant names have the same installment stem (one may extend the other). */

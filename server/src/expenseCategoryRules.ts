@@ -57,13 +57,28 @@ export function loadExpenseCategoryRules(): ExpenseCategoryRules {
   return { catalog: loadVendorCatalog(), general, specific };
 }
 
+/**
+ * Each loaded rule set's answers by merchant: a rule set is read once and never changed, and the
+ * expense lines ask it about the same merchant text for every line that prints it.
+ */
+const generalRuleAnswers = new WeakMap<ExpenseCategoryRules, Map<string, string | null>>();
+
 /** The general rule for a bank merchant: the first of its vendor keys with a rule. */
 export function generalRuleCategory(rules: ExpenseCategoryRules, rawMerchant: string): string | null {
+  let answers = generalRuleAnswers.get(rules);
+  if (!answers) generalRuleAnswers.set(rules, (answers = new Map()));
+  const known = answers.get(rawMerchant);
+  if (known !== undefined) return known;
+  let found: string | null = null;
   for (const vendor of vendorRuleKeyCandidates(rawMerchant, rules.catalog)) {
     const slug = rules.general.get(vendor);
-    if (slug) return slug;
+    if (slug) {
+      found = slug;
+      break;
+    }
   }
-  return null;
+  answers.set(rawMerchant, found);
+  return found;
 }
 
 /** The specific rule for a bank merchant and the line's link, or null. */

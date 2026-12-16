@@ -69,10 +69,24 @@ function toMinor(amount: number, minorDigits: number): number {
  * (the regular cuota or the last; either split when the issuer's is not evidenced) — to the coin.
  */
 export function printedCuotaFitsPlan(plan: PlanCuotaFacts, cuota: number, minorDigits: number): boolean {
-  const c = toMinor(cuota, minorDigits);
-  if (plan.printedCuotas.some((p) => toMinor(p, minorDigits) === c)) return true;
+  return printedCuotaMatcher(plan, minorDigits)(cuota);
+}
+
+/**
+ * {@link printedCuotaFitsPlan} for one plan asked about many cuotas (a scan of lines × plans): the
+ * plan's printed cuotas and each split are computed once, on the first question that reaches them
+ * (in the same order, so a corrupt plan's split throws exactly where it did), then looked up.
+ */
+export function printedCuotaMatcher(plan: PlanCuotaFacts, minorDigits: number): (cuota: number) => boolean {
   const rules = plan.split.evidenced ? [plan.split.split] : SPLITS;
-  return rules.some((rule) =>
-    splitPrincipalIntoCuotaAmounts(plan.total, plan.cuotas, minorDigits, rule).some((a) => toMinor(a, minorDigits) === c)
-  );
+  let printed: ReadonlySet<number> | undefined;
+  const splits: (ReadonlySet<number> | undefined)[] = [];
+  const minorSet = (amounts: readonly number[]) => new Set(amounts.map((a) => toMinor(a, minorDigits)));
+  return (cuota) => {
+    const c = toMinor(cuota, minorDigits);
+    // A set finds NaN where `===` never matched it: a cuota that is no number matches nothing.
+    const has = (set: ReadonlySet<number>) => !Number.isNaN(c) && set.has(c);
+    if (has((printed ??= minorSet(plan.printedCuotas)))) return true;
+    return rules.some((rule, i) => has((splits[i] ??= minorSet(splitPrincipalIntoCuotaAmounts(plan.total, plan.cuotas, minorDigits, rule)))));
+  };
 }
