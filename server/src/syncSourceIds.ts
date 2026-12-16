@@ -14,6 +14,9 @@
 export const MARKET_EOD_SOURCES = [
   { source: "stocks_santiago", market: "santiago", label: "Santiago stocks" },
   { source: "stocks_london", market: "london", label: "London stocks" },
+  { source: "stocks_seoul", market: "seoul", label: "Seoul stocks" },
+  { source: "stocks_tokyo", market: "tokyo", label: "Tokyo stocks" },
+  { source: "stocks_hong_kong", market: "hong_kong", label: "Hong Kong stocks" },
 ] as const;
 
 export type MarketEodSource = (typeof MARKET_EOD_SOURCES)[number]["source"];

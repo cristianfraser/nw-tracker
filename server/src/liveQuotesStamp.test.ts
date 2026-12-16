@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { listSessionMarketIds } from "./marketSession.js";
 import {
   liveQuoteMovesSince,
   liveQuotesStamp,
@@ -63,7 +64,7 @@ describe("liveQuotesStamp", () => {
     expect(liveQuoteMovesSince(BOOT)?.anchors).toEqual(["london", "nyse"]);
     expect(liveQuoteMovesSince("2026-11-04T13:30:00.000Z")?.anchors).toEqual(["london", "nyse"]);
     expect(liveQuoteMovesSince("2026-11-04T12:00:00.000Z")?.all).toBe(true);
-    expect(liveQuoteMovesSince("2026-11-04T12:00:00.000Z")?.anchors).toEqual(["london", "nyse", "santiago"]);
+    expect(liveQuoteMovesSince("2026-11-04T12:00:00.000Z")?.anchors).toEqual(listSessionMarketIds());
   });
 
   it("passes on a data write beside the prices that moved", () => {

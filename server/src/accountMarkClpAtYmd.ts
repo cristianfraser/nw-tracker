@@ -251,12 +251,13 @@ function fintualOrLedgerCuotas(accountId: number, ymd: string, which: "ledger" |
 export function qtyMarkNativeValue(
   mark: QtyMark,
   ymd: string,
-  now?: Date
+  now?: Date,
+  settled = false
 ): { value: number; currency: CurrencyCode } | null {
   const a = mark.asset;
   if (a.kind === "currency") return { value: mark.qty, currency: a.code };
   if (mark.qty === 0) return { value: 0, currency: a.quote };
-  const px = holdingPriceAt(a, ymd, now ? { now } : undefined);
+  const px = holdingPriceAt(a, ymd, now || settled ? { ...(now ? { now } : {}), settled } : undefined);
   if (!px) return null;
   const value = instrumentNativeValue(a, mark.qty, px.price);
   return Number.isFinite(value) ? { value, currency: px.currency } : null;
@@ -311,9 +312,10 @@ export function qtyMarkValueIn(
   ymd: string,
   unit: CurrencyCode,
   side: ValueSide,
-  now?: Date
+  now?: Date,
+  settled = false
 ): number | null {
-  const native = qtyMarkNativeValue(mark, ymd, now);
+  const native = qtyMarkNativeValue(mark, ymd, now, settled);
   if (!native) return null;
   if (accountProfileOptional(accountId)?.quantity.kind === "card") return cardNativeValueInUnit(accountId, native, ymd, unit, now);
   const out = convertValue(native.value, native.currency, unit, ymd, side, now);
@@ -328,10 +330,12 @@ export function qtyMarkValueIn(
 /**
  * Account CLP mark at a calendar date: the account's one today value when `asOfYmd` is Chile
  * today, else what it held that day (UF día, cuotas × valor, shares × close, the cartola
- * balance, the depto ledger) valued in pesos — not "latest on file".
+ * balance, the depto ledger) valued in pesos — not "latest on file". `settled` reads Chile today
+ * as stored too (prices on file, no live quote): a live day anchor dated today (`liveDayAnchor.ts`).
  */
-export function accountMarkClpAtYmd(accountId: number, asOfYmd: string): AccountMarkAtYmd | null {
-  if (asOfYmd === chileCalendarTodayYmd()) {
+export function accountMarkClpAtYmd(accountId: number, asOfYmd: string, opts?: { settled?: boolean }): AccountMarkAtYmd | null {
+  const settled = opts?.settled === true;
+  if (asOfYmd === chileCalendarTodayYmd() && !settled) {
     // Today is the account's one today value (`accountTodayValue`): the same figure the
     // dashboard row, the account page and the charts' live last point show.
     const live = accountTodayValue(accountId);
@@ -339,6 +343,6 @@ export function accountMarkClpAtYmd(accountId: number, asOfYmd: string): Account
   }
   const mark = accountHistoricalQtyMark(accountId, asOfYmd);
   if (!mark) return null;
-  const clp = qtyMarkValueIn(accountId, mark, asOfYmd, "clp", accountValueSide(accountId));
+  const clp = qtyMarkValueIn(accountId, mark, asOfYmd, "clp", accountValueSide(accountId), undefined, settled);
   return clp != null && Number.isFinite(clp) ? { value_clp: clp, as_of_date: mark.as_of_date } : null;
 }

@@ -2,11 +2,11 @@ import { dropKeyVariant, publishLiveInputChange } from "./cacheRegistry.js";
 import { deploymentProfile } from "./config.js";
 import type { SessionMarket } from "./cacheDependencies.js";
 import { OFF_HOURS_KEY_SUFFIX, offHoursPricesEnabled, outsideOffHoursMode } from "./offHoursPrices.js";
+import { listPricedSessionMarketIds } from "./marketSymbols.js";
 import { ScheduledJob } from "./schedulerKernel.js";
 import {
   NYSE,
   isMarketTradingDay,
-  listSessionMarketIds,
   marketLocalInstant,
   marketSessionTimes,
   marketWallClock,
@@ -73,7 +73,7 @@ const OPEN_ONLY: ReadonlySet<SessionEdge["kind"]> = new Set(["open"]);
 
 /** The earliest session edge of every market with a calendar strictly after `nowMs`. */
 export function nextSessionEdge(nowMs: number): SessionEdge {
-  return listSessionMarketIds()
+  return listPricedSessionMarketIds()
     .map((m) => nextEdgeOf(m, nowMs))
     .reduce((a, b) => (b.atMs < a.atMs ? b : a));
 }
@@ -124,7 +124,7 @@ export function runSessionEdge(edge: SessionEdge, now: Date = new Date()): { dro
 /** Every edge of every market with a calendar in `(fromMs, toMs]`, in time order. */
 export function sessionEdgesBetween(fromMs: number, toMs: number): SessionEdge[] {
   const out: SessionEdge[] = [];
-  for (const market of listSessionMarketIds()) {
+  for (const market of listPricedSessionMarketIds()) {
     for (let at = fromMs; ; ) {
       const edge = nextEdgeOf(market, at);
       if (edge.atMs > toMs) break;

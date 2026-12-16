@@ -1167,6 +1167,9 @@
         "stocks_nyse": "Acciones — NYSE",
         "stocks_santiago": "Acciones — Bolsa de Santiago",
         "stocks_london": "Acciones — Bolsa de Londres",
+        "stocks_seoul": "Acciones — Bolsa de Corea (Seúl)",
+        "stocks_tokyo": "Acciones — Bolsa de Tokio",
+        "stocks_hong_kong": "Acciones — Bolsa de Hong Kong",
         "yahoo_fx_usd": "Yahoo — USD/CLP (CLP=X EOD)",
         "fx_pairs": "Yahoo — pares de divisas (EUR/USD EOD)",
         "crypto_eod": "Cripto"

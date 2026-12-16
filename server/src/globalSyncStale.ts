@@ -6,6 +6,7 @@
  * stale predicates below and in each source's module, the wake times in `syncSourceSchedule.ts`.
  * No Fintual script imports — safe for `tsc` / in-server use.
  */
+import { listPricedSessionMarketIds } from "./marketSymbols.js";
 import { deploymentProfile } from "./config.js";
 import { afpUnoPublisher, isAfpUnoOfficialStale, latestOfficialUnoDay } from "./afpUnoOfficialSync.js";
 import { type ChileWallClock, chileCalendarAddDays, chileWallClockNow } from "./chileDate.js";
@@ -481,7 +482,8 @@ function marketEodSourceDefinitions(): { readonly [S in MarketEodSource]: SyncSo
   for (const { source, market, label } of MARKET_EOD_SOURCES) {
     out[source] = {
       label,
-      configured: always,
+      // A market with no registered instrument has nothing to sync (an exchange seeded for later).
+      configured: () => listPricedSessionMarketIds().includes(market),
       stale: (c) => isStocksMarketStale(market, { force: c.force }),
       keepsForcedWhileStale: true,
       dayKind: (cl) => marketDayKindAt(market, cl),

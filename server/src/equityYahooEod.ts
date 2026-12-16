@@ -308,11 +308,17 @@ export async function fetchYahooDailyClosesAndDividends(
 }
 
 /**
- * When Yahoo's daily series omits today's close (null bar after the bell), use chart `meta.regularMarketPrice`
- * for the due NYSE session when `regularMarketTime` matches that session. A stock's meta time
- * outside the regular session throws: an off-hours price is never stored as the close.
+ * When Yahoo's daily series omits a session's close (a null bar after the bell, hours on: Seoul,
+ * Tokyo and Hong Kong fill it the next day), the chart's `meta.regularMarketPrice` stands in for
+ * the due session when `regularMarketTime` is that session's. On NYSE a stock's meta time outside
+ * the regular session throws (an off-hours price is never stored as the close), and the meta print
+ * can precede the closing auction, so the NYSE source settles on the bar alone
+ * (`dueSessionBarClosed`). On another market (`eod_meta_close`) the print counts only when it is
+ * the closing print — stamped from the session's close through its grace (Seoul 15:30:08, Hong
+ * Kong 16:08 after the closing auction); anything else leaves the series as it is.
  */
-export function enrichNyseEodSeriesFromMeta(
+export function enrichEodSeriesFromMeta(
+  market: MarketId,
   symbol: string,
   series: EodCloseSeries,
   meta: YahooChartMeta | undefined,
@@ -328,12 +334,16 @@ export function enrichNyseEodSeriesFromMeta(
   }
   const rt = meta?.regularMarketTime;
   if (rt == null || !Number.isFinite(rt)) throw new Error(`Yahoo chart meta has a price but no regularMarketTime (due ${dueSessionYmd})`);
-  const sessionYmd = marketYmdFromUnix(NYSE, rt);
+  const sessionYmd = marketYmdFromUnix(market, rt);
   if (sessionYmd !== dueSessionYmd) {
     return { series, usedMetaClose: false };
   }
-  const outside = nyseRegularMarketTimeError(symbol, meta, rt);
-  if (outside != null) throw new Error(outside);
+  if (market === NYSE) {
+    const outside = nyseRegularMarketTimeError(symbol, meta, rt);
+    if (outside != null) throw new Error(outside);
+  } else if (!isClosingPrint(market, rt, dueSessionYmd)) {
+    return { series, usedMetaClose: false };
+  }
   return {
     series: {
       dates: [...series.dates, dueSessionYmd],
@@ -341,6 +351,15 @@ export function enrichNyseEodSeriesFromMeta(
     },
     usedMetaClose: true,
   };
+}
+
+/** Whether `rt` is stamped from the session's close through its grace (the closing auction's print). */
+function isClosingPrint(market: MarketId, rt: number, sessionYmd: string): boolean {
+  const times = marketSessionTimes(market, sessionYmd);
+  if (times == null) return false;
+  const local = marketWallClock(market, new Date(rt * 1000));
+  const minutes = local.hour * 60 + local.minute;
+  return minutes >= times.close && minutes <= times.close + requireMarket(market).close_grace_minutes;
 }
 
 export async function fetchYahooDailyCloses(
@@ -383,7 +402,7 @@ export async function fetchYahooNyseEodForSync(
   const parsed = parseYahooDailyCloseSeries(symbol, result);
   const dividends = parseYahooDividends(symbol, result);
   const splits = parseYahooSplits(symbol, result);
-  const enriched = enrichNyseEodSeriesFromMeta(symbol, parsed.series, result.meta, opts.dueSessionYmd);
+  const enriched = enrichEodSeriesFromMeta(NYSE, symbol, parsed.series, result.meta, opts.dueSessionYmd);
   const yahooLatestDate = enriched.series.dates[enriched.series.dates.length - 1] ?? null;
   const stillMissingDueSession =
     yahooLatestDate == null || yahooLatestDate < opts.dueSessionYmd;

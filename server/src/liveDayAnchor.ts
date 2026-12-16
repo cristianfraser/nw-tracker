@@ -1,6 +1,6 @@
 import { accountProfileOptional } from "./accountProfile.js";
 import { noteDayAnchorRead } from "./cacheDependencies.js";
-import { chileWallClockAt } from "./chileDate.js";
+import { chileCalendarAddDays, chileWallClockAt } from "./chileDate.js";
 import { equityMarketKind } from "./equityQuote.js";
 import { priorCalendarDayYmd } from "./periodAnchorDates.js";
 import { isRiskyNorrisProxyMtmSeries } from "./riskyNorrisProxyMtm.js";
@@ -58,7 +58,9 @@ export function liveDaySessionYmd(market: DayMarket, now: Date = new Date()): st
   else if (market !== "chile_day") noteDayAnchorRead(market);
   const today = chileWallClockAt(now).ymd;
   const session = sessionOf(market, now, today);
-  if (session > today) throw new Error(`live day: ${market} session ${session} is after Chile today ${today}`);
+  // A market east of Chile opens tomorrow's session in the Chile evening (Seoul at 21:00): its live
+  // day is then dated the next calendar day (decision B1), never further.
+  if (session > chileCalendarAddDays(today, 1)) throw new Error(`live day: ${market} session ${session} is more than a day after Chile today ${today}`);
   return session;
 }
 
@@ -93,5 +95,8 @@ export function liveDayAnchorYmd(accountId: number, now: Date = new Date()): str
  * Chile today (the live rate while the fx day is open). A Chile-day account always converts today.
  */
 export function liveDayConversionYmd(accountId: number, now: Date = new Date()): string {
-  return liveDaySessionYmd(dayMarketOf(accountId), now);
+  const session = liveDaySessionYmd(dayMarketOf(accountId), now);
+  const today = chileWallClockAt(now).ymd;
+  // A session dated after Chile today (one that opened in the Chile evening) converts today.
+  return session > today ? today : session;
 }

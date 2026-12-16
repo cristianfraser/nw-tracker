@@ -6,7 +6,8 @@
  * A conversion walks the pairs: directly when one links the two codes, else through a hub both
  * reach — USD first, then CLP (UF and the Banco Central EUR/CLP are quoted in pesos) — the
  * registry, not the caller, knows it. Pairs loaded through `currencies` live in `fx_rates`
- * (EUR/USD from Yahoo `EURUSD=X`).
+ * (EUR/USD from Yahoo `EURUSD=X`, USD/KRW from `KRW=X`): every row naming a pair is one, read from
+ * the table (`currencyTablePairs`), so a new currency is a row, not code here.
  *
  * Side of the spread: a quantity is converted at what CLOSES the position.
  * - `asset`: you hold `from` and would sell it for `to` — base → quote at the bid (sell rate),
@@ -34,6 +35,7 @@
 import { historyTierMemo } from "./cacheRegistry.js";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
+import { dbStateMemo } from "./dbStateMemo.js";
 import { FX_BID_ASK_SPREAD_CLP, fxBidAskRowOnOrBefore } from "./fxBidAsk.js";
 import { recordFxConversionWarning } from "./fxConversionWarnings.js";
 import { closedFxDayLivePairRate, livePairKey, livePairRateForDay } from "./fxLive.js";
@@ -168,7 +170,7 @@ const EUR_USD = fxRatesPair("eur", "usd");
 
 const EUR_CLP_SERIES = midSeries("eur_daily", "clp_per_eur");
 
-const PAIRS: readonly PairSource[] = [
+const STATIC_PAIRS: readonly PairSource[] = [
   USD_CLP,
   { base: "uf", quote: "clp", series: midSeries("uf_daily", "clp_per_uf") },
   {
@@ -194,6 +196,37 @@ const PAIRS: readonly PairSource[] = [
   },
   EUR_USD,
 ];
+
+const tablePairSources = new Map<string, PairSource>([[`${EUR_USD.base}_${EUR_USD.quote}`, EUR_USD]]);
+
+let pairsFromRows: { rows: unknown; pairs: readonly PairSource[] } | null = null;
+
+/**
+ * Every pair a conversion walks: the fixed ones above and every pair `currencies` names
+ * (`pair_base` / `pair_quote`, rows in `fx_rates`), EUR/USD included. Built again only when the
+ * table's rows change.
+ */
+function allPairs(): readonly PairSource[] {
+  const rows = dbStateMemo("currency_table_pairs", 0, () =>
+    db.prepare(`SELECT pair_base AS base, pair_quote AS quote FROM currencies WHERE pair_base IS NOT NULL ORDER BY code`).all() as {
+      base: CurrencyCode;
+      quote: CurrencyCode;
+    }[]
+  );
+  if (pairsFromRows?.rows === rows) return pairsFromRows.pairs;
+  const fromTable = rows.map(({ base, quote }) => {
+    const key = `${base}_${quote}`;
+    let pair = tablePairSources.get(key);
+    if (pair == null) {
+      pair = fxRatesPair(base, quote);
+      tablePairSources.set(key, pair);
+    }
+    return pair;
+  });
+  const pairs = [...STATIC_PAIRS.filter((x) => !fromTable.includes(x)), ...fromTable];
+  pairsFromRows = { rows, pairs };
+  return pairs;
+}
 
 /**
  * A pair's mid for today: its live rate while the fx day is open, when the row is fresh and its
@@ -247,7 +280,7 @@ function todayQuote(pair: PairSource, ymd: string, now: Date | undefined): PairQ
 const HUBS: readonly CurrencyCode[] = ["usd", "clp"];
 
 function pairFor(a: CurrencyCode, b: CurrencyCode): { pair: PairSource; inverted: boolean } | null {
-  for (const p of PAIRS) {
+  for (const p of allPairs()) {
     if (p.base === a && p.quote === b) return { pair: p, inverted: false };
     if (p.base === b && p.quote === a) return { pair: p, inverted: true };
   }

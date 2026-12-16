@@ -54,8 +54,8 @@ describe("classifyYahooSymbol", () => {
       classifyYahooSymbol("ZZ", { regularMarketPrice: 1, currency: "EUR", instrumentType: "EQUITY", exchangeTimezoneName: "America/New_York" })
     ).toMatchObject({ quote_currency: "eur", market_kind: "nyse" });
     expect(() =>
-      classifyYahooSymbol("ZZ", { regularMarketPrice: 1, currency: "JPY", instrumentType: "EQUITY", exchangeTimezoneName: "America/New_York" })
-    ).toThrow(/JPY, which is not in the currencies table/);
+      classifyYahooSymbol("ZZ", { regularMarketPrice: 1, currency: "CHF", instrumentType: "EQUITY", exchangeTimezoneName: "America/New_York" })
+    ).toThrow(/CHF, which is not in the currencies table/);
     expect(() =>
       classifyYahooSymbol("ZZ", { regularMarketPrice: 1, currency: null, instrumentType: "EQUITY", exchangeTimezoneName: "America/New_York" })
     ).toThrow(/no currency/);
@@ -67,8 +67,8 @@ describe("classifyYahooSymbol", () => {
       classifyYahooSymbol("DXY", { currency: null, instrumentType: "ECNQUOTE", exchangeTimezoneName: "America/New_York" })
     ).toThrow(/no price/);
     expect(() =>
-      classifyYahooSymbol("ZZ.T", { regularMarketPrice: 1, currency: "JPY", instrumentType: "EQUITY", exchangeTimezoneName: "Asia/Tokyo" })
-    ).toThrow(/Asia\/Tokyo/);
+      classifyYahooSymbol("ZZ.SW", { regularMarketPrice: 1, currency: "EUR", instrumentType: "EQUITY", exchangeTimezoneName: "Europe/Zurich" })
+    ).toThrow(/Europe\/Zurich/);
     expect(() =>
       classifyYahooSymbol("ZZ", { regularMarketPrice: 1, currency: "USD", instrumentType: "EQUITY" })
     ).toThrow(/unknown time zone/);

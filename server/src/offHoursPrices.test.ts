@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { equityHeldSessionQuote } from "./equityQuote.js";
-import { enrichNyseEodSeriesFromMeta, parseYahooDailyCloseSeries } from "./equityYahooEod.js";
+import { enrichEodSeriesFromMeta, parseYahooDailyCloseSeries } from "./equityYahooEod.js";
 import {
   getLatestLiveEquityQuoteRow,
   getLatestOffHoursEquityQuoteRow,
@@ -195,9 +195,9 @@ describe("Yahoo guards (off-hours trading from 2026-12-06)", () => {
   it("never stores a stock's off-hours meta price as the close", () => {
     const series = { dates: ["2026-12-03"], closes: [600] };
     expect(() =>
-      enrichNyseEodSeriesFromMeta("SPY", series, { regularMarketPrice: 605, regularMarketTime: sec("2026-12-04T23:30:00Z"), instrumentType: "ETF" }, "2026-12-04")
+      enrichEodSeriesFromMeta(NYSE, "SPY", series, { regularMarketPrice: 605, regularMarketTime: sec("2026-12-04T23:30:00Z"), instrumentType: "ETF" }, "2026-12-04")
     ).toThrow(/outside the regular session/);
-    const ok = enrichNyseEodSeriesFromMeta(
+    const ok = enrichEodSeriesFromMeta(NYSE,
       "SPY",
       series,
       { regularMarketPrice: 605, regularMarketTime: sec("2026-12-04T21:00:00Z"), instrumentType: "ETF" },
@@ -205,7 +205,7 @@ describe("Yahoo guards (off-hours trading from 2026-12-06)", () => {
     );
     expect(ok.series.closes).toEqual([600, 605]);
     // An index's late print (^GSPC at 16:45) is not held to the stock window.
-    const index = enrichNyseEodSeriesFromMeta(
+    const index = enrichEodSeriesFromMeta(NYSE,
       "DX-Y.NYB",
       series,
       { regularMarketPrice: 105, regularMarketTime: sec("2026-12-04T21:45:00Z"), instrumentType: "INDEX" },

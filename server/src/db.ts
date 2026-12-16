@@ -26,6 +26,7 @@ import { runDropLegacyMoney440 } from "./migrationHooks/dropLegacyMoney440.js";
 import { runCurrencyMinorDigitsFixed441 } from "./migrationHooks/currencyMinorDigitsFixed441.js";
 import { runMarkets442 } from "./migrationHooks/markets442.js";
 import { runMarketSessions443 } from "./migrationHooks/marketSessions443.js";
+import { runAsianMarkets444 } from "./migrationHooks/asianMarkets444.js";
 import { runHolidays417 } from "./migrationHooks/holidays417.js";
 import { runPersonHolidayCalendars418 } from "./migrationHooks/personHolidayCalendars418.js";
 import {
@@ -193,6 +194,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "441_currency_minor_digits_fixed.sql": runCurrencyMinorDigitsFixed441,
   "442_markets.sql": runMarkets442,
   "443_market_sessions_from_exchange_calendars.sql": runMarketSessions443,
+  "444_asian_markets.sql": runAsianMarkets444,
 };
 
 /**

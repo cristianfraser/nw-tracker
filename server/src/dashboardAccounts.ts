@@ -463,7 +463,7 @@ function buildDashboardAccountRowFor(
   // Mortgage and CC track day marks too (daily UF cost; per-day owed) — their title
   // deltas move daily, P/L stays their own convention.
   const rowTracksDayMetrics = trackAssetMetrics || accountIsDebt(a.id);
-  const priorDayMark = rowTracksDayMetrics ? accountMarkClpAtYmd(a.id, priorDayYmd) : null;
+  const priorDayMark = rowTracksDayMetrics ? accountMarkClpAtYmd(a.id, priorDayYmd, { settled: true }) : null;
   const priorDayClp = priorDayMark?.value_clp ?? null;
 
   /** The row's money fields in `u`: pesos as the ledger states them, any other unit converted. */
@@ -478,7 +478,7 @@ function buildDashboardAccountRowFor(
         ? perf?.deposits_total ?? missingLegIn(u)
         : depositsNet.get(a.id) ?? missingLegIn(u);
     // Yesterday's stored rate (a USD cash account: its ledger dollars that day).
-    const prior_day_close = priorDayClp != null ? accountValueClpToUnitAt(a.id, priorDayClp, priorDayYmd, u) : null;
+    const prior_day_close = priorDayClp != null ? accountValueClpToUnitAt(a.id, priorDayClp, priorDayYmd, u, { settled: true }) : null;
     const deposits_day = mortgagePayments
       ? mortgagePayments.day
       : trackAssetMetrics

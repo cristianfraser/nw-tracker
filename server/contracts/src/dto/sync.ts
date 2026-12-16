@@ -16,6 +16,9 @@ export type SyncSourceId =
   // One per server `MARKET_EOD_SOURCES` entry (`syncSourceIds.ts`).
   | "stocks_santiago"
   | "stocks_london"
+  | "stocks_seoul"
+  | "stocks_tokyo"
+  | "stocks_hong_kong"
   | "yahoo_fx_usd"
   | "fx_pairs"
   | "crypto_eod";

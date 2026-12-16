@@ -3438,6 +3438,18 @@
           "en": "Stocks — London Stock Exchange",
           "es": "Acciones — Bolsa de Londres"
         },
+        "stocks_seoul": {
+          "en": "Stocks — Korea Exchange (Seoul)",
+          "es": "Acciones — Bolsa de Corea (Seúl)"
+        },
+        "stocks_tokyo": {
+          "en": "Stocks — Tokyo Stock Exchange",
+          "es": "Acciones — Bolsa de Tokio"
+        },
+        "stocks_hong_kong": {
+          "en": "Stocks — Hong Kong Stock Exchange",
+          "es": "Acciones — Bolsa de Hong Kong"
+        },
         "yahoo_fx_usd": {
           "en": "Yahoo — USD/CLP (CLP=X EOD)",
           "es": "Yahoo — USD/CLP (CLP=X EOD)"

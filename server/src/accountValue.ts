@@ -34,7 +34,8 @@ import { foreignCashBalanceAt } from "./foreignCashAccounts.js";
 import { convertValue } from "./valueConvert.js";
 import { cardValueInUnit } from "./cardValueInUnit.js";
 
-export type AccountValueOpts = { now?: Date };
+/** `settled`: Chile today read as stored (prices on file, no live quote): a live day anchor dated today. */
+export type AccountValueOpts = { now?: Date; settled?: boolean };
 
 /**
  * The currency an account's value is natively expressed in: a foreign cash ledger's own currency,
@@ -108,7 +109,8 @@ export function accountValueAt(
   opts?: AccountValueOpts
 ): { value: number; as_of_date: string } | null {
   const now = opts?.now;
-  if (ymd === chileCalendarTodayYmd()) {
+  const settled = opts?.settled === true;
+  if (ymd === chileCalendarTodayYmd() && !settled) {
     const v = accountTodayValue(accountId, { now });
     if (!v) return null;
     const value = todayValueInUnit(accountId, v, unit, now);
@@ -123,7 +125,8 @@ export function accountValueAt(
     ymd,
     unit,
     accountValueSide(accountId),
-    ymd < chileCalendarTodayYmd() ? undefined : now
+    ymd < chileCalendarTodayYmd() ? undefined : now,
+    settled
   );
   return value != null && Number.isFinite(value) ? { value, as_of_date: mark.as_of_date } : null;
 }
@@ -139,7 +142,7 @@ export function accountValueInUnitFromClp(
   clp: number,
   ymd: string,
   unit: CurrencyCode,
-  opts?: { now?: Date }
+  opts?: { now?: Date; settled?: boolean }
 ): number | null {
   if (isHomeCurrency(unit)) return clp;
   if (accountProfileOptional(accountId)?.quantity.kind === "card") return cardValueInUnit(accountId, clp, ymd, unit, opts?.now);
@@ -147,7 +150,7 @@ export function accountValueInUnitFromClp(
     // Today's pesos convert on the same rate day as the account's today value: a market
     // account's session until its market opens (`liveDayConversionYmd`).
     const rateYmd =
-      ymd === chileCalendarTodayYmd() && dayMarketOf(accountId) !== "chile_day"
+      ymd === chileCalendarTodayYmd() && !opts?.settled && dayMarketOf(accountId) !== "chile_day"
         ? liveDayConversionYmd(accountId, opts?.now)
         : ymd;
     return convertValue(clp, "clp", unit, rateYmd, accountValueSide(accountId), opts?.now);

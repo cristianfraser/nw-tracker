@@ -16,6 +16,7 @@ import { COINGECKO_CRYPTO_TICKERS, fetchCoinGeckoRecentDailyCloses } from "./equ
 import {
   fetchYahooNyseEodForSync,
   fetchYahooRecentDailyCloses,
+  enrichEodSeriesFromMeta,
   fetchYahooRecentDailyClosesWithDividends,
   fetchYahooRecentDailyClosesWithMeta,
   type EodCloseSeries,
@@ -298,7 +299,12 @@ export async function syncEquityEodFromYahoo(
           : { ...(await fetchYahooRecentDailyClosesWithMeta(ticker, 21)), dividends: null };
         if (flags.eod_currency_check) checkYahooSeriesCurrency(ticker, fetched.meta);
         if (!dryRun) recordYahooSplits(ticker, fetched.splits, now);
-        const series = capEodSeriesToMaxTradeDate(fetched.series, dueSessionYmd);
+        // Where the market's bar stays null for hours after the close (`eod_meta_close`), the
+        // closing print stands in until it fills; a later run's bar replaces it.
+        const enriched = flags.eod_meta_close
+          ? enrichEodSeriesFromMeta(kind, ticker, fetched.series, fetched.meta, dueSessionYmd)
+          : { series: fetched.series, usedMetaClose: false };
+        const series = capEodSeriesToMaxTradeDate(enriched.series, dueSessionYmd);
         const rows = dryRun ? series.dates.length : upsertEquityDailySeries(ticker, series);
         let dividendError: string | undefined;
         if (!dryRun && fetched.dividends != null) {
@@ -315,6 +321,7 @@ export async function syncEquityEodFromYahoo(
           ...(dividendError ? { dividendError } : {}),
           yahooLatestDate: series.dates[series.dates.length - 1] ?? null,
           dueSessionYmd,
+          usedMetaClose: enriched.usedMetaClose,
           dbLatestDate,
           stillMissingDueSession: dbLatestDate == null || dbLatestDate < dueSessionYmd,
         });

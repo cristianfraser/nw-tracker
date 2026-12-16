@@ -357,11 +357,6 @@ export function marketSessionsBack(id: MarketId, fromYmd: string, sessions: numb
   return cur;
 }
 
-/** Some market the app holds prices on trades on `ymd` (a daily row's `market_day`). */
-export function isAnySessionMarketTradingDay(ymd: string): boolean {
-  return listSessionMarketIds().some((id) => isMarketTradingDay(id, ymd));
-}
-
 // --- The session at an instant ---------------------------------------------------------------
 
 export type MarketPhase = "closed_day" | "before_open" | "open" | "break" | "after_close";

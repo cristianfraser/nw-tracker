@@ -17,13 +17,19 @@ import { wallClockIn } from "./marketSession.js";
 
 export type LoadedPair = { code: string; base: string; quote: string; yahoo_symbol: string };
 
-/** The pairs `currencies` says to load (core tier only for now). */
+/**
+ * The pairs `currencies` says to load: every core currency's, and every other currency's once an
+ * instrument quotes in it (`market_symbols`: a Korean stock brings USD/KRW).
+ */
 export function loadedFxPairs(): LoadedPair[] {
   return (
     db
       .prepare(
         `SELECT code, pair_base AS base, pair_quote AS quote, yahoo_pair_symbol AS yahoo_symbol
-           FROM currencies WHERE tier = 'core' AND yahoo_pair_symbol IS NOT NULL ORDER BY code`
+           FROM currencies
+          WHERE yahoo_pair_symbol IS NOT NULL
+            AND (tier = 'core' OR code IN (SELECT quote_currency FROM market_symbols WHERE quote_currency IS NOT NULL))
+          ORDER BY code`
       )
       .all() as LoadedPair[]
   );
