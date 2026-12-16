@@ -85,7 +85,7 @@ describe("installment ledger cupo (synthetic)", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, source
+         purchase_date, total_amount_minor, currency, cuotas_totales, merchant, description_merged, source
        ) VALUES (?, 'A', 'cupo-synth', NULL, NULL, NULL, ?, ?, 'clp', ?, 'VITEST CUPO', 'VITEST CUPO', 'pdf')`
     // The 1st: never after today, so the walk to today counts it whatever the date.
     ).run(accountId, `${nowYm}-01`, 1_200_000, 3);
@@ -143,7 +143,7 @@ describe("installment ledger cupo (synthetic)", () => {
       // A plan that finished billing in May: the timeline runs on to the current month only.
       db.prepare(
         `INSERT INTO cc_installment_purchases (
-           account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
+           account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales,
            merchant, description_merged, source
          ) VALUES (?, 'A', 'cupo-synth', '2026-03-05', 300000, 'clp', 3, 'VITEST CUPO', 'VITEST CUPO', 'pdf')`
       ).run(accountId);

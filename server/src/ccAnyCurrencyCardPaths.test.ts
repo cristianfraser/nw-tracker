@@ -19,6 +19,7 @@ import { dbLineToReconcileRow } from "./ccStatementImportReconcile.js";
 import { listCcStatementLinesForStatement } from "./ccStatementsDb.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { cardPaymentMoney, loadCardPaymentTransfers } from "./latestCardPayments.js";
 
@@ -169,9 +170,9 @@ for (const fx of FIXTURES) {
       line.run(b, ddmm(days.purchaseB), "CAFE VITEST", 80, fx.currency, "card_purchase", `${NOTE}-b-purchase`);
       line.run(b, ddmm(days.payment), "PAGO", -150, fx.currency, "card_payment", `${NOTE}-b-payment`);
       db.prepare(
-        `INSERT INTO cc_header_payment_legs (account_id, statement_close_iso, currency, paid_on, amount, source)
-         VALUES (?, ?, ?, ?, 30, 'pay_by')`
-      ).run(cardId, days.closeB, fx.currency, days.leg);
+        `INSERT INTO cc_header_payment_legs (account_id, statement_close_iso, currency, paid_on, amount_minor, source)
+         VALUES (?, ?, ?, ?, ?, 'pay_by')`
+      ).run(cardId, days.closeB, fx.currency, days.leg, toMinorIn(30, fx.currency));
       clearAggregationCache();
       const rows = buildFacturaciones(cardId, []);
       monthA = rows.find((r) => r.close_date_iso === days.closeA)!.billing_month;

@@ -20,6 +20,7 @@ import { InputError } from "./inputError.js";
 import { parseExpenseKey } from "./expenseKeys.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listCcExpenseCategories } from "./ccExpenseCategories.js";
+import { toMinorIn } from "./displayUnits.js";
 import type { FlowsOverviewIncome } from "./flowsOverview.js";
 
 const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
@@ -36,13 +37,13 @@ describe("annulled purchases: readers", () => {
     return Number(
       db
         .prepare(
-          `INSERT INTO cc_annulled_purchases (account_id, currency, amount, merchant, purchase_date, annulled_on, basis, parser_row_id)
+          `INSERT INTO cc_annulled_purchases (account_id, currency, amount_minor, merchant, purchase_date, annulled_on, basis, parser_row_id)
            VALUES (?, ?, ?, ?, ?, ?, 'manual', ?)`
         )
         .run(
           accountId,
           over.currency ?? "clp",
-          over.amount ?? 80_000,
+          toMinorIn(over.amount ?? 80_000, over.currency ?? "clp"),
           over.merchant ?? "VITEST ANNULLED SHOP",
           over.purchase ?? PURCHASE,
           over.annulled ?? ANNULLED,

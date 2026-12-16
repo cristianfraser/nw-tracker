@@ -23,7 +23,7 @@ function newAnnulment(flowId: number): number {
   const id = Number(
     db
       .prepare(
-        `INSERT INTO cc_annulled_purchases (account_id, currency, amount, merchant, purchase_date, annulled_on, basis, flow_id)
+        `INSERT INTO cc_annulled_purchases (account_id, currency, amount_minor, merchant, purchase_date, annulled_on, basis, flow_id)
          VALUES (?, 'clp', 1234, 'VITEST ANNUL MERGE', '2037-01-05', '2037-01-06', 'manual', ?)`
       )
       .run(accountId, flowId).lastInsertRowid

@@ -455,7 +455,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const lineId = insertBucketLine(sept, "2026-09-10", "TIENDA PLANLINE VITEST", 88_000);
     const plan = convertStatementLineToInstallmentPurchase(accountId, lineId, 6);
     // The plan states another contract than the feed row: only the line's own flow says it is the plan's.
-    db.prepare(`UPDATE cc_installment_purchases SET total_amount = 99_000, purchase_date = '2026-09-12' WHERE id = ?`).run(plan.id);
+    db.prepare(`UPDATE cc_installment_purchases SET total_amount_minor = 99_000, purchase_date = '2026-09-12' WHERE id = ?`).run(plan.id);
     expect(listOpenBucketLines(accountId).find((b) => b.id === lineId)?.under_plan).toBe(1);
     const tagged = tagFeedCuotaPurchaseLines(accountId, [
       {
@@ -479,7 +479,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       db
         .prepare(
           `INSERT INTO cc_installment_purchases (
-             account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
+             account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales,
              merchant, description_merged, source, first_due_month
            ) VALUES (?, ?, 'vitest-feed-cuotas-manual', '2026-08-28', 1598924, 'clp', 3, 'EXPRESS PLAZA L', NULL, 'manual', '2026-09')`
         )

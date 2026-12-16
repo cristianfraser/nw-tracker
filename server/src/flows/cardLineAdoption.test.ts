@@ -333,7 +333,7 @@ describe("a plan line is never merged onto another plan's flow", () => {
       db
         .prepare(
           `INSERT INTO cc_installment_purchases
-             (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source, flow_id)
+             (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source, flow_id)
            VALUES (?, 'santander', ?, '2025-01-02', 60000, 'clp', 6, ?, 'manual', ?)`
         )
         .run(accountId, `${PLAN_REF}-${name}`, `VITEST PLAN ${name}`, flowOf(lineId)).lastInsertRowid

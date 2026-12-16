@@ -61,14 +61,15 @@ function isWholeCoin(amount: number, minorDigits: number): boolean {
 export type MinorScales = Readonly<Record<string, number>>;
 
 /**
- * The scales of migration 432's time (`currencies.minor_digits`), frozen: a migration states the
+ * The scales of migration 432's time (`currencies.minor_digits`; KRW, JPY and HKD ahead of their
+ * `currencies` rows, which the market-data plan adds — a scale with no row is never used), frozen: a migration states the
  * version it was written with, so a fresh database and a migrated one build the same generated
  * columns. A new currency is a new version (and a rebuild of every moved table that must take it);
  * until then a moved column has no scale for it: its generated amount is NULL, so a NOT NULL amount
  * refuses the row and a nullable one says so in a CHECK ({@link minorAmountColumnsSql}). Every rebuild
  * asserts the `currencies` rows agree with the version it is given.
  */
-export const MINOR_SCALES_V1: MinorScales = { clp: 1, usd: 100, eur: 100, uf: 10000 };
+export const MINOR_SCALES_V1: MinorScales = { clp: 1, usd: 100, eur: 100, uf: 10000, krw: 1, jpy: 1, hkd: 100 };
 
 /** The generated column's divisor for the row's currency (`currencyExpr`: a column or a literal). */
 function scaleCaseSql(scales: MinorScales, currencyExpr: string): string {

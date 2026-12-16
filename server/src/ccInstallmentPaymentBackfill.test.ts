@@ -32,7 +32,7 @@ describe("backfillMissingInstallmentPaymentsForPlans", () => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant)
+          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant)
            VALUES (?, 'A', ?, ?, ?, 'clp', ?, 'VITEST GAP FILL')`
         )
         .run(accountId, `vitest-gap-${++seq}`, purchaseDate, total, cuotas).lastInsertRowid
@@ -43,7 +43,7 @@ describe("backfillMissingInstallmentPaymentsForPlans", () => {
 
   function payment(planId: number, payBy: string, amount: number, cuota: number | null, total: number | null = null): void {
     db.prepare(
-      `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount, currency, cuota_current, cuota_total, parser_row_id) VALUES (?, ?, ?, 'clp', ?, ?, ?)`
+      `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount_minor, currency, cuota_current, cuota_total, parser_row_id) VALUES (?, ?, ?, 'clp', ?, ?, ?)`
     ).run(planId, payBy, amount, cuota, total, `vitest-real-${planId}-${payBy}`);
   }
 

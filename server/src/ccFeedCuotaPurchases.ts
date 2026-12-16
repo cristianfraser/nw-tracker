@@ -20,6 +20,7 @@
  * plan itself is written in its card's plan currency (`createManualCcInstallmentPurchase`), which
  * the peso-only rows here meet on a peso card.
  */
+import { toMinorIn } from "./displayUnits.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { db } from "./db.js";
 import { createManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
@@ -121,7 +122,7 @@ export type CcFeedPlanCreated = {
 
 const insProvenance = db.prepare(
   `INSERT INTO cc_feed_installment_plans
-     (purchase_id, account_id, kind, cuotas_source, stamp_tax, stamp_tax_currency, feed_file)
+     (purchase_id, account_id, kind, cuotas_source, stamp_tax_minor, stamp_tax_currency, feed_file)
    VALUES (?, ?, ?, ?, ?, ?, ?)`
 );
 // convention-ok: the Santander feed's stamp tax (decree-law 3475) is pesos by source
@@ -200,7 +201,7 @@ function createPlansInSession(
         accountId,
         cp.kind,
         cp.count_source === "stamp_tax" ? "stamp_tax" : "feed_type",
-        cp.stamp_tax_clp,
+        cp.stamp_tax_clp == null ? null : toMinorIn(cp.stamp_tax_clp, FEED_STAMP_TAX_CURRENCY),
         FEED_STAMP_TAX_CURRENCY,
         feedFile
       );

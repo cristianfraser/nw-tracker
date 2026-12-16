@@ -5,6 +5,7 @@ import { listStreamPaymentEventsForAccount } from "./ccCuotaRetirement.js";
 import { ccPaymentPairingsWithoutEvidence } from "./ccPaymentMirrorEvidence.js";
 import { convertCcPaymentMirrors, listCcPaymentMirrorCandidates } from "./ccPaymentMirrors.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { netDepositFlowBetween } from "./flowsDeposits.js";
 import { undoMirrorConversion } from "./movementMirrorConvert.js";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
@@ -256,11 +257,11 @@ describe("an undated header payment's legs", () => {
         .run(ccId).lastInsertRowid
     );
     const insLeg = db.prepare(
-      `INSERT INTO cc_header_payment_legs (account_id, statement_close_iso, currency, paid_on, amount, source)
+      `INSERT INTO cc_header_payment_legs (account_id, statement_close_iso, currency, paid_on, amount_minor, source)
        VALUES (?, '2037-06-24', 'clp', ?, ?, 'bank_debit')`
     );
-    insLeg.run(ccId, "2037-06-03", 400_000);
-    insLeg.run(ccId, "2037-06-10", 600_000);
+    insLeg.run(ccId, "2037-06-03", toMinorIn(400_000, "clp"));
+    insLeg.run(ccId, "2037-06-10", toMinorIn(600_000, "clp"));
     const ins = db.prepare(
       `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
     );

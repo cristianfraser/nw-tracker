@@ -1,6 +1,6 @@
 # Money as integers (minor units) — assessment and plan (2026-12-15)
 
-Status: **phase 0 tool, phase 1 and the step-1 pilot (`credit_card_cupos`, migration 432) built (§6); the audit on real data not run yet; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
+Status: **phase 0 tool, phase 1 and step 1 for the card tables but statements and lines (migrations 432–433) built (§6); the audit on real data not run yet; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
 was not opened, so every «how many rows» question is a phase-0 audit below, not a finding.
 
 The idea under review: store financial amounts as integers instead of doubles, do the server's
@@ -285,6 +285,17 @@ through `toMinorIn`; the demo generator and five test fixtures, dollar fixtures 
 `toMinorIn(5000, "usd")` so the scale stays visible — a bare rename would be 100× off and no CHECK
 catches it). After editing an applied migration, delete `server/data/nw-tracker.test.db*`: the base
 records it as applied and keeps the old shape.
+**Card ledger:** migration 433 (`cardLedgerMinor433.ts`, foreign keys off: `cc_installment_purchases`
+has cascading children) moves the plans, their payments, prepayments and feed provenance
+(`stamp_tax`), manual and planted payments, header payment legs, annulled purchases, traspaso links,
+the feed close amounts and the facturado payment charges; each table keeps its column order (the
+integer where the amount was) and its constraints, a UNIQUE naming the amount names the integer.
+Every writer stores through `toMinorIn` (the values are parsed figures or already rounded to the
+coin, so a fraction is a bug that throws). Checked: per-table schema diff (columns, foreign keys and
+their actions, indexes, triggers, sequences equal but for the generated column), no `SELECT *`
+reader, no trigger `UPDATE OF` a moved column. The demo data holds rows only in the plans and their
+payments (pesos), so payload-diff exercises those two; the other nine move empty there and are
+proven by the real-data rehearsal. `cc_statements` and `cc_statement_lines` come next, on their own.
 
 - Filled by a migration hook (pure TS, inside the migration transaction) that reads every row, asserts
   it is within float noise of a whole coin of its currency (`toMinor`), and throws naming the first
@@ -294,7 +305,8 @@ records it as applied and keeps the old shape.
   ships), so every `SELECT amount` — readers, triggers, `MOVEMENT_CLP_LEG_SQL`, `cc_line_kind_native`,
   views — is unchanged. Generated columns cannot be written, so step 1 includes the writers.
 - **The scale in the CASE** is the one place a currency's digits are restated. It is a frozen, versioned
-  list (`MINOR_SCALES_V1`) each migration names, so a fresh database and a migrated one build the same
+  list (`MINOR_SCALES_V1`: clp, usd, eur, uf, plus krw and jpy at 0 digits and hkd at 2 ahead of
+  their `currencies` rows, which docs/market-data-model-plan.md adds) each migration names, so a fresh database and a migrated one build the same
   column; every rebuild asserts the `currencies` rows agree with it and refuses a row in a currency the
   version lacks. A new currency is a new version plus a rebuild of each moved table that must take it;
   until then a moved table refuses that currency (NOT NULL / CHECK). There is no boot check: no code
@@ -390,8 +402,9 @@ tolerances (their callers pass converted figures), the `Math.round(x * 100) / 10
 tax and payslip figures, `coinApportionment` (`apportionMinor` comes with its first step-2 caller).
 Proof: payload-diff against `c47d7ebef`.
 
-**Phase 2 — card tables:** step 1 for the group (pilot built: `credit_card_cupos`, migration 432;
-payload-diff against the previous commit identical, 953 files), then step 2 (the card
+**Phase 2 — card tables:** step 1 for the group (built: `credit_card_cupos`, migration 432, and the card
+ledger, migration 433; payload-diff against the previous commit identical, 953 files; statements and
+lines still to do), then step 2 (the card
 ledger: `ccBillingViews`, `ccBillingBalances`, `ccOwedWalk`, `ccGlance`, plan schedules and keys, the
 matchers in `matching/`, payment evidence keys), then step 3.
 

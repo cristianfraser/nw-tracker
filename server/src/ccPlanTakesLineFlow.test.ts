@@ -286,7 +286,7 @@ describe("a one-shot line its cuota plan replaces", () => {
     // The statement's plan of the same purchase: keyed by its identity, it is not the converted
     // plan's (keyed by its id), so it has a flow of its own.
     db.prepare(
-      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
        VALUES (?, 'santander', 'vitest-plan-flow-twin', '2026-05-12', 72000, 'clp', 3, ?, 'pdf')`
     ).run(accountId, merchant);
 
@@ -385,7 +385,7 @@ describe("a cuota-tagged bucket line the statement's plan prints under another m
     // The chain's canonical row is on file under another merchant and day: the planner reads the
     // statement's plan as new, the upsert keeps the row's merchant, so it fingerprints otherwise.
     db.prepare(
-      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
        VALUES (?, 'santander', 'vitest-plan-flow-cuota-plan', '2026-04-01', 60000, 'clp', 6, ?, 'pdf')`
     ).run(accountId, onFile);
     const line = listedLine(`${PREFIX} MP *ELECTRO`, "05/05/2026", 60_000, "t2");

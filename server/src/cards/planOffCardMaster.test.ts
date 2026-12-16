@@ -17,13 +17,13 @@ describe("a plan on an account that is not a card master", () => {
       db
         .prepare(
           `INSERT INTO cc_installment_purchases
-             (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+             (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
            VALUES (?, 'A', 'vitest-plan-off-master|plan', '2026-06-30', 90000, 'clp', 3, 'TIENDA EJEMPLO', 'pdf')`
         )
         .run(account).lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount, currency, cuota_current, cuota_total)
+      `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount_minor, currency, cuota_current, cuota_total)
        VALUES (?, '2026-08-10', 30000, 'clp', 1, 3)`
     ).run(planId);
     // The broken store: the account is no card master any more.

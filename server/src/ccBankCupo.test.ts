@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardUnbilledMovementsKind } from "nw-tracker-contracts";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { bankCupoRowsFromListing } from "./santanderBankCupo.js";
 import { applyListing, balanceRow, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
 import { ccOwedByCurrency, owedFrameStream } from "./ccOwedByCurrency.js";
@@ -64,10 +65,10 @@ describe("bank cupo check", () => {
   function insertPlan(purchaseIso: string, total: number, cuotas: number, firstDue: string): void {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
-         account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
+         account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales,
          merchant, source, first_due_month
        ) VALUES (?, ?, ?, ?, ?, 'clp', ?, ?, 'manual', ?)`
-    ).run(accountId, CARD_GROUP, `vitest-bank-cupo-${purchaseIso}`, purchaseIso, total, cuotas, `VITEST PLAN ${purchaseIso}`, firstDue);
+    ).run(accountId, CARD_GROUP, `vitest-bank-cupo-${purchaseIso}`, purchaseIso, toMinorIn(total, "clp"), cuotas, `VITEST PLAN ${purchaseIso}`, firstDue);
   }
 
   /** The fixture's listing: one line per currency, the 24/09 close; `balances` as the feeder reports them. */
@@ -245,10 +246,10 @@ describe("bank cupo check", () => {
         db
           .prepare(
             `INSERT INTO cc_installment_purchases (
-               account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source
+               account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source
              ) VALUES (?, ?, ?, ?, ?, 'clp', ?, ?, 'pdf')`
           )
-          .run(accountId, CARD_GROUP, `vitest-bank-cupo-${key}`, iso, total, count, `VITEST ${key}`).lastInsertRowid
+          .run(accountId, CARD_GROUP, `vitest-bank-cupo-${key}`, iso, toMinorIn(total, "clp"), count, `VITEST ${key}`).lastInsertRowid
       );
       const rowId = `vitest-bank-cupo-${key}|1`;
       db.prepare(
@@ -257,10 +258,10 @@ describe("bank cupo check", () => {
          VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?)`
       ).run(statementId, `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`, `VITEST ${key}`, principal, cuota, count, rate, rowId);
       db.prepare(
-        `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount, currency, cuota_current, cuota_total,
+        `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount_minor, currency, cuota_current, cuota_total,
            parser_row_id, statement_date, statement_period_month)
          VALUES (?, '2026-09-10', ?, 'clp', 1, ?, ?, '25/08/2026', '2026-08')`
-      ).run(id, cuota, count, rowId);
+      ).run(id, toMinorIn(cuota, "clp"), count, rowId);
     };
     // Santander bills each cuota half up (120.006 / 12 = 10.000,5 → 10.001); the split rounded down
     // left 110.006 unbilled, a peso above the bank's 120.006 − 10.001.

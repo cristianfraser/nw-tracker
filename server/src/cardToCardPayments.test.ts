@@ -70,7 +70,7 @@ function plan(key: string, iso: string, total: number): { id: number; key: strin
     db
       .prepare(
         `INSERT INTO cc_installment_purchases
-           (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+           (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
          VALUES (?, 'A', ?, ?, ?, 'clp', 3, ?, 'pdf')`
       )
       .run(paying, `${TAG}|${key}`, iso, total, `RECAUDACION PLAN ${key}`).lastInsertRowid
@@ -178,7 +178,7 @@ describe("card-to-card facturado payments as transfers", () => {
         db
           .prepare(
             `INSERT INTO cc_installment_purchases
-               (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+               (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
              VALUES (?, 'A', ?, '2035-02-15', 900000, 'clp', 3, 'RECAUDACION PLAN b', 'pdf')`
           )
           .run(paying, `${TAG}|b-again`).lastInsertRowid
@@ -226,7 +226,7 @@ describe("card-to-card facturado payments as transfers", () => {
       db
         .prepare(
           `INSERT INTO cc_installment_purchases
-             (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+             (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
            VALUES (?, 'A', ?, '2035-06-20', 640000, 'clp', 3, 'RECAUDACION PLAN conv', 'manual')`
         )
         .run(paying, `${TAG}|conv`).lastInsertRowid

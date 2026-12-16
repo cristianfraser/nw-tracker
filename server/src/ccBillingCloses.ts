@@ -3,7 +3,7 @@
  * facturación module's (`cards/facturacion.ts`).
  */
 import { db } from "./db.js";
-import { currencySmallestCoin } from "./displayUnits.js";
+import { currencySmallestCoin, toMinorIn } from "./displayUnits.js";
 import { listCcStatementsForAccount, type CcStatementRow } from "./ccStatementsDb.js";
 import { statementLinesBilled } from "./ccStreamStatementBilled.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
@@ -31,7 +31,7 @@ export type CcFeedCloseRecordResult = {
 };
 
 const insertCloseAmount = db.prepare(
-  `INSERT INTO cc_feed_billing_close_amounts (close_id, currency, amount) VALUES (?, ?, ?)
+  `INSERT INTO cc_feed_billing_close_amounts (close_id, currency, amount_minor) VALUES (?, ?, ?)
    ON CONFLICT(close_id, currency) DO NOTHING`
 );
 
@@ -42,7 +42,7 @@ function insertMissingCloseAmounts(
   onFile: Readonly<Record<string, number>> = {}
 ): void {
   for (const [currency, amount] of Object.entries(obs.saldo_inicial)) {
-    if (amount != null && onFile[currency] == null) insertCloseAmount.run(closeId, currency, amount);
+    if (amount != null && onFile[currency] == null) insertCloseAmount.run(closeId, currency, toMinorIn(amount, currency));
   }
 }
 

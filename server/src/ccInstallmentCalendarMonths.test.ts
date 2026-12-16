@@ -32,7 +32,7 @@ describe("ccInstallmentsDbApiPayload facturación calendar", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, source
+         purchase_date, total_amount_minor, currency, cuotas_totales, merchant, description_merged, source
        ) VALUES (?, 'A', ?, NULL, NULL, NULL, ?, 30000, 'clp', 3, 'VITEST CAL', 'VITEST CAL', 'pdf')`
     ).run(accountId, canonicalId, opts.purchaseDate);
     const pid = (
@@ -43,7 +43,7 @@ describe("ccInstallmentsDbApiPayload facturación calendar", () => {
     insertedPurchaseIds.push(pid);
     const ins = db.prepare(
       `INSERT INTO cc_installment_payments (
-         purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount, currency, cuota_current, cuota_total, parser_row_id
+         purchase_id, pay_by_date, statement_date, statement_period_month, source_pdf, amount_minor, currency, cuota_current, cuota_total, parser_row_id
        ) VALUES (?, ?, ?, ?, 'vitest-cal.pdf', 10000, 'clp', ?, 3, NULL)`
     );
     for (const r of opts.cuotaRows) ins.run(pid, r.payBy, r.stmtDate, r.stmtYm, r.cuota);

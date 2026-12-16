@@ -344,7 +344,7 @@ describe("headerPaymentEvents: one reader per stream", () => {
     const usd = insertStatement(accountId, { source: "vitest hdr usd.pdf", ...period, currency: "usd", monto: 1, pagado: 12.5 });
     insertStatement(accountId, { source: "vitest hdr usd zero.pdf", date: "24/08/2026", from: "25/07/2026", to: "24/08/2026", currency: "usd", monto: 1, pagado: 0 });
     db.prepare(
-      `INSERT INTO cc_header_payment_legs (account_id, statement_close_iso, currency, paid_on, amount, source) VALUES (?, '2026-09-24', 'usd', '2026-09-07', 12.5, 'bank_debit')`
+      `INSERT INTO cc_header_payment_legs (account_id, statement_close_iso, currency, paid_on, amount_minor, source) VALUES (?, '2026-09-24', 'usd', '2026-09-07', 1250, 'bank_debit')`
     ).run(accountId);
 
     const clp = headerPaymentEvents(accountId, "clp", { dated: true });

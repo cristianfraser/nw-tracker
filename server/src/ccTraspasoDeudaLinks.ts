@@ -20,7 +20,7 @@
 import { db } from "./db.js";
 import { cardPrimaryStatementCurrency } from "./cards/cardCurrencies.js";
 import { debtFrameAmount } from "./ccLineFrameAmount.js";
-import { roundToCurrency } from "./displayUnits.js";
+import { roundToCurrency, toMinorIn } from "./displayUnits.js";
 import { convertCurrency } from "./rates.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
@@ -66,7 +66,7 @@ const listLinkRowsForAccount = db.prepare(
 );
 
 const insLink = db.prepare(
-  `INSERT INTO cc_traspaso_deuda_links (account_id, to_line_id, to_currency, to_amount, from_line_id, from_currency, from_amount)
+  `INSERT INTO cc_traspaso_deuda_links (account_id, to_line_id, to_currency, to_amount_minor, from_line_id, from_currency, from_amount_minor)
    VALUES (?, ?, ?, ?, ?, ?, ?)`
 );
 
@@ -168,7 +168,15 @@ export function relinkCcTraspasoDeudaLinksForAccount(accountId: number): { links
     for (const id of stale) delLinkById.run(id);
     for (const p of pairs) {
       if (kept.has(p.from_line_id)) continue;
-      insLink.run(accountId, p.to_line_id, p.to_currency, p.to_amount, p.from_line_id, p.from_currency, p.from_amount);
+      insLink.run(
+        accountId,
+        p.to_line_id,
+        p.to_currency,
+        toMinorIn(p.to_amount, p.to_currency),
+        p.from_line_id,
+        p.from_currency,
+        toMinorIn(p.from_amount, p.from_currency)
+      );
     }
   })();
   return { links: pairs.length };

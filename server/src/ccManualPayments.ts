@@ -12,7 +12,7 @@
  */
 import { isForeignCashAccount, isForeignCashAccountIn } from "./foreignCashAccounts.js";
 import { cardPrimaryStatementCurrency, requireCardCurrency } from "./cards/cardCurrencies.js";
-import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { isHomeCurrency, roundToCurrency, toMinorIn } from "./displayUnits.js";
 import { importCcListingLines } from "./accountImports.js";
 
 import { confirmManualPaymentForPlanted, recordPlantedPaymentLine } from "./ccPlantedPayments.js";
@@ -183,10 +183,10 @@ export function recordManualCardPayment(input: ManualCardPaymentInput): ManualCa
     }
     const ins = db
       .prepare(
-        `INSERT INTO cc_manual_payments (transfer_movement_id, card_account_id, currency, amount, paid_on)
+        `INSERT INTO cc_manual_payments (transfer_movement_id, card_account_id, currency, amount_minor, paid_on)
          VALUES (?, ?, ?, ?, ?)`
       )
-      .run(transferId, cardId, currency, magnitude, paidOn);
+      .run(transferId, cardId, currency, toMinorIn(magnitude, currency), paidOn);
     const manualId = Number(ins.lastInsertRowid);
 
     const line = listingLineFromCardListingLine(manualPaymentListingLine(input, magnitude));

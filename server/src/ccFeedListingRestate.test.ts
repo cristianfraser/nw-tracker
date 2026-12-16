@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardListingLine } from "nw-tracker-contracts";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { applyListing, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
 import { convertStatementLineToInstallmentPurchase } from "./ccInstallmentManual.js";
 import { flowArrival } from "./flows/flowFirstSeen.js";
@@ -291,10 +292,10 @@ describe("card feed: a listing restates the purchases on file (the 2026-12-01 in
     const second = Number(
       db
         .prepare(
-          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
            VALUES (?, ?, 'vitest-listing-restate-second-plan', '2026-11-26', ?, 'clp', 6, ?, 'manual')`
         )
-        .run(accountId, CARD_GROUP, A, CUT).lastInsertRowid
+        .run(accountId, CARD_GROUP, toMinorIn(A, "clp"), CUT).lastInsertRowid
     );
     db.prepare(`UPDATE cc_installment_purchases SET flow_id = ? WHERE id = ?`).run(flowId, second);
     expect(planCountOnFlow(flowId)).toBe(2);

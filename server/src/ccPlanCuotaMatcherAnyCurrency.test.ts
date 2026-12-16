@@ -7,6 +7,7 @@ import {
   resolveCcExpensePurchaseKey,
 } from "./ccExpenseCategories.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 
 /**
  * The cuota matcher reads one rule for every currency: two same-day, same-merchant, same-count
@@ -54,7 +55,7 @@ function twoPlans(accountId: number, currency: string, cardGroup: string): Fixtu
   );
   const insPlan = db.prepare(
     `INSERT INTO cc_installment_purchases (
-       account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
+       account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales,
        merchant, description_merged, source
      ) VALUES (?, ?, ?, '2026-07-20', ?, ?, 6, ?, ?, 'pdf')`
   );
@@ -65,16 +66,16 @@ function twoPlans(accountId: number, currency: string, cardGroup: string): Fixtu
      ) VALUES (?, ?, ?, ?, ?, 1, ?, 6, ?, '20/07/2026', ?)`
   );
   const insPayment = db.prepare(
-    `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount, currency, cuota_current, cuota_total, parser_row_id, statement_period_month)
+    `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, amount_minor, currency, cuota_current, cuota_total, parser_row_id, statement_period_month)
      VALUES (?, '2026-09-10', ?, ?, 1, 6, ?, '2026-08')`
   );
   return {
     plans: [120, 300].map((total) => {
       const cuota = total / 6;
-      const id = Number(insPlan.run(accountId, cardGroup, `${TAG}-${currency}-${total}`, total, currency, merchant, merchant).lastInsertRowid);
+      const id = Number(insPlan.run(accountId, cardGroup, `${TAG}-${currency}-${total}`, toMinorIn(total, currency), currency, merchant, merchant).lastInsertRowid);
       const billedPrid = `${TAG}-${currency}-${total}-01`;
       const billed = Number(insLine.run(statementId, merchant, merchant, total, currency, 1, cuota, billedPrid).lastInsertRowid);
-      insPayment.run(id, cuota, currency, billedPrid);
+      insPayment.run(id, toMinorIn(cuota, currency), currency, billedPrid);
       const preamble = Number(
         insLine.run(statementId, merchant, merchant, total, currency, 0, cuota, `${TAG}-${currency}-${total}-00`).lastInsertRowid
       );

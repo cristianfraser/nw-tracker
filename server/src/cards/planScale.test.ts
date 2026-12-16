@@ -35,7 +35,7 @@ describe("a peso plan's key from its stored row", () => {
   it("states whole pesos though the column is REAL (migration 396): never «96300.0»", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases
-         (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+         (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
        VALUES (?, 'A', 'vitest-plan-scale-key|plan', '2026-06-30', 96300, 'clp', 3, 'TIENDA EJEMPLO', 'pdf')`
     ).run(card);
     // SQLite stores the amount as a REAL: its text in SQL would carry «.0», so no key is built in SQL.

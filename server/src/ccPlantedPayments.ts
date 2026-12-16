@@ -21,6 +21,7 @@
  * reworded, folded) the registration goes and a manual payment is stamped confirmed
  * ({@link settlePlantedPaymentsOfListing}). Several candidates on either side: nothing pairs, reported.
  */
+import { toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { isCcPaymentOrUsdDebtAbonoMerchant } from "./ccPaymentLines.js";
@@ -157,9 +158,9 @@ export function recordPlantedPaymentLine(
     const lineId = unplanted[unplanted.length - 1];
     if (lineId == null) throw new Error(`Account ${accountId}: planted payment line ${dedupeKey} is not on file`);
     db.prepare(
-      `INSERT INTO cc_planted_payment_lines (line_id, account_id, source, currency, amount, paid_on)
+      `INSERT INTO cc_planted_payment_lines (line_id, account_id, source, currency, amount_minor, paid_on)
        VALUES (?, ?, ?, ?, ?, ?)`
-    ).run(lineId, accountId, source, payment.currency, payment.amount, payment.paid_on);
+    ).run(lineId, accountId, source, payment.currency, toMinorIn(payment.amount, payment.currency), payment.paid_on);
     return { kind: "planted", line_id: lineId };
   }
   if (already != null) return { kind: "already_planted", line_id: already };

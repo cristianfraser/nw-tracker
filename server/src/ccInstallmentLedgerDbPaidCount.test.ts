@@ -83,7 +83,7 @@ describe("ccInstallmentsDbApiPayload", () => {
     const insPurchase = db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, source
+         purchase_date, total_amount_minor, currency, cuotas_totales, merchant, description_merged, source
        ) VALUES (?, 'A', ?, NULL, NULL, NULL, ?, ?, 'clp', ?, ?, ?, 'pdf')`
     );
     insPurchase.run(master.id, "dup-1", "2025-02-26", 120_000, 3, "VITEST DUP", "VITEST DUP");
@@ -122,7 +122,7 @@ describe("ccInstallmentsDbApiPayload", () => {
     db.prepare(
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
-         purchase_date, total_amount, currency, cuotas_totales, merchant, description_merged, source
+         purchase_date, total_amount_minor, currency, cuotas_totales, merchant, description_merged, source
        ) VALUES (?, 'A', ?, NULL, NULL, NULL, ?, ?, 'clp', ?, ?, ?, 'pdf')`
     ).run(master.id, "cancelled-1", "2025-02-07", 54_990, 6, "MP MERCADO LIBRE", "MP MERCADO LIBRE");
     const pid = (

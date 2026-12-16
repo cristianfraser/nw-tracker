@@ -3,6 +3,7 @@ import { clearAggregationCache } from "./cacheRegistry.js";
 import { installmentLedgerTotalForStatementLine, resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import { createManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { buildExpenseKey, parseExpenseKey } from "./expenseKeys.js";
 import { resolveExpenseKey } from "./flows/flowKeyResolve.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
@@ -31,10 +32,10 @@ function statementPlan(card: number, total: number, currency: string, twin = 0):
   return Number(
     db
       .prepare(
-        `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source, twin_index)
+        `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source, twin_index)
          VALUES (?, 'A', ?, ?, ?, ?, 3, ?, 'pdf', ?)`
       )
-      .run(card, `${NOTE}-${++canonical}`, DAY, total, currency, MERCHANT, twin).lastInsertRowid
+      .run(card, `${NOTE}-${++canonical}`, DAY, toMinorIn(total, currency), currency, MERCHANT, twin).lastInsertRowid
   );
 }
 
@@ -86,7 +87,7 @@ beforeAll(() => {
   statementPlan(clpCard, 150_000, "clp");
   const interestPlan = statementPlan(clpCard, 90_000, "clp");
   db.prepare(
-    `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, statement_date, amount, currency, cuota_current, cuota_total)
+    `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, statement_date, amount_minor, currency, cuota_current, cuota_total)
      VALUES (?, '2026-04-10', '24/03/2026', 31500, 'clp', 1, 3)`
   ).run(interestPlan);
   // A hand-entered plan of the identity (answers to its id): never a candidate, whatever its total.

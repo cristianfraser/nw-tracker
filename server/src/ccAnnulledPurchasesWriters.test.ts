@@ -590,7 +590,7 @@ describe("annulled purchases: the writers", () => {
     const planId = Number(
       db
         .prepare(
-          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+          `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
            VALUES (?, ?, 'vitest-annul-plan', '2026-09-10', 90000, 'clp', 3, 'VITEST CUOTAS STORE', 'manual')`
         )
         .run(accountId, CARD_GROUP).lastInsertRowid
@@ -658,7 +658,7 @@ describe("annulled purchases: the writers", () => {
     // and the annulment, which either plan could take, stays standing with its flow.
     for (const n of [1, 2]) {
       db.prepare(
-        `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+        `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
          VALUES (?, ?, ?, '2026-09-10', 6000, 'clp', 2, 'VITEST TWIN STANDING', 'manual')`
       ).run(accountId, CARD_GROUP, `vitest-annul-standing-${n}`);
     }

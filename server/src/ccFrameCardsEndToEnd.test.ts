@@ -711,7 +711,7 @@ describe("a card-to-card payment across billing frames", () => {
     const linkId = Number(
       db.prepare(`INSERT INTO cc_facturado_financing_links (financed_account_id, financed_billing_month) VALUES (?, '2035-07')`).run(pesoCard).lastInsertRowid
     );
-    db.prepare(`INSERT INTO cc_facturado_payment_charges (financing_link_id, flow_id, account_id, amount, currency) VALUES (?, ?, ?, 94, 'clp')`).run(linkId, flow, usdCard);
+    db.prepare(`INSERT INTO cc_facturado_payment_charges (financing_link_id, flow_id, account_id, amount_minor, currency) VALUES (?, ?, ?, 94, 'clp')`).run(linkId, flow, usdCard);
     try {
       const message = new RegExp(`facturado payment ${linkId}: charge flow ${flow} is a USD charge — a card-to-card payment is in the paid card's frame currency \\(CLP\\) only`);
       expect(() => expectedCardToCardParts()).toThrow(message);

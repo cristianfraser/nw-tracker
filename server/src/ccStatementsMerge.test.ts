@@ -59,7 +59,7 @@ describe("listing import through the planner", () => {
 
   it("skips a one-shot row a cuota plan on file stands for", () => {
     db.prepare(
-      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+      `INSERT INTO cc_installment_purchases (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
        VALUES (?, 'santander', 'vitest-listing-merge-plan', '2031-05-19', 492000, 'clp', 12, 'OVERLAP FIXTURE MERCHANT', 'manual')`
     ).run(accountId);
     const r = insertLines(accountId, { lines: [line("2031-05-19", "OVERLAP FIXTURE MERCHANT", 492_000)], errors: [] });

@@ -75,7 +75,7 @@ beforeAll(() => {
   cardId = createTempCardMaster({ issuer: "bci", last4: LAST4, key: REF });
   db.prepare(
     `INSERT INTO cc_installment_purchases
-       (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+       (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
      VALUES (?, 'BCI', ?, ?, 600000, 'clp', 6, 'VITEST TIENDA CUOTAS', 'manual')`
   ).run(cardId, `${REF}|plan`, D_PLAN);
 });

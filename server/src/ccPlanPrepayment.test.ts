@@ -248,7 +248,7 @@ describe("a plan the bank prepaid", () => {
     it("a plan with a cuota already billed is not a candidate", () => {
       const planId = addPlan();
       db.prepare(
-        `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, statement_date, amount, currency, cuota_current, cuota_total, source_pdf)
+        `INSERT INTO cc_installment_payments (purchase_id, pay_by_date, statement_date, amount_minor, currency, cuota_current, cuota_total, source_pdf)
          VALUES (?, '2026-11-10', '23/10/2026', 11880, 'clp', 1, 6, 'vitest 2026-10-23 clp.pdf')`
       ).run(planId);
       expect(() => feed([prepagoRow()])).toThrow(/matches 0 plans/);

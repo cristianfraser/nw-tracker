@@ -326,7 +326,7 @@ describe("credit-card close evidence", () => {
     // its first cuota at the 24/09 close, and the purchase table files it under September.
     db.prepare(
       `INSERT INTO cc_installment_purchases (
-         account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
+         account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales,
          merchant, description_merged, source
        ) VALUES (?, ?, 'vitest-close-evidence-cycle', '2026-09-22', 60000, 'clp', 2, 'VITEST CYCLE', 'VITEST CYCLE', 'manual')`
     ).run(accountId, CARD_GROUP);
@@ -655,7 +655,7 @@ describe("credit-card close evidence", () => {
     // A 3 × 3x.xxx plan whose first cuota bills at the September close (24/09, due 10/10).
     db.prepare(
       `INSERT INTO cc_installment_purchases (
-         account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales,
+         account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales,
          merchant, description_merged, source, first_due_month
        ) VALUES (?, ?, 'vitest-close-evidence-plan', '2026-09-10', 90000, 'clp', 3, 'VITEST PLAN', 'VITEST PLAN', 'manual', '2026-09')`
     ).run(accountId, CARD_GROUP);

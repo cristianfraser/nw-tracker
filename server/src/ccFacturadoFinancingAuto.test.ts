@@ -58,7 +58,7 @@ function plan(key: string, iso: string, total: number, merchant = "RECAUDACION E
     db
       .prepare(
         `INSERT INTO cc_installment_purchases
-           (account_id, card_group, canonical_row_id, purchase_date, total_amount, currency, cuotas_totales, merchant, source)
+           (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
          VALUES (?, 'A', ?, ?, ?, 'clp', 3, ?, 'manual')`
       )
       .run(financing, `${TAG}|${key}`, iso, total, `${merchant} ${key}`).lastInsertRowid
