@@ -4,7 +4,7 @@
  *
  *   npm run server-task -w nw-tracker-ingest -- cc_payment_mirrors [--dry-run]
  *   npm run server-task -w nw-tracker-ingest -- synthetic_cc_payments_check
- *   npm run server-task -w nw-tracker-ingest -- cc_bank_cupo_check [--recheck]
+ *   npm run server-task -w nw-tracker-ingest -- cc_bank_cupo_check [--recheck | --recheck=<issuer>]
  *   npm run server-task -w nw-tracker-ingest -- transfer_notices_settle | incoming_wires_settle | utility_bills_settle [--dry-run]
  *   npm run server-task -w nw-tracker-ingest -- utility_bills_settle --no-alarms   # an overdue bill does not fail (hourly)
  *
@@ -19,13 +19,16 @@ import { reportStepResult } from "./stepResult.js";
 async function main(): Promise<number> {
   const task = process.argv.slice(2).find((a) => !a.startsWith("--"));
   if (!task || !(INGEST_TASK_NAMES as readonly string[]).includes(task)) {
-    console.error(`Usage: server-task <${INGEST_TASK_NAMES.join(" | ")}> [--dry-run] [--recheck] [--no-alarms]`);
+    console.error(`Usage: server-task <${INGEST_TASK_NAMES.join(" | ")}> [--dry-run] [--recheck | --recheck=<issuer>] [--no-alarms]`);
     return 2;
   }
+  // `--recheck=<issuer>`: judge again only that bank's latest reading (the one the run just read).
+  const recheckIssuer = process.argv.find((a) => a.startsWith("--recheck="))?.slice("--recheck=".length);
   try {
     const result = await ingestClient().runTask(task as IngestTaskName, {
       dry_run: process.argv.includes("--dry-run"),
       recheck: process.argv.includes("--recheck"),
+      ...(recheckIssuer !== undefined ? { recheck_issuer: recheckIssuer } : {}),
       // Sent only when asked: absent is the task's default (alarms on).
       ...(process.argv.includes("--no-alarms") ? { alarms: false } : {}),
     });

@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardUnbilledMovementsKind } from "nw-tracker-contracts";
 import { db } from "./db.js";
+import { bankCupoConditionKey, runIngestTask } from "./ingestTasks.js";
 import { toMinorIn } from "./displayUnits.js";
 import { bankCupoRowsFromListing } from "./santanderBankCupo.js";
 import { applyListing, balanceRow, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
@@ -388,6 +389,40 @@ describe("bank cupo check", () => {
     expect(first.capture_error).toMatch(/no cruceProductosOnline call/);
     expect(first.capture?.already_checked).toBe(false);
     expect(judgeLatestBankCupoCapture({ issuer: "santander" }).capture?.already_checked).toBe(true);
+  });
+
+  it("judges another bank's reading again only when the recheck names its bank", () => {
+    const messageFloor = (db.prepare(`SELECT COALESCE(MAX(id), 0) AS m FROM app_messages`).get() as { m: number }).m;
+    try {
+      applyListing(feed(cupos()), "card-movements-vitest-stale.json");
+      expect(judgeLatestBankCupoCapture({ issuer: "santander" }).verdicts.every((v) => v.status === "ok")).toBe(true);
+      // After the reading, the ledger gains a purchase the bank had not listed when it was read.
+      insertPlan("2026-09-30", 50_000, 2, "2026-10");
+      const clpVerdict = () =>
+        judgeLatestBankCupoCapture({ issuer: "santander" }).verdicts.find((v) => v.snapshot.currency === "clp")!;
+      const differs = () =>
+        (
+          db
+            .prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE id > ? AND condition_key = ?`)
+            .get(messageFloor, bankCupoConditionKey(accountId, "clp")) as { n: number }
+        ).n;
+
+      // A run that read another bank leaves this reading's verdict as it was judged.
+      runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: false, recheck_issuer: "bci" });
+      expect(clpVerdict()).toMatchObject({ status: "ok", fresh: false });
+      expect(differs()).toBe(0);
+
+      // A run that read this bank judges it again.
+      runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: false, recheck_issuer: "santander" });
+      expect(clpVerdict()).toMatchObject({ status: "mismatch", diff: 50_000 });
+      expect(differs()).toBe(1);
+
+      expect(() => runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: false, recheck_issuer: "nobank" })).toThrow(
+        /unknown issuer/
+      );
+    } finally {
+      db.prepare(`DELETE FROM app_messages WHERE id > ?`).run(messageFloor);
+    }
   });
 
   it("ignores a listing without balances, and re-applies idempotently", () => {

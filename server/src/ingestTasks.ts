@@ -26,8 +26,13 @@ import { checkMortgageCardMatches } from "./mortgagePaymentCardMatch.js";
 import { runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
 import { createContribucionesBillsFromPayments } from "./contribucionesAutoBills.js";
 
-/** `alarms`: `utility_bills_settle` only (absent = true). */
-type TaskOptions = { dry_run: boolean; recheck: boolean; alarms?: boolean };
+/** `alarms`: `utility_bills_settle` only (absent = true). `recheck_issuer`: `cc_bank_cupo_check` only. */
+type TaskOptions = { dry_run: boolean; recheck: boolean; recheck_issuer?: string; alarms?: boolean };
+
+/** Whether the bank check judges `issuer`'s latest reading again (`recheck`: every bank's; `recheck_issuer`: that one's). */
+function rechecksIssuer(o: TaskOptions, issuer: string): boolean {
+  return o.recheck || o.recheck_issuer === issuer;
+}
 type TaskOutcome = Omit<IngestTaskResult, "task">;
 
 /**
@@ -125,6 +130,9 @@ function isNewMismatch(diff: number | null, previous: { status: string; diff: nu
  * A capture an earlier run already judged is reported again but raises nothing.
  */
 function ccBankCupoCheck(o: TaskOptions): TaskOutcome {
+  if (o.recheck_issuer !== undefined && ccIssuerBySlug(o.recheck_issuer) === null) {
+    throw new Error(`cc_bank_cupo_check: unknown issuer to recheck: ${o.recheck_issuer}`);
+  }
   const issuers = bankCupoCaptureIssuers();
   if (issuers.length === 0) return { ok: true, report: ["No bank cupo captured yet — the fetcher records it from 2026-09-27 on."] };
   // Each issuer's latest capture on its own (two banks posting hourly must not hide each other).
@@ -137,7 +145,7 @@ function ccBankCupoCheckForIssuer(issuer: string, o: TaskOptions): TaskOutcome {
     (db.prepare(`SELECT name FROM accounts WHERE id = ?`).get(accountId) as { name: string } | undefined)?.name ??
     `account ${accountId}`;
   const brand = ccIssuerBySlug(issuer)?.display_brand ?? issuer;
-  const run = judgeLatestBankCupoCapture({ issuer, recheck: o.recheck });
+  const run = judgeLatestBankCupoCapture({ issuer, recheck: rechecksIssuer(o, issuer) });
   if (!run.capture) return { ok: true, report: [`No ${brand} bank cupo captured yet.`] };
   if (run.capture_error != null) {
     const body = `The latest ${brand} feed (${run.capture.source_file}) carried no cupo summary: ${run.capture_error}`;
@@ -177,7 +185,7 @@ const BALANCE_TITLE = "Bank account balance";
  * under {@link bankBalanceConditionKey}, resolved by a check that finds it agreeing; the report is a log.
  */
 function bankAccountBalanceCheck(o: TaskOptions): TaskOutcome {
-  const verdicts = judgeLatestBankAccountBalances({ recheck: o.recheck });
+  const verdicts = judgeLatestBankAccountBalances({ recheck: (issuer) => rechecksIssuer(o, issuer) });
   const report = formatBankBalanceReport(verdicts);
   const fresh = verdicts.some((v) => v.fresh);
   if (fresh) insertAppMessage("log", BALANCE_TITLE, report);
