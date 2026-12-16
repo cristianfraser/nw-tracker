@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { InputError } from "./inputError.js";
 import { cardBillingCurrency, requireCardCurrency } from "./cards/cardCurrencies.js";
 import { roundToCurrency, toMinorIn } from "./displayUnits.js";
@@ -206,7 +207,7 @@ export function updateManualCcInstallmentPurchase(
 }
 
 const selStatementLineForConvert = db.prepare(`
-  SELECT l.id, l.merchant, l.transaction_date, l.posting_date, l.amount, l.currency,
+  SELECT l.id, l.merchant, l.transaction_date, l.posting_date, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency,
          l.installment_flag, l.cuota_purchase_kind, s.account_id, s.card_group, s.currency AS statement_currency
   FROM cc_statement_lines l
   JOIN cc_statements s ON s.id = l.statement_id

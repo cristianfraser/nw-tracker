@@ -4,6 +4,7 @@
  * card's lines it can relate to (every open bucket line, every line holding one of the rows' keys,
  * the peso statement lines of the rows' amounts), its plans and its standing annulments.
  */
+import { minorAmountSql } from "../moneySql.js";
 import { cardStatementKey, normalizeMerchantText, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { db } from "../db.js";
 import { canonicalLineDedupeKeys, storedStatementColumns, takeBatchDedupeKeys } from "./statementStorage.js";
@@ -49,13 +50,13 @@ type LineRow = {
 };
 
 const LINE_COLUMNS = `
-  l.id, l.statement_id, l.dedupe_key, l.currency, l.amount, l.merchant, l.transaction_date, l.posting_date,
+  l.id, l.statement_id, l.dedupe_key, l.currency, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.merchant, l.transaction_date, l.posting_date,
   l.installment_flag, l.cuota_purchase_kind, l.raw_line, s.source_kind, s.source_pdf,
   EXISTS (SELECT 1 FROM cc_installment_purchases p WHERE p.flow_id = l.flow_id) AS under_plan,
   EXISTS (SELECT 1 FROM cc_planted_charge_lines pc WHERE pc.line_id = l.id) AS planted_charge,
   EXISTS (SELECT 1 FROM cc_planted_payment_lines pp WHERE pp.line_id = l.id) AS planted_payment,
   (SELECT pp.currency FROM cc_planted_payment_lines pp WHERE pp.line_id = l.id) AS pp_currency,
-  (SELECT pp.amount FROM cc_planted_payment_lines pp WHERE pp.line_id = l.id) AS pp_amount,
+  (SELECT ${minorAmountSql("pp.amount_minor", "pp.currency")} FROM cc_planted_payment_lines pp WHERE pp.line_id = l.id) AS pp_amount,
   (SELECT pp.paid_on FROM cc_planted_payment_lines pp WHERE pp.line_id = l.id) AS pp_paid_on,
   EXISTS (SELECT 1 FROM cc_plan_prepayments pr WHERE pr.line_id = l.id OR pr.credit_line_id = l.id) AS prepayment`;
 
@@ -72,7 +73,7 @@ const selKeyHolders = db.prepare(
 const selStatementLinesOfAmounts = db.prepare(
   `SELECT ${LINE_COLUMNS} FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND s.source_kind != 'listing_open' AND l.installment_flag = 0
-     AND l.currency = ? AND l.amount IN (SELECT value FROM json_each(?)) ORDER BY l.id`
+     AND l.currency = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} IN (SELECT value FROM json_each(?)) ORDER BY l.id`
 );
 
 function lineRole(r: LineRow): ListingLineRole {

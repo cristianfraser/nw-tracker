@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 import { db } from "./db.js";
@@ -175,9 +176,9 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
   ): { amount: number; currency: string }[] {
     return db
       .prepare(
-        `SELECT l.amount, l.currency FROM cc_statement_lines l
+        `SELECT ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency FROM cc_statement_lines l
          JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ? AND l.merchant = ? AND l.currency = ? AND ROUND(ABS(l.amount), 2) = ROUND(?, 2)`
+         WHERE s.account_id = ? AND l.merchant = ? AND l.currency = ? AND ROUND(ABS(${minorAmountSql("l.amount_minor", "l.currency")}), 2) = ROUND(?, 2)`
       )
       .all(masterId, merchant, currency, absAmount) as { amount: number; currency: string }[];
   }

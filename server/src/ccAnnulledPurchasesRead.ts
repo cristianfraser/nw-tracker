@@ -7,6 +7,7 @@
  * the card owed it `purchase_date ≤ D < annulled_on`. It was never billed: billing frames (facturado,
  * cupo en cuotas, the cuota schedule, «Upcoming») never read these rows.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import { oneShotCardLineExpenseKey } from "./cards/oneShotLineKey.js";
 
@@ -30,7 +31,7 @@ export type AnnulledPurchaseRow = {
   bank_credit: number;
 };
 
-const COLUMNS = `id, account_id, currency, amount, merchant, purchase_date, annulled_on, basis, parser_row_id, flow_id, origin_card_last4, bank_credit`;
+const COLUMNS = `id, account_id, currency, ${minorAmountSql("amount_minor", "currency")} AS amount, merchant, purchase_date, annulled_on, basis, parser_row_id, flow_id, origin_card_last4, bank_credit`;
 
 /** A stored row with the expense key its line carried. */
 export function withAnnulledPurchaseKey<T extends { account_id: number; parser_row_id: string | null; merchant: string; purchase_date: string }>(

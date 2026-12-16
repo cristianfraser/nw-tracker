@@ -20,6 +20,7 @@
  * plan itself is written in its card's plan currency (`createManualCcInstallmentPurchase`), which
  * the peso-only rows here meet on a peso card.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { toMinorIn } from "./displayUnits.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { db } from "./db.js";
@@ -72,7 +73,7 @@ export function listingLineAmount(line: { amount: number | null }): number | nul
 }
 
 const selOpenBucketLines = db.prepare<[number]>(
-  `SELECT l.id, l.kind, l.flow_id, l.transaction_date, l.posting_date, l.merchant, l.currency, l.amount,
+  `SELECT l.id, l.kind, l.flow_id, l.transaction_date, l.posting_date, l.merchant, l.currency, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount,
           l.installment_flag, l.cuota_purchase_kind, s.source_pdf, s.currency AS bucket_currency,
           EXISTS (SELECT 1 FROM cc_installment_purchases p WHERE p.flow_id = l.flow_id) AS under_plan,
           EXISTS (SELECT 1 FROM cc_planted_charge_lines pc WHERE pc.line_id = l.id) AS planted_charge

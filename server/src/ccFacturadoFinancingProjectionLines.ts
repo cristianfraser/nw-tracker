@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { billingMonthForCcStatement } from "./cards/statementMonth.js";
 import { isStatementSourceKind } from "./ccStatementSourceKind.js";
 import { BILLS_CC_EXPENSE_SLUG, countsTowardCcExpenseGastosMes } from "./ccExpenseCategories.js";
@@ -78,8 +79,8 @@ export function statementFacturadoInFrameForBillingMonth(
   const frame = cardBillingCurrency(accountId);
   const rows = db
     .prepare(
-      `SELECT statement_date, period_to, source_kind, monto_facturado FROM cc_statements
-       WHERE account_id = ? AND currency = ? AND monto_facturado IS NOT NULL`
+      `SELECT statement_date, period_to, source_kind, ${minorAmountSql("monto_facturado_minor", "currency")} AS monto_facturado FROM cc_statements
+       WHERE account_id = ? AND currency = ? AND ${minorAmountSql("monto_facturado_minor", "currency")} IS NOT NULL`
     )
     .all(accountId, frame) as { statement_date: string; period_to: string | null; source_kind: string; monto_facturado: number }[];
   const totals = new Set<number>();
@@ -252,7 +253,7 @@ export function financingPurchaseInterest(financingAccountId: number, purchaseKe
   const rated = new Set(ccInstallmentInterestForAccount(financingAccountId).map((p) => p.purchase_id));
   const split = ccCuotaSplitForAccount(financingAccountId);
   const selPrinted = db.prepare(
-    `SELECT cuota_current, amount FROM cc_installment_payments WHERE purchase_id = ? AND cuota_current >= 1`
+    `SELECT cuota_current, ${minorAmountSql("amount_minor", "currency")} AS amount FROM cc_installment_payments WHERE purchase_id = ? AND cuota_current >= 1`
   );
   let interest = 0;
   for (const id of planIds) {

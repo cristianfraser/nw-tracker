@@ -10,6 +10,7 @@
  * {@link MANUAL_PAYMENT_CONFIRM_BUSINESS_DAYS} Chile business days after its day fails the
  * nightly `synthetic_cc_payments_check`.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { isForeignCashAccount, isForeignCashAccountIn } from "./foreignCashAccounts.js";
 import { cardPrimaryStatementCurrency, requireCardCurrency } from "./cards/cardCurrencies.js";
 import { isHomeCurrency, roundToCurrency, toMinorIn } from "./displayUnits.js";
@@ -126,7 +127,7 @@ export function recordManualCardPayment(input: ManualCardPaymentInput): ManualCa
           .prepare(
             `SELECT p.id, p.transfer_movement_id FROM cc_manual_payments p
              JOIN movements m ON m.id = p.transfer_movement_id
-             WHERE p.card_account_id = ? AND m.from_account_id = ? AND p.currency = ? AND ABS(p.amount - ?) < 0.005
+             WHERE p.card_account_id = ? AND m.from_account_id = ? AND p.currency = ? AND ABS(${minorAmountSql("p.amount_minor", "p.currency")} - ?) < 0.005
                AND p.paid_on = ?`
           )
           .get(cardId, fromId, currency, magnitude, paidOn) as { id: number } | undefined);
@@ -256,7 +257,7 @@ export function manualPaymentConfirmationDeadlineYmd(paidOnYmd: string): string 
 export function listOverdueUnconfirmedManualCardPayments(todayYmd: string): OverdueManualCardPayment[] {
   const rows = db
     .prepare(
-      `SELECT id AS manual_payment_id, transfer_movement_id, card_account_id, currency, amount, paid_on
+      `SELECT id AS manual_payment_id, transfer_movement_id, card_account_id, currency, ${minorAmountSql("amount_minor", "currency")} AS amount, paid_on
        FROM cc_manual_payments WHERE confirmed_on IS NULL ORDER BY paid_on, id`
     )
     .all() as Omit<OverdueManualCardPayment, "deadline">[];

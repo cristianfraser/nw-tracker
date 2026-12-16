@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ddMmYyyyFromIso, type MortgagePaymentReceiptPayload } from "nw-tracker-contracts";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -32,7 +33,7 @@ type Line = { id: number; merchant: string; amount: number; transaction_date: st
 function cardLines(): Line[] {
   return db
     .prepare(
-      `SELECT l.id, l.merchant, l.amount, l.transaction_date FROM cc_statement_lines l
+      `SELECT l.id, l.merchant, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.transaction_date FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY l.id`
     )
     .all(cardId) as Line[];
@@ -217,7 +218,7 @@ describe("a planted grocery-receipt line the bank lists on a later day", () => {
       db
         .prepare(
           `SELECT l.transaction_date FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-           WHERE s.account_id = ? AND l.amount = ? ORDER BY l.id`
+           WHERE s.account_id = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = ? ORDER BY l.id`
         )
         .all(plantedCard, amount) as { transaction_date: string }[]
     ).map((r) => normalizeTransactionDateIso(r.transaction_date));

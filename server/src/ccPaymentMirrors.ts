@@ -26,6 +26,7 @@
  * A converted pair stays tied to its evidence by the payment's card, date and amount, never by the
  * statement row it was paired with — re-imports replace those rows (`ccPaymentMirrorEvidence.ts`).
  */
+import { minorAmountSql } from "./moneySql.js";
 import { cardPaymentDebitConflict, foldMirrorLegFlowsIntoTransfer } from "./flows/mirrorLegFlows.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
@@ -163,7 +164,7 @@ function dedupeCcPaymentEvidence(rows: ReturnType<typeof listCcPaymentEvidenceRo
  */
 function manualPaymentEvidenceClaim(): (e: CcPaymentEvidence) => boolean {
   const rows = db
-    .prepare(`SELECT card_account_id, currency, amount, paid_on FROM cc_manual_payments`)
+    .prepare(`SELECT card_account_id, currency, ${minorAmountSql("amount_minor", "currency")} AS amount, paid_on FROM cc_manual_payments`)
     .all() as { card_account_id: number; currency: string; amount: number; paid_on: string }[];
   if (rows.length === 0) return () => false;
   return (e) =>

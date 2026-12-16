@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import type { CcStatementSourceKind } from "./ccStatementSourceKind.js";
 import { historyTierMemo } from "./cacheRegistry.js";
 import { db } from "./db.js";
@@ -95,7 +96,7 @@ function listCcStatementsForAccountUncached(accountId: number): CcStatementRow[]
     .prepare(
       `SELECT id, account_id, card_group, source_pdf, source_kind, statement_date, period_from, period_to, pay_by,
               card_last4, card_product, layout, currency,
-              saldo_anterior, abono, compras_cargos, deuda_total, monto_facturado,
+              ${minorAmountSql("saldo_anterior_minor", "currency")} AS saldo_anterior, ${minorAmountSql("abono_minor", "currency")} AS abono, ${minorAmountSql("compras_cargos_minor", "currency")} AS compras_cargos, ${minorAmountSql("deuda_total_minor", "currency")} AS deuda_total, ${minorAmountSql("monto_facturado_minor", "currency")} AS monto_facturado,
               next_period_from, next_period_to
        FROM cc_statements WHERE account_id = ?
        ORDER BY statement_date DESC, card_group, source_pdf`
@@ -120,7 +121,7 @@ export function listCcStatementLinesForStatement(statementId: number): CcStateme
   const rows = db
     .prepare(
       `SELECT id, statement_id, transaction_date, posting_date, place, merchant, description_merged,
-              country, amount_orig, orig_currency, amount, currency, cuota_amount, installment_flag,
+              country, amount_orig, orig_currency, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("cuota_amount_minor", "currency")} AS cuota_amount, installment_flag,
               nro_cuota_current, nro_cuota_total, interest_rate_text, tipo_cuota, dedupe_key, parser_row_id, raw_line
        FROM cc_statement_lines WHERE statement_id = ?
        ORDER BY transaction_date, id`

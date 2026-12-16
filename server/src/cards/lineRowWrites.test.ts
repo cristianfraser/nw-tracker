@@ -4,6 +4,7 @@
  * statement line keeps its id and flow, takes every stated column, keeps the document's kind over
  * the kind trigger's, and moves its evidence to the statement (the listing's kept as history).
  */
+import { minorAmountSql } from "../moneySql.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "../db.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
@@ -63,7 +64,7 @@ describe("restateCardLineRow / foldCardLineFlowInto", () => {
     ...over,
   });
 
-  const lineRow = (id: number) => db.prepare(`SELECT * FROM cc_statement_lines WHERE id = ?`).get(id) as Record<string, unknown>;
+  const lineRow = (id: number) => db.prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount, ${minorAmountSql("cuota_amount_minor", "currency")} AS cuota_amount FROM cc_statement_lines WHERE id = ?`).get(id) as Record<string, unknown>;
   const evidence = (flowId: number) =>
     db
       .prepare(`SELECT source_kind, source_table, document_key, stated_on, stated_amount, stated_description, authority FROM flow_evidence WHERE flow_id = ? ORDER BY id`)

@@ -1,6 +1,6 @@
 # Money as integers (minor units) — assessment and plan (2026-12-15)
 
-Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 432–437: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for phase 4 (boundary swap); steps 2 and 3 of the rest and phase 5 open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
+Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 432–437: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for phase 4 (boundary swap) and the card tables' SQL (boundary swap; ledger arithmetic open); steps 2 and 3 of the rest and phase 5 open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
 was not opened, so every «how many rows» question is a phase-0 audit below, not a finding.
 
 The idea under review: store financial amounts as integers instead of doubles, do the server's
@@ -431,7 +431,13 @@ Proof: payload-diff against `c47d7ebef`.
 ledger, migration 433, statements and lines, migration 434; payload-diff against the previous commit
 identical, 953 files), then step 2 (the card
 ledger: `ccBillingViews`, `ccBillingBalances`, `ccOwedWalk`, `ccGlance`, plan schedules and keys, the
-matchers in `matching/`, payment evidence keys), then step 3.
+matchers in `matching/`, payment evidence keys), then step 3. Step 2's boundary swap is built: every SQL reader of
+the card tables' legacy columns selects `<col>_minor` through `minorAmountSql` under the old name
+(the column lists, `WHERE` comparisons, `SUM`s, the statement header check, the stored-line restate
+check, two scripts); nothing outside the three card triggers reads a legacy card column (a test run on
+a base with those columns dropped and the triggers rewritten onto the coins passes); payload-diff
+identical on the test database (953 files) and on a full demo database (1759). The ledger arithmetic
+in `MinorMoney` is next.
 
 **Phase 3 — movements family**, same three steps (the flow triggers read `amount` through step 2 and
 move to `amount_minor` before step 3).

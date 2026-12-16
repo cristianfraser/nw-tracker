@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import type { ListingOrder } from "nw-tracker-contracts";
 import { toMinorIn } from "./displayUnits.js";
 import { requireCardCurrency } from "./cards/cardCurrencies.js";
@@ -338,7 +339,7 @@ function mergeInstallmentLedgerInSession(
     const purchaseIdByFingerprint = new Map<string, number>();
     for (const row of db
       .prepare(
-        `SELECT id, purchase_date, total_amount, currency, cuotas_totales, merchant, twin_index
+        `SELECT id, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales, merchant, twin_index
          FROM cc_installment_purchases WHERE account_id = ?`
       )
       .all(accountId) as {

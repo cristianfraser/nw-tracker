@@ -1,3 +1,4 @@
+import { minorAmountSql } from "../moneySql.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toMinorIn } from "../displayUnits.js";
 import { db } from "../db.js";
@@ -104,7 +105,7 @@ describe("a bucket whose statement is not coming", () => {
       removed_without_pair: [],
     });
     expect(
-      db.prepare(`SELECT currency, amount, merchant, purchase_date, annulled_on, basis FROM cc_annulled_purchases WHERE account_id = ?`).all(accountId)
+      db.prepare(`SELECT currency, ${minorAmountSql("amount_minor", "currency")} AS amount, merchant, purchase_date, annulled_on, basis FROM cc_annulled_purchases WHERE account_id = ?`).all(accountId)
     ).toEqual([{ currency: "usd", amount: 12.5, merchant: "CLOUD NC", purchase_date: "2026-06-10", annulled_on: "2026-06-20", basis: "statement_close" }]);
     expect(bucketOf(inCycle)).toBeUndefined();
     const openBm = billingMonthForManualLedgerPurchase(accountId)!;

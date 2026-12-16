@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
 import { cardBillingCurrency, requireFrameCurrency } from "./cards/cardCurrencies.js";
@@ -22,7 +23,7 @@ export type CcFacturadoFinancingLink = {
 };
 
 const selCharges = db.prepare(
-  `SELECT financing_link_id AS link_id, account_id, flow_id, amount, currency
+  `SELECT financing_link_id AS link_id, account_id, flow_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency
      FROM cc_facturado_payment_charges ORDER BY rowid`
 );
 

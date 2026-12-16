@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { EMPTY_CARD_STATEMENT_HEADER, cardStatementLineSchema, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { accountValueAt } from "./accountValue.js";
@@ -731,7 +732,7 @@ describe("(C) the writers", () => {
     ).id;
     const plan = setStatementLineCuotas(peso, lineId, 3)!;
     try {
-      expect(db.prepare(`SELECT total_amount, currency, cuotas_totales FROM cc_installment_purchases WHERE id = ?`).get(plan)).toEqual({
+      expect(db.prepare(`SELECT ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales FROM cc_installment_purchases WHERE id = ?`).get(plan)).toEqual({
         total_amount: 99.99,
         currency: "usd",
         cuotas_totales: 3,

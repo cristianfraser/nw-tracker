@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { accountValueAt } from "./accountValue.js";
@@ -453,7 +454,7 @@ for (const c of FRAME_CARDS) {
       expect(line[1]).toMatchObject({ pago_iso: PAYMENT_DAY_2, currency: c.currency, amount: PAID_2, key: `${c.id}|${PAYMENT_DAY_2}|${c.currency}|10` });
       // The second close's header states the same payment its body line carries: one payment, the line.
       const stmt = db
-        .prepare(`SELECT id, monto_pagado_anterior AS amt, monto_pagado_anterior_date AS day FROM cc_statements WHERE account_id = ? AND statement_date = ?`)
+        .prepare(`SELECT id, ${minorAmountSql("monto_pagado_anterior_minor", "currency")} AS amt, monto_pagado_anterior_date AS day FROM cc_statements WHERE account_id = ? AND statement_date = ?`)
         .get(c.id, ddmm(CLOSE_2)) as { id: number; amt: number | null; day: string | null };
       expect(line[0]!.statement_id).toBe(stmt.id);
       db.prepare(`UPDATE cc_statements SET monto_pagado_anterior_minor = ?, monto_pagado_anterior_date = ? WHERE id = ?`).run(toMinorIn(PAID_1, c.currency), PAYMENT_DAY, stmt.id);
@@ -616,14 +617,14 @@ describe("a dollar card with a euro side (atlantic)", () => {
     const planIds = merged.chain_plans.map((c) => c.plan_id);
     try {
       expect(planRows([atlantic]).map((p) => [p.total_amount, p.currency, p.cuotas_totales])).toEqual([[300.03, "usd", 3]]);
-      expect(db.prepare(`SELECT amount, currency FROM cc_installment_payments WHERE purchase_id = ?`).all(planIds[0])).toEqual([
+      expect(db.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, currency FROM cc_installment_payments WHERE purchase_id = ?`).all(planIds[0])).toEqual([
         { amount: 100.01, currency: "usd" },
       ]);
       // The feed's prepayment of a dollar plan is a dollar row: written in the plan's currency.
       const plan = planRows([atlantic])[0]!;
       const feed = { transaction_date: OPEN_DAY, merchant: "PREPAGO EN CUOTAS", currency: "usd", amount: 200.02, raw_line: "vitest", plan_prepayment: true as const };
       recordPlanPrepayments(atlantic, [feed], [{ feed, plan }], () => null);
-      expect(db.prepare(`SELECT amount, currency FROM cc_plan_prepayments WHERE purchase_id = ?`).get(plan.id)).toEqual({ amount: 200.02, currency: "usd" });
+      expect(db.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, currency FROM cc_plan_prepayments WHERE purchase_id = ?`).get(plan.id)).toEqual({ amount: 200.02, currency: "usd" });
       // A plan row on file in a currency none of the card's streams is in (bad stored state): the gap
       // fill and the plan readers refuse it.
       db.prepare(`UPDATE cc_installment_purchases SET currency = 'clp' WHERE id = ?`).run(plan.id);
@@ -643,7 +644,7 @@ describe("a dollar card with a euro side (atlantic)", () => {
       merchant: "VITEST PLAN",
     });
     try {
-      expect(db.prepare(`SELECT total_amount, currency FROM cc_installment_purchases WHERE id = ?`).get(id)).toEqual({ total_amount: 300.5, currency: "usd" });
+      expect(db.prepare(`SELECT ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency FROM cc_installment_purchases WHERE id = ?`).get(id)).toEqual({ total_amount: 300.5, currency: "usd" });
     } finally {
       db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ?`).run(id);
       clearAggregationCache();

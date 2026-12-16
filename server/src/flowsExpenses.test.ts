@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { FLOW_CATEGORY_ROWS_SQL, uniqueCategoryInsert } from "./test/flowFixtures.js";
 import { assignFlowExpenseLineCategory } from "./expenseAssignmentWrites.js";
 import { randomUUID } from "node:crypto";
@@ -444,7 +445,7 @@ describe("flowsExpenses", () => {
         `SELECT l.id FROM cc_statement_lines l
          JOIN cc_statements s ON s.id = l.statement_id
          WHERE s.account_id IN (${ph})
-           AND l.currency = 'usd' AND l.amount IS NOT NULL AND l.amount != 0`
+           AND l.currency = 'usd' AND ${minorAmountSql("l.amount_minor", "l.currency")} IS NOT NULL AND ${minorAmountSql("l.amount_minor", "l.currency")} != 0`
       )
       .all(...accountIds) as { id: number }[];
     // The Vitest person's dollar purchase («HOTEL PRUEBA» on its second card).

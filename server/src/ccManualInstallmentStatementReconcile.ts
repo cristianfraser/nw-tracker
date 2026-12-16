@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { deleteFlowCategory, getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { db } from "./db.js";
 import { adoptFlow } from "./flows/flowAdoption.js";
@@ -28,14 +29,14 @@ const findStmtId = db.prepare(
 );
 
 const listManualPurchases = db.prepare(
-  `SELECT id, card_group, purchase_date, total_amount, currency, cuotas_totales, merchant
+  `SELECT id, card_group, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales, merchant
    FROM cc_installment_purchases
    WHERE account_id = ? AND source = 'manual'`
 );
 
 const listInstallmentLinesForStatement = db.prepare(
   `SELECT l.id, l.installment_flag, l.merchant, l.transaction_date, l.posting_date,
-          l.nro_cuota_total, l.nro_cuota_current, l.amount, l.currency, l.cuota_amount, l.parser_row_id
+          l.nro_cuota_total, l.nro_cuota_current, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, ${minorAmountSql("l.cuota_amount_minor", "l.currency")} AS cuota_amount, l.parser_row_id
    FROM cc_statement_lines l
    WHERE l.statement_id = ? AND l.installment_flag = 1`
 );
@@ -53,7 +54,7 @@ type ReconcilePlan = {
 };
 
 const selPlansPaidByLine = db.prepare(
-  `SELECT DISTINCT p.id, p.source, p.twin_index, p.purchase_date, p.total_amount, p.currency, p.cuotas_totales, p.merchant
+  `SELECT DISTINCT p.id, p.source, p.twin_index, p.purchase_date, ${minorAmountSql("p.total_amount_minor", "p.currency")} AS total_amount, p.currency, p.cuotas_totales, p.merchant
    FROM cc_installment_payments pay
    JOIN cc_installment_purchases p ON p.id = pay.purchase_id
    WHERE pay.parser_row_id = ?`
@@ -119,17 +120,17 @@ const delUniqueByKey = { run: (account: number, key: string) => deleteFlowCatego
 
 
 const findPdfPlansForLineIdentity = db.prepare(
-  `SELECT id, source, twin_index, purchase_date, total_amount, currency, cuotas_totales, merchant
+  `SELECT id, source, twin_index, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales, merchant
    FROM cc_installment_purchases
    WHERE account_id = ? AND source <> 'manual'
-     AND date(purchase_date) = date(?) AND cuotas_totales = ? AND total_amount = ?`
+     AND date(purchase_date) = date(?) AND cuotas_totales = ? AND ${minorAmountSql("total_amount_minor", "currency")} = ?`
 );
 
 /** Statement plans with a manual plan's identity (same total and count, date ±2 days). */
 const findPdfPlansForManualIdentity = db.prepare(
   `SELECT id, purchase_date, merchant
    FROM cc_installment_purchases
-   WHERE account_id = ? AND source = 'pdf' AND cuotas_totales = ? AND total_amount = ?
+   WHERE account_id = ? AND source = 'pdf' AND cuotas_totales = ? AND ${minorAmountSql("total_amount_minor", "currency")} = ?
      AND abs(julianday(purchase_date) - julianday(?)) <= 2`
 );
 

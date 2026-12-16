@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { isCcPaymentMerchant, isCcTraspasoDeudaMerchant, isCcUsdDebtAbonoMerchant } from "nw-tracker-contracts";
 import { describe, expect, it } from "vitest";
 import { db } from "./db.js";
@@ -29,7 +30,7 @@ describe("stored card payment lines", () => {
 
   it("every stored one-shot credit agrees with the payment wording the readers used to test", () => {
     const rows = db
-      .prepare(`SELECT id, kind, merchant FROM cc_statement_lines WHERE installment_flag = 0 AND amount < 0`)
+      .prepare(`SELECT id, kind, merchant FROM cc_statement_lines WHERE installment_flag = 0 AND ${minorAmountSql("amount_minor", "currency")} < 0`)
       .all() as { id: number; kind: string | null; merchant: string | null }[];
     expect(rows.length).toBeGreaterThan(0);
     const disagree = rows.filter(

@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CARD_PARSED_STATEMENT_COLUMNS, type MortgagePaymentReceiptPayload } from "nw-tracker-contracts";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -40,7 +41,7 @@ let cardId = 0;
 function cardLines(): { id: number; merchant: string; amount: number; currency: string; source_pdf: string }[] {
   return db
     .prepare(
-      `SELECT l.id, l.merchant, l.amount, l.currency, s.source_pdf FROM cc_statement_lines l
+      `SELECT l.id, l.merchant, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, s.source_pdf FROM cc_statement_lines l
        JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY l.id`
     )
     .all(cardId) as { id: number; merchant: string; amount: number; currency: string; source_pdf: string }[];

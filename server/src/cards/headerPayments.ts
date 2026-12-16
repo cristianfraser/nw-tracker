@@ -9,6 +9,7 @@
  * 218: a bank debit's day, else the previous pay-by). Each stream reads its own: the headers of its
  * statements and the legs in its currency, by the same rule whatever the currency.
  */
+import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
 import { currencyMinorDigits, roundToCurrency } from "../displayUnits.js";
 import { requireHeaderPagoIso } from "../ccPaymentLines.js";
@@ -42,16 +43,16 @@ export type HeaderPaymentLeg = {
 
 const stmtHeaders = db.prepare(
   `SELECT s.id AS statement_id, s.source_pdf, s.account_id, s.statement_date, s.currency,
-          s.monto_pagado_anterior AS amt, s.monto_pagado_anterior_date AS pago_iso
+          ${minorAmountSql("s.monto_pagado_anterior_minor", "s.currency")} AS amt, s.monto_pagado_anterior_date AS pago_iso
    FROM cc_statements s
-   WHERE s.monto_pagado_anterior IS NOT NULL
+   WHERE ${minorAmountSql("s.monto_pagado_anterior_minor", "s.currency")} IS NOT NULL
      AND (@account_id IS NULL OR s.account_id = @account_id)
      AND (@currency IS NULL OR s.currency = @currency)
    ORDER BY s.id`
 );
 
 const stmtLegs = db.prepare(
-  `SELECT id AS leg_id, account_id, statement_close_iso, currency, paid_on, amount
+  `SELECT id AS leg_id, account_id, statement_close_iso, currency, paid_on, ${minorAmountSql("amount_minor", "currency")} AS amount
    FROM cc_header_payment_legs
    WHERE (@account_id IS NULL OR account_id = @account_id)
      AND (@currency IS NULL OR currency = @currency)

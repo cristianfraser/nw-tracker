@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { registerExpenseLinkSync } from "./expenseLinkSync.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -172,7 +173,7 @@ describe("runDemoArrival on the Vitest person", () => {
     const linesOfCard = () =>
       db
         .prepare(
-          `SELECT l.id, l.merchant, l.transaction_date, l.amount, l.currency, s.source_kind
+          `SELECT l.id, l.merchant, l.transaction_date, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, s.source_kind
              FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
             WHERE s.account_id = ?`
         )

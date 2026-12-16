@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { requireCardCurrency } from "./cards/cardCurrencies.js";
 import { roundToCurrency, toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
@@ -62,7 +63,7 @@ export function backfillMissingInstallmentPaymentsForPlans(planIds: readonly num
   if (planIds.length === 0) return { inserted: 0 };
   const delSynth = db.prepare(`DELETE FROM cc_installment_payments WHERE purchase_id = ? AND parser_row_id LIKE ?`);
   const selPurchase = db.prepare(
-    `SELECT id, account_id, purchase_date, total_amount, currency, cuotas_totales FROM cc_installment_purchases WHERE id = ?`
+    `SELECT id, account_id, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales FROM cc_installment_purchases WHERE id = ?`
   );
   const purchases: PurchaseRow[] = [];
   for (const id of [...new Set(planIds)].sort((a, b) => a - b)) {
@@ -75,7 +76,7 @@ export function backfillMissingInstallmentPaymentsForPlans(planIds: readonly num
   }
 
   const selPay = db.prepare(
-    `SELECT pay_by_date, amount, cuota_current, cuota_total, parser_row_id
+    `SELECT pay_by_date, ${minorAmountSql("amount_minor", "currency")} AS amount, cuota_current, cuota_total, parser_row_id
      FROM cc_installment_payments WHERE purchase_id = ? ORDER BY pay_by_date, id`
   );
 

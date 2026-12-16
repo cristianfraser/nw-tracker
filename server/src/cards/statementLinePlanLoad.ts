@@ -6,6 +6,7 @@
  * every header is on file exactly as the import would write it and no JSON close is taken over
  * ({@link cardStatementHeadersOnFile}), straight from the ledger, touching nothing at all.
  */
+import { minorAmountSql } from "../moneySql.js";
 import type { CardCanonicalStatement } from "nw-tracker-contracts";
 import { db } from "../db.js";
 import { ccStatementSourceKindOf, isListingSourceKind } from "../ccStatementSourceKind.js";
@@ -111,7 +112,7 @@ export function loadCardStatementLinePlanInput(
 
   const rows = db
     .prepare(
-      `SELECT l.id, l.statement_id, l.transaction_date, l.posting_date, l.merchant, l.amount, l.currency, l.installment_flag,
+      `SELECT l.id, l.statement_id, l.transaction_date, l.posting_date, l.merchant, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, l.installment_flag,
               l.nro_cuota_current, l.nro_cuota_total, l.parser_row_id, l.dedupe_key, l.cuota_purchase_kind, l.flow_id, l.kind,
               s.statement_date, s.currency AS statement_currency
        FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id

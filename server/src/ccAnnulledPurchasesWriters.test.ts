@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import fs from "node:fs";
 import { toMinorIn } from "./displayUnits.js";
 import os from "node:os";
@@ -306,7 +307,7 @@ describe("annulled purchases: the writers", () => {
     expect(lineExists(voided)).toBe(false);
     expect(annulments()).toEqual([]);
     const fresh = db
-      .prepare(`SELECT l.id, l.amount, l.flow_id FROM cc_statement_lines l WHERE l.statement_id = ? ORDER BY l.id`)
+      .prepare(`SELECT l.id, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.flow_id FROM cc_statement_lines l WHERE l.statement_id = ? ORDER BY l.id`)
       .all(sept) as { id: number; amount: number; flow_id: number }[];
     expect(fresh.map((l) => l.amount)).toEqual([7_300]);
     expect(fresh[0]!.flow_id).not.toBe(voidedFlow);
@@ -418,7 +419,7 @@ describe("annulled purchases: the writers", () => {
     db
       .prepare(
         `SELECT l.id, l.merchant, l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ? AND l.amount = ?`
+         WHERE s.account_id = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = ?`
       )
       .all(accountId, clp) as { id: number; merchant: string; flow_id: number }[];
 
@@ -545,7 +546,7 @@ describe("annulled purchases: the writers", () => {
     const back = db
       .prepare(
         `SELECT l.id, l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ? AND l.amount = 71300`
+         WHERE s.account_id = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = 71300`
       )
       .all(accountId) as { id: number; flow_id: number }[];
     expect(back).toHaveLength(1);
@@ -604,7 +605,7 @@ describe("annulled purchases: the writers", () => {
     });
     expect(again.relisted_annulments.map((r) => [r.outcome, r.row_id])).toEqual([["plan", planId]]);
     expect(annulments()).toEqual([]);
-    const plan = db.prepare(`SELECT id, source, purchase_date, total_amount, cuotas_totales, merchant FROM cc_installment_purchases WHERE id = ?`).get(planId) as Parameters<typeof planExpenseKey>[1];
+    const plan = db.prepare(`SELECT id, source, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, cuotas_totales, merchant FROM cc_installment_purchases WHERE id = ?`).get(planId) as Parameters<typeof planExpenseKey>[1];
     const planKey = planExpenseKey(accountId, plan)!;
     expect(getFlowNote(accountId, planKey)).toBe("vitest: bought in cuotas");
     expect(flowArrival(flowIdForKey(planKey)!)).toEqual(arrival);
@@ -741,7 +742,7 @@ describe("annulled purchases: the writers", () => {
     expect(result.keep_rows.annulled).toEqual([voided]);
     expect(result.keep_rows.restated).toEqual([resettled]);
     expect(lineExists(voided)).toBe(false);
-    expect(db.prepare(`SELECT amount FROM cc_statement_lines WHERE id = ?`).get(resettled)).toEqual({ amount: 10_500 });
+    expect(db.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount FROM cc_statement_lines WHERE id = ?`).get(resettled)).toEqual({ amount: 10_500 });
     expect(annulments()).toHaveLength(1);
     expect(annulments()[0]).toMatchObject({ merchant: "VITEST ANULADO", basis: "statement_close", annulled_on: "2026-09-24", purchase_date: "2026-09-04" });
   });

@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { requireAt } from "./requireAt.js";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
@@ -88,7 +89,7 @@ describe("convertStatementLineToInstallmentPurchase", () => {
 
     const purchases = db
       .prepare(
-        `SELECT id, total_amount FROM cc_installment_purchases
+        `SELECT id, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount FROM cc_installment_purchases
          WHERE account_id = ? AND canonical_row_id LIKE 'manual-%'`
       )
       .all(accountId) as { id: number; total_amount: number }[];

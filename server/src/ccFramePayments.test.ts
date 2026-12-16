@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { facturacionRowFigures, type CcFacturacionRow } from "./ccBillingViews.js";
 import { db } from "./db.js";
@@ -154,7 +155,7 @@ describe("a card billed in dollars (frame usd)", () => {
       merchant: "VITEST PLAN",
     });
     try {
-      expect(db.prepare(`SELECT total_amount, currency FROM cc_installment_purchases WHERE id = ?`).get(id)).toEqual({
+      expect(db.prepare(`SELECT ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency FROM cc_installment_purchases WHERE id = ?`).get(id)).toEqual({
         total_amount: 300.05,
         currency: "usd",
       });

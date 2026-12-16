@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { postCloseLiveBalanceAdjustmentFrame } from "./ccBillingBalances.js";
 import { ccTraspasoLinkedFrameByOtherStreamLineId, computeCcTraspasoDeudaPairsForAccount, relinkCcTraspasoDeudaLinksForAccount } from "./ccTraspasoDeudaLinks.js";
@@ -106,7 +107,7 @@ describe("ccTraspasoDeudaLinks", () => {
     const { clpLineId, usdLineId } = addPair(id, "20/08/2026", "2026-08-09");
     relinkCcTraspasoDeudaLinksForAccount(id);
     const linkRow = () =>
-      db.prepare(`SELECT id, to_line_id, from_line_id, to_amount FROM cc_traspaso_deuda_links WHERE account_id = ?`).all(id);
+      db.prepare(`SELECT id, to_line_id, from_line_id, ${minorAmountSql("to_amount_minor", "to_currency")} AS to_amount FROM cc_traspaso_deuda_links WHERE account_id = ?`).all(id);
     const onFile = linkRow();
     expect(onFile).toHaveLength(1);
 

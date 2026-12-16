@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -71,7 +72,7 @@ describe("card feed: a listing restates the purchases on file (the 2026-12-01 in
   function cardLines(): LineRow[] {
     return db
       .prepare(
-        `SELECT l.id, l.merchant, l.transaction_date, l.amount, l.flow_id, l.cuota_purchase_kind
+        `SELECT l.id, l.merchant, l.transaction_date, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.flow_id, l.cuota_purchase_kind
          FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY l.id`
       )
       .all(accountId) as LineRow[];
@@ -210,7 +211,7 @@ describe("card feed: a listing restates the purchases on file (the 2026-12-01 in
     const snapshot = () => ({
       lines: db
         .prepare(
-          `SELECT l.* FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY l.id`
+          `SELECT l.*, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, ${minorAmountSql("l.cuota_amount_minor", "l.currency")} AS cuota_amount FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY l.id`
         )
         .all(accountId),
       plans: planRows(),

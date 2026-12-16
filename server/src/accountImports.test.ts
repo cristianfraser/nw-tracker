@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import express from "express";
@@ -77,7 +78,7 @@ describe("importCcWebPaste", () => {
 
       const lines = db
         .prepare(
-          `SELECT l.id, l.amount, l.dedupe_key, s.id AS statement_id, s.card_group
+          `SELECT l.id, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.dedupe_key, s.id AS statement_id, s.card_group
            FROM cc_statement_lines l
            JOIN cc_statements s ON s.id = l.statement_id
            WHERE s.account_id = ? AND l.merchant = 'VITEST BCI WEB PASTE'

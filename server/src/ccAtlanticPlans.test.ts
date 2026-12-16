@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { accountValueAt } from "./accountValue.js";
@@ -187,7 +188,7 @@ describe("cuota plans on a dollar card", () => {
     ]);
     const cuotas = db
       .prepare(
-        `SELECT p.amount, p.currency, p.cuota_current FROM cc_installment_payments p JOIN cc_installment_purchases pr ON pr.id = p.purchase_id
+        `SELECT ${minorAmountSql("p.amount_minor", "p.currency")} AS amount, p.currency, p.cuota_current FROM cc_installment_payments p JOIN cc_installment_purchases pr ON pr.id = p.purchase_id
          WHERE pr.account_id = ? ORDER BY pr.id, p.cuota_current`
       )
       .all(card);

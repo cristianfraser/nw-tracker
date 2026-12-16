@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { aggregationCacheHasForTest, clearAggregationCache } from "./cacheRegistry.js";
 import { cacheKeyCcBillingDetail } from "./cacheFamilies.js";
@@ -239,16 +240,16 @@ for (const fx of FIXTURES) {
       expect(changeLogRows(floor, "cc_billing_month_metrics")).toBe(0);
       expect(listCcBillingMonthBalances(cardId)).toEqual(before);
 
-      const stmt = db.prepare(`UPDATE cc_statements SET monto_facturado_minor = ? WHERE account_id = ? AND monto_facturado = ?`);
+      const stmt = db.prepare(`UPDATE cc_statements SET monto_facturado_minor = ? WHERE account_id = ? AND monto_facturado_minor = ?`);
       try {
-        stmt.run(toMinorIn(81, fx.currency), cardId, 80);
+        stmt.run(toMinorIn(81, fx.currency), cardId, toMinorIn(80, fx.currency));
         clearAggregationCache();
         const floorChanged = changeLogFloor();
         recomputeCcBillingMonthBalances(cardId);
         expect(changeLogRows(floorChanged, "cc_billing_month_metrics")).toBeGreaterThan(0);
         expect(listCcBillingMonthBalances(cardId).find((r) => r.billing_month === monthB)!.facturado_by_currency[fx.currency]).toBe(81);
       } finally {
-        stmt.run(toMinorIn(80, fx.currency), cardId, 81);
+        stmt.run(toMinorIn(80, fx.currency), cardId, toMinorIn(81, fx.currency));
         clearAggregationCache();
         recomputeCcBillingMonthBalances(cardId);
       }
@@ -321,7 +322,7 @@ for (const fx of FIXTURES) {
       const planted = listPlantedPaymentLines(cardId).find((p) => p.line_id === result.planted_line_id)!;
       expect(planted).toMatchObject({ currency: fx.currency, amount: 12.35, paid_on: days.manual });
       const stored = db
-        .prepare(`SELECT merchant, amount, currency, kind FROM cc_statement_lines WHERE id = ?`)
+        .prepare(`SELECT merchant, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, kind FROM cc_statement_lines WHERE id = ?`)
         .get(result.planted_line_id) as { merchant: string; amount: number; currency: string; kind: string };
       // The card's main statement is in this currency, so its payment is a «PAGO».
       expect(stored).toEqual({ merchant: "PAGO", amount: -12.35, currency: fx.currency, kind: "card_payment" });
@@ -452,7 +453,7 @@ for (const fx of FIXTURES) {
       const stored = () =>
         db
           .prepare(
-            `SELECT l.merchant, l.amount, l.currency, s.monto_facturado, s.monto_pagado_anterior, s.next_period_to
+            `SELECT l.merchant, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, ${minorAmountSql("s.monto_facturado_minor", "s.currency")} AS monto_facturado, ${minorAmountSql("s.monto_pagado_anterior_minor", "s.currency")} AS monto_pagado_anterior, s.next_period_to
              FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
              WHERE s.account_id = ? AND s.statement_date = ?`
           )

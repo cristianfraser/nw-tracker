@@ -3,6 +3,7 @@
  * converted plan knows its purchase by the line on its flow, so the identical purchase beside it
  * stays a plain line (convertible, counted once on the card) and each plan keeps its own row.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -216,7 +217,7 @@ describe("converting one of two identical purchases to cuotas", () => {
       const cycle = billingMonthContainingPurchase(usCard, "2026-05-05");
       const [y, m] = cycle.split("-").map(Number) as [number, number];
       const nextCycle = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
-      expect(db.prepare(`SELECT total_amount, currency, cuotas_totales, first_due_month FROM cc_installment_purchases WHERE id = ?`).get(plan)).toEqual({
+      expect(db.prepare(`SELECT ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales, first_due_month FROM cc_installment_purchases WHERE id = ?`).get(plan)).toEqual({
         total_amount: 30,
         currency: "usd",
         cuotas_totales: 3,

@@ -30,6 +30,7 @@
  * payments — a dollar stream's ABONO DE DIVISAS), and the arithmetic is in that currency's smallest
  * coin (whole pesos, a dollar or euro stream's cents).
  */
+import { minorAmountSql } from "./moneySql.js";
 import { cacheKeyCcBillingPart } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
@@ -119,10 +120,10 @@ export function streamFacturadoByCloseIso(accountId: number, currency: string): 
     () => {
       const rows = db
         .prepare(
-          `SELECT statement_date, monto_facturado AS amt
+          `SELECT statement_date, ${minorAmountSql("monto_facturado_minor", "currency")} AS amt
            FROM cc_statements
            WHERE account_id = ? AND currency = ?
-             AND monto_facturado IS NOT NULL AND monto_facturado > 0`
+             AND ${minorAmountSql("monto_facturado_minor", "currency")} IS NOT NULL AND ${minorAmountSql("monto_facturado_minor", "currency")} > 0`
         )
         .all(accountId, currency) as { statement_date: string; amt: number }[];
       const out = new Map<string, number>();

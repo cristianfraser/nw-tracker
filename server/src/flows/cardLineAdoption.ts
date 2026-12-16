@@ -14,6 +14,7 @@
  * line's own category override is keyed by line id (`snapshotLineCategories` /
  * `restoreLineCategories`).
  */
+import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
 import { buildExpenseKey } from "../expenseKeys.js";
 import { statementLineDateIso } from "../ccInstallmentPayBy.js";
@@ -128,7 +129,7 @@ export function ccLineRefFromRow(
 
 export const CC_LINE_REF_SELECT = `
   SELECT l.id, s.account_id, s.currency, l.transaction_date, l.posting_date, l.merchant,
-         l.amount, l.currency AS line_currency, l.installment_flag, l.nro_cuota_current, l.nro_cuota_total,
+         ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency AS line_currency, l.installment_flag, l.nro_cuota_current, l.nro_cuota_total,
          l.parser_row_id, l.flow_id
   FROM cc_statement_lines l
   JOIN cc_statements s ON s.id = l.statement_id`;

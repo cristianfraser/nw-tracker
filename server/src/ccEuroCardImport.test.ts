@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -173,7 +174,7 @@ describe("a euro card imported through the card statement import", () => {
   it("stores its lines in euros", () => {
     const rows = db
       .prepare(
-        `SELECT l.currency, l.amount FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+        `SELECT l.currency, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
          WHERE s.account_id = ? ORDER BY l.id`
       )
       .all(cardId) as { currency: string; amount: number }[];

@@ -39,6 +39,7 @@
  * show charges at the issuer's places adding up to half of it or more on one day — are reported
  * (`near_misses`), never written.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { isStatementSourceKind } from "./ccStatementSourceKind.js";
 import { billingMonthForCcStatement } from "./cards/statementMonth.js";
 import { statementFacturadoInFrameForBillingMonth } from "./ccFacturadoFinancingProjectionLines.js";
@@ -152,7 +153,7 @@ function financedFacturados(recorded: Set<string>): FinancedFacturado[] {
     const rows = db
       .prepare(
         `SELECT statement_date, period_to, pay_by, source_kind FROM cc_statements
-         WHERE account_id = ? AND currency = ? AND monto_facturado > 0`
+         WHERE account_id = ? AND currency = ? AND ${minorAmountSql("monto_facturado_minor", "currency")} > 0`
       )
       .all(accountId, frame) as { statement_date: string; period_to: string | null; pay_by: string | null; source_kind: string }[];
     const seen = new Set<string>();

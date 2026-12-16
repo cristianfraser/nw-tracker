@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -326,7 +327,7 @@ describe("bank cupo check", () => {
         db
           .prepare(
             `SELECT l.dedupe_key FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-             WHERE s.account_id = ? AND l.currency = 'usd' AND l.amount = 12.34 ORDER BY l.id`
+             WHERE s.account_id = ? AND l.currency = 'usd' AND ${minorAmountSql("l.amount_minor", "l.currency")} = 12.34 ORDER BY l.id`
           )
           .all(accountId) as { dedupe_key: string }[]
       ).map((r) => r.dedupe_key);

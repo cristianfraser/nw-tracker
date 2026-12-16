@@ -23,6 +23,7 @@
  * folds into the kept row's (the earlier arrival's assignments win, the older arrival stays,
  * `mergeFlowInto`), its evidence kept as history; the caller deletes the row.
  */
+import { minorAmountSql } from "../moneySql.js";
 import type { CardCanonicalLine, CardCanonicalStatement } from "nw-tracker-contracts";
 import { db } from "../db.js";
 import { assertStoredCardLineDates, storedLineColumns } from "./statementStorage.js";
@@ -80,6 +81,8 @@ export function storedDocumentLine(
 type StoredColumn = (typeof STORED)[number];
 const MINOR_STORED: ReadonlySet<StoredColumn> = new Set<StoredColumn>(["amount", "cuota_amount"]);
 const storedColumn = (c: StoredColumn) => (MINOR_STORED.has(c) ? `${c}_minor` : c);
+/** The stored columns as read: a money column from its whole coins, under its own name. */
+const STORED_SELECT_SQL = STORED.map((c) => (MINOR_STORED.has(c) ? `${minorAmountSql(`${c}_minor`, "currency")} AS ${c}` : c)).join(", ");
 
 /** The statement's bindings for `columns` of `row`: an amount as coins of the row's currency. */
 function lineBindings(row: StoredCardLine, columns: readonly StoredColumn[]): Record<string, unknown> {
@@ -177,7 +180,7 @@ const same = (a: unknown, b: unknown): boolean => (a ?? null) === (b ?? null) ||
 
 /** Whether line `lineId` already states exactly the stored document line `row` (a restate would write nothing). */
 export function cardLineStatesRow(lineId: number, row: StoredCardLine): boolean {
-  const stored = db.prepare(`SELECT ${STORED.join(", ")} FROM cc_statement_lines WHERE id = ?`).get(lineId) as StoredCardLine | undefined;
+  const stored = db.prepare(`SELECT ${STORED_SELECT_SQL} FROM cc_statement_lines WHERE id = ?`).get(lineId) as StoredCardLine | undefined;
   if (!stored) throw new Error(`card line ${lineId}: gone`);
   return STORED.every((c) => same(stored[c], row[c]));
 }
@@ -203,7 +206,7 @@ export function restateCardLineRow(lineId: number, accountId: number, row: Store
   if (!target) throw new Error(`card line ${lineId}: statement ${String(row.statement_id)} does not exist`);
   if (target.account_id !== accountId) throw new Error(`card line ${lineId}: statement ${String(row.statement_id)} is on account ${target.account_id}`);
   if (before.flow_id == null) throw new Error(`card line ${lineId}: has no flow`);
-  const stored = db.prepare(`SELECT ${STORED.join(", ")} FROM cc_statement_lines WHERE id = ?`).get(lineId) as StoredCardLine;
+  const stored = db.prepare(`SELECT ${STORED_SELECT_SQL} FROM cc_statement_lines WHERE id = ?`).get(lineId) as StoredCardLine;
   const differing = STORED.filter((c) => !same(stored[c], row[c]));
   if (differing.length === 0) return { before, changed: false, moneyOrDayChanged: false };
   const was = db

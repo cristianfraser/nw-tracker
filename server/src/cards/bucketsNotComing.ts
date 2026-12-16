@@ -14,6 +14,7 @@
  * — a statement, a feed close, a listing — settles it; an announced close passing with time is
  * settled by the next write. Idempotent: a settled bucket is empty.
  */
+import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
 import { listCcStatementsForAccount, type CcStatementRow } from "../ccStatementsDb.js";
 import { isStatementSourceKind } from "../ccStatementSourceKind.js";
@@ -48,7 +49,7 @@ export type CcBucketsNotComingResult = {
 type BucketLine = BucketSettlementLine & { kind: string | null; cuota_purchase_kind: string | null };
 
 const selBucketLines = db.prepare<[number]>(
-  `SELECT id, merchant, transaction_date, posting_date, amount, currency, installment_flag, kind, cuota_purchase_kind
+  `SELECT id, merchant, transaction_date, posting_date, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, installment_flag, kind, cuota_purchase_kind
    FROM cc_statement_lines WHERE statement_id = ? ORDER BY transaction_date, id`
 );
 

@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { importCcListingLines } from "./accountImports.js";
@@ -77,7 +78,7 @@ function creditLines(currency: "clp" | "usd", amount: number): { id: number; mer
   return db
     .prepare(
       `SELECT l.id, l.merchant FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-       WHERE s.account_id = ? AND l.currency = ? AND ROUND(l.amount, 2) = ROUND(?, 2)`
+       WHERE s.account_id = ? AND l.currency = ? AND ROUND(${minorAmountSql("l.amount_minor", "l.currency")}, 2) = ROUND(?, 2)`
     )
     .all(master, currency, -amount) as { id: number; merchant: string }[];
 }
@@ -162,7 +163,7 @@ describe("manual card payments", () => {
     });
     expect(creditLines("usd", 321.45).map((l) => l.merchant)).toEqual(["PAGO EN CAJA DIVISAS"]);
     expect(
-      db.prepare(`SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND l.amount = -321.45`).all(master)
+      db.prepare(`SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = -321.45`).all(master)
     ).toEqual([{ id: r.planted_line_id }]);
     // Its registration goes: a kept one would pair again.
     expect(db.prepare(`SELECT 1 FROM cc_planted_payment_lines WHERE line_id = ?`).get(r.planted_line_id)).toBeUndefined();
@@ -273,7 +274,7 @@ describe("manual card payments", () => {
     const offered = () => listCcPaymentMirrorCandidates().filter((c) => c.out.movement_id === Number(ins.lastInsertRowid));
     expect(offered()).toHaveLength(0);
     // Without the manual payment the same line would pair with the debit.
-    db.prepare(`DELETE FROM cc_manual_payments WHERE ROUND(amount) = 66611`).run();
+    db.prepare(`DELETE FROM cc_manual_payments WHERE currency = 'clp' AND amount_minor = 66611`).run();
     expect(offered()).toHaveLength(1);
   });
 

@@ -17,6 +17,7 @@
  * fx-converted like today, and is superseded by the PDF import that then links the real pair.
  */
 
+import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import { cardPrimaryStatementCurrency } from "./cards/cardCurrencies.js";
 import { debtFrameAmount } from "./ccLineFrameAmount.js";
@@ -50,7 +51,7 @@ type TraspasoLegRow = {
 export const TRASPASO_RATE_TOLERANCE_FACTOR = 1.25;
 
 const listTraspasoLegCandidates = db.prepare(
-  `SELECT l.id, s.statement_date, l.currency, l.amount
+  `SELECT l.id, s.statement_date, l.currency, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount
    FROM cc_statement_lines l
    JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND l.kind = 'card_debt_transfer'
@@ -61,7 +62,7 @@ const listTraspasoLegCandidates = db.prepare(
 const delLinkById = db.prepare(`DELETE FROM cc_traspaso_deuda_links WHERE id = ?`);
 
 const listLinkRowsForAccount = db.prepare(
-  `SELECT id, from_line_id, from_currency, from_amount, to_line_id, to_currency, to_amount
+  `SELECT id, from_line_id, from_currency, ${minorAmountSql("from_amount_minor", "from_currency")} AS from_amount, to_line_id, to_currency, ${minorAmountSql("to_amount_minor", "to_currency")} AS to_amount
    FROM cc_traspaso_deuda_links WHERE account_id = ?`
 );
 
@@ -71,7 +72,7 @@ const insLink = db.prepare(
 );
 
 const listLinksForAccount = db.prepare(
-  `SELECT t.from_line_id, t.to_currency, t.to_amount, s.statement_date
+  `SELECT t.from_line_id, t.to_currency, ${minorAmountSql("t.to_amount_minor", "t.to_currency")} AS to_amount, s.statement_date
    FROM cc_traspaso_deuda_links t
    JOIN cc_statement_lines l ON l.id = t.from_line_id
    JOIN cc_statements s ON s.id = l.statement_id

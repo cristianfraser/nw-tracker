@@ -18,6 +18,7 @@
  *
  * Reads the payment lines through the purchases module (view 5) and the statement headers itself.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { framePaymentLines, otherStreamDebtAbonoLines } from "./cards/purchases.js";
 import { headerCarriedByBodyLine, headerPaymentEvents, statementPaymentKey } from "./cards/headerPayments.js";
@@ -77,7 +78,7 @@ const stmtAccountName = db.prepare(`SELECT name FROM accounts WHERE id = ?`);
 // copies; dollar legs since migration 218). A leg whose close has no statement any more is bad stored state: listed with a null statement, and
 // `listCcPaymentEvidenceRows` throws on it.
 const stmtHeaderLegs = db.prepare(
-  `SELECT g.id AS leg_id, g.account_id, a.name AS account_name, g.statement_close_iso, g.currency, g.paid_on, g.amount,
+  `SELECT g.id AS leg_id, g.account_id, a.name AS account_name, g.statement_close_iso, g.currency, g.paid_on, ${minorAmountSql("g.amount_minor", "g.currency")} AS amount,
           (SELECT MIN(s.id) FROM cc_statements s
             WHERE s.account_id = g.account_id AND s.currency = g.currency
               AND s.statement_date = substr(g.statement_close_iso, 9, 2) || '/' || substr(g.statement_close_iso, 6, 2) || '/' || substr(g.statement_close_iso, 1, 4)

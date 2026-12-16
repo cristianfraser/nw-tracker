@@ -7,6 +7,7 @@
  * not (no merchant link, no proof: the row is written, reported, and the cupo gap folds the receipt's
  * line into it, the earlier arrival winning). Synthetic card, merchants and amounts.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
 import { insertLines } from "./cards/lineWrites.js";
@@ -44,7 +45,7 @@ function bciListing(rows: ReturnType<typeof listingLine>[], used: number, observ
 
 const linesOf = (amount: number) =>
   db
-    .prepare(`SELECT l.id, l.merchant, l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND l.amount = ?`)
+    .prepare(`SELECT l.id, l.merchant, l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = ?`)
     .all(cardId, amount) as { id: number; merchant: string; flow_id: number }[];
 const stamps = () => (db.prepare(`SELECT COUNT(*) AS n FROM flow_first_seen`).get() as { n: number }).n;
 

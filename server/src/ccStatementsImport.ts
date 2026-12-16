@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { DEFAULT_LISTING_ORDER, listedOldestFirst, type ListingOrder } from "nw-tracker-contracts";
 import { toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
@@ -241,6 +242,13 @@ const HEADER_COLUMNS = [
   "saldo_anterior", "abono", "compras_cargos", "deuda_total", "monto_facturado", "monto_pagado_anterior",
   "monto_pagado_anterior_date", "next_period_from", "next_period_to", "import_fingerprint",
 ] as const;
+const HEADER_MONEY_COLUMNS: ReadonlySet<string> = new Set([
+  "saldo_anterior", "abono", "compras_cargos", "deuda_total", "monto_facturado", "monto_pagado_anterior",
+]);
+/** The header columns as stored, each money column read from its whole coins. */
+const HEADER_SELECT_SQL = HEADER_COLUMNS.map((c) =>
+  HEADER_MONEY_COLUMNS.has(c) ? `${minorAmountSql(`${c}_minor`, "currency")} AS ${c}` : c
+).join(", ");
 
 /**
  * The statement's `cc_statements` row as the header upsert resolves it, read only: the row on file
@@ -275,7 +283,7 @@ export function resolveCcStatementHeader(
     );
   }
   if (!existing) return { statementId: null, unchanged: false, params };
-  const onFile = db.prepare(`SELECT ${HEADER_COLUMNS.join(", ")} FROM cc_statements WHERE id = ?`).get(existing.id) as Record<string, unknown>;
+  const onFile = db.prepare(`SELECT ${HEADER_SELECT_SQL} FROM cc_statements WHERE id = ?`).get(existing.id) as Record<string, unknown>;
   const unchanged = HEADER_COLUMNS.every((c) => (onFile[c] ?? null) === (params[c] ?? null));
   return { statementId: existing.id, unchanged, params };
 }

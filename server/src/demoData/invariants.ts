@@ -2,6 +2,7 @@
  * What must hold after a synthetic database is generated. A failure throws (the build fails; the live demo
  * keeps its previous version). The report is printed by the generate script.
  */
+import { minorAmountSql } from "../moneySql.js";
 import { checkDemoIncomeRegime } from "./incomeRegimes.js";
 import { foreignCashBalanceAt } from "../foreignCashAccounts.js";
 import type { EmploymentPayslipsApplyDetails } from "nw-tracker-contracts";
@@ -595,9 +596,9 @@ function checkAbroadCards(ledger: Ledger, ids: Map<Acct, number>, problems: stri
     const frame = cardBillingCurrency(cardId);
     const statements = db
       .prepare(
-        `SELECT s.id, s.statement_date, s.monto_facturado,
-                COALESCE((SELECT SUM(l.amount) FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 0 AND l.kind <> 'card_payment'), 0) AS charges,
-                COALESCE((SELECT SUM(l.cuota_amount) FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 1 AND l.nro_cuota_current >= 1), 0) AS cuotas,
+        `SELECT s.id, s.statement_date, ${minorAmountSql("s.monto_facturado_minor", "s.currency")} AS monto_facturado,
+                COALESCE((SELECT SUM(${minorAmountSql("l.amount_minor", "l.currency")}) FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 0 AND l.kind <> 'card_payment'), 0) AS charges,
+                COALESCE((SELECT SUM(${minorAmountSql("l.cuota_amount_minor", "l.currency")}) FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.currency = s.currency AND l.installment_flag = 1 AND l.nro_cuota_current >= 1), 0) AS cuotas,
                 (SELECT COUNT(*) FROM cc_statement_lines l WHERE l.statement_id = s.id) AS lines
            FROM cc_statements s WHERE s.account_id = ? AND s.source_kind != 'listing_open'`
       )
@@ -612,7 +613,7 @@ function checkAbroadCards(ledger: Ledger, ids: Map<Acct, number>, problems: stri
     }
     const paymentLines = db
       .prepare(
-        `SELECT l.transaction_date AS day, l.amount FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+        `SELECT l.transaction_date AS day, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
           WHERE s.account_id = ? AND l.currency = ? AND l.installment_flag = 0 AND l.kind = 'card_payment'`
       )
       .all(cardId, frame) as { day: string; amount: number }[];
@@ -722,7 +723,7 @@ function checkCardPlans(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, prob
     // open cycle is the next statement's.
     const story = ledger.plans.filter((p) => p.card === card.key && (p.preambleClose ?? p.firstClose) <= today);
     const rows = db
-      .prepare(`SELECT id, merchant, purchase_date, total_amount, currency, cuotas_totales FROM cc_installment_purchases WHERE account_id = ?`)
+      .prepare(`SELECT id, merchant, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales FROM cc_installment_purchases WHERE account_id = ?`)
       .all(cardId) as { id: number; merchant: string; purchase_date: string; total_amount: number; currency: string; cuotas_totales: number }[];
     if (rows.length !== story.length) problems.push(`${label}: ${story.length} plans in the story, ${rows.length} on file`);
     const split = cuotaSplitRuleOfIssuer(card.issuer);
@@ -741,7 +742,7 @@ function checkCardPlans(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, prob
         problems.push(`${label} ${p.merchant}: on file ${row.currency} ${row.total_amount} in ${row.cuotas_totales}, story ${p.currency} ${p.total} in ${p.cuotas}`);
       }
       const printed = db
-        .prepare(`SELECT cuota_current, amount, currency FROM cc_installment_payments WHERE purchase_id = ? AND cuota_current >= 1`)
+        .prepare(`SELECT cuota_current, ${minorAmountSql("amount_minor", "currency")} AS amount, currency FROM cc_installment_payments WHERE purchase_id = ? AND cuota_current >= 1`)
         .all(row.id) as { cuota_current: number; amount: number; currency: string }[];
       const issuerSplit = splitPrincipalIntoCuotaAmounts(p.total, p.cuotas, currencyMinorDigits(p.currency), split.split);
       for (const c of printed) {

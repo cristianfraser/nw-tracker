@@ -1,3 +1,4 @@
+import { minorAmountSql } from "../../src/moneySql.js";
 import { billingDetailCacheForAccount } from "../../src/ccBillingDetailCache.js";
 import { facturacionRowPlanCuotasByStream } from "../../src/ccBillingViews.js";
 import { cancelledInstallmentPurchaseIdsForAccount } from "../../src/ccInstallmentLedgerDb.js";
@@ -44,7 +45,7 @@ export function ccBilledCuotasIdentity(accountId: number): CcBilledCuotasMonth[]
 
 function streamIdentity(accountId: number, currency: string): Omit<CcBilledCuotasMonth, "currency">[] {
   const sumPrintedCuotas = db.prepare(
-    `SELECT COALESCE(SUM(cuota_amount), 0) AS billed FROM cc_statement_lines
+    `SELECT COALESCE(SUM(${minorAmountSql("cuota_amount_minor", "currency")}), 0) AS billed FROM cc_statement_lines
      WHERE statement_id = ? AND currency = ? AND installment_flag = 1 AND nro_cuota_current >= 1`
   );
   const billedByMonth = new Map<string, number>();
@@ -59,7 +60,7 @@ function streamIdentity(accountId: number, currency: string): Omit<CcBilledCuota
   if (cancelledIds.length > 0) {
     const rows = db
       .prepare(
-        `SELECT c.statement_period_month AS ym, SUM(c.amount) AS amount FROM cc_installment_payments c
+        `SELECT c.statement_period_month AS ym, SUM(${minorAmountSql("c.amount_minor", "c.currency")}) AS amount FROM cc_installment_payments c
          JOIN cc_installment_purchases p ON p.id = c.purchase_id
          WHERE c.purchase_id IN (${cancelledIds.map(() => "?").join(",")}) AND p.currency = ?
            AND (c.parser_row_id IS NULL OR c.parser_row_id NOT LIKE 'synthetic:%')

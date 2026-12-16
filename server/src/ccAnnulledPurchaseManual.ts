@@ -3,6 +3,7 @@
  * purchase as annulled by the bank, and undoing a manual mark. Both are card-line writes through the
  * funnel, so the owed walk, billing balances and valuations re-sync from the dates they touch.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { InputError } from "./inputError.js";
 import { db } from "./db.js";
@@ -35,7 +36,7 @@ export function markAnnulledPurchaseManually(accountId: number, lineId: number, 
   if (annulledOn > chileCalendarTodayYmd()) throw new InputError("annulled_on cannot be after today");
   const line = db
     .prepare(
-      `SELECT l.id, l.transaction_date, l.posting_date, l.amount, l.installment_flag, s.account_id, s.source_kind,
+      `SELECT l.id, l.transaction_date, l.posting_date, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.installment_flag, s.account_id, s.source_kind,
               EXISTS (SELECT 1 FROM cc_installment_purchases p WHERE p.flow_id = l.flow_id) AS under_plan
        FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE l.id = ?`
     )

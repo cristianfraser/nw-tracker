@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import express from "express";
@@ -113,9 +114,9 @@ describe("a manual card payment over HTTP in the issuer's currency", () => {
       .prepare(`SELECT from_account_id, to_account_id, amount, currency, flow_kind FROM movements WHERE id = ?`)
       .get(result.transfer_movement_id);
     expect(transfer).toEqual({ from_account_id: cashId, to_account_id: cardId, amount: 23.4, currency: "eur", flow_kind: "pago_tarjeta" });
-    const line = db.prepare(`SELECT amount, currency, kind FROM cc_statement_lines WHERE id = ?`).get(result.planted_line_id);
+    const line = db.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, currency, kind FROM cc_statement_lines WHERE id = ?`).get(result.planted_line_id);
     expect(line).toEqual({ amount: -23.4, currency: "eur", kind: "card_payment" });
-    const stored = db.prepare(`SELECT currency, amount FROM cc_manual_payments WHERE id = ?`).get(result.manual_payment_id);
+    const stored = db.prepare(`SELECT currency, ${minorAmountSql("amount_minor", "currency")} AS amount FROM cc_manual_payments WHERE id = ?`).get(result.manual_payment_id);
     expect(stored).toEqual({ currency: "eur", amount: 23.4 });
   });
 

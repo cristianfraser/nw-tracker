@@ -6,6 +6,7 @@
  * when one carried something the user filed, one notification says so, so an unattended nightly
  * import cannot lose it unnoticed.
  */
+import { minorAmountSql } from "../moneySql.js";
 import type { CardLineFiledAssignment, CardLineRemovedWithoutPair } from "nw-tracker-contracts";
 import { db } from "../db.js";
 import { insertAppMessage } from "../appMessages.js";
@@ -15,7 +16,7 @@ import { isAdditionalCardExpenseLine } from "../ccAdditionalCardLine.js";
 import { ADDITIONAL_CARD_CC_EXPENSE_SLUG } from "../ccExpenseCategories.js";
 
 const selLine = db.prepare(
-  `SELECT l.id, l.merchant, l.transaction_date, l.posting_date, l.amount, l.currency FROM cc_statement_lines l WHERE l.id = ?`
+  `SELECT l.id, l.merchant, l.transaction_date, l.posting_date, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency FROM cc_statement_lines l WHERE l.id = ?`
 );
 const has = (sql: string) => {
   const st = db.prepare(sql);

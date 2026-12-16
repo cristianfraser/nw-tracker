@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -69,7 +70,7 @@ let cardId = 0;
 function linesByAmount(): Map<number, { id: number; category: string | null }> {
   const rows = db
     .prepare(
-      `SELECT l.id, l.amount,
+      `SELECT l.id, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount,
               (SELECT c.slug FROM flow_categories a JOIN cc_expense_categories c ON c.id = a.category_id
                WHERE a.flow_id = l.flow_id) AS category
        FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id

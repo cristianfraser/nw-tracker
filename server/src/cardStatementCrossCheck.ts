@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { normalizeMerchantText } from "nw-tracker-contracts";
 import { merchantRenderingKey } from "./cards/merchantRendering.js";
 import type { CardStatementCurrency, CardStatementLine } from "nw-tracker-contracts";
@@ -27,7 +28,7 @@ function loadImportedLines(accountId: number, statementDate: string, currency: s
     .get(accountId, padCcStatementDate(statementDate), currency) as { id: number } | undefined;
   if (!statement) return null;
   const rows = db
-    .prepare(`SELECT merchant, CASE WHEN currency = ? THEN amount END AS amount FROM cc_statement_lines WHERE statement_id = ?`)
+    .prepare(`SELECT merchant, CASE WHEN currency = ? THEN ${minorAmountSql("amount_minor", "currency")} END AS amount FROM cc_statement_lines WHERE statement_id = ?`)
     .all(currency, statement.id) as { merchant: string | null; amount: number | null }[];
   return rows.map((r) => ({
     merchant: normalizeMerchantText(r.merchant),

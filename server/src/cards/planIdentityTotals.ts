@@ -11,6 +11,7 @@
  * (`installment:<id>`), never to an identity, so it is no candidate. Twin plans of identical
  * purchases share one total and their printed cuotas.
  */
+import { minorAmountSql } from "../moneySql.js";
 import { fromMinor, roundToMinor } from "nw-tracker-contracts/formats/money";
 import type { Database as DatabaseType } from "better-sqlite3";
 import { normalizeMerchantText } from "nw-tracker-contracts";
@@ -35,7 +36,7 @@ export function identityPlanTotals(
   const plans = (
     dbi
       .prepare(
-        `SELECT id, total_amount, currency, merchant FROM cc_installment_purchases
+        `SELECT id, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, merchant FROM cc_installment_purchases
          WHERE account_id = ? AND date(purchase_date) = date(?) AND cuotas_totales = ? AND source <> 'manual'
          ORDER BY id`
       )
@@ -46,7 +47,7 @@ export function identityPlanTotals(
       merchant: string | null;
     }[]
   ).filter((p) => normalizeMerchantText(p.merchant) === identity.merchantKey);
-  const printed = dbi.prepare(`SELECT amount FROM cc_installment_payments WHERE purchase_id = ? AND cuota_current >= 1`);
+  const printed = dbi.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount FROM cc_installment_payments WHERE purchase_id = ? AND cuota_current >= 1`);
   const byTotal = new Map<string, IdentityPlanTotal>();
   for (const p of plans) {
     const digits = minorDigits(p.currency);

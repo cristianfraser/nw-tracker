@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { importCcListingLines } from "./accountImports.js";
@@ -83,7 +84,7 @@ function lineIdsNamed(merchant: string, amount: number): number[] {
   return (
     db
       .prepare(
-        `SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND l.merchant = ? AND l.amount = ? ORDER BY l.id`
+        `SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? AND l.merchant = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = ? ORDER BY l.id`
       )
       .all(master, merchant, amount) as { id: number }[]
   ).map((r) => r.id);
@@ -170,7 +171,7 @@ describe("replaceRecurringPendingLines", () => {
       db
         .prepare(
           `SELECT l.id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-           WHERE s.account_id = ? AND l.merchant = 'VITEST CONVENIO' AND l.amount = ?`
+           WHERE s.account_id = ? AND l.merchant = 'VITEST CONVENIO' AND ${minorAmountSql("l.amount_minor", "l.currency")} = ?`
         )
         .get(master, pesos) as { id: number }
     ).id;

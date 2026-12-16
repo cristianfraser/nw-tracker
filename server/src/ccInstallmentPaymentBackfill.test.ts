@@ -3,6 +3,7 @@
  * card: which cuotas it infers, where it dates them, at what amount, and that it only ever
  * touches its own `synthetic:cuota-N` rows. Dates in 2087.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { backfillMissingInstallmentPaymentsForPlans } from "./ccInstallmentPaymentBackfill.js";
@@ -49,7 +50,7 @@ describe("backfillMissingInstallmentPaymentsForPlans", () => {
 
   const rows = (planId: number) =>
     db
-      .prepare(`SELECT pay_by_date, amount, cuota_current, cuota_total, parser_row_id, source_pdf FROM cc_installment_payments WHERE purchase_id = ? ORDER BY cuota_current, pay_by_date`)
+      .prepare(`SELECT pay_by_date, ${minorAmountSql("amount_minor", "currency")} AS amount, cuota_current, cuota_total, parser_row_id, source_pdf FROM cc_installment_payments WHERE purchase_id = ? ORDER BY cuota_current, pay_by_date`)
       .all(planId) as { pay_by_date: string; amount: number; cuota_current: number | null; cuota_total: number; parser_row_id: string; source_pdf: string | null }[];
 
   it("fills the cuotas before the first one printed, spread from the purchase day", () => {
