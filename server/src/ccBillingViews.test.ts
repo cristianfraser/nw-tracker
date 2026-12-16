@@ -7,7 +7,7 @@ import {
   buildFacturaciones,
   facturadoFromOpenMonthStatementLines,
 } from "./ccBillingViews.js";
-import { openCyclePaymentsByStream, streamsFrameSum } from "./ccBillingBalances.js";
+import { openCycleChargesByStream, openCyclePaymentsByStream, streamsFrameSum } from "./ccBillingBalances.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import {
   ccInstallmentsDbApiPayload,
@@ -17,7 +17,7 @@ import {
 import { latestCreditCardBillingBalanceTotalClp } from "./ccCreditCardValuations.js";
 import { currencyMinorDigits } from "./displayUnits.js";
 import { ccOwedByCurrencyAtYmd } from "./ccOwedWalk.js";
-import { cardStreams } from "./cards/cardCurrencies.js";
+import { cardBillingCurrency, cardStreams } from "./cards/cardCurrencies.js";
 import {
   ensureVitestCreditCardFixtures,
   getVitestSantanderCcMasterAccountId,
@@ -41,6 +41,19 @@ import { listingLineFromCardListingLine } from "./cardListingLines.js";
 // undo those valuation writes, so snapshot valuations and restore exact rows in afterAll.
 const restoreValuations = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
 afterAll(() => restoreValuations());
+
+
+/**
+ * The open cycle's lines in the card's other streams, in the statement frame (the stored mid the
+ * month detail converts at). The facturación row shows those streams at what they cost (today's
+ * live mid while unpaid), so the two surfaces agree on the frame stream, not on the converted total.
+ */
+function openCycleOtherStreamsInStatementFrame(accountId: number, billingMonth: string): number {
+  const frame = cardBillingCurrency(accountId);
+  let sum = 0;
+  for (const [currency, p] of openCycleChargesByStream(accountId, billingMonth)) if (currency !== frame) sum += p.frame;
+  return sum;
+}
 
 describe("billingDetailBalance", () => {
   it("balance = facturado + post-close plan remainder (billed cuota rides inside facturado only)", () => {
@@ -255,7 +268,8 @@ describe("buildBillingDetailByMonth", () => {
         const factAfter = buildFacturaciones(master.id, payload.months).find(
           (f) => f.billing_month === openBm
         );
-        expect(factAfter?.facturado_total).toBe(after!.total_facturado);
+        expect(factAfter).toBeDefined();
+        expect(factAfter!.facturado! + openCycleOtherStreamsInStatementFrame(master.id, openBm)).toBe(after!.total_facturado);
         // Balance, in contrast, DOES net the PAGO: it moves by the charges less the payment.
         expect(after!.balance_statement - before.balance_statement).toBe(chargeA + chargeB - pagoClp);
       } finally {
@@ -373,16 +387,15 @@ describe("buildFacturaciones", () => {
     recomputeCcBillingMonthBalances(master.id);
     const payload = ccInstallmentsDbApiPayload(master.id);
     const fact = buildFacturaciones(master.id, payload.months);
-    const withFacturado = fact.filter((f) => (f.facturado_total ?? 0) > 0);
-    if (withFacturado.length === 0) throw new Error("the Vitest person's card lacks the state this test reads");
-    const row = withFacturado[0]!;
+    const row = fact.find((f) => f.is_open_month && (f.facturado_total ?? 0) > 0);
+    if (!row) throw new Error("the Vitest person's card lacks the state this test reads");
     const det = buildBillingDetailByMonth(master.id, payload.months).find(
       (d) => d.billing_month === row.billing_month
     );
     expect(row.facturado_total).toBeGreaterThan(0);
     expect(row.close_date_iso).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(det).toBeDefined();
-    expect(det!.total_facturado).toBe(row.facturado_total);
+    expect(det!.total_facturado).toBe(row.facturado! + openCycleOtherStreamsInStatementFrame(master.id, row.billing_month));
   });
 
   it("open month facturado_total equals facturado_clp plus facturado_usd_clp", () => {
