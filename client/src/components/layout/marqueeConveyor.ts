@@ -15,6 +15,9 @@
  *   A figure that changes while on screen overflows or leaves room inside its slot and moves
  *   nothing around it. A copy's slots get their true widths back only while the copy is off
  *   screen: when it goes back on at the right end, or while it waits there.
+ * - A hand can hold the strip (`grab`), move it either way (`dragBy`) and let go (`release`),
+ *   which glides on with the hand's speed and slows to a stop. Meanwhile the clock is paused and
+ *   set by hand, and a copy that a backward drag uncovers on the left comes over from the right.
  */
 
 /** Marks a figure whose width is locked while its copy is on screen. */
@@ -31,6 +34,25 @@ const REBASE_HIDDEN_PX = 20_000;
 const OFFSCREEN_MARGIN_PX = 48;
 /** The slowest the track moves before it is paused under the pointer. */
 const SLOWEST_RATE = 0.05;
+/** While held by hand, the position is kept at least this far from zero (a drag goes backwards). */
+const HELD_FLOOR_PX = 2_000;
+/** Where a held position is put back when it nears zero or `REBASE_PX`. */
+const HELD_REBASE_TO_PX = 20_000;
+/** The glide after a release slows by e every this many ms (a phone's scroll feel). */
+const GLIDE_TIME_CONSTANT_MS = 325;
+/** A release slower than this (px/ms) does not glide; a glide ends below it. */
+const GLIDE_MIN_SPEED = 0.02;
+/** The longest frame a glide steps over at once (a frame lost to the main thread). */
+const GLIDE_MAX_STEP_MS = 50;
+
+export type MarqueeReleaseOptions = {
+  /** Start again after the glide (a touch); omitted, the last `rampMotion` decides (a mouse still over the strip). */
+  resume?: boolean;
+  /** How long the strip stands before starting again. */
+  resumeDelayMs: number;
+  /** How long it takes to get back to full speed. */
+  rampMs: number;
+};
 
 type PlacedCopy = { id: number; el: HTMLElement; x: number; width: number };
 
@@ -77,6 +99,13 @@ export class MarqueeConveyor {
   private destroyed = false;
   /** A copy was asked for and has not been rendered yet. */
   private awaitingCopy = false;
+  /** Held by a hand, or gliding after it let go: the clock is paused and set by hand. */
+  private held = false;
+  private glideFrame: number | null = null;
+  private resumeTimer: number | null = null;
+  /** Whether the strip should move once nothing holds it (the pointer over it says no). */
+  private wantsMotion = true;
+  private releaseOptions: MarqueeReleaseOptions = { resumeDelayMs: 0, rampMs: 0 };
 
   constructor(
     private readonly root: HTMLElement,
@@ -150,6 +179,10 @@ export class MarqueeConveyor {
    * takes the animations off the compositor.
    */
   rampMotion(moving: boolean, rampMs: number): void {
+    this.wantsMotion = moving;
+    // Held or gliding: the release starts it again (or not) once the hand is done.
+    if (this.held) return;
+    this.cancelResume();
     if (this.rampFrame != null) cancelAnimationFrame(this.rampFrame);
     this.rampFrame = null;
     if (moving && this.clock.playState === "paused") this.resumeClock(SLOWEST_RATE);
@@ -177,8 +210,61 @@ export class MarqueeConveyor {
     this.rampFrame = requestAnimationFrame(step);
   }
 
+  /** A hand holds the strip: it stops where it is, at once (a glide in progress too). */
+  grab(): void {
+    if (this.destroyed) return;
+    this.cancelResume();
+    if (this.rampFrame != null) cancelAnimationFrame(this.rampFrame);
+    this.rampFrame = null;
+    if (this.glideFrame != null) cancelAnimationFrame(this.glideFrame);
+    this.glideFrame = null;
+    this.held = true;
+    if (this.clock.playState !== "paused") this.pauseClock();
+    this.followClock();
+    this.scheduleRecycle();
+  }
+
+  /** The hand moved `dxPx` (rightward positive): the strip moves with it. */
+  dragBy(dxPx: number): void {
+    if (!this.held || this.glideFrame != null || dxPx === 0) return;
+    this.setHeldPosition(this.travelledPx() - dxPx);
+  }
+
+  /**
+   * The hand let go, moving at `velocityPxPerMs` (rightward positive): the strip glides on and
+   * slows to a stop, then starts again if it should (`options`).
+   */
+  release(velocityPxPerMs: number, options: MarqueeReleaseOptions): void {
+    if (!this.held || this.destroyed) return;
+    this.releaseOptions = options;
+    if (options.resume !== undefined) this.wantsMotion = options.resume;
+    // The strip moves against the hand's direction in position terms: a rightward fling goes back.
+    let velocity = -velocityPxPerMs;
+    if (Math.abs(velocity) < GLIDE_MIN_SPEED) {
+      this.settle();
+      return;
+    }
+    let lastAt: number | null = null;
+    const step = (now: number) => {
+      if (this.destroyed) return;
+      const dt = lastAt == null ? 0 : Math.min(GLIDE_MAX_STEP_MS, Math.max(0, now - lastAt));
+      lastAt = now;
+      this.setHeldPosition(this.travelledPx() + velocity * dt);
+      velocity *= Math.exp(-dt / GLIDE_TIME_CONSTANT_MS);
+      if (Math.abs(velocity) < GLIDE_MIN_SPEED) {
+        this.glideFrame = null;
+        this.settle();
+        return;
+      }
+      this.glideFrame = requestAnimationFrame(step);
+    };
+    this.glideFrame = requestAnimationFrame(step);
+  }
+
   destroy(): void {
     this.destroyed = true;
+    this.cancelResume();
+    if (this.glideFrame != null) cancelAnimationFrame(this.glideFrame);
     if (this.recycleTimer != null) clearTimeout(this.recycleTimer);
     if (this.rampFrame != null) cancelAnimationFrame(this.rampFrame);
     this.resizeObserver.disconnect();
@@ -323,6 +409,15 @@ export class MarqueeConveyor {
     if (this.recycleTimer != null) clearTimeout(this.recycleTimer);
     this.recycleTimer = null;
     if (this.destroyed) return;
+    this.recycleForward();
+    // Held: the position is kept in range by `setHeldPosition`.
+    if (!this.held && this.travelledPx() > REBASE_PX) this.rebase();
+    this.cover();
+    this.scheduleRecycle();
+  };
+
+  /** Copies that left the strip on the left go back on at the right end. */
+  private recycleForward(): void {
     const travelled = this.travelledPx();
     // Everything is behind (a long time hidden): start again at the strip's left edge.
     if (this.placed.length > 0 && this.rightEdgePx() <= travelled) {
@@ -349,10 +444,58 @@ export class MarqueeConveyor {
       this.place(first);
       this.placed.push(first);
     }
-    if (this.travelledPx() > REBASE_PX) this.rebase();
+  }
+
+  /**
+   * A backward drag uncovered the strip's left edge: the rightmost copy, while it waits off screen
+   * at the right, comes over to the left end, with its true widths (nobody sees it move).
+   */
+  private recycleBackward(): void {
+    const travelled = this.travelledPx();
+    const visibleRight = travelled + this.stripPx() + OFFSCREEN_MARGIN_PX;
+    for (let guard = this.placed.length; guard > 0; guard--) {
+      const first = this.placed[0];
+      const last = this.placed.at(-1);
+      if (first == null || last == null || first === last || first.x <= travelled || last.x < visibleRight) break;
+      this.placed.pop();
+      lockSlots(last.el, false);
+      last.width = measuredWidth(last.el);
+      last.x = first.x - last.width;
+      this.place(last);
+      this.placed.unshift(last);
+    }
+  }
+
+  /** Held: the clock is set to `px` by hand, kept away from zero and `REBASE_PX`, the strip kept covered. */
+  private setHeldPosition(px: number): void {
+    let at = px;
+    if (at < HELD_FLOOR_PX || at > REBASE_PX) {
+      this.shiftCopies(HELD_REBASE_TO_PX - at);
+      at = HELD_REBASE_TO_PX;
+    }
+    this.clock.currentTime = (at / this.speed) * 1000;
+    this.followClock();
+    this.recycleForward();
+    this.recycleBackward();
     this.cover();
-    this.scheduleRecycle();
-  };
+  }
+
+  /** Nothing holds the strip any more: it starts again after the release's pause, or stays. */
+  private settle(): void {
+    this.held = false;
+    this.cancelResume();
+    if (!this.wantsMotion) return;
+    const { resumeDelayMs, rampMs } = this.releaseOptions;
+    this.resumeTimer = window.setTimeout(() => {
+      this.resumeTimer = null;
+      if (!this.destroyed && !this.held) this.rampMotion(true, rampMs);
+    }, resumeDelayMs);
+  }
+
+  private cancelResume(): void {
+    if (this.resumeTimer != null) clearTimeout(this.resumeTimer);
+    this.resumeTimer = null;
+  }
 
   private scheduleRecycle(): void {
     if (this.recycleTimer != null) clearTimeout(this.recycleTimer);
@@ -382,7 +525,8 @@ export class MarqueeConveyor {
 
   private onVisibilityChange = (): void => {
     if (document.visibilityState === "hidden") {
-      if (this.travelledPx() > REBASE_HIDDEN_PX) this.rebase();
+      // Held: the position is kept in range by `setHeldPosition`.
+      if (!this.held && this.travelledPx() > REBASE_HIDDEN_PX) this.rebase();
       return;
     }
     // Timers were throttled while hidden: catch up before the strip is seen.

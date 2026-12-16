@@ -54,3 +54,17 @@
 .still .copy {
   position: static;
 }
+
+/* A hand can drag the strip either way (a side feature: the cursor stays the default): no text
+   selection, no iOS callout, and a vertical swipe still scrolls the page (the moving strip takes
+   only horizontal moves; the still one scrolls natively). */
+.root {
+  -webkit-touch-callout: none;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.moving {
+  touch-action: pan-y;
+}

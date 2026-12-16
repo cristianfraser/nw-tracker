@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { cn } from "../../cn";
 import { MARQUEE_SLOT_ATTRIBUTE, MarqueeConveyor } from "./marqueeConveyor";
 import styles from "./AppMarquee.module.css";
@@ -14,6 +14,154 @@ type Props = {
 const HOVER_RAMP_MS = 280;
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+/** How far a pointer moves before it drags the strip (a shorter move is a tap). */
+const DRAG_THRESHOLD_PX = 5;
+/** The release speed is the hand's over its last this many ms of movement. */
+const VELOCITY_WINDOW_MS = 100;
+/**
+ * A hand that stops and lets go within this long still throws at full speed (letting go is
+ * rarely at the very instant the hand stops).
+ */
+const REST_GRACE_MS = 80;
+/** After the grace, the throw fades out over this long: a hand that rested longer throws nothing. */
+const REST_FADE_MS = 250;
+/** A move shorter than this is a resting hand's jitter, not movement: it does not reset the rest. */
+const JITTER_PX = 1.5;
+/** The fastest throw the strip takes (px/ms). */
+const MAX_THROW_SPEED = 4;
+/** After a touch lets go, the strip stands this long (to read) before starting again. */
+const TOUCH_RESUME_DELAY_MS = 1000;
+/** A click right after a drag ended is the drag's, not a tap. */
+const CLICK_AFTER_DRAG_MS = 300;
+/** A drag lets go once the pointer is this far above or below the strip (a hand drifts a little). */
+const LEAVE_SLOP_Y_PX = 16;
+/**
+ * A drag lets go once the pointer is this close to the window's left or right edge: where the
+ * strip runs to the edge, the pointer cannot leave it sideways.
+ */
+const VIEWPORT_EDGE_PX = 2;
+
+type DragHandlers = {
+  /** A pointer went down (`touch`: not a mouse). */
+  onGrab: (touch: boolean) => void;
+  /** The pointer dragged this far since the last call (rightward positive). */
+  onDrag: (dxPx: number) => void;
+  /**
+   * The pointer let go, moving at this speed (px/ms, rightward positive; 0 for a tap or a cancel).
+   * `away`: it was let go away from the strip (the pointer left it, another app took focus).
+   */
+  onRelease: (velocityPxPerMs: number, touch: boolean, away: boolean) => void;
+};
+
+type DragState = {
+  pointerId: number;
+  touch: boolean;
+  startX: number;
+  lastX: number;
+  dragging: boolean;
+  samples: { t: number; x: number }[];
+};
+
+/**
+ * The throw: the hand's speed over its last `VELOCITY_WINDOW_MS` of movement, kept whole for a
+ * hand that let go within `REST_GRACE_MS` of stopping, then fading (ease-out) to nothing over
+ * `REST_FADE_MS` of rest.
+ */
+function releaseVelocity(samples: DragState["samples"], releasedAt: number): number {
+  const last = samples.at(-1);
+  const first = samples.find((sample) => last != null && last.t - sample.t <= VELOCITY_WINDOW_MS);
+  if (last == null || first == null || last === first) return 0;
+  const velocity = (last.x - first.x) / (last.t - first.t);
+  const fade = Math.min(1, Math.max(0, releasedAt - last.t - REST_GRACE_MS) / REST_FADE_MS);
+  const kept = velocity * (1 - fade) ** 2;
+  return Math.max(-MAX_THROW_SPEED, Math.min(MAX_THROW_SPEED, kept));
+}
+
+/**
+ * Pointer handlers that drag the strip: the strip takes the pointer when it goes down (so it hears
+ * every move), and a move past `DRAG_THRESHOLD_PX` drags; a shorter one stays a tap. `mouseOnly`:
+ * touches are left to the browser (the still strip scrolls natively).
+ *
+ * The strip is only held while the pointer is on it: a pointer that leaves it (sideways, more
+ * than `LEAVE_SLOP_Y_PX` above or below, or to the window's side edge) lets go there, as a
+ * release, glide included. A drag also
+ * ends when its `pointerup` never comes (the browser dropped the capture): on a lost capture, on a
+ * move that has no button down, and when the window loses focus, each without a glide.
+ */
+function useMarqueeDrag(handlers: DragHandlers, mouseOnly: boolean) {
+  const drag = useRef<DragState | null>(null);
+  const clickBlockedUntil = useRef(0);
+  const onReleaseRef = useRef(handlers.onRelease);
+  useLayoutEffect(() => {
+    onReleaseRef.current = handlers.onRelease;
+  });
+
+  const finish = (pointerId: number | null, releasedAt: number, thrown: boolean, away: boolean) => {
+    const state = drag.current;
+    if (state == null || (pointerId != null && pointerId !== state.pointerId)) return;
+    drag.current = null;
+    if (state.dragging) clickBlockedUntil.current = performance.now() + CLICK_AFTER_DRAG_MS;
+    const velocity = state.dragging && thrown ? releaseVelocity(state.samples, releasedAt) : 0;
+    onReleaseRef.current(velocity, state.touch, away);
+  };
+  const end = (e: ReactPointerEvent<HTMLElement>, thrown: boolean, away = false) => finish(e.pointerId, e.timeStamp, thrown, away);
+
+  // The window losing focus (another app, a dialog) takes the button's release with it.
+  useEffect(() => {
+    const onBlur = () => finish(null, performance.now(), false, true);
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+  }, []);
+
+  return {
+    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
+      const touch = e.pointerType !== "mouse";
+      if ((mouseOnly && touch) || e.button !== 0 || drag.current != null) return;
+      drag.current = { pointerId: e.pointerId, touch, startX: e.clientX, lastX: e.clientX, dragging: false, samples: [] };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      handlers.onGrab(touch);
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
+      const state = drag.current;
+      if (state == null || e.pointerId !== state.pointerId) return;
+      const box = e.currentTarget.getBoundingClientRect();
+      const left = Math.max(box.left, VIEWPORT_EDGE_PX);
+      const right = Math.min(box.right, window.innerWidth - VIEWPORT_EDGE_PX);
+      const onStrip =
+        e.clientX > left && e.clientX < right && e.clientY >= box.top - LEAVE_SLOP_Y_PX && e.clientY <= box.bottom + LEAVE_SLOP_Y_PX;
+      // The button was let go where no `pointerup` reached us.
+      if (!state.touch && (e.buttons & 1) === 0) {
+        end(e, false, !onStrip);
+        return;
+      }
+      if (!state.dragging && Math.abs(e.clientX - state.startX) >= DRAG_THRESHOLD_PX) state.dragging = true;
+      if (state.dragging) {
+        // Up to the strip's edge: the part of the move past it is not the strip's.
+        const x = Math.min(right, Math.max(left, e.clientX));
+        handlers.onDrag(x - state.lastX);
+        state.lastX = x;
+        const lastSample = state.samples.at(-1);
+        if (lastSample == null || Math.abs(x - lastSample.x) >= JITTER_PX) state.samples.push({ t: e.timeStamp, x });
+        while (state.samples.length > 2 && e.timeStamp - (state.samples[0]?.t ?? e.timeStamp) > VELOCITY_WINDOW_MS) state.samples.shift();
+      }
+      if (!onStrip) {
+        // Let go where it left, with the speed it had.
+        end(e, true, true);
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    },
+    onPointerUp: (e: ReactPointerEvent<HTMLElement>) => end(e, true),
+    onPointerCancel: (e: ReactPointerEvent<HTMLElement>) => end(e, false),
+    // After a `pointerup` this finds nothing to end; without one (capture dropped) it is the release.
+    onLostPointerCapture: (e: ReactPointerEvent<HTMLElement>) => end(e, false, true),
+    onClickCapture: (e: ReactMouseEvent<HTMLElement>) => {
+      if (performance.now() > clickBlockedUntil.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+  };
+}
 
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => window.matchMedia(REDUCED_MOTION_QUERY).matches);
@@ -49,8 +197,10 @@ export function MarqueeSlot({ children, className }: { children: ReactNode; clas
  * their separators): text or a fragment's loose text directly under the marquee would stand still.
  * Keep a cell narrower than the window (`useMarqueeGroupSize`; see the conveyor's header).
  *
- * The pointer slows it to a stop and lets it pick up again. With reduced motion the strip stands
- * still and scrolls by hand.
+ * The pointer slows it to a stop and lets it pick up again. A mouse or a finger can drag it
+ * either way; let go, it glides on and slows to a stop (a finger's release then starts it again
+ * after a pause, a mouse's when the pointer leaves). With reduced motion the strip stands still and
+ * scrolls by hand (a finger natively, a mouse by dragging, without a glide).
  */
 export function AppMarquee({ children, speed = 45, className }: Props) {
   const reducedMotion = usePrefersReducedMotion();
@@ -90,9 +240,35 @@ export function AppMarquee({ children, speed = 45, className }: Props) {
     conveyorRef.current?.sync(copyEls.current);
   });
 
+  const conveyorDrag = useMarqueeDrag(
+    {
+      onGrab: () => conveyorRef.current?.grab(),
+      onDrag: (dx) => conveyorRef.current?.dragBy(dx),
+      onRelease: (velocity, touch, away) =>
+        conveyorRef.current?.release(velocity, {
+          // A mouse still over the strip: it starts again when it leaves.
+          resume: touch || away ? true : undefined,
+          resumeDelayMs: touch ? TOUCH_RESUME_DELAY_MS : 0,
+          rampMs: HOVER_RAMP_MS,
+        }),
+    },
+    false
+  );
+  const stillRef = useRef<HTMLDivElement>(null);
+  const stillDrag = useMarqueeDrag(
+    {
+      onGrab: () => {},
+      onDrag: (dx) => {
+        if (stillRef.current != null) stillRef.current.scrollLeft -= dx;
+      },
+      onRelease: () => {},
+    },
+    true
+  );
+
   if (reducedMotion) {
     return (
-      <div className={cn(styles.root, styles.still, className)}>
+      <div ref={stillRef} className={cn(styles.root, styles.still, className)} {...stillDrag}>
         <div className={styles.copy}>{children}</div>
       </div>
     );
@@ -101,7 +277,8 @@ export function AppMarquee({ children, speed = 45, className }: Props) {
   return (
     <div
       ref={rootRef}
-      className={cn(styles.root, className)}
+      className={cn(styles.root, styles.moving, className)}
+      {...conveyorDrag}
       // A mouse only: a touch leaves no «pointer left» to start it again.
       onPointerEnter={(e) => {
         if (e.pointerType === "mouse") conveyorRef.current?.rampMotion(false, HOVER_RAMP_MS);
