@@ -300,6 +300,8 @@ export const conditionTriageJobResultSchema = z
         })
         .strict()
     ),
+    /** The job gave way to a deploy before it was done: what it did not reach is taken up by the next job. */
+    yielded: z.boolean(),
     failure: z.string().max(500).nullable(),
   })
   .strict();

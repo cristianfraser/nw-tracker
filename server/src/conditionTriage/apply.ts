@@ -279,8 +279,6 @@ function confirmingUnitOf(key: string): { poll: "hourly" | "nightly"; unit: stri
  * The worker's proof on its work copy (§3.3): the option's actions written and judged, then rolled
  * back. Takes the option before it has a proof; a refusal (an action the hand-entry path refuses, a
  * movement already booked) comes back as `{ proof: null, refusal }` and the option is kept as text.
- *
- * @public the triage worker (`server/scripts/condition-triage.ts`) calls it on its work copy.
  */
 export function proveOption(
   conditionKey: string,

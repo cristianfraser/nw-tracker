@@ -183,7 +183,7 @@ describe("condition triage, over HTTP", () => {
     const posted = await call<{ id: number; auto: string }>("POST", "/api/conditions/findings", finding(firstJob, 0.1, -0.1));
     expect(posted.status).toBe(201);
     expect(posted.body.auto).toMatch(/not applied automatically/);
-    completeClaimedJob(firstJob, { ok: true, result: { conditions: [{ key: KEY, episode_message_id: episodeOf(KEY), outcome: "finding", detail: null }], failure: null }, error: null }, new Date());
+    completeClaimedJob(firstJob, { ok: true, result: { conditions: [{ key: KEY, episode_message_id: episodeOf(KEY), outcome: "finding", detail: null }], yielded: false, failure: null }, error: null }, new Date());
 
     const movementsBefore = (db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE to_account_id = ?`).get(stock) as { n: number }).n;
     const preview = await call<ConditionFindingApplyResponse>("POST", `/api/conditions/findings/${posted.body.id}/apply`, { option: "a", dry_run: true });

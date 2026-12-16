@@ -128,7 +128,7 @@ describe("fix reviews", () => {
     expect((await call("GET", `/api/conditions/findings/${findingId}/review/files/..%2Fsecret.db`)).status).toBe(404);
 
     // The job ends having built it: nothing is failed.
-    completeClaimedJob(firstJob, { ok: true, result: { conditions: [], failure: null }, error: null }, new Date());
+    completeClaimedJob(firstJob, { ok: true, result: { conditions: [], yielded: false, failure: null }, error: null }, new Date());
     expect((await call<ConditionFixReviewDto>("GET", `/api/conditions/findings/${findingId}/review?option=a`)).body.status).toBe("ready");
 
     const ack = await call<ConditionFixReviewDto>("POST", `/api/conditions/findings/${findingId}/review/acknowledge`, { option: "a" });
@@ -138,7 +138,7 @@ describe("fix reviews", () => {
   it("fails a review the job ended without, and prunes reviews past their days", async () => {
     await call("POST", `/api/conditions/findings/${findingId}/review`, { option: "b" });
     const claim = claimNextJob("condition.triage", "vitest", new Date());
-    completeClaimedJob(claim.job!.id, { ok: true, result: { conditions: [], failure: null }, error: null }, new Date());
+    completeClaimedJob(claim.job!.id, { ok: true, result: { conditions: [], yielded: false, failure: null }, error: null }, new Date());
     const b = await call<ConditionFixReviewDto>("GET", `/api/conditions/findings/${findingId}/review?option=b`);
     expect(b.body).toMatchObject({ status: "failed", error: expect.stringMatching(/ended without building it/) });
 

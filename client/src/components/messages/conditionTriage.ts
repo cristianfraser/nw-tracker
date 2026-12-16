@@ -99,7 +99,7 @@ function numberOf(v: unknown): number | null {
 }
 
 /**
- * One action as a sentence: «Create on VOO (against Fintual USD): 2026-12-14 · Stock buy 0,0215 VOO ·
+ * One action as a sentence: «Create on ZZ (against Broker USD): 2096-01-14 · Stock buy 0,0215 ZZ ·
  * US$12,34», built from the action's structured fields and the finding's account labels through i18n
  * and the shared formatters. A field the body lacks reads «—» (the model's body is not validated field
  * by field).

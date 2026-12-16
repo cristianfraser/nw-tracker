@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The condition triage worker (docs/condition-triage-plan.md §1.3): every minute it claims a queued
+  `condition.triage` job, if the queue grants one, and runs it. Install from the TRIAGE WORKTREE
+  (no cfraser/, .env or PARSERS.md; the worker refuses beside them) with:
+
+      scripts/install-triage-agent.sh
+
+  A template: the installer fills __REPO_ROOT__ and __PATH__ (scripts/agent-plist.sh). This
+  machine's settings live only in the installed copy and are kept by every reinstall:
+  NW_CONDITION_TRIAGE_DIR (the server's triage folder, in the main checkout's server/data),
+  CONDITION_TRIAGE_MAIN_CHECKOUT, CONDITION_TRIAGE_SUDO_USER, CONDITION_TRIAGE_HANDOFF_DIR,
+  CONDITION_TRIAGE_MODEL and CONDITION_TRIAGE_SEND (off: the shadow fortnight of §5).
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.user.nw-tracker-triage</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>__REPO_ROOT__/scripts/condition-triage.sh</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>__REPO_ROOT__</string>
+	<key>StartInterval</key>
+	<integer>60</integer>
+	<key>StandardOutPath</key>
+	<string>__REPO_ROOT__/server/data/condition-triage-worker.log</string>
+	<key>StandardErrorPath</key>
+	<string>__REPO_ROOT__/server/data/condition-triage-worker.log</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>__PATH__</string>
+	</dict>
+	<key>ProcessType</key>
+	<string>Background</string>
+</dict>
+</plist>

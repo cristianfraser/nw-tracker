@@ -23,6 +23,8 @@ export const brokerListedMovementSchema = z
     units: z.number().nullable(),
     counter_amount: z.number().nullable(),
     counter_currency: z.string().nullable(),
+    /** The list's own label (the booked note's head); absent on compares stored before it was kept. */
+    title: z.string().optional(),
   })
   .strict();
 export type BrokerListedMovement = z.infer<typeof brokerListedMovementSchema>;

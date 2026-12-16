@@ -1,0 +1,109 @@
+/**
+ * The model's answer and its map back (docs/condition-triage-plan.md §3.1). The model answers about
+ * the reproduction, in the bundle's references, never in values: its texts carry no digit outside a
+ * `{ref}` (a synthetic figure means nothing on the real ledger), a fix it proposes is «book the
+ * listed movement L<n>», and a transient finding says in how many days the broker should agree.
+ * `mapFinding` turns that into a finding about the real rows: each `{ref}` becomes the real row's
+ * description, each evidence ref its real `table:id`, each listed booking the action the list's
+ * import would write (`listedMissingAction`). An option whose reference does not map is kept as
+ * text. A violated rule throws `ModelAnswerRefused` (the worker asks once more, then gives up).
+ */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
+import type { TriageEvidence, TriageOption, TriageReproduction } from "nw-tracker-contracts/requests/conditionFindings";
+import type { FintualListedAccounts } from "../../fintualWalletListApply.js";
+import { listedMissingAction, readTable, type FindingDraft } from "./explain.js";
+import { sliceRefs } from "./bundle.js";
+import { MODEL_REF, type ModelFinding } from "./modelAnswer.js";
+import type { ConditionSlice } from "./slice.js";
+
+/** An answer that breaks a rule the schema cannot state. */
+export class ModelAnswerRefused extends Error {}
+
+/** Replaces each `{ref}` of `text` by the real row's description; a digit outside braces is refused. */
+export function resolveText(text: string, describe: (ref: string) => string, what: string): string {
+  const outside = text.replace(/\{[^{}]*\}/g, "");
+  if (/\d/.test(outside)) throw new ModelAnswerRefused(`${what} states a figure outside a reference: «${text.slice(0, 80)}»`);
+  return text.replace(/\{([^{}]*)\}/g, (_m, ref: string) => describe(ref.trim()));
+}
+
+export type MapContext = {
+  real: ConditionSlice;
+  /** The Fintual wallet and peso balance (a listed booking's legs); null on a broker with no list import. */
+  fintual: Omit<FintualListedAccounts, "stock"> | null;
+  reproduction: TriageReproduction;
+  model: string;
+};
+
+/** The model's answer about the reproduction, as a finding about the real slice. */
+export function mapFinding(answer: ModelFinding, ctx: MapContext): FindingDraft {
+  const { real } = ctx;
+  const refs = new Map(sliceRefs(real).map((r) => [r.ref, r]));
+  const describe = (ref: string): string => {
+    if (ref === "diff") return `the difference (${real.diff})`;
+    const r = refs.get(ref);
+    if (r == null) throw new ModelAnswerRefused(`unknown reference {${ref}}`);
+    return r.describe;
+  };
+  const text = (t: string, what: string) => resolveText(t, describe, what);
+  // Expanded references lengthen a text: each is clipped to its field's limit in the finding.
+  const note = (t: string, what: string) => text(t, what).slice(0, 300);
+
+  const evidence: TriageEvidence[] = answer.evidence.map((e, i) => {
+    if (e.kind === "file") {
+      if (!/^[A-Za-z0-9_./-]+$/.test(e.ref) || e.ref.includes("..")) throw new ModelAnswerRefused(`evidence ${i + 1}: not a repository path`);
+      return { kind: "file", ref: e.ref, note: note(e.note, `evidence ${i + 1}`) };
+    }
+    if (e.kind === "hypothesis" && e.ref === "") return { kind: "hypothesis", ref: "", note: note(e.note, `evidence ${i + 1}`) };
+    if (!MODEL_REF.test(e.ref)) throw new ModelAnswerRefused(`evidence ${i + 1}: «${e.ref.slice(0, 20)}» is not a reference`);
+    const r = e.ref === "diff" ? null : refs.get(e.ref);
+    if (e.ref !== "diff" && r == null) throw new ModelAnswerRefused(`evidence ${i + 1}: unknown reference ${e.ref}`);
+    // The difference is the newest read's.
+    const ref = r == null ? `${readTable(real)}:${real.reads.at(-1)?.id ?? 0}` : `${r.table}:${r.id}`;
+    return { kind: e.kind, ref, note: note(e.note, `evidence ${i + 1}`) };
+  });
+
+  const options: TriageOption[] = answer.options.map((o) => {
+    let actions: TriageOption["actions"] = [];
+    if (answer.verdict === "data_fix" && o.book_listed != null && ctx.fintual != null && real.broker === "fintual") {
+      const index = Number(o.book_listed.slice(1)) - 1;
+      const listed = real.list_problems[index]?.problem;
+      if (listed?.kind === "listed_missing" && listed.listed != null) {
+        actions = [listedMissingAction(listed.listed, { ...ctx.fintual, stock: real.family === "broker-holding:" ? real.holder : null })];
+      }
+    }
+    return {
+      id: o.id,
+      label: text(o.label, `option ${o.id} label`).slice(0, 120),
+      why: text(o.why, `option ${o.id} why`).slice(0, 400),
+      actions,
+      code_pointers:
+        answer.verdict === "code_bug" ? o.code_pointers.map((p) => ({ file: p.file, ...(p.line == null ? {} : { line: p.line }), change: p.change.slice(0, 400) })) : [],
+      pattern: null,
+      proof: null,
+    };
+  });
+
+  const newestDay = real.reads.at(-1)?.day;
+  if (answer.verdict === "transient" && (answer.expect_by_days == null || newestDay == null)) {
+    throw new ModelAnswerRefused("a transient answer says in how many days the broker should agree");
+  }
+  return {
+    verdict: answer.verdict,
+    confidence: answer.confidence,
+    summary: text(answer.summary, "summary").slice(0, 800),
+    evidence,
+    options: answer.verdict === "transient" || answer.verdict === "unknown" ? [] : options,
+    questions: answer.questions.map((q) => ({
+      id: q.id,
+      text: text(q.text, `question ${q.id}`).slice(0, 300),
+      choices: q.choices.map((c) => text(c, `question ${q.id} choice`).slice(0, 80)),
+      blocks: q.blocks,
+    })),
+    missing_evidence: answer.missing_evidence == null ? null : text(answer.missing_evidence, "missing evidence").slice(0, 400),
+    expect_by: answer.verdict === "transient" && newestDay != null && answer.expect_by_days != null ? addDaysIso(newestDay, answer.expect_by_days) : null,
+    disclosure: "synthetic",
+    reproduced: true,
+    reproduction: ctx.reproduction,
+    model: ctx.model,
+  };
+}

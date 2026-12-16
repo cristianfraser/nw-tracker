@@ -174,7 +174,7 @@ export function onConditionTriageJobComplete(job: JobRow, request: { ok: boolean
   const yielded = (result?.conditions ?? []).filter((c) => c.outcome === "yielded").map((c) => c.key);
   // A review the job did not reach: built by the next job when it gave way to a deploy, else failed.
   const asked = conditionTriageJobPayloadSchema.parse(jobPayload(job)).reviews.filter((r) => reviewIsBuilding(r.finding_id, r.option_id));
-  const gaveWay = request.ok && result?.conditions.some((c) => c.outcome === "yielded") === true;
+  const gaveWay = request.ok && result?.yielded === true;
   if (!gaveWay) failReviewsLeftBuilding(asked, request.ok ? `job ${job.id} ended without building it` : `job ${job.id} failed: ${result?.failure ?? request.error ?? "no reason"}`);
   if (yielded.length > 0 || (gaveWay && asked.length > 0)) {
     enqueueConditionTriage(
