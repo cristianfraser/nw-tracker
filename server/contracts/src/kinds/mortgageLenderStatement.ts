@@ -125,4 +125,22 @@ export type MortgageLenderStatementApplyDetails = {
   quote: { cuota: number; due_on: string; stored: boolean; first_seen_at: string } | null;
   /** Paid cuotas: written to the ledger now, already there and equal, or waiting (e.g. no balance after it). */
   paid: { cuota: number; outcome: "written" | "matches" | "waiting"; detail: string }[];
+  /**
+   * The credit's stated balance against the ledger's newest balance on the read's Chile day
+   * (`mortgage_lender_balance_reads`); left out of a reading refused as a conflict.
+   */
+  balance?: {
+    loan_account_id: number;
+    lender_balance_uf: number;
+    ledger_balance_uf: number;
+    ledger_cuota: string;
+    ledger_on: string;
+    /** ledger − lender in UF; 0 within the tolerance. */
+    diff_uf: number;
+    status: "ok" | "mismatch";
+    /** Reads in a row with this difference (0 when ok). */
+    streak: number;
+    notified: boolean;
+    resolved: number;
+  };
 };

@@ -108,6 +108,7 @@ import {
 } from "./fintualApplyShared.js";
 import { fintualCertGoalImportKeyById } from "./fintualCertV2.js";
 import { writeFintualGoalNavs } from "./fintualGoalNavs.js";
+import { recordFintualGoalChecks } from "./fintualGoalChecks.js";
 import {
   fintualCertV2AnyHeldFundMissingDayRow,
   fintualCertV2PollReconciled,
@@ -423,6 +424,14 @@ async function runFintual(
   for (const r of resolutions) {
     const line = describeFintualGoalResolution(r);
     if (line) console.log(`sync: Fintual — ${line}`);
+  }
+  // S6: the same figures judged per goal and Chile day; two days of one difference notify.
+  if (!syncDryRun) {
+    for (const v of recordFintualGoalChecks(resolutions, cl.ymd)) {
+      if (v.status === "mismatch") {
+        console.log(`sync: Fintual — ${v.goal_name}: ${v.check} differs by ${v.diff} (day ${v.streak}${v.notified ? ", notified" : ""})`);
+      }
+    }
   }
   // An older closure day than the one already applied (2026-11-24 23:20: 11-22 after 11-23) is
   // a statement about that older day only: its cuotas are written under it, and neither the

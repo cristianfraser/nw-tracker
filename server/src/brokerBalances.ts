@@ -23,7 +23,7 @@ import { db } from "./db.js";
 import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import { isForeignCashAccountIn } from "./cashCurrency.js";
 import { foreignCashBalanceAt } from "./foreignCashAccounts.js";
-import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
+import { DIFFERENCE_NOTIFY_STREAK, nextMismatchStreak, settleDifference } from "./differenceStreak.js";
 import { pesosOrDollars } from "./ingestCurrencies.js";
 
 /** The notification a broker cash figure that stays off the ledger raises. */
@@ -34,9 +34,6 @@ export function brokerBalanceConditionKey(accountId: number, currency: string): 
   return `broker-balance:${accountId}:${currency}`;
 }
 
-/** Reads in a row with one unchanged difference before it notifies. */
-export const BROKER_BALANCE_NOTIFY_STREAK = 2;
-
 /** A broker cash account's ledger in its own currency at `ymd`, to the coin. */
 export function brokerCashLedgerBalance(accountId: number, currency: string, ymd: string): number {
   if (isHomeCurrency(currency)) return roundToCurrency(clpCashBalanceClpAt(accountId, ymd), currency);
@@ -44,12 +41,6 @@ export function brokerCashLedgerBalance(accountId: number, currency: string, ymd
     throw new Error(`account ${accountId} is a broker's ${currency.toUpperCase()} cash but is not a ${currency.toUpperCase()} cash account`);
   }
   return foreignCashBalanceAt(accountId, ymd);
-}
-
-/** The streak a verdict continues: the same difference as the previous read of the account and currency. */
-export function nextMismatchStreak(diff: number, previous: { status: string; diff: number; streak: number } | null): number {
-  if (diff === 0) return 0;
-  return previous != null && previous.status === "mismatch" && previous.diff === diff ? previous.streak + 1 : 1;
 }
 
 function fmt(n: number, currency: string): string {
@@ -64,7 +55,7 @@ export function formatBrokerBalanceVerdict(broker: string, v: Omit<BrokerBalance
   const sign = v.diff > 0 ? "+" : "";
   const wait = v.notified
     ? " — notified"
-    : v.streak < BROKER_BALANCE_NOTIFY_STREAK
+    : v.streak < DIFFERENCE_NOTIFY_STREAK
       ? " — waiting for the next read (a mail may still be on its way)"
       : "";
   const open = v.open_withdrawals.length > 0
@@ -134,21 +125,20 @@ export function applyBrokerBalances(payload: BrokerBalancesPayload, sourceRef: s
       list_compared: status === "ok" || listComparedAt != null,
       open_withdrawals: openWithdrawals(payload.broker, currency),
     };
-    if (status === "ok") {
-      verdict.resolved = resolveAppMessages(key);
-    } else if (streak === BROKER_BALANCE_NOTIFY_STREAK) {
-      verdict.notified = true;
-      const stated = Object.entries(b.stated).map(([k, v]) => `${k} ${v}`).join(", ");
-      insertAppMessage(
-        "notification",
-        BROKER_BALANCE_DIFFERS_TITLE,
-        `${formatBrokerBalanceVerdict(payload.broker, verdict)}\n\n` +
-          `Two reads in a row found the same difference: a movement the ledger misses or holds twice ` +
-          `(a mail never imported, a movement entered twice, a withdrawal whose wire is not booked yet). ` +
-          `The broker also states: ${stated || "nothing else"}.`,
-        { conditionKey: key }
-      );
-    }
+    Object.assign(
+      verdict,
+      settleDifference(key, verdict, () => {
+        const stated = Object.entries(b.stated).map(([k, v]) => `${k} ${v}`).join(", ");
+        return {
+          title: BROKER_BALANCE_DIFFERS_TITLE,
+          body:
+            `${formatBrokerBalanceVerdict(payload.broker, { ...verdict, notified: true })}\n\n` +
+            `Two reads in a row found the same difference: a movement the ledger misses or holds twice ` +
+            `(a mail never imported, a movement entered twice, a withdrawal whose wire is not booked yet). ` +
+            `The broker also states: ${stated || "nothing else"}.`,
+        };
+      })
+    );
     verdicts.push({ ...verdict, line: formatBrokerBalanceVerdict(payload.broker, verdict) });
   }
   return { broker: payload.broker, verdicts };

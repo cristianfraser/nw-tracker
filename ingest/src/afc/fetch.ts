@@ -302,6 +302,10 @@ async function readAndSend(run: SiteRun, opts: AfcFetchOptions, rut: string, cla
           `; last credited month ${portada?.fechaUltimaCotizacion?.slice(0, 7) ?? "—"} (ledger ${d.ledger_last_contribution_month ?? "—"})`
       );
     }
+    for (const v of d.verdicts) {
+      if (v.status === "ok") continue;
+      log(`AFC ${v.check}: differs by ${v.diff} (read ${v.streak} in a row${v.notified ? ", notified" : ""})`);
+    }
     await run.end(null, "balance-send", true);
   } catch (err) {
     log(`AFC balance FAILED — ${describeIngestFailure(err)}`);

@@ -30,9 +30,9 @@ import type { FintualGoalRow } from "./fintualApiLib.js";
 export type FintualGoalRowWithMatch = FintualGoalRow & { matchedNotes: string | null };
 
 /** goals-API nav vs shares valuation + cash in transit: beyond this the identity broke. */
-const MISMATCH_CLP = 1;
+export const MISMATCH_CLP = 1;
 /** Ledger cuotas vs Fintual's shares: beyond this the ledger is out of step with Fintual. */
-const SHARES_MISMATCH_UNITS = 0.001;
+export const SHARES_MISMATCH_UNITS = 0.001;
 
 /** Which `/gql/` goal family a goal dispatches to, by `goal_type` + `regime`. */
 export type FintualGoalKind = "apv_a" | "apv_b" | "reserve" | "goal";
@@ -98,7 +98,7 @@ const accruedBalanceCache = new Map<string, FintualGoalAccruedBalance>();
  * The account of the certificado key a live goal is tracked on. A goal the app does not track
  * (`fintualGoals.ts`) or whose account row is missing throws: nothing is priced by guess.
  */
-function certAccountIdForGoal(row: FintualGoalRowWithMatch): number {
+export function certAccountIdForGoal(row: FintualGoalRowWithMatch): number {
   const key = fintualCertGoalImportKeyById(row.id);
   if (!key) {
     throw new Error(`Fintual goal ${row.id} has no certificado account: it is not a tracked goal (fintualGoals.ts)`);
@@ -303,11 +303,12 @@ export function fintualGoalFundPrice(balance: FintualGoalAccruedBalance, ctx: st
 
 /** What `GET /api/goals` nav should read: the shares plus the cash in transit either way. */
 export function expectedGoalsApiNavClp(balance: FintualGoalAccruedBalance): number {
-  return (
-    balance.sharesValuationClp +
-    balance.pending.fulfillmentDepositsClp +
-    balance.pending.paymentWithdrawalsClp
-  );
+  return expectedGoalsApiNavClpOf(balance.sharesValuationClp, balance.pending);
+}
+
+/** The same identity over a resolution's figures (`fintualGoalChecks.ts`). */
+export function expectedGoalsApiNavClpOf(sharesValuationClp: number, pending: FintualGoalPendingBalance): number {
+  return sharesValuationClp + pending.fulfillmentDepositsClp + pending.paymentWithdrawalsClp;
 }
 
 /** Fetch + parse one goal's accrued balance; throws on transport, GraphQL or shape failure. */
@@ -432,8 +433,7 @@ export function describeFintualGoalResolution(r: FintualGoalNavResolution): stri
     );
   }
   if (r.units != null && r.fintualShares != null && Math.abs(r.units - r.fintualShares) > SHARES_MISMATCH_UNITS) {
-    const inTransit =
-      r.pending != null && (r.pending.paymentWithdrawalsClp > 0 || r.pending.fulfillmentDepositsClp > 0);
+    const inTransit = goalCashInTransit(r);
     parts.push(
       `ledger cuotas ${formatUnits(r.units)} vs Fintual ${formatUnits(r.fintualShares)}` +
         (inTransit && r.pending
@@ -444,6 +444,11 @@ export function describeFintualGoalResolution(r: FintualGoalNavResolution): stri
   if (parts.length === 0) return null;
   const price = r.fundPriceClp != null ? ` · valor cuota ${formatUnits(r.fundPriceClp)}` : "";
   return `${r.row.name}: ${parts.join(" · ")}${price}`;
+}
+
+/** Cash moving between the goal and the bank: Fintual's shares and the ledger may differ meanwhile. */
+export function goalCashInTransit(r: FintualGoalNavResolution): boolean {
+  return r.pending != null && (r.pending.paymentWithdrawalsClp > 0 || r.pending.fulfillmentDepositsClp > 0);
 }
 
 export function clearFintualRealAssetNavCaches(): void {

@@ -34,6 +34,8 @@ export type UnemploymentFundBalancePayload = z.infer<typeof unemploymentFundBala
 export type UnemploymentFundBalanceApplyDetails = {
   account_id: number;
   read_id: number;
+  /** The read's verdicts: in cuotas (with a stated balance) and on the credited month (with both months). */
+  verdicts: UnemploymentFundVerdict[];
   stated_pesos: number | null;
   /** The app's value of the account on the read's Chile day. */
   app_value_clp: number;
@@ -42,4 +44,22 @@ export type UnemploymentFundBalanceApplyDetails = {
   difference_pct: number | null;
   /** The ledger's latest contribution period, for the feeder's log. */
   ledger_last_contribution_month: string | null;
+};
+
+/**
+ * One verdict on an AFC read (`unemployment_fund_verdicts`). `cuotas`: stated = the balance's cuotas
+ * at the valor cuota, app = the ledger's cuotas, diff = app - stated (0 within the band).
+ * `contribution_month`: stated / app = month indices, diff = the AFC's month - the ledger's.
+ */
+export type UnemploymentFundVerdict = {
+  account_id: number;
+  check: "cuotas" | "contribution_month";
+  stated: number;
+  app: number;
+  diff: number;
+  status: "ok" | "mismatch";
+  /** Reads in a row with this difference (0 when ok). */
+  streak: number;
+  notified: boolean;
+  resolved: number;
 };

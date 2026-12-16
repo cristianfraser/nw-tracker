@@ -1,14 +1,42 @@
-import type { UnemploymentFundBalanceApplyDetails, UnemploymentFundBalancePayload } from "nw-tracker-contracts";
+import type {
+  UnemploymentFundBalanceApplyDetails,
+  UnemploymentFundBalancePayload,
+  UnemploymentFundVerdict,
+} from "nw-tracker-contracts";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { AFC_CIC_SERIES_KEY } from "./afcCicSeries.js";
-import { chileCalendarTodayYmd } from "./chileDate.js";
+import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
+import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
+import { nextMismatchStreak, settleDifference } from "./differenceStreak.js";
+import { fundUnitClpOnOrBefore } from "./fundUnitDaily.js";
+
+/**
+ * S2 band: the ledger's cuotas may sit this share away from the stated balance's cuotas without a
+ * verdict: the AFC deducts its commission in cuotas between cartolas, which only the next cartola's
+ * true-up books. PROVISIONAL (docs/invariant-checks-plan.md Q6): to be sized from the stored reads
+ * (about two months of that drift) before the check goes live; a missed contribution is a whole
+ * month's cuotas, far outside it either way.
+ */
+export const AFC_CUOTAS_BAND_REL = 0.0005;
+/** Two reads' cuota differences are the same difference within this share of the earlier one. */
+const AFC_SAME_DIFFERENCE_REL = 0.01;
 
 /**
  * `unemployment_fund.balance`: the AFC's stated balance against the app's value of the account on
  * the read's Chile day, recorded in `unemployment_fund_reads`. Report only — the fund deducts its
  * commission in units between statements (a small drift below the app is normal) and a new
  * contribution shows here before the certificate is read.
+ *
+ * Two verdicts on each read, in `unemployment_fund_verdicts` (docs/invariant-checks-plan.md S2, S9):
+ * - `cuotas`: the ledger's cuotas on the read's Chile day minus the stated pesos / the AFC valor cuota
+ *   on or before that day. Compared in cuotas because a peso difference moves with the valor cuota
+ *   every day; `ok` within `AFC_CUOTAS_BAND_REL` of the ledger's cuotas.
+ * - `contribution_month`: months from the ledger's newest contribution period to the AFC's last
+ *   credited month; `ok` when equal.
+ * Each difference that stood two reads (within `AFC_SAME_DIFFERENCE_REL`, or the same months)
+ * notifies under `unemployment-fund:<account>` / `unemployment-fund-month:<account>`; a read that
+ * agrees resolves it. A read without a stated balance (or month) judges nothing of it.
  */
 export function applyUnemploymentFundBalance(payload: UnemploymentFundBalancePayload): UnemploymentFundBalanceApplyDetails {
   const rows = db.prepare(`SELECT id FROM accounts WHERE fund_series_key = ? ORDER BY id`).all(AFC_CIC_SERIES_KEY) as { id: number }[];
@@ -31,15 +59,94 @@ export function applyUnemploymentFundBalance(payload: UnemploymentFundBalancePay
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(payload.provider, accountId, payload.read_at, new Date().toISOString(), stated, appValue, difference, payload.last_contribution_month, payload.unavailable_reason);
+  const readId = Number(info.lastInsertRowid);
+  const readYmd = chileWallClockAt(new Date(payload.read_at)).ymd;
+  const verdicts: UnemploymentFundVerdict[] = [];
+  if (stated != null) verdicts.push(judgeCuotas(accountId, readId, readYmd, stated));
+  if (payload.last_contribution_month != null && ledgerLast.m != null) {
+    verdicts.push(judgeContributionMonth(accountId, readId, payload.last_contribution_month, ledgerLast.m));
+  }
   return {
     account_id: accountId,
-    read_id: Number(info.lastInsertRowid),
+    read_id: readId,
+    verdicts,
     stated_pesos: stated,
     app_value_clp: appValue,
     difference_clp: difference,
     difference_pct: difference == null || appValue === 0 ? null : Math.round((difference / appValue) * 10_000) / 100,
     ledger_last_contribution_month: ledgerLast.m,
   };
+}
+
+export function unemploymentFundConditionKey(check: UnemploymentFundVerdict["check"], accountId: number): string {
+  return check === "cuotas" ? `unemployment-fund:${accountId}` : `unemployment-fund-month:${accountId}`;
+}
+
+function judgeCuotas(accountId: number, readId: number, readYmd: string, statedPesos: number): UnemploymentFundVerdict {
+  const unitValue = fundUnitClpOnOrBefore(AFC_CIC_SERIES_KEY, readYmd);
+  if (unitValue == null) throw new Error(`unemployment fund: no ${AFC_CIC_SERIES_KEY} valor cuota on or before ${readYmd}`);
+  const statedCuotas = statedPesos / unitValue;
+  const ledgerCuotas = afpCuotasCumulativeThroughDate(accountId, readYmd);
+  const raw = ledgerCuotas - statedCuotas;
+  const status = Math.abs(raw) <= AFC_CUOTAS_BAND_REL * Math.abs(ledgerCuotas) ? "ok" : "mismatch";
+  const verdict = record(accountId, readId, "cuotas", statedCuotas, ledgerCuotas, status === "ok" ? 0 : raw, (a, b) =>
+    Math.abs(a - b) <= AFC_SAME_DIFFERENCE_REL * Math.abs(b)
+  );
+  return settle(verdict, () => ({
+    title: "AFC balance differs from the app",
+    body:
+      `The AFC states $${statedPesos} on ${readYmd}, ${statedCuotas.toFixed(4)} cuotas at ${unitValue}; the ledger holds ` +
+      `${ledgerCuotas.toFixed(4)} (ledger minus AFC = ${verdict.diff.toFixed(4)} cuotas), about the same over ${verdict.streak} reads ` +
+      `(a contribution or withdrawal missing from the ledger, or commission beyond the next cartola's true-up).`,
+  }));
+}
+
+function judgeContributionMonth(accountId: number, readId: number, fundMonth: string, ledgerMonth: string): UnemploymentFundVerdict {
+  const fundIdx = monthIndex(fundMonth);
+  const ledgerIdx = monthIndex(ledgerMonth);
+  const months = fundIdx - ledgerIdx;
+  const verdict = record(accountId, readId, "contribution_month", fundIdx, ledgerIdx, months, (a, b) => a === b);
+  const gap =
+    months > 0
+      ? `${months} month(s) the ledger lacks: the certificate was not imported`
+      : `the ledger is ${Math.abs(months)} month(s) ahead of the AFC`;
+  return settle(verdict, () => ({
+    title: "AFC credited month differs from the app",
+    body: `The AFC's last credited contribution is ${fundMonth}; the ledger's newest is ${ledgerMonth} (${gap}), over ${verdict.streak} reads.`,
+  }));
+}
+
+/** Months since year 0, for differences between two `YYYY-MM`. */
+function monthIndex(ym: string): number {
+  return Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1;
+}
+
+function record(
+  accountId: number,
+  readId: number,
+  check: UnemploymentFundVerdict["check"],
+  stated: number,
+  app: number,
+  diff: number,
+  same: (a: number, b: number) => boolean
+): UnemploymentFundVerdict {
+  const status = diff === 0 ? "ok" : "mismatch";
+  const previous = db
+    .prepare(
+      `SELECT status, diff, streak FROM unemployment_fund_verdicts
+        WHERE account_id = ? AND check_kind = ? AND read_id < ? ORDER BY read_id DESC LIMIT 1`
+    )
+    .get(accountId, check, readId) as { status: string; diff: number; streak: number } | undefined;
+  const streak = nextMismatchStreak(diff, previous ?? null, same);
+  db.prepare(
+    `INSERT INTO unemployment_fund_verdicts (read_id, check_kind, account_id, stated, app, diff, status, streak)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(readId, check, accountId, stated, app, diff, status, streak);
+  return { account_id: accountId, check, stated, app, diff, status, streak, notified: false, resolved: 0 };
+}
+
+function settle(verdict: UnemploymentFundVerdict, message: () => { title: string; body: string }): UnemploymentFundVerdict {
+  return { ...verdict, ...settleDifference(unemploymentFundConditionKey(verdict.check, verdict.account_id), verdict, message) };
 }
 
 /**

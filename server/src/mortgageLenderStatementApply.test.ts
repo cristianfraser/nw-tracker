@@ -14,6 +14,7 @@ import { rolledBack } from "./ingestReceiver.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { buildDeptoPaymentScenarioRows } from "./mortgageScenarioPayments.js";
 import { latestMortgageLenderQuoteDueOn, metlifeReadInputs, nextCuotaQuoteForLoan } from "./mortgageLenderQuotes.js";
+import { mortgageBalanceConditionKey } from "./mortgageLenderStatementApply.js";
 
 /**
  * Synthetic depto: a property + mortgage (the mortgage's import key carries the METLIFE
@@ -178,6 +179,10 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
 
   afterAll(() => {
     db.prepare(`DELETE FROM mortgage_payment_receipts WHERE credit_number = ?`).run(CREDIT);
+    if (mortgageId != null) {
+      db.prepare(`DELETE FROM mortgage_lender_balance_reads WHERE loan_account_id = ?`).run(mortgageId);
+      db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(mortgageBalanceConditionKey(mortgageId));
+    }
     for (const id of [propertyId, mortgageId]) {
       if (id == null) continue;
       db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(id);
@@ -277,6 +282,8 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
       expect.objectContaining({ cuota: 2, outcome: "written" }),
     ]);
     expect(r.details.quote).toMatchObject({ cuota: 3, stored: true });
+    // The stated balance is the one just written: the balance check agrees.
+    expect(r.details.balance).toMatchObject({ ledger_cuota: "2", ledger_balance_uf: 2988.6, status: "ok", diff_uf: 0, streak: 0 });
     const row = deptoLedgerForLoan(mortgageId!).find((x) => x.cuota === "2")!;
     expect(row).toMatchObject({
       occurred_on: "1990-03-11",
@@ -305,5 +312,32 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
     expect(r.conflicts?.map((c) => c.fields[0]).sort()).toEqual(["interest", "paid_on", "principal"]);
     // Rolled back: the changed quote was not stored either.
     expect(quoteCount()).toBe(quotes);
+  });
+
+  it("a ledger row after the last paid cuota is held to the stated balance; two reads notify, agreement resolves", (ctx) => {
+    if (skip) ctx.skip();
+    const openCount = () =>
+      (db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).get(mortgageBalanceConditionKey(mortgageId!)) as { n: number }).n;
+    // A prepago entered by hand after cuota 2, which the portal has not counted yet.
+    const prepago = paymentRow({ cuota: "prepago 1", occurred_on: "1990-03-12", amount_clp: 3_544_000, credito_restante_uf: 2900, amortizacion_ext_clp: 3_544_000 });
+    const insMov = db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`);
+    const prop = insMov.run(propertyId, prepago.amount_clp, prepago.occurred_on, deptoPaymentHumanNote("property", prepago.cuota, false), null);
+    insertLoanPaymentRow({ movement_id: Number(prop.lastInsertRowid), loan_account_id: mortgageId!, leg: "property", origin: "manual", ...loanPaymentColumnsFromPaymentRow(prepago) });
+    const mort = insMov.run(mortgageId, prepago.amount_clp, prepago.occurred_on, deptoPaymentHumanNote("loan", prepago.cuota, false), "prepago_parcial_hipotecario");
+    insertLoanPaymentRow({ movement_id: Number(mort.lastInsertRowid), loan_account_id: mortgageId!, leg: "loan", origin: "manual", ...loanPaymentColumnsFromPaymentRow(prepago) });
+
+    const reading = (at: string, balance: number) => send({ ...AFTER, read_at: at, credit: { ...AFTER.credit, balance_uf: balance } }, true);
+    const first = reading("1990-03-14T10:00:00-03:00", 2988.6);
+    // The cuota-by-cuota checks still agree: the step passes; the balance is a verdict, not a conflict.
+    expect(first.status).toBe("applied");
+    expect(first.details.balance).toMatchObject({ ledger_cuota: "prepago 1", ledger_balance_uf: 2900, status: "mismatch", diff_uf: -88.6, streak: 1, notified: false });
+    expect(openCount()).toBe(0);
+    const second = reading("1990-03-15T10:00:00-03:00", 2988.6);
+    expect(second.details.balance).toMatchObject({ status: "mismatch", streak: 2, notified: true });
+    expect(openCount()).toBe(1);
+    // The portal catches up: agreement resolves it.
+    const caught = reading("1990-03-16T10:00:00-03:00", 2900);
+    expect(caught.details.balance).toMatchObject({ status: "ok", streak: 0, resolved: 1 });
+    expect(openCount()).toBe(0);
   });
 });

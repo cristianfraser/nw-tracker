@@ -21,9 +21,8 @@
  */
 import type { BrokerHoldingsApplyDetails, BrokerHoldingsPayload, BrokerHoldingVerdict } from "nw-tracker-contracts";
 import { accountsWithEquityTickerAtBroker, equityTickerForAccount } from "./accountEquityTicker.js";
-import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { brokerAdapter } from "./brokerAdapter.js";
-import { nextMismatchStreak } from "./brokerBalances.js";
+import { DIFFERENCE_NOTIFY_STREAK, nextMismatchStreak, settleDifference } from "./differenceStreak.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import { equityBrokerHoldings } from "./equityBrokerHoldings.js";
@@ -36,9 +35,6 @@ export const BROKER_HOLDING_DIFFERS_TITLE = "Broker shares differ from the app";
 export function brokerHoldingConditionKey(broker: string, symbol: string): string {
   return `broker-holding:${broker}:${symbol}`;
 }
-
-/** Reads in a row with one unchanged difference before it notifies. */
-export const BROKER_HOLDING_NOTIFY_STREAK = 2;
 
 /**
  * Shares within this are equal: under a tenth of a cent for any share under US$1.000, above the
@@ -77,7 +73,7 @@ export function formatBrokerHoldingVerdict(broker: string, v: Omit<BrokerHolding
   const sign = v.diff > 0 ? "+" : "";
   const wait = v.notified
     ? " — notified"
-    : v.streak < BROKER_HOLDING_NOTIFY_STREAK
+    : v.streak < DIFFERENCE_NOTIFY_STREAK
       ? " — waiting for the next read (a mail may still be on its way)"
       : "";
   const split = v.split_ratio != null ? `; a ${formatRatio(v.split_ratio)} split not recorded?` : "";
@@ -194,19 +190,16 @@ export function applyBrokerHoldings(payload: BrokerHoldingsPayload, sourceRef: s
       list_compared: status === "ok" || listComparedAt != null,
       split_ratio: status === "ok" ? null : splitRatioHint(brokerShares, appUnits),
     };
-    if (status === "ok") {
-      verdict.resolved = resolveAppMessages(key);
-    } else if (streak === BROKER_HOLDING_NOTIFY_STREAK) {
-      verdict.notified = true;
-      insertAppMessage(
-        "notification",
-        BROKER_HOLDING_DIFFERS_TITLE,
-        `${formatBrokerHoldingVerdict(broker, verdict)}\n\n` +
+    Object.assign(
+      verdict,
+      settleDifference(key, verdict, () => ({
+        title: BROKER_HOLDING_DIFFERS_TITLE,
+        body:
+          `${formatBrokerHoldingVerdict(broker, { ...verdict, notified: true })}\n\n` +
           `Two reads in a row found the same difference: a trade the ledger misses or holds twice, a buy or sale ` +
           `booked with other shares than the fill, a split not recorded, or a trade entered against another cash account.`,
-        { conditionKey: key }
-      );
-    }
+      }))
+    );
     verdicts.push({ ...verdict, line: formatBrokerHoldingVerdict(broker, verdict) });
   }
   return { broker, verdicts };
