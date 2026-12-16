@@ -180,7 +180,7 @@ const TABLES: readonly { table: string; columns: readonly MinorColumnSpec[]; cre
 ];
 
 /**
- * The retired Excel import stored six monthly totals («Total mensual (Gasto)», 2017–2018) as the
+ * The retired Excel import stored a few monthly totals («Total mensual (Gasto)») as the
  * spreadsheet's unrounded sums, fractions of a peso included (the real-data audit of 2026-12-15).
  * Stated money off the coin is repaired in the data (§9, decision 1): each is rounded to the peso,
  * half up (decision 3), with the flow and the evidence the insert trigger copied it into. Any other

@@ -457,18 +457,18 @@ the two synthetic-transfer tables (`amount_clp`, pesos by source), `pending_arri
 `movement_mirror_merges`; payload-diff against the previous commit identical (953 files; 42 mirror
 merges and one F22 settlement migrated in the comparison, the other tables empty in the demo, checked by
 the per-table schema diff and the tests). The real-data audit (2026-12-15, a copy of that night's
-server snapshot) found every column of the group on the coin except six monthly totals of the retired
-Excel import («Total mensual (Gasto)», 2017–2018: the spreadsheet's unrounded sums, under half a peso
-each), copied into their flows and evidence; 437 rounds them to the peso first (decision 1, repaired in
-the data; half up, decision 3), and the hook run on that copy rounded six, moved every table with no
-non-coin row and kept integrity and foreign keys. **438, the core** (built): `movements`, `flows`, `flow_evidence` and
+server snapshot) found every column of the group on the coin except a few monthly totals of the retired
+Excel import (the spreadsheet's unrounded sums, under half a peso each), copied into their flows and
+evidence; 437 rounds them to the peso first (decision 1, repaired in the data; half up, decision 3), and
+the hook run on that copy rounded exactly those, moved every table with no non-coin row and kept
+integrity and foreign keys. **438, the core** (built): `movements`, `flows`, `flow_evidence` and
 `flow_parts` together, since the flow insert triggers of the five source tables (`flowTriggerSpecs.ts`)
 write `flows` and `flow_evidence`, and a generated column cannot be inserted into: the specs now write
 `amount_minor` / `counter_amount_minor` / `stated_amount_minor` from each source's own integer (its
 currency is the flow's; a card line in another currency than its statement states 0, as before), and
 438 reinstalls all five in their places (the baseline-only `flow_movements_evidence_au` and
 `flow_links_counterpart_movement_ad` write no amount). The same audit found `movements` (amount and
-counter amount), `flow_parts` and `flow_evidence` on the coin once the six totals are rounded, and
+counter amount), `flow_parts` and `flow_evidence` on the coin once those totals are rounded, and
 `flow_evidence.stated_currency` always set. **`flow_parts` moved whole, with no legacy column** (user
 decision 2026-12-15): a part has no currency of its own (its flow's), which a generated column cannot
 read, so the table keeps `amount_minor` only, its readers divide by the flow's coin
@@ -478,8 +478,8 @@ parts are written only on peso flows). The rebuild helper takes a parent-row cur
 column (`currency: {parent}`, `legacy: false`, refusing a trigger that still reads the old name).
 Rehearsed on a copy of the 2026-12-15 server snapshot, 434→438 chained through the migration runner:
 every table moved with no non-coin row; per currency the row counts of movements, flows, evidence and
-parts are unchanged and the sums too, except the peso flows and evidence by the six rounded totals
-(under three pesos); the five flow insert and delete triggers equal the specs, the boot check passes,
+parts are unchanged and the sums too, except the peso flows and evidence by the rounded Excel
+totals (a few pesos); the five flow insert and delete triggers equal the specs, the boot check passes,
 integrity and foreign keys hold, and a peso movement and a dollar counter leg written through
 `insertMovement` (rolled back) give their flow and evidence in coins.
 
@@ -506,7 +506,7 @@ the payslip upsert, the dividend detail writer, the demo generator (its mortgage
 now rounded to the UF's 4 decimals, not 5). A typed UF figure finer than 4 decimals (minimum, maximum,
 stated balance) is an input error (`requireLoanCoins`). The real-data audit found every column on the
 coin. Rehearsed on a copy of the 2026-12-15 server snapshot, 434→439: every value of the four tables
-read back identical (69 loan rows, 99 payslips, 874 lines in pesos and dollars, 15 dividends), the
+read back identical (loan rows, payslips, their lines in pesos and dollars, dividends), the
 payslip id sequence kept, integrity and foreign keys hold, every loan row rewritten through
 `insertLoanPaymentRow` and every dividend re-sent through its writer (unchanged) and rewritten read
 back equal, and the payroll breakdown builds in pesos and dollars (rolled back).
