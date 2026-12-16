@@ -49,8 +49,8 @@ describe("bank account balances", () => {
     );
     // One interest credit of US$100 on 2020-01-02 (a single-leg USD row stays positive).
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind)
-       VALUES (?, 100, 'usd', '2020-01-02', 'vitest-balances', 'savings_earnings')`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind)
+       VALUES (?, 10000, 'usd', '2020-01-02', 'vitest-balances', 'savings_earnings')`
     ).run(accountId);
   });
 

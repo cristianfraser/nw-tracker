@@ -129,7 +129,7 @@ describe("planRacionalEmailMovements", () => {
   it("marks same-day ledger twins as duplicates and existing checking debits as manual", () => {
     const ymd = safeYmd();
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, ?, 1000000, 'clp', ?, 'vitest-racional-email')`
     ).run(checking.id, racionalClp.id, ymd);
     const dep = planRacionalEmailMovements(eventsFor(ymd)).find((p) => p.kind === "deposit")!;
@@ -138,7 +138,7 @@ describe("planRacionalEmailMovements", () => {
     // A bank-listed single-leg debit (signed negative) blocks synthesis instead of doubling it.
     db.prepare(`DELETE FROM movements WHERE note = 'vitest-racional-email'`).run();
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, -1000000, 'clp', ?, 'vitest-racional-email')`
     ).run(checking.id, ymd);
     const dep2 = planRacionalEmailMovements(eventsFor(ymd)).find((p) => p.kind === "deposit")!;
@@ -150,9 +150,9 @@ describe("planRacionalEmailMovements", () => {
     const existing = Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency,
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency,
              flow_kind, occurred_on, note)
-           VALUES (?, ?, 1000000, 'clp', 1086.49, 'usd', 'fx_exchange', ?, 'vitest-racional-email')`
+           VALUES (?, ?, 1000000, 'clp', 108649, 'usd', 'fx_exchange', ?, 'vitest-racional-email')`
         )
         .run(racionalClp.id, racionalUsd.id, ymd).lastInsertRowid
     );
@@ -169,7 +169,7 @@ describe("planRacionalEmailMovements", () => {
     const existing = Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note)
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
            VALUES (?, ?, 1000000, 'clp', ?, 'vitest-racional-email')`
         )
         .run(checking.id, racionalClp.id, chileCalendarAddDays(ymd, -2)).lastInsertRowid
@@ -274,8 +274,8 @@ describe("planRacionalEmailMovements", () => {
       const existing = Number(
         db
           .prepare(
-            `INSERT INTO movements (occurred_on, from_account_id, to_account_id, amount, currency, units_delta, flow_kind, note)
-             VALUES (?, ?, ?, 140, 'usd', '3.5', 'stock_sell', 'vitest racional sell')`
+            `INSERT INTO movements (occurred_on, from_account_id, to_account_id, amount_minor, currency, units_delta, flow_kind, note)
+             VALUES (?, ?, ?, 14000, 'usd', '3.5', 'stock_sell', 'vitest racional sell')`
           )
           .run(ymd, holder, racionalUsd.id).lastInsertRowid
       );

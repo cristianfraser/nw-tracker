@@ -68,7 +68,7 @@ describe("editMortgagePaymentMinimum", () => {
     prop = Number(ins.run(group("real_estate__property"), "Min edit", propertyAccountImportKey(KEY)).lastInsertRowid);
     loan = Number(ins.run(group("liabilities__mortgage"), "Min edit loan", loanAccountImportKey(KEY)).lastInsertRowid);
     upsertPropertyAppraisalUf(prop, "1991-01-10", 5400);
-    const insMov = db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`);
+    const insMov = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`);
     const imported: DeptoDividendosPaymentRow[] = [
       row({ cuota: "pie", occurred_on: "1991-01-10", amount_clp: 58_000_000, credito_restante_uf: 3950 }),
       row({

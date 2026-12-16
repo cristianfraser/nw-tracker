@@ -61,7 +61,7 @@ beforeAll(() => {
       .run(leaf.id, TICKER).lastInsertRowid
   );
   db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind, units_delta)
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
      VALUES (?, 100000, 'clp', '2026-03-10', 'vitest-daily-series-buy', 'stock_buy', ?)`
   ).run(equityAccountId, UNITS);
   const insBar = db.prepare(
@@ -87,7 +87,7 @@ beforeAll(() => {
   insVal.run(manualAccountId, "2026-03-18", 500000);
   insVal.run(manualAccountId, "2026-03-25", 520000);
   db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
      VALUES (?, 50000, 'clp', '2026-03-24', 'vitest-daily-series-deposit')`
   ).run(manualAccountId);
 
@@ -204,7 +204,7 @@ describe("getBucketDailySeries — stored-valuations account with mid-window dep
     insVal.run(accountId, "2026-03-18", 560000);
     insVal.run(accountId, "2026-03-24", 600000);
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, 50000, 'clp', '2026-03-24', 'vitest-daily-series-same-day-deposit')`
     ).run(accountId);
 
@@ -247,7 +247,7 @@ describe("getBucketDailySeries — stored-valuations account with mid-window dep
     );
     // Money on 03-21, first value on 03-24: three days with money and no value.
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, 50000, 'clp', '2026-03-21', 'vitest-daily-series-unvalued-deposit')`
     ).run(accountId);
     db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, '2026-03-24', 51000, 'clp')`).run(
@@ -297,7 +297,7 @@ describe("getBucketDailySeries — stored-valuations account with mid-window dep
     insVal.run(accountId, "2026-03-24", 0);
     // Liquidated on 03-24 with the gain on top: 520000 out of a 500000 close.
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, -520000, 'clp', '2026-03-24', 'vitest-daily-series-liquidation')`
     ).run(accountId);
 
@@ -344,7 +344,7 @@ describe("getBucketDailySeries — stored-valuations account with mid-window dep
     insVal.run(accountId, "2026-03-24", 0);
     // Sold off on 03-24 at a small loss: 490000 out of a 500000 close.
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, -490000, 'clp', '2026-03-24', 'vitest-daily-series-liquidation-loss')`
     ).run(accountId);
 
@@ -738,7 +738,7 @@ describe("forward-posted cash movements — value and flow legs agree, P/L stays
     );
     const today = chileCalendarTodayYmd();
     const ins = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
     );
     ins.run(cashId, 100_000, chileCalendarAddDays(today, -1), "vitest-daily-series-forward-past");
     ins.run(cashId, 50_000, chileCalendarAddDays(today, 1), "vitest-daily-series-forward-next");

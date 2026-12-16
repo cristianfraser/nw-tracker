@@ -38,7 +38,7 @@ function insLeg(accountId: number, amount: number, ymd: string, units: number | 
   return Number(
     db
       .prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, units_delta, note) VALUES (?,?,'clp',?,?,?)`
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, units_delta, note) VALUES (?,?,'clp',?,?,?)`
       )
       .run(accountId, amount, ymd, units, note).lastInsertRowid
   );
@@ -412,7 +412,7 @@ describe("reconciliation outflow keys for mirror-merge transfers", () => {
 
     const plain = db
       .prepare(
-        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note)
+        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
          VALUES (NULL, ?, ?, 303031, 'clp', '2026-04-28', ?)`
       )
       .run(generic2Id, checkingId, `${NOTE}|plain-transfer`).lastInsertRowid;

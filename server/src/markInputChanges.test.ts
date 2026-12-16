@@ -33,7 +33,7 @@ function makeAccount(ticker: string, name: string): MarkSeriesAccountRef {
       .run(leaf!.id, name, key, key, ticker).lastInsertRowid
   );
   db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind, units_delta)
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
      VALUES (?, 100000, 'clp', '2026-02-02', 'vitest-waterfall-buy', 'stock_buy', 10)`
   ).run(id);
   const bar = db.prepare(
@@ -97,12 +97,12 @@ describe("mark input triggers", () => {
   it("log a movement's account and date, both endpoints of a transfer, and a close for its ticker's holders", () => {
     if (!a1 || !a2) return;
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 5, 'clp', '2026-02-11', 'vitest-waterfall-x')`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 5, 'clp', '2026-02-11', 'vitest-waterfall-x')`
     ).run(a1.account_id);
     expect(lastRows(1)).toEqual([{ source: "movements", account_id: a1.account_id, raw_date: "2026-02-11" }]);
 
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, ?, 5, 'clp', '2026-02-10', 'vitest-waterfall-x')`
     ).run(a1.account_id, a2.account_id);
     expect(lastRows(2)).toEqual([
@@ -137,7 +137,7 @@ describe("mark input triggers", () => {
         .lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, flow_kind, units_delta) VALUES (?, 1, 'clp', '2026-02-11', 'stock_buy', 1)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, flow_kind, units_delta) VALUES (?, 1, 'clp', '2026-02-11', 'stock_buy', 1)`
     ).run(id);
     expect(lastRows(1)).toEqual([{ source: "movements", account_id: id, raw_date: "0000-01-01" }]);
     db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(id);
@@ -176,7 +176,7 @@ describe("waterfall: cached marks after a write equal a fresh walk", () => {
     const b2 = getMarkSeries(markSeriesKey(a2.account_id));
 
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
        VALUES (?, 50000, 'clp', '2026-02-12', 'vitest-waterfall-more', 'stock_buy', 5)`
     ).run(a1.account_id);
     expect(cached(a1)).toEqual(fresh(a1));

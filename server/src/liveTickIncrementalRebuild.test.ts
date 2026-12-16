@@ -266,7 +266,7 @@ describe("live-quote tick: incremental rebuild == full rebuild", () => {
       insClose.run(d, 40_000 + 25 * i);
     }
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, 3000000, 'clp', ?, 'Compra BTC|vitest', 0.05)`
     ).run(btcId, chileCalendarAddDays(today, -500));
 

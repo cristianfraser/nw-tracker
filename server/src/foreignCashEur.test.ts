@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { accountValueAt } from "./accountValue.js";
@@ -58,8 +59,8 @@ describe("a euro cash account", () => {
     });
     if (!deposit.ok || deposit.mode !== "brokerage") throw new Error(`deposit refused: ${JSON.stringify(deposit)}`);
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, ?, ?, 'vitest-eur', ?)`
-    ).run(eurId, deposit.amount, deposit.currency, deposit.occurred_on, deposit.flow_kind);
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, ?, ?, 'vitest-eur', ?)`
+    ).run(eurId, toMinorIn(deposit.amount, deposit.currency), deposit.currency, deposit.occurred_on, deposit.flow_kind);
 
     const exchange = validateMovementCreate(
       accountRowForId(eurId)!,
@@ -77,14 +78,14 @@ describe("a euro cash account", () => {
     );
     if (!exchange.ok || exchange.mode !== "transfer") throw new Error(`exchange refused: ${JSON.stringify(exchange)}`);
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, flow_kind)
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note, flow_kind)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'vitest-eur', ?)`
     ).run(
       exchange.from_account_id,
       exchange.to_account_id,
-      exchange.amount,
+      toMinorIn(exchange.amount, exchange.currency),
       exchange.currency,
-      exchange.counter_amount,
+      exchange.counter_amount == null || exchange.counter_currency == null ? null : toMinorIn(exchange.counter_amount, exchange.counter_currency),
       exchange.counter_currency,
       exchange.occurred_on,
       exchange.flow_kind

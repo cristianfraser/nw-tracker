@@ -119,7 +119,7 @@ describe("movement ledger prefix sums", () => {
     const insert = () =>
       Number(
         db
-          .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 12345, 'clp', ?, 'vitest:ledger-prefix')`)
+          .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 12345, 'clp', ?, 'vitest:ledger-prefix')`)
           .run(accountId, day).lastInsertRowid
       );
     // Inside a transaction: the uncommitted row counts, and is gone after the rollback.
@@ -251,7 +251,7 @@ describe("request-path caches", () => {
     ).id;
     const id = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 54321, 'clp', ?, 'vitest:request-caches')`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 54321, 'clp', ?, 'vitest:request-caches')`)
         .run(accountId, chileCalendarTodayYmd()).lastInsertRowid
     );
     // No invalidation call: the change log reports the write.
@@ -364,7 +364,7 @@ describe("dashboard account rows (one cache entry per account)", () => {
     ).id;
     const id = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 54321, 'clp', ?, 'vitest:account-rows')`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 54321, 'clp', ?, 'vitest:account-rows')`)
         .run(accountId, chileCalendarTodayYmd()).lastInsertRowid
     );
     try {
@@ -401,7 +401,7 @@ describe("account detail bundle cache", () => {
     ).id;
     const id = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 54321, 'clp', ?, 'vitest:detail-bundle')`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 54321, 'clp', ?, 'vitest:detail-bundle')`)
         .run(accountId, chileCalendarTodayYmd()).lastInsertRowid
     );
     try {
@@ -461,7 +461,7 @@ describe("group responses share one consolidation", () => {
     ).id;
     const id = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 54321, 'clp', ?, 'vitest:group-responses')`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 54321, 'clp', ?, 'vitest:group-responses')`)
         .run(accountId, chileCalendarTodayYmd()).lastInsertRowid
     );
     try {
@@ -604,7 +604,7 @@ describe("served JSON of the cached responses", () => {
 
       id = Number(
         db
-          .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 54321, 'clp', ?, 'vitest:served-json')`)
+          .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 54321, 'clp', ?, 'vitest:served-json')`)
           .run(writeAccountId, chileCalendarTodayYmd()).lastInsertRowid
       );
 

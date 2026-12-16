@@ -31,11 +31,11 @@ describe("cash interest net of fees", () => {
   it("USD: interest minus commissions with the positive single-leg convention", () => {
     const id = createAccount();
     const ins = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind)
        VALUES (?, ?, 'usd', ?, 'vitest', ?)`
     );
-    ins.run(id, 10, "2099-02-01", "savings_earnings");
-    ins.run(id, 4, "2099-02-18", "cash_fee"); // USD single-leg rows stored positive, kind carries direction
+    ins.run(id, 1000, "2099-02-01", "savings_earnings");
+    ins.run(id, 400, "2099-02-18", "cash_fee"); // USD single-leg rows stored positive, kind carries direction
     expect(foreignCashInterestThroughDate(id, "2099-12-31", "usd")).toBe(6);
   });
 });

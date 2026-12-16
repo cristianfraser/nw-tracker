@@ -21,7 +21,7 @@ describe("fintual cert v2 position", () => {
     const accountId = Number(r.lastInsertRowid);
     try {
       db.prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
          VALUES (?, 1000, 'clp', '2025-01-10', 'vitest', 10)`
       ).run(accountId);
       upsertFundUnitSpotPreservingHistory({
@@ -60,7 +60,7 @@ describe("fintual cert v2 position", () => {
     const accountId = Number(r.lastInsertRowid);
     try {
       db.prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
          VALUES (?, 1000, 'clp', '2025-01-10', 'vitest', 10)`
       ).run(accountId);
       upsertFundUnitSpotPreservingHistory({

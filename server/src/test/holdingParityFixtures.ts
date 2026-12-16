@@ -7,6 +7,7 @@
  */
 import { afterEach } from "vitest";
 import { db } from "../db.js";
+import { toMinorIn } from "../displayUnits.js";
 import { newCacheDepNode, runInCacheDepNode, type CacheDepNode } from "../cacheDependencies.js";
 
 const PREFIX = "Vitest · holding from units";
@@ -66,10 +67,10 @@ export function holdingFixtures() {
         Number(
           db
             .prepare(
-              `INSERT INTO movements (account_id, amount, currency, occurred_on, flow_kind, units_delta)
+              `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, flow_kind, units_delta)
                VALUES (?, ?, ?, ?, ?, ?)`
             )
-            .run(accountId, amount, currency, on, flowKind, units).lastInsertRowid
+            .run(accountId, toMinorIn(amount, currency), currency, on, flowKind, units).lastInsertRowid
         )
       );
     },

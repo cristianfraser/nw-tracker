@@ -81,10 +81,10 @@ export function ensureFlowForKey(key: string, dbHandle: Database = db): number {
     const created = Number(
       dbHandle
         .prepare(
-          `INSERT INTO flows (kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount, currency,
-             counter_amount, counter_currency, description, legacy_key)
-           SELECT kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount, currency,
-             counter_amount, counter_currency, description, ? FROM flows WHERE id = ?`
+          `INSERT INTO flows (kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount_minor, currency,
+             counter_amount_minor, counter_currency, description, legacy_key)
+           SELECT kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount_minor, currency,
+             counter_amount_minor, counter_currency, description, ? FROM flows WHERE id = ?`
         )
         .run(resolved.flowKey, src).lastInsertRowid
     );
@@ -226,7 +226,14 @@ export function mergeFlowInto(from: number, to: number, prefer: "from" | "to", d
   const hasParts = (f: number) => dbHandle.prepare(`SELECT 1 FROM flow_parts WHERE flow_id = ?`).get(f) != null;
   if (hasParts(from)) {
     if (prefer === "from") dbHandle.prepare(`DELETE FROM flow_parts WHERE flow_id = ?`).run(to);
-    if (!hasParts(to)) dbHandle.prepare(`UPDATE flow_parts SET flow_id = ? WHERE flow_id = ?`).run(to, from);
+    if (!hasParts(to)) {
+      const currencyOf = (f: number) => (dbHandle.prepare(`SELECT currency FROM flows WHERE id = ?`).get(f) as { currency: string }).currency;
+      // Parts are counted in their flow's currency (migration 436): they move only between flows of one currency.
+      if (currencyOf(from) !== currencyOf(to)) {
+        throw new Error(`flow ${from} → ${to}: parts counted in ${currencyOf(from)} cannot move to a ${currencyOf(to)} flow`);
+      }
+      dbHandle.prepare(`UPDATE flow_parts SET flow_id = ? WHERE flow_id = ?`).run(to, from);
+    }
     dbHandle.prepare(`DELETE FROM flow_parts WHERE flow_id = ?`).run(from);
   }
   moveCardRefundLinks(from, to, prefer, dbHandle);

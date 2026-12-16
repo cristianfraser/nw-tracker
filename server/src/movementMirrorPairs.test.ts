@@ -52,7 +52,7 @@ function insLeg(accountId: number, amount: number, ymd: string, units: number | 
   return withFixtureFacts(
     db
       .prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, units_delta, note) VALUES (?,?,'clp',?,?,?)`
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, units_delta, note) VALUES (?,?,'clp',?,?,?)`
       )
       .run(accountId, amount, ymd, units, note).lastInsertRowid
   );
@@ -178,7 +178,7 @@ describe("listMirrorPairCandidates", () => {
     const fk = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, flow_kind, note) VALUES (?,?,'clp',?,?,?)`
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, flow_kind, note) VALUES (?,?,'clp',?,?,?)`
         )
         .run(ids.generic, -AMT.flowKind, "2026-03-25", "withdrawal", NOTE).lastInsertRowid
     );
@@ -187,9 +187,9 @@ describe("listMirrorPairCandidates", () => {
     const usd = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?,?,'usd',?,?)`
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?,?,'usd',?,?)`
         )
-        .run(ids.generic, 1700, "2026-03-26", NOTE).lastInsertRowid
+        .run(ids.generic, 170000, "2026-03-26", NOTE).lastInsertRowid
     );
     insLeg(ids.generic2, AMT.usd, "2026-03-26");
     const dapOut = insLeg(ids.dap, -AMT.dap, "2026-03-27");
@@ -446,7 +446,7 @@ describe("listMirrorPairCandidates", () => {
         db.prepare(`DELETE FROM flow_categories WHERE rowid IN (SELECT rid FROM ${FLOW_CATEGORY_ROWS_SQL} WHERE purchase_key = ?)`).run(row.key);
         expect(pairFor(listMirrorPairCandidates(), out)).toBeDefined();
         db.prepare(
-          `INSERT INTO flow_parts (flow_id, seq, category_id, amount) VALUES ((SELECT flow_id FROM movements WHERE id = ?), 0, ?, 3333331)`
+          `INSERT INTO flow_parts (flow_id, seq, category_id, amount_minor) VALUES ((SELECT flow_id FROM movements WHERE id = ?), 0, ?, 3333331)`
         ).run(out, categoryId("food"));
         expect(pairFor(listMirrorPairCandidates(), out)).toBeUndefined();
       } finally {

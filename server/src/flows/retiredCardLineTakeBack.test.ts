@@ -90,9 +90,9 @@ describe("a card line takes back the flow retired with its document", () => {
     Number(
       db
         .prepare(
-          `INSERT INTO flows (kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount, currency,
+          `INSERT INTO flows (kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount_minor, currency,
              description, legacy_key, retired_on, retired_source_table, retired_document_key)
-           SELECT kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount, currency, description, ?,
+           SELECT kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount_minor, currency, description, ?,
              ${opts.retired ? "retired_on, retired_source_table, retired_document_key" : "NULL, NULL, NULL"} FROM flows WHERE id = ?`
         )
         .run(opts.legacyKey, flowId).lastInsertRowid
@@ -146,9 +146,9 @@ describe("a card line takes back the flow retired with its document", () => {
     const other = Number(
       db
         .prepare(
-          `INSERT INTO flows (kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount, currency,
+          `INSERT INTO flows (kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount_minor, currency,
              description, retired_on, retired_source_table, retired_document_key)
-           SELECT kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount, currency,
+           SELECT kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount_minor, currency,
              description, retired_on, retired_source_table, retired_document_key FROM flows WHERE id = ?`
         )
         .run(flow).lastInsertRowid

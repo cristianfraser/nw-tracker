@@ -57,7 +57,7 @@ describe("cuenta de ahorro monthly performance", () => {
     // Month-precision: each deposit sits on its month's conventional month-end, the same day
     // as the book valuation that first includes it.
     const dep = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
     );
     dep.run(accountId, 1_000_000, monthEndUtcYmd(M1), PREFIX);
     dep.run(accountId, 500_000, monthEndUtcYmd(M3), PREFIX);

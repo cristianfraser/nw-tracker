@@ -123,7 +123,7 @@ const DOCUMENT_EVIDENCE_SQL = `
       CASE WHEN length(l.posting_date) = 8 THEN '20' || substr(l.posting_date, 7, 2) || '-' || substr(l.posting_date, 4, 2) || '-' || substr(l.posting_date, 1, 2)
            WHEN length(l.posting_date) = 10 THEN substr(l.posting_date, 7, 4) || '-' || substr(l.posting_date, 4, 2) || '-' || substr(l.posting_date, 1, 2) END
     ) AS stated_on,
-    CASE WHEN l.currency = s.currency THEN l.amount ELSE 0 END AS stated_amount,
+    CASE WHEN l.currency = s.currency THEN l.amount_minor ELSE 0 END AS stated_amount_minor,
     s.currency AS stated_currency, l.merchant AS stated_description,
     CASE s.source_kind WHEN 'listing_open' THEN 2 ELSE 3 END AS authority
   FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE l.id = ?`;
@@ -236,7 +236,7 @@ export function restateCardLineRow(lineId: number, accountId: number, row: Store
     source_kind: string;
     document_key: string | null;
     stated_on: string | null;
-    stated_amount: number | null;
+    stated_amount_minor: number | null;
     stated_currency: string;
     stated_description: string | null;
     authority: number;
@@ -245,17 +245,17 @@ export function restateCardLineRow(lineId: number, accountId: number, row: Store
   if (fromAnotherDocument) {
     keepEvidenceAsHistory(db, "cc_statement_lines", lineId);
     db.prepare(
-      `INSERT INTO flow_evidence (flow_id, source_kind, source_table, source_row_id, document_key, stated_on, stated_amount,
+      `INSERT INTO flow_evidence (flow_id, source_kind, source_table, source_row_id, document_key, stated_on, stated_amount_minor,
          stated_currency, stated_description, authority) VALUES (?, ?, 'cc_statement_lines', ?, ?, ?, ?, ?, ?, ?)`
-    ).run(doc.flow_id, doc.source_kind, lineId, doc.document_key, doc.stated_on, doc.stated_amount, doc.stated_currency, doc.stated_description, doc.authority);
+    ).run(doc.flow_id, doc.source_kind, lineId, doc.document_key, doc.stated_on, doc.stated_amount_minor, doc.stated_currency, doc.stated_description, doc.authority);
   } else {
     db.prepare(
-      `UPDATE flow_evidence SET stated_on = ?, stated_amount = ?, stated_currency = ?, stated_description = ?, authority = ?
+      `UPDATE flow_evidence SET stated_on = ?, stated_amount_minor = ?, stated_currency = ?, stated_description = ?, authority = ?
        WHERE source_table = 'cc_statement_lines' AND source_row_id = ?
-         AND NOT (stated_on IS ? AND stated_amount IS ? AND stated_currency IS ? AND stated_description IS ? AND authority IS ?)`
+         AND NOT (stated_on IS ? AND stated_amount_minor IS ? AND stated_currency IS ? AND stated_description IS ? AND authority IS ?)`
     ).run(
-      doc.stated_on, doc.stated_amount, doc.stated_currency, doc.stated_description, doc.authority, lineId,
-      doc.stated_on, doc.stated_amount, doc.stated_currency, doc.stated_description, doc.authority
+      doc.stated_on, doc.stated_amount_minor, doc.stated_currency, doc.stated_description, doc.authority, lineId,
+      doc.stated_on, doc.stated_amount_minor, doc.stated_currency, doc.stated_description, doc.authority
     );
   }
   // An earlier incarnation of the line's document, retired with what the user put on it: it folds

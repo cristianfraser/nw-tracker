@@ -206,7 +206,7 @@ describe("incoming dollar wires", () => {
 
   it("takes a transfer entered by hand as the booked one", () => {
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note) VALUES (?, ?, 700, 'usd', '2098-02-10', 'vitest-wire hand')`
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 70000, 'usd', '2098-02-10', 'vitest-wire hand')`
     ).run(fintualUsd, santanderUsd);
     const handId = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     applyBrokerNotifications({

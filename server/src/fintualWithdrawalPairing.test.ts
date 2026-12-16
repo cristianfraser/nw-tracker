@@ -4,6 +4,7 @@
  * Dates in March 2087, where no other row of the checking account lives.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
 import { bankPostedOn } from "./movementBankPostings.js";
@@ -26,8 +27,8 @@ describe("fintualWithdrawalPairing", () => {
   const credit = (on: string, amount: number, currency = "clp"): number => {
     const id = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, ?, ?, ?)`)
-        .run(checking, amount, currency, on, `${PREFIX} credit`).lastInsertRowid
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, ?, ?, ?)`)
+        .run(checking, toMinorIn(amount, currency), currency, on, `${PREFIX} credit`).lastInsertRowid
     );
     created.push(id);
     return id;

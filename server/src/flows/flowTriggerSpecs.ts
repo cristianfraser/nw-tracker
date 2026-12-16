@@ -50,12 +50,15 @@ function movementFlowValues(a: string): string {
     CASE WHEN ${a}.account_id IS NULL THEN ${a}.to_account_id WHEN ${movementOutgoingSql(a)} THEN NULL ELSE ${a}.account_id END,
     CASE WHEN ${a}.account_id IS NOT NULL AND NOT ${movementOutgoingSql(a)} THEN ${UNKNOWN_PARTY} END,
     CASE WHEN ${a}.account_id IS NOT NULL AND ${movementOutgoingSql(a)} THEN ${UNKNOWN_PARTY} END,
-    ${a}.occurred_on, abs(${a}.amount), ${a}.currency, ${a}.counter_amount, ${a}.counter_currency, ${a}.note`;
+    ${a}.occurred_on, abs(${a}.amount_minor), ${a}.currency, ${a}.counter_amount_minor, ${a}.counter_currency, ${a}.note`;
 }
 
-/** A card line's amount in its statement's currency: the line's own `amount` when it is in its statement's currency, else 0. */
+/**
+ * A card line's amount in its statement's currency, in that currency's coins: the line's own
+ * `amount_minor` when it is in its statement's currency, else 0.
+ */
 function lineAmountSql(a: string): string {
-  return `(CASE WHEN ${a}.currency = (SELECT currency FROM cc_statements WHERE id = ${a}.statement_id) THEN ${a}.amount ELSE 0 END)`;
+  return `(CASE WHEN ${a}.currency = (SELECT currency FROM cc_statements WHERE id = ${a}.statement_id) THEN ${a}.amount_minor ELSE 0 END)`;
 }
 
 function lineFlowValues(a: string): string {
@@ -73,9 +76,9 @@ function lineFlowValues(a: string): string {
     abs(COALESCE(${amount}, 0)), (SELECT currency FROM cc_statements WHERE id = ${a}.statement_id), NULL, NULL, ${a}.merchant`;
 }
 
-/** A plan's, a manual expense's and an income entry's amount and currency. */
-const PLAN_AMOUNT = (a: string) => `${a}.total_amount, ${a}.currency`;
-const ENTRY_AMOUNT = (a: string) => `${a}.amount, ${a}.currency`;
+/** A plan's, a manual expense's and an income entry's amount (in coins) and currency. */
+const PLAN_AMOUNT = (a: string) => `${a}.total_amount_minor, ${a}.currency`;
+const ENTRY_AMOUNT = (a: string) => `${a}.amount_minor, ${a}.currency`;
 
 function planFlowValues(a: string): string {
   return `'card_purchase', ${a}.account_id, NULL, NULL, ${UNKNOWN_PARTY}, ${a}.purchase_date, ${PLAN_AMOUNT(a)},
@@ -92,8 +95,9 @@ function incomeFlowValues(a: string): string {
     NULL, NULL, ${a}.source`;
 }
 
-export const FLOW_COLUMNS = `kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount, currency,
-  counter_amount, counter_currency, description`;
+/** The flow columns the insert triggers write: amounts as coins of their currencies (migration 436). */
+export const FLOW_COLUMNS = `kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount_minor, currency,
+  counter_amount_minor, counter_currency, description`;
 
 /**
  * A movement's document kind, from its note's provenance (the one place the note grammar is read;
@@ -127,7 +131,7 @@ export function movementEvidenceAuthoritySql(a: string): string {
 
 /** Evidence of a movement: its document by its note's provenance (the note stays human text). */
 export function movementEvidenceValues(a: string): string {
-  return `${movementEvidenceKindSql(a)}, 'movements', ${a}.id, ${movementDocumentKeySql(a)}, ${a}.occurred_on, ${a}.amount,
+  return `${movementEvidenceKindSql(a)}, 'movements', ${a}.id, ${movementDocumentKeySql(a)}, ${a}.occurred_on, ${a}.amount_minor,
     ${a}.currency, ${a}.note, ${movementEvidenceAuthoritySql(a)}`;
 }
 
@@ -163,7 +167,7 @@ function incomeEvidenceValues(a: string): string {
   return `'manual', 'income_entries', ${a}.id, NULL, ${a}.received_on, ${ENTRY_AMOUNT(a)}, ${a}.source, 1`;
 }
 
-export const EVIDENCE_COLUMNS = `source_kind, source_table, source_row_id, document_key, stated_on, stated_amount, stated_currency,
+export const EVIDENCE_COLUMNS = `source_kind, source_table, source_row_id, document_key, stated_on, stated_amount_minor, stated_currency,
   stated_description, authority`;
 
 export type SourceSpec = {

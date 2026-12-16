@@ -6,6 +6,7 @@ import {
 } from "./ccExpenseCategories.js";
 import { db } from "./db.js";
 import { deleteKeyedRow } from "./flows/flowKeyedAssignments.js";
+import { assertFlowPartsKeepCurrency } from "./flows/flowAdoption.js";
 import { buildExpenseKey } from "./expenseKeys.js";
 import { coreCurrencyCodes, currencyMinorDigits, roundToCurrency, toMinorIn } from "./displayUnits.js";
 import { expenseGastosAmountUsdAtDate } from "./flowMoneyAtDate.js";
@@ -189,14 +190,16 @@ export function updateManualExpense(id: number, input: ManualExpenseInput): void
       `UPDATE expense_entries SET amount_minor = ?, currency = ?, spent_on = ?, category = ?, note = ?, merchant = ? WHERE id = ?`
     ).run(toMinorIn(v.amount, v.currency), v.currency, v.spentOn, v.category, v.note, v.merchant, id);
     // The flow and its evidence state the row's amount (the insert trigger wrote them once).
+    const flowId = (db.prepare(`SELECT flow_id FROM expense_entries WHERE id = ?`).get(id) as { flow_id: number | null }).flow_id;
+    if (flowId != null) assertFlowPartsKeepCurrency(flowId, v.currency);
     db.prepare(
-      `UPDATE flows SET amount = ?, currency = ?
+      `UPDATE flows SET amount_minor = ?, currency = ?
        WHERE id = (SELECT flow_id FROM expense_entries WHERE id = ?)`
-    ).run(v.amount, v.currency, id);
+    ).run(toMinorIn(v.amount, v.currency), v.currency, id);
     db.prepare(
-      `UPDATE flow_evidence SET stated_amount = ?, stated_currency = ?
+      `UPDATE flow_evidence SET stated_amount_minor = ?, stated_currency = ?
        WHERE source_table = 'expense_entries' AND source_row_id = ?`
-    ).run(v.amount, v.currency, id);
+    ).run(toMinorIn(v.amount, v.currency), v.currency, id);
   })();
 }
 

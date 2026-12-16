@@ -97,7 +97,7 @@ function cancellation(o: { at: string; amount: number; goal?: string; message_id
 /** A paid retiro's transfer goal → `to`, as the apply writes it. */
 function transfer(to: number, amount: number, on: string): number {
   db.prepare(
-    `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note) VALUES (?, ?, ?, 'clp', ?, 'vitest-pa transfer')`
+    `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, ?, 'clp', ?, 'vitest-pa transfer')`
   ).run(goal, to, amount, on);
   return (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
 }
@@ -320,7 +320,7 @@ describe("pending arrivals: dollar requests", () => {
     expect(arrival(messageId)).toMatchObject({ state: "pending", to_account_id: usdBank, amount: 1000, expected_on: "2097-06-04" });
     expect(listPendingArrivals(TODAY).find((a) => a.source_ref === messageId)?.amount).toEqual({ value: 1000, currency: "usd" });
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note) VALUES (?, ?, 1000, 'usd', '2097-06-04', 'vitest-pa wire')`
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 100000, 'usd', '2097-06-04', 'vitest-pa wire')`
     ).run(goal, usdBank);
     const wire = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     db.prepare(`INSERT INTO incoming_wire_bookings (request_message_id, value_date, transfer_movement_id) VALUES (?, '2097-06-04', ?)`).run(messageId, wire);

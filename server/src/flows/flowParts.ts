@@ -45,14 +45,23 @@ export const LOAN_PRINCIPAL_PART_KINDS_SQL = `('principal', 'extra_principal')`;
 export const LOAN_CARRYING_PART_KINDS_SQL = `('interest', 'insurance_fire', 'insurance_life')`;
 
 /**
+ * A part's amount in its flow's currency, in SQL: `flow_parts` keeps only the coins (`amount_minor`,
+ * migration 436; a part has no currency of its own), so a reader divides by its flow's coin.
+ * `part` aliases `flow_parts`, `flowCurrency` is the flow's currency expression.
+ */
+export function flowPartAmountSql(part: string, flowCurrency: string): string {
+  return `(${part}.amount_minor * 1.0 / pow(10, (SELECT minor_digits FROM currencies WHERE code = ${flowCurrency})))`;
+}
+
+/**
  * A line's pieces, read by the line they break down: a card line or a checking movement, through
  * its flow. The old `(source, line_id, seq)` shape is what the pieces readers speak.
  */
 export const FLOW_PARTS_BY_LINE_SQL = `(
-  SELECT 'cc' AS source, l.id AS line_id, p.flow_id, p.seq, p.category_id, p.amount, f.currency, p.note, p.spent_on
+  SELECT 'cc' AS source, l.id AS line_id, p.flow_id, p.seq, p.category_id, ${flowPartAmountSql("p", "f.currency")} AS amount, f.currency, p.note, p.spent_on
   FROM flow_parts p JOIN flows f ON f.id = p.flow_id JOIN cc_statement_lines l ON l.flow_id = p.flow_id WHERE p.kind = 'piece'
   UNION ALL
-  SELECT 'checking' AS source, m.id AS line_id, p.flow_id, p.seq, p.category_id, p.amount, f.currency, p.note, p.spent_on
+  SELECT 'checking' AS source, m.id AS line_id, p.flow_id, p.seq, p.category_id, ${flowPartAmountSql("p", "f.currency")} AS amount, f.currency, p.note, p.spent_on
   FROM flow_parts p JOIN flows f ON f.id = p.flow_id JOIN movements m ON m.flow_id = p.flow_id WHERE p.kind = 'piece'
 )`;
 

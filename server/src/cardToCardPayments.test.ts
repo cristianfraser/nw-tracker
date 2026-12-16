@@ -267,7 +267,7 @@ describe("card-to-card facturado payments as transfers", () => {
     );
     insPago.run(sid, "11/03/2035", -111_111, `${TAG}|pago1`);
     insPago.run(sid, "13/03/2035", -222_222, `${TAG}|pago2`);
-    const insDebit = db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`);
+    const insDebit = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`);
     insDebit.run(checkingId, -111_111, "2035-03-12", `${TAG}|Traspaso Internet a T. Crédito|1`);
     insDebit.run(checkingId, -222_222, "2035-03-14", `${TAG}|Traspaso Internet a T. Crédito|2`);
     const mine = () => listCcPaymentMirrorCandidates().filter((x) => x.out.account_id === checkingId);
@@ -296,7 +296,7 @@ describe("card-to-card facturado payments as transfers", () => {
       `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
        VALUES (?, '06/05/2035', 'PAGO', -120000, 0, ?)`
     ).run(sid, `${TAG}|pagosum`);
-    db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, -120000, 'clp', '2035-05-07', ?)`).run(
+    db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, -120000, 'clp', '2035-05-07', ?)`).run(
       checkingId,
       `${TAG}|Traspaso Internet a T. Crédito|sum`
     );

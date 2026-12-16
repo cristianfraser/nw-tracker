@@ -10,7 +10,7 @@ import { deleteFlowNote } from "./flows/flowNotes.js";
 import { getCcExpenseCategoryBySlug, isCcExpenseTotalsExcludedSlug } from "./ccExpenseCategories.js";
 import { expensePieceKey } from "./expenseKeys.js";
 import { db } from "./db.js";
-import { currencyMinorDigits, roundToCurrency } from "./displayUnits.js";
+import { currencyMinorDigits, roundToCurrency, toMinorIn } from "./displayUnits.js";
 import { lineMoneyFromBuilderFields } from "./lineMoney.js";
 import { deleteKeyedRow } from "./flows/flowKeyedAssignments.js";
 import { FLOW_PARTS_BY_LINE_SQL, lineFlowSql } from "./flows/flowParts.js";
@@ -149,16 +149,16 @@ export function replaceExpenseLinePieces(
       deleteFlowNote(accountId, pieceKey(old.seq));
     }
     const upsert = db.prepare(
-      `INSERT INTO flow_parts (flow_id, seq, kind, category_id, amount, spent_on)
+      `INSERT INTO flow_parts (flow_id, seq, kind, category_id, amount_minor, spent_on)
        VALUES (${lineFlowSql(source)}, ?, 'piece', ?, ?, ?)
        ON CONFLICT(flow_id, seq) DO UPDATE SET
          category_id = excluded.category_id,
-         amount = excluded.amount,
+         amount_minor = excluded.amount_minor,
          spent_on = excluded.spent_on`
     );
     for (const p of pieces) {
       const seq = p.seq ?? nextSeq++;
-      upsert.run(lineId, seq, categoryId(p.category_slug), Number(p.amount), p.spent_on ? p.spent_on : null);
+      upsert.run(lineId, seq, categoryId(p.category_slug), toMinorIn(Number(p.amount), native.currency), p.spent_on ? p.spent_on : null);
     }
   })();
   return getExpenseLinePieces(source, lineId);

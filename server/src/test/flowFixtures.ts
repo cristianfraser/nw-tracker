@@ -17,7 +17,7 @@ import { ensureVitestCreditCardFixtures, getVitestSantanderCcMasterAccountId } f
 /** A single-leg peso movement `id` on account 1. */
 export function fixtureMovement(id: number, amount = -1000, occurredOn = "2021-11-22"): () => void {
   db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
-  db.prepare(`INSERT INTO movements (id, account_id, amount, currency, occurred_on, note) VALUES (?, 1, ?, 'clp', ?, 'vitest fixture')`).run(
+  db.prepare(`INSERT INTO movements (id, account_id, amount_minor, currency, occurred_on, note) VALUES (?, 1, ?, 'clp', ?, 'vitest fixture')`).run(
     id,
     amount,
     occurredOn

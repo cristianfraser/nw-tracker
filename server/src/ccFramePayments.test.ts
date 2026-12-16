@@ -182,8 +182,8 @@ describe("a dollar card's euro side paid with euros bought with pesos", () => {
         .run(group.id, "vitest-frame-payments-checking", "vitest-frame-payments-checking").lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, flow_kind)
-       VALUES (?, ?, 108000, 'clp', 100, 'eur', '2097-03-05', 'vitest-frame-payments-divisas', 'pago_tarjeta')`
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note, flow_kind)
+       VALUES (?, ?, 108000, 'clp', 10000, 'eur', '2097-03-05', 'vitest-frame-payments-divisas', 'pago_tarjeta')`
     ).run(checking, card);
     clearAggregationCache();
   });

@@ -230,7 +230,7 @@ describe("fintualEmailImport", () => {
     const goalId = createdAccounts[createdAccounts.length - 1]!;
 
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, 1300000, 'clp', '2026-08-10', 'vitest-retiro-credit')`
     ).run(checkingId);
     const creditId = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
@@ -291,7 +291,7 @@ describe("fintualEmailImport", () => {
     ).run(group.id);
     createdAccounts.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, 500000, 'clp', '2026-09-01', 'vitest-retiro-credit-3')`
     ).run(checkingId);
     created.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
@@ -328,7 +328,7 @@ describe("fintualEmailImport", () => {
     ).run(group.id);
     createdAccounts.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, 2000000, 'clp', '2026-08-10', 'vitest-retiro-credit-2')`
     ).run(checkingId);
     created.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
@@ -350,8 +350,8 @@ describe("fintualEmailImport", () => {
     if (accounts.length < 2) return;
     const [from, to] = [accounts[0]!.id, accounts[1]!.id];
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note)
-       VALUES (?, ?, 1.67, 'usd', '2026-07-31', 'vitest-cert-dated')`
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
+       VALUES (?, ?, 167, 'usd', '2026-07-31', 'vitest-cert-dated')`
     ).run(from, to);
     created.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
 
@@ -389,9 +389,9 @@ describe("fintualEmailImport", () => {
     if (accounts.length < 2) return;
     const [from, to] = [accounts[0]!.id, accounts[1]!.id];
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount,
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor,
          counter_currency, occurred_on, flow_kind, note)
-       VALUES (?, ?, 300000, 'clp', 291.4, 'usd', '2026-08-03', 'fx_exchange', 'vitest-fx-first')`
+       VALUES (?, ?, 300000, 'clp', 29140, 'usd', '2026-08-03', 'fx_exchange', 'vitest-fx-first')`
     ).run(from, to);
     const firstId = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     created.push(firstId);
@@ -580,7 +580,7 @@ describe("fintualEmailImport", () => {
     // Both AFTER the payment day — only forward-dated credits are candidates at all.
     for (const ymd of ["2026-08-08", "2026-08-10"]) {
       db.prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
          VALUES (?, 444555, 'clp', ?, 'vitest-ambiguous-credit')`
       ).run(checkingId, ymd);
       created.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
@@ -643,7 +643,7 @@ describe("fintualEmailImport", () => {
     const goalId = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     createdAccounts.push(goalId);
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, ?, 'clp', ?, ?)`
     ).run(checkingId, amount, creditYmd, `vitest-retiro-credit-${slug}`);
     const creditId = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
@@ -794,7 +794,7 @@ describe("fintualEmailImport", () => {
     const accounts = fintualBalanceAccounts();
     if (!accounts) return;
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, -700000, 'clp', '2097-10-08', 'vitest debit')`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, -700000, 'clp', '2097-10-08', 'vitest debit')`
     ).run(checkingAccountId());
     const debitId = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     created.push(debitId);
@@ -915,7 +915,7 @@ describe("fintualEmailImport", () => {
       const credit = (account: number, on: string) => {
         const id = Number(
           db
-            .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 100000, 'clp', ?, 'vitest-retiro-dest-credit')`)
+            .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 100000, 'clp', ?, 'vitest-retiro-dest-credit')`)
             .run(account, on).lastInsertRowid
         );
         created.push(id);

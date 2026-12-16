@@ -55,7 +55,7 @@ function insertCredit(occurredOn: string, amountClp: number, idx: number): numbe
   const note = `import:cartola|${occurredOn.slice(0, 7)}|—|ARRIENDO ${idx}|on:${occurredOn}|amt:${amountClp}|idx:${idx}`;
   return Number(
     db
-      .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta) VALUES (?, ?, 'clp', ?, ?, NULL)`)
+      .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, ?, 'clp', ?, ?, NULL)`)
       .run(checkingAccountId(), amountClp, occurredOn, note).lastInsertRowid
   );
 }

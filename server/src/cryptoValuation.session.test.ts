@@ -48,7 +48,7 @@ function createCryptoAccount(): number {
       .run(leaf.id).lastInsertRowid
   );
   db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
      VALUES (?, 1000000, 'clp', '2024-01-02', 'vitest-crypto-session-buy', 0.5)`
   ).run(id);
   return id;

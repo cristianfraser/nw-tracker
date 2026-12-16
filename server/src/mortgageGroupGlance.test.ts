@@ -64,7 +64,7 @@ describe("mortgage group glance", () => {
     const file = db.prepare(`INSERT INTO liability_group_items (group_id, item_kind, account_id, sort_order) VALUES (?, 'account', ?, ?)`);
     loans.forEach((id, i) => file.run(mortgageGroup.id, id, 90 + i));
     const insMov = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`
     );
     const month = (back: number) => `${addCalendarMonths(chileCalendarTodayYmd().slice(0, 7), -back)}-11`;
     [0, 1].forEach((i) => {

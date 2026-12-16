@@ -106,7 +106,7 @@ describe("patchAccountLiveLastPoint", () => {
     created.movements.push(
       Number(
         db
-          .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, flow_kind, units_delta) VALUES (?, 10000, 'clp', '2026-05-04', 'stock_buy', 10)`)
+          .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, flow_kind, units_delta) VALUES (?, 10000, 'clp', '2026-05-04', 'stock_buy', 10)`)
           .run(stock).lastInsertRowid
       )
     );

@@ -76,7 +76,7 @@ describe("santanderCcPaymentReceipts", () => {
 
   function insertCheckingDebit(occurredOn: string, amount: number): number {
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, ?, 'clp', ?, ?)`
     ).run(
       checkingAccountId(),

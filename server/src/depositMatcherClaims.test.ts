@@ -32,7 +32,7 @@ function insertMovement(sql: string, ...args: unknown[]): number {
 function insertCartolaDebit(accountId: number, occurredOn: string, amountClp: number, idx: number): number {
   const note = `import:cartola|${occurredOn.slice(0, 7)}|401|${WIRE}|on:${occurredOn}|amt:${amountClp}|idx:${idx}`;
   return insertMovement(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`,
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`,
     accountId,
     amountClp,
     occurredOn,
@@ -42,7 +42,7 @@ function insertCartolaDebit(accountId: number, occurredOn: string, amountClp: nu
 
 function insertDeposit(accountId: number, occurredOn: string, amountClp: number): number {
   return insertMovement(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`,
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`,
     accountId,
     amountClp,
     occurredOn,
@@ -52,7 +52,7 @@ function insertDeposit(accountId: number, occurredOn: string, amountClp: number)
 
 function insertTransfer(fromId: number, toId: number, occurredOn: string, amountClp: number): number {
   return insertMovement(
-    `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note)
+    `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
      VALUES (NULL, ?, ?, ?, 'clp', ?, ?)`,
     fromId,
     toId,

@@ -69,7 +69,7 @@ describe("a manual card payment over HTTP in the issuer's currency", () => {
       },
     }).account_id;
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, 500, 'eur', '2039-01-05', ?, 'deposit')`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, 50000, 'eur', '2039-01-05', ?, 'deposit')`
     ).run(cashId, NOTE);
     for (const date of RATE_DAYS) {
       db.prepare(`INSERT OR REPLACE INTO eur_daily (date, clp_per_eur) VALUES (?, 1020)`).run(date);

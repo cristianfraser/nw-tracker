@@ -337,7 +337,7 @@ describe("cryptoTaxGainsForYear", () => {
   const trade = (on: string, kind: "buy" | "sell", clp: number, units: number, feeClp: number) => {
     const id = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, units_delta) VALUES (?, ?, 'clp', ?, ?)`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, units_delta) VALUES (?, ?, 'clp', ?, ?)`)
         .run(coin, kind === "buy" ? clp : -clp, on, kind === "buy" ? units : -units).lastInsertRowid
     );
     created.movements.push(id);
@@ -408,7 +408,7 @@ describe("f22Year and f22TaxOnUsWindow under a declared departure", () => {
     const day = `${YEAR}-09-05`;
     rentMovement = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`)
         .run(checkingAccountId(), 2_000_000, day, `import:cartola|${day.slice(0, 7)}|—|ARRIENDO F22YEAR|on:${day}|amt:2000000|idx:986001`).lastInsertRowid
     );
     upsertCheckingIncomeMovementOverride(rentMovement, { income_kind: "rent", rent_place_slug: "vitest_f22year_flat" });

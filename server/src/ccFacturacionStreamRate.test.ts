@@ -160,8 +160,8 @@ describe("facturación dollars at the rate actually paid", () => {
     ).run(augustUsd);
     // The August dollars, bought and credited on 2026-09-08 at 942,30 CLP/USD.
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, flow_kind)
-       VALUES (?, ?, 524117, 'clp', 556.21, 'usd', '2026-09-08', 'vitest-usd-rate-divisas', 'pago_tarjeta')`
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note, flow_kind)
+       VALUES (?, ?, 524117, 'clp', 55621, 'usd', '2026-09-08', 'vitest-usd-rate-divisas', 'pago_tarjeta')`
     ).run(checkingId, accountId);
     clearAggregationCache();
   });
@@ -260,10 +260,10 @@ describe("dollar payment lines show the pesos actually paid for them", () => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, flow_kind)
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note, flow_kind)
            VALUES (?, ?, ?, 'clp', ?, 'usd', ?, 'vitest-usd-payment-divisas', 'pago_tarjeta')`
         )
-        .run(checkingId, accountId, clp, usd, date).lastInsertRowid
+        .run(checkingId, accountId, clp, Math.round(usd * 100), date).lastInsertRowid
     );
     if (pairedLineId != null) pair(id, pairedLineId, date, clp);
     return id;

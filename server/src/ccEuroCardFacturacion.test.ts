@@ -51,12 +51,12 @@ beforeAll(() => {
     db.prepare(`INSERT OR REPLACE INTO eur_daily (date, clp_per_eur) VALUES (?, ?)`).run(date, rate);
   }
   const mv = db.prepare(
-    `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, flow_kind)
+    `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note, flow_kind)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
   // 500 euros for 510.000 pesos; 200 of them pay the card's March facturación.
-  mv.run(clp.account_id, eur.account_id, 510_000, "clp", 500, "eur", days.buy, NOTE, "fx_exchange");
-  mv.run(eur.account_id, cardId, 200, "eur", null, null, days.pay, NOTE, "pago_tarjeta");
+  mv.run(clp.account_id, eur.account_id, 510_000, "clp", 50_000, "eur", days.buy, NOTE, "fx_exchange");
+  mv.run(eur.account_id, cardId, 20_000, "eur", null, null, days.pay, NOTE, "pago_tarjeta");
   statementId = Number(
     db
       .prepare(

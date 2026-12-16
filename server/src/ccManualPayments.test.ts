@@ -47,9 +47,9 @@ beforeAll(() => {
   // Fund it: a dollar card payment is priced at the pesos its dollars cost (foreignCashCostLots.ts),
   // and an account with no dollars behind it refuses the payment.
   db.prepare(
-    `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency,
+    `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency,
        occurred_on, note, flow_kind)
-     VALUES (?, ?, 4700000, 'clp', 5000, 'usd', ?, 'vitest manual payment funding', 'fx_exchange')`
+     VALUES (?, ?, 4700000, 'clp', 500000, 'usd', ?, 'vitest manual payment funding', 'fx_exchange')`
   ).run(checkingAccountId(), usdAccountId, chileCalendarAddDays(today, -30));
 });
 
@@ -237,8 +237,8 @@ describe("manual card payments", () => {
   it("adopts an existing pago_tarjeta transfer, idempotently, and refuses one that does not fit", () => {
     const ins = db
       .prepare(
-        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind)
-         VALUES (NULL, ?, ?, 456.78, 'usd', ?, 'vitest manual payment', 'pago_tarjeta')`
+        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind)
+         VALUES (NULL, ?, ?, 45678, 'usd', ?, 'vitest manual payment', 'pago_tarjeta')`
       )
       .run(usdAccountId, master, P);
     const transferId = Number(ins.lastInsertRowid);
@@ -267,7 +267,7 @@ describe("manual card payments", () => {
   it("its card line is not evidence the checking payment-mirror pairing may claim", () => {
     record({ from_account_id: checkingAccountId(), card_account_id: master, amount: 66_611, currency: "clp", paid_on: P });
     const ins = db
-      .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, -66611, 'clp', ?, ?)`)
+      .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, -66611, 'clp', ?, ?)`)
       .run(checkingAccountId(), P, `import:cartola-partial|${P}|-66611|Traspaso Internet a T. Crédito`);
     createdMovements.push(Number(ins.lastInsertRowid));
     const offered = () => listCcPaymentMirrorCandidates().filter((c) => c.out.movement_id === Number(ins.lastInsertRowid));

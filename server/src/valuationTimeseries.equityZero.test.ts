@@ -14,8 +14,8 @@ describe("firstEquityShareActivityYmd", () => {
     const backdated = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, flow_kind, units_delta)
-           VALUES (?, 500, 'usd', '2023-06-01', 'stock_buy', 5)`
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, flow_kind, units_delta)
+           VALUES (?, 50000, 'usd', '2023-06-01', 'stock_buy', 5)`
         )
         .run(id).lastInsertRowid
     );

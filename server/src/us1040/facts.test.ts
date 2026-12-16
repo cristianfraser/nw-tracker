@@ -4,6 +4,7 @@
  * box, which dividends are qualified and where their US withholding goes, and the throw on a dollar
  * dividend without its broker document.
  */
+import { toMinorIn } from "../displayUnits.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "../db.js";
 import { usDisposalLots, usDividendItems } from "./facts.js";
@@ -30,9 +31,9 @@ function movement(row: { from: number; to: number; amount: number; day: string; 
   const id = Number(
     db
       .prepare(
-        `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind, units_delta) VALUES (?, ?, ?, 'usd', ?, ?, ?, ?)`
+        `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta) VALUES (?, ?, ?, 'usd', ?, ?, ?, ?)`
       )
-      .run(row.from, row.to, row.amount, row.day, `${PREFIX} movement`, row.kind, row.units ?? null).lastInsertRowid
+      .run(row.from, row.to, toMinorIn(row.amount, "usd"), row.day, `${PREFIX} movement`, row.kind, row.units ?? null).lastInsertRowid
   );
   movements.push(id);
   return id;

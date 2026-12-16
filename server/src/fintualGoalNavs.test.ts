@@ -19,7 +19,7 @@ beforeAll(() => {
       .run(group.id, goal.importKey, goal.importKey, goal.seriesKey).lastInsertRowid
   );
   db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta) VALUES (?, 1000, 'clp', ?, ?, 10)`
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, 1000, 'clp', ?, ?, 10)`
   ).run(accountId, chileCalendarAddDays(today, -20), NOTE);
   db.prepare(`INSERT INTO fund_unit_daily (series_key, day, unit_value, note) VALUES (?, ?, 100, ?)`).run(goal.seriesKey, today, NOTE);
 });

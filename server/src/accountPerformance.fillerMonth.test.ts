@@ -19,7 +19,7 @@ beforeAll(() => {
   );
   // Deposit in January, nothing Feb–Apr (no valuation row, no flow), withdrawal in May.
   const mov = db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
   );
   mov.run(accountId, 700_001, "2012-01-10", "vitest-perf-filler-in");
   mov.run(accountId, -700_000, "2012-05-12", "vitest-perf-filler-out");

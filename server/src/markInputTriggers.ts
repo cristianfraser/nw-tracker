@@ -61,7 +61,7 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
       movementTarget(r, "to_account_id"),
     ],
     watch: [
-      "account_id", "from_account_id", "to_account_id", "amount", "currency", "counter_amount",
+      "account_id", "from_account_id", "to_account_id", "amount_minor", "currency", "counter_amount_minor",
       "counter_currency", "occurred_on", "units_delta", "counter_units_delta", "flow_kind",
     ],
   },

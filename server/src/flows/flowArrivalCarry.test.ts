@@ -294,7 +294,7 @@ describe("carrying an arrival between two flows", () => {
   it("a flow that records no row: a key's holder carries no arrival of its own, a retired flow is old", () => {
     const holder = Number(
       db
-        .prepare(`INSERT INTO flows (kind, from_account_id, to_party_id, occurred_on, amount, currency) VALUES ('card_purchase', ?, 1, '2026-06-10', 1, 'clp')`)
+        .prepare(`INSERT INTO flows (kind, from_account_id, to_party_id, occurred_on, amount_minor, currency) VALUES ('card_purchase', ?, 1, '2026-06-10', 1, 'clp')`)
         .run(accountId).lastInsertRowid
     );
     expect(flowArrival(holder)).toEqual({ kind: "not_an_arrival" });

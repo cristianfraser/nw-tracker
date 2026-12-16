@@ -32,8 +32,16 @@ import type { Database as DatabaseType } from "better-sqlite3";
 export type MinorColumnSpec = {
   /** The amount column (`amount`, `total_amount`); its integer twin is `<column>_minor`. */
   column: string;
-  /** The column naming the row's currency, or the one currency every row of the table is in. */
-  currency: { column: string } | { fixed: string };
+  /**
+   * The column naming the row's currency, the one currency every row of the table is in, or the
+   * currency of the parent row `key` names (`parent.column` of `parent.table` where its `id` = `key`).
+   */
+  currency: { column: string } | { fixed: string } | { parent: { table: string; key: string; column: string } };
+  /**
+   * `false`: the table keeps no column under the old name (a currency read from a parent row cannot be
+   * a generated column's); readers move to `<column>_minor` in the same step. Default true.
+   */
+  legacy?: boolean;
 };
 
 export type MinorRebuildSpec = {
@@ -146,6 +154,12 @@ export function rebuildWithMinorColumns(dbi: DatabaseType, spec: MinorRebuildSpe
     if ("column" in c.currency && !oldColumns.includes(c.currency.column)) {
       throw new Error(`${label}: ${table}.${c.currency.column} does not exist`);
     }
+    if ("parent" in c.currency && !oldColumns.includes(c.currency.parent.key)) {
+      throw new Error(`${label}: ${table}.${c.currency.parent.key} does not exist`);
+    }
+    if ("parent" in c.currency && c.legacy !== false) {
+      throw new Error(`${label}: ${table}.${c.column} takes its currency from a parent row, so it keeps no legacy column (legacy: false)`);
+    }
   }
 
   const digitsOf = new Map(
@@ -167,7 +181,13 @@ export function rebuildWithMinorColumns(dbi: DatabaseType, spec: MinorRebuildSpe
         `rebuild it with foreign keys off (db.ts FOREIGN_KEYS_OFF_MIGRATIONS), or the drop deletes their rows`
     );
   }
-  const currencyExpr = (c: MinorColumnSpec) => ("column" in c.currency ? quoted(c.currency.column) : `'${c.currency.fixed}'`);
+  /** The row's currency in SQL; `alias` qualifies the table's own columns. */
+  const currencyExpr = (c: MinorColumnSpec, alias = quoted(table)) => {
+    if ("column" in c.currency) return `${alias}.${quoted(c.currency.column)}`;
+    if ("fixed" in c.currency) return `'${c.currency.fixed}'`;
+    const p = c.currency.parent;
+    return `(SELECT ${quoted(p.column)} FROM ${quoted(p.table)} WHERE id = ${alias}.${quoted(p.key)})`;
+  };
 
   // 1. Every amount a whole coin of a known currency.
   const report: MinorRebuildReport = { table, rows: 0, nonCanonical: {} };
@@ -209,7 +229,7 @@ export function rebuildWithMinorColumns(dbi: DatabaseType, spec: MinorRebuildSpe
     .all(table) as { name: string; sql: string }[];
   dbi.exec(spec.createSql);
   const moved = new Map(spec.columns.map((c) => [c.column, c]));
-  const scaleCase = (c: MinorColumnSpec) => scaleCaseSql(spec.scales, currencyExpr(c));
+  const scaleCase = (c: MinorColumnSpec, alias?: string) => scaleCaseSql(spec.scales, currencyExpr(c, alias));
   const targets = oldColumns.map((n) => quoted(moved.has(n) ? `${n}_minor` : n));
   const sources = oldColumns.map((n) => {
     const c = moved.get(n);
@@ -224,13 +244,15 @@ export function rebuildWithMinorColumns(dbi: DatabaseType, spec: MinorRebuildSpe
   if (before !== after) throw new Error(`${label}: ${table} copied ${after} of ${before} rows`);
   for (const c of spec.columns) {
     const col = quoted(c.column);
+    // What a reader of the new table sees: the generated column, or the coins ÷ the scale.
+    const read = c.legacy === false ? `(n.${quoted(`${c.column}_minor`)} * 1.0 / ${scaleCase(c, "o")})` : `n.${col}`;
     const off = count(
       `SELECT COUNT(*) AS n FROM ${quoted(table)} o JOIN ${quoted(fresh)} n ON n.rowid = o.rowid
-        WHERE (o.${col} IS NULL) <> (n.${col} IS NULL) OR ABS(o.${col} - n.${col}) > 1e-9 * MAX(1, ABS(o.${col}))`
+        WHERE (o.${col} IS NULL) <> (${read} IS NULL) OR ABS(o.${col} - ${read}) > 1e-9 * MAX(1, ABS(o.${col}))`
     );
     if (off > 0) throw new Error(`${label}: ${off} row(s) of ${table}.${c.column} do not read back their amount`);
     const notIdentical = count(
-      `SELECT COUNT(*) AS n FROM ${quoted(table)} o JOIN ${quoted(fresh)} n ON n.rowid = o.rowid WHERE o.${col} IS NOT n.${col}`
+      `SELECT COUNT(*) AS n FROM ${quoted(table)} o JOIN ${quoted(fresh)} n ON n.rowid = o.rowid WHERE o.${col} IS NOT ${read}`
     );
     if (notIdentical !== report.nonCanonical[c.column]) {
       throw new Error(`${label}: ${table}.${c.column} reads back ${notIdentical} other double(s), expected ${report.nonCanonical[c.column]}`);
@@ -257,7 +279,15 @@ export function rebuildWithMinorColumns(dbi: DatabaseType, spec: MinorRebuildSpe
   }
   for (const ix of indexes) dbi.exec(ix.sql);
   const renamed = spec.columns.map((c) => c.column);
-  for (const t of triggers) dbi.exec(renameInTrigger(t.name, t.sql, renamed));
+  for (const t of triggers) {
+    const sql = renameInTrigger(t.name, t.sql, renamed);
+    for (const c of spec.columns.filter((x) => x.legacy === false)) {
+      if (new RegExp(`\\b(OLD|NEW)\\."?${c.column}"?(?![A-Za-z0-9_])`).test(sql)) {
+        throw new Error(`${label}: trigger ${t.name} reads ${table}.${c.column}, which keeps no legacy column`);
+      }
+    }
+    dbi.exec(sql);
+  }
   const order = (dbi.prepare(`SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ? ORDER BY rowid`).all(table) as {
     name: string;
   }[]).map((r) => r.name);

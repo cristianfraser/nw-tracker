@@ -28,7 +28,7 @@ function transfer(from: number, to: number, on: string, units: number, kind: "st
     Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, flow_kind, units_delta)
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, flow_kind, units_delta)
            VALUES (?, ?, 100, 'usd', ?, ?, ?)`
         )
         .run(from, to, on, kind, units).lastInsertRowid
@@ -57,7 +57,7 @@ describe("equityBrokerHoldings", () => {
       Number(
         db
           .prepare(
-            `INSERT INTO movements (account_id, amount, currency, occurred_on, flow_kind, units_delta)
+            `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, flow_kind, units_delta)
              VALUES (?, 50, 'usd', '2026-01-05', 'stock_buy', 1)`
           )
           .run(stock).lastInsertRowid

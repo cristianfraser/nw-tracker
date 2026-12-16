@@ -76,7 +76,7 @@ describe("applyFintualWalletRead", () => {
   it("reports a different interest amount on the same day and writes nothing", () => {
     const id = fintualUsd();
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, 0.39, 'usd', '2097-10-30', 'by hand', 'savings_earnings')`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, 39, 'usd', '2097-10-30', 'by hand', 'savings_earnings')`
     ).run(id);
     const result = applyFintualWalletRead(read([interest("2", "2097-10-30", 0.4)]));
     expect(result.movements[0]!.state).toBe("conflict");

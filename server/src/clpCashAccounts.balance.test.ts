@@ -28,7 +28,7 @@ describe("CLP cash account (ledger / flows-based)", () => {
     const movementId = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
            VALUES (?, 12345, 'clp', ?, 'vitest:clp-cash-balance|fixture')`
         )
         .run(accountId, tenDaysAgo).lastInsertRowid

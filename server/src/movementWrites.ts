@@ -17,6 +17,7 @@
 import type { Database, Statement } from "better-sqlite3";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
+import { toMinorIn } from "./displayUnits.js";
 import { recordBankPosting, type OccurredOnBasis } from "./movementBankPostings.js";
 import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
 import { adoptRetiredMovementFlow, type RetiredMovementAdoption } from "./flows/flowAdoption.js";
@@ -77,7 +78,7 @@ function isTransfer(row: MovementInsert): row is TransferMovement {
 }
 
 const INSERT_MOVEMENT_SQL = `INSERT INTO movements (
-   account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency,
+   account_id, from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency,
    occurred_on, note, units_delta, counter_units_delta, flow_kind
  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 const INSERT_MOVEMENT_WITH_ID_SQL = INSERT_MOVEMENT_SQL.replace("INSERT INTO movements (", "INSERT INTO movements (\n   id,").replace("VALUES (?,", "VALUES (?, ?,");
@@ -131,7 +132,8 @@ export function insertMovement(row: MovementInsert, dbHandle: Database = db): nu
       throw new Error(`movement: a counter leg in the transfer's own currency (${row.currency})`);
     }
     params = [
-      null, row.fromAccountId, row.toAccountId, row.amount, row.currency, counterAmount, counterCurrency,
+      null, row.fromAccountId, row.toAccountId, toMinorIn(row.amount, row.currency), row.currency,
+      counterAmount == null || counterCurrency == null ? null : toMinorIn(counterAmount, counterCurrency), counterCurrency,
       row.occurredOn, row.note ?? null, row.unitsDelta ?? null, row.counterUnitsDelta ?? null, row.flowKind ?? null,
     ];
   } else {
@@ -141,7 +143,7 @@ export function insertMovement(row: MovementInsert, dbHandle: Database = db): nu
       throw new Error("movement: only a transfer carries a counter leg");
     }
     params = [
-      row.accountId, null, null, row.amount, row.currency, null, null,
+      row.accountId, null, null, toMinorIn(row.amount, row.currency), row.currency, null, null,
       row.occurredOn, row.note ?? null, row.unitsDelta ?? null, null, row.flowKind ?? null,
     ];
   }
@@ -297,8 +299,8 @@ export function restateMovementAmount(
   dbHandle: Database = db
 ): void {
   dbHandle
-    .prepare(`UPDATE movements SET amount = ?, currency = ?, occurred_on = ?, note = ? WHERE id = ?`)
-    .run(row.amount, row.currency, row.occurredOn, row.note, movementId);
+    .prepare(`UPDATE movements SET amount_minor = ?, currency = ?, occurred_on = ?, note = ? WHERE id = ?`)
+    .run(toMinorIn(row.amount, row.currency), row.currency, row.occurredOn, row.note, movementId);
 }
 
 /** Restates a derived units row's amount, units, kind and note in place (a statement true-up re-measured). */
@@ -307,9 +309,11 @@ export function restateMovementUnits(
   row: { amount: number; unitsDelta: number | null; flowKind: string | null; note: string | null },
   dbHandle: Database = db
 ): void {
+  const current = dbHandle.prepare(`SELECT currency FROM movements WHERE id = ?`).get(movementId) as { currency: string } | undefined;
+  if (!current) throw new Error(`movement ${movementId}: no row to restate`);
   dbHandle
-    .prepare(`UPDATE movements SET amount = ?, units_delta = ?, flow_kind = ?, note = ? WHERE id = ?`)
-    .run(row.amount, row.unitsDelta, row.flowKind, row.note, movementId);
+    .prepare(`UPDATE movements SET amount_minor = ?, units_delta = ?, flow_kind = ?, note = ? WHERE id = ?`)
+    .run(toMinorIn(row.amount, current.currency), row.unitsDelta, row.flowKind, row.note, movementId);
 }
 
 /**

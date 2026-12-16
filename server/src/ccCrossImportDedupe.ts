@@ -9,6 +9,7 @@ import { db } from "./db.js";
 import { compareArrival, flowArrival, recordCardLineFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { ensureFlowForKey, flowIdForKey, mergeFlowInto } from "./flows/flowIdentity.js";
 import { WHOLE_FLOW_PIECE } from "./flows/flowKeyedAssignments.js";
+import { flowPartAmountSql } from "./flows/flowParts.js";
 import { keepEvidenceAsHistory } from "./flows/flowEvidence.js";
 import { insertAppMessage } from "./appMessages.js";
 import {
@@ -335,7 +336,7 @@ const PIECES_DROPPED_TITLE = "Card line pieces dropped";
  * purchase again). The two user-driven paths refuse instead ({@link cardLineHasPieces}).
  */
 function dropLinePieces(lineFlow: number, lineId: number, planId: number): CardLinePiecesDropped | null {
-  const pieces = db.prepare(`SELECT amount FROM flow_parts WHERE flow_id = ? AND kind = 'piece' ORDER BY seq`).all(lineFlow) as { amount: number }[];
+  const pieces = db.prepare(`SELECT ${flowPartAmountSql("p", "(SELECT currency FROM flows WHERE id = p.flow_id)")} AS amount FROM flow_parts p WHERE p.flow_id = ? AND p.kind = 'piece' ORDER BY p.seq`).all(lineFlow) as { amount: number }[];
   if (pieces.length === 0 && selFlowHasParts.get(lineFlow) == null) return null;
   const line = db
     .prepare(`SELECT merchant, transaction_date, posting_date, amount, currency FROM cc_statement_lines WHERE id = ?`)

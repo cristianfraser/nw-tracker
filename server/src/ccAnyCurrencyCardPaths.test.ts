@@ -145,8 +145,8 @@ for (const fx of FIXTURES) {
       cashId = cash.account_id;
       // The cash a hand payment will leave from, priced by the cost tracer at the day's stored rate.
       db.prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, 500, ?, ?, ?, 'deposit')`
-      ).run(cashId, fx.currency, `${y}-01-05`, NOTE);
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, ?, ?, ?, 'deposit')`
+      ).run(cashId, toMinorIn(500, fx.currency), fx.currency, `${y}-01-05`, NOTE);
       for (const [date, rate] of rateDays) {
         db.prepare(`INSERT OR REPLACE INTO ${fx.rateTable} (date, ${fx.rateColumn}) VALUES (?, ?)`).run(date, rate);
       }

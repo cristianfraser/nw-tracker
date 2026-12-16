@@ -55,7 +55,7 @@ describe("manual units flow (Fintual/crypto/AFP transfers)", () => {
     const legsBaseline = transferLegUnitsThroughDate(fund, today);
 
     const ins = db.prepare(
-      `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (NULL, ?, ?, ?, 'clp', ?, ?, ?)`
     );
     const aporteId = Number(ins.run(other, fund, 100000, "2020-01-01", "test:manual-units", 10).lastInsertRowid);
@@ -113,7 +113,7 @@ describe("manual units flow (Fintual/crypto/AFP transfers)", () => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note, units_delta)
+          `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note, units_delta)
            VALUES (NULL, ?, ?, ?, 'clp', ?, ?, ?)`
         )
         .run(checking, fund, amt, "2024-03-10", "manual aporte", 25)
@@ -185,7 +185,7 @@ describe("manual units flow (Fintual/crypto/AFP transfers)", () => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note, units_delta)
+          `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note, units_delta)
            VALUES (NULL, ?, ?, ?, 'clp', ?, ?, ?)`
         )
         .run(fund, other, 1, "2999-12-30", "test:full-withdrawal", cuotas)

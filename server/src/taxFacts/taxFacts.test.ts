@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { toMinorIn } from "../displayUnits.js";
 import { db } from "../db.js";
 import { usRetirementAccountImportKey } from "../accountIdentityKeys.js";
 import { createRealEstatePlace, listRealEstatePlaces } from "../flowsRealEstateExpenses.js";
@@ -46,10 +47,10 @@ function movement(row: {
   const id = Number(
     db
       .prepare(
-        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind, units_delta)
+        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(row.account ?? null, row.from ?? null, row.to ?? null, row.amount, row.currency, row.day, `${PREFIX} movement`, row.kind, row.units ?? null)
+      .run(row.account ?? null, row.from ?? null, row.to ?? null, toMinorIn(row.amount, row.currency), row.currency, row.day, `${PREFIX} movement`, row.kind, row.units ?? null)
       .lastInsertRowid
   );
   movements.push(id);
@@ -133,7 +134,7 @@ describe("tax facts", () => {
     const day = `${YEAR}-03-05`;
     const credit = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 400000, 'clp', ?, ?)`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 400000, 'clp', ?, ?)`)
         .run(checkingAccountId(), day, `import:cartola|${day.slice(0, 7)}|—|ARRIENDO VITEST|on:${day}|amt:400000|idx:996001`)
         .lastInsertRowid
     );

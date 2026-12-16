@@ -22,8 +22,8 @@ function account(name: string): number {
 function premium(contract: number, cash: number, day: string, kind: string, amount: number, contracts: number) {
   const received = kind === "option_sell_open" || kind === "option_sell_close";
   db.prepare(
-    `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind, units_delta) VALUES (?, ?, ?, 'usd', ?, ?, ?, ?)`
-  ).run(received ? contract : cash, received ? cash : contract, amount, day, NOTE, kind, contracts);
+    `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta) VALUES (?, ?, ?, 'usd', ?, ?, ?, ?)`
+  ).run(received ? contract : cash, received ? cash : contract, amount * 100, day, NOTE, kind, contracts);
 }
 
 describe("options on the F22", () => {

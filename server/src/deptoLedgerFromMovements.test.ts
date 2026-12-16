@@ -125,7 +125,7 @@ describe("loadDeptoLedgerForProperty (synthetic fixture)", () => {
       }),
     ];
     const ins = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
     );
     loanAccountId = Number(
       db

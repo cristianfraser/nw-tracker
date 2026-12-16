@@ -129,7 +129,7 @@ describe("buildDepositsReconciliationPayload", () => {
       if (!fromAcc || !toAcc) return;
 
       db.prepare(
-        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note)
+        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
          VALUES (NULL, ?, ?, ?, 'clp', ?, 'vitest-internal-transfer-row')`
       ).run(fromAcc.id, toAcc.id, 7_777_333, "2025-06-16");
 

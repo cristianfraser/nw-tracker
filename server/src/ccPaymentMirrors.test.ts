@@ -91,7 +91,7 @@ beforeAll(() => {
 
   // Checking debits, cartola-dated one day after each card credit (the classic skew).
   const insMov = db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
   );
   cleanupMovementIds.push(
     Number(
@@ -191,7 +191,7 @@ describe("listCcPaymentMirrorCandidates", () => {
       )
     );
     const ins = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
     );
     ins.run(vistaId, -211_111, "2037-04-16", "vitest|Traspaso Internet a T. Crédito|vista");
     ins.run(savingsId, -322_222, "2037-04-17", "vitest|Traspaso Internet a T. Crédito|savings");
@@ -223,7 +223,7 @@ describe("a transfer to Khipu", () => {
         .run(lineStatementId).lastInsertRowid
     );
     const ins = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
     );
     // The card's PAGO one day before the debit (posted the next business day).
     const paid = Number(ins.run(checkingId, -48_250, "2037-04-19", "vitest|0000000000 Transf a khipu CLBS E|a").lastInsertRowid);
@@ -263,7 +263,7 @@ describe("an undated header payment's legs", () => {
     insLeg.run(ccId, "2037-06-03", toMinorIn(400_000, "clp"));
     insLeg.run(ccId, "2037-06-10", toMinorIn(600_000, "clp"));
     const ins = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
     );
     const d1 = Number(ins.run(checkingId, -400_000, "2037-06-03", "vitest|Traspaso Internet a T. Crédito|leg1").lastInsertRowid);
     const d2 = Number(ins.run(checkingId, -600_000, "2037-06-10", "vitest|Traspaso Internet a T. Crédito|leg2").lastInsertRowid);
@@ -462,7 +462,7 @@ describe("convertCcPaymentMirrors", () => {
     const outId = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
            VALUES (?, -115733, 'clp', '2037-06-10', 'vitest|Egreso por Compra de Divisas|z')`
         )
         .run(checkingId).lastInsertRowid
@@ -536,7 +536,7 @@ describe("convertCcPaymentMirrors", () => {
     const outId = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
            VALUES (?, -106000, 'clp', '2037-08-10', 'vitest|Egreso por Compra de Divisas|eur')`
         )
         .run(checkingId).lastInsertRowid
@@ -586,7 +586,7 @@ describe("convertCcPaymentMirrors", () => {
     const outId = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
            VALUES (?, -21930, 'clp', '2037-07-10', 'vitest|Egreso por Compra de Divisas|w')`
         )
         .run(checkingId).lastInsertRowid
@@ -610,7 +610,7 @@ describe("convertCcPaymentMirrors", () => {
  */
 describe("a converted pair when its statement rows are replaced", () => {
   const insMovement = () =>
-    db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`);
+    db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`);
 
   it("is never offered again after a re-import, and pairing stops once its payment is gone", () => {
     if (checkingId == null || ccId == null) return;
@@ -756,7 +756,7 @@ describe("CLP payment evidence (mirror pairing and cuota retirement)", () => {
     // purchase on this card, not a payment of it.
     insLine.run(statementId, "06/08/2037", "PAGO EN LINEA PROM. CMR FALABE", -271828, "vitest-ccpago-abono-2");
     const insOut = db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`
     );
     const abonoOutId = Number(
       insOut.run(checkingId, -314159, "2037-08-06", "vitest|Traspaso Internet a T. Crédito|abono")

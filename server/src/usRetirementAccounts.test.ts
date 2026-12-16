@@ -3,6 +3,7 @@ import { db } from "./db.js";
 import { usRetirementAccountImportKey } from "./accountIdentityKeys.js";
 import { usRetirementAccountIds } from "./usRetirementAccounts.js";
 import { loadF22Dividends } from "./f22/dividends.js";
+import { toMinorIn } from "./displayUnits.js";
 
 const PREFIX = "vitest-roth-dividends";
 /** A year no fixture person has dividends in. */
@@ -25,10 +26,10 @@ function dividend(from: number, to: number, day: string, usd: number): number {
   return Number(
     db
       .prepare(
-        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind)
+        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind)
          VALUES (NULL, ?, ?, ?, 'usd', ?, ?, 'dividend_payout')`
       )
-      .run(from, to, usd, day, `${PREFIX} dividend`).lastInsertRowid
+      .run(from, to, toMinorIn(usd, "usd"), day, `${PREFIX} dividend`).lastInsertRowid
   );
 }
 

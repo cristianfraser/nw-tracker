@@ -430,16 +430,27 @@ server snapshot) found every column of the group on the coin except six monthly 
 Excel import («Total mensual (Gasto)», 2017–2018: the spreadsheet's unrounded sums, under half a peso
 each), copied into their flows and evidence; 435 rounds them to the peso first (decision 1, repaired in
 the data; half up, decision 3), and the hook run on that copy rounded six, moved every table with no
-non-coin row and kept integrity and foreign keys. **436, the core** (next): `movements`, `flows` and
-`flow_evidence` together, since ten triggers on other tables insert into `flows` and six into
-`flow_evidence` — a generated column cannot be inserted into, so the flow trigger specs
-(`flowTriggerSpecs.ts`) and the baseline-only `flow_movements_evidence_au` /
-`flow_links_counterpart_movement_ad` must write the `_minor` columns in the same migration, copying the
-source's integer where its currency is the flow's. The same audit found `movements` (amount and counter amount), `flow_parts`
-and `flow_evidence` on the coin once the six totals are rounded, and `flow_evidence.stated_currency`
-always set (pesos and dollars only), so it moves like the others. Open before 436: `flow_parts.amount`
-has no currency column (its flow's), which a generated column cannot read — add a currency held to the
-flow's, or move the table whole without a legacy column.
+non-coin row and kept integrity and foreign keys. **436, the core** (built): `movements`, `flows`, `flow_evidence` and
+`flow_parts` together, since the flow insert triggers of the five source tables (`flowTriggerSpecs.ts`)
+write `flows` and `flow_evidence`, and a generated column cannot be inserted into: the specs now write
+`amount_minor` / `counter_amount_minor` / `stated_amount_minor` from each source's own integer (its
+currency is the flow's; a card line in another currency than its statement states 0, as before), and
+436 reinstalls all five in their places (the baseline-only `flow_movements_evidence_au` and
+`flow_links_counterpart_movement_ad` write no amount). The same audit found `movements` (amount and
+counter amount), `flow_parts` and `flow_evidence` on the coin once the six totals are rounded, and
+`flow_evidence.stated_currency` always set. **`flow_parts` moved whole, with no legacy column** (user
+decision 2026-12-15): a part has no currency of its own (its flow's), which a generated column cannot
+read, so the table keeps `amount_minor` only, its readers divide by the flow's coin
+(`flowPartAmountSql`, `flows/flowParts.ts`), and a flow holding parts never changes currency
+(`assertFlowPartsKeepCurrency`; a merge moves parts only between flows of one currency; loan payment
+parts are written only on peso flows). The rebuild helper takes a parent-row currency for such a
+column (`currency: {parent}`, `legacy: false`, refusing a trigger that still reads the old name).
+Rehearsed on a copy of the 2026-12-15 server snapshot, 432→436 chained through the migration runner:
+every table moved with no non-coin row; per currency the row counts of movements, flows, evidence and
+parts are unchanged and the sums too, except the peso flows and evidence by the six rounded totals
+(under three pesos); the five flow insert and delete triggers equal the specs, the boot check passes,
+integrity and foreign keys hold, and a peso movement and a dollar counter leg written through
+`insertMovement` (rolled back) give their flow and evidence in coins.
 
 **Phase 4 — loans, payroll, dividends.**
 

@@ -25,7 +25,7 @@ function insertCheckingCartolaCredit(
     `${docPart}|on:${occurredOn}|amt:${amountClp}|idx:${opts.idx}`;
   const ins = db
     .prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, ?, 'clp', ?, ?, NULL)`
     )
     .run(accountId, amountClp, occurredOn, note);
@@ -47,7 +47,7 @@ function insertCheckingCartolaWithdrawal(
     `${docPart}|on:${occurredOn}|amt:${amountClp}|idx:${opts.idx}`;
   const ins = db
     .prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, ?, 'clp', ?, ?, NULL)`
     )
     .run(accountId, amountClp, occurredOn, note);
@@ -126,7 +126,7 @@ describe("flowsCheckingInflows", () => {
     const retiroId = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
            VALUES (?, ?, 'clp', ?, ?, NULL)`
         )
         .run(
@@ -179,7 +179,7 @@ describe("flowsCheckingInflows", () => {
     });
     const partialId = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 2222222, 'clp', '2099-07-31', ?)`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 2222222, 'clp', '2099-07-31', ?)`)
         .run(corrienteId, partialNote).lastInsertRowid
     );
     stateListingFactsOfFixtures();

@@ -47,7 +47,7 @@ describe("checking import flow lists (inserted_flows / skipped_flows)", () => {
       ...notes
     );
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, ?, 'clp', ?, ?, NULL)`
     ).run(accountId, existing.amount_clp, existing.occurred_on, notes[0]);
 
@@ -134,7 +134,7 @@ describe("checking import flow lists (inserted_flows / skipped_flows)", () => {
       officialNote
     );
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, ?, 'clp', ?, ?, NULL)`
     ).run(accountId, mv.amount_clp, mv.occurred_on, officialNote);
     stateListingFactsOfFixtures();
@@ -240,7 +240,7 @@ describe("checking import flow lists (inserted_flows / skipped_flows)", () => {
     const goalId = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
 
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, ?, 87654, 'clp', '1799-06-10', 'vitest-flow absorbing transfer')`
     ).run(goalId, accountId);
     const transferId = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;

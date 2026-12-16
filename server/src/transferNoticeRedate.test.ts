@@ -158,7 +158,7 @@ describe("transfer notices re-date bank rows the bank listed after the mail", ()
   it("reports a row another document already dated to another day, and writes nothing", () => {
     const id = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', '2026-10-07', ?)`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', '2026-10-07', ?)`)
         .run(account, -41_247, `${NOTE_TAG} receipt-dated`).lastInsertRowid
     );
     db.prepare(`INSERT INTO movement_bank_postings (movement_id, account_id, posted_on) VALUES (?, ?, '2026-10-09')`).run(id, account);
@@ -181,7 +181,7 @@ describe("transfer notices re-date bank rows the bank listed after the mail", ()
     const transfer = (to: number, amount: number) => {
       const id = Number(
         db
-          .prepare(`INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note) VALUES (?, ?, ?, 'clp', '2026-10-09', ?)`)
+          .prepare(`INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, ?, 'clp', '2026-10-09', ?)`)
           .run(account, to, amount, `${NOTE_TAG} transfer`).lastInsertRowid
       );
       written.push(id);
@@ -210,7 +210,7 @@ describe("transfer notices re-date bank rows the bank listed after the mail", ()
     // Mail: left Tuesday after the cutoff; bank posted Wednesday; the broker credited Thursday.
     const id = Number(
       db
-        .prepare(`INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note) VALUES (?, ?, 41253, 'clp', '2026-10-08', ?)`)
+        .prepare(`INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 41253, 'clp', '2026-10-08', ?)`)
         .run(account, fund.id, `${NOTE_TAG} broker credit`).lastInsertRowid
     );
     written.push(id);

@@ -7,6 +7,7 @@ import express from "express";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { toMinorIn } from "../displayUnits.js";
 import { employmentPayslipsKind, type UsPayslip } from "nw-tracker-contracts";
 import { db } from "../db.js";
 import { availableUsTaxYears, buildF1040Draft } from "./draft.js";
@@ -146,7 +147,7 @@ function usBankSavingsAccount(interest: { day: string; usd: number }[]): number 
   createdAccounts.push(id);
   db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, ?, ?, 'usd')`).run(id, DEMO_US_BANK_ISSUER, `990000000${n}`);
   for (const i of interest) {
-    db.prepare(`INSERT INTO movements (account_id, occurred_on, amount, currency, flow_kind, note) VALUES (?, ?, ?, 'usd', 'savings_earnings', 'vitest interest')`).run(id, i.day, i.usd);
+    db.prepare(`INSERT INTO movements (account_id, occurred_on, amount_minor, currency, flow_kind, note) VALUES (?, ?, ?, 'usd', 'savings_earnings', 'vitest interest')`).run(id, i.day, toMinorIn(i.usd, "usd"));
   }
   return id;
 }
@@ -304,7 +305,7 @@ describe("the 1040 draft", () => {
     // Interest at a broker, or on an account declared at a Chilean bank, is not a US bank account's.
     const other = usBankSavingsAccount([]);
     db.prepare(`UPDATE bank_account_numbers SET issuer = 'santander' WHERE account_id = ?`).run(other);
-    db.prepare(`INSERT INTO movements (account_id, occurred_on, amount, currency, flow_kind, note) VALUES (?, '2025-06-30', 99, 'usd', 'savings_earnings', 'x')`).run(other);
+    db.prepare(`INSERT INTO movements (account_id, occurred_on, amount_minor, currency, flow_kind, note) VALUES (?, '2025-06-30', 9900, 'usd', 'savings_earnings', 'x')`).run(other);
     const interest = usBankInterestForYear(2025);
     expect(interest.usd).toBe(100.6);
     expect(interest.lines.map((l) => [l.accountId, l.date, l.usd])).toEqual([
@@ -374,12 +375,12 @@ describe("the 1040 draft", () => {
     createdAccounts.push(accountId);
     const credit = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, occurred_on, amount, currency, flow_kind, note) VALUES (?, '2026-04-28', ?, 'usd', 'fx_purchase', 'IRS TREAS 310 TAX REF')`)
-        .run(accountId, refund).lastInsertRowid
+        .prepare(`INSERT INTO movements (account_id, occurred_on, amount_minor, currency, flow_kind, note) VALUES (?, '2026-04-28', ?, 'usd', 'fx_purchase', 'IRS TREAS 310 TAX REF')`)
+        .run(accountId, toMinorIn(refund, "usd")).lastInsertRowid
     );
     const debit = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, occurred_on, amount, currency, flow_kind, note) VALUES (?, '2026-04-28', 50, 'usd', 'withdrawal', 'x')`)
+        .prepare(`INSERT INTO movements (account_id, occurred_on, amount_minor, currency, flow_kind, note) VALUES (?, '2026-04-28', 5000, 'usd', 'withdrawal', 'x')`)
         .run(accountId).lastInsertRowid
     );
     expect(() => linkF1040Settlement({ taxYear: 2025, movementId: debit, description: "x" })).toThrow(/is a payment, the filed return asks for a refund/);

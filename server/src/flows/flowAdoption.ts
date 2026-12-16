@@ -67,19 +67,31 @@ export function adoptFlow(
 export function refreshFlowFromEvidence(flowId: number, dbHandle: Database = db): void {
   const best = dbHandle
     .prepare(
-      `SELECT stated_on, stated_amount, stated_currency, stated_description FROM flow_evidence
-       WHERE flow_id = ? AND source_table = 'cc_statement_lines' AND stated_on IS NOT NULL AND stated_amount IS NOT NULL
+      `SELECT stated_on, stated_amount_minor, stated_currency, stated_description FROM flow_evidence
+       WHERE flow_id = ? AND source_table = 'cc_statement_lines' AND stated_on IS NOT NULL AND stated_amount_minor IS NOT NULL
        ORDER BY authority DESC, id DESC LIMIT 1`
     )
     .get(flowId) as
-    | { stated_on: string; stated_amount: number; stated_currency: string | null; stated_description: string | null }
+    | { stated_on: string; stated_amount_minor: number; stated_currency: string; stated_description: string | null }
     | undefined;
   if (!best) return;
+  assertFlowPartsKeepCurrency(flowId, best.stated_currency, dbHandle);
   dbHandle
-    .prepare(
-      `UPDATE flows SET occurred_on = ?, amount = abs(?), currency = COALESCE(?, currency), description = ? WHERE id = ?`
-    )
-    .run(best.stated_on, best.stated_amount, best.stated_currency, best.stated_description, flowId);
+    .prepare(`UPDATE flows SET occurred_on = ?, amount_minor = abs(?), currency = ?, description = ? WHERE id = ?`)
+    .run(best.stated_on, best.stated_amount_minor, best.stated_currency, best.stated_description, flowId);
+}
+
+/**
+ * A flow's parts are counted in its currency (`flow_parts.amount_minor`, migration 436): a flow
+ * holding parts never changes currency, or every part would be read in another coin.
+ */
+export function assertFlowPartsKeepCurrency(flowId: number, currency: string, dbHandle: Database = db): void {
+  const row = dbHandle
+    .prepare(`SELECT f.currency FROM flows f WHERE f.id = ? AND EXISTS (SELECT 1 FROM flow_parts p WHERE p.flow_id = f.id)`)
+    .get(flowId) as { currency: string } | undefined;
+  if (row && row.currency !== currency) {
+    throw new Error(`flow ${flowId}: its parts are counted in ${row.currency}, so it cannot become a ${currency} flow`);
+  }
 }
 
 /** The flow a row points at (null when the row is gone or has none). */

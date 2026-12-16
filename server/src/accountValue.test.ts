@@ -6,6 +6,7 @@
  * Chile today with the fx day open and a live CLP=X of 950.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { createPanelAccount } from "./createPanelAccount.js";
@@ -48,8 +49,8 @@ function account(name: string, groupSlug: string, extra: { ticker?: string; seri
 
 function move(accountId: number, on: string, amount: number, currency: string, flowKind: string | null, units: number | null) {
   db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, flow_kind, units_delta) VALUES (?, ?, ?, ?, ?, ?)`
-  ).run(accountId, amount, currency, on, flowKind, units);
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, flow_kind, units_delta) VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(accountId, toMinorIn(amount, currency), currency, on, flowKind, units);
 }
 
 beforeEach(() => {

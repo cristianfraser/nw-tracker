@@ -18,7 +18,7 @@ import { createPanelAccount } from "./createPanelAccount.js";
 import { buildInstallmentProxy, creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { creditCardGroupLedgerResponse, resolveCcMasterAccountIds } from "./creditCardGroupLedger.js";
 import { db } from "./db.js";
-import { roundToCurrency } from "./displayUnits.js";
+import { roundToCurrency, toMinorIn } from "./displayUnits.js";
 import { cachedFlowsExpenseLinesList } from "./flowsExpenseLineLists.js";
 import { CREDIT_CARD_GROUP_SLUG, buildLiabilitiesGlance } from "./liabilitiesGlance.js";
 import { convertCurrency } from "./rates.js";
@@ -32,7 +32,6 @@ import { planRows } from "./cards/purchases.js";
 import { convertValue } from "./valueConvert.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { getVitestSantanderCcMasterAccountId } from "./test/vitestDbSeed.js";
-import { toMinorIn } from "./displayUnits.js";
 
 /**
  * Cards whose billing frame is not pesos (docs/card-billing-frame-plan.md, wave 3), end to end
@@ -169,9 +168,9 @@ function cashAccount(currency: string, slug: string, deposit: number): number {
       exclude_from_group_totals: true,
     },
   });
-  db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, ?, ?, ?, 'deposit')`).run(
+  db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, ?, ?, ?, 'deposit')`).run(
     cash.account_id,
-    deposit,
+    toMinorIn(deposit, currency),
     currency,
     addDays(CLOSE_1, -60),
     NOTE
@@ -181,9 +180,9 @@ function cashAccount(currency: string, slug: string, deposit: number): number {
 
 function cardPayment(from: number, card: number, day: string, amount: number, currency: string, counter?: { amount: number; currency: string }): void {
   db.prepare(
-    `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, flow_kind)
+    `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note, flow_kind)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pago_tarjeta')`
-  ).run(from, card, amount, currency, counter?.amount ?? null, counter?.currency ?? null, day, NOTE);
+  ).run(from, card, toMinorIn(amount, currency), currency, counter ? toMinorIn(counter.amount, counter.currency) : null, counter?.currency ?? null, day, NOTE);
 }
 
 const NOTE = "vitest-frame-cards-e2e";

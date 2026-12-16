@@ -1,5 +1,6 @@
 import { foreignCashBalanceAt } from "./foreignCashAccounts.js";
 import { describe, expect, it, beforeAll, afterAll } from "vitest";
+import { toMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { overrideFxDaily } from "./test/fxDailyFixture.js";
 import {
@@ -41,15 +42,15 @@ describe("USD-cash deposit events (event-based, native-frame)", () => {
   }): void => {
     db.prepare(
       `INSERT INTO movements (
-         account_id, from_account_id, to_account_id, amount, currency,
-         counter_amount, counter_currency, occurred_on, note, units_delta, flow_kind
+         account_id, from_account_id, to_account_id, amount_minor, currency,
+         counter_amount_minor, counter_currency, occurred_on, note, units_delta, flow_kind
        ) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       v.from,
       v.to,
-      v.amount,
+      toMinorIn(v.amount, v.currency),
       v.currency,
-      v.counter_amount ?? null,
+      v.counter_amount == null ? null : toMinorIn(v.counter_amount, v.counter_currency!),
       v.counter_currency ?? null,
       v.occurred_on,
       FIXTURE_NOTE,
@@ -121,9 +122,9 @@ describe("USD-cash deposit events (event-based, native-frame)", () => {
     });
     // Interest: raises the balance but is P/L, never a deposit event.
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind)
        VALUES (?, ?, 'usd', ?, ?, 'savings_earnings')`
-    ).run(usdId, 0.5, DIV_DATE, FIXTURE_NOTE);
+    ).run(usdId, 50, DIV_DATE, FIXTURE_NOTE);
   });
 
   afterAll(() => {

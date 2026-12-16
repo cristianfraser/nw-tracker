@@ -39,8 +39,8 @@ describe("a euro checking account on the bank side", () => {
     const note = `import:cartola|${on.slice(0, 7)}|Madrid|${description}|doc:vitest-eur${idx}|on:${on}|amt:${Math.round(eur * 100)}|idx:${980 + idx}`;
     const id = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'eur', ?, ?, ?)`)
-        .run(checkingEur, Math.abs(eur), on, note, eur > 0 ? "deposit" : "withdrawal").lastInsertRowid
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'eur', ?, ?, ?)`)
+        .run(checkingEur, Math.round(Math.abs(eur) * 100), on, note, eur > 0 ? "deposit" : "withdrawal").lastInsertRowid
     );
     // A statement row states its listing, as the cartola import writes it.
     recordBankListingFacts(id, { bank_day: on, description, document_no: `vitest-eur${idx}`, period_month: on.slice(0, 7), branch: "Madrid", position: 980 + idx }, db);
@@ -133,14 +133,14 @@ describe("a euro checking account on the bank side", () => {
     const out = listed("VITEST TRASPASO A AHORRO", -250.75, 5, pairDay);
     const inn = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, 250.75, 'eur', ?, 'vitest eur savings in', 'deposit')`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, 25075, 'eur', ?, 'vitest eur savings in', 'deposit')`)
         .run(savingsEur, pairDay).lastInsertRowid
     );
     movements.push(inn);
     // A same-cents row in another currency never pairs.
     const usdTwin = Number(
       db
-        .prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind) VALUES (?, 250.75, 'usd', ?, 'vitest usd twin', 'deposit')`)
+        .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, 25075, 'usd', ?, 'vitest usd twin', 'deposit')`)
         .run(savingsEur, pairDay).lastInsertRowid
     );
     movements.push(usdTwin);
@@ -198,7 +198,7 @@ describe("a euro checking account on the bank side", () => {
     const transfer = Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note) VALUES (?, ?, 75.5, 'eur', ?, 'vitest eur transfer')`
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 7550, 'eur', ?, 'vitest eur transfer')`
         )
         .run(checkingEur, savingsEur, transferDay).lastInsertRowid
     );

@@ -57,7 +57,7 @@ function insertCheckingCartolaWithdrawal(
     `${docPart}|on:${occurredOn}|amt:${amountClp}|idx:${opts.idx}`;
   const ins = db
     .prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
        VALUES (?, ?, 'clp', ?, ?, NULL)`
     )
     .run(accountId, amountClp, occurredOn, note);
@@ -1335,7 +1335,7 @@ describe("flowsCheckingGastos", () => {
     const legacyId = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, occurred_on, amount, currency, note)
+          `INSERT INTO movements (account_id, occurred_on, amount_minor, currency, note)
            VALUES (?, '2024-03-01', -1000, 'clp', 'manual|stable-key-test')`
         )
         .run(acctId).lastInsertRowid
@@ -1431,14 +1431,14 @@ describe("flowsCheckingGastos", () => {
 
     const depositId = db
       .prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
          VALUES (?, ?, 'clp', ?, ?, NULL)`
       )
       .run(accountId, 583_492, "2099-01-01", checkingLedgerAnchorNote("2099-02")).lastInsertRowid as number;
 
     const withdrawalId = db
       .prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
          VALUES (?, ?, 'clp', ?, ?, NULL)`
       )
       .run(accountId, -583_492, "2099-01-02", checkingLedgerAnchorNote("2099-02")).lastInsertRowid as number;

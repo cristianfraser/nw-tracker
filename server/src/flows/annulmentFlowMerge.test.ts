@@ -9,8 +9,8 @@ function newFlow(): number {
   const id = Number(
     db
       .prepare(
-        `INSERT INTO flows (kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount, currency)
-         SELECT kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount, currency
+        `INSERT INTO flows (kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount_minor, currency)
+         SELECT kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount_minor, currency
          FROM flows ORDER BY id LIMIT 1`
       )
       .run().lastInsertRowid

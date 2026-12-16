@@ -15,7 +15,7 @@ describe("F22 settlement", () => {
   it("a refund received with its inflation adjustment", () => {
     const account = (db.prepare(`SELECT id FROM accounts ORDER BY id LIMIT 1`).get() as { id: number }).id;
     const mv = Number(
-      db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 1012, 'clp', '2099-05-10', ?)`).run(account, NOTE)
+      db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 1012, 'clp', '2099-05-10', ?)`).run(account, NOTE)
         .lastInsertRowid
     );
     db.prepare(
@@ -71,7 +71,7 @@ describe("F22 settlement", () => {
     const checking = new Set(listMovementBalanceCashAccountIds());
     const account = (db.prepare(`SELECT id FROM accounts ORDER BY id`).all() as { id: number }[]).find((a) => !checking.has(a.id))!.id;
     const mv = Number(
-      db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 2034, 'clp', '2099-05-31', ?)`).run(account, NOTE)
+      db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 2034, 'clp', '2099-05-31', ?)`).run(account, NOTE)
         .lastInsertRowid
     );
     db.prepare(

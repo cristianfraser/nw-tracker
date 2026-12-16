@@ -30,7 +30,7 @@ beforeAll(() => {
       .lastInsertRowid
   );
   const mov = db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?,?,'clp',?,?)`
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?,?,'clp',?,?)`
   );
   mov.run(accountId, 1_000_000, "2025-01-10", `${NOTE}|dep1`);
   mov.run(accountId, 500_000, "2025-02-12", `${NOTE}|dep2`);
@@ -124,13 +124,13 @@ describe("buildAccountExportWorkbook in EUR", () => {
         .lastInsertRowid
     );
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?,?,'clp',?,?)`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?,?,'clp',?,?)`
     ).run(eurAccountId, 2_000_000, "2025-01-10", `${NOTE}|eur-dep`);
     // A cross-currency transfer out (after January, so the January figures are the deposit's):
     // its peso from-leg and its euro to-leg.
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note)
-       VALUES (?, ?, 55000, 'clp', 50, 'eur', '2025-02-20', ?)`
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note)
+       VALUES (?, ?, 55000, 'clp', 5000, 'eur', '2025-02-20', ?)`
     ).run(eurAccountId, accountId, `${NOTE}|eur-leg`);
     const eurVal = db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?,?,?,'clp')`);
     eurVal.run(eurAccountId, "2025-01-10", 2_000_000); // valued from the day money arrives

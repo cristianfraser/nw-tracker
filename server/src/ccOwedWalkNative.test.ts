@@ -108,8 +108,8 @@ beforeAll(() => {
   payMovementId = Number(
     db
       .prepare(
-        `INSERT INTO movements (from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, flow_kind)
-         VALUES (?, ?, ?, 'clp', 100, 'usd', ?, 'vitest real-rate divisas', 'pago_tarjeta')`
+        `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note, flow_kind)
+         VALUES (?, ?, ?, 'clp', 10000, 'usd', ?, 'vitest real-rate divisas', 'pago_tarjeta')`
       )
       .run(from.id, payCardId, PAID_CLP, PAY_DATE).lastInsertRowid
   );

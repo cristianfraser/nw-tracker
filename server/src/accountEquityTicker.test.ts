@@ -30,8 +30,8 @@ function trade(from: number, to: number, on: string, units: number, kind: "stock
     Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, flow_kind, units_delta)
-           VALUES (?, ?, 100, 'usd', ?, ?, ?)`
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, flow_kind, units_delta)
+           VALUES (?, ?, 10000, 'usd', ?, ?, ?)`
         )
         .run(from, to, on, kind, units).lastInsertRowid
     )

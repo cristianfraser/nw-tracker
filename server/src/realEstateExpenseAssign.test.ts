@@ -205,7 +205,7 @@ describe("listRealEstateUnlinkedPurchases", () => {
       withFixtureFacts(
         db
           .prepare(
-            `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+            `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
              VALUES (?, ?, 'clp', '2099-06-10', ?)`
           )
           .run(

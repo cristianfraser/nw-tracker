@@ -220,7 +220,7 @@ describe("the live day of a Santiago account", () => {
     );
     const buyYmd = chileCalendarAddDays(sessionD, -20);
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind, units_delta)
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
        VALUES (?, 100000, 'clp', ?, 'vitest-live-day-santiago-buy', 'stock_buy', ?)`
     ).run(id, buyYmd, SHARES);
     const bar = db.prepare(`INSERT OR REPLACE INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, ?, ?, 'clp')`);

@@ -160,4 +160,52 @@ describe("rebuildWithMinorColumns", () => {
     rebuild(dbi);
     expect(() => dbi.prepare(`INSERT INTO plans (id, currency, amount_minor) VALUES (2, 'usd', 12.5)`).run()).toThrow(/CHECK/);
   });
+
+  describe("a column counted in its parent row's currency", () => {
+    /** Parts of a plan: each part's amount is in its plan's currency, and the parts table has no currency column. */
+    function partsFixture(partTrigger = "") {
+      const dbi = fixture([
+        { id: 1, currency: "clp", amount: 1000 },
+        { id: 2, currency: "usd", amount: 12.5 },
+      ]);
+      dbi.exec(`
+        CREATE TABLE parts (plan_id INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE, seq INTEGER NOT NULL, amount REAL NOT NULL,
+          PRIMARY KEY (plan_id, seq));
+        INSERT INTO parts VALUES (1, 0, 600), (1, 1, 400), (2, 0, 2.25);
+        CREATE TRIGGER write_log_parts_au AFTER UPDATE ON parts WHEN OLD."amount" IS NOT NEW."amount" BEGIN INSERT INTO log VALUES ('write'); END;
+        ${partTrigger}
+      `);
+      return dbi;
+    }
+    const partsSpec = (legacy: boolean | undefined) => ({
+      table: "parts",
+      label: "test",
+      scales: MINOR_SCALES_V1,
+      columns: [{ column: "amount", currency: { parent: { table: "plans", key: "plan_id", column: "currency" } }, ...(legacy == null ? {} : { legacy }) }],
+      createSql: `CREATE TABLE "parts__minor" (plan_id INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE, seq INTEGER NOT NULL,
+        amount_minor INTEGER NOT NULL CHECK (typeof(amount_minor) = 'integer'), PRIMARY KEY (plan_id, seq))`,
+    });
+
+    it("stores each part in its parent's coins and keeps no column under the old name", () => {
+      const dbi = partsFixture();
+      dbi.pragma("foreign_keys = OFF");
+      rebuildWithMinorColumns(dbi, partsSpec(false));
+      expect(dbi.prepare(`SELECT plan_id, seq, amount_minor FROM parts ORDER BY plan_id, seq`).all()).toEqual([
+        { plan_id: 1, seq: 0, amount_minor: 600 },
+        { plan_id: 1, seq: 1, amount_minor: 400 },
+        { plan_id: 2, seq: 0, amount_minor: 225 },
+      ]);
+      expect((dbi.prepare(`SELECT name FROM pragma_table_xinfo('parts')`).all() as { name: string }[]).map((c) => c.name)).not.toContain("amount");
+      expect(dbi.prepare(`SELECT sql FROM sqlite_master WHERE name = 'write_log_parts_au'`).get()).toEqual({
+        sql: expect.stringContaining(`OLD."amount_minor" IS NOT NEW."amount_minor"`),
+      });
+    });
+
+    it("refuses to keep a legacy column, and a trigger still reading the old name", () => {
+      expect(() => rebuildWithMinorColumns(partsFixture(), partsSpec(undefined))).toThrow(/keeps no legacy column/);
+      const reads = partsFixture(`CREATE TRIGGER parts_ai AFTER INSERT ON parts BEGIN INSERT INTO log VALUES ('part ' || NEW.amount); END;`);
+      reads.pragma("foreign_keys = OFF");
+      expect(() => rebuildWithMinorColumns(reads, partsSpec(false))).toThrow(/trigger parts_ai reads parts.amount/);
+    });
+  });
 });

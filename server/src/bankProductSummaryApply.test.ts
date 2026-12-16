@@ -62,8 +62,8 @@ describe("bank product summary (hourly balance poll)", () => {
       NUMBER
     );
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind)
-       VALUES (?, 100, 'usd', '2020-01-02', 'vitest-summary', 'savings_earnings')`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind)
+       VALUES (?, 10000, 'usd', '2020-01-02', 'vitest-summary', 'savings_earnings')`
     ).run(accountId);
   });
 

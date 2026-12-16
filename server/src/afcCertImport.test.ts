@@ -157,7 +157,7 @@ describe("AFC ledger rebuild (test DB)", () => {
     for (const d of PX_DAYS) ins.run(AFC_CIC_SERIES_KEY, d, PX);
     // A withdrawal the certificate does not print.
     db.prepare(
-      `INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, -60000, 'clp', '2099-12-15', 'vitest retiro')`
+      `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, -60000, 'clp', '2099-12-15', 'vitest retiro')`
     ).run(accountId);
   });
 
@@ -281,7 +281,7 @@ describe("AFC ledger rebuild (test DB)", () => {
   it("a withdrawal after which the stored valuation reads 0 closes the position with exactly the cuotas held", () => {
     db.prepare(`INSERT INTO valuations (account_id, as_of_date, value) VALUES (?, '2100-01-31', 0)`).run(accountId);
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note) VALUES (?, ?, 80000, 'clp', '2100-01-15', 'vitest retiro final')`
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 80000, 'clp', '2100-01-15', 'vitest retiro final')`
     ).run(accountId, otherAccountId);
     const w = planAfcWithdrawalUnits(accountId);
     const closing = w.find((x) => x.movement.occurred_on === "2100-01-15")!;

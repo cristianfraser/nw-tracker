@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { toMinorIn } from "./displayUnits.js";
 import { rolledBack } from "./ingestReceiver.js";
 import type { BrokerMovementsPayload } from "nw-tracker-contracts";
 import { brokerCleanThrough } from "./brokerReadCoverage.js";
@@ -39,9 +40,9 @@ describe("racionalMovementsImport duplicate detection", () => {
 
   function seedTransfer(from: number, to: number, amount: number, day = "2026-03-05"): number {
     db.prepare(
-      `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note)
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, ?, ?, 'usd', ?, 'vitest-racional')`
-    ).run(from, to, amount, day);
+    ).run(from, to, toMinorIn(amount, "usd"), day);
     const id = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     created.push(id);
     return id;
@@ -191,7 +192,7 @@ describe("racional portafolio comisión (cash_fee)", () => {
       const existing = Number(
         db
           .prepare(
-            `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind)
+            `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind)
              VALUES (?, -2335, 'clp', '2026-08-18', 'vitest-racional', 'cash_fee')`
           )
           .run(caja.accountId).lastInsertRowid
@@ -208,7 +209,7 @@ describe("racional portafolio comisión (cash_fee)", () => {
     const caja = createCaja();
     try {
       db.prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
          VALUES (?, 10000, 'clp', '2020-01-05', 'vitest-caja-seed')`
       ).run(caja.accountId);
 
@@ -216,7 +217,7 @@ describe("racional portafolio comisión (cash_fee)", () => {
       expect(racionalComisionCrawlDue("2099-05-15").due).toBe(false);
 
       db.prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note, flow_kind)
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind)
          VALUES (?, -2335, 'clp', '2099-05-18', 'vitest-racional', 'cash_fee')`
       ).run(caja.accountId);
       expect(racionalComisionCrawlDue("2099-05-25").due).toBe(false);
@@ -317,8 +318,8 @@ describe("racional reads — incomplete rows, read isolation, coverage", () => {
     return Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, units_delta, flow_kind)
-           VALUES (?, ?, 1234.56, 'usd', '2097-07-01', 'vitest-racional-import', '3.5', 'stock_buy')`
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, units_delta, flow_kind)
+           VALUES (?, ?, 123456, 'usd', '2097-07-01', 'vitest-racional-import', '3.5', 'stock_buy')`
         )
         .run(usd.id, equity).lastInsertRowid
     );
@@ -328,8 +329,8 @@ describe("racional reads — incomplete rows, read isolation, coverage", () => {
     return Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind)
-           VALUES (?, ?, 0.85, 'usd', '2097-07-03', 'vitest-racional-import', 'dividend_payout')`
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind)
+           VALUES (?, ?, 85, 'usd', '2097-07-03', 'vitest-racional-import', 'dividend_payout')`
         )
         .run(equity, usd.id).lastInsertRowid
     );
@@ -391,7 +392,7 @@ describe("racional reads — incomplete rows, read isolation, coverage", () => {
     const split = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta, flow_kind)
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta, flow_kind)
            VALUES (?, 0, 'usd', '2097-07-05', 'vitest-racional-import', 7, 'stock_split')`
         )
         .run(equity).lastInsertRowid
@@ -487,10 +488,10 @@ describe("racional cash in and out the ledger already holds", () => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note)
+          `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'vitest-racional-cash')`
         )
-        .run(row.account ?? null, row.from ?? null, row.to ?? null, row.amount, row.currency, row.counter?.[0] ?? null, row.counter?.[1] ?? null, row.day)
+        .run(row.account ?? null, row.from ?? null, row.to ?? null, toMinorIn(row.amount, row.currency), row.currency, row.counter ? toMinorIn(row.counter[0], row.counter[1]) : null, row.counter?.[1] ?? null, row.day)
         .lastInsertRowid
     );
     made.movements.push(id);
@@ -670,7 +671,7 @@ describe("racional portfolio liquidation («Retiro» with sold amounts)", () => 
 
   it("writes both rows once, recognises them on a re-read, and empties the caja so the comisión nudge stops", () => {
     // The caja held the money the portfolio's buy put there (minus fees); the nudge runs while it does.
-    db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, 40000, 'clp', '2020-01-05', 'vitest-caja-seed')`).run(
+    db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 40000, 'clp', '2020-01-05', 'vitest-caja-seed')`).run(
       caja.accountId
     );
     expect(racionalComisionCrawlDue("2099-05-25").due).toBe(true);
@@ -718,13 +719,13 @@ describe("racional portfolio liquidation («Retiro» with sold amounts)", () => 
     const sold = Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, units_delta, flow_kind)
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, units_delta, flow_kind)
            VALUES (?, ?, 2600000, 'clp', '2097-10-20', 'vitest-hand-sell', 2000, 'stock_sell')`
         )
         .run(equity, clp.id).lastInsertRowid
     );
     const cajaRow = Number(
-      db.prepare(`INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note) VALUES (?, ?, 40000, 'clp', '2097-10-20', 'vitest-hand-caja')`).run(caja.accountId, clp.id).lastInsertRowid
+      db.prepare(`INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 40000, 'clp', '2097-10-20', 'vitest-hand-caja')`).run(caja.accountId, clp.id).lastInsertRowid
     );
     const { planned } = planRacionalMovements([sell, cajaOut]);
     expect(planned.map((p) => ({ duplicate_of: p.duplicate_of, conflict: p.conflict }))).toEqual([

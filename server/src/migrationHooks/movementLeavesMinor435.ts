@@ -10,7 +10,7 @@ import { logMinorRebuild, MINOR_SCALES_V1, minorAmountColumnsSql, rebuildWithMin
  * read the amount, which the generated column still serves. Each table keeps its columns in order.
  */
 const scales = MINOR_SCALES_V1;
-const money = (column: string, currency: MinorColumnSpec["currency"] | string, opts: { checks?: readonly string[] } = {}) =>
+const money = (column: string, currency: { column: string } | { fixed: string } | string, opts: { checks?: readonly string[] } = {}) =>
   minorAmountColumnsSql(column, typeof currency === "string" ? { column: currency } : currency, { scales, notNull: true, checks: opts.checks });
 
 const TABLES: readonly { table: string; columns: readonly MinorColumnSpec[]; createSql: string }[] = [

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { toMinorIn } from "./displayUnits.js";
 import { daysBetweenIso } from "nw-tracker-contracts";
 import { bucketSlugForAccountId } from "./accountBucket.js";
 import { accountChartInactive } from "./accountChartInactive.js";
@@ -70,17 +71,17 @@ function insertAccount(leaf: number, name: string, ticker: string | null): numbe
 }
 function single(account: number, on: string, amount: number, kind: string, units: number | null = null): void {
   db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta, flow_kind) VALUES (?, ?, 'usd', ?, ?, ?, ?)`
-  ).run(account, amount, on, NOTE, units, kind);
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta, flow_kind) VALUES (?, ?, 'usd', ?, ?, ?, ?)`
+  ).run(account, toMinorIn(amount, "usd"), on, NOTE, units, kind);
 }
 function transfer(from: number, to: number, on: string, amount: number, kind: string, units: number | null): number {
   return Number(
     db
       .prepare(
-        `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, units_delta, flow_kind)
+        `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, units_delta, flow_kind)
          VALUES (?, ?, ?, 'usd', ?, ?, ?, ?)`
       )
-      .run(from, to, amount, on, NOTE, units, kind).lastInsertRowid
+      .run(from, to, toMinorIn(amount, "usd"), on, NOTE, units, kind).lastInsertRowid
   );
 }
 function createContract(right: "C" | "P", strike: number, expiry: string): number {

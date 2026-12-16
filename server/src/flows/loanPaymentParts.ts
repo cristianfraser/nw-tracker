@@ -13,7 +13,9 @@
  * `loan_payments.parts_difference_reason` (migration 309), or an `accepted` entry
  * `{label, field: "parts_sum"}` a caller passes (the history cross-check's plan).
  */
+import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "../db.js";
+import { toMinorIn } from "../displayUnits.js";
 import { withoutChurn } from "../rederivation.js";
 import {
   LOAN_CARRYING_PART_KINDS_SQL,
@@ -21,6 +23,7 @@ import {
   LOAN_PRINCIPAL_PART_KINDS_SQL,
   loanPaymentPartRowsSql,
   type LoanPaymentPartKind,
+  flowPartAmountSql,
 } from "./flowParts.js";
 
 /** The field an accepted difference names when a payment's parts do not add up to it. */
@@ -96,10 +99,14 @@ export function syncLoanPaymentFlowParts(
   }
   withoutChurn(["flow_parts"], [], () => {
     const del = db.prepare(`DELETE FROM flow_parts WHERE flow_id = ? AND kind <> 'piece'`);
-    const ins = db.prepare(`INSERT INTO flow_parts (flow_id, seq, kind, amount) VALUES (?, ?, ?, ?)`);
+    const ins = db.prepare(`INSERT INTO flow_parts (flow_id, seq, kind, amount_minor) VALUES (?, ?, ?, ?)`);
+    const flowCurrency = db.prepare(`SELECT currency FROM flows WHERE id = ?`);
     for (const p of payments) {
+      // The parts are pesos (`loan_payments` states them so), counted in their flow's currency.
+      const cur = (flowCurrency.get(p.flow_id) as { currency: string } | undefined)?.currency;
+      if (cur !== HOME_CURRENCY) throw new Error(`loan payment parts: flow ${p.flow_id} is in ${cur ?? "no currency"}, its parts are pesos`);
       del.run(p.flow_id);
-      for (const part of stated.get(p.flow_id)?.parts ?? []) ins.run(p.flow_id, part.seq, part.kind, part.amount_clp);
+      for (const part of stated.get(p.flow_id)?.parts ?? []) ins.run(p.flow_id, part.seq, part.kind, toMinorIn(part.amount_clp, HOME_CURRENCY));
     }
   });
 }
@@ -108,7 +115,7 @@ export function syncLoanPaymentFlowParts(
 export function loanPaymentPartsByFlow(): Map<number, LoanPaymentParts> {
   const rows = db
     .prepare(
-      `SELECT f.flow_id, f.kind, f.amount AS amount_clp FROM flow_parts f
+      `SELECT f.flow_id, f.kind, ${flowPartAmountSql("f", "(SELECT currency FROM flows WHERE id = f.flow_id)")} AS amount_clp FROM flow_parts f
        WHERE f.kind IN (${LOAN_PAYMENT_PART_KINDS.map((k) => `'${k}'`).join(", ")})`
     )
     .all() as { flow_id: number; kind: LoanPaymentPartKind; amount_clp: number }[];
@@ -144,10 +151,10 @@ export function assertLoanPaymentPartsCurrent(): void {
 
 /** SQL: Σ of a flow's principal parts (the dividendo's amortization), NULL when it carries none. */
 export function loanPrincipalPartsSql(flowCol: string): string {
-  return `(SELECT SUM(x.amount) FROM flow_parts x WHERE x.flow_id = ${flowCol} AND x.kind IN ${LOAN_PRINCIPAL_PART_KINDS_SQL})`;
+  return `(SELECT SUM(${flowPartAmountSql("x", "(SELECT currency FROM flows WHERE id = x.flow_id)")}) FROM flow_parts x WHERE x.flow_id = ${flowCol} AND x.kind IN ${LOAN_PRINCIPAL_PART_KINDS_SQL})`;
 }
 
 /** SQL: Σ of a flow's carrying parts (interest + insurances), NULL when it carries none. */
 export function loanCarryingPartsSql(flowCol: string): string {
-  return `(SELECT SUM(x.amount) FROM flow_parts x WHERE x.flow_id = ${flowCol} AND x.kind IN ${LOAN_CARRYING_PART_KINDS_SQL})`;
+  return `(SELECT SUM(${flowPartAmountSql("x", "(SELECT currency FROM flows WHERE id = x.flow_id)")}) FROM flow_parts x WHERE x.flow_id = ${flowCol} AND x.kind IN ${LOAN_CARRYING_PART_KINDS_SQL})`;
 }

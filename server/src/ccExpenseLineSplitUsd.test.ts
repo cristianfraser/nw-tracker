@@ -56,7 +56,7 @@ describe("expandLineSplitsInDrafts USD allocation", () => {
     const [catA, catB] = categorySlugs(2);
     const catId = db.prepare(`SELECT id FROM cc_expense_categories WHERE slug = ? LIMIT 1`);
     const ins = db.prepare(
-      `INSERT INTO flow_parts (flow_id, seq, category_id, amount, note)
+      `INSERT INTO flow_parts (flow_id, seq, category_id, amount_minor, note)
        VALUES (${lineFlowSql("cc")}, ?, ?, ?, ?)`
     );
     ins.run(VITEST_LINE_ID, 0, (catId.get(catA!) as { id: number }).id, 100_000, VITEST_SPLIT_NOTE);
@@ -86,10 +86,10 @@ describe("expandLineSplitsInDrafts USD allocation", () => {
   it("holds a dollar line's pieces in dollars: pesos by the piece's share, the rest on the line", () => {
     const flowOf = db.prepare(`SELECT flow_id AS f FROM cc_statement_lines WHERE id = ?`).get(VITEST_LINE_ID) as { f: number };
     const before = db.prepare(`SELECT currency FROM flows WHERE id = ?`).get(flowOf.f) as { currency: string };
-    const setPiece = db.prepare(`UPDATE flow_parts SET amount = ? WHERE flow_id = ? AND seq = ?`);
+    const setPiece = db.prepare(`UPDATE flow_parts SET amount_minor = ? WHERE flow_id = ? AND seq = ?`);
     db.prepare(`UPDATE flows SET currency = 'usd' WHERE id = ?`).run(flowOf.f);
-    setPiece.run(100.25, flowOf.f, 0);
-    setPiece.run(30, flowOf.f, 1);
+    setPiece.run(10_025, flowOf.f, 0);
+    setPiece.run(3_000, flowOf.f, 1);
     try {
       const expanded = expandLineSplitsInDrafts([draft({ amount_usd: 150, amount_usd_at_expense: 150 })]);
       const lines = expanded.filter((l) => l.statement_line_id === VITEST_LINE_ID);

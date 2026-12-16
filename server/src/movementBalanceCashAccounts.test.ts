@@ -37,7 +37,7 @@ describe("movementBalanceCashAccounts", () => {
     const movementId = Number(
       db
         .prepare(
-          `INSERT INTO movements (account_id, amount, currency, occurred_on, note)
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
            VALUES (?, -4321, 'clp', '2099-07-03', ?)`
         )
         .run(vistaId, note).lastInsertRowid

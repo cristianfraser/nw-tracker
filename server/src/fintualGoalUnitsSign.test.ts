@@ -12,7 +12,7 @@ beforeAll(() => {
       .run(group.id).lastInsertRowid
   );
   const ins = db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta) VALUES (?, ?, 'clp', ?, 'vitest goal units', ?)`
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, ?, 'clp', ?, 'vitest goal units', ?)`
   );
   ins.run(accountId, 1000, "2025-01-10", 10);
   ins.run(accountId, -1000, "2025-02-10", -10);

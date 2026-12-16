@@ -22,6 +22,7 @@ import { holdingPriceAt } from "./holdingPrices.js";
 import { declareTestInstrument } from "./test/instrumentFixtures.js";
 import * as riskyNorrisProxyMtm from "./riskyNorrisProxyMtm.js";
 import * as proxyBasketBreakdown from "./proxyBasketBreakdown.js";
+import { toMinorIn } from "./displayUnits.js";
 
 function inputs(over: Partial<PositionGlanceInputs> = {}): PositionGlanceInputs {
   return {
@@ -437,10 +438,10 @@ function trade(from: number, to: number, on: string, units: number, amount: numb
     Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, flow_kind, units_delta)
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, flow_kind, units_delta)
            VALUES (?, ?, ?, 'usd', ?, ?, ?)`
         )
-        .run(from, to, amount, on, kind, units).lastInsertRowid
+        .run(from, to, toMinorIn(amount, "usd"), on, kind, units).lastInsertRowid
     )
   );
 }
@@ -450,7 +451,7 @@ function single(accountId: number, on: string, amount: number, units: number, fl
   const id = Number(
     db
       .prepare(
-        `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta, flow_kind)
+        `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta, flow_kind)
          VALUES (?, ?, 'clp', ?, ?, ?, ?)`
       )
       .run(accountId, amount, on, NOTE, units, flowKind).lastInsertRowid
@@ -472,7 +473,7 @@ function transfer(
     Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, units_delta, counter_units_delta, flow_kind)
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, units_delta, counter_units_delta, flow_kind)
            VALUES (?, ?, ?, 'clp', ?, ?, ?, ?, ?)`
         )
         .run(from, to, amount, on, NOTE, units, opts.counterUnits ?? null, opts.flowKind ?? null).lastInsertRowid
@@ -513,7 +514,7 @@ const figures = (value: number): PositionGlanceBundleFigures => ({
 function deposit(accountId: number, on: string, amount: number): void {
   created.movements.push(
     Number(
-      db.prepare(`INSERT INTO movements (account_id, amount, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`).run(accountId, amount, on, NOTE)
+      db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`).run(accountId, amount, on, NOTE)
         .lastInsertRowid
     )
   );

@@ -32,7 +32,7 @@ beforeAll(() => {
   // The role names a Fintual goal account (the key prefix alone does not).
   db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'fintual_goal', 'vitest-group-usd')`).run(accountId);
   db.prepare(
-    `INSERT INTO movements (account_id, amount, currency, occurred_on, note, units_delta)
+    `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta)
      VALUES (?, 100000, 'clp', '2025-06-05', 'vitest-group-usd', 100)`
   ).run(accountId);
   const insPx = db.prepare(

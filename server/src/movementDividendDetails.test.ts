@@ -28,10 +28,10 @@ describe("movementDividendDetails", () => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO movements (from_account_id, to_account_id, amount, currency, occurred_on, note, flow_kind)
+          `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind)
            VALUES (?, ?, ?, 'usd', '2026-09-18', 'vitest-dividend-detail', ?)`
         )
-        .run(from, to, amount, flowKind).lastInsertRowid
+        .run(from, to, Math.round(amount * 100), flowKind).lastInsertRowid
     );
     created.push(id);
     return id;
