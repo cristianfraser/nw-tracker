@@ -13,10 +13,9 @@ import {
   resolveEquityQuote,
   shouldUseLiveEquityQuote,
 } from "./equityQuote.js";
-import { equityEodLondonSyncDue, isLondonEodSyncWindow } from "./equityEodSync.js";
+import { equityEodMarketSyncDue, isMarketEodSyncWindow } from "./equityEodSync.js";
 import { yahooBarYmdFromUnix } from "./equityYahooEod.js";
-import { SYNC_SOURCES, attachSyncSourceSchedule, isStocksLondonStale } from "./globalSyncStale.js";
-import { loadGlobalSyncState } from "./globalSyncState.js";
+import { SYNC_SOURCES, attachSyncSourceSchedule, isStocksMarketStale } from "./globalSyncStale.js";
 import { clearLiveMarketQuotesForTest, insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
 import { registerInstrument, requireMarketSymbol } from "./marketSymbols.js";
 import { inferSyncSourcesForAccount } from "./accountSyncSources.js";
@@ -185,25 +184,24 @@ describe("stocks_london: the EOD due rule, carry-over and the source row", () =>
   afterAll(() => removeLondonTickerFixture());
 
   it("is due today from 16:40 London on an LSE trading day, the prior session before that", () => {
-    expect(isLondonEodSyncWindow(marketWallClock("london", london("2026-11-04", 16, 39)))).toBe(false);
-    expect(isLondonEodSyncWindow(marketWallClock("london", london("2026-11-04", 16, 40)))).toBe(true);
-    expect(equityEodLondonSyncDue(london("2026-11-04", 16, 39))).toBe("2026-11-03");
-    expect(equityEodLondonSyncDue(london("2026-11-04", 16, 40))).toBe("2026-11-04");
-    expect(equityEodLondonSyncDue(london("2026-11-04", 23, 50))).toBe("2026-11-04");
+    expect(isMarketEodSyncWindow("london", marketWallClock("london", london("2026-11-04", 16, 39)))).toBe(false);
+    expect(isMarketEodSyncWindow("london", marketWallClock("london", london("2026-11-04", 16, 40)))).toBe(true);
+    expect(equityEodMarketSyncDue("london", london("2026-11-04", 16, 39))).toBe("2026-11-03");
+    expect(equityEodMarketSyncDue("london", london("2026-11-04", 16, 40))).toBe("2026-11-04");
+    expect(equityEodMarketSyncDue("london", london("2026-11-04", 23, 50))).toBe("2026-11-04");
   });
 
   it("carries over the last closed LSE session through the weekend and UK bank holidays", () => {
-    expect(equityEodLondonSyncDue(london("2026-11-07", 12, 0))).toBe("2026-11-06"); // Saturday
-    expect(equityEodLondonSyncDue(london("2026-12-28", 18, 0))).toBe("2026-12-24"); // Boxing Day substitute
+    expect(equityEodMarketSyncDue("london", london("2026-11-07", 12, 0))).toBe("2026-11-06"); // Saturday
+    expect(equityEodMarketSyncDue("london", london("2026-12-28", 18, 0))).toBe("2026-12-24"); // Boxing Day substitute
     // A Chilean holiday the LSE trades on is due like any trading day.
-    expect(equityEodLondonSyncDue(london("2026-09-18", 17, 0))).toBe("2026-09-18");
+    expect(equityEodMarketSyncDue("london", london("2026-09-18", 17, 0))).toBe("2026-09-18");
   });
 
   it("is stale while the due session's bar is missing, not once every .L ticker has it", () => {
-    const state = loadGlobalSyncState();
-    expect(isStocksLondonStale(state, { now: london("2026-11-04", 17, 0) })).toBe(false); // fixture bar at 2050
-    expect(isStocksLondonStale(state, { now: london("2099-06-03", 17, 0) })).toBe(true);
-    expect(isStocksLondonStale(state, { force: true, now: london("2026-11-04", 17, 0) })).toBe(true);
+    expect(isStocksMarketStale("london", { now: london("2026-11-04", 17, 0) })).toBe(false); // fixture bar at 2050
+    expect(isStocksMarketStale("london", { now: london("2099-06-03", 17, 0) })).toBe(true);
+    expect(isStocksMarketStale("london", { force: true, now: london("2026-11-04", 17, 0) })).toBe(true);
   });
 
   it("has its source row: London day kind, 16:40 London next sync, forced runs kept while stale", () => {

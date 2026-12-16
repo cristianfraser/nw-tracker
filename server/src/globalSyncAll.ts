@@ -11,8 +11,8 @@ import { invalidateMarketDataAggregations } from "./cacheRegistry.js";
  * - Yahoo CLP=X → `fx_daily` (canonical USD/CLP for conversions): the day's close at the fx day end,
  *   17:05 New York on weekdays, write-once (`yahoo_fx_usd`; `forexDay.ts`).
  * - NYSE stocks (SPY, VEA): Yahoo EOD after 16:05 ET on NYSE trading days (`stocks_nyse`).
- * - Bolsa de Santiago stocks (`.SN`): Yahoo EOD from 17:10 Chile on Chile business days (`stocks_santiago`).
- * - London Stock Exchange lines (`.L`): Yahoo EOD from 16:40 London on LSE trading days (`stocks_london`).
+ * - Every other exchange (`MARKET_EOD_SOURCES`: Santiago, London, …): Yahoo EOD from its session's
+ *   close plus its lag on its own trading days (`stocks_<market>`).
  * - Crypto (BTC, ETH): CoinGecko daily USD from 23:55 Chile (`crypto_eod`).
  * - UF / UTM / IPC (BDE GetSeries + SII UF gap-fill): from the 9th when DB lacks forward publication through end of next month.
  *
@@ -38,9 +38,8 @@ import { fetchSiiOfficialIpcYear, writeOfficialIpcMonths } from "./siiOfficialIp
 import {
   isCryptoEodStale,
   isSbifMonthlyStale,
-  isStocksLondonStale,
   isStocksNyseStale,
-  isStocksSantiagoStale,
+  isStocksMarketStale,
   isUserForcedSyncSourceStale,
   staleSyncSources,
   type GlobalSyncSource,
@@ -154,9 +153,8 @@ import {
   writeVerifiedIpcRows,
 } from "./sbifSyncDb.js";
 import {
-  listWatchlistLondonTickersForEodSync,
   listWatchlistNyseTickersForEodSync,
-  listWatchlistSantiagoTickersForEodSync,
+  listWatchlistMarketTickersForEodSync,
 } from "./watchlist.js";
 import {
   EQUITY_CRYPTO_TICKERS,
@@ -166,9 +164,8 @@ import {
   cryptoEodChangeLogDates,
   cryptoEodDueUtcYmd,
   syncCryptoEodFromCoinGecko,
-  syncStocksLondonFromYahoo,
   syncStocksNyseFromYahoo,
-  syncStocksSantiagoFromYahoo,
+  syncStocksMarketFromYahoo,
   describeEquityNyseEodSyncNote,
   type EquityEodSyncResult,
 } from "./equityEodSync.js";
@@ -179,6 +176,8 @@ import {
   isYahooFxUsdStale,
 } from "./fxYahooEodSync.js";
 import type { SyncChangeGroup } from "./syncRunLog.js";
+import type { MarketId } from "./marketSession.js";
+import { MARKET_EOD_SOURCES, type MarketEodSource } from "./syncSourceIds.js";
 let syncDryRun = process.argv.includes("--dry-run");
 const FORCE_SBIF = process.argv.includes("--force-sbif");
 const FORCE = process.argv.includes("--force");
@@ -902,7 +901,7 @@ function applyEquityEodResultsToChanges(
   results: EquityEodSyncResult[],
   eodBefore: Map<string, { trade_date: string; close: number } | null>,
   changes: SyncFieldChange[],
-  group: Extract<SyncChangeGroup, "stocks_nyse" | "stocks_santiago" | "stocks_london" | "crypto_eod">,
+  group: Extract<SyncChangeGroup, "stocks_nyse" | MarketEodSource | "crypto_eod">,
   logPrefix: string,
   opts?: { cryptoDueUtcYmd?: string | null; notes?: SyncStepNote[] }
 ): void {
@@ -975,38 +974,22 @@ async function runStocksNyse(
   }
 }
 
-async function runStocksSantiago(
-  state: GlobalSyncStateFile,
+async function runStocksMarket(
+  source: MarketEodSource,
+  market: MarketId,
+  label: string,
   changes: SyncFieldChange[],
   notes: SyncStepNote[]
 ): Promise<void> {
   const now = new Date();
-  if (!FORCE && !isStocksSantiagoStale(state, { force: false, now })) {
-    console.log("sync: Santiago stocks — skip (session EOD already in DB).");
+  if (!FORCE && !isStocksMarketStale(market, { force: false, now })) {
+    console.log(`sync: ${label} — skip (session EOD already in DB).`);
     return;
   }
-  const tickers = listWatchlistSantiagoTickersForEodSync();
+  const tickers = listWatchlistMarketTickersForEodSync(market);
   const eodBefore = snapshotEodBefore(tickers);
-  const results = await syncStocksSantiagoFromYahoo({ dryRun: syncDryRun, now });
-  applyEquityEodResultsToChanges(results, eodBefore, changes, "stocks_santiago", "Santiago stocks", {
-    notes,
-  });
-}
-
-async function runStocksLondon(
-  state: GlobalSyncStateFile,
-  changes: SyncFieldChange[],
-  notes: SyncStepNote[]
-): Promise<void> {
-  const now = new Date();
-  if (!FORCE && !isStocksLondonStale(state, { force: false, now })) {
-    console.log("sync: London stocks — skip (session EOD already in DB).");
-    return;
-  }
-  const tickers = listWatchlistLondonTickersForEodSync();
-  const eodBefore = snapshotEodBefore(tickers);
-  const results = await syncStocksLondonFromYahoo({ dryRun: syncDryRun, now });
-  applyEquityEodResultsToChanges(results, eodBefore, changes, "stocks_london", "London stocks", { notes });
+  const results = await syncStocksMarketFromYahoo(market, { dryRun: syncDryRun, now });
+  applyEquityEodResultsToChanges(results, eodBefore, changes, source, label, { notes });
 }
 
 async function runCryptoEod(
@@ -1434,12 +1417,11 @@ export async function runGlobalSyncAll(opts?: {
     await runSyncStepIfStale("stocks_nyse", stale, stepErrors, state!, cl, async () => {
       await runStocksNyse(state!, syncChanges, stepNotes);
     });
-    await runSyncStepIfStale("stocks_santiago", stale, stepErrors, state!, cl, async () => {
-      await runStocksSantiago(state!, syncChanges, stepNotes);
-    });
-    await runSyncStepIfStale("stocks_london", stale, stepErrors, state!, cl, async () => {
-      await runStocksLondon(state!, syncChanges, stepNotes);
-    });
+    for (const { source, market, label } of MARKET_EOD_SOURCES) {
+      await runSyncStepIfStale(source, stale, stepErrors, state!, cl, async () => {
+        await runStocksMarket(source, market, label, syncChanges, stepNotes);
+      });
+    }
     await runSyncStepIfStale("crypto_eod", stale, stepErrors, state!, cl, async () => {
       await runCryptoEod(cl, state!, syncChanges);
     });

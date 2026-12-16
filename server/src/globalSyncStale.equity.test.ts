@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ChileWallClock } from "./chileDate.js";
-import { isCryptoEodStale, isStocksSantiagoStale } from "./globalSyncStale.js";
+import { isCryptoEodStale, isStocksMarketStale } from "./globalSyncStale.js";
 import {
   installCryptoTickerFixture,
   removeCryptoTickerFixture,
@@ -51,16 +51,16 @@ describe("stocks_santiago stale (Chile calendar)", () => {
 
   it("is not stale when every .SN ticker has the due session's bar (US Labor Day, Bolsa open)", () => {
     const laborDayEvening = new Date("2026-09-07T17:30:00-03:00");
-    expect(isStocksSantiagoStale({}, { force: false, now: laborDayEvening })).toBe(false);
+    expect(isStocksMarketStale("santiago", { force: false, now: laborDayEvening })).toBe(false);
   });
 
   it("stays stale through the night until the last closed Chile session's bar lands", () => {
     // Thursday 2099-06-04 morning: due carries over to Wednesday 2099-06-03, beyond the fixture bar.
     const nextMorning = new Date("2099-06-04T09:00:00-04:00");
-    expect(isStocksSantiagoStale({}, { force: false, now: nextMorning })).toBe(true);
+    expect(isStocksMarketStale("santiago", { force: false, now: nextMorning })).toBe(true);
   });
 
   it("force marks it stale", () => {
-    expect(isStocksSantiagoStale({}, { force: true })).toBe(true);
+    expect(isStocksMarketStale("santiago", { force: true })).toBe(true);
   });
 });

@@ -14,9 +14,9 @@ import {
   describeEquityNyseEodSyncNote,
   equityEodNyseDueSessionYmd,
   equityEodNyseSyncDue,
-  equityEodSantiagoSyncDue,
+  equityEodMarketSyncDue,
   isCryptoEodSyncWindow,
-  isSantiagoEodSyncWindow,
+  isMarketEodSyncWindow,
   utcYmdAtChileWallClock,
 } from "./equityEodSync.js";
 
@@ -61,31 +61,31 @@ describe("equityEodNyseDueSessionYmd", () => {
   });
 });
 
-describe("equityEodSantiagoSyncDue (Chile calendar, never the NYSE one)", () => {
+describe("equityEodMarketSyncDue on Santiago (Chile calendar, never the NYSE one)", () => {
   it("is today from 17:10 Chile on a Chile business day that is a US holiday (Labor Day 2026)", () => {
-    expect(equityEodSantiagoSyncDue(new Date("2026-09-07T17:30:00-03:00"))).toBe("2026-09-07");
+    expect(equityEodMarketSyncDue("santiago", new Date("2026-09-07T17:30:00-03:00"))).toBe("2026-09-07");
   });
 
   it("carries over the last closed Chile session before 17:10", () => {
-    expect(equityEodSantiagoSyncDue(new Date("2026-09-07T16:00:00-03:00"))).toBe("2026-09-04");
-    expect(equityEodSantiagoSyncDue(new Date("2026-09-08T09:00:00-03:00"))).toBe("2026-09-07");
+    expect(equityEodMarketSyncDue("santiago", new Date("2026-09-07T16:00:00-03:00"))).toBe("2026-09-04");
+    expect(equityEodMarketSyncDue("santiago", new Date("2026-09-08T09:00:00-03:00"))).toBe("2026-09-07");
   });
 
   it("skips Chilean holidays and the weekend (Fiestas Patrias)", () => {
-    expect(equityEodSantiagoSyncDue(new Date("2026-09-18T20:00:00-03:00"))).toBe("2026-09-17");
-    expect(equityEodSantiagoSyncDue(new Date("2026-09-20T12:00:00-03:00"))).toBe("2026-09-17");
+    expect(equityEodMarketSyncDue("santiago", new Date("2026-09-18T20:00:00-03:00"))).toBe("2026-09-17");
+    expect(equityEodMarketSyncDue("santiago", new Date("2026-09-20T12:00:00-03:00"))).toBe("2026-09-17");
   });
 
   it("is due on Memorial Day too (NYSE closed, Bolsa open)", () => {
-    expect(equityEodSantiagoSyncDue(new Date("2026-05-25T18:00:00-04:00"))).toBe("2026-05-25");
+    expect(equityEodMarketSyncDue("santiago", new Date("2026-05-25T18:00:00-04:00"))).toBe("2026-05-25");
   });
 });
 
-describe("isSantiagoEodSyncWindow", () => {
+describe("isMarketEodSyncWindow on Santiago", () => {
   it("opens at 17:10 Chile", () => {
-    expect(isSantiagoEodSyncWindow(cl("2026-09-07", 17, 9))).toBe(false);
-    expect(isSantiagoEodSyncWindow(cl("2026-09-07", 17, 10))).toBe(true);
-    expect(isSantiagoEodSyncWindow(cl("2026-09-07", 23, 59))).toBe(true);
+    expect(isMarketEodSyncWindow("santiago", cl("2026-09-07", 17, 9))).toBe(false);
+    expect(isMarketEodSyncWindow("santiago", cl("2026-09-07", 17, 10))).toBe(true);
+    expect(isMarketEodSyncWindow("santiago", cl("2026-09-07", 23, 59))).toBe(true);
   });
 });
 

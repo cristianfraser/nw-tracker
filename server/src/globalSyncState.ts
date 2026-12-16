@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { insertAppMessage } from "./appMessages.js";
 import { syncFilesDir } from "./syncFilesDir.js";
+import { MARKET_EOD_SOURCES } from "./syncSourceIds.js";
 
 export type GlobalSyncStateFile = {
   /** ISO time of the last successful AFP UNO fetch from the SP (see `afpUnoPublisherLag`). */
@@ -71,8 +72,7 @@ function migrateUserForcedStaleSources(list: string[] | undefined): string[] | u
   for (const s of list) {
     if (s === "equity_eod") {
       out.add("stocks_nyse");
-      out.add("stocks_santiago");
-      out.add("stocks_london");
+      for (const m of MARKET_EOD_SOURCES) out.add(m.source);
       out.add("crypto_eod");
     } else {
       out.add(s);

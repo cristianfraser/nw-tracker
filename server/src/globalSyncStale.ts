@@ -23,13 +23,11 @@ import { AFC_CIC_PUBLISHER, afcCicAccountIds, isAfcCicStale, latestAfcCicRow } f
 import {
   cryptoEodDueUtcYmd,
   equityCryptoEodCaughtUp,
-  equityEodLondonSyncDue,
   equityEodNyseDueSessionYmd,
   equityEodNyseSyncDue,
-  equityEodSantiagoSyncDue,
-  equityLondonEodCaughtUp,
+  equityEodMarketSyncDue,
+  equityMarketEodCaughtUp,
   equityNyseEodCaughtUp,
-  equitySantiagoEodCaughtUp,
 } from "./equityEodSync.js";
 import {
   chileDayKind,
@@ -37,16 +35,15 @@ import {
   cryptoNextSync,
   fintualNextSync,
   forexDayKind,
-  londonDayKindAt,
+  marketDayKindAt,
   nyseDayKindAt,
   officialSerieNextSync,
   publisherNextSync,
   rnCompositionNextSync,
   sbifMonthlyNextSync,
   sbifObservedNextSync,
-  stocksLondonNextSync,
+  stocksMarketNextSync,
   stocksNyseNextSync,
-  stocksSantiagoNextSync,
   yahooFxNextSync,
   type SyncSourceDayKind,
   type SyncSourceScheduleMeta,
@@ -82,8 +79,9 @@ import {
   recentPollLag,
   type SyncPublisherLag,
 } from "./publisherSchedule.js";
-import { GLOBAL_SYNC_SOURCES, isGlobalSyncSource, type GlobalSyncSource } from "./syncSourceIds.js";
+import { GLOBAL_SYNC_SOURCES, isGlobalSyncSource, MARKET_EOD_SOURCES, type GlobalSyncSource, type MarketEodSource } from "./syncSourceIds.js";
 import { rnCompositionCurrentSlotKey } from "./rnCompositionSlots.js";
+import type { MarketId } from "./marketSession.js";
 
 export {
   isGlobalSyncSource,
@@ -295,31 +293,17 @@ export function sbifUfPublisherLag(
 }
 
 /**
- * Bolsa de Santiago EOD missing for the due Chile session (`equityEodSantiagoSyncDue`: today from
- * 17:10 Chile, else the last closed Chile session — carries over until the bar lands).
+ * A per-market EOD source's bar missing for its due session (`equityEodMarketSyncDue`: the
+ * market's today once its EOD is due, else its last closed session — carries over until it lands).
  */
-export function isStocksSantiagoStale(
-  _state: GlobalSyncStateFile,
+export function isStocksMarketStale(
+  market: MarketId,
   opts?: { force?: boolean; now?: Date }
 ): boolean {
   if (opts?.force) return true;
   const now = opts?.now ?? new Date();
-  const due = equityEodSantiagoSyncDue(now);
-  return due != null && !equitySantiagoEodCaughtUp(due);
-}
-
-/**
- * London Stock Exchange EOD missing for the due LSE session (`equityEodLondonSyncDue`: today
- * from 16:40 London, else the last closed LSE session — carries over until the bar lands).
- */
-export function isStocksLondonStale(
-  _state: GlobalSyncStateFile,
-  opts?: { force?: boolean; now?: Date }
-): boolean {
-  if (opts?.force) return true;
-  const now = opts?.now ?? new Date();
-  const due = equityEodLondonSyncDue(now);
-  return due != null && !equityLondonEodCaughtUp(due);
+  const due = equityEodMarketSyncDue(market, now);
+  return due != null && !equityMarketEodCaughtUp(market, due);
 }
 
 /** Crypto daily EOD missing for the UTC day due at 23:55 Chile (carries over until caught up). */
@@ -491,6 +475,22 @@ const always = () => true;
 const monthlyPublished = (ctx: SyncSourceContext) => ctx.cl.day >= 9 || ctx.forceSbif;
 
 /** The sources, in the order the status rows list them. */
+/** One row per per-market EOD source (`MARKET_EOD_SOURCES`), all by the same rule. */
+function marketEodSourceDefinitions(): { readonly [S in MarketEodSource]: SyncSourceDefinition } {
+  const out = {} as Record<MarketEodSource, SyncSourceDefinition>;
+  for (const { source, market, label } of MARKET_EOD_SOURCES) {
+    out[source] = {
+      label,
+      configured: always,
+      stale: (c) => isStocksMarketStale(market, { force: c.force }),
+      keepsForcedWhileStale: true,
+      dayKind: (cl) => marketDayKindAt(market, cl),
+      nextSync: (c) => stocksMarketNextSync(market, c.cl),
+    };
+  }
+  return out;
+}
+
 export const SYNC_SOURCES: { readonly [S in GlobalSyncSource]: SyncSourceDefinition } = {
   afp_uno: {
     label: "AFP UNO",
@@ -613,22 +613,7 @@ export const SYNC_SOURCES: { readonly [S in GlobalSyncSource]: SyncSourceDefinit
     dayKind: nyseDayKindAt,
     nextSync: (c) => stocksNyseNextSync(c.cl),
   },
-  stocks_santiago: {
-    label: "Santiago stocks",
-    configured: always,
-    stale: (c) => isStocksSantiagoStale(c.state, { force: c.force }),
-    keepsForcedWhileStale: true,
-    dayKind: (cl) => chileDayKind(cl.ymd),
-    nextSync: (c) => stocksSantiagoNextSync(c.cl),
-  },
-  stocks_london: {
-    label: "London stocks",
-    configured: always,
-    stale: (c) => isStocksLondonStale(c.state, { force: c.force }),
-    keepsForcedWhileStale: true,
-    dayKind: londonDayKindAt,
-    nextSync: (c) => stocksLondonNextSync(c.cl),
-  },
+  ...marketEodSourceDefinitions(),
   yahoo_fx_usd: {
     label: "Yahoo USD/CLP",
     configured: always,

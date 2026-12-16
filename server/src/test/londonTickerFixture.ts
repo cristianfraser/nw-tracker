@@ -6,7 +6,7 @@
  * "missing ⇒ still stale" holds).
  */
 import { db } from "../db.js";
-import { listWatchlistLondonTickersForEodSync } from "../watchlist.js";
+import { listWatchlistMarketTickersForEodSync } from "../watchlist.js";
 
 const FIXTURE_NOTE = "test:london-eod-fixture";
 export const LONDON_FIXTURE_TICKER = "VITEST.L";
@@ -32,7 +32,7 @@ export function installLondonTickerFixture(): void {
     `INSERT INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, ?, 1, 'usd')
      ON CONFLICT(ticker, trade_date) DO NOTHING`
   );
-  for (const ticker of listWatchlistLondonTickersForEodSync()) {
+  for (const ticker of listWatchlistMarketTickersForEodSync("london")) {
     if (plant.run(ticker, FIXTURE_BAR_DATE).changes > 0) plantedBarTickers.push(ticker);
   }
 }

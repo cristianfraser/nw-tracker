@@ -13,7 +13,7 @@ export type DayHoliday = { calendar: HolidayDisplayCalendar; key: string };
 export function holidaysOn(ymd: string): DayHoliday[] {
   const out: DayHoliday[] = [];
   for (const calendar of personHolidayCalendars()) {
-    const key = calendar === "chile" ? chileHolidayKey(ymd) : calendar === "nyse" ? nyseHolidayKey(ymd) : usBankHolidayKey(ymd);
+    const key = calendar === "chile" ? chileHolidayKey(ymd) : calendar === "nyse" ? nyseHolidayKey(ymd) : usBankHolidayKey(ymd); // convention-ok: a holiday calendar code, not a market id
     if (key != null) out.push({ calendar, key });
   }
   return out;
