@@ -311,7 +311,8 @@ function utilityBillsSettle(o: TaskOptions): TaskOutcome {
 
 /**
  * The ledger's own invariants (`ledgerIntegrity.ts`): every finding is a keyed notification and a
- * notice; the step passes (the findings are history, plan §8 Q10). A section that throws fails it.
+ * notice; the step passes (the findings are history, plan §8 Q10). A section that throws fails it,
+ * the other sections' findings still settled.
  */
 function ledgerIntegrityCheck(o: TaskOptions): TaskOutcome {
   const r = runLedgerIntegrityCheck({ dryRun: o.dry_run });
@@ -322,7 +323,10 @@ function ledgerIntegrityCheck(o: TaskOptions): TaskOutcome {
   for (const n of notices) report.push(`  ${n}`);
   if (r.raised.length > 0) report.push(`raised: ${r.raised.join(", ")}`);
   if (r.resolved.length > 0) report.push(`resolved: ${r.resolved.join(", ")}`);
-  return { ok: true, report: o.dry_run ? ["(dry run: nothing was raised or resolved)", ...report] : report, ...(notices.length > 0 ? { notices } : {}) };
+  const lines = o.dry_run ? ["(dry run: nothing was raised or resolved)", ...report] : report;
+  const withNotices = notices.length > 0 ? { notices } : {};
+  if (r.failed.length > 0) return { ok: false, report: lines, problems: r.failed.map((f) => `section could not run — ${f}`), ...withNotices };
+  return { ok: true, report: lines, ...withNotices };
 }
 
 /** The card cupo check and the deposit-account balance check: one product summary, one step. */

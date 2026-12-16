@@ -111,3 +111,25 @@ describe("ledger integrity: links resolve", () => {
     }
   });
 });
+
+describe("ledger integrity: a section that cannot run", () => {
+  it("is listed as failed while the other sections still raise", () => {
+    trade("stock_sell", "1", "2097-03-02");
+    const flow = (db.prepare(`SELECT flow_id FROM movements WHERE from_account_id = ?`).get(stock) as { flow_id: number }).flow_id;
+    const planted = Number(
+      db
+        .prepare(
+          `INSERT INTO flow_evidence (flow_id, source_kind, source_table, source_row_id, authority) VALUES (?, 'manual', 'vitest_unknown_table', 1, 1)`
+        )
+        .run(flow).lastInsertRowid
+    );
+    try {
+      const r = runLedgerIntegrityCheck({ dryRun: true });
+      expect(r.failed).toEqual([expect.stringMatching(/^links: .*vitest_unknown_table/)]);
+      expect(r.sections.map((s) => s.section)).toEqual(["units", "anchor"]);
+      expect(r.raised).toContain(`negative-units:${stock}`);
+    } finally {
+      db.prepare(`DELETE FROM flow_evidence WHERE id = ?`).run(planted);
+    }
+  });
+});

@@ -41,8 +41,6 @@ export type IntegritySection = { section: "units" | "anchor" | "links"; checked:
 /** Below this a running count is negative: shares are stored to 1e-9, cuotas to 4 decimals, coins to 8. */
 const NEGATIVE_EPS = { stock: 1e-6, cuota: 5e-5, coin: 1e-8 } as const;
 
-export const INTEGRITY_KEY_PREFIXES = ["negative-units:", "checking-anchor:", "foreign-keys", "flow-evidence"] as const;
-
 type UnitsRow = MovementUnitsDeltaRow & { id: number; occurred_on: string };
 
 const UNIT_ROW_COLUMNS = `id, occurred_on, account_id, from_account_id, to_account_id, units_delta, counter_units_delta, flow_kind`;
@@ -174,8 +172,8 @@ export function checkCheckingAnchors(): IntegritySection {
   return { section: "anchor", checked: ids.length, findings };
 }
 
-/** The tables a live flow evidence row may name (`FlowSourceTable`, `flows/flowKeyResolve.ts`). */
-const EVIDENCE_TABLES = ["movements", "cc_statement_lines", "cc_installment_purchases", "expense_entries"] as const;
+/** The tables whose rows carry flow evidence: one per flow trigger spec (`flows/flowTriggerSpecs.ts`). */
+const EVIDENCE_TABLES = ["movements", "cc_statement_lines", "cc_installment_purchases", "expense_entries", "income_entries"] as const;
 
 export function checkLinks(): IntegritySection {
   const findings: IntegrityFinding[] = [];
@@ -217,16 +215,36 @@ export function checkLinks(): IntegritySection {
 
 export type LedgerIntegrityResult = {
   sections: IntegritySection[];
+  /** Sections that could not run: why, one line each (their keys are neither raised nor resolved). */
+  failed: string[];
   raised: string[];
   resolved: string[];
 };
 
+const SECTIONS = [
+  { section: "units", prefixes: ["negative-units:"], run: checkNegativeUnits },
+  { section: "anchor", prefixes: ["checking-anchor:"], run: checkCheckingAnchors },
+  { section: "links", prefixes: ["foreign-keys", "flow-evidence"], run: checkLinks },
+] as const;
+
 /**
  * Runs every section and settles the conditions: a found key without an open notification raises
- * one, an open integrity key no section found is resolved. `dryRun`: nothing raised or resolved.
+ * one, an open key of a section that ran and no longer finds it is resolved. A section that throws
+ * leaves its own keys alone and is listed in `failed`; the others settle. `dryRun`: nothing raised or
+ * resolved.
  */
 export function runLedgerIntegrityCheck(opts: { dryRun: boolean }): LedgerIntegrityResult {
-  const sections = [checkNegativeUnits(), checkCheckingAnchors(), checkLinks()];
+  const sections: IntegritySection[] = [];
+  const failed: string[] = [];
+  const settledPrefixes: string[] = [];
+  for (const s of SECTIONS) {
+    try {
+      sections.push(s.run());
+      settledPrefixes.push(...s.prefixes);
+    } catch (err) {
+      failed.push(`${s.section}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
   const found = new Map(sections.flatMap((s) => s.findings).map((f) => [f.key, f]));
   const raised: string[] = [];
   const resolved: string[] = [];
@@ -235,12 +253,12 @@ export function runLedgerIntegrityCheck(opts: { dryRun: boolean }): LedgerIntegr
     raised.push(f.key);
     insertAppMessage("notification", f.title, f.body, { conditionKey: f.key, dryRun: opts.dryRun });
   }
-  for (const prefix of INTEGRITY_KEY_PREFIXES) {
+  for (const prefix of settledPrefixes) {
     for (const key of openAppMessageKeys(prefix)) {
       if (found.has(key)) continue;
       resolved.push(key);
       resolveAppMessages(key, opts.dryRun);
     }
   }
-  return { sections, raised, resolved };
+  return { sections, failed, raised, resolved };
 }
