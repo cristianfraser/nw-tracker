@@ -24,6 +24,12 @@
  * - **S10 a deducted contribution was credited** (`contribution-credit:<afp|afc>:<month>`,
  *   `contributionCredits.ts`): a salary payslip's AFP or AFC deduction has its month credited at the
  *   fund, once the credit is due and from the fund's first credited month on file.
+ * - **I7 «sin explicar» stays explained** (`unexplained-flows:<month>`, `flowsUnexplained.ts`): a
+ *   closed month's flows-overview residual — what checking moved that no leg counts, less the known
+ *   conversion costs — within {@link UNEXPLAINED_FLOWS_TOLERANCE_CLP}, from
+ *   `UNEXPLAINED_FLOWS_START_MONTH` on and once each of the month's cartolas is on file (its
+ *   movements are then all in, so one read decides, as for the other history sections). With no
+ *   start month chosen the section judges nothing.
  */
 import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
 import { accountProfileOptional } from "./accountProfile.js";
@@ -31,6 +37,7 @@ import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
 import { getCartolaDerivedAnchor, storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
 import { ccBilledCuotasIdentity, type CcBilledCuotasMonth } from "./ccBilledCuotasIdentity.js";
 import { missingContributionCredits } from "./contributionCredits.js";
+import { UNEXPLAINED_FLOWS_START_MONTH, UNEXPLAINED_FLOWS_TOLERANCE_CLP, unexplainedFlowsOff } from "./flowsUnexplained.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { requireAt } from "./requireAt.js";
@@ -44,7 +51,7 @@ import {
 
 export type IntegrityFinding = { key: string; title: string; body: string };
 
-export type IntegritySection = { section: "units" | "anchor" | "links" | "card_cuotas" | "contributions"; checked: number; findings: IntegrityFinding[] };
+export type IntegritySection = { section: "units" | "anchor" | "links" | "card_cuotas" | "contributions" | "unexplained"; checked: number; findings: IntegrityFinding[] };
 
 /** Below this a running count is negative: shares are stored to 1e-9, cuotas to 4 decimals, coins to 8. */
 const NEGATIVE_EPS = { stock: 1e-6, cuota: 5e-5, coin: 1e-8 } as const;
@@ -283,12 +290,34 @@ export function checkContributionCredits(todayYmd = chileCalendarTodayYmd()): In
   };
 }
 
+/** I7: every judged month whose «sin explicar» is not explained by the known conversion costs. */
+export function checkUnexplainedFlows(
+  startMonth: string | null = UNEXPLAINED_FLOWS_START_MONTH,
+  todayYmd = chileCalendarTodayYmd()
+): IntegritySection {
+  if (startMonth == null) return { section: "unexplained", checked: 0, findings: [] };
+  const { checked, off } = unexplainedFlowsOff(startMonth, todayYmd);
+  return {
+    section: "unexplained",
+    checked,
+    findings: off.map((m) => ({
+      key: `unexplained-flows:${m.month}`,
+      title: "Unexplained money in checking",
+      body:
+        `${m.month}: checking moved ${Math.round(m.residual)} pesos that no income, expense, deposit or card leg ` +
+        `accounts for (beyond ${UNEXPLAINED_FLOWS_TOLERANCE_CLP}; «sin explicar» ${Math.round(m.cash_unexplained)}, ` +
+        `known conversion costs ${Math.round(m.known_costs)}): a movement counted twice or on no leg.`,
+    })),
+  };
+}
+
 const SECTIONS = [
   { section: "units", prefixes: ["negative-units:"], run: checkNegativeUnits },
   { section: "anchor", prefixes: ["checking-anchor:"], run: checkCheckingAnchors },
   { section: "links", prefixes: ["foreign-keys", "flow-evidence"], run: checkLinks },
   { section: "card_cuotas", prefixes: ["card-history:"], run: checkCardCuotas },
   { section: "contributions", prefixes: ["contribution-credit:"], run: () => checkContributionCredits() },
+  { section: "unexplained", prefixes: ["unexplained-flows:"], run: () => checkUnexplainedFlows() },
 ] as const;
 
 /**

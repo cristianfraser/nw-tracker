@@ -143,7 +143,7 @@ Each row was confirmed absent by searching the code on 2026-12-15. «Cost» is w
 | I4 (built as monthly vs daily overview at past month-ends, `seriesIdentity.ts`; «Σ buckets = net worth» holds by construction) | Σ buckets = net worth on every past day; the net-worth card = the series' last point (the value map covers today) | nightly after the warm | medium | a chart that disagrees with its own total on past days |
 | I5 | a cached payload = a fresh build (a canary) | nightly, one unit a night | high | stale money from a missing invalidation |
 | I6 | a closed month's daily P/L sums to its monthly row (P/L itself is Δvalue − flow by construction) — **built** (`plIdentity.ts`, once a day after the warm; Rentabilidad and Pasivos groups; a debt member's first months set aside) | nightly | medium | flows double-counted or missed in Rentabilidad |
-| I7 | rows that are neither income, expense nor a matched transfer stay bounded (asserted on the demo only) | nightly count, notify on growth | low | money moving with no explanation |
+| I7 | a closed month's flows-overview «sin explicar», less the known conversion costs, is rounding — **built, dormant** (`flowsUnexplained.ts`, a `ledger_integrity_check` section; judges nothing until `UNEXPLAINED_FLOWS_START_MONTH` is chosen from `scripts/report-unexplained-flows.ts`; the demo invariant reads the same rule) | nightly | low | money moving with no explanation |
 | I8 (built: `ledger_integrity_check`, links = `flow_evidence` rows) | text links (`purchase_key` naming a movement or line) resolve; `PRAGMA foreign_key_check` outside migrations | boot or nightly | low | categories or links silently dropping out of totals |
 
 ## 3. Order of work

@@ -3,7 +3,7 @@
 Plan of 2026-12-15 for the missing checks listed in `docs/invariants.md` §2, in the order of its §3.
 Status 2026-12-15 (branch `worktree-invariant-s1-holdings`, not merged): S1 (both steps; the relaxed
 gate dormant behind `import:fintual-wallet --holdings`), S2, S3, S6, S7, I1, I2, I3's cuotas half, I4
-(the monthly vs daily chart identity), I8, Racional S4 / S5 and S10 (wave 7) are built; wave 8 is planned in §7c: I6 built, I7 and I5 not built. Out: I3's owed-walk-vs-saldo half (no stored figure is proven equal to the walk). The sections below are the plan
+(the monthly vs daily chart identity), I8, Racional S4 / S5 and S10 (wave 7) are built; wave 8 is planned in §7c: I6 built, I7 built and dormant until its start month is chosen, I5 not built. Out: I3's owed-walk-vs-saldo half (no stored figure is proven equal to the walk). The sections below are the plan
 as written; each built item says so where it is described.
 
 Every check follows the shape of the Fintual cash check (`brokerBalances.ts`): record each read with
@@ -551,6 +551,28 @@ avoids).
 **Cost:** milliseconds (two cached payloads). **Risk:** low.
 
 ### I7 — «sin explicar» stays explained (second)
+
+**Built 2026-12-15, dormant** (`flowsUnexplained.ts`, section `unexplained` of `ledger_integrity_check`).
+It differs from the plan below in these ways:
+- **Shared rule.** `unexplainedKnownCostsByMonth` / `unexplainedFlowsByMonth` hold the two known costs;
+  the demo invariant (`checkCashExplained`) now reads them, so both judge by one rule.
+- **Cartola gate.** A month is judged once every cartola account (checking, cuenta vista) has its
+  cartola import (`checking_cartola_imports`), counting from the account's first cartola on, as the
+  import-sync matrix expects them: an account with none (the synthetic person's cuenta vista) asks for
+  nothing. Not the late-document day: the matrix build reads the document folders, and the stored
+  import is what says the month's rows are in.
+- **One read decides.** Like the other integrity sections, a finding notifies at once and resolves
+  when no longer found. The plan's two-read rule guards against a source that lags the app; here the
+  month is judged only once its cartolas are in, so a second read would show the same figure.
+- **Start month.** `UNEXPLAINED_FLOWS_START_MONTH` is null: the section judges nothing. Step 1 is the
+  user's: on the home server, on a snapshot copy, run
+  `NW_TRACKER_TEST_DB=<copy> BACKGROUND_JOBS_ENABLED=0 npx tsx scripts/report-unexplained-flows.ts`
+  (from `server/`, once this branch is on `main`). It lists each month's «sin explicar», cash fx, known
+  costs, residual, whether its cartolas are on file, and the earliest month from which every judged
+  month is within the tolerance. The chosen month (and the tolerance, 1.000 pesos unless the report
+  shows a by-design residue) is then written in code with the report's date.
+- **Probes** (`report-unexplained-flows.ts`). Test person: 19 closed months, every cartola on file,
+  every residual 0. Demo person: 130 closed months, every cartola on file, worst residual 4 pesos.
 
 **What the figure is.** `flowsOverview.ts` already computes, per month:
 

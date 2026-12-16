@@ -8,15 +8,11 @@ import type { EmploymentPayslipsApplyDetails } from "nw-tracker-contracts";
 import { db } from "../db.js";
 import { accountMarkClpAtYmd } from "../accountMarkClpAtYmd.js";
 import { checkingMovementBalanceClpAt } from "../checkingCartolaBalances.js";
-import { listForeignCheckingAccountIds, listForeignCheckingMovements } from "../checkingCartolaLoaders.js";
+import { listForeignCheckingMovements } from "../checkingCartolaLoaders.js";
 import { buildCheckingGastosLinesForAccounts } from "../flowsCheckingGastos.js";
 import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "../movementTransfer.js";
 import { buildPayslipChecks } from "../payslipChecks.js";
-import { buildFlowsOverviewPayload } from "../flowsOverview.js";
-import { listCreditCardMasterAccountIds } from "../creditCardTree.js";
-import { storedPairRate } from "../rates.js";
-import { accountIdsUnderCheckingAccounts } from "../movementBalanceCashAccounts.js";
-import { convertValue } from "../valueConvert.js";
+import { UNEXPLAINED_FLOWS_TOLERANCE_CLP, unexplainedFlowsByMonth } from "../flowsUnexplained.js";
 import { listRealEstatePlaces } from "../flowsRealEstateExpenses.js";
 import { f1040Settlement, filedF1040 } from "../us1040/filed.js";
 import { buildF22Draft } from "../f22/draft.js";
@@ -819,76 +815,21 @@ function checkCardPlans(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, prob
   }
 }
 
-/** How far a month of the flows overview's «sin explicar» may sit from the story's own conversion costs (CLP). */
-export const CASH_UNEXPLAINED_TOLERANCE_CLP = 1_000;
-
 /**
- * The flows overview's «sin explicar» every month: what checking moved that no leg of the overview
- * accounts for. The overview carries the fx result of the dollars held in the checking accounts
- * (`cash_fx`), so what is left is two frame costs the story states and no leg counts, both
- * computed here from the movements and the app's own rates:
- * - the bank's spread on each conversion between two checking accounts (a dollar sale at
- *   `fx × 0,992`, a purchase at `÷ fx × 0,995`, `simulate.ts`): the value that entered less the
- *   value that left, dollars at the sell rate the app holds them at;
- * - the half spread on every dollar flow the legs count at the day's mid (`fx_daily`: the US
- *   salary and the other single-leg rows of a dollar checking account, its card autopays — the
- *   income lines, the gastos lines and `loadCardPaymentsFromChecking` price them so) while the
- *   dollars are held at the sell rate: signed dollars × (sell − mid).
- * What those two leave is rounding (3 pesos on 2026-11-10); anything beyond is a bug (a cuota
- * counted as a gasto and as a deposit, a payment no leg sees).
+ * The flows overview's «sin explicar» every month, less the frame costs no leg counts
+ * (`flowsUnexplained.ts`, the rule the nightly check holds real months to): what is left is
+ * rounding (3 pesos on 2026-11-10); anything beyond is a bug (a cuota counted as a gasto and as a
+ * deposit, a payment no leg sees). Every month, cartola or not: the story writes them all.
  */
 function checkCashExplained(problems: string[]): number {
-  const checking = new Set(accountIdsUnderCheckingAccounts());
-  const dollar = listForeignCheckingAccountIds();
-  const cards = new Set(listCreditCardMasterAccountIds());
-  const sell = (day: string) => {
-    const r = convertValue(1, "usd", "clp", day, "asset");
-    if (r == null) throw new Error(`demo invariants: no USD sell rate on or before ${day}`);
-    return r;
-  };
-  const mid = (day: string) => {
-    const r = storedPairRate("usd", "clp", day);
-    if (!r) throw new Error(`demo invariants: no fx_daily row on or before ${day}`);
-    return r.mid;
-  };
-  const inClp = (amount: number, currency: string, day: string) => {
-    if (currency === "clp") return amount; // convention-ok: the demo story's money is in pesos and dollars
-    if (currency === "usd") return amount * sell(day); // convention-ok: the demo story's money is in pesos and dollars
-    throw new Error(`demo invariants: unexpected currency ${currency} on ${day}`);
-  };
-  const knownByMonth = new Map<string, number>();
-  const add = (month: string, clp: number) => knownByMonth.set(month, (knownByMonth.get(month) ?? 0) + clp);
-  // The conversions between two checking accounts: what the receiving leg is worth less what left.
-  const conversions = db
-    .prepare(`SELECT from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on FROM movements WHERE from_account_id IS NOT NULL AND counter_currency IS NOT NULL`)
-    .all() as { from_account_id: number; to_account_id: number; amount: number; currency: string; counter_amount: number; counter_currency: string; occurred_on: string }[];
-  for (const t of conversions) {
-    if (!checking.has(t.from_account_id) || !checking.has(t.to_account_id)) continue;
-    add(t.occurred_on.slice(0, 7), inClp(t.counter_amount, t.counter_currency, t.occurred_on) - inClp(t.amount, t.currency, t.occurred_on));
-  }
-  // The dollar flows the legs count at the mid, held at the sell rate.
-  for (const id of dollar) {
-    const rows = db
-      .prepare(
-        `SELECT id, account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, units_delta, flow_kind
-           FROM movements WHERE account_id = ? OR from_account_id = ?`
-      )
-      .all(id, id) as MovementTransferRow[];
-    for (const r of rows) {
-      // Its own rows, and its payments into a card master (a transfer elsewhere is a deposit leg).
-      if (r.from_account_id != null && (r.to_account_id == null || !cards.has(r.to_account_id))) continue;
-      add(r.occurred_on.slice(0, 7), signedNativeDeltaForAccountMovement(r, id, "usd") * (sell(r.occurred_on) - mid(r.occurred_on)));
-    }
-  }
   let worst = 0;
   const off: string[] = [];
-  for (const r of buildFlowsOverviewPayload("clp", "total", null).months) {
-    const residual = r.cash_unexplained - (knownByMonth.get(r.period_month) ?? 0);
-    worst = Math.max(worst, Math.abs(residual));
-    if (Math.abs(residual) > CASH_UNEXPLAINED_TOLERANCE_CLP) {
-      off.push(`${r.period_month} ${Math.round(r.cash_unexplained)} (fx ${Math.round(r.cash_fx)}, known costs ${Math.round(knownByMonth.get(r.period_month) ?? 0)})`);
+  for (const r of unexplainedFlowsByMonth()) {
+    worst = Math.max(worst, Math.abs(r.residual));
+    if (Math.abs(r.residual) > UNEXPLAINED_FLOWS_TOLERANCE_CLP) {
+      off.push(`${r.month} ${Math.round(r.cash_unexplained)} (fx ${Math.round(r.cash_fx)}, known costs ${Math.round(r.known_costs)})`);
     }
   }
-  if (off.length > 0) problems.push(`flows overview «sin explicar» beyond ${CASH_UNEXPLAINED_TOLERANCE_CLP} after the story's conversion costs: ${off.slice(0, 8).join("; ")}${off.length > 8 ? ` … ${off.length} months` : ""}`);
+  if (off.length > 0) problems.push(`flows overview «sin explicar» beyond ${UNEXPLAINED_FLOWS_TOLERANCE_CLP} after the story's conversion costs: ${off.slice(0, 8).join("; ")}${off.length > 8 ? ` … ${off.length} months` : ""}`);
   return Math.round(worst);
 }
