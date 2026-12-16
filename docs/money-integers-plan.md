@@ -1,6 +1,6 @@
 # Money as integers (minor units) — assessment and plan (2026-12-15)
 
-Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 432–437: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); steps 2 and 3 and phase 5 open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
+Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 432–437: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for phase 4 (boundary swap); steps 2 and 3 of the rest and phase 5 open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
 was not opened, so every «how many rows» question is a phase-0 audit below, not a finding.
 
 The idea under review: store financial amounts as integers instead of doubles, do the server's
@@ -341,6 +341,17 @@ through `convertMinor` (one rounding into the target coin); payload builders cal
 sums over one currency become `SUM(amount_minor)`, exact. Proof: payload-diff identical where the old
 code rounded at every step; where it rounded only at the end, one-coin differences are possible and
 each is **listed and explained** in its commit; the snapshot-copy dump compared too.
+
+Step 2 runs in two kinds of commit, kept apart. A **boundary swap** moves a reader's SQL onto the
+coins and converts at the edge (`minorAmountSql(minor, currency)`, `moneySql.ts`: coins ÷ 10^digits of
+the row's currency, the same double the generated column gave), so the TypeScript is unchanged and
+the proof is payload-diff with **0 differences**. **Arithmetic in integers** (sums, matchers, keys in
+`MinorMoney`) may move a figure by a coin, each difference listed. The default test person holds no
+loan payments and two dividends, so each swap is also diffed on a full demo database
+(`PAYLOAD_DIFF_DB=<abs path>`). Done: the loans, payroll and dividends group as a boundary swap
+(`loanPaymentRowSql` / `loanPaymentMoneySql` in `deptoDividendosLedger.ts`; the payslip net and the
+dividend breakdown through `minorAmountSql`): payload-diff identical on the test person (953 files)
+and a full demo database (1759 files); no runtime SQL names those legacy columns.
 
 **Step 3 — drop the legacy column (one migration).** When nothing reads `amount` (`grep`, plus a
 `check:conventions` rule naming the migrated columns), rebuild without it — as migration 324 dropped

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loanPaymentMoneySql } from "./deptoDividendosLedger.js";
 import { db } from "./db.js";
 import { loanAccountImportKey, propertyAccountImportKey } from "./accountIdentityKeys.js";
 import { propertyLoanPairs } from "./accountRoles.js";
@@ -50,7 +51,7 @@ describe("editMortgagePaymentMinimum", () => {
 
   const legs = (cuota: string) =>
     db
-      .prepare(`SELECT leg, min_payment, principal, extra_principal, balance_after FROM loan_payments WHERE loan_account_id = ? AND cuota = ? ORDER BY leg`)
+      .prepare(`SELECT p.leg, ${loanPaymentMoneySql()} FROM loan_payments p WHERE p.loan_account_id = ? AND p.cuota = ? ORDER BY p.leg`)
       .all(loan, cuota) as Leg[];
 
   beforeAll(() => {

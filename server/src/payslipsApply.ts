@@ -20,6 +20,7 @@
 import type { ClPayslip, EmploymentPayslipsApplyDetails, EmploymentPayslipsPayload, Payslip, UsPayslip } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
+import { minorAmountSql } from "./moneySql.js";
 import { PAYSLIP_LINES_SQL } from "./payslipLines.js";
 import { payslipLineKind, type PayslipLineSide } from "./payslipLineKinds.js";
 import { findPayrollAutoLinkMovement, findUsPayrollAutoLinkMovement, listPayrollLinkCandidates } from "./payrollWorkEarningsLinking.js";
@@ -262,7 +263,7 @@ function lineKey(l: StoredLine): string {
 }
 
 export function applyEmploymentPayslips(payload: EmploymentPayslipsPayload): EmploymentPayslipsApplyDetails {
-  const selectStored = db.prepare(`SELECT * FROM payroll_work_earnings WHERE source_pdf = ?`);
+  const selectStored = db.prepare(`SELECT p.*, ${minorAmountSql("p.liquido_minor", "p.liquido_currency")} AS liquido FROM payroll_work_earnings p WHERE p.source_pdf = ?`);
   const upsert = db.prepare(UPSERT_SQL);
   const selectLines = db.prepare(
     `SELECT position, side, section, label, amount, kind FROM ${PAYSLIP_LINES_SQL} WHERE payslip_id = ? ORDER BY position`

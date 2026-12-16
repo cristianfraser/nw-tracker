@@ -21,6 +21,7 @@
  * and a poorer document only FILL the fields the richer one left null. No field is ever
  * derived: a withholding rate is stored when the statement prints one, never computed.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { isCurrencyCode, type CurrencyCode } from "./rates.js";
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
@@ -109,7 +110,9 @@ const ENRICHABLE_FIELDS = [
   "broker_event_id",
 ] as const;
 
-const stmtGet = db.prepare(`SELECT * FROM movement_dividend_details WHERE movement_id = ?`);
+const stmtGet = db.prepare(
+  `SELECT d.*, ${minorAmountSql("d.gross_amount_minor", "d.currency")} AS gross_amount, ${minorAmountSql("d.withholding_amount_minor", "d.currency")} AS withholding_amount FROM movement_dividend_details d WHERE d.movement_id = ?`
+);
 
 const stmtMovement = db.prepare(
   `SELECT id, amount, currency, flow_kind, from_account_id, to_account_id

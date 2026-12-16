@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
@@ -357,6 +358,32 @@ export type LoanPaymentRow = {
   prepayment_charge: number | null;
 };
 
+/** The money columns of `loan_payments` with the currency each is counted in (migration 437: coins, `<column>_minor`). */
+const LOAN_PAYMENT_MONEY_COLUMNS = [
+  ["balance_after", "loan_currency"],
+  ["min_payment", "loan_currency"],
+  ["max_payment", "loan_currency"],
+  ["principal", "payment_currency"],
+  ["extra_principal", "payment_currency"],
+  ["interest", "payment_currency"],
+  ["insurance_fire", "payment_currency"],
+  ["insurance_life", "payment_currency"],
+  ["prepayment_charge", "payment_currency"],
+] as const;
+
+/**
+ * The money of a `loan_payments` row (alias `alias`) as SQL select items under the names its readers
+ * speak, each read from its coins in its own currency.
+ */
+export function loanPaymentMoneySql(alias = "p"): string {
+  return LOAN_PAYMENT_MONEY_COLUMNS.map(([column, currency]) => `${minorAmountSql(`${alias}.${column}_minor`, `${alias}.${currency}`)} AS ${column}`).join(", ");
+}
+
+/** A whole `loan_payments` row (alias `alias`) as a {@link LoanPaymentRow}, in SQL select items. */
+export function loanPaymentRowSql(alias = "p"): string {
+  return `${alias}.movement_id, ${alias}.loan_account_id, ${alias}.leg, ${alias}.origin, ${alias}.cuota, ${alias}.loan_currency, ${alias}.payment_currency, ${loanPaymentMoneySql(alias)}`;
+}
+
 /** The columns a payment row fills (everything but the movement, account, leg and origin). */
 export type LoanPaymentColumns = Omit<LoanPaymentRow, "movement_id" | "loan_account_id" | "leg" | "origin">;
 
@@ -382,7 +409,7 @@ export function assertDeptoLoanPaymentCurrencies(
 
 export function loanPaymentRowForMovementId(movementId: number): LoanPaymentRow | null {
   const r = db
-    .prepare(`SELECT * FROM loan_payments WHERE movement_id = ?`)
+    .prepare(`SELECT ${loanPaymentRowSql()} FROM loan_payments p WHERE p.movement_id = ?`)
     .get(movementId) as LoanPaymentRow | undefined;
   return r ?? null;
 }

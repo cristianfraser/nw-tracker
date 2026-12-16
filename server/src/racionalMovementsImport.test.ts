@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { minorAmountSql } from "./moneySql.js";
 import { toMinorIn } from "./displayUnits.js";
 import { rolledBack } from "./ingestReceiver.js";
 import type { BrokerMovementsPayload } from "nw-tracker-contracts";
@@ -426,7 +427,8 @@ describe("racional reads — incomplete rows, read isolation, coverage", () => {
     expect(first).toMatchObject({ problems: [], clean: true, inserted: 1, breakdowns_written: 1 });
     const detail = db
       .prepare(
-        `SELECT d.gross_amount, d.withholding_amount, d.currency, d.withholding_jurisdiction, d.pay_date, d.broker_event_id
+        `SELECT ${minorAmountSql("d.gross_amount_minor", "d.currency")} AS gross_amount,
+                ${minorAmountSql("d.withholding_amount_minor", "d.currency")} AS withholding_amount, d.currency, d.withholding_jurisdiction, d.pay_date, d.broker_event_id
            FROM movement_dividend_details d JOIN movements m ON m.id = d.movement_id
           WHERE m.from_account_id = ? AND m.to_account_id = ? AND m.flow_kind = 'dividend_payout' AND m.occurred_on = '2097-07-03'`
       )

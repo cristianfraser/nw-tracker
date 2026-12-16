@@ -24,6 +24,7 @@ import {
   loanPaymentMinor,
   sheetRowToPaymentRow,
   type LoanPaymentRow,
+  loanPaymentRowSql,
 } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { computeMortgagePaymentRow, numericCuota, requireLoanCoins } from "./mortgagePaymentCompute.js";
@@ -47,7 +48,7 @@ export function editMortgagePaymentMinimum(loanAccountId: number, cuota: string,
   requireLoanCoins({ min_loan: minLoan });
 
   const legs = db
-    .prepare(`SELECT * FROM loan_payments WHERE loan_account_id = ? AND cuota = ? ORDER BY leg`)
+    .prepare(`SELECT ${loanPaymentRowSql()} FROM loan_payments p WHERE p.loan_account_id = ? AND p.cuota = ? ORDER BY p.leg`)
     .all(loanAccountId, label) as LoanPaymentRow[];
   if (legs.length === 0) throw new InputError(`Loan ${loanAccountId} has no cuota ${label}`);
   if (legs.length !== 2 || legs[0]!.leg !== "loan" || legs[1]!.leg !== "property") {

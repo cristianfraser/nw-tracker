@@ -46,6 +46,7 @@ import {
   type DeptoAccountMarkAtYmd,
   type DeptoMortgageSheetRow,
   type LoanPaymentRow,
+  loanPaymentRowSql,
 } from "./deptoDividendosLedger.js";
 import { movementClpLegOrZero, type MovementAmountFields } from "./movementAmounts.js";
 import {
@@ -189,7 +190,7 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
 
   const movements = db
     .prepare(
-      `SELECT p.*, m.occurred_on, m.amount, m.currency, m.counter_amount, m.counter_currency FROM movements m
+      `SELECT ${loanPaymentRowSql()}, m.occurred_on, m.amount, m.currency, m.counter_amount, m.counter_currency FROM movements m
        JOIN loan_payments p ON p.movement_id = m.id
        WHERE m.account_id = ? ORDER BY m.occurred_on, m.id`
     )

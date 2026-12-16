@@ -101,7 +101,7 @@ describe("US payslips", () => {
       period_month: "2026-03",
       employer_rut: "12-3456789",
       pay_period_label: "2026-02-15 – 2026-02-28",
-      liquido: 2_836.27,
+      liquido_minor: 283_627,
       liquido_currency: "usd",
       total_haberes_clp: null,
       desc_tax_clp: null,

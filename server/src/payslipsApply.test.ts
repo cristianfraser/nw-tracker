@@ -78,7 +78,7 @@ describe("employment.payslips apply", () => {
       movilizacion_clp: 40_000,
       desc_cesantia_clp: 6_000,
       total_descuentos_clp: 196_083,
-      liquido: 893_917,
+      liquido_minor: 893_917,
       liquido_currency: "clp",
       uf_mes: 40_000.12,
       tope_cesantia_uf: 131.8,
@@ -99,7 +99,7 @@ describe("employment.payslips apply", () => {
       `change ${DOC}: desc_other_clp 83 → 82; total_descuentos_clp 196083 → 196082; liquido 893917 → 893918`,
       `lines ${DOC}: differ → 8 line(s)`,
     ]);
-    expect(stored()).toMatchObject({ liquido: 893_917, desc_other_clp: 83 });
+    expect(stored()).toMatchObject({ liquido_minor: 893_917, desc_other_clp: 83 });
     expect(lines()).toEqual(LINES);
   });
 

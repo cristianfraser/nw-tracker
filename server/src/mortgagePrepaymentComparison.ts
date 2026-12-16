@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { levelInUnit } from "./benchmarkComparison.js";
 import { benchmarkLevelSeries, type BenchmarkRow } from "./benchmarkLevels.js";
 import { chileCalendarAddDays, chileWallClockAt } from "./chileDate.js";
@@ -88,10 +89,13 @@ export function listMortgageExtraPayments(accountId: number): ExtraPayment[] {
   const rows = db
     .prepare(
       `SELECT m.id AS movement_id, m.occurred_on AS date, m.amount AS amount, m.flow_kind AS flow_kind,
-              d.cuota AS cuota, d.payment_currency AS payment_currency, d.principal AS amortizacion_clp,
-              d.extra_principal AS amortizacion_ext_clp, d.interest AS interes_clp,
-              d.insurance_fire AS incendio_clp, d.insurance_life AS desgravamen_clp,
-              d.prepayment_charge AS prepayment_charge_clp
+              d.cuota AS cuota, d.payment_currency AS payment_currency,
+              ${minorAmountSql("d.principal_minor", "d.payment_currency")} AS amortizacion_clp,
+              ${minorAmountSql("d.extra_principal_minor", "d.payment_currency")} AS amortizacion_ext_clp,
+              ${minorAmountSql("d.interest_minor", "d.payment_currency")} AS interes_clp,
+              ${minorAmountSql("d.insurance_fire_minor", "d.payment_currency")} AS incendio_clp,
+              ${minorAmountSql("d.insurance_life_minor", "d.payment_currency")} AS desgravamen_clp,
+              ${minorAmountSql("d.prepayment_charge_minor", "d.payment_currency")} AS prepayment_charge_clp
        FROM loan_payments d JOIN movements m ON m.id = d.movement_id
        WHERE d.leg = 'loan' AND m.account_id = ?
        ORDER BY m.occurred_on, m.id`
