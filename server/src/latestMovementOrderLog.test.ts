@@ -16,17 +16,15 @@ function snapRow(key: string, over: Partial<OrderSnapshotRow> = {}): OrderSnapsh
     label: `expense 2026-12-01 ${key}`,
     row_on: "2026-12-01",
     stamped: 1,
-    batch_at_ms: 1_000,
     stamp_at_ms: 1_000,
     stamp_seq: 1,
-    happened_ms: 500,
     tie: 1000,
     ...over,
   };
 }
 
 /** A keyed row as the list builds it (an income row, the smallest wire shape the recorder reads). */
-function keyed(key: string, happenedMs: number, batchAtMs = 1_000): LatestKeyedRow {
+function keyed(key: string, atMs: number): LatestKeyedRow {
   return {
     row: {
       kind: "income",
@@ -37,9 +35,8 @@ function keyed(key: string, happenedMs: number, batchAtMs = 1_000): LatestKeyedR
       pays_debt: false,
       arrival_key: `olog-test:${key}`,
     } as unknown as LatestKeyedRow["row"],
-    key: { stamped: true, batchAtMs, on: "2026-12-01", happenedMs, seq: 1 },
+    key: { stamped: true, atMs, seq: 1 },
     tie: 1000,
-    stampAtMs: batchAtMs,
   };
 }
 
@@ -47,10 +44,10 @@ describe("findOrderFlips", () => {
   it("reports a swapped pair with the components that moved on each row", () => {
     const a = snapRow("a");
     const b = snapRow("b");
-    const flips = findOrderFlips([a, b], [snapRow("b"), snapRow("a", { happened_ms: 400 })]);
+    const flips = findOrderFlips([a, b], [snapRow("b"), snapRow("a", { stamp_at_ms: 400 })]);
     expect(flips).toHaveLength(1);
     expect(flips[0]!.above.prev.arrival_key).toBe(a.arrival_key);
-    expect(flips[0]!.above.changed).toEqual(["happened_ms"]);
+    expect(flips[0]!.above.changed).toEqual(["stamp_at_ms"]);
     expect(flips[0]!.below.changed).toEqual([]);
   });
 
@@ -131,7 +128,7 @@ describe("recordLatestMovementOrder", () => {
     expect(n).toHaveLength(1);
     expect(n[0]!.title).toBe(`${TITLE_PREFIX}: 1 pair(s)`);
     expect(n[0]!.body).toContain("«income 2026-12-01 a» was above «income 2026-12-01 b», now below.");
-    expect(n[0]!.body).toContain("happened_ms: 1970-01-01T00:00:00.900Z -> 1970-01-01T00:00:00.700Z");
+    expect(n[0]!.body).toContain("stamp_at_ms: 1970-01-01T00:00:00.900Z -> 1970-01-01T00:00:00.700Z");
     expect(snapshotCount()).toBe(2);
   });
 

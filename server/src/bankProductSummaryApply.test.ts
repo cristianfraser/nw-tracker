@@ -81,15 +81,15 @@ describe("bank product summary (hourly balance poll)", () => {
   });
 
   it("notifies a difference that stays after the listing was read, once per difference", () => {
-    runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: true });
+    runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: false, recheck_issuer: "santander" });
     expect(differsNotifications()).toBe(1);
     // The next hour, the same difference: no new notification.
     applyBankProductSummary(summary(110, "2020-01-06T03:00:00.000Z"), REFS[2]!);
-    runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: true });
+    runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: false, recheck_issuer: "santander" });
     expect(differsNotifications()).toBe(1);
     // Another amount is another difference.
     applyBankProductSummary(summary(115, "2020-01-06T04:00:00.000Z"), REFS[3]!);
-    runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: true });
+    runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: false, recheck_issuer: "santander" });
     expect(differsNotifications()).toBe(2);
     const open = () =>
       db
@@ -98,7 +98,7 @@ describe("bank product summary (hourly balance poll)", () => {
     expect(open().n).toBe(2);
     // The account agrees again: both notifications of its difference are resolved, none is added.
     applyBankProductSummary(summary(100, "2020-01-06T05:00:00.000Z"), REFS[4]!);
-    runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: true });
+    runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: false, recheck_issuer: "santander" });
     expect(open().n).toBe(0);
     expect(differsNotifications()).toBe(2);
   });

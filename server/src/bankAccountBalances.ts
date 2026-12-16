@@ -125,6 +125,7 @@ export type BankBalanceVerdict = {
 
 type SnapshotRow = {
   id: number;
+  issuer: string;
   account_id: number;
   account_name: string;
   currency: Currency;
@@ -135,11 +136,14 @@ type SnapshotRow = {
   checked_diff: number | null;
 };
 
-/** Judges the latest snapshot of every declared account (`recheck` re-judges an already-judged one). */
-export function judgeLatestBankAccountBalances(opts: { recheck?: boolean } = {}): BankBalanceVerdict[] {
+/**
+ * Judges the latest snapshot of every declared account; an already-judged one is judged again only
+ * when `recheck` says so for its bank (by issuer slug).
+ */
+export function judgeLatestBankAccountBalances(opts: { recheck?: (issuer: string) => boolean } = {}): BankBalanceVerdict[] {
   const rows = db
     .prepare(
-      `SELECT s.id, s.account_id, a.name AS account_name, s.currency, s.balance, s.observed_at,
+      `SELECT s.id, s.issuer, s.account_id, a.name AS account_name, s.currency, s.balance, s.observed_at,
               c.status AS checked_status, c.ledger_balance AS checked_ledger, c.diff AS checked_diff
        FROM bank_account_balance_snapshots s
        JOIN accounts a ON a.id = s.account_id
@@ -165,7 +169,7 @@ export function judgeLatestBankAccountBalances(opts: { recheck?: boolean } = {})
   const verdicts: BankBalanceVerdict[] = [];
   for (const r of rows) {
     const previous = (previousOf.get(r.account_id, r.currency, r.observed_at) as BankBalanceVerdict["previous"]) ?? null;
-    if (r.checked_status != null && !opts.recheck) {
+    if (r.checked_status != null && !(opts.recheck?.(r.issuer) ?? false)) {
       verdicts.push({
         snapshot_id: r.id,
         account_id: r.account_id,

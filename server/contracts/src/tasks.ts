@@ -48,8 +48,15 @@ export const ingestTaskRequestSchema = z
   .object({
     /** Report what the task would do, change nothing. */
     dry_run: z.boolean().default(false),
-    /** `cc_bank_cupo_check`: judge the latest capture again, against the ledger as it stands. */
+    /** `cc_bank_cupo_check`: judge every bank's latest reading again, against the ledger as it stands (by hand, after a data fix). */
     recheck: z.boolean().default(false),
+    /**
+     * `cc_bank_cupo_check`: judge again only this bank's latest reading (an issuer slug: the bank the
+     * run just read); every other bank's latest reading is judged once, when it is new. A reading is
+     * compared with the ledger as it stood when it was taken: judged again hours later, it meets
+     * purchases the bank had not listed yet.
+     */
+    recheck_issuer: z.string().min(1).optional(),
     /**
      * `utility_bills_settle`: whether a recent overdue bill fails the task (default true). False:
      * only a conflict does — the overdue bill is still in the report. Sent only when false.
