@@ -8,7 +8,7 @@ import {
 import { offHoursVariantActive, type OffHoursSession } from "./offHoursPrices.js";
 import { liveQuotesMaxAgeMs } from "./liveMarketQuotesConfig.js";
 import { quoteCurrencyLabel, requireMarketSymbol, type MarketQuoteCurrency } from "./marketSymbols.js";
-import { isAfterMarketClose, isMarketSessionOpen, marketDisplaySessionYmd, marketLocalInstant, marketPriceDayYmd, marketSessionTimes, marketWallClock, NYSE, priorMarketSessionYmd, requireMarket, utcTodayYmd, type MarketId } from "./marketSession.js";
+import { isAfterMarketClose, isMarketSessionOpen, marketPhase, marketDisplaySessionYmd, marketLocalInstant, marketPriceDayYmd, marketSessionTimes, marketWallClock, NYSE, priorMarketSessionYmd, requireMarket, utcTodayYmd, type MarketId } from "./marketSession.js";
 
 /** A ticker's market: an id of the `markets` table (`marketSession.ts`). */
 export type EquityMarketKind = MarketId;
@@ -230,14 +230,17 @@ export function getLiveEquityQuoteFromDb(
  * bar exists. Without it the live gate turned off at the close and every reader fell back to
  * the PREVIOUS bar (IPSA read a 0 day P/L from 17:05 until the 17:10 Santiago sync landed;
  * NYSE tickers had the same gap for the minutes between 16:05 and the `stocks_nyse` run).
- * Null before the open, on closed days, for crypto, once the session's bar is stored, or
+ * Also held through a lunch break, from the morning's last print. Null before the open, on closed days, for crypto, once the session's bar is stored, or
  * when the last stored print belongs to another session. Freshness is not required: after
  * the close the scheduler keeps re-writing the same close, and a stale print of TODAY's
  * session is still the best evidence there is.
  */
 export function equityHeldSessionQuote(ticker: string, now = new Date()): ResolvedEquityQuote | null {
   noteLiveTickerRead(ticker);
-  if (!equitySessionClosedForDay(ticker, now)) return null;
+  // A lunch break (Tokyo, Hong Kong) holds the morning's last print the same way until the
+  // afternoon opens: the live gate is off and no bar exists, so the day would read 0.
+  const phase = marketPhase(equityMarketKind(ticker), now);
+  if (phase !== "after_close" && phase !== "break") return null;
   const session = equitySessionYmdForTicker(ticker, now);
   if (eodCloseOnDate(ticker, session) != null) return null;
   const row = getLatestLiveEquityQuoteRow(ticker, Number.POSITIVE_INFINITY);

@@ -79,6 +79,7 @@ describe("yahooDisplaySymbol", () => {
   it("strips a known exchange suffix and keeps everything else whole", () => {
     expect(yahooDisplaySymbol("CFIETFIPSA.SN")).toBe("CFIETFIPSA");
     expect(yahooDisplaySymbol("cspx.l")).toBe("CSPX");
+    expect(yahooDisplaySymbol("000660.KS")).toBe("000660");
     expect(yahooDisplaySymbol("SPY")).toBe("SPY");
     expect(yahooDisplaySymbol("BTC-USD")).toBe("BTC-USD");
     expect(yahooDisplaySymbol("^GSPC")).toBe("^GSPC");
