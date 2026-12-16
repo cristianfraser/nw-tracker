@@ -32,7 +32,7 @@ import { cachedFlowsExpenseLinesList } from "./flowsExpenseLineLists.js";
 import { convertCurrency } from "./rates.js";
 import { convertValue } from "./valueConvert.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
-import { ccBilledCuotasIdentity } from "../scripts/lib/ccBilledCuotasIdentity.js";
+import { ccBilledCuotasIdentity } from "./ccBilledCuotasIdentity.js";
 
 /**
  * Cuota plans in any card currency (docs/card-statement-streams-plan.md §C, S3b): a statement in any

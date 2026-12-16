@@ -33,7 +33,7 @@ import { printedCuotaFitsPlan, splitPrincipalIntoCuotaAmounts } from "../cards/c
 import { ccInstallmentsDbApiPayload } from "../ccInstallmentLedgerDb.js";
 import { ccInstallmentInterestForAccount } from "../ccInstallmentInterest.js";
 import { currencyMinorDigits } from "../displayUnits.js";
-import { ccBilledCuotasIdentity } from "../../scripts/lib/ccBilledCuotasIdentity.js";
+import { ccBilledCuotasIdentity } from "../ccBilledCuotasIdentity.js";
 import { groupDailySeriesResponse } from "../groupDailySeriesResponse.js";
 import { buildLatestMovements } from "../latestMovements.js";
 import { cardPaymentMoney, loadCardPaymentTransfers } from "../latestCardPayments.js";

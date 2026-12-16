@@ -25,7 +25,9 @@ import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMess
 import { accountProfileOptional } from "./accountProfile.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
 import { getCartolaDerivedAnchor, storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
+import { ccBilledCuotasIdentity, type CcBilledCuotasMonth } from "./ccBilledCuotasIdentity.js";
 import { db } from "./db.js";
+import { requireAt } from "./requireAt.js";
 import { liveEvidenceSql } from "./flows/flowEvidence.js";
 import {
   isMovementTransferRow,
@@ -36,7 +38,7 @@ import {
 
 export type IntegrityFinding = { key: string; title: string; body: string };
 
-export type IntegritySection = { section: "units" | "anchor" | "links"; checked: number; findings: IntegrityFinding[] };
+export type IntegritySection = { section: "units" | "anchor" | "links" | "card_cuotas"; checked: number; findings: IntegrityFinding[] };
 
 /** Below this a running count is negative: shares are stored to 1e-9, cuotas to 4 decimals, coins to 8. */
 const NEGATIVE_EPS = { stock: 1e-6, cuota: 5e-5, coin: 1e-8 } as const;
@@ -62,11 +64,15 @@ function firstNegativeDay(
   eps: number
 ): { day: string; group: string; units: number } | null {
   const groups = new Map<string, number>();
-  for (let i = 0; i < rows.length; ) {
-    const day = rows[i]!.occurred_on;
-    for (; i < rows.length && rows[i]!.occurred_on === day; i++) step(groups, rows[i]!);
-    for (const [group, units] of groups) if (units < -eps) return { day, group, units };
+  let day: string | null = null;
+  for (const row of rows) {
+    if (row.occurred_on !== day) {
+      if (day != null) for (const [group, units] of groups) if (units < -eps) return { day, group, units };
+      day = row.occurred_on;
+    }
+    step(groups, row);
   }
+  if (day != null) for (const [group, units] of groups) if (units < -eps) return { day, group, units };
   return null;
 }
 
@@ -184,7 +190,7 @@ export function checkLinks(): IntegritySection {
     findings.push({
       key: "foreign-keys",
       title: "Rows pointing at rows that are gone",
-      body: `PRAGMA foreign_key_check: ${[...byTable].map(([t, n]) => `${t} (${n})`).join(", ")}; first: ${fk[0]!.table} rowid ${fk[0]!.rowid}.`,
+      body: `PRAGMA foreign_key_check: ${[...byTable].map(([t, n]) => `${t} (${n})`).join(", ")}; first: ${requireAt(fk, 0, "foreign key violation").table} rowid ${requireAt(fk, 0, "foreign key violation").rowid}.`,
     });
   }
   const unknown = db
@@ -201,7 +207,7 @@ export function checkLinks(): IntegritySection {
          WHERE e.source_table = ? AND NOT EXISTS (SELECT 1 FROM ${t} x WHERE x.id = e.source_row_id)`
       )
       .all(t) as { id: number }[];
-    if (rows.length > 0) dangling.push(`${t}: ${rows.length} (first id ${rows[0]!.id})`);
+    if (rows.length > 0) dangling.push(`${t}: ${rows.length} (first id ${requireAt(rows, 0, "dangling evidence row").id})`);
   }
   if (dangling.length > 0) {
     findings.push({
@@ -221,10 +227,42 @@ export type LedgerIntegrityResult = {
   resolved: string[];
 };
 
+/**
+ * I3, the cuotas half: every closed facturación of every card bills exactly its ledger's cuotas
+ * (`ccBilledCuotasIdentity`, nota-cancelled plans set aside by their structured state). The owed walk
+ * at each close against the printed saldo is not checked: no stored figure is proven to equal it.
+ */
+export function checkCardCuotas(): IntegritySection {
+  const cards = db.prepare(`SELECT DISTINCT account_id AS id FROM cc_statements ORDER BY account_id`).all() as { id: number }[];
+  const findings: IntegrityFinding[] = [];
+  let checked = 0;
+  for (const { id } of cards) {
+    const months = ccBilledCuotasIdentity(id);
+    checked += months.length;
+    findings.push(...cardCuotaFindings(id, accountName(id), months));
+  }
+  return { section: "card_cuotas", checked, findings };
+}
+
+/** One finding per facturación stream whose billed cuotas leave a residual the plans do not explain. */
+export function cardCuotaFindings(accountId: number, name: string, months: readonly CcBilledCuotasMonth[]): IntegrityFinding[] {
+  return months
+    .filter((m) => m.unexplained !== 0)
+    .map((m) => ({
+      key: `card-history:${accountId}:${m.billing_month}${m.currency ? `:${m.currency}` : ""}`,
+      title: "Card cuotas differ from the statement",
+      body:
+        `${name}, facturación ${m.billing_month}${m.currency ? ` (${m.currency.toUpperCase()})` : ""}: ` +
+        `the statement bills ${m.billed} in cuotas, the plans ${m.cuota_a_pagar}` +
+        `${m.cancelled !== 0 ? ` (nota-cancelled ${m.cancelled})` : ""}; ${m.unexplained} unexplained.`,
+    }));
+}
+
 const SECTIONS = [
   { section: "units", prefixes: ["negative-units:"], run: checkNegativeUnits },
   { section: "anchor", prefixes: ["checking-anchor:"], run: checkCheckingAnchors },
   { section: "links", prefixes: ["foreign-keys", "flow-evidence"], run: checkLinks },
+  { section: "card_cuotas", prefixes: ["card-history:"], run: checkCardCuotas },
 ] as const;
 
 /**

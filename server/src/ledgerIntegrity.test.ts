@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
-import { checkLinks, checkNegativeUnits, runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
+import { cardCuotaFindings, checkLinks, checkNegativeUnits, runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
 
 const PREFIX = "vitest ledger integrity";
 const TICKER = "VTLEDGERINT";
@@ -126,10 +126,25 @@ describe("ledger integrity: a section that cannot run", () => {
     try {
       const r = runLedgerIntegrityCheck({ dryRun: true });
       expect(r.failed).toEqual([expect.stringMatching(/^links: .*vitest_unknown_table/)]);
-      expect(r.sections.map((s) => s.section)).toEqual(["units", "anchor"]);
+      expect(r.sections.map((s) => s.section)).toEqual(["units", "anchor", "card_cuotas"]);
       expect(r.raised).toContain(`negative-units:${stock}`);
     } finally {
       db.prepare(`DELETE FROM flow_evidence WHERE id = ?`).run(planted);
     }
+  });
+});
+
+describe("ledger integrity: card cuotas", () => {
+  it("names each facturación stream whose cuotas the plans do not explain, by card, month and stream", () => {
+    const f = cardCuotaFindings(7, "Card A", [
+      { billing_month: "2097-01", billed: 100, cuota_a_pagar: 100, cancelled: 0, unexplained: 0 },
+      { billing_month: "2097-02", billed: 150, cuota_a_pagar: 100, cancelled: 20, unexplained: 30 },
+      { billing_month: "2097-02", currency: "usd", billed: 10.5, cuota_a_pagar: 12, cancelled: 0, unexplained: -1.5 },
+    ]);
+    expect(f.map((x) => x.key)).toEqual(["card-history:7:2097-02", "card-history:7:2097-02:usd"]);
+    expect(f.map((x) => x.body)).toEqual([
+      "Card A, facturación 2097-02: the statement bills 150 in cuotas, the plans 100 (nota-cancelled 20); 30 unexplained.",
+      "Card A, facturación 2097-02 (USD): the statement bills 10.5 in cuotas, the plans 12; -1.5 unexplained.",
+    ]);
   });
 });

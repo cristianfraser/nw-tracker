@@ -23,7 +23,7 @@ import { cachedFlowsExpenseLinesList } from "./flowsExpenseLineLists.js";
 import { gastosMonthRows } from "./flowsExpensesGastos.js";
 import { lineValueIn } from "./lineMoney.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
-import { ccBilledCuotasIdentity } from "../scripts/lib/ccBilledCuotasIdentity.js";
+import { ccBilledCuotasIdentity } from "./ccBilledCuotasIdentity.js";
 
 /**
  * Cuota plans on a card whose billing frame is not pesos (docs/card-billing-frame-plan.md, wave 4):
