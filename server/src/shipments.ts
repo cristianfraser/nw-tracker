@@ -167,8 +167,18 @@ export function printedCarrierKey(printed: string): string {
   return collapseSpaces(foldAccents(printed)).toLowerCase();
 }
 
+/**
+ * 17TRACK's public tracking page for a number (every event the carriers state, whichever carrier
+ * it is); `fc` names the carrier when the printed name maps to a 17TRACK code, else 17TRACK detects it.
+ */
+export function track17PageUrl(trackingRef: string, track17Carrier: number | null): string {
+  const hash = new URLSearchParams({ nums: trackingRef });
+  if (track17Carrier != null) hash.set("fc", String(track17Carrier));
+  return `https://t.17track.net/en#${hash.toString()}`;
+}
+
 /** The 17TRACK carrier code the shipment's printed carrier name maps to, if any. */
-function track17CarrierOf(s: ShipmentRow): number | null {
+function track17CarrierOf(s: Pick<ShipmentRow, "carrier_printed">): number | null {
   if (s.carrier_printed == null) return null;
   const row = db
     .prepare(`SELECT track17_carrier FROM track17_printed_carriers WHERE printed_key = ?`)
@@ -588,7 +598,13 @@ export function listOpenShipments(today: string): OpenShipment[] {
       stage: r.carrier_stage,
       last_event: r.last_event_at == null ? null : { at: r.last_event_at, place: r.last_event_place },
       stale: r.last_event_at != null && chileWallClockAt(new Date(r.last_event_at)).ymd <= staleOnOrBefore,
-      tracking: { carrier: r.carrier, carrier_printed: r.carrier_printed, ref: r.tracking_ref, enabled: r.tracking_enabled === 1 },
+      tracking: {
+        carrier: r.carrier,
+        carrier_printed: r.carrier_printed,
+        ref: r.tracking_ref,
+        enabled: r.tracking_enabled === 1,
+        url: r.tracking_ref == null ? null : track17PageUrl(r.tracking_ref, track17CarrierOf(r)),
+      },
     });
   }
   // Dated by their first day; one with no date yet stands on today.

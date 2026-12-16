@@ -56,6 +56,21 @@
   gap: 0.3rem 0.4rem;
 }
 
+/* 17TRACK's page for the number: a plain link under the buttons, its arrow saying it leaves the app. */
+.trackLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  justify-self: start;
+  color: var(--accent);
+  font-size: var(--font-size-card-meta);
+  text-decoration: none;
+}
+
+.trackLink:hover {
+  text-decoration: underline;
+}
+
 .error {
   margin: 0;
   color: var(--negative);

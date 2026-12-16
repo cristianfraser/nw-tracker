@@ -6,6 +6,7 @@ import { chileTodayYmd } from "../../calendarMonth";
 import { useCloseShipmentMutation, useSetShipmentDateMutation, useSetShipmentTrackingMutation } from "../../queries/mutations";
 import { useShipmentCarriers } from "../../queries/hooks";
 import { cn } from "../../cn";
+import { ArrowUpRightIcon } from "../icons/ArrowUpRightIcon";
 import { MoreIcon } from "../icons/MoreIcon";
 import styles from "./DeliveryActions.module.css";
 import { deliveryShipmentId } from "./deliveryShipment";
@@ -55,7 +56,8 @@ export function DeliveryMoreButton({
  * What a person can say of a delivery by hand: it arrived today, it will not come (both close it
  * for good: `POST /api/shipments/:id/delivered | cancel`), the day they expect it (`…/date`, a
  * hand reading a later carrier date replaces), or its carrier and number (`…/tracking`). The date
- * and the carrier open their form under the buttons, one at a time. Drawn under the row by the
+ * and the carrier open their form under the buttons, one at a time; a number on file links to
+ * 17TRACK's page for it (a new tab). Drawn under the row by the
  * home «Upcoming» tile and the calendar page alike.
  */
 export function DeliveryActionsPanel({ event, id, onDone }: { event: CalendarEventDto; id: string; onDone: () => void }) {
@@ -88,6 +90,12 @@ export function DeliveryActionsPanel({ event, id, onDone }: { event: CalendarEve
           {close.isPending && close.variables?.action === "cancel" ? t("calendar.delivery.closing") : t("calendar.delivery.cancel")}
         </Button>
       </div>
+      {tracking.url != null ? (
+        <a className={styles.trackLink} href={tracking.url} target="_blank" rel="noopener noreferrer" aria-label={t("calendar.delivery.trackPageNewTab")}>
+          {t("calendar.delivery.trackPage")}
+          <ArrowUpRightIcon size={14} />
+        </a>
+      ) : null}
       {form === "date" ? (
         <form
           className={styles.dateForm}

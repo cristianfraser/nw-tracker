@@ -224,12 +224,17 @@ export interface CalendarDto {
   landed_without_movement: number;
 }
 
-/** A shipment's tracking as stored: its carrier (null = none the app reads), the carrier the mail printed, its number, whether it is read. */
+/**
+ * A shipment's tracking as stored: its carrier (null = none the app reads), the carrier the mail
+ * printed, its number, whether it is read, and `url` the public page that tracks the number
+ * (17TRACK; null with no number).
+ */
 export type ShipmentTrackingDto = {
   carrier: CarrierSlug | null;
   carrier_printed: string | null;
   ref: string | null;
   enabled: boolean;
+  url: string | null;
 };
 
 /** `GET /api/shipments/carriers`: the carriers a shipment can be set to, and whether 17TRACK reads a number with none. */

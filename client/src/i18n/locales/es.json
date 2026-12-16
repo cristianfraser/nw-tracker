@@ -804,6 +804,8 @@
       "setDate": "Fijar fecha",
       "dateLabel": "Llega el",
       "tracking": "Transportista y número",
+      "trackPage": "Seguir en 17TRACK",
+      "trackPageNewTab": "Seguir en 17TRACK (se abre en otra pestaña)",
       "carrierLabel": "Transportista",
       "carrierNone": "Ninguno",
       "carrierNone17track": "Ninguno — 17TRACK lo detecta",

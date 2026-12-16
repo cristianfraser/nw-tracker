@@ -243,13 +243,13 @@ describe("purchase.shipments: store and courier mails", () => {
     expect(openCarrierQuestions(id)).toBe(1);
     expect((db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE condition_key = ?`).get(shipmentCarrierConditionKey(id)) as { n: number }).n).toBe(1);
     const trackingOf = () => listOpenShipments("2096-03-03").find((s) => s.id === id)?.tracking;
-    expect(trackingOf()).toEqual({ carrier: null, carrier_printed: "VITEST FREIGHT SA", ref: "VTUNKNOWN01", enabled: true });
+    expect(trackingOf()).toEqual({ carrier: null, carrier_printed: "VITEST FREIGHT SA", ref: "VTUNKNOWN01", enabled: true, url: "https://t.17track.net/en#nums=VTUNKNOWN01" });
     const { setShipmentTrackingByHand } = await import("./shipments.js");
     setShipmentTrackingByHand(id, { carrier: null, tracking_ref: "VTUNKNOWN01", tracking_enabled: false });
     expect(openCarrierQuestions(id)).toBe(0);
-    expect(trackingOf()).toEqual({ carrier: null, carrier_printed: "VITEST FREIGHT SA", ref: "VTUNKNOWN01", enabled: false });
+    expect(trackingOf()).toEqual({ carrier: null, carrier_printed: "VITEST FREIGHT SA", ref: "VTUNKNOWN01", enabled: false, url: "https://t.17track.net/en#nums=VTUNKNOWN01" });
     setShipmentTrackingByHand(id, { carrier: "dhl_supply_chain_cl", tracking_ref: "VTKNOWN0002", tracking_enabled: true });
-    expect(trackingOf()).toEqual({ carrier: "dhl_supply_chain_cl", carrier_printed: "VITEST FREIGHT SA", ref: "VTKNOWN0002", enabled: true });
+    expect(trackingOf()).toEqual({ carrier: "dhl_supply_chain_cl", carrier_printed: "VITEST FREIGHT SA", ref: "VTKNOWN0002", enabled: true, url: "https://t.17track.net/en#nums=VTKNOWN0002" });
     expect(openCarrierQuestions(id)).toBe(0);
   });
 });
