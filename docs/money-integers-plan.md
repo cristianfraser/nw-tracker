@@ -1,6 +1,6 @@
 # Money as integers (minor units) — assessment and plan (2026-12-15)
 
-Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 432–437: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for phase 4 (boundary swap) and the card tables' SQL (boundary swap; ledger arithmetic open); steps 2 and 3 of the rest and phase 5 open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
+Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 432–437: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for phase 4 (boundary swap) and the card tables (boundary swap and ledger arithmetic); steps 2 and 3 of the rest and phase 5 open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
 was not opened, so every «how many rows» question is a phase-0 audit below, not a finding.
 
 The idea under review: store financial amounts as integers instead of doubles, do the server's
@@ -437,7 +437,13 @@ the card tables' legacy columns selects `<col>_minor` through `minorAmountSql` u
 check, two scripts); nothing outside the three card triggers reads a legacy card column (a test run on
 a base with those columns dropped and the triggers rewritten onto the coins passes); payload-diff
 identical on the test database (953 files) and on a full demo database (1759). The ledger arithmetic
-in `MinorMoney` is next.
+is built too, in four commits: the card SQL compares and sums `<col>_minor` (currency-scoped filters;
+plan-total matches with no currency filter keep the decimal compare), the owed walk sums in coins
+(`CcOwedMinor`; every anchor on file is a whole coin), the native side of the facturado and cuota
+sums adds stored coins (`addStoredIn`, `sumStoredIn`, which throw on an amount that is not a whole
+coin; frame figures keep rounding to the frame's coin), and the card keys count coins through
+`roundToMinorIn`. Each with payload-diff 0 on both databases: every one of those sums already
+rounded at each step, so no coin moved. The snapshot comparison on real data is still to run.
 
 **Phase 3 — movements family**, same three steps (the flow triggers read `amount` through step 2 and
 move to `amount_minor` before step 3).
