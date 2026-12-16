@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import SlowFirstSequencer from "./src/test/slowFirstSequencer.js";
 import { BASE_TEST_DB, TEST_RUN_ID_ENV, testForkCount } from "./src/test/workerTestDb.js";
 
 const configDir = path.dirname(fileURLToPath(import.meta.url));
@@ -61,10 +62,11 @@ export default defineConfig({
     fileParallelism: forks > 1,
     /**
      * Files run in a random order (tests inside a file keep theirs), so a file that depends on
-     * another's leftovers fails fast instead of passing by accident. The seed is printed at the
-     * top of the run; reproduce an order with `--sequence.seed=<seed>`.
+     * another's leftovers fails fast instead of passing by accident, except that the files the
+     * last runs measured slowest start first (`src/test/slowFirstSequencer.ts`). The seed is
+     * printed at the top of the run; reproduce an order with `--sequence.seed=<seed>`.
      */
-    sequence: { shuffle: { files: true, tests: false } },
+    sequence: { sequencer: SlowFirstSequencer, shuffle: false },
     poolOptions: {
       forks: {
         isolate: false,
