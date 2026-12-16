@@ -3,11 +3,11 @@ import type { MinorColumnSpec } from "./moneyMinorRebuild.js";
 import { logMinorRebuild, MINOR_SCALES_V1, minorAmountColumnsSql, rebuildWithMinorColumns } from "./moneyMinorRebuild.js";
 
 /**
- * Migration 437: loan payments, payslips, payslip lines and dividend details store their amounts in
+ * Migration 439: loan payments, payslips, payslip lines and dividend details store their amounts in
  * minor units (docs/money-integers-plan.md §5.1, phase 4 group). A loan payment states two currencies:
  * the balance and the minimum and maximum payments in the loan's (UF, ten-thousandths), the parts in
  * the payment's (pesos). A payslip line has no currency of its own (its payslip's `liquido_currency`),
- * which a generated column cannot read: like `flow_parts` in 436 it keeps `amount_minor` only, and its
+ * which a generated column cannot read: like `flow_parts` in 438 it keeps `amount_minor` only, and its
  * readers go through `PAYSLIP_LINES_SQL` (`payslipLines.ts`). The dividend's price and position stay
  * decimals (a price, a quantity).
  */
@@ -130,9 +130,9 @@ const TABLES: readonly { table: string; columns: readonly MinorColumnSpec[]; cre
   },
 ];
 
-export function runLoansPayrollDividendsMinor437(dbi: DatabaseType): void {
+export function runLoansPayrollDividendsMinor439(dbi: DatabaseType): void {
   for (const t of TABLES) {
-    const report = rebuildWithMinorColumns(dbi, { table: t.table, scales, label: "migration 437", columns: t.columns, createSql: t.createSql });
-    logMinorRebuild("migration 437", report);
+    const report = rebuildWithMinorColumns(dbi, { table: t.table, scales, label: "migration 439", columns: t.columns, createSql: t.createSql });
+    logMinorRebuild("migration 439", report);
   }
 }

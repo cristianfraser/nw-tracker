@@ -175,7 +175,7 @@ function normalized(input: MovementDividendDetailInput): Omit<MovementDividendDe
   };
 }
 
-/** The statements' parameters: the gross and withholding as counts of the currency's coins (migration 437). */
+/** The statements' parameters: the gross and withholding as counts of the currency's coins (migration 439). */
 function withMinor<T extends { gross_amount: number; withholding_amount: number; currency: string }>(row: T) {
   return {
     ...row,

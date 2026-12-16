@@ -24,7 +24,7 @@ import { cachedFlowsExpenseLinesList } from "./flowsExpenseLineLists.js";
 import { gastosMonthRows } from "./flowsExpensesGastos.js";
 import { lineValueIn } from "./lineMoney.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
-import { ccBilledCuotasIdentity } from "../scripts/lib/ccBilledCuotasIdentity.js";
+import { ccBilledCuotasIdentity } from "./ccBilledCuotasIdentity.js";
 import { toMinorIn } from "./displayUnits.js";
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { brokerBalancesKind } from "nw-tracker-contracts";
-import { decodeFintualWalletBalance } from "./walletBalance.js";
+import { decodeFintualPesoBalance, decodeFintualWalletBalance } from "./walletBalance.js";
 
 const wallet = (over: Record<string, unknown> = {}) => ({
   stocksWallet: {
@@ -36,5 +36,29 @@ describe("decodeFintualWalletBalance", () => {
 
   it("a wallet without updatedAt is stated without a time", () => {
     expect(decodeFintualWalletBalance(wallet({ updatedAt: null })).stated_at).toBeNull();
+  });
+});
+
+const pesos = (balance: unknown) => ({ stocksWallet: { id: "1", trxClCashBalance: balance } });
+
+describe("decodeFintualPesoBalance", () => {
+  it("reads whole pesos, sent beside the dollar balance as one broker.balances", () => {
+    const b = decodeFintualPesoBalance(pesos({ amount: 125000, currency: "CLP" }));
+    expect(b).toEqual({ currency: "clp", cash: 125000, stated: {}, stated_at: null });
+    const usd = decodeFintualWalletBalance(wallet());
+    expect(() =>
+      brokerBalancesKind.payload.parse({ broker: "fintual", read_at: "2097-01-02T18:05:00Z", balances: [usd, b] })
+    ).not.toThrow();
+  });
+
+  it("throws on any other shape, never reads it as zero", () => {
+    expect(() => decodeFintualPesoBalance({})).toThrow(/stocksWallet missing/);
+    expect(() => decodeFintualPesoBalance(pesos(125000))).toThrow(/is not \{ amount, currency \}/);
+    expect(() => decodeFintualPesoBalance(pesos(null))).toThrow(/is not \{ amount, currency \}/);
+    expect(() => decodeFintualPesoBalance(pesos([]))).toThrow(/is not \{ amount, currency \}/);
+    expect(() => decodeFintualPesoBalance(pesos({ amount: 1, currency: "CLP", pending: 0 }))).toThrow(/expected amount,currency/);
+    expect(() => decodeFintualPesoBalance(pesos({ amount: 1, currency: "USD" }))).toThrow(/expected CLP/);
+    expect(() => decodeFintualPesoBalance(pesos({ amount: "125000", currency: "CLP" }))).toThrow(/not whole pesos/);
+    expect(() => decodeFintualPesoBalance(pesos({ amount: 125000.5, currency: "CLP" }))).toThrow(/not whole pesos/);
   });
 });

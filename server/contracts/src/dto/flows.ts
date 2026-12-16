@@ -1470,7 +1470,7 @@ export interface RealEstateLinkCandidateDto {
 }
 
 /**
- * `GET /api/dashboard/latest-movements` (home «Últimos movimientos»): the newest movements, each on
+ * The page bundle's `latest_movements` (home «Últimos movimientos»): the newest movements, each on
  * the day it happened (`on`). Expense lines go out whole (every line the Expenses page lists in
  * «Total» mode, whether it counts toward gastos or not; cuota lines never), income as its own row.
  */

@@ -13,7 +13,7 @@ export function cardLineKindSql(a: string, beforeStatement: string): string {
 
 /**
  * The kind triggers of `cc_statement_lines` (migration 276; their texts last re-created by migration
- * 438): a line written with no kind takes the one the rules decide, and a change of a field the rules
+ * 440): a line written with no kind takes the one the rules decide, and a change of a field the rules
  * read re-decides it.
  */
 export const CARD_LINE_KIND_TRIGGERS = {

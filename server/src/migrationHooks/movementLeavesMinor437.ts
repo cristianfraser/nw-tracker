@@ -3,7 +3,7 @@ import type { MinorColumnSpec } from "./moneyMinorRebuild.js";
 import { logMinorRebuild, MINOR_SCALES_V1, minorAmountColumnsSql, rebuildWithMinorColumns } from "./moneyMinorRebuild.js";
 
 /**
- * Migration 435: the movements family's leaf tables store their amounts in minor units
+ * Migration 437: the movements family's leaf tables store their amounts in minor units
  * (docs/money-integers-plan.md §5.1): the tax settlements (an F22 one in pesos by law, a 1040 one in
  * dollars), the synthetic transfers (pesos by source), pending arrivals, the manual expense and income
  * entries and the mirror merges. No other table's trigger writes into them; their own flow triggers
@@ -203,21 +203,21 @@ function roundLegacyExcelMonthlyTotals(dbi: DatabaseType): void {
   for (const r of rows) {
     const pesos = Math.round(r.amount);
     roundEntry.run(pesos, r.id);
-    if (r.flow_id == null) throw new Error(`migration 435: Excel total ${r.id} has no flow`);
+    if (r.flow_id == null) throw new Error(`migration 437: Excel total ${r.id} has no flow`);
     if (roundFlow.run(pesos, r.flow_id, r.amount).changes !== 1) {
-      throw new Error(`migration 435: Excel total ${r.id}: flow ${r.flow_id} does not state the entry's amount`);
+      throw new Error(`migration 437: Excel total ${r.id}: flow ${r.flow_id} does not state the entry's amount`);
     }
     if (roundEvidence.run(pesos, r.id, r.flow_id, r.amount).changes !== 1) {
-      throw new Error(`migration 435: Excel total ${r.id}: its evidence does not state the entry's amount`);
+      throw new Error(`migration 437: Excel total ${r.id}: its evidence does not state the entry's amount`);
     }
   }
-  if (rows.length > 0) console.log(`migration 435: ${rows.length} Excel monthly total(s) rounded to the peso, with their flows and evidence`);
+  if (rows.length > 0) console.log(`migration 437: ${rows.length} Excel monthly total(s) rounded to the peso, with their flows and evidence`);
 }
 
-export function runMovementLeavesMinor435(dbi: DatabaseType): void {
+export function runMovementLeavesMinor437(dbi: DatabaseType): void {
   roundLegacyExcelMonthlyTotals(dbi);
   for (const t of TABLES) {
-    const report = rebuildWithMinorColumns(dbi, { table: t.table, scales, label: "migration 435", columns: t.columns, createSql: t.createSql });
-    logMinorRebuild("migration 435", report);
+    const report = rebuildWithMinorColumns(dbi, { table: t.table, scales, label: "migration 437", columns: t.columns, createSql: t.createSql });
+    logMinorRebuild("migration 437", report);
   }
 }

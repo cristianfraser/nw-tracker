@@ -228,7 +228,7 @@ export function mergeFlowInto(from: number, to: number, prefer: "from" | "to", d
     if (prefer === "from") dbHandle.prepare(`DELETE FROM flow_parts WHERE flow_id = ?`).run(to);
     if (!hasParts(to)) {
       const currencyOf = (f: number) => (dbHandle.prepare(`SELECT currency FROM flows WHERE id = ?`).get(f) as { currency: string }).currency;
-      // Parts are counted in their flow's currency (migration 436): they move only between flows of one currency.
+      // Parts are counted in their flow's currency (migration 438): they move only between flows of one currency.
       if (currencyOf(from) !== currencyOf(to)) {
         throw new Error(`flow ${from} → ${to}: parts counted in ${currencyOf(from)} cannot move to a ${currencyOf(to)} flow`);
       }

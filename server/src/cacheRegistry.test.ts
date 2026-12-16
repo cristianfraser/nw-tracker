@@ -192,6 +192,20 @@ describe("cache registry", () => {
     }
   });
 
+  it("a write of a table no flows input reads (an import's batch record) keeps them", () => {
+    expect(familyReadsTable(familyOf("flows_inputs"), "import_batches")).toBe(false);
+    seedEveryFamily();
+    const id = Number(
+      db.prepare(`INSERT INTO import_batches (kind, filename, status, raw_text) VALUES ('vitest_registry', NULL, 'completed', '{}')`).run()
+        .lastInsertRowid
+    );
+    try {
+      expect(droppedFamilies()).toEqual(ANY.filter((n) => n !== "flows_inputs").sort());
+    } finally {
+      db.prepare(`DELETE FROM import_batches WHERE id = ?`).run(id);
+    }
+  });
+
   it("a write to expense metadata drops only the families that read every table", () => {
     seedEveryFamily();
     db.prepare(`INSERT INTO cc_expense_categories (slug, label) VALUES ('vitest-registry', 'Vitest')`).run();

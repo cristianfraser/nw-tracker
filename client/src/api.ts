@@ -493,10 +493,6 @@ export const api = {
     j<import("./types").GroupPeriodReturnsResponse>(
       `/api/groups/${encodeURIComponent(slug)}/period-returns${!isHomeCurrency(unit) ? `?unit=${encodeURIComponent(unit)}` : ""}`
     ),
-  latestMovements: (limit: number, unit: DisplayUnit) =>
-    j<import("./types").LatestMovementsResponse>(
-      `/api/dashboard/latest-movements?${new URLSearchParams({ limit: String(limit), unit }).toString()}`
-    ),
   groupConsolidatedMonthly: (
     slug: string,
     unit: DisplayUnit,

@@ -35,7 +35,7 @@ import {
   merchantStemForInstallmentDedupe,
 } from "../ccInstallmentLineDedupe.js";
 import { statementLineDateIso } from "../ccInstallmentPayBy.js";
-import { amountIsPrincipalOrOneCuota, installmentMerchantStemsMatch } from "../matching/installmentAmount.js";
+import { installmentAmountMatcher, installmentMerchantStemsMatch } from "../matching/installmentAmount.js";
 import { addCalendarMonths, normalizeMerchantText, parseDdMmYyToIso, parseYearMonth, stripBciTerminalSuffix, isCcUsdDebtAbonoMerchant, isWebPasteCutOf } from "nw-tracker-contracts";
 import { paymentStatementMonthYm } from "./statementMonth.js";
 import { billingMonthContainingPurchase, lastPdfBillingMonthForAccount } from "./facturacion.js";
@@ -379,13 +379,25 @@ export function planMatchesOneShotLine(
   amount: number,
   currency: string
 ): boolean {
-  if (plan.currency !== currency) return false;
-  if (!amountIsPrincipalOrOneCuota(plan.total_amount, plan.cuotas_totales, amount, plan.currency, plan.cuota_split, plan.printed_cuotas)) {
-    return false;
-  }
-  if (!merchantsMatchForCrossDedupe(plan.merchant, merchant)) return false;
-  if (purchaseDateIso && plan.purchase_date !== purchaseDateIso) return false;
-  return true;
+  return planOneShotLineMatcher(plan)(merchant, purchaseDateIso, amount, currency);
+}
+
+/**
+ * {@link planMatchesOneShotLine} for one plan asked about many lines: the plan's amount matcher
+ * (`installmentAmountMatcher`: its cuotas computed once) is built once, the checks run in the same
+ * order.
+ */
+function planOneShotLineMatcher(
+  plan: CardPlanForMatching
+): (merchant: string | null, purchaseDateIso: string | null, amount: number, currency: string) => boolean {
+  const amountFits = installmentAmountMatcher(plan.total_amount, plan.cuotas_totales, plan.currency, plan.cuota_split, plan.printed_cuotas);
+  return (merchant, purchaseDateIso, amount, currency) => {
+    if (plan.currency !== currency) return false;
+    if (!amountFits(amount)) return false;
+    if (!merchantsMatchForCrossDedupe(plan.merchant, merchant)) return false;
+    if (purchaseDateIso && plan.purchase_date !== purchaseDateIso) return false;
+    return true;
+  };
 }
 
 /** The account's plan a one-shot line of these facts belongs to, if any. */
@@ -563,11 +575,12 @@ export function oneShotLinesSupersededAmong<P extends CardPlanForMatching>(
       taken.add(`${p.id}|${oneShotLineRendering(line.merchant, line.amount)}`);
     }
   }
+  const matchers = plans.map((p) => ({ p, matches: planOneShotLineMatcher(p) }));
   for (const line of [...lines].sort((a, b) => a.statement_line_id - b.statement_line_id)) {
     if (superseded.has(line.statement_line_id)) continue;
     const rendering = oneShotLineRendering(line.merchant, line.amount);
-    for (const p of plans) {
-      if (!planMatchesOneShotLine(p, line.merchant, line.purchase_date_iso, line.amount, line.currency)) continue;
+    for (const { p, matches } of matchers) {
+      if (!matches(line.merchant, line.purchase_date_iso, line.amount, line.currency)) continue;
       const slot = `${p.id}|${rendering}`;
       if (taken.has(slot)) continue;
       taken.add(slot);

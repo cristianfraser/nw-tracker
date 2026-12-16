@@ -29,7 +29,7 @@ import { portfolioStartYmd } from "./portfolioStart.js";
 import { trailingZeroRunClipStartIndex } from "./timeseriesTailClip.js";
 import { dbInTransaction } from "./db.js";
 import { convertFlow, type CurrencyCode, type TsUnit } from "./rates.js";
-import { addAt } from "./requireAt.js";
+import { addAt, requireAt } from "./requireAt.js";
 
 /**
  * Daily bucket series on the **calendar-day** grid: one point per Chile calendar day ending
@@ -260,8 +260,10 @@ function gridFlows(
  * comes out as exactly `−cost` (see `ccFinancingCostDaily.ts` for why the balance move — anchor
  * reframing included — is flow rather than cost). In dollars the values are the card's dollar
  * values (its pesos at the day's rate, its dollars as dollars) and the cost revalues its pesos:
- * the same identity, never pesos converted. Rows where either mark is missing carry no flow,
- * never a fake 0.
+ * the same identity, never pesos converted. A row where the card enters or leaves the bucket
+ * (one mark missing: before its first value, after its last) reads the missing mark as nothing
+ * owed, so the balance it starts or ends with is borrowing or repayment — a flow — and the
+ * bucket does not take it as a day's P/L; a row with both marks missing carries no flow.
  */
 function ccDerivedFlows(
   accountId: number,
@@ -274,8 +276,8 @@ function ccDerivedFlows(
   for (let i = 1; i < grid.length; i++) {
     const cur = marks[i];
     const prev = marks[i - 1];
-    if (cur == null || prev == null) continue;
-    out[i - 1] = cardPeriodLegs({ owedStart: prev, owedEnd: cur, cost: costByDate.get(grid[i]!) ?? 0 }).flow;
+    if (cur == null && prev == null) continue;
+    out[i - 1] = cardPeriodLegs({ owedStart: prev ?? 0, owedEnd: cur ?? 0, cost: costByDate.get(grid[i]!) ?? 0 }).flow;
   }
   return out;
 }
@@ -528,6 +530,26 @@ export function getBucketDailySeries(
       flowsByAccount.set(accountId, arr);
     }
   }
+
+  // Any other debt (a loan) entering or leaving the bucket: the balance it starts with is
+  // borrowing (a negative liability flow, as its payments are positive) and the balance it ends
+  // with repayment, so the day it appears is not a loss of its whole balance. Its payments come
+  // from its ledger (`buildDailySeriesPast`); the cards' edges are in `ccDerivedFlows`.
+  included.forEach((a, ai) => {
+    if (!isLiability[ai] || ccMarksClp.has(a.account_id)) return;
+    const u = requireAt(unitByAccount, ai, "dailySeries: debt edge values");
+    for (let i = 1; i < grid.length; i++) {
+      const cur = u[i];
+      const prev = u[i - 1];
+      if ((cur == null) === (prev == null)) continue;
+      const amt = (prev ?? 0) - (cur ?? 0);
+      if (amt === 0) continue;
+      addAt(liabilityFlows, i - 1, amt, "dailySeries: debt edge flow window");
+      const arr = flowsByAccount.get(a.account_id) ?? new Array<number>(grid.length - 1).fill(0);
+      addAt(arr, i - 1, amt, "dailySeries: debt edge account flow window");
+      flowsByAccount.set(a.account_id, arr);
+    }
+  });
 
   // Aportes acum. companion lines (parity with the monthly chart's deposit series): full-
   // history cumulative deposits at each day, per account plus the group total.

@@ -20,6 +20,7 @@ export * from "./kinds/pendingArrivalsReport.js";
 export * from "./kinds/brokerMovements.js";
 export * from "./kinds/brokerPositions.js";
 export * from "./kinds/brokerBalances.js";
+export * from "./kinds/brokerHoldings.js";
 export * from "./kinds/pensionAccountCertificates.js";
 export * from "./kinds/pensionAccountBalance.js";
 export * from "./kinds/unemploymentFundBalance.js";

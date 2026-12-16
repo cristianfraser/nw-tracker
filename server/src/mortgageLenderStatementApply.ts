@@ -12,7 +12,8 @@
  * - A paid cuota the ledger has (by cuota number on the loan's `loan_payments`) is cross-checked
  *   field by field — principal, extra principal, interest, the two insurances and the total to the
  *   peso, the payment day, and for the credit's last paid cuota the balance after it to
- *   `UF_TOLERANCE`; any difference is an `IngestConflict` listing every field, nothing written.
+ *   `UF_TOLERANCE` (only while that cuota is the ledger's newest row: after a later row the stated
+ *   balance is the balance check's); any difference is an `IngestConflict` listing every field, nothing written.
  * - A paid cuota the ledger lacks is written through `commitMortgagePayment` (origin `import`: a
  *   lender's portal is an import like the sheet was) only when it is the credit's last paid cuota —
  *   the only one whose balance after the reading states — else it waits. The pesos, the day and the
@@ -25,6 +26,14 @@
  *   the cuota's due month must state the same total; else conflict. A charge the ledger has no
  *   column for (default interest, collection fee, other insurance) on a cuota to write is a conflict.
  *
+ * - The credit's balance against the ledger (S7, `checkLenderBalance`): once the reading is
+ *   consistent, the stated `balance_uf` is held to the ledger's newest balance on the read's Chile
+ *   day — which is the last paid cuota's (checked above already) unless a row came after it (a
+ *   prepago entered by hand) or that cuota is not on file. Beyond `UF_TOLERANCE` it is a
+ *   difference, recorded in `mortgage_lender_balance_reads`; one that stood two reads unchanged
+ *   notifies under `mortgage-balance:<loan>` (a portal that has not caught up yet would otherwise
+ *   fail every visit), a read that agrees resolves it.
+ *
  * One transaction: a conflict rolls everything back, a dry run is the receiver's rollback.
  */
 import type {
@@ -32,7 +41,9 @@ import type {
   MortgageLenderStatementApplyDetails,
   MortgageLenderStatementPayload,
 } from "nw-tracker-contracts";
+import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
+import { nextMismatchStreak, settleDifference } from "./differenceStreak.js";
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { storedPairRate } from "./rates.js";
@@ -258,6 +269,7 @@ export function applyMortgageLenderStatement(payload: Payload): MortgageLenderSt
     }
 
     let ledger = deptoLedgerForLoan(loanId);
+    const readYmd = chileWallClockAt(new Date(payload.read_at)).ymd;
     const paidRows = payload.history.filter((h) => h.status === "paid").sort((a, b) => a.cuota - b.cuota);
     // The cuota the stated balance follows. Right after a payment the portal blanks the credit's
     // last-paid fields while its balance already counts the payment (seen 2026-11-11); the latest
@@ -270,7 +282,9 @@ export function applyMortgageLenderStatement(payload: Payload): MortgageLenderSt
       const stored = ledger.find((r) => numericCuota(r.cuota) === h.cuota);
       checkReceipts(payload, h, differences);
       if (stored) {
-        const d = compareStored(h, stored, balanceAfter);
+        // A ledger row after this cuota (a prepago entered by hand) moves the balance on: the stated
+        // balance is then today's, held to that row by the balance check below, not to this cuota's.
+        const d = compareStored(h, stored, stored === newestLedgerRowOn(ledger, readYmd) ? balanceAfter : null);
         differences.push(...d);
         details.paid.push({ cuota: h.cuota, outcome: "matches", detail: d.length === 0 ? "equal to the ledger" : `${d.length} difference(s)` });
         continue;
@@ -304,6 +318,65 @@ export function applyMortgageLenderStatement(payload: Payload): MortgageLenderSt
       ledger = deptoLedgerForLoan(loanId);
     }
     if (differences.length > 0) throw conflict(differences, details);
+    details.balance = checkLenderBalance(payload, loanId, ledger);
     return details;
   })();
+}
+
+/** `mortgage-balance:<loan>`: the lender's stated balance differs from the ledger's. */
+export function mortgageBalanceConditionKey(loanAccountId: number): string {
+  return `mortgage-balance:${loanAccountId}`;
+}
+
+type BalanceVerdict = NonNullable<MortgageLenderStatementApplyDetails["balance"]>;
+
+/** S7: the credit's stated balance vs the ledger's newest balance on the read's Chile day. */
+/** The ledger's newest row with a balance on or before `ymd` (the ledger is in balance order). */
+function newestLedgerRowOn(ledger: DeptoMortgageSheetRow[], ymd: string): DeptoMortgageSheetRow | undefined {
+  return ledger.filter((r) => r.occurred_on <= ymd && r.credito_restante_uf != null).at(-1);
+}
+
+function checkLenderBalance(payload: Payload, loanId: number, ledger: DeptoMortgageSheetRow[]): BalanceVerdict {
+  const readYmd = chileWallClockAt(new Date(payload.read_at)).ymd;
+  const newest = newestLedgerRowOn(ledger, readYmd);
+  if (newest == null || newest.credito_restante_uf == null) {
+    throw new Error(`mortgage balance check: loan ${loanId} has no ledger balance on or before ${readYmd}`);
+  }
+  const lenderBalance = payload.credit.balance_uf;
+  const ledgerBalance = newest.credito_restante_uf;
+  const rawDiff = Math.round((ledgerBalance - lenderBalance) * 10_000) / 10_000;
+  const status = Math.abs(rawDiff) <= UF_TOLERANCE ? "ok" : "mismatch";
+  const diff = status === "ok" ? 0 : rawDiff;
+  const previous = db
+    .prepare(`SELECT status, diff, streak FROM mortgage_lender_balance_reads WHERE loan_account_id = ? ORDER BY id DESC LIMIT 1`)
+    .get(loanId) as { status: string; diff: number; streak: number } | undefined;
+  const streak = nextMismatchStreak(diff, previous ?? null, (a, b) => Math.abs(a - b) <= UF_TOLERANCE);
+  db.prepare(
+    `INSERT INTO mortgage_lender_balance_reads
+       (loan_account_id, lender, read_at, ledger_cuota, ledger_on, lender_balance, ledger_balance, diff, status, streak)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(loanId, payload.lender, payload.read_at, newest.cuota, newest.occurred_on, lenderBalance, ledgerBalance, diff, status, streak);
+  const verdict: BalanceVerdict = {
+    loan_account_id: loanId,
+    lender_balance_uf: lenderBalance,
+    ledger_balance_uf: ledgerBalance,
+    ledger_cuota: newest.cuota,
+    ledger_on: newest.occurred_on,
+    diff_uf: diff,
+    status,
+    streak,
+    notified: false,
+    resolved: 0,
+  };
+  Object.assign(
+    verdict,
+    settleDifference(mortgageBalanceConditionKey(loanId), verdict, () => ({
+      title: "Mortgage balance differs from the lender",
+      body:
+        `The lender (${payload.lender}) states a balance of ${lenderBalance} UF on ${readYmd}; the ledger's newest balance ` +
+        `(cuota ${newest.cuota}, ${newest.occurred_on}) is ${ledgerBalance} UF — ledger − lender = ${diff} UF, ` +
+        `unchanged over ${streak} reads (a prepago the portal has not counted, or one the ledger lacks).`,
+    }))
+  );
+  return verdict;
 }

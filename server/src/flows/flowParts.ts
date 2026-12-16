@@ -47,7 +47,7 @@ export const LOAN_CARRYING_PART_KINDS_SQL = `('interest', 'insurance_fire', 'ins
 
 /**
  * A part's amount in its flow's currency, in SQL: `flow_parts` keeps only the coins (`amount_minor`,
- * migration 436; a part has no currency of its own), so a reader divides by its flow's coin.
+ * migration 438; a part has no currency of its own), so a reader divides by its flow's coin.
  * `part` aliases `flow_parts`, `flowCurrency` is the flow's currency expression.
  */
 export function flowPartAmountSql(part: string, flowCurrency: string): string {

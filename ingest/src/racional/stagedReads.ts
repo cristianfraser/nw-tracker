@@ -1,6 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { BrokerMovement } from "nw-tracker-contracts";
+import { z } from "zod";
+import { brokerBalanceSchema, brokerHoldingsListSchema, type BrokerMovement } from "nw-tracker-contracts";
+import { parseJsonWith } from "nw-tracker-contracts/formats/json";
+import type { RacionalHoldingsRead } from "./holdingsRead.js";
 import { resolveMovementsDir } from "../paths.js";
 import { racionalListRowKey, racionalRowToMovements, type RacionalScrapedRow } from "./movements.js";
 
@@ -58,4 +61,36 @@ export function archiveRacionalRead(read: StagedRacionalRead, dir = resolveMovem
     moved.push(name);
   }
   return moved;
+}
+
+const RE_HOLDINGS_FILE = /^holdings-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})\.json$/;
+
+/** A crawl's staged cash and shares (`holdings-<stamp>.json`, `holdingsRead.ts`). */
+export type StagedRacionalHoldings = { stamp: string; read_at: string; file: string };
+
+const racionalHoldingsReadSchema = z.object({ cash: brokerBalanceSchema, holdings: brokerHoldingsListSchema }).strict();
+
+/** The staged holdings reads, oldest first. */
+export function listStagedRacionalHoldings(dir = resolveMovementsDir("racional")): StagedRacionalHoldings[] {
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .sort()
+    .flatMap((name) => {
+      const m = RE_HOLDINGS_FILE.exec(name);
+      return m ? [{ stamp: `${m[1]}T${m[2]}-${m[3]}-${m[4]}`, read_at: `${m[1]}T${m[2]}:${m[3]}:${m[4]}.000Z`, file: path.join(dir, name) }] : [];
+    });
+}
+
+/** A staged holdings read; throws on a file that is not one. */
+export function decodeStagedRacionalHoldings(read: StagedRacionalHoldings): RacionalHoldingsRead {
+  return parseJsonWith(racionalHoldingsReadSchema, fs.readFileSync(read.file, "utf8"), path.basename(read.file));
+}
+
+/** Moves a holdings file to `imported/` (it may already be there, moved with its crawl's movements). */
+export function archiveRacionalHoldings(read: StagedRacionalHoldings, dir = resolveMovementsDir("racional")): void {
+  if (!fs.existsSync(read.file)) return;
+  const out = path.join(dir, "imported");
+  fs.mkdirSync(out, { recursive: true });
+  fs.renameSync(read.file, path.join(out, path.basename(read.file)));
 }

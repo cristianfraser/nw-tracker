@@ -1,6 +1,7 @@
 import type { Page, Response } from "playwright-core";
 import type { Recorder } from "../capture.js";
-import { APP_ORIGIN, HOME_URL, POSITIONS_URL, SELECTOR } from "./routes.js";
+import { APP_ORIGIN, HOME_URL, SELECTOR } from "./routes.js";
+import { isRacionalCashResult, isRacionalPositionsResult, racionalCashBalance, racionalHoldings, type RacionalHoldingsRead } from "./holdingsRead.js";
 import { settle } from "../wait.js";
 import { log, logStep } from "../log.js";
 import { normalizeRacionalListRowKey, racionalListRowKey, type RacionalScrapedRow } from "./movements.js";
@@ -77,6 +78,8 @@ async function awaitResultDuring<T>(
     },
     { timeout: timeoutMs },
   );
+  // Never left unhandled: an `act` that throws abandons the wait, which rejects later (its timeout, the context closing).
+  waiting.catch(() => undefined);
   await act();
   try {
     await waiting;
@@ -231,14 +234,64 @@ export function takeScrapedMovements(): RacionalMovementRow[] {
   return lastScrapedMovements;
 }
 
-/** Holdings: landing on «Stocks» makes the app load them, which the recorder keeps (not read yet). */
-export async function openPositions(page: Page, recorder: Recorder): Promise<string> {
-  logStep("racional — positions");
-  const before = recorder.calls.length;
-  await page.goto(POSITIONS_URL, { waitUntil: "domcontentloaded" });
-  await settle(page, 12_000);
-  await recorder.screenshot(page, "positions");
-  const calls = recorder.calls.length - before;
-  log(`positions: ${calls} API call(s) recorded`);
-  return `${calls} API call(s)`;
+const HOLDINGS_WAIT_MS = 45_000;
+
+/**
+ * What Racional states the account holds: opening «Inicio» from the app's menu makes the home ask
+ * the server for the dollar cash and the positions (`holdingsRead.ts`); both answers are taken from
+ * the network. The home the sign-in lands on was rendered on the server and asked nothing, so a
+ * crawl still on it goes to «Movimientos» first, then back to «Inicio» — both inside the app.
+ */
+export async function openHoldings(page: Page, recorder: Recorder): Promise<string> {
+  logStep("racional — holdings");
+  lastHoldingsRead = null;
+  if (new URL(page.url()).pathname.replace(/\/$/, "").endsWith("/home")) {
+    await page.locator(SELECTOR.movementsLink).first().click();
+    await page.waitForURL((u) => u.pathname.startsWith("/movements"), { timeout: 30_000 });
+  }
+  let cash: RacionalHoldingsRead["cash"] | null = null;
+  const holdings = await awaitResultDuring(
+    page,
+    async () => {
+      // As `awaitResultDuring`: an answer that is the cash's but unreadable is the error, not a timeout.
+      let unreadable: unknown = null;
+      const cashArrives = page.waitForResponse(
+        async (response) => {
+          const result = await serverFnResultOf(response).catch(() => null);
+          if (result == null || !isRacionalCashResult(result) || cash != null || unreadable != null) return false;
+          try {
+            cash = racionalCashBalance(result);
+          } catch (err) {
+            unreadable = err;
+          }
+          return true;
+        },
+        { timeout: HOLDINGS_WAIT_MS },
+      );
+      cashArrives.catch(() => undefined);
+      await page.locator(SELECTOR.homeLink).first().click();
+      try {
+        await cashArrives;
+      } catch {
+        throw new Error(`racional: the cash answer never arrived within ${HOLDINGS_WAIT_MS / 1000}s`);
+      }
+      if (unreadable != null) throw unreadable;
+    },
+    (r) => (isRacionalPositionsResult(r) ? racionalHoldings(r) : null),
+    HOLDINGS_WAIT_MS,
+    "the positions answer",
+  );
+  if (cash == null) throw new Error("racional: the cash answer never arrived");
+  await settle(page, 6_000);
+  await recorder.screenshot(page, "home-holdings");
+  const read: RacionalHoldingsRead = { cash, holdings };
+  lastHoldingsRead = read;
+  return `USD ${read.cash.cash.toFixed(2)} cash, ${holdings.length} position(s)`;
+}
+
+/** The read from the most recent {@link openHoldings}, for the runner to stage. */
+let lastHoldingsRead: RacionalHoldingsRead | null = null;
+
+export function takeHoldingsRead(): RacionalHoldingsRead | null {
+  return lastHoldingsRead;
 }

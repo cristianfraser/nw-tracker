@@ -42,10 +42,11 @@ export const DTO_SCHEMA_VERSIONS = {
    * v19: the ruler's `list_months`, how many months the tile lists (every month the ruler reaches).
    * v20: a delivery's detail carries what the carrier says (`stage`, `last_event`, `stale`).
    * v21: a delivery's detail carries its `tracking` (carrier, printed carrier, number, enabled).
+   * v22: and the tracking's `page` (the carrier's or 17TRACK's page for the number).
    */
-  upcoming_payments: 21,
+  upcoming_payments: 22,
   /**
-   * `GET /api/dashboard/latest-movements` («Últimos movimientos»: expense lines and income, by the
+   * The page bundle's `latest_movements` («Últimos movimientos»: expense lines and income, by the
    * day each happened); v2: rows carry `amount` (native currency) + `values` per unit; v3: `values`
    * replaced by `converted` in the requested unit (and an expense line's `value_clp`); v4: expense
    * and income rows carry the server's one shown `name` (`ShownName`) in place of the merchant fields;
@@ -58,8 +59,8 @@ export const DTO_SCHEMA_VERSIONS = {
   latest_movements: 10,
   /** `GET /api/flows/overview` (the home «Flujos» periods store its `recent` block); v2 adds `cash_fx`; v3: `deposits_pre_tax` gives way to `contributions_outside_payslip`, the payslips' savings deductions counted in income and deposits; v4: `closed` gives way to `recent` (the month in progress and the twelve ending with it), rows carry `projected_*` / `expected_*` and the payload `income_projection` (a declared income regime's expected salary of the month in progress); v5: a projected salary states its `jurisdiction` and `currency`, a US regime's pays are one entry each, and `days_paid` / `segments` are null on them; v6: an `income_projection` salary and error carry `display_name` (the regime's short name, else its legal name); v7: a projected salary carries `received` (the credit that paid its net: movement, day, its own amount) or null. */
   flows_overview: 7,
-  /** `GET /api/calendar` (what is coming up, by date: `dto/calendar.ts`); v2: `delivery` events (shipments) with their `delivery` detail; v3: a salary's `days_paid` is null on a US regime's pay, each pay its own event; v8: status `done` (a delivery delivered, a card close, a salary or an arrival that landed, on its day in the month in progress), a delivery's `delivered` status, source `payslip`, `landed_without_movement`; v9: events carry `date_to` and `ongoing` (a delivery's range left its detail), `promotion` events, months carry `ranges` and days `range_keys`; v10: a day carries `holidays` (one per calendar) in place of `holiday`, and there is no `holiday` event kind; v11: `undated`, the open deliveries nobody dated yet (no longer on today); v12: a delivery's detail carries what the carrier says (`stage`, `last_event`, `stale`); v13: and its `tracking`. */
-  calendar: 13,
+  /** `GET /api/calendar` (what is coming up, by date: `dto/calendar.ts`); v2: `delivery` events (shipments) with their `delivery` detail; v3: a salary's `days_paid` is null on a US regime's pay, each pay its own event; v8: status `done` (a delivery delivered, a card close, a salary or an arrival that landed, on its day in the month in progress), a delivery's `delivered` status, source `payslip`, `landed_without_movement`; v9: events carry `date_to` and `ongoing` (a delivery's range left its detail), `promotion` events, months carry `ranges` and days `range_keys`; v10: a day carries `holidays` (one per calendar) in place of `holiday`, and there is no `holiday` event kind; v11: `undated`, the open deliveries nobody dated yet (no longer on today); v12: a delivery's detail carries what the carrier says (`stage`, `last_event`, `stale`); v13: and its `tracking`; v14: the tracking's `page`. */
+  calendar: 14,
 } as const;
 
 export type DtoSchemaVersionName = keyof typeof DTO_SCHEMA_VERSIONS;

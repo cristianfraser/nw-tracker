@@ -5,11 +5,11 @@ import { logMinorRebuild, MINOR_SCALES_V1, minorAmountColumnsSql, rebuildWithMin
 import { reinstallTableTriggersInOrder } from "./tableTriggerReinstall.js";
 
 /**
- * Migration 436: movements, flows, flow evidence and flow parts store their amounts in minor units
+ * Migration 438: movements, flows, flow evidence and flow parts store their amounts in minor units
  * (docs/money-integers-plan.md §5.1). They move together because the flow triggers of every source
  * table (`flows/flowTriggerSpecs.ts`) write `flows` and `flow_evidence`: once those two hold integers
  * the triggers write `_minor`, read from each source's own integer (a card line, a plan, a manual
- * expense or income entry moved in 433–435), and all five are reinstalled here in their places.
+ * expense or income entry moved in 435–437), and all five are reinstalled here in their places.
  *
  * `flow_parts` has no currency of its own (a part is in its flow's currency), which a generated column
  * cannot read: it keeps `amount_minor` only, no column under the old name, and its readers read the
@@ -120,12 +120,12 @@ const TABLES: readonly { table: string; columns: readonly MinorColumnSpec[]; cre
   },
 ];
 
-export function runMovementsFlowsMinor436(dbi: DatabaseType): void {
+export function runMovementsFlowsMinor438(dbi: DatabaseType): void {
   for (const t of TABLES) {
-    const report = rebuildWithMinorColumns(dbi, { table: t.table, scales, label: "migration 436", columns: t.columns, createSql: t.createSql });
-    logMinorRebuild("migration 436", report);
+    const report = rebuildWithMinorColumns(dbi, { table: t.table, scales, label: "migration 438", columns: t.columns, createSql: t.createSql });
+    logMinorRebuild("migration 438", report);
   }
   for (const spec of FLOW_SOURCES) {
-    reinstallTableTriggersInOrder(dbi, spec.table, { [`flow_${spec.table}_ai`]: currentFlowInsertTriggerSql(spec.table) }, "migration 436");
+    reinstallTableTriggersInOrder(dbi, spec.table, { [`flow_${spec.table}_ai`]: currentFlowInsertTriggerSql(spec.table) }, "migration 438");
   }
 }

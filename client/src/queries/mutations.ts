@@ -315,8 +315,8 @@ export function usePatchCcExpensePurchaseNoteMutation() {
       );
     },
     onSettled: () => {
-      // The note is patched in place on the Expenses page; the dashboard list refetches.
-      void invalidateResources(queryClient, [{ queryKey: queryKeys.latestMovementsAll() }]);
+      // The note is patched in place on the Expenses page; the home bundle («Últimos movimientos») refetches.
+      void invalidateResources(queryClient, [{ queryKey: queryKeys.dashboardAll() }]);
     },
     onError: (_err, _vars, context) => {
       restoreQueries(queryClient, context?.previous);

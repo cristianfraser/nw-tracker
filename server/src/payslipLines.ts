@@ -1,6 +1,6 @@
 /**
  * A payslip's printed lines as their readers see them. `payslip_lines` keeps each amount as a count
- * of coins of its payslip's currency (`amount_minor`, migration 437; a line has no currency of its
+ * of coins of its payslip's currency (`amount_minor`, migration 439; a line has no currency of its
  * own, so no generated column can read it): this subquery gives every reader the lines with
  * `amount` in that currency, in the columns the table had. A payslip never changes currency while it
  * holds lines (`payslipsApply.ts`).

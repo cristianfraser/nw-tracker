@@ -19,7 +19,11 @@ import { currencyMinorDigits } from "../displayUnits.js";
  * A card's frame is its issuer's primary currency, so no other scale occurs: any other throws.
  */
 export function pesoScaledCardThreshold(pesos: number, currency: string): number {
-  const digits = currencyMinorDigits(currency);
+  return pesoScaledCardThresholdForDigits(pesos, currency, currencyMinorDigits(currency));
+}
+
+/** {@link pesoScaledCardThreshold} for a currency whose minor digits the caller already read. */
+export function pesoScaledCardThresholdForDigits(pesos: number, currency: string, digits: number): number {
   if (digits === 0) return pesos;
   if (digits === 2) return pesos / 1000;
   throw new Error(`pesoScaledCardThreshold: no card threshold scale for ${currency.toUpperCase()} (${digits} minor digits)`);

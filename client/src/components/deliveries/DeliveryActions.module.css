@@ -56,6 +56,34 @@
   gap: 0.3rem 0.4rem;
 }
 
+/* The tracking number and the page that tracks it, under the buttons; the arrow says it leaves the app. */
+.trackLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.75rem;
+  font-size: var(--font-size-card-meta);
+}
+
+.trackRef {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
+.trackLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.trackLink:hover {
+  text-decoration: underline;
+}
+
 .error {
   margin: 0;
   color: var(--negative);

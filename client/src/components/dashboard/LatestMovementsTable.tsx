@@ -2,9 +2,7 @@ import { memo, startTransition, useDeferredValue, useEffect, useEffectEvent, use
 import { Link } from "react-router-dom";
 import { HeadingLink } from "../ui/HeadingLink";
 import { useTranslation } from "../../i18n";
-import { useHeldLatestMovements } from "../../queries/hooks";
-import { useWhenAppSettled } from "../../queries/useWhenAppSettled";
-import type { CcExpenseBigGroupDto, CcExpenseCategoryDto, LatestCardPayment, LatestIncomeMovement } from "../../types";
+import type { CcExpenseBigGroupDto, CcExpenseCategoryDto, LatestCardPayment, LatestIncomeMovement, LatestMovementsResponse } from "../../types";
 import { PageGridTile } from "../layout/PageGridTile";
 import {
   CreditCardExpenseLinesTable,
@@ -20,12 +18,8 @@ import { PillPicker } from "../ui/PillPicker";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import styles from "./LatestMovementsTable.module.css";
 
-/**
- * Rows the list shows first, and the whole list (the server's window): fetched in the background
- * once the page has loaded, shown once the list is scrolled near its end.
- */
+/** Rows the list draws first; the rest of the bundle's window is drawn once the list is scrolled near its end. */
 const LATEST_MOVEMENTS_FIRST = 15;
-const LATEST_MOVEMENTS_MAX = 100;
 
 /** The list grows once only this many of its rows are left below what is in view. */
 const ROWS_LEFT_BEFORE_GROWING = 5;
@@ -179,75 +173,55 @@ function useGrowWhenNearEnd(listRef: RefObject<HTMLDivElement | null>, watchKey:
 /**
  * Home «Últimos movimientos»: the newest expense lines across every source (card, checking,
  * manual, payroll) and the income credits, interleaved by the day they happened, as the server
- * lists them (`GET /api/dashboard/latest-movements`). Expense rows are the Expenses page's own row
+ * lists them (`latest_movements` of the page bundle, beside «Upcoming» and the strip, so the three
+ * always show one state of the data). Expense rows are the Expenses page's own row
  * (`CreditCardExpenseLinesTable`: category and big-group pills, note, linked details) dated by the
- * movement's day; income rows share its grid. The list shows 15 rows; once the page has loaded it
- * fetches the server's whole window of 100 in the background, and shows them once only 5 rows are
- * left below what is in view (a scroll that gets there first asks for them itself), with room
- * reserved under the rows meanwhile; then it ends on a link to the Expenses page.
+ * movement's day; income rows share its grid. The list draws 15 rows, and the rest of the bundle's
+ * window (100) once only 5 rows are left below what is in view; then it ends on a link to the
+ * Expenses page.
+ *
+ * `data` is the bundle's block as the page shows it (held across a unit switch, in `unit`, the
+ * unit it was requested in); `loading` dims it, `error` is the bundle's load error.
+ *
+ * Memoized: the dashboard page re-renders on every price move, this tile only on its own data.
  */
-/** Memoized: the dashboard page re-renders on every price move, this tile only on its own data. */
-export const LatestMovementsTable = memo(function LatestMovementsTable() {
+export const LatestMovementsTable = memo(function LatestMovementsTable({
+  data: bundleData,
+  unit: bundleUnit,
+  loading: bundleLoading,
+  error,
+}: {
+  data: LatestMovementsResponse | null;
+  unit: string | null;
+  loading: boolean;
+  error: unknown;
+}) {
   const { t } = useTranslation();
   const preferences = useDisplayPreferences();
-  const { displayUnit } = preferences;
-  // The window asked of the server, and how many of its rows are drawn: the whole window arrives
-  // ahead of the scroll that shows it (the order is prefix-stable, so its first rows are the ones
-  // on screen and nothing moves when it lands).
-  const [limit, setLimit] = useState(LATEST_MOVEMENTS_FIRST);
+  // How many of the window's rows are drawn (the order is prefix-stable, so the first rows are the
+  // ones on screen and nothing moves when more are drawn).
   const [drawnRows, setDrawnRows] = useState(LATEST_MOVEMENTS_FIRST);
-  // The longer window failed to load: back to the first rows, which stay on screen, and no
-  // further growing until the panel mounts again (each try would fail the same way).
-  const [growFailed, setGrowFailed] = useState(false);
-  // The background fetch of the whole window ran (and failed): it is not tried again; a scroll
-  // reaching the end still asks for the rows itself.
-  const [prefetchFailed, setPrefetchFailed] = useState(false);
-  // Held across a unit switch, in the unit it was requested in (`query.unit`: the payload has none),
-  // and across a longer window, which shows the shorter one's rows until it lands.
-  const query = useHeldLatestMovements("home.latestMovements", limit, displayUnit);
-  // Drawn from a deferred copy: the query hands its data over in a synchronous store update, and a
-  // window of 100 rich rows landing that way would be one long render that stops a scroll in the
-  // middle. Deferred, React builds the new rows in slices between frames and keeps the rows on
-  // screen meanwhile; everything below reads one snapshot, so the rows and their unit never part.
+  // Drawn from a deferred copy: a new bundle lands in a synchronous store update, and up to 100
+  // rich rows built that way would be one long render that stops a scroll in the middle. Deferred,
+  // React builds the new rows in slices between frames and keeps the rows on screen meanwhile;
+  // everything below reads one snapshot, so the rows and their unit never part.
   const shown = useDeferredValue(
-    useMemo(
-      () => ({ data: query.data, unit: query.unit, held: query.held, loading: query.loading }),
-      [query.data, query.unit, query.held, query.loading]
-    )
+    useMemo(() => ({ data: bundleData, unit: bundleUnit, loading: bundleLoading }), [bundleData, bundleUnit, bundleLoading])
   );
   const data = shown.data;
   const windowRows = data?.rows;
   const rows = useMemo(() => (windowRows ?? []).slice(0, drawnRows), [windowRows, drawnRows]);
-  // The payload names no unit: the one it was requested in.
-  const unit = shown.unit ?? null;
-  // Dimmed while nothing is shown or the rows are another unit's; a longer window loading below
-  // the rows on screen dims nothing.
-  const loading = data == null || (shown.loading && shown.unit !== displayUnit);
-  if (query.error != null && limit !== LATEST_MOVEMENTS_FIRST) {
-    // Adjusting state while rendering: the first window's cached rows show again at once.
-    setLimit(LATEST_MOVEMENTS_FIRST);
-    if (drawnRows === LATEST_MOVEMENTS_FIRST) setPrefetchFailed(true);
-    else {
-      setDrawnRows(LATEST_MOVEMENTS_FIRST);
-      setGrowFailed(true);
-    }
-  }
-  const loadError = limit === LATEST_MOVEMENTS_FIRST ? query.error : null;
-  // More rows follow: fetched and not drawn yet, or still on the server.
-  const moreToLoad = data != null && !growFailed && ((windowRows?.length ?? 0) > drawnRows || data.has_more);
-  const canGrow = moreToLoad && drawnRows < LATEST_MOVEMENTS_MAX;
+  const unit = shown.unit;
+  const loading = data == null || shown.loading;
+  const loadError = data == null ? error : null;
+  // Rows of the window not drawn yet.
+  const moreToDraw = (windowRows?.length ?? 0) > drawnRows;
   const listRef = useRef<HTMLDivElement>(null);
-  useGrowWhenNearEnd(listRef, `${rows.length}:${canGrow}`, canGrow, () => {
-    // A transition, like the deferred data above: the rows already fetched are drawn in slices
-    // between frames, so the scroll that reached the end keeps going while they are built.
-    startTransition(() => setDrawnRows(LATEST_MOVEMENTS_MAX));
-    setLimit(LATEST_MOVEMENTS_MAX);
+  useGrowWhenNearEnd(listRef, `${rows.length}:${moreToDraw}`, moreToDraw, () => {
+    // A transition, like the deferred data above: the rows are drawn in slices between frames, so
+    // the scroll that reached the end keeps going while they are built.
+    startTransition(() => setDrawnRows(windowRows?.length ?? LATEST_MOVEMENTS_FIRST));
   });
-  // Once the page has loaded, the whole window is fetched in the background (never during the
-  // page's own requests): the rows a scroll reaches are then on hand, not a request away.
-  useWhenAppSettled(limit === LATEST_MOVEMENTS_FIRST && !prefetchFailed && !growFailed && data?.has_more === true && !shown.held, () =>
-    setLimit(LATEST_MOVEMENTS_MAX)
-  );
 
   // The rows are built once per shown snapshot (and display preferences, below): the store update that delivers a new window
   // re-renders this tile before the deferred render does, and that pass must not rebuild the rows
@@ -308,9 +282,9 @@ export const LatestMovementsTable = memo(function LatestMovementsTable() {
       ) : (
         <div className="dashboard-rail-fill__scroll" ref={listRef}>
           {list}
-          {moreToLoad ? (
+          {moreToDraw ? (
             // Room for the rows still to come, so a scroll reaching the end of the list keeps
-            // going while they load.
+            // going while they are drawn.
             <div className={styles.pending} aria-hidden="true" />
           ) : rows.length > 0 && !loading ? (
             <p className={`muted ${styles.end}`}>

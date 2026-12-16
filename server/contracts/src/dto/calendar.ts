@@ -3,7 +3,7 @@ import type { DisplayUnitCode } from "./core.js";
 import type { HolidayDisplayCalendar } from "../holidayNames.js";
 import type { Money } from "./flows.js";
 import type { ShipmentStage } from "../kinds/shipmentTracking.js";
-import type { CarrierSlug } from "../kinds/purchaseShipments.js";
+import type { CarrierSlug, TrackingReader } from "../kinds/purchaseShipments.js";
 
 /**
  * What an upcoming payment is beyond its name, as «Upcoming» and the calendar read it (the
@@ -224,12 +224,17 @@ export interface CalendarDto {
   landed_without_movement: number;
 }
 
-/** A shipment's tracking as stored: its carrier (null = none the app reads), the carrier the mail printed, its number, whether it is read. */
+/**
+ * A shipment's tracking as stored: its carrier (null = none the app reads), the carrier the mail
+ * printed, its number, whether it is read, and `page` the public page that tracks the number: its
+ * carrier's own, else 17TRACK's (`site` names which; null with no number).
+ */
 export type ShipmentTrackingDto = {
   carrier: CarrierSlug | null;
   carrier_printed: string | null;
   ref: string | null;
   enabled: boolean;
+  page: { site: TrackingReader; url: string } | null;
 };
 
 /** `GET /api/shipments/carriers`: the carriers a shipment can be set to, and whether 17TRACK reads a number with none. */

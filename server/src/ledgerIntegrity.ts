@@ -1,0 +1,357 @@
+/**
+ * The nightly ledger integrity check (server task `ledger_integrity_check`, docs/invariants.md I1,
+ * I2, I8; docs/invariant-checks-plan.md wave 3). Three sections, each a set of findings keyed as
+ * conditions: a finding raises one notification while none of its key is open, and a key no longer
+ * found is resolved. The findings concern history, so they never fail the step (plan §8 Q10); the
+ * task fails only when a section cannot run.
+ *
+ * - **I1 units never go below zero** (`negative-units:<account>`): every account whose holding is
+ *   counted in units — a stock (per broker: the shares held against each cash account, splits
+ *   scaling every group, the `equityBrokerHoldings` rule), a coin, fund or AFP/AFC cuotas (the cuota
+ *   and coin ledgers' rule, `ledgerUnitsDeltaForAccountMovement`) — replayed day by day; the first
+ *   day a running count ends below zero is the finding. Days, not rows: a buy and a sale on one day
+ *   may be stored in either order. Option contracts are signed by design and not checked.
+ * - **I2 the checking anchor still derives** (`checking-anchor:<account>`): for every account with
+ *   a cartola saldo on file, the anchor the newest cartola derives (`getCartolaDerivedAnchor`) must
+ *   be the one on file — the import guard's own `ledger_drift` test, asked every night instead of at
+ *   the next cartola.
+ * - **I8 links resolve** (`foreign-keys`, `flow-evidence`): `PRAGMA foreign_key_check` finds no
+ *   row, and every live flow evidence row (`flow_evidence`, a polymorphic link with no foreign key)
+ *   names a row that exists. Expense assignments are keyed by flow id since the flow model
+ *   (migration 279 onwards), so the foreign-key check covers them; no stored `purchase_key` is a
+ *   link any more (`flow_orphan_assignments` is an archive of the ones that resolved nothing).
+ * - **I3's cuotas half** (`card-history:…`, `checkCardCuotas`).
+ * - **S10 a deducted contribution was credited** (`contribution-credit:<afp|afc>:<month>`,
+ *   `contributionCredits.ts`): a salary payslip's AFP or AFC deduction has its month credited at the
+ *   fund, once the credit is due and from the fund's first credited month on file.
+ * - **I7 «sin explicar» stays explained** (`unexplained-flows:<month>`, `flowsUnexplained.ts`): a
+ *   closed month's flows-overview residual — what checking moved that no leg counts, less the known
+ *   conversion costs — within {@link UNEXPLAINED_FLOWS_TOLERANCE_CLP}, from
+ *   `UNEXPLAINED_FLOWS_START_MONTH` on and once each of the month's cartolas is on file (its
+ *   movements are then all in, so one read decides, as for the other history sections). With no
+ *   start month chosen the section judges nothing.
+ */
+import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
+import { accountProfileOptional } from "./accountProfile.js";
+import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
+import { getCartolaDerivedAnchor, storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
+import { ccBilledCuotasIdentity, type CcBilledCuotasMonth } from "./ccBilledCuotasIdentity.js";
+import { missingContributionCredits } from "./contributionCredits.js";
+import { UNEXPLAINED_FLOWS_START_MONTH, UNEXPLAINED_FLOWS_TOLERANCE_CLP, unexplainedFlowsOff } from "./flowsUnexplained.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
+import { db } from "./db.js";
+import { requireAt } from "./requireAt.js";
+import { liveEvidenceSql } from "./flows/flowEvidence.js";
+import {
+  isMovementTransferRow,
+  ledgerUnitsDeltaForAccountMovement,
+  unitsDeltaForAccountMovement,
+  type MovementUnitsDeltaRow,
+} from "./movementTransfer.js";
+
+export type IntegrityFinding = { key: string; title: string; body: string };
+
+export type IntegritySection = { section: "units" | "anchor" | "links" | "card_cuotas" | "contributions" | "unexplained"; checked: number; findings: IntegrityFinding[] };
+
+/** Below this a running count is negative: shares are stored to 1e-9, cuotas to 4 decimals, coins to 8. */
+const NEGATIVE_EPS = { stock: 1e-6, cuota: 5e-5, coin: 1e-8 } as const;
+
+type UnitsRow = MovementUnitsDeltaRow & { id: number; occurred_on: string };
+
+const UNIT_ROW_COLUMNS = `id, occurred_on, account_id, from_account_id, to_account_id, units_delta, counter_units_delta, flow_kind`;
+
+function accountName(id: number): string {
+  const r = db.prepare(`SELECT name FROM accounts WHERE id = ?`).get(id) as { name: string } | undefined;
+  if (!r) throw new Error(`ledger integrity: account ${id} not found`);
+  return r.name;
+}
+
+function sortedRows(rows: UnitsRow[]): UnitsRow[] {
+  return rows.sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.id - b.id);
+}
+
+/** Replays `rows` a day at a time; the first day ending with a group below `-eps`, or null. */
+function firstNegativeDay(
+  rows: UnitsRow[],
+  step: (groups: Map<string, number>, row: UnitsRow) => void,
+  eps: number
+): { day: string; group: string; units: number } | null {
+  const groups = new Map<string, number>();
+  let day: string | null = null;
+  for (const row of rows) {
+    if (row.occurred_on !== day) {
+      if (day != null) for (const [group, units] of groups) if (units < -eps) return { day, group, units };
+      day = row.occurred_on;
+    }
+    step(groups, row);
+  }
+  if (day != null) for (const [group, units] of groups) if (units < -eps) return { day, group, units };
+  return null;
+}
+
+/** A stock's shares per cash account on the other side of each trade (`equityBrokerHoldings.ts`). */
+function stockStep(accountId: number) {
+  return (groups: Map<string, number>, r: UnitsRow) => {
+    const units = unitsDeltaForAccountMovement(r, accountId);
+    if (units === 0) return;
+    if (r.flow_kind === "stock_split") {
+      const held = [...groups.values()].reduce((a, b) => a + b, 0);
+      if (!(held > 0)) throw new Error(`ledger integrity: split ${r.id} on account ${accountId} with no shares held`);
+      const ratio = (held + units) / held;
+      for (const [k, v] of groups) groups.set(k, v * ratio);
+      return;
+    }
+    let group = "no cash leg";
+    if (isMovementTransferRow(r)) {
+      const other = r.from_account_id === accountId ? r.to_account_id : r.from_account_id;
+      if (other == null) throw new Error(`ledger integrity: transfer ${r.id} on account ${accountId} has no other endpoint`);
+      group = String(other);
+    }
+    groups.set(group, (groups.get(group) ?? 0) + units);
+  };
+}
+
+function ledgerStep(accountId: number) {
+  return (groups: Map<string, number>, r: UnitsRow) => {
+    groups.set("ledger", (groups.get("ledger") ?? 0) + ledgerUnitsDeltaForAccountMovement(r, accountId));
+  };
+}
+
+export function checkNegativeUnits(): IntegritySection {
+  // Accounts with a ticker are share or coin accounts whatever their ledger holds (the profile
+  // reads a stock only once shares came in, so a sale with no buy before it would hide); the
+  // others by their profile's quantity (cuotas).
+  const accounts = db.prepare(`SELECT id, equity_ticker AS ticker FROM accounts ORDER BY id`).all() as { id: number; ticker: string | null }[];
+  const shareKinds = BROKERAGE_SHARE_UNITS_FLOW_KINDS.map(() => "?").join(", ");
+  const stockRows = db.prepare(
+    `SELECT ${UNIT_ROW_COLUMNS} FROM movements
+     WHERE (account_id = ? OR from_account_id = ? OR to_account_id = ?) AND flow_kind IN (${shareKinds})`
+  );
+  const ledgerRows = db.prepare(
+    `SELECT ${UNIT_ROW_COLUMNS} FROM movements
+     WHERE units_delta IS NOT NULL AND (account_id = ? OR from_account_id = ? OR to_account_id = ?)`
+  );
+  const findings: IntegrityFinding[] = [];
+  let checked = 0;
+  for (const { id, ticker } of accounts) {
+    const profiled = accountProfileOptional(id)?.quantity.kind;
+    const quantity = ticker != null && profiled !== "coin" ? "stock" : profiled;
+    let negative: ReturnType<typeof firstNegativeDay>;
+    if (quantity === "stock") {
+      const rows = sortedRows(stockRows.all(id, id, id, ...BROKERAGE_SHARE_UNITS_FLOW_KINDS) as UnitsRow[]);
+      negative = firstNegativeDay(rows, stockStep(id), NEGATIVE_EPS.stock);
+    } else if (quantity === "coin" || quantity === "cuota_ledger" || quantity === "fintual_goal") {
+      const rows = sortedRows(ledgerRows.all(id, id, id) as UnitsRow[]);
+      negative = firstNegativeDay(rows, ledgerStep(id), quantity === "coin" ? NEGATIVE_EPS.coin : NEGATIVE_EPS.cuota);
+    } else continue;
+    checked += 1;
+    if (!negative) continue;
+    const where =
+      negative.group === "ledger"
+        ? ""
+        : negative.group === "no cash leg"
+          ? " (rows with no cash leg)"
+          : ` (held against ${accountName(Number(negative.group))})`;
+    findings.push({
+      key: `negative-units:${id}`,
+      title: "Units below zero",
+      body:
+        `«${accountName(id)}» holds ${negative.units} units at the end of ${negative.day}${where}: ` +
+        `more left than came in — a sale or withdrawal booked twice, or a buy, deposit or split missing before it.`,
+    });
+  }
+  return { section: "units", checked, findings };
+}
+
+export function checkCheckingAnchors(): IntegritySection {
+  const ids = (
+    db.prepare(`SELECT DISTINCT account_id AS id FROM checking_cartola_imports WHERE saldo_final_clp IS NOT NULL ORDER BY 1`).all() as {
+      id: number;
+    }[]
+  ).map((r) => r.id);
+  const findings: IntegrityFinding[] = [];
+  for (const id of ids) {
+    const derived = getCartolaDerivedAnchor(id);
+    const stored = storedCheckingLedgerAnchor(id);
+    if (derived == null && stored == null) continue;
+    if (derived != null && stored != null && derived.amount_clp === stored.amount_clp && derived.occurred_on === stored.occurred_on) continue;
+    findings.push({
+      key: `checking-anchor:${id}`,
+      title: "Checking ledger off its cartolas",
+      body:
+        stored == null
+          ? `«${accountName(id)}» has cartolas on file but no ledger anchor: the next cartola would derive one around any row off its cartola.`
+          : derived == null
+            ? `«${accountName(id)}» has a ledger anchor (${stored.amount_clp} on ${stored.occurred_on}) the cartolas on file no longer derive.`
+            : `«${accountName(id)}»: the newest cartola (${derived.period_month}) derives an anchor of ${derived.amount_clp} on ${derived.occurred_on}, ` +
+              `the one on file is ${stored.amount_clp} on ${stored.occurred_on} (difference ${derived.amount_clp - stored.amount_clp}): ` +
+              `a row differs from a cartola; the next cartola import will refuse it (ledger_drift).`,
+    });
+  }
+  return { section: "anchor", checked: ids.length, findings };
+}
+
+/** The tables whose rows carry flow evidence: one per flow trigger spec (`flows/flowTriggerSpecs.ts`). */
+const EVIDENCE_TABLES = ["movements", "cc_statement_lines", "cc_installment_purchases", "expense_entries", "income_entries"] as const;
+
+export function checkLinks(): IntegritySection {
+  const findings: IntegrityFinding[] = [];
+  const fk = db.prepare(`PRAGMA foreign_key_check`).all() as { table: string; rowid: number | null; parent: string; fkid: number }[];
+  if (fk.length > 0) {
+    const byTable = new Map<string, number>();
+    for (const r of fk) byTable.set(`${r.table} → ${r.parent}`, (byTable.get(`${r.table} → ${r.parent}`) ?? 0) + 1);
+    findings.push({
+      key: "foreign-keys",
+      title: "Rows pointing at rows that are gone",
+      body: `PRAGMA foreign_key_check: ${[...byTable].map(([t, n]) => `${t} (${n})`).join(", ")}; first: ${requireAt(fk, 0, "foreign key violation").table} rowid ${requireAt(fk, 0, "foreign key violation").rowid}.`,
+    });
+  }
+  const unknown = db
+    .prepare(
+      `SELECT DISTINCT source_table AS t FROM flow_evidence e WHERE ${liveEvidenceSql("e")} AND source_table NOT IN (${EVIDENCE_TABLES.map(() => "?").join(", ")})`
+    )
+    .all(...EVIDENCE_TABLES) as { t: string }[];
+  if (unknown.length > 0) throw new Error(`ledger integrity: flow evidence names unknown tables: ${unknown.map((u) => u.t).join(", ")}`);
+  const dangling: string[] = [];
+  for (const t of EVIDENCE_TABLES) {
+    const rows = db
+      .prepare(
+        `SELECT e.source_row_id AS id FROM flow_evidence e
+         WHERE e.source_table = ? AND NOT EXISTS (SELECT 1 FROM ${t} x WHERE x.id = e.source_row_id)`
+      )
+      .all(t) as { id: number }[];
+    if (rows.length > 0) dangling.push(`${t}: ${rows.length} (first id ${requireAt(rows, 0, "dangling evidence row").id})`);
+  }
+  if (dangling.length > 0) {
+    findings.push({
+      key: "flow-evidence",
+      title: "Flow evidence naming rows that are gone",
+      body: `Live flow evidence whose row no longer exists — ${dangling.join("; ")}: the flow keeps assignments for money no row records.`,
+    });
+  }
+  return { section: "links", checked: fk.length + EVIDENCE_TABLES.length, findings };
+}
+
+export type LedgerIntegrityResult = {
+  sections: IntegritySection[];
+  /** Sections that could not run: why, one line each (their keys are neither raised nor resolved). */
+  failed: string[];
+  raised: string[];
+  resolved: string[];
+};
+
+/**
+ * I3, the cuotas half: every closed facturación of every card bills exactly its ledger's cuotas
+ * (`ccBilledCuotasIdentity`, nota-cancelled plans set aside by their structured state). The owed walk
+ * at each close against the printed saldo is not checked: no stored figure is proven to equal it.
+ */
+export function checkCardCuotas(): IntegritySection {
+  const cards = db.prepare(`SELECT DISTINCT account_id AS id FROM cc_statements ORDER BY account_id`).all() as { id: number }[];
+  const findings: IntegrityFinding[] = [];
+  let checked = 0;
+  for (const { id } of cards) {
+    const months = ccBilledCuotasIdentity(id);
+    checked += months.length;
+    findings.push(...cardCuotaFindings(id, accountName(id), months));
+  }
+  return { section: "card_cuotas", checked, findings };
+}
+
+/** One finding per facturación stream whose billed cuotas leave a residual the plans do not explain. */
+export function cardCuotaFindings(accountId: number, name: string, months: readonly CcBilledCuotasMonth[]): IntegrityFinding[] {
+  return months
+    .filter((m) => m.unexplained !== 0)
+    .map((m) => ({
+      key: `card-history:${accountId}:${m.billing_month}${m.currency ? `:${m.currency}` : ""}`,
+      title: "Card cuotas differ from the statement",
+      body:
+        `${name}, facturación ${m.billing_month}${m.currency ? ` (${m.currency.toUpperCase()})` : ""}: ` +
+        `the statement bills ${m.billed} in cuotas, the plans ${m.cuota_a_pagar}` +
+        `${m.cancelled !== 0 ? ` (nota-cancelled ${m.cancelled})` : ""}; ${m.unexplained} unexplained.`,
+    }));
+}
+
+/** S10: every salary payslip month that deducted an AFP or AFC contribution the fund never credited. */
+export function checkContributionCredits(todayYmd = chileCalendarTodayYmd()): IntegritySection {
+  const missing = missingContributionCredits(todayYmd);
+  const months = db
+    .prepare(`SELECT COUNT(DISTINCT period_month) AS n FROM payroll_work_earnings WHERE jurisdiction = 'cl' AND earning_type = 'salary'`)
+    .get() as { n: number };
+  return {
+    section: "contributions",
+    checked: months.n,
+    findings: missing.map((m) => ({
+      key: `contribution-credit:${m.fund}:${m.period_month}`,
+      title: m.fund === "afp" ? "AFP contribution not credited" : "AFC contribution not credited",
+      body:
+        `The ${m.period_month} payslip deducted ${m.deducted} pesos for the ${m.fund.toUpperCase()}, and no contribution ` +
+        `for that month is credited at the ${m.fund.toUpperCase()}: an employer that did not pay it in, or a certificate not read.`,
+    })),
+  };
+}
+
+/** I7: every judged month whose «sin explicar» is not explained by the known conversion costs. */
+export function checkUnexplainedFlows(
+  startMonth: string | null = UNEXPLAINED_FLOWS_START_MONTH,
+  todayYmd = chileCalendarTodayYmd()
+): IntegritySection {
+  if (startMonth == null) return { section: "unexplained", checked: 0, findings: [] };
+  const { checked, off } = unexplainedFlowsOff(startMonth, todayYmd);
+  return {
+    section: "unexplained",
+    checked,
+    findings: off.map((m) => ({
+      key: `unexplained-flows:${m.month}`,
+      title: "Unexplained money in checking",
+      body:
+        `${m.month}: checking moved ${Math.round(m.residual)} pesos that no income, expense, deposit or card leg ` +
+        `accounts for (beyond ${UNEXPLAINED_FLOWS_TOLERANCE_CLP}; «sin explicar» ${Math.round(m.cash_unexplained)}, ` +
+        `known conversion costs ${Math.round(m.known_costs)}): a movement counted twice or on no leg.`,
+    })),
+  };
+}
+
+const SECTIONS = [
+  { section: "units", prefixes: ["negative-units:"], run: checkNegativeUnits },
+  { section: "anchor", prefixes: ["checking-anchor:"], run: checkCheckingAnchors },
+  { section: "links", prefixes: ["foreign-keys", "flow-evidence"], run: checkLinks },
+  { section: "card_cuotas", prefixes: ["card-history:"], run: checkCardCuotas },
+  { section: "contributions", prefixes: ["contribution-credit:"], run: () => checkContributionCredits() },
+  { section: "unexplained", prefixes: ["unexplained-flows:"], run: () => checkUnexplainedFlows() },
+] as const;
+
+/**
+ * Runs every section and settles the conditions: a found key without an open notification raises
+ * one, an open key of a section that ran and no longer finds it is resolved. A section that throws
+ * leaves its own keys alone and is listed in `failed`; the others settle. `dryRun`: nothing raised or
+ * resolved.
+ */
+export function runLedgerIntegrityCheck(opts: { dryRun: boolean }): LedgerIntegrityResult {
+  const sections: IntegritySection[] = [];
+  const failed: string[] = [];
+  const settledPrefixes: string[] = [];
+  for (const s of SECTIONS) {
+    try {
+      sections.push(s.run());
+      settledPrefixes.push(...s.prefixes);
+    } catch (err) {
+      failed.push(`${s.section}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  const found = new Map(sections.flatMap((s) => s.findings).map((f) => [f.key, f]));
+  const raised: string[] = [];
+  const resolved: string[] = [];
+  for (const f of found.values()) {
+    if (hasOpenAppMessage(f.key)) continue;
+    raised.push(f.key);
+    insertAppMessage("notification", f.title, f.body, { conditionKey: f.key, dryRun: opts.dryRun });
+  }
+  for (const prefix of settledPrefixes) {
+    for (const key of openAppMessageKeys(prefix)) {
+      if (found.has(key)) continue;
+      resolved.push(key);
+      resolveAppMessages(key, opts.dryRun);
+    }
+  }
+  return { sections, failed, raised, resolved };
+}

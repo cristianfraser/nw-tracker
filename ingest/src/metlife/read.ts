@@ -310,6 +310,13 @@ export function describeLenderStatementResult(result: IngestResult): { lines: st
   const written = paid.filter((p) => p.outcome === "written").length;
   const waiting = paid.filter((p) => p.outcome === "waiting").length;
   lines.push(`  paid cuotas: ${written} written, ${paid.filter((p) => p.outcome === "matches").length} matching, ${waiting} waiting`);
+  const balance = details.balance;
+  if (balance) {
+    lines.push(
+      `  balance: lender ${balance.lender_balance_uf} UF, ledger ${balance.ledger_balance_uf} UF after ${balance.ledger_cuota} (${balance.ledger_on}) — ` +
+        (balance.status === "ok" ? "agrees" : `differs by ${balance.diff_uf} UF, read ${balance.streak} in a row${balance.notified ? ", notified" : ""}`)
+    );
+  }
   return { lines, written, quoteStored: quote?.stored === true };
 }
 

@@ -184,6 +184,7 @@ export function buildPlaceholderDashboardBundle(
     ts: buildPlaceholderDashboardTimeseries(unit, shape),
     inversionesPerf: includePerf ? zeroInversionesPerf(unit, monthEnds) : null,
     upcomingPayments: null,
+    latestMovements: null,
   };
 }
 

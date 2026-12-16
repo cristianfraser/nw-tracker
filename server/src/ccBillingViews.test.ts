@@ -5,6 +5,7 @@ import {
   buildBillingDetailByMonth,
   buildBillingDetailByMonthWithOwed,
   buildFacturaciones,
+  buildFacturacionesWithoutStreamRates,
   facturadoFromOpenMonthStatementLines,
 } from "./ccBillingViews.js";
 import { openCycleChargesByStream, openCyclePaymentsByStream, streamsFrameSum } from "./ccBillingBalances.js";
@@ -264,8 +265,10 @@ describe("buildBillingDetailByMonth", () => {
           chargeA + chargeB
         );
         expect(uniquo).toBeGreaterThanOrEqual(chargeA + chargeB);
-        // Facturaciones view shares the helper, so it must report the same un-clamped facturado.
-        const factAfter = buildFacturaciones(master.id, payload.months).find(
+        // Facturaciones view shares the helper, so it must report the same un-clamped facturado —
+        // in the debt frame: the served row re-values another stream at today's live rate
+        // (`withFacturacionStreamRates`), which the detalle never does.
+        const factAfter = buildFacturacionesWithoutStreamRates(master.id, payload.months).find(
           (f) => f.billing_month === openBm
         );
         expect(factAfter).toBeDefined();
@@ -386,9 +389,12 @@ describe("buildFacturaciones", () => {
 
     recomputeCcBillingMonthBalances(master.id);
     const payload = ccInstallmentsDbApiPayload(master.id);
-    const fact = buildFacturaciones(master.id, payload.months);
-    const row = fact.find((f) => f.is_open_month && (f.facturado_total ?? 0) > 0);
-    if (!row) throw new Error("the Vitest person's card lacks the state this test reads");
+    // In the debt frame, as the detalle: the served row re-values another stream at the rate it
+    // shows (`withFacturacionStreamRates`), a paid or live rate the detalle never reads.
+    const fact = buildFacturacionesWithoutStreamRates(master.id, payload.months);
+    const withFacturado = fact.filter((f) => (f.facturado_total ?? 0) > 0);
+    if (withFacturado.length === 0) throw new Error("the Vitest person's card lacks the state this test reads");
+    const row = withFacturado[0]!;
     const det = buildBillingDetailByMonth(master.id, payload.months).find(
       (d) => d.billing_month === row.billing_month
     );

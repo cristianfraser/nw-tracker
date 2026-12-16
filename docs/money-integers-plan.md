@@ -1,6 +1,6 @@
 # Money as integers (minor units) — assessment and plan (2026-12-15)
 
-Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 432–437: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for every group (boundary swap; card ledger arithmetic in coins); step 3 (migration 438, the legacy columns dropped) and phase 5 built; the merge with `main` (renumbering) and the final rehearsal open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
+Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 434–439: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for every group (boundary swap; card ledger arithmetic in coins); step 3 (migration 440, the legacy columns dropped) and phase 5 built; the merge with `main` (renumbering) and the final rehearsal open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
 was not opened, so every «how many rows» question is a phase-0 audit below, not a finding.
 
 The idea under review: store financial amounts as integers instead of doubles, do the server's
@@ -280,12 +280,12 @@ rows moved, non-canonical doubles per column), which the real-data rehearsal rea
 `pragma_table_info` does not list a generated column (`table_xinfo` does), so the write-log builder and
 `triggersCurrent.test.ts` see `amount_minor` and the mark specs' `watch` lists name `amount_minor` from
 step 1: step 3 needs no trigger change. Unit test: `moneyMinorRebuild.test.ts` (in-memory database).
-**Pilot:** migration 432, `credit_card_cupos` (hook `cardCuposMinor432.ts`; writer `ccAccountConfig.ts`
+**Pilot:** migration 434, `credit_card_cupos` (hook `cardCuposMinor434.ts`; writer `ccAccountConfig.ts`
 through `toMinorIn`; the demo generator and five test fixtures, dollar fixtures written as
 `toMinorIn(5000, "usd")` so the scale stays visible — a bare rename would be 100× off and no CHECK
 catches it). After editing an applied migration, delete `server/data/nw-tracker.test.db*`: the base
 records it as applied and keeps the old shape.
-**Card ledger:** migration 433 (`cardLedgerMinor433.ts`, foreign keys off: `cc_installment_purchases`
+**Card ledger:** migration 435 (`cardLedgerMinor435.ts`, foreign keys off: `cc_installment_purchases`
 has cascading children) moves the plans, their payments, prepayments and feed provenance
 (`stamp_tax`), manual and planted payments, header payment legs, annulled purchases, traspaso links,
 the feed close amounts and the facturado payment charges; each table keeps its column order (the
@@ -296,14 +296,14 @@ their actions, indexes, triggers, sequences equal but for the generated column),
 reader, no trigger `UPDATE OF` a moved column. The demo data holds rows only in the plans and their
 payments (pesos), so payload-diff exercises those two; the other nine move empty there and are
 proven by the real-data rehearsal.
-**Statements:** migration 434 (`cardStatementsMinor434.ts`) moves the six header amounts of
+**Statements:** migration 436 (`cardStatementsMinor436.ts`) moves the six header amounts of
 `cc_statements` and a line's `amount` and `cuota_amount` (all nullable); `amount_orig` stays a decimal
 (its `orig_currency` is any code the bank prints, not a `currencies` row, so it has no scale). Writers:
 `storedDocumentLine` rows keep amounts in the currency and `cards/lineRowWrites.ts` binds the coins
 (a restate that changes an amount or the currency writes both, or the generated amount would rescale);
 the header upsert in `ccStatementsImport.ts` the same. The rebuild also rewrites a trigger's
 `UPDATE OF` list (`cc_statement_lines_kind_au` re-derives a line's kind when its amount changes: keyed on
-the generated column it would never fire again). Checked as 433, every table with rows in the demo.
+the generated column it would never fire again). Checked as 435, every table with rows in the demo.
 
 - Filled by a migration hook (pure TS, inside the migration transaction) that reads every row, asserts
   it is within float noise of a whole coin of its currency (`toMinor`), and throws naming the first
@@ -320,7 +320,7 @@ the generated column it would never fire again). Checked as 433, every table wit
   until then the rebuild refuses a row in that currency. There is no boot check: no code writes
   `minor_digits`. The CASE lives only in the generated columns, which step 3 drops; the constraints
   never state the list (a nullable `_minor` column only requires a currency beside a value, so after
-  438 a new currency is a `currencies` row). Generated columns cannot read another table, so it cannot
+  440 a new currency is a `currencies` row). Generated columns cannot read another table, so it cannot
   join `currencies`.
 - `CHECK (amount > 0)` and similar become checks on `amount_minor`; indexes on `amount` move.
 - Triggers re-created in order (`tableTriggerReinstall.ts`, `movementFlowTrigger.ts`;
@@ -429,8 +429,8 @@ tolerances (their callers pass converted figures), the `Math.round(x * 100) / 10
 tax and payslip figures, `coinApportionment` (`apportionMinor` comes with its first step-2 caller).
 Proof: payload-diff against `c47d7ebef`.
 
-**Phase 2 — card tables:** step 1 for the group (built: `credit_card_cupos`, migration 432, and the card
-ledger, migration 433, statements and lines, migration 434; payload-diff against the previous commit
+**Phase 2 — card tables:** step 1 for the group (built: `credit_card_cupos`, migration 434, and the card
+ledger, migration 435, statements and lines, migration 436; payload-diff against the previous commit
 identical, 953 files), then step 2 (the card
 ledger: `ccBillingViews`, `ccBillingBalances`, `ccOwedWalk`, `ccGlance`, plan schedules and keys, the
 matchers in `matching/`, payment evidence keys), then step 3. Step 2's boundary swap is built: every SQL reader of
@@ -450,7 +450,7 @@ rounded at each step, so no coin moved. The snapshot comparison on real data is 
 **Phase 3 — movements family**, same three steps (the flow triggers read `amount` through step 2 and
 move to `amount_minor` before step 3).
 
-Step 1 runs in two migrations. **435, the leaves** (built; no other table's trigger writes into them):
+Step 1 runs in two migrations. **437, the leaves** (built; no other table's trigger writes into them):
 `f22_settlements` (pesos by law, a fixed-currency generated column), `us_f1040_settlements` (dollars),
 the two synthetic-transfer tables (`amount_clp`, pesos by source), `pending_arrivals`, `expense_entries`,
 `income_entries` (their own flow triggers read `NEW.amount`, which the generated column serves) and
@@ -459,14 +459,14 @@ merges and one F22 settlement migrated in the comparison, the other tables empty
 the per-table schema diff and the tests). The real-data audit (2026-12-15, a copy of that night's
 server snapshot) found every column of the group on the coin except six monthly totals of the retired
 Excel import («Total mensual (Gasto)», 2017–2018: the spreadsheet's unrounded sums, under half a peso
-each), copied into their flows and evidence; 435 rounds them to the peso first (decision 1, repaired in
+each), copied into their flows and evidence; 437 rounds them to the peso first (decision 1, repaired in
 the data; half up, decision 3), and the hook run on that copy rounded six, moved every table with no
-non-coin row and kept integrity and foreign keys. **436, the core** (built): `movements`, `flows`, `flow_evidence` and
+non-coin row and kept integrity and foreign keys. **438, the core** (built): `movements`, `flows`, `flow_evidence` and
 `flow_parts` together, since the flow insert triggers of the five source tables (`flowTriggerSpecs.ts`)
 write `flows` and `flow_evidence`, and a generated column cannot be inserted into: the specs now write
 `amount_minor` / `counter_amount_minor` / `stated_amount_minor` from each source's own integer (its
 currency is the flow's; a card line in another currency than its statement states 0, as before), and
-436 reinstalls all five in their places (the baseline-only `flow_movements_evidence_au` and
+438 reinstalls all five in their places (the baseline-only `flow_movements_evidence_au` and
 `flow_links_counterpart_movement_ad` write no amount). The same audit found `movements` (amount and
 counter amount), `flow_parts` and `flow_evidence` on the coin once the six totals are rounded, and
 `flow_evidence.stated_currency` always set. **`flow_parts` moved whole, with no legacy column** (user
@@ -476,7 +476,7 @@ read, so the table keeps `amount_minor` only, its readers divide by the flow's c
 (`assertFlowPartsKeepCurrency`; a merge moves parts only between flows of one currency; loan payment
 parts are written only on peso flows). The rebuild helper takes a parent-row currency for such a
 column (`currency: {parent}`, `legacy: false`, refusing a trigger that still reads the old name).
-Rehearsed on a copy of the 2026-12-15 server snapshot, 432→436 chained through the migration runner:
+Rehearsed on a copy of the 2026-12-15 server snapshot, 434→438 chained through the migration runner:
 every table moved with no non-coin row; per currency the row counts of movements, flows, evidence and
 parts are unchanged and the sums too, except the peso flows and evidence by the six rounded totals
 (under three pesos); the five flow insert and delete triggers equal the specs, the boot check passes,
@@ -493,7 +493,7 @@ every missing column) ends with no reader; the scanner misses fragments outside 
 double-quoted SQL, which the inventory found. The movements triggers still read the legacy columns
 until step 3. Payload-diff 0 on the test and demo databases.
 
-**Phase 4 — loans, payroll, dividends.** Step 1 is **437** (built): `loan_payments` (balance, minimum
+**Phase 4 — loans, payroll, dividends.** Step 1 is **439** (built): `loan_payments` (balance, minimum
 and maximum in the loan's currency, the UF at 4 decimals; principal, extra principal, interest, both
 insurances and the prepayment charge in the payment currency), `payroll_work_earnings.liquido`,
 `payslip_lines.amount` and `movement_dividend_details` gross and withholding (`per_share_amount` and
@@ -505,14 +505,14 @@ payslip's currency throws. Writers: `insertLoanPaymentRow` and the minimum edit 
 the payslip upsert, the dividend detail writer, the demo generator (its mortgage minimum and maximum
 now rounded to the UF's 4 decimals, not 5). A typed UF figure finer than 4 decimals (minimum, maximum,
 stated balance) is an input error (`requireLoanCoins`). The real-data audit found every column on the
-coin. Rehearsed on a copy of the 2026-12-15 server snapshot, 432→437: every value of the four tables
+coin. Rehearsed on a copy of the 2026-12-15 server snapshot, 434→439: every value of the four tables
 read back identical (69 loan rows, 99 payslips, 874 lines in pesos and dollars, 15 dividends), the
 payslip id sequence kept, integrity and foreign keys hold, every loan row rewritten through
 `insertLoanPaymentRow` and every dividend re-sent through its writer (unchanged) and rewritten read
 back equal, and the payroll breakdown builds in pesos and dollars (rolled back).
 
-**Step 3, every group at once: 438** (built). Every reader reads the coins after step 2, so one
-migration drops the 47 generated decimal columns of 432–437. Its hook first moves what the schema
+**Step 3, every group at once: 440** (built). Every reader reads the coins after step 2, so one
+migration drops the 47 generated decimal columns of 434–439. Its hook first moves what the schema
 still read through them: the card line kind triggers (no builder before; now `cards/lineKindTriggers.ts`,
 held by `triggersCurrent.test.ts`), the card line and movement flow insert triggers (their builders
 read `amount_minor`), and the F22 settlement identity index; then `ALTER TABLE … DROP COLUMN` per
@@ -520,12 +520,11 @@ column (SQLite refuses a drop a trigger, index or CHECK still names) and a check
 money column is left. No row moves. The full suite on the dropped schema, the `server/scripts` SQL
 prepared against it (one pre-existing break, `backfill-fx-bid-ask-from-movements.ts`, which reads
 `amount_clp`, gone since migration 169), payload-diff 0 on the test and demo databases. The real-data
-run is the final rehearsal's. `main` has numbered its own 432 and 433 meanwhile: the branch's 432–438
-are renumbered at the merge.
+run is the final rehearsal's. `main` numbered its own 432 and 433 meanwhile (the invariant checks, deployed): the branch's migrations were renumbered to 434–440 at the merge of `main` into the branch, before any was applied to a real database.
 
 **Phase 5 — cleanup** (built). There was never a boot check (see
-§5). The CASE scale is gone with the generated columns: the nullable `_minor` columns of 432–437 had
-carried it into a CHECK that refused any currency outside `MINOR_SCALES_V1`, which outlived 438 (a
+§5). The CASE scale is gone with the generated columns: the nullable `_minor` columns of 434–439 had
+carried it into a CHECK that refused any currency outside `MINOR_SCALES_V1`, which outlived 440 (a
 GBP card line would have been refused); `minorAmountColumnsSql` now writes `CHECK (<col>_minor IS NULL
 OR <currency> IS NOT NULL)` instead, a change to migrations applied only to rebuildable copies (the
 test and demo databases, the deleted rehearsal copies), and the rebuild itself still refuses a row in
@@ -590,7 +589,7 @@ proves the migrations on rows the synthetic data does not have (old imports, han
   apportionment).
 - **Converted figures are not money:** a frame figure that includes a converted stream stays a
   rounded decimal; forcing it through `toMinor` throws (correctly). The code must say which it holds.
-- **The CASE scale:** gone with the generated columns (438); the constraints never carry the list.
+- **The CASE scale:** gone with the generated columns (440); the constraints never carry the list.
 - **Quantities untouched:** the fund-holdings residue (§3) is not fixed by this plan (§9, decision 5).
 
 ## 8. Cost

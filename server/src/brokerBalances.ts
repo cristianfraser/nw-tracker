@@ -10,6 +10,10 @@
  * notifies once it stood for two reads in a row unchanged (under {@link brokerBalanceConditionKey},
  * once per difference), and a read that agrees resolves it. A difference that keeps changing is in
  * every read's verdict (the run log) but notifies only when it settles.
+ *
+ * Each verdict says whether the broker's movement list was compared since its difference appeared
+ * (`list_compared`, stamped by `stampBrokerListCompared` in brokerHoldings.ts): the feeder reads the
+ * list while it is false, so a list skipped for a pending order is read on a later run.
  */
 import type { BrokerBalancesApplyDetails, BrokerBalancesPayload, BrokerBalanceVerdict } from "nw-tracker-contracts";
 import { brokerAdapter } from "./brokerAdapter.js";
@@ -19,7 +23,7 @@ import { db } from "./db.js";
 import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import { isForeignCashAccountIn } from "./cashCurrency.js";
 import { foreignCashBalanceAt } from "./foreignCashAccounts.js";
-import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
+import { DIFFERENCE_NOTIFY_STREAK, nextMismatchStreak, settleDifference } from "./differenceStreak.js";
 import { pesosOrDollars } from "./ingestCurrencies.js";
 
 /** The notification a broker cash figure that stays off the ledger raises. */
@@ -30,9 +34,6 @@ export function brokerBalanceConditionKey(accountId: number, currency: string): 
   return `broker-balance:${accountId}:${currency}`;
 }
 
-/** Reads in a row with one unchanged difference before it notifies. */
-export const BROKER_BALANCE_NOTIFY_STREAK = 2;
-
 /** A broker cash account's ledger in its own currency at `ymd`, to the coin. */
 export function brokerCashLedgerBalance(accountId: number, currency: string, ymd: string): number {
   if (isHomeCurrency(currency)) return roundToCurrency(clpCashBalanceClpAt(accountId, ymd), currency);
@@ -40,12 +41,6 @@ export function brokerCashLedgerBalance(accountId: number, currency: string, ymd
     throw new Error(`account ${accountId} is a broker's ${currency.toUpperCase()} cash but is not a ${currency.toUpperCase()} cash account`);
   }
   return foreignCashBalanceAt(accountId, ymd);
-}
-
-/** The streak a verdict continues: the same difference as the previous read of the account and currency. */
-export function nextMismatchStreak(diff: number, previous: { status: string; diff: number; streak: number } | null): number {
-  if (diff === 0) return 0;
-  return previous != null && previous.status === "mismatch" && previous.diff === diff ? previous.streak + 1 : 1;
 }
 
 function fmt(n: number, currency: string): string {
@@ -60,7 +55,7 @@ export function formatBrokerBalanceVerdict(broker: string, v: Omit<BrokerBalance
   const sign = v.diff > 0 ? "+" : "";
   const wait = v.notified
     ? " — notified"
-    : v.streak < BROKER_BALANCE_NOTIFY_STREAK
+    : v.streak < DIFFERENCE_NOTIFY_STREAK
       ? " — waiting for the next read (a mail may still be on its way)"
       : "";
   const open = v.open_withdrawals.length > 0
@@ -92,13 +87,13 @@ export function applyBrokerBalances(payload: BrokerBalancesPayload, sourceRef: s
   const adapter = brokerAdapter(payload.broker);
   const ymd = chileWallClockAt(new Date(payload.read_at)).ymd;
   const previousOf = db.prepare(
-    `SELECT status, diff, streak FROM broker_balance_reads
+    `SELECT status, diff, streak, list_compared_at FROM broker_balance_reads
      WHERE account_id = ? AND currency = ? ORDER BY id DESC LIMIT 1`
   );
   const ins = db.prepare(
     `INSERT INTO broker_balance_reads
-       (broker, source_ref, read_at, currency, account_id, broker_cash, stated_json, stated_at, ledger_cash, diff, status, streak)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       (broker, source_ref, read_at, currency, account_id, broker_cash, stated_json, stated_at, ledger_cash, diff, status, streak, list_compared_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
   const verdicts: BrokerBalanceVerdict[] = [];
   for (const b of payload.balances) {
@@ -108,10 +103,13 @@ export function applyBrokerBalances(payload: BrokerBalancesPayload, sourceRef: s
     const brokerCash = roundToCurrency(b.cash, currency);
     const ledger = brokerCashLedgerBalance(accountId, currency, ymd);
     const diff = roundToCurrency(ledger - brokerCash, currency);
-    const previous = (previousOf.get(accountId, currency) as { status: string; diff: number; streak: number } | undefined) ?? null;
+    const previous =
+      (previousOf.get(accountId, currency) as { status: string; diff: number; streak: number; list_compared_at: string | null } | undefined) ?? null;
     const streak = nextMismatchStreak(diff, previous);
     const status = diff === 0 ? "ok" : "mismatch";
-    ins.run(payload.broker, sourceRef, payload.read_at, currency, accountId, brokerCash, JSON.stringify(b.stated), b.stated_at, ledger, diff, status, streak);
+    // A later read of the same difference carries the stamp of the list compared for it.
+    const listComparedAt = status === "mismatch" && streak > 1 ? (previous?.list_compared_at ?? null) : null;
+    ins.run(payload.broker, sourceRef, payload.read_at, currency, accountId, brokerCash, JSON.stringify(b.stated), b.stated_at, ledger, diff, status, streak, listComparedAt);
     const key = brokerBalanceConditionKey(accountId, currency);
     const verdict: Omit<BrokerBalanceVerdict, "line"> = {
       currency,
@@ -124,23 +122,23 @@ export function applyBrokerBalances(payload: BrokerBalancesPayload, sourceRef: s
       streak,
       notified: false,
       resolved: 0,
+      list_compared: status === "ok" || listComparedAt != null,
       open_withdrawals: openWithdrawals(payload.broker, currency),
     };
-    if (status === "ok") {
-      verdict.resolved = resolveAppMessages(key);
-    } else if (streak === BROKER_BALANCE_NOTIFY_STREAK) {
-      verdict.notified = true;
-      const stated = Object.entries(b.stated).map(([k, v]) => `${k} ${v}`).join(", ");
-      insertAppMessage(
-        "notification",
-        BROKER_BALANCE_DIFFERS_TITLE,
-        `${formatBrokerBalanceVerdict(payload.broker, verdict)}\n\n` +
-          `Two reads in a row found the same difference: a movement the ledger misses or holds twice ` +
-          `(a mail never imported, a movement entered twice, a withdrawal whose wire is not booked yet). ` +
-          `The broker also states: ${stated || "nothing else"}.`,
-        { conditionKey: key }
-      );
-    }
+    Object.assign(
+      verdict,
+      settleDifference(key, verdict, () => {
+        const stated = Object.entries(b.stated).map(([k, v]) => `${k} ${v}`).join(", ");
+        return {
+          title: BROKER_BALANCE_DIFFERS_TITLE,
+          body:
+            `${formatBrokerBalanceVerdict(payload.broker, { ...verdict, notified: true })}\n\n` +
+            `Two reads in a row found the same difference: a movement the ledger misses or holds twice ` +
+            `(a mail never imported, a movement entered twice, a withdrawal whose wire is not booked yet). ` +
+            `The broker also states: ${stated || "nothing else"}.`,
+        };
+      })
+    );
     verdicts.push({ ...verdict, line: formatBrokerBalanceVerdict(payload.broker, verdict) });
   }
   return { broker: payload.broker, verdicts };

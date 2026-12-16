@@ -75,7 +75,7 @@ export function storedDocumentLine(
 }
 
 /**
- * The amounts a line stores as coins of its currency (migration 434): a stored line states them in
+ * The amounts a line stores as coins of its currency (migration 436): a stored line states them in
  * the currency, the table keeps `<column>_minor` and reads the amount back through a generated column.
  */
 type StoredColumn = (typeof STORED)[number];

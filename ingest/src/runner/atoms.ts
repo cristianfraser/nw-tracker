@@ -224,6 +224,8 @@ export const ATOMS = {
   mortgageCardMatch: serverTaskAtom("mortgage_card_match_check", ["card-lines"], {
     run: form(DAILY, "Mortgage card match check", "mortgage_card_match_check"),
   }),
+  /** Units never below zero, the checking anchor the cartolas derive, links that resolve: findings notify, the step passes. */
+  ledgerIntegrity: serverTaskAtom("ledger_integrity_check", ["broker-movements", "checking-lines", "card-lines"], taskRunDry(DAILY, "ledger_integrity_check", "Ledger integrity check")),
   /** The pairers' work over what is stored, whether or not a mail was sent (wave 3). */
   transferNoticesSettle: serverTaskAtom("transfer_notices_settle", ["checking-lines", "transfer-notices"], taskRunDry(BOTH, "transfer_notices_settle", "Pair transfer notices"), ["checking-lines"]),
   incomingWiresSettle: serverTaskAtom("incoming_wires_settle", ["checking-lines", "transfer-notices"], taskRunDry(BOTH, "incoming_wires_settle", "Book incoming wires")),

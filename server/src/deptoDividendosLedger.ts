@@ -358,7 +358,7 @@ export type LoanPaymentRow = {
   prepayment_charge: number | null;
 };
 
-/** The money columns of `loan_payments` with the currency each is counted in (migration 437: coins, `<column>_minor`). */
+/** The money columns of `loan_payments` with the currency each is counted in (migration 439: coins, `<column>_minor`). */
 const LOAN_PAYMENT_MONEY_COLUMNS = [
   ["balance_after", "loan_currency"],
   ["min_payment", "loan_currency"],
@@ -422,7 +422,7 @@ export function deptoPieMovementIdSet(): Set<number> {
   return new Set(rows.map((r) => r.movement_id));
 }
 
-/** A stated figure of a `loan_payments` row as the count of coins the table stores (migration 437). */
+/** A stated figure of a `loan_payments` row as the count of coins the table stores (migration 439). */
 export function loanPaymentMinor(v: number | null, currency: string): number | null {
   return v == null ? null : toMinorIn(v, currency);
 }

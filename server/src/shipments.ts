@@ -167,8 +167,26 @@ export function printedCarrierKey(printed: string): string {
   return collapseSpaces(foldAccents(printed)).toLowerCase();
 }
 
+/**
+ * The public page a person opens to track a number: its carrier's own (DHL Supply Chain Chile's is
+ * where Apple's «trackshipment» link lands; 17TRACK does not know those numbers), else 17TRACK's,
+ * with `fc` naming the carrier when the printed name maps to a 17TRACK code (else it detects it).
+ */
+export function trackingPage(
+  s: Pick<ShipmentRow, "carrier" | "carrier_printed"> & { tracking_ref: string }
+): { site: TrackingReader; url: string } {
+  if (s.carrier === "dhl_supply_chain_cl") {
+    const q = new URLSearchParams({ c: "CL", lang: "ES", num: s.tracking_ref });
+    return { site: s.carrier, url: `https://mysctrackandtrace.dhl.com/cview/search?${q.toString()}` };
+  }
+  const hash = new URLSearchParams({ nums: s.tracking_ref });
+  const fc = track17CarrierOf(s);
+  if (fc != null) hash.set("fc", String(fc));
+  return { site: "track17", url: `https://t.17track.net/en#${hash.toString()}` };
+}
+
 /** The 17TRACK carrier code the shipment's printed carrier name maps to, if any. */
-function track17CarrierOf(s: ShipmentRow): number | null {
+function track17CarrierOf(s: Pick<ShipmentRow, "carrier_printed">): number | null {
   if (s.carrier_printed == null) return null;
   const row = db
     .prepare(`SELECT track17_carrier FROM track17_printed_carriers WHERE printed_key = ?`)
@@ -588,7 +606,13 @@ export function listOpenShipments(today: string): OpenShipment[] {
       stage: r.carrier_stage,
       last_event: r.last_event_at == null ? null : { at: r.last_event_at, place: r.last_event_place },
       stale: r.last_event_at != null && chileWallClockAt(new Date(r.last_event_at)).ymd <= staleOnOrBefore,
-      tracking: { carrier: r.carrier, carrier_printed: r.carrier_printed, ref: r.tracking_ref, enabled: r.tracking_enabled === 1 },
+      tracking: {
+        carrier: r.carrier,
+        carrier_printed: r.carrier_printed,
+        ref: r.tracking_ref,
+        enabled: r.tracking_enabled === 1,
+        page: r.tracking_ref == null ? null : trackingPage({ ...r, tracking_ref: r.tracking_ref }),
+      },
     });
   }
   // Dated by their first day; one with no date yet stands on today.

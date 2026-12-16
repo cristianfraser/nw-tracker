@@ -17,10 +17,22 @@
  *   `open` while Fintual's request mail is on file unbooked, else a problem;
  * - only movements Fintual dated after the last read whose balance agreed with the ledger: a gap
  *   older than that is a problem for a person (the ledger agreed with it once, so it is something
- *   else), and with no agreeing read on file nothing is written.
+ *   else), and with no agreeing read on file nothing is written;
+ * - with the shares Fintual stated beside the list (`holdings`), a buy, sell or dividend of a symbol
+ *   the cash gate holds back is written when Fintual dated it after the earlier of the last agreeing
+ *   cash read and the last agreeing shares read of that symbol (a dividend and its reinvestment net
+ *   to zero dollars, so cash kept agreeing while the shares did not). Those writes are kept only
+ *   when the symbol's units at Fintual then equal the shares stated (a symbol Fintual does not list
+ *   holds none); otherwise that symbol's relaxed writes roll back, a savepoint each, and are
+ *   reported. A symbol whose relaxed movements hold no buy or sell is not relaxed: a dividend alone
+ *   moves no shares, so the proof would say nothing about it.
  *
  * Ledger rows of the wallet no listed movement stands for are reported (`ledger_only`) as problems:
- * in the app, not at Fintual.
+ * in the app, not at Fintual. A paired buy or sell whose shares differ from the fill's by more than
+ * `HOLDING_SHARES_EPS` is a problem too (pairing is by dollars; the row is reported, never restated).
+ *
+ * Applying a list stamps the latest dollar-cash and holdings differences as compared
+ * (`stampBrokerListCompared`), so the feeder reads the list again only for a new difference.
  */
 import { minorAmountSql } from "./moneySql.js";
 import { roundToMinorIn } from "./displayUnits.js";
@@ -32,7 +44,9 @@ import { BROKER_SETTLEMENT_WINDOW_DAYS, fintualClpBalanceAccountId, fintualUsdAc
 import { accountsWithEquityTicker, accountsWithEquityTickerAtBroker, equityTickerForAccount } from "./accountEquityTicker.js";
 import { SAVINGS_EARNINGS_FLOW_KIND } from "./cashAccountInterest.js";
 import { claimLedgerRows, type LedgerCandidate } from "./matching/ledgerClaims.js";
-import { signedNativeDeltaForAccountMovement } from "./movementTransfer.js";
+import { signedNativeDeltaForAccountMovement, transferFromLegUnits, transferToLegUnits } from "./movementTransfer.js";
+import { HOLDING_SHARES_EPS, stampBrokerListCompared, stockUnitsAtBroker } from "./brokerHoldings.js";
+import { chileWallClockAt } from "./chileDate.js";
 
 /** A withdrawal's wire lands on its value day, a few business days after Fintual executes it. */
 const WITHDRAWAL_WIRE_DAYS = 10;
@@ -49,6 +63,7 @@ type LedgerRow = {
   counter_currency: string | null;
   flow_kind: string | null;
   units_delta: number | null;
+  counter_units_delta: number | null;
 };
 
 type Row = BrokerMovementsApplyDetails["movements"][number];
@@ -75,7 +90,7 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
   const ledger = db
     .prepare(
       `SELECT id, occurred_on, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency,
-              ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, flow_kind, units_delta
+              ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, flow_kind, units_delta, counter_units_delta
        FROM movements WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?
        ORDER BY occurred_on, id`
     )
@@ -87,6 +102,17 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
     )
     .get(wallet) as { read_at: string } | undefined;
   const writableAfterMs = lastAgreeing ? Date.parse(lastAgreeing.read_at) : null;
+
+  // The shares gate: per symbol, the earlier of the last agreeing cash and shares reads.
+  const statedShares = payload.holdings == null ? null : new Map(payload.holdings.map((h) => [h.symbol, Number(h.shares)]));
+  const lastAgreeingShares = db.prepare(
+    `SELECT read_at FROM broker_holding_reads WHERE broker = 'fintual' AND symbol = ? AND status = 'ok' ORDER BY id DESC LIMIT 1`
+  );
+  const relaxedAfterMs = (ticker: string): number | null => {
+    if (statedShares == null || writableAfterMs == null) return null;
+    const ok = lastAgreeingShares.get(ticker) as { read_at: string } | undefined;
+    return ok == null ? null : Math.min(writableAfterMs, Date.parse(ok.read_at));
+  };
 
   const holders = new Map<string, number[]>();
   const holdersOf = (ticker: string): number[] => {
@@ -180,7 +206,22 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
     )
     .all() as { gross_amount: number }[];
 
-  type Write = { index: number; write: () => number };
+  // Pairing is by dollars: a paired trade whose shares differ from the fill's is a problem.
+  movements.forEach((m, i) => {
+    const id = claimed[i];
+    if ((m.kind !== "buy" && m.kind !== "sell") || id == null || m.units == null) return;
+    const r = byId.get(id)!;
+    const booked = Math.abs((m.kind === "buy" ? transferToLegUnits(r) : transferFromLegUnits(r)) ?? 0);
+    if (Math.abs(booked - Number(m.units)) > HOLDING_SHARES_EPS) {
+      problems.push(
+        `movement ${id} (${r.occurred_on} ${m.kind} ${m.ticker} ${m.amount.toFixed(2)} usd) books ${booked} shares, Fintual's fill states ${m.units}`
+      );
+    }
+  });
+
+  /** `relaxed`: written under the shares gate, kept only by its symbol's proof (`stock`, the account). */
+  type Relaxed = { symbol: string; stock: number; why: string; what: string };
+  type Write = { index: number; write: () => number; relaxed?: Relaxed };
   const writes: Write[] = [];
   const rows: Row[] = movements.map((m, i) => {
     const base: Row = { occurred_on: m.occurred_on, kind: m.kind, amount: m.amount, currency: "usd", legs: "", units: m.units, state: "", detail: null };
@@ -203,12 +244,17 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
       problems.push(`${what} — no transfer out of the wallet for it, and no unbooked withdrawal request mail; enter it by hand`);
       return { ...base, state: "manual", detail: "withdrawals are booked from the wire mails" };
     }
+    let relaxedWhy: string | null = null;
     if (writableAfterMs == null || Date.parse(m.occurred_at) <= writableAfterMs) {
       const why = writableAfterMs == null
         ? "no read of the wallet balance has agreed with the ledger yet, so nothing is booked from the list"
-        : `older than the last read that agreed with the ledger (${lastAgreeing!.read_at})`;
-      problems.push(`${what} — not in the ledger, ${why}; enter it by hand`);
-      return { ...base, state: "manual", detail: why };
+        : `older than the last read that agreed with the ledger (${lastAgreeing?.read_at})`;
+      const sharesAfter = (m.kind === "buy" || m.kind === "sell" || m.kind === "dividend") && m.ticker != null ? relaxedAfterMs(m.ticker) : null;
+      if (sharesAfter == null || Date.parse(m.occurred_at) <= sharesAfter) {
+        problems.push(`${what} — not in the ledger, ${why}; enter it by hand`);
+        return { ...base, state: "manual", detail: why };
+      }
+      relaxedWhy = why;
     }
     if (m.incomplete) {
       problems.push(`${what} — not in the ledger and cannot be written: ${m.incomplete}`);
@@ -247,6 +293,7 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
           index: i,
           write: () =>
             insertMovement({ fromAccountId: from, toAccountId: to, amount: m.amount, currency: "usd", occurredOn: m.occurred_on, note, unitsDelta: m.kind === "dividend" ? null : m.units, flowKind }),
+          ...(relaxedWhy == null || m.ticker == null ? {} : { relaxed: { symbol: m.ticker, stock, why: relaxedWhy, what } }),
         });
         return { ...base, legs: `${from} → ${to}`, state: "new" };
       }
@@ -263,15 +310,62 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
     problems.push(`movement ${r.movement_id} (${r.occurred_on}, ${r.amount.toFixed(2)} usd, ${r.flow_kind ?? "no flow kind"}) is in the app but not in Fintual's list`);
   }
 
-  if (writes.length > 0) {
+  // A symbol's relaxed movements stand only with a buy or sell among them (see the header).
+  const relaxedBySymbol = new Map<string, { relaxed: Relaxed; writes: Write[] }>();
+  for (const w of writes) {
+    if (w.relaxed == null) continue;
+    const g = relaxedBySymbol.get(w.relaxed.symbol);
+    if (g) g.writes.push(w);
+    else relaxedBySymbol.set(w.relaxed.symbol, { relaxed: w.relaxed, writes: [w] });
+  }
+  const unproven = new Set<Write>();
+  for (const { writes: group } of relaxedBySymbol.values()) {
+    if (group.some((w) => movements[w.index]?.kind !== "dividend")) continue;
+    for (const w of group) {
+      unproven.add(w);
+      const r = requireRow(rows, w.index);
+      const why = `${w.relaxed?.why}; a dividend alone moves no shares, so the shares gate cannot prove it`;
+      problems.push(`${w.relaxed?.what} — not in the ledger, ${why}; enter it by hand`);
+      Object.assign(r, { state: "manual", legs: "", detail: why });
+    }
+  }
+
+  stampBrokerListCompared("fintual", payload.read_at);
+  let inserted = 0;
+  const cashGated = writes.filter((w) => w.relaxed == null);
+  if (cashGated.length > 0) {
     db.transaction(() => {
-      for (const w of writes) rows[w.index]!.detail = `movement ${w.write()}`;
+      for (const w of cashGated) requireRow(rows, w.index).detail = `movement ${w.write()}`;
     })();
+    inserted += cashGated.length;
+  }
+  const readDay = chileWallClockAt(new Date(payload.read_at)).ymd;
+  for (const [symbol, { relaxed, writes: group }] of relaxedBySymbol) {
+    if (group.some((w) => unproven.has(w))) continue;
+    const stock = relaxed.stock;
+    const stated = statedShares?.get(symbol) ?? 0;
+    let units = 0;
+    try {
+      // Nested in the receiver's transaction: a savepoint, rolled back alone by the throw.
+      db.transaction(() => {
+        for (const w of group) requireRow(rows, w.index).detail = `movement ${w.write()}`;
+        units = stockUnitsAtBroker(stock, wallet, readDay);
+        if (Math.abs(units - stated) > HOLDING_SHARES_EPS) throw new SharesProofFailed();
+      })();
+      inserted += group.length;
+    } catch (e) {
+      if (!(e instanceof SharesProofFailed)) throw e;
+      const why = `${relaxed.why}; written under the shares gate, the app would hold ${units} ${symbol} at Fintual, Fintual states ${stated} — rolled back`;
+      for (const w of group) {
+        problems.push(`${w.relaxed?.what} — not in the ledger, ${why}; enter it by hand`);
+        Object.assign(requireRow(rows, w.index), { state: "manual", legs: "", detail: why });
+      }
+    }
   }
   return {
     movements: rows,
     movements_blocked: false,
-    inserted: writes.length,
+    inserted,
     duplicates: rows.filter((r) => r.state === "duplicate").length,
     breakdowns_written: 0,
     problems,
@@ -281,3 +375,12 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
   };
 }
 
+
+/** Thrown inside a symbol's savepoint when its units disagree with Fintual's shares: rolls back that symbol alone. */
+class SharesProofFailed extends Error {}
+
+function requireRow(rows: Row[], index: number): Row {
+  const r = rows[index];
+  if (r == null) throw new Error(`Fintual wallet list: no row ${index}`);
+  return r;
+}

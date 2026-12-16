@@ -304,6 +304,12 @@ export async function runDailyPoll(x: StepRunner, o: DailyPollOptions): Promise<
     await runAtom(y, A.santanderStatements, o.dryRun ? "report" : "apply");
   });
 
+  // 6b. The ledger's invariants (units never below zero, the checking anchor the cartolas derive,
+  // links that resolve) over everything the run wrote: findings are keyed notifications, the step passes.
+  unit("ledger-integrity", [statementJson], async (y) => {
+    await runAtom(y, A.ledgerIntegrity, o.dryRun ? "dry" : "run");
+  });
+
   // 7. The off-machine copy of cfraser/ into Google Drive, last: once every other unit settled
   // nothing else writes under cfraser/ (lock files, renames, inbox moves), so the file list holds.
   unit("cfraser-backup", [statementJson], async (y) => {

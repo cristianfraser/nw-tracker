@@ -2,7 +2,7 @@ import type { Database as DatabaseType } from "better-sqlite3";
 import { logMinorRebuild, MINOR_SCALES_V1, minorAmountColumnsSql, rebuildWithMinorColumns } from "./moneyMinorRebuild.js";
 
 /**
- * Migration 434: the card statements' header amounts and their lines' amounts stored in minor units
+ * Migration 436: the card statements' header amounts and their lines' amounts stored in minor units
  * (docs/money-integers-plan.md §5.1). Each table keeps its columns in their order, the amount's
  * integer twin where the amount was, and its other generated column (`source_kind`). The lines' kind
  * trigger, keyed on `UPDATE OF … amount …`, follows the integer (`rebuildWithMinorColumns`).
@@ -78,7 +78,7 @@ const LINES = `CREATE TABLE "cc_statement_lines__minor" (
   flow_id INTEGER REFERENCES flows(id) ON DELETE SET NULL
 )`;
 
-export function runCardStatementsMinor434(dbi: DatabaseType): void {
+export function runCardStatementsMinor436(dbi: DatabaseType): void {
   for (const t of [
     { table: "cc_statements", columns: HEADER_AMOUNTS, createSql: STATEMENTS },
     { table: "cc_statement_lines", columns: ["amount", "cuota_amount"], createSql: LINES },
@@ -86,10 +86,10 @@ export function runCardStatementsMinor434(dbi: DatabaseType): void {
     const report = rebuildWithMinorColumns(dbi, {
       table: t.table,
       scales,
-      label: "migration 434",
+      label: "migration 436",
       columns: t.columns.map((column) => ({ column, currency })),
       createSql: t.createSql,
     });
-    logMinorRebuild("migration 434", report);
+    logMinorRebuild("migration 436", report);
   }
 }

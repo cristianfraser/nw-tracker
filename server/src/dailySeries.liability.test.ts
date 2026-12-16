@@ -108,6 +108,41 @@ describe("getBucketDailySeries — credit card", () => {
     expect(totalPl).toBe(-9000);
   });
 
+  it("takes the balance the card opens with as borrowing, not as the day's loss", () => {
+    if (ccId == null || leafSlug == null) return;
+    // A bucket that has a value before the card's first owed day (an asset beside it).
+    const assetLeaf = db
+      .prepare(`SELECT id, slug FROM asset_groups WHERE slug LIKE 'brokerage_acciones__%' LIMIT 1`)
+      .get() as { id: number; slug: string } | undefined;
+    if (!assetLeaf) return;
+    const assetId = Number(
+      db
+        .prepare(
+          `INSERT INTO accounts (asset_group_id, name, notes, import_key)
+           VALUES (?, 'Vitest · daily liability asset', 'vitest-daily-liab-asset', 'vitest-daily-liab-asset')`
+        )
+        .run(assetLeaf.id).lastInsertRowid
+    );
+    db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, '2037-04-01', 1000000, 'clp')`).run(assetId);
+    clearAggregationCache();
+    try {
+      const s = getBucketDailySeries([...refs(), { account_id: assetId, bucket_slug: assetLeaf.slug }], {
+        unit: "clp",
+        days: 10,
+        now: NOW,
+      });
+      const open = s.points.find((p) => p.as_of_date === "2037-04-14");
+      const before = s.points.find((p) => p.as_of_date === "2037-04-13");
+      expect(before?.value).toBe(1000000);
+      expect(open?.pl).toBe(0);
+      expect(open?.flow).toBe(-500000);
+    } finally {
+      db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(assetId);
+      db.prepare(`DELETE FROM accounts WHERE id = ?`).run(assetId);
+      clearAggregationCache();
+    }
+  });
+
   it("keeps the liability identity on every day: pl = prior − owed − flow", () => {
     if (ccId == null) return;
     const s = getBucketDailySeries(refs(), { unit: "clp", days: 5, now: NOW });

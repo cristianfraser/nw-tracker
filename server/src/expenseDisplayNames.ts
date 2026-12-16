@@ -409,18 +409,34 @@ export function loadDisplayNameContext(
   };
 }
 
-/** A bank merchant through the catalog: cleaned, processor prefix off, then looked up. */
-function catalogMerchant(
-  raw: string,
-  catalog: VendorCatalog,
-  printed: VendorNamePrint = "statement"
-): {
+type CatalogMerchant = {
   name: string;
   processor: string | null;
   listed: string | null;
   brand: string | null;
   choices: ExpenseDisplayNames["branch_choices"] | null;
-} {
+};
+
+/**
+ * Each loaded catalog's answers by printed form and merchant text: a catalog is read once per build
+ * and never changed, and the lines print the same merchants over and over. Frozen: lines share them.
+ */
+const catalogMerchantAnswers = new WeakMap<VendorCatalog, Map<string, Readonly<CatalogMerchant>>>();
+
+/** A bank merchant through the catalog: cleaned, processor prefix off, then looked up. */
+function catalogMerchant(raw: string, catalog: VendorCatalog, printed: VendorNamePrint = "statement"): Readonly<CatalogMerchant> {
+  let answers = catalogMerchantAnswers.get(catalog);
+  if (!answers) catalogMerchantAnswers.set(catalog, (answers = new Map()));
+  const key = `${printed}\u0000${raw}`;
+  const known = answers.get(key);
+  if (known) return known;
+  const found = Object.freeze(lookUpCatalogMerchant(raw, catalog, printed));
+  if (found.choices) Object.freeze(found.choices);
+  answers.set(key, found);
+  return found;
+}
+
+function lookUpCatalogMerchant(raw: string, catalog: VendorCatalog, printed: VendorNamePrint): CatalogMerchant {
   const cleaned = cleanBankMerchant(raw);
   const { name, processor } = splitProcessorPrefix(cleaned);
   for (const key of [name, cleaned]) {
@@ -476,6 +492,19 @@ function recurringPostedListed(
  * else that name with its catalog brand.
  */
 function cutMerchantListed(raw: string, accountId: number, ctx: DisplayNameContext): { listed: string; brand: string | null } | null {
+  let answers = cutMerchantAnswers.get(ctx);
+  if (!answers) cutMerchantAnswers.set(ctx, (answers = new Map()));
+  const key = `${accountId}\u0000${raw}`;
+  if (answers.has(key)) return answers.get(key)!;
+  const found = lookUpCutMerchantListed(raw, accountId, ctx);
+  answers.set(key, found && Object.freeze(found));
+  return found;
+}
+
+/** {@link cutMerchantListed}'s answers per build context, by account and merchant text. */
+const cutMerchantAnswers = new WeakMap<DisplayNameContext, Map<string, Readonly<{ listed: string; brand: string | null }> | null>>();
+
+function lookUpCutMerchantListed(raw: string, accountId: number, ctx: DisplayNameContext): { listed: string; brand: string | null } | null {
   const folded = foldVendorName(raw);
   if (!folded || folded.length > WEB_PASTE_MERCHANT_TRUNCATION_WIDTH) return null;
   const longer = (ctx.cardMerchantsByAccount.get(accountId) ?? []).filter(

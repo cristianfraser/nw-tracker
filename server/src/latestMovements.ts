@@ -1,5 +1,5 @@
 /**
- * The home dashboard's «Últimos movimientos» table (`GET /api/dashboard/latest-movements`): the
+ * The home dashboard's «Últimos movimientos» table (`latest_movements` of the page bundle, `dashboardPageBundle.ts`): the
  * newest movements, each on the day it happened. Read from the inputs the flows overview caches —
  * the expense lines the Expenses page builds (`cachedFlowsExpenseLines`) and the income the income
  * page counts (`cachedFlowsIncome`) — so there is no second pipeline.
@@ -59,7 +59,7 @@ import {
 import { isPreTaxExpenseLine, type FlowCcExpenseLineRow } from "./flowsExpenses.js";
 import { cachedFlowsExpenseLines, cachedFlowsIncome, type FlowsOverviewIncome } from "./flowsOverview.js";
 
-export const LATEST_MOVEMENTS_DEFAULT_LIMIT = 15;
+/** The rows the page bundle lists: the whole window the home tile scrolls through. */
 export const LATEST_MOVEMENTS_MAX_LIMIT = 100;
 
 /** A line the Expenses page lists in «Total» mode (counted or not), cuota lines aside. */

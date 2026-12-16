@@ -58,7 +58,7 @@ export type MinorRebuildSpec = {
 /** Per moved column: rows read, rows whose stored double differs from the coins' double. */
 export type MinorRebuildReport = { table: string; rows: number; nonCanonical: Record<string, number> };
 
-/** Copied from `isWholeCoin` (contracts `formats/money.ts`) when migration 432 was written. */
+/** Copied from `isWholeCoin` (contracts `formats/money.ts`) when migration 434 was written. */
 function isWholeCoin(amount: number, minorDigits: number): boolean {
   if (!Number.isFinite(amount)) return false;
   const inCoins = amount * 10 ** minorDigits;
@@ -69,12 +69,12 @@ function isWholeCoin(amount: number, minorDigits: number): boolean {
 export type MinorScales = Readonly<Record<string, number>>;
 
 /**
- * The scales of migration 432's time (`currencies.minor_digits`; KRW, JPY and HKD ahead of their
+ * The scales of migration 434's time (`currencies.minor_digits`; KRW, JPY and HKD ahead of their
  * `currencies` rows, which the market-data plan adds — a scale with no row is never used), frozen: a migration states the
  * version it was written with, so a fresh database and a migrated one build the same generated
  * columns. A new currency is a new version (and a rebuild of every moved table that must take it);
  * until then a moved column has no scale for it: its generated amount is NULL (a NOT NULL amount
- * refuses the row). The generated columns live until migration 438 drops them. Every rebuild
+ * refuses the row). The generated columns live until migration 440 drops them. Every rebuild
  * asserts the `currencies` rows agree with the version it is given.
  */
 export const MINOR_SCALES_V1: MinorScales = { clp: 1, usd: 100, eur: 100, uf: 10000, krw: 1, jpy: 1, hkd: 100 };
@@ -91,7 +91,7 @@ function scaleCaseSql(scales: MinorScales, currencyExpr: string): string {
  * (an integer, never a REAL — `typeof` — plus the caller's `checks` written on it) and `<column>` as
  * `<column>_minor` ÷ its currency's scale, VIRTUAL. `notNull`: both columns NOT NULL; otherwise a
  * non-null amount needs a currency. The scale list stays out of the constraints: the rebuild refuses a
- * row in a currency the version lacks, and the generated column goes in migration 438, after which a
+ * row in a currency the version lacks, and the generated column goes in migration 440, after which a
  * new currency is a `currencies` row (the currency columns reference it).
  */
 export function minorAmountColumnsSql(

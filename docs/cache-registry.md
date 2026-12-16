@@ -53,7 +53,14 @@ the proxy basket, the symbol registry) it does not list. The flows inputs list t
 series' currency decides an account's holding), never a price: a new close keeps them, a rate row
 drops them whole. They read no state outside the database either, so the historical market notice
 leaves them (`historical` blank below); `flowsInputsMarketReads.test.ts` builds them with every
-other market table hidden and checks they never read the global sync state.
+other market table hidden and checks they never read the global sync state. A family that declares
+`ignoresTables` likewise ignores the rows of those logged tables: the flows inputs ignore an
+import's batch record, the brokers' instrument registry, card promotions, shipments and their
+stores and orders, bill rows, dividend notices, receipt items and the AFC's reads, so a write of
+one keeps the expense lines (the payloads built on them rebuild without them). It is a deny-list,
+so a new table reaches them until shown unread; the same test pins it for any data, not only the
+test's: every module whose SQL reads an ignored table must be outside the modules the inputs
+import, at any depth.
 
 | family | prefix | reads | scoped | historical | live tick | tx | response |
 |---|---|---|---|---|---|---|---|

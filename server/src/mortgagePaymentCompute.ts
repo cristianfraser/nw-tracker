@@ -35,7 +35,7 @@ export type MortgagePaymentComputeResult = {
 
 /**
  * A figure typed in the loan's currency (a minimum or maximum payment, a stated balance) is a whole
- * coin of it, as `loan_payments` stores it (migration 437): more decimals is a typo, refused here.
+ * coin of it, as `loan_payments` stores it (migration 439): more decimals is a typo, refused here.
  */
 export function requireLoanCoins(figures: Readonly<Record<string, number | null>>): void {
   const digits = currencyMinorDigits(DEPTO_LOAN_CURRENCY);

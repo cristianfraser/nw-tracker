@@ -95,7 +95,7 @@ function incomeFlowValues(a: string): string {
     NULL, NULL, ${a}.source`;
 }
 
-/** The flow columns the insert triggers write: amounts as coins of their currencies (migration 436). */
+/** The flow columns the insert triggers write: amounts as coins of their currencies (migration 438). */
 export const FLOW_COLUMNS = `kind, from_account_id, to_account_id, from_party_id, to_party_id, occurred_on, amount_minor, currency,
   counter_amount_minor, counter_currency, description`;
 

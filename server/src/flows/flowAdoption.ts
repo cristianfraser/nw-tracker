@@ -82,7 +82,7 @@ export function refreshFlowFromEvidence(flowId: number, dbHandle: Database = db)
 }
 
 /**
- * A flow's parts are counted in its currency (`flow_parts.amount_minor`, migration 436): a flow
+ * A flow's parts are counted in its currency (`flow_parts.amount_minor`, migration 438): a flow
  * holding parts never changes currency, or every part would be read in another coin.
  */
 export function assertFlowPartsKeepCurrency(flowId: number, currency: string, dbHandle: Database = db): void {

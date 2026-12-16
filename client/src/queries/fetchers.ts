@@ -3,6 +3,7 @@ import { api } from "../api";
 import type {
   AccountListRow,
   UpcomingPaymentsDto,
+  LatestMovementsResponse,
   DashboardNavContextResponse,
   DashboardResponse,
   GroupMonthlyPerformanceResponse,
@@ -20,6 +21,8 @@ export type DashboardBundle = {
   inversionesPerf: InversionesPerfMonthlyResponse | null;
   /** Null only on a placeholder bundle: unknown until the server answers (pesos in both units). */
   upcomingPayments: UpcomingPaymentsDto | null;
+  /** «Últimos movimientos» (the whole window the tile scrolls through); null only on a placeholder bundle. */
+  latestMovements: LatestMovementsResponse | null;
 };
 
 export async function fetchDashboardBundle(unit: DisplayUnit): Promise<DashboardBundle> {
@@ -29,6 +32,7 @@ export async function fetchDashboardBundle(unit: DisplayUnit): Promise<Dashboard
     ts: bundle.ts,
     inversionesPerf: bundle.inversionesPerf,
     upcomingPayments: bundle.upcoming_payments,
+    latestMovements: bundle.latest_movements,
   };
 }
 

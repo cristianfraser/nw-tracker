@@ -13,7 +13,8 @@
  *     `valuation` families read every logged table but {@link EXPENSE_METADATA_TABLES}, `any`
  *     families read them all;
  *   - a family that declares `marketReads` reads only those of the {@link MARKET_DATA_TABLES}: a
- *     row (mark or write) of another market table leaves it;
+ *     row (mark or write) of another market table leaves it; one that declares `ignoresTables`
+ *     reads none of those logged tables, so a row of one leaves it;
  * - a historical market-data notice (`invalidateMarketDataAggregations("historical")`: EOD closes,
  *   fx/UF rows, fund units written by this process, and the sync state no table holds): the
  *   families with `historicalMarket`;
@@ -45,6 +46,13 @@ export type CacheFamily = {
    * leaves its entries. Unset: every one. Pinned by a test that hides the others during a build.
    */
   marketReads?: readonly string[];
+  /**
+   * Logged tables outside the {@link MARKET_DATA_TABLES} no build of the family reads: a row (mark
+   * or write) of one leaves its entries (an import's batch record, a broker's instrument registry).
+   * A deny-list, so a new table reaches the family until shown unread. Pinned by a test that finds
+   * every module reading a listed table and checks the family's modules import none of them.
+   */
+  ignoresTables?: readonly string[];
   liveTick: "keep" | "affected";
   bypassInTransaction: boolean;
   response: boolean;
@@ -87,9 +95,10 @@ export const MARKET_DATA_TABLES: ReadonlySet<string> = new Set([
   "watchlist_composite_positions",
 ]);
 
-/** Whether a change of `table` reaches `family` (a table outside the market tables always does). */
+/** Whether a change of `table` reaches `family`: a table it declares, or any when it declares none. */
 export function familyReadsTable(family: CacheFamily, table: string): boolean {
-  return family.marketReads == null || !MARKET_DATA_TABLES.has(table) || family.marketReads.includes(table);
+  if (MARKET_DATA_TABLES.has(table)) return family.marketReads == null || family.marketReads.includes(table);
+  return !(family.ignoresTables ?? []).includes(table);
 }
 
 const aggregation = { bypassInTransaction: false, response: false } as const;
@@ -135,14 +144,15 @@ export const CACHE_FAMILIES: Readonly<Record<string, CacheFamily>> = {
    * the order by yesterday's close. They read no live price, so a tick keeps them.
    */
   group_tab_rows: { prefix: "group.tab_rows|", reads: "valuation", accountScoped: false, historicalMarket: true, liveTick: "affected", ...pagePart },
-  /** The home page bundle (`dashboard.page_bundle|<unit>`); «Upcoming» reads bill rows and declared payments. */
   /** A Rentabilidad table's benchmark comparison (`benchmarkComparison.ts`), per scope, benchmark and unit. */
   benchmark_comparison: { prefix: "benchmark.comparison|", reads: "valuation", accountScoped: false, historicalMarket: true, liveTick: "affected", ...pagePart },
+  /** The home page bundle (`dashboard.page_bundle|<unit>`); «Upcoming» reads bill rows and declared payments. */
   home_bundle: { prefix: DASHBOARD_PAGE_BUNDLE_PREFIX, reads: "any", accountScoped: false, historicalMarket: true, liveTick: "affected", ...response },
   /**
    * Pieces of the home bundle that a stock price does not reach («Upcoming» with the money coming
-   * in, the fx coverage): their own entries, so a live tick rebuilds the bundle without them. They
-   * record what live inputs they read, like any tracked entry (the live dollar, `$fx`).
+   * in, the fx coverage, «Últimos movimientos»): their own entries, so a live tick rebuilds the
+   * bundle without them. They record what live inputs they read, like any tracked entry (the live
+   * dollar, `$fx`).
    */
   home_bundle_parts: { prefix: `${DASHBOARD_PAGE_BUNDLE_PREFIX}part|`, reads: "any", accountScoped: false, historicalMarket: true, liveTick: "affected", ...pagePart },
   account_detail_bundle: { prefix: `${DASHBOARD_PAGE_BUNDLE_PREFIX}account_detail|`, reads: "any", accountScoped: false, historicalMarket: true, liveTick: "affected", ...response },
@@ -166,6 +176,11 @@ export const CACHE_FAMILIES: Readonly<Record<string, CacheFamily>> = {
    * a fund series' currency and an instrument's registered facts (`market_symbols`: an account's
    * holding); UF is listed for UF-denominated flows.
    * Never a price: a new close leaves them (`flowsInputsMarketReads.test.ts`).
+   *
+   * Of the other logged tables they read none of `ignoresTables` (no module that reads one is
+   * imported by theirs): a write of one — an import's batch record, the brokers' instrument
+   * registry, card promotions, shipments, bill rows, the AFC's reads — leaves them, so the
+   * bundles built on them rebuild without the expense lines.
    */
   flows_inputs: {
     prefix: "flows.overview.inputs|",
@@ -173,6 +188,11 @@ export const CACHE_FAMILIES: Readonly<Record<string, CacheFamily>> = {
     accountScoped: false,
     historicalMarket: false,
     marketReads: ["fx_daily", "fx_daily_bid_ask", "fx_rates", "eur_daily", "uf_daily", "fund_unit_daily", "market_symbols"],
+    ignoresTables: [
+      "broker_instruments", "card_promotions", "equity_dividends", "grocery_receipt_items", "import_batches",
+      "purchase_orders", "purchase_stores", "shipment_carriers", "shipment_date_readings", "shipments",
+      "unemployment_fund_reads", "utility_bills",
+    ],
     liveTick: "keep",
     ...aggregation,
   },
@@ -243,7 +263,7 @@ export function cacheKeyGroupTabRows(groupSlug: string, tabSubgroup: string | nu
   return `group.tab_rows|${groupSlug}|${tabSubgroup ?? ""}`;
 }
 
-export function cacheKeyDashboardBundlePart(part: "upcoming" | "fx_coverage", unit: CacheUnit, today: string): string {
+export function cacheKeyDashboardBundlePart(part: "upcoming" | "fx_coverage" | "latest_movements", unit: CacheUnit, today: string): string {
   return `${DASHBOARD_PAGE_BUNDLE_PREFIX}part|${part}|${unit}|${today}`;
 }
 

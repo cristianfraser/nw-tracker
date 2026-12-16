@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { grossLessWithholdingIsNet, currencyCodeSchema } from "../formats/index.js";
 import { defineIngestKind } from "../defineKind.js";
+import { brokerHoldingsListSchema } from "./brokerHoldings.js";
 
 /**
  * One dividend as the broker's own record states it: gross, the tax withheld at source, and the
@@ -121,6 +122,11 @@ export type BrokerMovement = z.infer<typeof brokerMovementSchema>;
  * shares), withdrawals — read when the stated balance differs from the ledger: every amount is
  * positive, and the list must add up to the balance to the cent (a list that does not is
  * incomplete and is refused). Without it a Fintual read is the interest list alone.
+ *
+ * Such a list may carry `holdings` (2026-12-15): the shares Fintual stated per symbol when the list
+ * was read (`broker.holdings`' list). With them a trade or dividend the cash gate holds back may be
+ * written when the symbol's shares agreed more recently, and it is kept only if the symbol's units
+ * then equal Fintual's shares (the server's shares proof). Optional, so the schema stays v3.
  */
 export const brokerMovementsKind = defineIngestKind({
   kind: "broker.movements",
@@ -134,10 +140,15 @@ export const brokerMovementsKind = defineIngestKind({
       movements: z.array(brokerMovementSchema),
       /** Fintual only: the dollar balance the wallet stated with this list (see above). */
       wallet_balance: z.number().nonnegative().optional(),
+      /** Fintual only, with `wallet_balance`: the shares Fintual stated when the list was read (see above). */
+      holdings: brokerHoldingsListSchema.optional(),
     })
     .strict()
     .refine((p) => p.broker !== "fintual" || p.wallet_balance != null || p.movements.every((m) => m.kind === "interest"), {
       message: "a Fintual read without its wallet balance carries interest movements only",
+    })
+    .refine((p) => p.holdings == null || p.wallet_balance != null, {
+      message: "holdings ride only on a Fintual wallet list (with its wallet balance)",
     })
     .refine((p) => p.wallet_balance == null || p.broker === "fintual", {
       message: "only a Fintual read states a wallet balance",

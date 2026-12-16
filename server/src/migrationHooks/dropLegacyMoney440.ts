@@ -5,8 +5,8 @@ import { reinstallMovementFlowInsertTrigger } from "./movementFlowTrigger.js";
 import { reinstallTableTriggersInOrder } from "./tableTriggerReinstall.js";
 
 /**
- * Migration 438: money in minor units, step 3 (docs/money-integers-plan.md). Every reader reads the
- * stored `<column>_minor` (step 2), so the generated decimal columns of migrations 432–437 go. First
+ * Migration 440: money in minor units, step 3 (docs/money-integers-plan.md). Every reader reads the
+ * stored `<column>_minor` (step 2), so the generated decimal columns of migrations 434–439 go. First
  * what the schema still reads through them moves to the coins — the card line kind triggers and the
  * card line and movement flow insert triggers (their current builders), the F22 settlement identity
  * index —, then each column is dropped (SQLite refuses a drop a trigger, index or CHECK still names,
@@ -53,9 +53,9 @@ const LEGACY_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   us_f1040_settlements: ["amount"],
 };
 
-const LABEL = "migration 438";
+const LABEL = "migration 440";
 
-export function runDropLegacyMoney438(dbi: DatabaseType): void {
+export function runDropLegacyMoney440(dbi: DatabaseType): void {
   reinstallTableTriggersInOrder(
     dbi,
     "cc_statement_lines",

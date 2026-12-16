@@ -7,7 +7,6 @@
 export const APP_ORIGIN = "https://app.racional.cl";
 export const LOGIN_URL = `${APP_ORIGIN}/login`;
 export const HOME_URL = `${APP_ORIGIN}/home`;
-export const POSITIONS_URL = `${APP_ORIGIN}/positions`;
 
 export const SELECTOR = {
   /**
@@ -23,6 +22,8 @@ export const SELECTOR = {
 
   /** The menu's «Movimientos» link: a navigation inside the app, which asks the server for the list. */
   movementsLink: 'a[href="/movements"]',
+  /** The menu's «Inicio» link: back to the home inside the app, which asks for the cash and the positions. */
+  homeLink: 'a[href="/home"]',
   /**
    * One row of the movements list (2026-11-18: a clickable block holding the date, a dot, the
    * label in a truncated paragraph and the amount right-aligned), in the order of the answer.

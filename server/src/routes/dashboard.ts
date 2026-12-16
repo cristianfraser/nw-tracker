@@ -25,12 +25,6 @@ import {
   getGroupConsolidatedMonthlyPage,
 } from "../groupConsolidatedTables.js";
 import {
-  buildLatestMovementsWithOrder,
-  LATEST_MOVEMENTS_DEFAULT_LIMIT,
-  LATEST_MOVEMENTS_MAX_LIMIT,
-} from "../latestMovements.js";
-import { recordLatestMovementOrder } from "../latestMovementOrderLog.js";
-import {
   buildGroupFlows,
   parseExtraFlowsFilterParams,
   buildAccountFlows,
@@ -212,20 +206,6 @@ app.delete("/api/upcoming-payments/recurring/:id", (req, res) => {
     return;
   }
   res.status(204).end();
-});
-
-app.get("/api/dashboard/latest-movements", (req, res) => {
-  const limitRaw = req.query.limit == null ? LATEST_MOVEMENTS_DEFAULT_LIMIT : Number(req.query.limit);
-  if (!Number.isInteger(limitRaw) || limitRaw <= 0 || limitRaw > LATEST_MOVEMENTS_MAX_LIMIT) {
-    res.status(400).json({ error: `limit must be an integer 1..${LATEST_MOVEMENTS_MAX_LIMIT}` });
-    return;
-  }
-  const { response, keyed } = buildLatestMovementsWithOrder(
-    limitRaw,
-    requestDisplayUnit(req.query, { surface: "/api/dashboard/latest-movements" })
-  );
-  recordLatestMovementOrder("request", keyed);
-  res.json(response);
 });
 
 /** Server-paginated consolidated detalle-por-mes rows (dashboard net_worth table). */

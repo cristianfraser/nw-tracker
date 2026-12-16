@@ -13,6 +13,7 @@
  */
 import { roundToMinor } from "nw-tracker-contracts/formats/money";
 import type { CcCuotaSplit } from "../ccIssuers.js";
+import { requireAt } from "../requireAt.js";
 
 /** An issuer's split as the matchers read it: its rule, and whether the stored statements evidence it (`CcIssuerDef.cuota_split_evidenced`). */
 export type CcCuotaSplitRule = { split: CcCuotaSplit; evidenced: boolean };
@@ -65,10 +66,28 @@ export type PlanCuotaFacts = {
  * (the regular cuota or the last; either split when the issuer's is not evidenced) — to the coin.
  */
 export function printedCuotaFitsPlan(plan: PlanCuotaFacts, cuota: number, minorDigits: number): boolean {
-  const c = roundToMinor(cuota, minorDigits);
-  if (plan.printedCuotas.some((p) => roundToMinor(p, minorDigits) === c)) return true;
+  return printedCuotaMatcher(plan, minorDigits)(cuota);
+}
+
+/**
+ * {@link printedCuotaFitsPlan} for one plan asked about many cuotas (a scan of lines × plans): the
+ * plan's printed cuotas and each split are computed once, on the first question that reaches them
+ * (in the same order, so a corrupt plan's split throws exactly where it did), then looked up.
+ */
+export function printedCuotaMatcher(plan: PlanCuotaFacts, minorDigits: number): (cuota: number) => boolean {
   const rules = plan.split.evidenced ? [plan.split.split] : SPLITS;
-  return rules.some((rule) =>
-    splitPrincipalIntoCuotaAmounts(plan.total, plan.cuotas, minorDigits, rule).some((a) => roundToMinor(a, minorDigits) === c)
-  );
+  let printed: ReadonlySet<number> | undefined;
+  const splits: (ReadonlySet<number> | undefined)[] = [];
+  const minorSet = (amounts: readonly number[]) => new Set(amounts.map((a) => roundToMinor(a, minorDigits)));
+  return (cuota) => {
+    // A cuota that is no finite number throws here (`roundToMinor`), before any set is built.
+    const c = roundToMinor(cuota, minorDigits);
+    printed ??= minorSet(plan.printedCuotas);
+    if (printed.has(c)) return true;
+    for (let i = 0; i < rules.length; i++) {
+      const split = (splits[i] ??= minorSet(splitPrincipalIntoCuotaAmounts(plan.total, plan.cuotas, minorDigits, requireAt(rules, i, "split rules"))));
+      if (split.has(c)) return true;
+    }
+    return false;
+  };
 }

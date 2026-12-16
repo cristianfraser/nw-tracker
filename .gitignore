@@ -16,6 +16,7 @@ server/data/*.pretax
 server/data/*.db.backup-*
 server/data/*.db.bak-*
 server/data/snapshots/
+server/data/cache-canary/
 server/data/.global-sync-state.json
 server/data/.fintual-api-session.json
 server/data/.fintual-goals-latest.json

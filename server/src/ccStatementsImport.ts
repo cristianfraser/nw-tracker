@@ -221,7 +221,7 @@ const updStmt = db.prepare(`
 `);
 
 
-/** The header amounts stored as coins of the statement's currency (migration 434). */
+/** The header amounts stored as coins of the statement's currency (migration 436). */
 const HEADER_MINOR = [
   "saldo_anterior", "abono", "compras_cargos", "deuda_total", "monto_facturado", "monto_pagado_anterior",
 ] as const;

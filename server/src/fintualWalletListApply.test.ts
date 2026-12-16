@@ -9,12 +9,14 @@ import { brokerNotification } from "./test/brokerNotificationFixtures.js";
 
 const PREFIX = "vitest fintual wallet list";
 const TICKER = "ZZWL";
+const TICKER_B = "ZZWM";
 const READ_AT = "2097-11-30T12:00:00-03:00";
 
 let wallet = 0;
 let pesos = 0;
 let bank = 0;
 let stock = 0;
+let stockB = 0;
 
 function account(slug: string, name: string, ticker: string | null = null): number {
   const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = ?`).get(slug) as { id: number };
@@ -46,8 +48,15 @@ function mv(kind: BrokerMovement["kind"], day: string, amount: number, extra: Pa
   };
 }
 
-function list(movements: BrokerMovement[], balance: number) {
-  return brokerMovementsKind.payload.parse({ broker: "fintual", read_at: READ_AT, movements, wallet_balance: balance });
+function list(movements: BrokerMovement[], balance: number, holdings?: { symbol: string; shares: string }[]) {
+  return brokerMovementsKind.payload.parse({ broker: "fintual", read_at: READ_AT, movements, wallet_balance: balance, ...(holdings ? { holdings } : {}) });
+}
+
+function agreeingSharesReadAt(symbol: string, readAt: string): void {
+  db.prepare(
+    `INSERT INTO broker_holding_reads (broker, source_ref, read_at, symbol, account_id, broker_shares, app_units, diff, status, streak, list_compared_at)
+     VALUES ('fintual', 'vitest-fintual-wallet-list', ?, ?, NULL, 0, 0, 0, 'ok', 0, NULL)`
+  ).run(readAt, symbol);
 }
 
 function agreeingReadAt(readAt: string): void {
@@ -62,12 +71,15 @@ beforeAll(() => {
   pesos = account("cash_eqs__cash_savings__broker_clp__clp", "CLP");
   bank = account("cash_eqs__cuenta_usd__usd", "bank USD");
   stock = account("brokerage_acciones__spy", "stock", TICKER);
+  stockB = account("brokerage_acciones__spy", "stock B", TICKER_B);
   db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'fintual|usd')`).run(wallet);
   db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'fintual|clp')`).run(pesos);
 });
 
 afterEach(() => {
   db.prepare(`DELETE FROM broker_balance_reads WHERE account_id = ?`).run(wallet);
+  db.prepare(`DELETE FROM broker_holding_reads WHERE source_ref = 'vitest-fintual-wallet-list'`).run();
+  db.prepare(`DELETE FROM movements WHERE from_account_id = ? OR to_account_id = ?`).run(stockB, stockB);
   db.prepare(`DELETE FROM broker_withdrawal_requests WHERE message_id LIKE 'vitest-fintual-wallet-list%'`).run();
   db.prepare(`DELETE FROM movements WHERE from_account_id IN (?, ?, ?, ?) OR to_account_id IN (?, ?, ?, ?) OR account_id IN (?, ?, ?, ?)`).run(
     wallet, pesos, bank, stock, wallet, pesos, bank, stock, wallet, pesos, bank, stock
@@ -75,7 +87,7 @@ afterEach(() => {
 });
 
 afterAll(() => {
-  db.prepare(`DELETE FROM accounts WHERE id IN (?, ?, ?, ?)`).run(wallet, pesos, bank, stock);
+  db.prepare(`DELETE FROM accounts WHERE id IN (?, ?, ?, ?, ?)`).run(wallet, pesos, bank, stock, stockB);
 });
 
 /** The ledger shapes the mail importers and the wire booking write. */
@@ -170,12 +182,123 @@ describe("applyFintualWalletList", () => {
     expect(d.problems).toEqual([expect.stringMatching(/in the app but not in Fintual's list/)]);
   });
 
+  it("reports a paired buy booked with other shares than Fintual's fill", () => {
+    seedLedger();
+    const d = applyFintualWalletList(list([...SEEDED.slice(0, 1), mv("buy", "2097-10-02", 60, { units: "1.6" }), ...SEEDED.slice(2)], SEEDED_BALANCE));
+    expect(d.movements[1]!.state).toBe("duplicate");
+    expect(d.problems).toEqual([expect.stringMatching(/books 1\.5 shares, Fintual's fill states 1\.6/)]);
+  });
+
+  it("stamps the standing dollar difference as compared", () => {
+    seedLedger();
+    db.prepare(
+      `INSERT INTO broker_balance_reads (broker, source_ref, read_at, currency, account_id, broker_cash, stated_json, ledger_cash, diff, status, streak)
+       VALUES ('fintual', 'vitest-fintual-wallet-list', ?, 'usd', ?, 1, '{}', 0, -1, 'mismatch', 1)`
+    ).run(READ_AT, wallet);
+    applyFintualWalletList(list(SEEDED, SEEDED_BALANCE));
+    expect(db.prepare(`SELECT list_compared_at FROM broker_balance_reads WHERE account_id = ?`).get(wallet)).toEqual({ list_compared_at: READ_AT });
+  });
+
   it("pairs two same-money dividends with two rows, never one row twice", () => {
     agreeingReadAt("2097-01-01T00:00:00Z");
     insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 2, currency: "usd", occurredOn: "2097-10-10", flowKind: "dividend_payout" });
     const d = applyFintualWalletList(list([mv("dividend", "2097-10-10", 2), mv("dividend", "2097-10-11", 2, { movement_id: "twin" })], 4));
     expect(d.movements.map((m) => m.state).sort()).toEqual(["duplicate", "new"]);
     expect(d.inserted).toBe(1);
+  });
+});
+
+describe("applyFintualWalletList: the shares gate", () => {
+  // Cash agreed at 11-10; the shares of TICKER agreed earlier, at 11-01.
+  const CASH_OK = "2097-11-10T12:00:00-03:00";
+  const SHARES_OK = "2097-11-01T12:00:00-03:00";
+  // A dividend reinvested the same day: zero dollars net, 0.1 more shares.
+  const reinvested = [mv("dividend", "2097-11-05", 3), mv("buy", "2097-11-05", 3, { units: "0.1" })];
+  const unitsOf = (id: number) =>
+    (db.prepare(`SELECT COALESCE(SUM(units_delta), 0) AS u FROM movements WHERE to_account_id = ? AND flow_kind = 'stock_buy'`).get(id) as { u: number }).u;
+
+  it("writes a dividend and its reinvestment the cash gate holds back once the symbol's shares prove them", () => {
+    seedLedger();
+    agreeingReadAt(CASH_OK);
+    agreeingSharesReadAt(TICKER, SHARES_OK);
+    const d = applyFintualWalletList(list([...SEEDED, ...reinvested], SEEDED_BALANCE, [{ symbol: TICKER, shares: "1.6" }]));
+    expect(d.problems).toEqual([]);
+    expect(d.inserted).toBe(2);
+    expect(d.movements.slice(5).map((m) => m.state)).toEqual(["new", "new"]);
+    expect(unitsOf(stock)).toBeCloseTo(1.6, 9);
+  });
+
+  it("rolls the symbol's writes back when its units would not equal Fintual's shares", () => {
+    seedLedger();
+    agreeingReadAt(CASH_OK);
+    agreeingSharesReadAt(TICKER, SHARES_OK);
+    const d = applyFintualWalletList(list([...SEEDED, ...reinvested], SEEDED_BALANCE, [{ symbol: TICKER, shares: "1.5" }]));
+    expect(d.inserted).toBe(0);
+    expect(d.movements.slice(5).map((m) => m.state)).toEqual(["manual", "manual"]);
+    expect(d.movements[5]?.detail).toMatch(/the app would hold 1\.6 ZZWL at Fintual, Fintual states 1\.5 — rolled back/);
+    expect(d.problems).toHaveLength(2);
+    expect(unitsOf(stock)).toBeCloseTo(1.5, 9);
+  });
+
+  it("rolls back one symbol alone: another symbol's proven writes and the cash-gated ones stay", () => {
+    seedLedger();
+    insertMovement({ fromAccountId: wallet, toAccountId: stockB, amount: 10, currency: "usd", occurredOn: "2097-10-03", unitsDelta: "2", flowKind: "stock_buy" });
+    agreeingReadAt(CASH_OK);
+    agreeingSharesReadAt(TICKER, SHARES_OK);
+    agreeingSharesReadAt(TICKER_B, SHARES_OK);
+    const bMoves = [mv("dividend", "2097-11-06", 2, { ticker: TICKER_B }), mv("buy", "2097-11-06", 2, { ticker: TICKER_B, units: "0.5" })];
+    const late = mv("interest", "2097-11-20", 0.3);
+    const d = applyFintualWalletList(
+      list([...SEEDED, mv("buy", "2097-10-03", 10, { ticker: TICKER_B, units: "2" }), ...reinvested, ...bMoves, late], SEEDED_BALANCE - 10 + 0.3, [
+        { symbol: TICKER, shares: "1.6" },
+        { symbol: TICKER_B, shares: "9" },
+      ])
+    );
+    expect(d.movements.slice(6).map((m) => m.state)).toEqual(["new", "new", "manual", "manual", "new"]);
+    expect(d.inserted).toBe(3);
+    expect(unitsOf(stock)).toBeCloseTo(1.6, 9);
+    expect(unitsOf(stockB)).toBeCloseTo(2, 9);
+  });
+
+  it("proves a sale of every share by the symbol's absence from Fintual's shares", () => {
+    seedLedger();
+    agreeingReadAt(CASH_OK);
+    agreeingSharesReadAt(TICKER, SHARES_OK);
+    const sold = mv("sell", "2097-11-05", 70, { units: "1.5" });
+    const d = applyFintualWalletList(list([...SEEDED, sold], SEEDED_BALANCE + 70, [{ symbol: TICKER_B, shares: "0" }]));
+    expect(d.problems).toEqual([]);
+    expect(d.inserted).toBe(1);
+    expect(d.movements[5]?.state).toBe("new");
+    const units = db
+      .prepare(`SELECT COALESCE(SUM(CASE WHEN to_account_id = ? THEN units_delta ELSE -units_delta END), 0) AS u FROM movements WHERE ? IN (from_account_id, to_account_id) AND units_delta IS NOT NULL`)
+      .get(stock, stock) as { u: number };
+    expect(units.u).toBeCloseTo(0, 9);
+  });
+
+  it("keeps the cash gate whole without holdings in the list", () => {
+    seedLedger();
+    agreeingReadAt(CASH_OK);
+    agreeingSharesReadAt(TICKER, SHARES_OK);
+    const d = applyFintualWalletList(list([...SEEDED, ...reinvested], SEEDED_BALANCE));
+    expect(d.inserted).toBe(0);
+    expect(d.movements.slice(5).map((m) => m.state)).toEqual(["manual", "manual"]);
+    expect(d.problems[0]).toMatch(/older than the last read that agreed/);
+  });
+
+  it("never relaxes a dividend alone, which moves no shares", () => {
+    seedLedger();
+    agreeingReadAt(CASH_OK);
+    agreeingSharesReadAt(TICKER, SHARES_OK);
+    const d = applyFintualWalletList(list([...SEEDED, mv("dividend", "2097-11-05", 1)], SEEDED_BALANCE + 1, [{ symbol: TICKER, shares: "1.5" }]));
+    expect(d.inserted).toBe(0);
+    expect(d.movements[5]?.state).toBe("manual");
+    expect(d.movements[5]?.detail).toMatch(/a dividend alone moves no shares/);
+  });
+
+  it("refuses holdings on a list without its wallet balance", () => {
+    expect(() =>
+      brokerMovementsKind.payload.parse({ broker: "fintual", read_at: READ_AT, movements: [], holdings: [{ symbol: TICKER, shares: "1" }] })
+    ).toThrow(/holdings ride only on a Fintual wallet list/);
   });
 });
 
