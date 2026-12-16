@@ -16,6 +16,7 @@
  * detection therefore matches within the same ±5-day window `fintualCertImport` uses, so an
  * e-mail-dated row and a certificado-dated one for the same event recognise each other.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { marketSymbol } from "./marketSymbols.js";
 import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts";
 import { accountIdForEquityTicker, accountsWithEquityTicker, accountsWithEquityTickerAtBroker } from "./accountEquityTicker.js";
@@ -125,7 +126,7 @@ const FX_SANITY_MAX_CLP_PER_USD = 2000;
 
 
 const findNearbyTransfers = db.prepare(
-  `SELECT id, occurred_on, amount, counter_amount, counter_currency FROM movements
+  `SELECT id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency FROM movements
    WHERE from_account_id = ? AND to_account_id = ? AND currency = ?
      AND occurred_on BETWEEN ? AND ?`
 );

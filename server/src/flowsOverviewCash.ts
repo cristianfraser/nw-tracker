@@ -16,6 +16,7 @@
  *   less every transfer from a card master into one (a card top-up, `carga_tarjeta`). A card
  *   paying another card moves no cash and is not here.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { bucketSlugForAccountId } from "./accountBucket.js";
 import { accountValueSeriesOnGrid } from "./accountMarkDailyCache.js";
 import { accountValueSide } from "./accountMarkClpAtYmd.js";
@@ -132,7 +133,7 @@ export function loadCardPaymentsFromChecking(
   const cards = new Set(cardMasterIds);
   const rows = db
     .prepare(
-      `SELECT id, occurred_on, from_account_id, to_account_id, amount, currency
+      `SELECT id, occurred_on, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency
        FROM movements
        WHERE from_account_id IS NOT NULL AND to_account_id IS NOT NULL
        ORDER BY occurred_on, id`

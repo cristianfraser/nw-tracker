@@ -23,6 +23,7 @@
  *    invariants;
  * 8. the ingest history the scheduler would have recorded (`ingestHistory.ts`).
  */
+import { minorAmountSql } from "../moneySql.js";
 import { setExpenseCategoryRule } from "../expenseCategoryRules.js";
 import { readFileSync } from "node:fs";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
@@ -589,7 +590,7 @@ function writePlaces(person: Person, ids: Map<Acct, number>): void {
 /** The single-leg checking movement the bank printed `description` on for `clp` that day. */
 function checkingMovementFor(checkingId: number, day: Ymd, clp: number, description: string): number {
   const rows = db
-    .prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = ? AND amount = ? AND note LIKE ?`)
+    .prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = ? AND ${minorAmountSql("amount_minor", "currency")} = ? AND note LIKE ?`)
     .all(checkingId, day, clp, `%${description}%`) as { id: number }[];
   if (rows.length !== 1) throw new Error(`demo: ${rows.length} checking movements for «${description}» ${clp} on ${day}`);
   return rows[0]!.id;

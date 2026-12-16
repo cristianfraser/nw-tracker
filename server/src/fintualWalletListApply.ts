@@ -22,6 +22,7 @@
  * Ledger rows of the wallet no listed movement stands for are reported (`ledger_only`) as problems:
  * in the app, not at Fintual.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { roundToMinorIn } from "./displayUnits.js";
 import type { BrokerMovement, BrokerMovementsApplyDetails, BrokerMovementsPayload } from "nw-tracker-contracts";
 import { daysBetweenIso } from "nw-tracker-contracts";
@@ -73,8 +74,8 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
 
   const ledger = db
     .prepare(
-      `SELECT id, occurred_on, account_id, from_account_id, to_account_id, amount, currency,
-              counter_amount, counter_currency, flow_kind, units_delta
+      `SELECT id, occurred_on, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency,
+              ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, flow_kind, units_delta
        FROM movements WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?
        ORDER BY occurred_on, id`
     )

@@ -230,8 +230,8 @@ export type CcPaymentPairing = CcPaymentIdentity & {
 
 const stmtPairings = db.prepare(
   `SELECT mm.transfer_movement_id, mm.in_statement_line_id, mm.in_statement_id,
-          m.to_account_id, m.account_id, m.occurred_on, m.amount, m.currency,
-          m.counter_amount, m.counter_currency, m.flow_kind
+          m.to_account_id, m.account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency,
+          ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, m.flow_kind
    FROM movement_mirror_merges mm
    JOIN movements m ON m.id = mm.transfer_movement_id
    WHERE mm.in_movement_id IS NULL

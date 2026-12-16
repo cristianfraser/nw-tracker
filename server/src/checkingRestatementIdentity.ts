@@ -11,6 +11,7 @@
  * `checkingMovementShownName`), so the comparison is what a person would see; the carry
  * (`checkingRestatementCarry.ts`) keeps them.
  */
+import { minorAmountSql } from "./moneySql.js";
 import type { Database } from "better-sqlite3";
 import type { ShownName } from "nw-tracker-contracts/dto/flows";
 import { transferCounterpartiesByMovementSide } from "./bankTransferNotices.js";
@@ -127,7 +128,7 @@ export function snapshotExpenseIdentity(accountId: number, periodMonths: readonl
   const rows = new Map<number, RestatedRowIdentity>();
   for (const r of dbHandle
     .prepare(
-      `SELECT m.id, e.stated_on AS bank_day, e.stated_amount AS amount FROM movements m
+      `SELECT m.id, e.stated_on AS bank_day, ${minorAmountSql("e.stated_amount_minor", "e.stated_currency")} AS amount FROM movements m
        JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = m.id
        WHERE m.account_id = ? AND e.source_kind = 'cartola' AND e.stated_period IN (SELECT value FROM json_each(?))
        ORDER BY e.stated_period, e.stated_position`

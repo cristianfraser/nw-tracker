@@ -189,7 +189,7 @@ function manualPaymentEvidenceClaim(): (e: CcPaymentEvidence) => boolean {
 function cardToCardPaymentEvidenceClaim(): (e: CcPaymentEvidence) => boolean {
   const rows = db
     .prepare(
-      `SELECT c.financing_link_id, m.to_account_id, m.amount, m.occurred_on
+      `SELECT c.financing_link_id, m.to_account_id, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.occurred_on
          FROM card_to_card_payments c JOIN movements m ON m.id = c.movement_id`
     )
     .all() as { financing_link_id: number; to_account_id: number; amount: number; occurred_on: string }[];
@@ -232,7 +232,7 @@ export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
   const movements = db
     .prepare(
       `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on,
-              m.amount, m.currency, m.counter_amount, m.counter_currency, m.note
+              ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, m.note
        FROM movements m
        JOIN accounts a ON a.id = m.account_id
        WHERE m.account_id IS NOT NULL AND m.from_account_id IS NULL AND m.to_account_id IS NULL

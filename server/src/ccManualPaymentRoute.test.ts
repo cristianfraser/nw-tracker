@@ -111,7 +111,7 @@ describe("a manual card payment over HTTP in the issuer's currency", () => {
     });
     expect(result).toMatchObject({ status: "recorded", card_line: "planted" });
     const transfer = db
-      .prepare(`SELECT from_account_id, to_account_id, amount, currency, flow_kind FROM movements WHERE id = ?`)
+      .prepare(`SELECT from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, flow_kind FROM movements WHERE id = ?`)
       .get(result.transfer_movement_id);
     expect(transfer).toEqual({ from_account_id: cashId, to_account_id: cardId, amount: 23.4, currency: "eur", flow_kind: "pago_tarjeta" });
     const line = db.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, currency, kind FROM cc_statement_lines WHERE id = ?`).get(result.planted_line_id);

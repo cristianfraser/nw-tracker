@@ -23,6 +23,7 @@
  * the earliest stated event time and every assignment (`flows/mirrorLegFlows.ts`, which says what
  * a conflict between the legs refuses and how an undo splits the transfer's flow back).
  */
+import { minorAmountSql } from "./moneySql.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 
 
@@ -120,7 +121,7 @@ function signedMirrorLegAmount(leg: LegRow, side: "out" | "in"): number {
 export function convertMirrorPairs(pairs: MirrorPairRef[]): { converted: ConvertedMirrorPair[]; refused: RefusedMirrorPair[] } {
   if (pairs.length === 0) return { converted: [], refused: [] };
   const legStmt = db.prepare(
-    `SELECT id, account_id, occurred_on, amount, currency, counter_amount, counter_currency, units_delta, note, flow_kind
+    `SELECT id, account_id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, units_delta, note, flow_kind
      FROM movements WHERE id = ? AND account_id IS NOT NULL`
   );
   const insMirrorMerge = db.prepare(
@@ -303,7 +304,7 @@ export function undoMirrorConversion(transferMovementId: number): {
     throw new Error(`movement ${transferMovementId} is not a transfer row`);
   }
   const merge = db
-    .prepare(`SELECT * FROM movement_mirror_merges WHERE transfer_movement_id = ?`)
+    .prepare(`SELECT *, ${minorAmountSql("out_amount_minor", "out_currency")} AS out_amount, ${minorAmountSql("in_amount_minor", "in_currency")} AS in_amount FROM movement_mirror_merges WHERE transfer_movement_id = ?`)
     .get(transferMovementId) as
     | {
         out_movement_id: number;

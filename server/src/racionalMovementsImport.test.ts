@@ -339,7 +339,7 @@ describe("racional reads — incomplete rows, read isolation, coverage", () => {
 
   const interestOn = (ymd: string) =>
     db
-      .prepare(`SELECT amount FROM movements WHERE account_id = ? AND occurred_on = ? AND flow_kind = 'savings_earnings'`)
+      .prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount FROM movements WHERE account_id = ? AND occurred_on = ? AND flow_kind = 'savings_earnings'`)
       .all(usd.id, ymd);
 
   it("plans an unopened buy the ledger already holds as already present", () => {
@@ -682,8 +682,8 @@ describe("racional portfolio liquidation («Retiro» with sold amounts)", () => 
     expect(first.inserted).toBe(2);
     const rows = db
       .prepare(
-        `SELECT from_account_id, to_account_id, amount, units_delta, flow_kind FROM movements
-         WHERE occurred_on = '2097-10-20' AND to_account_id = ? ORDER BY amount DESC`
+        `SELECT from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, units_delta, flow_kind FROM movements
+         WHERE occurred_on = '2097-10-20' AND to_account_id = ? ORDER BY ${minorAmountSql("amount_minor", "currency")} DESC`
       )
       .all(clp.id);
     expect(rows).toEqual([
@@ -708,7 +708,7 @@ describe("racional portfolio liquidation («Retiro» with sold amounts)", () => 
         db
           .prepare(
             `SELECT e.occurred_at, e.source FROM movements m JOIN flow_event_times e ON e.flow_id = m.flow_id
-             WHERE m.occurred_on = '2097-10-20' AND m.to_account_id = ? AND m.amount = ?`
+             WHERE m.occurred_on = '2097-10-20' AND m.to_account_id = ? AND ${minorAmountSql("m.amount_minor", "m.currency")} = ?`
           )
           .get(clp.id, amount) as { occurred_at: string; source: string } | undefined
       ) ?? null;

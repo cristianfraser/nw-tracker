@@ -150,7 +150,7 @@ export function recordManualCardPayment(input: ManualCardPaymentInput): ManualCa
     if (input.existing_transfer_movement_id != null) {
       const m = db
         .prepare(
-          `SELECT id, account_id, from_account_id, to_account_id, amount, currency, occurred_on, flow_kind
+          `SELECT id, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, occurred_on, flow_kind
            FROM movements WHERE id = ?`
         )
         .get(input.existing_transfer_movement_id) as MovementRow | undefined;

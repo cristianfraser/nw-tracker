@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import type { BankRowText } from "./bankRowFacts.js";
 import { loadCheckingExpenseRefunds } from "./checkingExpenseRefunds.js";
 import { db } from "./db.js";
@@ -143,7 +144,7 @@ function loadAccountLabels(accountIds: readonly number[]): Map<number, string> {
 function loadManualIncomeEntries(): FlowManualIncomeLine[] {
   const rows = db
     .prepare(
-      `SELECT id, amount, currency, received_on, source, note
+      `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, received_on, source, note
        FROM income_entries
        ORDER BY
  received_on DESC, id DESC`

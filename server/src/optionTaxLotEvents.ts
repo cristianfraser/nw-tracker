@@ -35,6 +35,7 @@
  * Not here: the Schedule D wiring and the demo's option events (docs/demo-app-features-plan.md
  * wave O2).
  */
+import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import type { EquityTaxLotRow, EquityTradeAdjustments } from "./equityTaxLotEvents.js";
 import { requireOptionContract, type OptionRight } from "./optionContracts.js";
@@ -127,7 +128,7 @@ export function loadOptionTaxLotEvents(accountId: number): OptionTaxLotEvents {
   requireOptionContract(accountId);
   const rows = db
     .prepare(
-      `SELECT id, occurred_on, account_id, from_account_id, to_account_id, flow_kind, amount, currency, units_delta,
+      `SELECT id, occurred_on, account_id, from_account_id, to_account_id, flow_kind, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, units_delta,
               counter_units_delta
          FROM movements
         WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?`

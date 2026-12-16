@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { foreignCashToClpAt, isForeignCashAccount } from "./foreignCashAccounts.js";
 import { movementCountsAsPersonalDeposit, movementIsStateContribution } from "./depositFlowKind.js";
 import { accountIsMonthPrecisionDated } from "./accountBucket.js";
@@ -156,8 +157,8 @@ function loadTransferLegSignedFlowEvents(
   const ph = uniq.map(() => "?").join(",");
   const rows = db
     .prepare(
-      `SELECT m.id, m.account_id, m.from_account_id, m.to_account_id, m.amount, m.currency,
-              m.counter_amount, m.counter_currency, m.occurred_on, m.note, m.flow_kind, m.units_delta,
+      `SELECT m.id, m.account_id, m.from_account_id, m.to_account_id, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency,
+              ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, m.occurred_on, m.note, m.flow_kind, m.units_delta,
               mm.out_occurred_on AS merge_out_occurred_on, mm.in_occurred_on AS merge_in_occurred_on
        FROM movements m
        LEFT JOIN movement_mirror_merges mm ON mm.transfer_movement_id = m.id

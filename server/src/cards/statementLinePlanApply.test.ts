@@ -192,10 +192,10 @@ describe("statement-line plan applied", () => {
     const result = importStatementDocuments(accountId, sts, { replaceStatementKeys }).keep_rows;
     const history = db
       .prepare(
-        `SELECT e.source_kind, e.stated_description, e.stated_amount, e.authority FROM flow_evidence e
+        `SELECT e.source_kind, e.stated_description, ${minorAmountSql("e.stated_amount_minor", "e.stated_currency")} AS stated_amount, e.authority FROM flow_evidence e
          WHERE e.source_table = 'restated:cc_statement_lines' AND e.flow_id IN (SELECT l.flow_id FROM cc_statement_lines l
            JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ?)
-         ORDER BY e.stated_description, e.stated_amount`
+         ORDER BY e.stated_description, ${minorAmountSql("e.stated_amount_minor", "e.stated_currency")}`
       )
       .all(accountId);
     const insertedStamped = rowsOf(result.inserted).map((x) => x.first_seen_on != null);

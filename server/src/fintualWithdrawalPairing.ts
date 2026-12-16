@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { BROKER_SETTLEMENT_WINDOW_DAYS } from "./brokerAdapter.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { db } from "./db.js";
@@ -94,7 +95,7 @@ export function findUnpairedBankCredit(
        WHERE account_id = ?
          AND from_account_id IS NULL AND to_account_id IS NULL
          AND currency = 'clp'
-         AND ROUND(amount) = ROUND(?)
+         AND ROUND(${minorAmountSql("amount_minor", "currency")}) = ROUND(?)
          AND occurred_on BETWEEN ? AND ?
        ORDER BY occurred_on`
     )

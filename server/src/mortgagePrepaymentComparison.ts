@@ -88,7 +88,7 @@ type ExtraPayment = {
 export function listMortgageExtraPayments(accountId: number): ExtraPayment[] {
   const rows = db
     .prepare(
-      `SELECT m.id AS movement_id, m.occurred_on AS date, m.amount AS amount, m.flow_kind AS flow_kind,
+      `SELECT m.id AS movement_id, m.occurred_on AS date, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.flow_kind AS flow_kind,
               d.cuota AS cuota, d.payment_currency AS payment_currency,
               ${minorAmountSql("d.principal_minor", "d.payment_currency")} AS amortizacion_clp,
               ${minorAmountSql("d.extra_principal_minor", "d.payment_currency")} AS amortizacion_ext_clp,

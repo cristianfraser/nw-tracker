@@ -17,6 +17,7 @@
  * reported and fails the step while later reads still apply — until
  * 2026-09-27 one unopened row threw in planning and blocked everything behind it every night.
  */
+import { minorAmountSql } from "./moneySql.js";
 import type {
   BrokerDividend,
   BrokerMovement,
@@ -105,7 +106,7 @@ export type RacionalPlannedMovement = {
  * leftover difference becomes a review flag rather than a silent duplicate.
  */
 const findTransfersOnDay = db.prepare(
-  `SELECT id, amount, units_delta FROM movements
+  `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, units_delta FROM movements
    WHERE occurred_on = ? AND from_account_id = ? AND to_account_id = ? AND currency = ?`
 );
 
@@ -274,18 +275,18 @@ export function planRacionalMovement(movement: RacionalMovement): RacionalPlanne
 const AMOUNT_TOLERANCE = 0.005;
 
 const findSingleLegOnDay = db.prepare(
-  `SELECT id, amount FROM movements
+  `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount FROM movements
    WHERE occurred_on = ? AND account_id = ? AND currency = ?
      AND COALESCE(flow_kind, '') = COALESCE(?, '')`
 );
 
 const findOneLegTransfersOnDay = {
   from: db.prepare(
-    `SELECT id, amount FROM movements
+    `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount FROM movements
      WHERE occurred_on = ? AND from_account_id = ? AND currency = ? AND flow_kind = ?`
   ),
   to: db.prepare(
-    `SELECT id, amount FROM movements
+    `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount FROM movements
      WHERE occurred_on = ? AND to_account_id = ? AND currency = ? AND flow_kind = ?`
   ),
 };
@@ -298,11 +299,11 @@ const findOneLegTransfersOnDay = {
  */
 const findCashMovementsOnDay = {
   in: db.prepare(
-    `SELECT id, amount, currency, counter_amount, counter_currency FROM movements
+    `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency FROM movements
      WHERE occurred_on = ? AND (to_account_id = ? OR account_id = ?)`
   ),
   out: db.prepare(
-    `SELECT id, amount, currency, counter_amount, counter_currency FROM movements
+    `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency FROM movements
      WHERE occurred_on = ? AND (from_account_id = ? OR account_id = ?)`
   ),
 };

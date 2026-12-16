@@ -7,6 +7,7 @@
  * broker through it and share the two rules written once below: {@link planDepositFromMail} and
  * {@link pairDividendPayout}. A new broker is a new adapter.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { daysBetweenIso, type BrokerNotificationPlanRow } from "nw-tracker-contracts";
 import { accountIdForEquityTicker, accountsWithEquityTicker } from "./accountEquityTicker.js";
 import { chileCalendarAddDays } from "./chileDate.js";
@@ -164,14 +165,14 @@ export type DepositFromMailPlan = {
 };
 
 const stmtRecentCheckingTransfers = db.prepare(
-  `SELECT id, amount, occurred_on FROM movements
+  `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, occurred_on FROM movements
    WHERE occurred_on BETWEEN ? AND ? AND from_account_id = ? AND to_account_id = ? AND currency = ?`
 );
 
 const stmtSingleLegCheckingDebit = db.prepare(
   `SELECT id FROM movements
    WHERE account_id = ? AND from_account_id IS NULL AND to_account_id IS NULL
-     AND currency = 'clp' AND ABS(amount + ?) <= 0.5
+     AND currency = 'clp' AND ABS(${minorAmountSql("amount_minor", "currency")} + ?) <= 0.5
      AND occurred_on BETWEEN ? AND ?`
 );
 
@@ -231,7 +232,7 @@ export function planDepositFromMail(adapter: BrokerAdapter, occurredOn: string, 
 /* ----------------------------------- dividend pairing ------------------------------- */
 
 const stmtDividendPayouts = db.prepare(
-  `SELECT id, amount, occurred_on FROM movements
+  `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, occurred_on FROM movements
    WHERE from_account_id = ? AND to_account_id = ? AND currency = 'usd'
      AND flow_kind = 'dividend_payout'
      AND occurred_on BETWEEN ? AND ?

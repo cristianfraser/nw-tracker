@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -90,11 +91,11 @@ function plan(key: string, iso: string, total: number): { id: number; key: strin
 function transfers(): { id: number; from_account_id: number; to_account_id: number; amount: number; occurred_on: string; part_kind: string; part_ref: number }[] {
   return db
     .prepare(
-      `SELECT m.id, m.from_account_id, m.to_account_id, m.amount, m.occurred_on, c.part_kind, c.part_ref
+      `SELECT m.id, m.from_account_id, m.to_account_id, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.occurred_on, c.part_kind, c.part_ref
          FROM card_to_card_payments c JOIN movements m ON m.id = c.movement_id
          JOIN cc_facturado_financing_links l ON l.id = c.financing_link_id
         WHERE l.financed_billing_month LIKE '2035-%' OR l.financed_billing_month = '2034-12'
-        ORDER BY m.occurred_on, m.amount`
+        ORDER BY m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")}`
     )
     .all() as never;
 }

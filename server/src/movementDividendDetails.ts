@@ -115,7 +115,7 @@ const stmtGet = db.prepare(
 );
 
 const stmtMovement = db.prepare(
-  `SELECT id, amount, currency, flow_kind, from_account_id, to_account_id
+  `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, flow_kind, from_account_id, to_account_id
    FROM movements WHERE id = ?`
 );
 

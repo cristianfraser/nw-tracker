@@ -15,6 +15,7 @@
  * Twin of `fintualSyntheticRetiros.ts`, and a leaf module for the same reason: the checking
  * importers depend on it without a cycle.
  */
+import { minorAmountSql } from "./moneySql.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 import { HOME_CURRENCY, toMinorIn } from "./displayUnits.js";
@@ -87,7 +88,7 @@ export function listOverdueUnconfirmedSyntheticCcPayments(
 ): OverdueSyntheticCcPayment[] {
   const rows = dbHandle
     .prepare(
-      `SELECT movement_id, message_id, amount_clp, paid_on
+      `SELECT movement_id, message_id, ${minorAmountSql("amount_clp_minor", "'clp'")} AS amount_clp, paid_on
        FROM santander_synthetic_cc_payment_transfers
        WHERE confirmed_on IS NULL
        ORDER BY paid_on, movement_id`

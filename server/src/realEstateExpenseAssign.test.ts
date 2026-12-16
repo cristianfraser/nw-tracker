@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { withFixtureFacts } from "./test/dailyListingFacts.js";
 import { BILL_LINKS_SQL, billLinkPurchaseKey, insertBillLink } from "./flows/flowLinks.js";
@@ -266,7 +267,7 @@ describe("assignPurchasesToRealEstateExpenses", () => {
     expect(out).toHaveLength(2);
     expect(count()).toBe(before + 2);
     for (const [i, line] of [a!, b!].entries()) {
-      const row = db.prepare(`SELECT amount AS amount_clp, category FROM expense_entries WHERE id = ?`).get(out[i]!.expense_entry_id) as { amount_clp: number; category: string };
+      const row = db.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount_clp, category FROM expense_entries WHERE id = ?`).get(out[i]!.expense_entry_id) as { amount_clp: number; category: string };
       expect(row.amount_clp).toBe(line.amount_clp);
       expect(row.category).toBe(i === 0 ? "gas" : "gastos_comunes");
       expect(billLinkPurchaseKey(out[i]!.expense_entry_id)).toBe(line.purchase_key);

@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { loadMergedDepositInflowEventsBankDated } from "./accountDeposits.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -343,7 +344,7 @@ describe("convertCcPaymentMirrors", () => {
     expect(getFlowNote(checkingId, transferKey)).toBe("vitest pago note");
     expect(loadCcExpensePurchaseBigGroups().get(transferKey)).toBe(BIG_GROUP);
     const transfer = db
-      .prepare(`SELECT * FROM movements WHERE id = ?`)
+      .prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount FROM movements WHERE id = ?`)
       .get(converted[0]!.transfer_movement_id) as {
       account_id: number | null;
       from_account_id: number;
@@ -362,7 +363,7 @@ describe("convertCcPaymentMirrors", () => {
     expect(transfer.flow_kind).toBe("pago_tarjeta");
 
     const merge = db
-      .prepare(`SELECT * FROM movement_mirror_merges WHERE transfer_movement_id = ?`)
+      .prepare(`SELECT *, ${minorAmountSql("out_amount_minor", "out_currency")} AS out_amount, ${minorAmountSql("in_amount_minor", "in_currency")} AS in_amount FROM movement_mirror_merges WHERE transfer_movement_id = ?`)
       .get(converted[0]!.transfer_movement_id) as {
       out_occurred_on: string;
       out_amount: number;
@@ -394,7 +395,7 @@ describe("convertCcPaymentMirrors", () => {
     // Undo: the checking leg comes back exactly; the transfer disappears.
     const restored = undoMirrorConversion(converted[0]!.transfer_movement_id);
     const back = db
-      .prepare(`SELECT account_id, amount, currency, occurred_on, note FROM movements WHERE id = ?`)
+      .prepare(`SELECT account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, occurred_on, note FROM movements WHERE id = ?`)
       .get(restored.restored_out_id) as {
       account_id: number;
       amount: number;
@@ -429,7 +430,7 @@ describe("convertCcPaymentMirrors", () => {
       },
     ]);
     const merge = db
-      .prepare(`SELECT * FROM movement_mirror_merges WHERE transfer_movement_id = ?`)
+      .prepare(`SELECT *, ${minorAmountSql("out_amount_minor", "out_currency")} AS out_amount, ${minorAmountSql("in_amount_minor", "in_currency")} AS in_amount FROM movement_mirror_merges WHERE transfer_movement_id = ?`)
       .get(converted[0]!.transfer_movement_id) as {
       in_statement_id: number | null;
       in_statement_line_id: number | null;
@@ -482,7 +483,7 @@ describe("convertCcPaymentMirrors", () => {
         { out_movement_id: outId, statement_line_id: abonoLineId },
       ]);
       const transfer = db
-        .prepare(`SELECT * FROM movements WHERE id = ?`)
+        .prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount FROM movements WHERE id = ?`)
         .get(converted[0]!.transfer_movement_id) as {
         from_account_id: number;
         to_account_id: number;
@@ -551,7 +552,7 @@ describe("convertCcPaymentMirrors", () => {
       expect(cand.blocked).toBe(false);
       const { converted } = convertCcPaymentMirrors([{ out_movement_id: outId, statement_line_id: abonoLineId }]);
       const transfer = db
-        .prepare(`SELECT amount, currency, counter_amount, counter_currency, flow_kind FROM movements WHERE id = ?`)
+        .prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, flow_kind FROM movements WHERE id = ?`)
         .get(converted[0]!.transfer_movement_id);
       expect(transfer).toEqual({ amount: 106000, currency: "clp", counter_amount: 100, counter_currency: "eur", flow_kind: "pago_tarjeta" });
       const restored = undoMirrorConversion(converted[0]!.transfer_movement_id);

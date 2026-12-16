@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { randomUUID } from "node:crypto";
 import type { IncomingWireNotice, TransferNotice, UtilityBill } from "nw-tracker-contracts";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -126,7 +127,7 @@ describe("transfer_notices_settle", () => {
     // What it wrote is counted (the hourly poll's activity).
     expect(run.inserted).toBe(1);
     const written = db.prepare(`SELECT movement_id FROM transfer_notice_movements WHERE message_id = ?`).get(n.message_id) as { movement_id: number };
-    expect(db.prepare(`SELECT account_id, amount, occurred_on FROM movements WHERE id = ?`).get(written.movement_id)).toEqual({
+    expect(db.prepare(`SELECT account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, occurred_on FROM movements WHERE id = ?`).get(written.movement_id)).toEqual({
       account_id: account,
       amount: 41_303,
       occurred_on: today,
@@ -247,7 +248,7 @@ describe("incoming_wires_settle", () => {
     expect(run.ok).toBe(true);
     expect(run.inserted).toBe(1);
     const [booked] = bookings(req.message_id);
-    expect(db.prepare(`SELECT to_account_id, amount, currency, occurred_on FROM movements WHERE id = ?`).get(booked!.transfer_movement_id)).toEqual({
+    expect(db.prepare(`SELECT to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, occurred_on FROM movements WHERE id = ?`).get(booked!.transfer_movement_id)).toEqual({
       to_account_id: santanderUsd,
       amount: 812.4,
       currency: "usd",

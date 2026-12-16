@@ -20,6 +20,7 @@
  * on the broker cash account (gross − net). Every apply re-pairs everything stored; a booking is
  * recorded per request and never repeated, even after its movements are deleted.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { roundToMinorIn } from "./displayUnits.js";
 import { addDaysIso, daysBetweenIso, normalizeAccountNumber } from "nw-tracker-contracts";
 import type {
@@ -256,13 +257,13 @@ type Booking = IncomingWireBookingReport["booked"][number];
 
 const findExistingFee = db.prepare(
   `SELECT id FROM movements
-   WHERE account_id = ? AND flow_kind = 'cash_fee' AND currency = ? AND ABS(amount - ?) < 0.005
+   WHERE account_id = ? AND flow_kind = 'cash_fee' AND currency = ? AND ABS(${minorAmountSql("amount_minor", "currency")} - ?) < 0.005
      AND occurred_on BETWEEN ? AND ?`
 );
 
 const findExistingTransfer = db.prepare(
   `SELECT id FROM movements
-   WHERE from_account_id = ? AND to_account_id = ? AND currency = ? AND ABS(amount - ?) < 0.005
+   WHERE from_account_id = ? AND to_account_id = ? AND currency = ? AND ABS(${minorAmountSql("amount_minor", "currency")} - ?) < 0.005
      AND occurred_on BETWEEN ? AND ?`
 );
 

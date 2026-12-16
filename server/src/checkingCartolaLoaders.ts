@@ -3,6 +3,7 @@
  * (`flowsCheckingGastos.ts`). This layer only SELECTs and shapes rows — classification
  * lives in `checkingDescriptionPredicates.ts`, pairing policy in the engine.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { foreignCashCurrencyOf } from "./cashCurrency.js";
 import { convertCurrency } from "./rates.js";
 import { HOME_CURRENCY, currencySmallestCoin } from "./displayUnits.js";
@@ -214,7 +215,7 @@ export function listForeignCheckingMovements(accountId: number, direction: "in" 
   const coin = currencySmallestCoin(currency);
   const rows = db
     .prepare(
-      `SELECT id, account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency,
+      `SELECT id, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency,
               occurred_on, units_delta, flow_kind
        FROM movements
        WHERE account_id = ?

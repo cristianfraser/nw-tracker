@@ -21,6 +21,7 @@
  * Lives in its own module (not deptoDividendosLedger.ts) to avoid an import cycle:
  * this loader needs mortgagePaymentAnalytics, which imports types from deptoDividendosLedger.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
 import { cacheKeyDeptoLedger } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
@@ -190,7 +191,7 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
 
   const movements = db
     .prepare(
-      `SELECT ${loanPaymentRowSql()}, m.occurred_on, m.amount, m.currency, m.counter_amount, m.counter_currency FROM movements m
+      `SELECT ${loanPaymentRowSql()}, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency FROM movements m
        JOIN loan_payments p ON p.movement_id = m.id
        WHERE m.account_id = ? ORDER BY m.occurred_on, m.id`
     )

@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import type { IncomingWireNotice } from "nw-tracker-contracts";
 import { rolledBack } from "./ingestReceiver.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -149,9 +150,9 @@ describe("incoming dollar wires", () => {
       already_in_ledger: false,
     });
     expect(new Set(b.notices)).toEqual(new Set([sec.message_id, san.message_id]));
-    const transfer = db.prepare(`SELECT * FROM movements WHERE id = ?`).get(b.transfer_movement_id) as Record<string, unknown>;
+    const transfer = db.prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount FROM movements WHERE id = ?`).get(b.transfer_movement_id) as Record<string, unknown>;
     expect(transfer).toMatchObject({ from_account_id: fintualUsd, to_account_id: santanderUsd, amount: 1138.53, currency: "usd", occurred_on: "2097-10-08" });
-    const fee = db.prepare(`SELECT * FROM movements WHERE id = ?`).get(b.fee_movement_id) as Record<string, unknown>;
+    const fee = db.prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount FROM movements WHERE id = ?`).get(b.fee_movement_id) as Record<string, unknown>;
     expect(fee).toMatchObject({ account_id: fintualUsd, amount: 10, currency: "usd", flow_kind: "cash_fee", occurred_on: "2097-10-08" });
 
     // Resending everything books nothing more.

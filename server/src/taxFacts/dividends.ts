@@ -58,7 +58,7 @@ export function dividendFacts(window: DateWindow): DividendFact[] {
   for (const kind of RETIREMENT_KINDS) for (const id of usRetirementAccountIds(kind)) retirement.set(id, kind);
   const rows = db
     .prepare(
-      `SELECT m.id, m.occurred_on, m.amount, m.currency, m.from_account_id, m.to_account_id, a.equity_ticker,
+      `SELECT m.id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.from_account_id, m.to_account_id, a.equity_ticker,
               d.movement_id AS detail_id, ${minorAmountSql("d.gross_amount_minor", "d.currency")} AS gross_amount, ${minorAmountSql("d.withholding_amount_minor", "d.currency")} AS withholding_amount, d.currency AS detail_currency,
               d.withholding_rate_pct, d.withholding_jurisdiction, d.tax_residency_country, d.source
          FROM movements m

@@ -228,7 +228,7 @@ function checkUsChapter(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, prob
   // Day by day, every movement the app reads on the account (statement rows and transfers).
   const rows = db
     .prepare(
-      `SELECT id, account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, units_delta, flow_kind
+      `SELECT id, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, occurred_on, note, units_delta, flow_kind
        FROM movements WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?`
     )
     .all(usId, usId, usId) as MovementTransferRow[];
@@ -275,7 +275,7 @@ function checkUsChapter(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, prob
     if (Math.abs(savingsUsd - expectedSavings) > 0.005) problems.push(`US savings: app balance US$ ${savingsUsd}, story balance US$ ${expectedSavings}`);
     const savingsRows = db
       .prepare(
-        `SELECT id, account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, units_delta, flow_kind
+        `SELECT id, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, occurred_on, note, units_delta, flow_kind
          FROM movements WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?`
       )
       .all(savingsId, savingsId, savingsId) as MovementTransferRow[];
@@ -367,10 +367,10 @@ function checkOptionsWheel(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, p
     if (dayBefore !== 0 || optionContractsThroughDate(id, c.soldOn) !== -1) problems.push(`options: ${c.occ} is not short one contract from its sale day ${c.soldOn}`);
   }
   const sum = (sql: string) => (db.prepare(sql).get() as { s: number | null }).s ?? 0;
-  const premiums = sum(`SELECT SUM(amount) AS s FROM movements WHERE flow_kind = 'option_sell_open'`);
+  const premiums = sum(`SELECT SUM(${minorAmountSql("amount_minor", "currency")}) AS s FROM movements WHERE flow_kind = 'option_sell_open'`);
   if (cents(premiums) !== cents(cs.reduce((a, c) => a + c.premiumUsd, 0))) problems.push(`options: premiums on the ledger ${premiums}, the story's ${cs.reduce((a, c) => a + c.premiumUsd, 0)}`);
   const assigned = cs.filter((c) => c.outcome === "assigned");
-  const links = db.prepare(`SELECT s.amount AS amount, s.units_delta AS units, s.flow_kind AS kind FROM option_assignments l JOIN movements s ON s.id = l.stock_movement_id`).all() as {
+  const links = db.prepare(`SELECT ${minorAmountSql("s.amount_minor", "s.currency")} AS amount, s.units_delta AS units, s.flow_kind AS kind FROM option_assignments l JOIN movements s ON s.id = l.stock_movement_id`).all() as {
     amount: number;
     units: number;
     kind: string;
@@ -620,7 +620,7 @@ function checkAbroadCards(ledger: Ledger, ids: Map<Acct, number>, problems: stri
     // What reached the card in its own currency: the transfer's amount, or its counter leg (the euros a dollar autopay bought).
     const transfers = db
       .prepare(
-        `SELECT occurred_on AS day, CASE WHEN currency = ? THEN amount ELSE counter_amount END AS amount
+        `SELECT occurred_on AS day, CASE WHEN currency = ? THEN ${minorAmountSql("amount_minor", "currency")} ELSE ${minorAmountSql("counter_amount_minor", "counter_currency")} END AS amount
            FROM movements WHERE from_account_id = ? AND to_account_id = ? AND flow_kind = 'pago_tarjeta' AND (currency = ? OR counter_currency = ?)`
       )
       .all(frame, usId, cardId, frame, frame) as { day: string; amount: number }[];
@@ -862,7 +862,7 @@ function checkCashExplained(problems: string[]): number {
   const add = (month: string, clp: number) => knownByMonth.set(month, (knownByMonth.get(month) ?? 0) + clp);
   // The conversions between two checking accounts: what the receiving leg is worth less what left.
   const conversions = db
-    .prepare(`SELECT from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on FROM movements WHERE from_account_id IS NOT NULL AND counter_currency IS NOT NULL`)
+    .prepare(`SELECT from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, occurred_on FROM movements WHERE from_account_id IS NOT NULL AND counter_currency IS NOT NULL`)
     .all() as { from_account_id: number; to_account_id: number; amount: number; currency: string; counter_amount: number; counter_currency: string; occurred_on: string }[];
   for (const t of conversions) {
     if (!checking.has(t.from_account_id) || !checking.has(t.to_account_id)) continue;
@@ -872,7 +872,7 @@ function checkCashExplained(problems: string[]): number {
   for (const id of dollar) {
     const rows = db
       .prepare(
-        `SELECT id, account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, units_delta, flow_kind
+        `SELECT id, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, occurred_on, note, units_delta, flow_kind
            FROM movements WHERE account_id = ? OR from_account_id = ?`
       )
       .all(id, id) as MovementTransferRow[];

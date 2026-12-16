@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { AFC_CIC_SERIES_KEY } from "./afcCicSeries.js";
@@ -183,7 +184,7 @@ describe("AFC ledger rebuild (test DB)", () => {
     const r = applyAfcCertImport(plan);
     expect(r).toEqual({ inserted: 4, units_updated: 0, mismatches: 0 });
     const rows = db
-      .prepare(`SELECT occurred_on, amount, units_delta, note FROM movements WHERE account_id = ? AND amount > 0 ORDER BY occurred_on`)
+      .prepare(`SELECT occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, units_delta, note FROM movements WHERE account_id = ? AND ${minorAmountSql("amount_minor", "currency")} > 0 ORDER BY occurred_on`)
       .all(accountId) as { occurred_on: string; amount: number; units_delta: number; note: string }[];
     expect(rows.map((m) => [m.occurred_on, m.amount, m.units_delta])).toEqual([
       ["2099-02-10", 22000, 5.5],
@@ -233,7 +234,7 @@ describe("AFC ledger rebuild (test DB)", () => {
     const again = planAfcCartolaTrueUps(accountId, cartola);
     expect(again.trueups.map((t) => t.status)).toEqual(["unchanged", "unchanged"]);
     const finalRow = db
-      .prepare(`SELECT amount, flow_kind FROM movements WHERE account_id = ? AND note LIKE ?`)
+      .prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, flow_kind FROM movements WHERE account_id = ? AND note LIKE ?`)
       .get(accountId, `${afcCartolaTrueUpNoteKey("2099-12-31")}%`) as { amount: number; flow_kind: string };
     expect(finalRow).toEqual({ amount: -500, flow_kind: "cash_fee" });
   });

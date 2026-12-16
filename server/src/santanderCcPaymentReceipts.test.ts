@@ -193,7 +193,7 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
     created.push(id);
 
     const mv = db
-      .prepare(`SELECT from_account_id, to_account_id, amount, currency, counter_amount, occurred_on, flow_kind FROM movements WHERE id = ?`)
+      .prepare(`SELECT from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, occurred_on, flow_kind FROM movements WHERE id = ?`)
       .get(id) as Record<string, unknown>;
     expect(mv).toMatchObject({
       from_account_id: checkingId,
@@ -237,7 +237,7 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
     expect(result.status).toBe("synthesized");
     created.push(result.movement_id!);
     const mv = db
-      .prepare(`SELECT amount, currency, counter_amount, counter_currency FROM movements WHERE id = ?`)
+      .prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency FROM movements WHERE id = ?`)
       .get(result.movement_id!) as Record<string, unknown>;
     expect(mv).toEqual({ amount: 115733, currency: "clp", counter_amount: 123.45, counter_currency: "usd" });
     const lines = cardLines(master, "ABONO DE DIVISAS", 123.45, "usd");

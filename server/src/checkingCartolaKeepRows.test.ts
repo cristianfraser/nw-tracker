@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { describe, expect, it } from "vitest";
 import type { BankAccountStatement, BankAccountStatementsPayload } from "nw-tracker-contracts";
 import { db } from "./db.js";
@@ -51,7 +52,7 @@ function payload(st: BankAccountStatement, force = false): BankAccountStatements
 const rowsOfMonth = () =>
   db
     .prepare(
-      `SELECT m.id, m.flow_id, m.amount, m.note FROM movements m WHERE m.account_id = ? AND m.note LIKE ? ORDER BY m.id`
+      `SELECT m.id, m.flow_id, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.note FROM movements m WHERE m.account_id = ? AND m.note LIKE ? ORDER BY m.id`
     )
     .all(checkingAccountId(), `%${TAG}%`) as { id: number; flow_id: number; amount: number; note: string }[];
 

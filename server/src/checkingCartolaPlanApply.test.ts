@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { importCheckingCartola } from "./checkingCartolaImport.js";
@@ -109,7 +110,7 @@ describe("cartola plan applied", () => {
   function movementsNow() {
     return db
       .prepare(
-        `SELECT m.id, m.occurred_on, m.amount, m.note,
+        `SELECT m.id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.note,
                 (SELECT posted_on FROM movement_bank_postings bp WHERE bp.movement_id = m.id AND bp.account_id = m.account_id) AS posted_on,
                 (SELECT group_concat(portion || ':' || category_id) FROM flow_categories c WHERE c.flow_id = m.flow_id) AS categories
          FROM movements m WHERE m.account_id = ? ORDER BY m.id`

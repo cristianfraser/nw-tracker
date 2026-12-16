@@ -7,6 +7,7 @@
  * Total return = value − deposited.
  */
 
+import { minorAmountSql } from "./moneySql.js";
 import { accountUsesEquityMtm } from "./brokerageEquityMtm.js";
 import { db } from "./db.js";
 import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
@@ -27,7 +28,7 @@ function dividendEventsForAccount(accountId: number): FlowEvent[] {
        WHERE account_id IS NULL
          AND from_account_id = ?
          AND flow_kind = 'dividend_payout'
-         AND amount != 0
+         AND ${minorAmountSql("amount_minor", "currency")} != 0
        ORDER BY occurred_on, id`
     )
     .all(accountId) as ({ occurred_on: string } & MovementAmountFields)[];

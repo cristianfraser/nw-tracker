@@ -54,8 +54,8 @@ for (const y of years) {
     const refund = code(y, 87) ?? -result;
     const rows = db
       .prepare(
-        `SELECT id, account_id, occurred_on, amount, note FROM movements
-          WHERE account_id IS NOT NULL AND amount BETWEEN ? AND ? AND occurred_on BETWEEN ? AND ?
+        `SELECT id, account_id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, note FROM movements
+          WHERE account_id IS NOT NULL AND ${minorAmountSql("amount_minor", "currency")} BETWEEN ? AND ? AND occurred_on BETWEEN ? AND ?
             AND note LIKE '%DEV IMPUESTO%' ORDER BY occurred_on`
       )
       .all(refund, refund * 1.06, `${y}-04-01`, `${y}-12-31`) as { id: number; account_id: number; occurred_on: string; amount: number; note: string }[];
@@ -132,7 +132,7 @@ db.transaction(() => {
   );
   for (const p of proposals) {
     if (p.movement_id != null) {
-      const m = db.prepare(`SELECT account_id, amount, occurred_on FROM movements WHERE id = ?`).get(p.movement_id) as
+      const m = db.prepare(`SELECT account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, occurred_on FROM movements WHERE id = ?`).get(p.movement_id) as
         | { account_id: number; amount: number; occurred_on: string }
         | undefined;
       if (!m || m.account_id !== p.account_id || Math.abs(m.amount) !== p.amount || m.occurred_on !== p.occurred_on) {

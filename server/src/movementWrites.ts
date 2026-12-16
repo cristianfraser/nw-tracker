@@ -14,6 +14,7 @@
  * Every function takes the database handle its caller writes through (the checking importers also
  * run against a script's handle).
  */
+import { minorAmountSql } from "./moneySql.js";
 import type { Database, Statement } from "better-sqlite3";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
@@ -220,7 +221,7 @@ export class TaxSettlementRepointError extends Error {
  * (`signedClpDeltaForAccountMovement`), else `TaxSettlementRepointError`.
  */
 function repointTaxSettlements(fromId: number, toId: number, dbHandle: Database): void {
-  const movement = dbHandle.prepare(`SELECT account_id, from_account_id, to_account_id, amount, currency, counter_amount, counter_currency, occurred_on, note, units_delta, flow_kind FROM movements WHERE id = ?`);
+  const movement = dbHandle.prepare(`SELECT account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, occurred_on, note, units_delta, flow_kind FROM movements WHERE id = ?`);
   for (const table of ["f22_settlements", "us_f1040_settlements"] as const) {
     const rows = dbHandle.prepare(`SELECT id, tax_year, account_id FROM ${table} WHERE movement_id = ?`).all(fromId) as { id: number; tax_year: number; account_id: number }[];
     for (const r of rows) {

@@ -12,6 +12,7 @@
  *     row there is bad data; throw, don't coerce (equity_daily precedent).
  *   - In-query sums: interpolate `MOVEMENT_CLP_LEG_SQL` / `MOVEMENT_USD_LEG_SQL`.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { coreCurrencyCodes, isHomeCurrency } from "./displayUnits.js";
 
 /**
@@ -76,12 +77,10 @@ export function requireMovementClp(
 }
 
 /** SQL column list for the amount fields, single sourced for movements SELECTs. */
-export const MOVEMENT_AMOUNT_COLUMNS_SQL = "amount, currency, counter_amount, counter_currency";
+export const MOVEMENT_AMOUNT_COLUMNS_SQL = `${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency`;
 
 /** In-query CLP leg (legacy `amount_clp` semantics). Movements table only. */
-export const MOVEMENT_CLP_LEG_SQL =
-  "(CASE WHEN currency = 'clp' THEN amount WHEN counter_currency = 'clp' THEN counter_amount ELSE 0 END)";
+export const MOVEMENT_CLP_LEG_SQL = `(CASE WHEN currency = 'clp' THEN ${minorAmountSql("amount_minor", "currency")} WHEN counter_currency = 'clp' THEN ${minorAmountSql("counter_amount_minor", "counter_currency")} ELSE 0 END)`;
 
 /** In-query USD leg (legacy `amount_usd` semantics: NULL when absent). Movements table only. */
-export const MOVEMENT_USD_LEG_SQL =
-  "(CASE WHEN currency = 'usd' THEN amount WHEN counter_currency = 'usd' THEN counter_amount END)";
+export const MOVEMENT_USD_LEG_SQL = `(CASE WHEN currency = 'usd' THEN ${minorAmountSql("amount_minor", "currency")} WHEN counter_currency = 'usd' THEN ${minorAmountSql("counter_amount_minor", "counter_currency")} END)`;

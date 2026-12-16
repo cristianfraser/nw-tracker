@@ -31,6 +31,7 @@
  * tarjeta» row on a page holding both cards. The paid card's PAGO it explains is not offered to the
  * checking payment mirror (`ccPaymentMirrors.ts`), so a same-pesos checking debit cannot pair with it.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { db } from "./db.js";
@@ -196,7 +197,7 @@ export function expectedCardToCardParts(): CardToCardPart[] {
 
 const selStored = db.prepare(
   `SELECT c.movement_id, c.financing_link_id, c.part_kind, c.part_ref,
-          m.account_id, m.from_account_id, m.to_account_id, m.amount, m.currency, m.counter_amount, m.occurred_on, m.flow_kind,
+          m.account_id, m.from_account_id, m.to_account_id, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.occurred_on, m.flow_kind,
           COALESCE(l.financed_billing_month, '') AS financed_billing_month
      FROM card_to_card_payments c
      JOIN movements m ON m.id = c.movement_id

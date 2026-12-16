@@ -15,6 +15,7 @@
  * a reinvestment is a separate `stock_buy` (+X) that nets it out.
  */
 
+import { minorAmountSql } from "./moneySql.js";
 import { foreignCashCurrencyOf, foreignCashToClpAt } from "./foreignCashAccounts.js";
 import type { DepositInflowEvent } from "./depositInflowEvent.js";
 import { accountUsesEquityMtm } from "./brokerageEquityMtm.js";
@@ -40,7 +41,7 @@ import {
 const FX_WIRE_TOLERANCE = 0.02;
 
 /** A row that moved money: its own amount or a conversion's counter leg. */
-const ROW_MOVES_MONEY_SQL = "(m.amount != 0 OR COALESCE(m.counter_amount, 0) != 0)";
+const ROW_MOVES_MONEY_SQL = "(m.amount_minor != 0 OR COALESCE(m.counter_amount_minor, 0) != 0)";
 
 /**
  * The foreign-currency leg a row settled in — its own amount, or a conversion's counter leg —
@@ -87,14 +88,14 @@ function loadStockBuyCapitalRows(accountIds: number[]): TransferCapitalRow[] {
   const ph = accountIds.map(() => "?").join(",");
   return db
     .prepare(
-      `SELECT m.id AS id, m.to_account_id AS account_id, m.from_account_id, m.occurred_on, m.amount, m.currency, m.counter_amount, m.counter_currency, m.flow_kind
+      `SELECT m.id AS id, m.to_account_id AS account_id, m.from_account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, m.flow_kind
        FROM movements m
        WHERE m.account_id IS NULL
          AND m.to_account_id IN (${ph})
          AND m.flow_kind = 'stock_buy'
          AND ${ROW_MOVES_MONEY_SQL}
        UNION ALL
-       SELECT m.id AS id, m.account_id AS account_id, m.from_account_id, m.occurred_on, m.amount, m.currency, m.counter_amount, m.counter_currency, m.flow_kind
+       SELECT m.id AS id, m.account_id AS account_id, m.from_account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, m.flow_kind
        FROM movements m
        WHERE m.account_id IN (${ph})
          AND m.flow_kind = 'stock_buy'
@@ -109,14 +110,14 @@ function loadStockSellCapitalRows(accountIds: number[]): TransferCapitalRow[] {
   const ph = accountIds.map(() => "?").join(",");
   return db
     .prepare(
-      `SELECT m.id AS id, m.from_account_id AS account_id, m.from_account_id, m.occurred_on, m.amount, m.currency, m.counter_amount, m.counter_currency, m.flow_kind
+      `SELECT m.id AS id, m.from_account_id AS account_id, m.from_account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, m.flow_kind
        FROM movements m
        WHERE m.account_id IS NULL
          AND m.from_account_id IN (${ph})
          AND m.flow_kind = 'stock_sell'
          AND ${ROW_MOVES_MONEY_SQL}
        UNION ALL
-       SELECT m.id AS id, m.account_id AS account_id, m.from_account_id, m.occurred_on, m.amount, m.currency, m.counter_amount, m.counter_currency, m.flow_kind
+       SELECT m.id AS id, m.account_id AS account_id, m.from_account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, m.flow_kind
        FROM movements m
        WHERE m.account_id IN (${ph})
          AND m.flow_kind = 'stock_sell'
@@ -136,7 +137,7 @@ function loadDividendPayoutRows(accountIds: number[]): TransferCapitalRow[] {
   const ph = accountIds.map(() => "?").join(",");
   return db
     .prepare(
-      `SELECT m.id AS id, m.from_account_id AS account_id, m.from_account_id, m.occurred_on, m.amount, m.currency, m.counter_amount, m.counter_currency, m.flow_kind
+      `SELECT m.id AS id, m.from_account_id AS account_id, m.from_account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, m.flow_kind
        FROM movements m
        WHERE m.account_id IS NULL
          AND m.from_account_id IN (${ph})
@@ -404,7 +405,7 @@ function loadOptionPremiumRows(contractIds: number[]): OptionPremiumRow[] {
     .prepare(
       `SELECT m.id AS id,
               CASE WHEN m.from_account_id IN (${ph}) THEN m.from_account_id ELSE m.to_account_id END AS account_id,
-              m.from_account_id, m.to_account_id, m.occurred_on, m.amount, m.currency, m.counter_amount,
+              m.from_account_id, m.to_account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount,
               m.counter_currency, m.flow_kind
        FROM movements m
        WHERE m.account_id IS NULL

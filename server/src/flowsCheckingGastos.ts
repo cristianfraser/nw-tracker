@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { InputError } from "./inputError.js";
 import { isForeignCashKindSlug } from "./cashCurrency.js";
 import { SPLITTABLE_DEPOSIT_KINDS } from "./cards/bankDescriptionRules.js";
@@ -95,7 +96,7 @@ export function checkingGastosMovementBelongs(movementId: number): {
 
   const rawRow = db
     .prepare(
-      `SELECT account_id, occurred_on, amount, currency, counter_amount, counter_currency
+      `SELECT account_id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency
        FROM movements
        WHERE id = ?`
     )

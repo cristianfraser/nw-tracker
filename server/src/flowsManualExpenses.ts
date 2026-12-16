@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { monthKeyFromYmd } from "./calendarMonth.js";
 import {
   getCcExpenseCategoryBySlug,
@@ -58,7 +59,7 @@ function isFlowsManualExpenseEntryRow(row: ManualExpenseEntryRow): boolean {
 function loadManualExpenseEntryRows(): ManualExpenseEntryRow[] {
   return db
     .prepare(
-      `SELECT id, amount, currency, spent_on, category, merchant
+      `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, spent_on, category, merchant
        FROM expense_entries
        WHERE category IS NOT NULL AND expense_account_id IS NULL
        ORDER BY spent_on, id`

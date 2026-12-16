@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { buildFlowsExpensesPayload } from "./flowsExpenses.js";
@@ -31,7 +32,7 @@ describe("manual expenses in any currency (migration 316)", () => {
     expect(inUsd.converted?.value).toBeCloseTo(convertFlow(12.5, "eur", "usd", DAY), 9);
     // Its flow and evidence state the expense in euros.
     const flow = db
-      .prepare(`SELECT f.amount, f.currency FROM flows f JOIN expense_entries e ON e.flow_id = f.id WHERE e.id = ?`)
+      .prepare(`SELECT ${minorAmountSql("f.amount_minor", "f.currency")} AS amount, f.currency FROM flows f JOIN expense_entries e ON e.flow_id = f.id WHERE e.id = ?`)
       .get(id);
     expect(flow).toEqual({ amount: 12.5, currency: "eur" });
   });
@@ -49,7 +50,7 @@ describe("manual expenses in any currency (migration 316)", () => {
     expect(inClp.amount).toEqual({ value: 15_000, currency: "clp" });
     expect(inClp.converted).toEqual({ value: 15_000, currency: "clp", rate_source: "native" });
     const evidence = db
-      .prepare(`SELECT stated_amount, stated_currency FROM flow_evidence WHERE source_table = 'expense_entries' AND source_row_id = ?`)
+      .prepare(`SELECT ${minorAmountSql("stated_amount_minor", "stated_currency")} AS stated_amount, stated_currency FROM flow_evidence WHERE source_table = 'expense_entries' AND source_row_id = ?`)
       .get(id);
     expect(evidence).toEqual({ stated_amount: 15_000, stated_currency: "clp" });
   });

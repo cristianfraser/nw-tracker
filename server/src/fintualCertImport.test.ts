@@ -153,7 +153,7 @@ describe("importFintualCertificado", () => {
     const res = importFintualCertificado(current, { maxMonth: "2099-12" });
     expect(res.missing.some((m) => m.amountClp === 5000000)).toBe(true);
     expect(res.dbOnly.some((d) => d.amountClp === 5100000)).toBe(true);
-    const edited = db.prepare("SELECT amount FROM movements WHERE id = ?").get(curatedId) as { amount: number };
+    const edited = db.prepare("SELECT amount_minor AS amount FROM movements WHERE id = ?").get(curatedId) as { amount: number };
     expect(edited.amount).toBe(5100000);
   });
 });

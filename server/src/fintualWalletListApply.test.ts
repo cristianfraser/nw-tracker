@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { brokerMovementsKind, type BrokerMovement } from "nw-tracker-contracts";
 import { db } from "./db.js";
@@ -117,7 +118,7 @@ describe("applyFintualWalletList", () => {
     expect(d.inserted).toBe(4);
     expect(d.problems).toEqual([]);
     const written = db
-      .prepare(`SELECT from_account_id AS f, to_account_id AS t, account_id AS a, amount, currency, counter_amount AS ca, units_delta AS u, flow_kind AS k FROM movements WHERE occurred_on >= '2097-11-20' ORDER BY occurred_on`)
+      .prepare(`SELECT from_account_id AS f, to_account_id AS t, account_id AS a, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS ca, units_delta AS u, flow_kind AS k FROM movements WHERE occurred_on >= '2097-11-20' ORDER BY occurred_on`)
       .all();
     expect(written).toEqual([
       { f: stock, t: wallet, a: null, amount: 3, currency: "usd", ca: null, u: null, k: "dividend_payout" },

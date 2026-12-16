@@ -217,7 +217,7 @@ describe("card feed: a listing restates the purchases on file (the 2026-12-01 in
       plans: planRows(),
       evidence: db
         .prepare(
-          `SELECT e.* FROM flow_evidence e JOIN cc_statement_lines l ON l.id = e.source_row_id AND e.source_table = 'cc_statement_lines'
+          `SELECT e.*, ${minorAmountSql("e.stated_amount_minor", "e.stated_currency")} AS stated_amount FROM flow_evidence e JOIN cc_statement_lines l ON l.id = e.source_row_id AND e.source_table = 'cc_statement_lines'
            JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY e.id`
         )
         .all(accountId),

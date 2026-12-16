@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { isCartolaDesdeBoundaryPhantomMonth, ymCompare } from "./calendarMonth.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
 import type { RetiredMovementAdoption } from "./flows/flowAdoption.js";
@@ -305,7 +306,7 @@ function refuseTaxSettlementsLeftBehind(accountId: number, cartola: ParsedChecki
   for (const l of plan.left_alone) {
     for (const table of l.tables.filter((t) => t === "f22_settlements" || t === "us_f1040_settlements")) {
       const years = (dbHandle.prepare(`SELECT DISTINCT tax_year FROM ${table} WHERE movement_id = ? ORDER BY tax_year`).all(l.row_id) as { tax_year: number }[]).map((r) => r.tax_year);
-      const row = dbHandle.prepare(`SELECT occurred_on, amount FROM movements WHERE id = ?`).get(l.row_id) as { occurred_on: string; amount: number };
+      const row = dbHandle.prepare(`SELECT occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount FROM movements WHERE id = ?`).get(l.row_id) as { occurred_on: string; amount: number };
       problems.push(
         `movement ${l.row_id} (${row.occurred_on}, ${row.amount} CLP) is named by ${table} of tax year ${years.join(", ")}, and the cartola lists no movement for it: ` +
           `link the settlement to the row that records its money, then import again`

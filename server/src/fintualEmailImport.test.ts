@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { brokerNotificationsKind } from "nw-tracker-contracts";
@@ -472,7 +473,7 @@ describe("fintualEmailImport", () => {
 
     expect(applyFintualEmailMovements(planned)).toBe(1);
     const mov = db
-      .prepare(`SELECT id, to_account_id, amount, units_delta FROM movements WHERE from_account_id = ?`)
+      .prepare(`SELECT id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, units_delta FROM movements WHERE from_account_id = ?`)
       .get(goalId) as { id: number; to_account_id: number; amount: number; units_delta: number };
     created.push(mov.id);
     expect(mov).toMatchObject({ to_account_id: balanceId, amount: 100000 });
@@ -527,7 +528,7 @@ describe("fintualEmailImport", () => {
     expect(applyFintualEmailMovements(planned)).toBe(1);
     const mov = db
       .prepare(
-        `SELECT id, to_account_id, amount, units_delta, occurred_on FROM movements WHERE from_account_id = ?`
+        `SELECT id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, units_delta, occurred_on FROM movements WHERE from_account_id = ?`
       )
       .get(goalId) as {
       id: number;
@@ -544,7 +545,7 @@ describe("fintualEmailImport", () => {
 
     const expectation = db
       .prepare(
-        `SELECT message_id, amount_clp, paid_on, confirmed_on FROM fintual_synthetic_retiro_transfers
+        `SELECT message_id, ${minorAmountSql("amount_clp_minor", "'clp'")} AS amount_clp, paid_on, confirmed_on FROM fintual_synthetic_retiro_transfers
          WHERE movement_id = ?`
       )
       .get(mov.id) as { message_id: string; amount_clp: number; paid_on: string; confirmed_on: string | null };
@@ -829,7 +830,7 @@ describe("fintualEmailImport", () => {
     });
     expect(applyFintualEmailMovements(planned)).toBe(1);
     const mov = db
-      .prepare(`SELECT id, counter_amount, counter_currency FROM movements WHERE from_account_id = ? AND to_account_id = ? AND occurred_on = '2097-10-07'`)
+      .prepare(`SELECT id, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency FROM movements WHERE from_account_id = ? AND to_account_id = ? AND occurred_on = '2097-10-07'`)
       .get(accounts.clp, accounts.usd) as { id: number; counter_amount: number; counter_currency: string };
     created.push(mov.id);
     expect(mov).toMatchObject({ counter_amount: 711.05, counter_currency: "usd" });

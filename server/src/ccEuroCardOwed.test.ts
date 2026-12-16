@@ -91,7 +91,7 @@ describe("a card that bills in euros", () => {
   it("stores the line in euros", () => {
     const row = db
       .prepare(
-        `SELECT ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, l.kind, f.amount AS flow_amount, f.currency AS flow_currency
+        `SELECT ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, l.kind, ${minorAmountSql("f.amount_minor", "f.currency")} AS flow_amount, f.currency AS flow_currency
          FROM cc_statement_lines l JOIN flows f ON f.id = l.flow_id WHERE l.id = ?`
       )
       .get(lineId);

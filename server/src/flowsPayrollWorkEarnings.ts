@@ -102,8 +102,8 @@ export function loadPayrollWorkEarnings(): FlowWorkEarningRow[] {
          m.occurred_on AS linked_received_on,
          -- CLP leg of the linked movement; the LEFT JOIN miss must stay NULL (not 0).
          (CASE WHEN m.id IS NULL THEN NULL
-               WHEN m.currency = 'clp' THEN m.amount
-               WHEN m.counter_currency = 'clp' THEN m.counter_amount
+               WHEN m.currency = 'clp' THEN ${minorAmountSql("m.amount_minor", "m.currency")}
+               WHEN m.counter_currency = 'clp' THEN ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")}
                ELSE 0 END) AS linked_amount_clp,
          a.name AS linked_account_label
        FROM payroll_work_earnings p

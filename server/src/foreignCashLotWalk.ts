@@ -44,6 +44,7 @@
  * net, the booked fee exactly the rest, and a booked reservation must end empty; an unbooked
  * request keeps its reservation.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import { fintualUsdAccountId } from "./brokerAdapter.js";
@@ -463,7 +464,7 @@ export function loadForeignWalkRows(scope: ReadonlyMap<number, string>): Foreign
   const ph = ids.map(() => "?").join(",");
   return db
     .prepare(
-      `SELECT id, account_id, from_account_id, to_account_id, amount, currency, counter_amount,
+      `SELECT id, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount,
               counter_currency, occurred_on, note, units_delta, flow_kind
        FROM movements
        WHERE account_id IN (${ph}) OR from_account_id IN (${ph}) OR to_account_id IN (${ph})

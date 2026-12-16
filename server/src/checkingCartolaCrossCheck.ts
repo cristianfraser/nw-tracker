@@ -19,6 +19,7 @@
  * mail-written row has no listing of its own: its position is checked by asking the cartola planner
  * whether the document's movement there is still confirmed by such a row.
  */
+import { minorAmountSql } from "./moneySql.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 import type { ParsedCheckingCartola } from "./checkingCartolaParse.js";
@@ -57,7 +58,7 @@ export function cartolaMonthListingOnFile(accountId: number, periodMonth: string
   };
   for (const r of dbHandle
     .prepare(
-      `SELECT m.id, e.stated_position AS position, e.stated_on AS bank_day, e.stated_amount AS amount, e.stated_description AS description,
+      `SELECT m.id, e.stated_position AS position, e.stated_on AS bank_day, ${minorAmountSql("e.stated_amount_minor", "e.stated_currency")} AS amount, e.stated_description AS description,
               e.stated_document_no AS document_no, e.stated_branch AS branch
        FROM movements m JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = m.id
        WHERE m.account_id = ? AND e.source_kind = 'cartola' AND e.stated_period = ?`
@@ -69,7 +70,7 @@ export function cartolaMonthListingOnFile(accountId: number, periodMonth: string
     const accountColumn = side === "out" ? "from_account_id" : "to_account_id";
     for (const r of dbHandle
       .prepare(
-        `SELECT mm.transfer_movement_id AS id, mm.${side}_listed_position AS position, mm.${side}_listed_on AS bank_day, mm.${side}_amount AS amount,
+        `SELECT mm.transfer_movement_id AS id, mm.${side}_listed_position AS position, mm.${side}_listed_on AS bank_day, ${minorAmountSql(`mm.${side}_amount_minor`, `mm.${side}_currency`)} AS amount,
                 mm.${side}_currency AS currency, mm.${side}_listed_description AS description, mm.${side}_listed_document_no AS document_no,
                 mm.${side}_listed_branch AS branch
          FROM movement_mirror_merges mm JOIN movements t ON t.id = mm.transfer_movement_id

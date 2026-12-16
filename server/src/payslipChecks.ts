@@ -28,6 +28,7 @@
  * - `deferral_limit`: the stub's 401(k) deferrals (pre-tax + Roth) against what the year's
  *   elective-deferral limit still leaves (catch-up not counted: the app does not know the age).
  */
+import { minorAmountSql } from "./moneySql.js";
 import { accountProfileOptional } from "./accountProfile.js";
 import { db } from "./db.js";
 import { iuscTax, MANDATORY_PENSION_RATE } from "./legalParameters.js";
@@ -117,7 +118,7 @@ function buildClPayslipChecks(linesBy: Map<number, LineRow[]>): PayslipChecksRow
   const creditedByMonth = new Map<string, number>();
   for (const r of db
     .prepare(
-      `SELECT p.period_month, m.account_id, m.amount FROM pension_contribution_periods p JOIN movements m ON m.id = p.movement_id
+      `SELECT p.period_month, m.account_id, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount FROM pension_contribution_periods p JOIN movements m ON m.id = p.movement_id
         WHERE (SELECT COUNT(*) FROM pension_contribution_periods x WHERE x.movement_id = p.movement_id) = 1 AND m.account_id IS NOT NULL`
     )
     .all() as { period_month: string; account_id: number; amount: number }[]) {

@@ -13,6 +13,7 @@
  * `loan_payments.parts_difference_reason` (migration 309), or an `accepted` entry
  * `{label, field: "parts_sum"}` a caller passes (the history cross-check's plan).
  */
+import { minorAmountSql } from "../moneySql.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "../db.js";
 import { toMinorIn } from "../displayUnits.js";
@@ -39,7 +40,7 @@ type PaymentRow = { flow_id: number; cuota: string; pago_clp: number; loan_accou
 function propertyPaymentRows(): PaymentRow[] {
   return db
     .prepare(
-      `SELECT m.flow_id, p.cuota, CAST(round(abs(m.amount)) AS INTEGER) AS pago_clp, p.loan_account_id, p.parts_difference_reason
+      `SELECT m.flow_id, p.cuota, CAST(round(abs(${minorAmountSql("m.amount_minor", "m.currency")})) AS INTEGER) AS pago_clp, p.loan_account_id, p.parts_difference_reason
        FROM loan_payments p JOIN movements m ON m.id = p.movement_id
        WHERE p.leg = 'property' AND lower(trim(p.cuota)) <> 'pie'
        ORDER BY m.occurred_on, p.cuota`

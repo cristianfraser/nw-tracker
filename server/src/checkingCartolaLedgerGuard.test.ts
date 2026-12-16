@@ -1,3 +1,4 @@
+import { minorAmountSql } from "./moneySql.js";
 import { describe, expect, it } from "vitest";
 import type { BankAccountStatementsPayload } from "nw-tracker-contracts";
 import { db } from "./db.js";
@@ -98,7 +99,7 @@ function run(account: number, cartolas: ParsedCheckingCartola[], opts: { forceRe
 }
 
 const rows = (account: number) =>
-  db.prepare(`SELECT id, amount, occurred_on FROM movements WHERE account_id = ? AND note NOT LIKE 'import:cartola|anchor|%' ORDER BY id`).all(account) as {
+  db.prepare(`SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, occurred_on FROM movements WHERE account_id = ? AND note NOT LIKE 'import:cartola|anchor|%' ORDER BY id`).all(account) as {
     id: number;
     amount: number;
     occurred_on: string;

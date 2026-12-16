@@ -15,6 +15,7 @@
  * Deliberately a leaf module (db + calendar helpers only) so the checking importers can depend
  * on it without a cycle — same rule as ccStatementFingerprint.ts.
  */
+import { minorAmountSql } from "./moneySql.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 import { HOME_CURRENCY, toMinorIn } from "./displayUnits.js";
@@ -125,7 +126,7 @@ export function listOverdueUnconfirmedSyntheticRetiros(
 ): OverdueSyntheticRetiro[] {
   const rows = dbHandle
     .prepare(
-      `SELECT s.movement_id, s.message_id, s.amount_clp, s.paid_on, m.to_account_id
+      `SELECT s.movement_id, s.message_id, ${minorAmountSql("s.amount_clp_minor", "'clp'")} AS amount_clp, s.paid_on, m.to_account_id
        FROM fintual_synthetic_retiro_transfers s
        JOIN movements m ON m.id = s.movement_id
        WHERE s.confirmed_on IS NULL

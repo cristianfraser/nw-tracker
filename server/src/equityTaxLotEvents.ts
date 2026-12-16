@@ -6,6 +6,7 @@
  * an ordinary `stock_buy`. Dividend payouts move no shares and are not lot events; any other
  * movement that moves shares throws, since its tax meaning is unknown.
  */
+import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import { transferToLegUnits } from "./movementTransfer.js";
 import type { TaxLotEvent } from "./taxLots.js";
@@ -97,7 +98,7 @@ export function equityTaxLotEventsFromRows(
 export function loadEquityTaxLotEvents(accountId: number, adjustments?: EquityTradeAdjustments): EquityTaxLotEvents {
   const rows = db
     .prepare(
-      `SELECT id, occurred_on, account_id, from_account_id, to_account_id, flow_kind, amount, currency, units_delta,
+      `SELECT id, occurred_on, account_id, from_account_id, to_account_id, flow_kind, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, units_delta,
               counter_units_delta
          FROM movements
         WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?`

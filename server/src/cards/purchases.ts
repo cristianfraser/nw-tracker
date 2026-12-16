@@ -274,9 +274,9 @@ export function oneShotLineRendering(merchant: string | null, amount: number): s
 export function withTakenRenderings<P extends CardPlanForMatching>(accountId: number, plans: readonly P[]): P[] {
   const rows = db
     .prepare(
-      `SELECT p.flow_id, e.id AS evidence_id, e.stated_description, e.stated_amount, e.stated_currency, e.stated_on
+      `SELECT p.flow_id, e.id AS evidence_id, e.stated_description, ${minorAmountSql("e.stated_amount_minor", "e.stated_currency")} AS stated_amount, e.stated_currency, e.stated_on
        FROM cc_installment_purchases p JOIN flow_evidence e ON e.flow_id = p.flow_id
-       WHERE p.account_id = ? AND e.source_table = 'restated:cc_statement_lines' AND e.stated_amount IS NOT NULL
+       WHERE p.account_id = ? AND e.source_table = 'restated:cc_statement_lines' AND ${minorAmountSql("e.stated_amount_minor", "e.stated_currency")} IS NOT NULL
        GROUP BY e.id ORDER BY e.id`
     )
     .all(accountId) as {

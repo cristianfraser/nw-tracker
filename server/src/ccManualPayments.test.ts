@@ -117,7 +117,7 @@ describe("manual card payments", () => {
     expect(r.status).toBe("recorded");
     expect(r.card_line).toBe("planted");
     const mv = db
-      .prepare(`SELECT from_account_id, to_account_id, amount, currency, occurred_on, flow_kind FROM movements WHERE id = ?`)
+      .prepare(`SELECT from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, occurred_on, flow_kind FROM movements WHERE id = ?`)
       .get(r.transfer_movement_id);
     expect(mv).toEqual({
       from_account_id: checkingAccountId(),
@@ -143,7 +143,7 @@ describe("manual card payments", () => {
     });
     expect(r.card_line).toBe("planted");
     const mv = db
-      .prepare(`SELECT amount, currency, counter_amount FROM movements WHERE id = ?`)
+      .prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount FROM movements WHERE id = ?`)
       .get(r.transfer_movement_id);
     expect(mv).toEqual({ amount: 321.45, currency: "usd", counter_amount: null });
     expect(creditLines("usd", 321.45).map((l) => l.merchant)).toEqual(["ABONO DE DIVISAS"]);
@@ -259,7 +259,7 @@ describe("manual card payments", () => {
     expect(second).toMatchObject({ status: "already_recorded", manual_payment_id: first.manual_payment_id });
     expect(creditLines("usd", 456.78)).toHaveLength(1);
     expect(
-      (db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE from_account_id = ? AND ROUND(amount, 2) = 456.78`).get(
+      (db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE from_account_id = ? AND ROUND(${minorAmountSql("amount_minor", "currency")}, 2) = 456.78`).get(
         usdAccountId
       ) as { n: number }).n
     ).toBe(1);

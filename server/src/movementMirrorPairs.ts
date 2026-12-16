@@ -27,6 +27,7 @@
  * and checking debits the user categorized as spending (structured evidence the row is not one
  * leg of a move between own accounts).
  */
+import { minorAmountSql } from "./moneySql.js";
 import { movementNotAnchorSql } from "./flows/flowEvidence.js";
 import { FLOW_CATEGORIES_SQL } from "./flows/flowCategories.js";
 import { PAYROLL_FUNDED_KINDS, TERM_DEPOSIT_KIND } from "./accountProfile.js";
@@ -160,7 +161,7 @@ const NOT_BUDA_ROW_SQL = `NOT EXISTS (SELECT 1 FROM buda_wallet_movement_kinds b
  */
 function loadEligibleLegs(): EligibleLegRow[] {
   const shared = `m.account_id IS NOT NULL
-         AND m.amount != 0
+         AND m.amount_minor != 0
          AND ${movementNotAnchorSql("m")}
          AND ${NOT_BUDA_ROW_SQL}
          AND NOT EXISTS (SELECT 1 FROM ${EXPENSE_DEPOSIT_LINKS_SQL} l WHERE l.deposit_movement_id = m.id)
@@ -168,7 +169,7 @@ function loadEligibleLegs(): EligibleLegRow[] {
          AND NOT EXISTS (${USER_CLASSIFIED_INCOME_SQL})`;
   const pesos = db
     .prepare(
-      `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, m.amount, m.currency, m.units_delta, m.note
+      `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.units_delta, m.note
        FROM movements m
        JOIN accounts a ON a.id = m.account_id
        WHERE m.currency = '${HOME_CURRENCY}' AND m.flow_kind IS NULL AND ${shared}
@@ -178,7 +179,7 @@ function loadEligibleLegs(): EligibleLegRow[] {
   const foreign = (
     db
       .prepare(
-        `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, m.amount, m.currency, m.units_delta, m.note,
+        `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.units_delta, m.note,
                 m.flow_kind
          FROM movements m
          JOIN accounts a ON a.id = m.account_id
@@ -357,18 +358,18 @@ function collectLinkedLegPairs(): LinkedLegPair[] {
     byDeposit.set(r.deposit_movement_id, (byDeposit.get(r.deposit_movement_id) ?? 0) + 1);
   }
   const depositStmt = db.prepare(
-    `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, m.amount, m.currency, m.units_delta, m.note
+    `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.units_delta, m.note
      FROM movements m JOIN accounts a ON a.id = m.account_id
      WHERE m.id = ? AND m.account_id IS NOT NULL
-       AND m.flow_kind IS NULL AND m.currency = '${HOME_CURRENCY}' AND m.amount > 0
+       AND m.flow_kind IS NULL AND m.currency = '${HOME_CURRENCY}' AND ${minorAmountSql("m.amount_minor", "m.currency")} > 0
        AND ${NOT_BUDA_ROW_SQL}
        AND NOT EXISTS (SELECT 1 FROM payroll_work_earnings p WHERE p.movement_id = m.id)
        AND NOT EXISTS (${USER_CLASSIFIED_INCOME_SQL})`
   );
   const outMetaStmt = db.prepare(
-    `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, m.amount, m.currency, m.units_delta, m.note
+    `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.units_delta, m.note
      FROM movements m JOIN accounts a ON a.id = m.account_id
-     WHERE m.id = ? AND m.flow_kind IS NULL AND m.currency = '${HOME_CURRENCY}' AND m.amount < 0`
+     WHERE m.id = ? AND m.flow_kind IS NULL AND m.currency = '${HOME_CURRENCY}' AND ${minorAmountSql("m.amount_minor", "m.currency")} < 0`
   );
   const pairs: LinkedLegPair[] = [];
   for (const r of rows) {
@@ -634,10 +635,10 @@ export function listRejectedMirrorPairs(): RejectedMirrorPair[] {
     .prepare(
       `SELECT r.out_movement_id, r.in_movement_id, r.created_at,
               mo.account_id AS out_account_id, ao.name AS out_account_name,
-              mo.occurred_on AS out_occurred_on, mo.amount AS out_amount, mo.currency AS out_currency,
+              mo.occurred_on AS out_occurred_on, ${minorAmountSql("mo.amount_minor", "mo.currency")} AS out_amount, mo.currency AS out_currency,
               mo.flow_kind AS out_flow_kind, mo.units_delta AS out_units_delta, mo.note AS out_note,
               mi.account_id AS in_account_id, ai.name AS in_account_name,
-              mi.occurred_on AS in_occurred_on, mi.amount AS in_amount, mi.currency AS in_currency,
+              mi.occurred_on AS in_occurred_on, ${minorAmountSql("mi.amount_minor", "mi.currency")} AS in_amount, mi.currency AS in_currency,
               mi.flow_kind AS in_flow_kind, mi.units_delta AS in_units_delta, mi.note AS in_note
        FROM movement_mirror_pair_rejections r
        JOIN movements mo ON mo.id = r.out_movement_id
