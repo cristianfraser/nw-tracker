@@ -19,7 +19,8 @@
 # the deploy waits or runs). Once granted: snapshot the database, fast-forward, `npm ci` only when
 # a package file changed, build the client into client/builds/<sha> (what the running server serves
 # is not touched), register the instruments the registry lacks (the script also applies pending
-# migrations), repoint the client/dist symlink at the new build and restart the server right after
+# migrations, so a deploy that brings any stops the old server first: it never serves the new
+# schema), repoint the client/dist symlink at the new build and restart the server right after
 # (and the ingest service when its code changed), wait for /api/health to report the new commit, and complete the job. A deploy
 # whose server does not come back healthy is rolled back to the previous commit. Only a tested
 # commit is deployed: a push made while a tested commit waits for its deploy is tested by the run
@@ -40,6 +41,8 @@ DB="$REPO/server/data/nw-tracker.db"
 API="http://127.0.0.1:${PORT:-3001}"
 DOMAIN="gui/$(id -u)"
 SERVER_AGENT=com.user.nw-tracker-server
+SERVER_PLIST="$HOME/Library/LaunchAgents/$SERVER_AGENT.plist"
+SERVER_STOPPED=0 # 1 while stop_server_for_migrations has the server agent booted out
 INGEST_AGENT=com.user.nw-tracker-ingest
 # The newest test-gate result, one line: `<sha> passed|failed|setup-failed <epoch seconds>`. Its own
 # file: $STATE is overwritten by every log_once.
@@ -237,6 +240,11 @@ on_exit() {
     log "Deploy of $short stopped (exit $rc) before it finished; not retrying this commit"
     echo "$new:failed" > "$STATE"
     message notification "Deploy failed: $short" "$(printf 'The deploy agent stopped (exit %s) before finishing %s; HEAD is %s. Details in cfraser/deploy.log.' "$rc" "$short" "$(git rev-parse --short=8 HEAD)")"
+  fi
+  # Never leave the server down: an exit between the stop and the restart starts it again.
+  if (( SERVER_STOPPED )); then
+    log "Starting the server again: the deploy stopped it and exited before restarting it"
+    start_server || log "Starting the server again failed; start it by hand (launchctl bootstrap $DOMAIN $SERVER_PLIST)"
   fi
   if [[ -n "$JOB_ID" ]] && (( ! JOB_DONE )); then
     job_complete false "the deploy agent stopped (exit $rc) before finishing; see cfraser/deploy.log"
@@ -527,12 +535,44 @@ restore_client() {
 }
 
 # Register the instruments the registry lacks (docs/demo-app-features-plan.md §4). Runs from the
-# new checkout while the old server keeps serving: opening the database applies pending migrations
-# (305's ADD COLUMNs, which the old code does not read), then every ticker in use gets its row from
-# its price provider. A failure fails the deploy (the rollback path) with the script's output in the log.
+# new checkout before the new server boots (its readers throw on an unregistered ticker). Opening
+# the database applies pending migrations, so a deploy that brings migrations stops the old server
+# first (stop_server_for_migrations): the old code must never serve a schema it does not know (a
+# dropped column reads as «no such column» on every request until the restart). Without
+# migrations the old server keeps serving meanwhile. A failure fails the deploy (the rollback
+# path) with the script's output in the log.
 register_instruments() {
   log "register market symbols"
   npm run -s register:market-symbols -w nw-tracker-server -- --apply >>"$LOG" 2>&1 || { log "register:market-symbols failed"; return 1; }
+}
+
+server_agent_loaded() { launchctl print "$DOMAIN/$SERVER_AGENT" >/dev/null 2>&1; }
+
+# Stop the server agent (bootout: a kill would be respawned by KeepAlive, booting the new checkout
+# before its instruments and its client are in place). Only when this deploy brings migrations.
+stop_server_for_migrations() {
+  [[ -n "$new_migrations" ]] || return 0
+  server_agent_loaded || return 0
+  log "stopping the server: this deploy brings migrations (${new_migrations% })"
+  launchctl bootout "$DOMAIN/$SERVER_AGENT" || return 1
+  SERVER_STOPPED=1
+  # bootout returns before the job is gone (graceful shutdown waits up to 10 s for requests).
+  for _ in $(seq 1 150); do
+    server_agent_loaded || return 0
+    sleep 0.2
+  done
+  log "the server agent did not stop within 30 s"
+  return 1
+}
+
+# Start the server agent again after a stop (bootstrap of the installed plist).
+start_server() {
+  for _ in $(seq 1 50); do
+    server_agent_loaded || break
+    sleep 0.2
+  done
+  launchctl bootstrap "$DOMAIN" "$SERVER_PLIST" || return 1
+  SERVER_STOPPED=0
 }
 
 restart() {
@@ -540,7 +580,11 @@ restart() {
   # register_instruments runs in between, and a KeepAlive respawn would boot the old server onto it).
   # A rollback restarts with its client already restored, so only the forward deploy activates here.
   if [[ "${2:-}" == "activate" ]]; then activate_client "$(git rev-parse --short=8 HEAD)" || return 1; fi
-  launchctl kickstart -k "$DOMAIN/$SERVER_AGENT" || return 1
+  if (( SERVER_STOPPED )); then
+    start_server || return 1
+  else
+    launchctl kickstart -k "$DOMAIN/$SERVER_AGENT" || return 1
+  fi
   if ingest_changed "$1" && launchctl print "$DOMAIN/$INGEST_AGENT" >/dev/null 2>&1; then
     launchctl kickstart -k "$DOMAIN/$INGEST_AGENT"
     log "ingest service restarted"
@@ -595,7 +639,7 @@ SNAPSHOT="${SNAPSHOT:-server/data/snapshots/<timestamp>-before-deploy-$short.db}
 new_migrations="$(git diff --name-only --diff-filter=A "$old" "$new" -- server/migrations | sed 's|^server/migrations/||' | tr '\n' ' ')"
 git merge --ff-only --quiet "$new"
 
-if job_heartbeat && install_and_build "$changed" && job_heartbeat && register_instruments && job_heartbeat && restart "$changed" activate && healthy_at "$new"; then
+if job_heartbeat && install_and_build "$changed" && job_heartbeat && stop_server_for_migrations && register_instruments && job_heartbeat && restart "$changed" activate && healthy_at "$new"; then
   STAGE=finished
   prune_client_builds
   log "Deployed $short"
