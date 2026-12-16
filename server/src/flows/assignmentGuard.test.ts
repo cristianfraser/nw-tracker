@@ -28,6 +28,7 @@ const ROW_ID_REFERENCES: Record<string, string> = {
   loan_payments: "the mortgage payment rows (the ledger's own movements)",
   movement_bank_postings: "the day a bank document filed a movement",
   movement_dividend_details: "a dividend's breakdown from its documents",
+  condition_fix_movements: "the movements a condition-triage fix wrote, which its Undo may delete (goes with the movement)",
   movement_event_times: "a movement's timestamp from a broker mail",
   movement_mirror_merges: "the legs a mirror conversion merged (undo record)",
   movement_mirror_pair_rejections: "a refused mirror pairing",

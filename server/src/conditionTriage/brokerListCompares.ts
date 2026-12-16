@@ -9,7 +9,6 @@ import { db } from "../db.js";
 import { currentAppMessageJobId } from "../appMessages.js";
 
 export const BROKER_LIST_PROBLEM_KINDS = ["listed_missing", "ledger_only", "units_differ", "not_writable"] as const;
-export type BrokerListProblemKind = (typeof BROKER_LIST_PROBLEM_KINDS)[number];
 
 /** What the broker's list states for one movement (in the list's own terms). */
 export const brokerListedMovementSchema = z
