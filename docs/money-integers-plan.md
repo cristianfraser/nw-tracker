@@ -1,6 +1,6 @@
 # Money as integers (minor units) — assessment and plan (2026-12-15)
 
-Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 434–439: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for every group (boundary swap; card ledger arithmetic in coins); step 3 (migration 440, the legacy columns dropped) and phase 5 built; the merge with `main` (renumbering) and the final rehearsal open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
+Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 434–439: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for every group (boundary swap; card ledger arithmetic in coins); step 3 (migration 440, the legacy columns dropped) and phase 5 built; `main` merged in (migrations renumbered 434–440) and the final real-data rehearsal passed (2026-12-16, §6); the single merge to `main` is what is left; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
 was not opened, so every «how many rows» question is a phase-0 audit below, not a finding.
 
 The idea under review: store financial amounts as integers instead of doubles, do the server's
@@ -561,6 +561,25 @@ copy (never the live file):
    each step-2 commit listed, which must be the only ones.
 3. On the migrated copy: `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, trigger order
    (`triggersCurrent.test.ts`'s check run against it), row counts per table equal to the snapshot's.
+
+**Run on 2026-12-16** (branch at `e0dd6e644`, a copy of that night's live database taken with the
+SQLite backup API, at `main`'s migration 433; everything deleted from the server afterwards):
+
+1. The audit: every stated money column on the coin except the Excel monthly totals migration 437
+   rounds (the same rows the 2026-12-15 audit found).
+2. The payload diff against `origin/main` (`b77f70201`), 1509 files: only the expense list differs, by
+   those totals, each now a whole peso and under half a peso from its old figure (and the dump index by
+   that file's size). A first run also showed one pension account's euro value for today differing; it
+   did not come back on a second full run, and the same account's today value, built in-process by both
+   commits on copies of the snapshot, was identical in every unit: a difference of when the two servers
+   built that point, not of the code. The home server's system `sqlite3` (Apple's 3.43.2) cannot
+   `VACUUM INTO` a database with a generated column (`cc_statements.source_kind`), so the rehearsal's
+   copy of `payload-diff.sh` made its copies through better-sqlite3 (a follow-up for the script).
+3. On the migrated copy: `integrity_check` ok, no foreign-key violation, the same 516 triggers by name,
+   `triggersCurrent.test.ts` passing against it, the same tables with the same row counts (except the
+   change log, which the rounding writes, and `schema_migrations`), no generated column left but
+   `cc_statements.source_kind`, and every rebuild logging 0 non-canonical values. The nightly ledger
+   integrity check, run dry by both commits on copies, gives identical results with no findings.
 
 The rehearsal on a copy is the comparison. The `before-deploy-<sha>` snapshot the deploy takes is the
 only way back after the merge: the database is never restored automatically, and restoring it loses
