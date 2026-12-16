@@ -35,6 +35,7 @@ import {
 import { autoFixesView, setFixPatternMode } from "../conditionTriage/ladder.js";
 import { acknowledgeReview, markReviewBuilding, reviewCaptureFile, reviewOf, storeReview } from "../conditionTriage/reviews.js";
 import { enqueueConditionTriage, investigateNow, takeTriageSnapshot, triageShouldYield } from "../conditionTriage/triageQueue.js";
+import { serverConfig } from "../config.js";
 import { ingestAuthMiddleware, type IngestAuthConfig } from "../ingestAuth.js";
 import { InputError, writeHandler } from "../inputError.js";
 import { parseBody } from "./shared.js";
@@ -49,6 +50,11 @@ function optionParam(req: express.Request): TriageOptionId {
   const o = String(req.query.option ?? "");
   if (!(TRIAGE_OPTION_IDS as readonly string[]).includes(o)) throw new InputError("option must be a, b or c");
   return o as TriageOptionId;
+}
+
+/** Queuing an investigation needs the triage on (`CONDITION_TRIAGE_ENABLED`): with it off no worker claims the job. */
+function requireTriageOn(): void {
+  if (!serverConfig().conditionTriage) throw new InputError("the condition triage is off on this server", 409, { code: "triage_off" });
 }
 
 function requireOpen(key: string): void {
@@ -105,6 +111,7 @@ export function registerConditionRoutes(app: express.Express, options: { auth?: 
     "/api/conditions/findings/:id/review",
     writeHandler((req, res) => {
       const { option } = parseBody(conditionFixReviewBuildSchema, req);
+      requireTriageOn();
       const finding = findingById(idParam(req));
       const o = finding.options.find((x) => x.id === option);
       if (!o) throw new InputError(`finding ${finding.id} has no option ${option}`, 404);
@@ -135,6 +142,7 @@ export function registerConditionRoutes(app: express.Express, options: { auth?: 
     "/api/conditions/triage",
     writeHandler((req, res) => {
       const { condition_key } = parseBody(conditionTriageNowSchema, req);
+      requireTriageOn();
       requireOpen(condition_key);
       res.json({ job: investigateNow(condition_key, new Date()) });
     })
@@ -145,8 +153,8 @@ export function registerConditionRoutes(app: express.Express, options: { auth?: 
       const input = parseBody(conditionAnswersSchema, req);
       requireOpen(input.condition_key);
       const answers = insertAnswers(input);
-      // An answer is taken up at once (§3.6).
-      investigateNow(input.condition_key, new Date());
+      // An answer is taken up at once (§3.6); with the triage off it waits on file.
+      if (serverConfig().conditionTriage) investigateNow(input.condition_key, new Date());
       res.status(201).json({ answers });
     })
   );
@@ -173,12 +181,14 @@ export function registerConditionRoutes(app: express.Express, options: { auth?: 
     "/api/conditions/findings/:id/disclosure",
     writeHandler((req, res) => {
       const { level } = parseBody(conditionDisclosureSchema, req);
-      const finding = chooseDisclosure(idParam(req), level);
-      // `real`: investigated again at once, the model seeing the real figures (§2.5).
+      const id = idParam(req);
+      // `real`: investigated again at once, the model seeing the real figures (§2.5); checked before the choice is stored.
       if (level === "real") {
-        requireOpen(finding.condition_key);
-        investigateNow(finding.condition_key, new Date());
+        requireTriageOn();
+        requireOpen(findingById(id).condition_key);
       }
+      const finding = chooseDisclosure(id, level);
+      if (level === "real") investigateNow(finding.condition_key, new Date());
       res.json({ finding });
     })
   );

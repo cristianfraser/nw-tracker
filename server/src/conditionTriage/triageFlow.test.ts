@@ -20,6 +20,8 @@ import { db } from "../db.js";
 import { claimNextJob, completeClaimedJob } from "../jobClaims.js";
 import { insertMovement } from "../movementWrites.js";
 import { registerConditionRoutes } from "../routes/conditions.js";
+import { appMessagesAttention } from "../appMessages.js";
+import { withTriage } from "./attention.js";
 
 const PREFIX = "vitest triage flow";
 const TICKER = "ZZTF";
@@ -122,6 +124,8 @@ function patternCount(): number {
 }
 
 beforeAll(async () => {
+  // The triage is off by default; these tests run it (the file reset puts the env back).
+  process.env.CONDITION_TRIAGE_ENABLED = "1";
   triageDir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-triage-flow-"));
   process.env.NW_CONDITION_TRIAGE_DIR = triageDir;
   patternBefore = db.prepare(`SELECT * FROM triage_fix_patterns WHERE pattern = 'broker.listed_missing'`).get() as Record<string, unknown>;
@@ -142,7 +146,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await new Promise<void>((r) => server.close(() => r()));
-  db.prepare(`DELETE FROM app_messages WHERE condition_key = ? OR title LIKE 'Fixed automatically: %' AND body LIKE '%2096-10-20%'`).run(KEY);
+  db.prepare(`DELETE FROM app_messages WHERE condition_key = ? OR title = ? OR title = 'A kind of fix went back to asking' AND body LIKE 'broker.listed_missing %'`).run(KEY, `Fixed automatically: ${KEY}`);
   db.prepare(`DELETE FROM condition_triage_attempts WHERE condition_key = ?`).run(KEY);
   db.prepare(`DELETE FROM condition_answers WHERE condition_key = ?`).run(KEY);
   db.prepare(`DELETE FROM broker_holding_reads WHERE source_ref = 'vitest-triage-flow'`).run();
@@ -164,6 +168,13 @@ describe("condition triage, over HTTP", () => {
     expect((await call("POST", "/api/conditions/triage", { condition_key: KEY })).status).toBe(404);
     read("1.6");
     read("1.6");
+    // Off (the default): nothing offers or queues an investigation, no job waits for a worker that is not there.
+    process.env.CONDITION_TRIAGE_ENABLED = "0";
+    const off = await call<{ code?: string }>("POST", "/api/conditions/triage", { condition_key: KEY });
+    expect(off.status).toBe(409);
+    expect(withTriage(appMessagesAttention()).open.find((c) => c.message.condition_key === KEY)?.triageable).toBe(false);
+    process.env.CONDITION_TRIAGE_ENABLED = "1";
+    expect(withTriage(appMessagesAttention()).open.find((c) => c.message.condition_key === KEY)?.triageable).toBe(true);
     const queued = await call<{ job: { id: number; kind: string } }>("POST", "/api/conditions/triage", { condition_key: KEY });
     expect(queued.status).toBe(200);
     expect(queued.body.job.kind).toBe("condition.triage");
@@ -235,6 +246,50 @@ describe("condition triage, over HTTP", () => {
     expect(db.prepare(`SELECT 1 FROM movements WHERE id = ?`).get(movementId)).toBeUndefined();
     expect(patternCount()).toBe(0);
     expect((await call("POST", `/api/conditions/findings/${posted.body.id}/undo`)).status).toBe(409);
+  });
+
+  it("applies a finding of an automatic kind without asking, and two mismatched reads send the kind back", async () => {
+    // Five confirmed fixes in a row earn the switch (§4.4); the user turns it on with caps.
+    db.prepare(`UPDATE triage_fix_patterns SET confirmed_in_a_row = 5 WHERE pattern = 'broker.listed_missing'`).run();
+    const switched = await call<{ pattern: { mode: string } }>("PATCH", "/api/conditions/fix-patterns/broker.listed_missing", {
+      mode: "auto",
+      max_amount_minor: 10_000,
+      max_shares: 1,
+    });
+    expect(switched.status).toBe(200);
+    expect(switched.body.pattern.mode).toBe("auto");
+    process.env.CONDITION_TRIAGE_AUTO_APPLY = "1";
+
+    const job = await call<{ job: { id: number } }>("POST", "/api/conditions/triage", { condition_key: KEY });
+    expect(claimNextJob("condition.triage", "vitest", new Date()).job?.id).toBe(job.body.job.id);
+    const f = finding(job.body.job.id, 0.1, -0.1);
+    const action = f.options[0]!.actions[0]!;
+    action.body = { ...action.body, occurred_on: "2096-10-22" };
+    action.expect_absent = { ...action.expect_absent, occurred_on: "2096-10-22" };
+    const posted = await call<{ id: number; auto: string; finding: ConditionFindingDto }>("POST", "/api/conditions/findings", f);
+    expect(posted.status).toBe(201);
+    expect(posted.body.auto).toMatch(/^applied automatically: stock_buy 4 USD · 0.1 units on 2096-10-22/);
+    expect(posted.body.finding).toMatchObject({ applied_option: "a", applied_by: "auto", can_undo: true });
+    const written = db
+      .prepare(`SELECT m.occurred_on FROM condition_fix_movements c JOIN movements m ON m.id = c.movement_id WHERE c.finding_id = ?`)
+      .all(posted.body.id);
+    expect(written).toEqual([{ occurred_on: "2096-10-22" }]);
+    expect(
+      db.prepare(`SELECT 1 FROM app_messages WHERE title = ? AND job_id = ?`).get(`Fixed automatically: ${KEY}`, job.body.job.id)
+    ).toBeDefined();
+
+    // The broker keeps disagreeing: two mismatched reads leave the fix unconfirmed, and the kind asks again.
+    // (Reads count from the second after the apply; the clock is whole seconds, so the apply moves back.)
+    db.prepare(`UPDATE condition_findings SET applied_at = datetime(applied_at, '-5 seconds') WHERE id = ?`).run(posted.body.id);
+    read("9.9");
+    read("9.9");
+    const after = await call<{ findings: ConditionFindingDto[] }>("GET", `/api/conditions/${encodeURIComponent(KEY)}/findings`);
+    expect(after.body.findings.find((x) => x.id === posted.body.id)).toMatchObject({ unconfirmed_at: expect.any(String), confirmed_at: null });
+    expect(db.prepare(`SELECT mode, confirmed_in_a_row FROM triage_fix_patterns WHERE pattern = 'broker.listed_missing'`).get()).toEqual({
+      mode: "ask",
+      confirmed_in_a_row: 0,
+    });
+    expect(db.prepare(`SELECT 1 FROM app_messages WHERE title = 'A kind of fix went back to asking'`).get()).toBeDefined();
   });
 
   it("refuses a finding for an episode that is not the open one", async () => {

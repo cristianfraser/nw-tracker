@@ -44,6 +44,8 @@ const option = (id: string) => ({
 });
 
 beforeAll(async () => {
+  // The triage is off by default; these tests run it (the file reset puts the env back).
+  process.env.CONDITION_TRIAGE_ENABLED = "1";
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-triage-reviews-"));
   process.env.NW_CONDITION_TRIAGE_DIR = dir;
   jobFloor = (db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM jobs`).get() as { id: number }).id;
