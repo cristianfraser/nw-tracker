@@ -11,7 +11,7 @@
  */
 import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
-import { currencyMinorDigits, roundToCurrency } from "../displayUnits.js";
+import { roundToCurrency, roundToMinorIn } from "../displayUnits.js";
 import { requireHeaderPagoIso } from "../ccPaymentLines.js";
 import { ddMmYyyyFromIso } from "nw-tracker-contracts";
 
@@ -107,8 +107,7 @@ export function headerPaymentEvents(
  * of the same amount share it.
  */
 export function statementPaymentKey(statementId: number, currency: string, amount: number): string {
-  const scale = 10 ** currencyMinorDigits(currency);
-  return `${statementId}|${currency}|${Math.round(Math.abs(amount) * scale)}`;
+  return `${statementId}|${currency}|${roundToMinorIn(Math.abs(amount), currency)}`;
 }
 
 /**

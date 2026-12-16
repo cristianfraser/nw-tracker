@@ -12,7 +12,7 @@ import { db } from "./db.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { planLineMoney } from "./cards/planLineMoney.js";
 import { planRow } from "./cards/purchases.js";
-import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { currencyMinorDigits, fromMinorIn, isHomeCurrency, roundToCurrency, roundToMinorIn } from "./displayUnits.js";
 import { resolveExpenseKey } from "./flows/flowKeyResolve.js";
 import { ccInstallmentInterestForAccount, ccInstallmentPrintedPrincipalByPlan } from "./ccInstallmentInterest.js";
 import { ccCuotaSplitForAccount } from "./ccIssuerForAccount.js";
@@ -103,13 +103,12 @@ export function statementFacturadoInFrameForBillingMonth(
  * currency's coins (whole pesos; a dollar's cents).
  */
 function splitEvenlyInCoins(total: number, n: number, currency: string): number[] {
-  const f = 10 ** currencyMinorDigits(currency);
-  const coins = Math.round(total * f);
+  const coins = roundToMinorIn(total, currency);
   const out: number[] = [];
   let prev = 0;
   for (let k = 1; k <= n; k++) {
     const cum = Math.round((coins * k) / n);
-    out.push((cum - prev) / f);
+    out.push(fromMinorIn(cum - prev, currency));
     prev = cum;
   }
   return out;
