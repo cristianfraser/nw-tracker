@@ -3,7 +3,7 @@
 Plan of 2026-12-15 for the missing checks listed in `docs/invariants.md` §2, in the order of its §3.
 Status 2026-12-15 (branch `worktree-invariant-s1-holdings`, not merged): S1 (both steps; the relaxed
 gate dormant behind `import:fintual-wallet --holdings`), S2, S3, S6, S7, I1, I2, I3's cuotas half, I4
-(the monthly vs daily chart identity), I8, Racional S4 / S5 and S10 (wave 7) are built; wave 8 (I6, I7, I5) is planned in §7c, not built. Out: I3's owed-walk-vs-saldo half (no stored figure is proven equal to the walk). The sections below are the plan
+(the monthly vs daily chart identity), I8, Racional S4 / S5 and S10 (wave 7) are built; wave 8 is planned in §7c: I6 built, I7 and I5 not built. Out: I3's owed-walk-vs-saldo half (no stored figure is proven equal to the walk). The sections below are the plan
 as written; each built item says so where it is described.
 
 Every check follows the shape of the Fintual cash check (`brokerBalances.ts`): record each read with
@@ -479,6 +479,28 @@ Never on the demo, and never under `BACKGROUND_JOBS_ENABLED=0`. Each one notifie
 and it resolves when the figures agree again.
 
 ### I6 — the month's P/L, summed from days vs the monthly row (do first: cheapest, reads cached payloads)
+
+**Built 2026-12-15** (`plIdentity.ts`, after the day's first full warm). It differs from the plan
+below in these ways:
+- **Cost.** The warm keeps only each day's packed % (`dailyPctSeries.ts`), not `pl`. So the check
+  builds each group's full-history daily series uncached, reduces it to month sums at once, and
+  yields between scopes. It runs once per Chile day, not after every warm. On the demo person it
+  took 1,3 s cold over every scope and 54 ms once the history tier is warm.
+- **Scopes.** Every Rentabilidad group (`rentabilidadGroupSlugs`) with **no debt account**.
+- **Liability groups and the drill-down are left out**, because the probes found the grains differ
+  there:
+  - The mortgage's monthly `nominal_pl` is 0 by design, while its days carry the UF move.
+  - The daily series takes a new loan's or a card's **opening balance as a loss on its first day**.
+    The monthly rows count it as borrowing. This shows on the Pasivos group pages' daily P/L (test
+    person: −434.670 on a card's first day; demo person: the second mortgage, −163,9 M, and a card).
+    It is a defect of its own: `ccDerivedFlows` and the mortgage's daily flow skip the day before a
+    member's first mark. It needs a fix of its own (it changes a served figure); once fixed,
+    liability groups join the check.
+  - A foreign-currency card's days differ from its monthly row by a little (demo: 8.257 pesos in one
+    month).
+- **Probe results** (per-account and per-group, test person and demo person, CLP / USD / EUR): every
+  account and every group without a debt account agrees to 1e-9.
+
 
 **What holds by construction.** Every P/L in the app is `periodPl` (`perfKernel.ts`), that is
 Δvalue − flow: the daily series per day (`dailySeries.ts`), the monthly rows (`accountPerformance.ts`,

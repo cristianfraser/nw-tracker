@@ -2,6 +2,7 @@ import { getHeapStatistics } from "node:v8";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import { noteWorkEnded } from "./eventLoopStallLog.js";
 import { checkSeriesIdentity } from "./seriesIdentity.js";
+import { checkPlIdentityOncePerDay } from "./plIdentity.js";
 import { ensureCacheFresh, setAggregationInvalidationListener, type CacheDropReport } from "./cacheRegistry.js";
 import { warmSlicer, whenNoApiRequestsInFlight, type WarmSlicer } from "./apiRequestsInFlight.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd, dateAtTimeZoneWallClock } from "./chileDate.js";
@@ -319,6 +320,24 @@ async function checkSeriesIdentityAfterWarm(): Promise<void> {
   }
 }
 
+/**
+ * I6 once per Chile day, after the day's first full warm (`plIdentity.ts`): every Rentabilidad
+ * group's closed months, daily P/L summed against the monthly rows, in each warmed unit. A check
+ * that throws is logged and never fails the warm.
+ */
+async function checkPlIdentityAfterWarm(): Promise<void> {
+  for (const unit of warmedDisplayUnits()) {
+    try {
+      const v = await checkPlIdentityOncePerDay(unit);
+      if (v != null && v.differences.length > 0) {
+        console.error(`cache-warm: P/L identity in ${unit}: ${v.differences.length} differing month(s) of ${v.checked}`);
+      }
+    } catch (e) {
+      console.error(`cache-warm: P/L identity check failed in ${unit} — ${e instanceof Error ? e.message : e}`);
+    }
+  }
+}
+
 async function runWarm(reason: string, delayMs = INVALIDATION_DEBOUNCE_MS): Promise<void> {
   if (warming) {
     rewarmQueued = true;
@@ -337,7 +356,10 @@ async function runWarm(reason: string, delayMs = INVALIDATION_DEBOUNCE_MS): Prom
         `longest holds (max/total ms): ${describeLongestSteps(r.stepSyncMs, 8)}; ` +
         `longest stalls: ${describeLongestStalls(r.stepStallMs, 5)}`
     );
-    if (!deploymentProfile().demo) await checkSeriesIdentityAfterWarm();
+    if (!deploymentProfile().demo) {
+      await checkSeriesIdentityAfterWarm();
+      await checkPlIdentityAfterWarm();
+    }
   } catch (e) {
     console.error(`cache-warm: failed (${reason}) — ${e instanceof Error ? e.message : e}`);
   } finally {
