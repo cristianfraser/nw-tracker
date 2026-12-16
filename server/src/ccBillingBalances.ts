@@ -26,7 +26,7 @@ import { statementOwnBilling } from "./ccStreamStatementBilled.js";
 import { db } from "./db.js";
 import { loadCreditCardBillingConfig } from "./cards/config.js";
 import { ledgerFacturadoForBillingMonth } from "./ccInstallmentLedgerDb.js";
-import { roundToCurrency } from "./displayUnits.js";
+import { fromMinorIn, roundToCurrency, roundToMinorIn, toMinorIn } from "./displayUnits.js";
 import { sameCoin } from "./matching/money.js";
 import { convertCurrency } from "./rates.js";
 import { statementDatesForFacturacion } from "./cards/facturacionByStatementDate.js";
@@ -469,6 +469,24 @@ export function addToCcOwed(owed: CcOwedNative, currency: string, amount: number
   owed[currency] = (owed[currency] ?? 0) + amount;
 }
 
+/**
+ * What a card owes per currency counted in each currency's coins: the walk's sums over stored amounts
+ * are integer sums, read back as amounts once ({@link ccOwedFromMinor}).
+ */
+export type CcOwedMinor = Record<string, number>;
+
+/** Adds a stored amount of `currency` — a whole coin, `toMinorIn` throws otherwise — to `owed` in place. */
+export function addStoredToCcOwedMinor(owed: CcOwedMinor, currency: string, amount: number): void {
+  owed[currency] = (owed[currency] ?? 0) + toMinorIn(amount, currency);
+}
+
+/** `owed` back as amounts, in entry order. */
+export function ccOwedFromMinor(owed: Readonly<CcOwedMinor>): CcOwedNative {
+  const out: CcOwedNative = {};
+  for (const [c, m] of Object.entries(owed)) out[c] = fromMinorIn(m, c);
+  return out;
+}
+
 /** Each entry of `owed` rounded to its currency's smallest coin (`frame` first, then in entry order). */
 export function roundCcOwed(frame: string, owed: Readonly<CcOwedNative>): CcOwedNative {
   const out: CcOwedNative = emptyCcOwed(frame);
@@ -479,7 +497,9 @@ export function roundCcOwed(frame: string, owed: Readonly<CcOwedNative>): CcOwed
 /** The sum of two owed maps, each entry rounded (`frame` first, then `a`'s currencies, then `b`'s). */
 export function sumCcOwed(frame: string, a: Readonly<CcOwedNative>, b: Readonly<CcOwedNative>): CcOwedNative {
   const out: CcOwedNative = emptyCcOwed(frame);
-  for (const c of new Set([...Object.keys(a), ...Object.keys(b)])) out[c] = roundToCurrency(ccOwedIn(a, c) + ccOwedIn(b, c), c);
+  for (const c of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    out[c] = fromMinorIn(roundToMinorIn(ccOwedIn(a, c), c) + roundToMinorIn(ccOwedIn(b, c), c), c);
+  }
   return out;
 }
 
@@ -496,8 +516,8 @@ export function postCloseNativeAdjustment(
   opts?: { includeInstallmentPurchases?: boolean }
 ): CcOwedNative {
   const frame = cardBillingCurrency(accountId);
-  const out: CcOwedNative = emptyCcOwed(frame);
-  if (!fromIso || !toIso || fromIso >= toIso) return out;
+  if (!fromIso || !toIso || fromIso >= toIso) return emptyCcOwed(frame);
+  const out: CcOwedMinor = emptyCcOwed(frame);
   const lines: readonly PostCloseStreamEntry[] = opts?.includeInstallmentPurchases
     ? [...normalizedPostCloseLines(accountId), ...normalizedInstallmentPurchaseEvents(accountId)]
     : normalizedPostCloseLines(accountId);
@@ -507,9 +527,9 @@ export function postCloseNativeAdjustment(
     if (seen.has(l.key)) continue;
     seen.add(l.key);
     if (l.amount == null) continue;
-    addToCcOwed(out, l.currency, l.amount);
+    addStoredToCcOwedMinor(out, l.currency, l.amount);
   }
-  return roundCcOwed(frame, out);
+  return ccOwedFromMinor(out);
 }
 
 /**
@@ -537,7 +557,7 @@ export function unbilledAtMonthEndAdjustments(
 
 /**
  * {@link unbilledAtMonthEndAdjustments} per window: the frame sum (each entry's frame value) and the
- * same entries per currency, each in the currency it is stated in (unrounded).
+ * same entries per currency, each in the currency it is stated in (summed in coins).
  */
 export function unbilledAtMonthEndAdjustmentsByCurrency(
   accountId: number,
@@ -559,16 +579,16 @@ export function unbilledAtMonthEndAdjustmentsByCurrency(
   return windows.map((w) => {
     const seen = new Set<string>();
     let sum = 0;
-    const native: CcOwedNative = {};
+    const native: CcOwedMinor = {};
     for (const e of entries) {
       if (e.iso > w.monthEndIso || seen.has(e.key)) continue;
       const billed = firstBilled.get(e.key) ?? null;
       if (billed != null && billed <= w.billingMonth) continue;
       seen.add(e.key);
       if (e.frame_value != null) sum += e.frame_value;
-      if (e.amount != null) addToCcOwed(native, e.currency, e.amount);
+      if (e.amount != null) addStoredToCcOwedMinor(native, e.currency, e.amount);
     }
-    return { frame: sum, native };
+    return { frame: sum, native: ccOwedFromMinor(native) };
   });
 }
 

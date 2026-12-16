@@ -25,6 +25,7 @@
  * where the billing frame is the point.
  */
 import {
+  addStoredToCcOwedMinor,
   addToCcOwed,
   ccOwedIn,
   emptyCcOwed,
@@ -32,6 +33,7 @@ import {
   normalizedPostCloseLines,
   postCloseNativeAdjustment,
   sumCcOwed,
+  type CcOwedMinor,
   type CcOwedNative,
 } from "./ccBillingBalances.js";
 import { streamDebtPaymentsForAccount } from "./ccFacturacionStreamRate.js";
@@ -41,7 +43,7 @@ import { getAggregationCached } from "./cacheRegistry.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { convertCurrency, convertFlow, type CurrencyCode } from "./rates.js";
-import { HOME_CURRENCY, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { fromMinorIn, HOME_CURRENCY, isHomeCurrency, roundToCurrency, roundToMinorIn } from "./displayUnits.js";
 import { convertValue } from "./valueConvert.js";
 import { assertValuationCurrency } from "./valuationValue.js";
 
@@ -440,7 +442,7 @@ function buildRevaluation(accountId: number, unit: CurrencyCode, today: string):
     const end = i + 1 < anchors.length ? isoAddDays(anchors[i + 1]!.as_of_date, -1) : yesterday;
     while (entryIdx < entries.length && entries[entryIdx]!.iso <= a.as_of_date) entryIdx++;
     const seen = new Set<string>();
-    const adj: CcOwedNative = emptyCcOwed(frame);
+    const adj: CcOwedMinor = emptyCcOwed(frame);
     let j = entryIdx;
     for (let d = a.as_of_date; d <= end; d = isoAddDays(d, 1)) {
       if (d > a.as_of_date) {
@@ -448,14 +450,14 @@ function buildRevaluation(accountId: number, unit: CurrencyCode, today: string):
           const e = entries[j]!;
           if (!seen.has(e.key)) {
             seen.add(e.key);
-            addToCcOwed(adj, e.currency, e.amount!);
+            addStoredToCcOwedMinor(adj, e.currency, e.amount!);
           }
           j++;
         }
       }
       const owed: CcOwedNative = emptyCcOwed(frame);
       for (const c of new Set([...Object.keys(a.owed), ...Object.keys(adj)])) {
-        owed[c] = roundToCurrency(ccOwedIn(a.owed, c) + roundToCurrency(ccOwedIn(adj, c), c), c);
+        owed[c] = fromMinorIn(roundToMinorIn(ccOwedIn(a.owed, c), c) + (adj[c] ?? 0), c);
       }
       owedByDay.push({ day: d, owed });
     }
