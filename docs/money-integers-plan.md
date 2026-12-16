@@ -1,6 +1,6 @@
 # Money as integers (minor units) — assessment and plan (2026-12-15)
 
-Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 432–437: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for phase 4 (boundary swap) and the card tables (boundary swap and ledger arithmetic); steps 2 and 3 of the rest and phase 5 open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
+Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 432–437: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for phase 4 (boundary swap), the card tables (boundary swap and ledger arithmetic) and the movements family (boundary swap); steps 2 and 3 of the rest and phase 5 open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
 was not opened, so every «how many rows» question is a phase-0 audit below, not a finding.
 
 The idea under review: store financial amounts as integers instead of doubles, do the server's
@@ -480,6 +480,16 @@ parts are unchanged and the sums too, except the peso flows and evidence by the 
 (under three pesos); the five flow insert and delete triggers equal the specs, the boot check passes,
 integrity and foreign keys hold, and a peso movement and a dollar counter leg written through
 `insertMovement` (rolled back) give their flow and evidence in coins.
+
+Step 2 is built (the boundary swap): every reader of the family's tables reads `<col>_minor` through
+`minorAmountSql` under the old name — the shared seams first (`MOVEMENT_AMOUNT_COLUMNS_SQL`,
+`MOVEMENT_CLP_LEG_SQL`, `MOVEMENT_USD_LEG_SQL`, `CARTOLA_KEY_COLUMNS_SQL`, `LISTED_FACTS_COLUMNS_SQL`,
+`placeBillPesosSql`), then every statement literal, and `SELECT *` reads add the money columns;
+non-zero and sign filters compare the stored coins. The inventory (the legacy columns dropped on a
+scratch copy of the test database, the triggers rewritten onto `_minor`, the suite run with a logger on
+every missing column) ends with no reader; the scanner misses fragments outside a `FROM` and
+double-quoted SQL, which the inventory found. The movements triggers still read the legacy columns
+until step 3. Payload-diff 0 on the test and demo databases.
 
 **Phase 4 — loans, payroll, dividends.** Step 1 is **437** (built): `loan_payments` (balance, minimum
 and maximum in the loan's currency, the UF at 4 decimals; principal, extra principal, interest, both
