@@ -200,6 +200,8 @@ export const conditionTriageTargetSchema = z
     episode_message_id: z.number().int().positive(),
     newest_message_id: z.number().int().positive(),
     reason: z.enum(["no_finding", "notified_again", "answered", "expect_by_passed", "unconfirmed", "manual"]),
+    /** What the model may see: a synthetic reproduction, or real figures once the user chose so (§2.5). */
+    disclosure: z.enum(["synthetic", "real"]),
   })
   .strict();
 export type ConditionTriageTarget = z.infer<typeof conditionTriageTargetSchema>;

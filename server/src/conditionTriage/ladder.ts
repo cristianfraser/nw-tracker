@@ -185,7 +185,8 @@ export function mayAutoApply(
     const currency = a.body.currency;
     if (typeof amount !== "number" || typeof currency !== "string") return { apply: false, why: "an action states no amount" };
     if (Math.abs(input.minorOf(amount, currency)) > pattern.max_amount_minor) return { apply: false, why: "an action is over the amount cap" };
-    const units = a.body.units_delta;
+    // The hand-entry path reads `units_delta`, or its alias `unit_amount`.
+    const units = a.body.units_delta ?? a.body.unit_amount ?? null;
     if (units != null && (typeof units !== "number" || Math.abs(units) > pattern.max_shares)) return { apply: false, why: "an action is over the shares cap" };
   }
   return { apply: true, option };

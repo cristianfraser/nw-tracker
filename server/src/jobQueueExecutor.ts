@@ -1,4 +1,5 @@
 import { insertAppMessage } from "./appMessages.js";
+import { CONDITION_TRIAGE_KIND, recordLostTriageJob } from "./conditionTriage/triageQueue.js";
 import { serverConfig } from "./config.js";
 import { dispatchIngestJob, ingestJobSlot, requestFeederRun, type IngestDispatchContext } from "./ingestRunScheduler.js";
 import { markIngestRunLostForJob, markIngestRunSkipped } from "./ingestRuns.js";
@@ -67,6 +68,8 @@ function writeOffLost(job: JobRow, now: Date): void {
     markIngestRunLostForJob(job.id, error, now);
     return;
   }
+  // A lost triage job counts against each condition it held (docs/condition-triage-plan.md §1.6).
+  if (job.kind === CONDITION_TRIAGE_KIND) recordLostTriageJob(job, error);
   insertAppMessage(
     "notification",
     `Job lost: ${job.kind}`,

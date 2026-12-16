@@ -22,6 +22,8 @@ export type PickFinding = {
   expect_by: string | null;
   blocking_unanswered: boolean;
   unconfirmed_at: string | null;
+  /** Set aside («Not right»), or closed to the model by the user's «local» choice: only a new notification reopens it. */
+  set_aside: boolean;
 };
 
 export type PickInputs = {
@@ -41,8 +43,9 @@ export type Picked = { key: string; episode_message_id: number; newest_message_i
 
 /** Why a finding is due for another look, or null. */
 function dueAgain(c: PickCondition, f: PickFinding, latestAnswerAt: string | undefined, todayYmd: string): PickReason | null {
-  if (latestAnswerAt != null && latestAnswerAt > f.created_at) return "answered";
   if (c.newest_message_id > f.basis_message_id && f.created_day < todayYmd) return "notified_again";
+  if (f.set_aside) return null;
+  if (latestAnswerAt != null && latestAnswerAt > f.created_at) return "answered";
   if (f.blocking_unanswered) return null;
   if (f.expect_by != null && f.expect_by < todayYmd) return "expect_by_passed";
   if (f.unconfirmed_at != null && f.unconfirmed_at > f.created_at) return "unconfirmed";
@@ -97,6 +100,7 @@ export function loadPickInputs(now: Date, manualKeys: readonly string[] = []): P
         expect_by: f.expect_by,
         blocking_unanswered: blockingQuestionsUnanswered(f),
         unconfirmed_at: f.unconfirmed_at,
+        set_aside: f.dismissed_at != null || f.disclosure_choice === "local",
       });
     }
     failedAttempts.set(c.episode_message_id, failedAttemptsOfEpisode(c.episode_message_id));

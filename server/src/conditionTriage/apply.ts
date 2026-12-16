@@ -108,6 +108,8 @@ export function applyFindingOption(
     return { ok: false, refusal: { code: "question_unanswered", message: "a question blocks this fix until it is answered" } };
   }
   const run = (): Applied => writeOption(f.condition_key, option);
+  // Resolved before anything is written: a key naming no broker must not leave a fix applied and unconfirmable.
+  const confirmUnit = opts.dryRun ? null : confirmingUnitOf(f.condition_key);
   try {
     if (opts.dryRun) {
       const r = rolledBack(run);
@@ -122,7 +124,7 @@ export function applyFindingOption(
       ).run(optionId, opts.by, JSON.stringify({ movement_ids: applied.writes.map((w) => w.movement_id) }), f.id);
       return applied;
     })();
-    queueConfirmingRun(f.condition_key, now);
+    if (confirmUnit) enqueueIngestUnitRun(confirmUnit.poll, confirmUnit.unit, now);
     return { ok: true, response: response(false, r, findingById(f.id)) };
   } catch (err) {
     if (err instanceof RefusedApply) return { ok: false, refusal: err.refusal };
@@ -147,7 +149,8 @@ export function applyFindingByUser(findingId: number, optionId: TriageOptionId, 
   throw new InputError(out.refusal.message, 409, { code: out.refusal.code });
 }
 
-const PROOF_FAILURES = new Set(["does_not_close", "changed_since", "already_booked"]);
+/** Only a fix that would not close the difference is a failed proof; a movement booked meanwhile is the benign overnight case. */
+const PROOF_FAILURES = new Set(["does_not_close"]);
 
 function demoteOnFailedProof(findingId: number, optionId: TriageOptionId, refusal: ApplyRefusal): void {
   if (!PROOF_FAILURES.has(refusal.code)) return;
@@ -268,16 +271,16 @@ function brokerOfKey(key: string): BrokerSlug {
 }
 
 /** The unit run that reads the broker again, so the check confirms the fix in minutes (§3.4). */
-function queueConfirmingRun(key: string, now: Date): void {
-  const broker = brokerOfKey(key);
-  if (broker === "fintual") enqueueIngestUnitRun("hourly", "fintual-wallet", now);
-  else enqueueIngestUnitRun("nightly", "racional", now);
+function confirmingUnitOf(key: string): { poll: "hourly" | "nightly"; unit: string } {
+  return brokerOfKey(key) === "fintual" ? { poll: "hourly", unit: "fintual-wallet" } : { poll: "nightly", unit: "racional" };
 }
 
 /**
  * The worker's proof on its work copy (§3.3): the option's actions written and judged, then rolled
  * back. Takes the option before it has a proof; a refusal (an action the hand-entry path refuses, a
  * movement already booked) comes back as `{ proof: null, refusal }` and the option is kept as text.
+ *
+ * @public the triage worker (`server/scripts/condition-triage.ts`) calls it on its work copy.
  */
 export function proveOption(
   conditionKey: string,

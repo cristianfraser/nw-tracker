@@ -27,7 +27,7 @@ import { enqueueJob, jobById, jobPayload, listJobsByStatus, queuedByDedupeKey, t
 import { notifyJobQueue } from "../jobQueueSignal.js";
 import { changeLogHeadId } from "../markInputChanges.js";
 import { ScheduledJob } from "../schedulerKernel.js";
-import { openEpisode, recordTriageAttempt } from "./findings.js";
+import { latestFindingOfEpisode, openEpisode, recordTriageAttempt } from "./findings.js";
 import { loadPickInputs, pickConditionsToTriage } from "./picker.js";
 
 export const CONDITION_TRIAGE_KIND = "condition.triage";
@@ -38,8 +38,13 @@ const PICK_MINUTE = 40;
 const YIELD_RETRY_MS = 30 * 60_000;
 
 const serverDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-/** The triage's own folder: never the snapshots' (retention), never `cfraser/` (uploaded nightly). */
-export const CONDITION_TRIAGE_DIR = path.join(serverDir, "data", "condition-triage");
+/**
+ * The triage's own folder: never the snapshots' (retention), never `cfraser/` (uploaded nightly).
+ * `NW_CONDITION_TRIAGE_DIR` moves it (tests: one per file, since forks run in parallel).
+ */
+export function conditionTriageDir(): string {
+  return process.env.NW_CONDITION_TRIAGE_DIR ?? path.join(serverDir, "data", "condition-triage");
+}
 
 /**
  * Queues the triage job, or adds keys to the one waiting (the queue's coalescing replaces a payload,
@@ -112,9 +117,15 @@ function requireTriageJob(jobId: number): JobRow {
 export function triageTargetsOfJob(job: JobRow, now: Date): ConditionTriageTarget[] {
   const p = conditionTriageJobPayloadSchema.parse(jobPayload(job));
   const asked = new Set([...p.keys, ...p.manual_keys]);
-  return pickConditionsToTriage(loadPickInputs(now, p.manual_keys))
-    .filter((c) => asked.has(c.key))
-    .map((c) => ({ key: c.key, episode_message_id: c.episode_message_id, newest_message_id: c.newest_message_id, reason: c.reason }));
+  const inputs = loadPickInputs(now, p.manual_keys);
+  // Only the asked keys compete for the job's places: a key queued again later is not crowded out.
+  return pickConditionsToTriage({ ...inputs, open: inputs.open.filter((c) => asked.has(c.key)) }).map((c) => ({
+    key: c.key,
+    episode_message_id: c.episode_message_id,
+    newest_message_id: c.newest_message_id,
+    reason: c.reason,
+    disclosure: latestFindingOfEpisode(c.episode_message_id)?.disclosure_choice === "real" ? ("real" as const) : ("synthetic" as const),
+  }));
 }
 
 /**
@@ -123,15 +134,22 @@ export function triageTargetsOfJob(job: JobRow, now: Date): ConditionTriageTarge
  */
 export async function takeTriageSnapshot(jobId: number, now: Date): Promise<ConditionTriageSnapshotResponse> {
   const job = requireTriageJob(jobId);
-  fs.rmSync(CONDITION_TRIAGE_DIR, { recursive: true, force: true });
-  fs.mkdirSync(CONDITION_TRIAGE_DIR, { recursive: true });
+  const dir = conditionTriageDir();
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
   const head = changeLogHeadId();
-  const snap = await createDbSnapshot({ destDir: CONDITION_TRIAGE_DIR, label: `condition-triage-${jobId}` });
+  const snap = await createDbSnapshot({ destDir: dir, label: `condition-triage-${jobId}` });
   return { path: snap.path, taken_at: now.toISOString(), change_head: head, targets: triageTargetsOfJob(job, now) };
 }
 
-/** The triage's own condition (§1.6). */
-export const conditionTriageConditionKey = CONDITION_TRIAGE_CONDITION_KEY;
+/** A triage job written off as lost: an attempt that failed on each open condition its payload names. */
+export function recordLostTriageJob(job: JobRow, error: string): void {
+  const p = conditionTriageJobPayloadSchema.parse(jobPayload(job));
+  for (const key of union(p.keys, p.manual_keys)) {
+    const episode = openEpisode(key);
+    if (episode) recordTriageAttempt({ key, episodeMessageId: episode.episode_message_id, jobId: job.id, outcome: "failed", detail: `job lost: ${error}` });
+  }
+}
 
 /**
  * A completed triage job (`completeClaimedJob`): each condition's outcome becomes an attempt (a
