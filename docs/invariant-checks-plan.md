@@ -3,7 +3,7 @@
 Plan of 2026-12-15 for the missing checks listed in `docs/invariants.md` §2, in the order of its §3.
 Status 2026-12-15 (branch `worktree-invariant-s1-holdings`, not merged): S1 (both steps; the relaxed
 gate dormant behind `import:fintual-wallet --holdings`), S2, S3, S6, S7, I1, I2, I3's cuotas half, I4
-(the monthly vs daily chart identity), I8, Racional S4 / S5 and S10 (wave 7) are built; wave 8 is planned in §7c: I6 built, I7 built and dormant until its start month is chosen, I5 not built. Out: I3's owed-walk-vs-saldo half (no stored figure is proven equal to the walk). The sections below are the plan
+(the monthly vs daily chart identity), I8, Racional S4 / S5 and S10 (wave 7) are built; wave 8 is planned in §7c: I6 built, I7 built and dormant until its start month is chosen, I5 built and logging only until clean nights on the home server. Out: I3's owed-walk-vs-saldo half (no stored figure is proven equal to the walk). The sections below are the plan
 as written; each built item says so where it is described.
 
 Every check follows the shape of the Fintual cash check (`brokerBalances.ts`): record each read with
@@ -614,6 +614,38 @@ cartolas, months before the dollar account existed), and their residue is not kn
 does (seconds on the real data). **Risk:** medium. The baseline decides whether the check is quiet.
 
 ### I5 — cache canary (last; the heaviest)
+
+**Built 2026-12-16, logging only** (`cacheCanary.ts`, `scripts/cache-canary.ts`). It differs from the
+plan below in these ways:
+- **When.** Not right after the daily snapshot: the snapshot is the first backup tick of a Chile day,
+  minutes after the rollover dropped every cache that bakes in «today», so the cached side would be a
+  fresh rebuild and the canary would mostly repeat I4. It runs at 23:20 Chile instead, when the
+  caches have lived a whole day of writes, with a snapshot of its own (`createDbSnapshot` into
+  `server/data/cache-canary/`, emptied every night, outside snapshot retention and `cfraser/`).
+- **Only what is cached.** The server side reads the cache without building
+  (`peekAggregationCached`); a payload not cached makes the night inconclusive (a build on a miss
+  would compare a cold build with another).
+- **What is compared.** The home bundle's monthly overview and Inversiones class combo before the
+  current month, and the overview-daily window (1 096 days, the home page's) before today: every
+  numeric field of every point, money to two of the unit's coins, fractions to 1e-9. The plan's net-worth
+  consolidated rows are replaced by the Inversiones consolidation the combo is built from: it is what
+  the home bundle caches.
+- **Same state on both sides.** The change log's head is read before the cached side and after the
+  snapshot; the child reports its own head and day. Any difference makes the night inconclusive: no
+  verdict, never a mismatch.
+- **Verdicts.** Every night logs its verdict. A conclusive difference notifies (`cache-canary:<unit>`,
+  one read decides: the night compares one exact state, so a second read adds nothing; an agreeing
+  night resolves it) only once `CACHE_CANARY_NOTIFIES` is on. That waits for clean nights on the home
+  server, since by-design differences between a warm and a cold build can only be found on real data.
+- **Positive control** (`cacheCanary.test.ts`): a past movement written on the server's own
+  connection, its change-log rows deleted. The cached figures stay as they were, a cold build moves,
+  and the comparison reports the daily net worth. A write through the app leaves it quiet.
+- **Probes** (`runCacheCanary` end to end, snapshot and child included). Test person: 13 560 figures
+  per unit, every unit equal, about 0,8 s a night. Demo person: 16 044 figures per unit, every unit
+  equal, about 4 s a night; the cold child alone 3 s, about 400 MB resident at its peak.
+- **Still to measure on the home server:** the child's wall time and peak memory on a copy of the live
+  database (`/usr/bin/time -l` on `scripts/cache-canary.ts`, its header says how).
+
 
 **What it catches.** A cached payload that a missing invalidation left stale: the cache families and
 change log (`cacheRegistry.ts`), the history-tier memos, and the per-account mark store

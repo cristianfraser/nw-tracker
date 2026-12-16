@@ -25,6 +25,7 @@ import { startDemoArrivals } from "./demoArrivals.js";
 import { startEventLoopStallLog, stallLogRequestMiddleware } from "./eventLoopStallLog.js";
 import { demoWriteQuotaMiddleware, startDemoResetScheduler } from "./demoWritable.js";
 import { pinClientDist, registerClientDistStatic, serveClientDistEnabled } from "./staticClientDist.js";
+import { startCacheCanaryJob, stopCacheCanaryChild } from "./cacheCanary.js";
 import { startDashboardCacheWarmer } from "./dashboardCacheWarmer.js";
 import { startMarketSessionEdges } from "./marketSessionEdges.js";
 import { ensureCacheFresh } from "./cacheRegistry.js";
@@ -188,6 +189,7 @@ const server = app.listen(PORT, HOST, () => {
   startLateDocumentCheck();
   startDemoMarketPublishJob();
   startDashboardCacheWarmer();
+  startCacheCanaryJob();
   startMarketSessionEdges();
   startIngestRunScheduler();
   startJobQueueExecutor();
@@ -204,7 +206,10 @@ server.headersTimeout = 125_000;
 installGracefulShutdown(process, {
   closeServer: () => new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve()))),
   closeAllConnections: () => server.closeAllConnections(),
-  stopSchedulers: () => console.log(`shutdown: stopped ${stopAllScheduledJobs()} scheduled jobs`),
+  stopSchedulers: () => {
+    console.log(`shutdown: stopped ${stopAllScheduledJobs()} scheduled jobs`);
+    stopCacheCanaryChild();
+  },
   flushUsageLog: usageLogEnabled() ? () => void flushUsageLog() : undefined,
   checkpointAndCloseDb: () => {
     db.pragma("wal_checkpoint(TRUNCATE)");

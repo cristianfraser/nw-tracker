@@ -427,6 +427,18 @@ export function getAggregationCached<T>(baseKey: string, build: () => T): T {
   return value as T;
 }
 
+/**
+ * The value cached under `baseKey` (its variant key, as {@link getAggregationCached} would look it
+ * up), or undefined when none is: never builds. The cache canary (`cacheCanary.ts`) reads what the
+ * warm left, so a miss must stay a miss.
+ */
+export function peekAggregationCached(baseKey: string): unknown {
+  const [, family] = familyOfKey(baseKey);
+  const suffix = family.liveTick === "affected" ? cacheKeyVariantSuffix() : null;
+  ensureCacheFresh();
+  return cache.get(suffix == null ? baseKey : baseKey + suffix)?.value;
+}
+
 /** How many builds in pieces a warmer tries before building in one go ({@link warmAggregationInPieces}). */
 export const WARM_IN_PIECES_ATTEMPTS = 3;
 
