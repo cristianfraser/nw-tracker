@@ -216,7 +216,7 @@ export const ATOMS = {
     ...taskRunDry(DAILY, "contribuciones_bills", "Contribuciones bills from Tesorería payments"),
   }),
   ccBankCupoCheck: serverTaskAtom("cc_bank_cupo_check", ["card-lines"], {
-    balancePoll: form(HOURLY, "CC bank cupo check (balance poll)", "cc_bank_cupo_check", "--recheck"),
+    balancePoll: form(HOURLY, "CC bank cupo check (balance poll)", "cc_bank_cupo_check", "--recheck=santander"),
     lider: form(HOURLY, "CC bank cupo check (Lider BCI)", "cc_bank_cupo_check"),
     run: form(DAILY, "CC bank cupo check", "cc_bank_cupo_check"),
   }),

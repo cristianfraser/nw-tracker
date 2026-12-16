@@ -419,7 +419,7 @@ describe("runHourlyPoll", () => {
       "server-task contribuciones_bills",
       "import:checking-usd-movements",
       "import:cfraser-inbox",
-      "server-task cc_bank_cupo_check --recheck",
+      "server-task cc_bank_cupo_check --recheck=santander",
       "import:transfer-mails",
       "server-task transfer_notices_settle",
       "server-task incoming_wires_settle",
@@ -438,7 +438,7 @@ describe("runHourlyPoll", () => {
       "fetch:santander": { fetch: [], differs: true },
     });
     await runHourlyPoll(x, { ...HOURLY, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
-    expect(calls).toContain("server-task cc_bank_cupo_check --recheck");
+    expect(calls).toContain("server-task cc_bank_cupo_check --recheck=santander");
     expect(calls).not.toContain("import:cfraser-inbox");
   });
 
@@ -530,7 +530,7 @@ describe("runHourlyPoll — Lider BCI", () => {
     expect(quiet.calls).not.toContain("server-task contribuciones_bills");
     const both = fakeRunner({ "fetch:santander": { fetch: [], differs: true } });
     await runHourlyPoll(both.x, { ...HOURLY, liderFetch: asked, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
-    expect(both.calls.filter((c) => c.includes("cc_bank_cupo_check"))).toEqual(["server-task cc_bank_cupo_check --recheck"]);
+    expect(both.calls.filter((c) => c.includes("cc_bank_cupo_check"))).toEqual(["server-task cc_bank_cupo_check --recheck=santander"]);
   });
 
   it("declines a requested read while a latch stands, and reads nothing unasked", async () => {

@@ -189,7 +189,7 @@ describe("a euro checking account on the bank side", () => {
       "vitest-eur-balance-1"
     );
     expect(details.known).toEqual([{ account_id: checkingEur, number: NUMBER, currency: "eur", balance: ledger + 0.01 }]);
-    const verdict = judgeLatestBankAccountBalances({ recheck: true }).find((v) => v.account_id === checkingEur);
+    const verdict = judgeLatestBankAccountBalances({ recheck: () => true }).find((v) => v.account_id === checkingEur);
     expect(verdict).toMatchObject({ currency: "eur", status: "mismatch", diff: -0.01, ledger_balance: ledger });
     expect(formatBankBalanceReport([verdict!])).toContain("EUR");
   });
