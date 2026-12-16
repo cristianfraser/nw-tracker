@@ -11,6 +11,7 @@ import {
   getVitestSantanderCcMasterAccountId,
   wipeVitestCcFixtureData,
 } from "./test/vitestDbSeed.js";
+import { toMinorIn } from "./displayUnits.js";
 
 let accountId: number;
 let originalConfig: {
@@ -44,7 +45,7 @@ afterAll(() => {
     ).run(originalConfig.billing_cycle_start_day, originalConfig.billing_cycle_end_day, accountId);
     db.prepare(`DELETE FROM credit_card_cupos WHERE account_id = ?`).run(accountId);
     for (const c of originalCupos) {
-      db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount) VALUES (?, ?, ?)`).run(accountId, c.currency, c.amount);
+      db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount_minor) VALUES (?, ?, ?)`).run(accountId, c.currency, toMinorIn(c.amount, c.currency));
     }
   }
   wipeVitestCcFixtureData();

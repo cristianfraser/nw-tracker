@@ -13,6 +13,7 @@ import { linkedCreditCardClpForCashCardAsOf } from "./liabilityTree.js";
 import { latestCreditCardDisplayedBalance } from "./valuationLatest.js";
 import { convertValue } from "./valueConvert.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
+import { toMinorIn } from "./displayUnits.js";
 
 /**
  * A card's owed walk starts from zero on the eve of its opening (its first line or plan), whatever
@@ -42,7 +43,7 @@ beforeAll(() => {
   for (const c of CARDS) c.valueBefore = linkedCreditCardClpForCashCardAsOf(BETWEEN);
   for (const c of CARDS) {
     c.id = createTempCardMaster({ issuer: c.issuer, last4: c.last4, key: `${KEY}-${c.issuer}` });
-    db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount) VALUES (?, ?, 5000)`).run(c.id, c.currency);
+    db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount_minor) VALUES (?, ?, ?)`).run(c.id, c.currency, toMinorIn(5000, c.currency));
     groupItemIds.push(
       Number(
         db

@@ -32,6 +32,7 @@ import { planRows } from "./cards/purchases.js";
 import { convertValue } from "./valueConvert.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { getVitestSantanderCcMasterAccountId } from "./test/vitestDbSeed.js";
+import { toMinorIn } from "./displayUnits.js";
 
 /**
  * Cards whose billing frame is not pesos (docs/card-billing-frame-plan.md, wave 3), end to end
@@ -222,7 +223,7 @@ beforeAll(() => {
   removeFixture();
   for (const c of FRAME_CARDS) {
     c.id = createTempCardMaster({ issuer: c.issuer, last4: c.last4, key: `${NOTE}-${c.issuer}` });
-    db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount) VALUES (?, ?, ?)`).run(c.id, c.currency, CUPO);
+    db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount_minor) VALUES (?, ?, ?)`).run(c.id, c.currency, toMinorIn(CUPO, c.currency));
     c.cash = cashAccount(c.currency, `${CASH_SLUG}_${c.currency}`, 10_000);
     const k = `${NOTE}|${c.issuer}`;
     importStatements([

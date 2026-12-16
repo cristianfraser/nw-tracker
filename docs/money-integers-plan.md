@@ -1,6 +1,6 @@
 # Money as integers (minor units) — assessment and plan (2026-12-15)
 
-Status: **phase 0 tool and phase 1 built (§6); the audit on real data not run yet; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
+Status: **phase 0 tool, phase 1 and the step-1 pilot (`credit_card_cupos`, migration 432) built (§6); the audit on real data not run yet; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
 was not opened, so every «how many rows» question is a phase-0 audit below, not a finding.
 
 The idea under review: store financial amounts as integers instead of doubles, do the server's
@@ -256,9 +256,32 @@ bug — a risk the value+currency refactor never had, since it added new columns
 ```sql
 amount_minor INTEGER NOT NULL CHECK (typeof(amount_minor) = 'integer'),
 amount REAL GENERATED ALWAYS AS (
-  amount_minor * 1.0 / CASE currency WHEN 'clp' THEN 1 WHEN 'uf' THEN 10000 ELSE 100 END
-) VIRTUAL,
+  amount_minor * 1.0 / CASE currency WHEN 'clp' THEN 1 WHEN 'usd' THEN 100 WHEN 'eur' THEN 100 WHEN 'uf' THEN 10000 END
+) VIRTUAL NOT NULL,
 ```
+
+No `ELSE`: a currency the CASE does not know gives a NULL amount, which `NOT NULL` refuses (a nullable
+amount carries `CHECK (amount_minor IS NULL OR <case> IS NOT NULL)` instead).
+
+**Built (the pattern every step 1 follows):** `server/src/migrationHooks/moneyMinorRebuild.ts` —
+`minorAmountColumnsSql` writes the two column definitions, `rebuildWithMinorColumns` does the whole
+rebuild from a hook (the migration file is a commented `SELECT 1`, as 424): refuses non-coin rows and
+unknown currencies naming them, copies with `CAST(ROUND(x × scale) AS INTEGER)`, reads every row back
+through the generated column before the old table goes and **counts the rows whose stored double
+differs from their coins' double** (a whole coin such as 1680,3799999999999, which reads back 1680,38 —
+the one place the old and new bytes differ, reported per column), drops and renames with
+`legacy_alter_table` on (other tables' triggers name the table; the modern rename re-parses them while
+it is gone and fails), re-creates indexes and triggers in their original order, with only the
+`mark_input_*` / `write_log_*` comparisons moved to `_minor` (a flow trigger copying `NEW.amount` into
+`flows` keeps reading the generated column), and asserts the scales agree with `currencies`.
+`pragma_table_info` does not list a generated column (`table_xinfo` does), so the write-log builder and
+`triggersCurrent.test.ts` see `amount_minor` and the mark specs' `watch` lists name `amount_minor` from
+step 1: step 3 needs no trigger change. Unit test: `moneyMinorRebuild.test.ts` (in-memory database).
+**Pilot:** migration 432, `credit_card_cupos` (hook `cardCuposMinor432.ts`; writer `ccAccountConfig.ts`
+through `toMinorIn`; the demo generator and five test fixtures, dollar fixtures written as
+`toMinorIn(5000, "usd")` so the scale stays visible — a bare rename would be 100× off and no CHECK
+catches it). After editing an applied migration, delete `server/data/nw-tracker.test.db*`: the base
+records it as applied and keeps the old shape.
 
 - Filled by a migration hook (pure TS, inside the migration transaction) that reads every row, asserts
   it is within float noise of a whole coin of its currency (`toMinor`), and throws naming the first
@@ -280,7 +303,9 @@ amount REAL GENERATED ALWAYS AS (
   write there); for card lines `cards/lineWrites.ts` / `lineRowWrites.ts`; elsewhere each table's
   writers, found by `grep` and by the column being unwritable (any missed `INSERT … amount` fails at
   once). The demo generator and the Vitest person write through the same seams or are updated with it.
-- Proof: `npm run payload-diff` identical, plus the migration rehearsed on a snapshot copy on the
+- Proof: `npm run payload-diff` identical — the script now builds its input database with the BASE
+  commit's generator, so the head migrates a populated database at the base's migrations (before,
+  both sides shared the test database, and a migration commit could not be compared) — plus the migration rehearsed on a snapshot copy on the
   home server (row counts, trigger order, `foreign_key_check`, `integrity_check`, the same payloads
   dumped before and after and compared), as Phase B of the any-currency plan did.
 
@@ -295,7 +320,9 @@ each is **listed and explained** in its commit; the snapshot-copy dump compared 
 `check:conventions` rule naming the migrated columns), rebuild without it — as migration 324 dropped
 the card lines' generated peso and dollar columns. Proof: payload-diff identical.
 
-Steps 1 of several tables can land before any step 2; step 2 of a table can run across many sessions.
+**Order across groups: every step 1, then the step 2s, then the step 3s.** A card table's legacy
+column cannot be dropped while a trigger copies it into a table that has no `_minor` column yet (the
+plan flow triggers copy `NEW.total_amount` into `flows.amount` and `flow_evidence.stated_amount`).
 
 ### 5.2 Order
 
@@ -305,8 +332,12 @@ Steps 1 of several tables can land before any step 2; step 2 of a table can run 
    `cc_manual_payments`, `cc_planted_payment_lines`, `cc_header_payment_legs`, `cc_annulled_purchases`,
    `cc_traspaso_deuda_links`, `credit_card_cupos`, `cc_feed_billing_close_amounts`, `cc_statements`'
    header amounts, `cc_facturado_payment_charges`.
+   Last within the group: `cuota_amount` and the statement headers (nullable, the likeliest to hold
+   non-coin rows). `amount_orig` only if `orig_currency` is held to `currencies` (else it has no scale
+   and stays out).
 2. **Movements family** (flow triggers): `movements` (`amount`, `counter_amount`), `flows`,
-   `flow_parts`, `movement_mirror_merges`, `expense_entries`, `income_entries`, the synthetic-transfer
+   `flow_evidence.stated_amount` (in `stated_currency`), `flow_parts`, `movement_mirror_merges` (`out_amount`,
+   `in_amount`; its listed facts carry no amount), `expense_entries`, `income_entries`, the synthetic-transfer
    tables, `pending_arrivals`, `f22_settlements`, `us_f1040_settlements`.
 3. **Loans, payroll, dividends:** `loan_payments` (UF balances in ten-thousandths, peso parts in
    pesos), `payroll_work_earnings.liquido` (the `*_clp` columns are already integers), `payslip_lines`,
@@ -353,7 +384,8 @@ tolerances (their callers pass converted figures), the `Math.round(x * 100) / 10
 tax and payslip figures, `coinApportionment` (`apportionMinor` comes with its first step-2 caller).
 Proof: payload-diff against `c47d7ebef`.
 
-**Phase 2 — card tables:** step 1 for the group in one or a few migrations, then step 2 (the card
+**Phase 2 — card tables:** step 1 for the group (pilot built: `credit_card_cupos`, migration 432;
+payload-diff against the previous commit identical, 953 files), then step 2 (the card
 ledger: `ccBillingViews`, `ccBillingBalances`, `ccOwedWalk`, `ccGlance`, plan schedules and keys, the
 matchers in `matching/`, payment evidence keys), then step 3.
 
@@ -365,6 +397,34 @@ move to `amount_minor` before step 3).
 **Phase 5 — cleanup:** the boot check and the CASE scale are gone with the last legacy column;
 `roundToCurrency` remains only for converted figures; AGENTS.md («Deferred: value + currency
 refactor», «An account's value») states the integer columns.
+
+**Landing: one merge, after the last phase (user decision 2026-12-15).** Every phase is committed on
+the branch `worktree-money-integers`; nothing reaches `main` (and so the home server) before the whole
+plan is done. The merge is preceded by the **real-data rehearsal**, on the home server, on a snapshot
+copy (never the live file):
+
+1. `server/scripts/audit-money-precision.ts --db=<copy>` — no stated column off the coin (else decision 1
+   first). Run it at the start of the work too: it decides which columns migrate. The script and the
+   money module exist only on this branch, so running it on the home server needs the branch there
+   (a push, after the privacy scan, with the user's OK; or the two files copied). The step-1 hooks
+   throw on the same rows inside the migration, so an early audit avoids rework, it does not guard.
+2. `PAYLOAD_DIFF_DB=<copy> npm run payload-diff -- origin/main` from a checkout of the branch — the
+   base (`main`) and the branch each serve their own copy of the snapshot, the branch applying every
+   migration of the plan, and every GET payload is compared. Identical except the one-coin differences
+   each step-2 commit listed, which must be the only ones.
+3. On the migrated copy: `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, trigger order
+   (`triggersCurrent.test.ts`'s check run against it), row counts per table equal to the snapshot's.
+
+The rehearsal on a copy is the comparison. The `before-deploy-<sha>` snapshot the deploy takes is the
+only way back after the merge: the database is never restored automatically, and restoring it loses
+every write made since.
+
+**A long branch against a busy `main`:** merge `main` into the branch often. A migration numbered on
+`main` meanwhile collides with the branch's (renumber the branch's, never one already applied
+anywhere), and payload-diff refuses a base whose `package-lock.json` differs.
+
+The synthetic test database proves each commit (payload-diff per commit, the gate); only the snapshot
+proves the migrations on rows the synthetic data does not have (old imports, hand edits).
 
 ## 7. Risks
 

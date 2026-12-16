@@ -285,7 +285,7 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
     // A card's cupo per currency re-reads the card's whole history.
     table: "credit_card_cupos",
     targets: (r) => [{ account: `${r}.account_id`, date: FULL_HISTORY }],
-    watch: ["account_id", "currency", "amount"],
+    watch: ["account_id", "currency", "amount_minor"],
   },
   {
     // A feed close's SALDO INICIAL per currency re-frames its billing month.

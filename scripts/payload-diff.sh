@@ -5,17 +5,24 @@
 #   scripts/payload-diff.sh [<base ref>] [-- <dump-api-payloads.mjs options>]
 #   npm run payload-diff -- origin/main -- --only=flows
 #
-# <base ref> defaults to origin/main. Both servers run from source on their own copy of the
-# test database (server/data/nw-tracker.test.db, the Vitest person; run the server tests once
-# to generate it), with background jobs off, on two free local ports, at the same time, so the
+# <base ref> defaults to origin/main. Both servers run from source on their own copy of one
+# database, built by the BASE commit's generator (the Vitest person, `generate-demo-data.ts
+# --test`, run in the base worktree), so it stands at the base's migrations: the head applies its
+# own newer migrations to a populated copy, and a commit whose migrations must not change any
+# payload (a storage change) is compared like any other. Background jobs off, on two free local ports, at the same time, so the
 # two dumps fall on the same Chile day. The base commit is checked out into a temporary
 # worktree whose node_modules are this checkout's, except the workspace packages, which are
 # its own (so the base server runs the base contracts). A base commit whose dependencies differ
 # from this checkout's cannot be compared this way: the script refuses it.
 #
+# PAYLOAD_DIFF_DB=<absolute path> serves another database instead of the generated one — a snapshot
+# copy of the real data, on the machine that holds it, to prove a migration on real rows. The file
+# is only read (each side serves its own VACUUM INTO copy); the dumps hold real figures, so the
+# work folder is deleted at the end unless KEEP=1 — never keep or copy it off that machine.
+#
 # Exit status: 0 identical, 1 the payloads differ (the differing paths are listed), 2 it could
-# not run. Each side applies its own migrations to its copy, so a commit that adds a migration
-# or changes a payload on purpose differs by design: read the list, it is the change's effect.
+# not run. A commit that changes a payload on purpose differs by design: read the list, it is the
+# change's effect.
 # On demand, never in the gate.
 set -euo pipefail
 
@@ -27,8 +34,11 @@ DUMP_ARGS=("$@")
 
 die() { echo "payload-diff: $*" >&2; exit 2; }
 
-TEST_DB="$REPO/server/data/nw-tracker.test.db"
-[ -f "$TEST_DB" ] || die "no $TEST_DB: run the server tests once to generate the test database"
+if [ -n "${PAYLOAD_DIFF_DB:-}" ]; then
+  case "$PAYLOAD_DIFF_DB" in /*) ;; *) die "PAYLOAD_DIFF_DB must be an absolute path" ;; esac
+  [ -f "$PAYLOAD_DIFF_DB" ] || die "no $PAYLOAD_DIFF_DB"
+  TEST_DB="$PAYLOAD_DIFF_DB"
+fi
 BASE_SHA="$(git -C "$REPO" rev-parse --verify --quiet "$BASE_REF^{commit}")" || die "unknown base ref $BASE_REF"
 git -C "$REPO" diff --quiet "$BASE_SHA" -- package-lock.json \
   || die "package-lock.json differs between $BASE_REF and this checkout: the base cannot run on these node_modules"
@@ -66,6 +76,15 @@ for ws in $(cd "$REPO/node_modules" && ls -d nw-tracker-*); do
 done
 link_modules "$REPO/server/node_modules" "$WORK/base/server/node_modules"
 link_modules "$REPO/server/contracts/node_modules" "$WORK/base/server/contracts/node_modules"
+
+if [ -z "${PAYLOAD_DIFF_DB:-}" ]; then
+  # The base builds the input: a database at the base's migrations, which the head then migrates.
+  TEST_DB="$WORK/input.db"
+  (
+    cd "$WORK/base/server"
+    NW_TRACKER_TEST_DB="$TEST_DB" BACKGROUND_JOBS_ENABLED=0 node --import tsx scripts/generate-demo-data.ts --test
+  ) > "$WORK/input.log" 2>&1 || { tail -20 "$WORK/input.log" >&2; die "the base could not generate the input database"; }
+fi
 
 free_port() { node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'; }
 

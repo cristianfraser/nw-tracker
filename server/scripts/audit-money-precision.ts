@@ -103,6 +103,7 @@ const MONEY_SPECS: MoneySpec[] = [
   },
   own("movement_mirror_merges", "out_amount", "out_currency"),
   own("movement_mirror_merges", "in_amount", "in_currency"),
+  own("flow_evidence", "stated_amount", "stated_currency"),
   own("expense_entries", "amount", "currency"),
   own("income_entries", "amount", "currency"),
   fixed("fintual_synthetic_retiro_transfers", "amount_clp", "clp"),
@@ -181,7 +182,8 @@ const tableCols = new Map<string, Set<string> | null>();
 function columnsOf(table: string): Set<string> | null {
   const hit = tableCols.get(table);
   if (hit !== undefined) return hit;
-  const rows = db.prepare(`SELECT name FROM pragma_table_info(?)`).all(table) as { name: string }[]; // sql-rows-ok: audited file, not the app database
+  const rows = db.prepare(`SELECT name FROM pragma_table_xinfo(?)`).all(table) as { name: string }[]; // sql-rows-ok: audited file, not the app database
+  // table_xinfo: a moved amount is a generated column, which table_info leaves out.
   const cols = rows.length === 0 ? null : new Set(rows.map((r) => r.name));
   tableCols.set(table, cols);
   return cols;
@@ -196,6 +198,8 @@ interface MoneyResult {
   rows: number;
   nulls: number;
   non_coin_rows: number;
+  /** Whole coins whose stored double is not the coins' own double (1680,3799999999999): they read back changed after the move. */
+  non_canonical_rows: number;
   max_error: number;
   max_abs_minor: number;
   non_coin_samples: (number | string)[];
@@ -238,6 +242,7 @@ function auditMoney(spec: MoneySpec): MoneyResult {
     max_error: 0,
     max_abs_minor: 0,
     non_coin_samples: [],
+    non_canonical_rows: 0,
     unknown_currency_rows: 0,
     unknown_currency_codes: [],
     unknown_currency_samples: [],
@@ -280,6 +285,8 @@ function auditMoney(spec: MoneySpec): MoneyResult {
       res.non_coin_rows++;
       if (c.err > res.max_error) res.max_error = c.err;
       if (res.non_coin_samples.length < SAMPLE_LIMIT) res.non_coin_samples.push(r.id);
+    } else if (c.rounded / 10 ** digits !== r.v) {
+      res.non_canonical_rows++;
     }
   }
   res.unknown_currency_codes = [...unknownCodes].sort();
@@ -321,7 +328,7 @@ if (asJson) {
 } else {
   const pad = (s: string, n: number): string => (s.length >= n ? s : s + " ".repeat(n - s.length));
   const num = (n: number): string => (n === 0 ? "0" : n < 1e-3 || n >= 1e9 ? n.toExponential(2) : String(Number(n.toPrecision(4))));
-  const header = ["column", "currency", "rows", "nulls", "non-coin", "max err", "max |minor|", "sample ids"];
+  const header = ["column", "currency", "rows", "nulls", "non-coin", "non-canonical", "max err", "max |minor|", "sample ids"];
   const printGroup = (title: string, group: Group): void => {
     console.log(`\n${title}`);
     const rows: string[][] = [header];
@@ -337,6 +344,7 @@ if (asJson) {
         String(r.rows),
         String(r.nulls),
         String(r.non_coin_rows),
+        String(r.non_canonical_rows),
         num(r.max_error),
         String(r.max_abs_minor),
         r.non_coin_samples.join(","),

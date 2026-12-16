@@ -124,6 +124,7 @@ import {
 } from "./taxDocuments.js";
 import { resetDemoDatabaseToPristine, saveDemoPristineCopy } from "../demoWritable.js";
 import fs from "node:fs";
+import { toMinorIn } from "../displayUnits.js";
 
 /** Passes of the life simulation before the April settlements must agree with the tax module. */
 const MAX_TAX_PASSES = 6;
@@ -233,11 +234,11 @@ function createAccounts(person: Person): Map<Acct, number> {
       usd: c.key === "main" ? 3_000 : 6_000, // convention-ok: the demo's fixed cupo per currency its issuers declare
       eur: 4_000, // convention-ok: the demo's fixed cupo per currency its issuers declare
     };
-    const cupo = db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount) VALUES (?, ?, ?)`);
+    const cupo = db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount_minor) VALUES (?, ?, ?)`);
     for (const currency of [issuer.statement_currencies.primary, ...issuer.statement_currencies.secondary]) {
       const amount = cupoAmounts[currency];
       if (amount == null) throw new Error(`demo: no cupo for a ${currency.toUpperCase()} card (${c.issuer})`);
-      cupo.run(id, currency, amount);
+      cupo.run(id, currency, toMinorIn(amount, currency));
     }
     ids.set(`card:${c.key}` as Acct, id);
   }

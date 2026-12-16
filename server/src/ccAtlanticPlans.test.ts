@@ -24,6 +24,7 @@ import { gastosMonthRows } from "./flowsExpensesGastos.js";
 import { lineValueIn } from "./lineMoney.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { ccBilledCuotasIdentity } from "../scripts/lib/ccBilledCuotasIdentity.js";
+import { toMinorIn } from "./displayUnits.js";
 
 /**
  * Cuota plans on a card whose billing frame is not pesos (docs/card-billing-frame-plan.md, wave 4):
@@ -143,7 +144,7 @@ beforeAll(() => {
     deleteTempCardMaster(r.id);
   }
   card = createTempCardMaster({ issuer: "atlantic", last4: "7704", key: NOTE });
-  db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount) VALUES (?, 'usd', 5000)`).run(card);
+  db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount_minor) VALUES (?, 'usd', ?)`).run(card, toMinorIn(5000, "usd"));
   importStatements([
     statement(C1, addDays(C1, -29), 0, 0, 127.26, [A(1), line(addDays(C1, -10), "DINER VITEST", 50, "card_purchase", `${NOTE}|1|1`)]),
     statement(C2, addDays(C1, 1), 127.26, 127.26, 97.26, [

@@ -1,0 +1,116 @@
+import Database from "better-sqlite3";
+import { describe, expect, it } from "vitest";
+import { minorAmountColumnsSql, rebuildWithMinorColumns } from "./moneyMinorRebuild.js";
+
+/**
+ * The step-1 rebuild on a database of its own: a parent table with money, a child that cascades
+ * from it and a log table whose triggers read both, so the rebuild is seen to keep rows, refuse a
+ * fraction of a coin, keep the triggers in order and leave the child's rows and triggers whole.
+ */
+function fixture(rows: { id: number; currency: string; amount: number | null; fee?: number }[]) {
+  const dbi = new Database(":memory:");
+  dbi.exec(`
+    CREATE TABLE currencies (code TEXT PRIMARY KEY, minor_digits INTEGER NOT NULL);
+    INSERT INTO currencies VALUES ('clp', 0), ('usd', 2), ('eur', 2), ('uf', 4);
+    CREATE TABLE plans (
+      id INTEGER PRIMARY KEY,
+      currency TEXT NOT NULL REFERENCES currencies(code),
+      amount REAL,
+      fee REAL NOT NULL DEFAULT 0
+    );
+    CREATE INDEX idx_plans_currency ON plans(currency);
+    CREATE TABLE payments (id INTEGER PRIMARY KEY, plan_id INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE);
+    CREATE TABLE log (what TEXT);
+    CREATE TRIGGER mark_input_plans_au AFTER UPDATE ON plans WHEN OLD.amount IS NOT NEW.amount OR OLD.currency IS NOT NEW.currency
+    BEGIN INSERT INTO log VALUES ('mark'); END;
+    CREATE TRIGGER flow_plans_ai AFTER INSERT ON plans BEGIN INSERT INTO log VALUES ('flow ' || NEW.amount); END;
+    CREATE TRIGGER write_log_plans_au AFTER UPDATE ON plans WHEN OLD.amount IS NEW.amount AND (OLD."fee" IS NOT NEW."fee")
+    BEGIN INSERT INTO log VALUES ('write'); END;
+    CREATE TRIGGER payments_ai AFTER INSERT ON payments BEGIN INSERT INTO log SELECT 'paid ' || amount FROM plans WHERE id = NEW.plan_id; END;
+  `);
+  const insert = dbi.prepare(`INSERT INTO plans (id, currency, amount, fee) VALUES (?, ?, ?, ?)`);
+  for (const r of rows) insert.run(r.id, r.currency, r.amount, r.fee ?? 0);
+  dbi.prepare(`INSERT INTO payments (plan_id) VALUES (?)`).run(rows[0]!.id);
+  dbi.exec(`DELETE FROM log`);
+  return dbi;
+}
+
+const currency = { column: "currency" };
+const spec = {
+  table: "plans",
+  label: "test",
+  columns: [{ column: "amount", currency }],
+  createSql: `CREATE TABLE "plans__minor" (
+  id INTEGER PRIMARY KEY,
+  currency TEXT NOT NULL REFERENCES currencies(code),
+  ${minorAmountColumnsSql("amount", currency, { notNull: false })},
+  fee REAL NOT NULL DEFAULT 0
+)`,
+};
+
+function rebuild(dbi: Database.Database) {
+  dbi.pragma("foreign_keys = OFF");
+  const report = dbi.transaction(() => rebuildWithMinorColumns(dbi, spec))();
+  dbi.pragma("foreign_keys = ON");
+  return report;
+}
+
+describe("rebuildWithMinorColumns", () => {
+  it("stores whole coins and reads the old amounts back through the old name", () => {
+    const dbi = fixture([
+      { id: 1, currency: "usd", amount: 19.99 },
+      { id: 2, currency: "clp", amount: -120440 },
+      { id: 3, currency: "uf", amount: 1234.5678 },
+      { id: 4, currency: "usd", amount: 1680.3799999999999 },
+      { id: 5, currency: "eur", amount: null },
+    ]);
+    const report = rebuild(dbi);
+    expect(report).toEqual({ table: "plans", rows: 4, nonCanonical: { amount: 1 } });
+    expect(dbi.prepare(`SELECT id, amount_minor, amount FROM plans ORDER BY id`).all()).toEqual([
+      { id: 1, amount_minor: 1999, amount: 19.99 },
+      { id: 2, amount_minor: -120440, amount: -120440 },
+      { id: 3, amount_minor: 12345678, amount: 1234.5678 },
+      { id: 4, amount_minor: 168038, amount: 1680.38 },
+      { id: 5, amount_minor: null, amount: null },
+    ]);
+    expect(dbi.pragma("foreign_key_check")).toEqual([]);
+    expect(dbi.prepare(`SELECT COUNT(*) AS n FROM payments`).get()).toEqual({ n: 1 });
+  });
+
+  it("refuses a fraction of a coin and an unknown currency, writing nothing", () => {
+    const fraction = fixture([{ id: 1, currency: "usd", amount: 19.995 }]);
+    expect(() => rebuild(fraction)).toThrow(/plans\.amount has 1 amount\(s\) that are no whole coin: row 1/);
+    expect(fraction.prepare(`SELECT amount FROM plans`).get()).toEqual({ amount: 19.995 });
+
+    const unknown = fixture([{ id: 1, currency: "usd", amount: 1 }]);
+    unknown.pragma("foreign_keys = OFF");
+    unknown.exec(`UPDATE plans SET currency = 'gbp'`);
+    expect(() => rebuild(unknown)).toThrow(/currency "gbp" is not in currencies/);
+  });
+
+  it("keeps the triggers in order, the change-log ones watching the integer", () => {
+    const dbi = fixture([{ id: 1, currency: "usd", amount: 10 }]);
+    const names = () => (dbi.prepare(`SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'plans' ORDER BY rowid`).all() as { name: string; sql: string }[]);
+    const before = names().map((t) => t.name);
+    rebuild(dbi);
+    const after = names();
+    expect(after.map((t) => t.name)).toEqual(before);
+    const sqlOf = (name: string) => after.find((t) => t.name === name)!.sql;
+    expect(sqlOf("mark_input_plans_au")).toContain("OLD.amount_minor IS NOT NEW.amount_minor");
+    expect(sqlOf("write_log_plans_au")).toContain("OLD.amount_minor IS NEW.amount_minor");
+    expect(sqlOf("flow_plans_ai")).toContain("'flow ' || NEW.amount)");
+
+    dbi.prepare(`INSERT INTO plans (id, currency, amount_minor) VALUES (2, 'usd', 1250)`).run();
+    dbi.prepare(`UPDATE plans SET amount_minor = 1300 WHERE id = 2`).run();
+    dbi.prepare(`UPDATE plans SET fee = 1 WHERE id = 2`).run();
+    dbi.prepare(`INSERT INTO payments (plan_id) VALUES (2)`).run();
+    expect(dbi.prepare(`SELECT what FROM log`).pluck().all()).toEqual(["flow 12.5", "mark", "write", "paid 13.0"]);
+    expect(dbi.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'idx_plans_currency'`).get()).toEqual({ n: 1 });
+  });
+
+  it("refuses a REAL in the integer column", () => {
+    const dbi = fixture([{ id: 1, currency: "usd", amount: 10 }]);
+    rebuild(dbi);
+    expect(() => dbi.prepare(`INSERT INTO plans (id, currency, amount_minor) VALUES (2, 'usd', 12.5)`).run()).toThrow(/CHECK/);
+  });
+});
