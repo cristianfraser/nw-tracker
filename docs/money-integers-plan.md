@@ -1,6 +1,6 @@
 # Money as integers (minor units) — assessment and plan (2026-12-15)
 
-Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 432–437: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for every group (boundary swap; card ledger arithmetic in coins); step 3 (migration 438, the legacy columns dropped) built; phase 5 and the final rehearsal open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
+Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 432–437: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for every group (boundary swap; card ledger arithmetic in coins); step 3 (migration 438, the legacy columns dropped) and phase 5 built, but for the `roundToCurrency` pass; that pass and the final rehearsal open; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
 was not opened, so every «how many rows» question is a phase-0 audit below, not a finding.
 
 The idea under review: store financial amounts as integers instead of doubles, do the server's
@@ -317,9 +317,11 @@ the generated column it would never fire again). Checked as 433, every table wit
   their `currencies` rows, which docs/market-data-model-plan.md adds) each migration names, so a fresh database and a migrated one build the same
   column; every rebuild asserts the `currencies` rows agree with it and refuses a row in a currency the
   version lacks. A new currency is a new version plus a rebuild of each moved table that must take it;
-  until then a moved table refuses that currency (NOT NULL / CHECK). There is no boot check: no code
-  writes `minor_digits`. The CASE goes away in step 3. Generated columns cannot read another table, so
-  it cannot join `currencies`.
+  until then the rebuild refuses a row in that currency. There is no boot check: no code writes
+  `minor_digits`. The CASE lives only in the generated columns, which step 3 drops; the constraints
+  never state the list (a nullable `_minor` column only requires a currency beside a value, so after
+  438 a new currency is a `currencies` row). Generated columns cannot read another table, so it cannot
+  join `currencies`.
 - `CHECK (amount > 0)` and similar become checks on `amount_minor`; indexes on `amount` move.
 - Triggers re-created in order (`tableTriggerReinstall.ts`, `movementFlowTrigger.ts`;
   `triggersCurrent.test.ts`, the trigger builders and the baseline-only triggers in
@@ -521,9 +523,24 @@ prepared against it (one pre-existing break, `backfill-fx-bid-ask-from-movements
 run is the final rehearsal's. `main` has numbered its own 432 and 433 meanwhile: the branch's 432–438
 are renumbered at the merge.
 
-**Phase 5 — cleanup:** the boot check and the CASE scale are gone with the last legacy column;
-`roundToCurrency` remains only for converted figures; AGENTS.md («Deferred: value + currency
-refactor», «An account's value») states the integer columns.
+**Phase 5 — cleanup** (built, but for the `roundToCurrency` pass). There was never a boot check (see
+§5). The CASE scale is gone with the generated columns: the nullable `_minor` columns of 432–437 had
+carried it into a CHECK that refused any currency outside `MINOR_SCALES_V1`, which outlived 438 (a
+GBP card line would have been refused); `minorAmountColumnsSql` now writes `CHECK (<col>_minor IS NULL
+OR <currency> IS NOT NULL)` instead, a change to migrations applied only to rebuildable copies (the
+test and demo databases, the deleted rehearsal copies), and the rebuild itself still refuses a row in
+a currency the version lacks. `flow_evidence.stated_currency` is the one scaled currency column with no
+foreign key to `currencies`: its writers copy the currency of a source row that has one. AGENTS.md
+(«Deferred: value + currency refactor», a «Money is stored in whole coins» entry) and
+`.claude/rules/cards.md` state the integer columns.
+
+**Open: `roundToCurrency` only for converted figures.** 261 call sites in about 75 files
+(`ccBillingViews.ts` 40, `ccInstallmentLedgerDb.ts` 18, `ccInstallmentDebtDaily.ts` 13,
+`flowsExpenses.ts` 11, …). Each is one of three: a value just read from `_minor` (a no-op, deleted),
+a converted figure (kept), or a computed sum or split of stored amounts (moves to coins, `addStoredIn`
+/ `sumStoredIn` / `roundToMinorIn`). The third is the risky one: a throwing helper can fail on real
+rows the synthetic data does not have, so the pass is its own wave, file by file, with payload-diff on
+both databases and the final rehearsal on real data.
 
 **Landing: one merge, after the last phase (user decision 2026-12-15).** Every phase is committed on
 the branch `worktree-money-integers`; nothing reaches `main` (and so the home server) before the whole
@@ -569,8 +586,7 @@ proves the migrations on rows the synthetic data does not have (old imports, han
   apportionment).
 - **Converted figures are not money:** a frame figure that includes a converted stream stays a
   rounded decimal; forcing it through `toMinor` throws (correctly). The code must say which it holds.
-- **The CASE scale:** a currency added with digits other than 0, 2 or 4 is refused at boot until the
-  generated columns know it (only while legacy columns exist).
+- **The CASE scale:** gone with the generated columns (438); the constraints never carry the list.
 - **Quantities untouched:** the fund-holdings residue (§3) is not fixed by this plan (§9, decision 5).
 
 ## 8. Cost

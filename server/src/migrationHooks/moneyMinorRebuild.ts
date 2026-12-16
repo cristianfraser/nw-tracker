@@ -73,8 +73,8 @@ export type MinorScales = Readonly<Record<string, number>>;
  * `currencies` rows, which the market-data plan adds — a scale with no row is never used), frozen: a migration states the
  * version it was written with, so a fresh database and a migrated one build the same generated
  * columns. A new currency is a new version (and a rebuild of every moved table that must take it);
- * until then a moved column has no scale for it: its generated amount is NULL, so a NOT NULL amount
- * refuses the row and a nullable one says so in a CHECK ({@link minorAmountColumnsSql}). Every rebuild
+ * until then a moved column has no scale for it: its generated amount is NULL (a NOT NULL amount
+ * refuses the row). The generated columns live until migration 438 drops them. Every rebuild
  * asserts the `currencies` rows agree with the version it is given.
  */
 export const MINOR_SCALES_V1: MinorScales = { clp: 1, usd: 100, eur: 100, uf: 10000, krw: 1, jpy: 1, hkd: 100 };
@@ -89,8 +89,10 @@ function scaleCaseSql(scales: MinorScales, currencyExpr: string): string {
 /**
  * The two column definitions of a moved amount, for a rebuild's `createSql`: `<column>_minor INTEGER`
  * (an integer, never a REAL — `typeof` — plus the caller's `checks` written on it) and `<column>` as
- * `<column>_minor` ÷ its currency's scale, VIRTUAL. `notNull`: both columns NOT NULL; otherwise both
- * NULL together and a non-null amount needs a known currency.
+ * `<column>_minor` ÷ its currency's scale, VIRTUAL. `notNull`: both columns NOT NULL; otherwise a
+ * non-null amount needs a currency. The scale list stays out of the constraints: the rebuild refuses a
+ * row in a currency the version lacks, and the generated column goes in migration 438, after which a
+ * new currency is a `currencies` row (the currency columns reference it).
  */
 export function minorAmountColumnsSql(
   column: string,
@@ -102,7 +104,7 @@ export function minorAmountColumnsSql(
   const checks = [`CHECK (typeof(${minor}) = 'integer'${opts.notNull ? "" : ` OR ${minor} IS NULL`})`, ...(opts.checks ?? []).map((c) => `CHECK (${c})`)];
   const generated = `${column} REAL GENERATED ALWAYS AS (${minor} * 1.0 / ${scaleCaseSql(opts.scales, cur)}) VIRTUAL`;
   if (opts.notNull) return `${minor} INTEGER NOT NULL ${checks.join(" ")},\n  ${generated} NOT NULL`;
-  return `${minor} INTEGER ${checks.join(" ")} CHECK (${minor} IS NULL OR ${scaleCaseSql(opts.scales, cur)} IS NOT NULL),\n  ${generated}`;
+  return `${minor} INTEGER ${checks.join(" ")} CHECK (${minor} IS NULL OR ${cur} IS NOT NULL),\n  ${generated}`;
 }
 
 /** The `currencies` rows agree with `scales`; throws naming the first that does not. */
