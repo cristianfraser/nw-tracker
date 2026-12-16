@@ -21,7 +21,7 @@ import { adoptFlow, flowExists, rowFlowId } from "./flowAdoption.js";
 import { ensureFlowForKey, flowIdForKey } from "./flowIdentity.js";
 import { FLOW_HOLDING_TABLES } from "./flowTriggerSpecs.js";
 import { legacyAmountColumn, legacyAmountSlots } from "../cards/statementStorage.js";
-import { currencyMinorDigits } from "../displayUnits.js";
+import { roundToMinorIn } from "../displayUnits.js";
 
 export type CcLineIdentitySource = {
   account_id: number;
@@ -88,13 +88,13 @@ export function merchantLettersAndDigits(merchant: string | null): string {
  */
 export function ccLineIdentity(row: CcLineIdentitySource): string {
   const slots = legacyAmountSlots({ amount: row.amount, currency: row.line_currency }, null);
-  const usdCents = slots.amount_usd == null ? "" : String(Math.round(slots.amount_usd * 100));
+  const usdCents = slots.amount_usd == null ? "" : String(roundToMinorIn(slots.amount_usd, "usd"));
   const amountPart =
     legacyAmountColumn(row.line_currency) != null
       ? (slots.amount_clp ?? "")
       : row.amount == null
         ? ""
-        : `${row.line_currency}:${Math.round(row.amount * 10 ** currencyMinorDigits(row.line_currency))}`;
+        : `${row.line_currency}:${roundToMinorIn(row.amount, row.line_currency)}`;
   return [
     row.account_id,
     row.currency,

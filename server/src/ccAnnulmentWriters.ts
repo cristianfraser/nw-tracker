@@ -21,7 +21,7 @@ import {
   type CcOpenBucketLine,
   type ListingCurrency,
 } from "./ccFeedCuotaPurchases.js";
-import { currencyMinorDigits } from "./displayUnits.js";
+import { roundToMinorIn } from "./displayUnits.js";
 import { sameCoin } from "./matching/money.js";
 import {
   mirrorRemovedRow,
@@ -45,7 +45,7 @@ export type Currency = ListingCurrency;
 
 /** The amount of a card line in its own currency's coin (integer pesos, integer cents); `ccAnnulmentCupoGap.ts` reads it. */
 export function coin(amount: number, currency: Currency): number {
-  return Math.round(amount * 10 ** currencyMinorDigits(currency));
+  return roundToMinorIn(amount, currency);
 }
 
 // ── annulling what a feed no longer lists ─────────────────────────────────────────────────────────

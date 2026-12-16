@@ -22,6 +22,7 @@
  * Ledger rows of the wallet no listed movement stands for are reported (`ledger_only`) as problems:
  * in the app, not at Fintual.
  */
+import { roundToMinorIn } from "./displayUnits.js";
 import type { BrokerMovement, BrokerMovementsApplyDetails, BrokerMovementsPayload } from "nw-tracker-contracts";
 import { daysBetweenIso } from "nw-tracker-contracts";
 import { db } from "./db.js";
@@ -51,7 +52,7 @@ type LedgerRow = {
 
 type Row = BrokerMovementsApplyDetails["movements"][number];
 
-const cents = (n: number): number => Math.round(n * 100);
+const cents = (usd: number): number => roundToMinorIn(usd, "usd"); // convention-ok: the broker's dollar wallet and wires are dollars by source
 
 /** The dollars a ledger row moves on the wallet, signed: + into it, − out of it (the balance reader's rule). */
 function walletDollars(r: LedgerRow, walletId: number): number {

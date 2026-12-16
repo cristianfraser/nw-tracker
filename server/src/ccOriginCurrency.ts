@@ -18,6 +18,7 @@
  *
  * Nothing computes with the label or the origin amount; they are provenance.
  */
+import { roundToMinorIn } from "./displayUnits.js";
 import { storedPairRate } from "./rates.js";
 import { parseChileanNumber } from "nw-tracker-contracts";
 
@@ -68,7 +69,7 @@ export function ccLineOriginCurrency(line: {
   // Only the international statement prints an origin amount, beside its dollar charge.
   const usd = line.currency === "usd" ? Math.abs(line.amount ?? 0) : 0; // convention-ok: the Santander international statement's charges are dollars by source
   if (orig === 0 || usd === 0) return null;
-  if (Math.round(orig * 100) === Math.round(usd * 100)) return "usd";
+  if (roundToMinorIn(orig, "usd") === roundToMinorIn(usd, "usd")) return "usd"; // convention-ok: the origin amount is compared with the dollar charge it stands beside
   if (!line.dateIso) {
     throw new Error(`Card line with origin ${orig} / US$ ${usd} has no date to read the fx on`);
   }

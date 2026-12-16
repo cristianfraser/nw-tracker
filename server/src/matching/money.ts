@@ -3,9 +3,9 @@
  * of the currency's smallest coin (a peso, a cent) — whatever the currency, so no matcher carries a
  * «pesos to the unit, dollars to the cent» branch of its own.
  */
-import { roundToCurrency } from "../displayUnits.js";
+import { roundToMinorIn } from "../displayUnits.js";
 
 /** `a` and `b`, both in `currency`, agree to its smallest coin. */
 export function sameCoin(a: number, b: number, currency: string): boolean {
-  return roundToCurrency(a, currency) === roundToCurrency(b, currency);
+  return roundToMinorIn(a, currency) === roundToMinorIn(b, currency);
 }

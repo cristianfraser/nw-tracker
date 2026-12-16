@@ -11,6 +11,7 @@
  * remainder (up to N − 1 coins from the regular cuota). An issuer whose split no stored statement
  * evidences (`CcCuotaSplitRule.evidenced`) is matched by either split.
  */
+import { roundToMinor } from "nw-tracker-contracts/formats/money";
 import type { CcCuotaSplit } from "../ccIssuers.js";
 
 /** An issuer's split as the matchers read it: its rule, and whether the stored statements evidence it (`CcIssuerDef.cuota_split_evidenced`). */
@@ -58,21 +59,16 @@ export type PlanCuotaFacts = {
   printedCuotas: readonly number[];
 };
 
-function toMinor(amount: number, minorDigits: number): number {
-  // A cuota stated in cents is read in whole cents (30,10 × 100 is not exactly 3010 in floats).
-  return Math.round(amount * 10 ** minorDigits);
-}
-
 /**
  * Whether `cuota` (in the plan's currency, counted in `minorDigits`) is one of the plan's cuotas: one
  * of the cuotas statements printed for it, or one of the amounts its issuer's split of its total gives
  * (the regular cuota or the last; either split when the issuer's is not evidenced) — to the coin.
  */
 export function printedCuotaFitsPlan(plan: PlanCuotaFacts, cuota: number, minorDigits: number): boolean {
-  const c = toMinor(cuota, minorDigits);
-  if (plan.printedCuotas.some((p) => toMinor(p, minorDigits) === c)) return true;
+  const c = roundToMinor(cuota, minorDigits);
+  if (plan.printedCuotas.some((p) => roundToMinor(p, minorDigits) === c)) return true;
   const rules = plan.split.evidenced ? [plan.split.split] : SPLITS;
   return rules.some((rule) =>
-    splitPrincipalIntoCuotaAmounts(plan.total, plan.cuotas, minorDigits, rule).some((a) => toMinor(a, minorDigits) === c)
+    splitPrincipalIntoCuotaAmounts(plan.total, plan.cuotas, minorDigits, rule).some((a) => roundToMinor(a, minorDigits) === c)
   );
 }

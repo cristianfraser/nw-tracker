@@ -10,6 +10,7 @@
 import { db } from "./db.js";
 import type { CurrenciesResponse, CurrencyDto } from "nw-tracker-contracts/dto";
 import { dbStateMemo } from "./dbStateMemo.js";
+import { fromMinor, roundToMinor } from "nw-tracker-contracts/formats/money";
 
 const selCore = db.prepare(`SELECT code FROM currencies WHERE tier = 'core' ORDER BY code`);
 
@@ -115,6 +116,16 @@ export function sumInCurrency(values: Iterable<number>, code: string): number {
   let sum = 0;
   for (const v of values) sum = roundToCurrency(sum + v, code);
   return sum;
+}
+
+/** `value` in `code` rounded to its smallest coin, as a count of coins (`roundToMinor`, half up). */
+export function roundToMinorIn(value: number, code: string): number {
+  return roundToMinor(value, currencyMinorDigits(code));
+}
+
+/** A count of `code`'s coins back as an amount (`fromMinor`). */
+export function fromMinorIn(minor: number, code: string): number {
+  return fromMinor(minor, currencyMinorDigits(code));
 }
 
 /** `code`'s smallest coin: 1 peso, 0,01 dollars, 0,0001 UF. */

@@ -1,0 +1,421 @@
+# Money as integers (minor units) — assessment and plan (2026-12-15)
+
+Status: **phase 0 tool and phase 1 built (§6); the audit on real data not run yet; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
+was not opened, so every «how many rows» question is a phase-0 audit below, not a finding.
+
+The idea under review: store financial amounts as integers instead of doubles, do the server's
+arithmetic on integers, and divide only when sending to the client (×100 for dollars and euros, ×1
+for pesos, ×10 000 for the UF where it needs four decimals).
+
+**Decision (2026-12-15): integer columns are the end state (option A), reached directly, table by
+table.** Every column that holds an amount of money in its own currency becomes `<col>_minor INTEGER`,
+in the smallest coin of its currency (`currencies.minor_digits`: pesos ×1, cents ×100, UF ×10 000),
+and the database refuses anything else. Only amounts of money: prices, rates, quantities and converted
+figures stay decimals (§2). What keeps each move small: each table moves with a temporary
+**generated legacy column** under the old name (`amount` = `amount_minor` ÷ its scale, the
+migration-319→324 precedent), so its readers keep working and read byte-identical numbers while the
+writers switch; readers then move to integer arithmetic and the legacy column is dropped. The money
+type (§4.1), from the cheaper option B described below, is the one piece of B the path needs; B's write guards and trigger guards are
+not needed, since the column itself refuses a non-coin amount.
+
+For the record, the assessment that led here: integers remove the coin rounding on amounts in their
+own currency (roughly a third to a half of today's rounding code, §3) and nothing on converted
+figures; a cheaper option (B, integer arithmetic over `REAL` columns checked at the write seams) gets
+most of that, but only the database refuses bad data from every writer (scripts, migrations, a hand
+edit), which decided it.
+
+---
+
+## 1. What is stored today
+
+### Money columns (all `REAL` unless noted)
+
+| Table | Columns | Currency from |
+|---|---|---|
+| `movements` | `amount`, `counter_amount` | `currency`, `counter_currency` |
+| `valuations` | `value` (any currency; card rows are a peso value cache) | `currency` |
+| `cc_statement_lines` | `amount`, `cuota_amount`, `amount_orig` | `currency`, `orig_currency` |
+| `cc_installment_purchases` / `_payments` / `cc_plan_prepayments` | `total_amount` / `amount` / `amount` | `currency` |
+| `cc_feed_installment_plans` | `stamp_tax` | `stamp_tax_currency` |
+| `cc_owed_anchors`, `cc_billing_month_metrics`, `credit_card_cupos`, `cc_feed_billing_close_amounts` | `amount` | `currency` |
+| `cc_traspaso_deuda_links` | `from_amount`, `to_amount` | `from_currency`, `to_currency` |
+| `cc_manual_payments`, `cc_planted_payment_lines`, `cc_header_payment_legs`, `cc_annulled_purchases` | `amount` | `currency` |
+| `cc_statements` | `monto_facturado`, `monto_pagado_anterior`, `saldo_anterior`, … | `currency` |
+| `loan_payments` | `balance_after`, `min_payment`, `max_payment` (loan currency, UF); `principal`, `extra_principal`, `interest`, `insurance_*`, `prepayment_charge` (payment currency, pesos) | `loan_currency`, `payment_currency` |
+| `movement_mirror_merges` | `out_amount`, `in_amount` | `out_currency`, `in_currency` |
+| `movement_dividend_details` | `gross_amount`, `withholding_amount`, `per_share_amount` | `currency` |
+| `payroll_work_earnings` | `liquido` REAL; **`base_salary_clp` … `total_descuentos_clp` already `INTEGER`** | `liquido_currency` |
+| `payslip_lines`, `f22_settlements`, `us_f1040_settlements`, `pending_arrivals`, synthetic-transfer tables, `expense_entries`, `flow_parts`, `flows` | `amount` / `amount_clp` | various |
+| `transfer_notice_movements` | **`amount INTEGER`** (pesos) | — |
+
+Column types confirmed in the baseline for every row above (`cc_owed_anchors`, `cc_feed_billing_close_amounts`,
+`cc_header_payment_legs`, `cc_annulled_purchases`, `expense_entries`, `flow_parts`, `flows` included: all
+`amount REAL`). About 40 `amount`-like `REAL` columns (`grep 'amount REAL'` in `server/src/schemaBaseline.ts` finds
+28 plain `amount REAL` alone). Pesos stored as `REAL` are exact (a double holds every integer below
+2^53 ≈ 9·10^15), so the problem is never the pesos column: it is cents, and what is computed from it.
+
+### Quantities, prices and rates (all `REAL`)
+
+- Quantities: `movements.units_delta` / `counter_units_delta` (shares, fund cuotas, coins; **`REAL`**,
+  not decimal text),
+  `valuations.units_snapshot`, `crypto_trade_details.units` / `fee_amount` (fee in btc/eth: a
+  coin quantity, not a `currencies` row), `movement_dividend_details.position_qty`.
+- Prices and rates: `fx_daily.clp_per_usd`, `fx_daily_bid_ask`, `fx_rates.mid`, `uf_daily.clp_per_uf`,
+  `eur_daily.clp_per_eur`, `fund_unit_daily.unit_value`, `equity_daily.close`, `live_market_quotes`,
+  `crypto_trade_details.price`.
+
+### The currency's scale already exists
+
+`currencies.minor_digits` (CLP 0, USD 2, EUR 2, UF 4; `CHECK BETWEEN 0 AND 4`) and
+`display_digits` (UF 2; else null = `minor_digits`), migration 364. Server: `currencyMinorDigits`,
+`roundToCurrency`, `sumInCurrency`, `currencySmallestCoin` (`server/src/displayUnits.ts:93–124`);
+client: `formatMoney(m, { precision: "full" | digits })` reads the same rows from `GET /api/currencies`.
+
+### Integer islands that already exist
+
+Minor units are already the identity of money in keys and matching, each written separately:
+
+- `server/src/matching/money.ts:9` `sameCoin` (via `roundToCurrency`).
+- `server/src/ccAnnulmentWriters.ts:47` `coin(amount, currency)` = `Math.round(amount × 10^digits)`.
+- `server/contracts/src/formats/numbers.ts:71` `toCents`, `:81` `hasAtMostCents` (ingest `centsSchema`,
+  `formats/schemas.ts:15`).
+- `server/src/expenseKeys.ts:101` plan totals in minor units; `cards/planScale.ts`;
+  `flows/cartolaRowKey.ts` (a cartola row's signed amount in minor units); `flows/cardLineAdoption.ts:86`
+  (`<currency>:<minor units>`); `ccPaymentMirrorEvidence.ts:49`; `foreignCashLotWalk.ts:40,225`
+  (FIFO slices in minor units).
+- `server/src/coinApportionment.ts:20` `inCoins` (largest-remainder apportionment in coins).
+
+That is the strongest argument for a money type: the concept is in the code six or seven times under
+different names.
+
+## 2. Kinds of numbers — which should be integers
+
+| Kind | Examples | Integer? | Why |
+|---|---|---|---|
+| **Amount of money in its currency** | a movement, a card line, a cuota, a cupo, a loan payment part, a payslip line, a valuation in its currency | **Yes**: minor units, scale = `minor_digits` | Banks state them to the coin; every sum, difference and equality of them is exact in integers |
+| **Quantity of an instrument** | shares (8 decimals), fund cuotas (4 at Fintual, more elsewhere), BTC (8), ETH (up to 18) | **Not now** | Scale is per instrument, not per currency; ETH at 18 decimals overflows 2^53 as an integer. Needs a per-instrument scale or decimal text — a separate question |
+| **Price or rate** | USD/CLP, the UF's peso value, a valor cuota, a close, EUR/USD | **No** | Not money: a ratio. Published precision varies by source; it is only ever multiplied, and the product is rounded once |
+| **Converted figure** | a dollar line in pesos, a card's foreign stream in its frame, any value in the display unit | **No** (rounded once to the target coin when served) | `amount × rate` is not an integer; it becomes money only after one rounding |
+| **Derived ratio** | %, IRR, P/L %, coverage, shares of a total | **No** | Inherently non-integer |
+
+**One scale per currency, not per use case.** `minor_digits` is the scale; «show the UF with 2» is
+already `display_digits`. Anything that seems to need more digits than its currency's coin is a
+price or rate, not money.
+
+### The UF, directly
+
+The UF is two different things in this app:
+
+1. **A money amount denominated in UF** — the mortgage balance, minimum/maximum payment, a plan in UF,
+   an Isapre plan in UF, `valuations` appraisal rows. These are money: integer ten-thousandths of a
+   UF (`minor_digits` 4), so UF 1.234,5678 is stored as `12345678`. Display still prints 2 decimals.
+2. **The UF as a rate** — `uf_daily.clp_per_uf`, the pesos one UF is worth on a day. A rate: stays a
+   decimal. (It happens to be published to 2 decimals, so it could be integer centipesos per UF, but
+   nothing gains: it is only ever multiplied.)
+
+The depto ledger's «pago in UF to 5 decimals» (`server/src/deptoLedgerFromMovements.ts:12, :80`) is a
+**derived** figure (pesos ÷ UF día), not stored money; it stays a computed decimal at 5 digits (§9,
+decision 4).
+
+## 3. Where floating point bites today
+
+Evidence that the cost is real (each a comment or a fix in the code):
+
+- `server/src/displayUnits.ts:111` — «1643,28 + 37,1 is 1680,3799999999999», hence `sumInCurrency`
+  rounding at every step; `:102` — «120,44 − 120,34 − 0,1» rounds to −0, hence `+ 0`.
+- `client/src/format.ts:590` — «19,99 × 100 is 1998,9999999999998», which refused a typed 19,99; fixed
+  by reading decimal digits (`amountFitsCoin`).
+- `server/src/taxFacts/fundHoldings.ts:55` — a full redemption of cuotas left ≈ 1e-12 units, which made
+  Form 8621 see a fund as held (`EMPTY_POSITION_UNITS = 1e-6`). A **quantity** bug: integers for money
+  would not fix it.
+- `server/contracts/src/formats/numbers.ts:77` — `hasAtMostCents` needs a relative epsilon to tell a
+  third decimal from float noise.
+- `server/src/coinApportionment.ts:20` — `inCoins` snaps «within 1e-7 of a whole coin».
+- `server/src/ccGlance.ts:342`, `creditCardChartSeries.ts:67`, `ccNotaDeCreditoPairing.ts:47`,
+  `dashboardNavCardMetrics.ts:580`, `racionalMovementsImport.ts:273` — each says a cent sum carries
+  float noise.
+- Commits: `adda2a54e` «Card amounts with cents: sums round to the coin at each step…» (35 files, +788),
+  `706b37cda` (glance segment sums), `6c9498a5b` (nota pairing keys on the rounded amount),
+  `c0a84c197` «checked to the coin: no reconcile bands» (30 files). These came with the any-currency
+  work: once cards bill dollars and euros as their own streams, cent arithmetic is everywhere.
+
+Volume (non-test files under `server/src`, `server/contracts/src`, `client/src`, `ingest/src`):
+`roundToCurrency(` 273, `sumInCurrency(` 18, `sameCoin(` 25, `currencySmallestCoin(` 14,
+`Math.round(` 729, `toFixed(` 106; 46 `Math.abs(a − b) < ε` compares in `server/src` (ε from 1e-12 to
+0,5).
+
+**Classification of a sample** (every ninth `roundToCurrency` call in `server/src`, 30 sites, each read
+from its one line, so the split is approximate):
+
+- **Native amounts — integers would remove the rounding (≈ 14):** `ccPaymentMirrorEvidence.ts:120`,
+  `ccBillingViews.ts:872` (native part), `creditCardChartSeries.ts:68`,
+  `ccStatementImportReconcile.ts:226`, `ccAnnulmentCupoGap.ts:189`, `ccBillingBalances.ts:623`,
+  `cardToCardPayments.ts:190`, `ccInstallmentInterest.ts:122`, `ccGroupLanes.ts:129`,
+  `ccOwedWalk.ts:458`, `ccInstallmentLedgerDb.ts:946`, `ccInstallmentDebtDaily.ts:147`,
+  `checkingStatement.ts:479`, `cards/purchases.ts:409`.
+- **Converted or display-unit values, or a tolerance — integers change nothing (≈ 13):** `ccBillingViews.ts:196`
+  (`amount × rate`), `:626`, `:1124`, `:1535` (frame figures with converted streams),
+  `flowsExpenses.ts:704`, `creditCardGroupLedger.ts:722`, `ccInstallmentDebtDaily.ts:595`,
+  `liabilitiesGlance.ts:182`, `projections.ts:531`, `flowsExpensesSpent.ts:497`, `flowsOverview.ts:730`,
+  `calendar/calendarPayload.ts:184`, `ccInstallmentLedgerDb.ts:1252`, `matching/installmentAmount.ts:23`
+  (a 2 % band, stays).
+- **Ambiguous (a card frame figure, native only while the card bills one stream):**
+  `dashboardCcUpcomingPayments.ts:180`, `ccCreditCardValuations.ts:159`.
+
+The tolerance compares split the same way: native amount matches (`paymentProcessorReceipts.ts:362`,
+`fintualEmailImport.ts:152`, `payrollWorkEarningsLinking.ts:201`, `merchantExpenseNotes.ts:173`,
+`payrollBreakdown.ts:192`, `flowsDeposits.ts:118`) would become integer equality; price/series
+compares (`fundUnitDaily.ts:221`, `spAfpFundUnits.ts:128`, `globalSyncAll.ts:829,916`,
+`equitySplits.ts:150`, `afpUnoOfficialSync.ts:120`) and ratio guards (`perfKernel.ts:47`,
+`referenceCoverage.ts:79`, `timeseriesTailClip.ts:66`) stay.
+
+So integers would retire roughly a third to a half of the coin rounding — the card-ledger half, which is where the
+recent bugs were. The rest (conversions) needs one rounding when a converted figure becomes a
+served figure, whatever the storage type.
+
+## 4. Design
+
+### 4.1 A money type in the contracts
+
+`server/contracts/src/formats/money.ts` (shared by server, ingest and client; pure on the digits). Built in
+phase 1: `isWholeCoin`, `roundToMinor`, `toMinor`, `fromMinor`, and on the server the wrappers by code
+`roundToMinorIn` / `fromMinorIn` (`displayUnits.ts`). The rest of the sketch below is added with its
+first caller (step 2 of a table), so nothing unused ships:
+
+```ts
+/** An amount in its currency's smallest coin (pesos, cents, ten-thousandths of a UF). */
+export type Minor = number & { readonly __minor: unique symbol };
+export interface MinorMoney { minor: Minor; currency: string }
+
+toMinor(value: number, digits: number): Minor     // throws unless value is a whole coin (decimal-digit check, as amountFitsCoin)
+roundToMinor(value: number, digits: number): Minor // the one rounding of a computed figure (Math.round, half up, as today)
+fromMinor(m: Minor, digits: number): number       // the only division
+addMinor / sumMinor / negMinor / sameMinor / compareMinor // on MinorMoney: throw on a currency mismatch
+convertMinor(m, fromDigits, rate, toDigits): Minor // amount × rate, rounded once into the target coin
+apportionMinor(total, weights): Minor[]           // largest remainder (today's coinApportionment)
+```
+
+- A plain `number`, branded — **no BigInt**. Money in minor units stays far below 2^53 (9·10^15 cents
+  is 90 trillion dollars; 9·10^15 ten-thousandths of a UF is 900 billion UF). BigInt would not cross
+  `better-sqlite3` (returns numbers unless `safeIntegers`), JSON or the client without conversions
+  everywhere. `toMinor` asserts `Number.isSafeInteger`.
+- Arithmetic takes `MinorMoney` (amount + currency) and throws when the currencies differ, so USD
+  cents never add to UF ten-thousandths; a bare `Minor` is only for code that already holds one currency.
+- The digits come from the `currencies` row (`currencyMinorDigits`); the type never hardcodes 100.
+- Replaces, not adds: `sumInCurrency`, `sameCoin`, `coin()`, `toCents`, `hasAtMostCents`/`centsSchema`
+  (→ `toMinor` against the currency), `inCoins`, `planKeyTotal`, the cartola key's minor units and the
+  FIFO slices' units become one definition (the consolidation rule).
+- `roundToCurrency` stays for converted figures (or becomes `fromMinor(roundToMinor(…))`).
+
+### 4.2 Where the division happens
+
+The server computes display shapes (GUIDELINES); the client only picks and formats. So **the wire
+format stays decimal**: payload builders produce `Minor` internally and call `fromMinor` when they
+build the DTO. No `API_VERSION` bump, no client change, `Money { value, currency }` unchanged. A
+wire in minor units would only move the division into `formatMoney` and touch every client figure for
+no gain.
+
+### 4.3 SQL
+
+- `SUM(amount)` over a currency's rows: exact on integer storage; on `REAL` storage exact for pesos
+  and, for cents, exact enough to round once (`ROUND(SUM(amount) × 100)` read as `Minor`). Seven
+  `SUM(…amount…)` sites today (`ccOwedWalk.ts:368`, `flows/loanPaymentParts.ts:147,152`,
+  `fintualGoalUnits.ts:11,15` (units), `demoData/invariants.ts`).
+- SQL that reads amounts by value and would change with the scale: `MOVEMENT_CLP_LEG_SQL` /
+  `MOVEMENT_USD_LEG_SQL` (`movementAmounts.ts:82–87`), the flow triggers (`flows/flowTriggerSpecs.ts`:
+  sign tests, `abs(amount)` copied into evidence), `cc_line_kind_native` (`cardLineKindFunction.ts`),
+  the mark-input triggers (`markInputTriggers.ts`), every `CHECK (amount > 0)`. Sign tests survive a
+  scale change; anything that copies or compares a value does not.
+- SQLite affinity trap: an `INTEGER` column happily stores `1.5` as `REAL` unless the table is `STRICT`
+  or carries `CHECK (typeof(amount_minor) = 'integer')`. Any integer column needs one of the two.
+
+### 4.4 Ingest and Python
+
+Ingest payloads carry decimal numbers validated by `centsSchema` / `currencyAmountSchema`
+(`formats/schemas.ts:15,28`). The Python parsers already parse with `Decimal`
+(`ingest/python/statement_values.py`) and emit floats. Keep the envelope decimal; the server converts
+at receipt with `toMinor`, which throws on a non-coin amount (today a `hasAtMostCents` refusal). The
+envelope stays decimal (§9, decision 6).
+
+### 4.5 The mixed-scale hazard
+
+During any gradual move, `amount` meaning cents in one table and units in another is a silent ×100
+bug — a risk the value+currency refactor never had, since it added new columns. Rules:
+
+- An integer column is named for it (`amount_minor`, `total_minor`, …); `amount` never changes meaning.
+- Readers type it as `Minor` (`check:sql-rows` row shapes name the column); `check:conventions` gets a
+  rule: no arithmetic between a `Minor` and a plain number outside `money.ts`.
+
+## 5. The path to integer columns
+
+### 5.1 One table's move, in three steps
+
+**Step 1 — storage (one migration, no reader changes).** Rebuild the table with foreign keys off
+(`FOREIGN_KEYS_OFF_MIGRATIONS`, `PRAGMA foreign_key_check` inside the transaction):
+
+```sql
+amount_minor INTEGER NOT NULL CHECK (typeof(amount_minor) = 'integer'),
+amount REAL GENERATED ALWAYS AS (
+  amount_minor * 1.0 / CASE currency WHEN 'clp' THEN 1 WHEN 'uf' THEN 10000 ELSE 100 END
+) VIRTUAL,
+```
+
+- Filled by a migration hook (pure TS, inside the migration transaction) that reads every row, asserts
+  it is within float noise of a whole coin of its currency (`toMinor`), and throws naming the first
+  rows that are not — never a silent rounding. Phase 0 (§6) finds them beforehand.
+- The generated column reads back exactly the double the `REAL` column held (checked: 1999 → 19.99,
+  164328 → 1643.28, 12345678 → 1234.5678, −12044 → −120.44 on SQLite 3.49, the version the server
+  ships), so every `SELECT amount` — readers, triggers, `MOVEMENT_CLP_LEG_SQL`, `cc_line_kind_native`,
+  views — is unchanged. Generated columns cannot be written, so step 1 includes the writers.
+- **The scale in the CASE** is the one place a currency's digits are restated: boot asserts that the
+  `currencies` rows agree with it (a currency with other digits is refused until the CASE knows it),
+  and the CASE goes away in step 3. Generated columns cannot read another table, so it cannot join
+  `currencies`.
+- `CHECK (amount > 0)` and similar become checks on `amount_minor`; indexes on `amount` move.
+- Triggers re-created in order (`tableTriggerReinstall.ts`, `movementFlowTrigger.ts`;
+  `triggersCurrent.test.ts`, the trigger builders and the baseline-only triggers in
+  `schemaBaseline.ts`); the next baseline squash picks the new shape up.
+- **Writers** write `amount_minor` from `toMinor(value, currency)` (throws on a non-coin amount). For
+  `movements` that is `movementWrites.ts` alone (`movementWritesGuard.test.ts` already holds every
+  write there); for card lines `cards/lineWrites.ts` / `lineRowWrites.ts`; elsewhere each table's
+  writers, found by `grep` and by the column being unwritable (any missed `INSERT … amount` fails at
+  once). The demo generator and the Vitest person write through the same seams or are updated with it.
+- Proof: `npm run payload-diff` identical, plus the migration rehearsed on a snapshot copy on the
+  home server (row counts, trigger order, `foreign_key_check`, `integrity_check`, the same payloads
+  dumped before and after and compared), as Phase B of the any-currency plan did.
+
+**Step 2 — readers on integers (code only, any number of commits).** Readers select `amount_minor`
+and work in `MinorMoney` (§4.1): sums, differences, equality, keys, matchers; converted figures go
+through `convertMinor` (one rounding into the target coin); payload builders call `fromMinor`. SQL
+sums over one currency become `SUM(amount_minor)`, exact. Proof: payload-diff identical where the old
+code rounded at every step; where it rounded only at the end, one-coin differences are possible and
+each is **listed and explained** in its commit; the snapshot-copy dump compared too.
+
+**Step 3 — drop the legacy column (one migration).** When nothing reads `amount` (`grep`, plus a
+`check:conventions` rule naming the migrated columns), rebuild without it — as migration 324 dropped
+the card lines' generated peso and dollar columns. Proof: payload-diff identical.
+
+Steps 1 of several tables can land before any step 2; step 2 of a table can run across many sessions.
+
+### 5.2 Order
+
+1. **Card tables** (where the cent arithmetic and the recent coin fixes are): `cc_statement_lines`
+   (`amount`, `cuota_amount`, `amount_orig` in `orig_currency`), `cc_installment_purchases`,
+   `cc_installment_payments`, `cc_plan_prepayments`, `cc_feed_installment_plans.stamp_tax`,
+   `cc_manual_payments`, `cc_planted_payment_lines`, `cc_header_payment_legs`, `cc_annulled_purchases`,
+   `cc_traspaso_deuda_links`, `credit_card_cupos`, `cc_feed_billing_close_amounts`, `cc_statements`'
+   header amounts, `cc_facturado_payment_charges`.
+2. **Movements family** (flow triggers): `movements` (`amount`, `counter_amount`), `flows`,
+   `flow_parts`, `movement_mirror_merges`, `expense_entries`, `income_entries`, the synthetic-transfer
+   tables, `pending_arrivals`, `f22_settlements`, `us_f1040_settlements`.
+3. **Loans, payroll, dividends:** `loan_payments` (UF balances in ten-thousandths, peso parts in
+   pesos), `payroll_work_earnings.liquido` (the `*_clp` columns are already integers), `payslip_lines`,
+   `movement_dividend_details.gross_amount` / `withholding_amount`.
+Out of scope (§9, decisions 1 and 2): **derived and cached money stays a decimal cache** —
+`valuations` (a card's peso cache at a day's rate, units × price, appraisals), `cc_owed_anchors` and
+`cc_billing_month_metrics` (frame figures that include converted streams): they are computed, not
+stated, and rounding them on write would change stored bytes for no gain; their readers convert to
+`MinorMoney` with `roundToMinor` where they meet stated money. Prices and rates (`fx_*`, `uf_daily`, `eur_daily`, `fund_unit_daily`, `equity_daily`,
+`live_market_quotes`, `crypto_trade_details.price`, `per_share_amount` — a price), quantities
+(`units_delta`, `counter_units_delta`, `units_snapshot`, `crypto_trade_details.units` / `fee_amount`,
+`position_qty`).
+
+## 6. Phases
+
+**Phase 0 — audit (read-only, on a snapshot copy on the home server, never the live file).** A script
+(`server/scripts/audit-money-precision.ts`, report only, opened with `NW_TRACKER_TEST_DB=<copy>`
+since importing `db.ts` migrates what it opens) that, per money column in §5.2, counts rows whose
+amount is not a whole coin of its currency, the largest error, and the largest magnitude (all must be
+safe integers in minor units). Run it on the test and demo databases too: the generators will meet the
+same checks. Expected suspects: `cc_statement_lines.cuota_amount` (a cuota split), card peso cache
+rows, `loan_payments` peso parts, old scanned payslips. Each row off the coin is a data decision
+(repair it, or the column is not stated money), per the fail-fast rule — never a tolerance in the
+migration.
+
+**Phase 0 — built:** `server/scripts/audit-money-precision.ts --db=<absolute path> [--json]` (read-only
+open, never imports `db.ts`; whole-coin test = the money module's `isWholeCoin`). On the synthetic test
+database every audited column is whole coins. **Still to run on a snapshot copy on the home server** —
+the result decides decision 1 per column before any step 1.
+
+**Phase 1 — the money module — built** (`server/contracts/src/formats/money.ts`, §4.1). Case file
+`server/contracts/data/moneyMinorCases.json` (rounding as `Math.round`, half up; negatives; −0; the
+float cases of §3; `fromMinor` divides, since `1999 × 0,01` is not `19,99`), asserted by the contracts'
+suite only: no Python code implements the rule (Python's `round` is banker's rounding; a Python
+`to_minor` would need `Decimal` with `ROUND_HALF_UP` toward +∞ to agree). Property tests: a count of
+coins goes to an amount and back unchanged; the coins of a sum of up to ten coin amounts are the sum of
+their coins. Existing islands now call it, with the same rounding (`roundToMinor`, never the throwing
+`toMinor`, since they are fed computed figures): `sameCoin`, the annulment `coin`, the cuota split, plan
+keys (`planKeyTotal`, plan identity totals), the cartola row key, the payment evidence key, the card
+line identity, the origin-currency check, the broker wallet and wire cents, the FIFO slices
+(`foreignCashLotWalk`'s own `toMinor` / `fromMinor` removed) and `hasAtMostCents` (now `isWholeCoin(…, 2)`;
+`toCents` removed). Left alone on purpose: `roundToCurrency`, `sumInCurrency` and the half-coin
+tolerances (their callers pass converted figures), the `Math.round(x * 100) / 100` rounding of computed
+tax and payslip figures, `coinApportionment` (`apportionMinor` comes with its first step-2 caller).
+Proof: payload-diff against `c47d7ebef`.
+
+**Phase 2 — card tables:** step 1 for the group in one or a few migrations, then step 2 (the card
+ledger: `ccBillingViews`, `ccBillingBalances`, `ccOwedWalk`, `ccGlance`, plan schedules and keys, the
+matchers in `matching/`, payment evidence keys), then step 3.
+
+**Phase 3 — movements family**, same three steps (the flow triggers read `amount` through step 2 and
+move to `amount_minor` before step 3).
+
+**Phase 4 — loans, payroll, dividends.**
+
+**Phase 5 — cleanup:** the boot check and the CASE scale are gone with the last legacy column;
+`roundToCurrency` remains only for converted figures; AGENTS.md («Deferred: value + currency
+refactor», «An account's value») states the integer columns.
+
+## 7. Risks
+
+- **Mixed scales:** `amount` and `amount_minor` must never be confused. The legacy column keeps the
+  old meaning until it is dropped, the new one carries the scale in its name, and step 3 drops the old
+  name entirely, so a reader can only ever meet one meaning per name.
+- **Keys stated in minor units must stay byte-identical** (plan keys, cartola row keys, payment
+  evidence keys, line identities): flows answer to them. Phase 1 replaces their helpers with `toMinor`
+  of the same rounding; the key fixtures must not move.
+- **Table rebuilds** of FK-referenced tables (`movements`, `cc_statement_lines`, plans): foreign keys
+  off or `DROP TABLE` cascade-deletes children; the runner's `foreign_key_check` catches a violation.
+  Trigger order must survive every rebuild.
+- **Rounding mode:** `Math.round` rounds half up (−2,5 → −2, −0,5 → −0); kept. A switch to half away
+  from zero is a separate, listed change after auditing computed half-coins (cuota splits,
+  apportionment).
+- **Converted figures are not money:** a frame figure that includes a converted stream stays a
+  rounded decimal; forcing it through `toMinor` throws (correctly). The code must say which it holds.
+- **The CASE scale:** a currency added with digits other than 0, 2 or 4 is refused at boot until the
+  generated columns know it (only while legacy columns exist).
+- **Quantities untouched:** the fund-holdings residue (§3) is not fixed by this plan (§9, decision 5).
+
+## 8. Cost
+
+- Phase 0–1: a few sessions, no stored byte changes.
+- Each table group's step 1: a migration, its hook, writers, triggers, rehearsal — about a session per
+  group, more for `movements` (flow triggers). Step 2: the bulk of the work, spread over many commits;
+  the card ledger is the largest piece. Step 3: small.
+- In total several weeks, comparable to the value+currency refactor; each step ships on its own and
+  the app works between steps.
+
+## 9. Decisions (2026-12-15)
+
+1. **Amounts the audit finds off the coin: decided by what the column is.** A column a document or a
+   person states (a bank line, a payslip line, a cuota) is stated money: its off-coin rows are a parsing
+   or import bug, repaired at the source before the table's migration (fail fast). A column computed per
+   unit or per rate (`per_share_amount`, a cuota split if the audit shows one, a peso cache) is
+   reclassified as a price or derived figure and left out of the migration. Phase 0 sorts every §5.2
+   column into one of the two before its step 1.
+2. **`valuations`, `cc_owed_anchors` and `cc_billing_month_metrics` stay decimal caches** (§5.2): they
+   are computed at a day's rate, not stated.
+3. **Rounding stays half up (`Math.round`).** Every key on file was built with it, so plan keys,
+   cartola row keys and payment evidence keys stay byte-identical and phase 1 can prove identical. A
+   switch to half away from zero only if a real case shows the app disagreeing with a bank, as its own
+   listed change.
+4. **The depto ledger's UF pago stays at 5 decimals.** It is computed (pesos ÷ the day's UF), never
+   stored, so no migration touches it; it was given 5 decimals on purpose.
+5. **Quantities get a per-instrument scale in a separate plan, after this one.** Not needed for money.
+   The scale belongs to the instrument (shares, fund cuotas, coins), capped at 9 decimals so a quantity
+   stays a safe integer (about 9 million units at 9 decimals); ETH's native 18 decimals do not fit, and
+   9 cover what is on file.
+6. **Ingest payloads stay decimal.** The server converts at receipt with `toMinor`, which refuses a
+   non-coin amount, so a minor-unit envelope adds no protection and would touch the contracts, the
+   Python parsers, schema versions and the replay fixtures. Revisit only if a source starts sending
+   minor units natively.

@@ -11,6 +11,7 @@
  * Both throw on anything else. The Python reader (`ingest/python/statement_values.py`) and these
  * assert `server/contracts/data/chileanDecimalCases.json`.
  */
+import { isWholeCoin } from "./money.js";
 
 const CHILEAN_NUMBER = /^-?[\d.]*\d(?:,\d+)?$/;
 const US_NUMBER = /^-?[\d,]*\d(?:\.\d+)?$/;
@@ -68,19 +69,7 @@ export function parseOptionalChileanInteger(raw: string): number | null {
   return Math.trunc(parseChileanNumber(text)) + 0;
 }
 
-/** An amount in whole cents (rounded): what two amounts are compared by. */
-export function toCents(amount: number): number {
-  return Math.round(amount * 100);
-}
-
-/**
- * Whether `amount` carries at most two decimals. Binary floating point is allowed for: the noise of
- * a sum or difference of cent amounts (a ten-thousandth of a cent), and for a large amount a tolerance
- * relative to its size in cents (the product's rounding error grows with it). A third decimal is
- * still told apart for amounts up to 1e12.
- */
+/** Whether `amount` carries at most two decimals: a whole number of cents ({@link isWholeCoin}). */
 export function hasAtMostCents(amount: number): boolean {
-  if (!Number.isFinite(amount)) return false;
-  const inCents = amount * 100;
-  return Math.abs(Math.round(inCents) - inCents) <= Math.max(1e-4, 4 * Number.EPSILON * Math.abs(inCents));
+  return isWholeCoin(amount, 2);
 }

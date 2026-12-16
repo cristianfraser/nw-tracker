@@ -9,6 +9,7 @@
  * that day for the same dollars (to the cent) is the credit, however it was entered. A different
  * amount on that day is a disagreement to look at, never overwritten.
  */
+import { roundToMinorIn } from "./displayUnits.js";
 import type { BrokerMovementsApplyDetails, BrokerMovementsPayload } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
@@ -19,7 +20,7 @@ import { dollarsOnly } from "./ingestCurrencies.js";
 import { applyFintualWalletList } from "./fintualWalletListApply.js";
 
 
-const cents = (usd: number): number => Math.round(usd * 100);
+const cents = (usd: number): number => roundToMinorIn(usd, "usd"); // convention-ok: the broker's dollar wallet and wires are dollars by source
 
 export function applyFintualWalletRead(payload: BrokerMovementsPayload): BrokerMovementsApplyDetails {
   if (payload.broker !== "fintual") throw new Error(`applyFintualWalletRead: broker ${payload.broker}`);

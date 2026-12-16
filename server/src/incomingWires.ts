@@ -20,6 +20,7 @@
  * on the broker cash account (gross − net). Every apply re-pairs everything stored; a booking is
  * recorded per request and never repeated, even after its movements are deleted.
  */
+import { roundToMinorIn } from "./displayUnits.js";
 import { addDaysIso, daysBetweenIso, normalizeAccountNumber } from "nw-tracker-contracts";
 import type {
   BankAccountIncomingWiresApplyDetails,
@@ -65,7 +66,7 @@ export type WithdrawalRequest = {
   due_on: string;
 };
 
-const cents = (n: number) => Math.round(n * 100);
+const cents = (usd: number): number => roundToMinorIn(usd, "usd"); // convention-ok: the broker's dollar wallet and wires are dollars by source
 
 /** The broker notification as a request, or a throw when it lacks what a request needs. */
 export function withdrawalRequestFromNotification(n: BrokerNotification, broker: "fintual"): WithdrawalRequest {

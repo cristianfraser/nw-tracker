@@ -11,6 +11,7 @@
  * (`installment:<id>`), never to an identity, so it is no candidate. Twin plans of identical
  * purchases share one total and their printed cuotas.
  */
+import { fromMinor, roundToMinor } from "nw-tracker-contracts/formats/money";
 import type { Database as DatabaseType } from "better-sqlite3";
 import { normalizeMerchantText } from "nw-tracker-contracts";
 import { printedCuotaFitsPlan, type CcCuotaSplitRule } from "./cuotaSplit.js";
@@ -49,9 +50,9 @@ export function identityPlanTotals(
   const byTotal = new Map<string, IdentityPlanTotal>();
   for (const p of plans) {
     const digits = minorDigits(p.currency);
-    const total_minor = Math.round(p.total_amount * 10 ** digits);
+    const total_minor = roundToMinor(p.total_amount, digits);
     const key = `${p.currency}|${total_minor}`;
-    const entry = byTotal.get(key) ?? { total_minor, total: total_minor / 10 ** digits, currency: p.currency, printed_cuotas: [] };
+    const entry = byTotal.get(key) ?? { total_minor, total: fromMinor(total_minor, digits), currency: p.currency, printed_cuotas: [] };
     entry.printed_cuotas.push(...(printed.all(p.id) as { amount: number }[]).map((r) => r.amount));
     byTotal.set(key, entry);
   }

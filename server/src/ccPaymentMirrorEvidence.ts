@@ -23,7 +23,7 @@ import { framePaymentLines, otherStreamDebtAbonoLines } from "./cards/purchases.
 import { headerCarriedByBodyLine, headerPaymentEvents, statementPaymentKey } from "./cards/headerPayments.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { db } from "./db.js";
-import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { currencyMinorDigits, isHomeCurrency, roundToCurrency, roundToMinorIn } from "./displayUnits.js";
 
 /** The currency of the card debt a payment pays: the card's billing frame or one of its other streams. */
 export type CcPaymentEvidenceCurrency = string;
@@ -52,8 +52,7 @@ export function ccPaymentEvidenceKey(p: CcPaymentIdentity): string {
   if (!Number.isFinite(p.amount)) {
     throw new Error(`card payment ${p.cc_account_id} ${p.pago_iso}: a ${p.currency.toUpperCase()} payment needs its amount`);
   }
-  const scale = 10 ** currencyMinorDigits(p.currency);
-  return `${p.cc_account_id}|${p.pago_iso}|${p.currency}|${Math.round(p.amount * scale)}`;
+  return `${p.cc_account_id}|${p.pago_iso}|${p.currency}|${roundToMinorIn(p.amount, p.currency)}`;
 }
 
 /**
