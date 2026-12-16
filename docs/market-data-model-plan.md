@@ -1,6 +1,6 @@
 # Markets as data: one session engine, any exchange — plan (2026-12-15)
 
-Status: **built, phases 1–6, on branch `markets-as-data` (2026-12-16; migrations 442–444).** Decisions
+Status: **built, phases 1–6, on branch `markets-as-data` (2026-12-16; migrations 442, 443 and 445).** Decisions
 taken at the recommendations: C keep the Chile bank-day calendar for Santiago, D keep the ids with
 `calendar_code`, F declared leaf names. E (dividends in won / yen at a dollar broker) is deferred: the
 demo holds the Asian stocks without dividends. Before the next demo release the home server must publish

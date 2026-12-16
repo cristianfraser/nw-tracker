@@ -12,7 +12,7 @@ type NewMarket = {
 };
 
 /**
- * Migration 444: KRW, JPY and HKD (`on_demand`, each with its Yahoo USD pair), the `seoul`, `tokyo`
+ * Migration 445: KRW, JPY and HKD (`on_demand`, each with its Yahoo USD pair), the `seoul`, `tokyo`
  * and `hong_kong` markets on their exchange_calendars sessions, and their Yahoo time zones.
  * - Each market labels a price by its own session day (`day_basis` `session`) and throws outside its
  *   sessions on file (`past_coverage` `throw`): a session that opens in the Chile evening is dated
@@ -21,7 +21,7 @@ type NewMarket = {
  *   while the day's bar has none (`eod_meta_close`: 000660.KS prints a null bar after the bell).
  * - Hong Kong's closing auction runs to 16:10, so its session counts as closed from 16:10.
  */
-export function runAsianMarkets444(dbi: DatabaseType): void {
+export function runAsianMarkets445(dbi: DatabaseType): void {
   const currency = dbi.prepare(
     `INSERT INTO currencies (code, symbol, minor_digits, tier, yahoo_pair_symbol, pair_base, pair_quote, symbol_after, display_digits)
      VALUES (?, ?, ?, 'on_demand', ?, 'usd', ?, 0, NULL)`
