@@ -13,7 +13,7 @@ import { chileWallClockAt } from "../chileDate.js";
 import { serverConfig } from "../config.js";
 import { db } from "../db.js";
 import { InputError } from "../inputError.js";
-import { toMinorIn } from "../displayUnits.js";
+import { fromMinorIn, isLoadedCurrency, roundToMinorIn, toMinorIn } from "../displayUnits.js";
 import { findingById } from "./findings.js";
 
 /** Confirmed fixes in a row that earn the offer to apply a kind automatically. */
@@ -28,6 +28,7 @@ type PatternRow = {
   mode: "ask" | "auto";
   confirmed_in_a_row: number;
   max_amount_minor: number | null;
+  max_amount_currency: string | null;
   max_shares: number | null;
   promoted_at: string | null;
   demoted_at: string | null;
@@ -37,7 +38,7 @@ type PatternRow = {
 function patternRow(pattern: TriageFixPattern): PatternRow {
   const row = db
     .prepare(
-      `SELECT pattern, mode, confirmed_in_a_row, max_amount_minor, max_shares, promoted_at, demoted_at, demoted_reason
+      `SELECT pattern, mode, confirmed_in_a_row, max_amount_minor, max_amount_currency, max_shares, promoted_at, demoted_at, demoted_reason
        FROM triage_fix_patterns WHERE pattern = ?`
     )
     .get(pattern) as PatternRow | undefined;
@@ -46,15 +47,37 @@ function patternRow(pattern: TriageFixPattern): PatternRow {
 }
 
 function patternDto(r: PatternRow): TriageFixPatternDto {
-  return { ...r, eligible: r.confirmed_in_a_row >= FIXES_TO_EARN_AUTO, ...proposedCaps(r.pattern) };
+  const { max_amount_minor, max_amount_currency, ...rest } = r;
+  if ((max_amount_minor == null) !== (max_amount_currency == null)) {
+    throw new Error(`triage_fix_patterns ${r.pattern}: the amount cap and its currency are set together`);
+  }
+  const max_amount =
+    max_amount_minor != null && max_amount_currency != null
+      ? { amount: fromMinorIn(max_amount_minor, max_amount_currency), currency: max_amount_currency }
+      : null;
+  return { ...rest, max_amount, eligible: r.confirmed_in_a_row >= FIXES_TO_EARN_AUTO, ...proposedCaps(r.pattern) };
 }
 
-/** The caps the switch offers: the largest amount and share count among the kind's last five confirmed fixes. */
-function proposedCaps(pattern: TriageFixPattern): { proposed_max_amount_minor: number | null; proposed_max_shares: number | null } {
+/** The larger of a running cap and an amount, kept in the running cap's currency (another is skipped). */
+function largerInCurrency(
+  cap: { minor: number; currency: string } | null,
+  minor: number,
+  currency: string
+): { minor: number; currency: string } | null {
+  if (cap == null) return { minor, currency };
+  return cap.currency === currency ? { minor: Math.max(cap.minor, minor), currency } : cap;
+}
+
+/**
+ * The caps the switch offers: the largest share count among the kind's last five confirmed fixes,
+ * and the largest amount among those in the newest one's currency (an amount in another currency
+ * is no measure of it).
+ */
+function proposedCaps(pattern: TriageFixPattern): Pick<TriageFixPatternDto, "proposed_max_amount" | "proposed_max_shares"> {
   const ids = db
     .prepare(`SELECT id FROM condition_findings WHERE confirmed_at IS NOT NULL AND applied_option IS NOT NULL ORDER BY confirmed_at DESC LIMIT 50`)
     .all() as { id: number }[];
-  let amount: number | null = null;
+  let amount: { minor: number; currency: string } | null = null;
   let shares: number | null = null;
   let seen = 0;
   for (const { id } of ids) {
@@ -65,12 +88,15 @@ function proposedCaps(pattern: TriageFixPattern): { proposed_max_amount_minor: n
     seen += 1;
     for (const a of option.actions) {
       const { amount: amt, currency } = a.body;
-      if (typeof amt === "number" && typeof currency === "string") amount = Math.max(amount ?? 0, Math.abs(toMinorIn(amt, currency)));
+      if (typeof amt === "number" && typeof currency === "string") amount = largerInCurrency(amount, Math.abs(toMinorIn(amt, currency)), currency);
       const units = a.body.units_delta ?? a.body.unit_amount;
       if (typeof units === "number") shares = Math.max(shares ?? 0, Math.abs(units));
     }
   }
-  return { proposed_max_amount_minor: amount, proposed_max_shares: shares };
+  return {
+    proposed_max_amount: amount ? { amount: fromMinorIn(amount.minor, amount.currency), currency: amount.currency } : null,
+    proposed_max_shares: shares,
+  };
 }
 
 export function listFixPatterns(): TriageFixPatternDto[] {
@@ -85,16 +111,25 @@ export function setFixPatternMode(pattern: TriageFixPattern, patch: TriageFixPat
       code: "not_eligible",
     });
   }
+  const cap = patch.max_amount;
+  if (cap != null && !isLoadedCurrency(cap.currency)) throw new InputError(`max_amount: ${cap.currency} is not a currency the app knows`);
+  const capMinor = cap != null ? roundToMinorIn(cap.amount, cap.currency) : null;
+  if (cap != null && capMinor != null && fromMinorIn(capMinor, cap.currency) !== cap.amount) {
+    throw new InputError(`max_amount: ${cap.amount} is not a whole number of ${cap.currency.toUpperCase()} coins`);
+  }
   db.prepare(
     `UPDATE triage_fix_patterns SET mode = ?,
        max_amount_minor = CASE WHEN ? THEN ? ELSE max_amount_minor END,
+       max_amount_currency = CASE WHEN ? THEN ? ELSE max_amount_currency END,
        max_shares = CASE WHEN ? THEN ? ELSE max_shares END,
        promoted_at = CASE WHEN ? = 'auto' AND mode <> 'auto' THEN datetime('now') ELSE promoted_at END
      WHERE pattern = ?`
   ).run(
     patch.mode,
-    patch.max_amount_minor !== undefined ? 1 : 0,
-    patch.max_amount_minor ?? null,
+    cap !== undefined ? 1 : 0,
+    capMinor,
+    cap !== undefined ? 1 : 0,
+    cap?.currency ?? null,
     patch.max_shares !== undefined ? 1 : 0,
     patch.max_shares ?? null,
     patch.mode,
@@ -205,11 +240,14 @@ export function mayAutoApply(
   if (input.autoFixesToday >= MAX_AUTO_FIXES_PER_DAY) return { apply: false, why: `${MAX_AUTO_FIXES_PER_DAY} automatic fixes already today` };
   if (option.actions.length === 0) return { apply: false, why: "no action" };
   for (const a of option.actions) {
-    if (pattern.max_amount_minor == null || pattern.max_shares == null) return { apply: false, why: "the kind has no caps" };
+    const cap = pattern.max_amount;
+    if (cap == null || pattern.max_shares == null) return { apply: false, why: "the kind has no caps" };
     const amount = a.body.amount;
     const currency = a.body.currency;
     if (typeof amount !== "number" || typeof currency !== "string") return { apply: false, why: "an action states no amount" };
-    if (Math.abs(input.minorOf(amount, currency)) > pattern.max_amount_minor) return { apply: false, why: "an action is over the amount cap" };
+    // The cap is counted in one currency: an amount in another is not measured against it.
+    if (currency !== cap.currency) return { apply: false, why: `an action is in ${currency.toUpperCase()}, the amount cap in ${cap.currency.toUpperCase()}` };
+    if (Math.abs(input.minorOf(amount, currency)) > input.minorOf(cap.amount, cap.currency)) return { apply: false, why: "an action is over the amount cap" };
     // The hand-entry path reads `units_delta`, or its alias `unit_amount`.
     const units = a.body.units_delta ?? a.body.unit_amount ?? null;
     if (units != null && (typeof units !== "number" || Math.abs(units) > pattern.max_shares)) return { apply: false, why: "an action is over the shares cap" };

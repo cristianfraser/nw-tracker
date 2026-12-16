@@ -1159,14 +1159,15 @@
         "modeAsk": "Pregunta antes",
         "inARow": "{{count}} confirmados seguidos",
         "offer": "¿Arreglar este tipo automáticamente de ahora en adelante?",
-        "capAmount": "Monto máximo por arreglo (moneda más pequeña de su divisa)",
+        "capAmount": "Monto máximo por arreglo, en {{currency}}",
         "capShares": "Máximo de acciones por arreglo",
-        "capsNeeded": "Se necesitan los dos topes, como números mayores que cero.",
+        "capsNeeded": "Se necesitan los dos topes, como números mayores que cero (el monto en monedas enteras de su divisa).",
         "caps": "Topes: {{amount}} · {{shares}} acciones",
         "demoted": "De vuelta a preguntar: {{reason}}",
         "switchAuto": "Arreglar automáticamente",
         "switchAsk": "Preguntarme antes otra vez",
-        "switching": "Guardando…"
+        "switching": "Guardando…",
+        "capOtherCurrency": "Un arreglo en otra divisa que la del tope siempre se pregunta."
       },
       "review": {
         "link": "Revisar el arreglo",

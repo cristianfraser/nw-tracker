@@ -1159,14 +1159,15 @@
         "modeAsk": "Asks first",
         "inARow": "{{count}} confirmed in a row",
         "offer": "Fix this kind automatically from now on?",
-        "capAmount": "Largest amount per fix (smallest coin of its currency)",
+        "capAmount": "Largest amount per fix, in {{currency}}",
         "capShares": "Largest share count per fix",
-        "capsNeeded": "Both caps are needed, as numbers above zero.",
+        "capsNeeded": "Both caps are needed, as numbers above zero (the amount in whole coins of its currency).",
         "caps": "Caps: {{amount}} · {{shares}} shares",
         "demoted": "Back to asking: {{reason}}",
         "switchAuto": "Fix automatically",
         "switchAsk": "Ask me first again",
-        "switching": "Saving…"
+        "switching": "Saving…",
+        "capOtherCurrency": "A fix in another currency than the cap is always asked."
       },
       "review": {
         "link": "Review the fix",

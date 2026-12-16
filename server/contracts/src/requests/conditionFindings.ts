@@ -4,7 +4,7 @@
  * routes on findings (apply, answers, undo, disclosure, investigate now, fix kinds).
  */
 import { z } from "zod";
-import { isoDateSchema } from "../formats/schemas.js";
+import { currencyCodeSchema, isoDateSchema } from "../formats/schemas.js";
 import { movementCreateBodySchema } from "./movements.js";
 
 export const TRIAGE_VERDICTS = ["data_fix", "code_bug", "transient", "unknown"] as const;
@@ -177,7 +177,8 @@ export type ConditionDisclosureInput = z.input<typeof conditionDisclosureSchema>
 export const triageFixPatternPatchSchema = z
   .object({
     mode: z.enum(["auto", "ask"]),
-    max_amount_minor: z.number().int().positive().nullable().optional(),
+    /** In the currency's own units (US$200 is `{amount: 200, currency: "usd"}`), stored as its coins. */
+    max_amount: z.object({ amount: z.number().positive(), currency: currencyCodeSchema }).strict().nullable().optional(),
     max_shares: z.number().positive().nullable().optional(),
   })
   .strict();

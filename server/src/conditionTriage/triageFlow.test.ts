@@ -154,8 +154,18 @@ afterAll(async () => {
   db.prepare(`DELETE FROM accounts WHERE id IN (?, ?)`).run(wallet, stock);
   db.prepare(`DELETE FROM jobs WHERE id > ?`).run(jobFloor);
   db.prepare(
-    `UPDATE triage_fix_patterns SET mode = ?, confirmed_in_a_row = ?, promoted_at = ?, demoted_at = ?, demoted_reason = ? WHERE pattern = 'broker.listed_missing'`
-  ).run(patternBefore.mode, patternBefore.confirmed_in_a_row, patternBefore.promoted_at, patternBefore.demoted_at, patternBefore.demoted_reason);
+    `UPDATE triage_fix_patterns SET mode = ?, confirmed_in_a_row = ?, max_amount_minor = ?, max_amount_currency = ?, max_shares = ?,
+       promoted_at = ?, demoted_at = ?, demoted_reason = ? WHERE pattern = 'broker.listed_missing'`
+  ).run(
+    patternBefore.mode,
+    patternBefore.confirmed_in_a_row,
+    patternBefore.max_amount_minor,
+    patternBefore.max_amount_currency,
+    patternBefore.max_shares,
+    patternBefore.promoted_at,
+    patternBefore.demoted_at,
+    patternBefore.demoted_reason
+  );
   fs.rmSync(triageDir, { recursive: true, force: true });
   if (envBefore === undefined) delete process.env.NW_CONDITION_TRIAGE_DIR;
   else process.env.NW_CONDITION_TRIAGE_DIR = envBefore;
@@ -251,13 +261,23 @@ describe("condition triage, over HTTP", () => {
   it("applies a finding of an automatic kind without asking, and two mismatched reads send the kind back", async () => {
     // Five confirmed fixes in a row earn the switch (§4.4); the user turns it on with caps.
     db.prepare(`UPDATE triage_fix_patterns SET confirmed_in_a_row = 5 WHERE pattern = 'broker.listed_missing'`).run();
-    const switched = await call<{ pattern: { mode: string } }>("PATCH", "/api/conditions/fix-patterns/broker.listed_missing", {
+    // A cap that is not a whole coin, or in no currency the app knows, is refused.
+    db.prepare(`UPDATE triage_fix_patterns SET confirmed_in_a_row = 5 WHERE pattern = 'broker.listed_missing'`).run();
+    for (const max_amount of [{ amount: 100.005, currency: "usd" }, { amount: 100, currency: "zzz" }]) {
+      const refused = await call("PATCH", "/api/conditions/fix-patterns/broker.listed_missing", { mode: "auto", max_amount, max_shares: 1 });
+      expect(refused.status).toBe(400);
+    }
+    const switched = await call<{ pattern: { mode: string; max_amount: unknown } }>("PATCH", "/api/conditions/fix-patterns/broker.listed_missing", {
       mode: "auto",
-      max_amount_minor: 10_000,
+      max_amount: { amount: 100, currency: "usd" },
       max_shares: 1,
     });
     expect(switched.status).toBe(200);
-    expect(switched.body.pattern.mode).toBe("auto");
+    expect(switched.body.pattern).toMatchObject({ mode: "auto", max_amount: { amount: 100, currency: "usd" } });
+    expect(db.prepare(`SELECT max_amount_minor, max_amount_currency FROM triage_fix_patterns WHERE pattern = 'broker.listed_missing'`).get()).toEqual({
+      max_amount_minor: 10_000,
+      max_amount_currency: "usd",
+    });
     process.env.CONDITION_TRIAGE_AUTO_APPLY = "1";
 
     const job = await call<{ job: { id: number } }>("POST", "/api/conditions/triage", { condition_key: KEY });

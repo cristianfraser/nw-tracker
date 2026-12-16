@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button, Input } from "@crfrsr/ui";
 import type { ConditionAutoFixesResponse, TriageFixPatternDto } from "nw-tracker-contracts/dto/conditionFindings";
 import { DEMO_BUILD } from "../../dashboardPath";
-import { formatGroupedDecimal, formatNumberInput, parseNumberInput } from "../../format";
+import { formatGroupedDecimal, formatMoney, formatNumberInput, parseNumberInput } from "../../format";
 import i18n from "../../i18n";
 import { formatWhen } from "../../storedInstant";
 import { useConditionFixPatternMutation, useConditionUndoMutation } from "../../queries/hooks";
@@ -27,14 +27,16 @@ function positive(raw: string): number | null {
 function PatternRow({ pattern, canWrite }: { pattern: TriageFixPatternDto; canWrite: boolean }) {
   const { t } = useTranslation();
   const mutation = useConditionFixPatternMutation();
-  // Prefilled with the caps on file, else the ones the server proposes from the kind's last confirmed fixes.
-  const startAmount = pattern.max_amount_minor ?? pattern.proposed_max_amount_minor;
+  // Prefilled with the caps on file, else the ones the server proposes from the kind's last confirmed
+  // fixes; the amount cap is in that cap's currency (the server refuses an amount that is no whole coin).
+  const startAmount = pattern.max_amount ?? pattern.proposed_max_amount;
   const startShares = pattern.max_shares ?? pattern.proposed_max_shares;
-  const [amount, setAmount] = useState(startAmount != null ? formatNumberInput(startAmount) : "");
+  const [amount, setAmount] = useState(startAmount != null ? formatNumberInput(startAmount.amount) : "");
   const [shares, setShares] = useState(startShares != null ? formatNumberInput(startShares) : "");
+  const capCurrency = startAmount?.currency ?? null;
   const amountValue = positive(amount);
   const sharesValue = positive(shares);
-  const capsOk = amountValue != null && Number.isInteger(amountValue) && sharesValue != null;
+  const capsOk = amountValue != null && capCurrency != null && sharesValue != null;
   const auto = pattern.mode === "auto";
   return (
     <li className={styles.card}>
@@ -45,10 +47,10 @@ function PatternRow({ pattern, canWrite }: { pattern: TriageFixPatternDto; canWr
         </StatusWord>
       </h5>
       <p className={styles.meta}>{t("activity.triage.auto.inARow", { count: pattern.confirmed_in_a_row })}</p>
-      {auto && pattern.max_amount_minor != null && pattern.max_shares != null ? (
+      {auto && pattern.max_amount != null && pattern.max_shares != null ? (
         <p className={styles.meta}>
           {t("activity.triage.auto.caps", {
-            amount: formatGroupedDecimal(pattern.max_amount_minor, 0),
+            amount: formatMoney({ value: pattern.max_amount.amount, currency: pattern.max_amount.currency }, { precision: "full" }),
             shares: formatGroupedDecimal(pattern.max_shares, 0, 6),
           })}
         </p>
@@ -59,15 +61,18 @@ function PatternRow({ pattern, canWrite }: { pattern: TriageFixPatternDto; canWr
       {canWrite && !auto && pattern.eligible ? (
         <>
           <p>{t("activity.triage.auto.offer")}</p>
-          <label className={styles.sectionTitle}>
-            {t("activity.triage.auto.capAmount")}
-            <Input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" />
-          </label>
+          {capCurrency != null ? (
+            <label className={styles.sectionTitle}>
+              {t("activity.triage.auto.capAmount", { currency: capCurrency.toUpperCase() })}
+              <Input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" />
+            </label>
+          ) : null}
           <label className={styles.sectionTitle}>
             {t("activity.triage.auto.capShares")}
             <Input value={shares} onChange={(e) => setShares(e.target.value)} inputMode="decimal" />
           </label>
           {!capsOk ? <p className={styles.hint}>{t("activity.triage.auto.capsNeeded")}</p> : null}
+          <p className={styles.hint}>{t("activity.triage.auto.capOtherCurrency")}</p>
           <div className={styles.buttons}>
             <Button
               size="sm"
@@ -75,7 +80,11 @@ function PatternRow({ pattern, canWrite }: { pattern: TriageFixPatternDto; canWr
               onClick={() =>
                 mutation.mutate({
                   pattern: pattern.pattern,
-                  body: { mode: "auto", max_amount_minor: amountValue, max_shares: sharesValue },
+                  body: {
+                    mode: "auto",
+                    max_amount: amountValue != null && capCurrency != null ? { amount: amountValue, currency: capCurrency } : null,
+                    max_shares: sharesValue,
+                  },
                 })
               }
             >

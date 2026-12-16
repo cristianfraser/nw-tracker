@@ -3641,16 +3641,16 @@
           "es": "¿Arreglar este tipo automáticamente de ahora en adelante?"
         },
         "capAmount": {
-          "en": "Largest amount per fix (smallest coin of its currency)",
-          "es": "Monto máximo por arreglo (moneda más pequeña de su divisa)"
+          "en": "Largest amount per fix, in {{currency}}",
+          "es": "Monto máximo por arreglo, en {{currency}}"
         },
         "capShares": {
           "en": "Largest share count per fix",
           "es": "Máximo de acciones por arreglo"
         },
         "capsNeeded": {
-          "en": "Both caps are needed, as numbers above zero.",
-          "es": "Se necesitan los dos topes, como números mayores que cero."
+          "en": "Both caps are needed, as numbers above zero (the amount in whole coins of its currency).",
+          "es": "Se necesitan los dos topes, como números mayores que cero (el monto en monedas enteras de su divisa)."
         },
         "caps": {
           "en": "Caps: {{amount}} · {{shares}} shares",
@@ -3671,6 +3671,10 @@
         "switching": {
           "en": "Saving…",
           "es": "Guardando…"
+        },
+        "capOtherCurrency": {
+          "en": "A fix in another currency than the cap is always asked.",
+          "es": "Un arreglo en otra divisa que la del tope siempre se pregunta."
         }
       },
       "review": {

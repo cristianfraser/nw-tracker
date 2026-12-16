@@ -93,6 +93,12 @@ export interface ConditionFindingApplyResponse {
   finding: ConditionFindingDto;
 }
 
+/** An amount cap and the currency it is counted in. */
+export interface TriageFixAmountCap {
+  amount: number;
+  currency: string;
+}
+
 /** A kind of fix and where it stands on the ladder (§4.4). */
 export interface TriageFixPatternDto {
   pattern: TriageFixPattern;
@@ -100,13 +106,14 @@ export interface TriageFixPatternDto {
   confirmed_in_a_row: number;
   /** Earned: the user may switch it to automatic. */
   eligible: boolean;
-  max_amount_minor: number | null;
+  /** The largest amount one action may move, in its currency's own units; an action in another currency is never automatic. */
+  max_amount: TriageFixAmountCap | null;
   max_shares: number | null;
   /**
-   * The caps the switch offers (§4.4): the largest amount (in minor units of its currency) and the
-   * largest share count among the kind's last five confirmed fixes; null with none on file.
+   * The caps the switch offers (§4.4): the largest amount (in the currency of the newest of them)
+   * and the largest share count among the kind's last five confirmed fixes; null with none on file.
    */
-  proposed_max_amount_minor: number | null;
+  proposed_max_amount: TriageFixAmountCap | null;
   proposed_max_shares: number | null;
   promoted_at: string | null;
   demoted_at: string | null;
