@@ -519,6 +519,8 @@ export function applyFacturadoFinancingLinks(
       payments_planted: [],
       lines_filed_as_transfer: [],
     };
+    // The PAGOs go in one card-line write per paid card: each write reruns the card's whole finish.
+    const toPlant = new Map<number, CcListingParseResult["lines"]>();
     for (const m of plan.matches) {
       if (m.status === "complete") {
         const plans = m.payments.flatMap((p) => (p.kind === "plan" ? [{ account_id: p.account_id, purchase_key: p.purchase_key }] : []));
@@ -564,7 +566,9 @@ export function applyFacturadoFinancingLinks(
           amount: -m.facturado,
           raw_text: `${ddMmYyyyFromIso(m.paid_on)} PAGO (${allCuotas ? "cuotas en otra tarjeta" : "pagado con otra tarjeta"}) ${m.facturado}`,
         });
-        plant(m.financed_account_id, { lines: [line], errors: [] });
+        const lines = toPlant.get(m.financed_account_id) ?? [];
+        lines.push(line);
+        toPlant.set(m.financed_account_id, lines);
         result.payments_planted.push({
           financed_account_id: m.financed_account_id,
           paid_on: m.paid_on,
@@ -573,6 +577,7 @@ export function applyFacturadoFinancingLinks(
         });
       }
     }
+    for (const [accountId, lines] of toPlant) plant(accountId, { lines, errors: [] });
     if (result.lines_filed_as_transfer.length > 0) requestExpenseLinkSync();
     return result;
   } finally {
