@@ -11,6 +11,7 @@
 #   plutil -replace EnvironmentVariables.CONDITION_TRIAGE_MAIN_CHECKOUT -string <main checkout> <plist>
 #   plutil -replace EnvironmentVariables.CONDITION_TRIAGE_SUDO_USER -string nwtriage <plist>
 #   plutil -replace EnvironmentVariables.CONDITION_TRIAGE_HANDOFF_DIR -string /Users/nwtriage/handoff <plist>
+#   plutil -replace EnvironmentVariables.INGEST_TOKEN -string <the server's INGEST_TOKEN> <plist>
 set -euo pipefail
 
 LABEL="com.user.nw-tracker-triage"
@@ -29,7 +30,7 @@ done
 # shellcheck source=agent-plist.sh
 source "$REPO_ROOT/scripts/agent-plist.sh"
 write_agent_plist "$SRC" "$DEST" NW_CONDITION_TRIAGE_DIR CONDITION_TRIAGE_MAIN_CHECKOUT CONDITION_TRIAGE_SUDO_USER \
-  CONDITION_TRIAGE_WRAPPER CONDITION_TRIAGE_HANDOFF_DIR CONDITION_TRIAGE_MODEL CONDITION_TRIAGE_SEND
+  CONDITION_TRIAGE_WRAPPER CONDITION_TRIAGE_HANDOFF_DIR CONDITION_TRIAGE_MODEL CONDITION_TRIAGE_SEND INGEST_TOKEN
 
 if launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then
   launchctl bootout "$DOMAIN/$LABEL"

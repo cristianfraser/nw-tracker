@@ -7,6 +7,7 @@
  *
  * Environment:
  *   CONDITION_TRIAGE_SERVER_URL      the server (default http://127.0.0.1:3001)
+ *   INGEST_TOKEN                     the server's ingest token, when it sets one (the worker routes are ingest routes)
  *   NW_CONDITION_TRIAGE_DIR          the server's triage folder (default this checkout's server/data/condition-triage)
  *   CONDITION_TRIAGE_REPRO_BASE      the synthetic person (default server/data/nw-tracker.test.db)
  *   CONDITION_TRIAGE_HANDOFF_DIR     where call folders go (default <triage dir>/work/handoff)
@@ -43,6 +44,7 @@ async function main(): Promise<void> {
   const commit = execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   const job = await runTriageWorker({
     baseUrl: env("CONDITION_TRIAGE_SERVER_URL") ?? "http://127.0.0.1:3001",
+    token: env("INGEST_TOKEN"),
     worker: `condition-triage@${process.pid}`,
     triageDir,
     repoRoot,

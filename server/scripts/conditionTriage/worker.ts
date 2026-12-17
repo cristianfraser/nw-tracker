@@ -63,6 +63,8 @@ export type ModelRunner = (callDir: string, limitMs?: number) => Promise<ModelAn
 
 export type WorkerOptions = {
   baseUrl: string;
+  /** The server's `INGEST_TOKEN` when it sets one: the worker routes are under the ingest access rules. */
+  token?: string | null;
   worker: string;
   /** The server's triage folder (its `work/` holds the snapshot, the copies and the reproductions). */
   triageDir: string;
@@ -108,7 +110,7 @@ class HttpRefusal extends Error {
 async function call<S extends z.ZodType>(opts: WorkerOptions, method: string, url: string, body: unknown, schema: S): Promise<z.output<S>> {
   const res = await fetch(`${opts.baseUrl}${url}`, {
     method,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
