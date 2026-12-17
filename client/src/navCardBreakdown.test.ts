@@ -272,7 +272,10 @@ describe("buildNavCardBreakdown cap (STRIP_BREAKDOWN_MAX_LINES)", () => {
       "+3 más",
     ]);
     const more = lines.at(-1)!;
-    expect(more).toMatchObject({ value: 600, depth: 0, more: true, to: "/inversiones/stocks" });
+    expect(more).toMatchObject({ value: 600, depth: 0, more: true });
+    expect(more.to).toBeUndefined();
+    // The left-out blocks' lines ride on the closing line, in value order, for it to open in place.
+    expect(accountAndMoreLabels(more.hidden_lines ?? [])).toEqual(["Stock 3", "Stock 2", "Stock 1"]);
   });
 
   it("throws when the server sent no cap for more blocks than fit, or other blocks than its own", () => {
@@ -364,7 +367,7 @@ describe("buildNavCardBreakdown nested cap (the lines under a group's head line)
     );
   const cap = { shown: ["a:8", "a:7", "a:6", "a:5", "a:4"], hidden: ["a:3", "a:2", "a:1"], hidden_value: 600 };
 
-  it("draws the heaviest five under the head line and a closing line linking to that group", () => {
+  it("draws the heaviest five under the head line and a closing line holding the rest", () => {
     const lines = buildNavCardBreakdown(card(), { accounts: rows(), card_metrics_by_slug: metrics(cap) })!;
     expect(lines.filter((l) => l.depth < 2).map((l) => l.label)).toEqual([
       "Acciones",
@@ -378,12 +381,14 @@ describe("buildNavCardBreakdown nested cap (the lines under a group's head line)
       "Coin 9",
       "Coin 10",
     ]);
-    expect(lines.find((l) => l.more)).toMatchObject({
-      value: 600,
-      depth: 1,
-      more: true,
-      to: "/inversiones/acciones",
-    });
+    const more = lines.find((l) => l.more)!;
+    expect(more).toMatchObject({ value: 600, depth: 1, more: true });
+    expect(more.to).toBeUndefined();
+    expect((more.hidden_lines ?? []).map((l) => [l.label, l.depth])).toEqual([
+      ["Stock 3", 1],
+      ["Stock 2", 1],
+      ["Stock 1", 1],
+    ]);
   });
 
   it("throws on a missing cap, or other accounts than the server's", () => {

@@ -45,6 +45,8 @@ export type CardBreakdownLine = {
   off_hours?: OffHoursPrice | null;
   /** The closing «+N more» line of a capped breakdown (`stripBreakdownCap.ts`): drawn muted. */
   more?: true;
+  /** On the closing line: the left-out lines, drawn in its place once it is opened. */
+  hidden_lines?: CardBreakdownLine[];
 };
 
 /** Nested breakdown tree for dashboard detail cards (`ul` > `li` > `ul` > `li`). */
@@ -56,6 +58,8 @@ export type CardBreakdownNode = {
   sync_stale?: boolean;
   off_hours?: OffHoursPrice | null;
   more?: true;
+  /** On the closing «+N more» line: the left-out lines as siblings of it, drawn in its place once opened. */
+  hidden?: CardBreakdownNode[];
   children: CardBreakdownNode[];
 };
 
@@ -107,6 +111,13 @@ export function groupLineMeta(
   };
 }
 
+/** The closing line's left-out lines nested as siblings of it: their depths shifted to start at 0. */
+function nestHiddenLines(lines: CardBreakdownLine[], depth: 0 | 1 | 2): CardBreakdownNode[] {
+  return nestCardBreakdownLines(
+    lines.map((l) => ({ ...l, depth: Math.max(0, l.depth - depth) as 0 | 1 | 2 }))
+  );
+}
+
 export function nestCardBreakdownLines(lines: CardBreakdownLine[]): CardBreakdownNode[] {
   const forest: CardBreakdownNode[] = [];
   let current: CardBreakdownNode | null = null;
@@ -121,6 +132,7 @@ export function nestCardBreakdownLines(lines: CardBreakdownLine[]): CardBreakdow
       sync_stale: line.sync_stale,
       off_hours: line.off_hours,
       ...(line.more ? { more: true as const } : {}),
+      ...(line.hidden_lines?.length ? { hidden: nestHiddenLines(line.hidden_lines, line.depth) } : {}),
       children: [],
     };
     if (line.depth === 0) {

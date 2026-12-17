@@ -122,6 +122,11 @@ describe("buildRealEstateCardBreakdown", () => {
     };
     const lines = buildRealEstateCardBreakdown(rows, 280, "/real-estate", rows, false, { node, dash });
     expect(lines.map((l) => l.label)).toEqual(["Casa 3", "Casa 4", "Casa 5", "Casa 6", "Casa 7", "+2 más"]);
-    expect(lines.at(-1)).toMatchObject({ value: 30, more: true, to: "/real-estate" });
+    const more = lines.at(-1)!;
+    expect(more).toMatchObject({ value: 30, more: true });
+    expect((more.hidden_lines ?? []).filter((l) => l.depth === more.depth).map((l) => l.label)).toEqual([
+      "Casa 1",
+      "Casa 2",
+    ]);
   });
 });

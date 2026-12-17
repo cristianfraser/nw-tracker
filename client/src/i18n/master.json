@@ -1645,6 +1645,14 @@
       "en": "+{{count}} more",
       "es": "+{{count}} más"
     },
+    "breakdownOpen": {
+      "en": "Show the lines under {{name}}",
+      "es": "Mostrar las líneas bajo {{name}}"
+    },
+    "breakdownClose": {
+      "en": "Hide the lines under {{name}}",
+      "es": "Ocultar las líneas bajo {{name}}"
+    },
     "ccUpcoming": {
       "undated": {
         "en": "No date yet",

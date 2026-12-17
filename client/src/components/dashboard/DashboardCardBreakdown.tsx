@@ -1,4 +1,6 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
+import { useTranslation } from "../../i18n";
+import { useBreakdownGroupOpen } from "./breakdownOpenChoices";
 import { Link } from "react-router-dom";
 import { useCollapsePresence } from "../../useCollapsePresence";
 import { useStructuralValue } from "../../useStructuralValue";
@@ -42,6 +44,12 @@ function labelKeys(nodes: readonly CardBreakdownNode[]): [CardBreakdownNode, str
 }
 
 const keyOfLabelled = ([, key]: [CardBreakdownNode, string]) => key;
+
+/** A list's nodes with its closing «+N more» line replaced by the lines it left out, once opened. */
+function withMoreOpened(nodes: CardBreakdownNode[], open: boolean): CardBreakdownNode[] {
+  if (!open) return nodes;
+  return nodes.flatMap((n) => (n.more && n.hidden ? n.hidden : [n]));
+}
 
 type RefFor = (key: string) => (el: HTMLElement | null) => void;
 function BreakdownAmount({
@@ -93,6 +101,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
   refFor,
   leaving,
   animateLines,
+  onOpenMore,
 }: {
   node: CardBreakdownNode;
   unit: DisplayUnit;
@@ -107,7 +116,10 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
   leaving: boolean;
   /** Whether lines coming and going animate (live figures; see `DashboardCardBreakdown`). */
   animateLines: boolean;
+  /** On the closing «+N more» line: opens its list's left-out lines in its place. */
+  onOpenMore?: () => void;
 }) {
+  const { t } = useTranslation();
   const rowRef = useMemo(() => refFor(presenceKey), [refFor, presenceKey]);
   // The strip's frame before its bundle (`CardRevealScope`): every line at its height, no text;
   // the lines that replace it mount fresh and fade in.
@@ -120,10 +132,17 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
     soleChild != null &&
     soleChild.children.length === 0 &&
     Boolean(soleChild.to?.startsWith("/account/"));
+  // A group under a section line folds its lines behind a caret, closed until opened (the choice
+  // kept per group); a section line always shows its lines.
+  const foldable = depth >= 1 && !hideOnlyChild && node.children.length > 0 && !node.more;
+  const [groupOpen, toggleGroup] = useBreakdownGroupOpen(node.to ?? `label:${node.label}`);
+  const showsChildren = !hideOnlyChild && (!foldable || groupOpen);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const openMore = useCallback(() => setMoreOpen(true), []);
   // A group's own lines: none while it shows a sole account through its own line, so a second
   // account arriving grows both in, and the last but one leaving collapses both.
   const nested = useCollapsePresence(
-    hideOnlyChild ? NO_LABELLED : labelKeys(node.children),
+    showsChildren ? labelKeys(withMoreOpened(node.children, moreOpen)) : NO_LABELLED,
     keyOfLabelled,
     animateLines && !leaving
   );
@@ -139,15 +158,16 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
     <span className={styles.label}>{node.label}</span>
   );
 
-  if (node.more && node.to && !pending) {
-    // The closing «+N more» line is one link: its count and its sum read as one phrase.
+  if (node.more && onOpenMore && !pending) {
+    // The closing «+N more» line is one button: its count and its sum read as one phrase, and it
+    // gives way to the lines it stands for.
     return (
       <li
         ref={rowRef}
         inert={leaving}
         className={cn(liClass, isGroup && reveal === "reveal" && cardRevealClass(reveal))}
       >
-        <Link to={node.to} className={cn(styles.row, styles.moreLink)}>
+        <button type="button" className={cn(styles.row, styles.moreButton)} onClick={onOpenMore} aria-expanded={false}>
           <span className={styles.label}>{node.label}</span>
           <BreakdownAmount
             node={{ ...node, to: undefined }}
@@ -156,7 +176,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
             muted
             usdFractionDigits={usdFractionDigits}
           />
-        </Link>
+        </button>
       </li>
     );
   }
@@ -169,6 +189,15 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
       className={cn(liClass, isGroup && reveal === "reveal" && cardRevealClass(reveal))}
     >
       <div className={cn(styles.row, rowStale && styles.rowStale)}>
+        {foldable && !pending ? (
+          <button
+            type="button"
+            className={cn(styles.caret, groupOpen && styles.caretOpen)}
+            aria-expanded={groupOpen}
+            aria-label={t(groupOpen ? "dashboard.breakdownClose" : "dashboard.breakdownOpen", { name: node.label })}
+            onClick={toggleGroup}
+          />
+        ) : null}
         {label}
         {pending ? (
           // The real amount element, hidden, so a blank line has a loaded line's height.
@@ -206,6 +235,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
               refFor={nested.refFor}
               leaving={leaving || state === "leaving"}
               animateLines={animateLines}
+              onOpenMore={child.more ? openMore : undefined}
             />
           ))}
         </ul>
@@ -238,7 +268,13 @@ function BreakdownList({
 }) {
   // Structurally shared with the last render's: an equal node is the same object (the rows' memo).
   const items = useStructuralValue(nestCardBreakdownLines(lines));
-  const { entries, refFor } = useCollapsePresence(labelKeys(items), keyOfLabelled, animateLines);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const openMore = useCallback(() => setMoreOpen(true), []);
+  const { entries, refFor } = useCollapsePresence(
+    labelKeys(withMoreOpened(items, moreOpen)),
+    keyOfLabelled,
+    animateLines
+  );
   if (entries.length === 0) return null;
   return (
     <>
@@ -257,6 +293,7 @@ function BreakdownList({
           refFor={refFor}
           leaving={state === "leaving"}
           animateLines={animateLines}
+          onOpenMore={node.more ? openMore : undefined}
         />
       ))}
     </ul>

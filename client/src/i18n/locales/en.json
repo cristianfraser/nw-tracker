@@ -601,6 +601,8 @@
   },
   "dashboard": {
     "breakdownMore": "+{{count}} more",
+    "breakdownOpen": "Show the lines under {{name}}",
+    "breakdownClose": "Hide the lines under {{name}}",
     "ccUpcoming": {
       "undated": "No date yet",
       "timeline": {

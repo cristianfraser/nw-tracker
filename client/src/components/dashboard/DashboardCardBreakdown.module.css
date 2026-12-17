@@ -85,19 +85,76 @@
   color: var(--muted);
 }
 
-.moreLink {
-  color: inherit;
-  text-decoration: none;
-}
-
-.moreLink:hover .label {
-  text-decoration: underline;
-}
-
 .rowStale {
   opacity: 0.38;
 }
 /* A pending line's amount (the strip's frame before its bundle): laid out, not shown. */
 .pendingAmount {
   visibility: hidden;
+}
+
+/* A folded group's caret: a small triangle in the indent left of its label, shown while the
+   pointer is over the card (always on touch, and while focused). */
+.row {
+  position: relative;
+}
+
+.caret {
+  position: absolute;
+  left: calc(-1 * var(--space-sm));
+  top: 0;
+  bottom: 0;
+  width: var(--space-sm);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.caret::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-style: solid;
+  border-width: 3px 0 3px 4px;
+  border-color: transparent transparent transparent currentColor;
+  transform: translate(-50%, -50%);
+}
+
+.caretOpen::before {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+:global(.card):hover .caret,
+.caret:focus-visible {
+  opacity: 1;
+}
+
+.caret:hover {
+  color: var(--text);
+}
+
+@media (hover: none) {
+  .caret {
+    opacity: 1;
+  }
+}
+
+/* The closing «+N more» line as a button: the row's look, no button chrome. */
+.moreButton {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.moreButton:hover .label {
+  text-decoration: underline;
 }
