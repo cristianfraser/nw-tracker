@@ -486,7 +486,12 @@
     "groups": {
       "mutual_funds": "Mutual funds",
       "acciones": "Stocks",
-      "cripto": "Crypto"
+      "cripto": "Crypto",
+      "opciones": "Options",
+      "long_term": "Long-term",
+      "hormuz": "Hormuz",
+      "bonds": "Bonds",
+      "ai_semis": "AI / semis"
     }
   },
   "options": {

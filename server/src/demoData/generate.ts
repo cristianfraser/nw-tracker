@@ -173,11 +173,26 @@ function createAccounts(person: Person): Map<Acct, number> {
     ids.set("exchangeClp", createAccount(ensureAssetGroup("brokerage_crypto__buda_clp", "Exchange CLP", "brokerage_crypto"), "Exchange CLP", { key: BUDA_ACCOUNT_IMPORT_KEY }));
     ids.set("btc", createAccount(g("brokerage_crypto__bitcoin"), "Bitcoin", { ticker: "BTC-USD" }));
   }
+  // A themed group's asset group sits under its parent's (Brokerage, or Stocks); the leaf of each of
+  // its tickers moves under it — a seeded leaf (SPY's) included.
+  const themeAssetIdByTicker = new Map<string, number>();
+  for (const theme of person.brokerageThemes) {
+    const held = theme.tickers.filter((t) => person.brokerTickers.includes(t));
+    if (held.length !== theme.tickers.length) throw new Error(`demo: theme ${theme.slug} names tickers the broker does not hold`);
+    const assetId = ensureAssetGroup(theme.slug, theme.label, theme.parent);
+    for (const t of theme.tickers) {
+      if (themeAssetIdByTicker.has(t)) throw new Error(`demo: ${t} is in two brokerage themes`);
+      themeAssetIdByTicker.set(t, assetId);
+    }
+  }
+  const setAssetParent = db.prepare(`UPDATE asset_groups SET parent_id = ? WHERE id = ?`);
   for (const t of person.brokerTickers) {
     // The name is the instrument's display symbol: «CFIETFIPSA.SN» is the CFIETFIPSA account, «CSPX.L» CSPX.
     // A bare exchange code («000660») takes its declared leaf name instead.
     const name = DEMO_TICKERS.find((d) => d.ticker === t)?.leafName ?? requireMarketSymbol(t).display_symbol;
     const leaf = ensureAssetGroup(`brokerage_acciones__${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`, name, "brokerage_acciones");
+    const themeAsset = themeAssetIdByTicker.get(t);
+    if (themeAsset != null) setAssetParent.run(themeAsset, leaf);
     ids.set(`stock:${t}`, createAccount(leaf, name, { key: buildPanelAccountNotes(t, `demo_${t}`), ticker: t }));
   }
   if (person.ibkr) {
@@ -763,23 +778,50 @@ const GROUP_COLORS: ReadonlyArray<[string, string]> = [
 ];
 
 /**
+ * Each themed group's bucket row, filed under its parent's (data, like a managed portfolio): a seeded
+ * bucket (Long-term) already has its row and only takes its label key.
+ */
+function writeBrokerageThemeBuckets(person: Person): void {
+  const groupId = (slug: string): number => {
+    const r = db.prepare(`SELECT id FROM portfolio_groups WHERE slug = ?`).get(slug) as { id: number } | undefined;
+    if (!r) throw new Error(`demo: portfolio group ${slug} missing`);
+    return r.id;
+  };
+  const insert = db.prepare(
+    `INSERT INTO portfolio_groups (
+       parent_id, slug, label, label_i18n_key, sort_order, route_path, active_prefix, nav_end, show_leaf_hyphen,
+       api_group, api_subgroup, asset_group_slug, sidebar_section, group_kind, kind_slug, exclude_from_parent_total
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 'brokerage', ?, ?, 'nested', 'bucket', ?, 0)`
+  );
+  for (const theme of person.brokerageThemes) {
+    const existing = db.prepare(`SELECT id FROM portfolio_groups WHERE slug = ?`).get(theme.slug) as { id: number } | undefined;
+    if (existing) continue;
+    const kind = theme.slug.replace(/^brokerage_/, "");
+    insert.run(groupId(theme.parent), theme.slug, theme.label, theme.label_i18n_key, theme.sortOrder, theme.route, theme.route, kind, theme.slug, kind);
+  }
+}
+
+/**
  * Nav groups whose seeded label is the author's Spanish name: on the demo they read through i18n,
  * so «Acciones» shows as «Stocks» in English (the demo DB only; the seed keeps its label).
  */
 const DEMO_TRANSLATED_GROUP_LABELS: { slug: string; label_i18n_key: string }[] = [
   { slug: "brokerage_acciones", label_i18n_key: "brokerage.groups.acciones" },
+  { slug: "brokerage_opciones", label_i18n_key: "brokerage.groups.opciones" },
 ];
 
-function translateDemoGroupLabels(): void {
+function translateDemoGroupLabels(person: Person): void {
   const set = db.prepare(`UPDATE portfolio_groups SET label_i18n_key = ? WHERE slug = ?`);
-  for (const { slug, label_i18n_key } of DEMO_TRANSLATED_GROUP_LABELS) {
+  const labels = [...DEMO_TRANSLATED_GROUP_LABELS, ...person.brokerageThemes.map((t) => ({ slug: t.slug, label_i18n_key: t.label_i18n_key }))];
+  for (const { slug, label_i18n_key } of labels) {
     if (set.run(label_i18n_key, slug).changes !== 1) throw new Error(`demo: no portfolio group ${slug} to translate`);
   }
 }
 
-function applyColors(ids: Map<Acct, number>): void {
+function applyColors(person: Person, ids: Map<Acct, number>): void {
   const g = db.prepare(`UPDATE portfolio_groups SET color_rgb = ? WHERE slug = ?`);
   for (const [slug, rgb] of GROUP_COLORS) g.run(rgb, slug);
+  for (const theme of person.brokerageThemes) g.run(theme.color, theme.slug);
   const a = db.prepare(`UPDATE accounts SET color_rgb = ? WHERE id = ?`);
   const colors: [Acct, string][] = [
     ["checking", "161,11,29"],
@@ -852,6 +894,7 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   // The tax residency he declares, before the April loop: the F22 of every year reads it.
   for (const d of person.taxResidency) declareTaxResidency({ jurisdiction: d.jurisdiction, fromDate: d.from, note: d.note });
   seedNavTree();
+  writeBrokerageThemeBuckets(person);
   // With US retirement accounts the Retirement tree reads Chile / US (the personal instance never splits).
   if (ids.has("k401")) ensureRetirementCountrySplit();
   // The accounts were written before the tree existed: each takes its place now.
@@ -935,8 +978,8 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   declareDemoIncomeRegime(person, today);
   writeDemoCardPromotion(today);
   seedNavTree();
-  translateDemoGroupLabels();
-  applyColors(ids);
+  translateDemoGroupLabels(person);
+  applyColors(person, ids);
 
   const report = assertDemoInvariants(ledger, ids, market, today, { payslips: payslipResult });
   // Last: the history reads the finished ledger (the bank checks state what it holds).

@@ -625,6 +625,66 @@ const PLAYS: Play[] = [
   { kind: "buy", date: "2025-11-17", ticker: "0981.HK", usd: 6_000 },
 ];
 
+/**
+ * A group of Brokerage the person files some stocks in, by theme: under Brokerage itself or under
+ * Stocks. Data like a managed portfolio (an asset group, its leaves moved under it, a bucket row),
+ * so placement files the accounts. `slug` may name a seeded bucket (Long-term) that only lacks its
+ * asset group.
+ */
+export type BrokerageTheme = {
+  slug: string;
+  label: string;
+  label_i18n_key: string;
+  parent: "brokerage" | "brokerage_acciones";
+  route: string;
+  sortOrder: number;
+  color: string;
+  tickers: string[];
+};
+
+const BROKERAGE_THEMES: BrokerageTheme[] = [
+  {
+    slug: "brokerage_long_term",
+    label: "Long-term",
+    label_i18n_key: "brokerage.groups.long_term",
+    parent: "brokerage",
+    route: "/inversiones/brokerage/long-term",
+    sortOrder: 5,
+    color: "59,94,206",
+    tickers: ["SPY", "CSPX.L", "VWRA.L", "CFIETFIPSA.SN"],
+  },
+  {
+    slug: "brokerage_hormuz",
+    label: "Hormuz",
+    label_i18n_key: "brokerage.groups.hormuz",
+    parent: "brokerage",
+    route: "/inversiones/brokerage/hormuz",
+    sortOrder: 12,
+    color: "217,119,6",
+    tickers: ["OILK", "LNG"],
+  },
+  {
+    slug: "brokerage_bonds",
+    label: "Bonds",
+    label_i18n_key: "brokerage.groups.bonds",
+    parent: "brokerage",
+    route: "/inversiones/brokerage/bonds",
+    sortOrder: 17,
+    color: "100,116,139",
+    tickers: ["SGOV"],
+  },
+  {
+    slug: "brokerage_acciones_ai_semis",
+    label: "AI / semis",
+    label_i18n_key: "brokerage.groups.ai_semis",
+    parent: "brokerage_acciones",
+    route: "/inversiones/brokerage/acciones/ai-semis",
+    sortOrder: 10,
+    color: "118,185,0",
+    tickers: ["NVDA", "AMD", "INTC", "000660.KS", "005930.KS", "8035.T", "6857.T", "0981.HK"],
+  },
+];
+
 const BROKER_TICKERS = ["SPY", "AAPL", "AMD", "MSFT", "ZM", "NVDA", "INTC", "OILK", "LNG", "SGOV", "CFIETFIPSA.SN", "CSPX.L", "VWRA.L", "000660.KS", "005930.KS", "8035.T", "6857.T", "0981.HK"];
 
 /** A stock split as the exchange states it (shares × numerator / denominator from the ex-date). */
@@ -770,6 +830,8 @@ export type Person = {
   optionsWheel: OptionsWheel | null;
   /** Every ticker the broker can hold (SPY first: the DCA and lump sums buy it). */
   brokerTickers: string[];
+  /** Brokerage groups the stocks are filed in by theme (a ticker in none stays under Stocks). */
+  brokerageThemes: BrokerageTheme[];
   dividendPerShareUsd: Record<string, number>;
   btc: { from: Month; to: Month; monthlyClp: number; lump: { date: Ymd; clp: number } | null } | null;
   /** A Fintual-style mutual fund: a monthly deposit from checking buys its cuotas (null: none). */
@@ -826,6 +888,7 @@ export const DEMO_PERSON: Person = {
   ibkr: IBKR,
   optionsWheel: OPTIONS_WHEEL,
   brokerTickers: BROKER_TICKERS,
+  brokerageThemes: BROKERAGE_THEMES,
   dividendPerShareUsd: DIVIDEND_PER_SHARE_USD,
   btc: BTC,
   fund: null,
@@ -917,6 +980,7 @@ export function testPerson(today: Ymd): Person {
     ibkr: null,
     optionsWheel: null,
     brokerTickers: ["SPY", "AAPL"],
+    brokerageThemes: [],
     dividendPerShareUsd: { SPY: 1.55, AAPL: 0.23 },
     btc: null,
     fund: { name: "Fondo Moderado", from: back(16), monthlyClp: 120_000 },

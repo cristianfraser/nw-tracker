@@ -1305,6 +1305,26 @@
       "cripto": {
         "en": "Crypto",
         "es": "Cripto"
+      },
+      "opciones": {
+        "en": "Options",
+        "es": "Opciones"
+      },
+      "long_term": {
+        "en": "Long-term",
+        "es": "Largo plazo"
+      },
+      "hormuz": {
+        "en": "Hormuz",
+        "es": "Ormuz"
+      },
+      "bonds": {
+        "en": "Bonds",
+        "es": "Bonos"
+      },
+      "ai_semis": {
+        "en": "AI / semis",
+        "es": "IA / semis"
       }
     }
   },

@@ -12,6 +12,11 @@ import { sortNavTreeLeavesFirst, type SidebarNavMarker, type SidebarNavNode } fr
  */
 export const SERVER_NAV_LABEL_I18N_KEYS = [
   "brokerage.groups.acciones",
+  "brokerage.groups.ai_semis",
+  "brokerage.groups.bonds",
+  "brokerage.groups.hormuz",
+  "brokerage.groups.long_term",
+  "brokerage.groups.opciones",
   "dashboard.buckets.cash_eqs",
   "dashboard.buckets.cash_savings",
   "dashboard.buckets.real_estate",
