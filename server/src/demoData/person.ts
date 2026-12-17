@@ -655,16 +655,6 @@ const BROKERAGE_THEMES: BrokerageTheme[] = [
     tickers: ["SPY", "CSPX.L", "VWRA.L", "CFIETFIPSA.SN"],
   },
   {
-    slug: "brokerage_hormuz",
-    label: "Hormuz",
-    label_i18n_key: "brokerage.groups.hormuz",
-    parent: "brokerage",
-    route: "/inversiones/brokerage/hormuz",
-    sortOrder: 12,
-    color: "217,119,6",
-    tickers: ["OILK", "LNG"],
-  },
-  {
     slug: "brokerage_bonds",
     label: "Bonds",
     label_i18n_key: "brokerage.groups.bonds",
@@ -683,6 +673,16 @@ const BROKERAGE_THEMES: BrokerageTheme[] = [
     sortOrder: 10,
     color: "118,185,0",
     tickers: ["NVDA", "AMD", "INTC", "000660.KS", "005930.KS", "8035.T", "6857.T", "0981.HK"],
+  },
+  {
+    slug: "brokerage_acciones_hormuz",
+    label: "Hormuz",
+    label_i18n_key: "brokerage.groups.hormuz",
+    parent: "brokerage_acciones",
+    route: "/inversiones/brokerage/acciones/hormuz",
+    sortOrder: 20,
+    color: "217,119,6",
+    tickers: ["OILK", "LNG"],
   },
 ];
 
