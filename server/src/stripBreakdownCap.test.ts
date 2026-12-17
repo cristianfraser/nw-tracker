@@ -197,9 +197,19 @@ describe("breakdown_nested_caps: the lines under a head line", () => {
     expect(caps.g1!.hidden_value).toBe(60);
   });
 
-  it("a sub-bucket drawn beside accounts is a head line alone, with no list", () => {
-    const sub = navNode({ slug: "ipsa", children: Array.from({ length: 9 }, (_, i) => leaf(300 + i)) });
-    const lists = stripNestedLists(cardOf([sub, leaf(1), leaf(2)]));
-    expect(lists).toEqual([]);
+  it("a sub-group beside accounts heads its own list, on the card's first level and one deeper", () => {
+    const sub = () => navNode({ slug: "ipsa", children: Array.from({ length: 9 }, (_, i) => leaf(300 + i)) });
+    const ipsaKeys = Array.from({ length: 9 }, (_, i) => `a:${300 + i}`);
+    // On the card's first level: its block opens into its accounts.
+    const top = stripNestedLists(cardOf([sub(), leaf(1), leaf(2)]));
+    expect(top.map((l) => [l.parentSlug, l.sources.map((x) => x.key)])).toEqual([["ipsa", ipsaKeys]]);
+    // One level deeper (beside the accounts of a block): it opens there too.
+    const acciones = navNode({ slug: "acciones", children: [sub(), leaf(1), leaf(2)] });
+    const deep = stripNestedLists(cardOf([acciones, small()]));
+    expect(deep.map((l) => [l.parentSlug, l.sources.map((x) => x.key)])).toEqual([
+      ["acciones", ["g:ipsa", "a:1", "a:2"]],
+      ["ipsa", ipsaKeys],
+      ["small", ["a:50", "a:51"]],
+    ]);
   });
 });

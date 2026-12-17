@@ -105,16 +105,46 @@ function accountBlocks(rows: DashboardAccountRow[], depth: 0 | 1 | 2): ValuedBlo
   );
 }
 
+/** Caps a list of sibling lines under `parent` at `depth`, like the card's top level (`stripBreakdownCap.ts`). */
+type CapList = (blocks: ValuedBlock[], parent: NavTreeNodeDto, depth: 1 | 2) => CardBreakdownLine[];
+
 /**
- * Blocks for a node that holds accounts beside sub-buckets: each first-level child one line at
- * `depth`, sub-buckets listed as leaves (their accounts are on their own page), by value.
+ * The lines under a group's line at `depth`: its mixed children (accounts beside sub-groups), or
+ * its account children, or every account under it. The server's `stripNestedLists` names the same lists.
+ */
+function groupSubBlocks(
+  g: NavTreeNodeDto,
+  gRows: DashboardAccountRow[],
+  depth: 1 | 2,
+  dash: BreakdownDash,
+  rowsById: Map<number, DashboardAccountRow>,
+  capped: CapList
+): ValuedBlock[] {
+  const gMixed = mixedNavChildren(g);
+  if (gMixed) return mixedChildBlocks(gMixed, gRows, depth, dash, rowsById, capped);
+  const accountKids = portfolioStripAccountChildren(g);
+  if (accountKids.length >= 1) {
+    const leafIds = new Set<number>();
+    for (const ak of accountKids) {
+      for (const id of navAccountIdSet(ak)) leafIds.add(id);
+    }
+    return accountBlocks(gRows.filter((r) => leafIds.has(r.account_id)), depth);
+  }
+  return accountBlocks(gRows, depth);
+}
+
+/**
+ * Blocks for a node that holds accounts beside sub-groups: each first-level child one line at
+ * `depth`, by value; a sub-group opens into its own lines one level deeper while the card draws
+ * that deep (two levels under the head line).
  */
 function mixedChildBlocks(
   children: NavTreeNodeDto[],
   rows: DashboardAccountRow[],
   depth: 1 | 2,
   dash: BreakdownDash,
-  rowsById: Map<number, DashboardAccountRow>
+  rowsById: Map<number, DashboardAccountRow>,
+  capped: CapList
 ): ValuedBlock[] {
   const out: ValuedBlock[] = [];
   for (const c of children) {
@@ -122,8 +152,12 @@ function mixedChildBlocks(
       out.push(...accountBlocks(rows.filter((r) => r.account_id === c.account_id), depth));
       continue;
     }
-    const line = groupLine(c, rowsUnder(c, rows), depth, dash, rowsById);
-    if (line) out.push({ key: breakdownBlockKey(c), value: line.value, lines: [line] });
+    const cRows = rowsUnder(c, rows);
+    const line = groupLine(c, cRows, depth, dash, rowsById);
+    if (!line) continue;
+    const lines: CardBreakdownLine[] = [line];
+    if (depth === 1) lines.push(...capped(groupSubBlocks(c, cRows, 2, dash, rowsById, capped), c, 2));
+    out.push({ key: breakdownBlockKey(c), value: line.value, lines });
   }
   return sortByValueDesc(out);
 }
@@ -133,8 +167,7 @@ function breakdownBlockForNavNode(
   activeRows: DashboardAccountRow[],
   dash: BreakdownDash,
   rowsById: Map<number, DashboardAccountRow>,
-  card: NavTreeNodeDto,
-  leafLike = false
+  card: NavTreeNodeDto
 ): CardBreakdownLine[] | null {
   const nodeRows = rowsUnder(node, activeRows);
   if (!nodeRows.length) return null;
@@ -154,15 +187,13 @@ function breakdownBlockForNavNode(
     ];
   }
   const head = groupLine(node, nodeRows, 0, dash, rowsById)!;
-  if (leafLike) return [head];
   // The lines under a head line are capped like the card's top level (`stripBreakdownCap.ts`).
-  const capped = (blocks: ValuedBlock[], parent: NavTreeNodeDto, depth: 1 | 2) =>
-    capBreakdownBlocks(blocks, card, dash, { parent, depth });
+  const capped: CapList = (blocks, parent, depth) => capBreakdownBlocks(blocks, card, dash, { parent, depth });
   const lines: CardBreakdownLine[] = [head];
 
   const mixed = mixedNavChildren(node);
   if (mixed) {
-    lines.push(...capped(mixedChildBlocks(mixed, nodeRows, 1, dash, rowsById), node, 1));
+    lines.push(...capped(mixedChildBlocks(mixed, nodeRows, 1, dash, rowsById, capped), node, 1));
     return lines;
   }
 
@@ -174,21 +205,7 @@ function breakdownBlockForNavNode(
       const line = groupLine(g, gRows, 1, dash, rowsById);
       if (!line) continue;
       const gLines: CardBreakdownLine[] = [line];
-      const gMixed = mixedNavChildren(g);
-      if (gMixed) {
-        gLines.push(...capped(mixedChildBlocks(gMixed, gRows, 2, dash, rowsById), g, 2));
-      } else {
-        const accountKids = portfolioStripAccountChildren(g);
-        if (accountKids.length >= 1) {
-          const leafIds = new Set<number>();
-          for (const ak of accountKids) {
-            for (const id of navAccountIdSet(ak)) leafIds.add(id);
-          }
-          gLines.push(...capped(accountBlocks(gRows.filter((r) => leafIds.has(r.account_id)), 2), g, 2));
-        } else {
-          gLines.push(...capped(accountBlocks(gRows, 2), g, 2));
-        }
-      }
+      gLines.push(...capped(groupSubBlocks(g, gRows, 2, dash, rowsById, capped), g, 2));
       groupBlocks.push({ key: breakdownBlockKey(g), value: line.value, lines: gLines });
     }
     lines.push(...capped(groupBlocks, node, 1));
@@ -254,18 +271,9 @@ export function buildNavCardBreakdown(
     return capBreakdownBlocks(accountBlocks(active, 0), navNode, dash);
   }
 
-  // Beside accounts a sub-bucket is listed as a leaf (Portafolio IPSA among Acciones' stocks).
-  const leafLikeGroups = mixedNavChildren(navNode) != null;
   const blocks: { key: string; value: number | null; lines: CardBreakdownLine[] }[] = [];
   for (const child of childNodes) {
-    const block = breakdownBlockForNavNode(
-      child,
-      active,
-      dash,
-      rowsById,
-      navNode,
-      leafLikeGroups && child.account_id == null
-    );
+    const block = breakdownBlockForNavNode(child, active, dash, rowsById, navNode);
     if (!block?.length) continue;
     blocks.push({ key: breakdownBlockKey(child), value: block[0]!.value, lines: block });
   }

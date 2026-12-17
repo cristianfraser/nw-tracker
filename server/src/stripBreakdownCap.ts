@@ -108,22 +108,30 @@ function sourcesOf(nodes: readonly NavTreeNodeDto[]): StripBlockSource[] {
 
 /**
  * The lists of sibling lines under a top-level block's head line, at every depth the client's
- * `breakdownBlockForNavNode` draws them: a group's mixed children, or its inner groups with each
- * one's own accounts, or its accounts. A sub-bucket beside accounts is a head line alone (no
- * list); an account block has one account line (no list). Keyed by the parent group's slug,
- * which a card holds once.
+ * `breakdownBlockForNavNode` draws them: a group's mixed children (each sub-group among them with
+ * its own lines one level deeper), or its inner groups with each one's own lines, or its accounts.
+ * An account block has one account line (no list). The card draws two levels under a head line,
+ * so a group on the second level heads no list. Keyed by the parent group's slug, which a card
+ * holds once.
  */
 export function stripNestedLists(node: NavTreeNodeDto): StripList[] {
   if (!stripBreakdownIsCappable(node)) return [];
   const tree = withoutInactive(node);
   if (tree.asset_group_slug === "real_estate") return [];
   const out: StripList[] = [];
-  const leafLikeGroups = mixedChildren(tree) != null;
+  /** The lines under a group on the first level (the client's `groupSubBlocks`). */
+  const subList = (g: NavTreeNodeDto): StripList => {
+    const gMixed = mixedChildren(g);
+    if (gMixed) return { parentSlug: g.slug, sources: sourcesOf(gMixed) };
+    const kids = accountChildren(g);
+    return { parentSlug: g.slug, sources: sourcesOf(kids.length >= 1 ? kids : accountLeaves(g)) };
+  };
   for (const src of topLevelNodes(tree)) {
-    if (src.account_id != null || leafLikeGroups) continue;
+    if (src.account_id != null) continue;
     const mixed = mixedChildren(src);
     if (mixed) {
       out.push({ parentSlug: src.slug, sources: sourcesOf(mixed) });
+      for (const g of mixed) if (!isAccountLeaf(g)) out.push(subList(g));
       continue;
     }
     const inner = chartBucketGroupChildren(src).filter((c) => Boolean(c.route_path?.trim()));
@@ -132,15 +140,7 @@ export function stripNestedLists(node: NavTreeNodeDto): StripList[] {
       continue;
     }
     out.push({ parentSlug: src.slug, sources: sourcesOf(inner) });
-    for (const g of inner) {
-      const gMixed = mixedChildren(g);
-      if (gMixed) {
-        out.push({ parentSlug: g.slug, sources: sourcesOf(gMixed) });
-        continue;
-      }
-      const kids = accountChildren(g);
-      out.push({ parentSlug: g.slug, sources: sourcesOf(kids.length >= 1 ? kids : accountLeaves(g)) });
-    }
+    for (const g of inner) out.push(subList(g));
   }
   const slugs = out.map((l) => l.parentSlug);
   if (new Set(slugs).size !== slugs.length) {

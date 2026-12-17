@@ -156,6 +156,39 @@ describe("buildNavCardBreakdown retirement", () => {
     ]);
   });
 
+  it("opens a sub-group beside accounts into its own lines, one level deeper", () => {
+    const brokerage = groupNode("brokerage", [
+      groupNode(
+        "stocks",
+        [
+          groupNode("ai_semis", [leafAccount(1, "nvda"), leafAccount(2, "amd")], "/stocks/ai", "AI / semis"),
+          leafAccount(3, "aapl"),
+        ],
+        "/stocks",
+        "Stocks"
+      ),
+      groupNode("hormuz", [leafAccount(4, "lng"), leafAccount(5, "oilk")], "/hormuz", "Hormuz"),
+    ], "/brokerage", "Brokerage");
+
+    const lines = buildNavCardBreakdown(brokerage, {
+      accounts: [
+        dashRow(1, 50, "brokerage_ai__nvda", "NVDA"),
+        dashRow(2, 30, "brokerage_ai__amd", "AMD"),
+        dashRow(3, 10, "brokerage_stocks__aapl", "AAPL"),
+        dashRow(4, 20, "brokerage_hormuz__lng", "LNG"),
+        dashRow(5, 5, "brokerage_hormuz__oilk", "OILK"),
+      ],
+      card_metrics_by_slug: navCardMetricsFixture({ stocks: 90, ai_semis: 80, hormuz: 25 }),
+    });
+
+    const leaf = (label: string): LabelTree => ({ label, children: [] });
+    const group = (label: string, children: LabelTree[]): LabelTree => ({ label, children });
+    expect(breakdownLabelTree(lines)).toEqual([
+      group("Stocks", [group("AI / semis", [leaf("NVDA"), leaf("AMD")]), leaf("AAPL")]),
+      group("Hormuz", [leaf("LNG"), leaf("OILK")]),
+    ]);
+  });
+
   it("marks only stale account lines and all-stale groups", () => {
     const retirement = groupNode("retirement", [
       groupNode(
