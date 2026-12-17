@@ -37,7 +37,9 @@ export type MortgageUfReminderHiddenReason =
   | "no_cc_mortgage_line"
   | "already_paid"
   | "uf_unavailable"
-  | "not_qualified";
+  | "not_qualified"
+  /** This deployment shows no reminder (`showsMortgageUfReminder`: the demo). */
+  | "off_here";
 
 export type MortgageUfReminderPayload = {
   show: boolean;
@@ -102,6 +104,26 @@ function hidden(
     best_pay_date: null,
     horizon_limited: false,
     card_last4: input.card_last4,
+  };
+}
+
+/** The toast's payload where the deployment shows none: hidden, nothing evaluated. */
+export function mortgageUfReminderOff(): MortgageUfReminderPayload {
+  return {
+    show: false,
+    mode: null,
+    reason: "off_here",
+    cycle_month: null,
+    window_start: null,
+    window_end: null,
+    cierre_iso: null,
+    pay_after_iso: null,
+    next_billing_month: null,
+    uf_now: null,
+    uf_best: null,
+    best_pay_date: null,
+    horizon_limited: false,
+    card_last4: null,
   };
 }
 

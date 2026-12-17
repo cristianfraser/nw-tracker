@@ -163,7 +163,7 @@ export interface AccountMortgageLedgerResponse {
 export interface MortgageUfReminder {
   show: boolean;
   mode: "wait" | "pay_today" | null;
-  reason: "no_cc_mortgage_line" | "already_paid" | "uf_unavailable" | "not_qualified" | null;
+  reason: "no_cc_mortgage_line" | "already_paid" | "uf_unavailable" | "not_qualified" | "off_here" | null;
   cycle_month: string | null;
   window_start: string | null;
   window_end: string | null;

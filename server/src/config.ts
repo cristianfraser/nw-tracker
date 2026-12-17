@@ -40,6 +40,12 @@ export type DeploymentProfile = {
    * every market account dimmed for staleness the demo makes by design.
    */
   dimsStaleSyncAccounts: boolean;
+  /**
+   * The global toast tells when to pay the card-paid mortgage cuota (`/api/reminders/mortgage-uf`).
+   * Off on the demo: a timing tip on a synthetic loan reads as advice to every visitor. The
+   * calendar still dates the cuota on its best UF day.
+   */
+  showsMortgageUfReminder: boolean;
 };
 
 export type ServerConfig = {
@@ -237,6 +243,7 @@ export function parseServerConfig(env: NodeJS.ProcessEnv): ServerConfig {
       marketAwakeGate: demo,
       usageInAnalyticsDb: demo,
       dimsStaleSyncAccounts: !demo,
+      showsMortgageUfReminder: !demo,
     },
     backgroundJobs,
     globalSync: {

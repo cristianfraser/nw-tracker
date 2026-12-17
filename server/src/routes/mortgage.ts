@@ -8,7 +8,8 @@ import {
 import { mortgageLedgerRowDto } from "../mortgageLedgerDto.js";
 import { editMortgagePaymentMinimum } from "../mortgagePaymentMinimumEdit.js";
 import { mortgageMinimumEditBodySchema } from "nw-tracker-contracts/requests/mortgage";
-import { buildMortgageUfReminder } from "../mortgageUfReminder.js";
+import { buildMortgageUfReminder, mortgageUfReminderOff } from "../mortgageUfReminder.js";
+import { deploymentProfile } from "../config.js";
 import { writeHandler } from "../inputError.js";
 import { buildMortgageGroupGlance, mortgageGroupPrepayBlock } from "../mortgageGroupGlance.js";
 import { buildLiabilitiesGlance } from "../liabilitiesGlance.js";
@@ -21,7 +22,7 @@ export function registerMortgageRoutes(app: express.Express): void {
   // UF-timing reminder for the CC-paid Depto mortgage cuota (global toast). Cheap indexed
   // lookups only — no aggregation cache. Sync handler (better-sqlite3 is synchronous).
   app.get("/api/reminders/mortgage-uf", (_req, res) => {
-    res.json(buildMortgageUfReminder());
+    res.json(deploymentProfile().showsMortgageUfReminder ? buildMortgageUfReminder() : mortgageUfReminderOff());
   });
 
 // The mortgage group page (`mortgageGroupGlance.ts`): every loan of the group, summed in `unit`.
