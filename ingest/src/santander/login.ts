@@ -10,6 +10,13 @@ import { clearLoginLatch, recordCredentialsRejected, recordLoginChallenge } from
 
 /** How long the first click on the login button may wait before overlays are swept again. */
 const OPEN_PANEL_FIRST_TRY_MS = 10_000;
+/** How long the second click on the login button may wait, once overlays were swept again. */
+const OPEN_PANEL_RETRY_MS = 15_000;
+/**
+ * How long the panel's form may stay unrendered (the frame's grey placeholders) before the homepage
+ * is loaded again and the panel reopened, once: nothing has been typed yet, so a reload is safe.
+ */
+const LOGIN_FORM_STALL_MS = 30_000;
 /** How long the login form has to render once the panel is open; restarts after a retried card. */
 const LOGIN_FORM_TIMEOUT_MS = 45_000;
 /** Pause between polls for the form, the private-app redirect and the connection-error card. */
@@ -552,6 +559,60 @@ async function loginViaHomepage(
   password: string,
   productSummaryBaseline: number,
 ): Promise<void> {
+  await openLoginPanel(page, frame);
+  const firstTry = await waitForPanelForm(page, frame, recorder, rut, password, productSummaryBaseline, LOGIN_FORM_STALL_MS);
+  if (firstTry.outcome === "done") return;
+  let formReady = firstTry.outcome === "form";
+  if (!formReady) {
+    // The panel opened but its form never rendered (2026-12-16: the frame stayed on its grey
+    // placeholders). A fresh homepage gets a fresh frame; nothing has been typed, so this is safe.
+    log(`login form not rendered ${LOGIN_FORM_STALL_MS / 1000}s after opening the panel (${await loginFrameState(page)}) — loading the homepage again`);
+    await openLoginPanel(page, frame);
+    const secondTry = await waitForPanelForm(page, frame, recorder, rut, password, productSummaryBaseline, LOGIN_FORM_TIMEOUT_MS);
+    if (secondTry.outcome === "done") return;
+    formReady = secondTry.outcome === "form";
+  }
+  if (!formReady) {
+    // Whether the panel produced the iframe at all is the one fact the log needs: on 2026-09-21 the
+    // click went through and this branch fired 45 s later with nothing saved, so the night was
+    // unexplainable — the frame loads from the private-app host, and a stall there looks exactly like
+    // a panel that never opened.
+    const frameState = await loginFrameState(page);
+    const { base, frameText } = await saveLoginDiagnostics(
+      page,
+      frame,
+      `login form never appeared after opening the panel twice — ${frameState}`,
+    );
+    throw new Error(
+      `Login form never appeared after opening the panel, on two homepage loads (${frameState}; still on ${page.url()}). ` +
+        `The login frame shows: «${excerpt(frameText)}» — evidence in ${base}.{png,txt}`,
+    );
+  }
+  await submitPanelForm(page, frame, recorder, rut, password, productSummaryBaseline);
+}
+
+/** Whether the homepage's login panel (or its iframe) is up: a click behind it is intercepted. */
+async function loginPanelIsOpen(page: Page): Promise<boolean> {
+  if ((await page.locator(SELECTOR.loginFrame).count().catch(() => 0)) > 0) return true;
+  return page
+    .locator(SELECTOR.loginPanel)
+    .first()
+    .isVisible()
+    .catch(() => false);
+}
+
+async function loginFrameState(page: Page): Promise<string> {
+  const frameElement = page.locator(SELECTOR.loginFrame).first();
+  return (await frameElement.count().catch(() => 0)) === 0
+    ? "no login iframe element in the page"
+    : `login iframe present (src ${(await frameElement.getAttribute("src").catch(() => null)) ?? "unset"})`;
+}
+
+/**
+ * Load the public homepage and click its login button. A blocked click is retried once after a
+ * second overlay sweep — unless the panel opened anyway, since a second click would land behind it.
+ */
+async function openLoginPanel(page: Page, frame: FrameLocator): Promise<void> {
   await page.goto(HOME_URL, { waitUntil: "domcontentloaded" });
   await assertNotBotBlocked(page);
 
@@ -571,35 +632,62 @@ async function loginViaHomepage(
   await dismissOverlays(page);
   try {
     await openPanel.click({ timeout: OPEN_PANEL_FIRST_TRY_MS });
+    return;
   } catch (err) {
+    if (await loginPanelIsOpen(page)) {
+      log(`login button click reported blocked (${firstLine(err)}), but the login panel is open — not clicking again`);
+      return;
+    }
     // A modal that rendered after the first sweep intercepts the click for the whole timeout, so
     // sweep again and retry once before giving up with the real selector error.
     log(`login button click blocked (${firstLine(err)}) — dismissing overlays and retrying`);
-    await dismissOverlays(page);
-    await openPanel.click();
   }
+  await dismissOverlays(page);
+  try {
+    await openPanel.click({ timeout: OPEN_PANEL_RETRY_MS });
+  } catch (err) {
+    if (await loginPanelIsOpen(page)) {
+      log(`login button click blocked again (${firstLine(err)}), but the login panel is open`);
+      return;
+    }
+    throw err;
+  }
+}
 
+/**
+ * Wait for what opening the panel led to: the panel's form (`form`), a still-valid session or the
+ * bank's two-step page, either of which this logs in through (`done`), or nothing within `timeoutMs`
+ * (`stalled`).
+ *
+ * The panel can also render the bank's connection-error card in place of the iframe (2026-09-25, when
+ * the frame's document failed to load right after a wake from hibernation): its «Volver a intentar» is
+ * clicked once and the wait starts over. A card that comes back after that fails the login with the
+ * bank's own words instead of running out the clock as «form never appeared».
+ */
+async function waitForPanelForm(
+  page: Page,
+  frame: FrameLocator,
+  recorder: Recorder,
+  rut: string,
+  password: string,
+  productSummaryBaseline: number,
+  timeoutMs: number,
+): Promise<{ outcome: "form" | "done" | "stalled" }> {
   const rutInput = frame.locator(SELECTOR.loginRut);
-  const passInput = frame.locator(SELECTOR.loginPass);
-
-  // Either the form renders, or a still-valid session sends us straight into the private app. The
-  // panel can also render the bank's connection-error card in place of the iframe (2026-09-25, when
-  // the frame's document failed to load right after a wake from hibernation): its «Volver a
-  // intentar» is clicked once and the wait starts over. A card that comes back after that fails the
-  // login with the bank's own words instead of running out the clock as «form never appeared».
-  let deadline = Date.now() + LOGIN_FORM_TIMEOUT_MS;
-  let formReady = false;
+  const started = Date.now();
+  let deadline = started + timeoutMs;
   let connectionRetried = false;
   while (Date.now() < deadline) {
     if (isLoggedIn(page)) {
       logStep("session still valid — skipping login");
       // The landing page loads the same way; its product-summary call is what the steps read.
       await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "saved_session");
-      return;
+      return { outcome: "done" };
     }
     if (await rutInput.isVisible().catch(() => false)) {
-      formReady = true;
-      break;
+      // Logged so the stall threshold can be sized from real nights.
+      log(`login form ready ${Math.round((Date.now() - started) / 1000)}s after opening the panel`);
+      return { outcome: "form" };
     }
     // Since 2026-12-08 the button can lead to the bank's two-step page instead of the panel's iframe.
     if (
@@ -615,7 +703,7 @@ async function loginViaHomepage(
       await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "two_step");
       logStep("logged in");
       clearLoginLatch("the bank accepted the login");
-      return;
+      return { outcome: "done" };
     }
     const connectionError = await loginPanelConnectionErrorText(page);
     if (connectionError) {
@@ -639,31 +727,25 @@ async function loginViaHomepage(
         .first()
         .waitFor({ state: "hidden", timeout: CONNECTION_RETRY_SETTLE_MS })
         .catch(() => undefined);
-      deadline = Date.now() + LOGIN_FORM_TIMEOUT_MS;
+      deadline = Date.now() + timeoutMs;
       continue;
     }
     await page.waitForTimeout(LOGIN_FORM_POLL_MS);
   }
-  if (!formReady) {
-    // Whether the panel produced the iframe at all is the one fact the log needs: on 2026-09-21 the
-    // click went through and this branch fired 45 s later with nothing saved, so the night was
-    // unexplainable — the frame loads from the private-app host, and a stall there looks exactly like
-    // a panel that never opened.
-    const frameElement = page.locator(SELECTOR.loginFrame).first();
-    const frameState =
-      (await frameElement.count().catch(() => 0)) === 0
-        ? "no login iframe element in the page"
-        : `login iframe present (src ${(await frameElement.getAttribute("src").catch(() => null)) ?? "unset"})`;
-    const { base, frameText } = await saveLoginDiagnostics(
-      page,
-      frame,
-      `login form never appeared after opening the panel — ${frameState}`,
-    );
-    throw new Error(
-      `Login form never appeared after opening the panel (${frameState}; still on ${page.url()}). ` +
-        `The login frame shows: «${excerpt(frameText)}» — evidence in ${base}.{png,txt}`,
-    );
-  }
+  return { outcome: "stalled" };
+}
+
+/** Type RUT and clave into the panel's form, submit it and wait for the private app's landing page. */
+async function submitPanelForm(
+  page: Page,
+  frame: FrameLocator,
+  recorder: Recorder,
+  rut: string,
+  password: string,
+  productSummaryBaseline: number,
+): Promise<void> {
+  const rutInput = frame.locator(SELECTOR.loginRut);
+  const passInput = frame.locator(SELECTOR.loginPass);
 
   logStep("logging in");
 

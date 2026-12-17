@@ -56,6 +56,12 @@ export const SELECTOR = {
    * matched, never an arbitrary button, so a real login prompt can't be dismissed by mistake.
    */
   closeModal: '[role="dialog"] button[aria-label="Cerrar modal"], [role="dialog"] button.modal-close',
+  /**
+   * The login panel the homepage button opens (`div.login-santander`, around the iframe). Its subtree
+   * covers the homepage, so a click on the button behind it is intercepted for the whole timeout
+   * (2026-12-16: the first click opened the panel late and the retry clicked behind it for 45 s).
+   */
+  loginPanel: "div.login-santander",
   /** The embedded login frame. Fields live inside it, not in the top-level document. */
   loginFrame: "#login-frame",
   loginRut: "#rut",
