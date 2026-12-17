@@ -100,17 +100,24 @@
 }
 
 /*
- * JetBrains Mono has no won sign, and Courier New's (the next face) is a thin glyph about
- * 78 % of a digit's height. This face takes it from Menlo, scaled to the digits' height:
- * JetBrains Mono's digits are 67.1 % of the font size tall, Menlo's ₩ 72.9 % (measured in
- * Chrome), so 92 %. Declared after the JetBrains Mono faces, so it wins for U+20A9 (the
- * browser tries a family's faces newest first).
+ * JetBrains Mono has no won sign, so the browser drew it from whatever local font came next,
+ * at a size and weight of its own (Courier New, Menlo: smaller or larger than the digits, and
+ * different in each browser). This face is Noto Sans Mono's ₩ alone (SIL OFL,
+ * Noto-Sans-Mono-OFL.txt; built by client/scripts/build-won-font.py), with its em resized so
+ * the glyph is JetBrains Mono's digit height (730/1000) and one cell wide (600/1000) at every
+ * weight. Declared after the JetBrains Mono faces, so it wins for U+20A9 (the browser tries a
+ * family's faces newest first); its line box is JetBrains Mono's, so a ₩ grows no line.
  */
 @font-face {
   font-family: "JetBrains Mono";
-  src: local("Menlo"), local("Menlo-Regular"), local("DejaVu Sans Mono"), local("Consolas");
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("../fonts/noto-sans-mono-won-wght.woff2") format("woff2-variations");
   unicode-range: U+20A9;
-  size-adjust: 92%;
+  ascent-override: 102%;
+  descent-override: 30%;
+  line-gap-override: 0%;
 }
 
 /* JetBrains Mono and Courier New share a 0.6 em advance; only the line box differs. */
