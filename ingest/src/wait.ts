@@ -84,16 +84,16 @@ export async function downloadTo(
   trigger: () => Promise<void>,
   timeoutMs = 90_000,
 ): Promise<string> {
+  // Taken off the stash inside `waitForFunction`, which runs in the page's own world under both
+  // drivers (patchright's `evaluate` would not see the page's globals; browser.ts `BrowserEngine`).
   const inline: Promise<CapturedDownload> = page
     .waitForFunction(
-      () => ((window as unknown as { __nwInlineDownloads?: unknown[] }).__nwInlineDownloads?.length ?? 0) > 0,
+      () => (window as unknown as { __nwInlineDownloads?: InlineDownload[] }).__nwInlineDownloads?.shift() ?? false,
       null,
       { timeout: timeoutMs },
     )
-    .then(async () => {
-      const entry = await page.evaluate(
-        () => (window as unknown as { __nwInlineDownloads: InlineDownload[] }).__nwInlineDownloads.shift()!,
-      );
+    .then(async (handle) => {
+      const entry = (await handle.jsonValue()) as InlineDownload;
       return { kind: "inline" as const, name: entry.name, bytes: decodeDataUrl(entry.href) };
     });
   const native: Promise<CapturedDownload> = page

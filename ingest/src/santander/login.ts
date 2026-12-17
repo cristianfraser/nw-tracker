@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { FrameLocator, Page } from "playwright-core";
+import type { FrameLocator, Locator, Page } from "playwright-core";
 import { ENDPOINT, HOME_URL, SELECTOR, STC_LOGIN_URL, TEXT } from "./routes.js";
 import type { Recorder } from "../capture.js";
 import { countApiCalls } from "../wait.js";
@@ -44,6 +44,33 @@ const DIRECT_LOGIN_TIMEOUT_MS = 20_000;
 const IDENTITY_BUTTON_TIMEOUT_MS = 10_000;
 /** Pause between polls for the landing page's call. */
 const LANDING_POLL_MS = 250;
+/** Range of the pause after each key when the login types key by key (`SANTANDER_LOGIN_KEYSTROKES`). */
+const KEY_PAUSE_MIN_MS = 70;
+const KEY_PAUSE_MAX_MS = 180;
+
+/**
+ * How the login puts the RUT and clave into their fields: `fill` sets each value at once (no key
+ * events); `keystrokes` presses each key with a human pause between them (`SANTANDER_LOGIN_KEYSTROKES`,
+ * an experiment: a value that arrives with no key events is an automation tell, and the bank turns
+ * some sessions away right after the clave is sent).
+ */
+export type FieldTyping = "fill" | "keystrokes";
+
+/**
+ * Put `text` into a cleared field. Key by key, a RUT is typed without its separators: the field
+ * formats it as it goes, and the callers compare it without them (`normalizeRut`).
+ */
+async function enterText(field: Locator, text: string, typing: FieldTyping, kind: "rut" | "secret"): Promise<void> {
+  if (typing === "fill") {
+    await field.fill(text);
+    return;
+  }
+  const keys = kind === "rut" ? text.replace(/[.\-\s]/g, "") : text;
+  for (const key of keys) {
+    await field.pressSequentially(key);
+    await field.page().waitForTimeout(KEY_PAUSE_MIN_MS + Math.random() * (KEY_PAUSE_MAX_MS - KEY_PAUSE_MIN_MS));
+  }
+}
 /**
  * How long the window may sit on the private app's own login page after the two-step page's
  * «Ingresar» before the login is read as bounced. Successful logins reach a private route in 5–7 s;
@@ -327,7 +354,7 @@ async function pageControls(page: Page): Promise<string[]> {
  * step one (the page opens on the clave). A confirmation step after the clave (push, SMS or e-mail
  * code) fails the login naming it: nothing unattended can answer one.
  */
-async function loginOnIdentityPage(page: Page, frame: FrameLocator, rut: string, password: string): Promise<void> {
+async function loginOnIdentityPage(page: Page, frame: FrameLocator, rut: string, password: string, typing: FieldTyping): Promise<void> {
   logStep("logging in (two-step login page)");
   const rutInput = page.locator(SELECTOR.identityRut);
   const passInputs = page.locator(`${SELECTOR.identityPass}:visible`);
@@ -344,7 +371,7 @@ async function loginOnIdentityPage(page: Page, frame: FrameLocator, rut: string,
   if ((await passInputs.count().catch(() => 0)) === 0) {
     await rutInput.click();
     await rutInput.clear();
-    await rutInput.fill(rut);
+    await enterText(rutInput, rut, typing, "rut");
     await rutInput.blur();
     const landed = await rutInput.inputValue();
     if (normalizeRut(landed) !== normalizeRut(rut)) {
@@ -383,7 +410,7 @@ async function loginOnIdentityPage(page: Page, frame: FrameLocator, rut: string,
   const passInput = passInputs.first();
   await passInput.click();
   await passInput.clear();
-  await passInput.fill(password);
+  await enterText(passInput, password, typing, "secret");
   // Never compare or log the secret itself; length is enough to catch a merged autofill.
   const passLength = (await passInput.inputValue()).length;
   if (passLength !== password.length) {
@@ -492,17 +519,17 @@ async function assertNotBotBlocked(page: Page): Promise<void> {
  * One attempt: a bounce throws `LoginBouncedError`, and the retry belongs to the caller, which
  * owns the browser (a retry in the browser that bounced often bounces again).
  */
-export async function login(page: Page, recorder: Recorder, rut: string, password: string): Promise<void> {
+export async function login(page: Page, recorder: Recorder, rut: string, password: string, typing: FieldTyping): Promise<void> {
   // Before any page: a re-login mid-run already has the first landing's call on record.
   const productSummaryBaseline = countApiCalls(recorder.calls, ENDPOINT.productSummary);
   const frame = page.frameLocator(SELECTOR.loginFrame);
   try {
-    await loginViaHomepage(page, frame, recorder, rut, password, productSummaryBaseline);
+    await loginViaHomepage(page, frame, recorder, rut, password, typing, productSummaryBaseline);
   } catch (err) {
     // A homepage with no login button (2026-12-08/09) typed nothing: the two-step page is tried.
     if (!(err instanceof HomepageLoginUnavailableError)) throw err;
     log(`${firstLine(err)} — trying the two-step login page instead`);
-    if (await loginDirect(page, frame, recorder, rut, password, productSummaryBaseline)) return;
+    if (await loginDirect(page, frame, recorder, rut, password, typing, productSummaryBaseline)) return;
     throw err;
   }
 }
@@ -520,6 +547,7 @@ async function loginDirect(
   recorder: Recorder,
   rut: string,
   password: string,
+  typing: FieldTyping,
   productSummaryBaseline: number,
 ): Promise<boolean> {
   try {
@@ -538,7 +566,7 @@ async function loginDirect(
       return true;
     }
     if (isIdentityLoginUrl(page.url()) && (await fields.isVisible().catch(() => false))) {
-      await loginOnIdentityPage(page, frame, rut, password);
+      await loginOnIdentityPage(page, frame, rut, password, typing);
       await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "two_step");
       logStep("logged in");
       clearLoginLatch("the bank accepted the login");
@@ -557,10 +585,11 @@ async function loginViaHomepage(
   recorder: Recorder,
   rut: string,
   password: string,
+  typing: FieldTyping,
   productSummaryBaseline: number,
 ): Promise<void> {
   await openLoginPanel(page, frame);
-  const firstTry = await waitForPanelForm(page, frame, recorder, rut, password, productSummaryBaseline, LOGIN_FORM_STALL_MS);
+  const firstTry = await waitForPanelForm(page, frame, recorder, rut, password, typing, productSummaryBaseline, LOGIN_FORM_STALL_MS);
   if (firstTry.outcome === "done") return;
   let formReady = firstTry.outcome === "form";
   if (!formReady) {
@@ -568,7 +597,7 @@ async function loginViaHomepage(
     // placeholders). A fresh homepage gets a fresh frame; nothing has been typed, so this is safe.
     log(`login form not rendered ${LOGIN_FORM_STALL_MS / 1000}s after opening the panel (${await loginFrameState(page)}) — loading the homepage again`);
     await openLoginPanel(page, frame);
-    const secondTry = await waitForPanelForm(page, frame, recorder, rut, password, productSummaryBaseline, LOGIN_FORM_TIMEOUT_MS);
+    const secondTry = await waitForPanelForm(page, frame, recorder, rut, password, typing, productSummaryBaseline, LOGIN_FORM_TIMEOUT_MS);
     if (secondTry.outcome === "done") return;
     formReady = secondTry.outcome === "form";
   }
@@ -588,7 +617,7 @@ async function loginViaHomepage(
         `The login frame shows: «${excerpt(frameText)}» — evidence in ${base}.{png,txt}`,
     );
   }
-  await submitPanelForm(page, frame, recorder, rut, password, productSummaryBaseline);
+  await submitPanelForm(page, frame, recorder, rut, password, typing, productSummaryBaseline);
 }
 
 /** Whether the homepage's login panel (or its iframe) is up: a click behind it is intercepted. */
@@ -670,6 +699,7 @@ async function waitForPanelForm(
   recorder: Recorder,
   rut: string,
   password: string,
+  typing: FieldTyping,
   productSummaryBaseline: number,
   timeoutMs: number,
 ): Promise<{ outcome: "form" | "done" | "stalled" }> {
@@ -699,7 +729,7 @@ async function waitForPanelForm(
         .isVisible()
         .catch(() => false))
     ) {
-      await loginOnIdentityPage(page, frame, rut, password);
+      await loginOnIdentityPage(page, frame, rut, password, typing);
       await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "two_step");
       logStep("logged in");
       clearLoginLatch("the bank accepted the login");
@@ -742,6 +772,7 @@ async function submitPanelForm(
   recorder: Recorder,
   rut: string,
   password: string,
+  typing: FieldTyping,
   productSummaryBaseline: number,
 ): Promise<void> {
   const rutInput = frame.locator(SELECTOR.loginRut);
@@ -753,7 +784,7 @@ async function submitPanelForm(
   // the field's formatter, producing an invalid RUT and an unexplained login failure.
   await rutInput.click();
   await rutInput.clear();
-  await rutInput.fill(rut);
+  await enterText(rutInput, rut, typing, "rut");
   // The RUT reformats on blur, so verify after it — comparing without separators.
   await rutInput.blur();
   const landed = await rutInput.inputValue();
@@ -763,7 +794,7 @@ async function submitPanelForm(
 
   await passInput.click();
   await passInput.clear();
-  await passInput.fill(password);
+  await enterText(passInput, password, typing, "secret");
   // Never compare or log the secret itself; length is enough to catch a merged autofill.
   const passLength = (await passInput.inputValue()).length;
   if (passLength !== password.length) {

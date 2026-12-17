@@ -15,6 +15,7 @@ import { assertValidSteps, shouldRunStep } from "../steps.js";
 import type { RunOptions, StepResult } from "../runTypes.js";
 import { isPrivateAppUrl, login, LoginBouncedError } from "./login.js";
 import { assertLoginNotLatched } from "./loginLatch.js";
+import { readSantanderExperiments } from "./experiments.js";
 import { LOGIN_HOSTS } from "./routes.js";
 import { fetchCardMovements, fetchCardStatements } from "./cards.js";
 import { fetchCheckingMovements } from "./checking.js";
@@ -119,6 +120,8 @@ export async function runSantander(opts: RunOptions): Promise<number> {
   // Before the run guard records an attempt: a latched rejection is not a run, it is a refusal.
   assertLoginNotLatched(config.keychain_service, config.rut, opts.force);
   const password = readKeychainSecret(config.keychain_service, config.rut);
+  const experiments = readSantanderExperiments();
+  log(`login: typing ${experiments.typing}, driver ${experiments.engine}`);
   assertRunAllowed("santander", opts.minIntervalMinutes, opts.force);
   for (const dir of sweepStaleRetryProfiles(os.tmpdir(), Date.now())) log(`removed a killed run's throwaway profile ${dir}`);
   const stamp = runStampNow();
@@ -146,8 +149,8 @@ export async function runSantander(opts: RunOptions): Promise<number> {
     const profileDir = throwaway ? fs.mkdtempSync(path.join(os.tmpdir(), RETRY_PROFILE_PREFIX)) : null;
     const cleanup = profileDir ? () => fs.rmSync(profileDir, { recursive: true, force: true }) : undefined;
     const context = await (profileDir
-      ? launchBrowser({ profileDir, headless: false, background: opts.background })
-      : launchBrowser({ bank: "santander", headless: false, background: opts.background })
+      ? launchBrowser({ profileDir, headless: false, background: opts.background, engine: experiments.engine })
+      : launchBrowser({ bank: "santander", headless: false, background: opts.background, engine: experiments.engine })
     ).catch((err: unknown) => {
       cleanup?.();
       throw err;
@@ -157,7 +160,7 @@ export async function runSantander(opts: RunOptions): Promise<number> {
       recorder.attach(page);
       recorder.currentStep = "login";
       try {
-        await login(page, recorder, config.rut, password);
+        await login(page, recorder, config.rut, password, experiments.typing);
       } catch (err) {
         // The login is no step: its failure (a bounce back to the login page included) leaves its frames here.
         await recorder.trace?.writeStepEnd(page, "login", false);
@@ -254,7 +257,7 @@ export async function runSantander(opts: RunOptions): Promise<number> {
         // read on a still window (`sessionIsLoggedIn`): judged mid-redirect it once read logged in.
         if (!session.page.isClosed() && !(await sessionIsLoggedIn(session.page))) {
           log(`session is no longer logged in before "${name}" — logging in again`);
-          await login(session.page, recorder, config.rut, password);
+          await login(session.page, recorder, config.rut, password, experiments.typing);
         }
         recorder.currentStep = stepName;
         const detail = await run(session.page);

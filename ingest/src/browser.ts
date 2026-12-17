@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
+import { chromium as patchrightChromium } from "patchright-core";
 import { ensureDir, resolveBrowserProfileDir } from "./paths.js";
 import type { BankName } from "./config.js";
 import { log } from "./log.js";
@@ -16,7 +17,22 @@ export type LaunchOptions = {
   /** Park the window off-screen: a real (non-headless) Chrome the user never sees. */
   background?: boolean;
   slowMoMs?: number;
+  /** Which driver launches Chrome (`SANTANDER_BROWSER_PATCHRIGHT`, an experiment); Playwright when unset. */
+  engine?: BrowserEngine;
 };
+
+/**
+ * `patchright` = patchright-core, a Playwright fork that leaves out the CDP traces a page can see
+ * (Runtime.enable, the automation switches, `navigator.webdriver`). Same API: its context is used as
+ * Playwright's. Two differences callers must respect: `page.evaluate` runs in an isolated world (it
+ * sees the DOM, not the page's own globals; `waitForFunction` runs in the page's world, so globals
+ * such as `window.__nwInlineDownloads` are read through it), and init scripts arrive as an injected
+ * `<script>` in each HTML document.
+ */
+export type BrowserEngine = "playwright" | "patchright";
+
+/** Patchright's window size: a plain switch, no viewport emulation (an emulated viewport is a tell). */
+const PATCHRIGHT_WINDOW_ARGS = ["--window-size=1440,900"];
 
 /**
  * Santander's edge blocks headless Chrome — both the classic mode and `--headless=new`
@@ -202,23 +218,42 @@ export async function launchBrowser(opts: LaunchOptions): Promise<BrowserContext
   log(`Chrome profile: ${profileDir}`);
   if (opts.background) log("background mode — window parked off-screen");
   const releaseDisplay = keepDisplayAwake();
-  const context = await chromium.launchPersistentContext(profileDir, {
+  const engine = opts.engine ?? "playwright";
+  const common = {
     channel: "chrome",
     headless: opts.headless,
-    // No flag Chrome considers "unsupported" — each one raises an infobar that is itself a tell.
-    args: [...COMMON_ARGS, ...(opts.background ? OFF_SCREEN_ARGS : [])],
     ignoreDefaultArgs: ["--enable-automation"],
     // Playwright disables Chromium's sandbox by default, which both weakens a browser that signs
     // into a bank and raises "You are using an unsupported command-line flag: --no-sandbox".
     chromiumSandbox: true,
     slowMo: opts.slowMoMs,
     acceptDownloads: true,
-    viewport: { width: 1440, height: 900 },
-    locale: "es-CL",
-    timezoneId: "America/Santiago",
-  });
+  };
+  // No flag Chrome considers "unsupported" — each one raises an infobar that is itself a tell.
+  const args = [...COMMON_ARGS, ...(opts.background ? OFF_SCREEN_ARGS : [])];
+  let context: BrowserContext;
+  if (engine === "patchright") {
+    log("browser driver: patchright (experiment)");
+    // Patchright's advice: no viewport, locale or timezone emulation (each is a CDP override a page
+    // can notice); the machine's own zone is Santiago, and the window size is a plain switch.
+    // Its context type is its own copy of Playwright's; the API is the same.
+    context = (await patchrightChromium.launchPersistentContext(profileDir, {
+      ...common,
+      args: [...args, ...PATCHRIGHT_WINDOW_ARGS],
+      viewport: null,
+    })) as unknown as BrowserContext;
+  } else {
+    context = await chromium.launchPersistentContext(profileDir, {
+      ...common,
+      args,
+      viewport: { width: 1440, height: 900 },
+      locale: "es-CL",
+      timezoneId: "America/Santiago",
+    });
+  }
   context.on("close", releaseDisplay);
-  await context.addInitScript(HIDE_WEBDRIVER_INIT_SCRIPT);
+  // Patchright removes `navigator.webdriver` itself; redefining it would be a trace of its own.
+  if (engine === "playwright") await context.addInitScript(HIDE_WEBDRIVER_INIT_SCRIPT);
   await context.addInitScript(CAPTURE_INLINE_DOWNLOADS_INIT_SCRIPT);
   return context;
 }
