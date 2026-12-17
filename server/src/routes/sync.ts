@@ -13,6 +13,7 @@ import {
   appMessagesAttention,
   listAppMessages,
   markAllNotificationsRead,
+  markNotificationRead,
   resolveAppMessagesByHand,
   unreadNotificationCount,
 } from "../appMessages.js";
@@ -309,6 +310,15 @@ app.post("/api/messages/mark-read", (_req, res) => {
   const marked = markAllNotificationsRead();
   res.json({ marked });
 });
+
+// One notification read: `marked` 1, or 0 when it already was; 404 for an id no notification has.
+app.post("/api/messages/:id/read", writeHandler((req, res) => {
+  const raw = String(req.params.id ?? "");
+  if (!/^[1-9]\d*$/.test(raw)) throw new InputError("id must be a positive integer");
+  const marked = markNotificationRead(Number(raw));
+  if (marked == null) throw new InputError(`No notification has the id ${raw}`, 404);
+  res.json({ marked });
+}));
 
 // End an open condition by hand (the user knows): its open notifications are resolved and read.
 app.post("/api/messages/resolve", writeHandler((req, res) => {

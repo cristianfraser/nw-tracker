@@ -701,6 +701,17 @@ export function useMarkMessagesReadMutation() {
   });
 }
 
+/** Marks one notification read; a one-shot notice leaves «Needs attention» and the badge drops. */
+export function useMarkMessageReadMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.markMessageRead(id),
+    onSuccess: () => {
+      void invalidateResources(queryClient, resources.messageReadState());
+    },
+  });
+}
+
 /** Resolves an open condition by hand; it leaves «Needs attention» and its job row's count. */
 export function useResolveMessageConditionMutation() {
   const queryClient = useQueryClient();

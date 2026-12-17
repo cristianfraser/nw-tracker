@@ -1057,6 +1057,7 @@
       "allClear": "Todo en orden: nada requiere atención.",
       "showJob": "Ver el trabajo #{{id}} en la cola",
       "markRead": "Marcar todo como leído",
+      "markOneRead": "Marcar como leído",
       "markReadPending": "Marcando…",
       "repeated": "Informado {{count}} veces desde {{since}}.",
       "resolve": "Resolver",

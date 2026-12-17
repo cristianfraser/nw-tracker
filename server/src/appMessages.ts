@@ -206,6 +206,20 @@ export function unreadNotificationCount(): number {
   return row.c ?? 0;
 }
 
+/**
+ * Mark one notification read (the Activity page's «mark read» on a one-shot notice). 1 when it was
+ * unread, 0 when already read; null when no notification has that id (a `log` has no read state).
+ * A condition's notification stays listed until it is resolved: reading it only clears the badge.
+ */
+export function markNotificationRead(id: number): number | null {
+  const row = db.prepare(`SELECT read_at FROM app_messages WHERE id = ? AND kind = 'notification'`).get(id) as
+    | { read_at: string | null }
+    | undefined;
+  if (!row) return null;
+  if (row.read_at != null) return 0;
+  return db.prepare(`UPDATE app_messages SET read_at = datetime('now') WHERE id = ? AND read_at IS NULL`).run(id).changes;
+}
+
 export function markAllNotificationsRead(): number {
   const r = db
     .prepare(

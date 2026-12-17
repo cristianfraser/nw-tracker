@@ -264,6 +264,51 @@ describe("attention", () => {
   });
 });
 
+describe("POST /api/messages/:id/read", () => {
+  let server: Server;
+  let base = "";
+  beforeAll(async () => {
+    const app = express();
+    app.use(express.json());
+    registerSyncRoutes(app);
+    server = await new Promise<Server>((resolve) => {
+      const started: Server = app.listen(0, "127.0.0.1", () => resolve(started));
+    });
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+  afterEach(() => {
+    db.prepare(`DELETE FROM app_messages WHERE title LIKE ?`).run(`${PREFIX}read-one%`);
+  });
+
+  const post = async (id: number | string) => {
+    const res = await fetch(`${base}/api/messages/${id}/read`, { method: "POST" });
+    return { status: res.status, json: (await res.json()) as unknown };
+  };
+  const readAt = (id: number) => (db.prepare(`SELECT read_at FROM app_messages WHERE id = ?`).get(id) as { read_at: string | null }).read_at;
+
+  it("marks only that notification read, and leaves the unread finding list", async () => {
+    const one = insertAppMessage("notification", `${PREFIX}read-one a`, "1")!;
+    const other = insertAppMessage("notification", `${PREFIX}read-one b`, "2")!;
+    expect(await post(one)).toEqual({ status: 200, json: { marked: 1 } });
+    expect(readAt(one)).not.toBeNull();
+    expect(readAt(other)).toBeNull();
+    const unread = appMessagesAttention().unread.map((m) => m.id);
+    expect(unread).not.toContain(one);
+    expect(unread).toContain(other);
+    expect(await post(one)).toEqual({ status: 200, json: { marked: 0 } });
+  });
+
+  it("refuses a log, an unknown id and a malformed one", async () => {
+    const log = insertAppMessage("log", `${PREFIX}read-one log`, "1")!;
+    expect((await post(log)).status).toBe(404);
+    expect((await post(999_999_999)).status).toBe(404);
+    expect((await post("abc")).status).toBe(400);
+  });
+});
+
 describe("POST /api/messages/resolve", () => {
   const KEY = "vitest-resolve:a";
   const clean = () => db.prepare(`DELETE FROM app_messages WHERE condition_key LIKE 'vitest-resolve:%'`).run();

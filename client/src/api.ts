@@ -969,6 +969,8 @@ export const api = {
       `/api/usage/endpoint-trend?${new URLSearchParams({ ...series, days: String(days) })}`
     ),
   markMessagesRead: () => j<{ marked: number }>("/api/messages/mark-read", { method: "POST" }),
+  /** One notification read (a one-shot notice on the Activity page). */
+  markMessageRead: (id: number) => j<{ marked: number }>(`/api/messages/${id}/read`, { method: "POST" }),
   /** End an open condition by hand: its open notifications are resolved and read. */
   resolveMessageCondition: (body: SyncReq.ResolveMessageCondition) =>
     j<import("./types").AppMessagesResolveResponse>("/api/messages/resolve", {

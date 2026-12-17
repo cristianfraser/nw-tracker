@@ -3043,6 +3043,10 @@
         "en": "Mark all read",
         "es": "Marcar todo como leído"
       },
+      "markOneRead": {
+        "en": "Mark read",
+        "es": "Marcar como leído"
+      },
       "markReadPending": {
         "en": "Marking…",
         "es": "Marcando…"
