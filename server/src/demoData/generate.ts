@@ -83,7 +83,7 @@ import { buildPanelAccountNotes, buildPanelCashAccountNotes } from "../panelAcco
 import { DEMO_AFP_MODELO_CSV_PATH, parseDemoAfpModeloCsv } from "./demoRealMarket.js";
 import { dbMarketReader, declareDemoInstruments, DEMO_TICKERS, writeSyntheticMarket, type MarketReader } from "./market.js";
 import { requireMarketSymbol } from "../marketSymbols.js";
-import { addDays, addMonths, BTC_TICKER, type Month, type Person, type Ymd } from "./person.js";
+import { addDays, addMonths, BTC_TICKER, ETH_TICKER, type Month, type Person, type Ymd } from "./person.js";
 import {
   renderCardStatements,
   renderCartolas,
@@ -171,7 +171,10 @@ function createAccounts(person: Person): Map<Acct, number> {
   ids.set("brokerUsd", createAccount(ensureAssetGroup("cash_eqs__cash_savings__broker_usd__usd", "Broker USD", "cash_eqs__cash_savings"), "Broker USD", { key: buildPanelCashAccountNotes("usd", "broker_usd") }));
   if (person.btc) {
     ids.set("exchangeClp", createAccount(ensureAssetGroup("brokerage_crypto__buda_clp", "Exchange CLP", "brokerage_crypto"), "Exchange CLP", { key: BUDA_ACCOUNT_IMPORT_KEY }));
-    ids.set("btc", createAccount(g("brokerage_crypto__bitcoin"), "Bitcoin", { ticker: "BTC-USD" }));
+    ids.set("btc", createAccount(g("brokerage_crypto__bitcoin"), "Bitcoin", { ticker: BTC_TICKER }));
+    if (person.eth) ids.set("eth", createAccount(g("brokerage_crypto__eth"), "Ether", { ticker: ETH_TICKER }));
+  } else if (person.eth) {
+    throw new Error("demo: Ether needs Bitcoin, which opens the exchange account");
   }
   // A themed group's asset group sits under its parent's (Brokerage, or Stocks); the leaf of each of
   // its tickers moves under it — a seeded leaf (SPY's) included.
@@ -836,6 +839,7 @@ function applyColors(person: Person, ids: Map<Acct, number>): void {
     ["ibkrUsd", "200,40,40"],
     ["dap", "120,160,200"],
     ["btc", "234,179,8"],
+    ["eth", "98,126,234"],
     ["stock:NVDA", "118,185,0"],
     ["stock:SPY", "35,55,217"],
     ["card:main", "75,153,189"],
@@ -886,7 +890,7 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
 
   seedHolidayCalendars();
   // The instruments first: the registry decides every holding's calendar and currency.
-  declareDemoInstruments([...person.brokerTickers, ...(person.btc ? [BTC_TICKER] : [])]);
+  declareDemoInstruments([...person.brokerTickers, ...(person.btc ? [BTC_TICKER] : []), ...(person.eth ? [ETH_TICKER] : [])]);
   const ids = createAccounts(person);
   writePlaces(person, ids);
   // The owner as the bank prints its own transfers (`owner_identity`, migration 277).

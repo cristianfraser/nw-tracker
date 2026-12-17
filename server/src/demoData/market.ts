@@ -17,7 +17,7 @@ import { registerInstrument, type InstrumentFacts, type MarketQuoteCurrency, typ
 import { upsertSpAfpFundUnits, type SpAfpFundUnitRow } from "../spAfpFundUnits.js";
 import { stream } from "./rng.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
-import { addDays, addMonths, BTC_TICKER, DEMO_PERSON, type Month, type Person, type Ymd } from "./person.js";
+import { addDays, addMonths, BTC_TICKER, DEMO_PERSON, ETH_TICKER, type Month, type Person, type Ymd } from "./person.js";
 import { isMarketTradingDay, requireMarket } from "../marketSession.js";
 
 /**
@@ -81,6 +81,7 @@ export const DEMO_TICKERS: DemoInstrument[] = [
   { ticker: "6857.T", firstUse: "2025-09-01", market_kind: "tokyo", quote_currency: "jpy", display_symbol: "6857", name: "Advantest Corporation", instrument_type: "EQUITY", leafName: "Advantest", boardLot: 100 },
   { ticker: "0981.HK", firstUse: "2025-09-01", market_kind: "hong_kong", quote_currency: "hkd", display_symbol: "0981", name: "Semiconductor Manufacturing International Corporation", instrument_type: "EQUITY", leafName: "SMIC", boardLot: 500 },
   { ticker: BTC_TICKER, firstUse: "2018-06-01", market_kind: "crypto24", quote_currency: "usd", display_symbol: BTC_TICKER, name: "Bitcoin USD", instrument_type: "CRYPTOCURRENCY" },
+  { ticker: ETH_TICKER, firstUse: "2020-06-01", market_kind: "crypto24", quote_currency: "usd", display_symbol: ETH_TICKER, name: "Ethereum USD", instrument_type: "CRYPTOCURRENCY" },
 ];
 
 /** The declared facts of a demo instrument, as `registerInstrument` takes them. */
@@ -137,6 +138,7 @@ const EQUITY_ANCHORS: Record<string, readonly Anchor[]> = {
   "6857.T": [["2025-01-06", 9_300], ["2025-04-09", 5_190], ["2025-06-30", 10_660], ["2025-09-30", 14_650], ["2025-11-04", 21_780], ["2025-12-30", 19_640], ["2026-03-02", 25_800], ["2026-06-01", 25_680], ["2026-09-01", 33_380], ["2026-12-01", 28_060], ["2026-12-31", 25_700]],
   "0981.HK": [["2025-01-02", 29], ["2025-04-09", 43.25], ["2025-06-30", 44.7], ["2025-09-30", 79.55], ["2025-11-03", 72.85], ["2025-12-30", 72.5], ["2026-03-02", 64.6], ["2026-06-01", 79.45], ["2026-09-01", 68.85], ["2026-12-01", 53.3], ["2026-12-31", 50.85]],
   [BTC_TICKER]: [["2015-01-01", 315], ["2016-01-01", 430], ["2017-12-17", 19_100], ["2018-12-15", 3_250], ["2019-06-26", 12_900], ["2020-03-12", 4_900], ["2021-04-14", 63_500], ["2021-07-20", 29_800], ["2021-11-08", 67_500], ["2022-11-21", 15_800], ["2024-03-14", 73_000], ["2024-12-17", 106_000], ["2025-04-08", 77_000], ["2025-10-06", 124_000], ["2026-12-31", 110_000]],
+  [ETH_TICKER]: [["2018-01-13", 1_400], ["2018-12-15", 85], ["2020-03-12", 110], ["2021-05-12", 4_200], ["2021-07-20", 1_800], ["2021-11-08", 4_800], ["2022-06-18", 990], ["2024-03-12", 4_050], ["2025-04-08", 1_450], ["2025-08-24", 4_900], ["2026-12-31", 3_800]],
 };
 
 const FX_ANCHORS: readonly Anchor[] = [
@@ -188,7 +190,7 @@ export function anchorValue(anchors: readonly Anchor[], d: Ymd): number {
  */
 export function writeSyntheticMarket(person: Person, fromMonth: Month, lastDay: Ymd, modeloRows: SpAfpFundUnitRow[]): void {
   const seed = person.seed;
-  const tickers = new Set([...person.brokerTickers, ...(person.btc ? [BTC_TICKER] : [])]);
+  const tickers = new Set([...person.brokerTickers, ...(person.btc ? [BTC_TICKER] : []), ...(person.eth ? [ETH_TICKER] : [])]);
   const insFx = db.prepare(`INSERT OR REPLACE INTO fx_daily (date, clp_per_usd) VALUES (?, ?)`);
   const insFxB = db.prepare(`INSERT OR REPLACE INTO fx_daily_bcentral (date, clp_per_usd) VALUES (?, ?)`);
   const insUf = db.prepare(`INSERT OR REPLACE INTO uf_daily (date, clp_per_uf) VALUES (?, ?)`);

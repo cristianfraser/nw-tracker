@@ -37,7 +37,9 @@ import { demoBoardLot, demoTickerFirstUse, type MarketReader } from "./market.js
 import {
   addDays,
   addMonths,
+  BTC_TICKER,
   daysInMonth,
+  ETH_TICKER,
   monthOf,
   monthsBetween,
   ymd,
@@ -71,6 +73,7 @@ export type Acct =
   | CashAcct
   | "dap"
   | "btc"
+  | "eth"
   | "apvA"
   | "apvB"
   | "afpModelo"
@@ -848,6 +851,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
     plays: PLAYS,
     dividendPerShareUsd: DIVIDEND_PER_SHARE_USD,
     btc: BTC,
+    eth: ETH,
     checkingBand: CHECKING_BAND,
     savingsBand: SAVINGS_BAND,
     apv: APV,
@@ -2109,31 +2113,37 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
       if (ibkrUcitsBuying(month) && contractor) {
         depositBrokerUsd(brokerDay, Math.min(person.ibkr!.ucits!.monthlyUsd, usdFree(brokerDay)), "ibkrUsd");
       }
-      if (BTC && month >= BTC.from && month <= BTC.to && hasChecking) {
-        const lump = BTC.lump && monthOf(BTC.lump.date) === month ? BTC.lump.clp : 0;
-        const clp = BTC.monthlyClp + lump;
+      // The coins: each month's DCA (inside its span) and its lump, bought through the exchange.
+      for (const [acct, ticker, symbol, plan] of [
+        ["btc", BTC_TICKER, "BTC", BTC],
+        ["eth", ETH_TICKER, "ETH", ETH],
+      ] as const) {
+        if (!plan || !hasChecking) continue;
+        const dca = month >= plan.from && month <= plan.to ? plan.monthlyClp : 0;
+        const lump = plan.lump && monthOf(plan.lump.date) === month ? plan.lump.clp : 0;
+        const clp = dca + lump;
+        if (clp === 0) continue;
         const day = businessDayOnOrBefore(ymd(month, 17));
-        if (day <= today) {
-          ensureClp(day, clp);
-          book.transfer({ from: "checking", to: "exchangeClp", date: day, clp, flowKind: null, note: "Exchange|depósito" }, { account: "checking", description: "TRANSF A CRYPTO EXCHANGE SPA", side: "from" });
-          // The exchange quotes the day's price and keeps 0,5 % of the pesos as its commission.
-          const priceClp = market.close("BTC-USD", day) * market.fx(day);
-          const btcUnits = Math.round((clp / priceClp) * 0.995 * 1e8) / 1e8;
-          const feeClp = Math.max(0, Math.round(clp - priceClp * btcUnits));
-          book.addUnits("btc", btcUnits, 8);
-          book.single({ type: "single", account: "exchangeClp", date: day, amount: -clp, currency: "clp", note: "Exchange|compra BTC" });
-          book.single({
-            type: "single",
-            account: "btc",
-            date: day,
-            amount: clp,
-            currency: "clp",
-            note: "Exchange|compra BTC",
-            units: btcUnits,
-            cryptoKind: "buy",
-            exchangeTrade: { priceClp, feeClp },
-          });
-        }
+        if (day > today) continue;
+        ensureClp(day, clp);
+        book.transfer({ from: "checking", to: "exchangeClp", date: day, clp, flowKind: null, note: "Exchange|depósito" }, { account: "checking", description: "TRANSF A CRYPTO EXCHANGE SPA", side: "from" });
+        // The exchange quotes the day's price and keeps 0,5 % of the pesos as its commission.
+        const priceClp = market.close(ticker, day) * market.fx(day);
+        const units = Math.round((clp / priceClp) * 0.995 * 1e8) / 1e8;
+        const feeClp = Math.max(0, Math.round(clp - priceClp * units));
+        book.addUnits(acct, units, 8);
+        book.single({ type: "single", account: "exchangeClp", date: day, amount: -clp, currency: "clp", note: `Exchange|compra ${symbol}` });
+        book.single({
+          type: "single",
+          account: acct,
+          date: day,
+          amount: clp,
+          currency: "clp",
+          note: `Exchange|compra ${symbol}`,
+          units,
+          cryptoKind: "buy",
+          exchangeTrade: { priceClp, feeClp },
+        });
       }
       // The mutual fund: a fixed monthly deposit buys cuotas at the day's value.
       if (person.fund && month >= person.fund.from && allowDca) {

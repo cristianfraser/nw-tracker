@@ -615,7 +615,8 @@ const PLAYS: Play[] = [
   { kind: "sell", date: "2026-03-10", ticker: "CFIETFIPSA.SN", fraction: 0.4 },
   { kind: "buy", date: "2026-05-12", ticker: "OILK", usd: 5_000 },
   { kind: "buy", date: "2026-05-12", ticker: "LNG", usd: 5_000 },
-  { kind: "sell", date: "2026-06-23", ticker: "OILK", fraction: 1 },
+  // Half the oil trade taken off when the strait reopened; the other half kept as a hedge.
+  { kind: "sell", date: "2026-06-23", ticker: "OILK", fraction: 0.5 },
   // The memory play, at IBKR in dollars: the two Korean memory makers on the Korea Exchange.
   { kind: "buy", date: "2025-06-16", ticker: "000660.KS", usd: 4_000 },
   { kind: "buy", date: "2025-06-16", ticker: "005930.KS", usd: 3_000 },
@@ -766,12 +767,18 @@ export type OptionsWheel = {
  */
 const OPTIONS_WHEEL: OptionsWheel = { from: "2025-01", everyMonths: 3, tradeDay: 15, otmPct: 5, targetDays: 45, premiumPctOfStrikePerDay: 0.04, strikeStep: 1 };
 export const BTC_TICKER = "BTC-USD";
+export const ETH_TICKER = "ETH-USD";
 
 /** Quarterly dividend per share (USD), by ticker; paid in Mar/Jun/Sep/Dec, 15 % withheld. */
 const DIVIDEND_PER_SHARE_USD: Record<string, number> = { SPY: 1.55, AAPL: 0.23, MSFT: 0.65, INTC: 0.3, LNG: 0.45 };
 
 /** Bitcoin: monthly DCA through the exchange plus a lump at the 2018 bottom. */
-const BTC = { from: "2018-06" as Month, to: "2019-12" as Month, monthlyClp: 50_000, lump: { date: "2018-12-14" as Ymd, clp: 400_000 } };
+const BTC: CoinPlan = { from: "2018-06" as Month, to: "2019-12" as Month, monthlyClp: 50_000, lump: { date: "2018-12-14" as Ymd, clp: 400_000 } };
+/** Ether: a smaller DCA through the same exchange in 2020, plus a lump at the 2022 bottom. */
+const ETH: CoinPlan = { from: "2020-06" as Month, to: "2020-12" as Month, monthlyClp: 40_000, lump: { date: "2022-06-17" as Ymd, clp: 300_000 } };
+
+/** A coin bought through the exchange: a monthly DCA over a span, plus an optional lump (its month may lie outside the span). */
+export type CoinPlan = { from: Month; to: Month; monthlyClp: number; lump: { date: Ymd; clp: number } | null };
 
 
 /**
@@ -833,7 +840,9 @@ export type Person = {
   /** Brokerage groups the stocks are filed in by theme (a ticker in none stays under Stocks). */
   brokerageThemes: BrokerageTheme[];
   dividendPerShareUsd: Record<string, number>;
-  btc: { from: Month; to: Month; monthlyClp: number; lump: { date: Ymd; clp: number } | null } | null;
+  btc: CoinPlan | null;
+  /** Ether through the same exchange (null: none); needs `btc`, which opens the exchange account. */
+  eth: CoinPlan | null;
   /** A Fintual-style mutual fund: a monthly deposit from checking buys its cuotas (null: none). */
   fund: { name: string; from: Month; monthlyClp: number } | null;
   /** The band checking keeps, and the one the savings vehicles keep (on checking when there is none). */
@@ -891,6 +900,7 @@ export const DEMO_PERSON: Person = {
   brokerageThemes: BROKERAGE_THEMES,
   dividendPerShareUsd: DIVIDEND_PER_SHARE_USD,
   btc: BTC,
+  eth: ETH,
   fund: null,
   checkingBand: CHECKING_BAND,
   savingsBand: SAVINGS_BAND,
@@ -983,6 +993,7 @@ export function testPerson(today: Ymd): Person {
     brokerageThemes: [],
     dividendPerShareUsd: { SPY: 1.55, AAPL: 0.23 },
     btc: null,
+    eth: null,
     fund: { name: "Fondo Moderado", from: back(16), monthlyClp: 120_000 },
     checkingBand: CHECKING_BAND,
     savingsBand: SAVINGS_BAND,

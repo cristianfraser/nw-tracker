@@ -34,6 +34,12 @@ export type DeploymentProfile = {
   marketAwakeGate: boolean;
   /** The usage log is written to the demo's analytics file, not the main DB (`usageDb.ts`). */
   usageInAnalyticsDb: boolean;
+  /**
+   * The dashboard dims the accounts of a stale sync source (`syncStatusPayload().stale_dimming`).
+   * Off on the demo: its sources sync only while someone browses, so a first visit would see
+   * every market account dimmed for staleness the demo makes by design.
+   */
+  dimsStaleSyncAccounts: boolean;
 };
 
 export type ServerConfig = {
@@ -230,6 +236,7 @@ export function parseServerConfig(env: NodeJS.ProcessEnv): ServerConfig {
       afpUnoOfficialSource: demo ? "uno_api" : "sp",
       marketAwakeGate: demo,
       usageInAnalyticsDb: demo,
+      dimsStaleSyncAccounts: !demo,
     },
     backgroundJobs,
     globalSync: {
