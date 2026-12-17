@@ -33,6 +33,8 @@ export type DemoInstrument = {
   display_symbol: string;
   name: string;
   instrument_type: string;
+  /** A short company name for a listing whose display symbol is a bare code: the account reads «Samsung (005930)». */
+  shortName?: string;
   /** The exchange's trading unit: a Tokyo share trades in 100s, a Hong Kong one in its board lot (default 1). */
   boardLot?: number;
 };
@@ -72,12 +74,12 @@ export const DEMO_TICKERS: DemoInstrument[] = [
   { ticker: "CSPX.L", firstUse: "2023-05-01", market_kind: "london", quote_currency: "usd", display_symbol: "CSPX", name: "iShares Core S&P 500 UCITS ETF USD (Acc)", instrument_type: "ETF" },
   { ticker: "VWRA.L", firstUse: "2023-05-01", market_kind: "london", quote_currency: "usd", display_symbol: "VWRA", name: "Vanguard FTSE All-World UCITS ETF USD Accumulation", instrument_type: "ETF" },
   // The memory play (2025-06, at IBKR): the two Korean memory makers on the Korea Exchange, in won.
-  { ticker: "000660.KS", firstUse: "2025-06-01", market_kind: "seoul", quote_currency: "krw", display_symbol: "000660", name: "SK hynix Inc.", instrument_type: "EQUITY" },
-  { ticker: "005930.KS", firstUse: "2025-06-01", market_kind: "seoul", quote_currency: "krw", display_symbol: "005930", name: "Samsung Electronics Co., Ltd.", instrument_type: "EQUITY" },
+  { ticker: "000660.KS", firstUse: "2025-06-01", market_kind: "seoul", quote_currency: "krw", display_symbol: "000660", shortName: "SK hynix", name: "SK hynix Inc.", instrument_type: "EQUITY" },
+  { ticker: "005930.KS", firstUse: "2025-06-01", market_kind: "seoul", quote_currency: "krw", display_symbol: "005930", shortName: "Samsung", name: "Samsung Electronics Co., Ltd.", instrument_type: "EQUITY" },
   // The rest of the chip play (2025-09 → 12, at IBKR): chip equipment in Tokyo and the foundry in Hong Kong, in board lots.
-  { ticker: "8035.T", firstUse: "2025-09-01", market_kind: "tokyo", quote_currency: "jpy", display_symbol: "8035", name: "Tokyo Electron Limited", instrument_type: "EQUITY", boardLot: 100 },
-  { ticker: "6857.T", firstUse: "2025-09-01", market_kind: "tokyo", quote_currency: "jpy", display_symbol: "6857", name: "Advantest Corporation", instrument_type: "EQUITY", boardLot: 100 },
-  { ticker: "0981.HK", firstUse: "2025-09-01", market_kind: "hong_kong", quote_currency: "hkd", display_symbol: "0981", name: "Semiconductor Manufacturing International Corporation", instrument_type: "EQUITY", boardLot: 500 },
+  { ticker: "8035.T", firstUse: "2025-09-01", market_kind: "tokyo", quote_currency: "jpy", display_symbol: "8035", shortName: "Tokyo Electron", name: "Tokyo Electron Limited", instrument_type: "EQUITY", boardLot: 100 },
+  { ticker: "6857.T", firstUse: "2025-09-01", market_kind: "tokyo", quote_currency: "jpy", display_symbol: "6857", shortName: "Advantest", name: "Advantest Corporation", instrument_type: "EQUITY", boardLot: 100 },
+  { ticker: "0981.HK", firstUse: "2025-09-01", market_kind: "hong_kong", quote_currency: "hkd", display_symbol: "0981", shortName: "SMIC", name: "Semiconductor Manufacturing International Corporation", instrument_type: "EQUITY", boardLot: 500 },
   { ticker: BTC_TICKER, firstUse: "2018-06-01", market_kind: "crypto24", quote_currency: "usd", display_symbol: BTC_TICKER, name: "Bitcoin USD", instrument_type: "CRYPTOCURRENCY" },
   { ticker: ETH_TICKER, firstUse: "2020-06-01", market_kind: "crypto24", quote_currency: "usd", display_symbol: ETH_TICKER, name: "Ethereum USD", instrument_type: "CRYPTOCURRENCY" },
 ];
