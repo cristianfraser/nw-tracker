@@ -27,7 +27,6 @@ import { buildFlowsOverviewPayload } from "../flowsOverview.js";
 import { cachedExpensesSpentPayload } from "../flowsExpensesSpent.js";
 import {
   cachedFlowsExpenseLinesList,
-  cachedFlowsExpensesFinancingCandidates,
   cachedFlowsExpensesSummary,
 } from "../flowsExpenseLineLists.js";
 import { getGroupConsolidatedMonthlyRows } from "../groupConsolidatedTables.js";
@@ -152,7 +151,6 @@ export async function snapshotPayloads(): Promise<Map<string, string>> {
       summary: cachedFlowsExpensesSummary("clp"),
       uncategorized: cachedFlowsExpenseLinesList("clp", { kind: "uncategorized", include_pre_tax: false }),
       deposit_matched: cachedFlowsExpenseLinesList("clp", { kind: "deposit_matched", include_pre_tax: true }),
-      financing: cachedFlowsExpensesFinancingCandidates("clp"),
     }).replace(/"statement_line_id":-\d+/g, "~")
   );
   return out;

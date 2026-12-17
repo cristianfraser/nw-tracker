@@ -2581,22 +2581,6 @@
     "creditCard": {
       "installmentModeSplit": "Per installment",
       "installmentModeTotal": "Total",
-      "financing": {
-        "openButton": "Installment financing…",
-        "title": "Installment financing of billed amounts",
-        "intro": "Link a billed amount that another card paid in installments. In “Total” it shows in its month; in “Per installment” each expense is spread over the installments.",
-        "existingTitle": "Existing links",
-        "newTitle": "New link",
-        "none": "No links.",
-        "accountLabel": "Billed account",
-        "monthLabel": "Billed month",
-        "selectAccount": "Select an account",
-        "selectMonth": "Select a month",
-        "financingLabel": "Installment purchases paying it",
-        "financingShort": "purchases",
-        "save": "Save link",
-        "remove": "Remove"
-      },
       "installmentPurchaseTotalLabel": "{{count}} installments",
       "cuotaPurchasePendingBadge": "Installments · count?",
       "cuotaPurchasePendingHint": {

@@ -228,6 +228,45 @@ function evidenceKey(e: CcPaymentEvidence): string {
   return ccPaymentEvidenceKey({ cc_account_id: e.cc_account_id, pago_iso: e.pago_iso, currency: e.currency, amount });
 }
 
+/**
+ * Card payment evidence, one entry per payment, that nothing on file pays yet: no converted checking
+ * debit, no hand-entered payment, no card-to-card record. Throws while a converted payment has lost
+ * its evidence: if the payment came back under another date it would look unconverted.
+ */
+function unclaimedCcPaymentEvidence(): CcPaymentEvidence[] {
+  const evidenceRows = listCcPaymentEvidenceRows();
+  const evidenceKeys = new Set(evidenceRows.map((r) => r.key));
+  const pairings = listCcPaymentPairings();
+  const lost = pairings.filter((p) => !evidenceKeys.has(p.key));
+  if (lost.length > 0) {
+    throw new Error(
+      `${lost.length} converted card payment(s) have no card evidence left: ` +
+        `${lost.map(describeCcPaymentPairing).join("; ")} — no card payment is paired until they are resolved ` +
+        `(undo the pairing, or restore the statement's payment)`
+    );
+  }
+  const converted = new Set(pairings.map((p) => p.key));
+  // A card payment entered by hand already has its transfer (from the account that paid): its
+  // card line — planted, or the bank's line that replaced it — is not evidence for a checking debit.
+  const claimedByManualPayment = manualPaymentEvidenceClaim();
+  // A facturado another card paid: its PAGO is that card's transfer, not a checking debit's.
+  const claimedByCardToCardPayment = cardToCardPaymentEvidenceClaim();
+  return dedupeCcPaymentEvidence(evidenceRows).filter(
+    (e) => !converted.has(evidenceKey(e)) && !claimedByManualPayment(e) && !claimedByCardToCardPayment(e)
+  );
+}
+
+/**
+ * Payment lines no account is on file as having paid: nothing claims them (`unclaimedCcPaymentEvidence`)
+ * and no checking debit is a candidate for them, blocked or not. The facturado matcher's proof that
+ * another card paid (`ccFacturadoFinancingAuto.ts`): a PAGO a checking debit could explain is never
+ * taken for one.
+ */
+export function cardPaymentLinesNoAccountPaid(): CcPaymentEvidence[] {
+  const offered = new Set(listCcPaymentMirrorCandidates().map((c) => evidenceKey(c.evidence)));
+  return unclaimedCcPaymentEvidence().filter((e) => e.statement_line_id != null && !offered.has(evidenceKey(e)));
+}
+
 export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
   const movements = db
     .prepare(
@@ -260,26 +299,7 @@ export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
       !LINEA_CREDITO_PAYMENT_DESC_RE.test(m.note)
   );
 
-  const evidenceRows = listCcPaymentEvidenceRows();
-  const evidenceKeys = new Set(evidenceRows.map((r) => r.key));
-  const pairings = listCcPaymentPairings();
-  const lost = pairings.filter((p) => !evidenceKeys.has(p.key));
-  if (lost.length > 0) {
-    throw new Error(
-      `${lost.length} converted card payment(s) have no card evidence left: ` +
-        `${lost.map(describeCcPaymentPairing).join("; ")} — no card payment is paired until they are resolved ` +
-        `(undo the pairing, or restore the statement's payment)`
-    );
-  }
-  const converted = new Set(pairings.map((p) => p.key));
-  // A card payment entered by hand already has its transfer (from the account that paid): its
-  // card line — planted, or the bank's line that replaced it — is not evidence for a checking debit.
-  const claimedByManualPayment = manualPaymentEvidenceClaim();
-  // A facturado another card paid: its PAGO is that card's transfer, not a checking debit's.
-  const claimedByCardToCardPayment = cardToCardPaymentEvidenceClaim();
-  const evidence = dedupeCcPaymentEvidence(evidenceRows).filter(
-    (e) => !converted.has(evidenceKey(e)) && !claimedByManualPayment(e) && !claimedByCardToCardPayment(e)
-  );
+  const evidence = unclaimedCcPaymentEvidence();
   const byAmount = new Map<number, CcPaymentEvidence[]>();
   const foreignEvidence: CcPaymentEvidence[] = [];
   for (const e of evidence) {

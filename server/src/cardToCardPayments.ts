@@ -1,7 +1,7 @@
 /**
  * A card's facturado paid with purchases on another card, recorded once as money: one
  * `pago_tarjeta` transfer per part of its payment record (`ccFacturadoFinancingLinksDb.ts`, made
- * by the matcher in `ccFacturadoFinancingAuto.ts` or by hand), paying card master → paid card
+ * by the matcher in `ccFacturadoFinancingAuto.ts`), paying card master → paid card
  * master, in the PAID card's billing frame currency (`cardBillingCurrency`). A part is a one-shot
  * charge (`cc_facturado_payment_charges`, by flow: its line in that currency, on its day) or a plan
  * (`finances_facturado` flow links: its principal — the printed one for an interest plan, else its

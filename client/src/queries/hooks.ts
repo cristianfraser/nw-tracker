@@ -902,19 +902,6 @@ export function useHeldCardRefundCandidates(surface: string, unit: DisplayUnit, 
   );
 }
 
-/** The financing manager's pickers: financed cards with their facturaciones, and the plans; held across a unit switch. */
-export function useHeldFlowsExpensesFinancingCandidates(surface: string, unit: DisplayUnit, enabled: boolean) {
-  return useHeldUnitQuery(
-    {
-      queryKey: queryKeys.flowsExpensesFinancingCandidates(unit),
-      queryFn: () => api.flowsExpensesFinancingCandidates(unit),
-      enabled,
-    },
-    unit,
-    surface
-  );
-}
-
 /**
  * The Expenses page by spending day: chart, day strip, the months' calendar days and matrix cells.
  * Held across a unit or any selector change (mode, level, range, groups, pre-tax), in its own unit.
@@ -984,13 +971,6 @@ export function useHeldCalendar(surface: string, unit: DisplayUnit, from: string
   );
 }
 
-export function useCcFacturadoFinancingLinks() {
-  return useQuery({
-    queryKey: queryKeys.ccFacturadoFinancingLinks(),
-    queryFn: () => api.ccFacturadoFinancingLinks(),
-  });
-}
-
 export function useCreditCardConfig(accountId: string | undefined, enabled = true) {
   return useQuery({
     queryKey: queryKeys.creditCardConfig(accountId ?? ""),
@@ -1025,8 +1005,6 @@ export {
   useCreateCcExpenseBigGroupMutation,
   useRenameCcExpenseBigGroupMutation,
   useDeleteCcExpenseBigGroupMutation,
-  useUpsertCcFacturadoFinancingLinkMutation,
-  useDeleteCcFacturadoFinancingLinkMutation,
   useSaveExpenseLinePiecesMutation,
   useSaveManualExpenseMutation,
   useDeleteManualExpenseMutation,

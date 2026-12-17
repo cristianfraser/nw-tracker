@@ -70,19 +70,6 @@ export const manualExpenseInputSchema = z.object({
 });
 export type ManualExpenseRequest = z.input<typeof manualExpenseInputSchema>;
 
-/** `POST /api/flows/expenses/financing-links`: the facturado and the cuota purchases that financed it. */
-export const financingLinkUpsertSchema = z.object({
-  financed_account_id: rowIdSchema,
-  financed_billing_month: z
-    .string()
-    .trim()
-    .regex(/^\d{4}-\d{2}$/, "financed_billing_month must be YYYY-MM"),
-  financing: z
-    .array(z.object({ account_id: rowIdSchema, purchase_key: requiredText("purchase_key required") }))
-    .default([]),
-});
-export type FinancingLinkUpsert = z.input<typeof financingLinkUpsertSchema>;
-
 /** `PUT /api/flows/expenses/real-estate/links`. */
 export const realEstateLinkPutSchema = z.object({
   expense_entry_id: rowIdSchema,

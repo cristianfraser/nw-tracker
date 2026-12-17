@@ -2581,22 +2581,6 @@
     "creditCard": {
       "installmentModeSplit": "Por cuota",
       "installmentModeTotal": "Total",
-      "financing": {
-        "openButton": "Financiamiento en cuotas…",
-        "title": "Financiamiento de facturado en cuotas",
-        "intro": "Vincula un facturado que otra tarjeta pagó en cuotas. En «Total» se muestra en su mes; en «Por cuota» cada gasto se reparte en las cuotas.",
-        "existingTitle": "Vínculos existentes",
-        "newTitle": "Nuevo vínculo",
-        "none": "Sin vínculos.",
-        "accountLabel": "Cuenta del facturado",
-        "monthLabel": "Mes del facturado",
-        "selectAccount": "Selecciona cuenta",
-        "selectMonth": "Selecciona mes",
-        "financingLabel": "Compras en cuotas que lo pagan",
-        "financingShort": "compras",
-        "save": "Guardar vínculo",
-        "remove": "Quitar"
-      },
       "installmentPurchaseTotalLabel": "{{count}} cuotas",
       "cuotaPurchasePendingBadge": "En cuotas · ¿cuántas?",
       "cuotaPurchasePendingHint": {

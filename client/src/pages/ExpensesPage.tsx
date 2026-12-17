@@ -6,7 +6,6 @@ import { useHeldFlowsExpensesSpent, useHeldFlowsExpensesSpentLines, useHeldFlows
 import { BigExpenseGroupsSection } from "../components/credit-card/BigExpenseGroupsSection";
 import { CreditCardUnclassifiedExpensesTable } from "../components/credit-card/CreditCardUnclassifiedExpensesTable";
 import { CreditCardDepositMatchedExpensesTable } from "../components/credit-card/CreditCardDepositMatchedExpensesTable";
-import { CreditCardFacturadoFinancingManager } from "../components/credit-card/CreditCardFacturadoFinancingManager";
 import { AdditionalCardsSection } from "../components/credit-card/AdditionalCardsSection";
 import { ExpensesSpentChart } from "../components/expenses/ExpensesSpentChart";
 import { ExpensesCalendar } from "../components/expenses/ExpensesCalendar";
@@ -145,7 +144,6 @@ export function ExpensesPage() {
           <Button variant="secondary" onClick={() => setManualOpen(true)}>
             {t("expenses.creditCard.manualExpense.add")}
           </Button>
-          <CreditCardFacturadoFinancingManager />
         </div>
       </div>
       <ManualExpenseDialog open={manualOpen} expense={null} categories={categories} onClose={() => setManualOpen(false)} />

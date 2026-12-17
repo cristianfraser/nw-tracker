@@ -171,9 +171,6 @@ export const queryKeys = {
   /** The purchases one card credit may refund (under `flowsExpenses()`: a line write refetches it). */
   cardRefundCandidates: (unit: DisplayUnit, accountId: number, lineId: number) =>
     withEntity(["flowsExpenses", "refundCandidates", accountId, lineId, unit] as const, 4),
-  /** The financing manager's pickers; under `flowsExpenses()`, so every line write refreshes them. */
-  flowsExpensesFinancingCandidates: (unit: DisplayUnit) =>
-    withEntity(["flowsExpenses", "financingCandidates", unit] as const, 2),
   /**
    * The Expenses page by spending day, both payloads (the page's and its line lists); under
    * `flowsExpenses()`, so every line write refetches it.
@@ -202,7 +199,6 @@ export const queryKeys = {
   /** The carriers a shipment can be set to (`GET /api/shipments/carriers`). */
   shipmentCarriers: () => ["shipmentCarriers"] as const,
   creditCardConfig: (accountId: string) => ["creditCardConfig", accountId] as const,
-  ccFacturadoFinancingLinks: () => ["ccFacturadoFinancingLinks"] as const,
   portfolioGroup: (group: string, unit: DisplayUnit) =>
     withEntity(["portfolioGroup", group, unit] as const, 2),
   /** The mortgage group page; its own prefix, so a loan's writes refresh every unit of it. */

@@ -893,37 +893,6 @@ export interface FlowsExpensesSummaryResponse {
   additional_cards: AdditionalCardsSummary;
 }
 
-/** An installment purchase a facturado can be financed with (one per `account_id|purchase_key`). */
-export interface FinancingCandidateDto {
-  /** `${account_id}|${purchase_key}` */
-  key: string;
-  account_id: number;
-  purchase_key: string;
-  merchant: string;
-  /** Identical purchases sharing the key (same-statement twins): one financing target. */
-  purchase_count: number;
-  /** Combined principal of those purchases, in their card's billing frame (Σ of their «Total» lines' `billing_value`). */
-  amount: Money;
-  purchase_month: string;
-  origin_label: string;
-}
-
-/** A card whose facturado can be financed, with the facturaciones (newest first) it billed purchases in. */
-export interface FinancedAccountDto {
-  account_id: number;
-  label: string;
-  billing_months: string[];
-}
-
-/** `GET /api/flows/expenses/financing-candidates?unit=`: the financing manager's two pickers. */
-export interface FlowsExpensesFinancingCandidatesResponse {
-  unit: DisplayUnitCode;
-  /** Cards with a positive one-shot purchase («purchase» line), in line order. */
-  financed_accounts: FinancedAccountDto[];
-  /** Newest purchase month first. */
-  candidates: FinancingCandidateDto[];
-}
-
 /**
  * The Expenses page's ranges for the month-to-date chart and its day strip (`GET
  * /api/flows/expenses/spent?range=`): N days ending today, or every day since the first spend.

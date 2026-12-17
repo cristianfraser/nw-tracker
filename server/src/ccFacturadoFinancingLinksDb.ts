@@ -17,7 +17,7 @@ export type CcFacturadoFinancingLink = {
   financing: { account_id: number; purchase_key: string }[];
   /**
    * The purchases that paid part (or all) of the facturado in one charge (migration 297), by flow;
-   * empty for a link made by hand. The plans financed the facturado less their sum.
+   * empty for a plan-only record (from before charges existed). The plans financed the facturado less their sum.
    */
   charges?: { account_id: number; flow_id: number; amount: number; currency: string }[];
 };
@@ -90,35 +90,6 @@ const insLinkPurchase = db.prepare(
   `INSERT OR IGNORE INTO flow_links (flow_id, portion, piece_seq, kind, financing_link_id, account_id)
      VALUES (?, ?, ?, 'finances_facturado', ?, ?)`
 );
-
-/**
- * Create or replace a link for `(financedAccountId, financedBillingMonth)` with the given financing
- * purchases. Replaces any existing financing set for that facturado.
- */
-export function upsertCcFacturadoFinancingLink(args: {
-  financedAccountId: number;
-  financedBillingMonth: string;
-  financing: { account_id: number; purchase_key: string }[];
-}): { id: number } {
-  if (!/^\d{4}-\d{2}$/.test(args.financedBillingMonth)) {
-    throw new Error("financed_billing_month must be YYYY-MM");
-  }
-  if (args.financing.length === 0) {
-    throw new Error("at least one financing purchase is required");
-  }
-  const run = db.transaction(() => {
-    insLink.run(args.financedAccountId, args.financedBillingMonth);
-    const row = selLinkId.get(args.financedAccountId, args.financedBillingMonth) as { id: number };
-    delLinkPurchases.run(row.id);
-    // A link made by hand states the whole financing: a match's one-shot charges go with it.
-    delCharges.run(row.id);
-    for (const f of args.financing) {
-      insLinkPurchase.run(...targetParams(keyTarget(f.purchase_key, true)), row.id, f.account_id);
-    }
-    return row.id;
-  });
-  return { id: run() };
-}
 
 const insCharge = db.prepare(
   `INSERT INTO cc_facturado_payment_charges (financing_link_id, flow_id, account_id, amount_minor, currency) VALUES (?, ?, ?, ?, ?)`

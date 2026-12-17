@@ -11,7 +11,6 @@ import { cachedExpensesSpentLines, cachedExpensesSpentPayload } from "./flowsExp
 import { gastosMonthRows } from "./flowsExpensesGastos.js";
 import {
   cachedFlowsExpenseLinesList,
-  cachedFlowsExpensesFinancingCandidates,
   cachedFlowsExpensesSummary,
 } from "./flowsExpenseLineLists.js";
 import { cachedFlowsExpenseLines, cachedMortgageCarryingEvents } from "./flowsMortgageCarrying.js";
@@ -86,7 +85,6 @@ function buildEveryFlowsInput(): void {
     cachedFlowsExpensesSummary(unit);
     cachedFlowsExpenseLinesList(unit, { kind: "uncategorized", include_pre_tax: false });
     cachedFlowsExpenseLinesList(unit, { kind: "deposit_matched", include_pre_tax: true });
-    cachedFlowsExpensesFinancingCandidates(unit);
   }
 }
 

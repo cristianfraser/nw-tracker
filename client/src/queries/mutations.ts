@@ -704,26 +704,6 @@ export function useRestoreIncomeMovementMutation() {
   });
 }
 
-export function useUpsertCcFacturadoFinancingLinkMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: FlowsReq.FinancingLinkUpsert) => api.upsertCcFacturadoFinancingLink(body),
-    onSettled: () => {
-      void invalidateResources(queryClient, resources.expenseLines(), resources.financingLinks());
-    },
-  });
-}
-
-export function useDeleteCcFacturadoFinancingLinkMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: number) => api.deleteCcFacturadoFinancingLink(id),
-    onSettled: () => {
-      void invalidateResources(queryClient, resources.expenseLines(), resources.financingLinks());
-    },
-  });
-}
-
 /** Replaces a card or checking line's pieces; the expense lines and gastos views refetch. */
 export function useSaveExpenseLinePiecesMutation() {
   const queryClient = useQueryClient();

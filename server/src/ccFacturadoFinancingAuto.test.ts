@@ -16,7 +16,6 @@ import {
 import {
   listCcFacturadoFinancingLinks,
   deleteCcFacturadoFinancingLink,
-  upsertCcFacturadoFinancingLink,
 } from "./ccFacturadoFinancingLinksDb.js";
 import {
   resolveCcExpensePurchaseKey,
@@ -313,24 +312,6 @@ describe("facturado paid with purchases on another card", () => {
     expect(again.links_created.filter((l) => l.financed_account_id === financed)).toEqual([]);
     expect(again.payments_planted.filter((p) => p.financed_account_id === financed)).toEqual([]);
     expect(again.lines_filed_as_transfer.filter((l) => l.financed_account_id === financed)).toEqual([]);
-  });
-
-  it("a link made by hand replaces a match's charges", () => {
-    if (!financed || !financing) return;
-    const april = listCcFacturadoFinancingLinks().find(forMonth("2036-04"))!;
-    expect(april.charges).toHaveLength(2);
-    const key = `${TAG}-manual`;
-    const planId = plan(key, "2036-05-04", 1_100_000);
-    upsertCcFacturadoFinancingLink({
-      financedAccountId: financed,
-      financedBillingMonth: "2036-04",
-      // A hand-entered plan is named by its id.
-      financing: [{ account_id: financing, purchase_key: `installment:${planId}` }],
-    });
-    const after = listCcFacturadoFinancingLinks().find(forMonth("2036-04"))!;
-    expect(after.id).toBe(april.id);
-    expect(after.charges).toEqual([]);
-    expect(after.financing).toHaveLength(1);
   });
 
   it("restates a record whose charge is gone in place, on the same link row", () => {

@@ -22,10 +22,7 @@ import { buildFlowsExpenseLines, buildFlowsExpensesPayload } from "./flowsExpens
 import { buildExpensesSpentResponse, cachedExpensesSpentPayload } from "./flowsExpensesSpent.js";
 import {
   cachedFlowsExpenseLinesList,
-  cachedFlowsExpensesFinancingCandidates,
   cachedFlowsExpensesSummary,
-  financedAccountsFromLines,
-  financingCandidatesFromLines,
   selectExpenseLines,
 } from "./flowsExpenseLineLists.js";
 import { toWireExpenseLines } from "./wireExpenseLine.js";
@@ -210,7 +207,6 @@ function cachedExpenseLists() {
   return {
     summary: cachedFlowsExpensesSummary("clp"),
     uncategorized: cachedFlowsExpenseLinesList("clp", UNCATEGORIZED).lines,
-    financing: cachedFlowsExpensesFinancingCandidates("clp"),
   };
 }
 
@@ -227,7 +223,6 @@ function uncachedExpenseLists() {
       additional_cards: payload.additional_cards,
     },
     uncategorized: toWireExpenseLines(selectExpenseLines(lines, UNCATEGORIZED), "clp"),
-    financing: { unit: "clp", financed_accounts: financedAccountsFromLines(lines), candidates: financingCandidatesFromLines(lines) },
   };
 }
 

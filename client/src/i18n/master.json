@@ -7826,64 +7826,6 @@
         "en": "Total",
         "es": "Total"
       },
-      "financing": {
-        "openButton": {
-          "en": "Installment financing…",
-          "es": "Financiamiento en cuotas…"
-        },
-        "title": {
-          "en": "Installment financing of billed amounts",
-          "es": "Financiamiento de facturado en cuotas"
-        },
-        "intro": {
-          "en": "Link a billed amount that another card paid in installments. In “Total” it shows in its month; in “Per installment” each expense is spread over the installments.",
-          "es": "Vincula un facturado que otra tarjeta pagó en cuotas. En «Total» se muestra en su mes; en «Por cuota» cada gasto se reparte en las cuotas."
-        },
-        "existingTitle": {
-          "en": "Existing links",
-          "es": "Vínculos existentes"
-        },
-        "newTitle": {
-          "en": "New link",
-          "es": "Nuevo vínculo"
-        },
-        "none": {
-          "en": "No links.",
-          "es": "Sin vínculos."
-        },
-        "accountLabel": {
-          "en": "Billed account",
-          "es": "Cuenta del facturado"
-        },
-        "monthLabel": {
-          "en": "Billed month",
-          "es": "Mes del facturado"
-        },
-        "selectAccount": {
-          "en": "Select an account",
-          "es": "Selecciona cuenta"
-        },
-        "selectMonth": {
-          "en": "Select a month",
-          "es": "Selecciona mes"
-        },
-        "financingLabel": {
-          "en": "Installment purchases paying it",
-          "es": "Compras en cuotas que lo pagan"
-        },
-        "financingShort": {
-          "en": "purchases",
-          "es": "compras"
-        },
-        "save": {
-          "en": "Save link",
-          "es": "Guardar vínculo"
-        },
-        "remove": {
-          "en": "Remove",
-          "es": "Quitar"
-        }
-      },
       "installmentPurchaseTotalLabel": {
         "en": "{{count}} installments",
         "es": "{{count}} cuotas"

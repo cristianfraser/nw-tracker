@@ -107,7 +107,6 @@ describe("resources", () => {
       queryKeys.flowsExpensesSpent(params(unit)),
       queryKeys.flowsExpensesSpentLines(params(unit), "2026-11", null, null),
       queryKeys.cardRefundCandidates(unit, 7, 8),
-      queryKeys.flowsExpensesFinancingCandidates(unit),
       queryKeys.incomePage(unit),
       queryKeys.flowsDepositsPage(unit),
       queryKeys.watchlist(unit),

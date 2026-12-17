@@ -8,7 +8,6 @@ import {
   parseSpentOptions,
   parseSpentRange,
 } from "../flowsExpensesSpent.js";
-import { syncCardToCardPaymentTransfers } from "../cardToCardPayments.js";
 import { assertDemoManualExpenseDescription } from "../demoWritePolicy.js";
 import express from "express";
 import { InputError, writeHandler } from "../inputError.js";
@@ -21,7 +20,6 @@ import {
   bigGroupLabelSchema,
   expenseLineCategoryPatchSchema,
   expenseLinePiecesPutSchema,
-  financingLinkUpsertSchema,
   incomeMovementPatchSchema,
   incomeRefundRequestSchema,
   manualExpenseInputSchema,
@@ -44,7 +42,6 @@ import { buildFlowsDepositsResponse } from "../flowsDeposits.js";
 import { cachedMortgageCarryingEvents } from "../flowsMortgageCarrying.js";
 import {
   cachedFlowsExpenseLinesList,
-  cachedFlowsExpensesFinancingCandidates,
   cachedFlowsExpensesSummary,
   ExpenseLinesRequestError,
   pageOfExpenseLinesList,
@@ -67,11 +64,6 @@ import {
   renameCcExpenseBigGroup,
   setCcExpensePurchaseBigGroup,
 } from "../ccExpenseBigGroups.js";
-import {
-  deleteCcFacturadoFinancingLink,
-  listCcFacturadoFinancingLinks,
-  upsertCcFacturadoFinancingLink,
-} from "../ccFacturadoFinancingLinksDb.js";
 import { buildFlowsCheckingIncomePayload, flowsCheckingIncomeListsInUnit } from "../flowsCheckingInflows.js";
 import { markCheckingExpenseRefund, unmarkCheckingExpenseRefund } from "../checkingExpenseRefunds.js";
 import { transferCounterpartiesByMovementSide, withTransferCounterparties } from "../bankTransferNotices.js";
@@ -374,14 +366,6 @@ app.get("/api/flows/expenses/summary", (req, res) => {
   res.json(cachedFlowsExpensesSummary(requestDisplayUnit(req.query, { surface: "/api/flows/expenses/summary" })));
 });
 
-app.get("/api/flows/expenses/financing-candidates", (req, res) => {
-  res.json(
-    cachedFlowsExpensesFinancingCandidates(
-      requestDisplayUnit(req.query, { surface: "/api/flows/expenses/financing-candidates" })
-    )
-  );
-});
-
 app.get("/api/flows/expenses/spent", (req, res) => {
   const unit = requestDisplayUnit(req.query, { surface: "/api/flows/expenses/spent" });
   try {
@@ -441,42 +425,6 @@ app.patch("/api/flows/expenses/manual/:id", linkSyncingWrite((req, res) => {
 
 app.delete("/api/flows/expenses/manual/:id", linkSyncingWrite((req, res) => {
   deleteManualExpense(Number(req.params.id));
-  res.status(204).send();
-}));
-
-app.get("/api/flows/expenses/financing-links", (_req, res) => {
-  // The manager lists financing by cuotas: a facturado paid outright (charges only) is not one.
-  res.json({
-    links: listCcFacturadoFinancingLinks()
-      .filter((l) => l.financing.length > 0)
-      .map(({ id, financed_account_id, financed_billing_month, financing }) => ({
-        id,
-        financed_account_id,
-        financed_billing_month,
-        financing,
-      })),
-  });
-});
-
-app.post("/api/flows/expenses/financing-links", writeHandler((req, res) => {
-  const body = parseBody(financingLinkUpsertSchema, req);
-  const link = upsertCcFacturadoFinancingLink({
-    financedAccountId: body.financed_account_id,
-    financedBillingMonth: body.financed_billing_month,
-    financing: body.financing,
-  });
-  syncCardToCardPaymentTransfers();
-  res.json({ ok: true, id: link.id });
-}));
-
-app.delete("/api/flows/expenses/financing-links/:id", writeHandler((req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isFinite(id) || id <= 0) {
-    res.status(400).json({ error: "invalid link id" });
-    return;
-  }
-  deleteCcFacturadoFinancingLink(id);
-  syncCardToCardPaymentTransfers();
   res.status(204).send();
 }));
 

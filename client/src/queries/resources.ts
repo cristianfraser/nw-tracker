@@ -78,7 +78,6 @@ export const resources = {
     { queryKey: queryKeys.realEstateLinkCandidatesAll() },
   ],
   realEstateLinkCandidates: (): Invalidation[] => [{ queryKey: queryKeys.realEstateLinkCandidatesAll() }],
-  financingLinks: (): Invalidation[] => [{ queryKey: queryKeys.ccFacturadoFinancingLinks() }],
   sidebarNav: (): Invalidation[] => [{ queryKey: queryKeys.sidebarNav() }],
   movementMirrors: (): Invalidation[] => [{ queryKey: queryKeys.movementMirrorCandidates() }],
   /** Every surface that draws an entity's colour (bundles, group pages, account pages). */

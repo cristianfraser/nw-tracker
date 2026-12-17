@@ -799,10 +799,6 @@ export const api = {
     j<import("./types").FlowsExpensesSummaryResponse>(
       `/api/flows/expenses/summary?unit=${encodeURIComponent(unit)}`
     ),
-  flowsExpensesFinancingCandidates: (unit: DisplayUnit) =>
-    j<import("./types").FlowsExpensesFinancingCandidatesResponse>(
-      `/api/flows/expenses/financing-candidates?unit=${encodeURIComponent(unit)}`
-    ),
   /** The Expenses page by spending day (chart, day strip, months with calendar days and matrix cells). */
   flowsExpensesSpent: (params: import("./types").ExpensesSpentParams) =>
     j<import("./types").FlowsExpensesSpentResponse>(`/api/flows/expenses/spent?${expensesSpentQuery(params).toString()}`),
@@ -898,18 +894,6 @@ export const api = {
       `/api/flows/expenses/big-groups/${encodeURIComponent(slug)}`,
       { method: "DELETE" }
     ),
-  ccFacturadoFinancingLinks: () =>
-    j<{ links: import("./types").CcFacturadoFinancingLink[] }>(
-      "/api/flows/expenses/financing-links"
-    ),
-  upsertCcFacturadoFinancingLink: (body: FlowsReq.FinancingLinkUpsert) =>
-    j<{ ok: boolean; id: number }>("/api/flows/expenses/financing-links", {
-      method: "POST",
-      body: JSON.stringify(body),
-      headers: { "Content-Type": "application/json" },
-    }),
-  deleteCcFacturadoFinancingLink: (id: number) =>
-    j<void>(`/api/flows/expenses/financing-links/${id}`, { method: "DELETE" }),
   // Equity closes and fund cuotas come back in the display unit; the rate series are facts.
   marketSeries: (unit: DisplayUnit) =>
     j<import("./types").MarketSeriesResponse>(

@@ -1,19 +1,15 @@
 /**
  * The Expenses page's expense lines, server-filtered: one list per request (`GET
- * /api/flows/expenses/lines`), the page's summary (`GET /api/flows/expenses/summary`) and the
- * facturado-financing manager's pickers (`GET /api/flows/expenses/financing-candidates`). All of
- * them read the one cached full line list (`cachedFlowsExpenseLines`) and are cached beside it in
+ * /api/flows/expenses/lines`) and the page's summary (`GET /api/flows/expenses/summary`). Both
+ * read the one cached full line list (`cachedFlowsExpenseLines`) and are cached beside it in
  * the flows-inputs family, so writes and live-rate changes drop them as they drop the lines.
  * Lines are filtered before they go through `toWireExpenseLines`, so only what is sent is converted.
  */
 import type {
   FacturacionLineTotals,
-  FinancedAccountDto,
-  FinancingCandidateDto,
   FlowsExpenseLinesPage,
   FlowsExpenseLinesResponse,
   FlowsExpenseLinesSelector,
-  FlowsExpensesFinancingCandidatesResponse,
   FlowsExpensesSummaryResponse,
   Money,
 } from "nw-tracker-contracts/dto/flows";
@@ -28,7 +24,7 @@ import { listCcExpenseCategories } from "./ccExpenseCategories.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import type { FlowCcExpenseLineRow } from "./flowsExpenses.js";
 import { cachedFlowsExpenseLines, syncFlowsInputsWithLiveUsdRates } from "./flowsMortgageCarrying.js";
-import { lineAmount, linePesos } from "./lineMoney.js";
+import { linePesos } from "./lineMoney.js";
 import { toWireExpenseLines } from "./wireExpenseLine.js";
 
 /** A request the selector cannot serve: 400 for a malformed one, 404 for a card or facturación that is not there. */
@@ -301,74 +297,5 @@ export function cachedFlowsExpensesSummary(unit: string): FlowsExpensesSummaryRe
       active_big_group_slugs: [...new Set(lines.flatMap((l) => (l.big_group_slug ? [l.big_group_slug] : [])))].sort(),
       additional_cards: buildAdditionalCardsSummary(lines, unit),
     };
-  });
-}
-
-/**
- * Installment purchases a facturado can be financed with, one row per purchase key, newest
- * purchase month first. A financing link stores `{ account_id, purchase_key }` and covers every
- * plan carrying that key, so identical same-statement twins (one «Total» line each) are a single
- * target, shown with their count and combined principal in their card's billing frame (the Σ of
- * the «Total» lines' `billing_value`; twins are one card's, so one currency).
- */
-export function financingCandidatesFromLines(lines: readonly FlowCcExpenseLineRow[]): FinancingCandidateDto[] {
-  const byKey = new Map<string, FinancingCandidateDto>();
-  for (const ln of lines) {
-    if (ln.line_role !== "installment_purchase_total") continue;
-    const key = `${ln.account_id}|${ln.purchase_key}`;
-    const existing = byKey.get(key);
-    const billing = ln.billing_value;
-    if (billing == null) throw new Error(`installment purchase line ${ln.statement_line_id}: no billing value`);
-    if (existing) {
-      if (existing.amount.currency !== billing.currency) {
-        throw new Error(`financing candidate ${key}: purchases in ${existing.amount.currency} and ${billing.currency}`);
-      }
-      existing.purchase_count += 1;
-      existing.amount = { value: roundToCurrency(existing.amount.value + billing.value, billing.currency), currency: billing.currency };
-      continue;
-    }
-    byKey.set(key, {
-      key,
-      account_id: ln.account_id,
-      purchase_key: ln.purchase_key,
-      merchant: ln.merchant ?? "",
-      purchase_count: 1,
-      amount: { value: billing.value, currency: billing.currency },
-      purchase_month: ln.purchase_month,
-      origin_label: ln.origin_label,
-    });
-  }
-  return [...byKey.values()].sort((a, b) => b.purchase_month.localeCompare(a.purchase_month));
-}
-
-/**
- * Cards whose facturado can be financed: every account with a one-shot purchase line, in line
- * order, labelled by its first line's `origin_label`; its facturaciones are the billing months of
- * its positive purchase lines, newest first.
- */
-export function financedAccountsFromLines(lines: readonly FlowCcExpenseLineRow[]): FinancedAccountDto[] {
-  const byId = new Map<number, { label: string; months: Set<string> }>();
-  for (const ln of lines) {
-    if (ln.line_role !== "purchase") continue;
-    let acc = byId.get(ln.account_id);
-    if (!acc) {
-      acc = { label: ln.origin_label, months: new Set() };
-      byId.set(ln.account_id, acc);
-    }
-    if (lineAmount(ln).value > 0) acc.months.add(ln.billing_month);
-  }
-  return [...byId.entries()].map(([account_id, { label, months }]) => ({
-    account_id,
-    label,
-    billing_months: [...months].sort().reverse(),
-  }));
-}
-
-/** `GET /api/flows/expenses/financing-candidates`, cached per unit. */
-export function cachedFlowsExpensesFinancingCandidates(unit: string): FlowsExpensesFinancingCandidatesResponse {
-  syncFlowsInputsWithLiveUsdRates();
-  return getAggregationCached(cacheKeyFlowsInputs(`financing_candidates|${unit}`), () => {
-    const lines = cachedFlowsExpenseLines();
-    return { unit, financed_accounts: financedAccountsFromLines(lines), candidates: financingCandidatesFromLines(lines) };
   });
 }

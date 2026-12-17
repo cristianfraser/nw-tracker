@@ -10,10 +10,15 @@
  * currency is never a candidate — docs/card-billing-frame-plan.md decision 7) — a cuota plan (`cc_installment_purchases`, principal printed by its statement when it
  * carries interest, else its total), a feed line tagged as a cuota purchase whose plan does not
  * exist yet (`cuota_purchase_kind`) and a one-shot purchase — dated after the facturado's close and
- * up to ten days past its pay-by, whose merchant opens like a place the paid card's issuer is paid
- * at (`facturado_paid_at_merchant_prefixes` on `CC_ISSUERS`: a Lider store for the BCI Lider card;
- * an issuer with none is never matched). Each purchase counts once (statement copies of one
- * purchase share its flow). The search: on one paying card and one day, the combinations whose
+ * up to ten days past its pay-by. Each purchase counts once (statement copies of one purchase share
+ * its flow). What proves purchases are a payment, any card paying any card (2026-12-16,
+ * docs/card-pays-card-plan.md): first, their merchant opens like a place the paid card's issuer is
+ * paid at (`facturado_paid_at_merchant_prefixes` on `CC_ISSUERS`: a Lider store for the BCI Lider
+ * card); else, when that finds no combination, the paid card shows ONE payment line of the whole
+ * facturado that no account is on file as having paid (`cardPaymentLinesNoAccountPaid`: no checking
+ * debit converted into it or a candidate for it, no hand-entered payment), and the purchases around
+ * its day (the financing-payment window) are searched whatever their merchant — a payment through a
+ * gateway names no issuer. The search: on one paying card and one day, the combinations whose
  * amounts add up to the facturado to the frame's coin. **The fewest payments win** — one charge beats any
  * pair, a pair beats any five; larger combinations never compete. One combination of that size is
  * the payment; several that are interchangeable (same card, day, kinds, merchants and amounts —
@@ -37,7 +42,8 @@
  *
  * Near misses — a recent facturado with no payment on file and no match, while the paying cards
  * show charges at the issuer's places adding up to half of it or more on one day — are reported
- * (`near_misses`), never written.
+ * (`near_misses`), never written. A match the paid card's payment proves has that payment on file,
+ * so nothing is planted for it.
  */
 import { isStatementSourceKind } from "./ccStatementSourceKind.js";
 import { billingMonthForCcStatement } from "./cards/statementMonth.js";
@@ -75,6 +81,7 @@ import { findLines, planRows } from "./cards/purchases.js";
 import { ddMmYyyyFromIso, foldAccents, parseDdMmYyToIso } from "nw-tracker-contracts";
 import { isCardPaymentLine } from "./ccPaymentLines.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
+import { cardPaymentLinesNoAccountPaid, type CcPaymentEvidence } from "./ccPaymentMirrors.js";
 
 /** Days past the pay-by a payment still counts toward the facturado (late payments happen). */
 const PAY_BY_GRACE_DAYS = MATCH_WINDOWS.financing_pay_by_grace.daysAfter;
@@ -115,6 +122,12 @@ export type FacturadoFinancingMatch = {
   status: "complete" | "pending_plan";
   /** Whether the paid card already shows the payment. */
   payment_on_file: boolean;
+  /**
+   * What proves the purchases paid the facturado: `issuer_place` — their merchant opens like a
+   * place the paid card's issuer is paid at; `paid_card_payment` — the paid card shows a payment of
+   * the whole facturado that no account is on file as having paid.
+   */
+  proof: "issuer_place" | "paid_card_payment";
 };
 
 export type FacturadoNearMiss = {
@@ -323,6 +336,51 @@ function chargeIsLive(flowId: number, planFlows: ReadonlySet<number>): boolean {
   );
 }
 
+/** Every exact combination on each day, or `too_many` when a day has more candidates than are searched. */
+function searchDays(byDay: ReadonlyMap<string, FacturadoPayment[]>, target: number): FacturadoPayment[][] | "too_many" {
+  const picks: FacturadoPayment[][] = [];
+  for (const day of byDay.values()) {
+    if (day.length > MAX_PURCHASES_PER_DAY) return "too_many";
+    picks.push(...exactSubsets(day, target));
+  }
+  return picks;
+}
+
+/**
+ * The combinations a payment on the paid card proves: for each payment line of exactly the whole
+ * facturado, in its frame, dated after the close and no later than the financing-payment window
+ * reaches past the last paying day, the purchases on one card and one day that add up to it, dated
+ * where that window puts the paying day (the PAGO −daysAfter … +daysBefore). The paying day of a
+ * combination is its purchases' day; two payment lines proving the same combination are one.
+ */
+function paidCardPaymentCandidates(
+  f: FinancedFacturado,
+  last: string,
+  window: FacturadoPayment[],
+  payments: readonly CcPaymentEvidence[]
+): FacturadoPayment[][] | "too_many" {
+  const reach = chileCalendarAddDays(last, MATCH_WINDOWS.financing_payment.daysAfter);
+  const picks = new Map<string, FacturadoPayment[]>();
+  for (const e of payments) {
+    if (e.currency !== f.currency) continue;
+    const amount = e.amount_foreign ?? e.amount_clp;
+    if (Math.abs(amount - f.facturado) >= currencySmallestCoin(f.currency) / 2) continue;
+    if (e.pago_iso <= f.close_iso || e.pago_iso > reach) continue;
+    const from = chileCalendarAddDays(e.pago_iso, -MATCH_WINDOWS.financing_payment.daysAfter);
+    const to = chileCalendarAddDays(e.pago_iso, MATCH_WINDOWS.financing_payment.daysBefore);
+    const byDay = new Map<string, FacturadoPayment[]>();
+    for (const p of window) {
+      if (p.iso < from || p.iso > to) continue;
+      const k = `${p.account_id}|${p.iso}`;
+      byDay.set(k, [...(byDay.get(k) ?? []), p]);
+    }
+    const found = searchDays(byDay, f.facturado);
+    if (found === "too_many") return found;
+    for (const pick of found) picks.set(pick.map(idOf).sort().join("+"), pick);
+  }
+  return [...picks.values()];
+}
+
 /** What the evidence says, without writing anything. */
 export function planFacturadoFinancingLinks(): FacturadoFinancingPlan {
   const records = listCcFacturadoFinancingLinks();
@@ -365,38 +423,62 @@ export function planFacturadoFinancingLinks(): FacturadoFinancingPlan {
     stale_record_ids: stale.map((r) => r.id),
     charges_to_plans: chargesToPlans,
   };
-  const candidates: { f: FinancedFacturado; pick: FacturadoPayment[] }[] = [];
+  const candidates: { f: FinancedFacturado; pick: FacturadoPayment[]; proof: FacturadoFinancingMatch["proof"] }[] = [];
   const today = chileCalendarTodayYmd();
+
+  // The payment lines no account paid, by card: read once, and only when a facturado gets that far.
+  let unpaidLines: Map<number, CcPaymentEvidence[]> | null = null;
+  const paymentLinesNoAccountPaid = (accountId: number): CcPaymentEvidence[] => {
+    if (unpaidLines == null) {
+      unpaidLines = new Map();
+      for (const e of cardPaymentLinesNoAccountPaid()) {
+        unpaidLines.set(e.cc_account_id, [...(unpaidLines.get(e.cc_account_id) ?? []), e]);
+      }
+    }
+    return unpaidLines.get(accountId) ?? [];
+  };
 
   for (const f of financedFacturados(recordedMonths)) {
     const prefixes = ccFacturadoPaidAtMerchantPrefixesForAccount(f.account_id);
-    if (prefixes.length === 0) continue;
     const last = chileCalendarAddDays(f.pay_by_iso, PAY_BY_GRACE_DAYS);
+    const inWindow = (p: FacturadoPayment) =>
+      // Only a purchase in the paid card's frame currency, on another card, can pay its facturado.
+      p.account_id !== f.account_id && p.iso > f.close_iso && p.iso <= last && p.currency === f.currency;
     const byDay = new Map<string, FacturadoPayment[]>();
-    for (const p of pool) {
-      if (p.account_id === f.account_id || p.iso <= f.close_iso || p.iso > last) continue;
-      // Only a purchase in the paid card's frame currency can pay its facturado.
-      if (p.currency !== f.currency) continue;
-      if (!opensLikeOneOf(p.merchant, prefixes)) continue;
-      const k = `${p.account_id}|${p.iso}`;
-      byDay.set(k, [...(byDay.get(k) ?? []), p]);
-    }
-    const picks: FacturadoPayment[][] = [];
-    let skipped = false;
-    for (const day of byDay.values()) {
-      if (day.length > MAX_PURCHASES_PER_DAY) {
-        skipped = true;
-        continue;
+    if (prefixes.length > 0) {
+      for (const p of pool) {
+        if (!inWindow(p) || !opensLikeOneOf(p.merchant, prefixes)) continue;
+        const k = `${p.account_id}|${p.iso}`;
+        byDay.set(k, [...(byDay.get(k) ?? []), p]);
       }
-      picks.push(...exactSubsets(day, f.facturado));
     }
-    if (skipped) {
+    const searched = searchDays(byDay, f.facturado);
+    if (searched === "too_many") {
       plan.ambiguous.push({
         financed_account_id: f.account_id,
         financed_billing_month: f.billing_month,
         reason: "a day with too many candidate purchases to search",
       });
       continue;
+    }
+    let picks = searched;
+    let proof: FacturadoFinancingMatch["proof"] = "issuer_place";
+    if (picks.length === 0) {
+      // No purchase at the issuer's places: the paid card's own payment of the whole facturado,
+      // one no account paid, proves the purchases around its day that add up to it.
+      const byPaymentDay = paidCardPaymentCandidates(f, last, pool.filter(inWindow), paymentLinesNoAccountPaid(f.account_id));
+      if (byPaymentDay === "too_many") {
+        plan.ambiguous.push({
+          financed_account_id: f.account_id,
+          financed_billing_month: f.billing_month,
+          reason: "a day with too many candidate purchases to search",
+        });
+        continue;
+      }
+      if (byPaymentDay.length > 0) {
+        picks = byPaymentDay;
+        proof = "paid_card_payment";
+      }
     }
     if (picks.length === 0) {
       const recent = chileCalendarAddDays(last, NEAR_MISS_RECENT_DAYS) >= today;
@@ -423,13 +505,13 @@ export function planFacturadoFinancingLinks(): FacturadoFinancingPlan {
       plan.ambiguous.push({ financed_account_id: f.account_id, financed_billing_month: f.billing_month, reason: chosen.reason });
       continue;
     }
-    candidates.push({ f, pick: chosen.pick });
+    candidates.push({ f, pick: chosen.pick, proof });
   }
 
   // A purchase that fits two facturados decides neither.
   const uses = new Map<string, number>();
   for (const c of candidates) for (const p of c.pick) uses.set(idOf(p), (uses.get(idOf(p)) ?? 0) + 1);
-  for (const { f, pick } of candidates) {
+  for (const { f, pick, proof } of candidates) {
     if (pick.some((p) => (uses.get(idOf(p)) ?? 0) > 1)) {
       plan.ambiguous.push({
         financed_account_id: f.account_id,
@@ -449,6 +531,7 @@ export function planFacturadoFinancingLinks(): FacturadoFinancingPlan {
       payments: pick,
       status: recordable ? "complete" : "pending_plan",
       payment_on_file: paymentOnFile(f.account_id, paidOn, f.facturado),
+      proof,
     });
   }
   return plan;

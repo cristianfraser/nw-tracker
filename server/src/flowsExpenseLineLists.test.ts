@@ -5,11 +5,8 @@ import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { buildFlowsExpenseLines, type FlowCcExpenseLineRow } from "./flowsExpenses.js";
 import {
   cachedFlowsExpenseLinesList,
-  cachedFlowsExpensesFinancingCandidates,
   cachedFlowsExpensesSummary,
   ExpenseLinesRequestError,
-  financedAccountsFromLines,
-  financingCandidatesFromLines,
   flowLinesForFacturacionMonth,
   pageOfExpenseLinesList,
   parseExpenseLinesPage,
@@ -192,65 +189,6 @@ describe("flowLinesForFacturacionMonth", () => {
   });
 });
 
-describe("financingCandidatesFromLines", () => {
-  const total = (partial: Partial<FlowCcExpenseLineRow> & { statement_line_id: number; pesos?: number }) =>
-    line({
-      line_role: "installment_purchase_total",
-      purchase_month: "2025-01",
-      billing_month: "2025-01",
-      merchant: "STREAMING CO",
-      purchase_key: "installment-h:1:2025-01-05:12:50000:STREAMING CO",
-      pesos: 50_000,
-      ...partial,
-    });
-
-  it("lists identical twin plans once, with their count and combined principal, newest month first", () => {
-    const twins = [-1, -2, -3].map((id) => total({ statement_line_id: id }));
-    const single = total({
-      statement_line_id: -4,
-      purchase_month: "2025-03",
-      pesos: 90_000,
-      merchant: "FURNITURE",
-      purchase_key: "installment-h:1:2025-03-10:3:90000:FURNITURE",
-    });
-    const cuota = total({ statement_line_id: 7, line_role: "installment_cuota", pesos: 4_167 });
-    const purchase = total({ statement_line_id: 8, line_role: "purchase", purchase_key: "line-pr:x" });
-
-    const candidates = financingCandidatesFromLines([...twins, single, cuota, purchase]);
-    expect(candidates.map((c) => [c.merchant, c.purchase_count, c.amount])).toEqual([
-      ["FURNITURE", 1, { value: 90_000, currency: "clp" }],
-      ["STREAMING CO", 3, { value: 150_000, currency: "clp" }],
-    ]);
-    expect(new Set(candidates.map((c) => c.key)).size).toBe(candidates.length);
-  });
-
-  it("keeps the same purchase key on two cards apart — a link names the account too", () => {
-    const candidates = financingCandidatesFromLines([
-      total({ statement_line_id: -1, account_id: 1 }),
-      total({ statement_line_id: -2, account_id: 2 }),
-    ]);
-    expect(candidates.map((c) => [c.account_id, c.purchase_count])).toEqual([
-      [1, 1],
-      [2, 1],
-    ]);
-  });
-});
-
-describe("financedAccountsFromLines", () => {
-  it("cards with purchase lines, in line order; months of their positive purchases, newest first", () => {
-    const accounts = financedAccountsFromLines([
-      line({ statement_line_id: 1, account_id: 3, origin_label: "0101", billing_month: "2026-01" }),
-      line({ statement_line_id: 2, account_id: 2, origin_label: "0781", billing_month: "2026-02", pesos: -500 }),
-      line({ statement_line_id: 3, account_id: 3, origin_label: "other", billing_month: "2026-03" }),
-      line({ statement_line_id: 4, account_id: 3, billing_month: "2026-04", line_role: "installment_cuota" }),
-    ]);
-    expect(accounts).toEqual([
-      { account_id: 3, label: "0101", billing_months: ["2026-03", "2026-01"] },
-      { account_id: 2, label: "0781", billing_months: [] },
-    ]);
-  });
-});
-
 describe("cached expense list payloads", () => {
   it("serve what the line list gives, in the requested unit", () => {
     clearAggregationCache();
@@ -266,19 +204,6 @@ describe("cached expense list payloads", () => {
     expect(summary.active_big_group_slugs).toEqual(
       [...new Set(lines.flatMap((l) => (l.big_group_slug ? [l.big_group_slug] : [])))].sort()
     );
-
-    const fin = cachedFlowsExpensesFinancingCandidates("clp");
-    expect(fin.candidates.length).toBe(
-      new Set(lines.filter((l) => l.line_role === "installment_purchase_total").map((l) => `${l.account_id}|${l.purchase_key}`)).size
-    );
-    const months = fin.candidates.map((c) => c.purchase_month);
-    expect(months).toEqual([...months].sort().reverse());
-    for (const acc of fin.financed_accounts) {
-      expect(acc.billing_months).toEqual([...acc.billing_months].sort().reverse());
-    }
-    expect(fin.financed_accounts.map((a) => a.account_id)).toEqual([
-      ...new Set(lines.filter((l) => l.line_role === "purchase").map((l) => l.account_id)),
-    ]);
   });
 });
 

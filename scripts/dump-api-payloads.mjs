@@ -218,7 +218,6 @@ async function main() {
     "/api/tax-residency",
     "/api/expenses",
     "/api/income/rent-places",
-    "/api/flows/expenses/financing-links",
     "/api/flows/expenses/real-estate",
     "/api/flows/expenses/real-estate/property-accounts",
     "/api/groceries/summary",
@@ -247,7 +246,6 @@ async function main() {
     await get(`/api/flows/expenses/spent${qs({ ...spentBase, range: "90d" })}`);
     await get(`/api/flows/expenses/spent${qs({ ...spentBase, range: "1y", mode: "total", include_pre_tax: 1 })}`);
     const summary = await get(`/api/flows/expenses/summary${qs({ unit })}`);
-    await get(`/api/flows/expenses/financing-candidates${qs({ unit })}`);
     if (expenseMonths.length === 0) expenseMonths = (overview?.months ?? []).map((m) => m.period_month).filter(Boolean).sort().slice(-6);
     if (bigGroups.length === 0) bigGroups = (summary?.big_groups ?? []).map((g) => g.slug);
     for (const month of expenseMonths) {
