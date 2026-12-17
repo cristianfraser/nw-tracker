@@ -273,8 +273,8 @@ describe("group_glance on the nav-context payload", () => {
     expect(s3!.total_pl!.value).toBeCloseTo(10_000, 6);
     expect(s2!.deposits!.value).toBeCloseTo(300_000, 6);
     expect(s2!.total_pl!.value).toBeCloseTo(-15_000, 6);
-    // Every child group carries one level: the basket its members, the others their own rows —
-    // here their accounts — none with a chart line or members of its own.
+    // Every child group carries its rows: the basket its members, the others their own rows —
+    // here their accounts, which carry no chart line and no members.
     expect(s1!.members.map((m) => m.account_id)).toEqual([ids.stockA, ids.cajaA]);
     expect(new Set(s2!.members.map((m) => m.account_id))).toEqual(new Set([ids.stockB, ids.cajaB]));
     expect(new Set(s3!.members.map((m) => m.account_id))).toEqual(new Set([ids.stockC, ids.cajaC]));
@@ -428,8 +428,11 @@ describe("group_glance on the nav-context payload", () => {
     expect(nested.members.map((m) => m.slug)).toEqual([`${PREFIX}_s3`, `${PREFIX}_s4`]);
     expect(nested.total_pl!.value).toBeCloseTo(5_000, 6);
     expect(nested.members_perf_zero_y).not.toBeNull();
-    // One level only under a member: the folded rows carry none.
-    expect(nested.members.every((m) => m.members.length === 0)).toBe(true);
+    // A folded child group keeps its own rows one level deeper: S3 and S4 their accounts.
+    for (const m of nested.members) {
+      expect(m.members.length).toBeGreaterThan(0);
+      expect(m.members.every((a) => a.kind === "account" && a.chart_line_account_id === null)).toBe(true);
+    }
   });
 
   it("adds up in dollars too", async () => {

@@ -234,9 +234,9 @@ export interface GroupGlanceRowDto extends OffHoursPriceFlags {
   /** Where 0 % sits on the scale of this row's members' `perf_spark` (0..1); null without members. */
   members_perf_zero_y: number | null;
   /**
-   * One level under a child row: a basket's member accounts, any other child group's own rows (its
-   * sub-groups and accounts, as its page lists them, without members of their own); empty for an
-   * account, the total row and the members themselves. A liquidated row's are the rows it folds,
+   * The rows under a child row: a basket's member accounts, any other child group's own rows (its
+   * sub-groups and accounts, as its page lists them, each sub-group with its own rows in turn; on a
+   * cash glance one level only); empty for an account and the total row. A liquidated row's are the rows it folds,
    * each as it would stand in the list (a page's folded child group keeps its own members).
    */
   members: GroupGlanceRowDto[];

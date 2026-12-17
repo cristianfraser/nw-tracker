@@ -691,16 +691,18 @@ export type GlancePendingNode = {
 /**
  * The pending rows, opened by the loaded table's rule: the viewer's stored choice, else open when
  * every row under it is a group (`openByDefault`; the nav tree lists only held rows). Like the
- * glance (server `rowsUnder`), a page row carries one level of members and they carry none.
+ * glance (server `rowsUnder`), a group row carries its members at any depth, except on a cash
+ * glance (`oneLevel`), where only a page row carries them.
  */
 function pendingRowsOf(
   nodes: readonly GlancePendingNode[],
-  openChoices: Record<string, boolean>
+  openChoices: Record<string, boolean>,
+  oneLevel: boolean
 ): { path: string; label: string; depth: number; sold: boolean }[] {
   const out: { path: string; label: string; depth: number; sold: boolean }[] = [];
   const walk = (node: GlancePendingNode, depth: number, path: string) => {
     out.push({ path, label: node.label, depth, sold: node.sold === true });
-    const hasMembers = depth === 0 && node.children.length > 0;
+    const hasMembers = (!oneLevel || depth === 0) && node.children.length > 0;
     const open =
       hasMembers && (openChoices[path] ?? node.children.every((c) => c.key.startsWith("g:")));
     if (open) for (const c of node.children) walk(c, depth + 1, `${path}>${c.key}`);
@@ -777,7 +779,7 @@ export function GroupGlanceTable({
       ? { mode: "perf", zeroY: glance.perf_zero_y }
       : { mode: "balance" }
     : undefined;
-  const pendingRows = glance ? [] : pendingRowsOf(pendingTree, openChoices);
+  const pendingRows = glance ? [] : pendingRowsOf(pendingTree, openChoices, cash);
   const rowOpen = (row: GroupGlanceRowDto) => row.members.length > 0 && (openChoices[rowKey(row)] ?? openByDefault(row));
   /**
    * A row and, while open, the rows under it, at any depth. A row's colour is its parent's, the

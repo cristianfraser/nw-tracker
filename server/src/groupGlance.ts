@@ -18,8 +18,9 @@
  * - the children: the group's grouped chart plan (`buildNavChartBucketPlan(node, true)` over the
  *   chart node, `getNavChartGroupNodeBySlug`) — so a row, its valuation line and its P/L bar are one
  *   membership. When the page draws no grouped block (fewer than two buckets) its lines are the
- *   member accounts, and so are its rows. A child group carries one level under it (`members`: a
- *   basket's accounts, any other group's own rows by the same rule). A child group's figures are its card's `child` variant,
+ *   member accounts, and so are its rows. A child group carries its rows under it (`members`: a
+ *   basket's accounts, any other group's own rows by the same rule, each child group among them
+ *   with its own, at any depth; a cash glance stops at one level, as its table draws). A child group's figures are its card's `child` variant,
  *   `value.child` and `row_pct` (the figures of a row in its parent's table); an account's are its
  *   dashboard row's. A child without card metrics or a dashboard row throws;
  * - liquidated rows: in every row list of an investment glance (the page's rows, a child group's
@@ -610,9 +611,9 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
   };
 
   /**
-   * A child group's row. With `withMembers` it carries one level under it: a basket's member
-   * accounts, any other group's own children as its page lists them (`rowsUnder`, without members
-   * of their own).
+   * A child group's row. With `withMembers` it carries its rows under it: a basket's member
+   * accounts, any other group's own children as its page lists them (`rowsUnder`, a child group
+   * there with its own rows in turn).
    */
   const groupRow = (node: NavTreeNodeDto, chartLineAccountId: number | null, withMembers: boolean): GroupGlanceRowDto => {
     // A cash child is its counted accounts (never netted: the cards are a row of the page's own);
@@ -673,9 +674,9 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
   /**
    * A group's rows, as its own page lists them: the grouped chart plan's buckets, or the member
    * accounts when the page draws per-account lines. Accounts no bucket holds keep their own line,
-   * so their own row. The page's own rows (`asPage`) name their chart line and carry one level of
-   * members; a child group's rows (its members here) do neither. Sold-out rows are folded
-   * (`foldLiquidated`).
+   * so their own row. The page's own rows (`asPage`) name their chart line; every child group row
+   * carries its own rows as members at any depth, except on a cash glance, whose table draws one
+   * level (only the page's rows carry members there). Sold-out rows are folded (`foldLiquidated`).
    */
   function rowsUnder(node: NavTreeNodeDto, asPage: boolean): GroupGlanceRowDto[] {
     const children: GroupGlanceRowDto[] = [];
@@ -690,7 +691,7 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
         if (n.account_id != null) {
           if (counted(n.account_id)) children.push(accountRow(n.account_id, line, n.color_rgb));
         } else {
-          const row = groupRow(n, line, asPage);
+          const row = groupRow(n, line, asPage || !cash);
           const rowIds = idsByRow.get(row) ?? [];
           // A cash row stands for its counted accounts: one with none (a child kept out of this
           // group's total) is no row, and none of its accounts gets a second row below.
