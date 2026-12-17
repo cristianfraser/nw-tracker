@@ -96,7 +96,7 @@ describe("buildSidebarNavFromApi", () => {
   it("marks net-worth groups with rows under them with a square and the expenses row with a triangle", () => {
     const leaf = (id: number) => ({ ...navNode(`acc.${id}`, `account_${id}`), account_id: id, color_rgb: "1,2,3" });
     const group = (id: string, children: NavTreeNodeDto[]) => ({ ...navNode(id, id, children), color_rgb: "10,20,30" });
-    // SOXX: a sub-bucket listed beside Acciones' stocks, shown as one leaf row.
+    // SOXX: a sub-bucket listed beside Acciones' stocks, which opens like any group.
     const soxx = group("soxx", [leaf(3)]);
     const acciones = group("acciones", [leaf(1), soxx]);
     const payload: SidebarNavResponse = {
@@ -116,9 +116,9 @@ describe("buildSidebarNavFromApi", () => {
     const accionesRow = inversiones.children![0]!.children![0]!;
     expect(inversiones.marker?.shape).toBe("square");
     expect(accionesRow.marker?.shape).toBe("square");
-    expect(accionesRow.children!.map((c) => [c.id, c.marker ?? null])).toEqual([
+    expect(accionesRow.children!.map((c) => [c.id, c.marker?.shape ?? null])).toEqual([
       ["acc.1", null],
-      ["soxx", null],
+      ["soxx", "square"],
     ]);
     const flows = tree.find((n) => n.id === "flows")!;
     expect(flows.marker).toBeUndefined();
@@ -158,7 +158,7 @@ describe("buildSidebarNavFromApi", () => {
       }
     };
     walk(buildSidebarNavFromApi(payload));
-    expect(flagged.sort()).toEqual(["acciones", "gastos", "savings"]);
+    expect(flagged.sort()).toEqual(["acciones", "gastos", "savings", "soxx"]);
   });
 
   it("hides chart_inactive buckets from the sidebar at any depth", () => {

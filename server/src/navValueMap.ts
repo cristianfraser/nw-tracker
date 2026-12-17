@@ -390,7 +390,7 @@ export function buildNavValueMap(input: NavValueMapInput): NavValueMapNodeDto {
     };
   };
 
-  const build = (node: NavTreeNodeDto, asLeaf = false): MapNode | null => {
+  const build = (node: NavTreeNodeDto): MapNode | null => {
     const groupKids = (node.children ?? []).filter(isMapGroup);
     const accountKids = (node.children ?? []).filter((c) => c.account_id != null && c.account_id > 0);
     const metricsRows = stripMetricsRows(node, rows);
@@ -442,13 +442,8 @@ export function buildNavValueMap(input: NavValueMapInput): NavValueMapNodeDto {
         const t = accountTile(a);
         if (t) children.push(t);
       }
-      // The sidebar's rule (`mapNode` in client/src/sidebarNavFromApi.ts): when a group's
-      // visible children mix accounts and groups, each child group is a leaf — one block.
-      const visible = (node.children ?? []).filter((c) => c.chart_inactive !== true);
-      const mixed =
-        visible.some((c) => c.account_id != null) && visible.some((c) => c.account_id == null);
       for (const g of groupKids) {
-        const t = build(g, mixed);
+        const t = build(g);
         if (t) children.push(t);
       }
       return {
@@ -479,15 +474,12 @@ export function buildNavValueMap(input: NavValueMapInput): NavValueMapNodeDto {
       nodeMembersSum(leafRows.map((r) => r.current_value)),
       nets ? linkedCreditCards.value : undefined
     );
-    // The leaf's own accounts, for the page to open it into (Crypto shows Bitcoin and Ether);
-    // none when the sidebar shows it as a leaf (IPSA, SOXX among Acciones' stocks).
-    const leaf_accounts = asLeaf
-      ? []
-      : accountKids
-          .map((a) => accountTile(a, false))
-          .filter((t): t is MapNode => t != null)
-          .filter(isVisible)
-          .sort(byBasisDesc);
+    // The leaf's own accounts, for the page to open it into (Crypto shows Bitcoin and Ether).
+    const leaf_accounts = accountKids
+      .map((a) => accountTile(a, false))
+      .filter((t): t is MapNode => t != null)
+      .filter(isVisible)
+      .sort(byBasisDesc);
     return {
       ...base,
       basis_clp: basis,

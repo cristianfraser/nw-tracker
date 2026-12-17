@@ -80,21 +80,21 @@ function navNodeMarker(dto: NavTreeNodeDto, group: boolean): SidebarNavMarker | 
 }
 
 /**
- * `asLeaf`: a sub-bucket listed beside accounts (Portafolio IPSA among Acciones' stocks) shows
- * as one entry in the seeded order, not expanded — its accounts are on its own page.
+ * A sub-group listed beside accounts (Portafolio IPSA among Acciones' stocks) keeps the seeded
+ * order and opens into its own rows like any group.
  * `markers`: under the net-worth sections, a group with rows under it (the rows that show a chevron)
- * carries its colour square; a sub-bucket shown as a leaf does not.
+ * carries its colour square.
  */
-function mapNode(dto: NavTreeNodeDto, asLeaf = false, markers = false): SidebarNavNode {
-  const visible = asLeaf ? [] : visibleNavChildren(dto.children);
+function mapNode(dto: NavTreeNodeDto, markers = false): SidebarNavNode {
+  const visible = visibleNavChildren(dto.children);
   const mixed =
     visible.some((c) => c.account_id != null) && visible.some((c) => c.account_id == null);
   const childDtos =
     visible.length === 0
       ? undefined
       : mixed
-        ? visible.map((c) => mapNode(c, c.account_id == null, markers))
-        : sortNavTreeLeavesFirst(visible).map((c) => mapNode(c, false, markers));
+        ? visible.map((c) => mapNode(c, markers))
+        : sortNavTreeLeavesFirst(visible).map((c) => mapNode(c, markers));
   const children = childDtos && childDtos.length > 0 ? childDtos : undefined;
   const holdsAccounts =
     children != null && visible.some((c) => c.account_id != null || c.expense_account_id != null);
@@ -116,7 +116,7 @@ export function buildSidebarNavFromApi(payload: SidebarNavResponse): SidebarNavN
   if (payload.dashboard) {
     out.push({ ...mapNode(payload.dashboard), label: i18n.t("sidebar.dashboard") });
   }
-  for (const n of visibleNavChildren(payload.main)) out.push(mapNode(n, false, true));
+  for (const n of visibleNavChildren(payload.main)) out.push(mapNode(n, true));
   if (payload.projections) out.push(mapNode(payload.projections));
   if (payload.wealth_percentile) out.push(mapNode(payload.wealth_percentile));
   if (payload.tax_return) out.push(mapNode(payload.tax_return));
