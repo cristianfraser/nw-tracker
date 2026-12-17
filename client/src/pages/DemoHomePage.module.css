@@ -19,8 +19,8 @@
   --about-move-ease: cubic-bezier(0.45, 0, 0.15, 1);
 }
 
-/* The preview's float (animated below) and the device's tilt (set by DemoHomePage): angles and a
-   lift its About transform adds to its resting tilt. Registered so they animate and never reach
+/* The preview's float (animated below): angles and a lift its About transform adds to its
+   resting tilt. Registered so they animate and never reach
    the dashboard inside the frame. */
 @property --about-float-x {
   syntax: "<angle>";
@@ -38,18 +38,6 @@
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
-}
-
-@property --about-gyro-x {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-
-@property --about-gyro-y {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
 }
 
 .intro {
@@ -358,10 +346,7 @@
     transform var(--about-move-duration) var(--about-move-ease),
     border-radius var(--about-move-duration) var(--about-move-ease),
     box-shadow var(--about-move-duration) var(--about-move-ease),
-    opacity 0.45s ease,
-    /* The device's tilt arrives in steps: ease between them. */
-    --about-gyro-x 0.25s ease-out,
-    --about-gyro-y 0.25s ease-out;
+    opacity 0.45s ease;
 }
 
 /* Back on About the text fades in rather than popping over the moving preview. */
@@ -390,10 +375,10 @@
   overflow: clip;
   pointer-events: none;
   border-radius: 14px;
-  /* Flat on a phone, but for its float and the device's tilt. */
+  /* Flat on a phone, but for its float. */
   transform: translateY(var(--about-float-lift)) perspective(1200px)
-    rotateY(calc(var(--about-float-y) + var(--about-gyro-y)))
-    rotateX(calc(var(--about-float-x) + var(--about-gyro-x))) scale(0.82);
+    rotateY(calc(var(--about-float-y)))
+    rotateX(calc(var(--about-float-x))) scale(0.82);
   box-shadow: 0 18px 50px rgb(0 0 0 / 55%), 0 0 0 1px var(--border);
 }
 
@@ -523,8 +508,8 @@
 
   .modeAbout .frame {
     transform: translateY(calc(3rem + var(--about-float-lift))) perspective(2400px)
-      rotateY(calc(-16deg + var(--about-float-y) + var(--about-gyro-y)))
-      rotateX(calc(5deg + var(--about-float-x) + var(--about-gyro-x))) scale(0.67);
+      rotateY(calc(-16deg + var(--about-float-y)))
+      rotateX(calc(5deg + var(--about-float-x))) scale(0.67);
   }
 
   /* One pivot in both states: the tilt pivots on the frame's top right corner, and the pivot is

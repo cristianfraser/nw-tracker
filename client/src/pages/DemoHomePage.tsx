@@ -67,63 +67,6 @@ function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** How far the device's tilt may lean the preview, each way (degrees), and how much of it counts. */
-const DEVICE_TILT_MAX_DEG = 7;
-const DEVICE_TILT_GAIN = 0.35;
-
-type OrientationPermission = { requestPermission?: () => Promise<"granted" | "denied"> };
-
-/**
- * While `active`, the device's tilt leans the About preview a little on top of its float: the
- * change from the pose the page first saw, written to the frame's `--about-gyro-x` / `-y` (read
- * by its transform; no React state, so nothing re-renders). Only where the browser reports an
- * orientation, never with reduced motion. iOS hands it out only after the visitor allows it, and
- * asks only from a tap: the first tap on the page asks once; declined, the preview just floats.
- */
-function useDeviceTilt(frameRef: RefObject<HTMLDivElement | null>, active: boolean): void {
-  // The cleanup below removes both listeners and stops a late permission answer from adding one.
-  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup
-  useEffect(() => {
-    const frame = frameRef.current;
-    if (!active || !frame || prefersReducedMotion() || typeof window.DeviceOrientationEvent === "undefined") return;
-    let rest: { beta: number; gamma: number } | null = null;
-    const clamp = (v: number) => Math.max(-DEVICE_TILT_MAX_DEG, Math.min(DEVICE_TILT_MAX_DEG, v));
-    const onTilt = (e: DeviceOrientationEvent) => {
-      if (e.beta == null || e.gamma == null) return;
-      rest ??= { beta: e.beta, gamma: e.gamma };
-      frame.style.setProperty("--about-gyro-x", `${clamp((rest.beta - e.beta) * DEVICE_TILT_GAIN).toFixed(2)}deg`);
-      frame.style.setProperty("--about-gyro-y", `${clamp((e.gamma - rest.gamma) * DEVICE_TILT_GAIN).toFixed(2)}deg`);
-    };
-    // The permission answer can come after cleanup (the page moved on while the prompt was open):
-    // then nothing may listen.
-    let cancelled = false;
-    const listen = () => {
-      if (!cancelled) window.addEventListener("deviceorientation", onTilt);
-    };
-    const permission = window.DeviceOrientationEvent as unknown as OrientationPermission;
-    const ask = () => {
-      void permission
-        .requestPermission?.()
-        .then((answer) => {
-          if (answer === "granted") listen();
-        })
-        .catch(() => {
-          // Refused or unavailable: the preview keeps its own float.
-        });
-    };
-    const needsAsking = typeof permission.requestPermission === "function";
-    if (needsAsking) window.addEventListener("pointerup", ask, { once: true });
-    else listen();
-    return () => {
-      cancelled = true;
-      window.removeEventListener("pointerup", ask);
-      window.removeEventListener("deviceorientation", onTilt);
-      frame.style.removeProperty("--about-gyro-x");
-      frame.style.removeProperty("--about-gyro-y");
-    };
-  }, [frameRef, active]);
-}
-
 /** Longest the move into place may take before the rest of the dashboard renders anyway. */
 const MOVE_IN_FALLBACK_MS = 1200;
 
@@ -205,7 +148,6 @@ export function DemoHomePage() {
   // in animates the first screen alone.
   const [full, setFull] = useState(!about);
   const previewHeight = usePreviewHeight(frameRef);
-  useDeviceTilt(frameRef, about);
   // Leaving a scrolled About: the page stays in its About state (pinned preview, text fading out)
   // until it is back at the top, and only then is the preview released and moved in. Decided while
   // rendering the route change, so the dashboard state never reaches the screen first.
