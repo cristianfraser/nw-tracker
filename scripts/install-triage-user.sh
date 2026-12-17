@@ -51,7 +51,8 @@ case "$ORIGIN" in
   *) echo "origin $ORIGIN is not a GitHub remote" >&2; exit 1 ;;
 esac
 
-as_triage() { sudo -u "$TRIAGE_USER" -H env PATH="$HOME_DIR/.local/bin:$NODE_DIR:/usr/bin:/bin" "$@"; }
+# From /: the triage user cannot enter the folder this script was started in (the owner's home is closed to it).
+as_triage() { (cd / && sudo -u "$TRIAGE_USER" -H env PATH="$HOME_DIR/.local/bin:$NODE_DIR:/usr/bin:/bin" "$@"); }
 
 echo "== user $TRIAGE_USER"
 if ! id "$TRIAGE_USER" >/dev/null 2>&1; then
@@ -134,7 +135,7 @@ sudo install -o root -g wheel -m 0440 "$tmp" /etc/sudoers.d/nw-tracker-triage
 rm -f "$tmp"
 
 echo "== check: the triage user cannot read the owner's files"
-if sudo -u "$TRIAGE_USER" head -c 1 "$MAIN_CHECKOUT/.env" >/dev/null 2>&1; then
+if (cd / && sudo -u "$TRIAGE_USER" head -c 1 "$MAIN_CHECKOUT/.env") >/dev/null 2>&1; then
   echo "$TRIAGE_USER can read $MAIN_CHECKOUT/.env: close the owner's home (chmod 700 $HOME) and re-run." >&2
   exit 1
 fi
