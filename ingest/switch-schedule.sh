@@ -31,9 +31,11 @@ unload() {
 # shellcheck source=../scripts/agent-plist.sh
 source "$REPO_ROOT/scripts/agent-plist.sh"
 
-# The ingest service's run gates (runner/runGates.ts) live only in the installed copy.
+# The ingest service's run gates (runner/runGates.ts) and the Santander login experiments
+# (santander/experiments.ts) live only in the installed copy.
 load() {
-  write_agent_plist "$2" "$AGENTS/$1.plist" INGEST_RUN_DRY NW_TRACKER_PARALLEL_LANES NW_TRACKER_PARALLEL_BANK_SESSIONS
+  write_agent_plist "$2" "$AGENTS/$1.plist" INGEST_RUN_DRY NW_TRACKER_PARALLEL_LANES NW_TRACKER_PARALLEL_BANK_SESSIONS \
+    SANTANDER_LOGIN_KEYSTROKES SANTANDER_BROWSER_PATCHRIGHT
   unload "$1"
   launchctl bootstrap "$DOMAIN" "$AGENTS/$1.plist"
 }
