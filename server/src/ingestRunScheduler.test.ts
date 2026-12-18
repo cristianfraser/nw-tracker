@@ -23,7 +23,7 @@ import {
 import { buildIngestRunPipeline } from "./ingestRunPipeline.js";
 import { completeIngestRun, ingestRunById, listRecentIngestRuns, markIngestRunRequested } from "./ingestRuns.js";
 import { claimJob, heartbeatJob, jobById, listJobsByStatus } from "./jobQueue.js";
-import { jobQueueTick } from "./jobQueueExecutor.js";
+import { jobQueueTick, type JobQueueTickContext } from "./jobQueueExecutor.js";
 import { registerIngestRoutes } from "./routes/ingest.js";
 import { registerJobRoutes } from "./routes/jobs.js";
 import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js";
@@ -71,11 +71,16 @@ function fakeFeeder(answer: FeederAnswer) {
   return feeder;
 }
 
+/** What the executor keeps between its ticks (the badged slots, the unanswered dispatches in a row). */
+type DispatchState = Omit<JobQueueTickContext, "request">;
+
 /** What the server does every 30 s: the scheduler queues what is due, the executor starts what may start. */
-async function step(at: string, feeder: ReturnType<typeof fakeFeeder>, notified = new Set<string>()) {
+async function step(at: string, feeder: ReturnType<typeof fakeFeeder>, state: DispatchState = { notified: new Set() }) {
   const now = new Date(at);
   const tick = ingestSchedulerTick(now);
-  await jobQueueTick(now, { request: feeder.request, notified });
+  const ctx: JobQueueTickContext = { ...state, request: feeder.request };
+  await jobQueueTick(now, ctx);
+  state.unreachableInARow = ctx.unreachableInARow;
   return tick;
 }
 
@@ -175,7 +180,7 @@ describe("scheduler + executor", () => {
 
   it("keeps a nightly the service did not take queued, retrying the same run id, badging an outage once", async () => {
     const feeder = fakeFeeder({ status: "unreachable", detail: "fetch failed — connect ECONNREFUSED" });
-    const notified = new Set<string>();
+    const notified: DispatchState = { notified: new Set() };
     const a = await step("2099-06-11T02:00:10Z", feeder, notified);
     // One unanswered request is not an outage yet (a timeout right after a wake): no badge.
     expect(db.prepare(`SELECT kind FROM app_messages WHERE title = ?`).all(INGEST_UNREACHABLE_TITLE)).toEqual([]);
@@ -204,6 +209,30 @@ describe("scheduler + executor", () => {
     expect(nightlyCalls().at(-1)).toBe(runId);
     expect(ingestRunById(runId)).toMatchObject({ status: "requested", error: null });
     expect(jobById(a.job_id!)).toMatchObject({ status: "running" });
+  });
+
+  it("raises the outage once three dispatches of any kind in a row went unanswered; a busy answer resolves it", async () => {
+    db.prepare(`INSERT INTO ingest_runs (kind, slot_at, status, reason) VALUES ('nightly', ?, 'done', 'test')`).run(NIGHTLY.toISOString());
+    const feeder = fakeFeeder({ status: "unreachable", detail: "fetch failed — connect ECONNREFUSED" });
+    const state: DispatchState = { notified: new Set() };
+    const open = () =>
+      db
+        .prepare(`SELECT condition_key FROM app_messages WHERE title = ? AND resolved_at IS NULL`)
+        .all(INGEST_UNREACHABLE_TITLE) as { condition_key: string }[];
+    await step("2099-06-11T02:30:05Z", feeder, state);
+    await step("2099-06-11T02:30:40Z", feeder, state);
+    expect(feeder.calls.map((c) => c.kind)).toEqual(["hourly", "hourly"]);
+    expect(open()).toEqual([]);
+    await step("2099-06-11T02:31:15Z", feeder, state);
+    expect(open()).toEqual([{ condition_key: INGEST_UNREACHABLE_CONDITION_KEY }]);
+    // Still down: no second notification while it is open.
+    await step("2099-06-11T02:31:50Z", feeder, state);
+    expect(open()).toHaveLength(1);
+    // The service answers, busy: an answer all the same.
+    feeder.answer = { status: "busy", detail: "running a outside run" };
+    await step("2099-06-11T02:32:25Z", feeder, state);
+    expect(open()).toEqual([]);
+    expect(state.unreachableInARow).toBe(0);
   });
 
   it("keeps an hourly the service is busy for queued until it can start (no longer given up)", async () => {

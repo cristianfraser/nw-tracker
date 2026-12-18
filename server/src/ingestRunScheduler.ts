@@ -10,7 +10,7 @@ import {
   type IngestRunKind,
   type IngestRunRequest,
 } from "nw-tracker-contracts";
-import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
+import { hasOpenAppMessage, insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { serverConfig } from "./config.js";
 import { InputError } from "./inputError.js";
@@ -399,7 +399,12 @@ export type IngestDispatchContext = {
   request: (request: IngestRunRequest) => Promise<FeederAnswer>;
   /** Slots that already raised the unreachable notification or were logged, so a service that stays down badges once per slot. */
   notified: Set<string>;
+  /** Dispatches in a row, of any ingest kind, the service did not answer (absent = none); any answer resets it. */
+  unreachableInARow?: number;
 };
+
+/** This many dispatches in a row without an answer, of any ingest kind, raise {@link INGEST_UNREACHABLE_CONDITION_KEY}. */
+export const INGEST_UNREACHABLE_DISPATCHES = 3;
 
 export type IngestDispatchOutcome = "started" | "superseded" | "released" | "not_claimed";
 
@@ -457,7 +462,10 @@ export async function dispatchIngestJob(job: JobRow, now: Date, ctx: IngestDispa
     ...(extras.santanderPromosSkip ? { santander_promos_skip: extras.santanderPromosSkip } : {}),
     ...(manual ? { manual: true as const } : {}),
   });
-  if (answer.status !== "unreachable") resolveAppMessages(INGEST_UNREACHABLE_CONDITION_KEY);
+  if (answer.status !== "unreachable") {
+    ctx.unreachableInARow = 0;
+    resolveAppMessages(INGEST_UNREACHABLE_CONDITION_KEY);
+  }
   if (answer.status === "accepted") {
     console.log(`ingest-runs: ${kind} run ${runId} (job ${job.id}) started (${job.reason}${extrasNote(extras)})`);
     return "started";
@@ -466,21 +474,30 @@ export async function dispatchIngestJob(job: JobRow, now: Date, ctx: IngestDispa
   releaseJob(job.id, new Date(now.getTime() + INGEST_DISPATCH_RETRY_MS), detail);
   markIngestRunNotStarted(runId, detail);
   const slotKey = `${kind}|${slot.toISOString()}`;
-  // A timeout right after a wake is usually the feeder answering late; the next attempt (same run
-  // id) sorts it out, so only a second unreachable answer for the slot raises the notification.
-  const firstUnreachable = answer.status === "unreachable" && !ctx.notified.has(`unreachable|${slotKey}`);
-  if (answer.status === "unreachable") ctx.notified.add(`unreachable|${slotKey}`);
-  if (answer.status === "unreachable" && !firstUnreachable && kind === "nightly" && !ctx.notified.has(slotKey)) {
-    ctx.notified.add(slotKey);
-    insertAppMessage(
-      "notification",
-      INGEST_UNREACHABLE_TITLE,
-      `The ${kind} run for ${slot.toISOString()} could not start: the ingest service at ${resolveIngestServiceUrl()} ` +
-        `did not answer (${answer.detail}). It stays queued and is offered again every ${INGEST_DISPATCH_RETRY_MS / 1000} s; ` +
-        `check the com.user.nw-tracker-ingest LaunchAgent.`,
-      // The queued job it is about: it stays queued and is offered again.
-      { conditionKey: INGEST_UNREACHABLE_CONDITION_KEY, jobId: job.id }
-    );
+  if (answer.status === "unreachable") {
+    // A timeout right after a wake is usually the feeder answering late; the next attempt (same run
+    // id) sorts it out, so a nightly slot raises the notification on its second unreachable answer.
+    // Any kind raises it once {@link INGEST_UNREACHABLE_DISPATCHES} dispatches in a row went
+    // unanswered (once per streak, so a resolve by hand holds until the service answers).
+    const inARow = (ctx.unreachableInARow ?? 0) + 1;
+    ctx.unreachableInARow = inARow;
+    const firstUnreachable = !ctx.notified.has(`unreachable|${slotKey}`);
+    ctx.notified.add(`unreachable|${slotKey}`);
+    const nightlyRule = !firstUnreachable && kind === "nightly" && !ctx.notified.has(slotKey);
+    if (nightlyRule) ctx.notified.add(slotKey);
+    const streakRule = inARow === INGEST_UNREACHABLE_DISPATCHES;
+    if ((nightlyRule || streakRule) && !hasOpenAppMessage(INGEST_UNREACHABLE_CONDITION_KEY)) {
+      insertAppMessage(
+        "notification",
+        INGEST_UNREACHABLE_TITLE,
+        `The ${kind} run for ${slot.toISOString()} could not start: the ingest service at ${resolveIngestServiceUrl()} ` +
+          `did not answer (${answer.detail}); ${inARow} dispatch${inARow === 1 ? "" : "es"} in a row went unanswered. ` +
+          `It stays queued and is offered again every ${INGEST_DISPATCH_RETRY_MS / 1000} s; ` +
+          `check the com.user.nw-tracker-ingest LaunchAgent.`,
+        // The queued job it is about: it stays queued and is offered again.
+        { conditionKey: INGEST_UNREACHABLE_CONDITION_KEY, jobId: job.id }
+      );
+    }
   }
   if (!ctx.notified.has(`logged|${slotKey}|${answer.status}`)) {
     ctx.notified.add(`logged|${slotKey}|${answer.status}`);
