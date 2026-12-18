@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ingestKeyedNoticesSchema, ingestNoticeConditionKey, ingestNoticeFamilyOfKey, mergeKeyedNotices } from "./ingestNotices.js";
+import { ingestKeyedNoticesSchema, ingestNoticeConditionKey, ingestNoticeFamilyOfKey, ingestNoticeSubject, keyedNoticesJudge, mergeKeyedNotices } from "./ingestNotices.js";
 import { ingestRunCompletionSchema, ingestRunStepSchema } from "./runs.js";
 import { ingestTaskResultSchema } from "./tasks.js";
 
@@ -29,6 +29,29 @@ describe("keyed notice keys", () => {
       notices: [{ key: a, text: "big" }],
     });
     expect(mergeKeyedNotices(undefined, undefined)).toBeUndefined();
+  });
+});
+
+describe("scoped judgments and subjects", () => {
+  it("a subject from a source's names is always a valid subject", () => {
+    expect(ingestNoticeSubject("****1234", "CLP")).toBe("1234-clp");
+    expect(ingestNoticeSubject("--")).toBe("unnamed");
+    expect(() => ingestNoticeConditionKey("racional-detail", ingestNoticeSubject("Ñandú $1.000", "x".repeat(60)))).not.toThrow();
+  });
+
+  it("a scope narrows the family to its subjects; merging a whole judgment with a scoped one is whole", () => {
+    const k1234 = ingestNoticeConditionKey("santander-card-listing", "1234-clp");
+    const k5678 = ingestNoticeConditionKey("santander-card-listing", "5678-usd");
+    const scoped = { families: ["santander-card-listing" as const], scopes: [{ family: "santander-card-listing" as const, subject_prefixes: ["1234-"] }], notices: [] };
+    expect(keyedNoticesJudge(scoped, k1234)).toBe(true);
+    expect(keyedNoticesJudge(scoped, k5678)).toBe(false);
+    expect(ingestKeyedNoticesSchema.safeParse(scoped).success).toBe(true);
+    expect(ingestKeyedNoticesSchema.safeParse({ ...scoped, notices: [{ key: k5678, text: "x" }] }).success).toBe(false);
+    const whole = { families: ["santander-card-listing" as const], notices: [] };
+    expect(mergeKeyedNotices(scoped, whole)).toEqual(whole);
+    expect(mergeKeyedNotices(scoped, { ...scoped, scopes: [{ family: "santander-card-listing", subject_prefixes: ["5678-"] }] })?.scopes).toEqual([
+      { family: "santander-card-listing", subject_prefixes: ["1234-", "5678-"] },
+    ]);
   });
 });
 

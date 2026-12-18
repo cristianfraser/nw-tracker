@@ -47,7 +47,7 @@ function plan(over: Partial<ContribucionesAutoBillInputs>) {
 describe("contribuciones bills from Tesorería payments", () => {
   it("a payment in a due month is that month's cuota of the owned place", () => {
     const [r] = plan({ lines: [line("k1", "2026-11-29", 81_234)] });
-    expect(r).toMatchObject({ purchase_key: "k1", bill_month: "2026-11", place_slug: "zz_flat", skipped: null, notice: false });
+    expect(r).toMatchObject({ purchase_key: "k1", bill_month: "2026-11", place_slug: "zz_flat", skipped: null, needs_person: false });
   });
 
   it("a late payment pays the oldest unpaid cuota it can reach, in October or with the next cuota", () => {
@@ -62,7 +62,7 @@ describe("contribuciones bills from Tesorería payments", () => {
 
   it("an October payment with September paid has no cuota to pay", () => {
     const [r] = plan({ lines: [line("oct", "2026-10-17", 81_234)] });
-    expect(r).toMatchObject({ skipped: "every cuota it could pay already has a bill", notice: false });
+    expect(r).toMatchObject({ skipped: "every cuota it could pay already has a bill", needs_person: false });
   });
 
   it("two properties: the amount tells them apart; one it fits both of is a notice", () => {
@@ -74,7 +74,7 @@ describe("contribuciones bills from Tesorería payments", () => {
     ]);
     const close = [...PAID_THROUGH_SEPTEMBER, bill(HOUSE, "2026-09-30", 80_000)];
     const [r] = plan({ places: [FLAT, HOUSE], bills: close, lines: [line("x", "2026-11-10", 81_000)] });
-    expect(r).toMatchObject({ skipped: expect.stringMatching(/several places \(zz_flat 2026-11, zz_house 2026-11\)/), notice: true });
+    expect(r).toMatchObject({ skipped: expect.stringMatching(/several places \(zz_flat 2026-11, zz_house 2026-11\)/), needs_person: true });
   });
 
   it("a property sold before the cuota is not a candidate", () => {
@@ -85,9 +85,9 @@ describe("contribuciones bills from Tesorería payments", () => {
 
   it("a fee paid to the Tesorería is no cuota and only logged; a larger amount is a notice", () => {
     const [fee] = plan({ lines: [line("fee", "2026-11-10", 1_500, "TGR FEE ZZ")] });
-    expect(fee).toMatchObject({ skipped: expect.stringMatching(/smaller than any cuota/), notice: false });
+    expect(fee).toMatchObject({ skipped: expect.stringMatching(/smaller than any cuota/), needs_person: false });
     const [big] = plan({ lines: [line("big", "2026-11-10", 162_468)] });
-    expect(big).toMatchObject({ skipped: expect.stringMatching(/100 % above zz_flat's latest cuota/), notice: true });
+    expect(big).toMatchObject({ skipped: expect.stringMatching(/100 % above zz_flat's latest cuota/), needs_person: true });
   });
 
   it("a place with no cuota on record is left alone", () => {

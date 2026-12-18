@@ -15,7 +15,7 @@ import { resolveCfraserDir } from "../paths.js";
 import { sendStaged } from "../stagedFiles.js";
 import { ingestClient } from "../serverApi.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
-import { listingShortNotices, printListingPlan } from "../cards/listingPlanPrint.js";
+import { listingJudgedSubjectPrefixes, listingShortNotices, printListingPlan } from "../cards/listingPlanPrint.js";
 import { liderCardFeedPayload, type LiderCardFeedFile } from "./cardFeed.js";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -112,8 +112,8 @@ async function main(): Promise<number> {
       });
       const details = result.details as CardUnbilledMovementsApplyDetails;
       inserted += printDetails(details);
-      // Each applied listing judges every card it lists: a short one stands, the others end.
-      reportKeyedNotices("lider-card-listing", listingShortNotices(details));
+      // Each applied listing judges the cards it lists (only those): a short one stands, the others end.
+      reportKeyedNotices("lider-card-listing", listingShortNotices(details), process.env, { subjectPrefixes: listingJudgedSubjectPrefixes(details) });
       return result;
     },
     report: () => undefined,

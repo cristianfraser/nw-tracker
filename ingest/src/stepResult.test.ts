@@ -46,6 +46,18 @@ describe("reportStepResult", () => {
     });
   });
 
+  it("a judgment of some subjects says so, and one of no subject reports nothing", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "step-result-"));
+    dirs.push(dir);
+    const env = { [STEP_RESULT_ENV]: path.join(dir, "1.json") };
+    reportKeyedNotices("lider-card-listing", [], env, { subjectPrefixes: [] });
+    expect(readStepResult(env[STEP_RESULT_ENV]!)).toEqual({});
+    reportKeyedNotices("lider-card-listing", [], env, { subjectPrefixes: ["1234-", "1234-"] });
+    expect(readStepResult(env[STEP_RESULT_ENV]!)).toEqual({
+      keyed_notices: { families: ["lider-card-listing"], scopes: [{ family: "lider-card-listing", subject_prefixes: ["1234-"] }], notices: [] },
+    });
+  });
+
   it("refuses a subject that is not a short lowercase slug (an amount, free text)", () => {
     expect(() => reportKeyedNotices("racional-detail", [{ subject: "$1.000", text: "x" }], {})).toThrow();
   });

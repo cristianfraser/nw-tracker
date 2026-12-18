@@ -18,7 +18,7 @@
  * readjustment is a few percent, and two properties' cuotas tell them apart). Payments are taken
  * in date order, each cuota once.
  *
- * Left for the user, as a notice: an amount above every fitting cuota's band (a reassessment, or
+ * Left for the user, as a keyed notice (`ingest-notice:contribuciones-unfiled:<flow id>`, open while it stays so): an amount above every fitting cuota's band (a reassessment, or
  * several cuotas at once), several places that fit. Only reported: a payment smaller than any
  * cuota (a fee paid to the Tesorería is no cuota), every cuota in reach already billed, no owned
  * place with a cuota on record.
@@ -59,11 +59,9 @@ export type ContribucionesAutoBill = {
   place_slug: string | null;
   /** Null: filed (or, on a dry run, would be). Else why it was not. */
   skipped: string | null;
-  /** A skip a person should look at, reported once (the payment's `noticed` mark), not just logged. */
-  notice: boolean;
   /**
-   * The payment is left for a person, whether or not it was reported before: while it stays a
-   * candidate (unlinked, unrefused, in the window) the task keeps its keyed notice standing.
+   * A skip a person should look at, not just a log line: while the payment stays a candidate
+   * (unlinked, unrefused, in the window) the task keeps its keyed notice standing.
    */
   needs_person: boolean;
   /** The payment's flow (its keyed notice's subject); null for a line without one. */
@@ -120,7 +118,7 @@ export function planContribucionesBills(input: ContribucionesAutoBillInputs): Co
   return candidates.map((ln) => {
     const purchaseMonth = purchaseMonthForLine(ln);
     const pesos = linePesos(ln);
-    const out = (place: OwnedPlace | null, billMonth: string, skipped: string | null, notice = false): ContribucionesAutoBill => ({
+    const out = (place: OwnedPlace | null, billMonth: string, skipped: string | null, needsPerson = false): ContribucionesAutoBill => ({
       purchase_key: ln.purchase_key,
       merchant: ln.merchant ?? null,
       purchase_on: ln.purchase_on ?? null,
@@ -129,8 +127,7 @@ export function planContribucionesBills(input: ContribucionesAutoBillInputs): Co
       place_id: place?.id ?? null,
       place_slug: place?.slug ?? null,
       skipped,
-      notice,
-      needs_person: notice,
+      needs_person: needsPerson,
       flow_id: ln.flow_id ?? null,
       expense_entry_id: null,
     });
@@ -204,7 +201,7 @@ function ownedPlaces(): OwnedPlace[] {
 }
 
 /** The payments' flows carrying a mark (`flow_contribuciones_marks`). */
-function flowsMarked(mark: "filed" | "noticed"): Set<number> {
+function flowsMarked(mark: "filed"): Set<number> {
   return new Set(
     (db.prepare(`SELECT flow_id FROM flow_contribuciones_marks WHERE mark = ?`).all(mark) as { flow_id: number }[]).map((r) => r.flow_id)
   );
@@ -230,10 +227,6 @@ export function createContribucionesBillsFromPayments(opts: { todayYmd: string; 
     return f;
   };
   const mark = db.prepare(`INSERT OR IGNORE INTO flow_contribuciones_marks (flow_id, mark) VALUES (?, ?)`);
-  // A payment left for a person is noticed once, then only logged.
-  const noticed = flowsMarked("noticed");
-  for (const r of results) if (r.notice && noticed.has(requireFlow(r.purchase_key))) r.notice = false;
-  if (!opts.dryRun) for (const r of results) if (r.notice) mark.run(requireFlow(r.purchase_key), "noticed");
   const toWrite = results.filter((r) => r.skipped == null);
   if (!opts.dryRun && toWrite.length > 0) {
     db.transaction(() => {

@@ -203,7 +203,7 @@ function bankAccountBalanceCheck(o: TaskOptions): TaskOutcome {
 
 /**
  * Contribuciones bills from the Tesorería payments (`contribucionesAutoBills.ts`). A payment left
- * for a person is a notice (the run message lists it), never a failed step; the rest is the log.
+ * for a person is a keyed notice, never a failed step; the rest is the log.
  */
 function contribucionesBills(o: TaskOptions): TaskOutcome {
   const results = createContribucionesBillsFromPayments({ todayYmd: chileCalendarTodayYmd(), dryRun: o.dry_run });

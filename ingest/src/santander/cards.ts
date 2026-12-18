@@ -9,6 +9,7 @@ import { matchesApiCall, waitForNewApiCalls, type ApiCallMatcher } from "../wait
 import { ensureDir } from "../paths.js";
 import { log, logStep } from "../log.js";
 import { reportKeyedNotices } from "../stepResult.js";
+import { ingestNoticeSubject } from "nw-tracker-contracts";
 
 /** Upper bound on swiper clicks — a stop condition in case the carousel loops instead of ending. */
 const MAX_SLIDES = 8;
@@ -566,7 +567,7 @@ export async function fetchCardStatements(
       log(`${label}: ${message}`);
       // The card is named by its contract's last four (the slide's own statement call), else its slide.
       const contract = visited().at(-1);
-      const subject = contract ? contract.slice(-4).toLowerCase() : `slide-${slide + 1}`;
+      const subject = contract ? ingestNoticeSubject(contract.slice(-4)) : `slide-${slide + 1}`;
       unread.push({ subject, text: `card statements, ${label}: the other currency's statement was not read (${message})` });
     }
     await recorder.screenshot(page, `card-billed-slide-${slide + 1}`);
@@ -580,10 +581,13 @@ export async function fetchCardStatements(
     if (moved !== "moved") break;
     saved.push(...(await captureStatementJson(page, recorder, jsonDir, `slide ${slide + 2}`, progress)));
   }
-  // A judgment of the family only once the carousel visited every card, or found a statement
-  // unread: a carousel cut short with nothing unread says nothing (its silence would end the notices
-  // of cards it never reached). One cut short that found one ends the others' notices too.
-  if (everyCardVisited(visited(), expected) || unread.length > 0) reportKeyedNotices("santander-card-statement", unread);
+  // A carousel that visited every card judged them all; one cut short judged only the cards it
+  // reached (and the slides it named), so the notices of cards it never reached stand.
+  if (everyCardVisited(visited(), expected)) reportKeyedNotices("santander-card-statement", unread);
+  else {
+    const reached = visited().flatMap((c) => (c ? [ingestNoticeSubject(c.slice(-4))] : []));
+    reportKeyedNotices("santander-card-statement", unread, process.env, { subjectPrefixes: [...reached, ...unread.map((u) => u.subject)] });
+  }
   return saved;
 }
 

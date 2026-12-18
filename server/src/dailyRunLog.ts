@@ -86,9 +86,18 @@ export type RunFailureShape = {
   notStarted: string[];
 };
 
-/** Whether every failure of the run has its unit key: nothing is left for the run's own key. */
+/**
+ * Whether the run's failures are all units' and there is at least one: nothing is left for the
+ * run's own key. A run with no failure at all is judged by its steps, never by this.
+ */
 function everyFailureKeyed(shape: RunFailureShape | null): boolean {
-  return shape != null && shape.unkeyed.length === 0 && shape.threw.length === 0 && shape.notStarted.length === 0;
+  return (
+    shape != null &&
+    shape.unitFailures.length > 0 &&
+    shape.unkeyed.length === 0 &&
+    shape.threw.length === 0 &&
+    shape.notStarted.length === 0
+  );
 }
 
 /**

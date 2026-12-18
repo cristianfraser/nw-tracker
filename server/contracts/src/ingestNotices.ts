@@ -47,6 +47,26 @@ export function ingestNoticeConditionKey(family: IngestNoticeFamily, subject: st
   return `${INGEST_NOTICE_KEY_PREFIX}${family}:${subject}`;
 }
 
+/**
+ * A subject from names read off a source (a card's printed number, a contract): lowercased, every
+ * character outside the pattern dropped, cut to 40; `unnamed` when nothing is left. Total, so a
+ * notice never fails the import that reports it.
+ */
+export function ingestNoticeSubject(...parts: string[]): string {
+  const s = parts
+    .map((p) => p.toLowerCase().replace(/[^a-z0-9_]/g, ""))
+    .filter((p) => p !== "")
+    .join("-")
+    .replace(/^[-_]+/, "")
+    .slice(0, 40);
+  return s === "" ? "unnamed" : s;
+}
+
+/** The subject of a keyed notice's key, or null when the key is not one. */
+function ingestNoticeSubjectOfKey(key: string): string | null {
+  return KEY_PATTERN.exec(key)?.[2] ?? null;
+}
+
 /** The family of a keyed notice's key, or null when the key is not one. */
 export function ingestNoticeFamilyOfKey(key: string): IngestNoticeFamily | null {
   const m = KEY_PATTERN.exec(key);
@@ -77,13 +97,24 @@ export const ingestKeyedNoticeSchema = z
   .strict();
 export type IngestKeyedNotice = z.infer<typeof ingestKeyedNoticeSchema>;
 
+const ingestNoticeScopeSchema = z
+  .object({
+    family: z.enum(INGEST_NOTICE_FAMILIES),
+    /** The subjects judged: those starting with one of these (a card's `<last4>-`). */
+    subject_prefixes: z.array(z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/)).min(1).max(INGEST_RUN_STEP_NOTICES_MAX),
+  })
+  .strict();
+
 /**
  * What a step judged this run: the families it evaluated, and the keyed notices that stand. Every
- * notice's family is among `families`, each key listed once.
+ * notice's family is among `families`, each key listed once. `scopes` (optional) narrows a family
+ * to the subjects the step looked at — a card listing judges the cards it lists, not the issuer's
+ * others —; a family without a scope was judged for every subject.
  */
 export const ingestKeyedNoticesSchema = z
   .object({
     families: z.array(z.enum(INGEST_NOTICE_FAMILIES)).min(1),
+    scopes: z.array(ingestNoticeScopeSchema).max(INGEST_NOTICE_FAMILIES.length).optional(),
     notices: z.array(ingestKeyedNoticeSchema).max(INGEST_RUN_STEP_NOTICES_MAX),
   })
   .strict()
@@ -94,12 +125,29 @@ export const ingestKeyedNoticesSchema = z
       const family = ingestNoticeFamilyOfKey(n.key);
       if (family == null || !judged.has(family)) {
         ctx.addIssue({ code: "custom", path: ["notices", i, "key"], message: `${n.key} is of a family the step did not judge` });
+      } else if (!keyedNoticesJudge(k, n.key)) {
+        ctx.addIssue({ code: "custom", path: ["notices", i, "key"], message: `${n.key} is outside the subjects the step judged` });
       }
       if (seen.has(n.key)) ctx.addIssue({ code: "custom", path: ["notices", i, "key"], message: `${n.key} listed twice` });
       seen.add(n.key);
     }
+    const scoped = new Set<string>();
+    for (const [i, sc] of (k.scopes ?? []).entries()) {
+      if (!judged.has(sc.family)) ctx.addIssue({ code: "custom", path: ["scopes", i, "family"], message: `${sc.family} is scoped but not judged` });
+      if (scoped.has(sc.family)) ctx.addIssue({ code: "custom", path: ["scopes", i, "family"], message: `${sc.family} scoped twice` });
+      scoped.add(sc.family);
+    }
   });
 export type IngestKeyedNotices = z.infer<typeof ingestKeyedNoticesSchema>;
+
+/** Whether the judgment `k` covers `key`: its family was judged, and its subject is in the family's scope (if any). */
+export function keyedNoticesJudge(k: Pick<IngestKeyedNotices, "families" | "scopes">, key: string): boolean {
+  const family = ingestNoticeFamilyOfKey(key);
+  const subject = ingestNoticeSubjectOfKey(key);
+  if (family == null || subject == null || !k.families.includes(family)) return false;
+  const scope = k.scopes?.find((sc) => sc.family === family);
+  return scope == null || scope.subject_prefixes.some((p) => subject.startsWith(p));
+}
 
 /**
  * Two judgments of one step merged (a command's children report to the same file): families
@@ -109,6 +157,13 @@ export function mergeKeyedNotices(a: IngestKeyedNotices | undefined, b: IngestKe
   if (!a) return b;
   if (!b) return a;
   const families = [...new Set([...a.families, ...b.families])];
+  // A family judged whole on either side is judged whole; else its scopes add up.
+  const scopes: NonNullable<IngestKeyedNotices["scopes"]> = [];
+  for (const family of families) {
+    const sides = [a, b].filter((k) => k.families.includes(family)).map((k) => k.scopes?.find((sc) => sc.family === family));
+    if (sides.some((sc) => sc == null)) continue;
+    scopes.push({ family, subject_prefixes: [...new Set(sides.flatMap((sc) => sc!.subject_prefixes))] });
+  }
   const notices: IngestKeyedNotice[] = [];
   const seen = new Set<string>();
   for (const n of [...a.notices, ...b.notices]) {
@@ -116,5 +171,5 @@ export function mergeKeyedNotices(a: IngestKeyedNotices | undefined, b: IngestKe
     seen.add(n.key);
     notices.push(n);
   }
-  return { families, notices };
+  return { families, ...(scopes.length > 0 ? { scopes } : {}), notices };
 }

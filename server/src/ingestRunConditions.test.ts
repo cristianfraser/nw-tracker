@@ -158,6 +158,13 @@ describe("one key per failed unit", () => {
     expect(isOpen(ingestUnitConditionKey("nightly", "mail"))).toBe(true);
   });
 
+  it("a failed run with units and no step keeps the run's key: no failure is a unit's", () => {
+    completeIngestRun(requested("nightly"), completion([], { exit_code: 1, units: nightlyUnits() }));
+    const msgs = written();
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0]).toMatchObject({ kind: "notification", title: "Daily poll failed", condition_key: NIGHTLY_RUN_CONDITION_KEY });
+  });
+
   it("an older feeder's report without units keeps the run's key for every failure", () => {
     completeIngestRun(requested("nightly"), completion([{ label: "fetch mail", ok: false, seconds: 1 }]));
     const msgs = written();
@@ -200,6 +207,21 @@ describe("keyed notices", () => {
     expect(isOpen(key)).toBe(false);
     // A keyed notice is no run notice: the clean run that carried one was a log.
     expect(written().filter((m) => m.condition_key == null).every((m) => m.kind === "log" || m.title === "Daily poll failed")).toBe(true);
+  });
+
+  it("a judgment scoped to some subjects leaves the others' notices open", () => {
+    const other = ingestNoticeConditionKey("santander-card-listing", "5678-usd");
+    const step = (notices: { key: string; text: string }[], prefixes?: string[]): IngestRunStep => ({
+      label: "import Santander card movements",
+      ok: true,
+      seconds: 1,
+      keyed_notices: { ...judged(notices), ...(prefixes ? { scopes: [{ family: "santander-card-listing" as const, subject_prefixes: prefixes }] } : {}) },
+    });
+    completeIngestRun(requested("nightly"), completion([step([{ key, text: "short 1234" }, { key: other, text: "short 5678" }])]));
+    // A listing of card 1234 alone, not short: 1234's notice ends, 5678's stands.
+    completeIngestRun(requested("nightly"), completion([step([], ["1234-"])]));
+    expect(isOpen(key)).toBe(false);
+    expect(isOpen(other)).toBe(true);
   });
 });
 

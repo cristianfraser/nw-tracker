@@ -47,6 +47,11 @@ export function ingestRunSummary(row: IngestRunRow): IngestRunSummary {
 const storedUnitsSchema = ingestRunUnitSchema.array();
 const storedPlannedUnitsSchema = ingestRunPlannedUnitSchema.array();
 
+/** A step's notices as the view lists them: its own, then its keyed notices' texts (each an open condition on the Activity page). */
+function stepNoticeLines(s: DailyRunStep): string[] {
+  return [...(s.notices ?? []), ...(s.keyed_notices?.notices ?? []).map((n) => n.text)];
+}
+
 function pipelineStep(s: DailyRunStep): IngestRunPipelineStep {
   return {
     label: s.label,
@@ -54,7 +59,7 @@ function pipelineStep(s: DailyRunStep): IngestRunPipelineStep {
     timed_out: s.timed_out === true,
     seconds: s.seconds ?? null,
     problems: s.problems ?? [],
-    notices: s.notices ?? [],
+    notices: stepNoticeLines(s),
     found: s.found ?? null,
     nothing: s.nothing ?? null,
   };
@@ -82,7 +87,8 @@ function stepAnnotations(steps: readonly DailyRunStep[], unitId: string | null):
     if (!s.ok) {
       out.push({ kind: s.timed_out ? "timed_out" : "error", unit_id: unitId, step_label: s.label, lines: s.problems ?? [], blocked_units: [], blocked_by: [] });
     }
-    if (s.notices?.length) out.push({ kind: "notice", unit_id: unitId, step_label: s.label, lines: s.notices, blocked_units: [], blocked_by: [] });
+    const notices = stepNoticeLines(s);
+    if (notices.length > 0) out.push({ kind: "notice", unit_id: unitId, step_label: s.label, lines: notices, blocked_units: [], blocked_by: [] });
   }
   return out;
 }
@@ -102,7 +108,7 @@ function unitStatus(unit: LaidUnit, steps: readonly DailyRunStep[]): IngestRunPi
   if (failed.some((s) => !s.timed_out)) return "failed";
   if (failed.length > 0) return "timed_out";
   // Ran, and every step counted zero (never a step that counted nothing at all, nor one with a notice).
-  if (steps.length > 0) return steps.every((s) => s.found === 0 && !s.notices?.length) ? "quiet" : "ok";
+  if (steps.length > 0) return steps.every((s) => s.found === 0 && stepNoticeLines(s).length === 0) ? "quiet" : "ok";
   return (unit.skipped?.length ?? 0) > 0 ? "skipped" : "idle";
 }
 
@@ -217,7 +223,7 @@ function layoutPipeline(
       steps: own.map(pipelineStep),
       skipped: (u.skipped ?? []).map((k) => ({ label: k.label, reason: k.reason })),
       failed_step: own.find((s) => !s.ok)?.label ?? null,
-      notice_count: own.reduce((n, s) => n + (s.notices?.length ?? 0), 0),
+      notice_count: own.reduce((n, s) => n + stepNoticeLines(s).length, 0),
       blocked_by: blockedBy,
       running_step: st === "running" ? (running.get(u.id) ?? null) : null,
     };

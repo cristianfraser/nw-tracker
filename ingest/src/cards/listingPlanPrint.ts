@@ -4,7 +4,7 @@
  * could not pair, merges refused, rows written beside lines of their amount in an
  * unproved currency, the cupo identity, and the second copies folded into a row's line.
  */
-import type { CardUnbilledMovementsApplyDetails } from "nw-tracker-contracts";
+import { ingestNoticeSubject, type CardUnbilledMovementsApplyDetails } from "nw-tracker-contracts";
 
 type CardDetails = CardUnbilledMovementsApplyDetails["cards"][number];
 
@@ -68,8 +68,21 @@ export function printListingPlan(card: CardDetails): void {
 export function listingShortNotices(details: { cards: CardDetails[] }): { subject: string; text: string }[] {
   return details.cards.flatMap((card) =>
     (card.listing_short ?? []).map((s) => ({
-      subject: `${card.account.slice(-4)}-${s.currency}`.toLowerCase(),
+      subject: ingestNoticeSubject(listingCardSubject(card), s.currency),
       text: `Listing short: ${s.unpaired_lines} unpaired ${s.currency.toUpperCase()} line(s) on card ${card.account.slice(-4)} kept, the bank's cupo still counts them`,
     }))
   );
+}
+
+/** A listed card's part of its notices' subjects: its last four. */
+function listingCardSubject(card: Pick<CardDetails, "account">): string {
+  return ingestNoticeSubject(card.account.slice(-4));
+}
+
+/**
+ * The subjects an applied listing judged: each card it lists, whatever the currency (`<last4>-`).
+ * The issuer's other cards were not looked at, so their notices stand.
+ */
+export function listingJudgedSubjectPrefixes(details: { cards: Pick<CardDetails, "account">[] }): string[] {
+  return details.cards.map((card) => `${listingCardSubject(card)}-`);
 }

@@ -143,6 +143,14 @@ describe("buildIngestRunPipeline", () => {
     expect(p.units[1]!.steps[1]).toMatchObject({ found: null, nothing: null });
   });
 
+  it("lists a step's keyed notices among its notices", () => {
+    const units: IngestRunUnit[] = [{ id: "a", label: "a", stage: "start", after: [], outcome: "ran" }];
+    const keyed = { families: ["racional-detail" as const], notices: [{ key: "ingest-notice:racional-detail:racional", text: "2 rows unopened" }] };
+    const p = buildIngestRunPipeline(row([{ label: "a1", ok: true, seconds: 1, unit: "a", found: 0, notices: ["held A.pdf"], keyed_notices: keyed }], units, "done"));
+    expect(p.units[0]).toMatchObject({ status: "ok", notice_count: 2 });
+    expect(p.units[0]!.steps[0]!.notices).toEqual(["held A.pdf", "2 rows unopened"]);
+  });
+
   it("counts a unit that threw as failed and lists the runner's crash line outside the units", () => {
     const p = buildIngestRunPipeline(
       row(

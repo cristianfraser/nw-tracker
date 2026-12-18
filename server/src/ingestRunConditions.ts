@@ -25,6 +25,7 @@ import {
   INGEST_NOTICE_KEY_PREFIX,
   ingestNoticeFamilyOfKey,
   ingestNoticeTitle,
+  keyedNoticesJudge,
   type IngestPollKind,
   type IngestRunCompletion,
 } from "nw-tracker-contracts";
@@ -160,14 +161,12 @@ export function settleKeyedNotices(steps: readonly DailyRunStep[], opts: { jobId
       raised.push(n.key);
     }
   }
-  const judged = new Set(steps.filter((s) => s.ok).flatMap((s) => s.keyed_notices?.families ?? []));
+  const judgments = steps.filter((s) => s.ok).flatMap((s) => (s.keyed_notices ? [s.keyed_notices] : []));
   const resolved: string[] = [];
-  for (const family of judged) {
-    for (const key of openAppMessageKeys(`${INGEST_NOTICE_KEY_PREFIX}${family}:`)) {
-      if (listed.has(key)) continue;
-      resolveAppMessages(key);
-      resolved.push(key);
-    }
+  for (const key of openAppMessageKeys(INGEST_NOTICE_KEY_PREFIX)) {
+    if (listed.has(key) || !judgments.some((k) => keyedNoticesJudge(k, key))) continue;
+    resolveAppMessages(key);
+    resolved.push(key);
   }
   return { raised, resolved };
 }

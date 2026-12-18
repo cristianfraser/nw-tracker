@@ -75,18 +75,24 @@ export function reportStepResult(result: StepResult, env: NodeJS.ProcessEnv = pr
 /**
  * Report that this command judged `family` this run, with the notices that stand (none: the state
  * the family reports is over, and the server resolves its open keys). Call it only where the
- * judgment was made — a command that did not look says nothing.
+ * judgment was made — a command that did not look says nothing. `subjectPrefixes` narrows the
+ * judgment to the subjects it looked at (an empty list judged nothing and reports nothing).
  */
 export function reportKeyedNotices(
   family: IngestNoticeFamily,
   notices: readonly { subject: string; text: string }[],
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  opts: { subjectPrefixes?: readonly string[] } = {}
 ): void {
   // One notice per subject (the first): a key is listed once.
   const bySubject = new Map<string, string>();
   for (const n of notices) if (!bySubject.has(n.subject)) bySubject.set(n.subject, n.text);
   const keyed = [...bySubject].map(([subject, text]) => ({ key: ingestNoticeConditionKey(family, subject), text }));
-  reportStepResult({ keyed_notices: { families: [family], notices: keyed } }, env);
+  // A judgment of some subjects only (the cards a listing listed): the others' notices stand.
+  const prefixes = opts.subjectPrefixes ? [...new Set(opts.subjectPrefixes)] : null;
+  if (prefixes && prefixes.length === 0) return; // judged nothing
+  const scopes = prefixes ? [{ family, subject_prefixes: prefixes }] : undefined;
+  reportStepResult({ keyed_notices: { families: [family], ...(scopes ? { scopes } : {}), notices: keyed } }, env);
 }
 
 /** What the step's command reported; `{}` when it reported nothing. */
