@@ -1,6 +1,6 @@
 /** The attention list's triage fields (docs/condition-triage-plan.md §3.4): each open condition's newest finding and its job state. */
 import type { AppMessagesAttentionResponse } from "nw-tracker-contracts/dto";
-import { CONDITION_TRIAGE_CONDITION_KEY, triageFamilyOf } from "nw-tracker-contracts/requests/conditionFindings";
+import { conditionTriageTier } from "./families/index.js";
 import { latestFindingOfEpisode, openEpisode } from "./findings.js";
 import { serverConfig } from "../config.js";
 import { settleFixOutcomes } from "./ladder.js";
@@ -18,7 +18,7 @@ export function withTriage(body: AppMessagesAttentionResponse): AppMessagesAtten
       return {
         ...entry,
         finding: episode == null ? null : latestFindingOfEpisode(episode.episode_message_id),
-        triageable: on && key != null && key !== CONDITION_TRIAGE_CONDITION_KEY && triageFamilyOf(key) != null,
+        triageable: on && key != null && conditionTriageTier(key) !== "none",
         triage: key == null ? null : triageStateOfKey(key),
       };
     }),

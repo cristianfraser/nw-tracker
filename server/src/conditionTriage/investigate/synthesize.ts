@@ -6,7 +6,7 @@
  * the same thing for the same reason. `verifyReproduction` cuts the planted slice and compares the
  * verdict signatures; only a match is sent to the model.
  *
- * Only `broker-holding:` has a synthesizer; another family throws (the worker records it skipped).
+ * Only `broker-holding:` has a synthesizer (its family module names it, `families/brokerHolding.ts`).
  */
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { brokerCashAccountIdIn } from "../../brokerAdapter.js";
@@ -18,7 +18,7 @@ import { insertMovement } from "../../movementWrites.js";
 import { recordBrokerListCompare, type BrokerListProblem } from "../brokerListCompares.js";
 import { explainSlice, type Explanation } from "./explain.js";
 import { signatureDifferences, verdictSignature, type VerdictSignature } from "./signature.js";
-import { cutSlice, type ConditionSlice, type HoldingSlice, type SliceAccountRole } from "./slice.js";
+import type { ConditionSlice, HoldingSlice, SliceAccountRole } from "./slice.js";
 
 /** What a synthesis planted: the synthetic condition's key and the accounts it made. */
 export type Synthesis = { key: string; seed: number; shift_days: number; accounts: number[] };
@@ -277,9 +277,8 @@ function brokerCashAccountIdInOrNull(broker: string): number | null {
   return row.account_id;
 }
 
-/** Plants the real slice's shape in the open (synthetic) database. Throws for a family with no synthesizer. */
-export function synthesize(real: ConditionSlice, seed: number): Synthesis {
-  if (real.family !== "broker-holding:") throw new Error(`synthesize: no synthesizer for ${real.family} yet`);
+/** Plants a holding slice's shape in the open (synthetic) database. */
+export function synthesizeHolding(real: HoldingSlice, seed: number): Synthesis {
   return db.transaction(() => plantHolding(real, explainSlice(real), seed))();
 }
 
@@ -292,12 +291,12 @@ export type Verification = {
   synthetic: ConditionSlice | null;
 };
 
-/** Cuts the planted slice and compares its verdict signature with the real one. */
-export function verifyReproduction(real: ConditionSlice, synthesis: Synthesis): Verification {
+/** Cuts the planted slice with `cut` (the registry's `cutSlice`) and compares its verdict signature with the real one. */
+export function verifyReproduction(real: ConditionSlice, synthesis: Synthesis, cut: (key: string, windowDays: number) => ConditionSlice): Verification {
   const realSignature = verdictSignature(real, explainSlice(real));
   let synthetic: ConditionSlice;
   try {
-    synthetic = cutSlice(synthesis.key, real.window_days);
+    synthetic = cut(synthesis.key, real.window_days);
   } catch (err) {
     return { reproduced: false, real_signature: realSignature, synthetic_signature: null, differs_in: [`threw: ${(err as Error).message}`.slice(0, 200)], synthetic: null };
   }

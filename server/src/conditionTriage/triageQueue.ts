@@ -10,7 +10,6 @@ import {
   CONDITION_TRIAGE_CONDITION_KEY,
   conditionTriageJobPayloadSchema,
   conditionTriageJobResultSchema,
-  triageFamilyOf,
   type ConditionReviewRequest,
   type ConditionTriageJobPayload,
   type ConditionTriageSnapshotResponse,
@@ -27,6 +26,7 @@ import { enqueueJob, jobById, jobPayload, listJobsByStatus, queuedByDedupeKey, t
 import { notifyJobQueue } from "../jobQueueSignal.js";
 import { changeLogHeadId } from "../markInputChanges.js";
 import { ScheduledJob } from "../schedulerKernel.js";
+import { conditionTriageTier } from "./families/index.js";
 import { latestFindingOfEpisode, openEpisode, recordTriageAttempt } from "./findings.js";
 import { failReviewsLeftBuilding, reviewIsBuilding } from "./reviews.js";
 import { conditionTriageDir } from "./triageDir.js";
@@ -49,7 +49,7 @@ export function enqueueConditionTriage(
   now: Date
 ): JobRow {
   for (const k of input.keys) {
-    if (k === CONDITION_TRIAGE_CONDITION_KEY || triageFamilyOf(k) == null) throw new InputError(`condition ${k} is not one the triage investigates`);
+    if (conditionTriageTier(k) === "none") throw new InputError(`condition ${k} is not one the triage investigates`);
   }
   const waiting = queuedByDedupeKey(CONDITION_TRIAGE_KIND);
   const before: ConditionTriageJobPayload = waiting

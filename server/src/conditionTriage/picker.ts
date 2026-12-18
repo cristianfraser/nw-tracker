@@ -2,17 +2,24 @@
  * Which open conditions a triage job takes up (docs/condition-triage-plan.md §1.5). The rule is the
  * pure {@link pickConditionsToTriage}; {@link loadPickInputs} reads its inputs from the database.
  */
-import { CONDITION_TRIAGE_CONDITION_KEY, triageFamilyOf } from "nw-tracker-contracts/requests/conditionFindings";
+import type { TriageTier } from "nw-tracker-contracts/requests/conditionFindings";
 import { db } from "../db.js";
 import { chileWallClockAt } from "../chileDate.js";
+import { conditionTriageTier } from "./families/index.js";
 import { blockingQuestionsUnanswered, failedAttemptsOfEpisode, latestFindingOfEpisode, openEpisodes } from "./findings.js";
 
-/** At most this many conditions per job, newest notification first. */
+/** At most this many conditions per job that may reach the model (tier `synthetic`), newest notification first. */
 export const MAX_CONDITIONS_PER_JOB = 5;
+/**
+ * At most this many `rules`-tier conditions per job, taken first: cheap and local, so they never
+ * count against {@link MAX_CONDITIONS_PER_JOB} (docs/everything-attention-plan.md §4.2).
+ */
+export const MAX_RULES_CONDITIONS_PER_JOB = 50;
 /** An episode whose attempts ended this many times without an answer is not picked again. */
 export const MAX_FAILED_ATTEMPTS_PER_EPISODE = 3;
 
-export type PickCondition = { key: string; episode_message_id: number; newest_message_id: number };
+/** An open condition, with how far the triage goes with it (`conditionTriageTier`: `none` is never picked). */
+export type PickCondition = { key: string; episode_message_id: number; newest_message_id: number; tier: TriageTier };
 
 export type PickFinding = {
   basis_message_id: number;
@@ -39,7 +46,7 @@ export type PickInputs = {
 };
 
 export type PickReason = "no_finding" | "notified_again" | "answered" | "expect_by_passed" | "unconfirmed" | "manual";
-export type Picked = { key: string; episode_message_id: number; newest_message_id: number; reason: PickReason };
+export type Picked = PickCondition & { reason: PickReason };
 
 /** Why a finding is due for another look, or null. */
 function dueAgain(c: PickCondition, f: PickFinding, latestAnswerAt: string | undefined, todayYmd: string): PickReason | null {
@@ -52,30 +59,39 @@ function dueAgain(c: PickCondition, f: PickFinding, latestAnswerAt: string | und
   return null;
 }
 
+/**
+ * The conditions a job takes up: those asked for by hand first, then the `rules`-tier ones due
+ * (at most {@link MAX_RULES_CONDITIONS_PER_JOB}), then the `synthetic` ones due (at most
+ * {@link MAX_CONDITIONS_PER_JOB}), each newest notification first. A key asked for by hand is never
+ * dropped, but counts toward its tier's cap. A `none`-tier condition is never taken.
+ */
 export function pickConditionsToTriage(inputs: PickInputs): Picked[] {
-  const out: Picked[] = [];
+  const manual: Picked[] = [];
+  const rules: Picked[] = [];
+  const synthetic: Picked[] = [];
   const taken = new Set<string>();
-  const eligible = (c: PickCondition) =>
-    c.key !== CONDITION_TRIAGE_CONDITION_KEY &&
-    triageFamilyOf(c.key) != null &&
-    (inputs.failedAttempts.get(c.episode_message_id) ?? 0) < MAX_FAILED_ATTEMPTS_PER_EPISODE;
   const byNewest = [...inputs.open].sort((a, b) => b.newest_message_id - a.newest_message_id);
+  const bucket = (tier: Exclude<TriageTier, "none">) => (tier === "rules" ? rules : synthetic);
+  const counted = (tier: Exclude<TriageTier, "none">) => bucket(tier).length + manual.filter((p) => p.tier === tier).length;
+  const cap = (tier: Exclude<TriageTier, "none">) => (tier === "rules" ? MAX_RULES_CONDITIONS_PER_JOB : MAX_CONDITIONS_PER_JOB);
   for (const key of inputs.manualKeys) {
     const c = byNewest.find((o) => o.key === key);
-    if (!c || taken.has(key) || c.key === CONDITION_TRIAGE_CONDITION_KEY || triageFamilyOf(c.key) == null) continue;
-    out.push({ ...c, reason: "manual" });
+    if (!c || taken.has(key) || c.tier === "none") continue;
+    manual.push({ ...c, reason: "manual" });
     taken.add(key);
   }
   for (const c of byNewest) {
-    if (out.length >= MAX_CONDITIONS_PER_JOB) break;
-    if (taken.has(c.key) || !eligible(c)) continue;
+    const tier = c.tier;
+    if (tier === "none" || taken.has(c.key)) continue;
+    if ((inputs.failedAttempts.get(c.episode_message_id) ?? 0) >= MAX_FAILED_ATTEMPTS_PER_EPISODE) continue;
+    if (counted(tier) >= cap(tier)) continue;
     const f = inputs.findings.get(c.episode_message_id);
     const reason = f == null ? "no_finding" : dueAgain(c, f, inputs.latestAnswerAt.get(c.key), inputs.todayYmd);
     if (reason == null) continue;
-    out.push({ ...c, reason });
+    bucket(tier).push({ ...c, reason });
     taken.add(c.key);
   }
-  return out.slice(0, Math.max(MAX_CONDITIONS_PER_JOB, inputs.manualKeys.length));
+  return [...manual, ...rules, ...synthetic];
 }
 
 /** SQLite's UTC `YYYY-MM-DD HH:MM:SS` as a Chile day. */
@@ -85,8 +101,8 @@ function chileDayOfSqlUtc(at: string): string {
 
 export function loadPickInputs(now: Date, manualKeys: readonly string[] = []): PickInputs {
   const open = openEpisodes()
-    .filter((e) => triageFamilyOf(e.key) != null)
-    .map((e) => ({ key: e.key, episode_message_id: e.episode_message_id, newest_message_id: e.newest_message_id }));
+    .map((e) => ({ key: e.key, episode_message_id: e.episode_message_id, newest_message_id: e.newest_message_id, tier: conditionTriageTier(e.key) }))
+    .filter((c) => c.tier !== "none");
   const findings = new Map<number, PickFinding>();
   const failedAttempts = new Map<number, number>();
   const latestAnswerAt = new Map<string, string>();

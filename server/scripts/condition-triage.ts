@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 import { parseEnvFlag } from "nw-tracker-contracts/formats/flags";
 import { conditionTriageDir } from "../src/conditionTriage/triageDir.js";
 import { cliModelRunner, keychainToken } from "./conditionTriage/modelRunner.js";
-import { loadAnswerSchema, runTriageWorker } from "./conditionTriage/worker.js";
+import { failClaimedJob, loadAnswerSchema, runTriageWorker } from "./conditionTriage/worker.js";
 
 const serverDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(serverDir, "..");
@@ -33,6 +33,10 @@ const env = (name: string): string | null => {
   const v = process.env[name]?.trim();
   return v ? v : null;
 };
+
+const server = { baseUrl: env("CONDITION_TRIAGE_SERVER_URL") ?? "http://127.0.0.1:3001", token: env("INGEST_TOKEN") };
+/** The job this process holds, so a crash completes it as failed instead of leaving it to lapse as lost. */
+let claimed: number | null = null;
 
 async function main(): Promise<void> {
   const triageDir = env("NW_CONDITION_TRIAGE_DIR") ?? conditionTriageDir();
@@ -43,8 +47,7 @@ async function main(): Promise<void> {
   // The deployed commit: the triage user's clone runs it, and a prepared fix's branch is cut from it.
   const commit = execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   const job = await runTriageWorker({
-    baseUrl: env("CONDITION_TRIAGE_SERVER_URL") ?? "http://127.0.0.1:3001",
-    token: env("INGEST_TOKEN"),
+    ...server,
     worker: `condition-triage@${process.pid}`,
     triageDir,
     repoRoot,
@@ -73,8 +76,24 @@ async function main(): Promise<void> {
     capMs: 30 * 60_000,
     heartbeatMs: 60_000,
     log: (line) => console.log(`[condition-triage] ${line}`),
+    onClaimed: (jobId) => {
+      claimed = jobId;
+    },
   });
   if (job != null) console.log(`[condition-triage] job ${job} done`);
 }
 
-await main();
+/** A crash: logged, the claimed job (if any) completed as failed when the server answers, then exit 1. */
+async function crash(err: unknown): Promise<void> {
+  console.error(`[condition-triage] crashed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
+  const jobId = claimed;
+  claimed = null;
+  if (jobId != null) {
+    await failClaimedJob(server, jobId, err).catch((e: unknown) => console.error(`[condition-triage] job ${jobId} not completed: ${String(e)}`));
+  }
+  process.exit(1);
+}
+
+process.on("uncaughtException", (err) => void crash(err));
+process.on("unhandledRejection", (err) => void crash(err));
+await main().catch(crash);

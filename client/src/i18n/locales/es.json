@@ -1138,6 +1138,8 @@
         "noProof": "Sin prueba registrada",
         "previewResult": "Previsualización: la diferencia pasa de {{before}} a {{after}}.",
         "previewNotClosing": "La previsualización no cierra la diferencia, así que no se puede aplicar.",
+        "byHand": "A mano",
+        "byHandHint": "Esta la haces tú: no hay nada que la app aplique. La condición se cierra cuando su control cuadre.",
         "needsPreview": "Primero previsualiza: Aplicar se habilita cuando la previsualización cierra la diferencia.",
         "blockedByQuestion": "Responde primero la pregunta que lo impide.",
         "applied": "Aplicado {{when}} · esperando la verificación",

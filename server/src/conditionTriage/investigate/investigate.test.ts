@@ -20,8 +20,8 @@ import { plantedLeaks } from "./leakCheck.js";
 import { mapFinding, ModelAnswerRefused, resolveText } from "./mapBack.js";
 import type { ModelFinding } from "./modelAnswer.js";
 import { verdictSignature } from "./signature.js";
-import { cutSlice } from "./slice.js";
-import { synthesize, verifyReproduction } from "./synthesize.js";
+import { cutSlice, synthesizeSlice } from "../families/index.js";
+import { verifyReproduction } from "./synthesize.js";
 
 const PREFIX = "vitest triage investigate";
 const READ_DAY = "2097-03-31";
@@ -205,10 +205,10 @@ describe("the synthetic reproduction", () => {
     const real = cutSlice(key, 30);
     expect(explainSlice(real).class).toBe("ledger_movement");
 
-    const synthesis = synthesize(real, 1);
+    const synthesis = synthesizeSlice(real, 1);
     expect(synthesis.key).not.toBe(key);
     expect(Math.abs(synthesis.shift_days % 7)).toBe(0);
-    const verified = verifyReproduction(real, synthesis);
+    const verified = verifyReproduction(real, synthesis, cutSlice);
     expect(verified.differs_in).toEqual([]);
     expect(verified.reproduced).toBe(true);
     const synthetic = verified.synthetic;

@@ -1138,6 +1138,8 @@
         "noProof": "No proof on file",
         "previewResult": "Preview: the difference goes from {{before}} to {{after}}.",
         "previewNotClosing": "The preview does not close the difference, so it cannot be applied.",
+        "byHand": "By hand",
+        "byHandHint": "You do this one yourself: there is nothing for the app to apply. The condition closes once its check agrees.",
         "needsPreview": "Preview first: Apply opens once the preview closes the difference.",
         "blockedByQuestion": "Answer the blocking question first.",
         "applied": "Applied {{when}} · waiting for the check",

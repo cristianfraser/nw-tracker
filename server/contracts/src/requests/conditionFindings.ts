@@ -12,16 +12,107 @@ export type TriageVerdict = (typeof TRIAGE_VERDICTS)[number];
 
 export const TRIAGE_CONFIDENCES = ["high", "medium", "low"] as const;
 
-/** Condition families the triage investigates (§1.5, first slice). A key belongs to a family by prefix. */
-export const TRIAGE_FAMILIES = ["broker-balance:", "broker-holding:"] as const;
-export type TriageFamily = (typeof TRIAGE_FAMILIES)[number];
+/**
+ * How far the triage goes with a condition family (docs/everything-attention-plan.md §4):
+ * `synthetic` — coded rules, then a synthetic reproduction and the model; `rules` — coded rules only
+ * (disclosure `none`: nothing leaves the machine); `none` — never triaged, for the reason its spec
+ * states.
+ */
+export const TRIAGE_TIERS = ["synthetic", "rules", "none"] as const;
+export type TriageTier = (typeof TRIAGE_TIERS)[number];
 
-/** The triage's own condition (§1.6): never triaged itself. */
+/** One condition family: the key prefix it is found by, its tier, and why when it is never triaged. */
+export type TriageFamilySpec = { prefix: string; tier: "synthetic" | "rules" } | { prefix: string; tier: "none"; reason: string };
+
+/**
+ * Every condition family the server raises or will raise (AGENTS.md's condition-key list and the
+ * planned families of docs/everything-attention-plan.md §2), each with its tier. A key belongs to the
+ * spec with the longest prefix it starts with (`scheduler-run:condition-triage-pick` before
+ * `scheduler-run:`). A family the server raises without a spec here is a failing test.
+ */
+export const TRIAGE_FAMILY_SPECS = [
+  { prefix: "broker-holding:", tier: "synthetic" },
+  { prefix: "broker-balance:", tier: "rules" },
+  { prefix: "grocery-receipt:", tier: "rules" },
+  { prefix: "error:", tier: "rules" },
+  { prefix: "error:overflow", tier: "none", reason: "a count of held-back signatures, not one error: each is in runtime_error_signatures" },
+  { prefix: "scheduler-run:", tier: "rules" },
+  { prefix: "scheduler-run:condition-triage-pick", tier: "none", reason: "the triage's own pick failing: triaging it would loop" },
+  { prefix: "scheduler-next:", tier: "none", reason: "operational: the scheduler's message says what to do" },
+  { prefix: "cache-warm", tier: "rules" },
+  { prefix: "check-failed:", tier: "rules" },
+  { prefix: "job-overdue:", tier: "rules" },
+  { prefix: "job-waiting:", tier: "rules" },
+  { prefix: "ingest:", tier: "rules" },
+  { prefix: "ingest-unit:", tier: "rules" },
+  { prefix: "ingest-notice:", tier: "rules" },
+  { prefix: "ingest-unreachable", tier: "rules" },
+  { prefix: "bank-login:", tier: "none", reason: "only the person clears a login latch; the message says what to do" },
+  { prefix: "live-quote:", tier: "rules" },
+  { prefix: "config:", tier: "rules" },
+  { prefix: "sync:", tier: "rules" },
+  { prefix: "holiday-check:", tier: "rules" },
+  { prefix: "market-sessions:", tier: "rules" },
+  { prefix: "shipment-carrier:", tier: "rules" },
+  { prefix: "bank-cupo:", tier: "rules" },
+  { prefix: "bank-balance:", tier: "rules" },
+  { prefix: "mortgage-balance:", tier: "rules" },
+  { prefix: "fintual-goal-shares:", tier: "rules" },
+  { prefix: "fintual-goal-nav:", tier: "rules" },
+  { prefix: "unemployment-fund:", tier: "rules" },
+  { prefix: "unemployment-fund-month:", tier: "rules" },
+  { prefix: "late-document:", tier: "rules" },
+  { prefix: "late-document-check", tier: "rules" },
+  { prefix: "negative-units:", tier: "rules" },
+  { prefix: "checking-anchor:", tier: "rules" },
+  { prefix: "foreign-keys", tier: "rules" },
+  { prefix: "flow-evidence", tier: "rules" },
+  { prefix: "card-history:", tier: "rules" },
+  { prefix: "contribution-credit:", tier: "rules" },
+  { prefix: "unexplained-flows:", tier: "rules" },
+  { prefix: "series-identity:", tier: "rules" },
+  { prefix: "pl-identity:", tier: "rules" },
+  { prefix: "cache-canary:", tier: "rules" },
+  { prefix: "db-backup", tier: "none", reason: "operational: the backup's message says what to do" },
+  { prefix: "demo-market-publish", tier: "none", reason: "operational: the publish's message says what to do" },
+  { prefix: "server-down", tier: "none", reason: "the server was down: its log says why, and nothing on it can be investigated" },
+  { prefix: "condition-triage", tier: "none", reason: "the triage's own failure: triaging it would loop" },
+] as const satisfies readonly TriageFamilySpec[];
+
+/** A condition family, by its prefix. */
+export type TriageFamily = (typeof TRIAGE_FAMILY_SPECS)[number]["prefix"];
+
+/** The triage's own condition (§1.6): tier `none`. */
 export const CONDITION_TRIAGE_CONDITION_KEY = "condition-triage";
 
-/** The family of a condition key, or null when the triage does not investigate it. */
+/**
+ * The error site (`runtime_error_signatures.site`) of the triage worker's own errors, and its prefix
+ * (`condition-triage-worker:<part>`): such an `error:` signature is never triaged (it would loop).
+ */
+export const TRIAGE_WORKER_ERROR_SITE = "condition-triage-worker";
+
+/** Whether an error site is the triage worker's own. */
+export function isTriageWorkerErrorSite(site: string): boolean {
+  return site === TRIAGE_WORKER_ERROR_SITE || site.startsWith(`${TRIAGE_WORKER_ERROR_SITE}:`);
+}
+
+/** The spec of a condition key: the one with the longest prefix the key starts with, or null when no family claims it. */
+export function triageFamilySpecOf(conditionKey: string): (typeof TRIAGE_FAMILY_SPECS)[number] | null {
+  let best: (typeof TRIAGE_FAMILY_SPECS)[number] | null = null;
+  for (const s of TRIAGE_FAMILY_SPECS) {
+    if (conditionKey.startsWith(s.prefix) && (best == null || s.prefix.length > best.prefix.length)) best = s;
+  }
+  return best;
+}
+
+/**
+ * The family of a condition key the triage may investigate by its spec (tier `synthetic` or
+ * `rules`), or null (no spec, or tier `none`). A family can still set one key aside on its stored
+ * state (an `error:` signature of the triage worker): the server's `conditionTriageTier` decides.
+ */
 export function triageFamilyOf(conditionKey: string): TriageFamily | null {
-  return TRIAGE_FAMILIES.find((f) => conditionKey.startsWith(f)) ?? null;
+  const spec = triageFamilySpecOf(conditionKey);
+  return spec == null || spec.tier === "none" ? null : spec.prefix;
 }
 
 /**
@@ -131,6 +222,8 @@ function checkFindingShape(
   for (const [i, o] of f.options.entries()) {
     if (o.actions.length > 0 && f.verdict !== "data_fix") issue("only a data_fix option carries actions", ["options", i, "actions"]);
     if (o.code_pointers.length > 0 && f.verdict !== "code_bug") issue("only a code_bug option carries code pointers", ["options", i, "code_pointers"]);
+    // A by-hand option (a data fix with no action) is done by the person: never a kind of fix the ladder counts.
+    if (o.pattern != null && o.actions.length === 0) issue("a by-hand option (no actions) carries no fix pattern", ["options", i, "pattern"]);
   }
   if ((f.verdict === "data_fix" || f.verdict === "code_bug") && f.options.length === 0) issue(`a ${f.verdict} finding needs an option`, ["options"]);
   if ((f.verdict === "transient" || f.verdict === "unknown") && f.options.length > 0) issue(`a ${f.verdict} finding has no options`, ["options"]);

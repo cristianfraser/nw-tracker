@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ConditionFindingApplyResponse, ConditionFindingDto } from "nw-tracker-contracts/dto/conditionFindings";
 import type { TriageAction, TriageOption } from "nw-tracker-contracts/requests/conditionFindings";
 import i18n from "../../i18n";
-import { actionSentence, canApply, codeFixBrief, needsInput, proofLine, triageStatus } from "./conditionTriage";
+import { actionSentence, canApply, codeFixBrief, isByHandOption, needsInput, proofLine, triageStatus } from "./conditionTriage";
 
 function action(over: Record<string, unknown> = {}): TriageAction {
   return {
@@ -109,6 +109,16 @@ describe("canApply", () => {
     expect(canApply(finding({ applied_at: "x", undone_at: "y" }), "a", preview(true))).toBe(false);
     expect(canApply(finding({ dismissed_at: "x" }), "a", preview(true))).toBe(false);
     expect(canApply(finding(), "b", preview(true))).toBe(false);
+  });
+});
+
+describe("by-hand options", () => {
+  it("a data fix with no action is by hand, and never applies", () => {
+    const byHand = option({ actions: [], proof: null });
+    expect(isByHandOption(finding(), byHand)).toBe(true);
+    expect(isByHandOption(finding(), option())).toBe(false);
+    expect(isByHandOption(finding({ verdict: "code_bug" }), option({ actions: [] }))).toBe(false);
+    expect(canApply(finding({ options: [byHand] }), "a", preview(true))).toBe(false);
   });
 });
 

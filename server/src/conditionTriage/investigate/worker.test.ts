@@ -17,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { brokerHoldingsKind } from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
+import { insertAppMessage } from "../../appMessages.js";
 import { applyBrokerHoldings, brokerHoldingConditionKey } from "../../brokerHoldings.js";
 import { db } from "../../db.js";
 import { insertMovement } from "../../movementWrites.js";
@@ -25,8 +26,9 @@ import { registerJobRoutes } from "../../routes/jobs.js";
 import { BASE_TEST_DB } from "../../test/workerTestDb.js";
 import { cliModelRunner } from "../../../scripts/conditionTriage/modelRunner.js";
 import { runTool } from "../../../scripts/conditionTriage/sqlMcp.js";
-import { loadAnswerSchema, runTriageWorker, type ModelRunner, type WorkerOptions } from "../../../scripts/conditionTriage/worker.js";
+import { NO_RULE_FITS_SUMMARY, loadAnswerSchema, runTriageWorker, type ModelRunner, type WorkerOptions } from "../../../scripts/conditionTriage/worker.js";
 import { recordBrokerListCompare } from "../brokerListCompares.js";
+import { enqueueConditionTriage } from "../triageQueue.js";
 import type { ModelFinding } from "./modelAnswer.js";
 
 const PREFIX = "vitest triage worker";
@@ -38,6 +40,10 @@ const NO_CLI_TICKER = "ZZWN";
 const ASK_TICKER = "ZZWQ";
 const REAL_TICKER = "ZZWX";
 const CODE_TICKER = "ZZWC";
+/** A rules-tier family with no coded rule, and an error signature whose stack points at this repository. */
+const RULELESS_KEY = "grocery-receipt:vitest-triage-worker/one";
+const ERROR_HASH = "0f1e2d3c4b5a6978";
+const ERROR_KEY = `error:${ERROR_HASH}`;
 const serverDir = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..", "..");
 const repoRoot = path.resolve(serverDir, "..");
 
@@ -252,6 +258,11 @@ afterAll(async () => {
   await new Promise<void>((r) => server.close(() => r()));
   const ids = (db.prepare(`SELECT id FROM accounts WHERE name LIKE ?`).all(`${PREFIX}%`) as { id: number }[]).map((r) => r.id);
   const ph = ids.map(() => "?").join(", ");
+  for (const key of [RULELESS_KEY, ERROR_KEY]) {
+    db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key);
+    db.prepare(`DELETE FROM condition_triage_attempts WHERE condition_key = ?`).run(key);
+  }
+  db.prepare(`DELETE FROM runtime_error_signatures WHERE hash = ?`).run(ERROR_HASH);
   for (const t of [RULE_TICKER, MODEL_TICKER, SHADOW_TICKER, NO_CLI_TICKER, ASK_TICKER, REAL_TICKER, CODE_TICKER]) {
     const key = brokerHoldingConditionKey("fintual", t);
     db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key);
@@ -648,5 +659,30 @@ describe("the triage worker", () => {
     expect(git("log", "--format=%s", "-1", `triage/${finding?.id}`)).toBe("Holdings: count each fill once");
     expect(git("rev-parse", "HEAD")).toBe(cloneCommit);
     expect(git("status", "--porcelain")).toBe("");
+  });
+
+  it("gives a rules-only family its coded rules, and one «no coded rule fits» finding per episode", { timeout: 120_000 }, async () => {
+    db.prepare(
+      `INSERT INTO runtime_error_signatures (hash, site, error_class, message_norm, sample_message, sample_stack, first_seen, last_seen, count)
+       VALUES (?, 'GET /api/vitest/:id', 'TypeError', 'vitest failure #', 'vitest failure 1', ?, '2025-05-01 10:00:00', '2025-05-02 10:00:00', 2)`
+    ).run(ERROR_HASH, "TypeError: vitest failure 1\n    at handler (/opt/elsewhere/nw-tracker/server/src/routes/conditions.ts:41:3)");
+    insertAppMessage("notification", "Synthetic receipt stuck", "x", { conditionKey: RULELESS_KEY });
+    insertAppMessage("notification", "Synthetic server error", "x", { conditionKey: ERROR_KEY });
+    const noModel: ModelRunner = async () => ({ failure: "a rules-only family never reaches the model" });
+
+    for (let round = 0; round < 2; round++) {
+      enqueueConditionTriage({ keys: [RULELESS_KEY, ERROR_KEY], manual: false, reason: "vitest pick" }, new Date());
+      const jobId = await runTriageWorker(options(noModel, true));
+      expect(jobResult(jobId ?? 0).status).toBe("done");
+    }
+
+    // Written once: the second pick finds each episode's finding standing and takes neither.
+    const ruleless = findingsOf(RULELESS_KEY);
+    expect(ruleless).toHaveLength(1);
+    expect(ruleless[0]).toMatchObject({ verdict: "unknown", model: "rules", disclosure: "none", summary: NO_RULE_FITS_SUMMARY });
+    const error = findingsOf(ERROR_KEY);
+    expect(error).toHaveLength(1);
+    expect(error[0]).toMatchObject({ verdict: "code_bug", model: "rules", disclosure: "none" });
+    expect(error[0]?.options_json).toContain('"file":"server/src/routes/conditions.ts"');
   });
 });

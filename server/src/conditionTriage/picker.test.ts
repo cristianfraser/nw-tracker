@@ -4,7 +4,7 @@ import type { TriageOption } from "nw-tracker-contracts/requests/conditionFindin
 import { db } from "../db.js";
 import { jobPayload } from "../jobQueue.js";
 import { mayAutoApply } from "./ladder.js";
-import { MAX_CONDITIONS_PER_JOB, MAX_FAILED_ATTEMPTS_PER_EPISODE, pickConditionsToTriage, type PickFinding, type PickInputs } from "./picker.js";
+import { MAX_CONDITIONS_PER_JOB, MAX_FAILED_ATTEMPTS_PER_EPISODE, MAX_RULES_CONDITIONS_PER_JOB, pickConditionsToTriage, type PickCondition, type PickFinding, type PickInputs } from "./picker.js";
 import { enqueueConditionTriage } from "./triageQueue.js";
 
 const TODAY = "2096-05-10";
@@ -26,7 +26,7 @@ function finding(over: Partial<PickFinding> = {}): PickFinding {
   };
 }
 
-const C = { key: "broker-balance:7:usd", episode_message_id: 5, newest_message_id: 10 };
+const C: PickCondition = { key: "broker-holding:fintual:ZZ", episode_message_id: 5, newest_message_id: 10, tier: "synthetic" };
 
 describe("pickConditionsToTriage", () => {
   const cases: [string, Partial<PickInputs>, string | null][] = [
@@ -50,8 +50,14 @@ describe("pickConditionsToTriage", () => {
     ["set aside, expect_by past", { open: [C], findings: new Map([[5, finding({ set_aside: true, expect_by: "2096-05-01" })]]) }, null],
     ["set aside, notified again", { open: [{ ...C, newest_message_id: 11 }], findings: new Map([[5, finding({ set_aside: true })]]) }, "notified_again"],
     ["three failed attempts", { open: [C], failedAttempts: new Map([[5, MAX_FAILED_ATTEMPTS_PER_EPISODE]]) }, null],
-    ["a family not on the allowlist", { open: [{ ...C, key: "db-backup" }] }, null],
-    ["the triage's own condition, asked by hand", { open: [{ ...C, key: "condition-triage" }], manualKeys: ["condition-triage"] }, null],
+    ["a family of tier none", { open: [{ ...C, key: "db-backup", tier: "none" }] }, null],
+    ["the triage's own condition, asked by hand", { open: [{ ...C, key: "condition-triage", tier: "none" }], manualKeys: ["condition-triage"] }, null],
+    ["a rules-tier condition with no finding", { open: [{ ...C, key: "foreign-keys", tier: "rules" }] }, "no_finding"],
+    [
+      "a rules-tier condition whose «no coded rule fits» finding stands",
+      { open: [{ ...C, key: "foreign-keys", tier: "rules" }], findings: new Map([[5, finding()]]) },
+      null,
+    ],
     ["asked by hand with nothing new", { open: [C], findings: new Map([[5, finding()]]), manualKeys: [C.key] }, "manual"],
   ];
   it.each(cases)("%s", (_name, over, reason) => {
@@ -60,10 +66,36 @@ describe("pickConditionsToTriage", () => {
   });
 
   it("takes at most five, newest notification first", () => {
-    const open = Array.from({ length: 7 }, (_, i) => ({ key: `broker-holding:fintual:Z${i}`, episode_message_id: 100 + i, newest_message_id: 200 + i }));
+    const open = Array.from({ length: 7 }, (_, i) => ({ ...C, key: `broker-holding:fintual:Z${i}`, episode_message_id: 100 + i, newest_message_id: 200 + i }));
     const picked = pickConditionsToTriage(inputs({ open }));
     expect(picked).toHaveLength(MAX_CONDITIONS_PER_JOB);
     expect(picked.map((p) => p.newest_message_id)).toEqual([206, 205, 204, 203, 202]);
+  });
+
+  it("takes rules-tier conditions first, without counting them against the five that may reach the model", () => {
+    const model = Array.from({ length: 7 }, (_, i) => ({ ...C, key: `broker-holding:fintual:Z${i}`, episode_message_id: 100 + i, newest_message_id: 300 + i }));
+    const rules = Array.from({ length: MAX_RULES_CONDITIONS_PER_JOB + 3 }, (_, i) => ({
+      key: `error:${String(i).padStart(16, "0")}`,
+      episode_message_id: 1000 + i,
+      newest_message_id: 2000 + i,
+      tier: "rules" as const,
+    }));
+    const none = { key: "server-down", episode_message_id: 9, newest_message_id: 9999, tier: "none" as const };
+    const picked = pickConditionsToTriage(inputs({ open: [...model, none, ...rules] }));
+    expect(picked.filter((p) => p.tier === "synthetic")).toHaveLength(MAX_CONDITIONS_PER_JOB);
+    expect(picked.filter((p) => p.tier === "rules")).toHaveLength(MAX_RULES_CONDITIONS_PER_JOB);
+    expect(picked.some((p) => p.key === none.key)).toBe(false);
+    // Rules first (newest first among them), then the model-bound ones.
+    expect(picked.slice(0, MAX_RULES_CONDITIONS_PER_JOB).every((p) => p.tier === "rules")).toBe(true);
+    expect(picked[0]?.newest_message_id).toBe(2000 + MAX_RULES_CONDITIONS_PER_JOB + 2);
+  });
+
+  it("keeps every key asked for by hand, counting it toward its tier's cap", () => {
+    const model = Array.from({ length: 7 }, (_, i) => ({ ...C, key: `broker-holding:fintual:Z${i}`, episode_message_id: 100 + i, newest_message_id: 300 + i }));
+    const manualKeys = model.slice(0, 6).map((c) => c.key);
+    const picked = pickConditionsToTriage(inputs({ open: model, manualKeys }));
+    expect(picked.map((p) => p.key)).toEqual(manualKeys);
+    expect(picked.every((p) => p.reason === "manual")).toBe(true);
   });
 });
 

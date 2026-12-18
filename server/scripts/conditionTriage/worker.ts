@@ -3,7 +3,9 @@
  * `condition.triage` job over the server's HTTP API, takes up each condition its snapshot names and
  * builds the fix reviews asked for, then completes the job with what became of each.
  *
- * Per condition: the coded rules on the work copy; else a synthetic reproduction (up to three seeds,
+ * Per condition, by its family's tier (contracts `TRIAGE_FAMILY_SPECS`, docs/everything-attention-plan.md
+ * §4): a `rules` family gets its coded rules only, and one «no coded rule fits» finding when none
+ * decides. A `synthetic` family: the coded rules on the work copy; else a synthetic reproduction (up to three seeds,
  * then one with the window widened), checked for leaks; when it does not reproduce, a «could not
  * reproduce» finding; when it does, one model call over the reproduction (sent only with
  * `send` on: the shadow fortnight of §5 records what it would have sent), mapped back to the real
@@ -19,7 +21,7 @@ import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import {
   conditionFindingSubmitSchema,
   conditionTriageSnapshotResponseSchema,
-  triageFamilyOf,
+  triageFamilySpecOf,
   triageOptionSchema,
   type ConditionFindingSubmit,
   type ConditionFixReviewSubmit,
@@ -90,6 +92,8 @@ export type WorkerOptions = {
   capMs: number;
   heartbeatMs: number;
   log: (line: string) => void;
+  /** Told the claimed job's id, and null once it is completed: the process's crash handler completes it as failed (`failClaimedJob`). */
+  onClaimed?: (jobId: number | null) => void;
 };
 
 const WINDOW_DAYS = 30;
@@ -107,7 +111,7 @@ class HttpRefusal extends Error {
   }
 }
 
-async function call<S extends z.ZodType>(opts: WorkerOptions, method: string, url: string, body: unknown, schema: S): Promise<z.output<S>> {
+async function call<S extends z.ZodType>(opts: Pick<WorkerOptions, "baseUrl" | "token">, method: string, url: string, body: unknown, schema: S): Promise<z.output<S>> {
   const res = await fetch(`${opts.baseUrl}${url}`, {
     method,
     headers: { "content-type": "application/json", ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}) },
@@ -247,6 +251,7 @@ export async function runTriageWorker(opts: WorkerOptions): Promise<number | nul
     return null;
   }
   const jobId = claim.job.id;
+  opts.onClaimed?.(jobId);
   let progress = "snapshot";
   const beat = setInterval(() => {
     call(opts, "POST", `/api/jobs/${jobId}/heartbeat`, { progress }, okSchema).catch((err: unknown) => opts.log(`heartbeat failed: ${String(err)}`));
@@ -307,7 +312,20 @@ export async function runTriageWorker(opts: WorkerOptions): Promise<number | nul
   } finally {
     clearInterval(beat);
   }
+  opts.onClaimed?.(null);
   return jobId;
+}
+
+/** Completes a claimed job as failed with `err`: the process crashed with it still running (`condition-triage.ts`). */
+export async function failClaimedJob(opts: Pick<WorkerOptions, "baseUrl" | "token">, jobId: number, err: unknown): Promise<void> {
+  const message = `the worker process crashed: ${err instanceof Error ? err.message : String(err)}`;
+  await call(
+    opts,
+    "POST",
+    `/api/jobs/${jobId}/complete`,
+    { ok: false, result: { conditions: [], yielded: false, failure: message.slice(0, 500) }, error: message.slice(0, 2000) },
+    okSchema
+  );
 }
 
 function outcome(t: Target, o: ConditionOutcome["outcome"], detail: string | null): ConditionOutcome {
@@ -349,9 +367,44 @@ function complement(
 
 const EPISODE_CLOSED = "the episode closed before the finding was posted";
 
+/** The finding of a `rules`-tier condition no coded rule decides (docs/everything-attention-plan.md §4.2): the episode's, so it is not picked again until notified again or answered. */
+export const NO_RULE_FITS_SUMMARY = "No coded rule fits, and this family has no synthesizer.";
+
+function noRuleFits(missingEvidence: string): FindingDraft {
+  return {
+    verdict: "unknown",
+    confidence: "low",
+    summary: NO_RULE_FITS_SUMMARY,
+    evidence: [],
+    options: [],
+    questions: [],
+    missing_evidence: missingEvidence.slice(0, 400),
+    expect_by: null,
+    disclosure: "none",
+    reproduced: null,
+    reproduction: null,
+    model: "rules",
+  };
+}
+
+const rulesAnswerSchema = z.object({ draft: draftSchema.nullable(), answers_seen: z.array(z.number().int()), missing_evidence: z.string() }).strict();
+
+/** A `rules`-tier condition: its coded rules on the work copy, never a reproduction or the model. */
+async function triageByRules(opts: WorkerOptions, jobId: number, snap: ConditionTriageSnapshotResponse, target: Target, workCopy: string): Promise<ConditionOutcome> {
+  const r = rulesAnswerSchema.parse(await runChild(opts, workCopy, { mode: "rules", key: target.key, window_days: WINDOW_DAYS }));
+  const draft = r.draft ?? noRuleFits(r.missing_evidence);
+  const id = await postFinding(opts, complement(draft, target, jobId, snap, r.answers_seen));
+  if (id == null) return outcome(target, "skipped", EPISODE_CLOSED);
+  // A rules fix with one proved option and nothing to answer gets its review at once (§4.7).
+  const only = draft.options.length === 1 ? draft.options[0] : undefined;
+  if (only?.proof != null && draft.questions.length === 0) await putDataReview(opts, workCopy, id, only, only.proof);
+  return outcome(target, "finding", r.draft == null ? "rules: no coded rule fits" : `rules: ${r.draft.verdict}`);
+}
+
 async function triageOne(opts: WorkerOptions, jobId: number, snap: ConditionTriageSnapshotResponse, target: Target, workCopy: string): Promise<ConditionOutcome> {
-  const family = triageFamilyOf(target.key);
-  if (family == null) return outcome(target, "skipped", "not a family the triage investigates");
+  const spec = triageFamilySpecOf(target.key);
+  if (spec == null || spec.tier === "none") return outcome(target, "skipped", "not a family the triage investigates");
+  if (spec.tier === "rules") return triageByRules(opts, jobId, snap, target, workCopy);
   const real = target.disclosure === "real";
 
   const investigated = investigateSchema.parse(
@@ -382,8 +435,6 @@ async function triageOne(opts: WorkerOptions, jobId: number, snap: ConditionTria
       shown: investigated.answers.map((a) => ({ id: a.id, question: a.question, answer: a.answer })),
     });
   }
-  if (family !== "broker-holding:") return outcome(target, "skipped", `no coded rule explains it and ${family} has no synthesizer yet`);
-
   // The reproduction: three seeds on the slice, then one on the widened slice.
   const attempts: { slice: ConditionSlice; seed: number; widened: boolean }[] = SEEDS.map((seed) => ({ slice: investigated.slice, seed, widened: false }));
   let last: { seed: number; widened: boolean; result: z.output<typeof reproduceSchema> } | null = null;

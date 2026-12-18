@@ -19,7 +19,8 @@ import { enqueueIngestUnitRun } from "../ingestRunScheduler.js";
 import { createMovementForAccount, type MovementCreateWrite } from "../movementCreate.js";
 import { deleteFixMovements, movementRecordsNaming } from "../movementWrites.js";
 import { appliedResultSchema, blockingQuestionsUnanswered, findingById, openEpisode } from "./findings.js";
-import { judgeCondition, type JudgeReading } from "./judges.js";
+import { judgeCondition } from "./families/index.js";
+import type { JudgeReading } from "./families/types.js";
 import { appliedPatternOf, autoApplyInputs, demotePattern, listFixPatterns, mayAutoApply } from "./ladder.js";
 
 export type ApplyRefusal = { code: string; message: string };

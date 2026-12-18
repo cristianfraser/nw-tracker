@@ -5,7 +5,8 @@
  *
  *   tsx scripts/conditionTriage/child.ts <request.json> <response.json>
  *
- * Modes: `investigate` (the slice, its explanation and the rules' proved finding), `prove` (each
+ * Modes: `investigate` (the slice, its explanation and the rules' proved finding), `rules` (a
+ * `rules`-tier family: its coded rules' proved finding, or null, and what a rule would need), `prove` (each
  * option written and judged, rolled back), `review` (a data-fix review's judge), `reproduce` (plant
  * the real slice's shape, verify it, check for leaks, build the bundle), `map` (the model's answer
  * checked, mapped onto the real rows and its fixes proved; a broken rule comes back as `refused`). The response is
@@ -34,6 +35,7 @@ const childRequestSchema = z.discriminatedUnion("mode", [
   z
     .object({ mode: z.literal("investigate"), key: z.string().min(1), window_days: z.number().int().positive(), with_bundle: z.boolean().optional() })
     .strict(),
+  z.object({ mode: z.literal("rules"), key: z.string().min(1), window_days: z.number().int().positive() }).strict(),
   z.object({ mode: z.literal("prove"), key: z.string().min(1), options: z.array(triageOptionSchema) }).strict(),
   z.object({ mode: z.literal("review"), finding_id: z.number().int().positive(), option_id: z.string().min(1) }).strict(),
   z
@@ -97,8 +99,8 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
   const { db } = await import("../../src/db.js");
   const { accountOrNull, fintualClpBalanceAccountId, fintualUsdAccountId } = await import("../../src/brokerAdapter.js");
   const { proveOption } = await import("../../src/conditionTriage/apply.js");
-  const { cutSlice } = await import("../../src/conditionTriage/investigate/slice.js");
-  const { explainSlice, rulesFinding } = await import("../../src/conditionTriage/investigate/explain.js");
+  const { cutSlice, familyRules } = await import("../../src/conditionTriage/families/index.js");
+  const { explainSlice } = await import("../../src/conditionTriage/investigate/explain.js");
 
   const prove = (key: string, options: TriageOption[]): { options: TriageOption[]; refusals: string[] } => {
     const refusals: string[] = [];
@@ -113,27 +115,37 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
     return { options: proved, refusals };
   };
 
+  /** The family's coded rules on the key (the registry's), their fixes proved. */
+  const rulesOf = async (key: string, windowDays: number) => {
+    const answers = await keyAnswers(key);
+    const wallet = accountOrNull(fintualUsdAccountId);
+    const r = familyRules(key, windowDays, { answers, fintual: wallet == null ? null : { wallet, pesoBalance: accountOrNull(fintualClpBalanceAccountId) } });
+    let draft = r.rules?.draft ?? null;
+    if (draft != null) {
+      const proved = prove(key, draft.options);
+      // The rules post only a fix their proof closes (an option that writes); anything less goes on to the reproduction.
+      const closes = draft.options.every((o, i) => o.actions.length === 0 || proved.options[i]?.proof?.within_tolerance === true);
+      draft = closes ? { ...draft, options: proved.options } : null;
+    }
+    return { draft, answers_seen: draft == null ? [] : (r.rules?.answers_seen ?? []), answers, missing_evidence: r.missing_evidence };
+  };
+
   switch (request.mode) {
+    case "rules": {
+      const { draft, answers_seen, missing_evidence } = await rulesOf(request.key, request.window_days);
+      return { draft, answers_seen, missing_evidence };
+    }
     case "investigate": {
       const slice = cutSlice(request.key, request.window_days);
       const explanation = explainSlice(slice);
-      const answers = await keyAnswers(request.key);
-      const wallet = accountOrNull(fintualUsdAccountId);
-      const rules =
-        wallet == null ? null : rulesFinding(slice, explanation, { wallet, pesoBalance: accountOrNull(fintualClpBalanceAccountId) }, answers);
-      let draft = rules?.draft ?? null;
-      if (draft != null) {
-        const proved = prove(request.key, draft.options);
-        // The rules post only a fix their proof closes; anything less goes on to the reproduction.
-        draft = proved.options.every((o) => o.proof?.within_tolerance === true) ? { ...draft, options: proved.options } : null;
-      }
+      const { draft, answers_seen, answers } = await rulesOf(request.key, request.window_days);
       let bundle: unknown = null;
       if (request.with_bundle === true) {
         const { buildTriageBundle } = await import("../../src/conditionTriage/investigate/bundle.js");
         const { verdictSignature } = await import("../../src/conditionTriage/investigate/signature.js");
         bundle = buildTriageBundle(slice, explanation, verdictSignature(slice, explanation), "none");
       }
-      return { slice, explanation_class: explanation.class, draft, answers_seen: draft == null ? [] : (rules?.answers_seen ?? []), answers, bundle };
+      return { slice, explanation_class: explanation.class, draft, answers_seen, answers, bundle };
     }
     case "prove":
       return prove(request.key, request.options);
@@ -170,13 +182,14 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
       }
     }
     case "reproduce": {
-      const { synthesize, verifyReproduction } = await import("../../src/conditionTriage/investigate/synthesize.js");
+      const { synthesizeSlice } = await import("../../src/conditionTriage/families/index.js");
+      const { verifyReproduction } = await import("../../src/conditionTriage/investigate/synthesize.js");
       const { fileHolds, fileLeaks, plantedLeaks } = await import("../../src/conditionTriage/investigate/leakCheck.js");
       const { buildTriageBundle } = await import("../../src/conditionTriage/investigate/bundle.js");
       const { verdictSignature } = await import("../../src/conditionTriage/investigate/signature.js");
       const { scrubAnswers } = await import("../../src/conditionTriage/investigate/answers.js");
-      const synthesis = synthesize(request.real, request.seed);
-      const verified = verifyReproduction(request.real, synthesis);
+      const synthesis = synthesizeSlice(request.real, request.seed);
+      const verified = verifyReproduction(request.real, synthesis, cutSlice);
       const { synthetic, ...verification } = verified;
       if (!verified.reproduced || synthetic == null) return { verification, leaks: [], bundle: null, answers: [] };
       db.pragma("wal_checkpoint(TRUNCATE)");

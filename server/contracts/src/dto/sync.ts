@@ -449,7 +449,7 @@ export interface AppMessageOpenCondition {
   since: string;
   /** The newest triage finding of this episode, or null (docs/condition-triage-plan.md §3.4). */
   finding: ConditionFindingDto | null;
-  /** The condition is one the triage investigates (its family is allowed): «Investigate now» and the reply box apply. */
+  /** The condition is one the triage investigates (its family's tier is not `none`, and the triage is on): «Investigate now» and the reply box apply. */
   triageable: boolean;
   /** Whether a triage job for this condition waits or runs. */
   triage: ConditionTriageState;

@@ -75,9 +75,10 @@ export function canApply(
 ): boolean {
   // Applied once (undone or not) is settled: the server refuses a second apply.
   if (finding.dismissed_at != null || finding.applied_at != null) return false;
+  const option = finding.options.find((o) => o.id === optionId);
+  if (option == null || isByHandOption(finding, option)) return false;
   if (preview == null || !preview.dry_run) return false;
   if (!preview.proof.within_tolerance) return false;
-  if (!finding.options.some((o) => o.id === optionId)) return false;
   return !unansweredQuestions(finding).some((q) => q.blocks);
 }
 
@@ -127,6 +128,14 @@ export function actionSentence(
     units: unitsText,
     amount: money,
   });
+}
+
+/**
+ * A by-hand option (docs/everything-attention-plan.md §5.3): a data fix with no action, done by the
+ * person. It shows «By hand» instead of Preview and Apply, and is never applied by the app.
+ */
+export function isByHandOption(finding: Pick<ConditionFindingDto, "verdict">, option: Pick<TriageOption, "actions">): boolean {
+  return finding.verdict === "data_fix" && option.actions.length === 0;
 }
 
 /** The proof of an option in words: it closes the difference, or what it leaves. */

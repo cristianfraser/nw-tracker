@@ -24,6 +24,7 @@ import { StatusWord } from "../ui/OpenRows";
 import {
   actionSentence,
   canApply,
+  isByHandOption,
   codeFixBrief,
   proofLine,
   triageStatus,
@@ -124,6 +125,7 @@ function OptionCard({
   const mine = settled && finding.applied_option === option.id;
   const blocked = unansweredQuestions(finding).some((q) => q.blocks);
   const enabled = canApply(finding, option.id, preview);
+  const byHand = isByHandOption(finding, option);
   const busy = apply.isPending || undo.isPending;
   const copyBrief = () => {
     navigator.clipboard.writeText(codeFixBrief(finding, option)).then(
@@ -151,7 +153,13 @@ function OptionCard({
           ))}
         </ul>
       ) : null}
-      {finding.verdict === "data_fix" ? <p className={styles.proof}>{proofLine(option, t)}</p> : null}
+      {byHand ? (
+        <p className={styles.proof}>
+          <strong>{t("activity.triage.option.byHand")}</strong> {t("activity.triage.option.byHandHint")}
+        </p>
+      ) : finding.verdict === "data_fix" ? (
+        <p className={styles.proof}>{proofLine(option, t)}</p>
+      ) : null}
       {preview ? (
         <p className={styles.proof}>
           {t("activity.triage.option.previewResult", {
@@ -164,7 +172,7 @@ function OptionCard({
       {mine ? <AppliedLine finding={finding} /> : null}
       {canWrite ? (
         <div className={styles.buttons}>
-          {finding.verdict === "data_fix" && !settled ? (
+          {finding.verdict === "data_fix" && !settled && !byHand ? (
             <>
               <Button
                 variant="secondary"
@@ -201,7 +209,7 @@ function OptionCard({
         </div>
       ) : null}
       {settled ? null : <ReviewControl finding={finding} option={option} canWrite={canWrite} build={buildReview} />}
-      {finding.verdict === "data_fix" && !settled && !enabled ? (
+      {finding.verdict === "data_fix" && !settled && !byHand && !enabled ? (
         <p className={styles.hint}>
           {blocked ? t("activity.triage.option.blockedByQuestion") : t("activity.triage.option.needsPreview")}
         </p>

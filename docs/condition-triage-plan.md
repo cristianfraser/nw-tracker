@@ -221,8 +221,14 @@ claude -p "<prompt>" \
 each open condition it reads the key (via `appMessagesAttention`) and the **episode**, and picks the
 condition when all of these hold:
 
-- the key's family is on the allowlist (`TRIAGE_FAMILIES`; first slice
-  `broker-balance:`, `broker-holding:`);
+- the key's family is triaged: the registry (contracts `TRIAGE_FAMILY_SPECS`, server
+  `conditionTriage/families/`; docs/everything-attention-plan.md §4) gives every condition family a
+  tier — `synthetic` (rules, then a reproduction and the model; `broker-holding:`), `rules` (coded
+  rules only, disclosure `none`; when none decides, one «No coded rule fits» `unknown` finding with
+  `missing_evidence`, the episode's, so the condition waits for a new notification or an answer) or
+  `none` (never picked). The key matches the spec with the longest prefix; a family may set one key
+  aside on its stored state (`conditionTriageTier`: an `error:` signature whose site is the triage
+  worker's);
 - the episode has no finding, **or** one of these happened since its newest finding:
   - the condition was notified again (a changed difference re-notifies under the same key), at most
     once per Chile day;
@@ -233,15 +239,18 @@ condition when all of these hold:
 - a finding whose blocking questions are unanswered is **not** picked again until they are answered,
   unless the condition is notified again;
 - fewer than 3 attempts on this episode ended without a finding;
-- it is not the triage's own condition (`condition-triage`); the allowlist excludes it already, and
-  a test pins that.
+- it is not the triage's own condition (`condition-triage`, its pick's `scheduler-run:` key, its
+  worker's errors): all three are tier `none`, and a test pins that.
 
 **Episode** is the id of the oldest open notification of the key (`MIN(id)` where `resolved_at IS
 NULL`). It stays the same while the condition is open and changes once the condition is resolved and
 later opens again. Each finding records both the episode id and the id of the newest notification it
 investigated (`basis_message_id`). A finding is **stale** when a newer notification of the key exists.
 
-At most **5 conditions per job**, newest first. The rest wait for the next morning.
+At most **5 conditions per job** that may reach the model (tier `synthetic`), newest first, and at
+most **50 `rules`-tier conditions**, taken first (cheap and local, so a flood of them cannot starve
+the model-bound ones). A key asked for by hand is always taken and counts toward its tier's cap. The
+rest wait for the next morning.
 
 ### 1.6 Failures become a condition of their own
 
@@ -1088,9 +1097,11 @@ code review. The explanation for a data fix stays the finding's summary and its 
    scrubber table first (which also gives the replay tests a fixture). It can come right after the
    broker slice: the scrubber exists, and a failed step is the most common open condition.
 
-Never triaged: `condition-triage`, `ingest-unreachable`, `db-backup*`, `scheduler-next:*`,
-`late-document*`, `demo-market-publish`. Those are operational, and their message already says what
-to do.
+Never triaged: the families of tier `none` in the registry (`TRIAGE_FAMILY_SPECS`, each with its
+reason; docs/everything-attention-plan.md §4.3): `condition-triage`, `scheduler-run:condition-triage-pick`
+and the triage worker's own `error:` signatures (they would loop), `server-down`, `db-backup*`,
+`scheduler-next:*`, `demo-market-publish`, `bank-login:` and `error:overflow`. `ingest-unreachable`
+and `late-document*` moved to tier `rules` (the plan's §4.3).
 
 **Every family needs its synthesizer and signature before its model step.** A family without one
 gets coded rules only (`disclosure: none`). That is the rule that keeps «nothing personal leaves» true
