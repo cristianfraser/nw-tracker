@@ -51,7 +51,9 @@ GENERIC_ROOT = REPO_ROOT / "cfraser" / "grocery-receipts" / "staged"
 # tolerances in the Lider parser, article-count hard check.
 # 4 (2026-09-30): the Jumbo parser; chain by issuer name; `#!` directives; nullable
 # boleta_number / purchased_at and `purchase_date_source`.
-PARSER_VERSION = 4
+# 5 (2026-12-18): a printed date that names no real day or time fails the receipt (an OCR misread
+# such as «04/71/37» was read as month 71).
+PARSER_VERSION = 5
 
 # A receipt that could not be read: why, and what was read (see the module docstring).
 ERROR_FILE = "parse-error.json"

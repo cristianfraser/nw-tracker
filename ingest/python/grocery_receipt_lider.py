@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import re
 
-from grocery_receipt_model import Item, Parsed, ReceiptParseError, clp
+from grocery_receipt_model import Item, Parsed, ReceiptParseError, clp, real_purchased_at
 
 RE_SUC = re.compile(r"^\s*SUC:\s*(.+?)\s*$")
 RE_CITY = re.compile(r"^\s*([A-ZÑÁÉÍÓÚ .]+?)(?:\s*-\s*([A-ZÑÁÉÍÓÚ .]+?))?\s*$")
@@ -73,7 +73,7 @@ def parse_lider_text(text: str) -> Parsed:
     fecha = RE_FECHA.search(text)
     if not bol or not fecha:
         raise ReceiptParseError("missing Bol. Electronica / Fecha header")
-    purchased_at = f"{fecha.group(3)}-{fecha.group(2)}-{fecha.group(1)} {fecha.group(4)}"
+    purchased_at = real_purchased_at(f"{fecha.group(3)}-{fecha.group(2)}-{fecha.group(1)} {fecha.group(4)}", "lider")
 
     sucursal: str | None = None
     city: str | None = None

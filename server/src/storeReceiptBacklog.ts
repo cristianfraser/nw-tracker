@@ -1,0 +1,88 @@
+/**
+ * Staged grocery receipt documents that are stuck (`store.receipt_backlog`, sent whole by
+ * `import:grocery-receipts` at the end of every run). A document the parser could not read is
+ * stuck at once; one not imported yet is stuck once it has waited `RECEIPT_WAITING_BOUND_DAYS`
+ * (a receipt waits for its card line; a card listing names a purchase within a few days). Each
+ * stuck document is a condition, «Grocery receipt stuck» (key `grocery-receipt:<root>/<dir>`),
+ * notified once per finding (`store_receipt_backlog_findings`): a condition resolved by hand comes
+ * back only when the finding changes. A document no longer stuck — imported, corrected, set
+ * aside, or a card line that never came (`no_card_line` is final after 45 days) — resolves it.
+ * Runs inside the receiver's transaction: a dry run raises and resolves nothing.
+ */
+import type { StoreReceiptBacklogApplyDetails, StoreReceiptBacklogPayload } from "nw-tracker-contracts";
+import { insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
+import { db } from "./db.js";
+
+const KEY_PREFIX = "grocery-receipt:";
+export const RECEIPT_WAITING_BOUND_DAYS = 5;
+const DAY_MS = 86_400_000;
+
+type BacklogDocument = StoreReceiptBacklogPayload["documents"][number];
+
+/** The condition key of one staged document. */
+export function groceryReceiptConditionKey(d: Pick<BacklogDocument, "root" | "dir">): string {
+  return `${KEY_PREFIX}${d.root}/${d.dir}`;
+}
+
+/** What a stuck document is notified for; null when it is not stuck (yet). */
+export function backlogFinding(d: BacklogDocument, readAt: Date): string | null {
+  if (d.state === "failed") return `failed: ${d.error}`;
+  // A document whose staging states no time has waited for an unknown time: stuck now.
+  if (d.since != null && readAt.getTime() - new Date(d.since).getTime() < RECEIPT_WAITING_BOUND_DAYS * DAY_MS) return null;
+  return `waiting: ${d.last_outcome ?? "not imported"}`;
+}
+
+function notificationBody(d: BacklogDocument): string {
+  const where = d.root === "lider_email" ? "cfraser/lider-boletas/staged" : "cfraser/grocery-receipts/staged";
+  const lines = [`${where}/${d.dir}`];
+  if (d.state === "failed") {
+    lines.push(`The receipt could not be read: ${d.error}`);
+    lines.push("Correct its text in ocr.corrected.txt, or remove it from the groceries page if it is no receipt.");
+  } else {
+    lines.push(
+      `Not imported${d.since ? ` since ${d.since.slice(0, 10)}` : ""}` +
+        `${d.last_outcome ? ` (the server answered: ${d.last_outcome})` : ""}.`
+    );
+    lines.push("A receipt waiting for its card line finds it once a card listing names the purchase; check its date and amount.");
+  }
+  return lines.join("\n");
+}
+
+export const GROCERY_RECEIPT_STUCK_TITLE = "Grocery receipt stuck";
+
+export function applyStoreReceiptBacklog(payload: StoreReceiptBacklogPayload): StoreReceiptBacklogApplyDetails {
+  const readAt = new Date(payload.read_at);
+  const stored = new Map(
+    db
+      .prepare(`SELECT document, finding FROM store_receipt_backlog_findings`)
+      .all()
+      .map((r) => {
+        const row = r as { document: string; finding: string };
+        return [row.document, row.finding] as const;
+      })
+  );
+  const stuck = new Set<string>();
+  const notified: string[] = [];
+  for (const d of payload.documents) {
+    const finding = backlogFinding(d, readAt);
+    if (finding == null) continue;
+    const key = groceryReceiptConditionKey(d);
+    const document = key.slice(KEY_PREFIX.length);
+    stuck.add(document);
+    if (stored.get(document) === finding) continue;
+    insertAppMessage("notification", GROCERY_RECEIPT_STUCK_TITLE, notificationBody(d), { conditionKey: key });
+    db.prepare(
+      `INSERT INTO store_receipt_backlog_findings (document, state, finding) VALUES (?, ?, ?)
+       ON CONFLICT (document) DO UPDATE SET state = excluded.state, finding = excluded.finding, notified_at = datetime('now')`
+    ).run(document, d.state, finding);
+    notified.push(key);
+  }
+  const resolved: string[] = [];
+  const done = new Set([...stored.keys(), ...openAppMessageKeys(KEY_PREFIX).map((k) => k.slice(KEY_PREFIX.length))]);
+  for (const document of done) {
+    if (stuck.has(document)) continue;
+    db.prepare(`DELETE FROM store_receipt_backlog_findings WHERE document = ?`).run(document);
+    if (resolveAppMessages(`${KEY_PREFIX}${document}`) > 0) resolved.push(`${KEY_PREFIX}${document}`);
+  }
+  return { listed: payload.documents.length, stuck: stuck.size, notified, resolved };
+}

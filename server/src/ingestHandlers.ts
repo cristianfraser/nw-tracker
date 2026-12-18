@@ -35,6 +35,7 @@ import { applyFintualWalletRead } from "./fintualWalletInterestApply.js";
 import { applyRacionalRead } from "./racionalMovementsImport.js";
 import { applyCardPaymentReceipt } from "./santanderCcPaymentReceipts.js";
 import { applyStoreReceipt } from "./storeReceiptApply.js";
+import { applyStoreReceiptBacklog } from "./storeReceiptBacklog.js";
 import { applyEmploymentPayslips } from "./payslipsApply.js";
 import { applyPayrollParameters } from "./payrollParametersApply.js";
 import { applyBrokerDividendStatement } from "./brokerDividendStatementApply.js";
@@ -149,6 +150,7 @@ const HANDLERS: IngestHandlerMap = {
       return { details, retry: !details.final };
     },
   },
+  "store.receipt_backlog": { apply: ({ payload }) => ({ details: applyStoreReceiptBacklog(payload) }) },
   "bank_account.statements": { apply: ({ payload }) => ({ details: applyBankAccountStatements(payload) }) },
   // Still accepted for one release (the feeder deploys with the server): the parser's columns,
   // converted into the canonical statements `card.statement` carries.

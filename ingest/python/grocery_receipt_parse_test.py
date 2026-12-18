@@ -120,6 +120,12 @@ class LiderStoreTemplateTest(unittest.TestCase):
         self.assertEqual(p.payments, [{"method": "tarjeta_lider_bci", "amount_clp": 9000}])
         self.assertEqual(p.mi_club_points, 120)
 
+    def test_a_misread_date_fails_the_receipt(self) -> None:
+        text = STORE_PDF_TEXT.replace("04/01/2037", "04/13/2037")
+        self.assertNotEqual(text, STORE_PDF_TEXT)
+        with self.assertRaisesRegex(ReceiptParseError, "not a real date"):
+            parse_receipt_text(text)
+
     def test_balance_failure_raises(self) -> None:
         text = STORE_PDF_TEXT.replace("TARJETA LIDER BCI                          9.000", "TARJETA LIDER BCI                          9.500")
         with self.assertRaisesRegex(ReceiptParseError, "does not balance"):
@@ -214,6 +220,10 @@ class JumboTemplateTest(unittest.TestCase):
         self.assertEqual((drink.barcode, drink.qty, drink.qty_unit, drink.unit_price_clp, drink.total_clp, drink.discount_clp),
                          ("7800000000016", "2", "un", 1290, 2580, 600))
         self.assertEqual((cheese.qty, cheese.qty_unit, cheese.unit_price_clp, cheese.total_clp), ("0.500", "kg", 4000, 2000))
+
+    def test_a_misread_date_fails_the_receipt(self) -> None:
+        with self.assertRaisesRegex(ReceiptParseError, "not a real date"):
+            parse_receipt_text(JUMBO_TEXT.replace("04/01/37 17:04", "04/71/37 17:04"))
 
     def test_totals_must_balance(self) -> None:
         with self.assertRaisesRegex(ReceiptParseError, "SUB TOTAL prints"):

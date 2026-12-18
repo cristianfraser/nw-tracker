@@ -21,6 +21,7 @@ import {
   parsedGroceryReceiptSchema,
   type ParsedGroceryReceiptContract,
   type StoreReceiptApplyDetails,
+  type StoreReceiptBacklogPayload,
   type StoreReceiptDocumentKind,
   type StoreReceiptPayload,
 } from "nw-tracker-contracts";
@@ -268,4 +269,50 @@ export function clearDisplacedStamps(all: readonly StagedReceipt[], winner: Stag
     cleared.push(s.dir);
   }
   return cleared;
+}
+
+/** The longest parser error a backlog entry carries (the contract's bound). */
+const BACKLOG_ERROR_MAX = 2000;
+
+/**
+ * Every staged receipt document that is not done, for `store.receipt_backlog`: `failed` while its
+ * parse error stands beside it, `waiting` while it has no current import stamp. `outcomes` is what
+ * the server answered this run per staged dir (`awaiting_card_line`, a refusal). Read after the
+ * run's parse and sends, so the list is what the next run starts from.
+ */
+export function receiptBacklog(
+  roots: StagingRoot[],
+  outcomes: ReadonlyMap<string, string>
+): StoreReceiptBacklogPayload["documents"] {
+  const out: StoreReceiptBacklogPayload["documents"] = [];
+  for (const root of roots) {
+    if (!fs.existsSync(root.dir)) continue;
+    for (const name of fs.readdirSync(root.dir).sort()) {
+      const dir = path.join(root.dir, name);
+      if (!stagedDocumentPresent(root, dir)) continue;
+      const parseError = readParseError(dir);
+      const parsedFile = path.join(dir, "parsed.json");
+      const stamp = readStamp(dir);
+      const current =
+        parseError == null &&
+        fs.existsSync(parsedFile) &&
+        stamp != null &&
+        stamp.import_version === IMPORT_STAMP_VERSION &&
+        stamp.parsed_sha256 === sha256(fs.readFileSync(parsedFile));
+      if (current) continue;
+      // json-ok: meta.json is staged by this repo's fetchers (lider: the mail's `date`; generic: `ingested_at`)
+      const meta = JSON.parse(fs.readFileSync(path.join(dir, "meta.json"), "utf8")) as Record<string, unknown>;
+      const stagedAt = root.kind === "lider_email" ? meta.date : meta.ingested_at;
+      if (root.kind === "lider_email" && typeof stagedAt !== "string") throw new Error(`${dir}: lider_email meta.json without date`);
+      out.push({
+        root: root.kind,
+        dir: name,
+        state: parseError ? "failed" : "waiting",
+        since: typeof stagedAt === "string" ? stagedAt : null,
+        error: parseError ? parseError.error.slice(0, BACKLOG_ERROR_MAX) : null,
+        last_outcome: outcomes.get(name)?.slice(0, 200) ?? null,
+      });
+    }
+  }
+  return out;
 }

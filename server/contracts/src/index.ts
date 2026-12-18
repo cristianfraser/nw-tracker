@@ -32,6 +32,7 @@ export * from "./ccStatementLineRules.js";
 export * from "./bankDescriptionRules.js";
 export * from "./kinds/bankAccountStatements.js";
 export * from "./kinds/storeReceipt.js";
+export * from "./kinds/storeReceiptBacklog.js";
 export * from "./kinds/employmentPayslips.js";
 export * from "./kinds/brokerDividendStatement.js";
 export * from "./kinds/fundAccountTransactions.js";

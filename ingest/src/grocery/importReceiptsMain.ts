@@ -17,13 +17,16 @@
  * read receipts at all, or a staged dir that is no document, fails the step and sends nothing. An
  * unsupported file in the inbox aborts before anything moves. The first receipt the server refuses
  * (or a server that is down) stops the run; what was sent before it is stamped. Nothing pending:
- * the command stops at once.
+ * the command only reports the backlog.
+ *
+ * Every run ends by sending the backlog (`store.receipt_backlog`): each staged document not done
+ * and why, from which the server keeps one condition per stuck receipt (`grocery-receipt:<dir>`).
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { storeReceiptKind, type StoreReceiptApplyDetails } from "nw-tracker-contracts";
+import { storeReceiptBacklogKind, storeReceiptKind, type StoreReceiptApplyDetails, type StoreReceiptBacklogApplyDetails } from "nw-tracker-contracts";
 import { resolveRepoRoot } from "../paths.js";
 import { ingestPython } from "../pythonEnv.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
@@ -34,6 +37,7 @@ import {
   defaultStagingRoots,
   hasPendingGroceryReceipts,
   listStagedReceipts,
+  receiptBacklog,
   stampIsCurrent,
   storeReceiptPayload,
   writeStamp,
@@ -69,11 +73,32 @@ function parseFailureNotice(f: ParseFailure): string {
   return `${what} ${f.dir} could not be read: ${f.error}`;
 }
 
+/** Sends what is still staged and not done; the run fails when the server does not take it. */
+async function sendBacklog(roots: ReturnType<typeof defaultStagingRoots>, outcomes: ReadonlyMap<string, string>): Promise<boolean> {
+  const documents = receiptBacklog(roots, outcomes);
+  try {
+    const result = await ingestClient().send(
+      storeReceiptBacklogKind,
+      { read_at: new Date().toISOString(), documents },
+      { channel: "file", ref: "grocery-receipts-backlog" },
+      { dryRun }
+    );
+    const d = result.details as StoreReceiptBacklogApplyDetails;
+    console.log(`Backlog: ${d.listed} document(s) not done, ${d.stuck} stuck; ${d.notified.length} notified, ${d.resolved.length} resolved.`);
+    return true;
+  } catch (err) {
+    console.error(`FAILED to send the receipt backlog — ${describeIngestFailure(err)}`);
+    return false;
+  }
+}
+
 async function main(): Promise<number> {
   const roots = defaultStagingRoots();
+  /** What the server answered this run, per staged dir, when it left the receipt waiting or refused it. */
+  const outcomes = new Map<string, string>();
   if (!full && !reparse && listGroceryReceiptInboxFiles().length === 0 && !hasPendingGroceryReceipts(roots)) {
     console.log("Grocery receipts: nothing pending.");
-    return 0;
+    return (await sendBacklog(roots, outcomes)) ? 0 : 1;
   }
 
   const ingested = ingestGroceryReceiptInbox({ dryRun });
@@ -131,13 +156,19 @@ async function main(): Promise<number> {
         details = result.details as StoreReceiptApplyDetails;
         retry = result.retry;
       } catch (err) {
-        console.error(`FAILED ${receipt.dir} — ${describeIngestFailure(err)}`);
+        const why = describeIngestFailure(err);
+        console.error(`FAILED ${receipt.dir} — ${why}`);
+        outcomes.set(receipt.dir, `refused: ${why}`);
+        await sendBacklog(roots, outcomes);
         return 1;
       }
       for (const line of describe(details, receipt.dir, receipt.document)) console.log(line);
       bump(details.receipt_status);
       // `retry`: the receipt waits for its card line; it is sent again next run.
-      if (retry) bump(`waiting (${details.movement.status})`);
+      if (retry) {
+        bump(`waiting (${details.movement.status})`);
+        outcomes.set(receipt.dir, details.movement.status);
+      }
       if (dryRun || retry) continue;
       writeStamp(receipt, details);
       if (details.receipt_status === "replaced") {
@@ -153,7 +184,7 @@ async function main(): Promise<number> {
   console.log(
     `\n${staged.length} staged receipt(s): ${[...counts.entries()].map(([k, v]) => `${v} ${k}`).join(", ") || "none"}${dryRun ? " (dry run)" : ""}`
   );
-  return 0;
+  return (await sendBacklog(roots, outcomes)) ? 0 : 1;
 }
 
 process.exitCode = await main();

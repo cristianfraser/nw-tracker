@@ -5,11 +5,26 @@ import { hasAtMostCents } from "./numbers.js";
 /** A real calendar day, `YYYY-MM-DD`. */
 export const isoDateSchema = z.iso.date();
 
-/** A Chile wall-clock minute, `YYYY-MM-DD HH:MM`. */
-export const chileMinuteSchema = z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+/** Whether `YYYY-MM-DD HH:MM[:SS]` names a day that exists and a time of day (a misread «04/71/37» does not). */
+function isRealChileWallClock(text: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})(?::(\d{2}))?$/.exec(text);
+  if (!m) return false;
+  const [y, mo, d, h, mi, s] = [m[1], m[2], m[3], m[4], m[5], m[6] ?? "00"].map(Number) as [number, number, number, number, number, number];
+  const day = new Date(Date.UTC(y, mo - 1, d));
+  return day.getUTCFullYear() === y && day.getUTCMonth() === mo - 1 && day.getUTCDate() === d && h < 24 && mi < 60 && s < 60;
+}
 
-/** A Chile wall-clock second, `YYYY-MM-DD HH:MM:SS`. */
-export const chileSecondSchema = z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+/** A Chile wall-clock minute, `YYYY-MM-DD HH:MM`, on a day that exists. */
+export const chileMinuteSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+  .refine(isRealChileWallClock, { message: "not a real date and time" });
+
+/** A Chile wall-clock second, `YYYY-MM-DD HH:MM:SS`, on a day that exists. */
+export const chileSecondSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+  .refine(isRealChileWallClock, { message: "not a real date and time" });
 
 /** An amount with at most two decimals. */
 export const centsSchema = z.number().refine(hasAtMostCents, { message: "amount must be in cents" });

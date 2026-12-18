@@ -2,13 +2,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { storeReceiptKind, type StoreReceiptApplyDetails } from "nw-tracker-contracts";
+import { storeReceiptBacklogKind, storeReceiptKind, type StoreReceiptApplyDetails } from "nw-tracker-contracts";
 import {
   clearDisplacedStamps,
   hasPendingGroceryReceipts,
   PARSE_ERROR_FILE,
   readParseError,
   listStagedReceipts,
+  receiptBacklog,
   stampIsCurrent,
   storeReceiptPayload,
   writeStamp,
@@ -160,6 +161,29 @@ describe("staged grocery receipts", () => {
     expect(hasPendingGroceryReceipts([photos])).toBe(false);
     fs.rmSync(errorFile);
     expect(hasPendingGroceryReceipts([photos])).toBe(true);
+  });
+
+  it("the backlog lists every staged document not done, failed or waiting, and nothing imported", () => {
+    const email = root("lider_email");
+    const photos = root("generic");
+    stageEmail(email, "vitest-imported");
+    const [imported] = listStagedReceipts([email]);
+    writeStamp(imported!, details());
+    stageEmail(email, "vitest-waiting");
+    stagePhoto(photos, "vitest-photo-waiting", { ingested_at: "2037-01-06T10:00:00.000Z" });
+    const failedDir = path.join(photos.dir, "vitest-photo-failed");
+    fs.mkdirSync(failedDir, { recursive: true });
+    fs.writeFileSync(path.join(failedDir, "meta.json"), JSON.stringify({ source: "photo", source_key: "sha-f", original_file: "receipt.jpg" }));
+    fs.writeFileSync(path.join(failedDir, PARSE_ERROR_FILE), JSON.stringify({ parser_version: 5, text_source: "ocr", text_sha256: "x", error: "x".repeat(5000) }));
+
+    const documents = receiptBacklog([email, photos], new Map([["vitest-waiting", "awaiting_card_line"]]));
+    expect(documents.map((d) => `${d.root}/${d.dir}:${d.state}:${d.since}:${d.last_outcome}`)).toEqual([
+      "lider_email/vitest-waiting:waiting:2037-01-05T00:22:00Z:awaiting_card_line",
+      "generic/vitest-photo-failed:failed:null:null",
+      "generic/vitest-photo-waiting:waiting:2037-01-06T10:00:00.000Z:null",
+    ]);
+    // The contract takes it: a long parser error is cut to its bound.
+    expect(storeReceiptBacklogKind.payload.safeParse({ read_at: "2037-01-07T00:00:00.000Z", documents }).success).toBe(true);
   });
 
   it("a receipt taken over by a higher-ranked document clears the displaced document's stamp", () => {

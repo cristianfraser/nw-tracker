@@ -11,6 +11,20 @@ class ReceiptParseError(Exception):
     """This receipt cannot be read (its text, its totals, its chain): recorded beside it, the run goes on."""
 
 
+def real_purchased_at(text: str, template: str) -> str:
+    """`YYYY-MM-DD HH:MM:SS` as printed, or a ReceiptParseError when it names no real day or time.
+
+    An OCR misread («04/71/37») must fail the receipt, never reach the import as month 71.
+    """
+    from datetime import datetime
+
+    try:
+        datetime.strptime(text, "%Y-%m-%d %H:%M:%S")
+    except ValueError as e:
+        raise ReceiptParseError(f"{template}: purchase date {text!r} is not a real date and time") from e
+    return text
+
+
 class ReceiptToolError(Exception):
     """The machine cannot read any receipt (the OCR helper does not build): the run stops."""
 

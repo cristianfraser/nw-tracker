@@ -41,7 +41,7 @@ from __future__ import annotations
 import re
 from decimal import ROUND_HALF_UP, Decimal
 
-from grocery_receipt_model import Item, Parsed, ReceiptParseError, clp
+from grocery_receipt_model import Item, Parsed, ReceiptParseError, clp, real_purchased_at
 
 # An amount at the end of a line: `990`, `7.180`, `1,890`, `46.486`, OCR `4  .499`.
 AMT = r"\d{1,3}(?:\s*[.,]\s*\d{3})+|\d{1,3}"
@@ -257,7 +257,11 @@ def parse_jumbo_text(text: str) -> Parsed:
 
     dt = RE_DATETIME.search("\n".join(lines[end:]))
     purchased_at = (
-        f"20{dt.group(3)}-{dt.group(2)}-{dt.group(1)} {dt.group(4)}:{dt.group(5)}:{dt.group(6) or '00'}" if dt else None
+        real_purchased_at(
+            f"20{dt.group(3)}-{dt.group(2)}-{dt.group(1)} {dt.group(4)}:{dt.group(5)}:{dt.group(6) or '00'}", "jumbo"
+        )
+        if dt
+        else None
     )
     return Parsed(
         boleta_number=boleta.group(1) if boleta else None,
