@@ -1,7 +1,7 @@
 # Everything in «Needs attention»: one queue for every failure, broken invariant and stuck wait
 
-Plan of 2026-12-18. The user took every recommendation of §8 the same day. W1 (error tracking) is
-built; W2–W6 are not.
+Plan of 2026-12-18. The user took every recommendation of §8 the same day. W1–W5a are built
+(2026-12-18); W5b (the grocery rules) is in progress; W6 is not.
 
 «Needs attention» (`/panel/activity`, `appMessagesAttention`) lists every open condition: a
 notification with a `condition_key`, which stays open until the code path that sees the condition
@@ -191,8 +191,10 @@ These are all server-side, read from the job and run rows:
   their leases are short and their agents report. This is the run with no overall deadline, which
   holds the ingest service and keeps every later run `busy`. **End rule:** the job completes, fails
   or is lost.
-- **`job-waiting:<kind>`:** a queued job not started for twice its period, or 3 h for one-off kinds,
-  together with the structured `busy` / `resource` reason it waits on. **End rule:** the job starts,
+- **`job-waiting:<kind>`:** a queued job not started 2 h (hourly, unit) or 3 h (any other kind) after
+  it arrived, together with the structured `busy` / `resource` reason it waits on. Built: the anchor
+  is `created_at` for executor-dispatched kinds (every refusal moves their `not_before` on) and
+  `not_before`, when later than arrival, for claim kinds. **End rule:** the job starts,
   or it is cancelled or superseded.
 - **`ingest-unreachable` for every kind.** Today it is raised only on the second unreachable answer
   for a nightly slot. It becomes: 3 consecutive unreachable dispatches of any ingest kind, or the
@@ -201,7 +203,9 @@ These are all server-side, read from the job and run rows:
   (`santander_state.login_latched`, `lider_state.latched`):
   - A **rejected credential** or a **challenge latch** raises at once: only a person clears it.
   - A Turnstile latch, which clears itself after 20 h, raises only when a second latch follows the
-    first without a clean read between them.
+    first without a clean read between them (built: this run's Lider outcome is `turnstile` and the
+    Lider read before it, `turnstile` or `ok`, was too). The state's optional `login_latch`
+    (`credentials` or `challenge`) is an addition of the build, for the body.
   - **End rule:** a report whose state shows the latch cleared.
   - The hourly veto stays a skip on its unit, so the run is not failed.
 
@@ -304,8 +308,8 @@ The sites below come from a read-only pass over `server/src`, `server/scripts` a
 | `live-quotes:scheduler` with every ticker failed | warn, retries at 15 s and 45 s | `scheduler-run:live-quotes:scheduler` after a session hour of failures |
 | `live-quotes:watchlist-history`, `live-quotes:sync-dimming` | stderr | `scheduler-run:<job>` |
 | `condition-triage-pick` throws | stderr; `condition-triage` is not raised | `scheduler-run:condition-triage-pick`, never triaged (§4.3) |
-| one ticker's quote fails (`recordMarketSymbolFetchError`) | a table row, a warn | `live-quote:<symbol>` for a held or watchlisted symbol whose fetches failed through one whole session of its market; resolved by the next fetch that works (decision §8.10) |
-| a live FX pair fails | warn; readers keep the stored close | `live-quote:<pair>`, same rule |
+| one ticker's quote fails (`recordMarketSymbolFetchError`) | a table row, a warn | `live-quote:<symbol>` for a held or watchlisted symbol whose fetches failed through one whole session of its market (built as the whole session, not a 6.5 h fallback); resolved by the next fetch that works (decision §8.10) |
+| a live FX pair fails | warn; readers keep the stored close | `live-quote:<pair>`, same rule; the fx day starts at 01:00 Chile (Chile's DST shift is at midnight), ends 17:05 New York |
 | `yahooPriceStream` open, frame or close errors | reconnect with backoff | log only (§6) |
 | `yahooPriceStream` write failures | stderr | `error:<sig>` (`stream:write`) |
 | `globalSyncAll` fatal catch («sync:all») | in the Sync log's errors only | the `sync:all` pseudo-source joins `recordSyncSourceOutcomes`, so it gets the `sync:<source>` streak rule. Check at build whether it reaches the streak today. |
@@ -589,6 +593,8 @@ not show the raw sample yet; it is in `runtime_error_signatures`.
 
 **W2: the kernel seam, checks and the queue.**
 
+Built 2026-12-18 (no migration). `job-waiting` and `live-quote` differ from §2.4 and §3.3 as noted there.
+
 - **Builds:** `scheduler-run:<job>` with `failureCondition: "own"`; `cache-warm`; `check-failed:*`;
   the session-edge, usage-flush, job-queue isolation and `globalSyncAll` `finally` fixes; the
   `sync:all` and Fintual-auth sources; `job-overdue`, `job-waiting`; `ingest-unreachable` for every
@@ -602,6 +608,22 @@ not show the raw sample yet; it is in `runtime_error_signatures`.
   - an overdue fake job raises, and its completion resolves.
 
 **W3: ingest.**
+
+Built 2026-12-18 (no migration). Departures from §2.5, taken at build:
+
+- A unit passes when it ran steps, none failed loudly, and every step that failed in its latest
+  failing record has passed since; a skip is no pass.
+- A unit that threw raises no unit key: its crash is `ingest:<poll>`, whose body names it and the
+  units not started.
+- The notice key is `ingest-notice:<family>:<subject>`: the family, not the step label, stands where
+  §2.5 wrote `<atom>`; the step's command names the families it judged.
+- `ingest:<poll>` is resolved by any run with units and no unkeyed failure; a passing unit run no
+  longer resolves it.
+- The Santander statement notice names the card by its contract's last four, else `slide-<n>`; the
+  contribuciones notice's subject is the payment's flow id and the `noticed` mark is no longer
+  written.
+- `login_latch` is an extra optional field of the Santander state. Reports may now carry
+  `keyed_notices` and `login_latch`; an older server refuses them (safe: a deploy restarts both).
 
 - **Builds:** `ingest-unit:` keys and the reduced `ingest:<poll>`; keyed notices (contracts field,
   `runStepRecord`, the receiver's raise and resolve); `bank-login:<bank>`; the ingest service
@@ -617,6 +639,8 @@ not show the raw sample yet; it is in `runtime_error_signatures`.
 
 **W4: the triage registry.**
 
+Built 2026-12-18 (`TRIAGE_FAMILY_SPECS`, `families/`, the stack rule). Integration after the waves: `scheduler-run:`, `check-failed:` and `cache-warm` store their thrown error with `raise: false` (`storeConditionError`), which the stack rule reads; the triage worker's own crash is posted to `POST /api/ingest/errors` with `source: condition-triage-worker` (tier none).
+
 - **Builds:** `TRIAGE_FAMILY_SPECS` and `families/`; the broker families moved unchanged; the
   rules-only path and its «no coded rule fits» finding; the cap counting model-bound conditions
   only; the exhaustiveness test; by-hand options in `TriageBlock` (i18n); `error:`,
@@ -631,6 +655,8 @@ not show the raw sample yet; it is in `runtime_error_signatures`.
 
 **W5: `grocery-receipt:`.**
 
+W5a built 2026-12-18 (parser failure codes, backlog fields, migration 450); W5b (the family's slice and rules R1–R7) is in progress.
+
 - **Builds:** the parser failure codes (Python, the staged record, parser version 6), the backlog
   fields and the findings columns, the family's slice and rules R1–R7.
 - **Tests:** synthetic receipts and card lines only:
@@ -642,3 +668,24 @@ not show the raw sample yet; it is in `runtime_error_signatures`.
 
 **W6, later and separate:** the stale-series check and the synthesizers of §7, each with its own
 plan section when it starts.
+
+### Open after the build
+
+Points the waves recorded and did not close:
+
+- A nightly whose Santander session fails because the login is latched raises both
+  `bank-login:santander` and `ingest-unit:nightly:santander-session`: two notifications, one cause.
+  Folding them needs the step to say «latched» structurally (a failure code on the step).
+- Lider Turnstile: `lider_state.latched` goes null 20 h after the latch, so a block that persists
+  raises `bank-login:lider` each night and resolves it the next afternoon.
+- A unit whose failed step a poll stops running (the hourly's conditional steps) stays open until a
+  unit run passes it or it is resolved by hand.
+- `racional-detail` judges the crawl's new rows only: the watermark passes an unopened row, so a
+  later crawl can end the notice while that row is still unread.
+- An `ingest:nightly` opened for a unit's failure before the deploy stays open until the next
+  nightly with units and no unkeyed failure.
+- A row that breaks `currentJobQueueDecision` fails the whole tick's decision (the per-job isolation
+  covers write-off, supersede and dispatch, not the decision).
+- `server-down` is not checked while the deploy lock is held (a deploy or a test gate).
+- The `paid_with` method table of the grocery backlog duplicates `CHAIN_CARD_RULES`.
+- Rules-only volume on the Activity page: up to 50 `rules`-tier findings a day have no grouping yet.
