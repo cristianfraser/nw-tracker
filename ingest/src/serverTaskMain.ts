@@ -38,6 +38,11 @@ async function main(): Promise<number> {
       for (const n of result.notices) console.log(`NOTICE — ${n}`);
       reportStepResult({ notices: result.notices });
     }
+    // A keyed notice (and the families the task judged) reaches the server with the step's report.
+    if (result.keyed_notices) {
+      for (const n of result.keyed_notices.notices) console.log(`NOTICE (${n.key}) — ${n.text}`);
+      reportStepResult({ keyed_notices: result.keyed_notices });
+    }
     // What a settle task wrote (movements from mail, booked wires, bill rows filed): the hourly poll's activity.
     if (result.inserted != null) reportStepResult({ inserted: result.inserted });
     // A failed task that says why (the settle tasks): its lines are the step's problems.

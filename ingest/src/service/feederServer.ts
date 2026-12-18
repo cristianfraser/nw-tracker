@@ -264,13 +264,16 @@ export function createFeederServer(deps: FeederDeps): { server: http.Server; cur
 /**
  * Send a run's report, retrying while the server is down (a restart mid-run): up to ~15 min, then
  * give up — the server writes the run off as lost, and the runner's own app message stands.
+ * `onGiveUp` gets the last error when it gives up (the service sends it to the server's error
+ * tracking, `processErrors.ts`); it never throws into the caller.
  */
 export async function reportWithRetry(
   send: (runId: number, completion: IngestRunCompletion) => Promise<void>,
   runId: number,
   completion: IngestRunCompletion,
   log: (message: string) => void,
-  delaysMs: readonly number[] = [5_000, 15_000, 30_000, 60_000, 120_000, 300_000, 300_000]
+  delaysMs: readonly number[] = [5_000, 15_000, 30_000, 60_000, 120_000, 300_000, 300_000],
+  onGiveUp?: (err: unknown) => Promise<void>
 ): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -281,6 +284,7 @@ export async function reportWithRetry(
       const message = err instanceof Error ? err.message : String(err);
       if (delay == null) {
         log(`run ${runId}: report not delivered, giving up — ${message}`);
+        await onGiveUp?.(err).catch((e: unknown) => log(`run ${runId}: giving up not reported — ${e instanceof Error ? e.message : String(e)}`));
         return;
       }
       log(`run ${runId}: report not delivered (${message}); retrying in ${delay / 1000} s`);

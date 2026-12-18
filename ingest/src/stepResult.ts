@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { ingestNoticeConditionKey, mergeKeyedNotices, type IngestKeyedNotices, type IngestNoticeFamily } from "nw-tracker-contracts";
 
 /**
  * What a run step tells the runner, besides its exit status: how many documents a fetch staged,
@@ -35,23 +36,30 @@ export type StepResult = {
    * failure, and never read by a gate.
    */
   notices?: string[];
+  /**
+   * The keyed notices the command judged (contracts `ingestNotices.ts`): each family it evaluated
+   * this run, even with nothing to report, and the keys that stand. Each its own condition on the
+   * server, never one of `notices`. Report them with {@link reportKeyedNotices}.
+   */
+  keyed_notices?: IngestKeyedNotices;
 };
 
 /**
  * Report this command's result; a no-op outside a run. Several reports merge, later fields
- * winning — except `notices` and `problems`, which add up (a command's children write to the same
- * file: the inbox pipeline's withheld statements and its statement import's refusal are both the
- * step's problems).
+ * winning — except `notices`, `problems` and `keyed_notices`, which add up (a command's children
+ * write to the same file: the inbox pipeline's withheld statements and its statement import's
+ * refusal are both the step's problems).
  */
 export function reportStepResult(result: StepResult, env: NodeJS.ProcessEnv = process.env): void {
   const file = env[STEP_RESULT_ENV];
   if (!file) return;
   // json-ok: the step's own result file, written below by this function
   const current = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8") || "{}") as StepResult) : {};
-  const { notices: earlier = [], problems: earlierProblems = [], ...rest } = current;
-  const { notices: added = [], problems: addedProblems = [], ...fields } = result;
+  const { notices: earlier = [], problems: earlierProblems = [], keyed_notices: earlierKeyed, ...rest } = current;
+  const { notices: added = [], problems: addedProblems = [], keyed_notices: addedKeyed, ...fields } = result;
   const notices = [...earlier, ...added];
   const problems = [...earlierProblems, ...addedProblems];
+  const keyed = mergeKeyedNotices(earlierKeyed, addedKeyed);
   fs.writeFileSync(
     file,
     JSON.stringify({
@@ -59,8 +67,26 @@ export function reportStepResult(result: StepResult, env: NodeJS.ProcessEnv = pr
       ...fields,
       ...(notices.length > 0 ? { notices } : {}),
       ...(problems.length > 0 ? { problems } : {}),
+      ...(keyed ? { keyed_notices: keyed } : {}),
     })
   );
+}
+
+/**
+ * Report that this command judged `family` this run, with the notices that stand (none: the state
+ * the family reports is over, and the server resolves its open keys). Call it only where the
+ * judgment was made — a command that did not look says nothing.
+ */
+export function reportKeyedNotices(
+  family: IngestNoticeFamily,
+  notices: readonly { subject: string; text: string }[],
+  env: NodeJS.ProcessEnv = process.env
+): void {
+  // One notice per subject (the first): a key is listed once.
+  const bySubject = new Map<string, string>();
+  for (const n of notices) if (!bySubject.has(n.subject)) bySubject.set(n.subject, n.text);
+  const keyed = [...bySubject].map(([subject, text]) => ({ key: ingestNoticeConditionKey(family, subject), text }));
+  reportStepResult({ keyed_notices: { families: [family], notices: keyed } }, env);
 }
 
 /** What the step's command reported; `{}` when it reported nothing. */

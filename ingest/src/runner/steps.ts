@@ -6,6 +6,7 @@ import {
   INGEST_RUN_STEP_LINE_MAX,
   INGEST_RUN_STEP_NOTICES_MAX,
   INGEST_RUN_STEP_PROBLEMS_MAX,
+  type IngestKeyedNotices,
   type IngestRunStep,
 } from "nw-tracker-contracts";
 import { readStepResult, STEP_RESULT_ENV, type StepResult } from "../stepResult.js";
@@ -117,7 +118,14 @@ export function runStepRecord(
     ...(timedOutAfterMs != null ? { timed_out: true as const } : {}),
     // Only on a failed step: a report where the step passed is the same as before the field.
     ...(!ok && quietFailure ? { failure: "log" as const } : {}),
+    // Left out when the step judged none (the skew rule of `notices`).
+    ...(result.keyed_notices ? { keyed_notices: boundedKeyedNotices(result.keyed_notices, line) } : {}),
   };
+}
+
+/** The keyed notices within the report's bounds: each text cut to a line, at most the notice bound (the rest in the run log). */
+function boundedKeyedNotices(k: IngestKeyedNotices, line: (text: string) => string): IngestKeyedNotices {
+  return { families: k.families, notices: k.notices.slice(0, INGEST_RUN_STEP_NOTICES_MAX).map((n) => ({ key: n.key, text: line(n.text) })) };
 }
 
 function formatTimeout(ms: number): string {

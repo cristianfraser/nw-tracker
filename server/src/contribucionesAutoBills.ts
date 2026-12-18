@@ -59,8 +59,15 @@ export type ContribucionesAutoBill = {
   place_slug: string | null;
   /** Null: filed (or, on a dry run, would be). Else why it was not. */
   skipped: string | null;
-  /** A skip a person should look at (listed in the run message), not just logged. */
+  /** A skip a person should look at, reported once (the payment's `noticed` mark), not just logged. */
   notice: boolean;
+  /**
+   * The payment is left for a person, whether or not it was reported before: while it stays a
+   * candidate (unlinked, unrefused, in the window) the task keeps its keyed notice standing.
+   */
+  needs_person: boolean;
+  /** The payment's flow (its keyed notice's subject); null for a line without one. */
+  flow_id: number | null;
   expense_entry_id: number | null;
 };
 
@@ -123,6 +130,8 @@ export function planContribucionesBills(input: ContribucionesAutoBillInputs): Co
       place_slug: place?.slug ?? null,
       skipped,
       notice,
+      needs_person: notice,
+      flow_id: ln.flow_id ?? null,
       expense_entry_id: null,
     });
 

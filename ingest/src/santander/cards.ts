@@ -8,7 +8,7 @@ import { assertApiOk, innerResultCode, isSaldoInicialRow, pick, pickString } fro
 import { matchesApiCall, waitForNewApiCalls, type ApiCallMatcher } from "../wait.js";
 import { ensureDir } from "../paths.js";
 import { log, logStep } from "../log.js";
-import { reportStepResult } from "../stepResult.js";
+import { reportKeyedNotices } from "../stepResult.js";
 
 /** Upper bound on swiper clicks — a stop condition in case the carousel loops instead of ending. */
 const MAX_SLIDES = 8;
@@ -534,6 +534,8 @@ export async function fetchCardStatements(
 
   const expected = cardContractsInSummary(recorder);
   const visited = () => statementCalls().map((c) => pickString(pick(c.requestBody, "INPUT", "Entrada"), "Cuenta"));
+  /** The cards whose other-currency statement was not read this run: one keyed notice each. */
+  const unread: { subject: string; text: string }[] = [];
   for (let slide = 0; slide < MAX_SLIDES; slide++) {
     const label = `slide ${slide + 1}`;
     try {
@@ -562,7 +564,10 @@ export async function fetchCardStatements(
       // report says so: that card's other-currency statement was not read this run.
       const message = err instanceof Error ? (err.message.split("\n")[0] ?? err.message) : String(err);
       log(`${label}: ${message}`);
-      reportStepResult({ notices: [`card statements, ${label}: the other currency's statement was not read (${message})`] });
+      // The card is named by its contract's last four (the slide's own statement call), else its slide.
+      const contract = visited().at(-1);
+      const subject = contract ? contract.slice(-4).toLowerCase() : `slide-${slide + 1}`;
+      unread.push({ subject, text: `card statements, ${label}: the other currency's statement was not read (${message})` });
     }
     await recorder.screenshot(page, `card-billed-slide-${slide + 1}`);
 
@@ -575,6 +580,10 @@ export async function fetchCardStatements(
     if (moved !== "moved") break;
     saved.push(...(await captureStatementJson(page, recorder, jsonDir, `slide ${slide + 2}`, progress)));
   }
+  // A judgment of the family only once the carousel visited every card, or found a statement
+  // unread: a carousel cut short with nothing unread says nothing (its silence would end the notices
+  // of cards it never reached). One cut short that found one ends the others' notices too.
+  if (everyCardVisited(visited(), expected) || unread.length > 0) reportKeyedNotices("santander-card-statement", unread);
   return saved;
 }
 

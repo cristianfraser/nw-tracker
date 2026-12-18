@@ -8,6 +8,7 @@ import { ROUTE, SELECTOR } from "./routes.js";
 import { openRoute } from "./navigate.js";
 import { pick, pickString } from "./payload.js";
 import { browserGoneError, errorMessage, saveStepDiagnostics } from "./stepSupport.js";
+import { reportKeyedNotices } from "../stepResult.js";
 
 /**
  * Cuenta corriente in dollars — capture only (2026-10-09).
@@ -179,12 +180,22 @@ async function moveCarousel(page: Page, slideIndex: number): Promise<boolean> {
   return true;
 }
 
-/** The step's outcome line; «USD account not reached: …» is the report-only non-outcome. */
+/**
+ * «USD account not reached: …», the report-only non-outcome, as the step's line and as a keyed
+ * notice (`santander-checking-usd:usd`): one condition while the account stays out of reach.
+ */
+function notReached(reason: string): string {
+  const text = `USD account not reached: ${reason}`;
+  reportKeyedNotices("santander-checking-usd", [{ subject: "usd", text }]);
+  return text;
+}
+
+/** The step's outcome line; «USD account not reached: …» is the report-only non-outcome ({@link notReached}). */
 export async function fetchCheckingUsdMovements(page: Page, config: BankConfig, stamp: string): Promise<string> {
   logStep("cuenta corriente USD — capture");
   const usdNumber = config.usd_checking_account_number;
   if (!usdNumber) {
-    return "USD account not reached: santander-fetch.json declares no usd_checking_account_number";
+    return notReached("santander-fetch.json declares no usd_checking_account_number");
   }
   const calls: UsdTransactionsCall[] = [];
   const onResponse = (response: Response): void => {
@@ -232,7 +243,7 @@ export async function fetchCheckingUsdMovements(page: Page, config: BankConfig, 
           ? "no transactions call was observed on any slide"
           : `${calls.length} transactions call(s) observed, none for the configured USD account`;
       await saveStepDiagnostics(page, "checking-usd-movements", reason);
-      return `USD account not reached: ${reason} (${labels.length} carousel slide(s) seen)`;
+      return notReached(`${reason} (${labels.length} carousel slide(s) seen)`);
     }
     const capturesDir = resolveCaptureDir("santander");
     const dir = path.join(capturesDir, `${stamp}-usd`);
@@ -245,6 +256,8 @@ export async function fetchCheckingUsdMovements(page: Page, config: BankConfig, 
       screenshotFile = null;
     }
     writeUsdCapture(capturesDir, stamp, found, { fetchedAt: new Date().toISOString(), slideIndex, carouselLabels: labels }, screenshotFile);
+    // Reached: the family's notice, if one stands, ends.
+    reportKeyedNotices("santander-checking-usd", []);
     return `USD account captured: slide ${slideIndex}, ${found.request.route}, HTTP ${found.status}, ${found.responseBody.length} bytes → ${path.basename(dir)}/`;
   } catch (err) {
     // A dead browser is the run's business (relaunch); anything else is this step's non-outcome.
@@ -252,7 +265,7 @@ export async function fetchCheckingUsdMovements(page: Page, config: BankConfig, 
     const reason = errorMessage(err).split("\n")[0] ?? "unknown error";
     log(`✗ checking USD capture: ${reason}`);
     if (!page.isClosed()) await saveStepDiagnostics(page, "checking-usd-movements", reason);
-    return `USD account not reached: ${reason}`;
+    return notReached(reason);
   } finally {
     page.off("response", onResponse);
   }

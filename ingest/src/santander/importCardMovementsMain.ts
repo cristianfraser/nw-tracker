@@ -20,7 +20,7 @@ import {
 import { resolveMovementsDir } from "../paths.js";
 import { sendStaged } from "../stagedFiles.js";
 import { ingestClient } from "../serverApi.js";
-import { reportStepResult } from "../stepResult.js";
+import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { listingShortNotices, printListingPlan } from "../cards/listingPlanPrint.js";
 import { santanderAccountBalances, santanderCardFeedPayload, type SantanderMovementsFile } from "./cardFeed.js";
 
@@ -45,8 +45,8 @@ function printDetails(details: CardUnbilledMovementsApplyDetails): void {
   else if (cupo.status !== "absent") {
     console.log(`  bank cupo ${cupo.status}: ${cupo.snapshots} card/currency row(s) observed ${cupo.observed_at}`);
   }
-  const shortNotices = listingShortNotices(details);
-  if (shortNotices.length > 0) reportStepResult({ notices: shortNotices });
+  // Each applied listing judges every card it lists: a short one stands, the others end.
+  reportKeyedNotices("santander-card-listing", listingShortNotices(details));
   for (const card of details.cards) {
     console.log(
       `  account ${card.account} (id ${card.account_id}): ${card.inserted} inserted, ` +

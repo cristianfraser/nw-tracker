@@ -60,11 +60,16 @@ export function printListingPlan(card: CardDetails): void {
   for (const line of listingPlanLines(card)) console.log(`    ${line}`);
 }
 
-/** One step notice per card whose short listing left dropped purchases standing (the bank's cupo still counts them). */
-export function listingShortNotices(details: { cards: CardDetails[] }): string[] {
+/**
+ * One keyed notice per card and currency whose short listing left dropped purchases standing (the
+ * bank's cupo still counts them): subject `<last4>-<currency>`, so the notice stays one condition
+ * while the listing stays short, and ends with the first listing of the card that is not.
+ */
+export function listingShortNotices(details: { cards: CardDetails[] }): { subject: string; text: string }[] {
   return details.cards.flatMap((card) =>
-    (card.listing_short ?? []).map(
-      (s) => `Listing short: ${s.unpaired_lines} unpaired ${s.currency.toUpperCase()} line(s) on card ${card.account.slice(-4)} kept, the bank's cupo still counts them`
-    )
+    (card.listing_short ?? []).map((s) => ({
+      subject: `${card.account.slice(-4)}-${s.currency}`.toLowerCase(),
+      text: `Listing short: ${s.unpaired_lines} unpaired ${s.currency.toUpperCase()} line(s) on card ${card.account.slice(-4)} kept, the bank's cupo still counts them`,
+    }))
   );
 }

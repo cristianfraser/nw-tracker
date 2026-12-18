@@ -13,6 +13,8 @@ import { log } from "../log.js";
 import { envValue, ingestClient } from "../serverApi.js";
 import { createFeederServer, reportWithRetry } from "./feederServer.js";
 import { createRunStateReporter } from "./runStateReporter.js";
+import { installProcessErrorHandlers, sendServiceError, serviceErrorReport } from "./processErrors.js";
+import type { IngestServiceError } from "nw-tracker-contracts/requests/ingestErrors";
 import { readSantanderState, runRequestedRun } from "../runner/runRequest.js";
 import { readLiderState } from "../runner/liderState.js";
 import { PARSE_FORMATS } from "../parse/formats.js";
@@ -25,6 +27,12 @@ import {
 } from "../grocery/uploads.js";
 import { readRunGates, RUN_GATE_VARS } from "../runner/runGates.js";
 import { parsePort } from "../numberArgs.js";
+
+// The service's own errors reach the server's error tracking: sent once, without the client's
+// connection retries (the process is about to exit, or a report already gave up on the server).
+const errorClient = ingestClient({ connectionRetryDelaysMs: [] });
+const sendError = (error: IngestServiceError) => errorClient.reportServiceError(error);
+installProcessErrorHandlers({ send: sendError, log, exit: (code) => process.exit(code) });
 
 // A mistyped port or gate stops the service here, naming the variable (the LaunchAgent's log shows it).
 const port = parsePort("INGEST_SERVICE_PORT", process.env.INGEST_SERVICE_PORT, DEFAULT_INGEST_SERVICE_PORT);
@@ -47,7 +55,10 @@ const { server } = createFeederServer({
       await reporter.stop();
     }
   },
-  report: (runId, completion) => reportWithRetry((id, c) => client.completeRun(id, c), runId, completion, log),
+  report: (runId, completion) =>
+    reportWithRetry((id, c) => client.completeRun(id, c), runId, completion, log, undefined, (err) =>
+      sendServiceError(sendError, serviceErrorReport("report:give-up", err), log)
+    ),
   heartbeat: (jobId) => client.heartbeatJob(jobId),
   santanderState: readSantanderState,
   liderState: () => readLiderState(),

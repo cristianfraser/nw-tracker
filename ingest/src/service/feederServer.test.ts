@@ -173,4 +173,14 @@ describe("reportWithRetry", () => {
     await reportWithRetry(async () => void (calls++, (() => { throw new Error("down"); })()), 8, DONE, (m) => logs.push(m), [1]);
     expect(logs.at(-1)).toMatch(/giving up/);
   });
+
+  it("hands the last error to onGiveUp when it gives up, and only then", async () => {
+    const given: unknown[] = [];
+    const onGiveUp = async (err: unknown) => void given.push(err);
+    await reportWithRetry(async () => undefined, 9, DONE, () => undefined, [1], onGiveUp);
+    expect(given).toEqual([]);
+    const down = new Error("ECONNREFUSED");
+    await reportWithRetry(async () => { throw down; }, 9, DONE, () => undefined, [1], onGiveUp);
+    expect(given).toEqual([down]);
+  });
 });

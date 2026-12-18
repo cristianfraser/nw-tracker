@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ingestRunStepSchema } from "nw-tracker-contracts";
 import { processStepRunner, runStepRecord, shellQuote, stepCommandLine, STEP_TIMEOUT_EXIT_CODE } from "./steps.js";
 import { ATOMS, atomCommand } from "./atoms.js";
 import { DEFAULT_STEP_TIMEOUT_MS, BANK_SESSION_TIMEOUT_MS, INBOX_PIPELINE_TIMEOUT_MS } from "./stepTimeouts.js";
@@ -190,5 +191,17 @@ describe("a step's count", () => {
     expect(none).toMatchObject({ found: 0, nothing: "no staged receipts" });
     expect(runStepRecord("d", true, 1, { fetch: ["x"] })).not.toHaveProperty("found");
     expect(runStepRecord("e", false, 1, { inserted: 0 })).not.toHaveProperty("found");
+  });
+});
+
+describe("a step's keyed notices", () => {
+  it("rides on the report as judged, passed or failed, and is left out when the step judged none", () => {
+    const keyed = { families: ["racional-detail" as const], notices: [{ key: "ingest-notice:racional-detail:racional", text: "x".repeat(1200) }] };
+    const record = runStepRecord("Racional crawl", true, 1, { keyed_notices: keyed });
+    expect(ingestRunStepSchema.safeParse(record).success).toBe(true);
+    expect(record.keyed_notices?.notices[0]?.text).toHaveLength(1000);
+    expect(record).not.toHaveProperty("notices");
+    expect(runStepRecord("Racional crawl", false, 1, { keyed_notices: { families: ["racional-detail"], notices: [] } }).keyed_notices).toEqual({ families: ["racional-detail"], notices: [] });
+    expect(runStepRecord("Racional crawl", true, 1, {})).not.toHaveProperty("keyed_notices");
   });
 });

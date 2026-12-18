@@ -26,7 +26,7 @@ import { withMailSession } from "../email/imapSession.js";
 import { readKeychainSecret } from "../keychain.js";
 import { log } from "../log.js";
 import { resolveRepoRoot } from "../paths.js";
-import { reportStepResult } from "../stepResult.js";
+import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { sealConfigBundle, sealFile } from "./dbBackupArchive.js";
 import {
   DB_BACKUP_KEYCHAIN_ACCOUNT,
@@ -115,7 +115,6 @@ async function main(): Promise<void> {
   const now = new Date();
   const snapshot = pickSnapshot(files, now.getTime());
   const today = chileToday(now);
-  const notices: string[] = [];
 
   const outcome = await withMailSession(async (session) => {
     const labelExists = await session.run("list mailboxes", async (client) => (await client.list()).some((b) => b.path === DB_BACKUP_LABEL));
@@ -162,9 +161,13 @@ async function main(): Promise<void> {
       const message = buildBackupMessage({ address: emailConfig.address, snapshotName: snapshot.name, parts, date: now });
       const archiveLine = `${snapshot.name}: ${mb(database.facts.plainBytes)} → ${mb(database.facts.archiveBytes)} archive, config ${config.files.length} files → ${mb(config.facts.archiveBytes)}, ${mb(Buffer.byteLength(message))} mail; restore proven`;
       log(`db backup mail: ${archiveLine}`);
-      if (Buffer.byteLength(message) > DB_BACKUP_NOTICE_BYTES) {
-        notices.push(`The database backup mail is ${mb(Buffer.byteLength(message))}, past ${mb(DB_BACKUP_NOTICE_BYTES)}: Gmail refuses large messages, plan another target before it grows much more.`);
-      }
+      // Judged on each mail built: one keyed notice while the mail stays past the threshold.
+      reportKeyedNotices(
+        "backup-db-mail-size",
+        Buffer.byteLength(message) > DB_BACKUP_NOTICE_BYTES
+          ? [{ subject: "db", text: `The database backup mail is ${mb(Buffer.byteLength(message))}, past ${mb(DB_BACKUP_NOTICE_BYTES)}: Gmail refuses large messages, plan another target before it grows much more.` }]
+          : []
+      );
       if (dryRun) {
         log("db backup mail: dry run — nothing stored");
       } else {
@@ -213,9 +216,9 @@ async function main(): Promise<void> {
   });
 
   if (outcome.alreadyStored) {
-    reportStepResult({ nothing_to_do: `${snapshot.name} is already stored and checks`, notices });
+    reportStepResult({ nothing_to_do: `${snapshot.name} is already stored and checks` });
   } else {
-    reportStepResult({ inserted: outcome.sent ? 1 : 0, notices });
+    reportStepResult({ inserted: outcome.sent ? 1 : 0 });
   }
   log(`db backup mail: done${outcome.trashed > 0 ? `, ${outcome.trashed} old cop${outcome.trashed === 1 ? "y" : "ies"} moved to Trash` : ""}`);
 }

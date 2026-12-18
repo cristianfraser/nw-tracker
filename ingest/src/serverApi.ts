@@ -56,7 +56,7 @@ export function resolveServerUrl(): string {
  * answered (refused, reset, cut by a restart mid-request) is retried by the client; each retry
  * is logged here so the run log shows what it rode out.
  */
-export function ingestClient(): IngestClient {
+export function ingestClient(opts: { connectionRetryDelaysMs?: readonly number[] } = {}): IngestClient {
   const token = envValue("INGEST_TOKEN");
   const url = resolveServerUrl();
   const jobId = stepJobId();
@@ -65,6 +65,7 @@ export function ingestClient(): IngestClient {
     feederId: INGEST_FEEDER_ID,
     ...(token ? { token } : {}),
     ...(jobId != null ? { jobId } : {}),
+    ...(opts.connectionRetryDelaysMs ? { connectionRetryDelaysMs: opts.connectionRetryDelaysMs } : {}),
     onRetry: ({ pathname, code, attempt, delayMs }) =>
       log(`server: no answer from ${url} for ${pathname} (${code}) on attempt ${attempt}; retrying in ${delayMs / 1000} s`),
   });

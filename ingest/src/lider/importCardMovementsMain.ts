@@ -14,7 +14,7 @@ import { cardUnbilledMovementsKind, type CardUnbilledMovementsApplyDetails } fro
 import { resolveCfraserDir } from "../paths.js";
 import { sendStaged } from "../stagedFiles.js";
 import { ingestClient } from "../serverApi.js";
-import { reportStepResult } from "../stepResult.js";
+import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { listingShortNotices, printListingPlan } from "../cards/listingPlanPrint.js";
 import { liderCardFeedPayload, type LiderCardFeedFile } from "./cardFeed.js";
 
@@ -112,8 +112,8 @@ async function main(): Promise<number> {
       });
       const details = result.details as CardUnbilledMovementsApplyDetails;
       inserted += printDetails(details);
-      const notices = listingShortNotices(details);
-      if (notices.length > 0) reportStepResult({ notices });
+      // Each applied listing judges every card it lists: a short one stands, the others end.
+      reportKeyedNotices("lider-card-listing", listingShortNotices(details));
       return result;
     },
     report: () => undefined,

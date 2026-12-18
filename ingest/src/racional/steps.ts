@@ -4,6 +4,7 @@ import { APP_ORIGIN, HOME_URL, SELECTOR } from "./routes.js";
 import { isRacionalCashResult, isRacionalPositionsResult, racionalCashBalance, racionalHoldings, type RacionalHoldingsRead } from "./holdingsRead.js";
 import { settle } from "../wait.js";
 import { log, logStep } from "../log.js";
+import { reportKeyedNotices } from "../stepResult.js";
 import { normalizeRacionalListRowKey, racionalListRowKey, type RacionalScrapedRow } from "./movements.js";
 import {
   isRacionalDetailResultFor,
@@ -223,6 +224,11 @@ export async function openMovements(page: Page, recorder: Recorder, watermarkKey
 
   const unopened = fresh.filter((r) => r.detail_status === "unopened").length;
   log(`movements: ${recorder.calls.length - before} API call(s) recorded`);
+  // One keyed notice while crawls stage rows unopened; the first crawl that opens every new row ends it.
+  reportKeyedNotices(
+    "racional-detail",
+    unopened > 0 ? [{ subject: "racional", text: `Racional: ${unopened} new movement row(s) staged unopened (the detail was not read); the import fails if it must write one.` }] : []
+  );
   lastScrapedMovements = fresh;
   return `${fresh.length} new row(s)${unopened > 0 ? `, ${unopened} staged unopened (detail not read)` : ""}`;
 }

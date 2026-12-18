@@ -3,7 +3,7 @@
  * run inside the server — the one process that writes the database. Each answers with whether
  * the run's step passes and its report.
  */
-import { utilityBillOutcomeAlarms, type IngestTaskName, type IngestTaskResult, type UtilityBillSettlement } from "nw-tracker-contracts";
+import { ingestNoticeConditionKey, utilityBillOutcomeAlarms, type IngestKeyedNotices, type IngestTaskName, type IngestTaskResult, type UtilityBillSettlement } from "nw-tracker-contracts";
 import { settleBankTransferNotices } from "./bankTransferNotices.js";
 import { settleIncomingWires } from "./incomingWires.js";
 import { rolledBack } from "./ingestReceiver.js";
@@ -207,15 +207,26 @@ function bankAccountBalanceCheck(o: TaskOptions): TaskOutcome {
  */
 function contribucionesBills(o: TaskOptions): TaskOutcome {
   const results = createContribucionesBillsFromPayments({ todayYmd: chileCalendarTodayYmd(), dryRun: o.dry_run });
-  if (results.length === 0) return { ok: true, report: ["No new Tesorería payment."] };
   const describe = (r: (typeof results)[number]) => `${r.purchase_on ?? r.bill_month} ${r.merchant ?? r.purchase_key} $${r.amount_clp}`;
+  // Each payment left for a person is a keyed notice for as long as it stays one (every run judges
+  // them all), so it is one notification, resolved once the payment is linked, refused or out of reach.
+  const keyed_notices: IngestKeyedNotices = {
+    families: ["contribuciones-unfiled"],
+    notices: results
+      .filter((r) => r.needs_person)
+      .map((r) => {
+        if (r.flow_id == null) throw new Error(`contribuciones: the payment ${r.purchase_key} left for a person has no flow`);
+        return { key: ingestNoticeConditionKey("contribuciones-unfiled", String(r.flow_id)), text: `Contribuciones: ${describe(r)} not filed — ${r.skipped}` };
+      }),
+  };
+  const judged = o.dry_run ? {} : { keyed_notices };
+  if (results.length === 0) return { ok: true, report: ["No new Tesorería payment."], ...judged };
   const report = results.map((r) => {
     if (r.skipped != null) return `  ${describe(r)} [not filed: ${r.skipped}]`;
     const what = `  ${describe(r)} → ${r.place_slug} cuota ${r.bill_month}`;
     return o.dry_run ? `${what} [would write the bill]` : `${what} [bill #${r.expense_entry_id} written]`;
   });
-  const notices = results.filter((r) => r.notice).map((r) => `Contribuciones: ${describe(r)} not filed — ${r.skipped}`);
-  return { ok: true, report, ...(notices.length > 0 ? { notices } : {}) };
+  return { ok: true, report, ...judged };
 }
 
 /**

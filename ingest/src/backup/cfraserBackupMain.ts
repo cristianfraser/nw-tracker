@@ -25,7 +25,7 @@ import path from "node:path";
 import { log } from "../log.js";
 import { resolveRepoRoot } from "../paths.js";
 import { readKeychainSecret } from "../keychain.js";
-import { reportStepResult } from "../stepResult.js";
+import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import {
   CFRASER_BACKUP_FOLDER,
   CFRASER_FULL_NOTICE_BYTES,
@@ -92,7 +92,6 @@ async function main(): Promise<void> {
   const drive = await DriveClient.open(loadDriveCredentials());
   const now = new Date();
   const { stamp, ymd } = chileStamp(now);
-  const notices: string[] = [];
 
   const folderId = await drive.folder(CFRASER_BACKUP_FOLDER, { create: !dryRun });
   const listed = folderId == null ? { copies: [], strays: [] } : storedCopies(await drive.filesIn(folderId));
@@ -136,8 +135,14 @@ async function main(): Promise<void> {
       fs.writeFileSync(manifestFile, `${JSON.stringify(manifest)}\n`);
       const sealedManifest = await sealFile(manifestFile, passphrase);
       log(`cfraser backup: ${manifest.name}: ${manifest.files.length} files, ${mb(archive.facts.plainBytes)} → ${mb(archive.facts.archiveBytes)} sealed; restore proven`);
-      if (manifest.kind === "full" && archive.facts.archiveBytes > CFRASER_FULL_NOTICE_BYTES) {
-        notices.push(`The cfraser full copy is ${mb(archive.facts.archiveBytes)}, past ${mb(CFRASER_FULL_NOTICE_BYTES)}: the Google account's 15 GB also holds the database mails.`);
+      // Judged only on a full copy (a change set says nothing of its size): one keyed notice while the full copies stay past the threshold.
+      if (manifest.kind === "full") {
+        reportKeyedNotices(
+          "backup-cfraser-size",
+          archive.facts.archiveBytes > CFRASER_FULL_NOTICE_BYTES
+            ? [{ subject: "full", text: `The cfraser full copy is ${mb(archive.facts.archiveBytes)}, past ${mb(CFRASER_FULL_NOTICE_BYTES)}: the Google account's 15 GB also holds the database mails.` }]
+            : []
+        );
       }
       if (dryRun || folderId == null) {
         log("cfraser backup: dry run — nothing uploaded");
@@ -193,7 +198,7 @@ async function main(): Promise<void> {
     }
   }
 
-  reportStepResult(toSend == null ? { nothing_to_do: "nothing changed since the newest copy", notices } : { inserted, notices });
+  reportStepResult(toSend == null ? { nothing_to_do: "nothing changed since the newest copy" } : { inserted });
 }
 
 /** The PBKDF2 iterations a copy's manifest was sealed with, as its upload recorded them. */
