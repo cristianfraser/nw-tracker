@@ -25,6 +25,8 @@ import { parseEnvFlag } from "nw-tracker-contracts/formats/flags";
 import { conditionTriageDir } from "../src/conditionTriage/triageDir.js";
 import { cliModelRunner, keychainToken } from "./conditionTriage/modelRunner.js";
 import { failClaimedJob, loadAnswerSchema, runTriageWorker } from "./conditionTriage/worker.js";
+import { TRIAGE_WORKER_ERROR_SITE } from "nw-tracker-contracts/requests/conditionFindings";
+import { INGEST_ERRORS_API_PATH, type IngestServiceError } from "nw-tracker-contracts/requests/ingestErrors";
 
 const serverDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(serverDir, "..");
@@ -84,16 +86,42 @@ async function main(): Promise<void> {
 }
 
 /** A crash: logged, the claimed job (if any) completed as failed when the server answers, then exit 1. */
-async function crash(err: unknown): Promise<void> {
+async function crash(err: unknown, site: IngestServiceError["site"] = "process:uncaughtException"): Promise<void> {
   console.error(`[condition-triage] crashed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
   const jobId = claimed;
   claimed = null;
   if (jobId != null) {
     await failClaimedJob(server, jobId, err).catch((e: unknown) => console.error(`[condition-triage] job ${jobId} not completed: ${String(e)}`));
   }
+  await reportCrash(site, err).catch((e: unknown) => console.error(`[condition-triage] crash not reported: ${String(e)}`));
   process.exit(1);
 }
 
-process.on("uncaughtException", (err) => void crash(err));
-process.on("unhandledRejection", (err) => void crash(err));
+/** The error's class as the errors route takes it (no import of the server's recorder: it opens the database). */
+function crashErrorClass(err: unknown): string {
+  if (!(err instanceof Error)) return "NonError";
+  const name = (err.constructor?.name || err.name || "Error").replace(/[^\w$]/g, "_");
+  return /^[A-Za-z_$]/.test(name) ? name : `E${name}`;
+}
+
+/** Sends the crash to `POST /api/ingest/errors` as the triage worker's own error (never triaged), once, within 5 s. */
+async function reportCrash(site: IngestServiceError["site"], err: unknown): Promise<void> {
+  const body: IngestServiceError = {
+    source: TRIAGE_WORKER_ERROR_SITE,
+    site,
+    error_class: crashErrorClass(err),
+    message: (err instanceof Error ? err.message : String(err)).slice(0, 4000),
+    ...(err instanceof Error && err.stack != null ? { stack: err.stack.slice(0, 8000) } : {}),
+  };
+  const res = await fetch(`${server.baseUrl}${INGEST_ERRORS_API_PATH}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(server.token ? { authorization: `Bearer ${server.token}` } : {}) },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(5_000),
+  });
+  if (!res.ok) throw new Error(`${INGEST_ERRORS_API_PATH} answered ${res.status}`);
+}
+
+process.on("uncaughtException", (err) => void crash(err, "process:uncaughtException"));
+process.on("unhandledRejection", (err) => void crash(err, "process:unhandledRejection"));
 await main().catch(crash);

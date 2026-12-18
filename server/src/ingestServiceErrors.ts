@@ -7,9 +7,9 @@
 import type { IngestServiceError } from "nw-tracker-contracts/requests/ingestErrors";
 import { recordRuntimeError } from "./runtimeErrors.js";
 
-/** Where a service error is recorded. */
-export function ingestServiceErrorSite(site: IngestServiceError["site"]): string {
-  return `ingest-service:${site}`;
+/** Where a reported error is recorded: `<source>:<site>`, the source the ingest service unless named. */
+export function ingestServiceErrorSite(site: IngestServiceError["site"], source: IngestServiceError["source"] = "ingest-service"): string {
+  return `${source}:${site}`;
 }
 
 /**
@@ -25,7 +25,7 @@ export function serviceErrorLike(reported: Pick<IngestServiceError, "error_class
 
 /** Records one reported service error. Never throws (the recorder's rule). */
 export function recordIngestServiceError(reported: IngestServiceError): void {
-  const site = ingestServiceErrorSite(reported.site);
+  const site = ingestServiceErrorSite(reported.site, reported.source);
   console.error(`[runtime-error] ${site}: ${reported.error_class}: ${reported.message}`);
   recordRuntimeError(site, serviceErrorLike(reported));
 }
