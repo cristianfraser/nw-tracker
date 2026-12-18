@@ -1,5 +1,6 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import {
+  runCacheCanaryNight,
   canarySnapshotOf,
   canaryUnitForDay,
   compareCanarySnapshots,
@@ -10,6 +11,7 @@ import {
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
+import { checkFailedConditionKey } from "./checkFailures.js";
 import { changeLogHeadId } from "./markInputChanges.js";
 import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
 import { insertMovement } from "./movementWrites.js";
@@ -92,4 +94,34 @@ describe("cache canary: cached against cold", () => {
     expect(differences.length).toBeGreaterThan(0);
     expect(differences.some((d) => d.key.startsWith("overview_daily|") && d.key.endsWith("|net_worth"))).toBe(true);
   }, 120_000);
+});
+
+describe("cache canary: a night that could not run", () => {
+  const key = checkFailedConditionKey("cache-canary");
+  const open = () =>
+    (db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).get(key) as { n: number }).n;
+  let firstId = 0;
+
+  afterAll(() => {
+    db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key);
+    db.prepare(`DELETE FROM app_messages WHERE id >= ? AND title IN ('Cache canary: could not run', 'Cache canary: inconclusive')`).run(firstId);
+  });
+
+  it("raises check-failed:cache-canary once; the next night with a verdict, inconclusive too, ends it", async () => {
+    firstId = (db.prepare(`SELECT COALESCE(MAX(id), 0) + 1 AS id FROM app_messages`).get() as { id: number }).id;
+    db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const broken = async () => {
+      throw new Error("vitest canary child broke");
+    };
+    expect(await runCacheCanaryNight("2026-05-27", broken)).toBe("failed");
+    expect(await runCacheCanaryNight("2026-05-28", broken)).toBe("failed");
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE condition_key = ?`).get(key)).toEqual({ n: 1 });
+    expect(open()).toBe(1);
+    expect(
+      await runCacheCanaryNight("2026-05-29", async (unit) => ({ status: "inconclusive", unit, reason: "vitest: a short uptime" }))
+    ).toBe("ok");
+    expect(open()).toBe(0);
+  });
 });

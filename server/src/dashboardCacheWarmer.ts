@@ -8,6 +8,8 @@ import { warmSlicer, whenNoApiRequestsInFlight, type WarmSlicer } from "./apiReq
 import { chileCalendarAddDays, chileCalendarTodayYmd, dateAtTimeZoneWallClock } from "./chileDate.js";
 import { serverConfig } from "./config.js";
 import { ScheduledJob, nextAlignedMs } from "./schedulerKernel.js";
+import { raiseConditionOnceLogged, resolveAppMessagesLogged } from "./appMessages.js";
+import { reportCheckCompleted, reportCheckFailed } from "./checkFailures.js";
 import { buildDashboardPageBundle } from "./dashboardPageBundle.js";
 import { warmDashboardAccountRows } from "./dashboardAccounts.js";
 import { buildFlowsOverviewPayload, cachedFlowsIncome } from "./flowsOverview.js";
@@ -302,19 +304,21 @@ async function warmStepsInOrder(
 
 /**
  * I4 on what the warm just cached (`seriesIdentity.ts`): each warmed unit's monthly and daily
- * net-worth overviews at their shared past month-ends. A check that throws is logged and never
- * fails the warm.
+ * net-worth overviews at their shared past month-ends. A check that throws never fails the warm: it
+ * is `check-failed:series-identity:<unit>`, and the unit's next check that completes ends it.
  */
-async function checkSeriesIdentityAfterWarm(): Promise<void> {
+export async function checkSeriesIdentityAfterWarm(check = checkSeriesIdentity): Promise<void> {
   for (const unit of warmedDisplayUnits()) {
     await whenNoApiRequestsInFlight();
     try {
-      const v = await checkSeriesIdentity(unit, HOME_OVERVIEW_DAILY_DAYS);
+      const v = await check(unit, HOME_OVERVIEW_DAILY_DAYS);
+      reportCheckCompleted("series-identity", unit);
       if (v.differences.length > 0) {
         console.error(`cache-warm: series identity in ${unit}: ${v.differences.length} differing month-end line(s) of ${v.checked}`);
       }
     } catch (e) {
       console.error(`cache-warm: series identity check failed in ${unit} — ${e instanceof Error ? e.message : e}`);
+      reportCheckFailed("series-identity", unit, e);
     }
   }
 }
@@ -322,19 +326,66 @@ async function checkSeriesIdentityAfterWarm(): Promise<void> {
 /**
  * I6 once per Chile day, after the day's first full warm (`plIdentity.ts`): every Rentabilidad
  * group's closed months, daily P/L summed against the monthly rows, in each warmed unit. A check
- * that throws is logged and never fails the warm.
+ * that throws never fails the warm: it is `check-failed:pl-identity:<unit>`, and the unit's next
+ * check that completes ends it (a day already checked, null, is no run).
  */
-async function checkPlIdentityAfterWarm(): Promise<void> {
+export async function checkPlIdentityAfterWarm(check = checkPlIdentityOncePerDay): Promise<void> {
   for (const unit of warmedDisplayUnits()) {
     try {
-      const v = await checkPlIdentityOncePerDay(unit);
-      if (v != null && v.differences.length > 0) {
+      const v = await check(unit);
+      if (v == null) continue;
+      reportCheckCompleted("pl-identity", unit);
+      if (v.differences.length > 0) {
         console.error(`cache-warm: P/L identity in ${unit}: ${v.differences.length} differing month(s) of ${v.checked}`);
       }
     } catch (e) {
       console.error(`cache-warm: P/L identity check failed in ${unit} — ${e instanceof Error ? e.message : e}`);
+      reportCheckFailed("pl-identity", unit, e);
     }
   }
+}
+
+/** A warm that failed (the main warm from any trigger, or the slow lane); the next complete warm resolves it. */
+export const CACHE_WARM_CONDITION_KEY = "cache-warm";
+export const CACHE_WARM_FAILED_TITLE = "Dashboard cache warm failing";
+
+export type WarmLane = "warm" | "slow-lane";
+
+/** The lanes whose last run failed (in memory: a restart starts clean). */
+const failingWarmLanes = new Set<WarmLane>();
+/** A `cache-warm` notification may be open (from before this process, or raised since). */
+let warmFailureMayBeOpen = true;
+
+/**
+ * Settles `cache-warm` after a lane's run: a failure raises it unless one is open; a complete run
+ * clears its lane, and once no lane is failing the condition ends. Never throws.
+ */
+export function noteWarmLaneOutcome(lane: WarmLane, outcome: { ok: true } | { ok: false; reason: string; error: unknown }): void {
+  if (outcome.ok) {
+    failingWarmLanes.delete(lane);
+    if (failingWarmLanes.size === 0 && warmFailureMayBeOpen && resolveAppMessagesLogged("cache-warm", CACHE_WARM_CONDITION_KEY)) {
+      warmFailureMayBeOpen = false;
+    }
+    return;
+  }
+  failingWarmLanes.add(lane);
+  warmFailureMayBeOpen = true;
+  const e = outcome.error;
+  raiseConditionOnceLogged(
+    "cache-warm",
+    CACHE_WARM_CONDITION_KEY,
+    CACHE_WARM_FAILED_TITLE,
+    `The ${lane === "warm" ? "dashboard cache warm" : "cache warm's slow lane (the off-hours mode not selected)"} failed ` +
+      `(${outcome.reason}): ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}\n` +
+      `Pages build what they need on request meanwhile, more slowly. This notification stays open until a warm completes.`,
+    { jobId: null }
+  );
+}
+
+/** Tests: forget the failing lanes. */
+export function resetWarmLaneStateForTest(): void {
+  failingWarmLanes.clear();
+  warmFailureMayBeOpen = true;
 }
 
 async function runWarm(reason: string, delayMs = INVALIDATION_DEBOUNCE_MS): Promise<void> {
@@ -355,12 +406,14 @@ async function runWarm(reason: string, delayMs = INVALIDATION_DEBOUNCE_MS): Prom
         `longest holds (max/total ms): ${describeLongestSteps(r.stepSyncMs, 8)}; ` +
         `longest stalls: ${describeLongestStalls(r.stepStallMs, 5)}`
     );
+    noteWarmLaneOutcome("warm", { ok: true });
     if (!deploymentProfile().demo) {
       await checkSeriesIdentityAfterWarm();
       await checkPlIdentityAfterWarm();
     }
   } catch (e) {
     console.error(`cache-warm: failed (${reason}) — ${e instanceof Error ? e.message : e}`);
+    noteWarmLaneOutcome("warm", { ok: false, reason, error: e });
   } finally {
     warming = false;
     if (rewarmQueued) {
@@ -419,8 +472,10 @@ async function runSlowLane(): Promise<void> {
       `cache-warm: slow lane (off-hours prices ${other ? "on" : "off"}) in ${(performance.now() - t0).toFixed(0)}ms; ` +
         `longest holds (max/total ms): ${describeLongestSteps(steps.syncMs, 4)}`
     );
+    noteWarmLaneOutcome("slow-lane", { ok: true });
   } catch (e) {
     console.error(`cache-warm: slow lane failed — ${e instanceof Error ? e.message : e}`);
+    noteWarmLaneOutcome("slow-lane", { ok: false, reason: "every warmed unit", error: e });
   } finally {
     warming = false;
     if (rewarmQueued) {

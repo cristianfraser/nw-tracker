@@ -37,6 +37,7 @@ import { warmedDisplayUnits } from "./displayUnits.js";
 import { changeLogHeadId } from "./markInputChanges.js";
 import { zeroCloseEps } from "./perfKernel.js";
 import { ScheduledJob } from "./schedulerKernel.js";
+import { reportCheckCompleted, reportCheckFailed } from "./checkFailures.js";
 import type { TsUnit } from "./valuationTimeseries.js";
 
 /** Whether a conclusive difference notifies; off until the home server shows clean nights. */
@@ -279,6 +280,35 @@ export function nextCacheCanaryMs(nowMs: number): number {
   throw new Error("cache canary: no slot in the next two days");
 }
 
+/**
+ * One night's canary as the job runs it: the verdict settled and logged. A canary that could not
+ * run is a log and the condition `check-failed:cache-canary`; the next night that runs to a verdict
+ * (any, inconclusive included) ends it.
+ */
+export async function runCacheCanaryNight(
+  today: string = chileCalendarTodayYmd(),
+  run: (unit: TsUnit, today: string) => Promise<CanaryVerdict> = runCacheCanary
+): Promise<"ok" | "failed"> {
+  const unit = canaryUnitForDay(today);
+  let v: CanaryVerdict;
+  try {
+    v = await run(unit, today);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error(`cache-canary: ${unit} failed — ${msg}`);
+    insertAppMessage("log", "Cache canary: could not run", `${unit.toUpperCase()}: ${msg}`);
+    reportCheckFailed("cache-canary", null, e);
+    return "failed";
+  }
+  reportCheckCompleted("cache-canary", null);
+  settleCacheCanary(v);
+  console.log(
+    `cache-canary: ${unit} ${v.status}` +
+      (v.status === "inconclusive" ? ` (${v.reason})` : ` — ${v.differences.length} of ${v.compared} figures differ`)
+  );
+  return "ok";
+}
+
 const canaryJob = new ScheduledJob({
   name: "cache-canary",
   // A canary that could not run is `check-failed:cache-canary`.
@@ -286,24 +316,7 @@ const canaryJob = new ScheduledJob({
   // It reads what the warm cached: off without the warm (and so under BACKGROUND_JOBS_ENABLED=0), never on the demo.
   enabled: () => serverConfig().cacheWarm && !deploymentProfile().demo,
   next: nextCacheCanaryMs,
-  run: async () => {
-    const today = chileCalendarTodayYmd();
-    const unit = canaryUnitForDay(today);
-    try {
-      const v = await runCacheCanary(unit, today);
-      settleCacheCanary(v);
-      console.log(
-        `cache-canary: ${unit} ${v.status}` +
-          (v.status === "inconclusive" ? ` (${v.reason})` : ` — ${v.differences.length} of ${v.compared} figures differ`)
-      );
-      return "ok";
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      console.error(`cache-canary: ${unit} failed — ${msg}`);
-      insertAppMessage("log", "Cache canary: could not run", `${unit.toUpperCase()}: ${msg}`);
-      return "failed";
-    }
-  },
+  run: () => runCacheCanaryNight(),
 });
 
 export function startCacheCanaryJob(): void {

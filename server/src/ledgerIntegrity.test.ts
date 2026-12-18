@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
 import { cardCuotaFindings, checkLinks, checkNegativeUnits, runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
+import { checkFailedConditionKey } from "./checkFailures.js";
 
 const PREFIX = "vitest ledger integrity";
 const TICKER = "VTLEDGERINT";
@@ -131,6 +132,41 @@ describe("ledger integrity: a section that cannot run", () => {
     } finally {
       db.prepare(`DELETE FROM flow_evidence WHERE id = ?`).run(planted);
     }
+  });
+});
+
+describe("ledger integrity: check-failed:ledger-integrity:<section>", () => {
+  const key = checkFailedConditionKey("ledger-integrity", "anchor");
+  const open = () =>
+    (db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).get(key) as { n: number }).n;
+  afterAll(() => {
+    db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key);
+  });
+
+  it("a section that throws raises it once (never on a dry run); its next run that completes ends it", () => {
+    db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key);
+    let broken = true;
+    const sections = [
+      {
+        section: "anchor" as const,
+        prefixes: ["vitest-ledger-integrity-none:"],
+        run: () => {
+          if (broken) throw new Error("vitest section broke");
+          return { section: "anchor" as const, checked: 0, findings: [] };
+        },
+      },
+    ];
+    expect(runLedgerIntegrityCheck({ dryRun: true }, sections).failed).toHaveLength(1);
+    expect(open()).toBe(0);
+    runLedgerIntegrityCheck({ dryRun: false }, sections);
+    const r = runLedgerIntegrityCheck({ dryRun: false }, sections);
+    expect(r.failed).toEqual(["anchor: vitest section broke"]);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE condition_key = ?`).get(key)).toEqual({ n: 1 });
+    broken = false;
+    runLedgerIntegrityCheck({ dryRun: true }, sections);
+    expect(open()).toBe(1);
+    expect(runLedgerIntegrityCheck({ dryRun: false }, sections).failed).toEqual([]);
+    expect(open()).toBe(0);
   });
 });
 

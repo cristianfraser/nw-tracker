@@ -32,6 +32,7 @@
  *   start month chosen the section judges nothing.
  */
 import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
+import { reportCheckCompleted, reportCheckFailed } from "./checkFailures.js";
 import { accountProfileOptional } from "./accountProfile.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
 import { getCartolaDerivedAnchor, storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
@@ -311,34 +312,50 @@ export function checkUnexplainedFlows(
   };
 }
 
-const SECTIONS = [
+/** One section: what it checks, the key prefixes it settles, and the check. */
+export type LedgerIntegritySectionSpec = {
+  section: IntegritySection["section"];
+  prefixes: readonly string[];
+  run: () => IntegritySection;
+};
+
+const SECTIONS: readonly LedgerIntegritySectionSpec[] = [
   { section: "units", prefixes: ["negative-units:"], run: checkNegativeUnits },
   { section: "anchor", prefixes: ["checking-anchor:"], run: checkCheckingAnchors },
   { section: "links", prefixes: ["foreign-keys", "flow-evidence"], run: checkLinks },
   { section: "card_cuotas", prefixes: ["card-history:"], run: checkCardCuotas },
   { section: "contributions", prefixes: ["contribution-credit:"], run: () => checkContributionCredits() },
   { section: "unexplained", prefixes: ["unexplained-flows:"], run: () => checkUnexplainedFlows() },
-] as const;
+];
 
 /**
  * Runs every section and settles the conditions: a found key without an open notification raises
  * one, an open key of a section that ran and no longer finds it is resolved. A section that throws
- * leaves its own keys alone and is listed in `failed`; the others settle. `dryRun`: nothing raised or
- * resolved.
+ * leaves its own keys alone and is listed in `failed`, and raises `check-failed:ledger-integrity:<section>`
+ * (once while open; the section's next run that completes ends it); the others settle. `dryRun`:
+ * nothing raised or resolved. `sections`: tests.
  */
-export function runLedgerIntegrityCheck(opts: { dryRun: boolean }): LedgerIntegrityResult {
-  const sections: IntegritySection[] = [];
+export function runLedgerIntegrityCheck(
+  opts: { dryRun: boolean },
+  sections: readonly LedgerIntegritySectionSpec[] = SECTIONS
+): LedgerIntegrityResult {
+  const ran: IntegritySection[] = [];
   const failed: string[] = [];
   const settledPrefixes: string[] = [];
-  for (const s of SECTIONS) {
+  for (const s of sections) {
+    let result: IntegritySection;
     try {
-      sections.push(s.run());
-      settledPrefixes.push(...s.prefixes);
+      result = s.run();
     } catch (err) {
       failed.push(`${s.section}: ${err instanceof Error ? err.message : String(err)}`);
+      reportCheckFailed("ledger-integrity", s.section, err, { dryRun: opts.dryRun });
+      continue;
     }
+    ran.push(result);
+    settledPrefixes.push(...s.prefixes);
+    reportCheckCompleted("ledger-integrity", s.section, { dryRun: opts.dryRun });
   }
-  const found = new Map(sections.flatMap((s) => s.findings).map((f) => [f.key, f]));
+  const found = new Map(ran.flatMap((s) => s.findings).map((f) => [f.key, f]));
   const raised: string[] = [];
   const resolved: string[] = [];
   for (const f of found.values()) {
@@ -353,5 +370,5 @@ export function runLedgerIntegrityCheck(opts: { dryRun: boolean }): LedgerIntegr
       resolveAppMessages(key, opts.dryRun);
     }
   }
-  return { sections, failed, raised, resolved };
+  return { sections: ran, failed, raised, resolved };
 }
