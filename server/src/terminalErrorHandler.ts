@@ -1,20 +1,47 @@
 import type express from "express";
 import { DisplayUnitRequestError } from "./displayUnits.js";
 import { InputError } from "./inputError.js";
+import { reportRuntimeError } from "./runtimeErrors.js";
+import { usageRoutePattern } from "./usageLog.js";
+
+/**
+ * Where a route error happened, for its error signature: the method and the matched route pattern
+ * (never the URL with its ids); a request no route matched says so.
+ */
+export function routeErrorSite(req: Pick<express.Request, "method" | "baseUrl" | "route">): string {
+  return `${req.method} ${usageRoutePattern(req as express.Request) ?? "(no route)"}`;
+}
+
+/**
+ * An error the client caused, answered with its own 4xx: not a server error, never recorded. That
+ * is the app's request errors and any error carrying a 4xx `status` / `statusCode` (a body the JSON
+ * parser refused, an aborted upload).
+ */
+export function isClientError(err: unknown): boolean {
+  if (err instanceof DisplayUnitRequestError || err instanceof InputError) return true;
+  if (typeof err !== "object" || err == null) return false;
+  const status = (err as { status?: unknown; statusCode?: unknown }).status ?? (err as { statusCode?: unknown }).statusCode;
+  return typeof status === "number" && status >= 400 && status < 500;
+}
 
 /**
  * The last middleware: a route throw (or rejection) answers JSON instead of Express's HTML stack
  * page, and the process stays up. A request the user can fix, thrown outside `writeHandler` (a
- * display unit, a route's `parseBody`, a documents request), answers its own status; anything else 500.
+ * display unit, a route's `parseBody`, a documents request), answers its own status; anything else
+ * 500, recorded as a server error (`error:<signature>`, runtimeErrors.ts).
  */
 export function terminalErrorHandler(
   err: unknown,
-  _req: express.Request,
+  req: express.Request,
   res: express.Response,
   _next: express.NextFunction
 ): void {
   const msg = err instanceof Error ? err.message : String(err);
-  console.error(`[api] route error: ${err instanceof Error ? (err.stack ?? msg) : msg}`);
+  if (isClientError(err)) {
+    console.error(`[api] route error: ${msg}`);
+  } else {
+    reportRuntimeError(routeErrorSite(req), err);
+  }
   if (res.headersSent) return;
   if (err instanceof DisplayUnitRequestError || err instanceof InputError) {
     res.status(err.status).json({ error: msg });

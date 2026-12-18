@@ -69,6 +69,7 @@ import { db } from "./db.js";
 import { jsonResponseMiddleware } from "./jsonResponse.js";
 import { LIVE_INPUTS_HEADER, liveInputsMiddleware } from "./liveInputsHeader.js";
 import { terminalErrorHandler } from "./terminalErrorHandler.js";
+import { guardRuntime, reportRuntimeError, startRuntimeErrorsSweep } from "./runtimeErrors.js";
 
 seedNavTree();
 // The seed places no account: one that is not where its asset group says fails the boot.
@@ -88,12 +89,18 @@ const PORT = config.port;
 const HOST = resolveBindHost();
 
 
-/** Safety net for rejections outside routes (schedulers catch their own; this logs stragglers). */
+/** Safety net for rejections outside routes (schedulers catch their own): each is a server error. */
 process.on("unhandledRejection", (reason) => {
-  console.error(
-    "[process] unhandled rejection:",
-    reason instanceof Error ? (reason.stack ?? reason.message) : reason
-  );
+  reportRuntimeError("process:unhandledRejection", reason);
+});
+/**
+ * A synchronous throw nothing caught (a timer, an event callback): recorded at once, then the
+ * process exits as Node would (launchd restarts it). Staying up would run on whatever state the
+ * throw left half-done.
+ */
+process.on("uncaughtException", (err) => {
+  reportRuntimeError("process:uncaughtException", err, { immediate: true });
+  process.exit(1);
 });
 
 // No other site may frame a page of the app (httpSecurity.ts), in both modes.
@@ -140,9 +147,10 @@ app.use((req, res, next) => (req.path.startsWith("/api/ingest/") ? ingestJsonBod
 // stamp does not announce it, since the client that wrote refetches what it touched.
 app.use((req, res, next) => {
   const { kind } = requestContext(req);
-  if (kind === "machine") res.on("finish", ensureCacheFresh);
+  // A throw in a `finish` listener would be uncaught: it is recorded as a server error instead.
+  if (kind === "machine") res.on("finish", () => guardRuntime("cache:finish", ensureCacheFresh));
   if (kind !== "api-write") return next();
-  res.on("finish", () => runAsOwnWrite(ensureCacheFresh));
+  res.on("finish", () => guardRuntime("cache:finish", () => runAsOwnWrite(ensureCacheFresh)));
   runAsOwnWrite(next);
 });
 
@@ -197,6 +205,7 @@ const server = app.listen(PORT, HOST, () => {
   startMarketSessionEdges();
   startIngestRunScheduler();
   startJobQueueExecutor();
+  startRuntimeErrorsSweep();
   if (usageLogEnabled()) startUsageLogFlusher();
 });
 

@@ -1,7 +1,7 @@
 # Everything in «Needs attention»: one queue for every failure, broken invariant and stuck wait
 
-Plan of 2026-12-18. Not built. It needs the user's review first: the decisions to take are listed in
-§8.
+Plan of 2026-12-18. The user took every recommendation of §8 the same day. W1 (error tracking) is
+built; W2–W6 are not.
 
 «Needs attention» (`/panel/activity`, `appMessagesAttention`) lists every open condition: a
 notification with a `condition_key`, which stays open until the code path that sees the condition
@@ -538,7 +538,7 @@ The alternative is an `unknown` finding with a question (decision §8.6).
 - **The ingest capture scrubber per kind**, for `ingest-unit:` to reach the model.
 - **Flip `CACHE_CANARY_NOTIFIES`** once the home server shows clean nights.
 
-## 8. Decisions for the user
+## 8. Decisions (taken 2026-12-18: every recommendation)
 
 1. **Per-unit ingest keys.** `ingest-unit:<poll>:<unit>`, with `ingest:<poll>` kept for crashes,
    lost runs and not-started units, versus one key per poll as today. Recommended: per unit.
@@ -571,7 +571,8 @@ before each wave, since others land migrations too (448 is the newest today). No
 renames or removes a route or field, so `API_VERSION` stays. Every new key gets its builder exported
 beside its title and a line in AGENTS.md's condition-key list, in the same commit.
 
-**W1: error tracking.**
+**W1: error tracking.** Built 2026-12-18 (migration 449, `runtimeErrors.ts`). The Activity page does
+not show the raw sample yet; it is in `runtime_error_signatures`.
 
 - **Builds:** `runtimeErrors.ts` and its migration; `terminalErrorHandler`; the process handlers
   (§2.2); the finish guard; the `runtime-errors-sweep` job; the overflow cap.
