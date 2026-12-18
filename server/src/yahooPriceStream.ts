@@ -27,6 +27,7 @@ import { equityMarketKind, isEquityRegularSessionOpen } from "./equityQuote.js";
 import { yahooBarYmdFromUnix } from "./equityYahooEod.js";
 import { liveFxPairForYahooSymbol, liveFxPairs, shouldUseLivePairQuote } from "./fxLive.js";
 import { liveQuotesFlushGapMs, liveQuotesStreamEnabled, liveQuotesStreamUrl } from "./liveMarketQuotesConfig.js";
+import { guardRuntime, reportRuntimeError } from "./runtimeErrors.js";
 import { writeStreamOffHoursQuotes, writeStreamQuotes, type StreamOffHoursQuote } from "./liveMarketQuotesSync.js";
 import { nyseOffHoursSessionAt, offHoursTradesStored, type OffHoursSession } from "./offHoursPrices.js";
 import { nextUnitDueAtMs, pickNextFlush, type StreamPrice, type WrittenPrice } from "./liveQuotesFlushPolicy.js";
@@ -338,7 +339,7 @@ function flushOffHours(nowMs: number, enabled: boolean): void {
       console.log(`live-quotes:stream — wrote off-hours ${result.changedTickers.join(", ")}`);
     }
   } catch (e) {
-    console.error(`live-quotes:stream — off-hours write failed: ${e instanceof Error ? e.message : e}`);
+    reportRuntimeError("stream:write:off-hours", e);
   }
 }
 
@@ -381,7 +382,7 @@ function flushCheck(): void {
       if (moved.length > 0) console.log(`live-quotes:stream — wrote ${moved.join(", ")}`);
     }
   } catch (e) {
-    console.error(`live-quotes:stream — write failed: ${e instanceof Error ? e.message : e}`);
+    reportRuntimeError("stream:write", e);
   }
   flushOffHours(nowMs, offHours);
 }
@@ -396,7 +397,8 @@ export function startYahooPriceStream(): void {
   running = true;
   onDemoMarketWake(() => connect());
   connect();
-  setInterval(flushCheck, FLUSH_CHECK_MS).unref();
+  // A throw outside the write's own try (the coverage, the flush plan) is recorded, not uncaught.
+  setInterval(() => guardRuntime("stream:flush", flushCheck), FLUSH_CHECK_MS).unref();
   setInterval(() => {
     try {
       refreshSymbols();
