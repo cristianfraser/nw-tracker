@@ -67,7 +67,7 @@ function notificationBody(d: BacklogDocument): string {
 
 export type ReceiptMovementStatus = StoreReceiptApplyDetails["movement"]["status"];
 
-/** Every card-line outcome `store.receipt` answers (a record: a status the contract adds fails to compile here; migration 455's CHECK lists the same). */
+/** Every card-line outcome `store.receipt` answers (a record: a status the contract adds fails to compile here; migration 451's CHECK lists the same). */
 const RECEIPT_MOVEMENT_STATUSES: Readonly<Record<ReceiptMovementStatus, true>> = {
   created: true,
   duplicate: true,

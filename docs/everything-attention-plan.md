@@ -1,7 +1,7 @@
 # Everything in «Needs attention»: one queue for every failure, broken invariant and stuck wait
 
 Plan of 2026-12-18. The user took every recommendation of §8 the same day. W1–W5a are built
-(2026-12-18); W5b (the grocery rules) is in progress; W6 is not.
+(2026-12-18); W5b (the grocery rules, migration 451) too; W6 is not.
 
 «Needs attention» (`/panel/activity`, `appMessagesAttention`) lists every open condition: a
 notification with a `condition_key`, which stays open until the code path that sees the condition
@@ -655,7 +655,7 @@ Built 2026-12-18 (`TRIAGE_FAMILY_SPECS`, `families/`, the stack rule). Integrati
 
 **W5: `grocery-receipt:`.**
 
-W5a built 2026-12-18 (parser failure codes, backlog fields, migration 450); W5b (the family's slice and rules R1–R7) is in progress.
+W5a built 2026-12-18 (parser failure codes, backlog fields, migration 450); W5b built 2026-12-18 (the family's slice and rules R1–R7, migration 451 `last_movement_status`).
 
 - **Builds:** the parser failure codes (Python, the staged record, parser version 6), the backlog
   fields and the findings columns, the family's slice and rules R1–R7.
