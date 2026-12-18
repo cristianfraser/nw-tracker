@@ -5,8 +5,11 @@ import { liveQuoteMovesSince, resetLiveQuotesStampForTest } from "./liveQuotesSt
 import {
   nextMarketOpenMs,
   nextSessionEdge,
+  runDueSessionEdges,
   runSessionEdge,
   sessionEdgesBetween,
+  setSessionEdgesHandledUntilForTest,
+  type SessionEdge,
   setSessionEdgeListener,
 } from "./marketSessionEdges.js";
 
@@ -57,6 +60,32 @@ describe("the next session edge across the three markets", () => {
     const due = sessionEdgesBetween(ms("2026-12-04T07:59:00Z"), ms("2026-12-04T14:30:00Z"));
     expect(due.map((e) => `${e.market}:${e.kind}`)).toEqual(["london:open", "santiago:open", "nyse:open"]);
     expect(sessionEdgesBetween(ms("2026-12-04T14:30:00Z"), ms("2026-12-04T14:30:00Z"))).toEqual([]);
+  });
+});
+
+describe("an edge that throws", () => {
+  it("is run again on the next pass, with its same-instant sibling, and the edges before it are not", () => {
+    // 2026-06-05, a Friday: Santiago and New York are both UTC−4, so their 09:30 opens are one instant.
+    setSessionEdgesHandledUntilForTest(ms("2026-06-05T06:00:00Z"));
+    const ran: string[] = [];
+    let failSantiago = true;
+    const runEdge = (edge: SessionEdge) => {
+      if (edge.market === "santiago" && failSantiago) throw new Error("vitest edge broke");
+      ran.push(`${edge.market}:${edge.kind}@${iso(edge.atMs)}`);
+      return { droppedOffHours: 0 };
+    };
+    expect(() => runDueSessionEdges(new Date("2026-06-05T13:31:00Z"), runEdge)).toThrow("vitest edge broke");
+    // New York's open runs before Santiago's at the shared instant.
+    expect(ran).toEqual(["london:open@2026-06-05T07:00:00.000Z", "nyse:open@2026-06-05T13:30:00.000Z"]);
+
+    failSantiago = false;
+    ran.length = 0;
+    expect(runDueSessionEdges(new Date("2026-06-05T13:32:00Z"), runEdge)).toBe(2);
+    expect(ran).toEqual(["nyse:open@2026-06-05T13:30:00.000Z", "santiago:open@2026-06-05T13:30:00.000Z"]);
+
+    ran.length = 0;
+    expect(runDueSessionEdges(new Date("2026-06-05T13:33:00Z"), runEdge)).toBe(0);
+    setSessionEdgesHandledUntilForTest(Date.now());
   });
 });
 

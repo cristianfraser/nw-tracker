@@ -138,23 +138,52 @@ export function sessionEdgesBetween(fromMs: number, toMs: number): SessionEdge[]
 /** Edges at or before this instant were handled (or predate the process). */
 let handledUntilMs = Date.now();
 
+/**
+ * Runs every edge due since the last handled one, in time order. The mark advances past an edge
+ * only once it ran: an edge that throws stops the pass, and it (with any edge at the same instant,
+ * which may run twice — an edge is idempotent) runs again on the next pass.
+ */
+export function runDueSessionEdges(
+  now: Date = new Date(),
+  runEdge: (edge: SessionEdge, now: Date) => { droppedOffHours: number } = runSessionEdge
+): number {
+  const due = sessionEdgesBetween(handledUntilMs, now.getTime());
+  let ran = 0;
+  for (const edge of due) {
+    try {
+      const { droppedOffHours } = runEdge(edge, now);
+      if (droppedOffHours > 0) {
+        console.log(`market:session-edge — dropped ${droppedOffHours} off-hours cache entr${droppedOffHours === 1 ? "y" : "ies"}`);
+      }
+    } catch (e) {
+      // `sessionEdgesBetween` reads `(from, to]`: just before the edge keeps it (and its same-instant siblings) due.
+      handledUntilMs = edge.atMs - 1;
+      throw e;
+    }
+    ran += 1;
+  }
+  handledUntilMs = now.getTime();
+  return ran;
+}
+
+/** Tests: edges at or before `ms` count as handled. */
+export function setSessionEdgesHandledUntilForTest(ms: number): void {
+  handledUntilMs = ms;
+}
+
+/** A thrown edge is tried again after these delays, then at the next edge. */
+const SESSION_EDGE_RETRY_DELAYS_MS = [60_000, 5 * 60_000, 15 * 60_000] as const;
+
 const sessionEdgeJob = new ScheduledJob({
   name: "market:session-edge",
   // Not gated on the cache warmer: reading a stale variant or anchor is a correctness matter.
   enabled: () => true,
   next: (nowMs) => nextSessionEdge(nowMs).atMs,
   run: async () => {
-    const now = new Date();
-    const due = sessionEdgesBetween(handledUntilMs, now.getTime());
-    handledUntilMs = now.getTime();
-    for (const edge of due) {
-      const { droppedOffHours } = runSessionEdge(edge, now);
-      if (droppedOffHours > 0) {
-        console.log(`market:session-edge — dropped ${droppedOffHours} off-hours cache entr${droppedOffHours === 1 ? "y" : "ies"}`);
-      }
-    }
+    runDueSessionEdges();
     return "ok";
   },
+  retry: { delaysMs: SESSION_EDGE_RETRY_DELAYS_MS, when: "always", retryThrown: true },
 });
 
 export function startMarketSessionEdges(): void {

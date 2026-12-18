@@ -1,12 +1,14 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { usageDb } from "./usageDb.js";
 import { registerUsageRoutes } from "./routes/usage.js";
 import {
   flushUsageLog,
+  recordUsagePageView,
+  recordUsageRequest,
   resetUsageLogBufferForTest,
   usageHistogramBucket,
   usageLogMiddleware,
@@ -166,5 +168,79 @@ describe("usage log over HTTP", () => {
     flushUsageLog();
     const row = usageDb().prepare(`SELECT count, server_errors FROM usage_endpoint_hourly WHERE route = '/api/boom'`).get();
     expect(row).toEqual({ count: 2, server_errors: 2 });
+  });
+});
+
+describe("a flush whose write fails", () => {
+  const view = (path: string) =>
+    recordUsagePageView({
+      viewed_at: "2026-05-27T14:00:00.000Z",
+      route: "/vitest-usage-fail",
+      path,
+      visitor: null,
+      initial: true,
+      outcome: "settled",
+      settle_ms: 10,
+      fetched_queries: 1,
+    });
+  const request = () =>
+    recordUsageRequest({
+      // Within the retention: the flush prunes older hours.
+      at: new Date(),
+      method: "GET",
+      route: "/api/vitest-usage-fail",
+      params: "",
+      ms: 5,
+      status: 200,
+      bytes: null,
+      cache: "none",
+    });
+  const refuseWrites = () =>
+    usageDb()
+      .prepare(
+        `CREATE TEMP TRIGGER vitest_usage_refuse BEFORE INSERT ON usage_page_views
+         BEGIN SELECT RAISE(ABORT, 'vitest usage write refused'); END`
+      )
+      .run();
+  const allowWrites = () => usageDb().prepare(`DROP TRIGGER IF EXISTS temp.vitest_usage_refuse`).run();
+  const views = () =>
+    (usageDb().prepare(`SELECT path FROM usage_page_views WHERE route = '/vitest-usage-fail' ORDER BY id`).all() as { path: string }[]).map(
+      (r) => r.path
+    );
+
+  beforeEach(() => {
+    resetUsageLogBufferForTest();
+    clearTables();
+  });
+  afterAll(() => {
+    allowWrites();
+    resetUsageLogBufferForTest();
+    clearTables();
+  });
+
+  it("keeps its samples and writes them with the next flush", () => {
+    view("/a");
+    request();
+    refuseWrites();
+    expect(() => flushUsageLog()).toThrow("vitest usage write refused");
+    allowWrites();
+    expect(views()).toEqual([]);
+    request();
+    expect(flushUsageLog()).toEqual({ endpoints: 2, page_views: 1 });
+    expect(views()).toEqual(["/a"]);
+    expect(usageDb().prepare(`SELECT count FROM usage_endpoint_hourly WHERE route = '/api/vitest-usage-fail'`).get()).toEqual({ count: 2 });
+  });
+
+  it("holds at most one flush's worth: a second failure drops the older batch", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    view("/a");
+    refuseWrites();
+    expect(() => flushUsageLog()).toThrow();
+    view("/b");
+    expect(() => flushUsageLog()).toThrow();
+    allowWrites();
+    view("/c");
+    flushUsageLog();
+    expect(views()).toEqual(["/b", "/c"]);
   });
 });

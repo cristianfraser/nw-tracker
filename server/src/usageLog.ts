@@ -199,43 +199,73 @@ const UPSERT_ENDPOINT_SQL = `
 
 let lastPrunedDay: string | null = null;
 
+type UsageBatch = { endpoints: EndpointAgg[]; pageViews: UsagePageViewSample[] };
+
 /**
- * Writes the buffered aggregates and page views in one transaction, then (once per UTC day)
- * drops endpoint aggregates older than the retention. The buffer is swapped out before writing, so a
- * request finishing meanwhile lands in the next flush.
+ * The batch whose write failed, written ahead of the next flush's. At most one flush's worth is
+ * held: when that write fails too, the older held batch is dropped (and counted on stderr) and the
+ * newer one is held, so a database that stays down costs memory for one minute of samples, not
+ * for the whole outage.
+ */
+let heldBatch: UsageBatch | null = null;
+
+/**
+ * Writes the held batch (if any) and the buffered aggregates and page views in one transaction,
+ * then (once per UTC day) drops endpoint aggregates older than the retention. The buffer is swapped
+ * out before writing, so a request finishing meanwhile lands in the next flush. A failed write
+ * keeps what it was writing (see {@link heldBatch}) and throws.
  */
 export function flushUsageLog(now: Date = new Date()): { endpoints: number; page_views: number } {
-  const endpoints = [...endpointBuffer.values()];
-  const pageViews = pageViewBuffer;
+  const batch: UsageBatch = { endpoints: [...endpointBuffer.values()], pageViews: pageViewBuffer };
   endpointBuffer.clear();
   pageViewBuffer = [];
-  const db = usageDb();
-  const upsert = db.prepare(UPSERT_ENDPOINT_SQL);
-  const insertView = db.prepare(
-    `INSERT INTO usage_page_views (viewed_at, route, path, visitor, initial, outcome, settle_ms, fetched_queries)
-     VALUES (@viewed_at, @route, @path, @visitor, @initial, @outcome, @settle_ms, @fetched_queries)`
-  );
+  const held = heldBatch;
+  const batches = held ? [held, batch] : [batch];
   const today = now.toISOString().slice(0, 10);
-  db.transaction(() => {
-    for (const agg of endpoints) {
-      const { hist, ...rest } = agg;
-      const histParams = Object.fromEntries(HIST_COLUMNS.map((c, i) => [c, hist[i]!]));
-      upsert.run({ ...rest, ...histParams });
+  try {
+    const db = usageDb();
+    const upsert = db.prepare(UPSERT_ENDPOINT_SQL);
+    const insertView = db.prepare(
+      `INSERT INTO usage_page_views (viewed_at, route, path, visitor, initial, outcome, settle_ms, fetched_queries)
+       VALUES (@viewed_at, @route, @path, @visitor, @initial, @outcome, @settle_ms, @fetched_queries)`
+    );
+    db.transaction(() => {
+      for (const b of batches) {
+        for (const agg of b.endpoints) {
+          const { hist, ...rest } = agg;
+          const histParams = Object.fromEntries(HIST_COLUMNS.map((c, i) => [c, hist[i]!]));
+          upsert.run({ ...rest, ...histParams });
+        }
+        for (const view of b.pageViews) insertView.run({ ...view, initial: view.initial ? 1 : 0 });
+      }
+      if (lastPrunedDay !== today) {
+        const cutoff = new Date(now.getTime() - USAGE_ENDPOINT_RETENTION_DAYS * 86_400_000).toISOString();
+        db.prepare(`DELETE FROM usage_endpoint_hourly WHERE hour_start < ?`).run(cutoff);
+      }
+    })();
+  } catch (err) {
+    if (held) {
+      console.error(
+        `[usage-log] dropped ${held.endpoints.length} endpoint aggregate(s) and ${held.pageViews.length} page view(s) ` +
+          `held from an earlier failed flush`
+      );
     }
-    for (const view of pageViews) insertView.run({ ...view, initial: view.initial ? 1 : 0 });
-    if (lastPrunedDay !== today) {
-      const cutoff = new Date(now.getTime() - USAGE_ENDPOINT_RETENTION_DAYS * 86_400_000).toISOString();
-      db.prepare(`DELETE FROM usage_endpoint_hourly WHERE hour_start < ?`).run(cutoff);
-    }
-  })();
+    heldBatch = batch;
+    throw err;
+  }
+  heldBatch = null;
   lastPrunedDay = today;
-  return { endpoints: endpoints.length, page_views: pageViews.length };
+  return {
+    endpoints: batches.reduce((n, b) => n + b.endpoints.length, 0),
+    page_views: batches.reduce((n, b) => n + b.pageViews.length, 0),
+  };
 }
 
 /** Drops what is buffered without writing it (tests). */
 export function resetUsageLogBufferForTest(): void {
   endpointBuffer.clear();
   pageViewBuffer = [];
+  heldBatch = null;
   lastPrunedDay = null;
 }
 
@@ -283,7 +313,8 @@ const flushJob = new ScheduledJob({
       flushUsageLog();
       return "ok";
     } catch (err) {
-      // Telemetry must never take the server down; the next minute retries with new data.
+      // Telemetry must never take the server down; the next minute writes the held samples with
+      // its own, and a failure that lasts is `scheduler-run:usage-log`.
       console.error("[usage-log] flush failed:", err);
       return "failed";
     }
