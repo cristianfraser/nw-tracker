@@ -33,7 +33,9 @@ import {
   clearMarketSymbolFetchError,
   recordMarketSymbolFetchError,
 } from "./marketSymbols.js";
+import { noteLiveQuoteFailure, noteLiveQuoteSuccess, settleLiveQuoteConditions } from "./liveQuoteConditions.js";
 import { priorMarketSessionYmd, requireMarket } from "./marketSession.js";
+import { reportRuntimeError } from "./runtimeErrors.js";
 
 const stmtEodPrior = db.prepare(
   `SELECT close FROM equity_daily WHERE ticker = ? AND trade_date < ? ORDER BY trade_date DESC LIMIT 1`
@@ -146,6 +148,7 @@ function writeEquityLiveQuote(ticker: string, live: LiveEquityObservation, fetch
     traded_at: live.traded_at,
   });
   clearMarketSymbolFetchError(ticker, "live");
+  noteLiveQuoteSuccess({ kind: "equity", symbol: ticker });
   return changed;
 }
 
@@ -162,18 +165,24 @@ type FetchedEquityLiveQuote =
   | { ticker: string; live: Awaited<ReturnType<typeof fetchYahooLiveQuote>> }
   | { ticker: string; error: string };
 
-function equityLiveQuoteFailure(ticker: string, e: unknown): LiveQuoteSyncTickerResult {
+/** A live fetch or write of an equity failed: its stored error, and its streak (`liveQuoteConditions.ts`). */
+function recordEquityLiveFailure(ticker: string, msg: string, at: Date): void {
+  recordMarketSymbolFetchError(ticker, "live", msg, at);
+  noteLiveQuoteFailure({ kind: "equity", symbol: ticker }, at, msg);
+}
+
+function equityLiveQuoteFailure(ticker: string, e: unknown, at: Date): LiveQuoteSyncTickerResult {
   const msg = e instanceof Error ? e.message : String(e);
-  recordMarketSymbolFetchError(ticker, "live", msg);
+  recordEquityLiveFailure(ticker, msg, at);
   return { ticker, ok: false, error: msg.slice(0, 200) };
 }
 
 /** One ticker's live quote from Yahoo; nothing is written yet (see {@link writeEquityLiveQuotes}). */
-async function fetchOneEquityLiveQuote(ticker: string): Promise<FetchedEquityLiveQuote> {
+async function fetchOneEquityLiveQuote(ticker: string, now: Date): Promise<FetchedEquityLiveQuote> {
   try {
     return { ticker, live: await fetchYahooLiveQuote(ticker) };
   } catch (e) {
-    const failed = equityLiveQuoteFailure(ticker, e);
+    const failed = equityLiveQuoteFailure(ticker, e, now);
     return { ticker, error: failed.error! };
   }
 }
@@ -190,7 +199,7 @@ function writeEquityLiveQuotes(fetched: readonly FetchedEquityLiveQuote[], fetch
       recordYahooSplits(f.ticker, f.live.splits);
       return { ticker: f.ticker, ok: true, changed: writeEquityLiveQuote(f.ticker, f.live, fetchedAt) };
     } catch (e) {
-      return equityLiveQuoteFailure(f.ticker, e);
+      return equityLiveQuoteFailure(f.ticker, e, new Date(fetchedAt));
     }
   });
   const moved = results.filter((r) => r.changed === true).map((r) => r.ticker);
@@ -295,6 +304,7 @@ function writeLiveFxQuote(
     previous_value: prior,
     fetched_at: fetchedAt,
   });
+  noteLiveQuoteSuccess({ kind: "fx", pair: LIVE_FX_SYMBOL });
   // Inside the interbank window every print (a re-stamp too) moves the day's running average,
   // which the Risky Norris proxy reads as its fx leg: report it, or caches split across it.
   return changed || printEntersInterbankWindow(new Date(fetchedAt));
@@ -311,6 +321,7 @@ async function syncLiveFxQuote(now: Date, fetchedAt: string, skipLiveFetch: bool
       return { rows: 1, changed };
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
+      noteLiveQuoteFailure({ kind: "fx", pair: LIVE_FX_SYMBOL }, now, msg);
       console.warn(`live-quotes:sync — Yahoo CLP=X failed (${msg}); falling back to fx_daily EOD`);
       const fallback = await mirrorFxDailyWithCatchUp(now, fetchedAt);
       return { ...fallback, error: msg.slice(0, 200) };
@@ -371,6 +382,7 @@ function writeLivePairQuote(
     previous_value: prior,
     fetched_at: fetchedAt,
   });
+  noteLiveQuoteSuccess({ kind: "fx", pair: pair.key });
   return changed;
 }
 
@@ -395,8 +407,9 @@ async function syncLivePairQuote(
   fetchedAt: string,
   skipLiveFetch: boolean
 ): Promise<{ pair: string; wrote_close: boolean } & LiveFxSyncResult> {
+  const liveDay = shouldUseLivePairQuote(pair.key, now);
   try {
-    if (shouldUseLivePairQuote(pair.key, now)) {
+    if (liveDay) {
       // The price stream carries it: nothing to fetch (the stream keeps its row fresh).
       if (skipLiveFetch) return { pair: pair.key, ok: true, rows: 0, changed: false, wrote_close: false };
       const live = await fetchYahooLivePairRate(pair, now);
@@ -409,6 +422,8 @@ async function syncLivePairQuote(
     return { pair: pair.key, ok: true, rows: wrote ? 1 : 0, changed: wrote, wrote_close: wrote };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
+    // Only a live fetch counts toward `live-quote:<pair>`; a day close that could not be written is not one.
+    if (liveDay) noteLiveQuoteFailure({ kind: "fx", pair: pair.key }, now, msg);
     console.warn(`live-quotes:sync — Yahoo ${pair.yahooSymbol} failed (${msg}); readers keep its stored close`);
     return { pair: pair.key, ok: false, rows: 0, changed: false, wrote_close: false, error: msg.slice(0, 200) };
   }
@@ -462,7 +477,7 @@ export function writeStreamQuotes(
         fetchedAt
       );
     } catch (e) {
-      recordMarketSymbolFetchError(q.symbol, "live", e instanceof Error ? e.message : String(e));
+      recordEquityLiveFailure(q.symbol, e instanceof Error ? e.message : String(e), now);
       continue;
     }
     if (changed) changedTickers.push(q.symbol);
@@ -549,7 +564,7 @@ export async function syncAllLiveMarketQuotes(
   // row and its invalidation), so a request served while the poll awaits a fetch never reads
   // new rows beside caches built on the old ones.
   const fetched: FetchedEquityLiveQuote[] = [];
-  for (const ticker of tickers) fetched.push(await fetchOneEquityLiveQuote(ticker));
+  for (const ticker of tickers) fetched.push(await fetchOneEquityLiveQuote(ticker, now));
   const equities = writeEquityLiveQuotes(fetched, fetchedAt);
 
   const fxSync = await syncLiveFxQuote(now, fetchedAt, options.skipLiveFxPairs?.has(LIVE_FX_SYMBOL) === true);
@@ -577,6 +592,13 @@ export async function syncAllLiveMarketQuotes(
   console.log(
     `live-quotes:sync — equities ${okCount}/${equities.length}${streamed > 0 ? ` (${streamed} on the stream)` : ""}, fx ${fxRows} row(s)${shouldUseLivePairQuote(LIVE_FX_SYMBOL, now) ? (options.skipLiveFxPairs?.has(LIVE_FX_SYMBOL) ? " (on the stream)" : " (Yahoo CLP=X)") : " (Yahoo EOD fx_daily)"}, ${otherPairs.map((p) => `, ${p.pair} ${p.rows} row(s)${p.wrote_close ? " (day close)" : ""}`).join("")}, pruned ${pruned}${valuesChanged ? ", aggregations invalidated" : ""}`
   );
+
+  // What this poll watches: every live-synced ticker (held or watchlisted) and every live pair.
+  try {
+    settleLiveQuoteConditions(now, new Set([...allTickers.map((t) => t.toUpperCase()), ...liveFxPairs().map((p) => p.key)]));
+  } catch (e) {
+    reportRuntimeError("live-quote:settle", e);
+  }
 
   return {
     equities,
