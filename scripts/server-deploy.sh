@@ -37,6 +37,8 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 LOG="$REPO/cfraser/deploy.log"
 STATE="$REPO/cfraser/.deploy-state"
 LOCK="$REPO/cfraser/.deploy.lock"
+# The first failed health check outside a deploy (scripts/server-down-check.sh).
+SERVER_DOWN_STATE="$REPO/cfraser/.server-down-since"
 DB="$REPO/server/data/nw-tracker.db"
 API="http://127.0.0.1:${PORT:-3001}"
 DOMAIN="gui/$(id -u)"
@@ -236,6 +238,8 @@ on_exit() {
     log "Stopping the test gate (pid $GATE_PID): the deploy agent is exiting"
     kill_tree "$GATE_PID"
   fi
+  # This run restarted the server: its own restart is no outage, so the next run's clock starts afresh.
+  if [[ -n "$STAGE" ]]; then rm -f "$SERVER_DOWN_STATE"; fi
   if [[ "$STAGE" == "deploying" ]]; then
     log "Deploy of $short stopped (exit $rc) before it finished; not retrying this commit"
     echo "$new:failed" > "$STATE"
@@ -253,6 +257,17 @@ on_exit() {
 }
 trap on_exit EXIT
 cd "$REPO"
+
+# `server-down`: the server has not answered /api/health for 10 minutes outside a deploy (a crash at
+# boot loops under launchd and writes nothing itself; scripts/server-down-check.sh). Checked here,
+# before anything can end the run, and never stopping it: a down server still takes the next
+# deploy, which may be its fix. A run that holds the lock (a deploy, a test gate) checks nothing.
+if (( CHECK )); then
+  "$REPO/scripts/server-down-check.sh" --dry-run || true
+else
+  down_note="$("$REPO/scripts/server-down-check.sh" 2>&1 || true)"
+  if [[ -n "$down_note" ]]; then log "$down_note"; fi
+fi
 
 git fetch --quiet origin main
 old="$(git rev-parse HEAD)"
