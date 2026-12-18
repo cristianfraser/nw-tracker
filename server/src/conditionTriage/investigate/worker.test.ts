@@ -41,7 +41,7 @@ const ASK_TICKER = "ZZWQ";
 const REAL_TICKER = "ZZWX";
 const CODE_TICKER = "ZZWC";
 /** A rules-tier family with no coded rule, and an error signature whose stack points at this repository. */
-const RULELESS_KEY = "grocery-receipt:vitest-triage-worker/one";
+const RULELESS_KEY = "late-document:vitest-triage-worker:cartola:clp:2096-01";
 const ERROR_HASH = "0f1e2d3c4b5a6978";
 const ERROR_KEY = `error:${ERROR_HASH}`;
 const serverDir = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..", "..");
@@ -666,7 +666,7 @@ describe("the triage worker", () => {
       `INSERT INTO runtime_error_signatures (hash, site, error_class, message_norm, sample_message, sample_stack, first_seen, last_seen, count)
        VALUES (?, 'GET /api/vitest/:id', 'TypeError', 'vitest failure #', 'vitest failure 1', ?, '2025-05-01 10:00:00', '2025-05-02 10:00:00', 2)`
     ).run(ERROR_HASH, "TypeError: vitest failure 1\n    at handler (/opt/elsewhere/nw-tracker/server/src/routes/conditions.ts:41:3)");
-    insertAppMessage("notification", "Synthetic receipt stuck", "x", { conditionKey: RULELESS_KEY });
+    insertAppMessage("notification", "Synthetic document not received", "x", { conditionKey: RULELESS_KEY });
     insertAppMessage("notification", "Synthetic server error", "x", { conditionKey: ERROR_KEY });
     const noModel: ModelRunner = async () => ({ failure: "a rules-only family never reaches the model" });
 

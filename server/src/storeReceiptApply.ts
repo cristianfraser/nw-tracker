@@ -229,6 +229,21 @@ const CHAIN_MATCH_RULES: Readonly<Record<string, ChainMatchRule>> = {
   jumbo: { payment_methods: ["t_credito", "cencopay"], merchant: /\b(JUMBO|CENCOSUD|CENCOPAY-SUPERMERCADOS)\b/i },
 };
 
+/**
+ * Where a chain's purchase becomes a card line, as this module decides it: on one card (a card
+ * rule's master) or on whichever card bills the chain's merchant name (a match rule); null for a
+ * chain whose receipts store items only. The condition triage reads it
+ * (`conditionTriage/families/groceryReceipt.ts`).
+ */
+export type ReceiptCardScope = { kind: "card"; account_id: number } | { kind: "merchant"; merchant: RegExp };
+
+export function receiptCardScope(chain: string): ReceiptCardScope | null {
+  const card = CHAIN_CARD_RULES[chain];
+  if (card) return { kind: "card", account_id: card.master_account_id() };
+  const match = CHAIN_MATCH_RULES[chain];
+  return match ? { kind: "merchant", merchant: match.merchant } : null;
+}
+
 /** A photo is taken on or up to this many days after the purchase it shows. */
 export const UNDATED_RECEIPT_LOOKBACK_DAYS = 7;
 /** A dated receipt whose card line is missing waits this long for the feed / statement to list it. */

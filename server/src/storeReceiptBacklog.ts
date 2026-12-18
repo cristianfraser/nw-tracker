@@ -9,7 +9,7 @@
  * aside, or a card line that never came (`no_card_line` is final after 45 days) — resolves it.
  * Runs inside the receiver's transaction: a dry run raises and resolves nothing.
  */
-import type { StoreReceiptBacklogApplyDetails, StoreReceiptBacklogPayload } from "nw-tracker-contracts";
+import type { StoreReceiptApplyDetails, StoreReceiptBacklogApplyDetails, StoreReceiptBacklogPayload } from "nw-tracker-contracts";
 import { insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
 import { db } from "./db.js";
 import { HOME_CURRENCY, toMinorIn } from "./displayUnits.js";
@@ -33,9 +33,25 @@ export function backlogFinding(d: BacklogDocument, readAt: Date): string | null 
   return `waiting: ${d.last_outcome ?? "not imported"}`;
 }
 
+const STAGED_ROOT_DIRS: Readonly<Record<BacklogDocument["root"], string>> = {
+  lider_email: "cfraser/lider-boletas/staged",
+  generic: "cfraser/grocery-receipts/staged",
+};
+
+function isStagingRoot(root: string): root is BacklogDocument["root"] {
+  return Object.hasOwn(STAGED_ROOT_DIRS, root);
+}
+
+/** Where a stuck document (`<root>/<dir>`, its key without the prefix) is staged, for people. */
+export function stagedReceiptDir(document: string): string {
+  const cut = document.indexOf("/");
+  const root = cut < 0 ? "" : document.slice(0, cut);
+  if (!isStagingRoot(root)) throw new Error(`grocery receipt backlog: ${document} names no staging root`);
+  return `${STAGED_ROOT_DIRS[root]}/${document.slice(cut + 1)}`;
+}
+
 function notificationBody(d: BacklogDocument): string {
-  const where = d.root === "lider_email" ? "cfraser/lider-boletas/staged" : "cfraser/grocery-receipts/staged";
-  const lines = [`${where}/${d.dir}`];
+  const lines = [`${STAGED_ROOT_DIRS[d.root]}/${d.dir}`];
   if (d.state === "failed") {
     lines.push(`The receipt could not be read: ${d.error}`);
     lines.push("Correct its text in ocr.corrected.txt, or remove it from the groceries page if it is no receipt.");
@@ -49,12 +65,44 @@ function notificationBody(d: BacklogDocument): string {
   return lines.join("\n");
 }
 
+export type ReceiptMovementStatus = StoreReceiptApplyDetails["movement"]["status"];
+
+/** Every card-line outcome `store.receipt` answers (a record: a status the contract adds fails to compile here; migration 455's CHECK lists the same). */
+const RECEIPT_MOVEMENT_STATUSES: Readonly<Record<ReceiptMovementStatus, true>> = {
+  created: true,
+  duplicate: true,
+  same_day_amount: true,
+  closed_month: true,
+  not_card_paid: true,
+  chain_items_only: true,
+  not_attempted: true,
+  awaiting_card_line: true,
+  no_card_line: true,
+  ambiguous_card_line: true,
+  pending_branch: true,
+  matched: true,
+};
+
+function isReceiptMovementStatus(s: string): s is ReceiptMovementStatus {
+  return Object.hasOwn(RECEIPT_MOVEMENT_STATUSES, s);
+}
+
+/**
+ * The card-line outcome the server answered when the document was last sent, as a status: the
+ * feeder's `last_outcome` is that status itself, or a refusal (`refused: <why>`, text for people),
+ * which, like a document not sent this run, stores null.
+ */
+function lastMovementStatus(lastOutcome: string | null): ReceiptMovementStatus | null {
+  return lastOutcome != null && isReceiptMovementStatus(lastOutcome) ? lastOutcome : null;
+}
+
 /**
  * What the report says about a stuck document, as the findings row stores it (all null when not
  * told). A receipt's card payment is pesos by source (a Chilean chain's boleta).
  */
 function storedFacts(d: BacklogDocument) {
   return {
+    last_movement_status: lastMovementStatus(d.last_outcome),
     failure_code: d.failure_code ?? null,
     purchased_at: d.purchased_at ?? null,
     chain: d.chain ?? null,
@@ -91,7 +139,8 @@ export function applyStoreReceiptBacklog(payload: StoreReceiptBacklogPayload): S
       db.prepare(
         `UPDATE store_receipt_backlog_findings
          SET failure_code = @failure_code, purchased_at = @purchased_at, chain = @chain,
-             paid_amount_minor = @paid_amount_minor, paid_currency = @paid_currency, paid_with = @paid_with
+             paid_amount_minor = @paid_amount_minor, paid_currency = @paid_currency, paid_with = @paid_with,
+             last_movement_status = @last_movement_status
          WHERE document = @document`
       ).run({ document, ...facts });
       continue;
@@ -99,12 +148,13 @@ export function applyStoreReceiptBacklog(payload: StoreReceiptBacklogPayload): S
     insertAppMessage("notification", GROCERY_RECEIPT_STUCK_TITLE, notificationBody(d), { conditionKey: key });
     db.prepare(
       `INSERT INTO store_receipt_backlog_findings
-         (document, state, finding, failure_code, purchased_at, chain, paid_amount_minor, paid_currency, paid_with)
-       VALUES (@document, @state, @finding, @failure_code, @purchased_at, @chain, @paid_amount_minor, @paid_currency, @paid_with)
+         (document, state, finding, failure_code, purchased_at, chain, paid_amount_minor, paid_currency, paid_with, last_movement_status)
+       VALUES (@document, @state, @finding, @failure_code, @purchased_at, @chain, @paid_amount_minor, @paid_currency, @paid_with, @last_movement_status)
        ON CONFLICT (document) DO UPDATE SET
          state = excluded.state, finding = excluded.finding, notified_at = datetime('now'),
          failure_code = excluded.failure_code, purchased_at = excluded.purchased_at, chain = excluded.chain,
-         paid_amount_minor = excluded.paid_amount_minor, paid_currency = excluded.paid_currency, paid_with = excluded.paid_with`
+         paid_amount_minor = excluded.paid_amount_minor, paid_currency = excluded.paid_currency, paid_with = excluded.paid_with,
+         last_movement_status = excluded.last_movement_status`
     ).run({ document, state: d.state, finding, ...facts });
     notified.push(key);
   }

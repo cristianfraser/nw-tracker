@@ -145,9 +145,9 @@ describe("conditionTriageTier", () => {
 
 describe("the rules of a rules-only family", () => {
   it("has none for a family without a module: the «no coded rule fits» finding names what a rule would need", () => {
-    const r = familyRules("grocery-receipt:vitest/one", 30, NO_ANSWERS);
+    const r = familyRules("late-document:1:cartola:clp:2096-01", 30, NO_ANSWERS);
     expect(r.rules).toBeNull();
-    expect(r.missing_evidence).toContain("grocery-receipt:");
+    expect(r.missing_evidence).toContain("late-document:");
   });
 
   it("falls to «no coded rule fits» for a stack family that stores no error yet", () => {

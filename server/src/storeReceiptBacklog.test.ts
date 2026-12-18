@@ -101,4 +101,22 @@ describe("store.receipt_backlog", () => {
     read([{ ...coded, failure_code: null }, reparsed]);
     expect(factsOf(coded)?.failure_code).toBeNull();
   });
+
+  it("keeps the card-line status the server answered, never a refusal's text", () => {
+    const status = (d: Doc) =>
+      (
+        db.prepare(`SELECT last_movement_status FROM store_receipt_backlog_findings WHERE document = ?`).get(groceryReceiptConditionKey(d).slice("grocery-receipt:".length)) as
+          | { last_movement_status: string | null }
+          | undefined
+      )?.last_movement_status;
+    const pending: Doc = { ...waitingUndated, last_outcome: "pending_branch" };
+    const refused: Doc = { ...waitingUndated, dir: "vitest-backlog-refused", last_outcome: "refused: the receipt names no branch" };
+    read([waitingOld, pending, refused]);
+    expect(status(waitingOld)).toBe("awaiting_card_line");
+    expect(status(pending)).toBe("pending_branch");
+    expect(status(refused)).toBeNull();
+    // Not sent this run: the finding changes, and the status goes with it.
+    read([{ ...waitingOld, last_outcome: null }]);
+    expect(status(waitingOld)).toBeNull();
+  });
 });
