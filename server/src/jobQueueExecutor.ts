@@ -7,17 +7,20 @@ import {
   JOB_KINDS,
   ingestRunKindOfJob,
   isJobKind,
+  deferQueuedJob,
   jobById,
   listJobsByStatus,
   markJobLost,
+  releaseJob,
   queuedForPolicy,
   runningForPolicy,
   supersedeJob,
   type JobKind,
   type JobRow,
 } from "./jobQueue.js";
-import { pickNextJobs, type JobQueueDecision } from "./jobQueuePolicy.js";
+import { DISPATCH_FAILURE_RETRY_MS, pickNextJobs, type JobQueueDecision } from "./jobQueuePolicy.js";
 import { onJobQueueChange } from "./jobQueueSignal.js";
+import { reportRuntimeError } from "./runtimeErrors.js";
 import { ScheduledJob, atStartThen, nextAlignedMs } from "./schedulerKernel.js";
 
 /**
@@ -87,18 +90,74 @@ function writeOffStale(job: JobRow, now: Date): void {
   if (ingestKind && ingestKind !== "unit") markIngestRunSkipped(ingestKind, ingestJobSlot(job), `superseded while queued (${job.reason})`, job.id);
 }
 
+function requireJob(id: number): JobRow {
+  const job = jobById(id);
+  if (!job) throw new Error(`Job ${id} is gone: the decision listed it, the table has no row`);
+  return job;
+}
+
+async function startJob(id: number, now: Date, ctx: JobQueueTickContext): Promise<void> {
+  const job = requireJob(id);
+  if (!isJobKind(job.kind)) throw new Error(`Job ${job.id} has an unknown kind: ${job.kind}`);
+  const kind = job.kind;
+  if (JOB_KINDS[kind].dispatch === "claim") return;
+  await JOB_DISPATCHERS[kind as ExecutorJobKind](job, now, ctx);
+}
+
+/**
+ * A job whose start threw leaves the way free for the rest: one of an unknown kind can never run
+ * and is superseded; one claimed by the throwing start goes back to the queue (a dispatcher may
+ * have done so already); one still queued waits {@link DISPATCH_FAILURE_RETRY_MS} — a not-before
+ * wait holds no resource, so the jobs behind it start on the next tick.
+ */
+function setAsideFailedStart(id: number, now: Date, err: unknown): void {
+  const job = jobById(id);
+  if (!job) return;
+  const error = `start failed: ${err instanceof Error ? err.message : String(err)}`.slice(0, 300);
+  if (!isJobKind(job.kind)) {
+    if (job.status === "queued") supersedeJob(job.id, now, error);
+    return;
+  }
+  const retryAt = new Date(now.getTime() + DISPATCH_FAILURE_RETRY_MS);
+  if (job.status === "running") releaseJob(job.id, retryAt, error);
+  else if (job.status === "queued") deferQueuedJob(job.id, retryAt, error);
+}
+
+/**
+ * Runs one of the tick's steps for one job, so a job that throws (a broken row, a dispatcher's
+ * bug) is recorded at `site` (`runtimeErrors.ts`) and the tick goes on with the others.
+ */
+async function forEachJob<T extends { id: number; kind: string }>(
+  jobs: readonly T[],
+  site: (job: T) => string,
+  step: (job: T) => void | Promise<void>,
+  onError?: (job: T, err: unknown) => void
+): Promise<void> {
+  for (const j of jobs) {
+    try {
+      await step(j);
+    } catch (e) {
+      reportRuntimeError(site(j), e);
+      try {
+        onError?.(j, e);
+      } catch (e2) {
+        reportRuntimeError(`queue:set-aside:${j.kind}`, e2);
+      }
+    }
+  }
+}
+
 /** One executor step. Returns the decision it acted on. */
 export async function jobQueueTick(now: Date, ctx: JobQueueTickContext): Promise<JobQueueDecision> {
   const decision = currentJobQueueDecision(now);
-  for (const j of decision.lost) writeOffLost(jobById(j.id)!, now);
-  for (const j of decision.superseded) writeOffStale(jobById(j.id)!, now);
-  for (const j of decision.start) {
-    const job = jobById(j.id)!;
-    if (!isJobKind(job.kind)) throw new Error(`Job ${job.id} has an unknown kind: ${job.kind}`);
-    const kind = job.kind;
-    if (JOB_KINDS[kind].dispatch === "claim") continue;
-    await JOB_DISPATCHERS[kind as ExecutorJobKind](job, now, ctx);
-  }
+  await forEachJob(decision.lost, (j) => `queue:write-off:${j.kind}`, (j) => writeOffLost(requireJob(j.id), now));
+  await forEachJob(decision.superseded, (j) => `queue:supersede:${j.kind}`, (j) => writeOffStale(requireJob(j.id), now));
+  await forEachJob(
+    decision.start,
+    (j) => `queue:dispatch:${j.kind}`,
+    (j) => startJob(j.id, now, ctx),
+    (j, e) => setAsideFailedStart(j.id, now, e)
+  );
   return decision;
 }
 

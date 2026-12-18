@@ -19,6 +19,12 @@
 export const JOB_STATUSES = ["queued", "running", "done", "failed", "cancelled", "superseded", "lost"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
+/**
+ * A job whose start threw is offered again after this long: a throw is a bug or a broken row, not
+ * a busy worker, so retrying it every tick would only repeat the error.
+ */
+export const DISPATCH_FAILURE_RETRY_MS = 5 * 60_000;
+
 /** Held by a job that restarts the server: every other job must be idle. */
 export const EXCLUSIVE_RESOURCE = "server-restart";
 

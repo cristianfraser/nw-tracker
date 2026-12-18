@@ -57,6 +57,7 @@ import {
   supersedeJob,
   type JobRow,
 } from "./jobQueue.js";
+import { DISPATCH_FAILURE_RETRY_MS } from "./jobQueuePolicy.js";
 import { notifyJobQueue } from "./jobQueueSignal.js";
 import { ScheduledJob, atStartThen, nextAlignedMs } from "./schedulerKernel.js";
 
@@ -442,26 +443,41 @@ export async function dispatchIngestJob(job: JobRow, now: Date, ctx: IngestDispa
   }
   if (!claimJob(job.id, INGEST_SERVICE_WORKER, now)) return "not_claimed";
   const manual = ingestJobIsManual(job);
-  const extras = unit ? unitRunExtras(unit.poll, unit.unit, now) : runRequestExtras(kind as IngestPollKind, now, { manual });
-  const runId = markIngestRunRequested(kind, slot, job.reason, now, extras.santanderFetch, job.id, extras.metlifeRead, extras.liderFetch, unit);
-  const answer = await ctx.request({
-    run_id: runId,
-    job_id: job.id,
-    kind,
-    ...(unit ? { poll: unit.poll, unit: unit.unit } : {}),
-    reason: job.reason,
-    santander_fetch: extras.santanderFetch,
-    afp_uno_fetch: extras.afpUnoFetch,
-    afc_fetch: extras.afcFetch,
-    payslips: extras.payslips,
-    metlife_read: extras.metlifeRead,
-    lider_fetch: extras.liderFetch,
-    santander_promos_fetch: extras.santanderPromosFetch,
-    ...(extras.santanderSkip ? { santander_skip: extras.santanderSkip } : {}),
-    ...(extras.liderSkip ? { lider_skip: extras.liderSkip } : {}),
-    ...(extras.santanderPromosSkip ? { santander_promos_skip: extras.santanderPromosSkip } : {}),
-    ...(manual ? { manual: true as const } : {}),
-  });
+  // From the claim to the service's answer: a throw (deciding the extras, writing the run) hands
+  // the job back to the queue at once, its run marked not started, instead of leaving it running
+  // until its lease runs out; the executor records the error (`queue:dispatch:<kind>`).
+  let written: number | null = null;
+  let sent: { runId: number; extras: RunRequestExtras; answer: FeederAnswer };
+  try {
+    const extras = unit ? unitRunExtras(unit.poll, unit.unit, now) : runRequestExtras(kind as IngestPollKind, now, { manual });
+    const runId = markIngestRunRequested(kind, slot, job.reason, now, extras.santanderFetch, job.id, extras.metlifeRead, extras.liderFetch, unit);
+    written = runId;
+    const answer = await ctx.request({
+      run_id: runId,
+      job_id: job.id,
+      kind,
+      ...(unit ? { poll: unit.poll, unit: unit.unit } : {}),
+      reason: job.reason,
+      santander_fetch: extras.santanderFetch,
+      afp_uno_fetch: extras.afpUnoFetch,
+      afc_fetch: extras.afcFetch,
+      payslips: extras.payslips,
+      metlife_read: extras.metlifeRead,
+      lider_fetch: extras.liderFetch,
+      santander_promos_fetch: extras.santanderPromosFetch,
+      ...(extras.santanderSkip ? { santander_skip: extras.santanderSkip } : {}),
+      ...(extras.liderSkip ? { lider_skip: extras.liderSkip } : {}),
+      ...(extras.santanderPromosSkip ? { santander_promos_skip: extras.santanderPromosSkip } : {}),
+      ...(manual ? { manual: true as const } : {}),
+    });
+    sent = { runId, extras, answer };
+  } catch (e) {
+    const error = `dispatch failed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300);
+    releaseJob(job.id, new Date(now.getTime() + DISPATCH_FAILURE_RETRY_MS), error);
+    if (written != null) markIngestRunNotStarted(written, error);
+    throw e;
+  }
+  const { runId, extras, answer } = sent;
   if (answer.status !== "unreachable") {
     ctx.unreachableInARow = 0;
     resolveAppMessages(INGEST_UNREACHABLE_CONDITION_KEY);

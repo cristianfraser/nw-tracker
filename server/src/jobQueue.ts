@@ -288,6 +288,17 @@ export function completeJob(id: number, outcome: { ok: boolean; result?: unknown
   return jobById(id)!;
 }
 
+/**
+ * A queued job whose start threw (a bug, not a busy worker) waits until `notBefore`: a not-before
+ * wait holds no resource, so the jobs behind it start meanwhile. False when it is no longer queued.
+ */
+export function deferQueuedJob(id: number, notBefore: Date, error: string): boolean {
+  return (
+    db.prepare(`UPDATE jobs SET not_before = ?, error = ? WHERE id = ? AND status = 'queued'`).run(notBefore.toISOString(), error, id)
+      .changes === 1
+  );
+}
+
 export function markJobLost(id: number, now: Date, error: string): boolean {
   return (
     db
