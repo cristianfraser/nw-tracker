@@ -1,12 +1,20 @@
 /**
  * `scheduler-run:<job>` (docs/everything-attention-plan.md §2.1): a scheduled job whose runs fail.
- * Tier `rules`: its rule reads the failing run's stored error (`stackError.ts`). No run's error is
- * stored as structured data for this family, so every key falls to the «no coded rule fits» finding
- * until the scheduler keeps one.
+ * Tier `rules`: its rule reads the failing run's stored error (`stackError.ts`). The kernel keeps a
+ * thrown run's error under the key as its site (`storeConditionError`); a run that only returned
+ * `failed` keeps none and falls to the «no coded rule fits» finding.
  */
-import { stackErrorFamily } from "./stackError.js";
+import { latestStoredErrorAtSite } from "../../runtimeErrors.js";
+import { stackErrorFamily, type StoredError } from "./stackError.js";
+
+function storedError(key: string): StoredError | null {
+  const row = latestStoredErrorAtSite(key);
+  if (row == null) return null;
+  const { hash, sample_stack, ...rest } = row;
+  return { ...rest, ref: `runtime_error_signatures:${hash}`, stack: sample_stack };
+}
 
 export const schedulerRunFamily = stackErrorFamily(
-  () => null,
-  "The failing run's error as structured data (class, stack): the scheduler keeps it only in the notification's text, which no rule reads."
+  storedError,
+  "The failing run threw no error yet: only an error kept as structured data (class, stack) gives a rule something to point at."
 );

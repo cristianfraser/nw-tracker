@@ -1,3 +1,4 @@
+import { storeConditionError } from "./runtimeErrors.js";
 import { getHeapStatistics } from "node:v8";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import { noteWorkEnded } from "./eventLoopStallLog.js";
@@ -373,6 +374,7 @@ export function noteWarmLaneOutcome(lane: WarmLane, outcome: { ok: true } | { ok
   if (deploymentProfile().demo) return;
   warmFailureMayBeOpen = true;
   const e = outcome.error;
+  storeConditionError(CACHE_WARM_CONDITION_KEY, e);
   raiseConditionOnceLogged(
     "cache-warm",
     CACHE_WARM_CONDITION_KEY,

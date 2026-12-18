@@ -69,7 +69,8 @@ import { db } from "./db.js";
 import { jsonResponseMiddleware } from "./jsonResponse.js";
 import { LIVE_INPUTS_HEADER, liveInputsMiddleware } from "./liveInputsHeader.js";
 import { terminalErrorHandler } from "./terminalErrorHandler.js";
-import { guardRuntime, reportRuntimeError, startRuntimeErrorsSweep } from "./runtimeErrors.js";
+import { guardRuntime, reportRuntimeError } from "./runtimeErrors.js";
+import { startRuntimeErrorsSweep } from "./runtimeErrorsSweep.js";
 
 seedNavTree();
 // The seed places no account: one that is not where its asset group says fails the boot.

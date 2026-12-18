@@ -12,6 +12,7 @@
  * written to stderr instead.
  */
 import { raiseConditionOnceLogged, resolveAppMessagesLogged } from "./appMessages.js";
+import { storeConditionError } from "./runtimeErrors.js";
 
 export type CheckName = "series-identity" | "pl-identity" | "cache-canary" | "ledger-integrity";
 
@@ -35,6 +36,7 @@ export function checkFailedTitle(check: CheckName, part: string | null = null): 
 /** The check threw: raise its condition unless one is open. `dryRun`: nothing is written. */
 export function reportCheckFailed(check: CheckName, part: string | null, err: unknown, opts: { dryRun?: boolean } = {}): void {
   const message = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+  if (!opts.dryRun) storeConditionError(checkFailedConditionKey(check, part), err);
   raiseConditionOnceLogged(
     `check-failed:${check}`,
     checkFailedConditionKey(check, part),

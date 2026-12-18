@@ -8,6 +8,7 @@ import {
   RUNTIME_ERROR_QUIET_DAYS,
   errorSignature,
   flushPendingRuntimeErrors,
+  latestStoredErrorAtSite,
   normalizeErrorMessage,
   recordRuntimeError,
   resetRuntimeErrorMemory,
@@ -15,6 +16,7 @@ import {
   sweepRuntimeErrors,
 } from "./runtimeErrors.js";
 import { isClientError, routeErrorSite } from "./terminalErrorHandler.js";
+import { schedulerRunFamily } from "./conditionTriage/families/schedulerRun.js";
 
 const T0 = new Date("2037-03-01T12:00:00.000Z");
 const at = (ms: number) => new Date(T0.getTime() + ms);
@@ -173,5 +175,17 @@ describe("recording and the end rule", () => {
     sweepRuntimeErrors(at(RUNTIME_ERROR_QUIET_DAYS * DAY + 1000));
     expect(sweepRuntimeErrors(at(181 * DAY)).deleted).toBe(1);
     expect(row(hash)).toBeUndefined();
+  });
+
+  it("an error stored for another condition raises nothing, counts for no overflow, and is what its family reads", () => {
+    const key = "scheduler-run:vitest-job";
+    const err = new Error("run broke on day 2037-01-02");
+    recordRuntimeError(key, err, { now: T0, raise: false });
+    const { hash } = errorSignature(key, err);
+    expect(openNotifications(runtimeErrorConditionKey(hash))).toBe(0);
+    expect(latestStoredErrorAtSite(key)?.hash).toBe(hash);
+    expect(latestStoredErrorAtSite("scheduler-run:vitest-other")).toBeNull();
+    const slice = schedulerRunFamily.cutSlice(key, 30);
+    expect(slice.error?.ref).toBe(`runtime_error_signatures:${hash}`);
   });
 });

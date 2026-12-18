@@ -23,7 +23,6 @@ import { createHash } from "node:crypto";
 import { deploymentProfile } from "./config.js";
 import { db } from "./db.js";
 import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
-import { ScheduledJob, nextAlignedMs } from "./schedulerKernel.js";
 
 const KEY_PREFIX = "error:";
 /** The condition raised once when signatures are held back by the cap. */
@@ -108,6 +107,7 @@ function sqliteUtc(d: Date): string {
 
 type Pending = {
   sig: RuntimeErrorSignature;
+  raises: boolean;
   count: number;
   first: Date;
   last: Date;
@@ -125,7 +125,7 @@ function sampleStack(err: unknown): string | null {
   return err.stack.split("\n").slice(0, SAMPLE_STACK_FRAMES + 1).join("\n").slice(0, SAMPLE_STACK_MAX);
 }
 
-function addPending(site: string, err: unknown, now: Date): Pending {
+function addPending(site: string, err: unknown, now: Date, raises: boolean): Pending {
   const sig = errorSignature(site, err);
   const had = pending.get(sig.hash);
   if (had) {
@@ -140,6 +140,7 @@ function addPending(site: string, err: unknown, now: Date): Pending {
   }
   const p: Pending = {
     sig,
+    raises,
     count: 1,
     first: now,
     last: now,
@@ -169,12 +170,13 @@ function writePending(p: Pending, now: Date): void {
   db.transaction(() => {
     db.prepare(
       `INSERT INTO runtime_error_signatures
-         (hash, site, error_class, message_norm, sample_message, sample_stack, first_seen, last_seen, count)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         (hash, site, error_class, message_norm, sample_message, sample_stack, first_seen, last_seen, count, raises)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (hash) DO UPDATE SET
          last_seen = max(last_seen, excluded.last_seen),
          count = count + excluded.count`
-    ).run(p.sig.hash, p.sig.site, p.sig.error_class, p.sig.message_norm, p.sample_message, p.sample_stack, sqliteUtc(p.first), sqliteUtc(p.last), p.count);
+    ).run(p.sig.hash, p.sig.site, p.sig.error_class, p.sig.message_norm, p.sample_message, p.sample_stack, sqliteUtc(p.first), sqliteUtc(p.last), p.count, p.raises ? 1 : 0);
+    if (!p.raises) return;
     const key = runtimeErrorConditionKey(p.sig.hash);
     if (hasOpenAppMessage(key)) return;
     if (openSignatureCount() >= RUNTIME_ERROR_OPEN_CAP) {
@@ -217,6 +219,12 @@ export type RecordRuntimeErrorOptions = {
   now?: Date;
   /** Write now, past the per-minute limit and an open transaction (the process is about to exit). */
   immediate?: boolean;
+  /**
+   * False: store the error only (`raises` 0), as the structured error of another condition whose key
+   * is the site (`scheduler-run:<job>`, `check-failed:…`, `cache-warm`): that condition is raised by
+   * its own code; this row is what the triage's stack rule reads ({@link latestStoredErrorAtSite}).
+   */
+  raise?: boolean;
 };
 
 /**
@@ -228,7 +236,7 @@ export type RecordRuntimeErrorOptions = {
 export function recordRuntimeError(site: string, err: unknown, opts: RecordRuntimeErrorOptions = {}): void {
   try {
     const now = opts.now ?? new Date();
-    const p = addPending(site, err, now);
+    const p = addPending(site, err, now, opts.raise ?? true);
     if (opts.immediate) {
       tryWrite(p.sig.hash, now);
       return;
@@ -262,6 +270,19 @@ export function reportRuntimeError(site: string, err: unknown, opts: RecordRunti
     // The config is not read yet (a throw during boot): record anyway, the database decides.
   }
   recordRuntimeError(site, err, opts);
+}
+
+/**
+ * Keeps `err` as the structured error of the condition `conditionKey` (`raise: false`: no `error:`
+ * condition of its own), for the triage's stack rule. When {@link runtimeErrorsRecorded}; never throws.
+ */
+export function storeConditionError(conditionKey: string, err: unknown): void {
+  try {
+    if (!runtimeErrorsRecorded()) return;
+  } catch {
+    return;
+  }
+  recordRuntimeError(conditionKey, err, { raise: false });
 }
 
 /** Runs `fn`, recording a throw at `site` instead of letting it escape (an event callback). */
@@ -300,7 +321,7 @@ export function sweepRuntimeErrors(now: Date = new Date()): RuntimeErrorSweep {
   }
   if (hasOpenAppMessage(RUNTIME_ERROR_OVERFLOW_KEY)) {
     const heldBack = db
-      .prepare(`SELECT 1 FROM runtime_error_signatures WHERE notified_at IS NULL AND last_seen > ? LIMIT 1`)
+      .prepare(`SELECT 1 FROM runtime_error_signatures WHERE raises = 1 AND notified_at IS NULL AND last_seen > ? LIMIT 1`)
       .get(quietCutoff);
     if (heldBack == null && resolveAppMessages(RUNTIME_ERROR_OVERFLOW_KEY) > 0) resolved.push(RUNTIME_ERROR_OVERFLOW_KEY);
   }
@@ -321,22 +342,25 @@ export function resetRuntimeErrorMemory(): void {
   lastWriteMs.clear();
 }
 
-const SWEEP_INTERVAL_MS = 60 * 60_000;
+export type StoredRuntimeError = {
+  hash: string;
+  site: string;
+  error_class: string;
+  message_norm: string;
+  sample_stack: string | null;
+  count: number;
+  first_seen: string;
+  last_seen: string;
+};
 
-const sweepJob = new ScheduledJob({
-  name: "runtime-errors-sweep",
-  enabled: runtimeErrorsRecorded,
-  next: (nowMs) => nextAlignedMs(nowMs, SWEEP_INTERVAL_MS),
-  run: async () => {
-    const r = sweepRuntimeErrors();
-    if (r.resolved.length > 0 || r.deleted > 0) {
-      console.log(`runtime-errors-sweep — resolved ${r.resolved.length}, deleted ${r.deleted} old signature(s)`);
-    }
-    return r.pending > 0 ? "failed" : "ok";
-  },
-});
-
-/** Starts the hourly sweeper (not on the demo). */
-export function startRuntimeErrorsSweep(): void {
-  if (!sweepJob.isEnabled) sweepJob.start();
+/** The newest stored error at `site` (a condition key, for a `raise: false` record), or null. */
+export function latestStoredErrorAtSite(site: string): StoredRuntimeError | null {
+  return (
+    (db
+      .prepare(
+        `SELECT hash, site, error_class, message_norm, sample_stack, count, first_seen, last_seen
+         FROM runtime_error_signatures WHERE site = ? ORDER BY last_seen DESC, hash LIMIT 1`
+      )
+      .get(site) as StoredRuntimeError | undefined) ?? null
+  );
 }

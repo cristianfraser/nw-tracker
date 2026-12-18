@@ -38,6 +38,7 @@
  */
 
 import { chileWallClockAt } from "./chileDate.js";
+import { storeConditionError } from "./runtimeErrors.js";
 import { deploymentProfile } from "./config.js";
 import {
   hasOpenAppMessage,
@@ -431,6 +432,7 @@ export class ScheduledJob {
       } catch (e) {
         result = "threw";
         thrown = e;
+        storeConditionError(runFailingConditionKey(this.spec.name), e);
         console.error(`${this.spec.name} — error: ${e instanceof Error ? (e.stack ?? e.message) : e}`);
       }
     } finally {
