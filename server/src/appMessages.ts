@@ -133,7 +133,8 @@ export function raiseConditionOnce(
 
 /**
  * {@link raiseConditionOnce} for a reporter that must not throw (a scheduler kernel, a catch block
- * reporting another failure): a failed write goes to stderr, naming `where`.
+ * reporting another failure): a failed write goes to stderr, naming `where`. Returns whether the
+ * condition stands raised (written now or already open; false when the write failed or a dry run).
  */
 export function raiseConditionOnceLogged(
   where: string,
@@ -141,11 +142,14 @@ export function raiseConditionOnceLogged(
   title: string,
   body: string,
   options: Omit<InsertAppMessageOptions, "conditionKey"> = {}
-): void {
+): boolean {
+  if (options.dryRun) return false;
   try {
     raiseConditionOnce(conditionKey, title, body, options);
+    return true;
   } catch (e) {
     console.error(`${where} — could not raise ${conditionKey}: ${e instanceof Error ? e.message : e}`);
+    return false;
   }
 }
 

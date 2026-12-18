@@ -369,6 +369,8 @@ export function noteWarmLaneOutcome(lane: WarmLane, outcome: { ok: true } | { ok
     return;
   }
   failingWarmLanes.add(lane);
+  // The hosted demo's logs are Render's, and nobody there can resolve a condition.
+  if (deploymentProfile().demo) return;
   warmFailureMayBeOpen = true;
   const e = outcome.error;
   raiseConditionOnceLogged(

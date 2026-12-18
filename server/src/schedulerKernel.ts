@@ -38,6 +38,7 @@
  */
 
 import { chileWallClockAt } from "./chileDate.js";
+import { deploymentProfile } from "./config.js";
 import {
   hasOpenAppMessage,
   insertAppMessage,
@@ -505,9 +506,11 @@ export class ScheduledJob {
     streak.lastError = failure.error;
     const threshold = this.spec.failingNotifyAfter ?? RUN_FAILING_NOTIFY_AFTER;
     if (streak.notified || streak.runs < threshold.runs || failure.atMs - streak.sinceMs < threshold.ms) return;
-    streak.notified = true;
+    // The hosted demo's logs are Render's, and nobody there can resolve a condition.
+    if (deploymentProfile().demo) return;
     this.runFailureMayBeOpen = true;
-    raiseConditionOnceLogged(
+    // A failed write leaves the streak unnotified: the next failed run tries again.
+    streak.notified = raiseConditionOnceLogged(
       name,
       runFailingConditionKey(name),
       runFailingNotificationTitle(name),

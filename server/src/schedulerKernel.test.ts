@@ -386,6 +386,25 @@ describe("ScheduledJob — runs that keep failing (`scheduler-run:<job>`)", () =
     job.stop();
   });
 
+  it("a notification that could not be written is tried again by the next failed run", async () => {
+    const { job, name } = failingJob("write-fails", ["failed", "failed", "failed"], 15 * 60_000);
+    db.prepare(
+      `CREATE TEMP TRIGGER vitest_kernel_refuse BEFORE INSERT ON app_messages
+       WHEN NEW.condition_key = '${runFailingConditionKey(PREFIX + "write-fails")}'
+       BEGIN SELECT RAISE(ABORT, 'vitest message write refused'); END`
+    ).run();
+    try {
+      job.start();
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      expect(notifications(name)).toEqual([]);
+    } finally {
+      db.prepare(`DROP TRIGGER IF EXISTS temp.vitest_kernel_refuse`).run();
+    }
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    expect(notifications(name)).toHaveLength(1);
+    job.stop();
+  });
+
   it("the first ok run of a process resolves a notification left open by an earlier one", async () => {
     const name = `${PREFIX}restart`;
     db.prepare(`INSERT INTO app_messages (kind, title, body, condition_key) VALUES ('notification', ?, 'earlier process', ?)`).run(
