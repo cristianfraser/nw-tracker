@@ -18,6 +18,7 @@ import {
   type JobKind,
   type JobRow,
 } from "./jobQueue.js";
+import { settleJobQueueConditions } from "./jobQueueConditions.js";
 import { DISPATCH_FAILURE_RETRY_MS, pickNextJobs, type JobQueueDecision } from "./jobQueuePolicy.js";
 import { onJobQueueChange } from "./jobQueueSignal.js";
 import { reportRuntimeError } from "./runtimeErrors.js";
@@ -158,6 +159,12 @@ export async function jobQueueTick(now: Date, ctx: JobQueueTickContext): Promise
     (j) => startJob(j.id, now, ctx),
     (j, e) => setAsideFailedStart(j.id, now, e)
   );
+  // Read after the dispatches: what still runs long, or still waits, once this tick acted.
+  try {
+    settleJobQueueConditions(now);
+  } catch (e) {
+    reportRuntimeError("queue:conditions", e);
+  }
   return decision;
 }
 
