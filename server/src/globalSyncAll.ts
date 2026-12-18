@@ -44,8 +44,9 @@ import {
   staleSyncSources,
   type GlobalSyncSource,
 } from "./globalSyncStale.js";
-import { runSyncStepIfStale, syncErrorMessage, takeSyncStepOutcomes } from "./globalSyncStep.js";
-import { recordSyncSourceOutcomes } from "./syncSourceFailures.js";
+import { recordSyncSourceAttempt, runSyncStepIfStale, syncErrorMessage, takeSyncStepOutcomes } from "./globalSyncStep.js";
+import { recordSyncSourceOutcomes, SYNC_ALL_LABEL, SYNC_ALL_SOURCE, type SyncSourceOutcome } from "./syncSourceFailures.js";
+import { raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { CMF_RN_CROSS_CHECK_MAX_GAP_DAYS, syncCmfRnPortfolio } from "./cmfRnPortfolioSync.js";
 import { isSbifUfStale, isSbifUtmStale } from "./sbifMonthlyPublication.js";
 import { isChileBusinessDay } from "./marketHolidays.js";
@@ -358,7 +359,7 @@ async function runFintual(
   state: GlobalSyncStateFile,
   changes: SyncFieldChange[],
   notes: SyncStepNote[]
-): Promise<{ pending: boolean; fintualNoChange?: boolean; polled?: boolean }> {
+): Promise<{ pending: boolean; fintualNoChange?: boolean; polled?: boolean; authError?: unknown }> {
   // Pre-18:00 polls happen only as carries: an unresolved prior evening (sig/publish based), a
   // held fund whose publish-day bar is still missing (late publisher — invisible to sig checks),
   // or the user forcing the source stale from the UI («Marcar desactualizado» must always poll).
@@ -393,7 +394,8 @@ async function runFintual(
     session = await getValidFintualSession();
   } catch (e) {
     console.warn(`sync: Fintual — auth failed: ${e instanceof Error ? e.message : e}`);
-    return { pending: false, polled: true };
+    // The step fails once the public serie check (which needs no login) has run.
+    return { pending: false, polled: true, authError: e };
   }
 
   const raw = await fetchFintualGoalsRaw(session.email, session.token);
@@ -608,7 +610,8 @@ async function runFintual(
  * Next-day verification of every Fintual serie against the OFFICIAL public prices (see
  * `fintualPublicSeriePrice.ts`): fills days no poll wrote, replaces carry placeholders and
  * corrects a wrong bar — loudly, as a step error, since a correction means the evening
- * derivation was wrong. A fetch failure is a step error too, never a silent skip, but it does
+ * derivation was wrong. A fetch failure throws: it is a failed attempt of the
+ * `fintual_official_serie` source (whichever step ran the check), never a silent skip, and it does
  * not undo the goals poll that just ran. Runs after every goals poll (the endpoint publishes
  * day D on D+1, so the evening poll of D+1 is where D gets confirmed) and, when placeholder
  * rows (stand-ins, carries) are still waiting, from the `fintual_official_serie` source — the
@@ -628,8 +631,7 @@ async function runFintualOfficialSeriesCheck(
   try {
     results = await verifyFintualSeriesAgainstOfficialPrices({ fromYmd, toYmd: cl.ymd, dryRun: syncDryRun });
   } catch (e) {
-    errors.push({ step: "Fintual", message: `official serie price check failed: ${syncErrorMessage(e)}` });
-    return;
+    throw new Error(`official serie price check failed: ${syncErrorMessage(e)}`, { cause: e });
   }
   const checked = results.reduce((n, r) => n + r.checked, 0);
   const written = results.reduce((n, r) => n + r.rows.length, 0);
@@ -1356,7 +1358,10 @@ export async function runGlobalSyncAll(opts?: {
   let staleAtStart: GlobalSyncSource[] = [];
   let state: GlobalSyncStateFile | null = null;
   let fintualStateAtStart: string | null = null;
-  let officialSerieCheckedThisRun = false;
+  /** The official serie check the goals poll ran this run, and how it went. */
+  let officialSerieCheck: { ok: true } | { ok: false; error: unknown } | null = null;
+  /** The run threw outside every step: a failed attempt of the run itself (`sync:all`). */
+  let fatal: string | null = null;
   let cl = chileWallClockNow();
 
   try {
@@ -1383,14 +1388,22 @@ export async function runGlobalSyncAll(opts?: {
       const fintualResult = await runFintual(cl, state!, syncChanges, stepNotes);
       if (fintualResult.fintualNoChange) logOpts.fintualNoChange = true;
       if (fintualResult.polled) {
-        await runFintualOfficialSeriesCheck(cl, state!, syncChanges, stepErrors);
-        officialSerieCheckedThisRun = true;
+        try {
+          await runFintualOfficialSeriesCheck(cl, state!, syncChanges, stepErrors);
+          officialSerieCheck = { ok: true };
+        } catch (e) {
+          officialSerieCheck = { ok: false, error: e };
+        }
+        // An attempt of its own source; when that source's step runs below, the step records it.
+        if (!stale.includes("fintual_official_serie")) recordSyncSourceAttempt("fintual_official_serie", stepErrors, officialSerieCheck);
       }
+      if (fintualResult.authError !== undefined) throw new Error(`auth failed: ${syncErrorMessage(fintualResult.authError)}`);
     });
 
     await runSyncStepIfStale("fintual_official_serie", stale, stepErrors, state!, cl, async () => {
-      if (officialSerieCheckedThisRun) {
+      if (officialSerieCheck) {
         console.log("sync: Fintual official serie — already checked by the goals poll this run.");
+        if (!officialSerieCheck.ok) throw officialSerieCheck.error;
         return;
       }
       await runFintualOfficialSeriesCheck(cl, state!, syncChanges, stepErrors);
@@ -1429,7 +1442,17 @@ export async function runGlobalSyncAll(opts?: {
     const bcentral = loadBcentralCredentials();
     if (!bcentral) {
       console.warn("sync: BCentral — skip (set BCENTRAL_EMAIL and BCENTRAL_PASSWORD in .env).");
+      // Without them the Banco Central sources are «not configured», so never stale: only this says so.
+      raiseConditionOnce(
+        BCENTRAL_CREDENTIALS_CONDITION_KEY,
+        BCENTRAL_CREDENTIALS_TITLE,
+        "BCENTRAL_EMAIL and BCENTRAL_PASSWORD are not set in the server's .env, so the global sync reads nothing " +
+          "from Banco Central (the dólar and euro observado, UF, UTM, IPC).\n" +
+          "This notification stays open until a sync run finds them (the server reads them live).",
+        { dryRun: syncDryRun, jobId: null }
+      );
     } else {
+      resolveAppMessages(BCENTRAL_CREDENTIALS_CONDITION_KEY, syncDryRun);
       await runSyncStepIfStale("sbif_usd", stale, stepErrors, state!, cl, async () => {
         await runSbifUsd(cl, state!, bcentral, syncChanges, stepErrors, stepNotes);
       });
@@ -1453,22 +1476,41 @@ export async function runGlobalSyncAll(opts?: {
       }
     }
   } catch (e) {
-    const message = syncErrorMessage(e);
-    console.error(`sync:all — fatal: ${message}`);
-    stepErrors.push({ step: "sync:all", message });
-  } finally {
-    // The rows the sync wrote are in the change log; the notice drops the market families in the
-    // same step (and covers what no table holds).
+    fatal = syncErrorMessage(e);
+    console.error(`sync:all — fatal: ${fatal}`);
+    stepErrors.push({ step: "sync:all", message: fatal });
+  }
+  // Each part runs whatever an earlier one did: a run log that fails to write must not keep the
+  // state or the source outcomes from being saved. A part that throws fails the run (rethrown
+  // below), which the scheduler reports as `scheduler-run:sync:scheduler`.
+  const partErrors: string[] = [];
+  const part = (name: string, fn: () => void) => {
+    try {
+      fn();
+    } catch (e) {
+      console.error(`sync:all — ${name} failed: ${e instanceof Error ? (e.stack ?? e.message) : e}`);
+      partErrors.push(`${name}: ${syncErrorMessage(e)}`);
+    }
+  };
+  // The rows the sync wrote are in the change log; the notice drops the market families in the
+  // same step (and covers what no table holds).
+  part("cache drop", () => {
     if (!syncDryRun && syncChanges.length > 0) invalidateMarketDataAggregations();
+  });
+  part("run log", () =>
     insertSyncRunLog(staleAtStart, syncChanges, syncDryRun, {
       ...logOpts,
       notes: stepNotes,
       errors: stepErrors,
-    });
+    })
+  );
+  part("state save", () => {
     if (!syncDryRun && state) saveGlobalSyncState(state);
-    // A Fintual poll can move what the APV / Reserva values read (settled, applied, goals NAV)
-    // without writing a row: the bar landed earlier, or the NAV matched the DB. Dropped after the
-    // save, so the rebuild reads the new state.
+  });
+  // A Fintual poll can move what the APV / Reserva values read (settled, applied, goals NAV)
+  // without writing a row: the bar landed earlier, or the NAV matched the DB. Dropped after the
+  // save, so the rebuild reads the new state.
+  part("Fintual cache drop", () => {
     if (
       !syncDryRun &&
       state &&
@@ -1478,13 +1520,24 @@ export async function runGlobalSyncAll(opts?: {
     ) {
       invalidateMarketDataAggregations();
     }
-    recordSyncSourceOutcomes(takeSyncStepOutcomes(stepErrors), { dryRun: syncDryRun });
-    if (stepErrors.length > 0) {
-      console.log(`sync:all — done with ${stepErrors.length} error(s).`);
-      return 1;
-    }
-    console.log("sync:all — done.");
-    return 0;
+  });
+  part("source outcomes", () => {
+    const runOutcome: SyncSourceOutcome =
+      fatal == null
+        ? { source: SYNC_ALL_SOURCE, label: SYNC_ALL_LABEL, at: new Date(), ok: true }
+        : { source: SYNC_ALL_SOURCE, label: SYNC_ALL_LABEL, at: new Date(), ok: false, message: fatal };
+    recordSyncSourceOutcomes([...takeSyncStepOutcomes(stepErrors), runOutcome], { dryRun: syncDryRun });
+  });
+  if (partErrors.length > 0) throw new Error(`sync:all — the run's wrap-up failed: ${partErrors.join("; ")}`);
+  if (stepErrors.length > 0) {
+    console.log(`sync:all — done with ${stepErrors.length} error(s).`);
+    return 1;
   }
+  console.log("sync:all — done.");
+  return 0;
 }
+
+/** Missing Banco Central credentials (`BCENTRAL_EMAIL` / `BCENTRAL_PASSWORD`); a run that finds them resolves it. */
+export const BCENTRAL_CREDENTIALS_CONDITION_KEY = "config:bcentral-credentials";
+export const BCENTRAL_CREDENTIALS_TITLE = "Banco Central credentials missing";
 

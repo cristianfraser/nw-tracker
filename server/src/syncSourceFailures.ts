@@ -5,8 +5,13 @@
  * every 15 minutes, so a source broken for days used to leave ~96 log rows a day and no notification.
  * Each source's unbroken run of failed attempts is a row of `sync_source_failure_streaks`: a throwing
  * step creates or extends it, the next successful step deletes it. Only the step's own throw counts
- * (`runSyncStepIfStale`); errors a step pushes while it succeeds (a corrected official bar, a basket
- * self-check) are findings about the data, not a broken source.
+ * (`runSyncStepIfStale`), and the attempts a step records for another source (the goals poll's
+ * official serie check, `recordSyncSourceAttempt`); errors a step pushes while it succeeds (a
+ * corrected official bar, a basket self-check) are findings about the data, not a broken source.
+ *
+ * The run itself is the pseudo-source {@link SYNC_ALL_SOURCE} (`sync:all`): a run that throws
+ * outside every step (its state file, the stale rule) is its failed attempt, every other run its
+ * successful one.
  *
  * - Once a streak is older than {@link SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS}, the next failed attempt
  *   raises one `notification` under {@link syncSourceConditionKey}; the streak raises no other
@@ -35,13 +40,20 @@ export const SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS = 12 * 60 * 60_000;
 export const SYNC_SOURCE_FAILING_TITLE_PREFIX = "Sync source failing: ";
 export const SYNC_SOURCE_RECOVERED_TITLE_PREFIX = "Sync source recovered: ";
 
+/** The whole run as a source: a run that throws outside its steps (key `sync:all`). */
+export const SYNC_ALL_SOURCE = "all";
+export const SYNC_ALL_LABEL = "Global sync";
+
+/** A source with a failure streak: a global-sync source, or the run itself. */
+export type SyncStreakSource = GlobalSyncSource | typeof SYNC_ALL_SOURCE;
+
 /** The condition «Sync source failing» reports, resolved by the source's next successful step. */
-export function syncSourceConditionKey(source: GlobalSyncSource): string {
+export function syncSourceConditionKey(source: SyncStreakSource): string {
   return `sync:${source}`;
 }
 
 export type SyncSourceOutcome = {
-  source: GlobalSyncSource;
+  source: SyncStreakSource;
   /** The step's label (`SYNC_SOURCES[source].label`), the name the sync log uses. */
   label: string;
   at: Date;
@@ -78,7 +90,7 @@ function hoursText(ms: number): string {
   return h >= 48 ? `${Math.floor(h / 24)} days` : `${h} h`;
 }
 
-export function syncSourceFailureStreak(source: GlobalSyncSource): StreakRow | null {
+export function syncSourceFailureStreak(source: SyncStreakSource): StreakRow | null {
   return (
     (db.prepare(`SELECT * FROM sync_source_failure_streaks WHERE source = ?`).get(source) as StreakRow | undefined) ?? null
   );
@@ -129,7 +141,7 @@ export function recordSyncSourceOutcomes(outcomes: readonly SyncSourceOutcome[],
   const disabled = deploymentProfile().disabledSyncSources;
   db.transaction(() => {
     for (const o of outcomes) {
-      if (disabled.has(o.source)) continue;
+      if (o.source !== SYNC_ALL_SOURCE && disabled.has(o.source)) continue;
       if (o.ok) recordSuccess(o);
       else recordFailure(o);
     }

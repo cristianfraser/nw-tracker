@@ -44,6 +44,29 @@ export async function runSyncStep(
   }
 }
 
+/**
+ * An attempt of `source` made inside another source's step (the goals poll's official serie check):
+ * a failure is a line of the run's errors under the source's label, and either way the attempt is
+ * one of the source's outcomes, as if its own step had run.
+ */
+export function recordSyncSourceAttempt(
+  source: GlobalSyncSource,
+  errors: SyncStepError[],
+  attempt: { ok: true } | { ok: false; error: unknown }
+): void {
+  const step = SYNC_SOURCES[source].label;
+  const outcomes = outcomesByRun.get(errors) ?? [];
+  outcomesByRun.set(errors, outcomes);
+  if (attempt.ok) {
+    outcomes.push({ source, label: step, at: new Date(), ok: true });
+    return;
+  }
+  const message = syncErrorMessage(attempt.error);
+  console.error(`sync: ${step} — error: ${message}`);
+  errors.push({ step, message });
+  outcomes.push({ source, label: step, at: new Date(), ok: false, message });
+}
+
 /** Run `source`'s step when it is in the run's stale list; its label is the source table's (`SYNC_SOURCES`). */
 export async function runSyncStepIfStale(
   source: GlobalSyncSource,

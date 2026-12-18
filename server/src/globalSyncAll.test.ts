@@ -17,6 +17,7 @@ import { runGlobalSyncAll } from "./globalSyncAll.js";
 import { lastSyncRunAt } from "./syncRunLog.js";
 import { setAggregationInvalidationListener } from "./cacheRegistry.js";
 import { FINTUAL_GOALS } from "./fintualGoals.js";
+import { BCENTRAL_CREDENTIALS_CONDITION_KEY } from "./globalSyncAll.js";
 
 /** 2030-01-16 (a Wednesday, far after any generated history) 20:00 Chile: the fx day has closed in New York, London's has not. */
 const WED_EVENING = new Date("2030-01-16T23:00:00Z");
@@ -93,9 +94,16 @@ let lastRunsBefore: { job: string; last_run_at: string }[] = [];
 let fxDailyMaxBefore: string | null = null;
 let fxRatesMaxBefore: string | null = null;
 let invalidations: (string | undefined)[] = [];
+let streakSourcesBefore: string[] = [];
+
+/** A source's failure streak: failed attempts in a row, or null when it has none. */
+const streakFailures = (source: string) =>
+  (db.prepare(`SELECT failures FROM sync_source_failure_streaks WHERE source = ?`).get(source) as { failures: number } | undefined)
+    ?.failures ?? null;
 
 beforeAll(() => {
   messagesBefore = maxId("app_messages");
+  streakSourcesBefore = (db.prepare(`SELECT source FROM sync_source_failure_streaks`).all() as { source: string }[]).map((r) => r.source);
   lastRunsBefore = db.prepare(`SELECT job, last_run_at FROM scheduled_job_last_runs`).all() as typeof lastRunsBefore;
   fxDailyMaxBefore = (db.prepare(`SELECT MAX(date) AS d FROM fx_daily`).get() as { d: string | null }).d;
   fxRatesMaxBefore = (
@@ -135,6 +143,9 @@ afterEach(() => {
 
 afterAll(() => {
   db.prepare(`DELETE FROM app_messages WHERE id > ?`).run(messagesBefore);
+  db.prepare(`DELETE FROM sync_source_failure_streaks WHERE source NOT IN (SELECT value FROM json_each(?))`).run(
+    JSON.stringify(streakSourcesBefore)
+  );
   db.prepare(`DELETE FROM scheduled_job_last_runs`).run();
   const restore = db.prepare(`INSERT INTO scheduled_job_last_runs (job, last_run_at) VALUES (?, ?)`);
   for (const r of lastRunsBefore) restore.run(r.job, r.last_run_at);
@@ -197,6 +208,71 @@ describe("runGlobalSyncAll: one failing source", () => {
     expect(fs.existsSync(path.join(filesDir, ".global-sync-state.json"))).toBe(true);
     // No step recorded a change: no market-data notice.
     expect(invalidations).not.toContain("historical");
+  });
+});
+
+describe("runGlobalSyncAll: the run itself is a source (`sync:all`)", () => {
+  it("a run that throws outside its steps extends the run's streak; the next run ends it", async () => {
+    db.prepare(`DELETE FROM sync_source_failure_streaks WHERE source = 'all'`).run();
+    // An unreadable state file (a folder in its place) fails the run before any step.
+    const statePath = path.join(filesDir, ".global-sync-state.json");
+    fs.mkdirSync(statePath);
+    const logBefore = maxId("app_messages");
+
+    expect(await runGlobalSyncAll({ sources: [] })).toBe(1);
+    expect(streakFailures("all")).toBe(1);
+    expect(syncLogBodiesSince(logBefore).join("\n")).toContain("sync:all");
+
+    fs.rmdirSync(statePath);
+    expect(await runGlobalSyncAll({ sources: [] })).toBe(0);
+    expect(streakFailures("all")).toBeNull();
+  });
+
+  it("a wrap-up part that throws does not keep the others from running, and fails the run", async () => {
+    db.prepare(`DELETE FROM sync_source_failure_streaks WHERE source = 'afp_uno'`).run();
+    routes = [spDownRoute];
+    const logBefore = maxId("app_messages");
+    // The state cannot be saved into a read-only folder.
+    fs.chmodSync(filesDir, 0o555);
+    try {
+      await expect(runGlobalSyncAll({ sources: ["afp_uno"] })).rejects.toThrow(/state save/);
+    } finally {
+      fs.chmodSync(filesDir, 0o755);
+    }
+    // The run log and the source outcomes were written all the same.
+    expect(syncLogBodiesSince(logBefore)).toHaveLength(1);
+    expect(streakFailures("afp_uno")).toBe(1);
+  });
+});
+
+describe("runGlobalSyncAll: Banco Central credentials", () => {
+  const openCount = () =>
+    (
+      db
+        .prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`)
+        .get(BCENTRAL_CREDENTIALS_CONDITION_KEY) as { n: number }
+    ).n;
+
+  beforeEach(() => {
+    vi.stubEnv("NW_TRACKER_ROOT_DOTENV", "0");
+  });
+  afterEach(() => {
+    db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(BCENTRAL_CREDENTIALS_CONDITION_KEY);
+  });
+
+  it("missing ones raise config:bcentral-credentials once; a run that finds them resolves it", async () => {
+    vi.stubEnv("BCENTRAL_EMAIL", "");
+    vi.stubEnv("BCENTRAL_PASSWORD", "");
+    await runGlobalSyncAll({ sources: [] });
+    await runGlobalSyncAll({ sources: [] });
+    expect(openCount()).toBe(1);
+    // A dry run raises and resolves nothing.
+    vi.stubEnv("BCENTRAL_EMAIL", "vitest@example.invalid");
+    vi.stubEnv("BCENTRAL_PASSWORD", "vitest");
+    await runGlobalSyncAll({ dryRun: true, sources: [] });
+    expect(openCount()).toBe(1);
+    await runGlobalSyncAll({ sources: [] });
+    expect(openCount()).toBe(0);
   });
 });
 
@@ -371,5 +447,39 @@ describe("runGlobalSyncAll: the Fintual poll", () => {
     // The untracked goal was never priced.
     expect(calls.filter((c) => c.url === "https://fintual.cl/gql/")).toHaveLength(1);
     expect(readState().fintualLastCheckYmd).toBe("2030-01-16");
+  });
+
+  it("a failed login fails the Fintual step after the public serie check ran", async () => {
+    db.prepare(`DELETE FROM sync_source_failure_streaks WHERE source IN ('fintual', 'fintual_official_serie')`).run();
+    routes.unshift((url, method) =>
+      url === "https://fintual.cl/api/access_tokens" && method === "POST" ? json({ error: "bad credentials" }, 401) : null
+    );
+    const logBefore = maxId("app_messages");
+
+    const code = await runGlobalSyncAll({ sources: ["fintual"] });
+
+    expect(code).toBe(1);
+    expect(calls.some((c) => c.url.startsWith("https://inversiones.fintual.com/"))).toBe(true);
+    expect(syncLogBodiesSince(logBefore).join("\n")).toContain("auth failed");
+    expect(streakFailures("fintual")).toBe(1);
+    // The check itself worked: an attempt of its own source.
+    expect(streakFailures("fintual_official_serie")).toBeNull();
+  });
+
+  it("the goals poll's failed serie check is a failed attempt of the official serie source, counted once", async () => {
+    db.prepare(`DELETE FROM sync_source_failure_streaks WHERE source IN ('fintual', 'fintual_official_serie')`).run();
+    routes.unshift((url) => (url.startsWith("https://inversiones.fintual.com/") ? new Response("down", { status: 503 }) : null));
+
+    expect(await runGlobalSyncAll({ sources: ["fintual"] })).toBe(1);
+    expect(streakFailures("fintual")).toBeNull();
+    expect(streakFailures("fintual_official_serie")).toBe(1);
+
+    // With its own step in the run too, the step reports the poll's check: still one attempt, no «recovered».
+    const logBefore = maxId("app_messages");
+    expect(await runGlobalSyncAll({ sources: ["fintual", "fintual_official_serie"] })).toBe(1);
+    expect(streakFailures("fintual_official_serie")).toBe(2);
+    expect(
+      db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE id > ? AND title LIKE 'Sync source recovered:%'`).get(logBefore)
+    ).toEqual({ n: 0 });
   });
 });
