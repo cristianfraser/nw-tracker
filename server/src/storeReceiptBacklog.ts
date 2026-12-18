@@ -12,6 +12,7 @@
 import type { StoreReceiptBacklogApplyDetails, StoreReceiptBacklogPayload } from "nw-tracker-contracts";
 import { insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
 import { db } from "./db.js";
+import { HOME_CURRENCY, toMinorIn } from "./displayUnits.js";
 
 const KEY_PREFIX = "grocery-receipt:";
 export const RECEIPT_WAITING_BOUND_DAYS = 5;
@@ -48,6 +49,21 @@ function notificationBody(d: BacklogDocument): string {
   return lines.join("\n");
 }
 
+/**
+ * What the report says about a stuck document, as the findings row stores it (all null when not
+ * told). A receipt's card payment is pesos by source (a Chilean chain's boleta).
+ */
+function storedFacts(d: BacklogDocument) {
+  return {
+    failure_code: d.failure_code ?? null,
+    purchased_at: d.purchased_at ?? null,
+    chain: d.chain ?? null,
+    paid_amount_minor: d.paid_amount === undefined ? null : toMinorIn(d.paid_amount, HOME_CURRENCY),
+    paid_currency: d.paid_amount === undefined ? null : HOME_CURRENCY,
+    paid_with: d.paid_with ?? null,
+  };
+}
+
 export const GROCERY_RECEIPT_STUCK_TITLE = "Grocery receipt stuck";
 
 export function applyStoreReceiptBacklog(payload: StoreReceiptBacklogPayload): StoreReceiptBacklogApplyDetails {
@@ -69,12 +85,27 @@ export function applyStoreReceiptBacklog(payload: StoreReceiptBacklogPayload): S
     const key = groceryReceiptConditionKey(d);
     const document = key.slice(KEY_PREFIX.length);
     stuck.add(document);
-    if (stored.get(document) === finding) continue;
+    const facts = storedFacts(d);
+    if (stored.get(document) === finding) {
+      // The finding stands, so nothing is notified again; what the report says about it may have changed.
+      db.prepare(
+        `UPDATE store_receipt_backlog_findings
+         SET failure_code = @failure_code, purchased_at = @purchased_at, chain = @chain,
+             paid_amount_minor = @paid_amount_minor, paid_currency = @paid_currency, paid_with = @paid_with
+         WHERE document = @document`
+      ).run({ document, ...facts });
+      continue;
+    }
     insertAppMessage("notification", GROCERY_RECEIPT_STUCK_TITLE, notificationBody(d), { conditionKey: key });
     db.prepare(
-      `INSERT INTO store_receipt_backlog_findings (document, state, finding) VALUES (?, ?, ?)
-       ON CONFLICT (document) DO UPDATE SET state = excluded.state, finding = excluded.finding, notified_at = datetime('now')`
-    ).run(document, d.state, finding);
+      `INSERT INTO store_receipt_backlog_findings
+         (document, state, finding, failure_code, purchased_at, chain, paid_amount_minor, paid_currency, paid_with)
+       VALUES (@document, @state, @finding, @failure_code, @purchased_at, @chain, @paid_amount_minor, @paid_currency, @paid_with)
+       ON CONFLICT (document) DO UPDATE SET
+         state = excluded.state, finding = excluded.finding, notified_at = datetime('now'),
+         failure_code = excluded.failure_code, purchased_at = excluded.purchased_at, chain = excluded.chain,
+         paid_amount_minor = excluded.paid_amount_minor, paid_currency = excluded.paid_currency, paid_with = excluded.paid_with`
+    ).run({ document, state: d.state, finding, ...facts });
     notified.push(key);
   }
   const resolved: string[] = [];

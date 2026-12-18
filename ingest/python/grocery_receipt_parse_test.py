@@ -15,7 +15,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from grocery_receipt_model import ReceiptParseError  # noqa: E402
+from grocery_receipt_model import FAILURE_CODES, ReceiptParseError  # noqa: E402
 from grocery_receipt_parse import detect_chain, parse_receipt_text  # noqa: E402
 from grocery_receipt_text import (  # noqa: E402
     OCR_ENGINE,
@@ -273,6 +273,49 @@ class DirectivesTest(unittest.TestCase):
 def _block(text: str, x: float, y: float, w: float, h: float, conf: float = 1.0) -> dict:
     return {"text": text, "conf": conf, "x": x, "y": y, "w": w, "h": h,
             "tl": [x, y + h], "tr": [x + w, y + h], "bl": [x, y], "br": [x + w, y]}
+
+
+class FailureCodeTest(unittest.TestCase):
+    """A refusal names why in one word of `FAILURE_CODES`; the server reads the code, never the message."""
+
+    def code_of(self, text: str) -> str:
+        with self.assertRaises(ReceiptParseError) as ctx:
+            parse_receipt_text(text)
+        return ctx.exception.code
+
+    def test_the_codes_are_the_contracts_list(self) -> None:
+        listed = json.loads((SCRIPT_DIR.parents[1] / "server/contracts/data/groceryReceiptFailureCodes.json").read_text())
+        self.assertEqual(list(FAILURE_CODES), listed)
+
+    def test_an_unlisted_code_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            ReceiptParseError("x", "bad_luck")
+        self.assertEqual(ReceiptParseError("x").code, "other")
+
+    def test_a_misread_date_is_impossible_date_on_either_chain(self) -> None:
+        self.assertEqual(self.code_of(STORE_PDF_TEXT.replace("04/01/2037", "04/13/2037")), "impossible_date")
+        self.assertEqual(self.code_of(JUMBO_TEXT.replace("04/01/37 17:04", "04/71/37 17:04")), "impossible_date")
+        self.assertEqual(self.code_of(STORE_PDF_TEXT + "#! purchase_date: 04-01-2037\n"), "impossible_date")
+
+    def test_a_missing_total_line(self) -> None:
+        self.assertEqual(self.code_of(JUMBO_TEXT.replace("TOTAL  3.980\n", "")), "no_total")
+
+    def test_no_item_lines(self) -> None:
+        lines = STORE_PDF_TEXT.split("\n")
+        first, last = next(i for i, l in enumerate(lines) if l.startswith("Fecha:")) + 1, next(i for i, l in enumerate(lines) if "SUBTOTAL" in l)
+        self.assertEqual(self.code_of("\n".join(lines[:first] + lines[last:])), "no_items")
+
+    def test_a_layout_the_parser_does_not_know(self) -> None:
+        self.assertEqual(self.code_of("a photo of a cat\n"), "unknown_layout")
+        self.assertEqual(self.code_of(STORE_PDF_TEXT.replace("SUC: CALLE FICTICIA #123, L.60\n", "")), "unknown_layout")
+        self.assertEqual(self.code_of(JUMBO_TEXT.replace("COMUNA FICTICIA - SANTIAGO\n", "")), "unknown_layout")
+
+    def test_no_text_at_all(self) -> None:
+        self.assertEqual(self.code_of(" \n\n"), "text_missing")
+
+    def test_a_receipt_that_does_not_balance_is_other(self) -> None:
+        self.assertEqual(self.code_of(JUMBO_TEXT.replace("SUB TOTAL $  4.580", "SUB TOTAL $  4.590")), "other")
+        self.assertEqual(self.code_of(STORE_PDF_TEXT.replace("NUMERO DE ARTIC VEND  =  4", "NUMERO DE ARTIC VEND  =  5")), "other")
 
 
 class AssembleLinesTest(unittest.TestCase):

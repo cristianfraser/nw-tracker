@@ -18,7 +18,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  GROCERY_RECEIPT_FAILURE_CODES,
   parsedGroceryReceiptSchema,
+  type GroceryReceiptFailureCode,
+  type GroceryReceiptPaidWith,
   type ParsedGroceryReceiptContract,
   type StoreReceiptApplyDetails,
   type StoreReceiptBacklogPayload,
@@ -132,13 +135,25 @@ export function stampIsCurrent(staged: StagedReceipt): boolean {
  */
 export const PARSE_ERROR_FILE = "parse-error.json";
 
-export type ParseErrorRecord = { parser_version: number; text_source: string | null; text_sha256: string | null; error: string };
+export type ParseErrorRecord = {
+  parser_version: number;
+  text_source: string | null;
+  text_sha256: string | null;
+  error: string;
+  /** Why it failed, from the closed list; null for a record written before the parser named it. */
+  failure_code: GroceryReceiptFailureCode | null;
+};
 
 export function readParseError(dir: string): ParseErrorRecord | null {
   const file = path.join(dir, PARSE_ERROR_FILE);
   if (!fs.existsSync(file)) return null;
-  // json-ok: written by our own parse-grocery-receipts.py
-  return JSON.parse(fs.readFileSync(file, "utf8")) as ParseErrorRecord;
+  // json-ok: written by our own parse-grocery-receipts.py; the one field read as a code is checked below
+  const record = JSON.parse(fs.readFileSync(file, "utf8")) as Omit<ParseErrorRecord, "failure_code"> & { failure_code?: unknown };
+  const code = record.failure_code ?? null;
+  if (code !== null && !(GROCERY_RECEIPT_FAILURE_CODES as readonly unknown[]).includes(code)) {
+    throw new Error(`${file}: failure_code ${JSON.stringify(code)} is none of ${GROCERY_RECEIPT_FAILURE_CODES.join("/")}`);
+  }
+  return { ...record, failure_code: code as GroceryReceiptFailureCode | null };
 }
 
 /**
@@ -271,6 +286,30 @@ export function clearDisplacedStamps(all: readonly StagedReceipt[], winner: Stag
   return cleared;
 }
 
+/**
+ * Payment methods the parsers print, by what they are for the chain. `card` is the chain's own
+ * card (the legs the server's card rules read: `storeReceiptApply.ts` `CHAIN_CARD_RULES` /
+ * `CHAIN_MATCH_RULES`); `other_card` a card of another issuer; `efectivo` is cash. Any other
+ * method (a gift card, points, a method a parser has not printed before) reads as `unknown`.
+ */
+const PAYMENT_METHODS_BY_CHAIN: Readonly<Record<string, { card: readonly string[]; other_card: readonly string[] }>> = {
+  lider: { card: ["tarjeta_lider_bci"], other_card: [] },
+  jumbo: { card: ["t_credito", "cencopay"], other_card: ["t_debito"] },
+};
+
+/** The payment leg a parsed receipt names and the pesos it carries (see the contract's `paid_amount`). */
+export function receiptPaidWith(chain: string, payments: readonly { method: string; amount_clp: number }[]): { paid_with: GroceryReceiptPaidWith; paid_amount: number } {
+  const methods = PAYMENT_METHODS_BY_CHAIN[chain] ?? { card: [], other_card: [] };
+  const sum = (legs: readonly { amount_clp: number }[]) => legs.reduce((total, p) => total + p.amount_clp, 0);
+  const cardLegs = payments.filter((p) => methods.card.includes(p.method));
+  if (cardLegs.length > 0) return { paid_with: "card", paid_amount: sum(cardLegs) };
+  const total = sum(payments);
+  // `tbk_*` is a Transbank card voucher on a Lider receipt: a card, not the chain's.
+  if (payments.some((p) => methods.other_card.includes(p.method) || p.method.startsWith("tbk_"))) return { paid_with: "other_card", paid_amount: total };
+  if (payments.length > 0 && payments.every((p) => p.method === "efectivo")) return { paid_with: "cash", paid_amount: total };
+  return { paid_with: "unknown", paid_amount: total };
+}
+
 /** The longest parser error a backlog entry carries (the contract's bound). */
 const BACKLOG_ERROR_MAX = 2000;
 
@@ -304,14 +343,24 @@ export function receiptBacklog(
       const meta = JSON.parse(fs.readFileSync(path.join(dir, "meta.json"), "utf8")) as Record<string, unknown>;
       const stagedAt = root.kind === "lider_email" ? meta.date : meta.ingested_at;
       if (root.kind === "lider_email" && typeof stagedAt !== "string") throw new Error(`${dir}: lider_email meta.json without date`);
-      out.push({
+      const entry: StoreReceiptBacklogPayload["documents"][number] = {
         root: root.kind,
         dir: name,
         state: parseError ? "failed" : "waiting",
         since: typeof stagedAt === "string" ? stagedAt : null,
         error: parseError ? parseError.error.slice(0, BACKLOG_ERROR_MAX) : null,
         last_outcome: outcomes.get(name)?.slice(0, 200) ?? null,
-      });
+      };
+      if (parseError) entry.failure_code = parseError.failure_code;
+      else if (fs.existsSync(parsedFile)) {
+        const parsed: ParsedReceipt = parseJsonWith(parsedGroceryReceiptSchema, fs.readFileSync(parsedFile, "utf8"), parsedFile);
+        const chain = root.kind === "lider_email" ? GROCERY_CHAIN_LIDER : parsed.chain;
+        if (!chain) throw new Error(`${dir}: parsed.json without chain — the generic root requires the parser's chain slug`);
+        entry.purchased_at = parsed.purchased_at;
+        entry.chain = chain;
+        Object.assign(entry, receiptPaidWith(chain, parsed.payments));
+      }
+      out.push(entry);
     }
   }
   return out;

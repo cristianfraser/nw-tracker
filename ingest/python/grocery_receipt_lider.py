@@ -72,7 +72,7 @@ def parse_lider_text(text: str) -> Parsed:
     bol = RE_BOL.search(text)
     fecha = RE_FECHA.search(text)
     if not bol or not fecha:
-        raise ReceiptParseError("missing Bol. Electronica / Fecha header")
+        raise ReceiptParseError("missing Bol. Electronica / Fecha header", "unknown_layout")
     purchased_at = real_purchased_at(f"{fecha.group(3)}-{fecha.group(2)}-{fecha.group(1)} {fecha.group(4)}", "lider")
 
     sucursal: str | None = None
@@ -86,7 +86,7 @@ def parse_lider_text(text: str) -> Parsed:
                 city = nxt
             break
     if not sucursal:
-        raise ReceiptParseError("missing SUC: line")
+        raise ReceiptParseError("missing SUC: line", "unknown_layout")
 
     template = "delivery" if re.search(r"CANT\s+PRECIO UNITARIO", text) else "store"
 
@@ -155,10 +155,10 @@ def parse_lider_text(text: str) -> Parsed:
             ignored_lines.append(stripped)
             blank_since_entry = was_blank
             continue
-        raise ReceiptParseError(f"unrecognised line in item section: {stripped!r}")
+        raise ReceiptParseError(f"unrecognised line in item section: {stripped!r}", "unknown_layout")
 
     if not items:
-        raise ReceiptParseError("no items parsed")
+        raise ReceiptParseError("no items parsed", "no_items")
 
     # Payments + trailing metadata (scan the totals section onward; stop before the Mi Club
     # comprobante block reprints TOTAL/card lines without amounts context).

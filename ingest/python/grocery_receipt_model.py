@@ -7,8 +7,23 @@ import re
 from dataclasses import dataclass, field
 
 
+# Why a receipt could not be read, as the contracts list it (`GROCERY_RECEIPT_FAILURE_CODES`, both
+# assert `server/contracts/data/groceryReceiptFailureCodes.json`). The code is the only thing the
+# server reads about a failure; the message is for people.
+FAILURE_CODES = ("impossible_date", "no_total", "no_items", "unknown_layout", "text_missing", "other")
+
+
 class ReceiptParseError(Exception):
-    """This receipt cannot be read (its text, its totals, its chain): recorded beside it, the run goes on."""
+    """This receipt cannot be read (its text, its totals, its chain): recorded beside it, the run goes on.
+
+    `code` says why in one word of `FAILURE_CODES`; a failure no code names is `other`.
+    """
+
+    def __init__(self, message: str, code: str = "other") -> None:
+        super().__init__(message)
+        if code not in FAILURE_CODES:
+            raise ValueError(f"unknown receipt failure code {code!r}")
+        self.code = code
 
 
 def real_purchased_at(text: str, template: str) -> str:
@@ -21,7 +36,7 @@ def real_purchased_at(text: str, template: str) -> str:
     try:
         datetime.strptime(text, "%Y-%m-%d %H:%M:%S")
     except ValueError as e:
-        raise ReceiptParseError(f"{template}: purchase date {text!r} is not a real date and time") from e
+        raise ReceiptParseError(f"{template}: purchase date {text!r} is not a real date and time", "impossible_date") from e
     return text
 
 

@@ -29,6 +29,24 @@ function cleanUp() {
   db.prepare(`DELETE FROM store_receipt_backlog_findings WHERE document LIKE '%vitest-backlog-%'`).run();
 }
 
+type Facts = {
+  failure_code: string | null;
+  purchased_at: string | null;
+  chain: string | null;
+  paid_amount_minor: number | null;
+  paid_currency: string | null;
+  paid_with: string | null;
+};
+
+function factsOf(d: Doc): Facts | undefined {
+  return db
+    .prepare(
+      `SELECT failure_code, purchased_at, chain, paid_amount_minor, paid_currency, paid_with
+       FROM store_receipt_backlog_findings WHERE document = ?`
+    )
+    .get(groceryReceiptConditionKey(d).slice("grocery-receipt:".length)) as Facts | undefined;
+}
+
 describe("store.receipt_backlog", () => {
   beforeEach(cleanUp);
   afterAll(cleanUp);
@@ -64,5 +82,23 @@ describe("store.receipt_backlog", () => {
     expect(openCount(waitingOld)).toBe(1);
     // Stuck again later: a new episode.
     expect(read([failed, waitingOld]).notified).toEqual([groceryReceiptConditionKey(failed)]);
+  });
+
+  it("keeps the failure code and the facts of a parsed waiting receipt, and updates them when they change", () => {
+    const coded: Doc = { ...failed, failure_code: "impossible_date" };
+    const parsedOld: Doc = { ...waitingOld, purchased_at: "2037-01-01 17:04:00", chain: "lider", paid_amount: 9000, paid_with: "card" };
+    read([coded, parsedOld, waitingUndated]);
+    expect(factsOf(coded)).toEqual({ failure_code: "impossible_date", purchased_at: null, chain: null, paid_amount_minor: null, paid_currency: null, paid_with: null });
+    // Pesos are whole coins: the column holds the peso count.
+    expect(factsOf(parsedOld)).toEqual({ failure_code: null, purchased_at: "2037-01-01 17:04:00", chain: "lider", paid_amount_minor: 9000, paid_currency: "clp", paid_with: "card" });
+    expect(factsOf(waitingUndated)).toEqual({ failure_code: null, purchased_at: null, chain: null, paid_amount_minor: null, paid_currency: null, paid_with: null });
+
+    // The same finding with other facts notifies nothing and rewrites the row.
+    const reparsed: Doc = { ...parsedOld, purchased_at: null, paid_amount: 4500, paid_with: "other_card" };
+    expect(read([coded, reparsed]).notified).toEqual([]);
+    expect(factsOf(reparsed)).toMatchObject({ purchased_at: null, paid_amount_minor: 4500, paid_with: "other_card" });
+    // A feeder that tells nothing (a record from before the code) clears them.
+    read([{ ...coded, failure_code: null }, reparsed]);
+    expect(factsOf(coded)?.failure_code).toBeNull();
   });
 });

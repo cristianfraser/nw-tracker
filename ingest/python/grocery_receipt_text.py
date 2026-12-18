@@ -70,7 +70,7 @@ def sha256_text(text: str) -> str:
 def pdftotext_layout(pdf: Path) -> str:
     r = subprocess.run(["pdftotext", "-layout", str(pdf), "-"], capture_output=True, text=True)
     if r.returncode != 0:
-        raise ReceiptParseError(f"pdftotext failed on {pdf.name}: {r.stderr.strip()}")
+        raise ReceiptParseError(f"pdftotext failed on {pdf.name}: {r.stderr.strip()}", "text_missing")
     return r.stdout
 
 
@@ -101,10 +101,10 @@ def ocr_binary() -> Path:
 def ocr_image(image: Path) -> dict:
     r = subprocess.run([str(ocr_binary()), str(image)], capture_output=True, text=True)
     if r.returncode != 0:
-        raise ReceiptParseError(f"OCR failed on {image.name}: {r.stderr.strip()}")
+        raise ReceiptParseError(f"OCR failed on {image.name}: {r.stderr.strip()}", "text_missing")
     out = json.loads(r.stdout)
     if not isinstance(out.get("blocks"), list) or not out.get("width") or not out.get("height"):
-        raise ReceiptParseError(f"OCR output malformed for {image.name}")
+        raise ReceiptParseError(f"OCR output malformed for {image.name}", "text_missing")
     return out
 
 
@@ -172,7 +172,7 @@ def assemble_lines(ocr: dict) -> str:
 
     anchors = [b for b in blocks if b["_anchor"]]
     if not anchors:
-        raise ReceiptParseError("OCR returned no confident text block")
+        raise ReceiptParseError("OCR returned no confident text block", "text_missing")
     h_med = statistics.median(b["_h"] for b in anchors)
     rows: list[dict] = []  # {"cy": running mean, "blocks": [...]}
     for b in sorted(anchors, key=lambda b: b["_cy"]):

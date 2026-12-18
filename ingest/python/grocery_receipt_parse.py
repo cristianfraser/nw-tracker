@@ -64,7 +64,7 @@ def _chain_by_name(text: str) -> Chain | None:
         key = _name_key(line)
         found.update(chain for name_key, chain in CHAINS_BY_NAME.items() if key.startswith(name_key))
     if len(found) > 1:
-        raise ReceiptParseError(f"the receipt prints the names of several chains: {sorted(c.slug for c in found)}")
+        raise ReceiptParseError(f"the receipt prints the names of several chains: {sorted(c.slug for c in found)}", "unknown_layout")
     return next(iter(found), None)
 
 
@@ -79,8 +79,8 @@ def detect_chain(text: str) -> Chain:
     if chain:
         return chain
     if rut:
-        raise ReceiptParseError(f"unknown chain: issuer RUT {rut} is not in the registry")
-    raise ReceiptParseError("no issuer RUT or issuer name found in the receipt text")
+        raise ReceiptParseError(f"unknown chain: issuer RUT {rut} is not in the registry", "unknown_layout")
+    raise ReceiptParseError("no issuer RUT or issuer name found in the receipt text", "unknown_layout")
 
 
 RE_DIRECTIVE = re.compile(r"^\s*#!\s*([a-z_]+)\s*:\s*(.*?)\s*$")
@@ -104,12 +104,15 @@ def split_directives(text: str) -> tuple[str, dict[str, str]]:
 
 
 def parse_receipt_text(text: str) -> Parsed:
+    if not text.strip():
+        raise ReceiptParseError("the receipt has no text", "text_missing")
     text, directives = split_directives(text)
     chain = detect_chain(text)
     if chain.parser is None:
         raise ReceiptParseError(
             f"{chain.slug}: receipt recognised by its issuer RUT but no parser exists yet — "
-            f"write grocery_receipt_{chain.slug}.py against this receipt"
+            f"write grocery_receipt_{chain.slug}.py against this receipt",
+            "unknown_layout",
         )
     parsed = chain.parser(text)
     parsed.chain = chain.slug
@@ -117,7 +120,7 @@ def parse_receipt_text(text: str) -> Parsed:
     declared = directives.get("purchase_date")
     if declared is not None:
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", declared):
-            raise ReceiptParseError(f"#! purchase_date must be YYYY-MM-DD, got {declared!r}")
+            raise ReceiptParseError(f"#! purchase_date must be YYYY-MM-DD, got {declared!r}", "impossible_date")
         if parsed.purchased_at and parsed.purchased_at[:10] != declared:
             raise ReceiptParseError(
                 f"#! purchase_date {declared} disagrees with the printed date {parsed.purchased_at[:10]}"

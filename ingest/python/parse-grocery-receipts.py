@@ -23,7 +23,7 @@ A receipt that cannot be read fails only itself: its reason goes to `parse-error
 parsed and imported. It is not read again while that file describes the current text and parser
 (a new `ocr.corrected.txt`, a parser version bump or `--force` reads it again; deleting the file
 — the app's «retry» — too). `--report FILE` writes `{new_failures, known_failures}` (each
-`{root, dir, error}`) for the import command, which lists the new ones as notices.
+`{root, dir, error, failure_code}`) for the import command, which lists the new ones as notices.
 
 Exit status = number of staged dirs that are not documents at all (a broken meta.json), or 1 when
 the machine cannot read receipts (`ReceiptToolError`: the OCR helper does not build).
@@ -39,7 +39,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from grocery_receipt_model import ReceiptParseError, ReceiptToolError  # noqa: E402
+from grocery_receipt_model import FAILURE_CODES, ReceiptParseError, ReceiptToolError  # noqa: E402
 from grocery_receipt_parse import parse_receipt_text  # noqa: E402
 from grocery_receipt_text import sha256_text, text_for_document  # noqa: E402
 
@@ -53,7 +53,9 @@ GENERIC_ROOT = REPO_ROOT / "cfraser" / "grocery-receipts" / "staged"
 # boleta_number / purchased_at and `purchase_date_source`.
 # 5 (2026-12-18): a printed date that names no real day or time fails the receipt (an OCR misread
 # such as «04/71/37» was read as month 71).
-PARSER_VERSION = 5
+# 6 (2026-12-18): a failed receipt's parse-error.json carries `failure_code` (a closed list, see
+# `FAILURE_CODES` in grocery_receipt_model.py), so a stuck one is re-read once to get its code.
+PARSER_VERSION = 6
 
 # A receipt that could not be read: why, and what was read (see the module docstring).
 ERROR_FILE = "parse-error.json"
@@ -109,8 +111,8 @@ def current_parse_is_fresh(doc: StagedDocument, text_source: str | None, text_sh
     return True
 
 
-def known_failure(doc: StagedDocument, text_source: str | None, text_sha: str | None) -> str | None:
-    """The recorded reason, when parse-error.json describes this text and this parser; else None."""
+def known_failure(doc: StagedDocument, text_source: str | None, text_sha: str | None) -> tuple[str, str] | None:
+    """The recorded (reason, code), when parse-error.json describes this text and this parser; else None."""
     f = doc.dir / ERROR_FILE
     if not f.is_file():
         return None
@@ -122,11 +124,21 @@ def known_failure(doc: StagedDocument, text_source: str | None, text_sha: str | 
         return None
     if prev.get("text_sha256") != text_sha or prev.get("text_source") != text_source:
         return None
-    return str(prev.get("error") or "")
+    code = prev.get("failure_code")
+    if code not in FAILURE_CODES:
+        # Written by this parser version, so it names a code; anything else is not a record to trust.
+        return None
+    return str(prev.get("error") or ""), code
 
 
-def record_failure(doc: StagedDocument, error: str, text_source: str | None, text_sha: str | None) -> None:
-    payload = {"parser_version": PARSER_VERSION, "text_source": text_source, "text_sha256": text_sha, "error": error}
+def record_failure(doc: StagedDocument, error: str, code: str, text_source: str | None, text_sha: str | None) -> None:
+    payload = {
+        "parser_version": PARSER_VERSION,
+        "text_source": text_source,
+        "text_sha256": text_sha,
+        "error": error,
+        "failure_code": code,
+    }
     tmp = doc.dir / f".{ERROR_FILE}.tmp"
     tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n")
     tmp.replace(doc.dir / ERROR_FILE)
@@ -174,7 +186,7 @@ def main() -> int:
             if not args.force and not args.check:
                 known = known_failure(doc, text_source, text_sha)
                 if known is not None:
-                    known_failures.append({"root": doc.root, "dir": doc.dir.name, "error": known})
+                    known_failures.append({"root": doc.root, "dir": doc.dir.name, "error": known[0], "failure_code": known[1]})
                     continue
             parsed = parse_receipt_text(text)
         except ReceiptToolError as e:
@@ -185,8 +197,8 @@ def main() -> int:
             error = str(e)
             # A text that could not be read (OCR found nothing) fails the same way every run: the
             # recorded failure is still current, not a new one.
-            if not args.force and not args.check and known_failure(doc, text_source, text_sha) == error:
-                known_failures.append({"root": doc.root, "dir": doc.dir.name, "error": error})
+            if not args.force and not args.check and known_failure(doc, text_source, text_sha) == (error, e.code):
+                known_failures.append({"root": doc.root, "dir": doc.dir.name, "error": error, "failure_code": e.code})
                 continue
             if not args.check:
                 stale = doc.dir / "parsed.json"
@@ -194,8 +206,8 @@ def main() -> int:
                     # The previous parse no longer describes the current text/parser: a stale
                     # parsed.json must not be importable behind a failure (`--skip-parse`).
                     stale.unlink()
-                record_failure(doc, error, text_source, text_sha)
-            new_failures.append({"root": doc.root, "dir": doc.dir.name, "error": error})
+                record_failure(doc, error, e.code, text_source, text_sha)
+            new_failures.append({"root": doc.root, "dir": doc.dir.name, "error": error, "failure_code": e.code})
             continue
         if parsed.ignored_lines:
             print(f"  note {doc.dir.name}: ignored {len(parsed.ignored_lines)} digit-less line(s) in the item section: "

@@ -10,6 +10,7 @@ import {
   readParseError,
   listStagedReceipts,
   receiptBacklog,
+  receiptPaidWith,
   stampIsCurrent,
   storeReceiptPayload,
   writeStamp,
@@ -184,6 +185,48 @@ describe("staged grocery receipts", () => {
     ]);
     // The contract takes it: a long parser error is cut to its bound.
     expect(storeReceiptBacklogKind.payload.safeParse({ read_at: "2037-01-07T00:00:00.000Z", documents }).success).toBe(true);
+  });
+
+  it("the backlog carries a failed document's code and a waiting one's facts", () => {
+    const email = root("lider_email");
+    const photos = root("generic");
+    stageEmail(email, "vitest-card", { payments: [{ method: "tarjeta_lider_bci", amount_clp: 7000 }, { method: "efectivo", amount_clp: 500 }] });
+    stagePhoto(photos, "vitest-cash", {}, { purchased_at: null, purchase_date_source: null });
+    for (const [dir, record] of [
+      ["vitest-coded", { error: "jumbo: no TOTAL line", failure_code: "no_total" }],
+      ["vitest-uncoded", { error: "written before the code" }],
+    ] as const) {
+      const d = path.join(photos.dir, dir);
+      fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(path.join(d, "meta.json"), JSON.stringify({ source: "photo", source_key: `sha-${dir}`, original_file: "receipt.jpg" }));
+      fs.writeFileSync(path.join(d, PARSE_ERROR_FILE), JSON.stringify({ parser_version: 5, text_source: "ocr", text_sha256: "x", ...record }));
+    }
+    const byDir = new Map(receiptBacklog([email, photos], new Map()).map((d) => [d.dir, d]));
+    expect(byDir.get("vitest-card")).toMatchObject({ purchased_at: "2037-01-04 20:11:22", chain: "lider", paid_with: "card", paid_amount: 7000 });
+    expect(byDir.get("vitest-card")).not.toHaveProperty("failure_code");
+    expect(byDir.get("vitest-cash")).toMatchObject({ purchased_at: null, chain: "lider", paid_with: "cash", paid_amount: 2400 });
+    expect(byDir.get("vitest-coded")).toMatchObject({ failure_code: "no_total" });
+    expect(byDir.get("vitest-coded")).not.toHaveProperty("paid_with");
+    expect(byDir.get("vitest-uncoded")).toMatchObject({ failure_code: null });
+    const documents = [...byDir.values()];
+    expect(storeReceiptBacklogKind.payload.safeParse({ read_at: "2037-01-07T00:00:00.000Z", documents }).success).toBe(true);
+  });
+
+  it("a failure code outside the list throws", () => {
+    const photos = root("generic");
+    const d = path.join(photos.dir, "vitest-bad-code");
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, PARSE_ERROR_FILE), JSON.stringify({ parser_version: 6, text_source: null, text_sha256: null, error: "x", failure_code: "bad_luck" }));
+    expect(() => readParseError(d)).toThrow(/failure_code "bad_luck"/);
+  });
+
+  it("names the payment leg a receipt prints, never more", () => {
+    const leg = (method: string, amount_clp: number) => ({ method, amount_clp });
+    expect(receiptPaidWith("lider", [leg("tbk_credito", 5000)])).toEqual({ paid_with: "other_card", paid_amount: 5000 });
+    expect(receiptPaidWith("jumbo", [leg("t_credito", 3000), leg("efectivo", 1000)])).toEqual({ paid_with: "card", paid_amount: 3000 });
+    expect(receiptPaidWith("jumbo", [leg("t_debito", 4000)])).toEqual({ paid_with: "other_card", paid_amount: 4000 });
+    expect(receiptPaidWith("jumbo", [leg("gift_card", 4000)])).toEqual({ paid_with: "unknown", paid_amount: 4000 });
+    expect(receiptPaidWith("lider", [leg("efectivo", 900)])).toEqual({ paid_with: "cash", paid_amount: 900 });
   });
 
   it("a receipt taken over by a higher-ranked document clears the displaced document's stamp", () => {

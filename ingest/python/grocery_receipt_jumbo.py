@@ -115,21 +115,21 @@ def _header(lines: list[str]) -> tuple[str, str | None, int]:
     """(store address, comuna - city line, index of the first line after the header)."""
     issuer = next((i for i, l in enumerate(lines) if RE_ISSUER.match(l)), None)
     if issuer is None:
-        raise ReceiptParseError("jumbo: missing the CENCOSUD RETAIL S.A. line")
+        raise ReceiptParseError("jumbo: missing the CENCOSUD RETAIL S.A. line", "unknown_layout")
     city_idx = None
     for i in range(issuer + 1, min(issuer + 6, len(lines))):
         if RE_CITY.match(lines[i]):
             city_idx = i
             break
     if city_idx is None:
-        raise ReceiptParseError("jumbo: no «comuna - city» line under the issuer")
+        raise ReceiptParseError("jumbo: no «comuna - city» line under the issuer", "unknown_layout")
     store = [
         l.strip()
         for l in lines[issuer + 1 : city_idx]
         if l.strip() and not RE_HEAD_OFFICE.search(l) and not RE_HEADER_NOISE.match(l)
     ]
     if len(store) != 1:
-        raise ReceiptParseError(f"jumbo: expected one store address line above the city, got {store!r}")
+        raise ReceiptParseError(f"jumbo: expected one store address line above the city, got {store!r}", "unknown_layout")
     return re.sub(r"\s+", " ", store[0]), re.sub(r"\s+", " ", lines[city_idx].strip()), city_idx + 1
 
 
@@ -202,14 +202,14 @@ def parse_jumbo_text(text: str) -> Parsed:
         if not RE_HAS_DIGIT.search(rest):
             ignored.append(rest)
             continue
-        raise ReceiptParseError(f"jumbo: unrecognised line in item section: {rest!r}")
+        raise ReceiptParseError(f"jumbo: unrecognised line in item section: {rest!r}", "unknown_layout")
 
     if end is None:
-        raise ReceiptParseError("jumbo: no SUB TOTAL line")
+        raise ReceiptParseError("jumbo: no SUB TOTAL line", "no_total")
     if pending:
         raise ReceiptParseError(f"jumbo: quantity line {pending[0].raw!r} binds to no item")
     if not items:
-        raise ReceiptParseError("jumbo: no items parsed")
+        raise ReceiptParseError("jumbo: no items parsed", "no_items")
 
     subtotal = _amt(RE_SUBTOTAL.match(lines[end].strip()).group(1))
     descuentos: int | None = None
@@ -232,7 +232,7 @@ def parse_jumbo_text(text: str) -> Parsed:
         elif (m := RE_VUELTO.match(s)) is not None:
             vuelto = _amt(m.group(1))
         else:
-            raise ReceiptParseError(f"jumbo: unrecognised line in the totals: {s!r}")
+            raise ReceiptParseError(f"jumbo: unrecognised line in the totals: {s!r}", "unknown_layout")
 
     items_sum = sum(it.total_clp for it in items)
     if items_sum != subtotal:
@@ -241,7 +241,7 @@ def parse_jumbo_text(text: str) -> Parsed:
     if discount_sum != (descuentos or 0):
         raise ReceiptParseError(f"jumbo: discounts sum to {discount_sum}, DESCUENTOS prints {descuentos or 0}")
     if total is None:
-        raise ReceiptParseError("jumbo: no TOTAL line")
+        raise ReceiptParseError("jumbo: no TOTAL line", "no_total")
     if subtotal - discount_sum != total:
         raise ReceiptParseError(f"jumbo: SUB TOTAL {subtotal} − DESCUENTOS {discount_sum} ≠ TOTAL {total}")
     if not payments:

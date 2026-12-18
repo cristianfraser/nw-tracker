@@ -63,12 +63,15 @@ class DriverTest(unittest.TestCase):
             self.assertFalse((good / driver.ERROR_FILE).exists())
             self.assertFalse((bad / "parsed.json").exists())
             self.assertEqual([f["dir"] for f in report["new_failures"]], ["b-bad"])
-            self.assertIn("no issuer RUT", json.loads((bad / driver.ERROR_FILE).read_text())["error"])
+            record = json.loads((bad / driver.ERROR_FILE).read_text())
+            self.assertIn("no issuer RUT", record["error"])
+            self.assertEqual((record["parser_version"], record["failure_code"]), (driver.PARSER_VERSION, "unknown_layout"))
+            self.assertEqual(report["new_failures"][0]["failure_code"], "unknown_layout")
 
             # The same text fails the same way: a known failure, not a new one.
             code, report = run(root)
             self.assertEqual((code, report["new_failures"]), (0, []))
-            self.assertEqual([f["dir"] for f in report["known_failures"]], ["b-bad"])
+            self.assertEqual([(f["dir"], f["failure_code"]) for f in report["known_failures"]], [("b-bad", "unknown_layout")])
 
             # A corrected text is read again; once it parses, the failure is gone.
             (bad / "ocr.corrected.txt").write_text(STORE_PDF_TEXT.replace("000000000001", "000000000002"))
@@ -90,6 +93,18 @@ class DriverTest(unittest.TestCase):
             (d / driver.ERROR_FILE).unlink()  # the app's «retry»
             _, report = run(root)
             self.assertEqual([f["dir"] for f in report["new_failures"]], ["a-receipt"])
+
+    def test_a_failure_recorded_by_an_older_parser_is_read_again_for_its_code(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "staged"
+            bad = stage_photo(root, "a-bad", "a photo of a cat\n")
+            run(root)
+            record = json.loads((bad / driver.ERROR_FILE).read_text())
+            old = {k: v for k, v in record.items() if k != "failure_code"} | {"parser_version": 5}
+            (bad / driver.ERROR_FILE).write_text(json.dumps(old))
+            _, report = run(root)
+            self.assertEqual([(f["dir"], f["failure_code"]) for f in report["new_failures"]], [("a-bad", "unknown_layout")])
+            self.assertEqual(json.loads((bad / driver.ERROR_FILE).read_text())["parser_version"], driver.PARSER_VERSION)
 
     def test_a_tool_error_stops_the_run(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
