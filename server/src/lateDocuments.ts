@@ -207,6 +207,8 @@ let startedAtMs = 0;
 
 const lateDocumentJob = new ScheduledJob({
   name: "late-documents",
+  // A check that failed is `late-document-check`.
+  failureCondition: "own",
   enabled: () => serverConfig().lateDocumentCheck,
   next: (nowMs) =>
     nextLateDocumentCheckAtMs({

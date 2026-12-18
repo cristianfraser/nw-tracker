@@ -27,11 +27,24 @@
  *   demo with nobody browsing) skips its run and stays unarmed until its wake source triggers one.
  * - **A `next` that throws does not kill the job**: it is asked again every
  *   {@link NEXT_ERROR_RETRY_MS}, and the first throw of a streak raises one app notification.
+ * - **A run that keeps failing is a condition** (`scheduler-run:<job>`,
+ *   docs/everything-attention-plan.md §2.1): a run that threw, or returned `failed`, on
+ *   {@link RUN_FAILING_NOTIFY_AFTER} consecutive runs (spec `failingNotifyAfter`) raises «Scheduled
+ *   job failing» once per streak; the next `ok` run resolves it (the first `ok` run of a process
+ *   too). A job that owns its failure key (`failureCondition: "own"`) raises nothing for a `failed`
+ *   return, but a throw is the job's code breaking and always counts.
  * - **One stop for all** (`stopAllScheduledJobs`, the server's shutdown): every started job is
  *   registered until it stops.
  */
 
-import { hasOpenAppMessage, insertAppMessage, resolveAppMessages } from "./appMessages.js";
+import { chileWallClockAt } from "./chileDate.js";
+import {
+  hasOpenAppMessage,
+  insertAppMessage,
+  raiseConditionOnceLogged,
+  resolveAppMessages,
+  resolveAppMessagesLogged,
+} from "./appMessages.js";
 
 /** How long a job whose `next` threw waits before asking it again. */
 export const NEXT_ERROR_RETRY_MS = 5 * 60_000;
@@ -45,6 +58,22 @@ export function nextErrorNotificationTitle(jobName: string): string {
 export function nextErrorConditionKey(jobName: string): string {
   return `scheduler-next:${jobName}`;
 }
+
+/** The notification title for a job whose runs keep failing (one per job per failure streak). */
+export function runFailingNotificationTitle(jobName: string): string {
+  return `Scheduled job failing: ${jobName}`;
+}
+
+/** The condition that notification reports; resolved by the job's next `ok` run. */
+export function runFailingConditionKey(jobName: string): string {
+  return `scheduler-run:${jobName}`;
+}
+
+/** When a failing streak notifies: at least `runs` failed runs in a row, the first `ms` or more before the last. */
+export type RunFailingThreshold = { runs: number; ms: number };
+
+/** The default: two failed runs in a row spanning a quarter of an hour. */
+export const RUN_FAILING_NOTIFY_AFTER: RunFailingThreshold = { runs: 2, ms: 15 * 60_000 };
 
 /** Every started job, so a shutdown can stop them all. */
 const startedJobs = new Set<ScheduledJob>();
@@ -101,7 +130,18 @@ export type ScheduledJobSpec = {
   whileRunning?: "skip" | "again";
   /** Log a skipped fire while a run is in progress. */
   logSkips?: boolean;
+  /** When a failing streak raises `scheduler-run:<job>` (default {@link RUN_FAILING_NOTIFY_AFTER}). */
+  failingNotifyAfter?: RunFailingThreshold;
+  /**
+   * `own`: the job raises its own condition for what it reports as `failed` (a backup, a sync
+   * source's streak), so a `failed` return neither counts toward nor ends a `scheduler-run:` streak;
+   * a throw still counts.
+   */
+  failureCondition?: "own";
 };
+
+/** A run's failure as the streak counts it, or null for a run that does not count. */
+type RunFailure = { atMs: number; error: string };
 
 /**
  * Estimated time the process was suspended before a timer fired, from two independent signals:
@@ -188,6 +228,10 @@ export class ScheduledJob {
    * first answer of `next` resolves it, as does the answer that ends a streak.
    */
   private nextErrorMayBeOpen = true;
+  /** The failed runs in a row (in memory: a restart starts a new streak). */
+  private runStreak: { sinceMs: number; runs: number; lastError: string; notified: boolean } | null = null;
+  /** A `scheduler-run:` notification of this job may still be open (from before this process, or this streak). */
+  private runFailureMayBeOpen = true;
 
   constructor(private readonly spec: ScheduledJobSpec) {}
 
@@ -226,6 +270,7 @@ export class ScheduledJob {
     this.observedSuspendedMs = 0;
     this.runAgain = false;
     this.nextFailing = false;
+    this.runStreak = null;
   }
 
   /** Ask `next` again and re-arm the job's timer. */
@@ -367,6 +412,7 @@ export class ScheduledJob {
     const plan = planTick({ suspendedGapMs: suspendedMs, wake: this.spec.wake?.() });
     this.inFlight = true;
     let result: KernelRunResult = "ok";
+    let thrown: unknown = undefined;
     let cancelled = false;
     try {
       if (plan.resumed) {
@@ -383,11 +429,17 @@ export class ScheduledJob {
         result = await this.spec.run({ ...base, resumed: plan.resumed });
       } catch (e) {
         result = "threw";
+        thrown = e;
         console.error(`${this.spec.name} — error: ${e instanceof Error ? (e.stack ?? e.message) : e}`);
       }
     } finally {
       this.inFlight = false;
       if (this.enabled && !cancelled) {
+        try {
+          this.noteRunOutcome(result, thrown);
+        } catch (e) {
+          console.error(`${this.spec.name} — could not record the run's outcome: ${e instanceof Error ? e.message : e}`);
+        }
         this.afterRun(result, plan.resumed);
         this.reschedule();
         if (this.runAgain) {
@@ -422,4 +474,54 @@ export class ScheduledJob {
     }, plan.retryAfterMs);
     this.retryTimer.unref?.();
   }
+
+  /**
+   * The `scheduler-run:` streak: a counted failure extends it and raises once the threshold is
+   * reached; an `ok` run ends it and resolves the key. Never throws (a failed message write is
+   * logged): the kernel must re-arm the job whatever happens here.
+   */
+  private noteRunOutcome(result: KernelRunResult, thrown: unknown): void {
+    const name = this.spec.name;
+    if (result === "ok") {
+      this.runStreak = null;
+      if (this.runFailureMayBeOpen && resolveAppMessagesLogged(name, runFailingConditionKey(name))) {
+        this.runFailureMayBeOpen = false;
+      }
+      return;
+    }
+    // An own failure condition: the job reported its outcome and keys it itself.
+    if (result === "failed" && this.spec.failureCondition === "own") return;
+    const failure: RunFailure = {
+      atMs: Date.now(),
+      error:
+        result === "threw"
+          ? thrown instanceof Error
+            ? `${thrown.name}: ${thrown.message}`
+            : String(thrown)
+          : "the run reported a failure (the server log has its detail)",
+    };
+    const streak = (this.runStreak ??= { sinceMs: failure.atMs, runs: 0, lastError: failure.error, notified: false });
+    streak.runs += 1;
+    streak.lastError = failure.error;
+    const threshold = this.spec.failingNotifyAfter ?? RUN_FAILING_NOTIFY_AFTER;
+    if (streak.notified || streak.runs < threshold.runs || failure.atMs - streak.sinceMs < threshold.ms) return;
+    streak.notified = true;
+    this.runFailureMayBeOpen = true;
+    raiseConditionOnceLogged(
+      name,
+      runFailingConditionKey(name),
+      runFailingNotificationTitle(name),
+      `The ${name} job has failed ${streak.runs} runs in a row since ${chileStampOf(streak.sinceMs)} (Chile).\n` +
+        `Last error: ${streak.lastError}\n` +
+        `This notification stays open until a run of the job succeeds.`,
+      // A scheduled job is no queue job.
+      { jobId: null }
+    );
+  }
+}
+
+/** `YYYY-MM-DD HH:MM` on the Chile wall clock. */
+function chileStampOf(ms: number): string {
+  const wc = chileWallClockAt(new Date(ms));
+  return `${wc.ymd} ${String(wc.hour).padStart(2, "0")}:${String(wc.minute).padStart(2, "0")}`;
 }

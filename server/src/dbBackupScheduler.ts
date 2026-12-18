@@ -185,6 +185,8 @@ export function pruneAppMessagesAfterDailySnapshot(now: Date = new Date()): void
 let lastCheckAtMs = 0;
 const backupJob = new ScheduledJob({
   name: "db-backup",
+  // A failed snapshot or copy is `db-backup` / `db-backup-secondary`; a throw is `scheduler-run:db-backup`.
+  failureCondition: "own",
   enabled: () => serverConfig().dbBackup.enabled,
   next: atStartThen(() => lastCheckAtMs + CHECK_INTERVAL_MS),
   run: async () => {

@@ -5,6 +5,8 @@ import {
   ScheduledJob,
   nextErrorConditionKey,
   nextErrorNotificationTitle,
+  runFailingConditionKey,
+  runFailingNotificationTitle,
   stopAllScheduledJobs,
   nextAlignedMs,
   planRetry,
@@ -272,6 +274,128 @@ describe("ScheduledJob — a `next` that throws", () => {
     job.reschedule();
     expect(notifications()).toBe(2);
     expect(openNotifications()).toBe(1);
+    job.stop();
+  });
+});
+
+describe("ScheduledJob — runs that keep failing (`scheduler-run:<job>`)", () => {
+  const PREFIX = "vitest-kernel-run-";
+  const notifications = (job: string) =>
+    db
+      .prepare(`SELECT title, body, resolved_at FROM app_messages WHERE kind = 'notification' AND condition_key = ? ORDER BY id`)
+      .all(runFailingConditionKey(job)) as { title: string; body: string; resolved_at: string | null }[];
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-05-27T14:00:00Z") });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    db.prepare(`DELETE FROM app_messages WHERE condition_key LIKE ?`).run(`scheduler-run:${PREFIX}%`);
+  });
+
+  /** A job that runs every `everyMs`, its results taken in turn (`ok` once they run out). */
+  function failingJob(
+    name: string,
+    results: (KernelRunResult | "throw")[],
+    everyMs: number,
+    over: Partial<ConstructorParameters<typeof ScheduledJob>[0]> = {}
+  ) {
+    let last: number | null = null;
+    let runs = 0;
+    const job = new ScheduledJob({
+      name: PREFIX + name,
+      enabled: () => true,
+      next: (now) => (last == null ? now : last + everyMs),
+      run: async () => {
+        last = Date.now();
+        runs += 1;
+        const r = results.shift() ?? "ok";
+        if (r === "throw") throw new Error(`vitest run ${runs} broke`);
+        return r;
+      },
+      ...over,
+    });
+    return { job, name: PREFIX + name, runs: () => runs };
+  }
+
+  it("raises after two failed runs spanning 15 minutes, once, and the next ok run resolves it", async () => {
+    const { job, name } = failingJob("throws", ["throw", "throw", "throw", "ok"], 15 * 60_000);
+    job.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(notifications(name)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    const [raised] = notifications(name);
+    expect(raised).toMatchObject({ title: runFailingNotificationTitle(name), resolved_at: null });
+    expect(raised!.body).toContain("2 runs in a row since 2026-05-27 10:00");
+    expect(raised!.body).toContain("Error: vitest run 2 broke");
+    // The third failure is the same streak: no second notification.
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    expect(notifications(name)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    expect(notifications(name)).toHaveLength(1);
+    expect(notifications(name)[0]!.resolved_at).not.toBeNull();
+    job.stop();
+  });
+
+  it("waits for the span: a job failing every minute raises on its sixteenth failure", async () => {
+    const { job, name, runs } = failingJob("every-minute", Array(30).fill("failed"), 60_000);
+    job.start();
+    await vi.advanceTimersByTimeAsync(14 * 60_000);
+    expect(runs()).toBe(15);
+    expect(notifications(name)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(notifications(name)).toHaveLength(1);
+    job.stop();
+  });
+
+  it("a new streak after a recovery raises again", async () => {
+    const { job, name } = failingJob("twice", ["failed", "failed", "ok", "failed", "failed"], 15 * 60_000);
+    job.start();
+    await vi.advanceTimersByTimeAsync(4 * 15 * 60_000);
+    const rows = notifications(name);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.resolved_at).not.toBeNull();
+    expect(rows[1]!.resolved_at).toBeNull();
+    job.stop();
+  });
+
+  it("a job with its own failure condition raises nothing for a failed run, but a throw counts", async () => {
+    const own = failingJob("own-failed", ["failed", "failed", "failed"], 15 * 60_000, { failureCondition: "own" });
+    own.job.start();
+    await vi.advanceTimersByTimeAsync(3 * 15 * 60_000);
+    expect(notifications(own.name)).toEqual([]);
+    own.job.stop();
+
+    const thrower = failingJob("own-throws", ["throw", "throw"], 15 * 60_000, { failureCondition: "own" });
+    thrower.job.start();
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    expect(notifications(thrower.name)).toHaveLength(1);
+    thrower.job.stop();
+  });
+
+  it("follows the spec's own threshold", async () => {
+    const { job, name } = failingJob("override", ["failed", "failed", "failed"], 15 * 60_000, {
+      failingNotifyAfter: { runs: 3, ms: 30 * 60_000 },
+    });
+    job.start();
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    expect(notifications(name)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    expect(notifications(name)).toHaveLength(1);
+    job.stop();
+  });
+
+  it("the first ok run of a process resolves a notification left open by an earlier one", async () => {
+    const name = `${PREFIX}restart`;
+    db.prepare(`INSERT INTO app_messages (kind, title, body, condition_key) VALUES ('notification', ?, 'earlier process', ?)`).run(
+      runFailingNotificationTitle(name),
+      runFailingConditionKey(name)
+    );
+    const { job } = failingJob("restart", ["ok"], 15 * 60_000);
+    job.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(notifications(name)[0]!.resolved_at).not.toBeNull();
     job.stop();
   });
 });

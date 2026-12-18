@@ -175,6 +175,8 @@ export function demoMarketPublishSuccessBody(outcome: Pick<DemoMarketPublishOutc
 let started = false;
 const publishJob = new ScheduledJob({
   name: "demo-market-publish",
+  // A failed publish is `demo-market-publish`.
+  failureCondition: "own",
   enabled: () => serverConfig().demoMarketPublish && demoMarketPublishToken() != null,
   next: (nowMs) => {
     if (!started) {

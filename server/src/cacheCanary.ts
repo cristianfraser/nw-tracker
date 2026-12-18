@@ -281,6 +281,8 @@ export function nextCacheCanaryMs(nowMs: number): number {
 
 const canaryJob = new ScheduledJob({
   name: "cache-canary",
+  // A canary that could not run is `check-failed:cache-canary`.
+  failureCondition: "own",
   // It reads what the warm cached: off without the warm (and so under BACKGROUND_JOBS_ENABLED=0), never on the demo.
   enabled: () => serverConfig().cacheWarm && !deploymentProfile().demo,
   next: nextCacheCanaryMs,

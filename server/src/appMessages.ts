@@ -116,6 +116,50 @@ export function hasOpenAppMessage(conditionKey: string): boolean {
   );
 }
 
+/**
+ * Raises a condition once: writes its notification only while none of its key is open. Returns
+ * whether it wrote one (false for a dry run).
+ */
+export function raiseConditionOnce(
+  conditionKey: string,
+  title: string,
+  body: string,
+  options: Omit<InsertAppMessageOptions, "conditionKey"> = {}
+): boolean {
+  if (options.dryRun || hasOpenAppMessage(conditionKey)) return false;
+  insertAppMessage("notification", title, body, { ...options, conditionKey });
+  return true;
+}
+
+/**
+ * {@link raiseConditionOnce} for a reporter that must not throw (a scheduler kernel, a catch block
+ * reporting another failure): a failed write goes to stderr, naming `where`.
+ */
+export function raiseConditionOnceLogged(
+  where: string,
+  conditionKey: string,
+  title: string,
+  body: string,
+  options: Omit<InsertAppMessageOptions, "conditionKey"> = {}
+): void {
+  try {
+    raiseConditionOnce(conditionKey, title, body, options);
+  } catch (e) {
+    console.error(`${where} — could not raise ${conditionKey}: ${e instanceof Error ? e.message : e}`);
+  }
+}
+
+/** {@link resolveAppMessages} for a reporter that must not throw; returns whether the write went through. */
+export function resolveAppMessagesLogged(where: string, conditionKey: string, dryRun = false): boolean {
+  try {
+    resolveAppMessages(conditionKey, dryRun);
+    return true;
+  } catch (e) {
+    console.error(`${where} — could not resolve ${conditionKey}: ${e instanceof Error ? e.message : e}`);
+    return false;
+  }
+}
+
 /** The open conditions whose key starts with `prefix`. */
 export function openAppMessageKeys(prefix: string): string[] {
   const rows = db

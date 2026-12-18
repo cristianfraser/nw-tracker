@@ -144,6 +144,8 @@ async function runGlobalSyncTick(): Promise<KernelRunResult> {
 
 const job = new ScheduledJob({
   name: "sync:scheduler",
+  // A failed source is its `sync:<source>` streak; a throw is `scheduler-run:sync:scheduler`.
+  failureCondition: "own",
   enabled: () => serverConfig().globalSync.enabled,
   // The hosted demo syncs only while someone browses it; its first request runs the sync.
   awake: () => demoMarketAwake(),
