@@ -283,9 +283,9 @@ export const ATOMS = {
   /** The Fintual dollar wallet's cash interest, which no mail announces (one /gql request). */
   fintualWallet: defineAtom({ id: "fintual-wallet", script: "import:fintual-wallet", resource: "http", needs: ["broker-movements"] }, applyDry(BOTH, "Fintual wallet interest", HOURLY)),
   racionalFetch: defineAtom({ id: "racional-fetch", script: "fetch:racional", resource: "portal:racional", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["broker-mail"], provides: ["racional-read"] }, {
-    run: form(DAILY, "fetch Racional"),
+    run: form(BOTH, "fetch Racional"),
   }),
-  racionalMovements: defineAtom({ id: "racional-movements", script: "import:racional-movements", resource: "server", needs: ["racional-read", "broker-movements"] }, applyDry(DAILY, "Racional movements", DAILY)),
+  racionalMovements: defineAtom({ id: "racional-movements", script: "import:racional-movements", resource: "server", needs: ["racional-read", "broker-movements"] }, applyDry(BOTH, "Racional movements", DAILY)),
 
   // Portals
   afpUno: defineAtom({ id: "afp-uno", script: "fetch:afp-uno", resource: "portal:afp-uno", timeoutMs: PORTAL_STEP_TIMEOUT_MS }, {

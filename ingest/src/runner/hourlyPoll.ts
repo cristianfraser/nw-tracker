@@ -25,7 +25,8 @@ import type { StepRunner } from "./steps.js";
  *                                                                   ▼ barrier: bank lines and mail staged
  *            imports: inbox pipeline → cupo check → broker imports → Acciones → Apple
  *                                                                   ▼
- *            transfers ─→ utility bills;  MetLife receipts → MetLife read;  wallet
+ *            transfers ─→ utility bills;  MetLife receipts → MetLife read;  wallet;
+ *            Racional crawl (when the Racional mail import asked for one)
  *       (shipment mails → carriers need nothing: they start with the run;
  *        the promotions page, when asked, after the Santander and Lider sessions)
  * ```
@@ -166,7 +167,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
   const imports = plan.unit("imports", [mail, santander, liderImport], async (y) => {
     if (o.dryRun) {
       skipAtom(y, A.inbox, "run", "dry run");
-      return { inboxRan: false };
+      return { inboxRan: false, racionalRead: false };
     }
     const m = await mail.done;
     const s = await santander.done;
@@ -187,9 +188,11 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
     // new Lider capture is judged.
     if (s.differs) await runAtom(y, A.ccBankCupoCheck, "balancePoll");
     else if (liderRead) await runAtom(y, A.ccBankCupoCheck, "lider");
+    let racionalRead = false;
     if (solo || m.beMsgs > 0) {
       await runAtom(y, A.fintualEmails, "apply");
-      await runAtom(y, A.racionalEmails, "apply");
+      const racionalMail = await runAtom(y, A.racionalEmails, "apply");
+      racionalRead = racionalMail.result.read_brokers?.includes("racional") ?? false;
     } else {
       skipAtom(y, A.fintualEmails, "apply", "no new broker mail");
       skipAtom(y, A.racionalEmails, "apply", "no new broker mail");
@@ -204,8 +207,8 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
     } else {
       skipAtom(y, A.appleMailImport, "run", "no new mail");
     }
-    return { inboxRan };
-  }, { inboxRan: false });
+    return { inboxRan, racionalRead };
+  }, { inboxRan: false, racionalRead: false });
 
   // Every hour: a transfer to or from the user's checking account is mailed the moment it is made,
   // and its movement is written from the mail until the 22:00 bank feed lists it. The mail steps
@@ -262,6 +265,25 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
     return r.result.inserted ?? 0;
   }, 0);
 
+  // When this hour's Racional mail import asked for it (`read_brokers`: a dividend or trade mail
+  // the ledger has not seen, which only Racional's own record books): the crawl and its import,
+  // the hour the mail arrives rather than at 22:00. A crawl that fails is tried again by the daily
+  // poll, whose mail import asks the same question every night.
+  const racional = plan.unit("racional", [imports], async (y) => {
+    if (o.dryRun) {
+      skipAtom(y, A.racionalFetch, "run", "dry run");
+      return 0;
+    }
+    if (o.solo !== "racional" && !(await imports.done).racionalRead) {
+      skipAtom(y, A.racionalFetch, "run", "no e-mail said anything moved");
+      return 0;
+    }
+    y.note(o.solo === "racional" ? "run by hand — fetching" : "e-mail reported new Racional activity — fetching");
+    await runAtom(y, A.racionalFetch, "run", ...manualGapArgs(o.manual === true));
+    const r = await runAtom(y, A.racionalMovements, "apply");
+    return r.result.inserted ?? 0;
+  }, 0);
+
   // When the server asks (once a Chile day from 07:00, and once the stored promotion ended): the
   // bank's promotions page, in a browser window of its own profile. It waits for both bank sessions'
   // units, so its Chrome never launches beside theirs — the browser locks alone would not hold it
@@ -288,6 +310,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
   const sh = await shipments.done;
   const metlifeWrites = await metlifeRead.done;
   const walletInterest = await wallet.done;
+  const racionalRows = await racional.done;
   const promosStored = await promos.done;
   const activity =
     m.sdSaved > 0 ||
@@ -306,6 +329,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
     sh.mails > 0 ||
     sh.readings > 0 ||
     walletInterest > 0 ||
+    racionalRows > 0 ||
     promosStored > 0;
   if (activity) {
     x.note(
@@ -314,7 +338,7 @@ export async function runHourlyPoll(x: StepRunner, o: HourlyPollOptions): Promis
         `santander listings read=${s.listings.length}, lider rows=${liderInserted}, movements from transfer mails=${mailMovements}, new bill mails=${b.mails}, bills filed=${b.filed}, ` +
         `metlife receipts=${metlifeReceipts}, metlife portal writes=${metlifeWrites}, ` +
         `shipment mails=${sh.mails}, carrier date readings=${sh.readings}, ` +
-        `fintual wallet interest=${walletInterest}, santander promotions stored=${promosStored}`
+        `fintual wallet interest=${walletInterest}, racional rows=${racionalRows}, santander promotions stored=${promosStored}`
     );
   }
   return { santander: s.outcome, lider: (await liderFetch.done).outcome, activity };

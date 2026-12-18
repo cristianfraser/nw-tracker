@@ -85,6 +85,8 @@ export const HOURLY_POLL_UNITS = {
   shipments: { label: "Shipments", stage: "start", after: [] },
   "metlife-read": { label: "MetLife portal", stage: "settle", after: ["metlife-receipts"] },
   "fintual-wallet": { label: "Fintual wallet", stage: "settle", after: ["imports"] },
+  // The crawl the Racional mail import asked for this hour (a dividend or trade mail is a nudge).
+  racional: { label: "Racional", stage: "settle", after: ["imports"] },
   // After both bank sessions: its own Chrome never launches beside theirs, whatever the browser locks.
   "santander-promos": { label: "Santander promotions", stage: "start", after: ["santander", "lider-fetch"] },
 } as const satisfies Record<string, RunUnitDescription>;

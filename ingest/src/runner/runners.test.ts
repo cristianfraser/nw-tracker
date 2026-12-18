@@ -279,6 +279,21 @@ describe("runHourlyPoll", () => {
     expect(x.steps.map((s) => s.label)).toEqual(expect.arrayContaining(["Pair transfer notices", "Follow utility bills"]));
   });
 
+  it("crawls Racional the hour its mail import asks for it, lifting the gap on a manual run", async () => {
+    for (const manual of [false, true]) {
+      const { x, calls } = fakeRunner({ "fetch:emails": { staged: 1 }, "import:racional-emails": { read_brokers: ["racional"] } });
+      await runHourlyPoll(x, { ...HOURLY, manual });
+      const at = calls.indexOf("import:racional-emails --apply");
+      expect(at).toBeGreaterThan(-1);
+      expect(calls).toContain(`fetch:racional${manual ? " --min-interval=0" : ""}`);
+      expect(calls.indexOf("import:racional-movements --apply")).toBeGreaterThan(at);
+    }
+    // Broker mail that asks for no crawl: the unit records its skip.
+    const quiet = fakeRunner({ "fetch:emails": { staged: 1 } });
+    await runHourlyPoll(quiet.x, HOURLY);
+    expect(quiet.calls.some((c) => c.startsWith("fetch:racional"))).toBe(false);
+  });
+
   it("counts a movement written from a transfer mail as activity", async () => {
     const { x } = fakeRunner({
       "fetch:emails": { staged: 0 },

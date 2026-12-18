@@ -120,6 +120,7 @@ async function sendMovementReads(reads: ReturnType<typeof listStagedRacionalRead
   const client = ingestClient();
   let failed = 0;
   let cleanThrough: string | null = null;
+  let inserted = 0;
   for (const read of reads) {
     const name = path.basename(read.movements_file);
     let decoded;
@@ -150,6 +151,7 @@ async function sendMovementReads(reads: ReturnType<typeof listStagedRacionalRead
       console.log(`  ${m.occurred_on}  ${m.kind.padEnd(16)} ${String(m.amount).padStart(12)} ${m.currency}  ${m.legs}${units}  [${m.state}]${m.detail ? ` ${m.detail}` : ""}`);
     }
     if (details.movements_blocked) console.log("  → the list was NOT imported: nothing from it is written and the cursor does not move past it");
+    if (apply) inserted += details.inserted;
     if (apply) console.log(`  → ${details.inserted} inserted, ${details.duplicates} already present, ${details.breakdowns_written} dividend breakdown(s) written`);
     for (const p of details.problems) console.log(`  PROBLEM: ${p}`);
     if (details.problems.length > 0) failed += 1;
@@ -163,6 +165,7 @@ async function sendMovementReads(reads: ReturnType<typeof listStagedRacionalRead
     }
     if (details.problems.length === 0) console.log(`  → archived ${archiveRacionalRead(read).length} file(s) to imported/`);
   }
+  if (apply) reportStepResult({ inserted });
   console.log(
     `\n${apply ? "" : "Report only — nothing written. "}Notifications sent before ${cleanThrough ?? "(no clean read yet)"} are answered by a read.`
   );
