@@ -59,6 +59,7 @@ import {
 } from "./jobQueue.js";
 import { DISPATCH_FAILURE_RETRY_MS } from "./jobQueuePolicy.js";
 import { notifyJobQueue } from "./jobQueueSignal.js";
+import { guardRuntime } from "./runtimeErrors.js";
 import { ScheduledJob, atStartThen, nextAlignedMs } from "./schedulerKernel.js";
 
 /**
@@ -473,14 +474,18 @@ export async function dispatchIngestJob(job: JobRow, now: Date, ctx: IngestDispa
     sent = { runId, extras, answer };
   } catch (e) {
     const error = `dispatch failed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300);
-    releaseJob(job.id, new Date(now.getTime() + DISPATCH_FAILURE_RETRY_MS), error);
-    if (written != null) markIngestRunNotStarted(written, error);
+    // A failing hand-back must not hide the error that caused it.
+    guardRuntime("queue:release:ingest", () => {
+      releaseJob(job.id, new Date(now.getTime() + DISPATCH_FAILURE_RETRY_MS), error);
+      if (written != null) markIngestRunNotStarted(written, error);
+    });
     throw e;
   }
   const { runId, extras, answer } = sent;
   if (answer.status !== "unreachable") {
     ctx.unreachableInARow = 0;
-    resolveAppMessages(INGEST_UNREACHABLE_CONDITION_KEY);
+    // Bookkeeping only: a throw here must not hand back a run the service has taken.
+    guardRuntime("ingest-unreachable:resolve", () => resolveAppMessages(INGEST_UNREACHABLE_CONDITION_KEY));
   }
   if (answer.status === "accepted") {
     console.log(`ingest-runs: ${kind} run ${runId} (job ${job.id}) started (${job.reason}${extrasNote(extras)})`);

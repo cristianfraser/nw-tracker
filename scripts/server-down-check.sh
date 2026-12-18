@@ -40,7 +40,9 @@ healthy() { curl -fsS -m 10 "$API/api/health" >/dev/null 2>&1; }
 
 chile_time() { TZ=America/Santiago date -r "$1" '+%Y-%m-%d %H:%M'; }
 
-open_count="$(sql "SELECT COUNT(*) FROM app_messages WHERE kind = 'notification' AND condition_key = '$KEY' AND resolved_at IS NULL;")"
+# sqlite3 creates a database it is pointed at: a missing file is read as unreadable, never made.
+open_count=""
+[[ -f "$DB" ]] && open_count="$(sql "SELECT COUNT(*) FROM app_messages WHERE kind = 'notification' AND condition_key = '$KEY' AND resolved_at IS NULL;")"
 if [[ ! "$open_count" =~ ^[0-9]+$ ]]; then
   # A database that cannot be read cannot hold the message either (plan §8.5): the deploy log keeps it.
   db_ok=0

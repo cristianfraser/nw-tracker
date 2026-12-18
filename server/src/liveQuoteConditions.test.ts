@@ -16,7 +16,9 @@ describe("sessionFailedThrough", () => {
 
   it("needs the streak to start before the session opens, a failure inside it, and the session closed", () => {
     expect(sessionFailedThrough({ sinceMs: 9 * H, failuresMs: [9 * H, 12 * H] }, [session], 17 * H)).toEqual(session);
-    // Started after the open: part of the session may have worked.
+    // Its first fetch failed (within the grace after the open): the whole session did.
+    expect(sessionFailedThrough({ sinceMs: 10 * H + 5 * 60_000, failuresMs: [10 * H + 5 * 60_000] }, [session], 17 * H)).toEqual(session);
+    // Started an hour after the open: part of the session may have worked.
     expect(sessionFailedThrough({ sinceMs: 11 * H, failuresMs: [11 * H, 15 * H] }, [session], 17 * H)).toBeNull();
     // Not closed yet.
     expect(sessionFailedThrough({ sinceMs: 9 * H, failuresMs: [9 * H, 12 * H] }, [session], 15 * H)).toBeNull();

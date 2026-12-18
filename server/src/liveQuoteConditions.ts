@@ -10,7 +10,8 @@
  * - **A whole session** of an equity's market is its trading day from open to close (the lunch
  *   break inside; a 24/7 market's day is the UTC day). For a pair it is the fx day: a Chile weekday
  *   from 01:00 Chile (after the DST shift at midnight) to 17:05 New York (`forexDay.ts`). It counts
- *   when the streak started before it opened, a failed fetch fell inside it, and it closed.
+ *   when the streak started before it opened (or within 15 minutes of the open: its first fetch),
+ *   a failed fetch fell inside it, and it closed.
  * - Raised once while open; a symbol the sync no longer fetches has its open key resolved (nothing
  *   would ever end it).
  */
@@ -47,8 +48,16 @@ export function liveQuoteTitle(symbolOrPair: string): string {
 export type SessionWindow = { label: string; openMs: number; closeMs: number };
 
 /**
- * The first whole session a failure streak went through: opened at or after the streak's first
- * failure, closed by `nowMs`, with a failed fetch inside it. Null when none.
+ * A streak whose first failure came this soon after a session opened still went through it: the
+ * session's first fetch (the poll at the open, or the first one after a fetch just before it
+ * worked) is the streak's start.
+ */
+export const SESSION_START_GRACE_MS = 15 * 60_000;
+
+/**
+ * The first whole session a failure streak went through: opened no more than
+ * {@link SESSION_START_GRACE_MS} before the streak's first failure, closed by `nowMs`, with a
+ * failed fetch inside it. Null when none.
  */
 export function sessionFailedThrough(
   streak: { sinceMs: number; failuresMs: readonly number[] },
@@ -56,7 +65,7 @@ export function sessionFailedThrough(
   nowMs: number
 ): SessionWindow | null {
   for (const s of sessions) {
-    if (s.openMs < streak.sinceMs || s.closeMs > nowMs) continue;
+    if (s.openMs + SESSION_START_GRACE_MS < streak.sinceMs || s.closeMs > nowMs) continue;
     if (streak.failuresMs.some((t) => t >= s.openMs && t <= s.closeMs)) return s;
   }
   return null;

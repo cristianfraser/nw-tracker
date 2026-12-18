@@ -31,7 +31,8 @@ import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js
  *   runs and nothing better is due; once running it holds nothing (an ingest run starts beside it)
  *   but a deploy waits for it; its heartbeat's progress shows on its row until it ends; a failed or
  *   lost one is retried as a new gate job while no later gate or deploy arrived;
- * - a busy ingest service hands the job back to the queue, offered again 30 s later;
+ * - a busy ingest service hands the job back to the queue, offered again 30 s later; a dispatch
+ *   that throws hands it back too, offered again 5 minutes later, and the tick goes on;
  * - a report is taken for a running, lost or released (queued) job; done, failed, cancelled and
  *   superseded are final; only a queued job is cancelled; a failed or lost ingest run is retried
  *   as a manual run.
@@ -44,6 +45,7 @@ const DEPLOY_LEASE_MS = 20 * MIN;
 const GATE_LEASE_MS = 5 * MIN;
 const HOURLY_STALE_MS = 60 * MIN;
 const RELEASE_RETRY_MS = 30_000;
+const DISPATCH_FAILURE_RETRY_MS = 5 * MIN;
 const SHA = "c".repeat(40);
 /** The one unit this test queues unit runs for. */
 const UNIT = { poll: "hourly", unit: "mail" } as const;
@@ -307,7 +309,7 @@ class EnqueueUnit implements Cmd {
 /** The executor's tick (`restarted`: a freshly booted executor, with no memory of earlier ticks). */
 class ExecutorTick implements Cmd {
   constructor(
-    readonly answer: FeederAnswer["status"],
+    readonly answer: "accepted" | "busy" | "throws",
     readonly restarted: boolean
   ) {}
   check(): boolean {
@@ -316,8 +318,14 @@ class ExecutorTick implements Cmd {
   async run(m: Model, r: Real): Promise<void> {
     const t = m.now;
     if (this.restarted) r.ctx = { request: r.ctx.request, notified: new Set() };
-    const answer: FeederAnswer = this.answer === "accepted" ? { status: "accepted" } : { status: "busy", detail: "model: busy" };
-    const ctx: JobQueueTickContext = { request: async () => answer, notified: r.ctx.notified };
+    const outcome = this.answer;
+    const ctx: JobQueueTickContext = {
+      request: async (): Promise<FeederAnswer> => {
+        if (outcome === "throws") throw new Error("model: the dispatch broke");
+        return outcome === "accepted" ? { status: "accepted" } : { status: "busy", detail: "model: busy" };
+      },
+      notified: r.ctx.notified,
+    };
     const deployDue = (() => {
       const d = queuedDeploy(m);
       return d != null && !stale(d, t);
@@ -335,12 +343,12 @@ class ExecutorTick implements Cmd {
     }
     const g = grant(m);
     if (g && isIngest(g.kind)) {
-      if (answer.status === "accepted") {
+      if (outcome === "accepted") {
         g.status = "running";
         g.lastBeat = t;
         g.progress = null;
       } else {
-        g.notBefore = t + RELEASE_RETRY_MS;
+        g.notBefore = t + (outcome === "throws" ? DISPATCH_FAILURE_RETRY_MS : RELEASE_RETRY_MS);
       }
     }
     if (deployDue || deployRunning) {
@@ -503,7 +511,7 @@ const commands = fc.commands(
     fc.constant(new EnqueueGate()),
     fc.tuple(fc.constantFrom("ingest.nightly" as const, "ingest.hourly" as const), fc.boolean()).map(([k, manual]) => new EnqueueIngest(k, manual)),
     fc.constant(new EnqueueUnit()),
-    fc.tuple(fc.constantFrom("accepted" as const, "busy" as const), fc.boolean()).map(([a, restarted]) => new ExecutorTick(a, restarted)),
+    fc.tuple(fc.constantFrom("accepted" as const, "busy" as const, "throws" as const), fc.boolean()).map(([a, restarted]) => new ExecutorTick(a, restarted)),
     fc.constantFrom("deploy" as const, "deploy.gate" as const).map((k) => new Claim(k)),
     fc.tuple(index, fc.constantFrom(undefined, "server tests", "client lint")).map(([i, p]) => new Heartbeat(i, p)),
     fc.tuple(index, fc.boolean()).map(([i, ok]) => new Complete(i, ok)),
