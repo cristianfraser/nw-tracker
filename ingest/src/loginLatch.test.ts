@@ -70,4 +70,17 @@ describe("loginLatch", () => {
     fs.writeFileSync(latch.path(), "{}");
     expect(() => latch.assertNotLatched("svc", "acct", false, () => null)).toThrow(/is not a login latch/);
   });
+
+  it("names its kind for the run report's state", async () => {
+    expect(latch.latchKind()).toBeNull();
+    latch.recordChallenge("Confirma que eres tú");
+    expect(latch.latchKind()).toBe("challenge");
+    latch.recordCredentialsRejected("Datos incorrectos");
+    expect(latch.latchKind()).toBe("credentials");
+    santanderLoginLatch.recordChallenge("Confirma");
+    const { readSantanderState } = await import("./runner/runRequest.js");
+    expect(readSantanderState()).toMatchObject({ login_latched: true, login_latch: "challenge" });
+    santanderLoginLatch.clear("test");
+    expect(readSantanderState()).not.toHaveProperty("login_latch");
+  });
 });

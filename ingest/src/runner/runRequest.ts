@@ -35,10 +35,14 @@ const HOURLY_LOG_ROTATE_BYTES = 5 * 1024 * 1024;
 
 /** The bank facts the server decides the next balance poll from. */
 export function readSantanderState(): SantanderState {
+  const latched = santanderLoginLatch.isLatched();
+  const kind = latched ? santanderLoginLatch.latchKind() : null;
   return {
     last_attempt_at: lastRunAt("santander")?.toISOString() ?? null,
     last_success_at: lastSuccessfulSantanderFetchAt()?.toISOString() ?? null,
-    login_latched: santanderLoginLatch.isLatched(),
+    login_latched: latched,
+    // Why, while latched (left out otherwise: the skew rule).
+    ...(kind ? { login_latch: kind } : {}),
   };
 }
 

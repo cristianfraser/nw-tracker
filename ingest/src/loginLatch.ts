@@ -21,7 +21,7 @@ import { resolveCfraserDir } from "./paths.js";
  * every time. A new clave does not answer it, so the Keychain item never clears that latch: a run
  * with `--force` started by hand (the user at the machine to confirm) does, once it logs in.
  */
-type LatchKind = "credentials" | "challenge";
+export type LatchKind = "credentials" | "challenge";
 type LatchRecord = { at: string; message: string; kind: LatchKind };
 
 export type LoginLatchSpec = {
@@ -37,6 +37,11 @@ export type LoginLatch = {
   path(): string;
   /** Whether a rejection is on file (the runner's veto reads it without the Keychain). */
   isLatched(): boolean;
+  /**
+   * Why the login is latched, for the run report's state (`bank-login:<bank>` on the server); null
+   * when it is not, or when the latch file does not read (the fetch step throws naming the file).
+   */
+  latchKind(): LatchKind | null;
   recordCredentialsRejected(message: string): void;
   /** The site asked to confirm the login after the clave (see above). */
   recordChallenge(message: string): void;
@@ -74,6 +79,14 @@ export function loginLatch(spec: LoginLatchSpec): LoginLatch {
   return {
     path: file,
     isLatched: () => fs.existsSync(file()),
+    latchKind() {
+      try {
+        return read()?.kind ?? null;
+      } catch {
+        // A malformed latch still latches (`isLatched`); `assertNotLatched` fails the step naming it.
+        return null;
+      }
+    },
     recordCredentialsRejected(message) {
       write({ at: new Date().toISOString(), message, kind: "credentials" });
       log(`${spec.site} rejected the credentials — logins are latched off until the Keychain item is updated (${file()})`);
