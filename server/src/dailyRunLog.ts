@@ -21,6 +21,7 @@
  * earlier runs (the last successful nightly, the previous hourly poll) the caller reads from the
  * runs themselves (`ingest_runs`, `ingestRuns.ts`) and passes in.
  */
+import type { IngestKeyedNotices, IngestRunUnit } from "nw-tracker-contracts";
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 
@@ -59,7 +60,71 @@ export type DailyRunStep = {
   found?: number;
   /** An import that found nothing staged, and why (`found` is 0). */
   nothing?: string;
+  /**
+   * The keyed notices the step judged (`ingestNotices.ts` in the contracts): each is its own
+   * condition (`ingestRunConditions.ts`), listed under the step but never counted as the run's notice.
+   */
+  keyed_notices?: IngestKeyedNotices;
 };
+
+/**
+ * What the run's failures are made of, from its units (`ingest_runs.units_json`): the failures a
+ * unit key reports (`ingest-unit:<poll>:<unit>`, `ingestRunConditions.ts`) and the rest, which the
+ * run's own key (`ingest:<poll>`) reports — a loud failed step that names no unit of the poll (the
+ * runner crashed, a run lost or reported with no step), a unit that threw and the units not started
+ * because one they wait for threw. Null for a run without units (a feeder before the run shape):
+ * every failure is the run's, as before.
+ */
+export type RunFailureShape = {
+  /** Each unit with a loud failed step, in declared order, and those steps. */
+  unitFailures: { unit: string; label: string; steps: DailyRunStep[] }[];
+  /** Loud failed steps that name no unit of the poll. */
+  unkeyed: DailyRunStep[];
+  /** Units that threw (a bug: the runner crashed), by label. */
+  threw: string[];
+  /** Units that did not start because a unit they wait for threw, by label. */
+  notStarted: string[];
+};
+
+/** Whether every failure of the run has its unit key: nothing is left for the run's own key. */
+function everyFailureKeyed(shape: RunFailureShape | null): boolean {
+  return shape != null && shape.unkeyed.length === 0 && shape.threw.length === 0 && shape.notStarted.length === 0;
+}
+
+/**
+ * The run's failures by unit (see {@link RunFailureShape}). `units` is the run's declared units with
+ * their outcomes; `table` the poll's unit table (`DAILY_POLL_UNITS` / `HOURLY_POLL_UNITS`): a step
+ * naming a unit outside it is no unit's failure.
+ */
+export function runFailureShape(
+  steps: readonly DailyRunStep[],
+  units: readonly Pick<IngestRunUnit, "id" | "label" | "outcome">[] | null,
+  table: Readonly<Record<string, { label: string }>>
+): RunFailureShape | null {
+  if (units == null) return null;
+  const declared = new Set(units.map((u) => u.id));
+  const byUnit = new Map<string, DailyRunStep[]>();
+  const unkeyed: DailyRunStep[] = [];
+  for (const s of loudFailures(steps)) {
+    if (s.unit !== undefined && declared.has(s.unit) && Object.hasOwn(table, s.unit)) byUnit.set(s.unit, [...(byUnit.get(s.unit) ?? []), s]);
+    else unkeyed.push(s);
+  }
+  return {
+    unitFailures: units.filter((u) => byUnit.has(u.id)).map((u) => ({ unit: u.id, label: u.label, steps: byUnit.get(u.id)! })),
+    unkeyed,
+    threw: units.filter((u) => u.outcome === "threw").map((u) => u.label),
+    notStarted: units.filter((u) => u.outcome === "not_started").map((u) => u.label),
+  };
+}
+
+/** The lines naming the units that threw and the ones that did not start because of it. */
+function unitOutcomeLines(shape: RunFailureShape | null): string[] {
+  if (shape == null || (shape.threw.length === 0 && shape.notStarted.length === 0)) return [];
+  const lines = [""];
+  if (shape.threw.length > 0) lines.push(`Unit(s) that threw: ${shape.threw.join(", ")}.`);
+  if (shape.notStarted.length > 0) lines.push(`Not started, because a unit they wait for threw: ${shape.notStarted.join(", ")}.`);
+  return lines;
+}
 
 /** How many notices the steps carry: any makes the run's message a notification. */
 export function runNoticeCount(steps: readonly DailyRunStep[]): number {
@@ -155,12 +220,13 @@ export function formatRunStepLines(steps: readonly DailyRunStep[]): string[] {
     lines.push(`${s.ok ? "ok  " : "FAIL"}  ${s.label}${secs}`);
     for (const p of s.problems ?? []) lines.push(`        ${p}`);
     for (const n of s.notices ?? []) lines.push(`        notice: ${n}`);
+    for (const n of s.keyed_notices?.notices ?? []) lines.push(`        notice (${n.key}): ${n.text}`);
   }
   return lines;
 }
 
-export function formatDailyRunBody(steps: readonly DailyRunStep[], lastSuccessAt: Date | null, nowYmd?: string): string {
-  const lines = formatRunStepLines(steps);
+export function formatDailyRunBody(steps: readonly DailyRunStep[], lastSuccessAt: Date | null, nowYmd?: string, shape: RunFailureShape | null = null): string {
+  const lines = [...formatRunStepLines(steps), ...unitOutcomeLines(shape)];
   const stale = staleDailyRunDays(lastSuccessAt, nowYmd);
   if (stale == null) {
     lines.push("");
@@ -180,10 +246,14 @@ export type RecordDailyRunResult = {
 };
 
 /**
- * Record one run. A failure writes a `notification` under {@link NIGHTLY_RUN_CONDITION_KEY}, so the
- * app shows an unread badge until a clean run resolves it; a clean run writes a `log` alongside the
- * sync/import entries and resolves the key — a clean run with a notice is a keyless `notification`
- * under the clean title instead, and resolves the key too.
+ * Record one run. A failure the run's own key reports writes a `notification` under
+ * {@link NIGHTLY_RUN_CONDITION_KEY}, so the app shows an unread badge until a run without one
+ * resolves it; a clean run writes a `log` alongside the sync/import entries and resolves the key —
+ * a clean run with a notice is a keyless `notification` under the clean title instead, and resolves
+ * the key too. A run whose every failure is a unit's (`shape`, {@link RunFailureShape}) is titled
+ * failed but its message is keyless — a `log`, or a `notification` for a notice —, since each
+ * failed unit raises its own key (`ingestRunConditions.ts`): one failure, one notification. It
+ * resolves the run's key: nothing the key reports (a crash, a lost run, a unit not started) happened.
  */
 export function recordDailyRun(
   steps: readonly DailyRunStep[],
@@ -193,20 +263,24 @@ export function recordDailyRun(
     dryRun?: boolean;
     nowYmd?: string;
     jobId?: number | null;
+    /** The run's failures by unit; null (or left out) for a run without units: every failure is the run's. */
+    shape?: RunFailureShape | null;
   }
 ): RecordDailyRunResult {
   const ok = runStepsSucceeded(steps);
   const dryRun = opts.dryRun ?? false;
-  const body = formatDailyRunBody(steps, opts.lastSuccessAt, opts.nowYmd);
+  const shape = opts.shape ?? null;
+  const body = formatDailyRunBody(steps, opts.lastSuccessAt, opts.nowYmd, shape);
   const jobId = opts.jobId ?? null;
   // A run whose only failures are quiet ones is titled failed but is no outage: a keyless log (a
-  // notification, keyless, only for a notice), and it resolves the key like a clean run.
-  const quietOnly = !ok && runStepsLoudSucceeded(steps);
-  const kind: "log" | "notification" = (ok || quietOnly) && runNoticeCount(steps) === 0 ? "log" : "notification";
+  // notification, keyless, only for a notice), and it resolves the key like a clean run. A run whose
+  // failures are all units' is the same for the run's key: the units' keys report them.
+  const runKeyClear = runStepsLoudSucceeded(steps) || everyFailureKeyed(shape);
+  const kind: "log" | "notification" = runKeyClear && runNoticeCount(steps) === 0 ? "log" : "notification";
   const message_id = ok
     ? insertAppMessage(kind, DAILY_POLL_MESSAGE_TITLE, body, { dryRun, jobId })
-    : insertAppMessage(kind, DAILY_POLL_FAILED_TITLE, body, { dryRun, conditionKey: quietOnly ? null : NIGHTLY_RUN_CONDITION_KEY, jobId });
-  if (ok || quietOnly) resolveAppMessages(NIGHTLY_RUN_CONDITION_KEY, dryRun);
+    : insertAppMessage(kind, DAILY_POLL_FAILED_TITLE, body, { dryRun, conditionKey: runKeyClear ? null : NIGHTLY_RUN_CONDITION_KEY, jobId });
+  if (runKeyClear) resolveAppMessages(NIGHTLY_RUN_CONDITION_KEY, dryRun);
   return { ok, message_id, kind, body };
 }
 
@@ -229,7 +303,7 @@ export type RecordHourlyEmailRunResult = {
  * macOS alert. (2026-11-27: a Santander login failure at 03:34 went unbadged because a Lider
  * failure at 01:35, already recovered, had used the day's one badge.)
  */
-function hourlyFailureBadges(previous: PreviousRun | null, failedLabels: readonly string[], nowYmd: string): boolean {
+export function hourlyFailureBadges(previous: PreviousRun | null, failedLabels: readonly string[], nowYmd: string): boolean {
   if (previous == null || previous.succeeded) return true;
   const before = new Set(previous.failedLabels);
   if (failedLabels.some((label) => !before.has(label))) return true;
@@ -257,22 +331,35 @@ function hourlyFailureBadges(previous: PreviousRun | null, failedLabels: readonl
  */
 export function recordHourlyEmailRun(
   steps: readonly DailyRunStep[],
-  opts: { activity: boolean; previous: PreviousRun | null; dryRun?: boolean; nowYmd?: string; jobId?: number | null }
+  opts: {
+    activity: boolean;
+    previous: PreviousRun | null;
+    dryRun?: boolean;
+    nowYmd?: string;
+    jobId?: number | null;
+    /** The run's failures by unit (see `recordDailyRun`): a poll whose every failure is a unit's never badges itself. */
+    shape?: RunFailureShape | null;
+  }
 ): RecordHourlyEmailRunResult {
   const ok = runStepsSucceeded(steps);
   const dryRun = opts.dryRun ?? false;
-  const body = formatRunStepLines(steps).join("\n");
+  const shape = opts.shape ?? null;
+  const body = [...formatRunStepLines(steps), ...unitOutcomeLines(shape)].join("\n");
   const noticed = runNoticeCount(steps) > 0;
   // A quiet failure (a step whose atom says so) is recorded in the body and the title but decides
   // nothing: a poll with no other failure ends the outage the key reports, whichever steps are quiet.
-  if (runStepsLoudSucceeded(steps)) resolveAppMessages(HOURLY_RUN_CONDITION_KEY, dryRun);
+  // Failures that are all units' end it too: each unit's key reports its own.
+  const keyedOnly = everyFailureKeyed(shape);
+  if (runStepsLoudSucceeded(steps) || keyedOnly) resolveAppMessages(HOURLY_RUN_CONDITION_KEY, dryRun);
   const endsOutage = ok && opts.previous != null && !opts.previous.succeeded;
   if (ok && !opts.activity && !endsOutage && !noticed) {
     return { ok, recorded: false, message_id: null, kind: null, body, notice_message_id: null };
   }
   const failedLabels = [...new Set(loudFailures(steps).map((s) => s.label))];
   const kind: "log" | "notification" =
-    !ok && failedLabels.length > 0 && hourlyFailureBadges(opts.previous, failedLabels, opts.nowYmd ?? chileCalendarTodayYmd()) ? "notification" : "log";
+    !ok && !keyedOnly && failedLabels.length > 0 && hourlyFailureBadges(opts.previous, failedLabels, opts.nowYmd ?? chileCalendarTodayYmd())
+      ? "notification"
+      : "log";
   const jobId = opts.jobId ?? null;
   const message_id = ok
     ? insertAppMessage(kind, HOURLY_POLL_MESSAGE_TITLE, body, { dryRun, jobId })

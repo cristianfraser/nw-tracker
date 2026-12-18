@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { currencyCodeSchema } from "./formats/index.js";
+import { ingestKeyedNoticesSchema } from "./ingestNotices.js";
 import { TRACKING_READERS } from "./kinds/purchaseShipments.js";
 
 /**
@@ -80,6 +81,11 @@ export const ingestTaskResultSchema = z
     problems: z.array(z.string()).optional(),
     /** What the task wrote (the settle tasks: movements from mail, booked wires, bill rows filed); absent on a dry run. */
     inserted: z.number().int().nonnegative().optional(),
+    /**
+     * The keyed notices the task judged (`ingestNotices.ts`), for the step to report: left out by a
+     * task that judges none, and on a dry run.
+     */
+    keyed_notices: ingestKeyedNoticesSchema.optional(),
   })
   .strict();
 

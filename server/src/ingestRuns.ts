@@ -1,7 +1,6 @@
 import {
-  DAILY_POLL_UNITS,
-  HOURLY_POLL_UNITS,
   ingestRunPlannedUnitSchema,
+  ingestRunUnitSchema,
   ingestRunProgressSchema,
   ingestRunProgressShapeProblem,
   liderStateSchema,
@@ -16,15 +15,18 @@ import {
   type SantanderState,
 } from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
-import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
+import { insertAppMessage } from "./appMessages.js";
 import {
   formatRunStepLines,
-  NIGHTLY_RUN_CONDITION_KEY,
   recordDailyRun,
   recordHourlyEmailRun,
-  runStepsLoudSucceeded, type DailyRunStep,
+  runFailureShape,
+  runStepsLoudSucceeded,
+  type DailyRunStep,
   type PreviousRun,
+  type RunFailureShape,
 } from "./dailyRunLog.js";
+import { pollUnitTable, raiseIngestUnitFailures, resolvePassedIngestUnits, settleBankLogins, settleKeyedNotices } from "./ingestRunConditions.js";
 import { db } from "./db.js";
 import { completeJob, jobById } from "./jobQueue.js";
 
@@ -267,21 +269,48 @@ export function latestRecordedIngestRun(
  */
 export function recordIngestRunMessage(row: IngestRunRow, opts: { nowYmd?: string } = {}): void {
   const steps = ingestRunReportSteps(row);
+  settleKeyedNotices(steps, { jobId: row.job_id });
   switch (row.kind) {
     case "nightly": {
       const lastSuccessAt = latestRecordedIngestRun("nightly", { succeededOnly: true, excludingRunId: row.id })?.at ?? null;
-      recordDailyRun(steps, { lastSuccessAt, nowYmd: opts.nowYmd, jobId: row.job_id });
+      const shape = ingestRunFailureShape(row, steps);
+      recordDailyRun(steps, { lastSuccessAt, nowYmd: opts.nowYmd, jobId: row.job_id, shape });
+      settleIngestUnits("nightly", steps, shape, { jobId: row.job_id, nowYmd: opts.nowYmd });
       return;
     }
     case "hourly": {
       const previous = latestRecordedIngestRun("hourly", { excludingRunId: row.id });
-      recordHourlyEmailRun(steps, { activity: row.activity === 1, previous, nowYmd: opts.nowYmd, jobId: row.job_id });
+      const shape = ingestRunFailureShape(row, steps);
+      recordHourlyEmailRun(steps, { activity: row.activity === 1, previous, nowYmd: opts.nowYmd, jobId: row.job_id, shape });
+      settleIngestUnits("hourly", steps, shape, { jobId: row.job_id, nowYmd: opts.nowYmd, previous });
       return;
     }
     case "unit":
       recordUnitRunMessage(row, steps);
       return;
   }
+}
+
+/**
+ * The run's failures by unit, from its stored units (`runFailureShape`); null for a run without
+ * units (a feeder before the run shape, a run written off as lost): every failure is the run's.
+ */
+function ingestRunFailureShape(row: IngestRunRow, steps: readonly DailyRunStep[]): RunFailureShape | null {
+  if (row.kind === "unit") throw new Error(`ingest run ${row.id}: a unit run has no poll failure shape`);
+  const units = row.units_json == null ? null : parseJsonWith(ingestRunUnitSchema.array(), row.units_json, `ingest run ${row.id} units`);
+  return runFailureShape(steps, units, pollUnitTable(row.kind));
+}
+
+/** Raise the failed units' keys and resolve the passed ones' (`ingestRunConditions.ts`). */
+function settleIngestUnits(
+  poll: IngestPollKind,
+  steps: readonly DailyRunStep[],
+  shape: RunFailureShape | null,
+  opts: { jobId: number | null; nowYmd?: string; previous?: PreviousRun | null }
+): void {
+  if (shape == null) return;
+  raiseIngestUnitFailures(poll, shape, opts);
+  resolvePassedIngestUnits(poll, steps);
 }
 
 /**
@@ -379,7 +408,10 @@ export function completeIngestRun(id: number, completion: IngestRunCompletion): 
       now.toISOString(),
       id
     );
-    if (!completion.dry_run) recordIngestRunMessage(ingestRunById(id)!);
+    if (!completion.dry_run) {
+      recordIngestRunMessage(ingestRunById(id)!);
+      settleBankLogins(id, completion, row.job_id);
+    }
     // The run's queue job ends with it (a job already finished — a duplicate report — is left alone).
     if (row.job_id != null) {
       const job = jobById(row.job_id);
@@ -436,53 +468,19 @@ export function latestStartedIngestRun(kind: IngestPollKind): IngestRunRow | nul
 }
 
 
-/** The failed, non-quiet step labels of a recorded run (the labels a unit run must pass again to cover it). */
-function loudFailedLabels(row: IngestRunRow): string[] {
-  return [...new Set(ingestRunReportSteps(row).filter((s) => !s.ok && s.failure !== "log").map((s) => s.label))];
-}
-
-/**
- * Decision 1 of docs/ingest-diagnostics-plan.md: a passing unit run of the nightly resolves the
- * open «Daily poll failed» only when every step that failed in the latest recorded nightly has
- * since passed in a unit run (the newest record of that label, in a non-dry unit run of the
- * nightly recorded after it, is ok). A skipped step is no pass, and a lost nightly's synthetic
- * label matches nothing, so it waits for the next clean nightly. Fail closed.
- */
-export function unitRunsCoverLatestNightlyFailure(): boolean {
-  const nightly = db
-    .prepare(`SELECT * FROM ingest_runs WHERE kind = 'nightly' AND recorded_at IS NOT NULL ORDER BY recorded_at DESC, id DESC LIMIT 1`)
-    .get() as IngestRunRow | undefined;
-  if (!nightly) return false;
-  const failed = loudFailedLabels(nightly);
-  if (failed.length === 0) return false;
-  const newest = new Map<string, boolean>();
-  const units = db
-    .prepare(
-      `SELECT * FROM ingest_runs WHERE kind = 'unit' AND poll = 'nightly' AND recorded_at IS NOT NULL AND recorded_at > ?
-         AND (dry_run IS NULL OR dry_run = 0) AND steps_json IS NOT NULL
-       ORDER BY recorded_at DESC, id DESC`
-    )
-    .all(nightly.recorded_at) as IngestRunRow[];
-  for (const u of units) {
-    // json-ok: steps_json is the run report's steps, stored by completeIngestRun
-    for (const s of JSON.parse(u.steps_json!) as DailyRunStep[]) if (!newest.has(s.label)) newest.set(s.label, s.ok);
-  }
-  return failed.every((label) => newest.get(label) === true);
-}
-
 /**
  * A unit run's report is its own message on its job: a keyless notification when it failed, a
- * log when it passed (a run that ran no step says so). It never raises `ingest:hourly` or
- * `ingest:nightly`; a passing nightly unit run may resolve the nightly's open failure
- * (`unitRunsCoverLatestNightlyFailure`). A dry run records nothing.
+ * log when it passed (a run that ran no step says so). It never raises `ingest:hourly`,
+ * `ingest:nightly` or its unit's key (a run by hand, read by the person who ran it); one that
+ * passes resolves its unit's open key once the unit's latest failure is covered
+ * (`resolvePassedIngestUnits`). A dry run records nothing.
  */
 function recordUnitRunMessage(row: IngestRunRow, steps: readonly DailyRunStep[]): void {
   if (row.dry_run === 1 || !row.poll || !row.unit) return;
-  const table: Record<string, { label: string }> = row.poll === "nightly" ? DAILY_POLL_UNITS : HOURLY_POLL_UNITS;
-  const label = table[row.unit]?.label ?? row.unit;
+  const label = pollUnitTable(row.poll)[row.unit]?.label ?? row.unit;
   const poll = row.poll === "nightly" ? "Daily poll" : "Hourly poll";
   const failed = steps.some((s) => !s.ok && s.failure !== "log");
   const body = steps.length > 0 ? formatRunStepLines(steps).join("\n") : "No step ran: every step of the unit was left out by its gates.";
   insertAppMessage(failed ? "notification" : "log", failed ? `Unit failed: ${label} (${poll})` : `Unit ran: ${label} (${poll})`, body, { jobId: row.job_id });
-  if (!failed && row.poll === "nightly" && unitRunsCoverLatestNightlyFailure()) resolveAppMessages(NIGHTLY_RUN_CONDITION_KEY);
+  if (!failed && Object.hasOwn(pollUnitTable(row.poll), row.unit)) resolvePassedIngestUnits(row.poll, steps, row.unit);
 }

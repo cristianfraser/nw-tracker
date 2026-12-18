@@ -19,6 +19,8 @@ import { enqueueJob } from "../jobQueue.js";
 import { INGEST_HANDLERS, type IngestApplyContext, type IngestHandler } from "../ingestHandlers.js";
 import { IngestConflict } from "../ingestReceiver.js";
 import { pesosOrDollars } from "../ingestCurrencies.js";
+import { ingestServiceErrorSite, serviceErrorLike } from "../ingestServiceErrors.js";
+import { errorSignature, resetRuntimeErrorMemory } from "../runtimeErrors.js";
 import { registerIngestRoutes, type IngestRoutesOptions } from "./ingest.js";
 
 /** A synthetic kind: the route and client are tested on their own, not on a real source. */
@@ -455,5 +457,28 @@ describe("bank_account.movements without the instant it was read", () => {
     expect((err as IngestRequestError).httpStatus).toBe(422);
     expect((err as IngestRequestError).body?.error).toBe("missing_fetched_at");
     expect(db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE note LIKE ?`).get(`%${description}%`)).toEqual({ n: 0 });
+  });
+});
+
+describe("POST /api/ingest/errors", () => {
+  afterEach(() => {
+    resetRuntimeErrorMemory();
+    db.prepare(`DELETE FROM app_messages WHERE condition_key IN (SELECT 'error:' || hash FROM runtime_error_signatures WHERE site LIKE 'ingest-service:%')`).run();
+    db.prepare(`DELETE FROM runtime_error_signatures WHERE site LIKE 'ingest-service:%'`).run();
+  });
+
+  it("records the service's error as a signature of its own site and class, and refuses a malformed body", async () => {
+    const base = await startApp({ kinds, handlers: { "test.note": recordingHandler().handler }, auth: LOCAL_AUTH });
+    const client = createIngestClient({ baseUrl: base, feederId: "vitest" });
+    const reported = { site: "process:uncaughtException" as const, error_class: "TypeError", message: "cannot read 'x' of run 42", stack: "TypeError: boom\n    at a (x.ts:1:1)" };
+    await client.reportServiceError(reported);
+    const sig = errorSignature(ingestServiceErrorSite(reported.site), serviceErrorLike(reported));
+    expect(sig.error_class).toBe("TypeError");
+    const stored = db.prepare(`SELECT site, error_class, count, sample_stack FROM runtime_error_signatures WHERE hash = ?`).get(sig.hash) as Record<string, unknown>;
+    expect(stored).toMatchObject({ site: "ingest-service:process:uncaughtException", error_class: "TypeError", count: 1 });
+    expect(stored.sample_stack).toContain("x.ts:1:1");
+    const refused = await post(base, "errors", { ...reported, error_class: "not a class" });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toBe("invalid_service_error");
   });
 });

@@ -125,6 +125,8 @@ export const INGEST_ERROR_CODES = [
   "unknown_job",
   "job_not_running",
   "invalid_job_request",
+  /** `POST /api/ingest/errors`: a body that is not a service error (`requests/ingestErrors.ts`). */
+  "invalid_service_error",
 ] as const;
 
 export type IngestErrorCode = (typeof INGEST_ERROR_CODES)[number];

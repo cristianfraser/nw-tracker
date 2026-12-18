@@ -1,0 +1,258 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { ingestNoticeConditionKey, type IngestRunCompletion, type IngestRunStep, type IngestRunUnit } from "nw-tracker-contracts";
+import { insertAppMessage } from "./appMessages.js";
+import { HOURLY_RUN_CONDITION_KEY, NIGHTLY_RUN_CONDITION_KEY } from "./dailyRunLog.js";
+import { db } from "./db.js";
+import { bankLoginConditionKey, ingestUnitConditionKey } from "./ingestRunConditions.js";
+import { completeIngestRun } from "./ingestRuns.js";
+import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js";
+
+// This file empties the queue and the run table around every test.
+setPersonJobHistoryAside();
+
+/** The person's open conditions of the families this file raises, set aside for the file. */
+const FAMILIES = ["ingest:", "ingest-unit:", "ingest-notice:", "bank-login:"];
+let setAside: number[] = [];
+beforeAll(() => {
+  const where = FAMILIES.map(() => `substr(condition_key, 1, length(?)) = ?`).join(" OR ");
+  setAside = (
+    db
+      .prepare(`SELECT id FROM app_messages WHERE kind = 'notification' AND resolved_at IS NULL AND (${where})`)
+      .all(...FAMILIES.flatMap((f) => [f, f])) as { id: number }[]
+  ).map((r) => r.id);
+  for (const id of setAside) db.prepare(`UPDATE app_messages SET resolved_at = datetime('now') WHERE id = ?`).run(id);
+});
+afterAll(() => {
+  for (const id of setAside) db.prepare(`UPDATE app_messages SET resolved_at = NULL WHERE id = ?`).run(id);
+});
+
+let messageIdFloor = 0;
+function clear() {
+  clearJobs();
+  db.prepare(`DELETE FROM ingest_runs`).run();
+  db.prepare(`DELETE FROM app_messages WHERE id > ?`).run(messageIdFloor);
+}
+beforeEach(() => {
+  messageIdFloor = (db.prepare(`SELECT COALESCE(MAX(id), 0) AS m FROM app_messages`).get() as { m: number }).m;
+  clear();
+});
+afterEach(clear);
+
+let slotMinute = 0;
+/** A requested run of `kind`, as the scheduler leaves it before the report. */
+function requested(kind: "nightly" | "hourly" | "unit", unit: { poll: string; unit: string } | null = null): number {
+  slotMinute += 1;
+  const slot = new Date(Date.UTC(2099, 5, 1, 0, slotMinute)).toISOString();
+  return (
+    db
+      .prepare(`INSERT INTO ingest_runs (kind, poll, unit, slot_at, status, reason, requested_at) VALUES (?, ?, ?, ?, 'requested', 'test', ?) RETURNING id`)
+      .get(kind, unit?.poll ?? null, unit?.unit ?? null, slot, slot) as { id: number }
+  ).id;
+}
+
+const NIGHTLY_UNITS = ["santander-session", "mail", "afc", "statement-json", "ledger-integrity", "cfraser-backup"] as const;
+
+/** The nightly's units as declared (a slice of the table), each `ran` unless `outcomes` says otherwise. */
+function nightlyUnits(outcomes: Partial<Record<(typeof NIGHTLY_UNITS)[number], IngestRunUnit["outcome"]>> = {}): IngestRunUnit[] {
+  const after: Record<string, string[]> = { "statement-json": ["santander-session", "mail", "afc"], "ledger-integrity": ["statement-json"], "cfraser-backup": ["statement-json"] };
+  const stage: Record<string, IngestRunUnit["stage"]> = { "santander-session": "start", mail: "start", afc: "brokers", "statement-json": "close", "ledger-integrity": "close", "cfraser-backup": "close" };
+  return NIGHTLY_UNITS.map((id) => ({ id, label: id, stage: stage[id]!, after: after[id] ?? [], outcome: outcomes[id] ?? "ran" }));
+}
+
+function completion(steps: IngestRunStep[], over: Partial<IngestRunCompletion> = {}): IngestRunCompletion {
+  slotMinute += 1;
+  const at = new Date(Date.UTC(2099, 5, 1, 0, slotMinute)).toISOString();
+  return {
+    started_at: at,
+    finished_at: at,
+    exit_code: steps.filter((s) => !s.ok).length,
+    steps,
+    dry_run: false,
+    activity: false,
+    santander: null,
+    santander_state: { last_attempt_at: null, last_success_at: null, login_latched: false },
+    lider: null,
+    lider_state: null,
+    ...over,
+  };
+}
+
+const ok = (label: string, unit: string, extra: Partial<IngestRunStep> = {}): IngestRunStep => ({ label, ok: true, seconds: 1, unit, ...extra });
+const failed = (label: string, unit: string, extra: Partial<IngestRunStep> = {}): IngestRunStep => ({ label, ok: false, seconds: 1, problems: ["boom"], unit, ...extra });
+
+function written(): { kind: string; title: string; body: string; condition_key: string | null; resolved_at: string | null }[] {
+  return db.prepare(`SELECT kind, title, body, condition_key, resolved_at FROM app_messages WHERE id > ? ORDER BY id`).all(messageIdFloor) as never;
+}
+
+function isOpen(key: string): boolean {
+  return db.prepare(`SELECT 1 FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL AND id > ?`).get(key, messageIdFloor) != null;
+}
+
+describe("one key per failed unit", () => {
+  it("a nightly with two failed units raises two unit keys and records the run as one keyless log", () => {
+    const id = requested("nightly");
+    completeIngestRun(
+      id,
+      completion([ok("fetch Santander", "santander-session"), failed("fetch mail", "mail"), failed("AFC (apply)", "afc", { timed_out: true }), ok("statement JSON", "statement-json")], {
+        units: nightlyUnits(),
+      })
+    );
+    const msgs = written();
+    const keyed = msgs.filter((m) => m.condition_key != null);
+    expect(keyed.map((m) => m.condition_key).sort()).toEqual([ingestUnitConditionKey("nightly", "afc"), ingestUnitConditionKey("nightly", "mail")]);
+    expect(keyed.every((m) => m.kind === "notification")).toBe(true);
+    const run = msgs.filter((m) => m.condition_key == null);
+    expect(run).toHaveLength(1);
+    expect(run[0]).toMatchObject({ kind: "log", title: "Daily poll failed" });
+    expect(isOpen(NIGHTLY_RUN_CONDITION_KEY)).toBe(false);
+  });
+
+  it("raises a unit key once while it is open", () => {
+    for (let i = 0; i < 2; i++) {
+      completeIngestRun(requested("nightly"), completion([failed("fetch mail", "mail")], { units: nightlyUnits() }));
+    }
+    expect(written().filter((m) => m.condition_key === ingestUnitConditionKey("nightly", "mail"))).toHaveLength(1);
+  });
+
+  it("a unit run that passes resolves its own key only", () => {
+    completeIngestRun(requested("nightly"), completion([failed("fetch mail", "mail"), failed("AFC (apply)", "afc")], { units: nightlyUnits() }));
+    completeIngestRun(requested("unit", { poll: "nightly", unit: "afc" }), completion([ok("AFC (apply)", "afc")]));
+    expect(isOpen(ingestUnitConditionKey("nightly", "afc"))).toBe(false);
+    expect(isOpen(ingestUnitConditionKey("nightly", "mail"))).toBe(true);
+  });
+
+  it("a skip resolves nothing: the unit must run its failed step again and pass", () => {
+    completeIngestRun(requested("nightly"), completion([ok("AFC (fetch)", "afc"), failed("AFC (apply)", "afc")], { units: nightlyUnits() }));
+    // The next nightly: the fetch passes, the apply is skipped by its gate (recorded on the unit, not as a step).
+    const units = nightlyUnits().map((u) => (u.id === "afc" ? { ...u, skipped: [{ label: "AFC (apply)", reason: "nothing staged" }] } : u));
+    completeIngestRun(requested("nightly"), completion([ok("AFC (fetch)", "afc")], { units }));
+    expect(isOpen(ingestUnitConditionKey("nightly", "afc"))).toBe(true);
+    // A unit whose every step was skipped is no pass either.
+    completeIngestRun(requested("unit", { poll: "nightly", unit: "afc" }), completion([]));
+    expect(isOpen(ingestUnitConditionKey("nightly", "afc"))).toBe(true);
+    // Once the failed step passes, the unit's key resolves.
+    completeIngestRun(requested("nightly"), completion([ok("AFC (fetch)", "afc"), ok("AFC (apply)", "afc")], { units: nightlyUnits() }));
+    expect(isOpen(ingestUnitConditionKey("nightly", "afc"))).toBe(false);
+  });
+
+  it("a failed unit run raises nothing and resolves nothing", () => {
+    completeIngestRun(requested("unit", { poll: "nightly", unit: "afc" }), completion([failed("AFC (apply)", "afc")]));
+    expect(written().filter((m) => m.condition_key != null)).toEqual([]);
+  });
+
+  it("a runner crash still raises ingest:nightly, naming the unit that threw and the units not started", () => {
+    completeIngestRun(
+      requested("nightly"),
+      completion([ok("fetch mail", "mail"), { label: "runner crashed", ok: false, seconds: 0 }], {
+        exit_code: 70,
+        units: nightlyUnits({ "statement-json": "threw", "ledger-integrity": "not_started", "cfraser-backup": "not_started" }),
+      })
+    );
+    const run = written().find((m) => m.condition_key === NIGHTLY_RUN_CONDITION_KEY);
+    expect(run).toMatchObject({ kind: "notification", title: "Daily poll failed" });
+    expect(run!.body).toContain("Unit(s) that threw: statement-json.");
+    expect(run!.body).toContain("Not started, because a unit they wait for threw: ledger-integrity, cfraser-backup.");
+    // A later run whose failures are all units' resolves the run's key.
+    completeIngestRun(requested("nightly"), completion([failed("fetch mail", "mail")], { units: nightlyUnits() }));
+    expect(isOpen(NIGHTLY_RUN_CONDITION_KEY)).toBe(false);
+    expect(isOpen(ingestUnitConditionKey("nightly", "mail"))).toBe(true);
+  });
+
+  it("an older feeder's report without units keeps the run's key for every failure", () => {
+    completeIngestRun(requested("nightly"), completion([{ label: "fetch mail", ok: false, seconds: 1 }]));
+    const msgs = written();
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0]).toMatchObject({ kind: "notification", condition_key: NIGHTLY_RUN_CONDITION_KEY });
+  });
+
+  it("the hourly poll raises a unit key only where its failure badges", () => {
+    const units: IngestRunUnit[] = [{ id: "mail", label: "Mail fetchers", stage: "start", after: [], outcome: "ran" }];
+    completeIngestRun(requested("hourly"), completion([failed("fetch mail", "mail")], { units }));
+    expect(isOpen(ingestUnitConditionKey("hourly", "mail"))).toBe(true);
+    expect(isOpen(HOURLY_RUN_CONDITION_KEY)).toBe(false);
+    // Resolved by hand, the same outage the same Chile day does not badge again.
+    db.prepare(`UPDATE app_messages SET resolved_at = datetime('now') WHERE condition_key = ?`).run(ingestUnitConditionKey("hourly", "mail"));
+    completeIngestRun(requested("hourly"), completion([failed("fetch mail", "mail")], { units }));
+    expect(isOpen(ingestUnitConditionKey("hourly", "mail"))).toBe(false);
+  });
+});
+
+describe("keyed notices", () => {
+  const key = ingestNoticeConditionKey("santander-card-listing", "1234-clp");
+  const judged = (notices: { key: string; text: string }[]) => ({ families: ["santander-card-listing" as const], notices });
+
+  it("raises once while open, and resolves when the family's next judgment lacks it", () => {
+    const step = (notices: { key: string; text: string }[], stepOk = true): IngestRunStep => ({
+      label: "import Santander card movements",
+      ok: stepOk,
+      seconds: 1,
+      ...(stepOk ? {} : { problems: ["x"] }),
+      keyed_notices: judged(notices),
+    });
+    completeIngestRun(requested("nightly"), completion([step([{ key, text: "Listing short on card 1234" }])]));
+    completeIngestRun(requested("nightly"), completion([step([{ key, text: "Listing short on card 1234" }])]));
+    expect(written().filter((m) => m.condition_key === key)).toHaveLength(1);
+    // A failed step's judgment resolves nothing; a step that judged nothing resolves nothing.
+    completeIngestRun(requested("nightly"), completion([step([], false)]));
+    completeIngestRun(requested("nightly"), completion([{ label: "import Santander card movements", ok: true, seconds: 1 }]));
+    expect(isOpen(key)).toBe(true);
+    completeIngestRun(requested("nightly"), completion([step([])]));
+    expect(isOpen(key)).toBe(false);
+    // A keyed notice is no run notice: the clean run that carried one was a log.
+    expect(written().filter((m) => m.condition_key == null).every((m) => m.kind === "log" || m.title === "Daily poll failed")).toBe(true);
+  });
+});
+
+describe("bank login latches", () => {
+  const santander = (latched: boolean): IngestRunCompletion["santander_state"] => ({
+    last_attempt_at: null,
+    last_success_at: null,
+    login_latched: latched,
+    ...(latched ? { login_latch: "credentials" as const } : {}),
+  });
+  const lider = (latched: "turnstile" | "login_rejected" | null) => ({ last_attempt_at: null, last_success_at: null, latched });
+
+  it("a rejected clave raises at once, and a report with the latch cleared resolves it", () => {
+    completeIngestRun(requested("hourly"), completion([], { santander_state: santander(true) }));
+    expect(isOpen(bankLoginConditionKey("santander"))).toBe(true);
+    completeIngestRun(requested("hourly"), completion([], { santander_state: santander(true) }));
+    expect(written().filter((m) => m.condition_key === bankLoginConditionKey("santander"))).toHaveLength(1);
+    completeIngestRun(requested("hourly"), completion([], { santander_state: santander(false) }));
+    expect(isOpen(bankLoginConditionKey("santander"))).toBe(false);
+  });
+
+  it("a Turnstile latch raises only when a second one follows the first with no clean read between", () => {
+    const turnstile = { mode: "nightly" as const, outcome: "turnstile" as const, note: null };
+    const clean = { mode: "nightly" as const, outcome: "ok" as const, note: null };
+    completeIngestRun(requested("nightly"), completion([], { lider: turnstile, lider_state: lider("turnstile") }));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(false);
+    completeIngestRun(requested("nightly"), completion([], { lider: clean, lider_state: lider(null) }));
+    completeIngestRun(requested("nightly"), completion([], { lider: turnstile, lider_state: lider("turnstile") }));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(false);
+    // A vetoed hourly between them is no read.
+    completeIngestRun(requested("hourly"), completion([], { lider: { mode: "poll", outcome: "vetoed", note: null }, lider_state: lider("turnstile") }));
+    completeIngestRun(requested("nightly"), completion([], { lider: turnstile, lider_state: lider("turnstile") }));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(true);
+    completeIngestRun(requested("nightly"), completion([], { lider: clean, lider_state: lider(null) }));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(false);
+  });
+
+  it("a rejected Lider clave raises at once; a report without Lider state leaves it", () => {
+    completeIngestRun(requested("hourly"), completion([], { lider_state: lider("login_rejected") }));
+    completeIngestRun(requested("hourly"), completion([]));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(true);
+  });
+
+  it("a dry run raises nothing", () => {
+    completeIngestRun(requested("hourly"), completion([], { dry_run: true, santander_state: santander(true) }));
+    expect(isOpen(bankLoginConditionKey("santander"))).toBe(false);
+  });
+});
+
+describe("conditions the old rule opened", () => {
+  it("a passing unit run no longer resolves ingest:nightly", () => {
+    insertAppMessage("notification", "Daily poll failed", "old", { conditionKey: NIGHTLY_RUN_CONDITION_KEY });
+    completeIngestRun(requested("unit", { poll: "nightly", unit: "afc" }), completion([ok("AFC (apply)", "afc")]));
+    expect(isOpen(NIGHTLY_RUN_CONDITION_KEY)).toBe(true);
+  });
+});

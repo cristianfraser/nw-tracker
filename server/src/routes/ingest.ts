@@ -29,6 +29,8 @@ import { recordManualCardPayment } from "../ccManualPayments.js";
 import { shipmentsToTrack } from "../shipments.js";
 import { withAppMessageJob } from "../appMessages.js";
 import { jobById } from "../jobQueue.js";
+import { recordIngestServiceError } from "../ingestServiceErrors.js";
+import { ingestServiceErrorSchema } from "nw-tracker-contracts/requests/ingestErrors";
 
 export interface IngestRoutesOptions {
   kinds?: readonly IngestKindDefinition[];
@@ -228,6 +230,18 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
     const result = withAppMessageJob(jobId, () => runIngestTask(task as IngestTaskName, request.data));
     console.log(`ingest-tasks: ${task}${request.data.dry_run ? " (dry run)" : ""} — ${result.ok ? "ok" : "FAILED"}`);
     res.json(result);
+  });
+
+  // The ingest service's own process errors (`ingestServiceErrors.ts`): before `/:kind`, which would
+  // read «errors» as a kind.
+  router.post("/errors", (req, res) => {
+    const reported = ingestServiceErrorSchema.safeParse(req.body ?? {});
+    if (!reported.success) {
+      res.status(400).json({ error: "invalid_service_error", message: "Not a service error.", issues: reported.error.issues } satisfies IngestErrorBody);
+      return;
+    }
+    recordIngestServiceError(reported.data);
+    res.json({ ok: true });
   });
 
   // A handler fault reaches the error middleware as a thrown error (or a rejected `prepare`).

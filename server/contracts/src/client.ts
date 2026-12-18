@@ -11,6 +11,7 @@ import {
 import type { IngestKindDefinition } from "./defineKind.js";
 import { INGEST_RUNS_API_PATH, ingestRunCompletionSchema, ingestRunProgressSchema, ingestRunShapeSchema, type IngestRunCompletion, type IngestRunProgress, type IngestRunShape } from "./runs.js";
 import { jobHeartbeatPath } from "./jobs.js";
+import { INGEST_ERRORS_API_PATH, ingestServiceErrorSchema, type IngestServiceError } from "./requests/ingestErrors.js";
 import {
   CC_MANUAL_PAYMENT_TASK,
   ccManualPaymentRequestSchema,
@@ -135,6 +136,8 @@ export interface IngestClient {
   recordManualCardPayment(request: CcManualPaymentRequest): Promise<CcManualPaymentResult>;
   /** The shipments a carrier reader should read now (`tasks.ts`, `shipments_to_track`). */
   shipmentsToTrack(): Promise<ShipmentsToTrackResult>;
+  /** Report one of the ingest service's own process errors (`requests/ingestErrors.ts`). */
+  reportServiceError(error: IngestServiceError): Promise<void>;
 }
 
 export function createIngestClient(options: IngestClientOptions): IngestClient {
@@ -220,6 +223,9 @@ export function createIngestClient(options: IngestClientOptions): IngestClient {
     async shipmentsToTrack() {
       const json = await post(`${INGEST_TASKS_API_PATH}/${SHIPMENTS_TO_TRACK_TASK}`, shipmentsToTrackRequestSchema.parse({}));
       return shipmentsToTrackResultSchema.parse(json);
+    },
+    async reportServiceError(error) {
+      await post(INGEST_ERRORS_API_PATH, ingestServiceErrorSchema.parse(error));
     },
   };
 }

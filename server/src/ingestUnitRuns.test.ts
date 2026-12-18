@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { IngestRunCompletion, IngestRunRequest } from "nw-tracker-contracts";
-import { insertAppMessage } from "./appMessages.js";
 import { HOURLY_RUN_CONDITION_KEY, NIGHTLY_RUN_CONDITION_KEY } from "./dailyRunLog.js";
 import { db } from "./db.js";
 import { enqueueIngestUnitRun, startManualIngestUnitRun, type FeederAnswer } from "./ingestRunScheduler.js";
 import { catalogRuns } from "./ingestCatalog.js";
-import { completeIngestRun, ingestRunById, unitRunsCoverLatestNightlyFailure } from "./ingestRuns.js";
+import { completeIngestRun, ingestRunById } from "./ingestRuns.js";
 import { jobById, listJobsByStatus } from "./jobQueue.js";
 import { jobQueueTick } from "./jobQueueExecutor.js";
 import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js";
@@ -135,56 +134,6 @@ describe("running one unit of a poll", () => {
       expect(written[0]!.title).toContain("AFC");
       expect(written.some((m) => m.condition_key === HOURLY_RUN_CONDITION_KEY || m.condition_key === NIGHTLY_RUN_CONDITION_KEY)).toBe(false);
     }
-  });
-});
-
-describe("a unit run and the open «Daily poll failed»", () => {
-  function nightly(failed: string[], recordedAt = "2099-06-10T03:00:00.000Z", status: "failed" | "lost" = "failed") {
-    const steps = [...failed.map((label) => ({ label, ok: false })), { label: "fine step", ok: true }];
-    db.prepare(
-      `INSERT INTO ingest_runs (kind, slot_at, status, reason, finished_at, recorded_at, steps_json, exit_code) VALUES ('nightly', ?, ?, 'slot', ?, ?, ?, 1)`
-    ).run(recordedAt, status, recordedAt, recordedAt, status === "lost" ? null : JSON.stringify(steps));
-  }
-  function unitRun(steps: { label: string; ok: boolean }[], recordedAt: string, poll = "nightly") {
-    db.prepare(
-      `INSERT INTO ingest_runs (kind, poll, unit, slot_at, status, reason, finished_at, recorded_at, steps_json, exit_code)
-       VALUES ('unit', ?, 'afc', ?, 'done', 'hand', ?, ?, ?, 0)`
-    ).run(poll, recordedAt, recordedAt, recordedAt, JSON.stringify(steps));
-  }
-
-  it("covers the failure only once every failed step has passed in a later unit run", () => {
-    nightly(["AFC (apply)", "AFP UNO (apply)"]);
-    expect(unitRunsCoverLatestNightlyFailure()).toBe(false);
-    unitRun([{ label: "AFC (apply)", ok: true }], "2099-06-10T04:00:00.000Z");
-    expect(unitRunsCoverLatestNightlyFailure()).toBe(false);
-    unitRun([{ label: "AFP UNO (apply)", ok: true }], "2099-06-10T05:00:00.000Z");
-    expect(unitRunsCoverLatestNightlyFailure()).toBe(true);
-    // The newest record of a label decides: a later failure of it uncovers the nightly.
-    unitRun([{ label: "AFC (apply)", ok: false }], "2099-06-10T06:00:00.000Z");
-    expect(unitRunsCoverLatestNightlyFailure()).toBe(false);
-  });
-
-  it("ignores unit runs before the nightly, of the hourly poll, and a lost nightly's synthetic failure", () => {
-    nightly(["AFC (apply)"]);
-    unitRun([{ label: "AFC (apply)", ok: true }], "2099-06-10T02:00:00.000Z");
-    unitRun([{ label: "AFC (apply)", ok: true }], "2099-06-10T04:00:00.000Z", "hourly");
-    expect(unitRunsCoverLatestNightlyFailure()).toBe(false);
-    clear();
-    nightly([], "2099-06-10T03:00:00.000Z", "lost");
-    unitRun([{ label: "AFC (apply)", ok: true }], "2099-06-10T04:00:00.000Z");
-    expect(unitRunsCoverLatestNightlyFailure()).toBe(false);
-  });
-
-  it("resolves the open failure when the unit run that completes the cover passes", async () => {
-    // A nightly recorded before the unit run (which is recorded now).
-    nightly(["AFC (apply)"], "2020-01-01T03:00:00.000Z");
-    insertAppMessage("notification", "Daily poll failed", "AFC failed", { conditionKey: NIGHTLY_RUN_CONDITION_KEY });
-    const f = feeder();
-    enqueueIngestUnitRun("nightly", "afc", AT);
-    await jobQueueTick(AT, { request: f.request, notified: new Set() });
-    completeIngestRun(f.requests[0]!.run_id, report());
-    const open = db.prepare(`SELECT resolved_at FROM app_messages WHERE condition_key = ? AND id > ?`).get(NIGHTLY_RUN_CONDITION_KEY, messageIdFloor) as { resolved_at: string | null };
-    expect(open.resolved_at).not.toBeNull();
   });
 });
 

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { ingestKeyedNoticesSchema } from "./ingestNotices.js";
+import { INGEST_RUN_STEP_LINE_MAX, INGEST_RUN_STEP_NOTICES_MAX, INGEST_RUN_STEP_PROBLEMS_MAX } from "./runLimits.js";
 
 /**
  * The run protocol (docs/ingest-split-plan.md, Phase 2): the server decides WHEN a feeder runs
@@ -210,10 +212,7 @@ export const feederAlreadyRanSchema = z
   .object({ error: z.literal("already_ran"), run_id: z.number().int().positive() })
   .strict();
 
-/** Bounds of a step's `problems` / `notices` (the runner folds what is past them). */
-export const INGEST_RUN_STEP_LINE_MAX = 1000;
-export const INGEST_RUN_STEP_PROBLEMS_MAX = 20;
-export const INGEST_RUN_STEP_NOTICES_MAX = 50;
+export { INGEST_RUN_STEP_LINE_MAX, INGEST_RUN_STEP_NOTICES_MAX, INGEST_RUN_STEP_PROBLEMS_MAX } from "./runLimits.js";
 
 /**
  * One step of a run. Strict: a server refuses a key it does not know, so a field is added as
@@ -253,10 +252,21 @@ export const ingestRunStepSchema = z
     nothing: z.string().min(1).max(INGEST_RUN_STEP_LINE_MAX).optional(),
     /** The unit (`run.units[].id`) the step ran in; left out by a feeder before the run shape. */
     unit: z.string().min(1).optional(),
+    /**
+     * The keyed notices the step judged (`ingestNotices.ts`): the families it evaluated this run and
+     * the `ingest-notice:` keys that stand. Left out when the step judged none, so an older server
+     * still parses the report of a step without them (the skew rule of `notices`). Never in
+     * `notices`: a keyed notice is its own condition, not the run's.
+     */
+    keyed_notices: ingestKeyedNoticesSchema.optional(),
   })
   .strict();
 
 export type IngestRunStep = z.infer<typeof ingestRunStepSchema>;
+
+/** Why Santander's login is latched off (`ingest/src/loginLatch.ts`). */
+export const SANTANDER_LOGIN_LATCHES = ["credentials", "challenge"] as const;
+export type SantanderLoginLatch = (typeof SANTANDER_LOGIN_LATCHES)[number];
 
 /**
  * The feeder's own facts about the bank, read when the run ends; the server decides the next
@@ -269,6 +279,13 @@ export const santanderStateSchema = z.object({
   last_attempt_at: z.iso.datetime({ offset: true }).nullable(),
   last_success_at: z.iso.datetime({ offset: true }).nullable(),
   login_latched: z.boolean(),
+  /**
+   * Why the login is latched, while it is: `credentials` (the clave was rejected; a new one in the
+   * Keychain clears it) or `challenge` (the bank asked to confirm the login; a forced run by hand
+   * clears it). Left out when not latched, and by a feeder before it (`bank-login:santander`
+   * raises on `login_latched` either way).
+   */
+  login_latch: z.enum(SANTANDER_LOGIN_LATCHES).optional(),
 });
 
 export type SantanderState = z.infer<typeof santanderStateSchema>;
