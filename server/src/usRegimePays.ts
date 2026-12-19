@@ -8,6 +8,7 @@
  * bonus is projected, and a last partial period is not prorated (a pay date after the regime's end
  * is not projected).
  */
+import { sumInCurrency } from "./displayUnits.js";
 import { monthEndUtcYmd } from "nw-tracker-contracts";
 import type { UsIncomeRegimeDraftDto } from "nw-tracker-contracts/dto";
 import { RegimeSimulationError } from "./simulatedPayslip.js";
@@ -30,10 +31,10 @@ export type UsRegimePay = { date: UsPayDate; on_file: true; stub: null } | { dat
 
 /** What a simulated stub's deductions are: gastos (taxes, health premiums) or savings (401(k), HSA), as `payslipExpenseLines.ts` reads a real stub. */
 export function usStubDeductionParts(s: SimulatedUsPayStub): { expenses: number; savings: number } {
-  const cents = (x: number) => Math.round(x * 100) / 100;
+  // convention-ok: a simulated US stub is dollars
   return {
-    expenses: cents(s.federal + s.socialSecurity + s.medicare + s.medical + s.dentalVision),
-    savings: cents(s.k401 + s.hsa),
+    expenses: sumInCurrency([s.federal, s.socialSecurity, s.medicare, s.medical, s.dentalVision], "usd"),
+    savings: sumInCurrency([s.k401, s.hsa], "usd"),
   };
 }
 

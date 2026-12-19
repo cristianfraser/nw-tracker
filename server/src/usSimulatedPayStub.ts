@@ -16,6 +16,7 @@
  * (gross − cafeteria, uncapped), supplemental wages (as withheld: supplemental pay plus any regular
  * shortfall the pre-tax deductions left), and elective deferrals (pre-tax and Roth 401(k)).
  */
+import { roundToCurrency } from "./displayUnits.js";
 import { payslipLineKind, type PayslipLineKind, type PayslipLineSide } from "./payslipLineKinds.js";
 import {
   US_PAY_PERIODS_PER_YEAR,
@@ -30,7 +31,7 @@ import {
 import { usStubWageParts, type UsW2Stub } from "./usW2.js";
 
 function cents(x: number): number {
-  return Math.round(x * 100) / 100;
+  return roundToCurrency(x, "usd"); // convention-ok: US tax figures are dollars by law
 }
 
 /** What the employer's stubs of one calendar year paid so far (by pay date). */

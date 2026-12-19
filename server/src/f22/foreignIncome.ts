@@ -77,6 +77,7 @@
  * dividends). No US tax is withheld from a US resident's interest, so it carries no credit.
  * Converted like the dividends: at the 31-December observado.
  */
+import { sumInCurrency } from "../displayUnits.js";
 import { wholeYearWindow, windowWithinYear, type DateWindow } from "../dateWindow.js";
 import { CHILE_US_TREATY_FIRST_INCOME_YEAR, FOREIGN_TAX_CREDIT_CAP } from "../legalParameters.js";
 import { interestFacts } from "../taxFacts/interest.js";
@@ -157,7 +158,6 @@ const EMPTY_SALARY: F22ForeignSalary = {
   provisional: false,
 };
 
-const cents = (x: number) => Math.round(x * 100) / 100;
 
 /**
  * The US salary of `incomeYear` for the F22 at the year-end rate, or zeros without US pay stubs.
@@ -182,11 +182,10 @@ export function foreignSalaryForYear(
   const stubs = heads.map((h): F22ForeignSalaryStub => {
     const lines = h.lines;
     if (lines.length === 0) throw new Error(`F22 ${incomeYear}: US payslip ${h.sourcePdf} has no lines`);
-    const grossUsd = cents(lines.filter((l) => l.side === "haber").reduce((s, l) => s + l.amount, 0));
-    const ficaUsd = cents(
-      lines
-        .filter((l) => l.side === "descuento" && (l.kind === "social_security_tax" || l.kind === "medicare_tax"))
-        .reduce((s, l) => s + l.amount, 0)
+    const grossUsd = sumInCurrency(lines.filter((l) => l.side === "haber").map((l) => l.amount), "usd"); // convention-ok: US tax figures are dollars by law
+    const ficaUsd = sumInCurrency(
+      lines.filter((l) => l.side === "descuento" && (l.kind === "social_security_tax" || l.kind === "medicare_tax")).map((l) => l.amount),
+      "usd" // convention-ok: US tax figures are dollars by law
     );
     return {
       payDate: h.payDate,
@@ -197,7 +196,7 @@ export function foreignSalaryForYear(
       incomeClp: grossUsd * yearEnd.observado,
     };
   });
-  const incomeUsd = cents(stubs.reduce((s, x) => s + x.grossUsd, 0));
+  const incomeUsd = sumInCurrency(stubs.map((x) => x.grossUsd), "usd"); // convention-ok: US tax figures are dollars by law
   const grossClp = Math.round(incomeUsd * yearEnd.observado);
   const read = usTax ? usTax(incomeYear) : null;
   const usTaxUsd = read?.usd ?? 0;
@@ -229,6 +228,6 @@ export function foreignInterestForYear(
       if (f.currency !== "usd") throw new Error(`F22 ${incomeYear}: foreign interest movement ${f.movementId} is in ${f.currency}, expected dollars`); // convention-ok: the F22's foreign-income readers are the US salary and dollar bank interest
       return { date: f.date, movementId: f.movementId, accountId: f.accountId, usd: f.amount };
     });
-  const usd = Math.round(lines.reduce((s, l) => s + l.usd, 0) * 100) / 100;
+  const usd = sumInCurrency(lines.map((l) => l.usd), "usd"); // convention-ok: checked dollars above
   return { lines, usd, clp: Math.round(usd * yearEndObservado) };
 }

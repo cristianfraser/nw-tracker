@@ -8,7 +8,7 @@
  */
 import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
-import { toMinorIn } from "../displayUnits.js";
+import { roundToCurrency, sumStoredIn, toMinorIn } from "../displayUnits.js";
 import { assertF1040Identities, isF1040Line, type F1040Lines } from "./identities.js";
 import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "../movementTransfer.js";
 import { US_FILING_STATUSES, type UsFilingStatus } from "../usLegalParameters.js";
@@ -158,11 +158,11 @@ export function f1040Settlement(taxYear: number): F1040Settlement | null {
         WHERE s.tax_year = ? ORDER BY s.occurred_on, s.id`
     )
     .all(taxYear) as F1040SettlementLink[];
-  const settled = Math.round(links.reduce((s, l) => s + l.amount, 0) * 100) / 100;
+  const settled = sumStoredIn(links.map((l) => l.amount), "usd"); // convention-ok: 1040 settlements are stored in dollars
   return {
     expected,
     links,
     settled,
-    difference: expected && links.length ? Math.round((settled - expected.amount) * 100) / 100 : null,
+    difference: expected && links.length ? roundToCurrency(settled - expected.amount, "usd") : null, // convention-ok: US tax figures are dollars by law
   };
 }

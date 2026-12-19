@@ -5,6 +5,7 @@
  * line 2b of the 1040 (`us1040/draft.ts`) and «otras rentas de fuente extranjera» on the F22
  * (`f22/foreignIncome.ts`). Never a name match.
  */
+import { sumInCurrency } from "./displayUnits.js";
 import { interestFacts } from "./taxFacts/interest.js";
 import { isUsBankDollarPayer } from "./taxFacts/payers.js";
 
@@ -19,5 +20,5 @@ export function usBankInterestForYear(year: number): UsBankInterest {
       if (f.currency !== "usd") throw new Error(`US bank interest: movement ${f.movementId} is in ${f.currency}, expected dollars`); // convention-ok: a US bank account pays dollar interest
       return { date: f.date, movementId: f.movementId, accountId: f.accountId, usd: f.amount };
     });
-  return { lines, usd: Math.round(lines.reduce((s, l) => s + l.usd, 0) * 100) / 100 };
+  return { lines, usd: sumInCurrency(lines.map((l) => l.usd), "usd") }; // convention-ok: checked dollars above
 }

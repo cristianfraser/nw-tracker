@@ -6,6 +6,7 @@
  * beside the return, the filed return and its settlement. A nonresident year is not drafted: the
  * payload says why and carries the W-2s. Server: us1040/draft.ts, us1040/filed.ts.
  */
+import { roundToCurrency, sumInCurrency } from "../displayUnits.js";
 import type {
   UsTaxReturnResponse,
   UsTaxReturnRow,
@@ -186,7 +187,7 @@ export function buildF1040Payload(taxYear: number, todayYmd: string = chileWallC
     fica: {
       social_security: d.fica.socialSecurity,
       medicare: d.fica.medicare,
-      total: Math.round((d.fica.socialSecurity + d.fica.medicare) * 100) / 100,
+      total: sumInCurrency([d.fica.socialSecurity, d.fica.medicare], "usd"), // convention-ok: US tax figures are dollars by law
       additional_medicare_tax: d.additionalMedicareTax,
     },
     rows,
@@ -215,10 +216,10 @@ export function buildF1040Payload(taxYear: number, todayYmd: string = chileWallC
           rows: s.rows.map((r) => ({
             date: r.date,
             instrument: r.instrument,
-            gross_usd: Math.round(r.grossUsd * 100) / 100,
+            gross_usd: roundToCurrency(r.grossUsd, "usd"), // convention-ok: US tax figures are dollars by law
             rate_pct: r.ratePct,
             tax_usd: r.taxUsd,
-            withheld_usd: Math.round(r.withheldUsd * 100) / 100,
+            withheld_usd: roundToCurrency(r.withheldUsd, "usd"), // convention-ok: US tax figures are dollars by law
           })),
           gross_usd: s.grossUsd,
           tax: s.tax,
