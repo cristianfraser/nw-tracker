@@ -54,8 +54,8 @@ const PROBLEM_ORDER: readonly Dj1929ProblemCode[] = [
   "issuer_missing",
 ];
 
-/** A peso figure is compared unrounded; this is float noise, not a peso. */
-const AGREE_EPS_CLP = 1e-6;
+/** A peso figure is compared unrounded: a cent absorbs float noise from summing in another order, never a real difference. */
+const AGREE_EPS_CLP = 0.01;
 
 /** One account's position on the valuation day. */
 export type Dj1929Holding = { accountId: number; ticker: string; units: number; priceUsd: number; priceDate: string };
