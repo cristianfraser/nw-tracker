@@ -82,8 +82,12 @@
   position: sticky;
   top: 0;
   align-self: start;
+  /* dvh follows iOS Safari's URL bar; vh is the viewport with the bar collapsed, which put the
+     sidebar's last rows under the expanded toolbar. vh stays as the fallback. */
   max-height: 100vh;
+  max-height: 100dvh;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -180,6 +184,7 @@
   .layout--with-sidebar:has(.nav-drawer-toggle:checked) {
     overflow: hidden;
     height: 100vh;
+    height: 100dvh;
   }
 }
 
