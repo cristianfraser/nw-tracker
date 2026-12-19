@@ -261,6 +261,51 @@ function MetricsRow({
 }
 
 /**
+ * One phone change line: the key, then the change whole while it fits beside it, short once the two
+ * would overlap (`useRowFit`, with no deposits to give up first).
+ */
+function PhoneChangeRow({
+  keyWord,
+  label,
+  delta,
+  pct,
+  unit,
+  fractionDigits,
+  animated,
+}: {
+  keyWord: string;
+  label: string;
+  delta: number | null;
+  pct: number | null | undefined;
+  unit: DisplayUnit;
+  fractionDigits: number;
+  animated: boolean;
+}) {
+  const fit = useRowFit(true, noDepositsToShorten);
+  return (
+    <div ref={fit.ref} className={styles.phoneRow}>
+      {/* The key is the visible word; a screen reader hears the full name of the figure. */}
+      <span className={styles.phoneKey} aria-hidden>
+        {keyWord}
+      </span>
+      <span className={styles.phoneFigure}>
+        <span className="visually-hidden">{label}</span>
+        <ChangeFigure
+          delta={delta}
+          pct={pct}
+          animated={animated}
+          unit={unit}
+          fractionDigits={fractionDigits}
+          short={fit.shortDelta}
+        />
+      </span>
+    </div>
+  );
+}
+
+function noDepositsToShorten() {}
+
+/**
  * The phone card's change lines (below 880): «Day» and «Month», each a readable key and the change
  * in the chosen display. Year, total and deposits are in the card's sheet.
  */
@@ -275,20 +320,16 @@ function PhoneChangeRows({ metricsByPeriod, pct, unit, animated = true }: Props)
     <div className={styles.root}>
       <DashboardCardsValueGroup>
         {rows.map(({ period, key, label }) => (
-          <div key={period} className={styles.phoneRow}>
-            {/* The key is the visible word; a screen reader hears the full name of the figure. */}
-            <span className={styles.phoneKey} aria-hidden>
-              {key}
-            </span>
-            <span className="visually-hidden">{label}</span>
-            <ChangeFigure
-              delta={roundedMetricDelta(metricsByPeriod[period], unit, "period")}
-              pct={periodPct(pct, period)}
-              animated={animated}
-              unit={unit}
-              fractionDigits={fractionDigits}
-            />
-          </div>
+          <PhoneChangeRow
+            key={period}
+            keyWord={key}
+            label={label}
+            delta={roundedMetricDelta(metricsByPeriod[period], unit, "period")}
+            pct={periodPct(pct, period)}
+            animated={animated}
+            unit={unit}
+            fractionDigits={fractionDigits}
+          />
         ))}
       </DashboardCardsValueGroup>
     </div>

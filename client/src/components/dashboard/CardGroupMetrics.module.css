@@ -149,8 +149,10 @@
 }
 
 /* The change at the card's right edge, like desktop's P/L column. */
-.phoneRow> :last-child {
+.phoneFigure {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
 }
 
 .phoneKey {
