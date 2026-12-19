@@ -215,9 +215,11 @@ worst-case data if the section needs to show the amber state.
    row is per foreign entity, so one summed is the guess; the files may show otherwise.
 
 10. **A non-US security's tax id** (an Irish ETF): ISIN, or its own country's number?
-11. **Fintual's AT2025 file has no dividend row** although the fund paid dividends in 2024 (the
-    ledger books SPY DRIP pairs): Fintual's omission, or none declarable? The comparison will
-    flag it; settle it once.
+11. **Which day dates a dividend.** Fintual dates each dividend by its record date (its
+    `detalle_operaciones.xlsx`); the ledger books it on the payment day, which the F22 reads. The
+    two fall in different years when the record date is in December and the payment in January.
+    (Fintual's AT2025 file has no dividend row, rightly: the position opened in December 2024 and
+    its first record date was 31 January 2025.)
 
 ## Layout (phase 0, 2026-12-19)
 
