@@ -245,8 +245,8 @@ function fintualOrLedgerCuotas(accountId: number, ymd: string, which: "ledger" |
 
 /**
  * The quantity's value in the currency it is priced in: a currency quantity is itself, an
- * instrument is units × its price on the day (a fund rounded to the cent, as its position card
- * prints it). An empty position is 0 without reading a price.
+ * instrument is units × its price on the day (a fund rounded to its quote
+ * currency's coin, `instrumentNativeValue`). An empty position is 0 without reading a price.
  */
 export function qtyMarkNativeValue(
   mark: QtyMark,

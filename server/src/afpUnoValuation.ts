@@ -1,4 +1,5 @@
 import { db } from "./db.js";
+import { HOME_CURRENCY, roundToCurrency } from "./displayUnits.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { transferLegUnitsThroughDate } from "./movementTransfer.js";
 import { assertFundSeriesClp, fundUnitRowOnOrBeforeForDisplay } from "./fundUnitDaily.js";
@@ -65,7 +66,7 @@ export function upsertAfpSpotValuationWithExplicitPx(opts: {
   if (!Number.isFinite(px) || px <= 0) return null;
   const units = afpCuotasCumulativeThroughDate(opts.accountId, asOf);
   if (units <= 0) return null;
-  const value_clp = Math.round(units * px * 100) / 100;
+  const value_clp = roundToCurrency(units * px, HOME_CURRENCY);
   if (!opts.dryRun) {
     db.prepare(
       `INSERT INTO valuations (account_id, as_of_date, value, currency, units_snapshot)

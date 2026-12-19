@@ -7,6 +7,7 @@
  * so every account is valued as cuotas × valor cuota.
  */
 import { db } from "./db.js";
+import { HOME_CURRENCY, roundToCurrency } from "./displayUnits.js";
 import { dbStateMemo } from "./dbStateMemo.js";
 
 export type FintualGoalNav = Readonly<{
@@ -64,7 +65,7 @@ export function writeFintualGoalNavs(
       if (!Number.isFinite(g.navClp) || g.navClp < 0) {
         throw new Error(`fintual_goal_navs: goal ${g.goalId} balance ${g.navClp} is not a non-negative amount`);
       }
-      stmtUpsert.run(g.goalId, g.accountId, Math.round(g.navClp * 100) / 100, "clp", polledYmd); // convention-ok: Fintual goals are peso funds
+      stmtUpsert.run(g.goalId, g.accountId, roundToCurrency(g.navClp, HOME_CURRENCY), "clp", polledYmd); // convention-ok: Fintual goals are peso funds
     }
     for (const id of (stmtAll.all() as FintualGoalNav[]).map((r) => r.goal_id)) {
       if (!seen.has(id)) stmtDelete.run(id);
