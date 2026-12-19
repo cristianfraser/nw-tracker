@@ -4,15 +4,9 @@ dialog.sheet {
   width: min(30rem, calc(100vw - 2rem));
 }
 
-/* The close button: at least 44px square, on the phone as on desktop. */
-dialog.sheet>header button {
-  min-width: 44px;
-  min-height: 44px;
-}
-
 .value {
   display: block;
-  margin-top: var(--space-2xs);
+  margin-top: 0.1rem;
   font-size: var(--dashboard-card-primary-value-font-size);
   font-weight: var(--dashboard-card-primary-value-font-weight);
   color: var(--text);
@@ -26,28 +20,26 @@ dialog.sheet>header button {
 
 .periods th,
 .periods td {
-  padding: 0.3rem 0;
+  padding: 0.12rem 0;
   border: 0;
   text-align: right;
   white-space: nowrap;
 }
 
 .periods thead th {
-  font-weight: 500;
+  font-weight: 400;
   color: var(--muted);
   font-size: var(--font-size-card-meta-sm);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.periods tbody tr+tr>* {
-  border-top: 1px solid var(--hairline);
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 .periods tbody th {
   text-align: start;
   font-weight: 400;
   color: var(--muted);
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 .periods td+td {
@@ -55,22 +47,11 @@ dialog.sheet>header button {
 }
 
 .groups {
-  margin-top: var(--space-md);
+  margin-top: 0.5rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--overlay-hairline);
 }
 
-.openPage {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  min-height: 44px;
-  padding: 0 var(--space-base);
-  color: var(--text);
-  text-decoration: none;
-}
-
-.openPage:hover {
-  text-decoration: underline;
-}
 
 /* Phone: a sheet from the bottom edge, rising on the drawer's curve and leaving quicker. */
 @media (max-width: 879px) {
@@ -79,8 +60,7 @@ dialog.sheet>header button {
     max-width: none;
     margin: auto 0 0;
     max-height: 85dvh;
-    border-bottom: 0;
-    border-radius: 16px 16px 0 0;
+    border-radius: 8px 8px 0 0;
     opacity: 1;
     transform: translateY(100%);
     transition:
@@ -105,7 +85,7 @@ dialog.sheet>header button {
   }
 
   dialog.sheet .body {
-    padding-bottom: calc(var(--space-base) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
   }
 }
 

@@ -1,0 +1,28 @@
+/* A small, light ×: no box, muted until hovered or focused; the hit area stays 1.75rem. `button.close`
+   outranks the library's `.crfrsr-btn` rules (one class each), whatever the stylesheet order. */
+button.close {
+  flex-shrink: 0;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: -0.3rem -0.4rem 0 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+button.close:hover:not(:disabled),
+button.close:focus-visible {
+  background: color-mix(in srgb, #fff 6%, transparent);
+  color: var(--text);
+}
+
+/* Its own quiet ring: a modal opens with focus here, and the app's accent ring would box it again. */
+button.close:focus-visible {
+  outline: 1px solid color-mix(in srgb, #fff 28%, transparent);
+  outline-offset: -1px;
+  box-shadow: none;
+}

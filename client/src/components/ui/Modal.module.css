@@ -3,12 +3,13 @@
   max-width: min(56rem, calc(100vw - 2rem));
   max-height: calc(100vh - 2rem);
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--card-radius);
-  background: var(--surface);
+  border: 0;
+  border-radius: var(--overlay-radius);
+  background: var(--overlay-bg);
   color: var(--text);
-  box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.45);
+  box-shadow: var(--overlay-shadow);
   overflow: hidden;
+  outline: none;
   /* Closing: a quick fade only (`overlay` and `display` keep it in the top layer meanwhile). */
   opacity: 0;
   transition:
@@ -70,17 +71,15 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-base);
-  padding: var(--space-md) var(--space-base);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface2);
+  gap: var(--space-xs);
+  padding: 0.6rem 0.75rem 0.35rem;
 }
 
 .title {
   margin: 0;
-  font-size: var(--font-size-section-title);
+  font-size: var(--font-size-ui);
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.25;
 }
 
 .titleRow {
@@ -90,19 +89,18 @@
 }
 
 .subtitle {
-  margin: var(--space-2xs) 0 0;
-  font-size: var(--font-size-prose-sm);
+  margin: 0.15rem 0 0;
+  font-size: var(--font-size-caption);
   color: var(--muted);
 }
 
 .body {
-  padding: var(--space-base);
+  padding: 0.35rem 0.75rem 0.75rem;
   overflow: auto;
   max-height: min(70vh, calc(100vh - 8rem));
 }
 
 .footer {
   flex-shrink: 0;
-  border-top: 1px solid var(--border);
-  background: var(--surface2);
+  border-top: 1px solid var(--overlay-hairline);
 }

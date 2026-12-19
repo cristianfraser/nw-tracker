@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { cn } from "../../cn";
 import styles from "./Modal.module.css";
 import { Button } from "@crfrsr/ui";
+import { CloseButton } from "./CloseButton";
+import { HeadingLink } from "./HeadingLink";
 
 export type ModalTitleNav = {
   /** Go to the older period; null = already at oldest (button disabled). */
@@ -16,6 +18,8 @@ export type ModalProps = {
   open: boolean;
   onClose: () => void;
   title: string;
+  /** The page the title opens (as a `HeadingLink`); following it closes the dialog. */
+  titleTo?: string;
   subtitle?: ReactNode;
   children: ReactNode;
   /** Pinned below the scrollable body (e.g. bulk actions). */
@@ -33,6 +37,7 @@ export function Modal({
   open,
   onClose,
   title,
+  titleTo,
   subtitle,
   children,
   footer,
@@ -55,6 +60,9 @@ export function Modal({
     if (!el) return;
     if (open && !el.open) {
       el.showModal();
+      // Start on the dialog itself, not its first focusable element (a linked title, the ×): nothing
+      // shows a focus ring until Tab, and Escape closes it as before.
+      el.focus();
     } else if (!open && el.open) {
       el.close();
     }
@@ -82,7 +90,13 @@ export function Modal({
 
   const heading = (
     <h2 id={titleId} className={styles.title} aria-live={titleNav ? "polite" : undefined}>
-      {title}
+      {titleTo ? (
+        <HeadingLink to={titleTo} onClick={() => ref.current?.close()}>
+          {title}
+        </HeadingLink>
+      ) : (
+        title
+      )}
     </h2>
   );
 
@@ -92,6 +106,7 @@ export function Modal({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
+      tabIndex={-1}
       className={cn(styles.dialog, className)}
       onCancel={(e) => {
         e.preventDefault();
@@ -143,14 +158,7 @@ export function Modal({
           )}
           {subtitle ? <p className={styles.subtitle}>{subtitle}</p> : null}
         </div>
-        <Button variant="outline" size="icon"
-          ref={closeBtnRef}
-          aria-label={closeAriaLabel}
-          autoFocus
-          onClick={() => ref.current?.close()}
-        >
-          ×
-        </Button>
+        <CloseButton ref={closeBtnRef} ariaLabel={closeAriaLabel} onClick={() => ref.current?.close()} />
       </header>
       <div className={cn(styles.body, bodyClassName)}>{children}</div>
       {footer ? <footer className={styles.footer}>{footer}</footer> : null}

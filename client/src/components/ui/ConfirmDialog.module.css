@@ -1,12 +1,12 @@
 .message {
-  margin: 0 0 var(--space-base);
-  font-size: var(--font-size-prose-sm);
-  line-height: 1.5;
+  margin: 0 0 var(--space-md);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--space-sm);
+  gap: var(--space-xs);
 }

@@ -649,7 +649,6 @@
     },
     "cardSheet": {
       "details": "Detalle: {{name}}",
-      "openPage": "Abrir página ›",
       "period": "Período",
       "deposits": "Depósitos",
       "change": "P/L"

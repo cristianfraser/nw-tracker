@@ -4,11 +4,11 @@ import { useTranslation } from "../../i18n";
 import { useMortgageUfReminder } from "../../queries/hooks";
 import { formatUfDayPesos } from "../../formatNative";
 import styles from "./MortgageUfReminderToast.module.css";
-import { Button } from "@crfrsr/ui";
+import { CloseButton } from "../ui/CloseButton";
 
 /**
  * Global reminder for the CC-paid mortgage cuota in months where waiting past the cierre is
- * cheaper (UF flat/falling). Manually dismissed — no timeout — and reappears on every route
+ * cheaper (UF flat/falling). Dismissed by its × only — no timeout — and reappears on every route
  * navigation (and naturally on full refresh), so it can't be paid early by mistake. It rises in
  * from its dock's bottom edge and leaves the same way: dismissing marks it `leaving`, and it
  * unmounts when that transition ends.
@@ -61,12 +61,7 @@ export function MortgageUfReminderToast() {
       >
         <div className={styles.header}>
           <strong className={styles.title}>{t("reminders.mortgageUf.title")}</strong>
-          <Button variant="ghost" size="icon"
-            onClick={() => setLeaving(true)}
-            aria-label={t("reminders.mortgageUf.dismiss")}
-          >
-            ×
-          </Button>
+          <CloseButton onClick={() => setLeaving(true)} ariaLabel={t("reminders.mortgageUf.dismiss")} />
         </div>
         <p className={styles.message}>{message}</p>
         {data.mode === "wait" && data.horizon_limited ? (
@@ -74,9 +69,6 @@ export function MortgageUfReminderToast() {
             {t("reminders.mortgageUf.horizonNote", { horizon: data.best_pay_date })}
           </p>
         ) : null}
-        <Button variant="secondary" onClick={() => setDismissed(true)}>
-          {t("reminders.mortgageUf.dismiss")}
-        </Button>
       </div>
     </div>
   );

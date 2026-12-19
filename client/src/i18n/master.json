@@ -1771,7 +1771,6 @@
     },
     "cardSheet": {
       "details": { "en": "Details: {{name}}", "es": "Detalle: {{name}}" },
-      "openPage": { "en": "Open page ›", "es": "Abrir página ›" },
       "period": { "en": "Period", "es": "Período" },
       "deposits": { "en": "Deposits", "es": "Depósitos" },
       "change": { "en": "P/L", "es": "P/L" }

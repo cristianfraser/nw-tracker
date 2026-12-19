@@ -31,10 +31,10 @@ export function ConfirmDialog({
       <p className={styles.message}>{message}</p>
       {error ? <p className="error" role="alert">{error}</p> : null}
       <div className={styles.actions}>
-        <Button variant="secondary" onClick={onCancel}>
+        <Button variant="secondary" size="sm" onClick={onCancel}>
           {cancelLabel}
         </Button>
-        <Button variant="danger"
+        <Button variant="danger" size="sm"
           disabled={confirmDisabled}
           onClick={onConfirm}
         >

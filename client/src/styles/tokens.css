@@ -69,6 +69,13 @@
   /* The 1px light edge round the box, also drawn on the arrow's two slanted sides. */
   --tooltip-edge: color-mix(in srgb, #fff 4%, transparent);
   --tooltip-shadow: 0 0 0 1px var(--tooltip-edge), 0 4px 14px color-mix(in srgb, #fff 9%, transparent);
+  /** Overlays (`Modal` and the card sheet, the notice toast, popovers): the tooltip's black box at
+      a larger size, its light edge a little stronger so it still shows over the dimmed backdrop. */
+  --overlay-bg: var(--tooltip-bg);
+  --overlay-edge: color-mix(in srgb, #fff 11%, transparent);
+  --overlay-hairline: color-mix(in srgb, #fff 7%, transparent);
+  --overlay-shadow: 0 0 0 1px var(--overlay-edge), 0 6px 24px color-mix(in srgb, #fff 6%, transparent);
+  --overlay-radius: 4px;
   --accent: #3d9cf9;
   --accent-dim: #2563a8;
   --positive: #34d399;

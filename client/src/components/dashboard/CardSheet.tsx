@@ -1,5 +1,4 @@
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
 import { cn } from "../../cn";
 import {
   roundedMetricDelta,
@@ -23,11 +22,11 @@ import styles from "./CardSheet.module.css";
 
 /**
  * What a strip card's sheet shows — only figures the card already has (no fetch): its balance,
- * its metrics and %, its breakdown, and its page.
+ * its metrics and %, its breakdown, and its page (the title).
  */
 export type CardSheetContent = {
   title: string;
-  /** The group's page («Open page ›»); none for a page's own summary card. */
+  /** The group's page, opened by the sheet's title; none for a page's own summary card. */
   to?: string;
   /** The balance in `unit`. */
   value: number | null;
@@ -47,7 +46,7 @@ type Row = { period: NavCardPeriod; label: string; deposits: number | null; delt
  * A strip card's sheet (docs/dashboard-mobile-redesign-plan.md, phase 3): a bottom sheet on a
  * phone and a centred dialog from 880 (`Modal`, so focus stays inside, Escape and a backdrop tap
  * close it). Every period × deposits and change in the chosen display (amounts in full: there is
- * room), the groups (every one open, folding only in the sheet), and «Open page ›».
+ * room), the groups (every one open, folding only in the sheet), and its page through the title.
  *
  * Rendered into `document.body`: inside the card it would inherit the card's type and line height,
  * and the card's own state (its reveal scope) is reset here.
@@ -93,6 +92,7 @@ export function CardSheet({
         open={open}
         onClose={onClose}
         title={content.title}
+        titleTo={content.to}
         className={styles.sheet}
         bodyClassName={styles.body}
         closeAriaLabel={t("common.close")}
@@ -108,13 +108,6 @@ export function CardSheet({
               offHours={content.offHours}
             />
           </span>
-        }
-        footer={
-          content.to ? (
-            <Link className={styles.openPage} to={content.to} onClick={onClose}>
-              {t("dashboard.cardSheet.openPage")}
-            </Link>
-          ) : undefined
         }
       >
         <table className={styles.periods}>
