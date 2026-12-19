@@ -13,9 +13,8 @@ import type { BrokerDj1929FileApplyDetails, BrokerDj1929FilePayload } from "nw-t
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
 import { instrumentIssuer, setInstrumentIssuer } from "./instrumentIssuers.js";
-import { raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { judgeDj1929Brokers } from "./dj1929/brokerCheck.js";
+import { judgeDj1929Brokers, settleDj1929Verdict } from "./dj1929/brokerCheck.js";
 
 /** The DJ 1929 is filed in pesos. */
 const FILE_CURRENCY = "clp";
@@ -105,7 +104,6 @@ function settleBrokerComparison(broker: string, taxYear: number): "agrees" | "di
   const verdict = judgeDj1929Brokers(taxYear, chileCalendarTodayYmd()).find((v) => v.broker === broker);
   // A year the app builds no 1929 for (non-resident, departure) lists no broker file.
   if (!verdict) return "not_compared";
-  if (verdict.status === "differs") raiseConditionOnce(verdict.key, verdict.title, verdict.body);
-  else if (verdict.status === "agrees") resolveAppMessages(verdict.key);
+  settleDj1929Verdict(verdict);
   return verdict.status;
 }

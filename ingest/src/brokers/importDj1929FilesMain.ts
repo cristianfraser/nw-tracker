@@ -36,6 +36,8 @@ async function main(): Promise<number> {
       payload = dj1929FilePayload(s);
       const result = await ingestClient().send(brokerDj1929FileKind, payload, { channel: "file", ref: payload.file.sha256, label: name }, { dryRun: !apply });
       d = result.details as BrokerDj1929FileApplyDetails;
+      // A duplicate answers with the first send's details: its comparison is that day's, not today's.
+      if (result.status === "duplicate") d = { ...d, comparison: undefined };
     } catch (err) {
       console.error(`FAILED ${name} — ${describeIngestFailure(err)}`);
       return 1;

@@ -7,10 +7,11 @@
  *
  * Run after a broker file is stored (`brokerDj1929FileApply.ts`, inside the receiver's
  * transaction, so a dry run raises nothing) and nightly in `ledger_integrity_check` for every year
- * with a stored file whose F22 is not filed (`sii_f22_filed`): a ledger change after the file
- * arrived can open it.
+ * with a stored file whose F22 is not filed (`sii_f22_filed`) or with an open key: a ledger change
+ * after the file arrived can open it, and a fix can end it.
  */
 import type { Dj1929BrokerComparison } from "nw-tracker-contracts/dto/taxReturn";
+import { openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "../appMessages.js";
 import { db } from "../db.js";
 import { buildF22Draft } from "../f22/draft.js";
 import { buildDj1929 } from "./build.js";
@@ -63,15 +64,30 @@ export function judgeDj1929Brokers(taxYear: number, todayYmd: string): Dj1929Bro
   }));
 }
 
-/** The años tributarios with a stored broker file whose F22 is not filed: the ones the nightly judges. */
+/**
+ * The años tributarios the nightly judges: each with a stored broker file whose F22 is not filed,
+ * plus each with a `dj1929-broker:` condition still open (a filed year's difference must still be
+ * able to end once the ledger agrees).
+ */
 export function dj1929YearsToJudge(): number[] {
-  return (
+  const unfiled = (
     db
       .prepare(
         `SELECT DISTINCT f.tax_year AS y FROM broker_dj1929_files f
-         WHERE NOT EXISTS (SELECT 1 FROM sii_f22_filed s WHERE s.tax_year = f.tax_year)
-         ORDER BY f.tax_year`
+         WHERE NOT EXISTS (SELECT 1 FROM sii_f22_filed s WHERE s.tax_year = f.tax_year)`
       )
       .all() as { y: number }[]
   ).map((r) => r.y);
+  const open = openAppMessageKeys("dj1929-broker:").map((k) => {
+    const year = Number(k.slice(k.lastIndexOf(":") + 1));
+    if (!Number.isInteger(year)) throw new Error(`DJ 1929: open condition ${k} names no tax year`);
+    return year;
+  });
+  return [...new Set([...unfiled, ...open])].sort((a, b) => a - b);
+}
+
+/** One verdict's condition: `differs` raises once while open, `agrees` resolves, `not_compared` leaves it. */
+export function settleDj1929Verdict(v: Dj1929BrokerVerdict): void {
+  if (v.status === "differs") raiseConditionOnce(v.key, v.title, v.body);
+  else if (v.status === "agrees") resolveAppMessages(v.key);
 }

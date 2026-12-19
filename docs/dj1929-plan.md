@@ -28,6 +28,10 @@ What the build changed from the phases below (the rule is in `.claude/rules/tax.
   Both real files (AT2025, AT2026) agree on a snapshot copy. Gains and losses are compared as the
   F22 frame states them, not re-converted. The condition is settled inside the import's
   transaction and in the nightly `ledger_integrity_check` (section `dj1929`), not a task of its own.
+  Open: gains and losses are compared as the F22 frame states them (±1 peso), never at a broker's
+  basis. Neither real file has a sale (both print 0), so how a broker converts a sale's result is
+  unseen; the first year with a sale at a broker may differ for that reason alone, and the
+  comparer then needs the broker's rule for it.
 
 ## Why
 

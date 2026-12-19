@@ -34,7 +34,15 @@ function summaryOf(t: TFunction, data: Dj1929Payload | undefined, failed: boolea
   if (data.status !== "built") return t("taxReturn.dj1929.summaryNotRequired");
   const assets = data.rows.filter(isAsset);
   const differs = data.brokers.some((b) => b.status === "differs");
-  if (assets.length === 0 || data.totals == null) return t("taxReturn.dj1929.summaryNone");
+  const differsMark = differs ? <span className={styles.bad}> · {t("taxReturn.dj1929.brokers.summaryDiffers")}</span> : null;
+  if (assets.length === 0 || data.totals == null) {
+    return (
+      <>
+        {t("taxReturn.dj1929.summaryNone")}
+        {differsMark}
+      </>
+    );
+  }
   return (
     <>
       <b>
@@ -43,7 +51,7 @@ function summaryOf(t: TFunction, data: Dj1929Payload | undefined, failed: boolea
           value: formatF22Pesos(data.totals.value_dec31_clp),
         })}
       </b>
-      {differs ? <span className={styles.bad}> · {t("taxReturn.dj1929.brokers.summaryDiffers")}</span> : null}
+      {differsMark}
     </>
   );
 }
@@ -90,6 +98,7 @@ function Dj1929Body({ data }: { data: Dj1929Payload }) {
             </li>
           ))}
         </ul>
+        <Dj1929Brokers brokers={data.brokers} />
       </>
     );
   }

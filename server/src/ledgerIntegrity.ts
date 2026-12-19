@@ -43,7 +43,7 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { requireAt } from "./requireAt.js";
 import { liveEvidenceSql } from "./flows/flowEvidence.js";
-import { dj1929YearsToJudge, judgeDj1929Brokers } from "./dj1929/brokerCheck.js";
+import { dj1929YearsToJudge, judgeDj1929Brokers, type Dj1929BrokerVerdict } from "./dj1929/brokerCheck.js";
 import {
   isMovementTransferRow,
   ledgerUnitsDeltaForAccountMovement,
@@ -324,8 +324,10 @@ export function checkUnexplainedFlows(
  * F22 is not filed, against a fresh build. Only a year compared and agreeing resolves its key; a
  * year not compared (blocked, open) or no longer judged (filed) holds its open keys.
  */
-export function checkDj1929Brokers(todayYmd = chileCalendarTodayYmd()): IntegritySection {
-  const verdicts = dj1929YearsToJudge().flatMap((y) => judgeDj1929Brokers(y, todayYmd));
+export function checkDj1929Brokers(
+  todayYmd = chileCalendarTodayYmd(),
+  verdicts: readonly Dj1929BrokerVerdict[] = dj1929YearsToJudge().flatMap((y) => judgeDj1929Brokers(y, todayYmd))
+): IntegritySection {
   const agreeing = new Set(verdicts.filter((v) => v.status === "agrees").map((v) => v.key));
   const differing = verdicts.filter((v) => v.status === "differs");
   const differingKeys = new Set(differing.map((v) => v.key));

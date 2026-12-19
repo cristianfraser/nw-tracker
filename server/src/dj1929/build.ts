@@ -62,8 +62,8 @@ const PROBLEM_ORDER: readonly Dj1929ProblemCode[] = [
 /** A peso figure is compared unrounded: a cent absorbs float noise from summing in another order, never a real difference. */
 const AGREE_EPS_CLP = 0.01;
 
-/** One account's position on the valuation day at one broker (the cash leg of its trades; null: a units row with no cash leg). */
-export type Dj1929Holding = { accountId: number; ticker: string; broker: string | null; units: number; priceUsd: number; priceDate: string };
+/** One account's position on the valuation day. */
+export type Dj1929Holding = { accountId: number; ticker: string; units: number; priceUsd: number; priceDate: string };
 
 /** What the comparison with the brokers' own files reads (a closed year with a stored file only). */
 export type Dj1929CompareFacts = {
@@ -73,6 +73,10 @@ export type Dj1929CompareFacts = {
   rates: readonly Dj1929Rate[];
   /** Each security's as-traded dollar closes on the last days of the year. */
   closes: ReadonlyMap<string, readonly { date: string; priceUsd: number }[]>;
+  /** Each holding's units per broker (the cash leg of its trades, `equityBrokerHoldings`; null: no cash leg). */
+  holdingsByBroker: readonly { ticker: string; broker: string | null; units: number; priceDate: string }[];
+  /** The broker of each sale and dividend movement (its cash leg's `broker_cash` role; null: none). */
+  brokerOfMovement: ReadonlyMap<number, string | null>;
 };
 
 /** What the build reads besides the draft: the positions, the registry and the issuers (`loadDj1929Facts`). */
@@ -83,8 +87,6 @@ export type Dj1929Facts = {
   holdings: readonly Dj1929Holding[];
   symbols: ReadonlyMap<string, { name: string | null; isin: string | null }>;
   issuers: ReadonlyMap<string, { domicile: string; city: string }>;
-  /** The broker of each sale and dividend movement (its cash leg's `broker_cash` role; null: none). */
-  brokerOfMovement: ReadonlyMap<number, string | null>;
   /** The brokers' files stored for the año tributario. */
   brokerFiles: readonly Dj1929StoredFile[];
   /** The comparison's basis inputs: null for an open year or a year with no broker file stored. */
@@ -104,7 +106,7 @@ function holdingAt(accountId: number, ticker: string, ymd: string, settled: bool
   if (price.currency !== "usd") { // convention-ok: the F22's foreign securities are dollar-quoted by its rule
     throw new Error(`DJ 1929: ${ticker} is quoted in ${price.currency}, the 1929 reads dollar securities only`);
   }
-  return { accountId, ticker, broker: null, units: qty.qty, priceUsd: price.price, priceDate: price.as_of };
+  return { accountId, ticker, units: qty.qty, priceUsd: price.price, priceDate: price.as_of };
 }
 
 /** Each account's broker: its first `broker_cash` payer. */
@@ -190,21 +192,28 @@ function yearEndCloses(accountId: number, incomeYear: number): { date: string; p
 export function loadDj1929Facts(draft: Dj1929Draft, todayYmd: string): Dj1929Facts {
   const valuedOn = draft.provisional ? todayYmd : `${draft.incomeYear}-12-31`;
   const accounts = foreignEquityAccounts();
-  const brokerOf = brokerOfAccountMap();
   const holdings: Dj1929Holding[] = [];
   for (const a of accounts) {
     const h = holdingAt(a.accountId, a.ticker.toUpperCase(), valuedOn, !draft.provisional);
-    if (!h) continue;
-    for (const g of equityBrokerHoldings(a.accountId, valuedOn, null)) {
-      holdings.push({ ...h, broker: g.cash_account_id == null ? null : (brokerOf.get(g.cash_account_id) ?? null), units: g.units });
-    }
+    if (h) holdings.push(h);
   }
-  const brokerOfMovement = new Map<number, string | null>();
-  for (const d of draft.foreignShares.disposals) brokerOfMovement.set(d.movementId, brokerOfMovementId(d.movementId, brokerOf));
-  for (const d of draft.dividends) brokerOfMovement.set(d.movementId, brokerOfMovementId(d.movementId, brokerOf));
   const brokerFiles = loadStoredBrokerFiles(draft.taxYear);
   let compare: Dj1929CompareFacts | null = null;
+  // The per-broker split is read only for a comparison: the app's own rows never depend on it.
   if (brokerFiles.length > 0 && !draft.provisional) {
+    const brokerOf = brokerOfAccountMap();
+    const holdingsByBroker: { ticker: string; broker: string | null; units: number; priceDate: string }[] = [];
+    for (const h of holdings) {
+      const groups = equityBrokerHoldings(h.accountId, valuedOn, null);
+      const sum = groups.reduce((s, g) => s + g.units, 0);
+      if (Math.abs(sum - h.units) > 1e-9) throw new Error(`DJ 1929: account ${h.accountId}'s broker groups hold ${sum} units, the account ${h.units}`);
+      for (const g of groups) {
+        holdingsByBroker.push({ ticker: h.ticker, broker: g.cash_account_id == null ? null : (brokerOf.get(g.cash_account_id) ?? null), units: g.units, priceDate: h.priceDate });
+      }
+    }
+    const brokerOfMovement = new Map<number, string | null>();
+    for (const d of draft.foreignShares.disposals) brokerOfMovement.set(d.movementId, brokerOfMovementId(d.movementId, brokerOf));
+    for (const d of draft.dividends) brokerOfMovement.set(d.movementId, brokerOfMovementId(d.movementId, brokerOf));
     const yearEnd = stmtRateOnOrBefore.get(valuedOn) as Dj1929Rate | undefined;
     if (!yearEnd) throw new Error(`DJ 1929: no dólar observado on or before ${valuedOn}`);
     if (yearEnd.clp !== draft.yearEndObservado) throw new Error(`DJ 1929: the observado of ${yearEnd.date} is not the F22's year-end rate`);
@@ -217,6 +226,8 @@ export function loadDj1929Facts(draft: Dj1929Draft, todayYmd: string): Dj1929Fac
       yearEndRate: yearEnd,
       rates: stmtRates.all(`${draft.incomeYear}-12-15`, `${draft.incomeYear + 1}-01-15`) as Dj1929Rate[],
       closes,
+      holdingsByBroker,
+      brokerOfMovement,
     };
   }
   const tickers = new Set(accounts.map((a) => a.ticker.toUpperCase()));
@@ -232,7 +243,6 @@ export function loadDj1929Facts(draft: Dj1929Draft, todayYmd: string): Dj1929Fac
     holdings,
     symbols,
     issuers: instrumentIssuers([...tickers]),
-    brokerOfMovement,
     brokerFiles,
     compare,
   };
@@ -440,10 +450,10 @@ function compareWithBrokers(
     return a;
   };
   const brokerOf = (movementId: number): string | null => {
-    if (!facts.brokerOfMovement.has(movementId)) throw new Error(`DJ 1929: no broker read for movement ${movementId}`);
-    return facts.brokerOfMovement.get(movementId) ?? null;
+    if (!compare.brokerOfMovement.has(movementId)) throw new Error(`DJ 1929: no broker read for movement ${movementId}`);
+    return compare.brokerOfMovement.get(movementId) ?? null;
   };
-  for (const h of facts.holdings) {
+  for (const h of compare.holdingsByBroker) {
     const a = acc(h.broker, h.ticker);
     a.units += h.units;
     a.priceDate = h.priceDate;
