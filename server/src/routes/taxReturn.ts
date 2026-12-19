@@ -5,14 +5,17 @@ import { availableUsTaxYears } from "../us1040/draft.js";
 import { filedF1040TaxYears } from "../us1040/filed.js";
 import { buildF1040Payload } from "../us1040/payload.js";
 import { buildUsEstateExposure, UsEstateIsinMissingError } from "../usEstateExposure.js";
+import { chileWallClockNow } from "../chileDate.js";
+import { F1040_DEADLINE_MM_DD, F22_DEADLINE_MM_DD, openIncomeYear } from "../taxDefaultYear.js";
 
 export function registerTaxReturnRoutes(app: express.Express): void {
   app.get("/api/tax-return", (req, res) => {
     const years = availableF22TaxYears();
     const raw = req.query.tax_year;
-    // Default: the latest year with a filed form, else the current one.
-    const filed = (years.filter((y) => filedTaxYears().includes(y)))[0] ?? years[0]!;
-    const taxYear = raw == null || raw === "" ? filed : Number(raw);
+    // Default: the return being prepared (the año tributario declares the previous calendar year).
+    const filed = filedTaxYears();
+    const open = openIncomeYear(chileWallClockNow().ymd, F22_DEADLINE_MM_DD, (income) => filed.includes(income + 1)) + 1;
+    const taxYear = raw == null || raw === "" ? open : Number(raw);
     if (!years.includes(taxYear)) {
       res.status(400).json({ error: `tax_year must be one of ${years.join(", ")}` });
       return;
@@ -30,10 +33,10 @@ export function registerTaxReturnRoutes(app: express.Express): void {
       return;
     }
     const raw = req.query.tax_year;
-    // Default: the latest year with a filed return, else the latest year.
+    // Default: the return being prepared.
     const filed = filedF1040TaxYears();
-    const fallback = years.find((y) => filed.includes(y)) ?? years[0]!;
-    const taxYear = raw == null || raw === "" ? fallback : Number(raw);
+    const open = openIncomeYear(chileWallClockNow().ymd, F1040_DEADLINE_MM_DD, (y) => filed.includes(y) || !years.includes(y));
+    const taxYear = raw == null || raw === "" ? open : Number(raw);
     if (!years.includes(taxYear)) {
       res.status(400).json({ error: `tax_year must be one of ${years.join(", ")}` });
       return;
