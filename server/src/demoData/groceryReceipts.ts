@@ -12,12 +12,23 @@
  * products (one product per item across both chains, kilo products in kg), leaving a few names for
  * the cleaning workbench.
  *
+ * The prices tell a story for the groceries page's inflation tile (`STORY`): coffee and avocados
+ * climb well above the UF, the oil jumps once, rice gets cheaper, and the tuna can shrinks from
+ * 160 g to 140 g at the same price — a new barcode merged into the same product, contents set, so
+ * the page names it a smaller package. The story is a function of the item and the month only: it
+ * draws nothing, so the streams below never move.
+ *
  * Deterministic: each receipt draws from its own stream (`stream(seed, "grocery|<chain>|<day>|<n>")`).
  */
 import { storeReceiptKind, type StoreReceiptItem } from "nw-tracker-contracts";
 import { applyStoreReceipt } from "../storeReceiptApply.js";
-import { classifyGroceryGroups, updateGroceryProductBaseUnit } from "../groceryProducts.js";
-import { monthOf, type Ymd } from "./person.js";
+import {
+  classifyGroceryGroups,
+  groceryProductDetail,
+  updateGroceryAliasConfig,
+  updateGroceryProductBaseUnit,
+} from "../groceryProducts.js";
+import { monthOf, monthsBetween, type Ymd } from "./person.js";
 import type { MarketReader } from "./market.js";
 import { stream, type Rng } from "./rng.js";
 import type { Ledger } from "./simulate.js";
@@ -47,6 +58,10 @@ type CatalogItem = {
   weighed?: true;
   /** Left out of the classification: the workbench's unclassified names. */
   unclassified?: true;
+  /** Grams per package, set on the product's aliases (the shrinking can). */
+  contentG?: number;
+  /** From `fromMonth` months into the window the package shrinks: a new print and barcode, same price. */
+  shrink?: { fromMonth: number; lider: string; jumbo: string; contentG: number };
 };
 
 const CATALOG: CatalogItem[] = [
@@ -60,7 +75,14 @@ const CATALOG: CatalogItem[] = [
   { product: "Spaghetti 400 g", lider: "SPAGHETTI N5 400G", jumbo: "TALLARIN SPAGHETTI 400G", price: 990 },
   { product: "Salsa de tomate 200 g", lider: "SALSA TOMATE 200G", jumbo: "SALSA DE TOMATE 200 G", price: 590 },
   { product: "Aceite maravilla 1 L", lider: "ACEITE MARAVILLA 1L", jumbo: "ACEITE MARAVILLA 1 LT", price: 2_790 },
-  { product: "Atún en agua 160 g", lider: "ATUN LOMITO AGUA 160G", jumbo: "ATUN LOMITOS AGUA 160G", price: 1_690 },
+  {
+    product: "Atún en agua",
+    lider: "ATUN LOMITO AGUA 160G",
+    jumbo: "ATUN LOMITOS AGUA 160G",
+    price: 1_690,
+    contentG: 160,
+    shrink: { fromMonth: 6, lider: "ATUN LOMITO AGUA 140G", jumbo: "ATUN LOMITOS AGUA 140G", contentG: 140 },
+  },
   { product: "Café molido 250 g", lider: "CAFE MOLIDO 250G", jumbo: "CAFE GRANO MOLIDO 250G", price: 5_490 },
   { product: "Té 100 bolsitas", lider: "TE CEYLAN 100 BOLS", jumbo: "TE NEGRO 100 UN", price: 2_890 },
   { product: "Avena 750 g", lider: "AVENA TRAD 750G", jumbo: "AVENA INSTANTANEA 750G", price: 1_990 },
@@ -86,6 +108,39 @@ function ean13(index: number): string {
 }
 
 const BARCODES = new Map(CATALOG.map((c, i) => [c, c.weighed ? null : ean13(i)]));
+/** The shrunk package's own barcode (numbered after the catalog, so no row's code moves). */
+const SHRUNK_BARCODES = new Map(
+  CATALOG.flatMap((c, i) => (c.shrink ? [[c, ean13(CATALOG.length + i)] as const] : []))
+);
+
+function requireBarcode(map: ReadonlyMap<CatalogItem, string | null>, c: CatalogItem): string {
+  const code = map.get(c);
+  if (code == null) throw new Error(`demo: no barcode for ${c.product}`);
+  return code;
+}
+
+/**
+ * Each story product's price against the UF, by months into the window: a steady climb
+ * (`perMonth`) or one step (`step` from `fromMonth`). Products not listed follow the UF.
+ */
+const STORY: Record<string, { perMonth: number } | { step: number; fromMonth: number }> = {
+  "Café molido 250 g": { perMonth: 0.025 },
+  "Palta Hass": { perMonth: 0.02 },
+  "Aceite maravilla 1 L": { step: 0.22, fromMonth: 5 },
+  "Arroz grado 1 1 kg": { step: -0.15, fromMonth: 4 },
+};
+
+function storyFactor(item: CatalogItem, month: number): number {
+  const s = STORY[item.product];
+  if (!s) return 1;
+  if ("perMonth" in s) return (1 + s.perMonth) ** month;
+  return month >= s.fromMonth ? 1 + s.step : 1;
+}
+
+/** Whether `item` prints as its shrunk package on `day`. */
+function shrunkOn(item: CatalogItem, day: Ymd, p: Prices): boolean {
+  return item.shrink != null && monthsBetween(monthOf(p.base), monthOf(day)) >= item.shrink.fromMonth;
+}
 
 /** The weighed item's kilos stay within what one buys (0,15–3,5 kg). */
 const MIN_KG = 0.15;
@@ -98,7 +153,8 @@ const WEIGHED_RESERVE = { min: 1_500, max: 3_500 };
 type Prices = { base: Ymd; market: MarketReader };
 
 function priceAt(item: CatalogItem, day: Ymd, p: Prices): number {
-  return Math.round((item.price * p.market.uf(day)) / p.market.uf(p.base) / 10) * 10;
+  const story = storyFactor(item, monthsBetween(monthOf(p.base), monthOf(day)));
+  return Math.round((item.price * story * p.market.uf(day)) / p.market.uf(p.base) / 10) * 10;
 }
 
 /** A receipt's items adding up to `amount` (after their own discounts), positions in printed order. */
@@ -120,9 +176,10 @@ function receiptItems(chain: Chain, day: Ymd, amount: number, rs: Rng, prices: P
       misses++;
       continue;
     }
+    const shrunk = shrunkOn(c, day, prices);
     items.push({
-      barcode: BARCODES.get(c)!,
-      description: c[chain],
+      barcode: requireBarcode(shrunk ? SHRUNK_BARCODES : BARCODES, c),
+      description: shrunk && c.shrink ? c.shrink[chain] : c[chain],
       qty: String(qty),
       qty_unit: "un",
       unit_price: price,
@@ -209,18 +266,34 @@ export function writeGroceryReceipts(ledger: Ledger, market: MarketReader): numb
   }
 
   // The catalog: one product per item across both chains, the unclassified rows left for the workbench.
+  // A shrunk package printed in the window is merged into its product, and the product's packages
+  // get their contents, so the page prices it per gram and names the smaller package.
+  const windowMonths = monthsBetween(window.from, window.to);
   for (const c of CATALOG) {
     if (c.unclassified) continue;
     let productId: number | null = null;
     for (const chain of Object.keys(CHAIN_MERCHANT) as Chain[]) {
+      const targets = [{ barcode: BARCODES.get(c) ?? null, description: c[chain] }];
+      if (c.shrink && c.shrink.fromMonth <= windowMonths) {
+        targets.push({ barcode: requireBarcode(SHRUNK_BARCODES, c), description: c.shrink[chain] });
+      }
       const r = classifyGroceryGroups({
         store_chain: chain,
-        targets: [{ barcode: BARCODES.get(c)!, description: c[chain] }],
+        targets,
         ...(productId == null ? { new_product_name: c.product } : { product_id: productId }),
       });
       productId = r.product_id;
     }
-    if (c.weighed) updateGroceryProductBaseUnit(productId!, "kg");
+    if (productId == null) throw new Error(`demo: ${c.product} was not classified`);
+    if (c.weighed) updateGroceryProductBaseUnit(productId, "kg");
+    if (c.contentG != null) {
+      updateGroceryProductBaseUnit(productId, "g");
+      for (const alias of groceryProductDetail(productId).aliases) {
+        const shrunk = c.shrink != null && alias.barcode === SHRUNK_BARCODES.get(c);
+        const grams = shrunk && c.shrink ? c.shrink.contentG : c.contentG;
+        updateGroceryAliasConfig(alias.id, { content_value: grams, content_unit: "g" });
+      }
+    }
   }
   return seen.size;
 }
