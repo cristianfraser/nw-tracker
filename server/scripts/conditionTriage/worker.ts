@@ -13,6 +13,7 @@
  * a child (`child.ts`) on a copy in the triage's work folder.
  */
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,6 +41,7 @@ import type { ChildRequest } from "./child.js";
 import { CALL_LIMITS_MS, type CallRequest } from "./claudeCall.js";
 import { codeAnswerSchema, parseNumstat, patchSizeProblems, privacyHits } from "./codeReview.js";
 import { payloadDifferences } from "./measure.js";
+import { shadowFolder, type ShadowOutcome } from "../../src/conditionTriage/shadowBundles.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const serverDir = path.resolve(here, "..", "..");
@@ -494,10 +496,9 @@ async function triageOne(opts: WorkerOptions, jobId: number, snap: ConditionTria
     return id == null ? outcome(target, "skipped", EPISODE_CLOSED) : outcome(target, "finding", "could not reproduce");
   }
 
-  if (!opts.send) return outcome(target, "skipped", `shadow: reproduced (seed ${reproduced.seed}), would have been sent`);
   const bundle = reproduced.result.bundle;
   if (bundle == null) throw new Error("a reproduction without its bundle");
-  return askModel(opts, jobId, snap, target, workCopy, {
+  const input: ModelInput = {
     name: path.basename(reproduced.file, ".db"),
     reproFile: reproduced.file,
     bundle,
@@ -511,7 +512,72 @@ async function triageOne(opts: WorkerOptions, jobId: number, snap: ConditionTria
     },
     keyAnswers: investigated.answers,
     shown: reproduced.result.answers,
-  });
+  };
+  // The prompt is held to the real slice's terms once more, as written (§1 of docs/card-triage-plan.md).
+  const terms = privacyTermsSchema.parse(await runChild(opts, workCopy, { mode: "privacy_terms", real: input.real }));
+  if (!opts.send) {
+    const kept = saveShadowRecord(opts, jobId, target, input, terms, reproduced);
+    return outcome(target, "skipped", kept.privacy_hits.length > 0 ? `shadow: reproduced (seed ${reproduced.seed}), but its prompt holds ${kept.privacy_hits.join(", ")}: not kept` : `shadow: reproduced (seed ${reproduced.seed}), would have been sent (kept as shadow ${jobId}/${input.name})`);
+  }
+  const hits = promptPrivacyHits(writeCallFiles(scratchFolder(opts, jobId, input.name), opts, input, null), terms);
+  if (hits.length > 0) return outcome(target, "no_answer", `the prompt holds ${hits.join(", ")}: nothing sent`);
+  return askModel(opts, jobId, snap, target, workCopy, input);
+}
+
+/** The real slice's values the prompt holds, by kind (row ids left out: a reproduction's own ids are not real data). */
+function promptPrivacyHits(prompt: string, terms: z.infer<typeof privacyTermsSchema>): string[] {
+  return privacyHits("", [prompt], { ...terms, ids: [] });
+}
+
+/** A folder for a prompt checked before a send, beside the job's work copies (removed with them). */
+function scratchFolder(opts: WorkerOptions, jobId: number, name: string): string {
+  const dir = path.join(opts.triageDir, "work", `prompt-${jobId}-${name}`);
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/**
+ * The shadow record of a verified reproduction (docs/card-triage-plan.md §1): the call folder a send
+ * would write, plus the bundle and the outcome, in `<triage dir>/shadow/<job>/<name>/`. A prompt
+ * holding a real value is not kept (the outcome says so).
+ */
+function saveShadowRecord(
+  opts: WorkerOptions,
+  jobId: number,
+  target: Target,
+  input: ModelInput,
+  terms: z.infer<typeof privacyTermsSchema>,
+  reproduced: { seed: number; widened: boolean; file: string; result: z.output<typeof reproduceSchema> }
+): ShadowOutcome {
+  const dir = shadowFolder(opts.triageDir, jobId, input.name);
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  const prompt = writeCallFiles(dir, opts, input, null);
+  const hits = promptPrivacyHits(prompt, terms);
+  const bytes = fs.readFileSync(reproduced.file);
+  const record: ShadowOutcome = {
+    key: target.key,
+    family: triageFamilySpecOf(target.key)?.prefix ?? "?",
+    job_id: jobId,
+    name: input.name,
+    written_at: new Date().toISOString(),
+    seed: reproduced.seed,
+    widened: reproduced.widened,
+    privacy_hits: hits,
+    reproduction: { file: path.basename(reproduced.file), bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") },
+    real_signature: reproduced.result.verification.real_signature,
+    synthetic_signature: reproduced.result.verification.synthetic_signature,
+  };
+  if (hits.length > 0) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    opts.log(`${target.key}: shadow prompt holds ${hits.join(", ")}; not kept`);
+    return record;
+  }
+  fs.writeFileSync(path.join(dir, "bundle.json"), JSON.stringify(input.bundle, null, 2));
+  // Written last: a record is listed once its outcome is there.
+  fs.writeFileSync(path.join(dir, "outcome.json"), JSON.stringify(record, null, 2));
+  return record;
 }
 
 /** A synthetic reproduction of `real` planted at `file` (a fresh copy of the synthetic person), with the answers scrubbed for it. */
@@ -623,6 +689,12 @@ function prepareCall(opts: WorkerOptions, jobId: number, input: ModelInput, refu
     fs.copyFileSync(input.reproFile, repro);
     fs.chmodSync(repro, 0o444);
   }
+  writeCallFiles(dir, opts, input, refused);
+  return dir;
+}
+
+/** A call's prompt, answer schema and deny list, written into `dir` (the send's and the shadow record's bytes alike); returns the prompt. */
+function writeCallFiles(dir: string, opts: WorkerOptions, input: ModelInput, refused: string | null): string {
   const template = fs.readFileSync(path.join(here, "prompts", "broker.md"), "utf8");
   const databaseLine =
     input.reproFile == null
@@ -638,7 +710,7 @@ function prepareCall(opts: WorkerOptions, jobId: number, input: ModelInput, refu
   fs.writeFileSync(path.join(dir, "prompt.md"), prompt);
   fs.writeFileSync(path.join(dir, "schema.json"), JSON.stringify(jsonSchemaOf("answer")));
   fs.writeFileSync(path.join(dir, "deny.json"), JSON.stringify(opts.denyPaths));
-  return dir;
+  return prompt;
 }
 
 const jsonSchemas: { answer: unknown; code: unknown } = { answer: null, code: null };

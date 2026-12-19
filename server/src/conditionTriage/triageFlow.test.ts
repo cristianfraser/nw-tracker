@@ -22,6 +22,7 @@ import { insertMovement } from "../movementWrites.js";
 import { registerConditionRoutes } from "../routes/conditions.js";
 import { appMessagesAttention } from "../appMessages.js";
 import { withTriage } from "./attention.js";
+import { enqueueConditionTriage } from "./triageQueue.js";
 
 const PREFIX = "vitest triage flow";
 const TICKER = "ZZTF";
@@ -205,6 +206,8 @@ describe("condition triage, over HTTP", () => {
     expect(posted.status).toBe(201);
     expect(posted.body.auto).toMatch(/not applied automatically/);
     completeClaimedJob(firstJob, { ok: true, result: { conditions: [{ key: KEY, episode_message_id: episodeOf(KEY), outcome: "finding", detail: null }], yielded: false, failure: null }, error: null }, new Date());
+    // The job's snapshot of the live database leaves the work folder with the job.
+    expect(fs.readdirSync(path.join(triageDir, "work")).filter((f) => f.endsWith(".db"))).toEqual([]);
 
     const movementsBefore = (db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE to_account_id = ?`).get(stock) as { n: number }).n;
     const preview = await call<ConditionFindingApplyResponse>("POST", `/api/conditions/findings/${posted.body.id}/apply`, { option: "a", dry_run: true });
@@ -310,6 +313,15 @@ describe("condition triage, over HTTP", () => {
       confirmed_in_a_row: 0,
     });
     expect(db.prepare(`SELECT 1 FROM app_messages WHERE title = 'A kind of fix went back to asking'`).get()).toBeDefined();
+  });
+
+  it("keeps a key asked for by hand labelled manual when the pick joins its waiting job", () => {
+    const asked = enqueueConditionTriage({ keys: [KEY], manual: true, reason: `manual: investigate ${KEY}` }, new Date());
+    const joined = enqueueConditionTriage({ keys: [KEY], manual: false, reason: "07:40 pick: 1 condition(s)" }, new Date());
+    expect(joined.id).toBe(asked.id);
+    expect(joined.enqueued_by).toBe("manual");
+    expect(joined.reason).toBe(`manual: investigate ${KEY}; 07:40 pick: 1 condition(s)`);
+    db.prepare(`DELETE FROM jobs WHERE id = ?`).run(asked.id);
   });
 
   it("refuses a finding for an episode that is not the open one", async () => {

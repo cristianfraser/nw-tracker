@@ -64,13 +64,15 @@ export function enqueueConditionTriage(
     manual_keys: input.manual ? union(before.manual_keys, input.keys) : before.manual_keys,
     reviews,
   };
+  // A coalesced job keeps what it was queued for: its reason joins the waiting one's, and a key asked for by hand keeps it manual.
+  const reason = waiting && waiting.reason !== input.reason ? `${waiting.reason}; ${input.reason}` : input.reason;
   const { job } = enqueueJob(
     {
       kind: CONDITION_TRIAGE_KIND,
       dedupe_key: CONDITION_TRIAGE_KIND,
       payload,
-      enqueued_by: input.manual ? "manual" : "condition-triage",
-      reason: input.reason,
+      enqueued_by: input.manual || payload.manual_keys.length > 0 || waiting?.enqueued_by === "manual" ? "manual" : "condition-triage",
+      reason,
       // A manual key (or a review the user asked for) starts the waiting job at once; a coalesced job keeps the earliest start.
       not_before: input.manual ? null : (input.notBefore ?? null),
     },
@@ -150,8 +152,26 @@ export async function takeTriageSnapshot(jobId: number, now: Date): Promise<Cond
   return { path: snap.path, taken_at: now.toISOString(), change_head: head, targets: triageTargetsOfJob(job, now), reviews };
 }
 
+/**
+ * The job's databases in the work folder (the snapshot of the live database, the work copies, the
+ * reproductions; files only, the call folders stay until the next snapshot), removed once the job
+ * ends however it ends: two copies of the real database must not wait a day for the next snapshot.
+ */
+export function removeTriageWorkFiles(): number {
+  const dir = conditionTriageWorkDir();
+  if (!fs.existsSync(dir)) return 0;
+  let removed = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile() && !(entry.isDirectory() && entry.name.startsWith("prompt-"))) continue;
+    fs.rmSync(path.join(dir, entry.name), { recursive: true, force: true });
+    removed += 1;
+  }
+  return removed;
+}
+
 /** A triage job written off as lost: an attempt that failed on each open condition its payload names. */
 export function recordLostTriageJob(job: JobRow, error: string): void {
+  removeTriageWorkFiles();
   const p = conditionTriageJobPayloadSchema.parse(jobPayload(job));
   for (const key of union(p.keys, p.manual_keys)) {
     const episode = openEpisode(key);
@@ -166,6 +186,7 @@ export function recordLostTriageJob(job: JobRow, error: string): void {
  * condition is raised or resolved.
  */
 export function onConditionTriageJobComplete(job: JobRow, request: { ok: boolean; result: Record<string, unknown> | null; error: string | null }, now: Date): void {
+  removeTriageWorkFiles();
   const result = request.result == null ? null : conditionTriageJobResultSchema.parse(request.result);
   for (const c of result?.conditions ?? []) {
     if (c.outcome === "finding") continue;

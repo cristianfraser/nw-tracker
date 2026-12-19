@@ -173,8 +173,10 @@ export function pruneAppMessagesAfterDailySnapshot(now: Date = new Date()): void
   const pruned = pruneAppMessages(now);
   const triage = pruneConditionTriage();
   lastMessagePruneChileYmd = today;
-  if (triage.lists + triage.answers + triage.attempts > 0) {
-    console.log(`db-backup: pruned ${triage.lists} broker list(s), ${triage.answers} triage answer(s) and ${triage.attempts} triage attempt(s)`);
+  if (triage.lists + triage.answers + triage.attempts + triage.shadow > 0) {
+    console.log(
+      `db-backup: pruned ${triage.lists} broker list(s), ${triage.answers} triage answer(s), ${triage.attempts} triage attempt(s) and ${triage.shadow} shadow job folder(s)`
+    );
   }
   if (pruned.logs + pruned.notifications > 0) {
     console.log(`db-backup: pruned ${pruned.logs} log message(s) and ${pruned.notifications} read notification(s)`);

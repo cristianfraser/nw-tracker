@@ -454,6 +454,28 @@ describe("the triage worker", () => {
     expect(modelCalls).toBe(0);
     expect(findingsOf(key)).toEqual([]);
     expect(jobResult(jobId ?? 0).result).toContain("shadow: reproduced");
+    expect(jobResult(jobId ?? 0).result).toContain(`kept as shadow ${jobId}/`);
+
+    // What would have been sent is kept for review: listed, served file by file, never the real ticker or days.
+    const listed = await call<{ records: { key: string; job_id: number; name: string; privacy_hits: string[]; files: string[]; reproduction: { sha256: string } }[] }>(
+      "GET",
+      "/api/conditions/triage/shadow"
+    );
+    const record = listed.body.records.find((r) => r.key === key && r.job_id === jobId);
+    if (record == null) throw new Error("no shadow record of the job");
+    expect(record.privacy_hits).toEqual([]);
+    expect(record.files).toEqual(["prompt.md", "schema.json", "deny.json", "bundle.json", "outcome.json"]);
+    expect(record.reproduction.sha256).toMatch(/^[0-9a-f]{64}$/);
+    const prompt = await fetch(`${base}/api/conditions/triage/shadow/${jobId}/${record.name}/prompt.md`);
+    expect(prompt.status).toBe(200);
+    const text = await prompt.text();
+    expect(text).toContain(`repro-${jobId}`);
+    expect(text).not.toContain(SHADOW_TICKER);
+    expect(text).not.toContain("2025-05-12");
+    expect((await fetch(`${base}/api/conditions/triage/shadow/${jobId}/${record.name}/..%2F..%2Fwork`)).status).toBe(404);
+    expect((await fetch(`${base}/api/conditions/triage/shadow/${jobId}/${record.name}/notes.txt`)).status).toBe(404);
+    // The job's databases left the work folder with the job (the snapshot of the live database first).
+    expect(fs.readdirSync(path.join(triageDir, "work")).filter((f) => f.endsWith(".db"))).toEqual([]);
   });
 
   it("fails the job when the CLI is not installed: no other condition would get an answer either", { timeout: 180_000 }, async () => {

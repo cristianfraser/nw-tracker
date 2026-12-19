@@ -34,6 +34,7 @@ import {
 } from "../conditionTriage/findings.js";
 import { autoFixesView, setFixPatternMode } from "../conditionTriage/ladder.js";
 import { acknowledgeReview, markReviewBuilding, reviewCaptureFile, reviewOf, storeReview } from "../conditionTriage/reviews.js";
+import { listShadowRecords, shadowRecordFile } from "../conditionTriage/shadowBundles.js";
 import { enqueueConditionTriage, investigateNow, takeTriageSnapshot, triageShouldYield } from "../conditionTriage/triageQueue.js";
 import { serverConfig } from "../config.js";
 import { ingestAuthMiddleware, type IngestAuthConfig } from "../ingestAuth.js";
@@ -128,6 +129,18 @@ export function registerConditionRoutes(app: express.Express, options: { auth?: 
     writeHandler((req, res) => {
       const { option } = parseBody(conditionFixReviewAcknowledgeSchema, req);
       res.json(acknowledgeReview(idParam(req), option));
+    })
+  );
+  // What the shadow period would have sent (docs/card-triage-plan.md §1).
+  app.get("/api/conditions/triage/shadow", (_req, res) => {
+    res.json({ records: listShadowRecords() });
+  });
+  app.get(
+    "/api/conditions/triage/shadow/:job/:name/:file",
+    writeHandler((req, res) => {
+      const job = Number(req.params.job);
+      if (!Number.isInteger(job) || job <= 0) throw new InputError("job must be a positive integer");
+      res.sendFile(shadowRecordFile(job, String(req.params.name), String(req.params.file)), { headers: { "cache-control": "private, no-store" } });
     })
   );
   app.get("/api/conditions/auto-fixes", (_req, res) => {
