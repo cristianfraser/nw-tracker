@@ -112,10 +112,11 @@
 }
 
 /* «Both»: the amount, then the % chip (`ChangeFigure`). */
+/* The amount and its % chip: almost touching (the chip's box keeps them apart). */
 .both {
   display: inline-flex;
   align-items: baseline;
-  gap: 0.3em;
+  gap: 0.12em;
   white-space: nowrap;
 }
 
