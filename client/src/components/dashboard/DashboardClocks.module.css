@@ -121,6 +121,11 @@
   font-size: clamp(var(--font-size-card-label), 7cqi, 0.85rem);
 }
 
+/* The monospace colon takes a digit's width: pull the digits in around it. */
+.row .sep {
+  margin-inline: -0.08em;
+}
+
 .row .time {
   font-size: clamp(1rem, 24cqi, 1.2rem);
 }
