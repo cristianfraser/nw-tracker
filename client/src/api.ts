@@ -70,6 +70,10 @@ function codedErrorMessage(body: Record<string, unknown>): string | null {
   if (body.code === "checking_ledger_contradicted" && typeof body.month === "string") {
     return i18n.t("accountDetail.checking.ledgerContradicted", { month: body.month });
   }
+  // A held stock whose instrument has no ISIN on file (server: `usEstateExposure.ts`).
+  if (body.code === "isin_missing" && Array.isArray(body.tickers)) {
+    return i18n.t("taxReturn.estate.isinMissing", { tickers: body.tickers.join(", ") });
+  }
   return null;
 }
 
@@ -1094,6 +1098,7 @@ export const api = {
     ),
   usTaxReturn: (taxYear: number) =>
     j<import("./types").UsTaxReturnResponse>(`/api/tax-return/us?tax_year=${taxYear}`),
+  usEstateExposure: () => j<import("./types").UsEstateExposureResponse>("/api/tax/us-estate-exposure"),
   movementMirrorCandidates: () =>
     j<import("./types").MovementMirrorCandidatesResponse>("/api/movement-mirrors/candidates"),
   convertMovementMirrors: (pairs: import("./types").MirrorPairRef[]) =>

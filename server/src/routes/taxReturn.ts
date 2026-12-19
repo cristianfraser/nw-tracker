@@ -4,6 +4,7 @@ import { availableF22TaxYears, buildF22Payload, filedTaxYears } from "../f22/pay
 import { availableUsTaxYears } from "../us1040/draft.js";
 import { filedF1040TaxYears } from "../us1040/filed.js";
 import { buildF1040Payload } from "../us1040/payload.js";
+import { buildUsEstateExposure, UsEstateIsinMissingError } from "../usEstateExposure.js";
 
 export function registerTaxReturnRoutes(app: express.Express): void {
   app.get("/api/tax-return", (req, res) => {
@@ -38,5 +39,15 @@ export function registerTaxReturnRoutes(app: express.Express): void {
       return;
     }
     res.json(buildF1040Payload(taxYear));
+  });
+
+  // Its own request, so a held stock without an ISIN never breaks the F22 or the 1040.
+  app.get("/api/tax/us-estate-exposure", (_req, res) => {
+    try {
+      res.json(buildUsEstateExposure());
+    } catch (err) {
+      if (!(err instanceof UsEstateIsinMissingError)) throw err;
+      res.status(409).json({ error: err.message, code: "isin_missing", tickers: err.tickers });
+    }
   });
 }

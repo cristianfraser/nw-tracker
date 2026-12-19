@@ -37,9 +37,15 @@ export type DemoInstrument = {
   shortName?: string;
   /** The exchange's trading unit: a Tokyo share trades in 100s, a Hong Kong one in its board lot (default 1). */
   boardLot?: number;
+  /**
+   * The instrument's ISIN, a public fact looked up 2026-12-18 (issuer pages, justETF, exchange
+   * listings): the US estate-tax meter decides situs from its country. Absent only where none was
+   * confirmed (the Santiago IPSA ETF) and for coins, which have none.
+   */
+  isin?: string;
 };
 
-const us = (ticker: string, firstUse: Ymd, name: string, instrument_type: "EQUITY" | "ETF"): DemoInstrument => ({
+const us = (ticker: string, firstUse: Ymd, name: string, instrument_type: "EQUITY" | "ETF", isin: string): DemoInstrument => ({
   ticker,
   firstUse,
   market_kind: "nyse",
@@ -47,20 +53,21 @@ const us = (ticker: string, firstUse: Ymd, name: string, instrument_type: "EQUIT
   display_symbol: ticker,
   name,
   instrument_type,
+  isin,
 });
 
 /** Every ticker the person holds, with the first day the story needs its price and its declared facts. */
 export const DEMO_TICKERS: DemoInstrument[] = [
-  us("SPY", "2018-05-01", "SPDR S&P 500 ETF Trust", "ETF"),
-  us("AAPL", "2019-03-01", "Apple Inc.", "EQUITY"),
-  us("AMD", "2019-07-01", "Advanced Micro Devices, Inc.", "EQUITY"),
-  us("MSFT", "2020-04-01", "Microsoft Corporation", "EQUITY"),
-  us("ZM", "2020-10-01", "Zoom Communications, Inc.", "EQUITY"),
-  us("NVDA", "2021-03-01", "NVIDIA Corporation", "EQUITY"),
-  us("INTC", "2021-04-01", "Intel Corporation", "EQUITY"),
-  us("OILK", "2026-05-01", "ProShares K-1 Free Crude Oil ETF", "ETF"),
-  us("LNG", "2026-05-01", "Cheniere Energy, Inc.", "EQUITY"),
-  us("SGOV", "2024-05-01", "iShares 0-3 Month Treasury Bond ETF", "ETF"),
+  us("SPY", "2018-05-01", "SPDR S&P 500 ETF Trust", "ETF", "US78462F1030"),
+  us("AAPL", "2019-03-01", "Apple Inc.", "EQUITY", "US0378331005"),
+  us("AMD", "2019-07-01", "Advanced Micro Devices, Inc.", "EQUITY", "US0079031078"),
+  us("MSFT", "2020-04-01", "Microsoft Corporation", "EQUITY", "US5949181045"),
+  us("ZM", "2020-10-01", "Zoom Communications, Inc.", "EQUITY", "US98980L1017"),
+  us("NVDA", "2021-03-01", "NVIDIA Corporation", "EQUITY", "US67066G1040"),
+  us("INTC", "2021-04-01", "Intel Corporation", "EQUITY", "US4581401001"),
+  us("OILK", "2026-05-01", "ProShares K-1 Free Crude Oil ETF", "ETF", "US74347G8042"),
+  us("LNG", "2026-05-01", "Cheniere Energy, Inc.", "EQUITY", "US16411R2085"),
+  us("SGOV", "2024-05-01", "iShares 0-3 Month Treasury Bond ETF", "ETF", "US46436E7186"),
   {
     ticker: "CFIETFIPSA.SN",
     firstUse: "2025-06-01",
@@ -71,15 +78,15 @@ export const DEMO_TICKERS: DemoInstrument[] = [
     instrument_type: "ETF",
   },
   // The Irish UCITS ETFs on the LSE's USD lines, held at IBKR as a Chilean resident (2023-05 → 2024-03).
-  { ticker: "CSPX.L", firstUse: "2023-05-01", market_kind: "london", quote_currency: "usd", display_symbol: "CSPX", name: "iShares Core S&P 500 UCITS ETF USD (Acc)", instrument_type: "ETF" },
-  { ticker: "VWRA.L", firstUse: "2023-05-01", market_kind: "london", quote_currency: "usd", display_symbol: "VWRA", name: "Vanguard FTSE All-World UCITS ETF USD Accumulation", instrument_type: "ETF" },
+  { ticker: "CSPX.L", firstUse: "2023-05-01", market_kind: "london", quote_currency: "usd", display_symbol: "CSPX", name: "iShares Core S&P 500 UCITS ETF USD (Acc)", instrument_type: "ETF", isin: "IE00B5BMR087" },
+  { ticker: "VWRA.L", firstUse: "2023-05-01", market_kind: "london", quote_currency: "usd", display_symbol: "VWRA", name: "Vanguard FTSE All-World UCITS ETF USD Accumulation", instrument_type: "ETF", isin: "IE00BK5BQT80" },
   // The memory play (2025-06, at IBKR): the two Korean memory makers on the Korea Exchange, in won.
-  { ticker: "000660.KS", firstUse: "2025-06-01", market_kind: "seoul", quote_currency: "krw", display_symbol: "000660", shortName: "SK hynix", name: "SK hynix Inc.", instrument_type: "EQUITY" },
-  { ticker: "005930.KS", firstUse: "2025-06-01", market_kind: "seoul", quote_currency: "krw", display_symbol: "005930", shortName: "Samsung", name: "Samsung Electronics Co., Ltd.", instrument_type: "EQUITY" },
+  { ticker: "000660.KS", firstUse: "2025-06-01", market_kind: "seoul", quote_currency: "krw", display_symbol: "000660", shortName: "SK hynix", name: "SK hynix Inc.", instrument_type: "EQUITY", isin: "KR7000660001" },
+  { ticker: "005930.KS", firstUse: "2025-06-01", market_kind: "seoul", quote_currency: "krw", display_symbol: "005930", shortName: "Samsung", name: "Samsung Electronics Co., Ltd.", instrument_type: "EQUITY", isin: "KR7005930003" },
   // The rest of the chip play (2025-09 → 12, at IBKR): chip equipment in Tokyo and the foundry in Hong Kong, in board lots.
-  { ticker: "8035.T", firstUse: "2025-09-01", market_kind: "tokyo", quote_currency: "jpy", display_symbol: "8035", shortName: "Tokyo Electron", name: "Tokyo Electron Limited", instrument_type: "EQUITY", boardLot: 100 },
-  { ticker: "6857.T", firstUse: "2025-09-01", market_kind: "tokyo", quote_currency: "jpy", display_symbol: "6857", shortName: "Advantest", name: "Advantest Corporation", instrument_type: "EQUITY", boardLot: 100 },
-  { ticker: "0981.HK", firstUse: "2025-09-01", market_kind: "hong_kong", quote_currency: "hkd", display_symbol: "0981", shortName: "SMIC", name: "Semiconductor Manufacturing International Corporation", instrument_type: "EQUITY", boardLot: 500 },
+  { ticker: "8035.T", firstUse: "2025-09-01", market_kind: "tokyo", quote_currency: "jpy", display_symbol: "8035", shortName: "Tokyo Electron", name: "Tokyo Electron Limited", instrument_type: "EQUITY", boardLot: 100, isin: "JP3571400005" },
+  { ticker: "6857.T", firstUse: "2025-09-01", market_kind: "tokyo", quote_currency: "jpy", display_symbol: "6857", shortName: "Advantest", name: "Advantest Corporation", instrument_type: "EQUITY", boardLot: 100, isin: "JP3122400009" },
+  { ticker: "0981.HK", firstUse: "2025-09-01", market_kind: "hong_kong", quote_currency: "hkd", display_symbol: "0981", shortName: "SMIC", name: "Semiconductor Manufacturing International Corporation", instrument_type: "EQUITY", boardLot: 500, isin: "KYG8020E1199" },
   { ticker: BTC_TICKER, firstUse: "2018-06-01", market_kind: "crypto24", quote_currency: "usd", display_symbol: BTC_TICKER, name: "Bitcoin USD", instrument_type: "CRYPTOCURRENCY" },
   { ticker: ETH_TICKER, firstUse: "2020-06-01", market_kind: "crypto24", quote_currency: "usd", display_symbol: ETH_TICKER, name: "Ethereum USD", instrument_type: "CRYPTOCURRENCY" },
 ];
@@ -93,6 +100,7 @@ export function demoInstrumentFacts(i: DemoInstrument): InstrumentFacts {
     name: i.name,
     instrument_type: i.instrument_type,
     display_symbol: i.display_symbol,
+    isin: i.isin ?? null,
   };
 }
 

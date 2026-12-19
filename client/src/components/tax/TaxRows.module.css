@@ -550,3 +550,44 @@
     white-space: normal;
   }
 }
+
+/* ---- US estate-tax meter (UsEstateExposureSection) ---- */
+
+/* The counted value against the filing threshold (the bar's end), the ambiguous part lighter
+   beyond it; both capped at the bar. */
+.estateBar {
+  position: relative;
+  height: 0.5rem;
+  max-width: 26rem;
+  margin: 0.6rem 0;
+  border-radius: 999px;
+  background: var(--hairline);
+  overflow: hidden;
+}
+
+.estateCounted,
+.estateAmbiguous {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+}
+
+.estateCounted {
+  width: var(--estate-counted);
+  background: var(--accent);
+}
+
+.estateAmbiguous {
+  width: var(--estate-ambiguous);
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.estateOver {
+  background: var(--negative);
+}
+
+.estateClassHead {
+  margin: 0.8rem 0 0.2rem;
+  font-size: var(--font-size-card-meta);
+  color: var(--muted);
+}
