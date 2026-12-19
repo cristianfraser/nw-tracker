@@ -84,11 +84,11 @@
 }
 
 .row .city {
-  font-size: clamp(var(--font-size-card-label), 9cqi, 1.1rem);
+  font-size: clamp(var(--font-size-card-label), 7cqi, 0.85rem);
 }
 
 .row .time {
-  font-size: clamp(1.05rem, 24cqi, 1.5rem);
+  font-size: clamp(1rem, 24cqi, 1.2rem);
 }
 
 /* The phone: one line atop the page, above the activity banner, scrolling with it; sideways when
