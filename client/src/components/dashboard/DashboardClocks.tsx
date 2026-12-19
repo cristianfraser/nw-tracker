@@ -41,7 +41,7 @@ function DashboardClock({ clock, now }: { clock: DashboardClockDto; now: Date })
         <span className={styles.city}>{face.label}</span>
         <span className={styles.offset}>{face.offset}</span>
       </span>
-      <span className={cn("mono", styles.time)}>{face.time}</span>
+      <span className={cn("mono", styles.time)}><BlinkingTime time={face.time} /></span>
     </span>
   );
   return (
@@ -62,5 +62,22 @@ function DashboardClock({ clock, now }: { clock: DashboardClockDto; now: Date })
         {body}
       </Tooltip>
     </li>
+  );
+}
+
+/** The time with its separator blinking once a second (lit and still under reduced motion); a screen
+ * reader hears the whole time once. */
+function BlinkingTime({ time }: { time: string }) {
+  const sep = /\D/.exec(time);
+  if (!sep) return time;
+  return (
+    <>
+      <span className="visually-hidden">{time}</span>
+      <span aria-hidden="true">
+        {time.slice(0, sep.index)}
+        <span className={styles.sep}>{sep[0]}</span>
+        {time.slice(sep.index + 1)}
+      </span>
+    </>
   );
 }

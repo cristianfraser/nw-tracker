@@ -39,6 +39,23 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The time's separator blinks once a second; under reduced motion it stays lit. */
+.sep {
+  animation: clock-sep-blink 1s steps(1, end) infinite;
+}
+
+@keyframes clock-sep-blink {
+  50% {
+    opacity: 0.15;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sep {
+    animation: none;
+  }
+}
+
 .offset {
   color: var(--muted);
   white-space: nowrap;
