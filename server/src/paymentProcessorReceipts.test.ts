@@ -166,6 +166,28 @@ describe("matchPaymentReceipts: shipments and order confirmations", () => {
     expect(byPurchaseKey.get("gift-card")?.message_id).toBe("o2");
     expect(unpaired).toEqual({ no_line: 1 }); // the 143.58 shipment; o1 is not missing a line
   });
+
+  it("adds receipts of one order abroad in their own currency's coins and pairs the line printing that sum", () => {
+    const brl = (id: string, paidAt: string, amount: number): StoredPaymentReceipt => ({
+      ...receipt(id, paidAt, amount, "uber"),
+      currency: "brl",
+      order_ref: "uber-trip:2036-10-17 16:07",
+    });
+    const { byPurchaseKey } = matchPaymentReceipts(
+      [brl("b1", "2036-10-17 16:30", 26.08), brl("b2", "2036-10-17 16:40", 28.53)],
+      [line("trip", "2036-10-17", 9800, "UBER* TRIP", { amount_usd: 10.9, amount_orig: 54.61 })]
+    );
+    expect(byPurchaseKey.get("trip")).toMatchObject({ amount: 54.61, currency: "brl" });
+  });
+
+  it("refuses to add a receipt amount that is not a whole coin of its currency", () => {
+    expect(() =>
+      matchPaymentReceipts(
+        [usd("s1", "2036-09-16 14:49", 26.085, "amazon", "114-1"), usd("s2", "2036-09-17 05:23", 28.53, "amazon", "114-1")],
+        [usdLine("both", "2036-09-17", 54.615)]
+      )
+    ).toThrow(/26.085 is not a whole coin/);
+  });
 });
 
 describe("matchPaymentReceipts: Uber trip summaries", () => {
