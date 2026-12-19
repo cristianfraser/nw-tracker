@@ -3,12 +3,13 @@ import { db } from "./db.js";
 import {
   assertStoredIpcMatchesFetch,
   nextIpcMonth,
+  verifyContiguousIpcMonths,
   verifyIpcIndexAgainstVariation,
 } from "./ipcSeries.js";
-import { writeVerifiedIpcRows } from "./sbifSyncDb.js";
+import { maxIpcDivisionMonth, writeVerifiedIpcDivisionRows, writeVerifiedIpcRows } from "./sbifSyncDb.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 
-const restoreTables = snapshotTables(["ipc_daily"]);
+const restoreTables = snapshotTables(["ipc_daily", "ipc_division_monthly"]);
 afterAll(() => restoreTables());
 
 // Index levels as the Banco Central prints them (8 significant decimals) and the variation it
@@ -97,5 +98,54 @@ describe("writeVerifiedIpcRows", () => {
     expect(db.prepare(`SELECT COUNT(*) AS n FROM ipc_daily`).get()).toEqual({ n: 1 });
     expect(writeVerifiedIpcRows(rows, { replace: true, dryRun: false })).toBe(3);
     expect(db.prepare(`SELECT COUNT(*) AS n FROM ipc_daily`).get()).toEqual({ n: 3 });
+  });
+});
+
+describe("verifyContiguousIpcMonths (a division index with no published variation)", () => {
+  it("returns contiguous positive months starting at the asked one", () => {
+    expect(verifyContiguousIpcMonths("2025-12-01", [
+      { date: "2025-12-01", value: 110.5 },
+      { date: "2026-01-01", value: 111.25 },
+    ])).toEqual([
+      { date: "2025-12-01", ipcIndex: 110.5 },
+      { date: "2026-01-01", ipcIndex: 111.25 },
+    ]);
+  });
+
+  it("throws on a wrong first month, a gap or a non-positive level", () => {
+    expect(() => verifyContiguousIpcMonths("2026-01-01", [{ date: "2026-02-01", value: 1 }])).toThrow(/no index for 2026-01-01/);
+    expect(() =>
+      verifyContiguousIpcMonths("2026-01-01", [
+        { date: "2026-01-01", value: 1 },
+        { date: "2026-03-01", value: 1 },
+      ])
+    ).toThrow(/expected 2026-02-01/);
+    expect(() => verifyContiguousIpcMonths("2026-01-01", [{ date: "2026-01-01", value: 0 }])).toThrow(/not positive/);
+  });
+});
+
+describe("writeVerifiedIpcDivisionRows", () => {
+  const rows = [
+    { date: "2026-05-01", ipcIndex: 120.1 },
+    { date: "2026-06-01", ipcIndex: 120.9 },
+  ];
+
+  beforeEach(() => {
+    db.prepare(`DELETE FROM ipc_division_monthly`).run();
+  });
+
+  it("appends new months per division and counts only those", () => {
+    db.prepare(`INSERT INTO ipc_division_monthly (division, date, ipc_index) VALUES ('01', '2026-05-01', 120.1)`).run();
+    expect(writeVerifiedIpcDivisionRows("01", rows, { dryRun: true })).toBe(1);
+    expect(maxIpcDivisionMonth("01")).toBe("2026-05-01");
+    expect(writeVerifiedIpcDivisionRows("01", rows, { dryRun: false })).toBe(1);
+    expect(maxIpcDivisionMonth("01")).toBe("2026-06-01");
+    expect(maxIpcDivisionMonth("02")).toBeNull();
+  });
+
+  it("refuses a stored month that differs and writes nothing", () => {
+    db.prepare(`INSERT INTO ipc_division_monthly (division, date, ipc_index) VALUES ('01', '2026-05-01', 99)`).run();
+    expect(() => writeVerifiedIpcDivisionRows("01", rows, { dryRun: false })).toThrow();
+    expect(maxIpcDivisionMonth("01")).toBe("2026-05-01");
   });
 });

@@ -1324,6 +1324,7 @@
         "sbif_uf": "Banco Central — UF",
         "sbif_utm": "Banco Central — UTM",
         "sbif_ipc": "Banco Central — IPC",
+        "sbif_ipc_food": "Banco Central — IPC alimentos",
         "stocks_nyse": "Acciones — NYSE",
         "stocks_santiago": "Acciones — Bolsa de Santiago",
         "stocks_london": "Acciones — Bolsa de Londres",

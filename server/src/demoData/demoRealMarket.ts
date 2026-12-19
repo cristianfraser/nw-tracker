@@ -9,7 +9,8 @@
  *   refreshed before a release: Yahoo keeps no past bars for them and Render cannot reach the
  *   Bolsa), plus Yahoo's bars after it;
  * - `fx_daily`: Yahoo CLP=X (write-once, like the live frame);
- * - `fx_daily_bcentral` / `eur_daily` / `uf_daily` / `utm_daily` / `ipc_daily`: Banco Central
+ * - `fx_daily_bcentral` / `eur_daily` / `uf_daily` / `utm_daily` / `ipc_daily` / `ipc_division_monthly`
+ *   (the food IPC, from its series' first month, 2023-01): Banco Central
  *   (`BCENTRAL_EMAIL` / `BCENTRAL_PASSWORD` are required — a Render secret on the demo);
  * - `pension_fund_unit_official` UNO fund A and the UNO display series: AFP UNO's own API
  *   (`afpUnoApi.ts`; the Superintendencia de Pensiones refuses connections from Render's
@@ -35,11 +36,13 @@ import { afpDisplayThroughDay, buildAfpDisplayRowsForFund, upsertAfpDisplayRows 
 import {
   fetchDolarAfterDate,
   fetchEuroAfterDate,
+  fetchIpcFoodMonthsVerified,
   fetchIpcMonthsVerified,
   fetchUfAfterDate,
   fetchUtmAfterMonth,
   loadBcentralCredentials,
 } from "../bcentralApi.js";
+import { BCENTRAL_IPC_FOOD_FIRST_MONTH, IPC_FOOD_DIVISION } from "../bcentralSeries.js";
 import { upsertEquityDailySeries } from "../brokerageEquityMtm.js";
 import { chileCalendarAddDays, chileWallClockAt } from "../chileDate.js";
 import { db } from "../db.js";
@@ -73,6 +76,7 @@ import {
   upsertFxBcentralRows,
   upsertUfRows,
   upsertUtmRows,
+  writeVerifiedIpcDivisionRows,
   writeVerifiedIpcRows,
 } from "../sbifSyncDb.js";
 import {
@@ -305,7 +309,7 @@ export type DemoRealMarketSummary = {
   /** Dividends stored per benchmark ticker (total-return benchmarks reinvest them). */
   dividends: Record<string, number>;
   fx: number;
-  bcentral: { usd: number; eur: number; uf: number; utm: number; ipc: number };
+  bcentral: { usd: number; eur: number; uf: number; utm: number; ipc: number; ipc_food: number };
   afp_official: number;
 };
 
@@ -459,6 +463,9 @@ export async function loadDemoRealMarket(
   const [fy, fm] = fxFrom.split("-").map(Number) as [number, number];
   const utm = await withDemoMarketRetries("Banco Central UTM", () => fetchUtmAfterMonth(fy, fm, creds, ufEnd));
   const ipc = await withDemoMarketRetries("Banco Central IPC", () => fetchIpcMonthsVerified(creds, `${fxFrom.slice(0, 7)}-01`, cl.ymd));
+  // The food IPC (division 01) starts at its series' first month, whatever the demo's.
+  const foodFrom = `${fxFrom.slice(0, 7)}-01` > BCENTRAL_IPC_FOOD_FIRST_MONTH ? `${fxFrom.slice(0, 7)}-01` : BCENTRAL_IPC_FOOD_FIRST_MONTH;
+  const ipcFood = await withDemoMarketRetries("Banco Central food IPC", () => fetchIpcFoodMonthsVerified(creds, foodFrom, cl.ymd));
   for (const [name, rows, first] of [
     ["USD", usd, usd[0]?.date],
     ["EUR", eur, eur[0]?.date],
@@ -473,6 +480,7 @@ export async function loadDemoRealMarket(
   upsertUfRows(uf, false);
   upsertUtmRows(utm, false);
   writeVerifiedIpcRows(ipc, { replace: false, dryRun: false });
+  writeVerifiedIpcDivisionRows(IPC_FOOD_DIVISION, ipcFood, { dryRun: false });
 
   const pension = spec.withAfp ? await loadDemoPensionMarket(cl.ymd) : null;
 
@@ -482,7 +490,7 @@ export async function loadDemoRealMarket(
     equities,
     dividends,
     fx,
-    bcentral: { usd: usd.length, eur: eur.length, uf: uf.length, utm: utm.length, ipc: ipc.length },
+    bcentral: { usd: usd.length, eur: eur.length, uf: uf.length, utm: utm.length, ipc: ipc.length, ipc_food: ipcFood.length },
     afp_official: pension ? pension.modelo + pension.uno : 0,
   };
 }

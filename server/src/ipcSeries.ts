@@ -74,6 +74,26 @@ export function verifyIpcIndexAgainstVariation(
 }
 
 /**
+ * Index rows of a series published with no variation beside it (the IPC divisions): the months
+ * must be contiguous first-of-month dates starting at `fromMonthYmd`, every level positive.
+ * Returns every row.
+ */
+export function verifyContiguousIpcMonths(fromMonthYmd: string, index: readonly IpcObservation[]): IpcIndexRow[] {
+  if (index.length === 0 || index[0]!.date !== fromMonthYmd) {
+    throw new Error(`IPC division: no index for ${fromMonthYmd} (first returned: ${index[0]?.date ?? "none"})`);
+  }
+  for (let i = 0; i < index.length; i++) {
+    const r = index[i]!;
+    if (i > 0) {
+      const expected = nextIpcMonth(index[i - 1]!.date);
+      if (r.date !== expected) throw new Error(`IPC division index: expected ${expected} after ${index[i - 1]!.date}, got ${r.date}`);
+    }
+    if (!(r.value > 0)) throw new Error(`IPC division ${r.date}: index ${r.value} is not positive`);
+  }
+  return index.map((r) => ({ date: r.date, ipcIndex: r.value }));
+}
+
+/**
  * Throws when a stored month's index differs from the fresh fetch — the series was revised or
  * rebased, and appending to it would splice two different series. Reload it whole instead.
  */

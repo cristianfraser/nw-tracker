@@ -4,8 +4,14 @@
  *
  * Env: `BCENTRAL_EMAIL`, `BCENTRAL_PASSWORD` (repo-root `.env`).
  */
-import { BCENTRAL_IPC_SERIES, BCENTRAL_SERIES } from "./bcentralSeries.js";
-import { nextIpcMonth, verifyIpcIndexAgainstVariation, type IpcIndexRow, type IpcObservation } from "./ipcSeries.js";
+import { BCENTRAL_IPC_FOOD_FIRST_MONTH, BCENTRAL_IPC_FOOD_SERIES, BCENTRAL_IPC_SERIES, BCENTRAL_SERIES } from "./bcentralSeries.js";
+import {
+  nextIpcMonth,
+  verifyContiguousIpcMonths,
+  verifyIpcIndexAgainstVariation,
+  type IpcIndexRow,
+  type IpcObservation,
+} from "./ipcSeries.js";
 import { fetchOutboundText, type OutboundGate } from "./outboundFetch.js";
 import {
   acquireSbifRequestSlot,
@@ -304,4 +310,21 @@ export async function fetchIpcMonthsVerified(
       ? await fetchBcentralPlainDecimalSeries(creds, BCENTRAL_IPC_SERIES.variation, variationFrom, lastdateYmd)
       : [];
   return verifyIpcIndexAgainstVariation(index, variation);
+}
+
+/**
+ * Food IPC (division 01) index rows from `fromMonthYmd` (a first-of-month date, included, not
+ * before the series' first month) through `lastdateYmd`, checked for contiguous months
+ * ({@link verifyContiguousIpcMonths}): the division has no published variation to check against.
+ */
+export async function fetchIpcFoodMonthsVerified(
+  creds: BcentralCredentials,
+  fromMonthYmd: string,
+  lastdateYmd: string
+): Promise<IpcIndexRow[]> {
+  if (fromMonthYmd < BCENTRAL_IPC_FOOD_FIRST_MONTH) {
+    throw new Error(`BCentral food IPC: ${fromMonthYmd} is before the series' first month ${BCENTRAL_IPC_FOOD_FIRST_MONTH}`);
+  }
+  const index = await fetchBcentralPlainDecimalSeries(creds, BCENTRAL_IPC_FOOD_SERIES.index, fromMonthYmd, lastdateYmd);
+  return verifyContiguousIpcMonths(fromMonthYmd, index);
 }

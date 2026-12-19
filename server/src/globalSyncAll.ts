@@ -132,6 +132,7 @@ import {
 import {
   fetchDolarAfterDate,
   fetchEuroAfterDate,
+  fetchIpcFoodMonthsVerified,
   fetchIpcMonthsVerified,
   fetchUfAfterDate,
   fetchUtmAfterMonth,
@@ -140,17 +141,20 @@ import {
   type BcentralCredentials,
 } from "./bcentralApi.js";
 import { isSbifApiInBackoff, sbifApiBackoffRemainingMs } from "./sbifApiGate.js";
+import { BCENTRAL_IPC_FOOD_FIRST_MONTH, IPC_FOOD_DIVISION } from "./bcentralSeries.js";
 import {
   maxEurDateOnOrBefore,
   maxFxBcentralDateOnOrBefore,
   maxFxDateOnOrBefore,
   maxUfDate,
+  maxIpcDivisionMonth,
   maxIpcMonthParts,
   maxUtmMonthParts,
   upsertEurRows,
   upsertFxBcentralRows,
   upsertUfRows,
   upsertUtmRows,
+  writeVerifiedIpcDivisionRows,
   writeVerifiedIpcRows,
 } from "./sbifSyncDb.js";
 import {
@@ -1196,6 +1200,39 @@ async function runSbifIpc(
   console.log(`sync: BCentral IPC — ${n} row(s) after ${anchor.y}-${String(anchor.m).padStart(2, "0")} (${syncDryRun ? "dry-run" : "ok"})`);
 }
 
+/**
+ * The food IPC (division 01, `ipc_division_monthly`): from the newest stored month (fetched again,
+ * so a revised or rebased series throws instead of being spliced on), else from the series' first
+ * month, through today.
+ */
+async function runSbifIpcFood(
+  cl: ReturnType<typeof chileWallClockNow>,
+  creds: BcentralCredentials,
+  state: GlobalSyncStateFile,
+  changes: SyncFieldChange[]
+): Promise<void> {
+  if (!isSbifMonthlyStale(cl, state.sbifIpcFoodMonth, { forceSbif: FORCE_SBIF })) {
+    console.log("sync: BCentral food IPC — skip (monthly window or already synced this month).");
+    return;
+  }
+  const anchorYmd = maxIpcDivisionMonth(IPC_FOOD_DIVISION) ?? BCENTRAL_IPC_FOOD_FIRST_MONTH;
+  const rows = await fetchIpcFoodMonthsVerified(creds, anchorYmd, cl.ymd);
+  const n = writeVerifiedIpcDivisionRows(IPC_FOOD_DIVISION, rows, { dryRun: syncDryRun });
+  if (n > 0) {
+    const newest = rows[rows.length - 1];
+    changes.push({
+      group: "sbif_ipc_food",
+      label: "BCentral IPC alimentos",
+      oldValue: "—",
+      newValue: newest ? formatSyncIndex(newest.ipcIndex) : `+${n}`,
+      oldDate: null,
+      newDate: newest?.date?.slice(0, 10) ?? null,
+    });
+  }
+  if (!syncDryRun) state.sbifIpcFoodMonth = cl.monthKey;
+  console.log(`sync: BCentral food IPC — ${n} new row(s) from ${anchorYmd} (${syncDryRun ? "dry-run" : "ok"})`);
+}
+
 async function runFintualRnComposition(
   cl: ReturnType<typeof chileWallClockNow>,
   state: GlobalSyncStateFile,
@@ -1472,6 +1509,9 @@ export async function runGlobalSyncAll(opts?: {
         });
         await runSyncStepIfStale("sbif_ipc", stale, stepErrors, state!, cl, async () => {
           await runSbifIpc(cl, bcentral, state!, syncChanges);
+        });
+        await runSyncStepIfStale("sbif_ipc_food", stale, stepErrors, state!, cl, async () => {
+          await runSbifIpcFood(cl, bcentral, state!, syncChanges);
         });
       }
     }

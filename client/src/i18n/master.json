@@ -3988,6 +3988,10 @@
           "en": "Banco Central — CPI",
           "es": "Banco Central — IPC"
         },
+        "sbif_ipc_food": {
+          "en": "Banco Central — food CPI",
+          "es": "Banco Central — IPC alimentos"
+        },
         "stocks_nyse": {
           "en": "Stocks — NYSE",
           "es": "Acciones — NYSE"

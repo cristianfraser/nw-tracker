@@ -38,6 +38,7 @@ export const GLOBAL_SYNC_SOURCES = [
   "sbif_uf",
   "sbif_utm",
   "sbif_ipc",
+  "sbif_ipc_food",
   "stocks_nyse",
   ...MARKET_EOD_SOURCES.map((m) => m.source),
   "yahoo_fx_usd",

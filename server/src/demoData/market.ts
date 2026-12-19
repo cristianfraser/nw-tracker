@@ -17,7 +17,8 @@ import { registerInstrument, type InstrumentFacts, type MarketQuoteCurrency, typ
 import { upsertSpAfpFundUnits, type SpAfpFundUnitRow } from "../spAfpFundUnits.js";
 import { stream } from "./rng.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
-import { addDays, addMonths, BTC_TICKER, DEMO_PERSON, ETH_TICKER, type Month, type Person, type Ymd } from "./person.js";
+import { BCENTRAL_IPC_FOOD_FIRST_MONTH, IPC_FOOD_DIVISION } from "../bcentralSeries.js";
+import { addDays, addMonths, monthsBetween, BTC_TICKER, DEMO_PERSON, ETH_TICKER, type Month, type Person, type Ymd } from "./person.js";
 import { isMarketTradingDay, requireMarket } from "../marketSession.js";
 
 /**
@@ -196,6 +197,7 @@ export function writeSyntheticMarket(person: Person, fromMonth: Month, lastDay: 
   const insUf = db.prepare(`INSERT OR REPLACE INTO uf_daily (date, clp_per_uf) VALUES (?, ?)`);
   const insUtm = db.prepare(`INSERT OR REPLACE INTO utm_daily (date, utm_clp) VALUES (?, ?)`);
   const insIpc = db.prepare(`INSERT OR REPLACE INTO ipc_daily (date, ipc_index) VALUES (?, ?)`);
+  const insIpcDivision = db.prepare(`INSERT OR REPLACE INTO ipc_division_monthly (division, date, ipc_index) VALUES (?, ?, ?)`);
   const insEq = db.prepare(`INSERT OR REPLACE INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, ?, ?, ?)`);
   const insEurUsd = db.prepare(`INSERT OR REPLACE INTO fx_rates (base, quote, date, mid, source) VALUES ('eur', 'usd', ?, ?, 'synthetic')`);
   const insEurClp = db.prepare(`INSERT OR REPLACE INTO eur_daily (date, clp_per_eur) VALUES (?, ?)`);
@@ -228,7 +230,13 @@ export function writeSyntheticMarket(person: Person, fromMonth: Month, lastDay: 
     }
     for (let m = fromMonth; `${m}-01` <= ufEnd; m = addMonths(m, 1)) {
       insUtm.run(`${m}-01`, Math.round(anchorValue(UTM_ANCHORS, `${m}-01`)));
-      insIpc.run(`${m}-01`, Math.round((anchorValue(UF_ANCHORS, `${m}-01`) / 35_110) * 100 * 1e6) / 1e6);
+      const ipc = (anchorValue(UF_ANCHORS, `${m}-01`) / 35_110) * 100;
+      insIpc.run(`${m}-01`, Math.round(ipc * 1e6) / 1e6);
+      // Food (division 01) from its series' first month, a little above the total: ~2 % a year more.
+      if (`${m}-01` >= BCENTRAL_IPC_FOOD_FIRST_MONTH) {
+        const monthsIn = monthsBetween(BCENTRAL_IPC_FOOD_FIRST_MONTH.slice(0, 7), m);
+        insIpcDivision.run(IPC_FOOD_DIVISION, `${m}-01`, Math.round(ipc * Math.pow(1.0017, monthsIn) * 1e6) / 1e6);
+      }
     }
     for (const ticker of tickers) {
       const anchors = EQUITY_ANCHORS[ticker];
