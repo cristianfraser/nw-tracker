@@ -62,9 +62,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A short amount («$50,12M»): the unit letter dimmer than the digits, so it never reads as one. */
+/* A short amount («$50,12M»): the unit letter in the text font, smaller and a little dimmer than
+   the mono digits, so it never reads as one of them. */
 :global(number-flow-react).amountShort::part(suffix) {
-  opacity: 0.55;
+  font-family: var(--font-sans);
+  font-size: 0.8em;
+  opacity: 0.8;
 }
 
 .amountEmpty {
@@ -114,6 +117,11 @@
   align-items: baseline;
   gap: 0.3em;
   white-space: nowrap;
+}
+
+/* Beside its amount, the % is the smaller of the two. */
+.both > .chip {
+  font-size: 0.8em;
 }
 
 /* The % chip (B2): tinted by direction, unsigned; the text a lighter shade of the tone. */

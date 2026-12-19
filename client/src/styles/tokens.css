@@ -110,7 +110,9 @@
   --card-radius: 5px;
   /* Numbers: card values, tables, chart axis labels. */
   --font-mono: "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, monospace;
-  font-family: "DM Sans", "DM Sans Fallback", system-ui, sans-serif;
+  /* Text: the page's font (also a short amount's unit letter, apart from its mono digits). */
+  --font-sans: "DM Sans", "DM Sans Fallback", system-ui, sans-serif;
+  font-family: var(--font-sans);
   font-weight: 400;
   background-color: var(--bg);
   color: var(--text);
