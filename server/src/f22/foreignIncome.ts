@@ -71,9 +71,10 @@
  * trasladarse a la línea 45»; 45.1 a)). The chain subtracts a filed 746 in 304 (`f22Code304`) and
  * never drafts it.
  *
- * **A foreign broker's or a US bank's interest** (`savings_earnings` on the dollar cash of a broker
- * listed in `FOREIGN_BROKER_COUNTRY` (`taxFacts/payers.ts`): IBKR's sweep interest; or on a dollar account at a US bank,
- * `usBankAccounts.ts`) is «otras rentas de fuente extranjera» (línea 12, code 1104, with the
+ * **A broker's foreign-held cash interest or a US bank's interest** (`savings_earnings` on broker
+ * cash whose interest is sourced abroad — `interestCountry`, `taxFacts/payers.ts`: IBKR's cash, and
+ * Fintual's and Racional's dollars swept at their US custodian —; or on a dollar account at a US
+ * bank, `usBankAccounts.ts`) is «otras rentas de fuente extranjera» (línea 12, code 1104, with the
  * dividends). No US tax is withheld from a US resident's interest, so it carries no credit.
  * Converted like the dividends: at the 31-December observado.
  */
@@ -85,11 +86,12 @@ import type { AccountPayer } from "../taxFacts/payers.js";
 import { usPayStubFacts } from "../taxFacts/salaries.js";
 
 /**
- * A payer whose interest is foreign-source for a Chilean resident: a broker domiciled abroad (its
- * cash in any currency), or a US bank's dollar account (`taxFacts/payers.ts`).
+ * A payer whose interest is foreign-source for a Chilean resident: broker cash whose interest is
+ * sourced abroad (a broker domiciled abroad, or a Chilean broker's dollars at its US custodian), or
+ * a US bank's dollar account (`taxFacts/payers.ts`).
  */
 export function isForeignInterestPayerForChile(p: AccountPayer): boolean {
-  return p.kind === "broker" ? p.country !== "CL" : p.country === "US" && p.currency === "usd"; // convention-ok: the F22's foreign-income readers are the US salary and dollar bank interest
+  return p.kind === "broker" ? p.interestCountry !== "CL" : p.country === "US" && p.currency === "usd"; // convention-ok: the F22's foreign-income readers are the US salary and dollar bank interest
 }
 
 /**

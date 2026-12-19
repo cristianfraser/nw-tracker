@@ -4,7 +4,9 @@
  *
  * - a **broker** is the `broker_cash` role (`<broker>|<currency>`, `accountRoles.ts`); its country
  *   is {@link FOREIGN_BROKER_COUNTRY}'s entry, and a broker not listed there is domiciled in Chile
- *   (the brokers the app has always read as domestic: Fintual, Racional, the demo's broker);
+ *   (the brokers the app has always read as domestic: Fintual, Racional, the demo's broker). Where
+ *   its cash earns interest is a second fact ({@link BROKER_CASH_INTEREST_COUNTRY}): a Chilean
+ *   broker's dollars sit with its US custodian, which pays the sweep interest;
  * - a **bank** is a `bank_account_numbers` row (issuer + currency); its country is the US for an
  *   issuer in {@link US_BANK_ISSUERS}, Chile for any other.
  *
@@ -26,8 +28,28 @@ export const US_BANK_ISSUERS: readonly string[] = [DEMO_US_BANK_ISSUER];
 /** Brokers domiciled abroad, by `broker_cash` broker slug. */
 export const FOREIGN_BROKER_COUNTRY: Readonly<Record<string, TaxCountry>> = { ibkr: "US" };
 
+/**
+ * Where a broker's cash in a currency earns its interest, by `broker_cash` param, when that is not
+ * the broker's own country: Fintual's and Racional's dollars are swept at their US custodian
+ * (Fintual's at Alpaca — the «Cash Interest … Sweep» line of its Alpaca cartola —; Racional lists
+ * that interest as foreign income, operación 11 «Intereses» of its DJ 1929, docs/dj1929-plan.md
+ * question 3). The demo's broker is Racional. Their peso cash stays Chilean.
+ */
+export const BROKER_CASH_INTEREST_COUNTRY: Readonly<Record<string, TaxCountry>> = {
+  "fintual|usd": "US", // convention-ok: the dollar side of a Chilean broker is held in the US
+  "racional|usd": "US", // convention-ok: the dollar side of a Chilean broker is held in the US
+};
+
 export type AccountPayer =
-  | { kind: "broker"; broker: string; currency: string; country: TaxCountry }
+  | {
+      kind: "broker";
+      broker: string;
+      currency: string;
+      /** The broker's domicile: what the 1040 and the estate meter read. */
+      country: TaxCountry;
+      /** Where this cash's interest is sourced ({@link BROKER_CASH_INTEREST_COUNTRY}, else `country`): what the F22 reads. */
+      interestCountry: TaxCountry;
+    }
   | { kind: "bank"; issuer: string; currency: string; country: TaxCountry };
 
 export function brokerCountry(broker: string): TaxCountry {
@@ -52,7 +74,8 @@ export function loadAccountPayers(): Map<number, AccountPayer[]> {
     const bar = r.param.indexOf("|");
     if (bar <= 0) throw new Error(`account role broker_cash of account ${r.account_id}: param «${r.param}» is not <broker>|<currency>`);
     const broker = r.param.slice(0, bar);
-    add(r.account_id, { kind: "broker", broker, currency: r.param.slice(bar + 1), country: brokerCountry(broker) });
+    const country = brokerCountry(broker);
+    add(r.account_id, { kind: "broker", broker, currency: r.param.slice(bar + 1), country, interestCountry: BROKER_CASH_INTEREST_COUNTRY[r.param] ?? country });
   }
   const banks = db
     .prepare(`SELECT DISTINCT account_id, issuer, currency FROM bank_account_numbers ORDER BY account_id, issuer, currency`)

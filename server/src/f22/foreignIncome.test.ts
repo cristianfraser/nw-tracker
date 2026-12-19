@@ -4,7 +4,7 @@ import { db } from "../db.js";
 import { computeF22Tax } from "./chain.js";
 import { buildF22Draft, f1040TaxForF22 } from "./draft.js";
 import { wholeYearWindow } from "../dateWindow.js";
-import { foreignInterestForYear, foreignSalaryForYear } from "./foreignIncome.js";
+import { foreignInterestForYear, foreignSalaryForYear, isForeignInterestPayerForChile } from "./foreignIncome.js";
 import { f22ForeignSalaryCreditCap } from "./identities.js";
 import { buildF1040Draft } from "../us1040/draft.js";
 import { FOREIGN_TAX_CREDIT_CAP } from "../legalParameters.js";
@@ -162,6 +162,15 @@ describe("foreign income in the F22 draft", () => {
     } finally {
       db.prepare(`DELETE FROM tax_residency_periods WHERE note = 'vitest-f22-foreign'`).run();
     }
+  });
+
+  it("reads broker interest by where the cash earns it, not where the broker is domiciled", () => {
+    const broker = (country: "CL" | "US", interestCountry: "CL" | "US", currency = "usd") =>
+      ({ kind: "broker", broker: "b", currency, country, interestCountry }) as const;
+    // A Chilean broker's dollars swept at its US custodian (Fintual, Racional): foreign-source.
+    expect(isForeignInterestPayerForChile(broker("CL", "US"))).toBe(true);
+    expect(isForeignInterestPayerForChile(broker("CL", "CL", "clp"))).toBe(false);
+    expect(isForeignInterestPayerForChile(broker("US", "US"))).toBe(true);
   });
 
   it("sums the foreign broker's interest at the year-end observado", () => {

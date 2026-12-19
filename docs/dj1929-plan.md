@@ -290,9 +290,18 @@ decision below, taken or deferred, is checked again in April 2027 (§ «April 20
    incluye el saldo en dólares», and lists operación 11 «Intereses» with a Tax-ID «solo SWEEP/cash».
    SII FAQ 6953 puts a foreign *bank account* in the 1929 under code 21 (its balance at year end);
    it says nothing of broker cash. **Recommendation: no row for the balance; an operación 11 row
-   for sweep interest** — which first needs the interest booked as income (today the Fintual
-   Acciones cartola's sweep interest is reported, not booked, so the F22's 1104 misses it too).
-   That is the one real gap these questions found: a follow-up of its own.
+   for sweep interest.** The interest was already booked (`savings_earnings` on Fintual USD by the
+   wallet feed, on Racional USD by the crawl); what was missing was the F22: both brokers read as
+   Chilean, so 1104 left it out. **Done 2026-12-19:** a broker cash's `interestCountry`
+   (`BROKER_CASH_INTEREST_COUNTRY`, `taxFacts/payers.ts`) puts their dollar interest in 1104; the
+   open AT2027 draft gains its 1104 interest; no filed year and no 1040 moves.
+   **Operación 11 is not built:** the SII's row (`instruccionesDJ1929.pdf` AT2025) names the
+   entity «pagadora de la renta», its Tax-ID «que tuviera» and country, no domicile or city (those
+   are for operations 5, 9, 10 and 21), the gross in «Rentas del exterior»; Racional's help prints
+   the instrument name, a Tax-ID and an address marked «Solo SWEEP» and names no payer (its
+   custodian is unconfirmed; one third-party page says DriveWealth). The payer's name and tax id
+   are read from Racional's first file in April, then the row is built (layout, kind schema, the
+   rows table's `operation` CHECK, the comparer, the section).
 4. **London / Irish ETFs.** In scope: «inversiones, cualquiera sea su naturaleza» in shares or
    cuotas of a foreign entity; country `IE`. See 10 for the tax id.
 5. **US retirement accounts and the HSA.** No text names them; the scope words are broad and the
@@ -340,7 +349,9 @@ and before filing (deadline 30 June), check again every decision above, the take
   and the close date for the value; whether the app's 31 December observado still matches the
   SII's instruction text for AT2027.
 - **Racional's file:** its layout against the fixture (field count, Tax-ID, «una fila por
-  operación»), whether it lists sweep interest (operación 11), and whether it agrees.
+  operación»), whether it lists sweep interest (operación 11) — its Nombre, Tax-ID, País and
+  whether it fills the address the SII leaves blank —, and whether it agrees. Then build the app's
+  operación 11 rows (question 3).
 - **LIN** in Fintual's file: what it prints as Tax-ID (question 10) and the country.
 - **Gains:** any sale at a broker in 2026 — which frame its file used (question 2).
 - **Overlap:** a security at both brokers, and how the merged file should carry it (question 9).

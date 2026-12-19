@@ -158,7 +158,7 @@ describe("tax facts", () => {
 
   it("names each account's payers and their country from the role and the bank number", () => {
     const payers = loadAccountPayers();
-    expect(payers.get(ibkrCash)).toEqual([{ kind: "broker", broker: "ibkr", currency: "usd", country: "US" }]);
+    expect(payers.get(ibkrCash)).toEqual([{ kind: "broker", broker: "ibkr", currency: "usd", country: "US", interestCountry: "US" }]);
     expect(payers.get(usBank)).toEqual([{ kind: "bank", issuer: DEMO_US_BANK_ISSUER, currency: "usd", country: "US" }]);
     expect(payers.get(clBank)).toEqual([{ kind: "bank", issuer: "vitest_cl_bank", currency: "clp", country: "CL" }]);
     expect(brokerCountry("fintual")).toBe("CL");
