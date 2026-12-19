@@ -10024,6 +10024,144 @@
     }
   },
   "taxReturn": {
+    "dj1929": {
+      "title": {
+        "en": "Sworn statement 1929",
+        "es": "Declaración Jurada 1929"
+      },
+      "intro": {
+        "en": "Section B of the DJ 1929 (operations abroad), built from the ledger: one row per foreign security held, its value on {{date}} and its sale results, and one row per security that paid dividends, at the F22's year-end observado ({{rate}}). Due in June; the file is the SII importer's.",
+        "es": "Sección B de la DJ 1929 (operaciones en el exterior), armada desde el ledger: una fila por instrumento extranjero en cartera, su valor al {{date}} y el resultado de sus ventas, y una fila por instrumento que pagó dividendos, al dólar observado de cierre del F22 ({{rate}}). Vence en junio; el archivo es el del importador del SII."
+      },
+      "provisional": {
+        "en": "The income year is still open: holdings are valued today and the figures still move. The file is offered once the year closes.",
+        "es": "El año comercial sigue abierto: la cartera se valora hoy y las cifras aún cambian. El archivo se ofrece cuando el año cierre."
+      },
+      "summary": {
+        "en": "{{rows}} · value {{value}}",
+        "es": "{{rows}} · valor {{value}}"
+      },
+      "summaryBlocked": {
+        "en": "Missing facts",
+        "es": "Faltan datos"
+      },
+      "summaryNone": {
+        "en": "Nothing to declare",
+        "es": "Nada que declarar"
+      },
+      "summaryNotRequired": {
+        "en": "Not required",
+        "es": "No corresponde"
+      },
+      "summaryFailed": {
+        "en": "Could not load",
+        "es": "No se pudo cargar"
+      },
+      "empty": {
+        "en": "No foreign security was held, sold or paid a dividend in {{year}}.",
+        "es": "Ningún instrumento extranjero estuvo en cartera, se vendió ni pagó dividendos en {{year}}."
+      },
+      "nonresident": {
+        "en": "A non-resident year has no DJ 1929: it reports a resident's assets and income abroad.",
+        "es": "Un año como no residente no lleva DJ 1929: informa bienes y rentas en el exterior de un residente."
+      },
+      "departureYear": {
+        "en": "The year you left Chile is not built: the DJ 1929 would cover only the resident part, which the app does not split yet.",
+        "es": "El año en que dejaste Chile no se arma: la DJ 1929 cubriría solo la parte como residente, que la app aún no separa."
+      },
+      "blockedIntro": {
+        "en": "The statement is built once these facts are on file:",
+        "es": "La declaración se arma cuando estos datos estén registrados:"
+      },
+      "problems": {
+        "dividend_instrument_missing": {
+          "en": "Dividends with no paying security (movement): {{tickers}}.",
+          "es": "Dividendos sin instrumento pagador (movimiento): {{tickers}}."
+        },
+        "dividend_detail_pending": {
+          "en": "Dividends without their gross and withholding detail: {{tickers}}. A sworn statement takes no estimate.",
+          "es": "Dividendos sin el detalle de bruto y retención: {{tickers}}. Una declaración jurada no admite estimaciones."
+        },
+        "isin_missing": {
+          "en": "No ISIN on file: {{tickers}}. Set it with npm run instrument:set-isin -w nw-tracker-server.",
+          "es": "Sin ISIN registrado: {{tickers}}. Regístralo con npm run instrument:set-isin -w nw-tracker-server."
+        },
+        "tax_id_unknown": {
+          "en": "A non-US ISIN, whose tax id the app does not derive yet: {{tickers}}.",
+          "es": "ISIN no estadounidense, cuyo identificador tributario la app aún no deriva: {{tickers}}."
+        },
+        "name_missing": {
+          "en": "No instrument name on file: {{tickers}}.",
+          "es": "Sin nombre de instrumento registrado: {{tickers}}."
+        },
+        "issuer_missing": {
+          "en": "No issuer address on file for these dividend payers: {{tickers}}. Set it with npm run instrument:set-issuer -w nw-tracker-server.",
+          "es": "Sin dirección del emisor para estos pagadores de dividendos: {{tickers}}. Regístrala con npm run instrument:set-issuer -w nw-tracker-server."
+        }
+      },
+      "assetsTitle": {
+        "en": "13 · Capital gains: holdings and sales",
+        "es": "13 · Ganancias de capital: cartera y ventas"
+      },
+      "dividendsTitle": {
+        "en": "10 · Dividends",
+        "es": "10 · Dividendos"
+      },
+      "table": {
+        "ticker": {
+          "en": "Symbol",
+          "es": "Símbolo"
+        },
+        "name": {
+          "en": "Instrument",
+          "es": "Instrumento"
+        },
+        "taxId": {
+          "en": "CUSIP",
+          "es": "CUSIP"
+        },
+        "units": {
+          "en": "Units",
+          "es": "Unidades"
+        },
+        "gains": {
+          "en": "Gains",
+          "es": "Ganancias"
+        },
+        "losses": {
+          "en": "Losses",
+          "es": "Pérdidas"
+        },
+        "value": {
+          "en": "Value 31-Dec",
+          "es": "Valor al 31-dic"
+        },
+        "issuer": {
+          "en": "Issuer address",
+          "es": "Dirección del emisor"
+        },
+        "taxPaid": {
+          "en": "Tax paid abroad",
+          "es": "Impuesto pagado en el exterior"
+        },
+        "dividends": {
+          "en": "Gross dividends",
+          "es": "Dividendos brutos"
+        }
+      },
+      "download": {
+        "en": "Download the file (CSV)",
+        "es": "Descargar el archivo (CSV)"
+      },
+      "downloadFailed": {
+        "en": "The file could not be downloaded: {{message}}",
+        "es": "No se pudo descargar el archivo: {{message}}"
+      },
+      "notModelled": {
+        "en": "Not listed: coins, dollar cash at brokers and funds (open questions in the plan). Check the file against your brokers' before filing.",
+        "es": "No se listan: criptomonedas, dólares en corredoras y fondos (preguntas abiertas del plan). Compara el archivo con el de tus corredoras antes de declarar."
+      }
+    },
     "estate": {
       "title": {
         "en": "US estate tax exposure",
@@ -10456,6 +10594,14 @@
       "employersOne": {
         "en": "1 employer",
         "es": "1 empleador"
+      },
+      "securities": {
+        "en": "{{count}} securities",
+        "es": "{{count}} instrumentos"
+      },
+      "securitiesOne": {
+        "en": "1 security",
+        "es": "1 instrumento"
       }
     },
     "us": {

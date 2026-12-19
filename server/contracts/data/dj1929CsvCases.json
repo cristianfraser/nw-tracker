@@ -1,0 +1,26 @@
+{
+  "file": {
+    "rows": [
+      { "operation": 13, "name": "SPDR S&P 500 ETF Trust", "taxId": "78462F103", "country": "US", "valueDec31Clp": 512345, "gainsClp": 0, "lossesClp": 0 },
+      { "operation": 13, "name": "Example Growth Fund Inc", "taxId": "123456AB7", "country": "US", "valueDec31Clp": 1204000, "gainsClp": 83000, "lossesClp": 0 },
+      { "operation": 13, "name": "Example Value Trust", "taxId": "654321CD9", "country": "IE", "valueDec31Clp": 98765, "gainsClp": 12000, "lossesClp": 4500 },
+      { "operation": 10, "name": "SPDR S&P 500 ETF Trust", "taxId": "78462F103", "country": "US", "domicile": "State Street Bank and Trust Company One Lincoln Street Boston, MA 02211 USA", "city": "Boston", "dividendsClp": 5432, "taxPaidClp": 812 }
+    ],
+    "expected": "13;;SPDR S&P 500 ETF Trust;78462F103;US;;;99;000.00;512345;0;;0;;;;;;\r\n13;;Example Growth Fund Inc;123456AB7;US;;;99;000.00;1204000;83000;;0;;;;;;\r\n13;;Example Value Trust;654321CD9;IE;;;99;000.00;98765;12000;;4500;;;;;;\r\n10;;SPDR S&P 500 ETF Trust;78462F103;US;State Street Bank and Trust Company One Lincoln Street Boston, MA 02211 USA;Boston;99;000.00;;5432;;;;;;;;812\r\n"
+  },
+  "failures": [
+    { "name": "empty list", "rows": [], "throws": "no rows" },
+    { "name": "fractional amount", "rows": [{ "operation": 13, "name": "A", "taxId": "X", "country": "US", "valueDec31Clp": 10.5, "gainsClp": 0, "lossesClp": 0 }], "throws": "row 0 valueDec31Clp" },
+    { "name": "negative amount", "rows": [{ "operation": 13, "name": "A", "taxId": "X", "country": "US", "valueDec31Clp": 1, "gainsClp": 0, "lossesClp": -1 }], "throws": "row 0 lossesClp" },
+    { "name": "second row names its index", "rows": [
+      { "operation": 13, "name": "A", "taxId": "X", "country": "US", "valueDec31Clp": 1, "gainsClp": 0, "lossesClp": 0 },
+      { "operation": 10, "name": "A", "taxId": "X", "country": "US", "domicile": "Somewhere", "city": "Town", "dividendsClp": 1, "taxPaidClp": -3 }
+    ], "throws": "row 1 taxPaidClp" },
+    { "name": "separator in name", "rows": [{ "operation": 13, "name": "A;B", "taxId": "X", "country": "US", "valueDec31Clp": 1, "gainsClp": 0, "lossesClp": 0 }], "throws": "row 0 name" },
+    { "name": "newline in domicile", "rows": [{ "operation": 10, "name": "A", "taxId": "X", "country": "US", "domicile": "Line one\nLine two", "city": "Town", "dividendsClp": 1, "taxPaidClp": 0 }], "throws": "row 0 domicile" },
+    { "name": "non-ASCII name", "rows": [{ "operation": 13, "name": "Fondo Añejo", "taxId": "X", "country": "US", "valueDec31Clp": 1, "gainsClp": 0, "lossesClp": 0 }], "throws": "row 0 name" },
+    { "name": "trailing space", "rows": [{ "operation": 13, "name": "A ", "taxId": "X", "country": "US", "valueDec31Clp": 1, "gainsClp": 0, "lossesClp": 0 }], "throws": "row 0 name" },
+    { "name": "empty city", "rows": [{ "operation": 10, "name": "A", "taxId": "X", "country": "US", "domicile": "Somewhere", "city": "", "dividendsClp": 1, "taxPaidClp": 0 }], "throws": "row 0 city" },
+    { "name": "lowercase country", "rows": [{ "operation": 13, "name": "A", "taxId": "X", "country": "us", "valueDec31Clp": 1, "gainsClp": 0, "lossesClp": 0 }], "throws": "row 0 country" }
+  ]
+}

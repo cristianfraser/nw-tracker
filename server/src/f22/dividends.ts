@@ -23,6 +23,7 @@ export function loadF22Dividends(incomeYear: number, window: DateWindow = wholeY
     .map((d) => ({
       date: d.date,
       movementId: d.movementId,
+      instrumentTicker: d.instrumentTicker,
       grossUsd: d.detail?.gross ?? null,
       withholdingUsd: d.detail?.withholding ?? null,
       netUsd: d.net,

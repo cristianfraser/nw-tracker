@@ -87,7 +87,7 @@ function latestObservadoDate(): string {
  * art. 107 instrument (a Chilean fund or share, `art107Instruments`) never is, whatever it trades
  * in: its sales are taxed apart (`f22/art107`).
  */
-function foreignEquityAccounts(): EquityLotAccount[] {
+export function foreignEquityAccounts(): EquityLotAccount[] {
   return equityLotAccounts().filter((a) => art107InstrumentKind(a.ticker) == null);
 }
 

@@ -62,6 +62,8 @@ export type F22LossOffset = F22OffsetBalance & {
 export type F22DividendLine = {
   date: string;
   movementId: number;
+  /** The paying instrument's ticker (the dividend's from-account); null for a single-leg row. */
+  instrumentTicker: string | null;
   /** Null while the broker document with the gross / withholding split has not been imported. */
   grossUsd: number | null;
   withholdingUsd: number | null;

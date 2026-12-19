@@ -3273,6 +3273,45 @@
     }
   },
   "taxReturn": {
+    "dj1929": {
+      "title": "Declaración Jurada 1929",
+      "intro": "Sección B de la DJ 1929 (operaciones en el exterior), armada desde el ledger: una fila por instrumento extranjero en cartera, su valor al {{date}} y el resultado de sus ventas, y una fila por instrumento que pagó dividendos, al dólar observado de cierre del F22 ({{rate}}). Vence en junio; el archivo es el del importador del SII.",
+      "provisional": "El año comercial sigue abierto: la cartera se valora hoy y las cifras aún cambian. El archivo se ofrece cuando el año cierre.",
+      "summary": "{{rows}} · valor {{value}}",
+      "summaryBlocked": "Faltan datos",
+      "summaryNone": "Nada que declarar",
+      "summaryNotRequired": "No corresponde",
+      "summaryFailed": "No se pudo cargar",
+      "empty": "Ningún instrumento extranjero estuvo en cartera, se vendió ni pagó dividendos en {{year}}.",
+      "nonresident": "Un año como no residente no lleva DJ 1929: informa bienes y rentas en el exterior de un residente.",
+      "departureYear": "El año en que dejaste Chile no se arma: la DJ 1929 cubriría solo la parte como residente, que la app aún no separa.",
+      "blockedIntro": "La declaración se arma cuando estos datos estén registrados:",
+      "problems": {
+        "dividend_instrument_missing": "Dividendos sin instrumento pagador (movimiento): {{tickers}}.",
+        "dividend_detail_pending": "Dividendos sin el detalle de bruto y retención: {{tickers}}. Una declaración jurada no admite estimaciones.",
+        "isin_missing": "Sin ISIN registrado: {{tickers}}. Regístralo con npm run instrument:set-isin -w nw-tracker-server.",
+        "tax_id_unknown": "ISIN no estadounidense, cuyo identificador tributario la app aún no deriva: {{tickers}}.",
+        "name_missing": "Sin nombre de instrumento registrado: {{tickers}}.",
+        "issuer_missing": "Sin dirección del emisor para estos pagadores de dividendos: {{tickers}}. Regístrala con npm run instrument:set-issuer -w nw-tracker-server."
+      },
+      "assetsTitle": "13 · Ganancias de capital: cartera y ventas",
+      "dividendsTitle": "10 · Dividendos",
+      "table": {
+        "ticker": "Símbolo",
+        "name": "Instrumento",
+        "taxId": "CUSIP",
+        "units": "Unidades",
+        "gains": "Ganancias",
+        "losses": "Pérdidas",
+        "value": "Valor al 31-dic",
+        "issuer": "Dirección del emisor",
+        "taxPaid": "Impuesto pagado en el exterior",
+        "dividends": "Dividendos brutos"
+      },
+      "download": "Descargar el archivo (CSV)",
+      "downloadFailed": "No se pudo descargar el archivo: {{message}}",
+      "notModelled": "No se listan: criptomonedas, dólares en corredoras y fondos (preguntas abiertas del plan). Compara el archivo con el de tus corredoras antes de declarar."
+    },
     "estate": {
       "title": "Exposición al impuesto a la herencia de EE. UU.",
       "summary": "{{counted}} de {{threshold}}",
@@ -3399,7 +3438,9 @@
       "holdings": "{{count}} posiciones",
       "holdingsOne": "1 posición",
       "employers": "{{count}} empleadores",
-      "employersOne": "1 empleador"
+      "employersOne": "1 empleador",
+      "securities": "{{count}} instrumentos",
+      "securitiesOne": "1 instrumento"
     },
     "us": {
       "figures": {

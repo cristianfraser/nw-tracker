@@ -786,3 +786,68 @@ export type UsEstateExposureResponse = {
   /** Counted, then ambiguous, then excluded; each by value, largest first. Empty in `us_domicile` mode. */
   rows: UsEstateExposureRow[];
 };
+
+/** Why the DJ 1929 cannot be built until the owner sets a fact (`dj1929/build.ts`). */
+export type Dj1929ProblemCode =
+  | "isin_missing"
+  | "tax_id_unknown"
+  | "name_missing"
+  | "issuer_missing"
+  | "dividend_detail_pending"
+  | "dividend_instrument_missing";
+
+export type Dj1929Problem = { code: Dj1929ProblemCode; tickers: string[] };
+
+/** One security held during the year: «13.- Ganancias de capital». */
+export type Dj1929AssetRow = {
+  operation: 13;
+  ticker: string;
+  name: string;
+  /** The CUSIP of the security's US ISIN. */
+  tax_id: string;
+  country: string;
+  account_ids: number[];
+  /** Units held on `valued_on` (0 when sold out during the year). */
+  units: number;
+  /** The close the value used (null: nothing held). */
+  price_usd: number | null; // convention-ok: the broker's own dollars, stated beside the 1929's pesos
+  price_date: string | null;
+  value_usd: number; // convention-ok: the broker's own dollars, stated beside the 1929's pesos
+  value_dec31_clp: number; // convention-ok: a DJ 1929 figure is stated in pesos by law
+  gains_clp: number; // convention-ok: a DJ 1929 figure is stated in pesos by law
+  losses_clp: number; // convention-ok: a DJ 1929 figure is stated in pesos by law
+};
+
+/** One security that paid: «10.- Dividendos». */
+export type Dj1929DividendRow = {
+  operation: 10;
+  ticker: string;
+  name: string;
+  tax_id: string;
+  country: string;
+  domicile: string;
+  city: string;
+  gross_usd: number; // convention-ok: the broker's own dollars, stated beside the 1929's pesos
+  withholding_usd: number; // convention-ok: the broker's own dollars, stated beside the 1929's pesos
+  dividends_clp: number; // convention-ok: a DJ 1929 figure is stated in pesos by law
+  tax_paid_clp: number; // convention-ok: a DJ 1929 figure is stated in pesos by law
+};
+
+/** `GET /api/tax-return/dj1929?tax_year=`. */
+export type Dj1929Payload = {
+  tax_year: number;
+  income_year: number;
+  /** The income year is open: valued today at the latest observado; no file is offered. */
+  provisional: boolean;
+  /** `blocked`: a fact the owner sets is missing (`problems`); no rows until it is. */
+  status: "built" | "blocked" | "not_required" | "not_built";
+  reason: "nonresident" | "departure_year" | null;
+  problems: Dj1929Problem[];
+  /** The day the holdings are valued (31 December, or today in an open year). */
+  valued_on: string | null;
+  /** The F22's year-end observado, every peso figure's rate. */
+  year_end_observado: number;
+  /** Asset rows (13) first, then dividend rows (10), each by ticker. */
+  rows: (Dj1929AssetRow | Dj1929DividendRow)[];
+  totals: { value_dec31_clp: number; gains_clp: number; losses_clp: number; dividends_clp: number; tax_paid_clp: number } | null; // convention-ok: a DJ 1929 figure is stated in pesos by law
+};

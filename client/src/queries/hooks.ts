@@ -1289,6 +1289,10 @@ export function useUsEstateExposure() {
   return useQuery({ queryKey: queryKeys.usEstateExposure(), queryFn: () => api.usEstateExposure() });
 }
 
+export function useDj1929(taxYear: number) {
+  return useQuery({ queryKey: queryKeys.dj1929(taxYear), queryFn: () => api.dj1929(taxYear) });
+}
+
 export function useBenchmarks() {
   return useQuery({
     queryKey: queryKeys.benchmarks(),

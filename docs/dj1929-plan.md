@@ -1,6 +1,16 @@
 # DJ 1929 from the ledger, checked against the brokers' files
 
-Status: plan (2026-12-19). Phase 0 done for Fintual; nothing built.
+Status: phases 1–3 built (2026-12-19); phases 4–5 (brokers' files, invariant) open. Phase 0 done for Fintual.
+
+What the build changed from the phases below (the rule is in `.claude/rules/tax.md`):
+
+- **Scope is the F22's, not `FOREIGN_BROKER_COUNTRY`:** that list names only IBKR, so Fintual's
+  and Racional's US securities would fall out. The builder reads the F22 draft's population
+  (`foreignEquityAccounts`) and its dividends, sales and observado, and asserts it agrees.
+- **The address is a table, `instrument_issuers`** (migration 454), not columns on the registry:
+  `market_symbols`' write-log trigger lists every column.
+- **A missing fact is a `blocked` payload, not a 409:** the page lists every missing fact with its
+  command; only the CSV route refuses (open year, not built, no rows).
 
 ## Why
 

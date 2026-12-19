@@ -1,0 +1,11 @@
+{
+  "cusipOfIsin": [
+    { "raw": "US78462F1030", "expect": "78462F103" },
+    { "raw": "US0378331005", "expect": "037833100" },
+    { "raw": " us0378331005 ", "expect": "037833100", "note": "trimmed and upper-cased like requireValidIsin" },
+    { "raw": "US0378331006", "expect": null, "note": "bad check digit" },
+    { "raw": "IE00B5BMR087", "expect": null, "note": "valid ISIN, not US" },
+    { "raw": "US037833100", "expect": null, "note": "wrong length" },
+    { "raw": "", "expect": null }
+  ]
+}

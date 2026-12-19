@@ -95,6 +95,7 @@ function resident(blocks: F22WindowBlocks, informed: Record<number, number>, ext
 const dividend = (grossUsd: number | null, withholdingUsd: number | null, netUsd: number): F22DividendLine => ({
   date: `${YEAR}-05-05`,
   movementId: 1,
+  instrumentTicker: "SPY",
   grossUsd,
   withholdingUsd,
   netUsd,

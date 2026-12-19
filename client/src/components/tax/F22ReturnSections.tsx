@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { PageGridTile } from "../layout/PageGridTile";
+import { Dj1929Section } from "./Dj1929Section";
 import { Pill } from "../ui/Pill";
 import { formatCurrencyFine, formatGroupedDecimal, formatPct } from "../../format";
 import { formatF22Pesos, formatTaxDocumentDollars } from "../../formatNative";
@@ -895,6 +896,7 @@ export function F22ReturnSections({ data, loading, controls }: { data: TaxReturn
           <ForeignIncomeSection data={data} />
           <Art107Section data={data} />
           <ForeignFxSection data={data} />
+          <Dj1929Section taxYear={data.tax_year} />
         </PageGridTile>
       ) : null}
     </>

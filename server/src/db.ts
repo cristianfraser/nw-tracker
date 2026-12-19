@@ -28,6 +28,7 @@ import { runMarkets442 } from "./migrationHooks/markets442.js";
 import { runMarketSessions443 } from "./migrationHooks/marketSessions443.js";
 import { runAsianMarkets445 } from "./migrationHooks/asianMarkets445.js";
 import { runIpcDivisionMonthly452 } from "./migrationHooks/ipcDivisionMonthly452.js";
+import { runInstrumentIssuers454 } from "./migrationHooks/instrumentIssuers454.js";
 import { runHolidays417 } from "./migrationHooks/holidays417.js";
 import { runPersonHolidayCalendars418 } from "./migrationHooks/personHolidayCalendars418.js";
 import {
@@ -197,6 +198,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "443_market_sessions_from_exchange_calendars.sql": runMarketSessions443,
   "445_asian_markets.sql": runAsianMarkets445,
   "452_ipc_division_monthly.sql": runIpcDivisionMonthly452,
+  "454_instrument_issuers.sql": runInstrumentIssuers454,
 };
 
 /**

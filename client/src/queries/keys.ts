@@ -263,6 +263,7 @@ export const queryKeys = {
   taxResidency: () => ["tax-residency"] as const,
   usTaxReturn: (taxYear: number | null) => ["tax-return", "us", taxYear] as const,
   usEstateExposure: () => ["tax-return", "us-estate-exposure"] as const,
+  dj1929: (taxYear: number) => ["tax-return", "dj1929", taxYear] as const,
   dashboardAll: () => ["dashboard"] as const,
   portfolioGroupAll: () => ["portfolioGroup"] as const,
   accountMonthlyPerformanceAll: () => ["accountMonthlyPerformance"] as const,
