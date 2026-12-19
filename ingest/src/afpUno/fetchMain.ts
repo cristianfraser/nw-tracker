@@ -51,6 +51,7 @@ import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { parseContributionsCertificate, parseMovementsCertificate, pdfLayoutText } from "./certificates.js";
 import { tryLogin } from "./login.js";
 import { gotoOnceMore } from "../navigation.js";
+import { noteStepFailure } from "../stepFailure.js";
 
 const BANK = "afp-uno" as const;
 
@@ -440,5 +441,7 @@ async function readAndSend(run: SiteRun, rut: string, clave: string, readAt: Dat
 
 process.exitCode = await main().catch((err: unknown) => {
   log(`FAILED: ${err instanceof Error ? err.message : String(err)}`);
+  // What the failure is (a timeout, the run guard), for the run report's step (`stepFailure.ts`).
+  noteStepFailure(err);
   return 1;
 });

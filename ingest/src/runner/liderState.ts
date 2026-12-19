@@ -8,7 +8,7 @@ import {
   type LiderState,
 } from "nw-tracker-contracts";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
-import { ATOMS, runAtom, skipAtom } from "./atoms.js";
+import { ATOMS, LIDER_TURNSTILE_EXIT_CODE, runAtom, skipAtom } from "./atoms.js";
 import type { StepRunner } from "./steps.js";
 
 /**
@@ -23,9 +23,6 @@ import type { StepRunner } from "./steps.js";
  * no longer stands. The runner keeps when it last tried and last succeeded in
  * `.lider-runner-state.json`.
  */
-
-/** `fetch:lider-bci`'s exit status when Cloudflare's Turnstile did not pass. */
-export const LIDER_TURNSTILE_EXIT_CODE = 3;
 
 const LOGIN_REJECTED_FILE = ".lider-login-rejected.json";
 const TURNSTILE_FILE = ".lider-turnstile-failed.json";

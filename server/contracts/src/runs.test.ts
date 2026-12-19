@@ -103,3 +103,20 @@ describe("ingestRunStepSchema failure", () => {
     expect(ingestRunStepSchema.safeParse({ label: "fetch Santander", ok: false, seconds: 3, failure: "latched" }).success).toBe(true);
   });
 });
+
+describe("ingestRunStepSchema failure_class", () => {
+  const failed = { label: "fetch Racional", ok: false, seconds: 3 };
+  it("accepts a step without it (an older feeder) and each class with a kind of its own", () => {
+    expect(ingestRunStepSchema.safeParse(failed).success).toBe(true);
+    expect(ingestRunStepSchema.parse({ ...failed, failure_class: { class: "transient", kind: "timeout" } }).failure_class).toEqual({ class: "transient", kind: "timeout" });
+    expect(ingestRunStepSchema.safeParse({ ...failed, failure_class: { class: "needs_owner", kind: "passkey" } }).success).toBe(true);
+    expect(ingestRunStepSchema.safeParse({ ...failed, failure: "latched", failure_class: { class: "needs_owner", kind: "login_challenge" } }).success).toBe(true);
+  });
+
+  it("refuses a kind of the other class, an unknown class or kind, and free text", () => {
+    expect(ingestRunStepSchema.safeParse({ ...failed, failure_class: { class: "transient", kind: "passkey" } }).success).toBe(false);
+    expect(ingestRunStepSchema.safeParse({ ...failed, failure_class: { class: "unknown", kind: "timeout" } }).success).toBe(false);
+    expect(ingestRunStepSchema.safeParse({ ...failed, failure_class: { class: "transient", kind: "site down" } }).success).toBe(false);
+    expect(ingestRunStepSchema.safeParse({ ...failed, failure_class: { class: "transient", kind: "timeout", detail: "x" } }).success).toBe(false);
+  });
+});

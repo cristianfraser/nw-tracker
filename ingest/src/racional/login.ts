@@ -3,6 +3,7 @@ import { LOGIN_URL, SELECTOR, TEXT } from "./routes.js";
 import { settle } from "../wait.js";
 import { log, logStep } from "../log.js";
 import { gotoOnceMore } from "../navigation.js";
+import { ClassifiedStepError } from "../stepFailure.js";
 
 /**
  * Log in with e-mail + password.
@@ -39,7 +40,7 @@ export async function login(page: Page, email: string, password: string): Promis
     await emailInput.blur();
     const landed = (await emailInput.inputValue()).trim();
     if (landed.toLowerCase() !== email.toLowerCase()) {
-      throw new Error(`E-mail field holds "${landed}" after typing — expected "${email}".`);
+      throw new ClassifiedStepError({ class: "transient", kind: "form_input" }, `E-mail field holds "${landed}" after typing — expected "${email}".`);
     }
   } else {
     const remembered = (await emailInput.inputValue()).trim();
@@ -55,7 +56,7 @@ export async function login(page: Page, email: string, password: string): Promis
   // Never compare or log the value itself; length is enough to prove the field took it cleanly.
   const passLength = (await passInput.inputValue()).length;
   if (passLength !== password.length) {
-    throw new Error(`Password field holds ${passLength} characters, expected ${password.length}.`);
+    throw new ClassifiedStepError({ class: "transient", kind: "form_input" }, `Password field holds ${passLength} characters, expected ${password.length}.`);
   }
   await passInput.blur();
 
@@ -83,7 +84,8 @@ export async function login(page: Page, email: string, password: string): Promis
 async function passPasskeyChallenge(page: Page): Promise<void> {
   if (!onPasskeyPage(page)) return;
   if (!process.stdout.isTTY) {
-    throw new Error(
+    throw new ClassifiedStepError(
+      { class: "needs_owner", kind: "passkey" },
       "Racional asks for this device's passkey after the password («Confirma que eres tú»). " +
         "A scheduled run cannot answer it: run `npm run fetch:racional -- --capture --force` at this machine's screen and confirm it, or change the account's sign-in settings.",
     );

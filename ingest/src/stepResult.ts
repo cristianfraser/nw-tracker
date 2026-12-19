@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { ingestNoticeConditionKey, mergeKeyedNotices, type IngestKeyedNotices, type IngestNoticeFamily } from "nw-tracker-contracts";
+import { ingestNoticeConditionKey, mergeKeyedNotices, type IngestKeyedNotices, type IngestNoticeFamily, type IngestStepFailureClass } from "nw-tracker-contracts";
 
 /**
  * What a run step tells the runner, besides its exit status: how many documents a fetch staged,
@@ -48,11 +48,36 @@ export type StepResult = {
    * raises nothing of its own (`runStepRecord`). Set only by a failing command.
    */
   login_latched?: true;
+  /**
+   * What the command's failures were (`noteStepFailure`, `stepFailure.ts`): a class its source
+   * decided, or `unclassified` for a failure nobody classified. Several reports merge by
+   * {@link mergeStepFailureClass}; the runner writes the class on a failed step only, and leaves an
+   * `unclassified` one out (`runStepRecord`).
+   */
+  failure_class?: StepFailureClassReport;
 };
+
+/** A failure as a command reports it: its class, or `unclassified`. */
+export type StepFailureClassReport = IngestStepFailureClass | "unclassified";
+
+const FAILURE_CLASS_RANK = { transient: 0, unclassified: 1, needs_owner: 2 } as const;
+
+/**
+ * Two failures of one step as one: a person's action outranks an unknown failure, which outranks a
+ * transient one — a step is transient only when every failure it reported was. Of two of one rank,
+ * the earlier stands.
+ */
+export function mergeStepFailureClass(a: StepFailureClassReport | undefined, b: StepFailureClassReport | undefined): StepFailureClassReport | undefined {
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  const rank = (c: StepFailureClassReport) => FAILURE_CLASS_RANK[c === "unclassified" ? c : c.class];
+  return rank(b) > rank(a) ? b : a;
+}
 
 /**
  * Report this command's result; a no-op outside a run. Several reports merge, later fields
- * winning — except `notices`, `problems` and `keyed_notices`, which add up (a command's children
+ * winning — except `notices`, `problems` and `keyed_notices`, which add up, and `failure_class`,
+ * merged by {@link mergeStepFailureClass} (a command's children
  * write to the same file: the inbox pipeline's withheld statements and its statement import's
  * refusal are both the step's problems).
  */
@@ -61,8 +86,9 @@ export function reportStepResult(result: StepResult, env: NodeJS.ProcessEnv = pr
   if (!file) return;
   // json-ok: the step's own result file, written below by this function
   const current = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8") || "{}") as StepResult) : {};
-  const { notices: earlier = [], problems: earlierProblems = [], keyed_notices: earlierKeyed, ...rest } = current;
-  const { notices: added = [], problems: addedProblems = [], keyed_notices: addedKeyed, ...fields } = result;
+  const { notices: earlier = [], problems: earlierProblems = [], keyed_notices: earlierKeyed, failure_class: earlierClass, ...rest } = current;
+  const { notices: added = [], problems: addedProblems = [], keyed_notices: addedKeyed, failure_class: addedClass, ...fields } = result;
+  const failureClass = mergeStepFailureClass(earlierClass, addedClass);
   const notices = [...earlier, ...added];
   const problems = [...earlierProblems, ...addedProblems];
   const keyed = mergeKeyedNotices(earlierKeyed, addedKeyed);
@@ -74,6 +100,7 @@ export function reportStepResult(result: StepResult, env: NodeJS.ProcessEnv = pr
       ...(notices.length > 0 ? { notices } : {}),
       ...(problems.length > 0 ? { problems } : {}),
       ...(keyed ? { keyed_notices: keyed } : {}),
+      ...(failureClass ? { failure_class: failureClass } : {}),
     })
   );
 }

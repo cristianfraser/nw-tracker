@@ -1,4 +1,4 @@
-import { SANTANDER_PROMOS_STEP_LABEL } from "nw-tracker-contracts";
+import { SANTANDER_PROMOS_STEP_LABEL, type IngestStepFailureClass } from "nw-tracker-contracts";
 import {
   BANK_SESSION_TIMEOUT_MS,
   DEFAULT_STEP_TIMEOUT_MS,
@@ -8,6 +8,9 @@ import {
   SERVER_TASK_TIMEOUT_MS,
 } from "./stepTimeouts.js";
 import type { AtomResource, IngestCommand, StepOutcome, StepRunner } from "./steps.js";
+
+/** `fetch:lider-bci`'s exit status when Cloudflare's Turnstile did not pass (or its latch refused the read). */
+export const LIDER_TURNSTILE_EXIT_CODE = 3;
 
 /**
  * The atoms: every step the two polls run, declared once (docs/ingest-polls-plan.md, «Atom
@@ -67,6 +70,8 @@ export type Atom<F extends Record<string, AtomForm> = Record<string, AtomForm>> 
   provides: readonly AtomNeed[];
   /** `log`: a failure of this atom's steps is logged, never badged (a read nobody needs told it failed). */
   failure?: "log";
+  /** The failure class an exit status of its script states (`IngestCommand.exitClasses`). */
+  exitClasses?: Readonly<Record<number, IngestStepFailureClass>>;
   forms: F;
 };
 
@@ -78,6 +83,7 @@ type Spec = {
   needs?: readonly AtomNeed[];
   provides?: readonly AtomNeed[];
   failure?: "log";
+  exitClasses?: Readonly<Record<number, IngestStepFailureClass>>;
 };
 
 function defineAtom<F extends Record<string, AtomForm>>(spec: Spec, forms: F): Atom<F> {
@@ -89,6 +95,7 @@ function defineAtom<F extends Record<string, AtomForm>>(spec: Spec, forms: F): A
     needs: spec.needs ?? [],
     provides: spec.provides ?? [],
     ...(spec.failure ? { failure: spec.failure } : {}),
+    ...(spec.exitClasses ? { exitClasses: spec.exitClasses } : {}),
     forms,
   };
 }
@@ -170,7 +177,15 @@ export const ATOMS = {
     run: form(DAILY, "Santander USD movements"),
     dry: form(DAILY, dryLabel("Santander USD movements"), "--dry-run"),
   }),
-  liderSession: defineAtom({ id: "lider-session", script: "fetch:lider-bci", resource: "lider-session", timeoutMs: BANK_SESSION_TIMEOUT_MS, provides: ["lider-listing"] }, {
+  // Turnstile issued no token (or its latch refused the read): the fetcher (Python) says so by its exit status.
+  liderSession: defineAtom({
+    id: "lider-session",
+    script: "fetch:lider-bci",
+    resource: "lider-session",
+    timeoutMs: BANK_SESSION_TIMEOUT_MS,
+    provides: ["lider-listing"],
+    exitClasses: { [LIDER_TURNSTILE_EXIT_CODE]: { class: "transient", kind: "challenge_token" } },
+  }, {
     hourly: form(HOURLY, "fetch Lider BCI (hourly)"),
     // The daily poll retries past the Turnstile latch once a day (never past a rejected clave).
     daily: form(DAILY, "fetch Lider BCI", "--retry-turnstile"),
@@ -336,7 +351,14 @@ export const ALL_ATOMS: readonly Atom[] = Object.values(ATOMS);
 
 /** The command of an atom's form, with arguments a gate adds (`--expect=<period>`) after the form's. */
 export function atomCommand<F extends Record<string, AtomForm>, K extends keyof F & string>(atom: Atom<F>, formName: K, ...extra: string[]): IngestCommand {
-  return { script: atom.script, args: [...atom.forms[formName]!.args, ...extra], timeoutMs: atom.timeoutMs, resource: atom.resource, ...(atom.failure ? { failure: atom.failure } : {}) };
+  return {
+    script: atom.script,
+    args: [...atom.forms[formName]!.args, ...extra],
+    timeoutMs: atom.timeoutMs,
+    resource: atom.resource,
+    ...(atom.failure ? { failure: atom.failure } : {}),
+    ...(atom.exitClasses ? { exitClasses: atom.exitClasses } : {}),
+  };
 }
 
 /** Run one atom as a step under its form's label. */

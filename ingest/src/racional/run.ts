@@ -15,6 +15,7 @@ import { login } from "./login.js";
 import { openHoldings, openHome, openMovements, takeHoldingsRead, takeScrapedMovements } from "./steps.js";
 import { readRacionalCrawlCursor } from "./crawlCursor.js";
 import type { RunOptions, StepResult } from "../runTypes.js";
+import { noteStepFailure } from "../stepFailure.js";
 
 /**
  * One pass over Racional. Steps are independent: a broken positions view keeps the movements.
@@ -145,5 +146,7 @@ async function step(
     log(`✗ ${name}: ${detail}`);
     if (!page.isClosed()) await recorder.trace?.writeStepEnd(page, stepName, false);
     results.push({ name, ok: false, detail, stack: err instanceof Error ? err.stack : undefined });
+    // What the step's failure is, for the run report (`stepFailure.ts`).
+    noteStepFailure(err);
   }
 }

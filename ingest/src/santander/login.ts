@@ -1,11 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { IngestStepFailureClass } from "nw-tracker-contracts";
 import type { FrameLocator, Locator, Page } from "playwright-core";
 import { ENDPOINT, HOME_URL, SELECTOR, STC_LOGIN_URL, TEXT } from "./routes.js";
 import type { Recorder } from "../capture.js";
 import { countApiCalls } from "../wait.js";
 import { log, logStep } from "../log.js";
 import { gotoOnceMore } from "../navigation.js";
+import { ClassifiedStepError } from "../stepFailure.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { clearLoginLatch, recordCredentialsRejected, recordLoginChallenge } from "./loginLatch.js";
 
@@ -315,8 +317,12 @@ async function throwIfLoginRejected(page: Page, frame: FrameLocator): Promise<vo
   const rejection = await loginRejectionText(page, frame);
   if (!rejection) return;
   const { base } = await saveLoginDiagnostics(page, frame, `rejected: ${rejection}`);
-  if (TEXT.loginCredentialsRejected.test(rejection)) recordCredentialsRejected(rejection);
-  throw new Error(`The bank rejected the login: «${rejection}» — evidence in ${base}.{png,txt}`);
+  const message = `The bank rejected the login: «${rejection}» — evidence in ${base}.{png,txt}`;
+  if (TEXT.loginCredentialsRejected.test(rejection)) {
+    recordCredentialsRejected(rejection);
+    throw new ClassifiedStepError({ class: "needs_owner", kind: "credentials_rejected" }, message);
+  }
+  throw new Error(message);
 }
 
 /**
@@ -361,12 +367,13 @@ async function loginOnIdentityPage(page: Page, frame: FrameLocator, rut: string,
   const passInputs = page.locator(`${SELECTOR.identityPass}:visible`);
   const submitButtons = page.getByRole("button", { name: TEXT.identitySubmit });
   // Every exit leaves the screenshot, the page text and the visible controls (never a value).
-  const fail = async (reason: string, message: string): Promise<never> => {
+  const fail = async (reason: string, message: string, failureClass?: IngestStepFailureClass): Promise<never> => {
     const { base, frameText } = await saveLoginDiagnostics(page, frame, `two-step login: ${reason}`, [
       "--- visible controls ---",
       ...(await pageControls(page)),
     ]);
-    throw new Error(`${message} (on ${page.url()}). It shows: «${excerpt(frameText)}» — evidence in ${base}.{png,txt}`);
+    const full = `${message} (on ${page.url()}). It shows: «${excerpt(frameText)}» — evidence in ${base}.{png,txt}`;
+    throw failureClass ? new ClassifiedStepError(failureClass, full) : new Error(full);
   };
 
   if ((await passInputs.count().catch(() => 0)) === 0) {
@@ -415,7 +422,10 @@ async function loginOnIdentityPage(page: Page, frame: FrameLocator, rut: string,
   // Never compare or log the secret itself; length is enough to catch a merged autofill.
   const passLength = (await passInput.inputValue()).length;
   if (passLength !== password.length) {
-    await fail("clave length mismatch", `The two-step login's clave field holds ${passLength} characters, expected ${password.length}`);
+    await fail("clave length mismatch", `The two-step login's clave field holds ${passLength} characters, expected ${password.length}`, {
+      class: "transient",
+      kind: "form_input",
+    });
   }
   await passInput.blur();
   await submitButtons
@@ -451,6 +461,7 @@ async function loginOnIdentityPage(page: Page, frame: FrameLocator, rut: string,
       await fail(
         `asks for a confirmation: ${words}`,
         `The bank asks to confirm the login («${words}») after the clave — an unattended run cannot answer it`,
+        { class: "needs_owner", kind: "login_challenge" },
       );
     }
     if (Date.now() >= deadline) {
@@ -790,7 +801,7 @@ async function submitPanelForm(
   await rutInput.blur();
   const landed = await rutInput.inputValue();
   if (normalizeRut(landed) !== normalizeRut(rut)) {
-    throw new Error(`RUT field holds "${landed}" after typing — expected "${rut}". Clearing did not take.`);
+    throw new ClassifiedStepError({ class: "transient", kind: "form_input" }, `RUT field holds "${landed}" after typing — expected "${rut}". Clearing did not take.`);
   }
 
   await passInput.click();
@@ -799,7 +810,7 @@ async function submitPanelForm(
   // Never compare or log the secret itself; length is enough to catch a merged autofill.
   const passLength = (await passInput.inputValue()).length;
   if (passLength !== password.length) {
-    throw new Error(`Password field holds ${passLength} characters, expected ${password.length}.`);
+    throw new ClassifiedStepError({ class: "transient", kind: "form_input" }, `Password field holds ${passLength} characters, expected ${password.length}.`);
   }
   await passInput.blur();
 
