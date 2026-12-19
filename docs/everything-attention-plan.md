@@ -451,7 +451,8 @@ Otherwise they stay `none`:
 | `broker-balance:`, `broker-holding:` | `synthetic` (holding), `rules` (balance) | as built | the balance synthesizer |
 | `grocery-receipt:` | `rules` | §5 | a synthesizer over receipts and card lines (receipt facts are few and shaped like card lines) |
 | `error:` | `rules` | the stack's in-repo frames become `code_pointers` on a `code_bug` finding; a `SQLITE_BUSY` class says which job held the write lock, when the job table shows one running | a scrubber for the normalised message (digits are gone already; quoted text and names stay) |
-| `ingest-unit:`, `ingest:` | `rules` | the step's `problems` lines matched against the atom's known structured failure kinds (timeout, latch, `IngestConnectionError`, refusal codes) | the capture scrubber of triage plan §2.6, kind by kind |
+| `ingest-unit:` | `rules` | §5.4: the failed step's structured `failure_class` and the unit's run history, never its `problems` text | the capture scrubber of triage plan §2.6, kind by kind |
+| `ingest:` | `rules` | none yet (a crash, a lost run, a unit that threw) | the same scrubber |
 | `scheduler-run:`, `cache-warm`, `check-failed:` | `rules` | the last error's class and in-repo frames as `code_pointers` | none needed: code, not data |
 | `job-overdue:`, `job-waiting:` | `rules` | the running step and its time limit, from the progress snapshot | none needed |
 | `bank-login:` | `none` | the message says what to do | none |
@@ -520,6 +521,47 @@ Three small changes make it a first-class «by hand» option:
   stuck and resolves the condition.
 
 The alternative is an `unknown` finding with a question (decision §8.6).
+
+### 5.4 The second: `ingest-unit:<poll>:<unit>`
+
+A failed step's report keeps only first lines of its problems, which the rules must not read. So
+the step says what its failure is where the error is known, as a structured field.
+
+**The class (`failure_class` on the run report's step, contracts `runs.ts`).** Optional, only on a
+failed step, left out when unclassified (the skew rule of `failure`: an older server refuses a
+report carrying it, which a deploy restarting server and ingest together keeps short). Two classes,
+each with a closed list of kinds; `failure: "latched"` is unchanged beside it.
+
+| Class | Kind | Raised by |
+|---|---|---|
+| `transient` | `timeout` | a Playwright `TimeoutError` (by its `name`, through the `cause` chain) |
+| `transient` | `challenge_token` | Lider BCI's exit 3 (the Turnstile box gave no token), an atom's `exitClasses` |
+| `transient` | `min_gap` | the run guard's 30-minute refusal (`runGuard.ts`) |
+| `transient` | `form_input` | a sign-in form that did not hold what was typed (Santander's RUT, clave and password checks, Racional's e-mail and password) |
+| `needs_owner` | `passkey` | Racional asking for this device's passkey |
+| `needs_owner` | `credentials_rejected` | Santander's toast refusing the credentials |
+| `needs_owner` | `login_challenge` | Santander's two-step confirmation |
+
+A command reports it through its step result (`ClassifiedStepError` and `noteStepFailure`,
+`ingest/src/stepFailure.ts`, at the command's catch sites); several failures of one step merge,
+`needs_owner` over unclassified over `transient`, so a step is transient only when every part was.
+A step the runner killed at its time limit carries none (`timed_out` says it). Anything else — an
+`IngestConnectionError`, an IMAP failure, a decoder that throws, Lider's rejected-login latch (the
+`bank-login:` key carries it) — stays unclassified.
+
+**The rules** (`conditionTriage/families/ingestUnit.ts`). The slice is the unit's last 20 recorded
+non-dry runs with steps (the poll's runs and its unit runs), each step's label, pass, timeout,
+`failure` and `failure_class`. On the latest run where the unit failed loudly, first match wins:
+
+| # | When | Finding |
+|---|---|---|
+| R2 | a loud failed step is `needs_owner` | `data_fix`, one by-hand option from a fixed table by kind (no personal value) |
+| R3 | one step label failed loudly in each of its last 3 recorded runs, spanning at least 2 h, any class | `code_bug`, one option, no code pointer (the report keeps no stack), every run as evidence |
+| R1 | every loud failed step is `transient`, the unit failed in fewer than 3 runs in a row, and that run is at most 2 h (hourly) / 26 h (nightly) old — an older one means the unit has not run since (a gate, a skip), and the rule would otherwise repeat every morning | `transient`, `expect_by` = the Chile day of the poll's next slot + 1 h, never before today |
+
+Anything else fires no rule: the «no coded rule fits» finding says the class was missing. A
+`transient` finding needs nothing more from the picker: the next passing run resolves the key, and a
+key still open past `expect_by` is picked again.
 
 ## 6. Only a log, on purpose
 

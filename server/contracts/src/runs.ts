@@ -225,6 +225,29 @@ export const INGEST_RUN_STEP_FAILURES = ["log", "latched"] as const;
 export type IngestRunStepFailure = (typeof INGEST_RUN_STEP_FAILURES)[number];
 
 /**
+ * What a failed step's failure is, decided where the error is known (`ingest/src/stepFailure.ts`:
+ * an error class such as Playwright's `TimeoutError`, or a fetcher's own typed throw), never read
+ * off its text (`IngestRunStep.failure_class`). The triage's `ingest-unit:` rules read it
+ * (`server/src/conditionTriage/families/ingestUnit.ts`). A failure no source classified carries
+ * none: unknown, possibly a code bug.
+ * - `transient` — it clears by itself at a later run: `timeout` (a page load, navigation or wait ran
+ *   out), `challenge_token` (a bot check issued no token: Lider BCI's Turnstile), `min_gap` (the
+ *   fetcher's run guard refused a read too soon after the previous one), `form_input` (a login
+ *   field held something else after typing: an auto-formatter merged it).
+ * - `needs_owner` — a person must act: `passkey` (the site asks for this device's passkey),
+ *   `credentials_rejected` (the stored password was refused), `login_challenge` (the site asks to
+ *   confirm the login: a push or a code).
+ */
+export const INGEST_STEP_TRANSIENT_KINDS = ["timeout", "challenge_token", "min_gap", "form_input"] as const;
+export const INGEST_STEP_NEEDS_OWNER_KINDS = ["passkey", "credentials_rejected", "login_challenge"] as const;
+
+export const ingestStepFailureClassSchema = z.discriminatedUnion("class", [
+  z.object({ class: z.literal("transient"), kind: z.enum(INGEST_STEP_TRANSIENT_KINDS) }).strict(),
+  z.object({ class: z.literal("needs_owner"), kind: z.enum(INGEST_STEP_NEEDS_OWNER_KINDS) }).strict(),
+]);
+export type IngestStepFailureClass = z.infer<typeof ingestStepFailureClassSchema>;
+
+/**
  * One step of a run. Strict: a server refuses a key it does not know, so a field is added as
  * optional and left out when empty — an older feeder's report still parses, and a newer feeder's
  * report without the field still reaches an older server.
@@ -253,6 +276,15 @@ export const ingestRunStepSchema = z
      * and the step raises no `ingest-unit:` key; it is still no pass of its label.
      */
     failure: z.enum(INGEST_RUN_STEP_FAILURES).optional(),
+    /**
+     * What the failure is ({@link ingestStepFailureClassSchema}), when its source classified it.
+     * Only on a failed step, and left out when unclassified, so an older server still parses the
+     * report of a run where it passed or failed unclassified (the skew rule of `failure`). A
+     * failure every part of which was transient is `transient`; one part needing the owner makes it
+     * `needs_owner`; an unclassified part leaves it out. Decides nothing in the run's recording: the
+     * step is loud or quiet by `failure` alone.
+     */
+    failure_class: ingestStepFailureClassSchema.optional(),
     /**
      * What the step staged or wrote, when it reported a count (documents staged + rows inserted);
      * left out by a step that reports none, so «nothing new» is only ever said of a step that counted.

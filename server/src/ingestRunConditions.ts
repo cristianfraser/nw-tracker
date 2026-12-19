@@ -54,6 +54,15 @@ export function ingestUnitConditionKey(poll: IngestPollKind, unit: string): stri
   return `${INGEST_UNIT_CONDITION_PREFIX}${poll}:${unit}`;
 }
 
+/** The poll and unit a unit condition key names; throws on another key or a unit not in the poll's table. */
+export function parseIngestUnitConditionKey(key: string): { poll: IngestPollKind; unit: string } {
+  if (!key.startsWith(INGEST_UNIT_CONDITION_PREFIX)) throw new Error(`parseIngestUnitConditionKey: ${key} is no unit condition key`);
+  const [poll, unit, ...rest] = key.slice(INGEST_UNIT_CONDITION_PREFIX.length).split(":");
+  if ((poll !== "nightly" && poll !== "hourly") || unit == null || rest.length > 0) throw new Error(`parseIngestUnitConditionKey: ${key} does not read <poll>:<unit>`);
+  ingestUnitConditionKey(poll, unit);
+  return { poll, unit };
+}
+
 /** The notification title of a failed unit, e.g. «Daily poll unit failed: Santander session». */
 export function ingestUnitFailedTitle(poll: IngestPollKind, unitLabel: string): string {
   return `${POLL_NAMES[poll]} unit failed: ${unitLabel}`;
@@ -84,7 +93,10 @@ export function raiseIngestUnitFailures(
 /** How far back a unit's history is read for its latest failing record. */
 const UNIT_HISTORY_ROWS = 2000;
 
-type UnitHistoryRow = { kind: string; unit: string | null; steps_json: string };
+type UnitHistoryRow = { id: number; kind: string; unit: string | null; recorded_at: string; steps_json: string };
+
+/** A recorded non-dry run of a poll that may hold a unit's steps: the poll's own runs and the unit runs of that unit. */
+export type UnitHistoryRun = { run_id: number; kind: "nightly" | "hourly" | "unit"; recorded_at: string; steps: DailyRunStep[] };
 
 /** The steps of `unit` in a recorded run: the steps naming it; every step of a unit run of it (an older one names none). */
 function stepsOfUnit(row: UnitHistoryRow, unit: string): DailyRunStep[] {
@@ -94,26 +106,36 @@ function stepsOfUnit(row: UnitHistoryRow, unit: string): DailyRunStep[] {
 }
 
 /**
+ * The unit's recorded non-dry runs, newest first (the poll's runs and the unit runs of that unit),
+ * each with the unit's steps in it — empty for a poll run in which the unit ran no step. At most
+ * {@link UNIT_HISTORY_ROWS} rows are read.
+ */
+export function* unitRunHistory(poll: IngestPollKind, unit: string): Generator<UnitHistoryRun> {
+  const rows = db
+    .prepare(
+      `SELECT id, kind, unit, recorded_at, steps_json FROM ingest_runs
+       WHERE recorded_at IS NOT NULL AND steps_json IS NOT NULL AND (dry_run IS NULL OR dry_run = 0)
+         AND (kind = ? OR (kind = 'unit' AND poll = ? AND unit = ?))
+       ORDER BY recorded_at DESC, id DESC LIMIT ?`
+    )
+    .iterate(poll, poll, unit, UNIT_HISTORY_ROWS) as IterableIterator<UnitHistoryRow>;
+  for (const row of rows) {
+    yield { run_id: row.id, kind: row.kind as UnitHistoryRun["kind"], recorded_at: row.recorded_at, steps: stepsOfUnit(row, unit) };
+  }
+}
+
+/**
  * Whether the unit's latest failure is covered: walking its recorded non-dry runs newest first
  * (the poll's runs and the unit runs of that unit), the newest record of every step that failed in
  * the latest record with a failure is a pass. True when no failing record is on file (nothing
  * left to pass).
  */
 export function unitFailureCovered(poll: IngestPollKind, unit: string): boolean {
-  const rows = db
-    .prepare(
-      `SELECT kind, unit, steps_json FROM ingest_runs
-       WHERE recorded_at IS NOT NULL AND steps_json IS NOT NULL AND (dry_run IS NULL OR dry_run = 0)
-         AND (kind = ? OR (kind = 'unit' AND poll = ? AND unit = ?))
-       ORDER BY recorded_at DESC, id DESC LIMIT ?`
-    )
-    .iterate(poll, poll, unit, UNIT_HISTORY_ROWS) as IterableIterator<UnitHistoryRow>;
   const newest = new Map<string, boolean>();
-  for (const row of rows) {
-    const steps = stepsOfUnit(row, unit);
-    const failed = [...new Set(steps.filter(isLoudFailure).map((s) => s.label))];
+  for (const run of unitRunHistory(poll, unit)) {
+    const failed = [...new Set(run.steps.filter(isLoudFailure).map((s) => s.label))];
     if (failed.length > 0) return failed.every((label) => newest.get(label) === true);
-    for (const s of steps) if (!newest.has(s.label)) newest.set(s.label, s.ok);
+    for (const s of run.steps) if (!newest.has(s.label)) newest.set(s.label, s.ok);
   }
   return true;
 }

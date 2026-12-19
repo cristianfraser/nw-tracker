@@ -9,6 +9,7 @@ import {
   type IngestKeyedNotices,
   type IngestRunStep,
   type IngestRunStepFailure,
+  type IngestStepFailureClass,
 } from "nw-tracker-contracts";
 import { readStepResult, STEP_RESULT_ENV, type StepResult } from "../stepResult.js";
 import { KILL_GRACE_MS } from "./stepTimeouts.js";
@@ -47,6 +48,12 @@ export type IngestCommand = {
   resource?: AtomResource;
   /** `log`: this step's failure is quiet (its atom's): recorded in the run's log, never badged (`dailyRunLog.ts`). */
   failure?: "log";
+  /**
+   * The failure class an exit status of the command states (its atom's): a script that cannot
+   * report a step result says it by its exit code (Lider BCI's fetcher exits 3 when Turnstile
+   * issued no token). A class the command reported itself wins.
+   */
+  exitClasses?: Readonly<Record<number, IngestStepFailureClass>>;
 };
 
 /** The exit status recorded for a step the runner killed at its time limit (the `timeout` command's). */
@@ -91,10 +98,15 @@ export function runStepRecord(
   seconds: number,
   result: StepResult,
   timedOutAfterMs: number | null = null,
-  quietFailure = false
+  quietFailure = false,
+  exitClass: IngestStepFailureClass | null = null
 ): IngestRunStep {
   // A latched login is the bank-login condition's, whatever the atom declares; a timeout stays loud.
   const failure: IngestRunStepFailure | null = ok ? null : result.login_latched && timedOutAfterMs == null ? "latched" : quietFailure ? "log" : null;
+  // What the failure is, as its source said (`stepFailure.ts`), else its exit status: never on a step
+  // the runner killed (what the command said before is not why it ended), and left out unclassified.
+  const reported = result.failure_class ?? exitClass ?? undefined;
+  const failureClass = !ok && timedOutAfterMs == null && reported !== undefined && reported !== "unclassified" ? reported : null;
   const line = (text: string) => text.slice(0, INGEST_RUN_STEP_LINE_MAX);
   // The line that says why a killed step ended comes before what the step itself reported.
   const timeoutLine = timedOutAfterMs != null ? [`timed out after ${formatTimeout(timedOutAfterMs)}`] : [];
@@ -121,6 +133,8 @@ export function runStepRecord(
     ...(timedOutAfterMs != null ? { timed_out: true as const } : {}),
     // Only on a failed step: a report where the step passed is the same as before the field.
     ...(failure ? { failure } : {}),
+    // Only on a failed step, and only when classified (the skew rule of `failure`).
+    ...(failureClass ? { failure_class: failureClass } : {}),
     // Left out when the step judged none (the skew rule of `notices`).
     ...(result.keyed_notices ? { keyed_notices: boundedKeyedNotices(result.keyed_notices, line) } : {}),
   };
@@ -316,7 +330,7 @@ export function processStepRunner(opts: {
         write(outcomeLine);
       }
       const result = readStepResult(resultFile);
-      const record = runStepRecord(label, ok, seconds, result, timedOut ? command.timeoutMs : null, command.failure === "log");
+      const record = runStepRecord(label, ok, seconds, result, timedOut ? command.timeoutMs : null, command.failure === "log", command.exitClasses?.[code] ?? null);
       steps.push(record);
       fs.rmSync(resultFile, { force: true });
       return { ok, code, timedOut, result, record };

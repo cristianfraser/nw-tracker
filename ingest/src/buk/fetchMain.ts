@@ -34,6 +34,7 @@ import { networkLine } from "../trace.js";
 import { hasPayslipCopy, keepPayslipCopy, payslipCopyFile, payslipFile } from "./payslipCopies.js";
 import { periodFromBukMonth, type PayslipRow } from "./payslipTable.js";
 import { gotoOnceMore } from "../navigation.js";
+import { noteStepFailure } from "../stepFailure.js";
 
 const BANK = "buk" as const;
 
@@ -210,5 +211,7 @@ function traceDownload(recorder: Recorder, url: string, status: number): void {
 
 process.exitCode = await main().catch((err: unknown) => {
   log(`FAILED: ${err instanceof Error ? err.message : String(err)}`);
+  // What the failure is (a timeout, the run guard), for the run report's step (`stepFailure.ts`).
+  noteStepFailure(err);
   return 1;
 });

@@ -14,6 +14,7 @@ import { runMetlifeCapture } from "./capture.js";
 import { runMetlifeRead } from "./read.js";
 import { minIntervalArg } from "../runGuard.js";
 import { log } from "../log.js";
+import { noteStepFailure } from "../stepFailure.js";
 
 const FORCED_EXIT_GRACE_MS = 10_000;
 
@@ -60,6 +61,8 @@ main()
   })
   .catch((err: unknown) => {
     console.error(`FAILED: ${err instanceof Error ? err.message : String(err)}`);
+    // What the failure is (a timeout, the run guard), for the run report's step (`stepFailure.ts`).
+    noteStepFailure(err);
     process.exitCode = 1;
   })
   .finally(() => {

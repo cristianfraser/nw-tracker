@@ -213,3 +213,25 @@ describe("a step's keyed notices", () => {
     expect(runStepRecord("Racional crawl", true, 1, {})).not.toHaveProperty("keyed_notices");
   });
 });
+
+describe("a step's failure class from its exit status", () => {
+  it("states Lider BCI's Turnstile exit as a challenge token", () => {
+    expect(atomCommand(ATOMS.liderSession, "hourly").exitClasses).toEqual({ 3: { class: "transient", kind: "challenge_token" } });
+  });
+
+  it("records the exit status's class on the failed step", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-steps-exit-"));
+    const logFd = fs.openSync(path.join(dir, "run.log"), "a");
+    try {
+      const x = processStepRunner({ cwd: dir, logFd, scripts: { three: "exit 3", one: "exit 1" } });
+      const classes = { 3: { class: "transient", kind: "challenge_token" } } as const;
+      await x.step("three", { script: "three", args: [], timeoutMs: 10_000, exitClasses: classes });
+      await x.step("one", { script: "one", args: [], timeoutMs: 10_000, exitClasses: classes });
+      expect(x.steps[0]).toMatchObject({ ok: false, failure_class: { class: "transient", kind: "challenge_token" } });
+      expect(x.steps[1]).not.toHaveProperty("failure_class");
+    } finally {
+      fs.closeSync(logFd);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

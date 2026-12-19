@@ -5,6 +5,7 @@ import { withFileLockSync } from "./fileLock.js";
 import { log } from "./log.js";
 import { readJsonStateFile } from "./stateFile.js";
 import { parseNonNegativeNumber } from "./numberArgs.js";
+import { ClassifiedStepError } from "./stepFailure.js";
 
 /**
  * Minimum gap between runs against the same bank.
@@ -62,7 +63,8 @@ function checkAndRecord(bank: BankName, minIntervalMinutes: number, force: boole
     if (elapsedMinutes < minIntervalMinutes) {
       const waitMinutes = Math.ceil(minIntervalMinutes - elapsedMinutes);
       if (!force) {
-        throw new Error(
+        throw new ClassifiedStepError(
+          { class: "transient", kind: "min_gap" },
           `Last ${bank} run was ${Math.floor(elapsedMinutes)} min ago; minimum gap is ` +
             `${minIntervalMinutes} min. Wait ${waitMinutes} min, pass --force to override, ` +
             `or --min-interval=<minutes> to change the limit.`,

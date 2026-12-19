@@ -21,7 +21,7 @@
  * earlier runs (the last successful nightly, the previous hourly poll) the caller reads from the
  * runs themselves (`ingest_runs`, `ingestRuns.ts`) and passes in.
  */
-import type { IngestKeyedNotices, IngestRunStepFailure, IngestRunUnit } from "nw-tracker-contracts";
+import type { IngestKeyedNotices, IngestRunStepFailure, IngestRunUnit, IngestStepFailureClass } from "nw-tracker-contracts";
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 
@@ -57,6 +57,12 @@ export type DailyRunStep = {
    * its label. Only on a failed step.
    */
   failure?: IngestRunStepFailure;
+  /**
+   * What the failure is, as its source classified it (`IngestStepFailureClass` in the contracts):
+   * read by the triage's `ingest-unit:` rules only (`conditionTriage/families/ingestUnit.ts`); it
+   * decides nothing in the run's recording. Only on a failed step; absent when unclassified.
+   */
+  failure_class?: IngestStepFailureClass;
   /** The unit of the run's shape it ran in (`ingest_runs.units_json`); absent before the run shape. */
   unit?: string;
   /** What the step staged or wrote, when it counted; absent when it reports no count. */

@@ -8,6 +8,7 @@ import fs from "node:fs";
 import { minIntervalArg } from "./runGuard.js";
 import { log } from "./log.js";
 import { reportStepResult } from "./stepResult.js";
+import { noteStepFailure } from "./stepFailure.js";
 
 /**
  * How long the process may linger after the run is over before it is exited by force.
@@ -89,6 +90,8 @@ main()
     log(`FAILED: ${message}`);
     // The step's report names why it failed (the run message and the Activity pane list it).
     reportStepResult({ problems: [message.split("\n")[0]!] });
+    // What the failure is (a timeout, the run guard, a passkey prompt), from its error (`stepFailure.ts`).
+    noteStepFailure(err);
     process.exitCode = 1;
   })
   .finally(() => {

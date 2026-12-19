@@ -26,6 +26,7 @@ import { keepSessionAlive, type SessionKeepAlive } from "./sessionKeepAlive.js";
 import { statementsDueToday } from "./statementSchedule.js";
 import { formatBalancePollResult, readHomePageBesideSummary, requestBalancePoll } from "./balancePoll.js";
 import { reportStepResult } from "../stepResult.js";
+import { noteStepFailure } from "../stepFailure.js";
 
 /**
  * How many times one run may relaunch Chrome after it dies mid-session.
@@ -268,6 +269,7 @@ async function runSantanderSession(opts: RunOptions): Promise<number> {
     if (!shouldRunStep(opts.only, stepName)) return;
     if (sessionDead) {
       results.push({ name, ok: false, detail: "skipped — the browser died and could not be relaunched" });
+      noteStepFailure(null);
       return;
     }
     for (;;) {
@@ -297,6 +299,8 @@ async function runSantanderSession(opts: RunOptions): Promise<number> {
         const bounced = err instanceof LoginBouncedError;
         if (!(bounced || browserIsGone(session, err)) || relaunches >= MAX_BROWSER_RELAUNCHES) {
           results.push({ name, ok: false, detail, stack });
+          // What the step's failure is, for the run report (`stepFailure.ts`); a retried one is not noted.
+          noteStepFailure(err);
           return;
         }
         relaunches += 1;
@@ -309,6 +313,7 @@ async function runSantanderSession(opts: RunOptions): Promise<number> {
           session = await openSession(bounced ? err : undefined);
         } catch (relaunchErr) {
           sessionDead = true;
+          noteStepFailure(relaunchErr);
           results.push({
             name,
             ok: false,
