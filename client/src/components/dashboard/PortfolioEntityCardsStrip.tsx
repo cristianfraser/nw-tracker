@@ -24,6 +24,8 @@ export type PortfolioEntityCardsStripProps = {
   summaryJoinsDetail?: boolean;
   /** Right of the summary row's cards, in its empty cells (the dashboard's clocks, gap ①). */
   summaryAside?: ReactNode;
+  /** A full-width row atop the summary cards (the phone's net-worth sparkline). */
+  summaryBanner?: ReactNode;
 };
 
 /** Shell of the row-1 summary cards (a `CompactEntityCard` renders inside). */
@@ -45,6 +47,7 @@ export function PortfolioEntityCardsStrip({
   ariaHidden = false,
   summaryJoinsDetail = false,
   summaryAside,
+  summaryBanner,
 }: PortfolioEntityCardsStripProps) {
   const hasDetails = detailSlots != null && detailSlots !== false;
   const hasAccountsTable = accountsTableSlot != null && accountsTableSlot !== false;
@@ -61,6 +64,7 @@ export function PortfolioEntityCardsStrip({
   const hasSummary = hasCompact || summaryRow.length > 0;
   const cards = !hasSummary && !hasDetails ? null : (
     <div className="cards-strip" aria-hidden={ariaHidden || undefined}>
+      {summaryBanner != null ? <div className="cards-summary__banner">{summaryBanner}</div> : null}
       {hasSummary ? (
         <div className="cards cards--summary">
           {hasCompact ? (

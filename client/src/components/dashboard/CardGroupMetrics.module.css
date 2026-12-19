@@ -144,7 +144,8 @@
   display: flex;
   align-items: baseline;
   gap: 0.4rem;
-  min-height: 1.15rem;
+  /* The desktop metric row's height (`.row`): a re-layout, not a restyle. */
+  min-height: 1rem;
 }
 
 .phoneKey {

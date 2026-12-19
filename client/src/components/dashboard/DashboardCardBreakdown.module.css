@@ -160,10 +160,9 @@
 }
 
 /* A line whose whole row folds its group (`rowToggles`: the phone card, the card sheet): one
-   button 22px tall, a caret in front of the label, no button chrome. */
+   button with the desktop row's height, a caret in front of the label, no button chrome. */
 .rowToggle {
   width: 100%;
-  min-height: 22px;
   padding: 0;
   border: 0;
   background: none;
@@ -174,10 +173,19 @@
   cursor: pointer;
 }
 
+/* Rows that fold (the phone card, the sheet) leave the caret's width on their left, so the caret
+   sits inside the card (the strip clips sideways) and plain lines align with the toggles. */
+.rootToggles {
+  padding-left: var(--space-sm);
+}
+
+/* In the left gutter, like the desktop row's `.caret`: the label stays where desktop draws it. */
 .toggleCaret {
-  position: relative;
-  flex: 0 0 0.8rem;
-  align-self: stretch;
+  position: absolute;
+  left: calc(-1 * var(--space-sm));
+  top: 0;
+  bottom: 0;
+  width: var(--space-sm);
   color: var(--muted);
 }
 

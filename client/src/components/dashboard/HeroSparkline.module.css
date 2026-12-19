@@ -25,10 +25,10 @@
 }
 
 /* A tap target past its text (25px tall, the surface controls' rule), without moving the line. */
-/* On the balance's line, at its right end (the phone hero's balance row has nothing there). */
+/* At the box's top right, over the line's empty corner. */
 .window {
   position: absolute;
-  bottom: calc(100% + 0.35rem);
+  top: -0.2rem;
   right: 0;
   padding: 0.2rem 0 0.2rem 0.6rem;
   border: 0;

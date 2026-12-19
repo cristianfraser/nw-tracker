@@ -102,12 +102,12 @@ export function PlaceholderCardsStrip({
       : null;
   return (
     <PortfolioEntityCardsStrip
-      compactSlot={summaryCard(titled, narrow, heroSlot)}
+      compactSlot={summaryCard(titled, narrow)}
       summarySlots={extraSummary}
       detailSlots={detailSlots}
       wrapValueGroup={false}
       ariaHidden
-      summaryJoinsDetail={narrow}
+      summaryBanner={heroSlot}
     />
   );
 }

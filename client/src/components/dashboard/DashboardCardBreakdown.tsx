@@ -330,7 +330,7 @@ function BreakdownList({
   return (
     <>
     <span className={cn("card-divider", dividerClassName)} aria-hidden="true" />
-    <ul className={cn("card-breakdown-root", styles.root, className)}>
+    <ul className={cn("card-breakdown-root", styles.root, rowToggles && styles.rootToggles, className)}>
       {entries.map(({ key: labelKey, item: [node], state }) => (
         <BreakdownNodeRow
           key={`${rowKeyPrefix}-0-${labelKey}`}

@@ -23,7 +23,6 @@ import type { DashboardResponse, NavTreeNodeDto } from "../../types";
 import type { DisplayUnit } from "../../queries/keys";
 import { offHoursPriceOfNavValue } from "../offHours/OffHoursMark";
 import { navCardPct, navNodeShowsPct } from "../../navCardPct";
-import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 
 type StripDash = Pick<
   DashboardResponse,
@@ -142,8 +141,6 @@ export const PortfolioNavEntityCardsStrip = memo(function PortfolioNavEntityCard
   heroSlot,
   summaryAside,
 }: PortfolioNavEntityCardsStripProps) {
-  // On a phone the summary cards after the hero join the detail block's two columns.
-  const narrow = useIsNarrowViewport();
   // Memoized, so its figures follow the number format and language through its own subscription.
   useDisplayPreferences();
   const summaryHubs = useMemo(() => portfolioStripSummaryHubs(parentNavNode), [parentNavNode]);
@@ -243,11 +240,10 @@ export const PortfolioNavEntityCardsStrip = memo(function PortfolioNavEntityCard
               unit={unit}
               animated={animated}
               showsPct={navNodeShowsPct(parentNavNode)}
-              heroSlot={heroSlot}
             />
           )
         }
-        summaryJoinsDetail={narrow}
+        summaryBanner={heroSlot}
         summaryAside={summaryAside}
         summarySlots={summaryHubs.map((hub) => ({
           key: hub.node_id,
