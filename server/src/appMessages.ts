@@ -5,7 +5,8 @@ import type {
   AppMessagesJobFilter,
   AppMessagesKindFilter,
 } from "nw-tracker-contracts/dto/sync";
-import { db } from "./db.js";
+import { db, dbInTransaction } from "./db.js";
+import { conditionKeyPushes, pushChannel, pushNotificationForCondition } from "./pushNotify.js";
 
 export type { AppMessageKind } from "nw-tracker-contracts/dto/sync";
 export type AppMessageRow = AppMessageDto;
@@ -73,7 +74,33 @@ export function insertAppMessage(
   const r = db
     .prepare(`INSERT INTO app_messages (kind, title, body, condition_key, job_id) VALUES (?, ?, ?, ?, ?)`)
     .run(kind, title, body, options.conditionKey ?? null, jobId);
-  return Number(r.lastInsertRowid);
+  const id = Number(r.lastInsertRowid);
+  if (kind === "notification" && options.conditionKey != null) pushAfterCommit(id, title, options.conditionKey);
+  return id;
+}
+
+/**
+ * A critical condition also pushes its title to the phone (pushNotify.ts: allowlist, storm cap;
+ * off without NTFY_TOPIC, on the demo and under Vitest). Inside a transaction the push waits for
+ * the next turn and goes only if the row is still there (a rollback took it back). Never throws.
+ */
+function pushAfterCommit(id: number, title: string, conditionKey: string): void {
+  try {
+    if (!conditionKeyPushes(conditionKey) || pushChannel() == null) return;
+    if (!dbInTransaction()) {
+      void pushNotificationForCondition(title, conditionKey);
+      return;
+    }
+    setImmediate(() => {
+      try {
+        if (db.prepare(`SELECT 1 FROM app_messages WHERE id = ?`).get(id) != null) void pushNotificationForCondition(title, conditionKey);
+      } catch (e) {
+        console.error(`[push] push skipped: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    });
+  } catch (e) {
+    console.error(`[push] push skipped: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 /** Ends a condition: stamps `resolved_at` on its open notifications. Returns how many it resolved. */

@@ -266,7 +266,9 @@ restarts it in a loop.
   body says to look at `cfraser/server.log`.
 - **End rule:** the agent resolves it on the first healthy answer.
 - A database that cannot be opened at all cannot hold the message either. Then the only signal is
-  the agent's own log and the nightly backup mail not arriving. That is accepted (decision §8.5).
+  the agent's own log and the nightly backup mail not arriving. That was accepted (decision §8.5);
+  since 2026-12-18 the external heartbeat closes it: no healthy server, no ping, a healthchecks.io
+  «down» push (`docs/push-alerts-plan.md`), and `server-down` itself pushes on raise and resolve.
 
 ## 3. Inventory: every unkeyed failure today, and what it becomes
 
@@ -555,7 +557,8 @@ The alternative is an `unknown` finding with a question (decision §8.6).
 4. **`uncaughtException`.** Record, then exit 1 (recommended: fail fast, launchd restarts), versus
    record and stay up.
 5. **`server-down` from the deploy agent**, after 10 minutes without health outside a deploy.
-   Recommended. A database that cannot be opened stays a log.
+   Recommended. A database that cannot be opened stays a log. Since 2026-12-18 that gap is covered
+   from outside the machine: `docs/push-alerts-plan.md` (heartbeat dead-man's switch and phone push).
 6. **By-hand options** (`data_fix` with no action, labelled «By hand») for receipt corrections,
    versus `unknown` with a question. Recommended: by hand.
 7. **Keyed notices** from ingest steps (`ingest-notice:<atom>:<subject>`) for the recurring state

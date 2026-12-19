@@ -322,6 +322,9 @@ export const LIVE_ENV_VARS = [
   "DEMO_MARKET_PUBLISH_TOKEN",
   "DEMO_ANALYTICS_SALT",
   "DEMO_OWNER_CODE",
+  // The push topic is a secret (anyone who knows it reads the pushes); its server is not.
+  "NTFY_TOPIC",
+  "NTFY_SERVER",
   // Where things are.
   "INGEST_URL",
   "DEMO_MARKET_REPO",

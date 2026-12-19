@@ -14,10 +14,14 @@
 # Prints one line when it changes something (or would, with --dry-run); nothing otherwise. Exits 0
 # whatever the server's state: the deploy run goes on (a down server still takes the next deploy,
 # which may be its fix). Overrides, for tests: NW_SERVER_DOWN_DB, NW_SERVER_DOWN_STATE,
-# NW_SERVER_DOWN_API, NW_SERVER_DOWN_NOW (epoch seconds), NW_SERVER_DOWN_AFTER_S.
+# NW_SERVER_DOWN_API, NW_SERVER_DOWN_NOW (epoch seconds), NW_SERVER_DOWN_AFTER_S, and NW_ENV_FILE
+# for the push (scripts/notify.sh): raising and resolving each push a title (docs/push-alerts-plan.md
+# P2), the one resolve that pushes.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=notify.sh
+source "$REPO/scripts/notify.sh"
 DB="${NW_SERVER_DOWN_DB:-$REPO/server/data/nw-tracker.db}"
 STATE="${NW_SERVER_DOWN_STATE:-$REPO/cfraser/.server-down-since}"
 API="${NW_SERVER_DOWN_API:-http://127.0.0.1:${PORT:-3001}}"
@@ -64,6 +68,7 @@ if healthy; then
     [[ "$has_by" == "1" ]] && set_by=", resolved_by = 'check'"
     if sql "UPDATE app_messages SET resolved_at = datetime('now')$set_by WHERE kind = 'notification' AND condition_key = '$KEY' AND resolved_at IS NULL;" >/dev/null; then
       echo "Resolved $KEY: the server answers /api/health again."
+      notify "Server answering again" 3
     else
       echo "Could not resolve $KEY in $DB."
     fi
@@ -97,6 +102,7 @@ if (( down_s >= AFTER_S && open_count == 0 )); then
   esc_body="${body//$q/$q$q}"
   if sql "INSERT INTO app_messages (kind, title, body, condition_key) VALUES ('notification', '$TITLE', '$esc_body', '$KEY');" >/dev/null; then
     echo "Raised $KEY: the server has not answered /api/health for $((down_s / 60)) minutes."
+    notify "$TITLE" 5
   else
     echo "Could not raise $KEY in $DB."
   fi
