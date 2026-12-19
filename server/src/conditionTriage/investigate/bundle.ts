@@ -7,13 +7,14 @@
  */
 import type { Explanation } from "./explain.js";
 import type { VerdictSignature } from "./signature.js";
+import { readTable } from "./sliceShape.js";
 import type { ConditionSlice } from "./slice.js";
 
 export type SliceRef = { ref: string; table: string; id: number; describe: string };
 
 /** Every reference of a slice, in the bundle's order. Built the same way from the real slice and its reproduction. */
 export function sliceRefs(slice: ConditionSlice): SliceRef[] {
-  const readTable = slice.family === "broker-holding:" ? "broker_holding_reads" : "broker_balance_reads";
+  const reads = readTable(slice);
   return [
     ...slice.accounts.map((a, i) => ({ ref: `A${i + 1}`, table: "accounts", id: a.id, describe: `«${a.name}» (account ${a.id})` })),
     ...slice.movements.map((m, i) => ({
@@ -22,7 +23,7 @@ export function sliceRefs(slice: ConditionSlice): SliceRef[] {
       id: m.id,
       describe: `the ${m.flow_kind ?? "movement"} of ${m.occurred_on} (movement ${m.id}, ${m.effect} on the judged figure)`,
     })),
-    ...slice.reads.map((r, i) => ({ ref: `R${i + 1}`, table: readTable, id: r.id, describe: `the read of ${r.read_at} (${r.status}, stated ${r.stated}, app ${r.app})` })),
+    ...slice.reads.map((r, i) => ({ ref: `R${i + 1}`, table: reads, id: r.id, describe: `the read of ${r.read_at} (${r.status}, stated ${r.stated}, app ${r.app})` })),
     ...slice.list_problems.map((p, i) => ({
       ref: `L${i + 1}`,
       table: "broker_list_compares",
@@ -47,11 +48,13 @@ export type TriageBundle = {
   signature: VerdictSignature;
 };
 
-const JUDGES: Record<string, string> = {
+const JUDGES = {
   "broker-holding:":
     "diff = the shares the ledger holds of the symbol at the broker on the newest read's Chile day (trades against the broker's dollar cash account, splits scaling them) minus the shares the broker stated; within tolerance it agrees.",
   "broker-balance:": "diff = the cash account's ledger balance in its currency on the newest read's Chile day minus the cash the broker stated.",
-};
+  "bank-balance:":
+    "diff = the bank account's ledger balance in its currency on the newest read's Chile day (a movement dated that day counts) minus the balance the bank stated at that login; equal to the coin, else a mismatch.",
+} satisfies Record<ConditionSlice["family"], string>;
 
 /** The bundle of a reproduced slice (the synthetic one: it is what leaves the machine). */
 export function buildTriageBundle(synthetic: ConditionSlice, explanation: Explanation, signature: VerdictSignature, database: string): TriageBundle {
@@ -59,7 +62,6 @@ export function buildTriageBundle(synthetic: ConditionSlice, explanation: Explan
   const refOf = (table: string, id: number) => refs.find((r) => r.table === table && r.id === id)?.ref ?? null;
   const accountRef = (role: string | null) => (role == null ? null : (refs[synthetic.accounts.findIndex((a) => a.role === role)]?.ref ?? null));
   const judge = JUDGES[synthetic.family];
-  if (judge == null) throw new Error(`bundle: no judge text for ${synthetic.family}`);
   return {
     database,
     condition: { family: synthetic.family, key: synthetic.key, judge },

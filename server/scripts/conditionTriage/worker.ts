@@ -33,6 +33,7 @@ import {
 } from "nw-tracker-contracts/requests/conditionFindings";
 import type { ConditionFindingDto } from "nw-tracker-contracts/dto";
 import type { ConditionSlice } from "../../src/conditionTriage/investigate/slice.js";
+import { readTable } from "../../src/conditionTriage/investigate/sliceShape.js";
 import type { FindingDraft } from "../../src/conditionTriage/investigate/explain.js";
 import type { TriageBundle } from "../../src/conditionTriage/investigate/bundle.js";
 import type { VerdictSignature } from "../../src/conditionTriage/investigate/signature.js";
@@ -477,7 +478,7 @@ async function triageOne(opts: WorkerOptions, jobId: number, snap: ConditionTria
           verdict: "unknown",
           confidence: "low",
           summary: "The condition could not be reproduced on synthetic data, so nothing was sent to the model.",
-          evidence: newest == null ? [] : [{ kind: "read", ref: `${readTableOf(investigated.slice)}:${newest.id}`, note: "The read the condition stands on." }],
+          evidence: newest == null ? [] : [{ kind: "read", ref: `${readTable(investigated.slice)}:${newest.id}`, note: "The read the condition stands on." }],
           options: [],
           questions: [],
           missing_evidence: "Deciding it needs the real rows, or a coded rule for this case.",
@@ -647,9 +648,6 @@ async function askModel(opts: WorkerOptions, jobId: number, snap: ConditionTriag
   return outcome(target, "no_answer", `the answer was refused twice: ${refusedBefore ?? ""}`);
 }
 
-function readTableOf(slice: ConditionSlice): string {
-  return slice.family === "broker-holding:" ? "broker_holding_reads" : "broker_balance_reads";
-}
 
 /** The prompt's block of the owner's answers, newest first (§3.6); empty when there are none. */
 function answersBlock(answers: readonly ScrubbedAnswer[]): string {
@@ -695,7 +693,7 @@ function prepareCall(opts: WorkerOptions, jobId: number, input: ModelInput, refu
 
 /** A call's prompt, answer schema and deny list, written into `dir` (the send's and the shadow record's bytes alike); returns the prompt. */
 function writeCallFiles(dir: string, opts: WorkerOptions, input: ModelInput, refused: string | null): string {
-  const template = fs.readFileSync(path.join(here, "prompts", "broker.md"), "utf8");
+  const template = fs.readFileSync(path.join(here, "prompts", "slice.md"), "utf8");
   const databaseLine =
     input.reproFile == null
       ? "No database is handed over for the real slice: answer from the bundle (the SQL tools have nothing to open)."

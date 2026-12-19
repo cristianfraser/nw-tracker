@@ -10,6 +10,7 @@ import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { sliceTexts } from "./leakCheck.js";
 import { sameQuestion, type KeyAnswer } from "./explain.js";
 import type { ConditionSlice } from "./slice.js";
+import { sliceOpening } from "./sliceShape.js";
 
 /** An answer as the prompt shows it, or why it is left out. */
 export type ScrubbedAnswer = { id: number; question: string | null; answer: string } | { id: number; dropped: string };
@@ -53,8 +54,7 @@ function figureRefs(real: ConditionSlice): { value: number; ref: string }[] {
     push(p.problem.booked_units, `L${i + 1}`);
     if (p.problem.listed) [p.problem.listed.amount, p.problem.listed.units, p.problem.listed.counter_amount].forEach((v) => push(v, `L${i + 1}`));
   });
-  if (real.family === "broker-holding:") push(real.opening_units, "diff");
-  else push(real.opening_cash, "diff");
+  push(sliceOpening(real), "diff");
   return out;
 }
 

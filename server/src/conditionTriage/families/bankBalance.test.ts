@@ -1,0 +1,87 @@
+/**
+ * `bank-balance:` on synthetic fixtures (docs/card-triage-plan.md §3): the slice of a bank account
+ * whose stated balance misses a movement of the reading's own day, the transient rule it fires, and
+ * the reproduction — planted with invented values, judged by the check itself, verified by its
+ * signature and clean of the real slice's values.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
+import { judgeLatestBankAccountBalances } from "../../bankAccountBalances.js";
+import { db } from "../../db.js";
+import { insertMovement } from "../../movementWrites.js";
+import { plantedLeaks } from "../investigate/leakCheck.js";
+import { verdictSignature } from "../investigate/signature.js";
+import { explainSlice } from "../investigate/explain.js";
+import { verifyReproduction } from "../investigate/synthesize.js";
+import { cutSlice, familyRules, judgeCondition, synthesizeSlice } from "./index.js";
+
+const PREFIX = "vitest triage bank balance";
+let account = 0;
+let key = "";
+
+function insertSnapshot(observedAt: string, balance: number): void {
+  db.prepare(
+    `INSERT INTO bank_account_balance_snapshots (source_ref, issuer, number, product, currency, balance, label, status, observed_at, account_id)
+     VALUES (?, 'santander', '0-000-00-00000-0', 'checking', ?, ?, ?, 'active', ?, ?)`
+  ).run(`vitest-bank-balance-${observedAt}`, HOME_CURRENCY, balance, `${PREFIX} label`, observedAt, account);
+  judgeLatestBankAccountBalances();
+}
+
+beforeAll(() => {
+  const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__cuenta_corriente'`).get() as { id: number };
+  account = Number(
+    db
+      .prepare(`INSERT INTO accounts (asset_group_id, name, exclude_from_group_totals, created_at, import_key) VALUES (?, ?, 0, datetime('now'), ?)`)
+      .run(group.id, `${PREFIX} checking`, "vitest:triage-bank-balance|checking").lastInsertRowid
+  );
+  key = `bank-balance:${account}:${HOME_CURRENCY}`;
+  const note = `${PREFIX} movement`;
+  insertMovement({ accountId: account, amount: 500_000, currency: HOME_CURRENCY, occurredOn: "2024-02-01", flowKind: "deposit", note });
+  insertMovement({ accountId: account, amount: -12_345, currency: HOME_CURRENCY, occurredOn: "2024-03-05", note });
+  insertSnapshot("2024-03-06T13:00:00.000Z", 487_655);
+  // Paid the day of the next login, after it: the bank's balance does not have it yet.
+  insertMovement({ accountId: account, amount: -4_500, currency: HOME_CURRENCY, occurredOn: "2024-03-11", note });
+  insertSnapshot("2024-03-11T12:00:00.000Z", 487_655);
+});
+
+afterAll(() => {
+  const ids = (db.prepare(`SELECT id FROM accounts WHERE name LIKE ? OR name LIKE 'triage synthetic %'`).all(`${PREFIX}%`) as { id: number }[]).map((r) => r.id);
+  const ph = ids.map(() => "?").join(", ");
+  db.prepare(`DELETE FROM bank_account_balance_snapshots WHERE account_id IN (${ph})`).run(...ids);
+  db.prepare(`DELETE FROM movements WHERE from_account_id IN (${ph}) OR to_account_id IN (${ph}) OR account_id IN (${ph})`).run(...ids, ...ids, ...ids);
+  db.prepare(`DELETE FROM accounts WHERE id IN (${ph})`).run(...ids);
+});
+
+describe("bank-balance triage", () => {
+  it("cuts the slice from the stored checks and reads the reading's own day as the cause", () => {
+    expect(judgeCondition(key)).toMatchObject({ diff: -4_500, within_tolerance: false });
+    const slice = cutSlice(key, 30);
+    expect(slice.family).toBe("bank-balance:");
+    expect(slice.reads.map((r) => `${r.status}/${r.streak}`)).toEqual(["ok/0", "mismatch/1"]);
+    expect(slice.movements.map((m) => m.effect)).toEqual([-12_345, -4_500]);
+    expect(explainSlice(slice).class).toBe("read_day");
+  });
+
+  it("finds it transient: the next login should agree", () => {
+    const { rules } = familyRules(key, 30, { answers: [], fintual: null });
+    expect(rules?.draft).toMatchObject({ verdict: "transient", options: [], disclosure: "none", model: "rules" });
+    expect(rules?.draft.expect_by).not.toBeNull();
+    expect(rules?.draft.evidence.map((e) => e.ref)).toContain(`bank_account_balance_snapshots:${cutSlice(key, 30).reads.at(-1)?.id}`);
+  });
+
+  it("reproduces it with invented values: same signature, no real value planted", () => {
+    const real = cutSlice(key, 30);
+    const synthesis = synthesizeSlice(real, 3);
+    expect(synthesis.key).not.toBe(key);
+    const verified = verifyReproduction(real, synthesis, cutSlice);
+    expect(verified.differs_in).toEqual([]);
+    expect(verified.reproduced).toBe(true);
+    const synthetic = verified.synthetic;
+    if (synthetic == null || synthetic.family !== "bank-balance:") throw new Error("no planted bank slice");
+    expect(verdictSignature(synthetic, explainSlice(synthetic)).explanation).toBe("read_day");
+    expect(synthetic.diff).not.toBe(real.diff);
+    expect(plantedLeaks(real, synthetic, () => false)).toEqual([]);
+    // The check judged every planted read itself.
+    expect(synthetic.reads.map((r) => r.status)).toEqual(["ok", "mismatch"]);
+  });
+});

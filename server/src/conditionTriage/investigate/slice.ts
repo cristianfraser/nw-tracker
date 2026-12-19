@@ -15,8 +15,11 @@ import { latestBrokerListCompares, type BrokerListProblem } from "../brokerListC
 
 export type Broker = "fintual" | "racional";
 
-/** What an account is to the condition: the broker's cash, the stock judged, another cash account a trade of the stock settled on. */
-export type SliceAccountRole = "broker_cash" | "stock" | "other_cash";
+/**
+ * What an account is to the condition: the broker's cash, the stock judged, another cash account a
+ * trade of the stock settled on (or a bank account's counterpart), the bank account judged, the card judged.
+ */
+export type SliceAccountRole = "broker_cash" | "stock" | "other_cash" | "bank_cash" | "card";
 
 export type SliceAccount = { id: number; role: SliceAccountRole; name: string; ticker: string | null; group_slug: string };
 
@@ -45,12 +48,13 @@ export type SliceRead = {
   read_at: string;
   /** The read's Chile day. */
   day: string;
-  /** What the broker stated: shares, or cash. */
+  /** What the broker or bank stated: shares, cash, or the cupo used. */
   stated: number;
-  /** The app's figure the check stored beside it. */
+  /** The app's figure the check stored beside it (0 when the check could not compare). */
   app: number;
   diff: number;
-  status: "ok" | "mismatch";
+  /** `indeterminate`: the bank cupo check could not compare (the feed states another close). */
+  status: "ok" | "mismatch" | "indeterminate";
   streak: number;
   list_compared_at: string | null;
 };
@@ -59,7 +63,6 @@ export type SliceListProblem = { compare_id: number; read_at: string; problem: B
 
 type SliceCommon = {
   key: string;
-  broker: Broker;
   /** How many days before the last agreeing read the movements start (30, or 90 when widened). */
   window_days: number;
   since: string;
@@ -78,6 +81,7 @@ type SliceCommon = {
 
 export type HoldingSlice = SliceCommon & {
   family: "broker-holding:";
+  broker: Broker;
   symbol: string;
   /** The stock account (null: no account holds the symbol at the broker). */
   holder: number | null;
@@ -89,6 +93,7 @@ export type HoldingSlice = SliceCommon & {
 
 export type BalanceSlice = SliceCommon & {
   family: "broker-balance:";
+  broker: Broker;
   account: number;
   currency: string;
   /** The account's cash the day before `since`. */
@@ -97,7 +102,18 @@ export type BalanceSlice = SliceCommon & {
   open_withdrawals: number[];
 };
 
-export type ConditionSlice = HoldingSlice | BalanceSlice;
+/** `bank-balance:<account>:<currency>`: a bank account's stated balance against its ledger (`families/bankBalance.ts`). No list problems. */
+export type BankBalanceSlice = SliceCommon & {
+  family: "bank-balance:";
+  /** The bank, by its issuer slug (a public name, never the account number). */
+  issuer: string;
+  account: number;
+  currency: string;
+  /** The account's ledger balance the day before `since`. */
+  opening_cash: number;
+};
+
+export type ConditionSlice = HoldingSlice | BalanceSlice | BankBalanceSlice;
 
 export type Row = {
   id: number;

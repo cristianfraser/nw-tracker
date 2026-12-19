@@ -10,10 +10,11 @@ import type { ConditionFindingSubmit, TriageAction, TriageOption } from "nw-trac
 import { fintualListedMovementInsert, type FintualListedAccounts } from "../../fintualWalletListApply.js";
 import type { MovementInsert } from "../../movementWrites.js";
 import type { BrokerListedMovement } from "../brokerListCompares.js";
+import { readTable, sliceBroker } from "./sliceShape.js";
 import type { ConditionSlice, SliceListProblem, SliceMovement } from "./slice.js";
 
 /** Why the ledger and the broker part, as far as the coded hypotheses see. */
-export const EXPLANATION_CLASSES = ["listed_missing", "ledger_movement", "split", "units_gap", "none"] as const;
+export const EXPLANATION_CLASSES = ["listed_missing", "ledger_movement", "split", "units_gap", "read_day", "none"] as const;
 export type ExplanationClass = (typeof EXPLANATION_CLASSES)[number];
 
 /** A finding without the fields the worker adds (the condition's episode, the job, the snapshot). */
@@ -46,6 +47,13 @@ function listedEffect(slice: ConditionSlice, l: BrokerListedMovement): number | 
 
 /** The slice's explanation: which hypothesis accounts for the difference app − broker. */
 export function explainSlice(slice: ConditionSlice): Explanation {
+  // A bank reads its balance at login: the ledger already counts that day's later movements.
+  if (slice.family === "bank-balance:") {
+    const newest = slice.reads.at(-1);
+    const sameDay = newest == null ? [] : slice.movements.filter((m) => m.occurred_on === newest.day && m.effect !== 0);
+    const sum = sameDay.reduce((s, m) => s + m.effect, 0);
+    if (sameDay.length > 0 && !slice.within_tolerance && near(sum, slice.diff, slice.tolerance)) return { class: "read_day", missing: [], matching_movements: sameDay };
+  }
   const missing = slice.list_problems.filter((p) => {
     if (p.problem.kind !== "listed_missing" || p.problem.listed == null) return false;
     const effect = listedEffect(slice, p.problem.listed);
@@ -149,7 +157,7 @@ export function rulesFinding(
   accounts: Omit<FintualListedAccounts, "stock">,
   answers: readonly KeyAnswer[] = []
 ): RulesFinding | null {
-  if (slice.broker !== "fintual" || explanation.class !== "listed_missing") return null;
+  if (sliceBroker(slice) !== "fintual" || explanation.class !== "listed_missing") return null;
   const stock = slice.family === "broker-holding:" ? slice.holder : null;
   const candidates = explanation.missing.filter((p) => p.problem.listed != null && bookedFromTheList(p.problem.listed, { ...accounts, stock }));
   if (candidates.length !== explanation.missing.length || candidates.length === 0 || candidates.length > 4) return null;
@@ -254,7 +262,3 @@ function bookedFromTheList(listed: BrokerListedMovement, accounts: FintualListed
   }
 }
 
-/** The table a slice's reads come from. */
-export function readTable(slice: ConditionSlice): string {
-  return slice.family === "broker-holding:" ? "broker_holding_reads" : "broker_balance_reads";
-}

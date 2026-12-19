@@ -14,6 +14,7 @@ import {
 import type { RulesFinding } from "../investigate/explain.js";
 import type { ConditionSlice } from "../investigate/slice.js";
 import type { Synthesis } from "../investigate/synthesize.js";
+import { bankBalanceFamily } from "./bankBalance.js";
 import { brokerBalanceFamily } from "./brokerBalance.js";
 import { brokerHoldingFamily } from "./brokerHolding.js";
 import { cacheWarmFamily } from "./cacheWarm.js";
@@ -46,6 +47,7 @@ function entry<S>(m: TriageFamilyModule<S>): FamilyEntry {
 const MODULES: Partial<Record<TriageFamily, FamilyEntry>> = {
   "broker-holding:": entry(brokerHoldingFamily),
   "broker-balance:": entry(brokerBalanceFamily),
+  "bank-balance:": entry(bankBalanceFamily),
   "error:": entry(errorFamily),
   "scheduler-run:": entry(schedulerRunFamily),
   "check-failed:": entry(checkFailedFamily),
@@ -106,16 +108,18 @@ export function judgeCondition(key: string): JudgeReading {
   return judge(key);
 }
 
-/** The broker slice of a key: the families whose slices the reproduction, bundle and model read. Throws for any other family. */
+/** The slice of a key: the families whose slices the reproduction, bundle and model read. Throws for any other family. */
 export function cutSlice(key: string, windowDays: number): ConditionSlice {
   const family = requireFamily(key);
   if (family === "broker-holding:") return brokerHoldingFamily.cutSlice(key, windowDays);
   if (family === "broker-balance:") return brokerBalanceFamily.cutSlice(key, windowDays);
+  if (family === "bank-balance:") return bankBalanceFamily.cutSlice(key, windowDays);
   throw new Error(`slice: no slice for ${key}`);
 }
 
 /** Plants the real slice's shape in the open (synthetic) database. Throws for a family with no synthesizer. */
 export function synthesizeSlice(real: ConditionSlice, seed: number): Synthesis {
   if (real.family === "broker-holding:") return brokerHoldingFamily.synthesize(real, seed);
+  if (real.family === "bank-balance:") return bankBalanceFamily.synthesize(real, seed);
   throw new Error(`synthesize: no synthesizer for ${real.family}`);
 }

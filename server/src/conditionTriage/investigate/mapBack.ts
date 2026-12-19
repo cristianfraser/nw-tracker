@@ -11,9 +11,10 @@
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import type { TriageEvidence, TriageOption, TriageReproduction } from "nw-tracker-contracts/requests/conditionFindings";
 import type { FintualListedAccounts } from "../../fintualWalletListApply.js";
-import { listedMissingAction, readTable, type FindingDraft } from "./explain.js";
+import { listedMissingAction, type FindingDraft } from "./explain.js";
 import { sliceRefs } from "./bundle.js";
 import { MODEL_REF, type ModelFinding } from "./modelAnswer.js";
+import { readTable, sliceBroker } from "./sliceShape.js";
 import type { ConditionSlice } from "./slice.js";
 
 /** An answer that breaks a rule the schema cannot state. */
@@ -65,7 +66,7 @@ export function mapFinding(answer: ModelFinding, ctx: MapContext): FindingDraft 
 
   const options: TriageOption[] = answer.options.map((o) => {
     let actions: TriageOption["actions"] = [];
-    if (answer.verdict === "data_fix" && o.book_listed != null && ctx.fintual != null && real.broker === "fintual") {
+    if (answer.verdict === "data_fix" && o.book_listed != null && ctx.fintual != null && sliceBroker(real) === "fintual") {
       const index = Number(o.book_listed.slice(1)) - 1;
       const listed = real.list_problems[index]?.problem;
       if (listed?.kind === "listed_missing" && listed.listed != null) {

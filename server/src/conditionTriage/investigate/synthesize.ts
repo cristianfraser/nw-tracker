@@ -6,7 +6,8 @@
  * the same thing for the same reason. `verifyReproduction` cuts the planted slice and compares the
  * verdict signatures; only a match is sent to the model.
  *
- * Only `broker-holding:` has a synthesizer (its family module names it, `families/brokerHolding.ts`).
+ * `broker-holding:` is planted here (`families/brokerHolding.ts` names it); the bank families plant
+ * with the helpers here in their own modules (`families/bankBalance.ts`).
  */
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { brokerCashAccountIdIn } from "../../brokerAdapter.js";
@@ -18,12 +19,14 @@ import { insertMovement } from "../../movementWrites.js";
 import { recordBrokerListCompare, type BrokerListProblem } from "../brokerListCompares.js";
 import { explainSlice, type Explanation } from "./explain.js";
 import { signatureDifferences, verdictSignature, type VerdictSignature } from "./signature.js";
+import { sliceOpening } from "./sliceShape.js";
 import type { ConditionSlice, HoldingSlice, SliceAccountRole } from "./slice.js";
 
 /** What a synthesis planted: the synthetic condition's key and the accounts it made. */
 export type Synthesis = { key: string; seed: number; shift_days: number; accounts: number[] };
 
-const SYNTH = "triage synthetic";
+/** The text every planted row carries (an account's name, a movement's note). */
+export const SYNTH = "triage synthetic";
 
 /** Digits after the point of a figure as stored (a share count's decimals). */
 export function decimalsOf(x: number): number {
@@ -35,14 +38,7 @@ export function decimalsOf(x: number): number {
 
 /** A figure like `x`: same sign and decimals, within ±50 %, never `x` itself nor one of `avoid`. */
 export function drawLike(rng: Rng, x: number, avoid: ReadonlySet<number>): number {
-  if (x === 0) return 0;
-  const digits = Math.max(decimalsOf(x), 1);
-  const scale = 10 ** digits;
-  for (let i = 0; i < 50; i++) {
-    const v = Math.sign(x) * (Math.round(Math.abs(x) * rng.range(0.5, 1.5) * scale) / scale);
-    if (v !== 0 && v !== x && !avoid.has(v)) return v;
-  }
-  throw new Error(`synthesize: no figure like ${x} drawn in 50 tries`);
+  return drawInCoin(rng, x, avoid, Math.max(decimalsOf(x), 1));
 }
 
 /** Every figure of the real slice: a planted value must be none of them (`leakCheck.ts` asserts it). */
@@ -55,8 +51,7 @@ export function sliceNumbers(slice: ConditionSlice): Set<number> {
     }
   };
   add(slice.diff);
-  if (slice.family === "broker-holding:") add(slice.opening_units);
-  else add(slice.opening_cash);
+  add(sliceOpening(slice));
   for (const m of slice.movements) [m.effect, m.amount, m.counter_amount, m.units_delta, m.held_before].forEach(add);
   for (const r of slice.reads) [r.stated, r.app, r.diff].forEach(add);
   for (const p of slice.list_problems) {
@@ -66,13 +61,24 @@ export function sliceNumbers(slice: ConditionSlice): Set<number> {
   return out;
 }
 
+/** A figure like `x` in a currency's coin (`digits` after the point): same sign, within ±50 %, never `x` nor one of `avoid`. */
+export function drawInCoin(rng: Rng, x: number, avoid: ReadonlySet<number>, digits: number): number {
+  if (x === 0) return 0;
+  const scale = 10 ** digits;
+  for (let i = 0; i < 50; i++) {
+    const v = Math.sign(x) * (Math.round(Math.abs(x) * rng.range(0.5, 1.5) * scale) / scale);
+    if (v !== 0 && v !== x && !avoid.has(v)) return v;
+  }
+  throw new Error(`synthesize: no figure like ${x} drawn in 50 tries`);
+}
+
 function groupId(slug: string): number {
   const g = db.prepare(`SELECT id FROM asset_groups WHERE slug = ?`).get(slug) as { id: number } | undefined;
   if (!g) throw new Error(`synthesize: no asset group ${slug} in the synthetic person`);
   return g.id;
 }
 
-function plantAccount(slug: string, name: string, ticker: string | null): number {
+export function plantAccount(slug: string, name: string, ticker: string | null): number {
   return Number(
     db
       .prepare(
@@ -93,7 +99,7 @@ function inventTicker(rng: Rng, real: string): string {
 }
 
 /** `iso` moved by whole days, as an instant (the Chile day moves with it). */
-function shiftInstant(iso: string, days: number): string {
+export function shiftInstant(iso: string, days: number): string {
   return new Date(Date.parse(iso) + days * 86_400_000).toISOString();
 }
 
