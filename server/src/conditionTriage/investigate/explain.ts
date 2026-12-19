@@ -14,7 +14,7 @@ import { readTable, sliceBroker } from "./sliceShape.js";
 import type { ConditionSlice, SliceListProblem, SliceMovement } from "./slice.js";
 
 /** Why the ledger and the broker part, as far as the coded hypotheses see. */
-export const EXPLANATION_CLASSES = ["listed_missing", "ledger_movement", "split", "units_gap", "read_day", "none"] as const;
+export const EXPLANATION_CLASSES = ["listed_missing", "ledger_movement", "split", "units_gap", "read_day", "indeterminate", "open_line", "none"] as const;
 export type ExplanationClass = (typeof EXPLANATION_CLASSES)[number];
 
 /** A finding without the fields the worker adds (the condition's episode, the job, the snapshot). */
@@ -47,6 +47,12 @@ function listedEffect(slice: ConditionSlice, l: BrokerListedMovement): number | 
 
 /** The slice's explanation: which hypothesis accounts for the difference app − broker. */
 export function explainSlice(slice: ConditionSlice): Explanation {
+  // The bank cupo: a feed stating another close is no comparison; else one open line the bank does not count.
+  if (slice.family === "bank-cupo:") {
+    if (slice.reads.at(-1)?.status === "indeterminate") return { class: "indeterminate", missing: [], matching_movements: [] };
+    const equal = slice.within_tolerance ? [] : slice.movements.filter((m) => near(m.effect, slice.diff, slice.tolerance));
+    return equal.length === 1 ? { class: "open_line", missing: [], matching_movements: equal } : { class: "none", missing: [], matching_movements: [] };
+  }
   // A bank reads its balance at login: the ledger already counts that day's later movements.
   if (slice.family === "bank-balance:") {
     const newest = slice.reads.at(-1);

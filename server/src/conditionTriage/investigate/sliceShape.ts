@@ -8,6 +8,7 @@ export const SLICE_READ_TABLES = {
   "broker-holding:": "broker_holding_reads",
   "broker-balance:": "broker_balance_reads",
   "bank-balance:": "bank_account_balance_snapshots",
+  "bank-cupo:": "cc_bank_cupo_snapshots",
 } as const satisfies Record<ConditionSlice["family"], string>;
 
 /** The table a slice's reads come from. */

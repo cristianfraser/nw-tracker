@@ -237,6 +237,5 @@ export const bankBalanceFamily = {
   cutSlice: bankBalanceSlice,
   explain: bankBalanceRules,
   missingEvidence: "Deciding it needs a reproduction the model can read, or the owner saying which side has the movement right.",
-  judge: judgeBankBalance,
   synthesize: synthesizeBankBalance,
 } satisfies TriageFamilyModule<BankBalanceSlice>;

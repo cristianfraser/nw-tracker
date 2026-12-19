@@ -54,7 +54,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "holiday-check:", tier: "rules" },
   { prefix: "market-sessions:", tier: "rules" },
   { prefix: "shipment-carrier:", tier: "rules" },
-  { prefix: "bank-cupo:", tier: "rules" },
+  { prefix: "bank-cupo:", tier: "synthetic" },
   { prefix: "bank-balance:", tier: "synthetic" },
   { prefix: "mortgage-balance:", tier: "rules" },
   { prefix: "fintual-goal-shares:", tier: "rules" },

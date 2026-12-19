@@ -113,7 +113,24 @@ export type BankBalanceSlice = SliceCommon & {
   opening_cash: number;
 };
 
-export type ConditionSlice = HoldingSlice | BalanceSlice | BankBalanceSlice;
+/**
+ * `bank-cupo:<account>:<currency>`: the bank's «cupo utilizado» against what the app says the card
+ * owes in that currency (`families/bankCupo.ts`). Movements are the open cycle's lines in the
+ * currency (`flow_kind` = the line's stored kind, `note` = its merchant); no list problems.
+ */
+export type BankCupoSlice = SliceCommon & {
+  family: "bank-cupo:";
+  /** The card's issuer, by its slug. */
+  issuer: string;
+  account: number;
+  currency: string;
+  /** The newest verdict's terms in the currency: the closed bill and the plan cuotas not billed yet. */
+  terms: { facturado: number; installment_remainder: number; open_cycle_lines: number };
+  /** `terms.facturado + terms.installment_remainder`: what the card owes before its open lines. */
+  opening_cash: number;
+};
+
+export type ConditionSlice = HoldingSlice | BalanceSlice | BankBalanceSlice | BankCupoSlice;
 
 export type Row = {
   id: number;

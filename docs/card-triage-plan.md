@@ -64,23 +64,34 @@ write routes).
 | Family | Tier | Slice | Coded hypotheses (explanation classes) |
 |---|---|---|---|
 | `bank-balance:<account>:<currency>` | synthetic | the account's last 20 bank balance snapshots with their checks, and its movements from 30 days before the last agreeing snapshot | `ledger_movement`: one movement equals the difference (booked twice, or not at the bank). `read_day`: the movements of the read's own day sum to the difference (posted after the login). `none` |
-| `bank-cupo:<account>:<currency>` | synthetic | the card's last 20 cupo snapshots with their verdicts; the app's terms at the newest one (facturado, cuotas por facturar, later lines); the open cycle's lines in that currency; the plans with cuotas left | `indeterminate`: the close differs. `open_line`: one open-cycle line equals the difference (dropped or annulled by the bank). `cuota`: one plan's cuota equals the difference (billing timing). `none` |
-| `card-history:<account>:<month>[:<currency>]` | rules | the facturación's billed cuotas, its plans' cuotas, the nota-cancelled ones and the residual | `line_without_plan`: one billed cuota line no plan pays equals the residual. `plan_not_billed`: one plan's cuota equals −residual. `none` |
+| `bank-cupo:<account>:<currency>` | synthetic | the card's last 20 cupo snapshots with their verdicts; the app's terms at the newest one (facturado, cuotas por facturar, later lines); the open cycle's lines in that currency | `indeterminate`: the close differs. `open_line`: one open-cycle line equals the difference (dropped or annulled by the bank). `none` |
+| `card-history:<account>:<month>[:<currency>]` | rules | the facturación's identity row (billed, the plans' cuota a pagar, the nota-cancelled ones, the residual), its printed cuota lines with the plan each is paid against, and its plan payments no printed line stands for | `line_without_plan`: one printed cuota line no plan is paid against equals the residual. `plan_not_billed`: one plan payment no printed line stands for equals −residual. `none` |
 
 - **Verdicts only.** A card finding carries no action. A coded rule that decides one gives an
-  `unknown` or `code_bug` verdict with the rows as evidence.
+  `unknown` or `transient` verdict with the rows as evidence, so these families have no judge (a
+  judge guards a fix that writes): `bank-balance:` `read_day` is transient until the next login
+  (`expect_by` = read day + 2, never before tomorrow); `bank-cupo:` `indeterminate` is transient
+  (read day + 3), `open_line` with the app above the bank asks once whether the bank annulled that
+  purchase (annulling stays the owner's «Anulada por el banco»); `card-history:` names the line or
+  the plan payment.
 - **The signature** carries:
   - the family and the status sequence of the reads (with `indeterminate`);
   - the sign of the difference and the explanation class;
   - the shape of each row: its kind, its sign, and for a line whether it is the explaining one;
-  - for cupo, which terms are non-zero.
+  - not the cupo terms: the reproduction plants no closed bill and no plan (below), so the terms
+    are context in the bundle and no part of the signature.
 - **The reproduction** is planted through the app's own writers on a card or account the
   synthetic person already has:
   - **bank-balance:** a new peso or foreign cash account with invented movements
     (`insertMovement`), and balance snapshots with their checks, judged by the check itself.
-  - **bank-cupo:** a synthetic card master's open bucket takes invented lines through the listing
-    writer (`insertLines`). The cupo snapshots state the app's owed less a difference of the
-    explaining class, judged by `judgeLatestBankCupoCapture`.
+  - **bank-cupo:** a new card master of an issuer that names its card by its plastic (`bci`, so no
+    contract-number table is needed) with an invented plastic; its open lines go in through the
+    listing writer (`applyCardUnbilledMovements`) under invented merchants (a payment or credit by
+    the bank's wording), days moved back 1–30 days onto no real day. Each cupo snapshot states the
+    planted card's owed less the class's difference (the explaining line's planted amount for
+    `open_line`; another close for `indeterminate`), judged by `judgeLatestBankCupoCapture`.
+    A real card's closed bills and plans are not planted, and there is no `cuota` class: a plan
+    cuota as the difference is a billing-timing question the open lines cannot show.
   - **Invented values.** Merchants map one-to-one onto invented tokens. Amounts are drawn in the
     currency's coin, never with a decimal pesos cannot hold. Last fours, plastic numbers and
     account numbers are invented and added to the leak lists, since they are shorter than the

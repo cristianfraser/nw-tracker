@@ -15,8 +15,10 @@ import type { RulesFinding } from "../investigate/explain.js";
 import type { ConditionSlice } from "../investigate/slice.js";
 import type { Synthesis } from "../investigate/synthesize.js";
 import { bankBalanceFamily } from "./bankBalance.js";
+import { bankCupoFamily } from "./bankCupo.js";
 import { brokerBalanceFamily } from "./brokerBalance.js";
 import { brokerHoldingFamily } from "./brokerHolding.js";
+import { cardHistoryFamily } from "./cardHistory.js";
 import { cacheWarmFamily } from "./cacheWarm.js";
 import { checkFailedFamily } from "./checkFailed.js";
 import { errorFamily } from "./error.js";
@@ -48,6 +50,8 @@ const MODULES: Partial<Record<TriageFamily, FamilyEntry>> = {
   "broker-holding:": entry(brokerHoldingFamily),
   "broker-balance:": entry(brokerBalanceFamily),
   "bank-balance:": entry(bankBalanceFamily),
+  "bank-cupo:": entry(bankCupoFamily),
+  "card-history:": entry(cardHistoryFamily),
   "error:": entry(errorFamily),
   "scheduler-run:": entry(schedulerRunFamily),
   "check-failed:": entry(checkFailedFamily),
@@ -114,6 +118,7 @@ export function cutSlice(key: string, windowDays: number): ConditionSlice {
   if (family === "broker-holding:") return brokerHoldingFamily.cutSlice(key, windowDays);
   if (family === "broker-balance:") return brokerBalanceFamily.cutSlice(key, windowDays);
   if (family === "bank-balance:") return bankBalanceFamily.cutSlice(key, windowDays);
+  if (family === "bank-cupo:") return bankCupoFamily.cutSlice(key, windowDays);
   throw new Error(`slice: no slice for ${key}`);
 }
 
@@ -121,5 +126,6 @@ export function cutSlice(key: string, windowDays: number): ConditionSlice {
 export function synthesizeSlice(real: ConditionSlice, seed: number): Synthesis {
   if (real.family === "broker-holding:") return brokerHoldingFamily.synthesize(real, seed);
   if (real.family === "bank-balance:") return bankBalanceFamily.synthesize(real, seed);
+  if (real.family === "bank-cupo:") return bankCupoFamily.synthesize(real, seed);
   throw new Error(`synthesize: no synthesizer for ${real.family}`);
 }

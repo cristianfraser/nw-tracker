@@ -54,6 +54,8 @@ const JUDGES = {
   "broker-balance:": "diff = the cash account's ledger balance in its currency on the newest read's Chile day minus the cash the broker stated.",
   "bank-balance:":
     "diff = the bank account's ledger balance in its currency on the newest read's Chile day (a movement dated that day counts) minus the balance the bank stated at that login; equal to the coin, else a mismatch.",
+  "bank-cupo:":
+    "diff = what the app says the card owes in the currency on the newest read's Chile day (the latest closed bill, the plan cuotas no close has billed, every later line: charges positive, payments and credits negative) minus the bank's «cupo utilizado»; equal to the coin is ok; a feed stating another close than the app's is indeterminate. Movements are the open cycle's lines in the currency.",
 } satisfies Record<ConditionSlice["family"], string>;
 
 /** The bundle of a reproduced slice (the synthetic one: it is what leaves the machine). */

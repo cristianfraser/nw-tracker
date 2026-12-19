@@ -13,7 +13,7 @@ import { plantedLeaks } from "../investigate/leakCheck.js";
 import { verdictSignature } from "../investigate/signature.js";
 import { explainSlice } from "../investigate/explain.js";
 import { verifyReproduction } from "../investigate/synthesize.js";
-import { cutSlice, familyRules, judgeCondition, synthesizeSlice } from "./index.js";
+import { cutSlice, familyRules, synthesizeSlice } from "./index.js";
 
 const PREFIX = "vitest triage bank balance";
 let account = 0;
@@ -54,8 +54,8 @@ afterAll(() => {
 
 describe("bank-balance triage", () => {
   it("cuts the slice from the stored checks and reads the reading's own day as the cause", () => {
-    expect(judgeCondition(key)).toMatchObject({ diff: -4_500, within_tolerance: false });
     const slice = cutSlice(key, 30);
+    expect(slice).toMatchObject({ diff: -4_500, within_tolerance: false });
     expect(slice.family).toBe("bank-balance:");
     expect(slice.reads.map((r) => `${r.status}/${r.streak}`)).toEqual(["ok/0", "mismatch/1"]);
     expect(slice.movements.map((m) => m.effect)).toEqual([-12_345, -4_500]);
