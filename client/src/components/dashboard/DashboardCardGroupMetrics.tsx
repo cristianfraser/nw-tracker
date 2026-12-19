@@ -177,14 +177,18 @@ function useFitReset(ref: RefObject<HTMLElement | null>, reset: () => void) {
   }, [ref]);
 }
 
-/** Whether a row's two figures overlap: the row box keeps its width, so compare their drawn edges
- * (zero-width pieces, like the screen-reader text, left out). */
+/** The room a row keeps between its two figures, in its own font's ems: closer than this they do not fit. */
+const ROW_FIGURES_GAP_EM = 0.8;
+
+/** Whether a row's two figures overlap or come closer than `ROW_FIGURES_GAP_EM`: the row box keeps its
+ * width, so compare their drawn edges (zero-width pieces, like the screen-reader text, left out). */
 function rowFiguresOverlap(row: HTMLElement): boolean {
   const [left, right] = [...row.children] as HTMLElement[];
   if (!left || !right) return false;
   const rects = (el: HTMLElement) =>
     [el, ...el.querySelectorAll("*")].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 1);
-  return Math.max(...rects(left).map((r) => r.right)) > Math.min(...rects(right).map((r) => r.left)) - 4;
+  const gap = parseFloat(getComputedStyle(row).fontSize) * ROW_FIGURES_GAP_EM;
+  return Math.max(...rects(left).map((r) => r.right)) > Math.min(...rects(right).map((r) => r.left)) - gap;
 }
 
 /**
