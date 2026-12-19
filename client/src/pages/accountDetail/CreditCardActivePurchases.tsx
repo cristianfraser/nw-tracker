@@ -10,7 +10,7 @@ import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { CalendarIcon } from "../../components/icons/CalendarIcon";
 import { TrashIcon } from "../../components/icons/RowToolIcons";
 import { ExpensePurchaseNoteInput } from "../../components/credit-card/ExpensePurchaseNoteInput";
-import { expenseRowPanelClasses, ToolButton } from "../../components/credit-card/CreditCardExpenseLinesTable";
+import { expenseRowPanelClasses, rowToggleClick, ToolButton } from "../../components/credit-card/CreditCardExpenseLinesTable";
 import {
   ExpenseRowMoreButton,
   ExpenseVendorLabel,
@@ -78,7 +78,7 @@ function ActivePurchaseRow({
   const bar = p.money_bar ?? null;
   return (
     <li className={styles.row}>
-      <div className={styles.top}>
+      <div className={styles.top} onClick={rowToggleClick(() => setExpanded((v) => !v))}>
         <div className={styles.text}>
           <div className={cn("mono", styles.date)}>{p.purchase_date ?? "—"}</div>
           <ExpenseVendorLabel source={source} note={p.purchase_notes} className={styles.vendor} oneLine />
@@ -135,6 +135,7 @@ function ActivePurchaseRow({
             controls={panelId}
             ariaLabel={t("expenses.creditCard.lineRow.moreAria", { merchant: shownNameText(source.name) })}
             onClick={() => setExpanded((v) => !v)}
+            quiet
           />
         </div>
       </div>

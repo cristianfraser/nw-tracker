@@ -251,6 +251,7 @@ export function ExpenseRowMoreButton({
   needsActionTitle,
   controls,
   onClick,
+  quiet = false,
 }: {
   expanded: boolean;
   needsAction?: boolean;
@@ -259,12 +260,17 @@ export function ExpenseRowMoreButton({
   /** The id of the panel the button opens (`aria-controls`). */
   controls?: string;
   onClick: () => void;
+  /**
+   * The row itself opens the panel on a click (`rowToggleClick`): the button draws only on keyboard
+   * focus, its «needs action» dot always.
+   */
+  quiet?: boolean;
 }) {
   return (
     <Tooltip content={needsAction ? needsActionTitle : null}>
       <button
         type="button"
-        className={cn(styles.moreButton, expanded && styles.moreButtonOpen)}
+        className={cn(styles.moreButton, quiet && styles.moreButtonQuiet, !quiet && expanded && styles.moreButtonOpen)}
         aria-expanded={expanded}
         aria-controls={controls}
         aria-label={ariaLabel}

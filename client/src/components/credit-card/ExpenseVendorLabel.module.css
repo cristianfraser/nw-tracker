@@ -92,6 +92,26 @@
   outline-offset: 1px;
 }
 
+/* On a row that opens on a click: nothing drawn but the dot, until keyboard focus. */
+.moreButtonQuiet {
+  width: 1.25rem;
+  height: 1.25rem;
+  pointer-events: none;
+}
+
+.moreButtonQuiet>svg {
+  visibility: hidden;
+}
+
+.moreButtonQuiet:focus-visible {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.moreButtonQuiet:focus-visible>svg {
+  visibility: visible;
+}
+
 /* The row waits on the user (e.g. how many cuotas): a red dot on the ⋯ button's corner. */
 .needsActionBadge {
   position: absolute;

@@ -1,6 +1,6 @@
 import { DEMO_EDITS_LIMITED } from "../../demoEdits";
 import { chileTodayYmd } from "../../calendarMonth";
-import { createContext, Fragment, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, Fragment, type MouseEvent, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import { Button, Input } from "@crfrsr/ui";
 import { cn } from "../../cn";
 import { shownNameText, useTranslation } from "../../i18n";
@@ -262,6 +262,29 @@ export function ExpenseLinesUnitScope({ unit, children }: { unit: string; childr
  * directly in the list it is the `<li>` itself.
  */
 const RowWrappedContext = createContext(false);
+
+/** What in a row keeps its own click: controls, links, fields, popups and the open panel. */
+const ROW_OWN_CLICK =
+  'a, button, input, select, textarea, label, summary, [role="button"], [role="combobox"], [role="listbox"], [role="option"], [role="menu"], [role="menuitem"], [role="dialog"], [contenteditable="true"]';
+
+/**
+ * A click handler that opens or closes a row's panel from anywhere on the row: not from a control,
+ * link or field inside it (they keep their own click), not from the open panel, not from a popup
+ * drawn outside the row (a portal's events still bubble through React), and not when the click
+ * ended a text selection. Shared with the card plans' rows. The row's ⋯ button
+ * (`ExpenseRowMoreButton quiet`) stays for the keyboard.
+ */
+export function rowToggleClick(toggle: () => void) {
+  return (e: MouseEvent<HTMLElement>) => {
+    const target = e.target as Element;
+    if (!e.currentTarget.contains(target)) return;
+    if (target.closest(ROW_OWN_CLICK)) return;
+    const panel = styles.panel ? target.closest(`.${styles.panel}`) : null;
+    if (panel && e.currentTarget.contains(panel)) return;
+    if ((window.getSelection()?.toString() ?? "") !== "") return;
+    toggle();
+  };
+}
 
 /** The unit an expense row formats its `converted` figure in; a row drawn outside one fails. */
 function useLinesUnit(): string {
@@ -964,8 +987,10 @@ function ExpenseLineRow({
         hideOrigin && (hideDate ? styles.rowBare : styles.rowNoOrigin),
         flow && !hideOrigin && styles.rowWithDirection,
         selected && styles.rowSelected,
-        canSelect && styles.rowSelectable
+        canSelect && styles.rowSelectable,
+        hasPanel && styles.rowOpens
       )}
+      onClick={hasPanel ? rowToggleClick(onToggleExpanded) : undefined}
     >
       {hideOrigin ? null : (
       <div className={styles.origin}>
@@ -1019,6 +1044,7 @@ function ExpenseLineRow({
             ariaLabel={t("expenses.creditCard.lineRow.moreAria", { merchant })}
             needsActionTitle={t("expenses.creditCard.lineRow.needsAction")}
             onClick={onToggleExpanded}
+            quiet
           />
         ) : null}
       </div>
@@ -1202,7 +1228,8 @@ function SortButton({
 
 /**
  * A row of the list that is not an expense line (an income credit on the home «Últimos
- * movimientos»): the same grid and cells — origin icon, date, pills, vendor, amount — with no ⋯.
+ * movimientos»): the same grid and cells — origin icon, date, pills, vendor, amount —, opening its
+ * panel (if any) on a click like an expense row.
  */
 export function ExpenseListStaticRow({
   origin,
@@ -1222,14 +1249,18 @@ export function ExpenseListStaticRow({
   amount: ReactNode;
   /** The row's stated direction: its icon under the origin icon (the amount is the caller's node). */
   flow?: ExpenseRowFlow;
-  /** The row's extras, opened by its ⋯ button (none: no button). */
+  /** The row's extras, opened by a click on the row (none: the row does not open). */
   panel?: ReactNode;
   moreAriaLabel?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const RowTag = useContext(RowWrappedContext) ? "div" : "li";
+  const toggle = () => setExpanded((e) => !e);
   return (
-    <RowTag className={cn(styles.row, flow && styles.rowWithDirection)}>
+    <RowTag
+      className={cn(styles.row, flow && styles.rowWithDirection, panel != null && styles.rowOpens)}
+      onClick={panel != null ? rowToggleClick(toggle) : undefined}
+    >
       <div className={styles.origin}>
         <span className={styles.originIcon}>{origin}</span>
       </div>
@@ -1245,7 +1276,8 @@ export function ExpenseListStaticRow({
           <ExpenseRowMoreButton
             expanded={expanded}
             ariaLabel={moreAriaLabel ?? ""}
-            onClick={() => setExpanded((e) => !e)}
+            onClick={toggle}
+            quiet
           />
         ) : null}
       </div>

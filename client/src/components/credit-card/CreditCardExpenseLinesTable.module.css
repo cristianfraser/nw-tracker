@@ -55,11 +55,11 @@
 .row {
   position: relative;
   display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr) auto 1.75rem;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
   grid-template-areas:
-    "origin date   pills  more"
-    "origin vendor amount more"
-    "panel  panel  panel  panel";
+    "origin date   pills"
+    "origin vendor amount"
+    "panel  panel  panel";
   align-items: center;
   column-gap: 0.6rem;
   row-gap: 0.25rem;
@@ -68,20 +68,20 @@
 
 /* No origin cell: date over merchant on the left. */
 .rowNoOrigin {
-  grid-template-columns: minmax(0, 1fr) auto 1.75rem;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
-    "date   pills  more"
-    "vendor amount more"
-    "panel  panel  panel";
+    "date   pills"
+    "vendor amount"
+    "panel  panel";
 }
 
 /* No origin and no date (rows under a day header): the merchant spans both lines. */
 .rowBare {
-  grid-template-columns: minmax(0, 1fr) auto 1.75rem;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
-    "vendor pills  more"
-    "vendor amount more"
-    "panel  panel  panel";
+    "vendor pills"
+    "vendor amount"
+    "panel  panel";
 }
 
 .row + .row {
@@ -191,7 +191,7 @@
    on the merchant line. Both share the origin cell's two lines. */
 .rowWithDirection {
   --row-icon: 0.8125rem;
-  grid-template-columns: var(--row-icon) minmax(0, 1fr) auto 1.75rem;
+  grid-template-columns: var(--row-icon) minmax(0, 1fr) auto;
 }
 
 /* The two icons are their cell: no room around either, so the column is one icon wide and the
@@ -360,10 +360,17 @@
   line-height: 0;
 }
 
+/* A row with a panel opens it on a click anywhere outside its controls (`rowToggleClick`); its ⋯
+   button stays for the keyboard and screen readers, out of the grid at the row's top end, shown
+   only on keyboard focus (and its «needs action» dot always). */
+.rowOpens {
+  cursor: pointer;
+}
+
 .more {
-  grid-area: more;
-  display: flex;
-  justify-content: center;
+  position: absolute;
+  top: 0;
+  right: 0;
 }
 
 .panel {
