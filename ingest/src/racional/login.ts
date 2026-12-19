@@ -19,7 +19,7 @@ export async function login(page: Page, email: string, password: string): Promis
   await settle(page);
 
   if (!page.url().includes("/login")) {
-    assertNoPasskeyChallenge(page);
+    await passPasskeyChallenge(page);
     logStep("session still valid — skipping login");
     return;
   }
@@ -68,7 +68,7 @@ export async function login(page: Page, email: string, password: string): Promis
 
   await waitForLoginToLand(page);
   await settle(page, 20_000);
-  assertNoPasskeyChallenge(page);
+  await passPasskeyChallenge(page);
   logStep("logged in");
 }
 
@@ -76,15 +76,25 @@ export async function login(page: Page, email: string, password: string): Promis
  * Since the 2026-11 rebuild Racional follows the password with «Confirma que eres tú — Usa la
  * llave de acceso de este equipo» at /passkey: a WebAuthn passkey prompt (fingerprint or the
  * device's password) whose only other button is «Cerrar sesión». A scheduled run cannot answer
- * it, and nothing here tries to — fail with what a person has to do instead.
+ * it, and nothing here tries to: an unattended run fails with what a person has to do; a run at a
+ * terminal (the supervised `--capture --force`) waits up to 5 minutes for the person to confirm it.
  */
-function assertNoPasskeyChallenge(page: Page): void {
-  if (new URL(page.url()).pathname.startsWith("/passkey")) {
+async function passPasskeyChallenge(page: Page): Promise<void> {
+  if (!onPasskeyPage(page)) return;
+  if (!process.stdout.isTTY) {
     throw new Error(
       "Racional asks for this device's passkey after the password («Confirma que eres tú»). " +
-        "A scheduled run cannot answer it: confirm it by hand on this machine, or change the account's sign-in settings.",
+        "A scheduled run cannot answer it: run `npm run fetch:racional -- --capture --force` at this machine's screen and confirm it, or change the account's sign-in settings.",
     );
   }
+  log("⏳ Racional asks for this device's passkey — confirm it in the window (waiting up to 5 min)");
+  await page.waitForURL((url) => !url.pathname.startsWith("/passkey"), { timeout: 300_000 });
+  await settle(page, 20_000);
+  log("passkey confirmed");
+}
+
+function onPasskeyPage(page: Page): boolean {
+  return new URL(page.url()).pathname.startsWith("/passkey");
 }
 
 /**
