@@ -473,6 +473,9 @@ export const UpcomingPaymentsPanel = memo(function UpcomingPaymentsPanel({
   );
 });
 
+/** How long the pointer rests on a ruler tick before the list first scrolls to its rows. */
+const RULER_SCROLL_DELAY_MS = 500;
+
 /** The tile's body once there is no error: the ruler over the month lists, sharing one hover. */
 function UpcomingTile({
   data,
@@ -488,16 +491,30 @@ function UpcomingTile({
   const { t } = useTranslation();
   const [hover, setHover] = useState<RulerHover>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  // Whether the pointer has rested on a tick since it entered the ruler: until then a tick scrolls
+  // the list only after RULER_SCROLL_DELAY_MS on it, so a pointer crossing the ruler moves nothing.
+  const rulerWarmRef = useRef(false);
   // A tick lights rows the list box may have scrolled away: bring the first into the box (the box
   // only, never the page). A row hovered in the list is not moved, even when only part of it shows.
   useEffect(() => {
-    if (hover?.fromList) return;
-    const list = listRef.current;
-    const row = list?.querySelector<HTMLElement>(`.${styles.rowOn}`);
-    if (list == null || row == null) return;
-    const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
-    if (top < list.scrollTop) list.scrollTop = top;
-    else if (top + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + row.offsetHeight - list.clientHeight;
+    if (hover == null || hover.fromList) return;
+    const reveal = () => {
+      const list = listRef.current;
+      const row = list?.querySelector<HTMLElement>(`.${styles.rowOn}`);
+      if (list == null || row == null) return;
+      const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+      if (top < list.scrollTop) list.scrollTop = top;
+      else if (top + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + row.offsetHeight - list.clientHeight;
+    };
+    if (rulerWarmRef.current) {
+      reveal();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      rulerWarmRef.current = true;
+      reveal();
+    }, RULER_SCROLL_DELAY_MS);
+    return () => window.clearTimeout(timer);
   }, [hover]);
   // The months the server lists under the ruler (every one it reaches): each tick names a listed row.
   const shownMonths = data == null ? [] : allMonths.slice(0, data.timeline.list_months);
@@ -522,7 +539,15 @@ function UpcomingTile({
       <h2>
         <HeadingLink to="/calendar">{t("dashboard.ccUpcoming.title")}</HeadingLink>
       </h2>
-      <div className={loadableClass(loading || data == null, styles.upcomingRuler)}>
+      <div
+        className={loadableClass(loading || data == null, styles.upcomingRuler)}
+        onMouseLeave={() => {
+          rulerWarmRef.current = false;
+        }}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) rulerWarmRef.current = false;
+        }}
+      >
         <UpcomingRuler timeline={data?.timeline ?? null} unit={unit} rowName={rowName} hover={hover} onHover={setHover} />
       </div>
       {data != null && allMonths.length === 0 && data.undated.length === 0 ? <p className="muted">{t("dashboard.ccUpcoming.empty")}</p> : null}
