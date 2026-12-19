@@ -45,6 +45,7 @@
  * positions (flagged); the state return (no state withholding on the stubs: a job in a state
  * without income tax).
  */
+import { roundToCurrency, sumInCurrency } from "../displayUnits.js";
 import { chileWallClockNow } from "../chileDate.js";
 import { db } from "../db.js";
 import type { DateWindow } from "../dateWindow.js";
@@ -294,7 +295,7 @@ function lawYearFor(taxYear: number, provisional: boolean): number {
   return Math.max(...listed);
 }
 
-const cents = (x: number) => Math.round(x * 100) / 100;
+const cents = (x: number) => roundToCurrency(x, "usd"); // convention-ok: US tax figures are dollars by law
 
 /** What the W-2s give the return: wages, withholding, Form 8959 and Schedule 3's excess Social Security. */
 type W2Figures = {
@@ -308,7 +309,7 @@ type W2Figures = {
 };
 
 function w2Figures(w2s: readonly UsW2[], filingStatus: UsFilingStatus, law: UsTaxYearParameters, label: string): W2Figures {
-  const sum = (f: (w: UsW2) => number) => cents(w2s.reduce((s, w) => s + f(w), 0));
+  const sum = (f: (w: UsW2) => number) => sumInCurrency(w2s.map(f), "usd"); // convention-ok: US tax figures are dollars by law
   const medicareWages = sum((w) => w.medicareWages);
   const medicareWithheld = sum((w) => w.medicareTax);
   const additionalMedicareTax = cents(Math.max(0, medicareWages - law.additionalMedicareThreshold[filingStatus]) * law.additionalMedicareRate);
@@ -517,7 +518,7 @@ function composeDraft(taxYear: number, todayYmd: string, memo: Map<number, F1040
     extraForm8949Rows: [...options.rows, ...pficRows],
     nii: { rentalNet: s1["5"], pficInclusions: pficOrdinary, other: 0 },
   };
-  const foreignTaxWithheldUsd = cents(dividends.reduce((s, x) => s + x.foreignTaxUsd, 0));
+  const foreignTaxWithheldUsd = roundToCurrency(dividends.reduce((s, x) => s + x.foreignTaxUsd, 0), "usd"); // convention-ok: US tax figures are dollars by law
 
   const notes: F1040Note[] = ["no_state_return"];
   if (undeclared) notes.push("residency_undeclared");

@@ -103,8 +103,10 @@ describe("account detail bundle money in the display unit", () => {
       const pu = usd.summary.position!;
       const pe = eur.summary.position!;
       expect(pe.value).toBeCloseTo(pu.value! / USD_PER_EUR, 6);
-      expect(pe.value_per_unit! * pe.units!).toBeCloseTo(pe.value!, 4);
-      expect(pu.value_per_unit! * pu.units!).toBeCloseTo(pu.value!, 4);
+      // The per-unit price is framed by the peso mark, which is whole pesos: half a peso of a
+      // position's pesos at most, so units × price meets the value to a millionth of it.
+      expect(Math.abs(pe.value_per_unit! * pe.units! - pe.value!)).toBeLessThanOrEqual(Math.abs(pe.value!) * 1e-6);
+      expect(Math.abs(pu.value_per_unit! * pu.units! - pu.value!)).toBeLessThanOrEqual(Math.abs(pu.value!) * 1e-6);
       expect(pe.total_return).toBeCloseTo(pe.value! - pe.deposited!, 6);
       for (const h of pe.brokers ?? []) expect(h.value).toBeCloseTo(pe.value! * h.share, 6);
       checked += 1;

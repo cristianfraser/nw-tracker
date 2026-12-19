@@ -21,6 +21,8 @@
  * convention on its totals).
  */
 
+import { roundToCurrency } from "../displayUnits.js";
+
 export type QdcgWorksheetLine =
   | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13" | "14" | "15" | "16" | "17" | "18"
   | "19" | "20" | "21" | "22" | "23" | "24" | "25";
@@ -50,10 +52,10 @@ export function qualifiedDividendsWorksheet(input: {
   const l15 = l5 + l9;
   const l16 = Math.max(0, l14 - l15);
   const l17 = Math.min(l12, l16);
-  const l18 = Math.round(l17 * 0.15 * 100) / 100;
+  const l18 = roundToCurrency(l17 * 0.15, "usd"); // convention-ok: US tax figures are dollars by law
   const l19 = l9 + l17;
   const l20 = l10 - l19;
-  const l21 = Math.round(l20 * 0.2 * 100) / 100;
+  const l21 = roundToCurrency(l20 * 0.2, "usd"); // convention-ok: US tax figures are dollars by law
   const l22 = taxOn(l5);
   const l23 = Math.round(l18 + l21 + l22);
   const l24 = taxOn(l1);

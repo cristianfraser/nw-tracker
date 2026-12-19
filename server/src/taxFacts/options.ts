@@ -5,6 +5,7 @@
  * money. Jurisdiction-neutral: the F22 reads it to refuse or exclude options, the 1040 takes the
  * lots themselves (`optionTaxLotEvents.ts`).
  */
+import { roundToCurrency } from "../displayUnits.js";
 import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
 import type { DateWindow } from "../dateWindow.js";
@@ -35,5 +36,6 @@ export function optionMovementFacts(window: DateWindow): OptionMovementFacts {
     if (received.includes(r.flow_kind)) netPremium += Math.abs(r.amount);
     else if (paid.includes(r.flow_kind)) netPremium -= Math.abs(r.amount);
   }
-  return { movements: rows.length, netPremium: Math.round(netPremium * 100) / 100, currency: [...currencies][0] ?? null };
+  const currency = [...currencies][0] ?? null;
+  return { movements: rows.length, netPremium: currency == null ? 0 : roundToCurrency(netPremium, currency), currency };
 }

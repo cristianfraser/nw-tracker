@@ -24,6 +24,7 @@
  * to the tax on line 15). The readings did not quote the line; the alternative would be Schedule 2
  * «other taxes». Its withholding goes to line 25c with every Form 1042-S.
  */
+import { roundToCurrency } from "../displayUnits.js";
 import type { YearResidency } from "../taxResidency.js";
 
 /** The 1040 line the nonresident statement's tax is added to (reading not quoted in the sources read; alternative: Schedule 2). Stated as a named reading; nothing imports it. @public */
@@ -72,12 +73,12 @@ export function dualStatusStatement(from: string, items: readonly DualStatusDivi
     if (i.date >= from) throw new Error(`Dual-status statement: dividend ${i.movementId} on ${i.date} is not before ${from}`);
     if (i.grossUsd < 0 || i.withheldUsd < 0) throw new Error(`Dual-status statement: dividend ${i.movementId} has a negative amount`);
     const rate = rateOn(i.date);
-    return { ...i, ratePct: rate * 100, taxUsd: Math.round(i.grossUsd * rate * 100) / 100 };
+    return { ...i, ratePct: rate * 100, taxUsd: roundToCurrency(i.grossUsd * rate, "usd") }; // convention-ok: US tax figures are dollars by law
   });
   return {
     from,
     rows,
-    grossUsd: Math.round(rows.reduce((s, r) => s + r.grossUsd, 0) * 100) / 100,
+    grossUsd: roundToCurrency(rows.reduce((s, r) => s + r.grossUsd, 0), "usd"), // convention-ok: US tax figures are dollars by law
     tax: Math.round(rows.reduce((s, r) => s + r.taxUsd, 0)),
     withheld: Math.round(rows.reduce((s, r) => s + r.withheldUsd, 0)),
   };

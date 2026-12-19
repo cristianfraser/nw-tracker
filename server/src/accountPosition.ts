@@ -1,4 +1,4 @@
-import { isHomeCurrency } from "./displayUnits.js";
+import { HOME_CURRENCY, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import { equityAsTradedClose, equitySplitFactorAfter } from "./equitySplits.js";
 import { db } from "./db.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -88,7 +88,7 @@ function fintualCertPositionMeta(
   const goalsNavClp = fintualGoalsApiNavClpForImportNotes(importNotes);
   const cuotaPositionClp =
     cuotas != null && cuotas > 1e-9 && px != null && px > 0
-      ? Math.round(cuotas * px * 100) / 100
+      ? roundToCurrency(cuotas * px, HOME_CURRENCY)
       : null;
   const goalsCuotaUnreconciled = fintualCertV2PreferGoalsNavDisplay({
     goalsNavClp,
@@ -148,13 +148,13 @@ function fintualCertPositionMeta(
     return out;
   }
   if (goalsCuotaUnreconciled && cuotas != null && cuotas > 1e-9 && goalsNavClp != null) {
-    out.mark_value_clp = Math.round(goalsNavClp * 100) / 100;
+    out.mark_value_clp = roundToCurrency(goalsNavClp, HOME_CURRENCY);
     out.mark_as_of = today;
     out.mark_unit_price_clp = Math.round((goalsNavClp / cuotas) * 10000) / 10000;
     return out;
   }
   if (cuotas != null && cuotas > 1e-9 && px != null && px > 0 && pxDay) {
-    out.mark_value_clp = Math.round(cuotas * px * 100) / 100;
+    out.mark_value_clp = roundToCurrency(cuotas * px, HOME_CURRENCY);
     out.mark_as_of = pxDay;
   }
   if (px != null && px > 0 && pxDay) {
@@ -242,7 +242,7 @@ export function equityBrokeragePositionMeta(
   const mtm = convertValue(u * close, quote, "clp", asOfYmd, "asset", now);
   const perUnit = convertValue(close, quote, "clp", asOfYmd, "asset", now);
   if (mtm == null || perUnit == null) return out;
-  out.mark_value_clp = Math.round(mtm * 100) / 100;
+  out.mark_value_clp = roundToCurrency(mtm, HOME_CURRENCY);
   out.mark_as_of = markDate;
   out.mark_unit_price_clp = Math.round(perUnit * 10000) / 10000;
   return out;
@@ -275,7 +275,7 @@ function optionPositionMeta(
   const mtm = convertValue(contracts * perContractUsd, px.currency, "clp", asOf, "asset", now);
   const perContractClp = convertValue(perContractUsd, px.currency, "clp", asOf, "asset", now);
   if (mtm == null || perContractClp == null) return out;
-  out.mark_value_clp = Math.round(mtm * 100) / 100;
+  out.mark_value_clp = roundToCurrency(mtm, HOME_CURRENCY);
   out.mark_as_of = px.as_of;
   out.mark_unit_price_clp = Math.round(perContractClp * 10000) / 10000;
   return out;
@@ -330,7 +330,7 @@ function coinPositionMeta(accountId: number, priceTicker: string, asOf: string, 
     const native = cryptoTodayNativeValue(accountId, now);
     const mtm = native ? convertValue(native.value, "usd", "clp", today, "asset", now) : null;
     if (native && mtm != null && Number.isFinite(mtm)) {
-      out.mark_value_clp = Math.round(mtm * 100) / 100;
+      out.mark_value_clp = roundToCurrency(mtm, HOME_CURRENCY);
       out.mark_as_of = native.as_of_date;
       const u = out.units;
       if (u != null && u > 1e-12) {
@@ -348,7 +348,7 @@ function coinPositionMeta(accountId: number, priceTicker: string, asOf: string, 
     )
     .get(priceTicker, asOf) as { trade_date: string; close: number } | undefined;
   if (mtm != null && Number.isFinite(mtm) && closeRow?.trade_date) {
-    out.mark_value_clp = Math.round(mtm * 100) / 100;
+    out.mark_value_clp = roundToCurrency(mtm, HOME_CURRENCY);
     // `asOf`, the fx frame of these pesos (the bar may be older) — see the live branch.
     out.mark_as_of = asOf;
     const u = out.units;
@@ -403,7 +403,7 @@ function cuotaLedgerPositionMeta(accountId: number, kind: string, series: string
     return out;
   }
   if (px != null && px > 0 && pxDay) {
-    out.mark_value_clp = Math.round(cuotas * px * 100) / 100;
+    out.mark_value_clp = roundToCurrency(cuotas * px, HOME_CURRENCY);
     out.mark_as_of = pxDay;
     out.mark_unit_price_clp = Math.round(px * 10000) / 10000;
   }

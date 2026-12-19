@@ -17,6 +17,7 @@
  * The employer's 401(k) match is a memo line and enters no box. A stub's year is its pay date's.
  * Amounts are dollars to the cent (the W-2 prints cents; the 1040 rounds its lines).
  */
+import { roundToCurrency } from "./displayUnits.js";
 import type { PayslipLineKind, PayslipLineSide } from "./payslipLineKinds.js";
 import { usTaxYear } from "./usLegalParameters.js";
 
@@ -57,7 +58,7 @@ export type UsW2 = {
 };
 
 function cents(x: number): number {
-  return Math.round(x * 100) / 100;
+  return roundToCurrency(x, "usd"); // convention-ok: US tax figures are dollars by law
 }
 
 const EARNINGS = new Set<PayslipLineKind>(["wages", "supplemental_bonus", "rsu"]);

@@ -12,7 +12,7 @@ import { liveAfpUnoAccountId } from "./afpAccounts.js";
 import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 
-import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
+import { HOME_CURRENCY, roundToCurrency } from "./displayUnits.js";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
 import { recordContributionPeriods } from "./pensionContributionPeriods.js";
@@ -131,8 +131,8 @@ export function checkPensionStatedValue(
       site_valor_cuota: stated.valor_cuota,
       site_cuotas: stated.cuotas,
       app_day: day,
-      app_pesos: Math.round(appPesos * 100) / 100,
-      diff_clp: Math.round(diff * 100) / 100,
+      app_pesos: roundToCurrency(appPesos, HOME_CURRENCY),
+      diff_clp: roundToCurrency(diff, HOME_CURRENCY),
       detail: null,
     },
     problems,

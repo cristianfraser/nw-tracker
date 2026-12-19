@@ -15,6 +15,7 @@
 import { historyTierMemo, historyTrimByDay } from "./cacheRegistry.js";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
+import { roundToCurrency } from "./displayUnits.js";
 import {
   equityCloseEod,
   equityDisplaySessionYmd,
@@ -54,13 +55,13 @@ export type InstrumentHolding = Exclude<Holding, { kind: "currency" } | { kind: 
 
 /**
  * The value of `qty` units of an instrument at `price` per unit, in the price's currency — the
- * ONE rule the mark and the daily quantity series share: a fund's value is rounded to the cent (as
- * its position card prints it), a contract is `multiplier` shares at the per-share price, signed
+ * ONE rule the mark and the daily quantity series share: a fund's value is rounded to its quote
+ * currency's coin (`roundToCurrency`), a contract is `multiplier` shares at the per-share price, signed
  * (a short position is negative; `+ 0` folds a −0 into 0).
  */
 export function instrumentNativeValue(h: InstrumentHolding, qty: number, price: number): number {
   const raw = h.kind === "option" ? qty * price * h.multiplier : qty * price;
-  return (h.kind === "fund" ? Math.round(raw * 100) / 100 : raw) + 0;
+  return (h.kind === "fund" ? roundToCurrency(raw, h.quote) : raw) + 0;
 }
 
 /** The key a quantity series stores its instrument under (one per price source). */

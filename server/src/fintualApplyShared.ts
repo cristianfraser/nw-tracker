@@ -6,6 +6,7 @@ import {
   priorFintualPublishYmd,
 } from "./fintualPublishDate.js";
 import { db } from "./db.js";
+import { HOME_CURRENCY, roundToCurrency } from "./displayUnits.js";
 import type { GlobalSyncStateFile } from "./globalSyncState.js";
 import { buildGoalsSnapshot, type FintualGoalRow, type FintualGoalSnapshot } from "./fintualApiLib.js";
 import { fintualCertGoalImportKeyById } from "./fintualCertV2.js";
@@ -381,7 +382,7 @@ export function fintualMappedGoalsApiSignature(resolutions: FintualGoalNavResolu
   const parts: string[] = [];
   for (const r of resolutions) {
     if (!fintualGoalIsTracked(r.row)) continue;
-    parts.push(`${r.row.id}:${Math.round(r.goalsApiNavClp * 100) / 100}`);
+    parts.push(`${r.row.id}:${roundToCurrency(r.goalsApiNavClp, HOME_CURRENCY)}`);
   }
   parts.sort();
   return parts.join("|");

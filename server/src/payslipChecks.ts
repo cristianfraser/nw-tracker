@@ -28,6 +28,7 @@
  * - `deferral_limit`: the stub's 401(k) deferrals (pre-tax + Roth) against what the year's
  *   elective-deferral limit still leaves (catch-up not counted: the app does not know the age).
  */
+import { roundToCurrency, sumInCurrency } from "./displayUnits.js";
 import { minorAmountSql } from "./moneySql.js";
 import { accountProfileOptional } from "./accountProfile.js";
 import { db } from "./db.js";
@@ -205,7 +206,7 @@ const US_TOLERANCE: Partial<Record<PayslipCheckName, number>> = {
 };
 
 function cents(x: number): number {
-  return Math.round(x * 100) / 100;
+  return roundToCurrency(x, "usd"); // convention-ok: only the US stub checks read it, and a US stub is dollars
 }
 
 function buildUsPayslipChecks(linesBy: Map<number, LineRow[]>): PayslipChecksRow[] {
@@ -227,7 +228,7 @@ function buildUsPayslipChecks(linesBy: Map<number, LineRow[]>): PayslipChecksRow
     const employerYear = `${p.employer_rut ?? p.employer_name}|${year}`;
     const lines = linesBy.get(p.id) ?? [];
     const sum = (kinds: readonly PayslipLineKind[]) =>
-      cents(lines.filter((l) => l.side !== "memo" && l.kind != null && kinds.includes(l.kind)).reduce((s, l) => s + l.amount, 0));
+      sumInCurrency(lines.filter((l) => l.side !== "memo" && l.kind != null && kinds.includes(l.kind)).map((l) => l.amount), "usd"); // convention-ok: a US stub's lines are dollars
     const wages = sum(["wages"]);
     const supplemental = sum(["supplemental_bonus", "rsu"]);
     const cafeteria = sum(["health_premium", "dental_vision", "hsa"]);

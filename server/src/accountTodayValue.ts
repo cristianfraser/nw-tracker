@@ -1,4 +1,4 @@
-import { isHomeCurrency } from "./displayUnits.js";
+import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import type { OffHoursSession } from "./offHoursPrices.js";
 import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
 import { holdingPriceAt, instrumentNativeValue } from "./holdingPrices.js";
@@ -274,7 +274,7 @@ function accountTodayValueFor(
     }
     const px = holdingPriceAt(p.holding, today, now ? { now } : undefined);
     if (!px) return null;
-    return done({ value: Math.round(cuotas * px.price * 100) / 100, currency: px.currency, as_of_date: px.as_of, market: true });
+    return done({ value: roundToCurrency(cuotas * px.price, px.currency), currency: px.currency, as_of_date: px.as_of, market: true });
   }
   if (p.quantity.kind === "cuota_ledger" || p.quantity.kind === "fintual_goal") {
     // The position as of TODAY, never as of the mark's date: an AFC whose valor cuota lags

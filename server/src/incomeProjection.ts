@@ -41,6 +41,7 @@
  *
  * Each item states its figures in its own currency; the flows overview converts each one.
  */
+import { roundToCurrency } from "./displayUnits.js";
 import { addDaysIso } from "nw-tracker-contracts";
 import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 import { activeRegimesForMonth, isClRegime, listIncomeRegimes, payslipGroupsForMonth, payslipOnFileForRegime, regimeDisplayName, regimeSalaryPayslipsOfMonth, simulatePayslipGroup } from "./incomeRegimes.js";
@@ -280,7 +281,7 @@ export function currentMonthIncomeProjection(todayYmd: string, incomeLines: read
       gross: stub.gross,
       deductions: stub.deductions,
       net: stub.net,
-      income: Math.round(((netReceived ? 0 : stub.net) + stub.deductions) * 100) / 100,
+      income: roundToCurrency((netReceived ? 0 : stub.net) + stub.deductions, p.currency),
       expenses: parts.expenses,
       deposits: parts.savings,
       stub,

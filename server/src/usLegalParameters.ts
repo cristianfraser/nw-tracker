@@ -33,6 +33,8 @@
  * Amounts are dollars; rates are fractions (0.062 = 6,2 %).
  */
 
+import { roundToCurrency } from "./displayUnits.js";
+
 export type UsFilingStatus = "single" | "married_jointly";
 export const US_FILING_STATUSES: readonly UsFilingStatus[] = ["single", "married_jointly"];
 
@@ -253,7 +255,7 @@ export const US_PAY_PERIODS_PER_YEAR = { biweekly: 26, semi_monthly: 24 } as con
 export type UsPayFrequency = keyof typeof US_PAY_PERIODS_PER_YEAR;
 
 function cents(x: number): number {
-  return Math.round(x * 100) / 100;
+  return roundToCurrency(x, "usd"); // convention-ok: US tax figures are dollars by law
 }
 
 /**
