@@ -4,6 +4,9 @@
 .ruler {
   position: relative;
   margin: 0 0 0.35rem;
+  /* Its own stacking context: the layers inside (bands 2, wash 3, today's line and the bars 4) order
+     only among themselves and never reach the fixed ticker (also 4) as the page scrolls. */
+  isolation: isolate;
 }
 
 .monthRow,
