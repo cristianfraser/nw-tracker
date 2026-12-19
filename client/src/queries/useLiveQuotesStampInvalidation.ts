@@ -15,7 +15,7 @@ const STAMP_POLL_MS = 5_000;
  * On a price-only move they wait for the clock's next refresh instead; anything else (a data
  * write, a mode change, everything) refetches them at once like any query.
  */
-const CHART_CADENCE_QUERY_ROOTS: ReadonlySet<unknown> = new Set(["dashboardOverviewDaily"]);
+const CHART_CADENCE_QUERY_ROOTS: ReadonlySet<unknown> = new Set(["dashboardOverviewDaily", "dashboardHeroSeries"]);
 
 /**
  * Refetch server data when the live prices move or the database takes a write. The server

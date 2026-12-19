@@ -87,6 +87,31 @@
   }
 }
 
+/* The summary row's empty cells right of its cards (`PortfolioEntityCardsStrip` `summaryAside`:
+   the dashboard's clocks, gap ①): from after the last card to the row's end, its content at the
+   top right. The card before it keeps the line that closes the row. Desktop only (the phone has
+   its own clock line). */
+.cards-summary__aside {
+  grid-column-end: -1;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  min-width: 0;
+  padding-top: var(--space-xs);
+}
+
+@media (min-width: 880px) {
+  .cards-strip>.cards>.card:has(+ .cards-summary__aside) {
+    box-shadow: 1px 0 0 var(--hairline);
+  }
+}
+
+@media (max-width: 879px) {
+  .cards-summary__aside {
+    display: none;
+  }
+}
+
 /* Mobile: 1-up on the page's four columns. */
 @media (max-width: 879px) {
   .cards>.card {

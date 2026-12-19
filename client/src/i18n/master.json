@@ -1641,6 +1641,122 @@
     }
   },
   "dashboard": {
+    "clocks": {
+      "title": {
+        "en": "World clocks",
+        "es": "Relojes del mundo"
+      },
+      "minutes": {
+        "en": "{{m}} min",
+        "es": "{{m}} min"
+      },
+      "hours": {
+        "en": "{{h}} h",
+        "es": "{{h}} h"
+      },
+      "hoursMinutes": {
+        "en": "{{h}} h {{m}}",
+        "es": "{{h}} h {{m}}"
+      },
+      "state": {
+        "open": {
+          "en": "{{market}} · open",
+          "es": "{{market}} · abierta"
+        },
+        "closed": {
+          "en": "{{market}} · closed",
+          "es": "{{market}} · cerrada"
+        },
+        "unknown": {
+          "en": "{{market}} · no session data",
+          "es": "{{market}} · sin datos de sesiones"
+        }
+      },
+      "closesIn": {
+        "en": "closes {{time}} (in {{in}})",
+        "es": "cierra a las {{time}} (en {{in}})"
+      },
+      "opensIn": {
+        "en": "opens {{time}} (in {{in}})",
+        "es": "abre a las {{time}} (en {{in}})"
+      },
+      "closesOn": {
+        "en": "closes {{day}} {{time}}",
+        "es": "cierra el {{day}} a las {{time}}"
+      },
+      "opensOn": {
+        "en": "opens {{day}} {{time}}",
+        "es": "abre el {{day}} a las {{time}}"
+      },
+      "cityDate": {
+        "en": "{{day}} {{date}} in {{city}}",
+        "es": "{{day}} {{date}} en {{city}}"
+      }
+    },
+    "hero": {
+      "windows": {
+        "1m": {
+          "en": "last month",
+          "es": "último mes"
+        },
+        "3m": {
+          "en": "last 3 months",
+          "es": "últimos 3 meses"
+        },
+        "6m": {
+          "en": "last 6 months",
+          "es": "últimos 6 meses"
+        },
+        "1y": {
+          "en": "last year",
+          "es": "último año"
+        }
+      },
+      "windowShort": {
+        "1m": {
+          "en": "1M",
+          "es": "1M"
+        },
+        "3m": {
+          "en": "3M",
+          "es": "3M"
+        },
+        "6m": {
+          "en": "6M",
+          "es": "6M"
+        },
+        "1y": {
+          "en": "1Y",
+          "es": "1A"
+        }
+      },
+      "windowCycle": {
+        "en": "Net worth line: {{window}}. Show another window",
+        "es": "Línea del patrimonio: {{window}}. Mostrar otro período"
+      }
+    },
+    "cardDue": {
+      "inOneDay": {
+        "en": "due in 1 day",
+        "es": "vence en 1 día"
+      },
+      "inDays": {
+        "en": "due in {{n}} days",
+        "es": "vence en {{n}} días"
+      },
+      "today": {
+        "en": "due today",
+        "es": "vence hoy"
+      },
+      "overdueOneDay": {
+        "en": "overdue by 1 day",
+        "es": "vencido hace 1 día"
+      },
+      "overdueDays": {
+        "en": "overdue by {{n}} days",
+        "es": "vencido hace {{n}} días"
+      }
+    },
     "activity": {
       "title": {
         "en": "Activity",
@@ -2066,6 +2182,10 @@
       "es": "Flujos de patrimonio"
     },
     "latestMovements": {
+      "more": {
+        "en": "More ↗",
+        "es": "Más ↗"
+      },
       "title": {
         "en": "Latest movements",
         "es": "Últimos movimientos"
@@ -13197,6 +13317,250 @@
     }
   },
   "panelSettings": {
+    "clocks": {
+      "title": {
+        "en": "Clocks",
+        "es": "Relojes"
+      },
+      "what": {
+        "en": "On the dashboard: beside the cards on a computer, atop the page on a phone. A clock that follows a market dims while that market is closed.",
+        "es": "En el inicio: junto a las tarjetas en el computador, arriba de la página en el teléfono. Un reloj que sigue un mercado se atenúa mientras ese mercado está cerrado."
+      },
+      "empty": {
+        "en": "No clocks yet.",
+        "es": "Aún no hay relojes."
+      },
+      "city": {
+        "en": "City",
+        "es": "Ciudad"
+      },
+      "utc": {
+        "en": "UTC",
+        "es": "UTC"
+      },
+      "market": {
+        "en": "Market",
+        "es": "Mercado"
+      },
+      "show": {
+        "en": "Show",
+        "es": "Mostrar"
+      },
+      "noMarket": {
+        "en": "None",
+        "es": "Ninguno"
+      },
+      "moveUp": {
+        "en": "Move {{city}} up",
+        "es": "Subir {{city}}"
+      },
+      "moveDown": {
+        "en": "Move {{city}} down",
+        "es": "Bajar {{city}}"
+      },
+      "labelAria": {
+        "en": "Name of the {{city}} clock",
+        "es": "Nombre del reloj {{city}}"
+      },
+      "marketAria": {
+        "en": "Market the {{city}} clock follows",
+        "es": "Mercado que sigue el reloj {{city}}"
+      },
+      "showAria": {
+        "en": "Show the {{city}} clock",
+        "es": "Mostrar el reloj {{city}}"
+      },
+      "remove": {
+        "en": "Remove the {{city}} clock",
+        "es": "Quitar el reloj {{city}}"
+      },
+      "add": {
+        "en": "Add a city",
+        "es": "Agregar una ciudad"
+      },
+      "searchPlaceholder": {
+        "en": "Search a city…",
+        "es": "Buscar una ciudad…"
+      },
+      "results": {
+        "en": "Cities",
+        "es": "Ciudades"
+      },
+      "noMatch": {
+        "en": "No city matches.",
+        "es": "Ninguna ciudad coincide."
+      },
+      "max": {
+        "en": "At most {{n}} clocks.",
+        "es": "Como máximo {{n}} relojes."
+      },
+      "cities": {
+        "santiago": {
+          "en": "Santiago",
+          "es": "Santiago"
+        },
+        "new_york": {
+          "en": "New York",
+          "es": "Nueva York"
+        },
+        "london": {
+          "en": "London",
+          "es": "Londres"
+        },
+        "tokyo": {
+          "en": "Tokyo",
+          "es": "Tokio"
+        },
+        "hong_kong": {
+          "en": "Hong Kong",
+          "es": "Hong Kong"
+        },
+        "seoul": {
+          "en": "Seoul",
+          "es": "Seúl"
+        },
+        "sao_paulo": {
+          "en": "São Paulo",
+          "es": "São Paulo"
+        },
+        "buenos_aires": {
+          "en": "Buenos Aires",
+          "es": "Buenos Aires"
+        },
+        "lima": {
+          "en": "Lima",
+          "es": "Lima"
+        },
+        "bogota": {
+          "en": "Bogotá",
+          "es": "Bogotá"
+        },
+        "mexico_city": {
+          "en": "Mexico City",
+          "es": "Ciudad de México"
+        },
+        "toronto": {
+          "en": "Toronto",
+          "es": "Toronto"
+        },
+        "chicago": {
+          "en": "Chicago",
+          "es": "Chicago"
+        },
+        "denver": {
+          "en": "Denver",
+          "es": "Denver"
+        },
+        "los_angeles": {
+          "en": "Los Angeles",
+          "es": "Los Ángeles"
+        },
+        "san_francisco": {
+          "en": "San Francisco",
+          "es": "San Francisco"
+        },
+        "vancouver": {
+          "en": "Vancouver",
+          "es": "Vancouver"
+        },
+        "honolulu": {
+          "en": "Honolulu",
+          "es": "Honolulu"
+        },
+        "madrid": {
+          "en": "Madrid",
+          "es": "Madrid"
+        },
+        "lisbon": {
+          "en": "Lisbon",
+          "es": "Lisboa"
+        },
+        "dublin": {
+          "en": "Dublin",
+          "es": "Dublín"
+        },
+        "paris": {
+          "en": "Paris",
+          "es": "París"
+        },
+        "amsterdam": {
+          "en": "Amsterdam",
+          "es": "Ámsterdam"
+        },
+        "berlin": {
+          "en": "Berlin",
+          "es": "Berlín"
+        },
+        "frankfurt": {
+          "en": "Frankfurt",
+          "es": "Fráncfort"
+        },
+        "zurich": {
+          "en": "Zurich",
+          "es": "Zúrich"
+        },
+        "milan": {
+          "en": "Milan",
+          "es": "Milán"
+        },
+        "stockholm": {
+          "en": "Stockholm",
+          "es": "Estocolmo"
+        },
+        "istanbul": {
+          "en": "Istanbul",
+          "es": "Estambul"
+        },
+        "moscow": {
+          "en": "Moscow",
+          "es": "Moscú"
+        },
+        "johannesburg": {
+          "en": "Johannesburg",
+          "es": "Johannesburgo"
+        },
+        "cairo": {
+          "en": "Cairo",
+          "es": "El Cairo"
+        },
+        "dubai": {
+          "en": "Dubai",
+          "es": "Dubái"
+        },
+        "mumbai": {
+          "en": "Mumbai",
+          "es": "Bombay"
+        },
+        "bangkok": {
+          "en": "Bangkok",
+          "es": "Bangkok"
+        },
+        "jakarta": {
+          "en": "Jakarta",
+          "es": "Yakarta"
+        },
+        "singapore": {
+          "en": "Singapore",
+          "es": "Singapur"
+        },
+        "shanghai": {
+          "en": "Shanghai",
+          "es": "Shanghái"
+        },
+        "taipei": {
+          "en": "Taipei",
+          "es": "Taipéi"
+        },
+        "sydney": {
+          "en": "Sydney",
+          "es": "Sídney"
+        },
+        "auckland": {
+          "en": "Auckland",
+          "es": "Auckland"
+        }
+      }
+    },
     "display": {
       "changeDisplay": { "en": "Changes shown as", "es": "Cambios como" },
       "changeDisplayWhat": { "en": "The day, month, year and total P/L on the cards and their sheet.", "es": "El P/L del día, mes, año y total en las tarjetas y su detalle." },

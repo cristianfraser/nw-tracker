@@ -1,0 +1,99 @@
+/* The dashboard's world clocks (`DashboardClocks`). A clock whose market is closed is dimmed; its
+   market details are in its tooltip. */
+.clocks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  min-width: 0;
+}
+
+.clock {
+  flex: none;
+  min-width: 0;
+}
+
+.dimmed {
+  opacity: 0.42;
+}
+
+.face {
+  display: inline-flex;
+  border-radius: 3px;
+  cursor: default;
+}
+
+.face:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.city {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.time {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.offset {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  white-space: nowrap;
+}
+
+/* Desktop (gap ① of the summary row, `.cards-summary__aside`): the city over the time over the
+   offset, the clocks side by side at the row's right edge. */
+.row {
+  justify-content: flex-end;
+  gap: 1.5rem;
+}
+
+.row .face {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  line-height: 1;
+}
+
+.row .city {
+  font-size: var(--font-size-card-label);
+}
+
+.row .time {
+  font-size: 1.05rem;
+}
+
+.row .offset {
+  font-size: var(--font-size-card-meta);
+}
+
+/* The phone: one line atop the page, above the activity banner, scrolling with it; sideways when
+   the clocks need more than the width. */
+.line {
+  gap: 1rem;
+  padding: 0.4rem 0.75rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  font-size: var(--font-size-card-meta);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.line .face {
+  align-items: baseline;
+  gap: 0.35rem;
+  line-height: 1.4;
+}
+
+.line .city {
+  color: var(--text);
+}

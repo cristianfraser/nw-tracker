@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { DashboardCardBreakdown } from "./DashboardCardBreakdown";
+import { CardDueLine, DashboardCardBreakdown } from "./DashboardCardBreakdown";
 import { CardValueDayPl, DashboardCardGroupMetrics } from "./DashboardCardGroupMetrics";
 import { DetailedGroupCard } from "./DetailedGroupCard";
 import {
@@ -91,6 +91,7 @@ export function PortfolioNavChildDetailCards({
             offHours={offHoursPriceOfNavValue(entry.value)}
             animated={animated}
             className={cashClass}
+            note={entry.upcoming_due?.length && !dash.pending ? <CardDueLine due={entry.upcoming_due} /> : null}
             sheet={
               dash.pending
                 ? undefined

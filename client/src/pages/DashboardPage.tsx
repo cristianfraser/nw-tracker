@@ -65,6 +65,8 @@ import {
 import { useLayoutTier } from "../useIsNarrowViewport";
 import { DashboardActivityFeed } from "../components/dashboard/DashboardActivity";
 import { DashboardTopStrip } from "../components/dashboard/DashboardTopStrip";
+import { DashboardClocks } from "../components/dashboard/DashboardClocks";
+import { HeroSparkline, HeroSparklineFrame } from "../components/dashboard/HeroSparkline";
 import type { TimeseriesBlock } from "../types";
 
 const NET_WORTH_PORTFOLIO_GROUP = "net_worth";
@@ -107,6 +109,9 @@ const COMBINED_PERF_YEARLY = {
   accumKey: "accumulated_earnings",
   totalKey: "delta_combined",
 };
+
+/** The phone's «Latest movements»: a few rows and a link, so «Upcoming» shows soon after. */
+const LATEST_MOVEMENTS_PHONE_ROWS = 5;
 
 /** On the demo's About preview the net-worth lines draw in slowly the first time (a direct load does not). */
 const NET_WORTH_ABOUT_ENTRANCE_MS = 3000;
@@ -544,6 +549,15 @@ export function DashboardPage() {
     [overviewPrefs.period, overviewPrefs.setPeriod, overviewPrefs.setRange, overviewRange]
   );
 
+  // The strip's dashboard-only slots, kept across renders (the strip is memoized): the hero's
+  // sparkline on the phone, the clocks right of the summary cards on desktop. Neither in the
+  // demo's About preview, whose height is measured once.
+  const heroSparkShown = tier === "m" && !inAboutPreview;
+  const heroSlot = useMemo(() => (heroSparkShown ? <HeroSparkline /> : undefined), [heroSparkShown]);
+  const heroFrame = useMemo(() => (heroSparkShown ? <HeroSparklineFrame /> : undefined), [heroSparkShown]);
+  const clocksAsideShown = tier !== "m" && !inAboutPreview;
+  const summaryAside = useMemo(() => (clocksAsideShown ? <DashboardClocks variant="row" /> : undefined), [clocksAsideShown]);
+
   if (err) {
     return (
       <main>
@@ -700,6 +714,7 @@ export function DashboardPage() {
               unit={bundle.unit ?? null}
               loading={contentLoading}
               error={bundle.error}
+              maxRows={tier === "m" ? LATEST_MOVEMENTS_PHONE_ROWS : undefined}
             />
           ),
           "flows-chart": flowsChartTile,
@@ -710,6 +725,9 @@ export function DashboardPage() {
         // the demo's About preview, whose height is measured once.
         flowsFeed: tier === "l" && !inAboutPreview ? <DashboardActivityFeed /> : undefined,
         topStrip: tier === "m" && !inAboutPreview ? <DashboardTopStrip /> : undefined,
+        heroSlot,
+        heroFrame,
+        summaryAside,
         allocationStackSpans: dashboardAllocationStackSpans(),
         tileWideSpan: dashboardTileWideSpan,
         tileSmallSpan: dashboardTileSmallSpan,

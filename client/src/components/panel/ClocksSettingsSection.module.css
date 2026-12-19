@@ -1,0 +1,185 @@
+/* Settings «Clocks»: the clocks as rows (order | name | UTC | market | show | remove), one
+   rendering at every width; under 34rem of the section the market and the switch move to a
+   second line. Then the city search and its results. */
+.frame {
+  container: clocks-settings / inline-size;
+  max-width: 60rem;
+  font-size: var(--font-size-ui);
+}
+
+.what {
+  margin: 0 0 0.6rem;
+  font-size: var(--font-size-prose-sm);
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: max-content minmax(8rem, 18rem) 5rem minmax(9rem, 14rem) max-content max-content;
+  column-gap: 0.75rem;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.row:last-child {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.head {
+  padding: 0.25rem 0;
+  color: var(--muted);
+  font-size: var(--font-size-card-meta);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-top: 0;
+}
+
+.order {
+  display: inline-flex;
+  gap: 0.15rem;
+}
+
+.iconButton {
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.iconButton:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--hairline);
+}
+
+.iconButton:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.label,
+.search,
+.market {
+  min-width: 0;
+  height: 1.9rem;
+  padding: 0 0.45rem;
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.offset {
+  font-size: var(--font-size-card-meta);
+  white-space: nowrap;
+}
+
+.switch {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--accent);
+}
+
+.add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.addLabel {
+  font-weight: 500;
+}
+
+.search {
+  flex: 0 1 18rem;
+}
+
+.results {
+  list-style: none;
+  margin: 0.3rem 0 0;
+  padding: 0;
+  max-width: 24rem;
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+}
+
+.results>li+li {
+  border-top: 1px solid var(--hairline);
+}
+
+.result {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.35rem 0.55rem;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.result:hover,
+.result:focus-visible {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+@container clocks-settings (max-width: 34rem) {
+  .rows {
+    grid-template-columns: max-content minmax(0, 1fr) max-content max-content;
+  }
+
+  .head {
+    display: none;
+  }
+
+  /* A finger's target on the phone. */
+  .iconButton {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+  }
+
+  .row {
+    row-gap: 0.35rem;
+  }
+
+  /* Second line: the market under the name, the switch at its end. */
+  .market {
+    grid-column: 2 / span 2;
+    grid-row: 2;
+  }
+
+  .switch {
+    grid-column: 4;
+    grid-row: 2;
+    justify-self: center;
+  }
+
+  .row>.iconButton:last-child {
+    grid-column: 4;
+    grid-row: 1;
+  }
+
+  .offset {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}

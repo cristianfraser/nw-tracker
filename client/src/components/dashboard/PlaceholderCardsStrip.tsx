@@ -34,13 +34,14 @@ function BlankPhoneRow() {
  * Blank counterpart of the card's title row, balance row and month / year / total metric rows —
  * on a phone its «Day» and «Month» lines, as the loaded card draws them.
  */
-function BlankCardRows({ titled, narrow }: { titled: boolean; narrow: boolean }) {
+function BlankCardRows({ titled, narrow, heroSlot }: { titled: boolean; narrow: boolean; heroSlot?: ReactNode }) {
   return (
     <>
       {titled ? <DashboardCardTitleRow label={BLANK} /> : null}
       <div className="value mono">
         <span className={cn("mono", styles.blankValue)}>{BLANK}</span>
       </div>
+      {heroSlot}
       <div>
         <div className={metricStyles.root}>
           {narrow ? (
@@ -62,10 +63,10 @@ function BlankCardRows({ titled, narrow }: { titled: boolean; narrow: boolean })
   );
 }
 
-function summaryCard(titled: boolean, narrow: boolean): ReactNode {
+function summaryCard(titled: boolean, narrow: boolean, heroSlot?: ReactNode): ReactNode {
   return (
     <div className={compactStyles.root}>
-      <BlankCardRows titled={titled} narrow={narrow} />
+      <BlankCardRows titled={titled} narrow={narrow} heroSlot={heroSlot} />
     </div>
   );
 }
@@ -76,7 +77,14 @@ function summaryCard(titled: boolean, narrow: boolean): ReactNode {
  * and metric rows. Purely visual — it shows no data and passes no nodes to the nav-card lookups.
  * Beside other summary cards each is titled, as the real strip titles them, so the rows line up.
  */
-export function PlaceholderCardsStrip({ summary, detail }: ColdStripShape) {
+export function PlaceholderCardsStrip({
+  summary,
+  detail,
+  heroSlot,
+}: ColdStripShape & {
+  /** A blank of the hero slot's height (the dashboard's sparkline), so the loaded hero does not grow. */
+  heroSlot?: ReactNode;
+}) {
   const narrow = useIsNarrowViewport();
   if (summary < 1) return null;
   const titled = summary > 1;
@@ -94,11 +102,12 @@ export function PlaceholderCardsStrip({ summary, detail }: ColdStripShape) {
       : null;
   return (
     <PortfolioEntityCardsStrip
-      compactSlot={summaryCard(titled, narrow)}
+      compactSlot={summaryCard(titled, narrow, heroSlot)}
       summarySlots={extraSummary}
       detailSlots={detailSlots}
       wrapValueGroup={false}
       ariaHidden
+      summaryJoinsDetail={narrow}
     />
   );
 }

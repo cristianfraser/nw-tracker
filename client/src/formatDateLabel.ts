@@ -129,19 +129,73 @@ export function formatDateTimeLabel(d: Date): string {
   return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
 }
 
-function newYorkParts(d: Date): { ymd: string; hm: string } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(d);
-  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
-  return { ymd: `${get("year")}-${get("month")}-${get("day")}`, hm: `${get("hour")}:${get("minute")}` };
+/** A wall clock in one time zone: its calendar day, `HH:MM` (24 h) and weekday (0 = Sunday). */
+export type ZonedWallClock = { ymd: string; hm: string; weekday: number };
+
+const ZONED_FORMATS = new Map<string, Intl.DateTimeFormat>();
+
+function zonedFormat(timeZone: string): Intl.DateTimeFormat {
+  let f = ZONED_FORMATS.get(timeZone);
+  if (!f) {
+    // en-CA for the parts' shape only (numeric fields, no names): the output is language-independent.
+    f = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    });
+    ZONED_FORMATS.set(timeZone, f);
+  }
+  return f;
 }
+
+function zonedFields(d: Date, timeZone: string): { y: number; mo: number; day: number; h: number; mi: number; s: number } {
+  const parts = zonedFormat(timeZone).formatToParts(d);
+  const get = (type: Intl.DateTimeFormatPartTypes): number => {
+    const v = parts.find((p) => p.type === type)?.value;
+    if (v === undefined) throw new Error(`zonedWallClock: no ${type} for ${timeZone}`);
+    return Number(v);
+  };
+  return { y: get("year"), mo: get("month"), day: get("day"), h: get("hour"), mi: get("minute"), s: get("second") };
+}
+
+/**
+ * `d` on the wall clock of `timeZone` (an IANA name): `{ ymd: "2026-12-19", hm: "14:05", weekday: 6 }`.
+ * Language-independent (numeric dates are ISO, times 24 h); the weekday is the zone's calendar day's.
+ */
+export function zonedWallClock(d: Date, timeZone: string): ZonedWallClock {
+  const f = zonedFields(d, timeZone);
+  const p2 = (n: number) => String(n).padStart(2, "0");
+  return {
+    ymd: `${f.y}-${p2(f.mo)}-${p2(f.day)}`,
+    hm: `${p2(f.h)}:${p2(f.mi)}`,
+    weekday: new Date(Date.UTC(f.y, f.mo - 1, f.day)).getUTCDay(),
+  };
+}
+
+/** Minutes `timeZone` is ahead of UTC at `d` (−180 for Santiago in winter, 330 for Kolkata): daylight time included. */
+export function utcOffsetMinutes(d: Date, timeZone: string): number {
+  const f = zonedFields(d, timeZone);
+  const asUtc = Date.UTC(f.y, f.mo - 1, f.day, f.h, f.mi, f.s);
+  const at = Math.floor(d.getTime() / 1000) * 1000;
+  return Math.round((asUtc - at) / 60_000);
+}
+
+/** The zone's UTC offset at `d` as a clock label: «UTC−3», «UTC+9», «UTC+5:30», «UTC+0». */
+export function formatUtcOffset(d: Date, timeZone: string): string {
+  const m = utcOffsetMinutes(d, timeZone);
+  const sign = m < 0 ? "\u2212" : "+";
+  const abs = Math.abs(m);
+  const h = Math.floor(abs / 60);
+  const mi = abs % 60;
+  return `UTC${sign}${h}${mi ? `:${String(mi).padStart(2, "0")}` : ""}`;
+}
+
+const NEW_YORK_TIME_ZONE = "America/New_York";
 
 /**
  * An off-hours trade's time on New York's clock: `HH:MM` on New York's today, `YYYY-MM-DD HH:MM`
@@ -150,6 +204,6 @@ function newYorkParts(d: Date): { ymd: string; hm: string } {
 export function formatNewYorkTradeTime(tradedAtIso: string, now: Date = new Date()): string {
   const at = new Date(tradedAtIso);
   if (Number.isNaN(at.getTime())) throw new Error(`formatNewYorkTradeTime: not a time: ${tradedAtIso}`);
-  const trade = newYorkParts(at);
-  return trade.ymd === newYorkParts(now).ymd ? trade.hm : `${trade.ymd} ${trade.hm}`;
+  const trade = zonedWallClock(at, NEW_YORK_TIME_ZONE);
+  return trade.ymd === zonedWallClock(now, NEW_YORK_TIME_ZONE).ymd ? trade.hm : `${trade.ymd} ${trade.hm}`;
 }

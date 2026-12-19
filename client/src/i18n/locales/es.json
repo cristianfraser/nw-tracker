@@ -600,6 +600,44 @@
     "liabilitiesCoverageOwed": "Total adeudado"
   },
   "dashboard": {
+    "clocks": {
+      "title": "Relojes del mundo",
+      "minutes": "{{m}} min",
+      "hours": "{{h}} h",
+      "hoursMinutes": "{{h}} h {{m}}",
+      "state": {
+        "open": "{{market}} · abierta",
+        "closed": "{{market}} · cerrada",
+        "unknown": "{{market}} · sin datos de sesiones"
+      },
+      "closesIn": "cierra a las {{time}} (en {{in}})",
+      "opensIn": "abre a las {{time}} (en {{in}})",
+      "closesOn": "cierra el {{day}} a las {{time}}",
+      "opensOn": "abre el {{day}} a las {{time}}",
+      "cityDate": "{{day}} {{date}} en {{city}}"
+    },
+    "hero": {
+      "windows": {
+        "1m": "último mes",
+        "3m": "últimos 3 meses",
+        "6m": "últimos 6 meses",
+        "1y": "último año"
+      },
+      "windowShort": {
+        "1m": "1M",
+        "3m": "3M",
+        "6m": "6M",
+        "1y": "1A"
+      },
+      "windowCycle": "Línea del patrimonio: {{window}}. Mostrar otro período"
+    },
+    "cardDue": {
+      "inOneDay": "vence en 1 día",
+      "inDays": "vence en {{n}} días",
+      "today": "vence hoy",
+      "overdueOneDay": "vencido hace 1 día",
+      "overdueDays": "vencido hace {{n}} días"
+    },
     "activity": {
       "title": "Actividad",
       "openCount": "Abiertas: {{count}}",
@@ -740,6 +778,7 @@
     },
     "wealthFlowsTitle": "Flujos de patrimonio",
     "latestMovements": {
+      "more": "Más ↗",
       "title": "Últimos movimientos",
       "empty": "Sin movimientos recientes",
       "seeAll": "Ver todos los movimientos en Gastos",
@@ -4292,6 +4331,70 @@
     "trendMax": "Máx."
   },
   "panelSettings": {
+    "clocks": {
+      "title": "Relojes",
+      "what": "En el inicio: junto a las tarjetas en el computador, arriba de la página en el teléfono. Un reloj que sigue un mercado se atenúa mientras ese mercado está cerrado.",
+      "empty": "Aún no hay relojes.",
+      "city": "Ciudad",
+      "utc": "UTC",
+      "market": "Mercado",
+      "show": "Mostrar",
+      "noMarket": "Ninguno",
+      "moveUp": "Subir {{city}}",
+      "moveDown": "Bajar {{city}}",
+      "labelAria": "Nombre del reloj {{city}}",
+      "marketAria": "Mercado que sigue el reloj {{city}}",
+      "showAria": "Mostrar el reloj {{city}}",
+      "remove": "Quitar el reloj {{city}}",
+      "add": "Agregar una ciudad",
+      "searchPlaceholder": "Buscar una ciudad…",
+      "results": "Ciudades",
+      "noMatch": "Ninguna ciudad coincide.",
+      "max": "Como máximo {{n}} relojes.",
+      "cities": {
+        "santiago": "Santiago",
+        "new_york": "Nueva York",
+        "london": "Londres",
+        "tokyo": "Tokio",
+        "hong_kong": "Hong Kong",
+        "seoul": "Seúl",
+        "sao_paulo": "São Paulo",
+        "buenos_aires": "Buenos Aires",
+        "lima": "Lima",
+        "bogota": "Bogotá",
+        "mexico_city": "Ciudad de México",
+        "toronto": "Toronto",
+        "chicago": "Chicago",
+        "denver": "Denver",
+        "los_angeles": "Los Ángeles",
+        "san_francisco": "San Francisco",
+        "vancouver": "Vancouver",
+        "honolulu": "Honolulu",
+        "madrid": "Madrid",
+        "lisbon": "Lisboa",
+        "dublin": "Dublín",
+        "paris": "París",
+        "amsterdam": "Ámsterdam",
+        "berlin": "Berlín",
+        "frankfurt": "Fráncfort",
+        "zurich": "Zúrich",
+        "milan": "Milán",
+        "stockholm": "Estocolmo",
+        "istanbul": "Estambul",
+        "moscow": "Moscú",
+        "johannesburg": "Johannesburgo",
+        "cairo": "El Cairo",
+        "dubai": "Dubái",
+        "mumbai": "Bombay",
+        "bangkok": "Bangkok",
+        "jakarta": "Yakarta",
+        "singapore": "Singapur",
+        "shanghai": "Shanghái",
+        "taipei": "Taipéi",
+        "sydney": "Sídney",
+        "auckland": "Auckland"
+      }
+    },
     "display": {
       "changeDisplay": "Cambios como",
       "changeDisplayWhat": "El P/L del día, mes, año y total en las tarjetas y su detalle.",

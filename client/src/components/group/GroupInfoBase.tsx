@@ -87,6 +87,18 @@ export type GroupInfoDashboardOptions = {
   /** Big desktop: the activity feed beside the «Flujos» periods in the rail (gap ②). */
   flowsFeed?: ReactNode;
   /**
+   * Under the hero's balance (the dashboard's net-worth sparkline). A stable element: the strip
+   * is memoized.
+   */
+  heroSlot?: ReactNode;
+  /** The hero slot's blank frame at its height, for the nameless first-visit strip (hidden from assistive tech). */
+  heroFrame?: ReactNode;
+  /**
+   * In the summary row's empty cells, right of its cards (the dashboard's clocks, gap ①). A stable
+   * element: the strip is memoized.
+   */
+  summaryAside?: ReactNode;
+  /**
    * Above every tile, outside the dimmed body: the phone's top strip (the activity banner, later
    * the clocks), which scrolls with the page.
    */
@@ -322,11 +334,13 @@ export function GroupInfoBase({
         parentNavNode={portfolio.navNode}
         unit={portfolio.unit}
         linkedCardNavChildren={portfolio.linkedCardNavChildren}
+        heroSlot={dashboard?.heroSlot}
+        summaryAside={dashboard?.summaryAside}
       />
     </Loadable>
   ) : coldStripShape ? (
     <Loadable loading className="page-grid page-tile" data-tile="strip">
-      <PlaceholderCardsStrip {...coldStripShape} />
+      <PlaceholderCardsStrip {...coldStripShape} heroSlot={dashboard?.heroFrame} />
     </Loadable>
   ) : null;
   const exportTile = exportSlot ? (

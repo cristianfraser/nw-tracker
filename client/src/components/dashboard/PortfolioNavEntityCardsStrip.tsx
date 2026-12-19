@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { CardValueDayPl, DashboardCardGroupMetrics } from "./DashboardCardGroupMetrics";
 import { CompactEntityCard } from "./CompactEntityCard";
@@ -23,6 +23,7 @@ import type { DashboardResponse, NavTreeNodeDto } from "../../types";
 import type { DisplayUnit } from "../../queries/keys";
 import { offHoursPriceOfNavValue } from "../offHours/OffHoursMark";
 import { navCardPct, navNodeShowsPct } from "../../navCardPct";
+import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 
 type StripDash = Pick<
   DashboardResponse,
@@ -37,6 +38,10 @@ export type PortfolioNavEntityCardsStripProps = {
   animated?: boolean;
   /** Nodes for `parentNavNode.linked_card_slugs`, resolved by the page against the sidebar nav. */
   linkedCardNavChildren?: NavTreeNodeDto[];
+  /** Under the page's own summary card's balance (the dashboard's sparkline); a stable element. */
+  heroSlot?: ReactNode;
+  /** Right of the summary row's cards (the dashboard's clocks); a stable element. */
+  summaryAside?: ReactNode;
 };
 
 type NavSummaryCardProps = {
@@ -49,6 +54,7 @@ type NavSummaryCardProps = {
   animated: boolean;
   /** Whether the card shows a % (false for a liability). */
   showsPct: boolean;
+  heroSlot?: ReactNode;
 };
 
 /**
@@ -63,6 +69,7 @@ function NavSummaryCard({
   unit,
   animated,
   showsPct,
+  heroSlot,
 }: NavSummaryCardProps) {
   const value = navParentMainValue(dash, node);
   const entry = requireNavCardMetrics(dash, node);
@@ -80,6 +87,7 @@ function NavSummaryCard({
       animated={animated}
       offHours={offHours}
       valueVariant="main"
+      heroSlot={heroSlot}
       sheet={
         dash.pending
           ? undefined
@@ -131,7 +139,11 @@ export const PortfolioNavEntityCardsStrip = memo(function PortfolioNavEntityCard
   unit,
   animated = true,
   linkedCardNavChildren = NO_LINKED_CARD_NAV_CHILDREN,
+  heroSlot,
+  summaryAside,
 }: PortfolioNavEntityCardsStripProps) {
+  // On a phone the summary cards after the hero join the detail block's two columns.
+  const narrow = useIsNarrowViewport();
   // Memoized, so its figures follow the number format and language through its own subscription.
   useDisplayPreferences();
   const summaryHubs = useMemo(() => portfolioStripSummaryHubs(parentNavNode), [parentNavNode]);
@@ -231,9 +243,12 @@ export const PortfolioNavEntityCardsStrip = memo(function PortfolioNavEntityCard
               unit={unit}
               animated={animated}
               showsPct={navNodeShowsPct(parentNavNode)}
+              heroSlot={heroSlot}
             />
           )
         }
+        summaryJoinsDetail={narrow}
+        summaryAside={summaryAside}
         summarySlots={summaryHubs.map((hub) => ({
           key: hub.node_id,
           slot: (

@@ -1,0 +1,60 @@
+/* The net-worth hero's sparkline (`HeroSparkline`): a 40px box under the balance, the window's
+   label at its top right. */
+.root {
+  position: relative;
+  height: 2.5rem;
+  margin: 0.25rem 0 0.3rem;
+}
+
+.spark {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.line {
+  fill: none;
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+
+.area {
+  fill: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+/* A tap target past its text (25px tall, the surface controls' rule), without moving the line. */
+/* On the balance's line, at its right end (the phone hero's balance row has nothing there). */
+.window {
+  position: absolute;
+  bottom: calc(100% + 0.35rem);
+  right: 0;
+  padding: 0.2rem 0 0.2rem 0.6rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--font-size-card-meta);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.window::before {
+  content: "";
+  position: absolute;
+  inset: -0.4rem -0.3rem;
+}
+
+.window:hover,
+.window:focus-visible {
+  color: var(--text);
+}
+
+.error {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  font-size: var(--font-size-card-meta);
+  color: var(--muted);
+}

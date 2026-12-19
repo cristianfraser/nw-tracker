@@ -1,8 +1,18 @@
 /* The big desktop's activity feed beside the «Flujos» periods (page-grid.css
    `.dashboard-flows-feed-row`): a heading like the periods' and at most five one-line rows
-   (`ACTIVITY_FEED_ROWS`), about the periods' own height. */
+   (`ACTIVITY_FEED_ROWS`), about the periods' own height; three once it drops under them. */
 .feed {
   min-width: 0;
+  container: activity-feed / inline-size;
+}
+
+/* Dropped under the periods (a rail too narrow for both: the small end of the big desktop), the
+   feed spans the rail; there it keeps its first three rows, so it does not push «Upcoming» down.
+   Beside the periods it is never 20rem wide (the rail is at most ~31rem, the periods ~15rem). */
+@container activity-feed (min-width: 20rem) {
+  .rows>li:nth-child(n + 4) {
+    display: none;
+  }
 }
 
 .head {

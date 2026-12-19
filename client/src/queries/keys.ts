@@ -59,6 +59,11 @@ export const queryKeys = {
   dashboardOverview: (unit: DisplayUnit) => ["dashboardOverview", unit] as const,
   dashboardOverviewDaily: (unit: DisplayUnit, days: number) =>
     withEntity(["dashboardOverviewDaily", unit, days] as const, 1),
+  /** The net-worth hero's sparkline: one entity whatever the window (a window change holds). */
+  dashboardHeroSeries: (unit: DisplayUnit, days: number) =>
+    withEntity(["dashboardHeroSeries", unit, days] as const, 1),
+  dashboardClocks: () => ["dashboardClocks"] as const,
+  markets: () => ["markets"] as const,
   /** `variant` "perf" carries the day-mode P/L levels (`perf_levels`); a separate entity, so
    * neither variant is ever held as the other's placeholder. */
   dailySeries: (scope: string, variant: "base" | "perf", unit: DisplayUnit, days: number) =>

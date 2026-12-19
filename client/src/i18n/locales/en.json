@@ -600,6 +600,44 @@
     "liabilitiesCoverageOwed": "Total owed"
   },
   "dashboard": {
+    "clocks": {
+      "title": "World clocks",
+      "minutes": "{{m}} min",
+      "hours": "{{h}} h",
+      "hoursMinutes": "{{h}} h {{m}}",
+      "state": {
+        "open": "{{market}} · open",
+        "closed": "{{market}} · closed",
+        "unknown": "{{market}} · no session data"
+      },
+      "closesIn": "closes {{time}} (in {{in}})",
+      "opensIn": "opens {{time}} (in {{in}})",
+      "closesOn": "closes {{day}} {{time}}",
+      "opensOn": "opens {{day}} {{time}}",
+      "cityDate": "{{day}} {{date}} in {{city}}"
+    },
+    "hero": {
+      "windows": {
+        "1m": "last month",
+        "3m": "last 3 months",
+        "6m": "last 6 months",
+        "1y": "last year"
+      },
+      "windowShort": {
+        "1m": "1M",
+        "3m": "3M",
+        "6m": "6M",
+        "1y": "1Y"
+      },
+      "windowCycle": "Net worth line: {{window}}. Show another window"
+    },
+    "cardDue": {
+      "inOneDay": "due in 1 day",
+      "inDays": "due in {{n}} days",
+      "today": "due today",
+      "overdueOneDay": "overdue by 1 day",
+      "overdueDays": "overdue by {{n}} days"
+    },
     "activity": {
       "title": "Activity",
       "openCount": "Open: {{count}}",
@@ -740,6 +778,7 @@
     },
     "wealthFlowsTitle": "Wealth flows",
     "latestMovements": {
+      "more": "More ↗",
       "title": "Latest movements",
       "empty": "No recent movements",
       "seeAll": "See every movement in Expenses",
@@ -4292,6 +4331,70 @@
     "trendMax": "Max"
   },
   "panelSettings": {
+    "clocks": {
+      "title": "Clocks",
+      "what": "On the dashboard: beside the cards on a computer, atop the page on a phone. A clock that follows a market dims while that market is closed.",
+      "empty": "No clocks yet.",
+      "city": "City",
+      "utc": "UTC",
+      "market": "Market",
+      "show": "Show",
+      "noMarket": "None",
+      "moveUp": "Move {{city}} up",
+      "moveDown": "Move {{city}} down",
+      "labelAria": "Name of the {{city}} clock",
+      "marketAria": "Market the {{city}} clock follows",
+      "showAria": "Show the {{city}} clock",
+      "remove": "Remove the {{city}} clock",
+      "add": "Add a city",
+      "searchPlaceholder": "Search a city…",
+      "results": "Cities",
+      "noMatch": "No city matches.",
+      "max": "At most {{n}} clocks.",
+      "cities": {
+        "santiago": "Santiago",
+        "new_york": "New York",
+        "london": "London",
+        "tokyo": "Tokyo",
+        "hong_kong": "Hong Kong",
+        "seoul": "Seoul",
+        "sao_paulo": "São Paulo",
+        "buenos_aires": "Buenos Aires",
+        "lima": "Lima",
+        "bogota": "Bogotá",
+        "mexico_city": "Mexico City",
+        "toronto": "Toronto",
+        "chicago": "Chicago",
+        "denver": "Denver",
+        "los_angeles": "Los Angeles",
+        "san_francisco": "San Francisco",
+        "vancouver": "Vancouver",
+        "honolulu": "Honolulu",
+        "madrid": "Madrid",
+        "lisbon": "Lisbon",
+        "dublin": "Dublin",
+        "paris": "Paris",
+        "amsterdam": "Amsterdam",
+        "berlin": "Berlin",
+        "frankfurt": "Frankfurt",
+        "zurich": "Zurich",
+        "milan": "Milan",
+        "stockholm": "Stockholm",
+        "istanbul": "Istanbul",
+        "moscow": "Moscow",
+        "johannesburg": "Johannesburg",
+        "cairo": "Cairo",
+        "dubai": "Dubai",
+        "mumbai": "Mumbai",
+        "bangkok": "Bangkok",
+        "jakarta": "Jakarta",
+        "singapore": "Singapore",
+        "shanghai": "Shanghai",
+        "taipei": "Taipei",
+        "sydney": "Sydney",
+        "auckland": "Auckland"
+      }
+    },
     "display": {
       "changeDisplay": "Changes shown as",
       "changeDisplayWhat": "The day, month, year and total P/L on the cards and their sheet.",

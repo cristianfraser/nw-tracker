@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "../../cn";
 import { mutedPillBackgroundRgb, parseRgbTriplet, tintedTextOnRgb } from "../../chartColors";
@@ -14,11 +15,17 @@ type Props = {
    */
   colorRgb?: string | null;
   /**
-   * The card opens its sheet (`useCardSheet`): the label is then the sheet's button — the card's
-   * one meaning, with the page reached from the sheet — instead of a link to `titleTo`.
+   * The card opens its sheet (`useCardSheet`): a plain click on the label opens it — the card's one
+   * meaning, with the page reached from the sheet. With `titleTo` the label stays a link to the
+   * page, so a modified or middle click (a new tab) still goes there; without, it is a button.
    */
   onOpen?: () => void;
 };
+
+/** A plain primary click: no modifier asking the browser for a new tab or window. */
+function isPlainClick(e: MouseEvent): boolean {
+  return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+}
 
 /** Card title row — label only; the Δ lives in the metric rows. */
 export function DashboardCardTitleRow({ label, titleTo, colorRgb, onOpen }: Props) {
@@ -36,7 +43,19 @@ export function DashboardCardTitleRow({ label, titleTo, colorRgb, onOpen }: Prop
   ) : (
     label
   );
-  const labelNode = onOpen ? (
+  const labelNode = onOpen && titleTo ? (
+    <Link
+      to={titleTo}
+      aria-haspopup="dialog"
+      onClick={(e) => {
+        if (!isPlainClick(e)) return;
+        e.preventDefault();
+        onOpen();
+      }}
+    >
+      {text}
+    </Link>
+  ) : onOpen ? (
     <button type="button" className="card-title-row__button" aria-haspopup="dialog" onClick={onOpen}>
       {text}
     </button>

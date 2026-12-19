@@ -13,6 +13,7 @@ import type * as MortgageReq from "nw-tracker-contracts/requests/mortgage";
 import type * as SyncReq from "nw-tracker-contracts/requests/sync";
 import type * as ConditionReq from "nw-tracker-contracts/requests/conditionFindings";
 import type { OffHoursPricesSetting } from "nw-tracker-contracts/requests/settings";
+import type { DashboardClocksPut } from "nw-tracker-contracts/requests/dashboardClocks";
 import type { IncomeRegimeBody, IncomeRegimeSimulateBody } from "nw-tracker-contracts/requests/incomeRegimes";
 import type {
   IncomeRegimeSimulateResponse,
@@ -286,6 +287,20 @@ export const api = {
     if (!isHomeCurrency(unit)) q.set("unit", unit);
     const qs = q.toString();
     return j<import("./types").DashboardPageBundleResponse>(`/api/dashboard/page-bundle${qs ? `?${qs}` : ""}`);
+  },
+  /** The person's world clocks with each market's session now (`GET /api/dashboard/clocks`). */
+  dashboardClocks: () => j<import("./types").DashboardClocksPayload>("/api/dashboard/clocks"),
+  /** Stores the whole ordered list; answers the GET payload. */
+  putDashboardClocks: (body: DashboardClocksPut) =>
+    j<import("./types").DashboardClocksPayload>("/api/dashboard/clocks", { method: "PUT", body: JSON.stringify(body) }),
+  /** The markets a clock may follow (`GET /api/markets`). */
+  markets: () => j<import("./types").MarketsPayload>("/api/markets"),
+  /** The net-worth hero's sparkline: the last `days` days of net worth in the unit. */
+  dashboardHeroSeries: (unit: DisplayUnit, days: number) => {
+    const q = new URLSearchParams();
+    if (!isHomeCurrency(unit)) q.set("unit", unit);
+    q.set("days", String(days));
+    return j<import("./types").HeroSeriesPayload>(`/api/dashboard/hero-series?${q.toString()}`);
   },
   dashboardOverviewDaily: (unit: DisplayUnit, days: number) => {
     const q = new URLSearchParams();

@@ -21,6 +21,8 @@ import { buildGroupPageShellFromNav } from "../placeholders/groupPageShellFromNa
 import type { DailySeriesResponse, ExpensesSpentParams, NavTreeNodeDto } from "../types";
 import { setCurrencyRegistry } from "../format";
 import type { DashboardBundle, DashboardNavContext, PortfolioGroupBundle } from "./fetchers";
+import type { DashboardClocksPut } from "nw-tracker-contracts/requests/dashboardClocks";
+import { clocksRefetchDelayMs } from "../dashboardClocks";
 
 /*
  * A display-unit query is drawn through `useHeldX` (the query as a surface shows it across a unit
@@ -59,6 +61,54 @@ function dashboardOverviewDailyOptions(unit: DisplayUnit, days: number, enabled:
 
 export function useHeldDashboardOverviewDaily(surface: string, unit: DisplayUnit, days: number, enabled: boolean) {
   return useHeldUnitQuery(dashboardOverviewDailyOptions(unit, days, enabled), unit, surface);
+}
+
+function dashboardHeroSeriesOptions(unit: DisplayUnit, days: number, enabled: boolean) {
+  return {
+    queryKey: queryKeys.dashboardHeroSeries(unit, days),
+    queryFn: () => api.dashboardHeroSeries(unit, days),
+    enabled,
+    ...DISPLAY_UNIT_QUERY_BEHAVIOR,
+  };
+}
+
+/** The net-worth hero's sparkline over `days`, held across a unit or window change in its own unit. */
+export function useHeldDashboardHeroSeries(surface: string, unit: DisplayUnit, days: number, enabled: boolean) {
+  return useHeldUnitQuery(dashboardHeroSeriesOptions(unit, days, enabled), unit, surface);
+}
+
+/**
+ * The person's world clocks (`GET /api/dashboard/clocks`). Read again at the earliest next edge a
+ * shown clock's market names (`clocksRefetchDelayMs`), never polled; a data write refetches it like
+ * any query (its response reads no live price).
+ */
+export function useDashboardClocks(enabled = true) {
+  const queryClient = useQueryClient();
+  const q = useQuery({ queryKey: queryKeys.dashboardClocks(), queryFn: () => api.dashboardClocks(), enabled });
+  const { data, dataUpdatedAt } = q;
+  useEffect(() => {
+    if (!enabled || !data) return;
+    const delay = clocksRefetchDelayMs(data.clocks, Date.now());
+    if (delay == null) return;
+    const id = setTimeout(() => void queryClient.invalidateQueries({ queryKey: queryKeys.dashboardClocks() }), delay);
+    return () => clearTimeout(id);
+    // dataUpdatedAt: an equal answer (still naming a past edge) keeps its object, and must re-arm.
+  }, [data, dataUpdatedAt, enabled, queryClient]);
+  return q;
+}
+
+/** The markets a clock may follow (Settings «Clocks»): a fixed server list. */
+export function useMarkets(enabled = true) {
+  return useQuery({ queryKey: queryKeys.markets(), queryFn: () => api.markets(), enabled, staleTime: Infinity });
+}
+
+/** Stores the whole clock list (Settings «Clocks»); the answer is the GET payload. */
+export function useSaveDashboardClocks() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: DashboardClocksPut) => api.putDashboardClocks(body),
+    onSuccess: (data) => queryClient.setQueryData(queryKeys.dashboardClocks(), data),
+  });
 }
 
 export type DailySeriesScope = { portfolioGroup?: string; accountId?: number };

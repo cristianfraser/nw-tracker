@@ -36,7 +36,7 @@ export type CompactEntityCardProps = {
   valueVariant?: DashboardCardValueVariant;
   /** Optional account list / footer (e.g. cash bucket breakdown). */
   breakdown?: ReactNode;
-  /** A slot under the balance for the hero's net-worth sparkline (plan phase 1.3; not built yet). */
+  /** Under the balance: the dashboard hero's net-worth sparkline (`HeroSparkline`). */
   heroSlot?: ReactNode;
   /** What the card's sheet shows; a click on the card (or its title) opens it. */
   sheet?: CardSheetContent;

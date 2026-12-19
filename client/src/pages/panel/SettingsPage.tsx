@@ -8,6 +8,8 @@ import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { ChartStylesPreviewModal } from "../../components/charts/ChartStylesPreviewModal";
 import { RoughPolylines, roughPenFor } from "../../components/charts/roughShapes";
 import { TaxResidencySection } from "../../components/panel/TaxResidencySection";
+import { ClocksSettingsSection } from "../../components/panel/ClocksSettingsSection";
+import { DEMO_EDITS_LIMITED } from "../../demoEdits";
 import { Tooltip } from "../../components/ui/Tooltip";
 import styles from "./SettingsPage.module.css";
 
@@ -73,7 +75,7 @@ function Setting({ id, name, what, children }: { id: string; name: string; what:
 /**
  * /panel/settings: «Display» as a list of settings — each a line with its choices as text
  * buttons, the current one underlined (the chart controls' look); the chart style is picked from
- * a sample of each — over the tax residency.
+ * a sample of each — then the dashboard's clocks, over the tax residency.
  */
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -228,6 +230,8 @@ export function SettingsPage() {
       </section>
       {/* Mounted only while open: the samples draw every style at once. */}
       {previewOpen ? <ChartStylesPreviewModal open onClose={() => setPreviewOpen(false)} /> : null}
+      {/* The clocks are the person's (server rows): the read-only demo leaves the section out. */}
+      {DEMO_EDITS_LIMITED ? null : <ClocksSettingsSection />}
       <TaxResidencySection />
     </>
   );

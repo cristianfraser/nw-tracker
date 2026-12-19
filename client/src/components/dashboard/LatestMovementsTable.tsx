@@ -178,7 +178,8 @@ function useGrowWhenNearEnd(listRef: RefObject<HTMLDivElement | null>, watchKey:
  * (`CreditCardExpenseLinesTable`: category and big-group pills, note, linked details) dated by the
  * movement's day; income rows share its grid. The list draws 15 rows, and the rest of the bundle's
  * window (100) once only 5 rows are left below what is in view; then it ends on a link to the
- * Expenses page.
+ * Expenses page. With `maxRows` (the phone) it draws that many rows and a «more» link, no scroll box
+ * and no growing, so the tiles after it come soon.
  *
  * `data` is the bundle's block as the page shows it (held across a unit switch, in `unit`, the
  * unit it was requested in); `loading` dims it, `error` is the bundle's load error.
@@ -190,11 +191,14 @@ export const LatestMovementsTable = memo(function LatestMovementsTable({
   unit: bundleUnit,
   loading: bundleLoading,
   error,
+  maxRows,
 }: {
   data: LatestMovementsResponse | null;
   unit: string | null;
   loading: boolean;
   error: unknown;
+  /** Draw only this many rows, then a «more» link to the Expenses page (the phone). */
+  maxRows?: number;
 }) {
   const { t } = useTranslation();
   const preferences = useDisplayPreferences();
@@ -210,12 +214,13 @@ export const LatestMovementsTable = memo(function LatestMovementsTable({
   );
   const data = shown.data;
   const windowRows = data?.rows;
-  const rows = useMemo(() => (windowRows ?? []).slice(0, drawnRows), [windowRows, drawnRows]);
+  const rowCap = maxRows ?? drawnRows;
+  const rows = useMemo(() => (windowRows ?? []).slice(0, rowCap), [windowRows, rowCap]);
   const unit = shown.unit;
   const loading = data == null || shown.loading;
   const loadError = data == null ? error : null;
   // Rows of the window not drawn yet.
-  const moreToDraw = (windowRows?.length ?? 0) > drawnRows;
+  const moreToDraw = maxRows == null && (windowRows?.length ?? 0) > drawnRows;
   const listRef = useRef<HTMLDivElement>(null);
   useGrowWhenNearEnd(listRef, `${rows.length}:${moreToDraw}`, moreToDraw, () => {
     // A transition, like the deferred data above: the rows are drawn in slices between frames, so
@@ -280,7 +285,7 @@ export const LatestMovementsTable = memo(function LatestMovementsTable({
           {loadError instanceof Error ? loadError.message : t("common.loadFailedTables")}
         </p>
       ) : (
-        <div className="dashboard-rail-fill__scroll" ref={listRef}>
+        <div className={maxRows == null ? "dashboard-rail-fill__scroll" : undefined} ref={listRef}>
           {list}
           {moreToDraw ? (
             // Room for the rows still to come, so a scroll reaching the end of the list keeps
@@ -289,7 +294,7 @@ export const LatestMovementsTable = memo(function LatestMovementsTable({
           ) : rows.length > 0 && !loading ? (
             <p className={`muted ${styles.end}`}>
               <Link to="/flows/expenses" className="text-link">
-                {t("dashboard.latestMovements.seeAll")}
+                {maxRows == null ? t("dashboard.latestMovements.seeAll") : t("dashboard.latestMovements.more")}
               </Link>
             </p>
           ) : null}

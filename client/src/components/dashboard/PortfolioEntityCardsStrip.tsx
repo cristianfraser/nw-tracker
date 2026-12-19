@@ -17,6 +17,13 @@ export type PortfolioEntityCardsStripProps = {
   compactStripClassName?: string;
   /** Hide the strip from assistive tech (the nameless placeholder strip). */
   ariaHidden?: boolean;
+  /**
+   * The phone (`useIsNarrowViewport`): the summary cards after the hero lead the detail block, so
+   * they sit in its two columns instead of a half row of their own; only the hero spans the width.
+   */
+  summaryJoinsDetail?: boolean;
+  /** Right of the summary row's cards, in its empty cells (the dashboard's clocks, gap ①). */
+  summaryAside?: ReactNode;
 };
 
 /** Shell of the row-1 summary cards (a `CompactEntityCard` renders inside). */
@@ -36,11 +43,22 @@ export function PortfolioEntityCardsStrip({
   wrapValueGroup = true,
   compactStripClassName,
   ariaHidden = false,
+  summaryJoinsDetail = false,
+  summaryAside,
 }: PortfolioEntityCardsStripProps) {
   const hasDetails = detailSlots != null && detailSlots !== false;
   const hasAccountsTable = accountsTableSlot != null && accountsTableSlot !== false;
   const hasCompact = compactSlot != null && compactSlot !== false;
-  const hasSummary = hasCompact || summarySlots.length > 0;
+  // Joining needs a hero to keep the summary row and a detail block to join.
+  const joinDetail = summaryJoinsDetail && hasCompact && hasDetails && summarySlots.length > 0;
+  const summaryRow = joinDetail ? [] : summarySlots;
+  const summaryShells = (slots: readonly { key: string; slot: ReactNode }[]) =>
+    slots.map(({ key, slot }) => (
+      <div key={key} className={SUMMARY_SHELL}>
+        {slot}
+      </div>
+    ));
+  const hasSummary = hasCompact || summaryRow.length > 0;
   const cards = !hasSummary && !hasDetails ? null : (
     <div className="cards-strip" aria-hidden={ariaHidden || undefined}>
       {hasSummary ? (
@@ -48,14 +66,16 @@ export function PortfolioEntityCardsStrip({
           {hasCompact ? (
             <div className={cn(SUMMARY_SHELL, compactStripClassName)}>{compactSlot}</div>
           ) : null}
-          {summarySlots.map(({ key, slot }) => (
-            <div key={key} className={SUMMARY_SHELL}>
-              {slot}
-            </div>
-          ))}
+          {summaryShells(summaryRow)}
+          {summaryAside != null ? <div className="cards-summary__aside">{summaryAside}</div> : null}
         </div>
       ) : null}
-      {hasDetails ? <div className="cards cards--detail">{detailSlots}</div> : null}
+      {hasDetails ? (
+        <div className="cards cards--detail">
+          {joinDetail ? summaryShells(summarySlots) : null}
+          {detailSlots}
+        </div>
+      ) : null}
     </div>
   );
   // The table stays OUTSIDE the number-flow group: grouped flows animate in lockstep, and
