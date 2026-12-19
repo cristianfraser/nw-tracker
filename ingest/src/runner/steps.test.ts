@@ -62,6 +62,14 @@ describe("runStepRecord", () => {
     expect("failure" in runStepRecord("Santander promotions", true, 3, {}, null, true)).toBe(false);
     expect("failure" in runStepRecord("fetch", false, 3, {})).toBe(false);
   });
+
+  it("marks a step that failed on a latched login as latched, never a timed-out or passing one", () => {
+    expect(runStepRecord("fetch Santander", false, 2, { problems: ["Not logging in"], login_latched: true })).toMatchObject({ ok: false, failure: "latched" });
+    // The latch wins over an atom's quiet failure: the bank-login key reports it.
+    expect(runStepRecord("fetch Santander", false, 2, { login_latched: true }, null, true)).toMatchObject({ failure: "latched" });
+    expect("failure" in runStepRecord("fetch Santander", false, 600, { login_latched: true }, 600_000)).toBe(false);
+    expect("failure" in runStepRecord("fetch Santander", true, 2, { login_latched: true })).toBe(false);
+  });
 });
 
 describe("processStepRunner", () => {

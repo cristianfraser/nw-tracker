@@ -18,6 +18,7 @@ import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { insertAppMessage } from "./appMessages.js";
 import {
   formatRunStepLines,
+  isLoudFailure,
   recordDailyRun,
   recordHourlyEmailRun,
   runFailureShape,
@@ -232,9 +233,9 @@ function asPreviousRun(row: IngestRunRow): PreviousRun {
   const steps = ingestRunReportSteps(row);
   return {
     at: new Date(row.recorded_at!),
-    // A quiet failure (`DailyRunStep.failure`) starts no outage and is no failure to compare with.
+    // A quiet or latched failure (`DailyRunStep.failure`) starts no outage and is no failure to compare with.
     succeeded: runStepsLoudSucceeded(steps),
-    failedLabels: [...new Set(steps.filter((s) => !s.ok && s.failure !== "log").map((s) => s.label))],
+    failedLabels: [...new Set(steps.filter(isLoudFailure).map((s) => s.label))],
   };
 }
 
@@ -479,7 +480,7 @@ function recordUnitRunMessage(row: IngestRunRow, steps: readonly DailyRunStep[])
   if (row.dry_run === 1 || !row.poll || !row.unit) return;
   const label = pollUnitTable(row.poll)[row.unit]?.label ?? row.unit;
   const poll = row.poll === "nightly" ? "Daily poll" : "Hourly poll";
-  const failed = steps.some((s) => !s.ok && s.failure !== "log");
+  const failed = steps.some(isLoudFailure);
   const body = steps.length > 0 ? formatRunStepLines(steps).join("\n") : "No step ran: every step of the unit was left out by its gates.";
   insertAppMessage(failed ? "notification" : "log", failed ? `Unit failed: ${label} (${poll})` : `Unit ran: ${label} (${poll})`, body, { jobId: row.job_id });
   if (!failed && Object.hasOwn(pollUnitTable(row.poll), row.unit)) resolvePassedIngestUnits(row.poll, steps, row.unit);

@@ -259,6 +259,61 @@ describe("bank login latches", () => {
     expect(isOpen(bankLoginConditionKey("lider"))).toBe(false);
   });
 
+  it("a lapsed Turnstile latch resolves bank-login:lider only on a clean Lider read", () => {
+    const turnstile = { mode: "nightly" as const, outcome: "turnstile" as const, note: null };
+    completeIngestRun(requested("nightly"), completion([], { lider: turnstile, lider_state: lider("turnstile") }));
+    completeIngestRun(requested("nightly"), completion([], { lider: turnstile, lider_state: lider("turnstile") }));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(true);
+    // 20 h later the latch lapses: a report without a latch but no Lider read leaves it open…
+    completeIngestRun(requested("hourly"), completion([], { lider_state: lider(null) }));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(true);
+    // …and so does a read that failed for another reason.
+    completeIngestRun(requested("hourly"), completion([], { lider: { mode: "poll", outcome: "failed", note: null }, lider_state: lider(null) }));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(true);
+    // The next night's Turnstile failure does not notify again: the key never closed.
+    completeIngestRun(requested("nightly"), completion([], { lider: turnstile, lider_state: lider("turnstile") }));
+    expect(written().filter((m) => m.condition_key === bankLoginConditionKey("lider"))).toHaveLength(1);
+    completeIngestRun(requested("hourly"), completion([], { lider: { mode: "poll", outcome: "ok", note: null }, lider_state: lider(null) }));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(false);
+  });
+
+  it("a Santander session failed by the latch raises bank-login:santander alone, and is no pass of its step", () => {
+    const session = "fetch Santander";
+    // A loud failure first: the unit's key opens.
+    completeIngestRun(requested("nightly"), completion([failed(session, "santander-session")], { units: nightlyUnits() }));
+    const unitKey = ingestUnitConditionKey("nightly", "santander-session");
+    expect(isOpen(unitKey)).toBe(true);
+    db.prepare(`UPDATE app_messages SET resolved_at = datetime('now') WHERE condition_key = ?`).run(unitKey);
+    // A latched failure: the bank-login key, no unit key, and the run is a keyless log.
+    const before = written().length;
+    completeIngestRun(
+      requested("nightly"),
+      completion([failed(session, "santander-session", { failure: "latched" }), ok("fetch mail", "mail")], { units: nightlyUnits(), santander_state: santander(true) })
+    );
+    const added = written().slice(before);
+    expect(added.filter((m) => m.condition_key != null).map((m) => m.condition_key)).toEqual([bankLoginConditionKey("santander")]);
+    const run = added.filter((m) => m.condition_key == null);
+    expect(run).toHaveLength(1);
+    expect(run[0]).toMatchObject({ kind: "log", title: "Daily poll failed" });
+    expect(run[0]!.body).toContain(`FAIL  ${session} (1s) — login latched`);
+    expect(isOpen(NIGHTLY_RUN_CONDITION_KEY)).toBe(false);
+  });
+
+  it("a latched step never covers its unit's open failure", () => {
+    const session = "fetch Santander";
+    completeIngestRun(requested("nightly"), completion([ok("Santander docs", "santander-session"), failed(session, "santander-session")], { units: nightlyUnits() }));
+    const unitKey = ingestUnitConditionKey("nightly", "santander-session");
+    expect(isOpen(unitKey)).toBe(true);
+    // The unit ran a passing step beside the latched one: still not covered.
+    completeIngestRun(
+      requested("nightly"),
+      completion([ok("Santander docs", "santander-session"), failed(session, "santander-session", { failure: "latched" })], { units: nightlyUnits(), santander_state: santander(true) })
+    );
+    expect(isOpen(unitKey)).toBe(true);
+    completeIngestRun(requested("nightly"), completion([ok("Santander docs", "santander-session"), ok(session, "santander-session")], { units: nightlyUnits() }));
+    expect(isOpen(unitKey)).toBe(false);
+  });
+
   it("a rejected Lider clave raises at once; a report without Lider state leaves it", () => {
     completeIngestRun(requested("hourly"), completion([], { lider_state: lider("login_rejected") }));
     completeIngestRun(requested("hourly"), completion([]));

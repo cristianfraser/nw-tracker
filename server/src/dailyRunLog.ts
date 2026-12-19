@@ -21,7 +21,7 @@
  * earlier runs (the last successful nightly, the previous hourly poll) the caller reads from the
  * runs themselves (`ingest_runs`, `ingestRuns.ts`) and passes in.
  */
-import type { IngestKeyedNotices, IngestRunUnit } from "nw-tracker-contracts";
+import type { IngestKeyedNotices, IngestRunStepFailure, IngestRunUnit } from "nw-tracker-contracts";
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 
@@ -50,10 +50,13 @@ export type DailyRunStep = {
   /** The runner killed the step at its time limit (also `ok: false`). */
   timed_out?: boolean;
   /**
-   * `log`: the step's atom declares its failure quiet (`ingest/src/runner/atoms.ts`): it is
-   * recorded and listed, and decides nothing else (no badge, no outage). Only on a failed step.
+   * Why a failed step's failure is not loud (`INGEST_RUN_STEP_FAILURES` in the contracts): `log`,
+   * its atom declares it quiet (`ingest/src/runner/atoms.ts`); `latched`, the bank's login is
+   * latched off, which `bank-login:<bank>` reports (`ingestRunConditions.ts`). Either is recorded
+   * and listed, and decides nothing else (no badge, no outage, no unit key); it is still no pass of
+   * its label. Only on a failed step.
    */
-  failure?: "log";
+  failure?: IngestRunStepFailure;
   /** The unit of the run's shape it ran in (`ingest_runs.units_json`); absent before the run shape. */
   unit?: string;
   /** What the step staged or wrote, when it counted; absent when it reports no count. */
@@ -186,14 +189,14 @@ export function runStepsSucceeded(steps: readonly DailyRunStep[]): boolean {
   return steps.length > 0 && steps.every((s) => s.ok);
 }
 
-/** A failed step whose atom declares its failure quiet. */
-function isQuietFailure(step: DailyRunStep): boolean {
-  return !step.ok && step.failure === "log";
+/** A failed step that counts: failed, and not marked quiet or latched (`DailyRunStep.failure`). */
+export function isLoudFailure(step: DailyRunStep): boolean {
+  return !step.ok && step.failure === undefined;
 }
 
-/** The failed steps that count: every failure but the quiet ones. */
+/** The failed steps that count: every failure but the quiet and latched ones. */
 function loudFailures(steps: readonly DailyRunStep[]): DailyRunStep[] {
-  return steps.filter((s) => !s.ok && !isQuietFailure(s));
+  return steps.filter(isLoudFailure);
 }
 
 /**
@@ -226,7 +229,8 @@ export function formatRunStepLines(steps: readonly DailyRunStep[]): string[] {
   );
   for (const s of steps) {
     const secs = s.seconds != null && Number.isFinite(s.seconds) ? ` (${Math.round(s.seconds)}s)` : "";
-    lines.push(`${s.ok ? "ok  " : "FAIL"}  ${s.label}${secs}`);
+    const latched = !s.ok && s.failure === "latched" ? " — login latched" : "";
+    lines.push(`${s.ok ? "ok  " : "FAIL"}  ${s.label}${secs}${latched}`);
     for (const p of s.problems ?? []) lines.push(`        ${p}`);
     for (const n of s.notices ?? []) lines.push(`        notice: ${n}`);
     for (const n of s.keyed_notices?.notices ?? []) lines.push(`        notice (${n.key}): ${n.text}`);

@@ -14,7 +14,12 @@
  * - **`bank-login:<bank>`**, from the report's bank state: a rejected clave or a confirmation step
  *   (Santander's `login_latched`, Lider's `login_rejected`) raises at once; a Lider Turnstile latch
  *   only when this run's fetch failed Turnstile and the Lider read before it did too, with no clean
- *   read between. Resolved by a report whose state shows the latch cleared.
+ *   read between. Santander's is resolved by a report whose state shows the latch cleared; Lider's
+ *   by a report whose state shows no latch and whose Lider read was clean (outcome `ok`), since a
+ *   Turnstile latch lapses on its own after 20 h.
+ * - A step that failed because the login is latched (`failure: "latched"`, the Santander session)
+ *   is no loud failure: the `bank-login:` key carries it, so its unit raises nothing; it is still
+ *   no pass of its label, so it never covers a unit's open failure.
  *
  * Every function here is called from the non-dry recording of a run only (`completeIngestRun`): a
  * dry run raises and resolves nothing. Nothing reads a message's text: the state is the run rows.
@@ -31,7 +36,7 @@ import {
 } from "nw-tracker-contracts";
 import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { formatRunStepLines, hourlyFailureBadges, type DailyRunStep, type PreviousRun, type RunFailureShape } from "./dailyRunLog.js";
+import { formatRunStepLines, hourlyFailureBadges, isLoudFailure, type DailyRunStep, type PreviousRun, type RunFailureShape } from "./dailyRunLog.js";
 import { db } from "./db.js";
 
 /** A poll's unit table, by poll. */
@@ -86,10 +91,6 @@ function stepsOfUnit(row: UnitHistoryRow, unit: string): DailyRunStep[] {
   // json-ok: steps_json is the run report's steps, stored by completeIngestRun
   const steps = JSON.parse(row.steps_json) as DailyRunStep[];
   return row.kind === "unit" ? steps : steps.filter((s) => s.unit === unit);
-}
-
-function isLoudFailure(s: DailyRunStep): boolean {
-  return !s.ok && s.failure !== "log";
 }
 
 /**
@@ -214,7 +215,8 @@ export function settleBankLogins(runId: number, completion: Pick<IngestRunComple
   const lider = completion.lider_state;
   if (lider == null) return;
   if (lider.latched == null) {
-    resolveAppMessages(bankLoginConditionKey("lider"));
+    // A Turnstile latch lapses after 20 h whatever the site does: only a clean read ends it.
+    if (completion.lider?.outcome === "ok") resolveAppMessages(bankLoginConditionKey("lider"));
     return;
   }
   if (lider.latched === "login_rejected") {

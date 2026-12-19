@@ -42,6 +42,12 @@ export type StepResult = {
    * server, never one of `notices`. Report them with {@link reportKeyedNotices}.
    */
   keyed_notices?: IngestKeyedNotices;
+  /**
+   * The step failed because the bank's login is latched off (`loginLatch.ts`): the run report's
+   * bank state raises it as `bank-login:<bank>`, so the step's failure is marked `latched` and
+   * raises nothing of its own (`runStepRecord`). Set only by a failing command.
+   */
+  login_latched?: true;
 };
 
 /**
