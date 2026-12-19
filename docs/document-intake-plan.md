@@ -1,6 +1,9 @@
 # Bank document intake by content — plan
 
-Branch `claude/doc-intake` (worktree `.claude/worktrees/doc-intake`).
+Status: **built** on `main`, no branch left: step A as 68d3e6320 (late documents, 2026-11-27),
+steps B–D as 8efeb06ea (a PDF filed by its content; held files as notices; the fetcher takes every
+PDF from the bank, 2026-11-27). The current rules are AGENTS.md «Late documents» and
+`.claude/rules/ingest-sources.md`.
 
 ## Problem
 

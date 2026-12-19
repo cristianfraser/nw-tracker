@@ -1,6 +1,12 @@
 # Condition triage: an investigation per open condition
 
-Plan of 2026-12-16; decisions taken the same day (§8). Not built.
+Plan of 2026-12-16; decisions taken the same day (§8). **Built** (2026-12-16 → 12-18): foundation
+9d3b7e476, core 4b38fcccc, the Activity page 23df5b3db, the worker df54e045a, the family registry
+2a0886b96 (then the bank-balance, bank-cupo and card-history families). Open: the shadow period
+(`CONDITION_TRIAGE_SEND` off: nothing reaches the model yet, reproductions are only recorded) and
+the families still on coded rules only (every family but `broker-holding:`, `bank-balance:` and
+`bank-cupo:`). The current rules are AGENTS.md «Condition triage»; the rest of this file is the plan
+as written.
 
 Today a check that finds a difference raises a keyed notification (`app_messages.condition_key`,
 `appMessages.ts`), which «Needs attention» on `/panel/activity` lists (`GET /api/messages/attention`).

@@ -1,6 +1,6 @@
 # Money as integers (minor units) — assessment and plan (2026-12-15)
 
-Status: **phase 0 tool, phase 1 and step 1 of phases 2–4 (migrations 434–439: cards, the movements family, loans, payroll and dividends) built and rehearsed on a copy of real data (§6); step 2 done for every group (boundary swap; card ledger arithmetic in coins); step 3 (migration 440, the legacy columns dropped) and phase 5 built; `main` merged in (migrations renumbered 434–440) and the final real-data rehearsal passed (2026-12-16, §6); 441 guards `currencies.minor_digits`; the single merge to `main` is what is left; decisions in §9.** Read-only survey of the code at `c47d7ebef`; the live database
+Status: **done. Merged to `main` as 0a86f7583 and deployed on the home server 2026-12-16 (migrations 434–441).** Phase 0 tool, phases 1–5 and the guard on `currencies.minor_digits` (441) built; the final real-data rehearsal passed (§6); decisions in §9. The current rule is AGENTS.md «Money is stored in whole coins»; the rest of this file is the plan as written. Read-only survey of the code at `c47d7ebef`; the live database
 was not opened, so every «how many rows» question is a phase-0 audit below, not a finding.
 
 The idea under review: store financial amounts as integers instead of doubles, do the server's

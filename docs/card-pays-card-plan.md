@@ -1,6 +1,11 @@
 # Any card pays any card, in cuotas or not — plan
 
-Status: building (2026-12-16).
+Status: **built** (b0bf357dc, 2026-12-16): the second proof (a payment line no account paid) in
+the matcher, the «Financiamiento en cuotas…» dialog removed (`API_VERSION` 10), and
+`.claude/rules/cards.md` «Financing links declare themselves» rewritten for the two proofs in the
+same commit. The Lider-only gate is gone: `ccFacturadoFinancingAuto.ts` reads each paid card's
+issuer places (`facturado_paid_at_merchant_prefixes`) and any card's unpaid payment line. Results
+below; the rest of this file is the plan as written.
 
 ## Where we are
 
