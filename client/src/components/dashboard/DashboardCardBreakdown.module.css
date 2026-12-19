@@ -17,10 +17,13 @@
   font-size: var(--font-size-card-meta);
 }
 
+/* The name and its amount keep the card rows' room between them (`ROW_FIGURES_GAP_EM`): a long
+   name is cut short of it. */
 .row {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: 0.8em;
 }
 
 .label {
