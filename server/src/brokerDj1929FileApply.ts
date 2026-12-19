@@ -13,6 +13,9 @@ import type { BrokerDj1929FileApplyDetails, BrokerDj1929FilePayload } from "nw-t
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
 import { instrumentIssuer, setInstrumentIssuer } from "./instrumentIssuers.js";
+import { raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
+import { judgeDj1929Brokers } from "./dj1929/brokerCheck.js";
 
 /** The DJ 1929 is filed in pesos. */
 const FILE_CURRENCY = "clp";
@@ -90,5 +93,19 @@ export function applyBrokerDj1929File(payload: BrokerDj1929FilePayload): BrokerD
       issuers.push({ ...base, ticker, outcome: "differs", on_file: { domicile: onFile.domicile, city: onFile.city } });
     }
   }
-  return { outcome, rows: payload.rows.length, issuers };
+  return { outcome, rows: payload.rows.length, issuers, comparison: settleBrokerComparison(payload.broker, payload.tax_year) };
+}
+
+/**
+ * The stored file held to the app's DJ 1929 at once (`dj1929/brokerCheck.ts`): a difference raises
+ * `dj1929-broker:<broker>:<year>` once while open, an agreement resolves it, a year the app does not
+ * build leaves it. Runs inside the receiver's transaction, so a dry run raises nothing.
+ */
+function settleBrokerComparison(broker: string, taxYear: number): "agrees" | "differs" | "not_compared" {
+  const verdict = judgeDj1929Brokers(taxYear, chileCalendarTodayYmd()).find((v) => v.broker === broker);
+  // A year the app builds no 1929 for (non-resident, departure) lists no broker file.
+  if (!verdict) return "not_compared";
+  if (verdict.status === "differs") raiseConditionOnce(verdict.key, verdict.title, verdict.body);
+  else if (verdict.status === "agrees") resolveAppMessages(verdict.key);
+  return verdict.status;
 }

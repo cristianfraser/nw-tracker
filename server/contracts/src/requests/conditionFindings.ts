@@ -70,6 +70,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "card-history:", tier: "rules" },
   { prefix: "contribution-credit:", tier: "rules" },
   { prefix: "unexplained-flows:", tier: "rules" },
+  { prefix: "dj1929-broker:", tier: "rules" },
   { prefix: "series-identity:", tier: "rules" },
   { prefix: "pl-identity:", tier: "rules" },
   { prefix: "cache-canary:", tier: "rules" },

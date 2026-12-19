@@ -9,6 +9,7 @@ import { useDj1929 } from "../../queries/hooks";
 import { queryLoadError } from "../../queries/pageShapeReady";
 import type { Dj1929AssetRow, Dj1929DividendRow, Dj1929Payload, Dj1929ProblemCode } from "../../types";
 import { Button } from "@crfrsr/ui";
+import { Dj1929Brokers } from "./Dj1929Brokers";
 import { TaxDetailList, TaxSection } from "./TaxSection";
 import { countLabel } from "./taxCount";
 import styles from "./TaxRows.module.css";
@@ -32,14 +33,18 @@ function summaryOf(t: TFunction, data: Dj1929Payload | undefined, failed: boolea
   if (data.status === "blocked") return <span className={styles.bad}>{t("taxReturn.dj1929.summaryBlocked")}</span>;
   if (data.status !== "built") return t("taxReturn.dj1929.summaryNotRequired");
   const assets = data.rows.filter(isAsset);
+  const differs = data.brokers.some((b) => b.status === "differs");
   if (assets.length === 0 || data.totals == null) return t("taxReturn.dj1929.summaryNone");
   return (
-    <b>
-      {t("taxReturn.dj1929.summary", {
-        rows: countLabel(t, "taxReturn.count.securities", "taxReturn.count.securitiesOne", assets.length),
-        value: formatF22Pesos(data.totals.value_dec31_clp),
-      })}
-    </b>
+    <>
+      <b>
+        {t("taxReturn.dj1929.summary", {
+          rows: countLabel(t, "taxReturn.count.securities", "taxReturn.count.securitiesOne", assets.length),
+          value: formatF22Pesos(data.totals.value_dec31_clp),
+        })}
+      </b>
+      {differs ? <span className={styles.bad}> · {t("taxReturn.dj1929.brokers.summaryDiffers")}</span> : null}
+    </>
   );
 }
 
@@ -132,6 +137,7 @@ function Dj1929Body({ data }: { data: Dj1929Payload }) {
           />
         </>
       ) : null}
+      <Dj1929Brokers brokers={data.brokers} />
       {!data.provisional && data.rows.length > 0 ? <DownloadButton taxYear={data.tax_year} /> : null}
       <p className={cn(styles.notice, styles.quiet)}>{t("taxReturn.dj1929.notModelled")}</p>
     </>

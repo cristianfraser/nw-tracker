@@ -3,6 +3,7 @@ import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
 import { cardCuotaFindings, checkLinks, checkNegativeUnits, runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
 import { checkFailedConditionKey } from "./checkFailures.js";
+import { insertAppMessage } from "./appMessages.js";
 
 const PREFIX = "vitest ledger integrity";
 const TICKER = "VTLEDGERINT";
@@ -127,7 +128,7 @@ describe("ledger integrity: a section that cannot run", () => {
     try {
       const r = runLedgerIntegrityCheck({ dryRun: true });
       expect(r.failed).toEqual([expect.stringMatching(/^links: .*vitest_unknown_table/)]);
-      expect(r.sections.map((s) => s.section)).toEqual(["units", "anchor", "card_cuotas", "contributions", "unexplained"]);
+      expect(r.sections.map((s) => s.section)).toEqual(["units", "anchor", "card_cuotas", "contributions", "unexplained", "dj1929"]);
       expect(r.raised).toContain(`negative-units:${stock}`);
     } finally {
       db.prepare(`DELETE FROM flow_evidence WHERE id = ?`).run(planted);
@@ -182,5 +183,31 @@ describe("ledger integrity: card cuotas", () => {
       "Card A, facturación 2097-02: the statement bills 150 in cuotas, the plans 100 (nota-cancelled 20); 30 unexplained.",
       "Card A, facturación 2097-02 (USD): the statement bills 10.5 in cuotas, the plans 12; -1.5 unexplained.",
     ]);
+  });
+});
+
+describe("ledger integrity: keys a section holds", () => {
+  const prefix = "vitest-dj1929-held:";
+  const open = (key: string) =>
+    (db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).get(key) as { n: number }).n;
+  afterAll(() => {
+    db.prepare(`DELETE FROM app_messages WHERE condition_key LIKE ?`).run(`${prefix}%`);
+  });
+
+  it("a held key stays open, a key neither found nor held is resolved", () => {
+    const held = `${prefix}held`;
+    const gone = `${prefix}gone`;
+    for (const key of [held, gone]) insertAppMessage("notification", "vitest", "vitest", { conditionKey: key });
+    const sections = [
+      {
+        section: "dj1929" as const,
+        prefixes: [prefix],
+        run: () => ({ section: "dj1929" as const, checked: 1, findings: [], held: [held] }),
+      },
+    ];
+    const r = runLedgerIntegrityCheck({ dryRun: false }, sections);
+    expect(r.resolved).toEqual([gone]);
+    expect(open(held)).toBe(1);
+    expect(open(gone)).toBe(0);
   });
 });

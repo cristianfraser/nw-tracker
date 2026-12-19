@@ -43,6 +43,7 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { requireAt } from "./requireAt.js";
 import { liveEvidenceSql } from "./flows/flowEvidence.js";
+import { dj1929YearsToJudge, judgeDj1929Brokers } from "./dj1929/brokerCheck.js";
 import {
   isMovementTransferRow,
   ledgerUnitsDeltaForAccountMovement,
@@ -52,7 +53,13 @@ import {
 
 export type IntegrityFinding = { key: string; title: string; body: string };
 
-export type IntegritySection = { section: "units" | "anchor" | "links" | "card_cuotas" | "contributions" | "unexplained"; checked: number; findings: IntegrityFinding[] };
+export type IntegritySection = {
+  section: "units" | "anchor" | "links" | "card_cuotas" | "contributions" | "unexplained" | "dj1929";
+  checked: number;
+  findings: IntegrityFinding[];
+  /** Open keys of the section's prefixes it did not judge this run: neither raised nor resolved. */
+  held?: string[];
+};
 
 /** Below this a running count is negative: shares are stored to 1e-9, cuotas to 4 decimals, coins to 8. */
 const NEGATIVE_EPS = { stock: 1e-6, cuota: 5e-5, coin: 1e-8 } as const;
@@ -312,6 +319,24 @@ export function checkUnexplainedFlows(
   };
 }
 
+/**
+ * The DJ 1929 broker invariant (`dj1929/brokerCheck.ts`): every stored broker file of a year whose
+ * F22 is not filed, against a fresh build. Only a year compared and agreeing resolves its key; a
+ * year not compared (blocked, open) or no longer judged (filed) holds its open keys.
+ */
+export function checkDj1929Brokers(todayYmd = chileCalendarTodayYmd()): IntegritySection {
+  const verdicts = dj1929YearsToJudge().flatMap((y) => judgeDj1929Brokers(y, todayYmd));
+  const agreeing = new Set(verdicts.filter((v) => v.status === "agrees").map((v) => v.key));
+  const differing = verdicts.filter((v) => v.status === "differs");
+  const differingKeys = new Set(differing.map((v) => v.key));
+  return {
+    section: "dj1929",
+    checked: verdicts.filter((v) => v.status !== "not_compared").length,
+    findings: differing.map((v) => ({ key: v.key, title: v.title, body: v.body })),
+    held: openAppMessageKeys("dj1929-broker:").filter((k) => !agreeing.has(k) && !differingKeys.has(k)),
+  };
+}
+
 /** One section: what it checks, the key prefixes it settles, and the check. */
 export type LedgerIntegritySectionSpec = {
   section: IntegritySection["section"];
@@ -326,6 +351,7 @@ const SECTIONS: readonly LedgerIntegritySectionSpec[] = [
   { section: "card_cuotas", prefixes: ["card-history:"], run: checkCardCuotas },
   { section: "contributions", prefixes: ["contribution-credit:"], run: () => checkContributionCredits() },
   { section: "unexplained", prefixes: ["unexplained-flows:"], run: () => checkUnexplainedFlows() },
+  { section: "dj1929", prefixes: ["dj1929-broker:"], run: () => checkDj1929Brokers() },
 ];
 
 /**
@@ -356,6 +382,7 @@ export function runLedgerIntegrityCheck(
     reportCheckCompleted("ledger-integrity", s.section, { dryRun: opts.dryRun });
   }
   const found = new Map(ran.flatMap((s) => s.findings).map((f) => [f.key, f]));
+  const held = new Set(ran.flatMap((s) => s.held ?? []));
   const raised: string[] = [];
   const resolved: string[] = [];
   for (const f of found.values()) {
@@ -365,7 +392,7 @@ export function runLedgerIntegrityCheck(
   }
   for (const prefix of settledPrefixes) {
     for (const key of openAppMessageKeys(prefix)) {
-      if (found.has(key)) continue;
+      if (found.has(key) || held.has(key)) continue;
       resolved.push(key);
       resolveAppMessages(key, opts.dryRun);
     }

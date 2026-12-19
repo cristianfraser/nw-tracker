@@ -105,6 +105,10 @@
   font-size: var(--font-size-prose);
 }
 
+.good {
+  color: var(--positive);
+}
+
 .bad {
   color: var(--negative);
 }

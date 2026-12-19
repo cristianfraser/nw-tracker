@@ -3310,7 +3310,24 @@
       },
       "download": "Descargar el archivo (CSV)",
       "downloadFailed": "No se pudo descargar el archivo: {{message}}",
-      "notModelled": "No se listan: criptomonedas, dólares en corredoras y fondos (preguntas abiertas del plan). Compara el archivo con el de tus corredoras antes de declarar."
+      "notModelled": "No se listan: criptomonedas, dólares en corredoras y fondos (preguntas abiertas del plan). Compara el archivo con el de tus corredoras antes de declarar.",
+      "brokers": {
+        "title": "Archivos de las corredoras",
+        "heading": "{{broker}} · {{file}} · recibido {{date}}",
+        "agrees": "coincide",
+        "differs": "difiere",
+        "notCompared": "sin comparar",
+        "notComparedNote": "La DJ 1929 de la app no está armada para este año, así que este archivo no se comparó.",
+        "basisRate": "Convertido al observado del {{date}} ({{rate}}); las cifras de la app se muestran con esa base.",
+        "basisPrice": "Valorizado al cierre del {{date}}; las cifras de la app se muestran con esa base.",
+        "basisBoth": "Convertido al observado del {{rate_date}} ({{rate}}) y valorizado al cierre del {{price_date}}; las cifras de la app se muestran con esa base.",
+        "figureHint": "Cada cifra: la del archivo de la corredora y, después, la de la app con la base de la corredora.",
+        "app": "app {{value}}",
+        "onlyFile": "solo en el archivo de la corredora",
+        "onlyApp": "solo en la app",
+        "noRows": "El archivo no lista filas.",
+        "summaryDiffers": "el archivo de una corredora difiere"
+      }
     },
     "estate": {
       "title": "Exposición al impuesto a la herencia de EE. UU.",

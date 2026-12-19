@@ -1,6 +1,6 @@
 # DJ 1929 from the ledger, checked against the brokers' files
 
-Status: phases 1–4 built (2026-12-19); phase 5 (invariant) open. Phase 0 done for Fintual.
+Status: phases 1–5 built (2026-12-19); phase 6 (demo) open. Phase 0 done for Fintual.
 
 What the build changed from the phases below (the rule is in `.claude/rules/tax.md`):
 
@@ -20,6 +20,14 @@ What the build changed from the phases below (the rule is in `.claude/rules/tax.
   Fetch `npm run fetch:fintual-dj1929`, import `npm run import:dj1929-broker-files [-- --apply]`
   (ingest), neither wired into a poll yet (the mail comes once a year, late March). Racional's
   upload is not built: its layout is unseen.
+- **Phase 5:** comparing at the app's own basis would differ every year: Fintual converts at the
+  first observado of January and prices at the 30 December close (AT2026) or the 31st (AT2025).
+  The comparer finds the basis that reproduces the file from the app's dollars and compares at it,
+  naming it as a note (`rate`, `price_date`). Fintual's share count differs from the ledger's in
+  the sixth decimal (a reinvested dividend), so the value's tolerance is 1 peso + 0,00001 share.
+  Both real files (AT2025, AT2026) agree on a snapshot copy. Gains and losses are compared as the
+  F22 frame states them, not re-converted. The condition is settled inside the import's
+  transaction and in the nightly `ledger_integrity_check` (section `dj1929`), not a task of its own.
 
 ## Why
 

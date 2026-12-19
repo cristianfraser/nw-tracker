@@ -63,14 +63,17 @@ const facts = (over: Partial<Dj1929Facts> = {}): Dj1929Facts => ({
     [3, "ZZB"],
   ]),
   holdings: [
-    { accountId: 1, ticker: "ZZA", units: 1.5, priceUsd: 600, priceDate: "2025-12-31" },
-    { accountId: 2, ticker: "ZZA", units: 0.25, priceUsd: 600, priceDate: "2025-12-31" },
+    { accountId: 1, ticker: "ZZA", broker: "zzbroker", units: 1.5, priceUsd: 600, priceDate: "2025-12-31" },
+    { accountId: 2, ticker: "ZZA", broker: "zzbroker", units: 0.25, priceUsd: 600, priceDate: "2025-12-31" },
   ],
   symbols: new Map([
     ["ZZA", { name: "ZZ Alpha Fund", isin: ZZA_ISIN }],
     ["ZZB", { name: "ZZ Beta Corp", isin: ZZB_ISIN }],
   ]),
   issuers: new Map([["ZZA", { domicile: "1 Test Street Springfield", city: "Springfield" }]]),
+  brokerOfMovement: new Map([1, 2, 10, 11].map((id) => [id, "zzbroker"])),
+  brokerFiles: [],
+  compare: null,
   ...over,
 });
 
@@ -115,8 +118,8 @@ describe("assembleDj1929", () => {
           [4, "ZZD"],
         ]),
         holdings: [
-          { accountId: 1, ticker: "ZZA", units: 1, priceUsd: 600, priceDate: "2025-12-31" },
-          { accountId: 4, ticker: "ZZD", units: 1, priceUsd: 10, priceDate: "2025-12-31" },
+          { accountId: 1, ticker: "ZZA", broker: "zzbroker", units: 1, priceUsd: 600, priceDate: "2025-12-31" },
+          { accountId: 4, ticker: "ZZD", broker: "zzbroker", units: 1, priceUsd: 10, priceDate: "2025-12-31" },
         ],
         symbols: new Map([
           ["ZZA", { name: "ZZ Alpha Fund", isin: ZZA_ISIN }],

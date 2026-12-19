@@ -3310,7 +3310,24 @@
       },
       "download": "Download the file (CSV)",
       "downloadFailed": "The file could not be downloaded: {{message}}",
-      "notModelled": "Not listed: coins, dollar cash at brokers and funds (open questions in the plan). Check the file against your brokers' before filing."
+      "notModelled": "Not listed: coins, dollar cash at brokers and funds (open questions in the plan). Check the file against your brokers' before filing.",
+      "brokers": {
+        "title": "Brokers' own files",
+        "heading": "{{broker}} · {{file}} · received {{date}}",
+        "agrees": "agrees",
+        "differs": "differs",
+        "notCompared": "not compared",
+        "notComparedNote": "The app's DJ 1929 is not built for this year, so this file was not compared.",
+        "basisRate": "Converted at the observado of {{date}} ({{rate}}); the app's figures are shown at that basis.",
+        "basisPrice": "Priced at the {{date}} close; the app's figures are shown at that basis.",
+        "basisBoth": "Converted at the observado of {{rate_date}} ({{rate}}) and priced at the {{price_date}} close; the app's figures are shown at that basis.",
+        "figureHint": "Each figure: the broker's file, then the app's at the broker's basis.",
+        "app": "app {{value}}",
+        "onlyFile": "only in the broker's file",
+        "onlyApp": "only in the app",
+        "noRows": "The file lists no rows.",
+        "summaryDiffers": "a broker's file differs"
+      }
     },
     "estate": {
       "title": "US estate tax exposure",

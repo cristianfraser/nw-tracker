@@ -10160,6 +10160,68 @@
       "notModelled": {
         "en": "Not listed: coins, dollar cash at brokers and funds (open questions in the plan). Check the file against your brokers' before filing.",
         "es": "No se listan: criptomonedas, dólares en corredoras y fondos (preguntas abiertas del plan). Compara el archivo con el de tus corredoras antes de declarar."
+      },
+      "brokers": {
+        "title": {
+          "en": "Brokers' own files",
+          "es": "Archivos de las corredoras"
+        },
+        "heading": {
+          "en": "{{broker}} · {{file}} · received {{date}}",
+          "es": "{{broker}} · {{file}} · recibido {{date}}"
+        },
+        "agrees": {
+          "en": "agrees",
+          "es": "coincide"
+        },
+        "differs": {
+          "en": "differs",
+          "es": "difiere"
+        },
+        "notCompared": {
+          "en": "not compared",
+          "es": "sin comparar"
+        },
+        "notComparedNote": {
+          "en": "The app's DJ 1929 is not built for this year, so this file was not compared.",
+          "es": "La DJ 1929 de la app no está armada para este año, así que este archivo no se comparó."
+        },
+        "basisRate": {
+          "en": "Converted at the observado of {{date}} ({{rate}}); the app's figures are shown at that basis.",
+          "es": "Convertido al observado del {{date}} ({{rate}}); las cifras de la app se muestran con esa base."
+        },
+        "basisPrice": {
+          "en": "Priced at the {{date}} close; the app's figures are shown at that basis.",
+          "es": "Valorizado al cierre del {{date}}; las cifras de la app se muestran con esa base."
+        },
+        "basisBoth": {
+          "en": "Converted at the observado of {{rate_date}} ({{rate}}) and priced at the {{price_date}} close; the app's figures are shown at that basis.",
+          "es": "Convertido al observado del {{rate_date}} ({{rate}}) y valorizado al cierre del {{price_date}}; las cifras de la app se muestran con esa base."
+        },
+        "figureHint": {
+          "en": "Each figure: the broker's file, then the app's at the broker's basis.",
+          "es": "Cada cifra: la del archivo de la corredora y, después, la de la app con la base de la corredora."
+        },
+        "app": {
+          "en": "app {{value}}",
+          "es": "app {{value}}"
+        },
+        "onlyFile": {
+          "en": "only in the broker's file",
+          "es": "solo en el archivo de la corredora"
+        },
+        "onlyApp": {
+          "en": "only in the app",
+          "es": "solo en la app"
+        },
+        "noRows": {
+          "en": "The file lists no rows.",
+          "es": "El archivo no lista filas."
+        },
+        "summaryDiffers": {
+          "en": "a broker's file differs",
+          "es": "el archivo de una corredora difiere"
+        }
       }
     },
     "estate": {

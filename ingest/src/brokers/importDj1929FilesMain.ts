@@ -27,6 +27,7 @@ async function main(): Promise<number> {
     return 0;
   }
   let differing = 0;
+  let comparisonsDiffering = 0;
   for (const s of staged) {
     const name = path.basename(s.file);
     let d: BrokerDj1929FileApplyDetails;
@@ -39,7 +40,8 @@ async function main(): Promise<number> {
       console.error(`FAILED ${name} — ${describeIngestFailure(err)}`);
       return 1;
     }
-    console.log(`\n${s.broker} AT${s.taxYear} ${name}: ${d.outcome}, ${d.rows} row(s)`);
+    console.log(`\n${s.broker} AT${s.taxYear} ${name}: ${d.outcome}, ${d.rows} row(s)${d.comparison ? `, against the app's DJ 1929: ${d.comparison}` : ""}`);
+    if (d.comparison === "differs") comparisonsDiffering += 1;
     for (const i of d.issuers) {
       const where = `${i.domicile}, ${i.city}`;
       const line =
@@ -53,10 +55,13 @@ async function main(): Promise<number> {
     }
   }
   console.log(apply ? "\nWritten." : "\nReport only — nothing written. Re-run with --apply.");
+  if (comparisonsDiffering > 0) {
+    console.log(`\n${comparisonsDiffering} file(s) differ from the app's DJ 1929 — see the tax return page's DJ 1929 section.`);
+  }
   if (differing > 0) {
     console.log(`\n${differing} issuer address(es) differ from the broker's file — reconcile by hand (instrument:set-issuer).`);
-    return 1;
   }
+  if (differing > 0 || comparisonsDiffering > 0) return 1;
   return 0;
 }
 

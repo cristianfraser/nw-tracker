@@ -834,6 +834,43 @@ export type Dj1929DividendRow = {
 };
 
 /** `GET /api/tax-return/dj1929?tax_year=`. */
+/** One figure of a broker's file beside the app's at that broker (pesos by law). */
+export type Dj1929BrokerField = {
+  field: "value_dec31" | "gains" | "losses" | "dividends" | "tax_paid";
+  /** The app's figure at its own basis (the F22's observado, the valuation day's close). */
+  app: number | null;
+  /** The app's figure at the basis the broker used (`rate`, `price_date`): what is compared. */
+  app_at_broker_basis: number | null;
+  /** The broker's printed figure. */
+  informed: number | null;
+  differs: boolean;
+};
+
+export type Dj1929BrokerRow = {
+  operation: 13 | 10;
+  tax_id: string;
+  name: string;
+  /** The app's ticker; null for a row only the file lists. */
+  ticker: string | null;
+  /** `app`: the app has it at this broker and the file does not; `file`: the reverse. */
+  only: "app" | "file" | null;
+  fields: Dj1929BrokerField[];
+};
+
+/** A broker's stored DJ 1929 file held to the app's rows at that broker (docs/dj1929-plan.md phase 5). */
+export type Dj1929BrokerComparison = {
+  broker: string;
+  file_name: string;
+  received_at: string;
+  /** `not_compared`: the app's 1929 is not built for the year (blocked, provisional). */
+  status: "agrees" | "differs" | "not_compared";
+  /** The observado the broker converted at, when it is not the F22's. */
+  rate: { date: string; clp: number } | null; // convention-ok: a DJ 1929 rate is pesos per dollar by law
+  /** The close day the broker priced at, when it is not the app's. */
+  price_date: string | null;
+  rows: Dj1929BrokerRow[];
+};
+
 export type Dj1929Payload = {
   tax_year: number;
   income_year: number;
@@ -850,4 +887,7 @@ export type Dj1929Payload = {
   /** Asset rows (13) first, then dividend rows (10), each by ticker. */
   rows: (Dj1929AssetRow | Dj1929DividendRow)[];
   totals: { value_dec31_clp: number; gains_clp: number; losses_clp: number; dividends_clp: number; tax_paid_clp: number } | null; // convention-ok: a DJ 1929 figure is stated in pesos by law
+
+  /** Each broker file stored for the year, compared with the app's rows at that broker. */
+  brokers: Dj1929BrokerComparison[];
 };

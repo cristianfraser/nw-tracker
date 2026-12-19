@@ -63,4 +63,9 @@ export type BrokerDj1929FileApplyDetails = {
     /** The address on file when it `differs`. */
     on_file: { domicile: string; city: string } | null;
   }[];
+  /**
+   * The file held to the app's own DJ 1929 rows at this broker after the write (docs/dj1929-plan.md
+   * phase 5): `not_compared` when the app does not build the year. Optional: an older server leaves it out.
+   */
+  comparison?: "agrees" | "differs" | "not_compared";
 };

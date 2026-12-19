@@ -60,6 +60,7 @@ lists the places with the same shape found on 2026-12-15.
 | Dividend statement | `broker.dividend_statement` | each printed dividend pairs one `dividend_payout` at its net (±5 days) | Alpaca cartola / certificado | conflict, fail step | no | `brokerDividendStatementApply.ts` |
 | Dividend gross / withholding | dividend detail write | gross − withholding = movement | movement | throw | no | `movementDividendDetails.ts` |
 | Split notice | Racional split mail | whole ratio, ledger holds «before» the day before | ledger | conflict | records the split | `brokerSplitNotifications.ts` |
+| DJ 1929 vs the broker's file | `broker.dj1929_file` import; nightly `ledger_integrity_check` (section `dj1929`) for every year with a file and no filed F22 | the app's Sección B rows at each broker = the broker's file per tax id and field, at the basis the broker used (the stored observado and close day that reproduce its figures from the app's dollars; dividends rounded each, 1 peso per dividend; value 1 peso + 0,00001 share); one-sided rows differ | the broker's DJ 1929 importer file | notify `dj1929-broker:<broker>:<tax year>`; a year not built is not compared | no | `dj1929/brokerCompare.ts`, `dj1929/brokerCheck.ts` |
 | Fintual goal shares / NAV | Fintual poll | goals NAV = shares + pending; ledger cuotas vs shares | goals API | **report** (log line) | no | `fintualRealAssetNav.ts` |
 
 ### Pension, AFC, payroll, mortgage, utilities
