@@ -19,6 +19,7 @@ import { enqueueJob } from "../jobQueue.js";
 import { INGEST_HANDLERS, type IngestApplyContext, type IngestHandler } from "../ingestHandlers.js";
 import { IngestConflict } from "../ingestReceiver.js";
 import { pesosOrDollars } from "../ingestCurrencies.js";
+import { serverOutageTitle } from "../serverOutages.js";
 import { ingestServiceErrorSite, serviceErrorLike } from "../ingestServiceErrors.js";
 import { errorSignature, resetRuntimeErrorMemory } from "../runtimeErrors.js";
 import { registerIngestRoutes, type IngestRoutesOptions } from "./ingest.js";
@@ -480,5 +481,57 @@ describe("POST /api/ingest/errors", () => {
     const refused = await post(base, "errors", { ...reported, error_class: "not a class" });
     expect(refused.status).toBe(400);
     expect(((await refused.json()) as { error: string }).error).toBe("invalid_service_error");
+  });
+});
+
+describe("POST /api/ingest/server-outages", () => {
+  const outageLogs = () =>
+    db.prepare(`SELECT kind, title, condition_key, job_id FROM app_messages WHERE title LIKE 'Server was unreachable from %' ORDER BY id`).all() as {
+      kind: string;
+      title: string;
+      condition_key: string | null;
+      job_id: number | null;
+    }[];
+  afterEach(() => {
+    db.prepare(`DELETE FROM app_messages WHERE title LIKE 'Server was unreachable from %'`).run();
+  });
+  const nowS = () => Math.floor(Date.now() / 1000);
+
+  it("writes one keyless log with no job, the gap in Chile time", async () => {
+    const base = await startApp({ kinds, handlers: { "test.note": recordingHandler().handler }, auth: LOCAL_AUTH });
+    const to = nowS() - 60;
+    const res = await post(base, "server-outages", { from_at: to - 1800, to_at: to });
+    expect(res.status).toBe(200);
+    const logs = outageLogs();
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ kind: "log", condition_key: null, job_id: null });
+    expect(logs[0]?.title).toMatch(/^Server was unreachable from \d{4}-\d\d-\d\d \d\d:\d\d to \d{4}-\d\d-\d\d \d\d:\d\d$/);
+    expect(serverOutageTitle("a", "b")).toBe("Server was unreachable from a to b");
+  });
+
+  it("refuses an empty or reversed gap, an absurd span, a future end and an unknown field, writing nothing", async () => {
+    const base = await startApp({ kinds, handlers: { "test.note": recordingHandler().handler }, auth: LOCAL_AUTH });
+    const t = nowS() - 3600;
+    for (const body of [
+      { from_at: t, to_at: t },
+      { from_at: t, to_at: t - 10 },
+      { from_at: 1000, to_at: t },
+      { from_at: t - 31 * 86400, to_at: t },
+      { from_at: t, to_at: nowS() + 3600 },
+      { from_at: t, to_at: t + 600, extra: 1 },
+      { from_at: "x", to_at: t },
+    ]) {
+      const res = await post(base, "server-outages", body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe("invalid_server_outage");
+    }
+    expect(outageLogs()).toEqual([]);
+  });
+
+  it("is refused on the demo like every ingest route", async () => {
+    const base = await startApp({ kinds, handlers: { "test.note": recordingHandler().handler }, auth: { ...LOCAL_AUTH, demoMode: true } });
+    const t = nowS() - 60;
+    expect((await post(base, "server-outages", { from_at: t - 900, to_at: t })).status).toBe(403);
+    expect(outageLogs()).toEqual([]);
   });
 });
