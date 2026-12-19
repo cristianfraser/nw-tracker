@@ -22,5 +22,15 @@
     { "name": "trailing space", "rows": [{ "operation": 13, "name": "A ", "taxId": "X", "country": "US", "valueDec31Clp": 1, "gainsClp": 0, "lossesClp": 0 }], "throws": "row 0 name" },
     { "name": "empty city", "rows": [{ "operation": 10, "name": "A", "taxId": "X", "country": "US", "domicile": "Somewhere", "city": "", "dividendsClp": 1, "taxPaidClp": 0 }], "throws": "row 0 city" },
     { "name": "lowercase country", "rows": [{ "operation": 13, "name": "A", "taxId": "X", "country": "us", "valueDec31Clp": 1, "gainsClp": 0, "lossesClp": 0 }], "throws": "row 0 country" }
+  ],
+  "parseFailures": [
+    { "name": "empty file", "text": "", "throws": "empty" },
+    { "name": "LF line ends", "text": "13;;A;X;US;;;99;000.00;1;0;;0;;;;;;\n", "throws": "CRLF" },
+    { "name": "18 fields", "text": "13;;A;X;US;;;99;000.00;1;0;;0;;;;;\r\n", "throws": "expected 19 fields" },
+    { "name": "other relación", "text": "13;;A;X;US;;;98;000.00;1;0;;0;;;;;;\r\n", "throws": "relaci\u00f3n" },
+    { "name": "thousands mark", "text": "13;;A;X;US;;;99;000.00;1.000;0;;0;;;;;;\r\n", "throws": "valueDec31Clp" },
+    { "name": "domicile on an asset row", "text": "13;;A;X;US;Somewhere;;99;000.00;1;0;;0;;;;;;\r\n", "throws": "field 6" },
+    { "name": "unknown operation", "text": "11;;A;X;US;;;99;000.00;1;0;;0;;;;;;\r\n", "throws": "operation" },
+    { "name": "non-ASCII", "text": "13;;Compañía;X;US;;;99;000.00;1;0;;0;;;;;;\r\n", "throws": "ASCII" }
   ]
 }

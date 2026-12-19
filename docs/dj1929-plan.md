@@ -1,6 +1,6 @@
 # DJ 1929 from the ledger, checked against the brokers' files
 
-Status: phases 1–3 built (2026-12-19); phases 4–5 (brokers' files, invariant) open. Phase 0 done for Fintual.
+Status: phases 1–4 built (2026-12-19); phase 5 (invariant) open. Phase 0 done for Fintual.
 
 What the build changed from the phases below (the rule is in `.claude/rules/tax.md`):
 
@@ -11,6 +11,15 @@ What the build changed from the phases below (the rule is in `.claude/rules/tax.
   `market_symbols`' write-log trigger lists every column.
 - **A missing fact is a `blocked` payload, not a 409:** the page lists every missing fact with its
   command; only the CSV route refuses (open year, not built, no rows).
+- **Phase 4:** the kind is `broker.dj1929_file` (a document ref, the file's sha256); the file is
+  stored as `broker_dj1929_files` + `broker_dj1929_rows` (migration 455), keyed by broker and año
+  tributario, other bytes replacing the rows (no `superseded/` folder: a correction mail lands
+  beside the first file, the importer sends the newest per year, `newestDj1929Files`). The
+  parser is `parseDj1929Csv` in the contracts (the inverse of `formatDj1929Csv`, one case file),
+  not an ingest-only one; the file has no resumen to add up to, so the check is the strict layout.
+  Fetch `npm run fetch:fintual-dj1929`, import `npm run import:dj1929-broker-files [-- --apply]`
+  (ingest), neither wired into a poll yet (the mail comes once a year, late March). Racional's
+  upload is not built: its layout is unseen.
 
 ## Why
 

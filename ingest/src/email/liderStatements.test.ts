@@ -10,6 +10,7 @@ const mail = (filenames: string[]): WantedMail => ({
   kind: "email-cc-statement",
   mailKey: "2031-01-28-m1",
   pdfs: filenames.map((filename, i) => ({ part: String(i + 2), filename })),
+  csvs: [],
   bodyPart: null,
 });
 

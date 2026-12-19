@@ -71,11 +71,16 @@ export type AttachmentNode = { part: string; filename: string; size?: number };
  * name a `.pdf` file are documents.
  */
 export function pdfAttachmentsFromStructure(node: MessageStructureObject | undefined): AttachmentNode[] {
+  return attachmentsFromStructure(node, ".pdf");
+}
+
+/** Every attachment in a message body structure whose file name ends in `extension` (lowercase, with the dot). */
+export function attachmentsFromStructure(node: MessageStructureObject | undefined, extension: string): AttachmentNode[] {
   if (!node) return [];
   const found: AttachmentNode[] = [];
   const walk = (n: MessageStructureObject): void => {
     const filename = String(n.dispositionParameters?.filename ?? n.parameters?.name ?? "").trim();
-    if (filename.toLowerCase().endsWith(".pdf") && n.part) {
+    if (filename.toLowerCase().endsWith(extension) && n.part) {
       found.push({ part: String(n.part), filename, ...(typeof n.size === "number" ? { size: n.size } : {}) });
     }
     for (const child of n.childNodes ?? []) walk(child);

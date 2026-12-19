@@ -65,3 +65,67 @@ export function formatDj1929Csv(rows: readonly Dj1929CsvRow[]): string {
   if (rows.length === 0) throw new Error("DJ 1929 file: no rows");
   return rows.map((row, i) => `${line(row, i)}\r\n`).join("");
 }
+
+const AMOUNT = /^\d+$/;
+
+function readText(value: string | undefined, index: number, field: string): string {
+  const v = value ?? "";
+  const where = `DJ 1929 file line ${index + 1} ${field}`;
+  if (v === "") throw new Error(`${where}: empty`);
+  if (v !== v.trim()) throw new Error(`${where}: leading or trailing space`);
+  return v;
+}
+
+function readAmount(value: string | undefined, index: number, field: string): number {
+  const v = value ?? "";
+  if (!AMOUNT.test(v)) throw new Error(`DJ 1929 file line ${index + 1} ${field}: expected whole pesos, got "${v}"`);
+  return Number(v);
+}
+
+function requireEmpty(f: readonly string[], fields: readonly number[], index: number): void {
+  for (const i of fields) {
+    if (f[i] !== "") throw new Error(`DJ 1929 file line ${index + 1} field ${i + 1}: expected empty, got "${f[i]}"`);
+  }
+}
+
+/**
+ * A broker's DJ 1929 importer file read back into rows: the exact layout `formatDj1929Csv` writes
+ * (docs/dj1929-plan.md «Layout»). Strict: every line CRLF-terminated, 19 fields, relación `99`,
+ * participación `000.00`, the fields the layout leaves empty empty, amounts whole pesos, printable
+ * ASCII. Anything else throws naming the line: a broker's new layout must be read, not guessed.
+ */
+export function parseDj1929Csv(text: string): Dj1929CsvRow[] {
+  if (text === "") throw new Error("DJ 1929 file: empty");
+  if (!text.endsWith("\r\n")) throw new Error("DJ 1929 file: the last line does not end in CRLF");
+  const lines = text.slice(0, -2).split("\r\n");
+  return lines.map((l, index) => {
+    if (!PRINTABLE_ASCII.test(l)) throw new Error(`DJ 1929 file line ${index + 1}: only printable ASCII is allowed (or a bare LF)`);
+    const f = l.split(";");
+    if (f.length !== FIELD_COUNT) throw new Error(`DJ 1929 file line ${index + 1}: expected ${FIELD_COUNT} fields, got ${f.length}`);
+    const at = (i: number) => f[i] ?? "";
+    if (at(7) !== "99") throw new Error(`DJ 1929 file line ${index + 1} relación: expected "99", got "${at(7)}"`);
+    if (at(8) !== "000.00") throw new Error(`DJ 1929 file line ${index + 1} participación: expected "000.00", got "${at(8)}"`);
+    const name = readText(at(2), index, "name");
+    const taxId = readText(at(3), index, "taxId");
+    const country = readText(at(4), index, "country");
+    if (!COUNTRY.test(country)) throw new Error(`DJ 1929 file line ${index + 1} country: expected ISO alpha-2, got "${country}"`);
+    if (at(0) === "13") {
+      requireEmpty(f, [1, 5, 6, 11, 13, 14, 15, 16, 17, 18], index);
+      return { operation: 13, name, taxId, country, valueDec31Clp: readAmount(at(9), index, "valueDec31Clp"), gainsClp: readAmount(at(10), index, "gainsClp"), lossesClp: readAmount(at(12), index, "lossesClp") };
+    }
+    if (at(0) === "10") {
+      requireEmpty(f, [1, 9, 11, 12, 13, 14, 15, 16, 17], index);
+      return {
+        operation: 10,
+        name,
+        taxId,
+        country,
+        domicile: readText(at(5), index, "domicile"),
+        city: readText(at(6), index, "city"),
+        dividendsClp: readAmount(at(10), index, "dividendsClp"),
+        taxPaidClp: readAmount(at(18), index, "taxPaidClp"),
+      };
+    }
+    throw new Error(`DJ 1929 file line ${index + 1} operation: expected 13 or 10, got "${at(0)}"`);
+  });
+}

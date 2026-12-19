@@ -38,6 +38,7 @@ import { applyStoreReceipt } from "./storeReceiptApply.js";
 import { applyStoreReceiptBacklog } from "./storeReceiptBacklog.js";
 import { applyEmploymentPayslips } from "./payslipsApply.js";
 import { applyPayrollParameters } from "./payrollParametersApply.js";
+import { applyBrokerDj1929File } from "./brokerDj1929FileApply.js";
 import { applyBrokerDividendStatement } from "./brokerDividendStatementApply.js";
 import { applyFundAccountTransactions } from "./fintualCertImport.js";
 import { applyUnemploymentFundDocuments } from "./afcCertImport.js";
@@ -142,6 +143,7 @@ const HANDLERS: IngestHandlerMap = {
   "unemployment_fund.documents": { apply: ({ payload }) => ({ details: applyUnemploymentFundDocuments(payload) }) },
   "fund_account.transactions": { apply: ({ payload }) => ({ details: applyFundAccountTransactions(payload) }) },
   "broker.dividend_statement": { apply: ({ payload }) => ({ details: applyBrokerDividendStatement(payload) }) },
+  "broker.dj1929_file": { apply: ({ payload }) => ({ details: applyBrokerDj1929File(payload) }) },
   "employment.payslips": { apply: ({ payload }) => ({ details: applyEmploymentPayslips(payload) }) },
   "store.receipt": {
     apply({ payload }) {

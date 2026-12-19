@@ -29,6 +29,7 @@ import {
   htmlBodyPartFromStructure,
   mailDocumentLedgerKey,
   mimeBodyToText,
+  attachmentsFromStructure,
   pdfAttachmentsFromStructure,
   safeAttachmentName,
   type AttachmentNode,
@@ -123,6 +124,8 @@ export type WantedMail = {
   /** `YYYY-MM-DD-<message id slug>`: the per-mail ledger key. */
   mailKey: string;
   pdfs: AttachmentNode[];
+  /** The `.csv` attachments (a source that takes a CSV reads these; the others ignore them). */
+  csvs: AttachmentNode[];
   bodyPart: string | null;
 };
 
@@ -282,6 +285,7 @@ function wantedMail(msg: FetchMessageObject, subject: string, kind: string, date
     kind,
     mailKey: mailDocumentLedgerKey(date, messageId),
     pdfs: pdfAttachmentsFromStructure(msg.bodyStructure),
+    csvs: attachmentsFromStructure(msg.bodyStructure, ".csv"),
     bodyPart: htmlBodyPartFromStructure(msg.bodyStructure),
   };
 }
