@@ -8,7 +8,7 @@ import { liabilitiesSubgroupPath } from "./liabilitiesPath";
 import i18n from "./i18n";
 import type { SurfacePeriod } from "./surfaceDisplayPrefs";
 import { accountBreakdownBlockKey, capBreakdownBlocks, type BreakdownBlock } from "./stripBreakdownCap";
-import type { DashboardAccountRow, DashboardResponse, NavCardUpcomingDue, NavTreeNodeDto } from "./types";
+import type { DashboardAccountRow, DashboardResponse, NavTreeNodeDto } from "./types";
 import type { DisplayUnit } from "./queries/keys";
 import { currencyHasAdaptiveCardDecimals } from "./format";
 import { offHoursPriceOf, type OffHoursPrice } from "./components/offHours/OffHoursMark";
@@ -47,8 +47,6 @@ export type CardBreakdownLine = {
   more?: true;
   /** On the closing line: the left-out lines, drawn in its place once it is opened. */
   hidden_lines?: CardBreakdownLine[];
-  /** A credit-card line's next pay-by days (the server's `upcoming_due`): «due in N days · 2 / 8». */
-  due?: NavCardUpcomingDue[];
 };
 
 /** Nested breakdown tree for dashboard detail cards (`ul` > `li` > `ul` > `li`). */
@@ -62,7 +60,6 @@ export type CardBreakdownNode = {
   more?: true;
   /** On the closing «+N more» line: the left-out lines as siblings of it, drawn in its place once opened. */
   hidden?: CardBreakdownNode[];
-  due?: NavCardUpcomingDue[];
   children: CardBreakdownNode[];
 };
 
@@ -136,7 +133,6 @@ export function nestCardBreakdownLines(lines: CardBreakdownLine[]): CardBreakdow
       off_hours: line.off_hours,
       ...(line.more ? { more: true as const } : {}),
       ...(line.hidden_lines?.length ? { hidden: nestHiddenLines(line.hidden_lines, line.depth) } : {}),
-      ...(line.due?.length ? { due: line.due } : {}),
       children: [],
     };
     if (line.depth === 0) {

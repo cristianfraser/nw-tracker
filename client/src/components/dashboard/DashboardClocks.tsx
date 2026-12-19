@@ -1,5 +1,6 @@
 import { cn } from "../../cn";
 import { clockFace, clockTooltipLines, shownClocks } from "../../dashboardClocks";
+import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { useTranslation } from "../../i18n";
 import { useDashboardClocks } from "../../queries/hooks";
 import type { DashboardClockDto } from "../../types";
@@ -9,7 +10,7 @@ import styles from "./DashboardClocks.module.css";
 
 /**
  * The dashboard's world clocks (docs/dashboard-mobile-redesign-plan.md phase 4): each shown clock's
- * city, UTC offset and `HH:MM` on a shared minute tick, dimmed while its market is closed, its
+ * city, UTC offset and time (24 h or AM/PM, the viewer's setting) on a shared minute tick, dimmed while its market is closed, its
  * market and the next open or close in a tooltip. `row` is the desktop's (beside the summary cards,
  * gap ①), `line` the phone's one line above the activity banner. Nothing while no clock is shown
  * (or before the list arrives: the clocks are an extra, nothing waits for them).
@@ -32,8 +33,9 @@ export function DashboardClocks({ variant }: { variant: "row" | "line" }) {
 
 function DashboardClock({ clock, now }: { clock: DashboardClockDto; now: Date }) {
   const { t } = useTranslation();
-  const face = clockFace(clock, now);
-  const lines = clockTooltipLines(clock, now, t);
+  const { clockFormat } = useDisplayPreferences();
+  const face = clockFace(clock, now, clockFormat);
+  const lines = clockTooltipLines(clock, now, clockFormat, t);
   // A clock's reading for a screen reader: the city, its time and offset, then (described) the tooltip.
   const body = (
     <span className={styles.face}>
@@ -41,7 +43,10 @@ function DashboardClock({ clock, now }: { clock: DashboardClockDto; now: Date })
         <span className={styles.city}>{face.label}</span>
         <span className={styles.offset}>{face.offset}</span>
       </span>
-      <span className={cn("mono", styles.time)}><BlinkingTime time={face.time} /></span>
+      <span className={cn("mono", styles.time)}>
+        <BlinkingTime time={face.time} />
+        {face.half != null ? <span className={styles.half}>{t(`dashboard.clocks.${face.half}`)}</span> : null}
+      </span>
     </span>
   );
   return (

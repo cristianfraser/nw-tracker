@@ -1642,6 +1642,8 @@
   },
   "dashboard": {
     "clocks": {
+      "am": { "en": "AM", "es": "AM" },
+      "pm": { "en": "PM", "es": "PM" },
       "title": {
         "en": "World clocks",
         "es": "Relojes del mundo"
@@ -1733,28 +1735,6 @@
       "windowCycle": {
         "en": "Net worth line: {{window}}. Show another window",
         "es": "Línea del patrimonio: {{window}}. Mostrar otro período"
-      }
-    },
-    "cardDue": {
-      "inOneDay": {
-        "en": "due in 1 day",
-        "es": "vence en 1 día"
-      },
-      "inDays": {
-        "en": "due in {{n}} days",
-        "es": "vence en {{n}} días"
-      },
-      "today": {
-        "en": "due today",
-        "es": "vence hoy"
-      },
-      "overdueOneDay": {
-        "en": "overdue by 1 day",
-        "es": "vencido hace 1 día"
-      },
-      "overdueDays": {
-        "en": "overdue by {{n}} days",
-        "es": "vencido hace {{n}} días"
       }
     },
     "activity": {
@@ -2181,10 +2161,6 @@
       "es": "Flujos de patrimonio"
     },
     "latestMovements": {
-      "more": {
-        "en": "More ↗",
-        "es": "Más ↗"
-      },
       "title": {
         "en": "Latest movements",
         "es": "Últimos movimientos"
@@ -2192,10 +2168,6 @@
       "empty": {
         "en": "No recent movements",
         "es": "Sin movimientos recientes"
-      },
-      "seeAll": {
-        "en": "See every movement in Expenses",
-        "es": "Ver todos los movimientos en Gastos"
       },
       "cardPayment": { "en": "Payment to {{brand}} ·{{last4}} · from {{from}}", "es": "Pago {{brand}} ·{{last4}} · desde {{from}}" },
       "fromCard": { "en": "{{brand}} ·{{last4}}", "es": "{{brand}} ·{{last4}}" },
@@ -13571,6 +13543,10 @@
       "shortAmountsOff": { "en": "Off", "es": "No" },
       "pctDecimals": { "en": "% decimals", "es": "Decimales del %" },
       "pctDecimalsWhat": { "en": "Decimals of a % change.", "es": "Decimales de un cambio en %." },
+      "clockFormat": { "en": "Clock", "es": "Reloj" },
+      "clockFormatWhat": { "en": "How the dashboard clocks write the time.", "es": "Cómo escriben la hora los relojes del inicio." },
+      "clockFormat24": { "en": "24 h", "es": "24 h" },
+      "clockFormat12": { "en": "AM / PM", "es": "AM / PM" },
       "title": {
         "en": "Display",
         "es": "Visualización"

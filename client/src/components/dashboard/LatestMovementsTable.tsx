@@ -1,5 +1,4 @@
 import { memo, startTransition, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from "react";
-import { Link } from "react-router-dom";
 import { HeadingLink } from "../ui/HeadingLink";
 import { useTranslation } from "../../i18n";
 import type { CcExpenseBigGroupDto, CcExpenseCategoryDto, LatestCardPayment, LatestIncomeMovement, LatestMovementsResponse } from "../../types";
@@ -177,9 +176,8 @@ function useGrowWhenNearEnd(listRef: RefObject<HTMLDivElement | null>, watchKey:
  * always show one state of the data). Expense rows are the Expenses page's own row
  * (`CreditCardExpenseLinesTable`: category and big-group pills, note, linked details) dated by the
  * movement's day; income rows share its grid. The list draws 15 rows, and the rest of the bundle's
- * window (100) once only 5 rows are left below what is in view; then it ends on a link to the
- * Expenses page. With `maxRows` (the phone) it draws that many rows and a «more» link, no scroll box
- * and no growing, so the tiles after it come soon.
+ * window (100) once only 5 rows are left below what is in view (the heading links to the Expenses
+ * page). With `maxRows` (the phone) it draws that many rows, no scroll box and no growing, so the tiles after it come soon.
  *
  * `data` is the bundle's block as the page shows it (held across a unit switch, in `unit`, the
  * unit it was requested in); `loading` dims it, `error` is the bundle's load error.
@@ -291,12 +289,6 @@ export const LatestMovementsTable = memo(function LatestMovementsTable({
             // Room for the rows still to come, so a scroll reaching the end of the list keeps
             // going while they are drawn.
             <div className={styles.pending} aria-hidden="true" />
-          ) : rows.length > 0 && !loading ? (
-            <p className={`muted ${styles.end}`}>
-              <Link to="/flows/expenses" className="text-link">
-                {maxRows == null ? t("dashboard.latestMovements.seeAll") : t("dashboard.latestMovements.more")}
-              </Link>
-            </p>
           ) : null}
         </div>
       )}

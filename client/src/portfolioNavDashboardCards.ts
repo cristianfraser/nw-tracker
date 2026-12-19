@@ -33,29 +33,19 @@ export function routableNavStripChildren(navChildren: NavTreeNodeDto[]): NavTree
 }
 
 function cashSavingsLinkedBottomLines(
-  dash: Pick<DashboardResponse, "dashboard_layout" | "card_metrics_by_slug">,
-  navChild: NavTreeNodeDto
+  dash: Pick<DashboardResponse, "dashboard_layout">
 ): CardBreakdownLine[] | undefined {
   const card =
     dash.dashboard_layout?.find((c) => c.slug === "cash_eqs") ??
     dash.dashboard_layout?.find((c) => c.slug === "cash_savings");
   const linked = card?.linked_balances ?? [];
   if (!linked.length) return undefined;
-  // The linked cards' next pay-by days (their nav node's `upcoming_due`): one linked line, one node.
-  const linkedSlugs = navChild.linked_card_slugs ?? [];
-  const due =
-    linked.length === 1 && linkedSlugs.length === 1 && linkedSlugs[0]
-      ? dash.card_metrics_by_slug?.[linkedSlugs[0]]?.upcoming_due
-      : undefined;
-  return linked.map((lb) => {
-    return {
-      label: lb.label_i18n_key ? i18n.t(lb.label_i18n_key) : lb.label,
-      value: lb.value,
-      depth: 0 as const,
-      to: lb.route_path,
-      ...(due?.length ? { due } : {}),
-    };
-  });
+  return linked.map((lb) => ({
+    label: lb.label_i18n_key ? i18n.t(lb.label_i18n_key) : lb.label,
+    value: lb.value,
+    depth: 0,
+    to: lb.route_path,
+  }));
 }
 
 /** Main balance of a nav node as a detail card (server `value.child`, in the payload's unit). */
@@ -157,7 +147,7 @@ export function breakdownForNavChild(
   if (bucket === "cash_eqs" && navChild.slug === "cash_eqs") {
     // The hub lists its buckets like any other card; the linked card explains its CC-netted total.
     const lines = buildNavCardBreakdown(navChild, dash) ?? [];
-    const bottomLines = dash.pending ? pendingLinkedBottomLines(navChild) : cashSavingsLinkedBottomLines(dash, navChild);
+    const bottomLines = dash.pending ? pendingLinkedBottomLines(navChild) : cashSavingsLinkedBottomLines(dash);
     if (!lines.length && !bottomLines?.length) return null;
     return {
       lines,

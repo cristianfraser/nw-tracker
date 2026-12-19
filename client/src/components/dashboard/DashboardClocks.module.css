@@ -56,6 +56,14 @@
   }
 }
 
+/* The AM / PM after a 12-hour time, smaller. */
+.half {
+  margin-left: 0.2em;
+  font-size: 0.5em;
+  font-weight: 500;
+  color: var(--muted);
+}
+
 .offset {
   color: var(--muted);
   white-space: nowrap;
@@ -77,8 +85,9 @@
 }
 
 /* Desktop (gap ① of the summary row, `.cards-summary__aside`): the row split in as many equal
-   parts as there are clocks, each part centring its time alone; the city and offset sit over the
-   time, aligned to its left edge, positioned out of flow so they never widen the part. The time is
+   parts as there are clocks, each part centring its time alone sideways and time plus label up
+   and down; the city and offset sit over the time, aligned to its left edge, zero wide so they
+   never widen the part. The time is
    sized to the part's width. */
 .row {
   flex: 1 1 auto;
@@ -95,14 +104,16 @@
 }
 
 .row .face {
-  position: relative;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
   line-height: 1;
 }
 
+/* In the column (its height counts in the part's vertical centring) but zero wide (its width
+   never moves the time sideways): it runs right from the time's left edge. */
 .row .head {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 0.3rem);
+  width: 0;
   white-space: nowrap;
 }
 

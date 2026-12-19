@@ -601,6 +601,8 @@
   },
   "dashboard": {
     "clocks": {
+      "am": "AM",
+      "pm": "PM",
       "title": "Relojes del mundo",
       "minutes": "{{m}} min",
       "hours": "{{h}} h",
@@ -630,13 +632,6 @@
         "1y": "1A"
       },
       "windowCycle": "Línea del patrimonio: {{window}}. Mostrar otro período"
-    },
-    "cardDue": {
-      "inOneDay": "vence en 1 día",
-      "inDays": "vence en {{n}} días",
-      "today": "vence hoy",
-      "overdueOneDay": "vencido hace 1 día",
-      "overdueDays": "vencido hace {{n}} días"
     },
     "activity": {
       "title": "Actividad",
@@ -777,10 +772,8 @@
     },
     "wealthFlowsTitle": "Flujos de patrimonio",
     "latestMovements": {
-      "more": "Más ↗",
       "title": "Últimos movimientos",
       "empty": "Sin movimientos recientes",
-      "seeAll": "Ver todos los movimientos en Gastos",
       "cardPayment": "Pago {{brand}} ·{{last4}} · desde {{from}}",
       "fromCard": "{{brand}} ·{{last4}}",
       "cardPaymentPill": "Pago de tarjeta",
@@ -4405,6 +4398,10 @@
       "shortAmountsOff": "No",
       "pctDecimals": "Decimales del %",
       "pctDecimalsWhat": "Decimales de un cambio en %.",
+      "clockFormat": "Reloj",
+      "clockFormatWhat": "Cómo escriben la hora los relojes del inicio.",
+      "clockFormat24": "24 h",
+      "clockFormat12": "AM / PM",
       "title": "Visualización",
       "languageWhat": "Todos los textos y los nombres de los meses.",
       "numberFormatWhat": "Cómo se escriben y se ingresan los montos.",

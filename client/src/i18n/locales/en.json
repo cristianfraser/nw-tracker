@@ -601,6 +601,8 @@
   },
   "dashboard": {
     "clocks": {
+      "am": "AM",
+      "pm": "PM",
       "title": "World clocks",
       "minutes": "{{m}} min",
       "hours": "{{h}} h",
@@ -630,13 +632,6 @@
         "1y": "1Y"
       },
       "windowCycle": "Net worth line: {{window}}. Show another window"
-    },
-    "cardDue": {
-      "inOneDay": "due in 1 day",
-      "inDays": "due in {{n}} days",
-      "today": "due today",
-      "overdueOneDay": "overdue by 1 day",
-      "overdueDays": "overdue by {{n}} days"
     },
     "activity": {
       "title": "Activity",
@@ -777,10 +772,8 @@
     },
     "wealthFlowsTitle": "Wealth flows",
     "latestMovements": {
-      "more": "More ↗",
       "title": "Latest movements",
       "empty": "No recent movements",
-      "seeAll": "See every movement in Expenses",
       "cardPayment": "Payment to {{brand}} ·{{last4}} · from {{from}}",
       "fromCard": "{{brand}} ·{{last4}}",
       "cardPaymentPill": "Card payment",
@@ -4405,6 +4398,10 @@
       "shortAmountsOff": "Off",
       "pctDecimals": "% decimals",
       "pctDecimalsWhat": "Decimals of a % change.",
+      "clockFormat": "Clock",
+      "clockFormatWhat": "How the dashboard clocks write the time.",
+      "clockFormat24": "24 h",
+      "clockFormat12": "AM / PM",
       "title": "Display",
       "languageWhat": "Every label and month name.",
       "numberFormatWhat": "How amounts are written and typed.",

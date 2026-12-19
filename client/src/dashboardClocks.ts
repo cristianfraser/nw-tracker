@@ -1,4 +1,5 @@
 import type { DashboardClockDto } from "./types";
+import { clockTimeParts, type ClockFormat } from "./clockFormatPreference";
 import { formatUtcOffset, zonedWallClock } from "./formatDateLabel";
 
 /**
@@ -11,19 +12,22 @@ import { formatUtcOffset, zonedWallClock } from "./formatDateLabel";
 /** The zone the tooltip compares a city's date with: the app's home day is Chile's. */
 export const HOME_TIME_ZONE = "America/Santiago";
 
-/** What a clock draws: the city, its UTC offset now and its time now (`HH:MM`). */
-export type ClockFace = { label: string; offset: string; time: string; dimmed: boolean };
+/**
+ * What a clock draws: the city, its UTC offset now and its time now in the viewer's clock format
+ * (`14:05`, or `2:05` with `half` `pm`).
+ */
+export type ClockFace = { label: string; offset: string; time: string; half: "am" | "pm" | null; dimmed: boolean };
 
 /** A clock dims while its market is closed; «no session data» (`unknown`) and no market do not. */
 export function clockDimmed(clock: Pick<DashboardClockDto, "session">): boolean {
   return clock.session?.state === "closed";
 }
 
-export function clockFace(clock: DashboardClockDto, now: Date): ClockFace {
+export function clockFace(clock: DashboardClockDto, now: Date, format: ClockFormat): ClockFace {
   return {
     label: clock.label,
     offset: formatUtcOffset(now, clock.time_zone),
-    time: zonedWallClock(now, clock.time_zone).hm,
+    ...clockTimeParts(zonedWallClock(now, clock.time_zone).hm, format),
     dimmed: clockDimmed(clock),
   };
 }
@@ -34,6 +38,12 @@ export function shownClocks(clocks: readonly DashboardClockDto[]): DashboardCloc
 }
 
 type Translate = (key: string, opts?: Record<string, unknown>) => string;
+
+/** A wall-clock `HH:MM` in the viewer's format, as one string: «14:05», «2:05 PM». */
+export function formatClockTime(hm: string, format: ClockFormat, t: Translate): string {
+  const { time, half } = clockTimeParts(hm, format);
+  return half == null ? time : `${time}\u00A0${t(`dashboard.clocks.${half}`)}`;
+}
 
 /** «3 h 30», «3 h», «45 min» (at least a minute), rounded up to the minute. */
 export function formatClockDuration(ms: number, t: Translate): string {
@@ -48,10 +58,11 @@ export function formatClockDuration(ms: number, t: Translate): string {
 /**
  * The clock's tooltip, one line each: its market and state («NYSE · open»), the next edge
  * («closes 16:00 (in 3 h 30)» on the city's same day, «opens Mon 09:30» on another), and the
- * city's date when it is not Chile's. Times and days are on the clock's own wall clock. Empty for
+ * city's date when it is not Chile's. Times and days are on the clock's own wall clock, times in the
+ * viewer's clock format. Empty for
  * a clock with no market whose day is Chile's (the tooltip then shows nothing).
  */
-export function clockTooltipLines(clock: DashboardClockDto, now: Date, t: Translate): string[] {
+export function clockTooltipLines(clock: DashboardClockDto, now: Date, format: ClockFormat, t: Translate): string[] {
   const lines: string[] = [];
   const here = zonedWallClock(now, clock.time_zone);
   const session = clock.session;
@@ -64,10 +75,10 @@ export function clockTooltipLines(clock: DashboardClockDto, now: Date, t: Transl
       const edge = zonedWallClock(at, clock.time_zone);
       lines.push(
         edge.ymd === here.ymd
-          ? t(`dashboard.clocks.${session.next_edge}sIn`, { time: edge.hm, in: formatClockDuration(at.getTime() - now.getTime(), t) })
+          ? t(`dashboard.clocks.${session.next_edge}sIn`, { time: formatClockTime(edge.hm, format, t), in: formatClockDuration(at.getTime() - now.getTime(), t) })
           : t(`dashboard.clocks.${session.next_edge}sOn`, {
               day: t(`common.weekdayShort.${edge.weekday}`),
-              time: edge.hm,
+              time: formatClockTime(edge.hm, format, t),
             })
       );
     }

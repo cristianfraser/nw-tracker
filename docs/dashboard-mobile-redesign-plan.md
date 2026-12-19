@@ -74,8 +74,8 @@ the order is C1-flipped; focus order follows it.
    `nw-tracker.cardBreakdownOpen.v1`, already keyed by the group's route). On `m` the breakdown starts
    folded to its group rows. A row tap (the whole row is the target) opens it in place and stops the
    card's sheet tap. The open state is shared with the sheet and with desktop.
-5. **Credit-card card:** «due in N days · 22 / 25» from the upcoming payments it already lists (server
-   field, not client date math).
+5. ~~Credit-card card: «due in N days · 22 / 25».~~ Built, then removed at review (2026-12-19): the
+   Upcoming tile already says it.
 
 ## Phase 2 — the change display ($ / % / Both)
 

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useTranslation } from "../../i18n";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { CHART_STYLES, type ChartStyle } from "../../chartStylePreference";
+import { CLOCK_FORMATS } from "../../clockFormatPreference";
 import { PCT_DECIMALS, SHORT_AMOUNT_FORMS, type ChangeDisplay } from "../../changeDisplayPreference";
 import { currencySymbol, formatPct, formatShortChange } from "../../format";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
@@ -93,6 +94,8 @@ export function SettingsPage() {
     setShortAmounts,
     pctDecimals,
     setPctDecimals,
+    clockFormat,
+    setClockFormat,
   } = useDisplayPreferences();
   const changeChoices: { value: ChangeDisplay; label: string; name: string }[] = [
     { value: "abs", label: currencySymbol(displayUnit, "bare").trim(), name: t("panelSettings.display.changeDisplayAbsName") },
@@ -222,6 +225,25 @@ export function SettingsPage() {
                   onClick={() => setPctDecimals(d)}
                 >
                   {formatPct(PCT_SAMPLE, d)}
+                </button>
+              ))}
+            </span>
+          </Setting>
+          <Setting
+            id="nw-settings-clock-format"
+            name={t("panelSettings.display.clockFormat")}
+            what={t("panelSettings.display.clockFormatWhat")}
+          >
+            <span className="surface-controls__set mono">
+              {CLOCK_FORMATS.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  className={clockFormat === f ? "is-on" : undefined}
+                  aria-pressed={clockFormat === f}
+                  onClick={() => setClockFormat(f)}
+                >
+                  {f === "24h" ? t("panelSettings.display.clockFormat24") : t("panelSettings.display.clockFormat12")}
                 </button>
               ))}
             </span>

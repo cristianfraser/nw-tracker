@@ -14,7 +14,6 @@ import { DashboardCardValue } from "./DashboardCardValue";
 import { currencyHasAdaptiveCardDecimals, minAdaptiveUsdFractionDigits } from "../../format";
 import type { DisplayUnit } from "../../queries/keys";
 import { cn } from "../../cn";
-import { cardDueNote } from "../../cardDue";
 import styles from "./DashboardCardBreakdown.module.css";
 
 const BLANK = "\u00a0";
@@ -256,7 +255,6 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
         )}
       </div>
       )}
-      {node.due && !pending ? <CardDueLine due={node.due} /> : null}
       {nested.entries.length > 0 ? (
         <ul className={styles.nested}>
           {nested.entries.map(({ key: labelKey, item: [child], state }) => (
@@ -281,17 +279,6 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
     </li>
   );
 });
-
-/**
- * A credit card's next pay-by days (`cardDueNote`), overdue in the negative colour: under the cash
- * card's linked-card line, and under the credit cards' own card's balance (`PortfolioNavChildDetailCards`).
- */
-export function CardDueLine({ due }: { due: NonNullable<CardBreakdownNode["due"]> }) {
-  const { t } = useTranslation();
-  const note = cardDueNote(due, t);
-  if (!note) return null;
-  return <span className={cn(styles.due, note.overdue && styles.dueOverdue)}>{note.text}</span>;
-}
 
 const NO_LABELLED: [CardBreakdownNode, string][] = [];
 

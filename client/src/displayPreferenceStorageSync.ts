@@ -22,6 +22,7 @@ import {
   type PctDecimals,
   type ShortAmountForm,
 } from "./changeDisplayPreference";
+import { CLOCK_FORMAT_LS_KEY, isClockFormat, type ClockFormat } from "./clockFormatPreference";
 import { CHART_STYLE_LS_KEY, isChartStyle, type ChartStyle } from "./chartStylePreference";
 import { LANGUAGE_LS_KEY, type AppLanguage } from "./languagePreference";
 import { DECIMAL_SEPARATOR_LS_KEY, type DecimalSeparator } from "./numberFormatPreference";
@@ -36,7 +37,8 @@ export type DisplayPreferenceStorageChange =
   | { pref: "chartStyle"; value: ChartStyle }
   | { pref: "changeDisplay"; value: ChangeDisplay }
   | { pref: "shortAmounts"; value: ShortAmountForm }
-  | { pref: "pctDecimals"; value: PctDecimals };
+  | { pref: "pctDecimals"; value: PctDecimals }
+  | { pref: "clockFormat"; value: ClockFormat };
 
 export function parsePreferenceStorageChange(
   key: string | null,
@@ -72,6 +74,8 @@ export function parsePreferenceStorageChange(
       const decimals = parsePctDecimals(newValue);
       return decimals == null ? null : { pref: "pctDecimals", value: decimals };
     }
+    case CLOCK_FORMAT_LS_KEY:
+      return isClockFormat(newValue) ? { pref: "clockFormat", value: newValue } : null;
     default:
       return null;
   }

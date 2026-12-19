@@ -197,18 +197,6 @@ export interface NavCardMetricsDto {
   parent_pct: NavPctByPeriod;
   /** The liquidated rows of the node's accounts table, grouped as one row (absent: none). */
   liquidated?: NavLiquidatedRowsDto;
-  /**
-   * The Pasivos credit-card node only: the pay-by dates of the facturaciones still owed, earliest
-   * first, one per distinct day, with the days from today (Chile) — negative when past. Absent when
-   * nothing is owed. The card shows «due in N days · 22 / 25» from it; the client does no date math.
-   */
-  upcoming_due?: NavCardUpcomingDue[];
-}
-
-export interface NavCardUpcomingDue {
-  due_iso: string;
-  days_until: number;
-  overdue: boolean;
 }
 
 /** Mirror of server `NavLiquidatedRowsDto`. */

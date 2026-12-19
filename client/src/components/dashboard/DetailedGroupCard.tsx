@@ -35,8 +35,6 @@ export type DetailedGroupCardProps = {
   offHours?: OffHoursPrice | null;
   /** What the card's sheet shows; a click on the card (or its title) opens it. */
   sheet?: CardSheetContent;
-  /** A line under the balance (the credit cards' «due in N days», `CardDueNote`). */
-  note?: ReactNode;
 };
 
 /**
@@ -58,7 +56,6 @@ export function DetailedGroupCard({
   syncStale = false,
   offHours = null,
   sheet,
-  note,
 }: DetailedGroupCardProps) {
   const cardSheet = useCardSheet(sheet);
   return (
@@ -78,7 +75,6 @@ export function DetailedGroupCard({
         />
         {valueDelta}
       </CardFigures>
-      {note}
       {metrics ? <CardFigures>{metrics}</CardFigures> : null}
       {breakdown}
       {cardSheet.sheet}

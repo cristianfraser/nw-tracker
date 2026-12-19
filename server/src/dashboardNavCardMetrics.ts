@@ -18,7 +18,6 @@ import { STRIP_BREAKDOWN_MAX_LINES } from "nw-tracker-contracts/dto/apiConstants
 import { isHomeCurrency, roundToCurrency } from "./displayUnits.js";
 import type { DashboardAccountStats } from "./brokerageAcciones.js";
 import type { OffHoursSession } from "nw-tracker-contracts/dto/market";
-import type { NavCardUpcomingDue } from "nw-tracker-contracts/dto";
 import {
   chartBucketGroupChildren as portfolioStripGroupChildren,
   isNavBucketNode,
@@ -109,8 +108,6 @@ export type NavCardMetricsDto = {
   row_pct: Record<CardMetricsPeriod | "total", NavCardPctDto>;
   /** The node's own return over the `parent` variant's scope (its page's «Total» row). */
   parent_pct: Record<CardMetricsPeriod | "total", NavCardPctDto>;
-  /** The credit-card node only: when its facturaciones fall due (see the DTO). */
-  upcoming_due?: NavCardUpcomingDue[];
   /**
    * The liquidated rows of the node's accounts table, shown as one row: chart-inactive
    * accounts the table lists by themselves and, beside accounts, chart-inactive sub-buckets.
@@ -627,8 +624,6 @@ function offHoursOf(rows: readonly CardMetricsAccountRow[]): Pick<NavCardValueDt
 /* ----------------------------------- builder -------------------------------------- */
 
 export type NavCardMetricsBuildInput = {
-  /** Per node slug, the pay-by days its card shows (the credit-card node: `ccUpcomingDue.ts`). */
-  upcomingDueBySlug?: Readonly<Record<string, NavCardUpcomingDue[]>>;
   /**
    * Nav roots whose group nodes get entries — the net_worth portfolio tree plus the Pasivos
    * root (whose DB-driven `liability_groups` children are NOT part of the net_worth tree).
@@ -872,7 +867,6 @@ export function buildNavCardMetricsBySlug(
           input.chainedGroupPct
         ),
         ...(liquidated ? { liquidated } : {}),
-        ...(input.upcomingDueBySlug?.[node.slug] ? { upcoming_due: input.upcomingDueBySlug[node.slug] } : {}),
       };
     }
   }

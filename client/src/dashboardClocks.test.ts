@@ -60,12 +60,20 @@ describe("clock face", () => {
   });
 
   it("shows the city, offset and HH:MM in its zone", () => {
-    expect(clockFace(clock(), new Date("2026-12-21T15:04:59Z"))).toEqual({
+    expect(clockFace(clock(), new Date("2026-12-21T15:04:59Z"), "24h")).toEqual({
       label: "New York",
       offset: "UTC−5",
       time: "10:04",
+      half: null,
       dimmed: false,
     });
+  });
+
+  it("writes the time in 12 hours with its half of the day when asked", () => {
+    expect(clockFace(clock(), new Date("2026-12-21T15:04:59Z"), "12h")).toMatchObject({ time: "10:04", half: "am" });
+    expect(clockFace(clock(), new Date("2026-12-21T05:30:00Z"), "12h")).toMatchObject({ time: "12:30", half: "am" });
+    expect(clockFace(clock(), new Date("2026-12-21T17:00:00Z"), "12h")).toMatchObject({ time: "12:00", half: "pm" });
+    expect(clockFace(clock(), new Date("2026-12-21T23:59:00Z"), "12h")).toMatchObject({ time: "6:59", half: "pm" });
   });
 
   it("lists the shown clocks in position order", () => {
@@ -76,7 +84,7 @@ describe("clock face", () => {
 
 describe("clock tooltip", () => {
   it("an open market closing the same day: state, then the close time and how long until it", () => {
-    const lines = clockTooltipLines(clock(), new Date("2026-12-21T17:30:00Z"), t);
+    const lines = clockTooltipLines(clock(), new Date("2026-12-21T17:30:00Z"), "24h", t);
     expect(lines).toEqual([
       'dashboard.clocks.state.open {"market":"NYSE"}',
       'dashboard.clocks.closesIn {"time":"16:00","in":"dashboard.clocks.hoursMinutes {\\"h\\":3,\\"m\\":\\"30\\"}"}',
@@ -86,23 +94,28 @@ describe("clock tooltip", () => {
   it("a closed market opening another day: the weekday and time on the city's clock", () => {
     const c = clock({ session: { state: "closed", next_edge: "open", next_edge_at: "2026-12-21T14:30:00.000Z" } as DashboardClockDto["session"] });
     // Saturday 2026-12-19 12:00 in New York; Monday 09:30 opens.
-    expect(clockTooltipLines(c, new Date("2026-12-19T17:00:00Z"), t)).toEqual([
+    expect(clockTooltipLines(c, new Date("2026-12-19T17:00:00Z"), "24h", t)).toEqual([
       'dashboard.clocks.state.closed {"market":"NYSE"}',
       'dashboard.clocks.opensOn {"day":"common.weekdayShort.1","time":"09:30"}',
     ]);
   });
 
+  it("writes the edge time in the viewer's 12-hour format", () => {
+    const lines = clockTooltipLines(clock(), new Date("2026-12-21T17:30:00Z"), "12h", t);
+    expect(lines[1]).toContain('"time":"4:00\u00a0dashboard.clocks.pm"');
+  });
+
   it("adds the city's date when it is not Chile's", () => {
     const seoul = clock({ label: "Seoul", time_zone: "Asia/Seoul", market_id: null, market_label: null, session: null });
     // 2026-12-21 15:04 UTC: Monday 12:04 in Santiago, Tuesday 00:04 in Seoul.
-    expect(clockTooltipLines(seoul, new Date("2026-12-21T15:04:00Z"), t)).toEqual([
+    expect(clockTooltipLines(seoul, new Date("2026-12-21T15:04:00Z"), "24h", t)).toEqual([
       'dashboard.clocks.cityDate {"day":"common.weekdayShort.2","date":"2026-12-22","city":"Seoul"}',
     ]);
   });
 
   it("is empty for a clock with no market on Chile's day", () => {
     const lima = clock({ label: "Lima", time_zone: "America/Lima", market_id: null, market_label: null, session: null });
-    expect(clockTooltipLines(lima, new Date("2026-12-21T15:04:00Z"), t)).toEqual([]);
+    expect(clockTooltipLines(lima, new Date("2026-12-21T15:04:00Z"), "24h", t)).toEqual([]);
   });
 
   it("rounds a duration up to the minute", () => {

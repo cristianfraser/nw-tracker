@@ -21,6 +21,35 @@ export function numberLocaleForSeparator(sep: DecimalSeparator): NumberLocale {
   return sep === "period" ? "en-US" : "es-CL";
 }
 
+/** Exact IANA zones of the United States (see `US_TZ_PREFIXES` for the nested ones). */
+const US_TIMEZONES = [
+  "America/New_York",
+  "America/Detroit",
+  "America/Chicago",
+  "America/Menominee",
+  "America/Denver",
+  "America/Boise",
+  "America/Phoenix",
+  "America/Los_Angeles",
+  "America/Anchorage",
+  "America/Juneau",
+  "America/Sitka",
+  "America/Metlakatla",
+  "America/Yakutat",
+  "America/Nome",
+  "America/Adak",
+  "Pacific/Honolulu",
+];
+
+/** US legacy aliases and nested sub-zones. */
+const US_TZ_PREFIXES = ["US/", "America/Indiana/", "America/Kentucky/", "America/North_Dakota/"];
+
+/** Whether `timeZone` is a United States zone (seeds the 12-hour clock, `clockFormatPreference.ts`). */
+export function isUnitedStatesTimeZone(timeZone: string | null | undefined): boolean {
+  if (!timeZone) return false;
+  return US_TIMEZONES.includes(timeZone) || US_TZ_PREFIXES.some((p) => timeZone.startsWith(p));
+}
+
 /** Exact IANA zones for the UK, Mexico, Canada, and the US (see prefixes below for the rest). */
 const PERIOD_DECIMAL_TIMEZONES = new Set<string>([
   // United Kingdom
@@ -68,34 +97,11 @@ const PERIOD_DECIMAL_TIMEZONES = new Set<string>([
   "America/Vancouver",
   "America/Whitehorse",
   "America/Dawson",
-  // United States
-  "America/New_York",
-  "America/Detroit",
-  "America/Chicago",
-  "America/Menominee",
-  "America/Denver",
-  "America/Boise",
-  "America/Phoenix",
-  "America/Los_Angeles",
-  "America/Anchorage",
-  "America/Juneau",
-  "America/Sitka",
-  "America/Metlakatla",
-  "America/Yakutat",
-  "America/Nome",
-  "America/Adak",
-  "Pacific/Honolulu",
+  ...US_TIMEZONES,
 ]);
 
 /** Country-scoped IANA prefixes: legacy aliases plus the nested US sub-zones. */
-const PERIOD_DECIMAL_TZ_PREFIXES = [
-  "US/",
-  "Canada/",
-  "Mexico/",
-  "America/Indiana/",
-  "America/Kentucky/",
-  "America/North_Dakota/",
-];
+const PERIOD_DECIMAL_TZ_PREFIXES = [...US_TZ_PREFIXES, "Canada/", "Mexico/"];
 
 export function decimalSeparatorFromTimeZone(
   timeZone: string | null | undefined

@@ -52,7 +52,6 @@ import { cashSavingsLinkedBalances } from "./cashEqsBucketNet.js";
 import { nodeNetsLinkedCards, nodeValue } from "./nodeValue.js";
 import { buildDashboardNwBucketTotals } from "./dashboardNwBucketTotals.js";
 import { buildNavCardMetricsBySlug } from "./dashboardNavCardMetrics.js";
-import { creditCardUpcomingDueBySlug } from "./ccUpcomingDue.js";
 import { buildNavValueMapForRoot, buildNavValueMapPayload, isValueMapRootNode, type NavValueMapNodeDto } from "./navValueMap.js";
 import type { NavTreeNodeDto } from "./navTreeTypes.js";
 import { getLiabilitiesNavRootNode, getNavChartGroupNodeBySlug, getNetWorthNavGroupNode } from "./navTree.js";
@@ -662,7 +661,6 @@ async function buildDashboardNavSnapshotUncached(unit: TsUnit) {
     bucketTotals: nw_bucket_totals,
     chainedGroupPct,
     unit,
-    upcomingDueBySlug: creditCardUpcomingDueBySlug(),
   });
   return {
     schema_version: DTO_SCHEMA_VERSIONS.nav_strip,

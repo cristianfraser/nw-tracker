@@ -22,6 +22,7 @@ import {
   type PctDecimals,
   type ShortAmountForm,
 } from "../changeDisplayPreference";
+import { persistClockFormat, readInitialClockFormat, type ClockFormat } from "../clockFormatPreference";
 import { persistChartStyle, readInitialChartStyle, type ChartStyle } from "../chartStylePreference";
 import { setDecimalSeparatorForFormatting } from "../format";
 import i18n from "../i18n";
@@ -74,6 +75,9 @@ type DisplayPreferencesContextValue = {
   /** Decimals of a % change. */
   pctDecimals: PctDecimals;
   setPctDecimals: (v: PctDecimals) => void;
+  /** How the dashboard clocks write the time (24h | 12h; `clockFormatPreference.ts`). */
+  clockFormat: ClockFormat;
+  setClockFormat: (v: ClockFormat) => void;
 };
 
 const DisplayPreferencesContext = createContext<DisplayPreferencesContextValue | null>(null);
@@ -88,6 +92,7 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
   const [changeDisplay, setChangeDisplayState] = useState<ChangeDisplay>(readInitialChangeDisplay);
   const [shortAmounts, setShortAmountsState] = useState<ShortAmountForm>(readInitialShortAmounts);
   const [pctDecimals, setPctDecimalsState] = useState<PctDecimals>(readInitialPctDecimals);
+  const [clockFormat, setClockFormatState] = useState<ClockFormat>(readInitialClockFormat);
 
   // Each preference splits into apply (side effects + state, shared with the
   // cross-tab storage handler below) and set (apply + persist; user-initiated).
@@ -149,6 +154,11 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     persistPctDecimals(v);
   }, []);
 
+  const setClockFormat = useCallback((v: ClockFormat) => {
+    setClockFormatState(v);
+    persistClockFormat(v);
+  }, []);
+
   // The chart CSS keys on `<html data-chart-style>`; a ChartStyleScope sets the same attribute
   // on a subtree to override it there.
   useEffect(() => {
@@ -187,6 +197,9 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
         case "pctDecimals":
           setPctDecimalsState(change.value);
           break;
+        case "clockFormat":
+          setClockFormatState(change.value);
+          break;
       }
     };
     window.addEventListener("storage", onStorage);
@@ -209,6 +222,8 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
       setShortAmounts,
       pctDecimals,
       setPctDecimals,
+      clockFormat,
+      setClockFormat,
     }),
     [
       displayUnit,
@@ -225,6 +240,8 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
       setShortAmounts,
       pctDecimals,
       setPctDecimals,
+      clockFormat,
+      setClockFormat,
     ]
   );
 

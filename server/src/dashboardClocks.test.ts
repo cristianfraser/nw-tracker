@@ -2,11 +2,6 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { daysBetweenIso } from "nw-tracker-contracts";
-import { chileCalendarTodayYmd } from "./chileDate.js";
-import { creditCardUpcomingDueBySlug } from "./ccUpcomingDue.js";
-import { buildDashboardCcUpcomingPayments } from "./dashboardCcUpcomingPayments.js";
-import { CREDIT_CARD_GROUP_SLUG } from "./navTreeModel.js";
 import { dashboardClockSession, listDashboardClocks, listMarketOptions } from "./dashboardClocks.js";
 import { getDashboardOverviewDaily } from "./dashboardOverviewDaily.js";
 import { buildHeroSeries } from "./heroSeries.js";
@@ -181,18 +176,5 @@ describe("hero series", () => {
     expect(usd.points.length).toBeLessThanOrEqual(7);
     expect((await fetch(`${base}/api/dashboard/hero-series?days=0`)).status).toBe(400);
     expect((await fetch(`${base}/api/dashboard/hero-series?days=366`)).status).toBe(400);
-  });
-});
-
-describe("credit-card «due in N days»", () => {
-  it("lists the pay-by days of what is owed, earliest first, with days from Chile today", () => {
-    const due = creditCardUpcomingDueBySlug()[CREDIT_CARD_GROUP_SLUG] ?? [];
-    const upcoming = buildDashboardCcUpcomingPayments().months.flatMap((m) => m.payments.map((p) => p.row.pay_by_iso));
-    expect(due.map((d) => d.due_iso)).toEqual([...new Set(upcoming)].sort());
-    const today = chileCalendarTodayYmd();
-    for (const d of due) {
-      expect(d.days_until).toBe(daysBetweenIso(today, d.due_iso));
-      expect(d.overdue).toBe(d.due_iso < today);
-    }
   });
 });
