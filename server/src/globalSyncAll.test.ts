@@ -317,7 +317,7 @@ describe("runGlobalSyncAll: Banco Central's monthly series wait for day 9", () =
   it("asks nothing on the 8th", async () => {
     vi.setSystemTime(new Date("2030-01-09T02:59:00Z")); // 23:59 Chile on the 8th (already the 9th in UTC)
 
-    const code = await runGlobalSyncAll({ sources: ["sbif_uf", "sbif_utm", "sbif_ipc"] });
+    const code = await runGlobalSyncAll({ sources: ["sbif_uf", "sbif_utm", "sbif_ipc", "sbif_ipc_food"] });
 
     expect(code).toBe(0);
     expect(calls).toEqual([]);

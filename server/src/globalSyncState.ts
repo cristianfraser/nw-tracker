@@ -31,6 +31,8 @@ export type GlobalSyncStateFile = {
   sbifUfLastCheckedAt?: string;
   sbifUtmMonth?: string;
   sbifIpcMonth?: string;
+  /** `YYYY-MM` the food IPC (division 01) sync succeeded for. */
+  sbifIpcFoodMonth?: string;
   /** ISO timestamp of last failed BCentral dólar observado fetch (cleared on success). */
   sbifUsdLastErrorAt?: string;
   /** ISO timestamp of last failed BCentral euro observado fetch (cleared on success). */

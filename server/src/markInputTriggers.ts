@@ -406,7 +406,7 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "f22_settlements", "fintual_synthetic_retiro_transfers", "fund_unit_daily", "fx_daily", "fx_daily_bcentral",
   "fx_daily_bid_ask", "grocery_branch_merchants", "grocery_brands", "grocery_product_aliases",
   "grocery_products", "grocery_receipt_items", "grocery_receipts", "import_batches", "income_entries",
-  "incoming_wire_booking_notices", "incoming_wire_bookings", "incoming_wire_notices", "ipc_daily",
+  "incoming_wire_booking_notices", "incoming_wire_bookings", "incoming_wire_notices", "ipc_daily", "ipc_division_monthly",
   "ipc_official_monthly", "liability_group_items", "liability_groups", "loan_payments",
   "market_display_series", "market_symbols", "merchant_document_sources", "merchant_receipt_items",
   "merchant_receipts", "merchant_subscription_notices", "movement_bank_postings", "movement_dividend_details",

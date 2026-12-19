@@ -603,6 +603,14 @@ export const SYNC_SOURCES: { readonly [S in GlobalSyncSource]: SyncSourceDefinit
     dayKind: (cl) => chileDayKind(cl.ymd),
     nextSync: (c) => sbifMonthlyNextSync(c.cl),
   },
+  sbif_ipc_food: {
+    label: "BCentral IPC alimentos",
+    configured: bcentral,
+    stale: (c) => monthlyPublished(c) && isSbifMonthlyStale(c.cl, c.state.sbifIpcFoodMonth, { forceSbif: c.forceSbif }),
+    keepsForcedWhileStale: false,
+    dayKind: (cl) => chileDayKind(cl.ymd),
+    nextSync: (c) => sbifMonthlyNextSync(c.cl),
+  },
   stocks_nyse: {
     label: "NYSE stocks",
     configured: always,

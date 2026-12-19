@@ -16,6 +16,11 @@ const upsertIpc = db.prepare(`
   ON CONFLICT(date) DO UPDATE SET ipc_index = excluded.ipc_index
 `);
 
+const upsertIpcDivision = db.prepare(`
+  INSERT INTO ipc_division_monthly (division, date, ipc_index) VALUES (?, ?, ?)
+  ON CONFLICT(division, date) DO UPDATE SET ipc_index = excluded.ipc_index
+`);
+
 const upsertFxBcentral = db.prepare(`
   INSERT INTO fx_daily_bcentral (date, clp_per_usd) VALUES (?, ?)
   ON CONFLICT(date) DO UPDATE SET clp_per_usd = excluded.clp_per_usd
@@ -72,6 +77,40 @@ export function writeVerifiedIpcRows(
     for (const r of rows) upsertIpc.run(r.date, r.ipcIndex);
     return added;
   })();
+}
+
+/**
+ * Writes one IPC division's rows (`ipc_division_monthly`), in one transaction, under the total's
+ * rule ({@link writeVerifiedIpcRows}): every fetched month already stored must match the fetch, so a
+ * revised or rebased division series throws instead of being spliced on. Returns the number of
+ * months not stored before.
+ */
+export function writeVerifiedIpcDivisionRows(
+  division: string,
+  rows: readonly IpcIndexRow[],
+  opts: { dryRun: boolean }
+): number {
+  return db.transaction(() => {
+    const stored = new Map<string, number>(
+      (
+        db.prepare(`SELECT date, ipc_index FROM ipc_division_monthly WHERE division = ?`).all(division) as {
+          date: string;
+          ipc_index: number;
+        }[]
+      ).map((r) => [r.date, r.ipc_index] as const)
+    );
+    assertStoredIpcMatchesFetch(stored, rows);
+    const added = rows.filter((r) => !stored.has(r.date)).length;
+    if (opts.dryRun) return added;
+    for (const r of rows) upsertIpcDivision.run(division, r.date, r.ipcIndex);
+    return added;
+  })();
+}
+
+/** The newest stored month of an IPC division (a first-of-month date), or null. */
+export function maxIpcDivisionMonth(division: string): string | null {
+  const r = db.prepare(`SELECT MAX(date) AS d FROM ipc_division_monthly WHERE division = ?`).get(division) as { d: string | null };
+  return r.d;
 }
 
 const insertFxIfMissing = db.prepare(`

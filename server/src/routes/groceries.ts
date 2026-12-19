@@ -1,5 +1,6 @@
 /** Grocery catalog (/flows/expenses/groceries): summary, classification, price history. */
 import express from "express";
+import { groceryInflation } from "../groceryInflation.js";
 import {
   classifyGroceryGroups,
   deleteGroceryBrand,
@@ -74,6 +75,10 @@ export function registerGroceriesRoutes(app: express.Express): void {
       products: listGroceryProducts(),
       receipts: listGroceryReceipts(),
     });
+  });
+
+  app.get("/api/groceries/inflation", (_req, res) => {
+    res.json(groceryInflation());
   });
 
   // A product merged into another is gone: 404, which the page reads as «close its detail».

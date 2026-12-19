@@ -32,3 +32,22 @@ export const BCENTRAL_IPC_SERIES = {
   /** Monthly variation in percent, published beside the index; every fetch checks one against the other. */
   variation: seriesEnv("BCENTRAL_SERIES_IPC_VARIATION", "G073.IPC.VAR.2023.M"),
 } as const;
+
+/**
+ * IPC division 01 «Alimentos y bebidas no alcohólicas», monthly, dated the first of the IPC month —
+ * the BDE table «IPC: Índices de divisiones, base promedio 2023=100, serie referencial»
+ * (`CAP_PRECIOS/MN_CAP_PRECIOS/IPC_DIV_2023`), division series `DIV10000`. Unlike the total it is
+ * not spliced: the series starts at {@link BCENTRAL_IPC_FOOD_FIRST_MONTH}, and the Banco Central
+ * publishes no variation series beside it (the table's «Var. c/r al período anterior» is a
+ * calculation, not a series), so a fetch is checked for contiguous months and against the stored
+ * rows only. Prints plain decimals like the total, so it is read by the same parser.
+ */
+export const BCENTRAL_IPC_FOOD_SERIES = {
+  index: seriesEnv("BCENTRAL_SERIES_IPC_FOOD", "F074.IPC.IND.DIV10000.2023.C.M"),
+} as const;
+
+/** First month of {@link BCENTRAL_IPC_FOOD_SERIES} (a first-of-month date). */
+export const BCENTRAL_IPC_FOOD_FIRST_MONTH = "2023-01-01";
+
+/** `ipc_division_monthly.division` of the food division (the INE's COICOP code). */
+export const IPC_FOOD_DIVISION = "01";

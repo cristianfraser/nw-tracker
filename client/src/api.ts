@@ -1122,6 +1122,7 @@ export const api = {
       body: JSON.stringify({ pairs }),
     }),
   groceriesSummary: () => j<import("./types/groceries").GroceriesSummary>("/api/groceries/summary"),
+  groceriesInflation: () => j<import("./types/groceries").GroceryInflationResponse>("/api/groceries/inflation"),
   groceriesProductHistory: (productId: number) =>
     j<{
       rows: import("./types/groceries").ProductHistoryRow[];

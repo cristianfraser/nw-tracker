@@ -8,6 +8,7 @@ import { GroceryPriceChart } from "../components/charts/GroceryPriceChart";
 import { buildNiceYAxis, minMaxForKeys } from "../components/charts/chartLayout";
 import { ProductConfigPanel } from "../components/groceries/ProductConfigPanel";
 import { ReceiptPhotosTile } from "../components/groceries/ReceiptPhotosTile";
+import { GroceryInflationTile } from "../components/groceries/GroceryInflationTile";
 import { DEMO_EDITS_LIMITED } from "../demoEdits";
 import {
   EMPTY_PRODUCT_PICK,
@@ -25,6 +26,7 @@ import styles from "./GroceriesPage.module.css";
 import type {
   GroceriesSummary,
   GroceryBrandRow,
+  GroceryInflationResponse,
   GroceryProductDetail,
   GroceryReceiptItemRow,
   ProductHistoryRow,
@@ -53,6 +55,7 @@ const COLLAPSED_HISTORY_ROWS = 5;
 export function GroceriesPage() {
   const { t } = useTranslation();
   const [summary, setSummary] = useState<GroceriesSummary | null>(null);
+  const [inflation, setInflation] = useState<GroceryInflationResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   /** The assign target: a picked product, or typed text naming one (or a new one). */
@@ -82,6 +85,8 @@ export function GroceriesPage() {
   const [receiptItems, setReceiptItems] = useState<Record<number, GroceryReceiptItemRow[]>>({});
 
   const showError = useCallback((e: unknown) => setError(e instanceof Error ? e.message : String(e)), []);
+  // Every write on this page (classify, merge, base unit, alias content, an imported photo) goes
+  // through here, and each can move the inflation index, so both payloads are read again.
   const reload = useCallback(() => {
     api
       .groceriesSummary()
@@ -90,6 +95,7 @@ export function GroceriesPage() {
         setError(null);
       })
       .catch(showError);
+    api.groceriesInflation().then(setInflation).catch(showError);
   }, [showError]);
   useEffect(() => reload(), [reload]);
 
@@ -162,6 +168,17 @@ export function GroceriesPage() {
       .then((b) => setBrands(b.brands))
       .catch(showError);
   }, [historyProductId, showError]);
+
+  /** A mover's name: find the product in the products tile and open its history there. */
+  const openMover = useCallback(
+    (productId: number) => {
+      const product = summary?.products.find((p) => p.id === productId);
+      if (product) setProductQuery(product.name);
+      if (historyProductId !== productId) openHistory(productId);
+      document.querySelector('[data-tile="products"]')?.scrollIntoView({ behavior: "smooth", block: "start" });
+    },
+    [summary, historyProductId, openHistory]
+  );
 
   /** After a config/merge change: config, brands, history and the products list all shift. */
   const refreshProductConfig = useCallback(() => {
@@ -706,6 +723,9 @@ export function GroceriesPage() {
 
       {/* ── Receipt photos: upload, follow, read again or remove (no ingest service on the demo) ── */}
       {DEMO_EDITS_LIMITED ? null : <ReceiptPhotosTile onImported={reload} />}
+
+      {/* ── The basket's own inflation against the IPC ────────────────────────── */}
+      <GroceryInflationTile data={inflation} loading={inflation == null} onOpenProduct={openMover} />
 
       {/* ── Cleaning workbench ─────────────────────────────────────────────── */}
       <PageGridTile id="cleaning">
