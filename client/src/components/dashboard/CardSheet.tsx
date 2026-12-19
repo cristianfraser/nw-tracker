@@ -15,6 +15,7 @@ import { Modal } from "../ui/Modal";
 import type { OffHoursPrice } from "../offHours/OffHoursMark";
 import { CardRevealScope } from "./cardReveal";
 import { ChangeFigure } from "./ChangeFigure";
+import { BreakdownStartsOpen } from "./breakdownOpenChoices";
 import { DashboardCardBreakdown } from "./DashboardCardBreakdown";
 import { cardDeltaFractionDigits, DepositedMetricFlow } from "./DashboardCardGroupMetrics";
 import { DashboardCardValue } from "./DashboardCardValue";
@@ -46,7 +47,7 @@ type Row = { period: NavCardPeriod; label: string; deposits: number | null; delt
  * A strip card's sheet (docs/dashboard-mobile-redesign-plan.md, phase 3): a bottom sheet on a
  * phone and a centred dialog from 880 (`Modal`, so focus stays inside, Escape and a backdrop tap
  * close it). Every period × deposits and change in the chosen display (amounts in full: there is
- * room), the groups (their open state shared with the card), and «Open page ›».
+ * room), the groups (every one open, folding only in the sheet), and «Open page ›».
  *
  * Rendered into `document.body`: inside the card it would inherit the card's type and line height,
  * and the card's own state (its reveal scope) is reset here.
@@ -149,13 +150,15 @@ export function CardSheet({
         </table>
         {breakdown && (breakdown.lines.length > 0 || (breakdown.bottomLines?.length ?? 0) > 0) ? (
           <div className={styles.groups}>
-            <DashboardCardBreakdown
-              lines={breakdown.lines}
-              bottomLines={breakdown.bottomLines}
-              unit={unit}
-              animated={false}
-              rowToggles
-            />
+            <BreakdownStartsOpen>
+              <DashboardCardBreakdown
+                lines={breakdown.lines}
+                bottomLines={breakdown.bottomLines}
+                unit={unit}
+                animated={false}
+                rowToggles
+              />
+            </BreakdownStartsOpen>
           </div>
         ) : null}
       </Modal>

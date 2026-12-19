@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { createContext, createElement, useCallback, useContext, useState, useSyncExternalStore, type ReactNode } from "react";
 
 /**
  * Which folded groups of the dashboard cards' breakdowns the viewer opened, by the group's route
@@ -46,9 +46,22 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+const StartsOpen = createContext(false);
+
+/**
+ * Inside it every group starts open and folds only for this view, never touching the stored
+ * choices (the card sheet: the whole tree at a glance).
+ */
+export function BreakdownStartsOpen({ children }: { children: ReactNode }) {
+  return createElement(StartsOpen.Provider, { value: true }, children);
+}
+
 /** Whether the group keyed `key` is open, and a toggle. */
 export function useBreakdownGroupOpen(key: string): [boolean, () => void] {
+  const startsOpen = useContext(StartsOpen);
+  const [localOpen, setLocalOpen] = useState(true);
   const open = useSyncExternalStore(subscribe, () => read()[key] === true);
   const toggle = useCallback(() => setOpen(key, !(read()[key] === true)), [key]);
-  return [open, toggle];
+  const toggleLocal = useCallback(() => setLocalOpen((o) => !o), []);
+  return startsOpen ? [localOpen, toggleLocal] : [open, toggle];
 }

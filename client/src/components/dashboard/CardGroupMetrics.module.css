@@ -148,6 +148,11 @@
   min-height: 1rem;
 }
 
+/* The change at the card's right edge, like desktop's P/L column. */
+.phoneRow> :last-child {
+  margin-left: auto;
+}
+
 .phoneKey {
   min-width: 2.6rem;
   color: var(--muted);
