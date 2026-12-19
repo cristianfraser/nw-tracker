@@ -29,13 +29,23 @@ export async function login(page: Page, email: string, password: string): Promis
   const passInput = page.locator(SELECTOR.loginPassword).first();
   await emailInput.waitFor({ state: "visible", timeout: 60_000 });
 
-  await emailInput.click();
-  await emailInput.clear();
-  await emailInput.fill(email);
-  await emailInput.blur();
-  const landed = (await emailInput.inputValue()).trim();
-  if (landed.toLowerCase() !== email.toLowerCase()) {
-    throw new Error(`E-mail field holds "${landed}" after typing — expected "${email}".`);
+  // A browser that signed in before gets «¡Hola de nuevo, …!» (seen 2026-12-18): the e-mail is
+  // prefilled and read-only, with «No soy …» to switch accounts, and only the password is asked.
+  if (await emailInput.isEditable()) {
+    await emailInput.click();
+    await emailInput.clear();
+    await emailInput.fill(email);
+    await emailInput.blur();
+    const landed = (await emailInput.inputValue()).trim();
+    if (landed.toLowerCase() !== email.toLowerCase()) {
+      throw new Error(`E-mail field holds "${landed}" after typing — expected "${email}".`);
+    }
+  } else {
+    const remembered = (await emailInput.inputValue()).trim();
+    if (remembered.toLowerCase() !== email.toLowerCase()) {
+      throw new Error(`The sign-in page remembers another account ("${remembered}", read-only) — expected "${email}". Press «No soy …» in a supervised run.`);
+    }
+    log("sign-in page remembers this account — e-mail prefilled, typing only the password");
   }
 
   await passInput.click();
