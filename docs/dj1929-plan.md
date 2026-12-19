@@ -263,6 +263,88 @@ non-resident year: the comparison is under AT2019–AT2023.
     (Fintual's AT2025 file has no dividend row, rightly: the position opened in December 2024 and
     its first record date was 31 January 2025.)
 
+### What the texts say, and a recommendation per question (researched 2026-12-19)
+
+Sources read: the SII's DJ 1929 instructions (AT2025,
+`sii.cl/declaraciones_juradas/suplemento/2025/instruccionesDJ1929.pdf`; AT2021 the same on
+these points), Circular 31 de 2021 (art. 41 A / 41 B), SII FAQs 6953 and 6962, Res. Ex. 123/2025
+(deadline), Fintual's help articles (7010875 «guía paso a paso … 1929», 7011262, 8991767, 13764983)
+and Racional's (6010953 «paso a paso para declarar mis stocks», 7183034, 6104285, 9247904). Every
+decision below, taken or deferred, is checked again in April 2027 (§ «April 2027 review»).
+
+1. **Rate.** The 1929's own instructions now say it outright (Sección B): «el tipo de cambio o
+   paridad vigente al 31 de diciembre del año respectivo que se informa, según publicación del
+   Banco Central de Chile», for every amount of the section (values, rentas, taxes). That is the
+   app's rule (the Banco Central's observado dated 31 December). Racional says «dólar observado a
+   fin de año» without a date; Fintual's files use the one dated the first banking day of January.
+   **Recommendation: keep the app's rule**; a broker's other rate stays a basis note, as built.
+2. **Gains frame.** The 1929 has no frame of its own: «Rentas del exterior» takes the gain, «Pérdidas
+   en el exterior» the loss, both in pesos at the 31 December rate. Art. 41 B N°3 (reproduced in
+   Circular 31): a taxpayer outside the corrección monetaria regime computes the gain on foreign
+   shares by art. 41 inciso segundo — the IPC reajuste behind the F22's `clp_ipc` frame; the
+   `usd_31dic` frame rests on Oficios 3748 and 2620 de 2021 (`f22/foreignShares.ts`). Racional
+   computes FIFO in pesos; neither broker mentions IPC. **Recommendation: keep the 1929 equal to
+   what the F22 declares** (its default frame, the lower of the two), as built; settle the frame on
+   the F22's side, not here. The first year with a sale at a broker shows which frame it used.
+3. **Dollar cash at a broker.** Racional: «La DJ 1929 solo considera operaciones, por lo que no
+   incluye el saldo en dólares», and lists operación 11 «Intereses» with a Tax-ID «solo SWEEP/cash».
+   SII FAQ 6953 puts a foreign *bank account* in the 1929 under code 21 (its balance at year end);
+   it says nothing of broker cash. **Recommendation: no row for the balance; an operación 11 row
+   for sweep interest** — which first needs the interest booked as income (today the Fintual
+   Acciones cartola's sweep interest is reported, not booked, so the F22's 1104 misses it too).
+   That is the one real gap these questions found: a follow-up of its own.
+4. **London / Irish ETFs.** In scope: «inversiones, cualquiera sea su naturaleza» in shares or
+   cuotas of a foreign entity; country `IE`. See 10 for the tax id.
+5. **US retirement accounts and the HSA.** No text names them; the scope words are broad and the
+   only pension carve-out is the Chilean AFPs'. **Recommendation: leave them out** while no
+   resident year holds one (the owner's do not; the demo's are in non-resident years); if one
+   ever does, ask an adviser before building it.
+6. **Coins on a foreign exchange.** Unchanged: none held; out of scope until one is.
+7. **Departure / arrival years.** Obliged: «contribuyentes con domicilio o residencia en Chile»
+   (instructions II.1.a, FAQ 6962); no text splits a year. **Recommendation: keep `not_built`**
+   for a split year; it touches only the demo person. Build it only if the owner's residency
+   ever changes, with an adviser.
+8. **Key between files.** Fintual prints the CUSIP in «Tax-ID»; Racional's file is still unseen
+   (its help names only the column). Racional ships «reporte-operaciones-stocks-<year>.csv» in the
+   app («Declaración en Chile») and by mail before 15 April, says «Agrega una fila por operación»
+   and «No edites el archivo CSV». **Recommendation: keep the tax id, then the name**; read the
+   first real Racional file in April and pin it as a fixture.
+9. **One instrument at two brokers.** The SII is silent (a row = operación + entity). Fintual tells
+   the client to «agregar nuevas filas en la Sección B según te hayan informado las otras
+   instituciones» — appending, which would give one row per broker. **Recommendation: keep one
+   row per entity, summed** (what the row is), and look in April whether both brokers report the
+   same security; if they do and the SII's importer refuses a repeated entity, that decides it.
+10. **A non-US security's tax id.** The instructions: «el código de identificación tributaria que
+    tuviera la entidad extranjera» — the entity's, if it has one; nothing names the ISIN. Brokers
+    print a security identifier for US shares (the CUSIP, not the issuer's EIN), so they read the
+    column as the security's id. **Recommendation: print the ISIN for a non-US security** (it
+    unblocks LIN, CCJ, CSPX and VWRA), confirmed or replaced by what Fintual prints for LIN in its
+    April file.
+11. **Which day dates a dividend.** Rentas are «percibidas o devengadas»; Circular 31 converts on
+    «el día en que se han percibido o devengado». A person's global complementario is on what was
+    received. **Recommendation: keep the payment day** (the F22's); a broker that dates by record
+    date is a difference to read in April, only in a year with a December record date paid in
+    January.
+
+Deadline: 30 June of the año tributario (Res. Ex. 123/2025 for AT2026; AT2027's Res. 135/2026 not
+confirmed). The SII's importer layout is not published as a text found here; the fixtures stand in.
+
+## April 2027 review (AT2027)
+
+When both brokers' files are in — Fintual's mail around 30 March, Racional's before 15 April —
+and before filing (deadline 30 June), check again every decision above, the taken ones too:
+
+- **Rates:** which observado each broker used this year (the page's basis note: date and rate),
+  and the close date for the value; whether the app's 31 December observado still matches the
+  SII's instruction text for AT2027.
+- **Racional's file:** its layout against the fixture (field count, Tax-ID, «una fila por
+  operación»), whether it lists sweep interest (operación 11), and whether it agrees.
+- **LIN** in Fintual's file: what it prints as Tax-ID (question 10) and the country.
+- **Gains:** any sale at a broker in 2026 — which frame its file used (question 2).
+- **Overlap:** a security at both brokers, and how the merged file should carry it (question 9).
+- **Dividends:** any December record date paid in January (question 11).
+- **Texts:** the AT2027 1929 instructions and Res. 135/2026 for anything new.
+
 ## Layout (phase 0, 2026-12-19)
 
 Read from the owner's two Fintual files (AT2025 `dj1929_formato_sii_2024.csv`, AT2026
