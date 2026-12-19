@@ -94,9 +94,8 @@ export function ExpensesPage() {
   const categories = summary.data?.categories ?? [];
   const unit = data?.unit ?? displayUnit;
   const selectedMonth = data?.months.find((m) => m.month === month);
-  const at = monthKeys.indexOf(month);
-  // The calendar: the selected month and the three before it, two by two.
-  const calendarMonths = at < 0 ? [] : (data?.months ?? []).slice(Math.max(0, at - 3), at + 1);
+  // The calendar: always the newest four months, the current one included, two by two.
+  const calendarMonths = (data?.months ?? []).slice(-4);
 
   const pickMonth = (ym: string) => setSel((s) => ({ ...s, month: ym, day: null }));
   const pickDay = (ymd: string) => setSel((s) => ({ ...s, month: ymd.slice(0, 7), day: ymd }));
