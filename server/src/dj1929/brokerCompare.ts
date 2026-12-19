@@ -18,6 +18,11 @@
  *   broker rounds per dividend, the app sums dollars first), within 1 peso per dividend.
  * - **Gains and losses:** pesos under the F22's default frame, compared as they are (the frame is
  *   the law's, not a broker's rate), within 1 peso.
+ * - **Interest** (operación 11): the broker's interest rows summed against the app's interest at
+ *   that broker (payer `broker:<slug>`), each credit × the basis rate, rounded, then summed, within
+ *   1 peso per credit. Matched by operation, never by tax id: the app's payer and the broker's
+ *   name for it may differ (Racional prints the instrument, «SWEEP/cash»). Interest plays no part
+ *   in finding the basis.
  * - **One-sided rows** (a security the app has at that broker and the file does not list, or the
  *   reverse) are differences.
  *
@@ -49,6 +54,9 @@ export type Dj1929BrokerAppRow = {
   /** Each dividend this broker paid on the security, in dollars. */
   dividends: readonly { grossUsd: number; withholdingUsd: number }[];
 };
+
+/** The app's interest at one broker: its payer fact and each credit in dollars. */
+export type Dj1929BrokerAppInterest = { name: string; taxId: string | null; country: string; creditsUsd: readonly number[] };
 
 export type Dj1929StoredFile = { broker: string; fileName: string; receivedAt: string; rows: readonly Dj1929CsvRow[] };
 
@@ -127,6 +135,8 @@ function field(name: Dj1929BrokerField["field"], app: number | null, atBasis: nu
 export function compareDj1929Broker(input: {
   file: Dj1929StoredFile;
   app: readonly Dj1929BrokerAppRow[];
+  /** The app's interest at this broker; null when it has none there. */
+  appInterest: Dj1929BrokerAppInterest | null;
   appRate: Dj1929Rate;
   rates: readonly Dj1929Rate[];
   priceDates: readonly string[];
@@ -145,7 +155,12 @@ export function compareDj1929Broker(input: {
     if (byTaxId.get(a.taxId)?.app) throw new Error(`DJ 1929 ${file.broker}: two app rows for tax id ${a.taxId}`);
     pair(a.taxId).app = a;
   }
+  const fileInterest: Extract<Dj1929CsvRow, { operation: 11 }>[] = [];
   for (const r of file.rows) {
+    if (r.operation === 11) {
+      fileInterest.push(r);
+      continue;
+    }
     const p = pair(r.taxId);
     if (r.operation === 13) {
       if (p.asset) throw new Error(`DJ 1929 ${file.broker} file ${file.fileName}: two asset rows for ${r.taxId}`);
@@ -198,6 +213,22 @@ export function compareDj1929Broker(input: {
         ],
       });
     }
+  }
+  const ai = input.appInterest;
+  const appHasInterest = ai != null && ai.creditsUsd.length > 0;
+  if (fileInterest.length > 0 || appHasInterest) {
+    const tol = PESO_TOL * Math.max(1, ai?.creditsUsd.length ?? 0);
+    const at = (rate: number) => (appHasInterest ? ai.creditsUsd.reduce((sum, usd) => sum + Math.round(usd * rate), 0) : null);
+    const informed = fileInterest.length > 0 ? fileInterest.reduce((sum, r) => sum + r.interestClp, 0) : null;
+    const first = fileInterest[0];
+    rows.push({
+      operation: 11,
+      tax_id: ai?.taxId ?? first?.taxId ?? null,
+      name: ai?.name ?? (fileInterest.map((r) => r.name).join(", ") || "?"),
+      ticker: null,
+      only: fileInterest.length === 0 ? "app" : appHasInterest ? null : "file",
+      fields: [field("interest", at(appRate.clp), at(basis.rate.clp), informed, tol)],
+    });
   }
   const differs = rows.some((r) => r.only != null || r.fields.some((f) => f.differs));
   return {

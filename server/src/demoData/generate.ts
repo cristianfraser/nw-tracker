@@ -113,7 +113,7 @@ import {
 import { DEMO_US_BANK_ISSUER } from "../taxFacts/payers.js";
 import { assertDemoInvariants, roundStoredUf, type DemoDbReport } from "./invariants.js";
 import { writeIngestHistory } from "./ingestHistory.js";
-import { writeDemoDj1929BrokerFiles } from "./dj1929Files.js";
+import { declareDemoInterestPayers, writeDemoDj1929BrokerFiles } from "./dj1929Files.js";
 import { demoAnnulmentLine, linkDemoCardRefunds, markDemoAnnulment } from "./cardStories.js";
 import { writeGroceryReceipts } from "./groceryReceipts.js";
 import { declareDemoIncomeRegime } from "./incomeRegimes.js";
@@ -901,6 +901,8 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   declareDemoInstruments([...person.brokerTickers, ...(person.btc ? [BTC_TICKER] : []), ...(person.eth ? [ETH_TICKER] : [])]);
   declareDemoIssuers(person.brokerTickers);
   const ids = createAccounts(person);
+  // After the accounts: the payers are read off their roles and bank numbers.
+  declareDemoInterestPayers();
   writePlaces(person, ids);
   // The owner as the bank prints its own transfers (`owner_identity`, migration 277).
   db.prepare(`INSERT INTO owner_identity (kind, value) VALUES ('name_pattern', ?)`).run(DEMO_OWNER_NAME_PATTERN);

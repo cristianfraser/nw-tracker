@@ -7,11 +7,13 @@
  *   npm run import:dj1929-broker-files -- --apply   # write
  *
  * The server stores the file's rows as the broker's reading and fills an issuer address the
- * registry lacks; it writes no movement. A resend of the same file is `unchanged`.
+ * registry lacks, and the payer of the broker's interest (an interest row) when none is on file;
+ * it writes no movement. A resend of the same file is `unchanged`.
  *
  * Exit status: non-zero when a file does not parse, the server refuses a file or is not reachable,
- * or an issuer's address on file differs from the one the broker prints (a finding: reconcile by
- * hand, nothing is overwritten).
+ * an issuer's address on file differs from the one the broker prints (a finding: reconcile by hand,
+ * nothing is overwritten), or a file differs from the app's DJ 1929. An interest payer on file that
+ * differs from the file's is printed, not counted: a broker may print its sweep instrument there.
  */
 import path from "node:path";
 import { brokerDj1929FileKind, type BrokerDj1929FileApplyDetails } from "nw-tracker-contracts";
@@ -28,6 +30,7 @@ async function main(): Promise<number> {
   }
   let differing = 0;
   let comparisonsDiffering = 0;
+  let payersDiffering = 0;
   for (const s of staged) {
     const name = path.basename(s.file);
     let d: BrokerDj1929FileApplyDetails;
@@ -55,6 +58,15 @@ async function main(): Promise<number> {
       console.log(`  ${i.tax_id}  ${i.name}${i.ticker ? ` [${i.ticker}]` : ""}: ${line}`);
       if (i.outcome === "differs") differing += 1;
     }
+    for (const p of d.interest_payers ?? []) {
+      const who = `${p.name}${p.tax_id ? ` (${p.tax_id})` : ""}, ${p.country}`;
+      const line =
+        p.outcome === "differs"
+          ? `differs — on file «${p.on_file?.name ?? ""}${p.on_file?.tax_id ? ` (${p.on_file.tax_id})` : ""}, ${p.on_file?.country ?? ""}», file prints «${who}»`
+          : `${p.outcome} (${who})`;
+      console.log(`  interest payer: ${line}`);
+      if (p.outcome === "differs") payersDiffering += 1;
+    }
   }
   console.log(apply ? "\nWritten." : "\nReport only — nothing written. Re-run with --apply.");
   if (comparisonsDiffering > 0) {
@@ -62,6 +74,10 @@ async function main(): Promise<number> {
   }
   if (differing > 0) {
     console.log(`\n${differing} issuer address(es) differ from the broker's file — reconcile by hand (instrument:set-issuer).`);
+  }
+  if (payersDiffering > 0) {
+    // A note, not a failure: a broker may print its sweep instrument («SWEEP/cash») where the payer set by hand names the entity.
+    console.log(`\n${payersDiffering} interest payer(s) on file differ from what the broker's file prints — kept; change it with dj1929:set-interest-payer if the file is right.`);
   }
   if (differing > 0 || comparisonsDiffering > 0) return 1;
   return 0;

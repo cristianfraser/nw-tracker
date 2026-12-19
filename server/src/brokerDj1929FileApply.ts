@@ -5,7 +5,10 @@
  * bytes arrive, never writing a movement. Each dividend row (operación 10) also tells where its
  * foreign issuer sits: an instrument whose US ISIN carries the row's CUSIP and that has no issuer
  * on file gets that domicile and city; an address on file that differs is reported and left
- * (the registry is the owner's, a file never overwrites it). Runs inside the receiver's
+ * (the registry is the owner's, a file never overwrites it). Each interest row (operación 11)
+ * names who paid this broker's swept dollars: with no payer on file for `broker:<broker>`
+ * (`dj1929_interest_payers`) the first such row sets it; one on file is compared, never
+ * overwritten. Runs inside the receiver's
  * transaction (a dry run rolls it back).
  */
 import { dj1929TaxIdOfIsin } from "nw-tracker-contracts/formats/cusip";
@@ -13,6 +16,7 @@ import type { BrokerDj1929FileApplyDetails, BrokerDj1929FilePayload } from "nw-t
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
 import { instrumentIssuer, setInstrumentIssuer } from "./instrumentIssuers.js";
+import { dj1929InterestPayer, setDj1929InterestPayer } from "./dj1929InterestPayers.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { judgeDj1929Brokers, settleDj1929Verdict } from "./dj1929/brokerCheck.js";
 
@@ -27,8 +31,8 @@ const stmtInsertFile = db.prepare(
 const stmtInsertRow = db.prepare(
   `INSERT INTO broker_dj1929_rows
      (file_id, ordinal, operation, name, tax_id, country, domicile, city, currency,
-      value_dec31_minor, gains_minor, losses_minor, dividends_minor, tax_paid_minor)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      value_dec31_minor, gains_minor, losses_minor, dividends_minor, tax_paid_minor, interest_minor)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 );
 const stmtIsins = db.prepare(`SELECT ticker, isin FROM market_symbols WHERE isin IS NOT NULL`);
 
@@ -54,12 +58,17 @@ function storeFile(payload: BrokerDj1929FilePayload): "inserted" | "replaced" | 
     if (row.operation === 13) {
       stmtInsertRow.run(
         ...common, null, null, FILE_CURRENCY,
-        toMinorIn(row.valueDec31Clp, FILE_CURRENCY), toMinorIn(row.gainsClp, FILE_CURRENCY), toMinorIn(row.lossesClp, FILE_CURRENCY), null, null
+        toMinorIn(row.valueDec31Clp, FILE_CURRENCY), toMinorIn(row.gainsClp, FILE_CURRENCY), toMinorIn(row.lossesClp, FILE_CURRENCY), null, null, null
+      );
+    } else if (row.operation === 10) {
+      stmtInsertRow.run(
+        ...common, row.domicile, row.city, FILE_CURRENCY,
+        null, null, null, toMinorIn(row.dividendsClp, FILE_CURRENCY), toMinorIn(row.taxPaidClp, FILE_CURRENCY), null
       );
     } else {
       stmtInsertRow.run(
         ...common, row.domicile, row.city, FILE_CURRENCY,
-        null, null, null, toMinorIn(row.dividendsClp, FILE_CURRENCY), toMinorIn(row.taxPaidClp, FILE_CURRENCY)
+        null, null, null, null, row.taxPaidClp == null ? null : toMinorIn(row.taxPaidClp, FILE_CURRENCY), toMinorIn(row.interestClp, FILE_CURRENCY)
       );
     }
   });
@@ -92,7 +101,34 @@ export function applyBrokerDj1929File(payload: BrokerDj1929FilePayload): BrokerD
       issuers.push({ ...base, ticker, outcome: "differs", on_file: { domicile: onFile.domicile, city: onFile.city } });
     }
   }
-  return { outcome, rows: payload.rows.length, issuers, comparison: settleBrokerComparison(payload.broker, payload.tax_year) };
+  const interestPayers = settleInterestPayers(payload);
+  return {
+    outcome,
+    rows: payload.rows.length,
+    issuers,
+    ...(interestPayers.length > 0 ? { interest_payers: interestPayers } : {}),
+    comparison: settleBrokerComparison(payload.broker, payload.tax_year),
+  };
+}
+
+/** This broker's interest payer from the file's interest rows: set when none is on file, else compared. */
+function settleInterestPayers(payload: BrokerDj1929FilePayload): NonNullable<BrokerDj1929FileApplyDetails["interest_payers"]> {
+  const key = `broker:${payload.broker}`;
+  const out: NonNullable<BrokerDj1929FileApplyDetails["interest_payers"]> = [];
+  for (const row of payload.rows) {
+    if (row.operation !== 11) continue;
+    const base = { name: row.name, tax_id: row.taxId, country: row.country };
+    const onFile = dj1929InterestPayer(key);
+    if (onFile === null) {
+      setDj1929InterestPayer(key, { name: row.name, taxId: row.taxId, country: row.country });
+      out.push({ ...base, outcome: "set", on_file: null });
+    } else if (onFile.name === row.name && onFile.taxId === row.taxId && onFile.country === row.country) {
+      out.push({ ...base, outcome: "same", on_file: null });
+    } else {
+      out.push({ ...base, outcome: "differs", on_file: { name: onFile.name, tax_id: onFile.taxId, country: onFile.country } });
+    }
+  }
+  return out;
 }
 
 /**

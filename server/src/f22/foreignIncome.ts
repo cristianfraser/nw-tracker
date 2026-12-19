@@ -79,6 +79,7 @@
  * Converted like the dividends: at the 31-December observado.
  */
 import { sumInCurrency } from "../displayUnits.js";
+import { interestPayerKey } from "../dj1929InterestPayers.js";
 import { wholeYearWindow, windowWithinYear, type DateWindow } from "../dateWindow.js";
 import { CHILE_US_TREATY_FIRST_INCOME_YEAR, FOREIGN_TAX_CREDIT_CAP } from "../legalParameters.js";
 import { interestFacts } from "../taxFacts/interest.js";
@@ -144,7 +145,8 @@ export type F22ForeignSalary = {
   provisional: boolean;
 };
 
-export type F22ForeignInterestLine = { date: string; movementId: number; accountId: number; usd: number };
+/** One interest credit; `payerKey` names its foreign payer (`interestPayerKey`), the DJ 1929's operación 11 row. */
+export type F22ForeignInterestLine = { date: string; movementId: number; accountId: number; usd: number; payerKey: string };
 
 export type F22ForeignInterest = { lines: F22ForeignInterestLine[]; usd: number; clp: number };
 
@@ -225,10 +227,13 @@ export function foreignInterestForYear(
 ): F22ForeignInterest {
   const inYear = windowWithinYear(incomeYear, window);
   const lines = (inYear ? interestFacts(inYear) : [])
-    .filter((f) => f.payers.some(isForeignInterestPayerForChile))
-    .map((f): F22ForeignInterestLine => {
+    .flatMap((f): F22ForeignInterestLine[] => {
+      const foreign = f.payers.filter(isForeignInterestPayerForChile);
+      const [payer] = foreign;
+      if (payer == null) return [];
+      if (foreign.length > 1) throw new Error(`F22 ${incomeYear}: interest movement ${f.movementId} has ${foreign.length} foreign payers behind account ${f.accountId}`);
       if (f.currency !== "usd") throw new Error(`F22 ${incomeYear}: foreign interest movement ${f.movementId} is in ${f.currency}, expected dollars`); // convention-ok: the F22's foreign-income readers are the US salary and dollar bank interest
-      return { date: f.date, movementId: f.movementId, accountId: f.accountId, usd: f.amount };
+      return [{ date: f.date, movementId: f.movementId, accountId: f.accountId, usd: f.amount, payerKey: interestPayerKey(payer) }];
     });
   const usd = sumInCurrency(lines.map((l) => l.usd), "usd"); // convention-ok: checked dollars above
   return { lines, usd, clp: Math.round(usd * yearEndObservado) };

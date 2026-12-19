@@ -793,8 +793,10 @@ export type Dj1929ProblemCode =
   | "name_missing"
   | "issuer_missing"
   | "dividend_detail_pending"
-  | "dividend_instrument_missing";
+  | "dividend_instrument_missing"
+  | "interest_payer_missing";
 
+/** `tickers`: the securities the problem names; for `interest_payer_missing`, the payer keys (`broker:<slug>`, `bank:<issuer>`). */
 export type Dj1929Problem = { code: Dj1929ProblemCode; tickers: string[] };
 
 /** One security held during the year: «13.- Ganancias de capital». */
@@ -832,10 +834,24 @@ export type Dj1929DividendRow = {
   tax_paid_clp: number; // convention-ok: a DJ 1929 figure is stated in pesos by law
 };
 
-/** `GET /api/tax-return/dj1929?tax_year=`. */
+/** One payer of interest on deposits abroad: «11.- Intereses» (docs/dj1929-plan.md question 3). */
+export type Dj1929InterestRow = {
+  operation: 11;
+  /** Who stands behind the accounts (`broker:<slug>`, `bank:<issuer>`). */
+  payer_key: string;
+  /** The paying entity (`dj1929_interest_payers`). */
+  name: string;
+  /** Its tax id; null when it has none on file (the SII asks it only «que tuviera»). */
+  tax_id: string | null;
+  country: string;
+  account_ids: number[];
+  interest_usd: number; // convention-ok: the payer's own dollars, stated beside the 1929's pesos
+  interest_clp: number; // convention-ok: a DJ 1929 figure is stated in pesos by law
+};
+
 /** One figure of a broker's file beside the app's at that broker (pesos by law). */
 export type Dj1929BrokerField = {
-  field: "value_dec31" | "gains" | "losses" | "dividends" | "tax_paid";
+  field: "value_dec31" | "gains" | "losses" | "dividends" | "tax_paid" | "interest";
   /** The app's figure at its own basis (the F22's observado, the valuation day's close). */
   app: number | null;
   /** The app's figure at the basis the broker used (`rate`, `price_date`): what is compared. */
@@ -846,8 +862,9 @@ export type Dj1929BrokerField = {
 };
 
 export type Dj1929BrokerRow = {
-  operation: 13 | 10;
-  tax_id: string;
+  operation: 13 | 10 | 11;
+  /** Null for an interest row whose payer has no tax id on either side. */
+  tax_id: string | null;
   name: string;
   /** The app's ticker; null for a row only the file lists. */
   ticker: string | null;
@@ -883,9 +900,9 @@ export type Dj1929Payload = {
   valued_on: string | null;
   /** The F22's year-end observado, every peso figure's rate. */
   year_end_observado: number;
-  /** Asset rows (13) first, then dividend rows (10), each by ticker. */
-  rows: (Dj1929AssetRow | Dj1929DividendRow)[];
-  totals: { value_dec31_clp: number; gains_clp: number; losses_clp: number; dividends_clp: number; tax_paid_clp: number } | null; // convention-ok: a DJ 1929 figure is stated in pesos by law
+  /** Asset rows (13) first, then dividend rows (10), each by ticker, then interest rows (11) by payer key. */
+  rows: (Dj1929AssetRow | Dj1929DividendRow | Dj1929InterestRow)[];
+  totals: { value_dec31_clp: number; gains_clp: number; losses_clp: number; dividends_clp: number; tax_paid_clp: number; interest_clp: number } | null; // convention-ok: a DJ 1929 figure is stated in pesos by law
 
   /** Each broker file stored for the year, compared with the app's rows at that broker. */
   brokers: Dj1929BrokerComparison[];

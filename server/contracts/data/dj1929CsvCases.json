@@ -4,9 +4,11 @@
       { "operation": 13, "name": "SPDR S&P 500 ETF Trust", "taxId": "78462F103", "country": "US", "valueDec31Clp": 512345, "gainsClp": 0, "lossesClp": 0 },
       { "operation": 13, "name": "Example Growth Fund Inc", "taxId": "123456AB7", "country": "US", "valueDec31Clp": 1204000, "gainsClp": 83000, "lossesClp": 0 },
       { "operation": 13, "name": "Example Value Trust", "taxId": "654321CD9", "country": "IE", "valueDec31Clp": 98765, "gainsClp": 12000, "lossesClp": 4500 },
-      { "operation": 10, "name": "SPDR S&P 500 ETF Trust", "taxId": "78462F103", "country": "US", "domicile": "State Street Bank and Trust Company One Lincoln Street Boston, MA 02211 USA", "city": "Boston", "dividendsClp": 5432, "taxPaidClp": 812 }
+      { "operation": 10, "name": "SPDR S&P 500 ETF Trust", "taxId": "78462F103", "country": "US", "domicile": "State Street Bank and Trust Company One Lincoln Street Boston, MA 02211 USA", "city": "Boston", "dividendsClp": 5432, "taxPaidClp": 812 },
+      { "operation": 11, "name": "Example Clearing LLC", "taxId": "12-3456789", "country": "US", "domicile": null, "city": null, "interestClp": 4321, "taxPaidClp": null },
+      { "operation": 11, "name": "Example Bank NA", "taxId": null, "country": "US", "domicile": null, "city": null, "interestClp": 987, "taxPaidClp": null }
     ],
-    "expected": "13;;SPDR S&P 500 ETF Trust;78462F103;US;;;99;000.00;512345;0;;0;;;;;;\r\n13;;Example Growth Fund Inc;123456AB7;US;;;99;000.00;1204000;83000;;0;;;;;;\r\n13;;Example Value Trust;654321CD9;IE;;;99;000.00;98765;12000;;4500;;;;;;\r\n10;;SPDR S&P 500 ETF Trust;78462F103;US;State Street Bank and Trust Company One Lincoln Street Boston, MA 02211 USA;Boston;99;000.00;;5432;;;;;;;;812\r\n"
+    "expected": "13;;SPDR S&P 500 ETF Trust;78462F103;US;;;99;000.00;512345;0;;0;;;;;;\r\n13;;Example Growth Fund Inc;123456AB7;US;;;99;000.00;1204000;83000;;0;;;;;;\r\n13;;Example Value Trust;654321CD9;IE;;;99;000.00;98765;12000;;4500;;;;;;\r\n10;;SPDR S&P 500 ETF Trust;78462F103;US;State Street Bank and Trust Company One Lincoln Street Boston, MA 02211 USA;Boston;99;000.00;;5432;;;;;;;;812\r\n11;;Example Clearing LLC;12-3456789;US;;;99;000.00;;4321;;;;;;;;\r\n11;;Example Bank NA;;US;;;99;000.00;;987;;;;;;;;\r\n"
   },
   "failures": [
     { "name": "empty list", "rows": [], "throws": "no rows" },
@@ -21,7 +23,15 @@
     { "name": "non-ASCII name", "rows": [{ "operation": 13, "name": "Fondo Añejo", "taxId": "X", "country": "US", "valueDec31Clp": 1, "gainsClp": 0, "lossesClp": 0 }], "throws": "row 0 name" },
     { "name": "trailing space", "rows": [{ "operation": 13, "name": "A ", "taxId": "X", "country": "US", "valueDec31Clp": 1, "gainsClp": 0, "lossesClp": 0 }], "throws": "row 0 name" },
     { "name": "empty city", "rows": [{ "operation": 10, "name": "A", "taxId": "X", "country": "US", "domicile": "Somewhere", "city": "", "dividendsClp": 1, "taxPaidClp": 0 }], "throws": "row 0 city" },
+    { "name": "asset row with no tax id", "rows": [{ "operation": 13, "name": "A", "taxId": null, "country": "US", "valueDec31Clp": 1, "gainsClp": 0, "lossesClp": 0 }], "throws": "row 0 taxId" },
     { "name": "lowercase country", "rows": [{ "operation": 13, "name": "A", "taxId": "X", "country": "us", "valueDec31Clp": 1, "gainsClp": 0, "lossesClp": 0 }], "throws": "row 0 country" }
+  ],
+  "reads": [
+    {
+      "name": "an interest row with the address and tax paid a broker may print",
+      "text": "11;;SWEEP/cash;12-3456789;US;1 Example Plaza, New York NY 10001;New York;99;000.00;;250;;;;;;;;0\r\n",
+      "rows": [{ "operation": 11, "name": "SWEEP/cash", "taxId": "12-3456789", "country": "US", "domicile": "1 Example Plaza, New York NY 10001", "city": "New York", "interestClp": 250, "taxPaidClp": 0 }]
+    }
   ],
   "parseFailures": [
     { "name": "empty file", "text": "", "throws": "empty" },
@@ -30,7 +40,9 @@
     { "name": "other relación", "text": "13;;A;X;US;;;98;000.00;1;0;;0;;;;;;\r\n", "throws": "relaci\u00f3n" },
     { "name": "thousands mark", "text": "13;;A;X;US;;;99;000.00;1.000;0;;0;;;;;;\r\n", "throws": "valueDec31Clp" },
     { "name": "domicile on an asset row", "text": "13;;A;X;US;Somewhere;;99;000.00;1;0;;0;;;;;;\r\n", "throws": "field 6" },
-    { "name": "unknown operation", "text": "11;;A;X;US;;;99;000.00;1;0;;0;;;;;;\r\n", "throws": "operation" },
+    { "name": "unknown operation", "text": "12;;A;X;US;;;99;000.00;1;0;;0;;;;;;\r\n", "throws": "operation" },
+    { "name": "dividend row with no tax id", "text": "10;;A;;US;Somewhere;Town;99;000.00;;1;;;;;;;;0\r\n", "throws": "taxId" },
+    { "name": "interest row with a value on 31 December", "text": "11;;A;;US;;;99;000.00;5;1;;;;;;;;\r\n", "throws": "field 10" },
     { "name": "non-ASCII", "text": "13;;Compañía;X;US;;;99;000.00;1;0;;0;;;;;;\r\n", "throws": "ASCII" }
   ]
 }

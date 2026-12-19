@@ -4,6 +4,7 @@ import type { BrokerDj1929FilePayload } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { applyBrokerDj1929File } from "./brokerDj1929FileApply.js";
 import { instrumentIssuer, setInstrumentIssuer } from "./instrumentIssuers.js";
+import { dj1929InterestPayer, setDj1929InterestPayer } from "./dj1929InterestPayers.js";
 import { declareTestInstrument } from "./test/instrumentFixtures.js";
 
 const YEAR = 2099;
@@ -92,6 +93,25 @@ describe("broker.dj1929_file apply", () => {
     const count = db.prepare(`SELECT count(*) AS n FROM broker_dj1929_rows r JOIN broker_dj1929_files f ON f.id = r.file_id WHERE f.tax_year = ?`).get(YEAR) as { n: number };
     expect(count.n).toBe(1);
     expect(db.prepare(`SELECT count(*) AS n FROM broker_dj1929_files WHERE tax_year = ?`).get(YEAR)).toEqual({ n: 1 });
+  });
+
+  it("stores an interest row and fills the broker's payer once, comparing it after", () => {
+    const before = dj1929InterestPayer("broker:fintual");
+    try {
+      db.prepare(`DELETE FROM dj1929_interest_payers WHERE payer_key = 'broker:fintual'`).run();
+      const row = { operation: 11 as const, name: "ZZ Clearing LLC", taxId: null, country: "US", domicile: null, city: null, interestClp: 4321, taxPaidClp: null };
+      const d = applyBrokerDj1929File(payload("d", [asset, row]));
+      expect(d.interest_payers).toEqual([{ name: "ZZ Clearing LLC", tax_id: null, country: "US", outcome: "set", on_file: null }]);
+      expect(dj1929InterestPayer("broker:fintual")).toMatchObject({ name: "ZZ Clearing LLC", taxId: null, country: "US" });
+      const stored = db.prepare(`SELECT tax_id, interest_minor, tax_paid_minor FROM broker_dj1929_rows r JOIN broker_dj1929_files f ON f.id = r.file_id WHERE f.tax_year = ? AND operation = 11`).get(YEAR);
+      expect(stored).toEqual({ tax_id: null, interest_minor: 4321, tax_paid_minor: null });
+      const other = applyBrokerDj1929File(payload("e", [asset, { ...row, name: "ZZ Other Custodian" }]));
+      expect(other.interest_payers?.[0]).toMatchObject({ outcome: "differs", on_file: { name: "ZZ Clearing LLC", tax_id: null, country: "US" } });
+      expect(dj1929InterestPayer("broker:fintual")?.name).toBe("ZZ Clearing LLC");
+    } finally {
+      db.prepare(`DELETE FROM dj1929_interest_payers WHERE payer_key = 'broker:fintual'`).run();
+      if (before) setDj1929InterestPayer("broker:fintual", before);
+    }
   });
 
   it("throws when two registry tickers carry one CUSIP", () => {

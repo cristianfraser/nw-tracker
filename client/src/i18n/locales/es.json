@@ -3279,6 +3279,7 @@
       "provisional": "El año comercial sigue abierto: la cartera se valora hoy y las cifras aún cambian. El archivo se ofrece cuando el año cierre.",
       "summary": "{{rows}} · valor {{value}}",
       "summaryBlocked": "Faltan datos",
+      "summaryInterest": "intereses {{value}}",
       "summaryNone": "Nada que declarar",
       "summaryNotRequired": "No corresponde",
       "summaryFailed": "No se pudo cargar",
@@ -3291,10 +3292,12 @@
         "dividend_detail_pending": "Dividendos sin el detalle de bruto y retención: {{tickers}}. Una declaración jurada no admite estimaciones.",
         "isin_missing": "Sin ISIN registrado: {{tickers}}. Regístralo con npm run instrument:set-isin -w nw-tracker-server.",
         "name_missing": "Sin nombre de instrumento registrado: {{tickers}}.",
+        "interest_payer_missing": "Sin pagador registrado para estos intereses: {{tickers}}. Regístralo con npm run dj1929:set-interest-payer -w nw-tracker-server.",
         "issuer_missing": "Sin dirección del emisor para estos pagadores de dividendos: {{tickers}}. Regístrala con npm run instrument:set-issuer -w nw-tracker-server."
       },
       "assetsTitle": "13 · Ganancias de capital: cartera y ventas",
       "dividendsTitle": "10 · Dividendos",
+      "interestTitle": "11 · Intereses",
       "table": {
         "ticker": "Símbolo",
         "name": "Instrumento",
@@ -3305,7 +3308,12 @@
         "value": "Valor al 31-dic",
         "issuer": "Dirección del emisor",
         "taxPaid": "Impuesto pagado en el exterior",
-        "dividends": "Dividendos brutos"
+        "dividends": "Dividendos brutos",
+        "payer": "Pagador",
+        "payerTaxId": "Identificador tributario",
+        "country": "País",
+        "interestUsd": "Intereses (USD)",
+        "interest": "Intereses"
       },
       "download": "Descargar el archivo (CSV)",
       "downloadFailed": "No se pudo descargar el archivo: {{message}}",

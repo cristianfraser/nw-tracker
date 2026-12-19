@@ -32,8 +32,8 @@ export const FOREIGN_BROKER_COUNTRY: Readonly<Record<string, TaxCountry>> = { ib
  * Where a broker's cash in a currency earns its interest, by `broker_cash` param, when that is not
  * the broker's own country: Fintual's and Racional's dollars are swept at their US custodian
  * (Fintual's at Alpaca — the «Cash Interest … Sweep» line of its Alpaca cartola —; Racional lists
- * that interest as foreign income, operación 11 «Intereses» of its DJ 1929, docs/dj1929-plan.md
- * question 3). The demo's broker is Racional. Their peso cash stays Chilean.
+ * that interest as foreign income, operación 11 «Intereses» of its DJ 1929, which the app's 1929
+ * writes per payer, `dj1929InterestPayers.ts`; docs/dj1929-plan.md question 3). The demo's broker is Racional. Their peso cash stays Chilean.
  */
 export const BROKER_CASH_INTEREST_COUNTRY: Readonly<Record<string, TaxCountry>> = {
   "fintual|usd": "US", // convention-ok: the dollar side of a Chilean broker is held in the US

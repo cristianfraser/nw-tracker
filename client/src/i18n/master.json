@@ -10045,6 +10045,10 @@
         "en": "Missing facts",
         "es": "Faltan datos"
       },
+      "summaryInterest": {
+        "en": "interest {{value}}",
+        "es": "intereses {{value}}"
+      },
       "summaryNone": {
         "en": "Nothing to declare",
         "es": "Nada que declarar"
@@ -10090,6 +10094,10 @@
           "en": "No instrument name on file: {{tickers}}.",
           "es": "Sin nombre de instrumento registrado: {{tickers}}."
         },
+        "interest_payer_missing": {
+          "en": "No payer on file for this interest: {{tickers}}. Set it with npm run dj1929:set-interest-payer -w nw-tracker-server.",
+          "es": "Sin pagador registrado para estos intereses: {{tickers}}. Regístralo con npm run dj1929:set-interest-payer -w nw-tracker-server."
+        },
         "issuer_missing": {
           "en": "No issuer address on file for these dividend payers: {{tickers}}. Set it with npm run instrument:set-issuer -w nw-tracker-server.",
           "es": "Sin dirección del emisor para estos pagadores de dividendos: {{tickers}}. Regístrala con npm run instrument:set-issuer -w nw-tracker-server."
@@ -10102,6 +10110,10 @@
       "dividendsTitle": {
         "en": "10 · Dividends",
         "es": "10 · Dividendos"
+      },
+      "interestTitle": {
+        "en": "11 · Interest",
+        "es": "11 · Intereses"
       },
       "table": {
         "ticker": {
@@ -10143,6 +10155,26 @@
         "dividends": {
           "en": "Gross dividends",
           "es": "Dividendos brutos"
+        },
+        "payer": {
+          "en": "Payer",
+          "es": "Pagador"
+        },
+        "payerTaxId": {
+          "en": "Tax ID",
+          "es": "Identificador tributario"
+        },
+        "country": {
+          "en": "Country",
+          "es": "País"
+        },
+        "interestUsd": {
+          "en": "Interest (USD)",
+          "es": "Intereses (USD)"
+        },
+        "interest": {
+          "en": "Interest",
+          "es": "Intereses"
         }
       },
       "download": {

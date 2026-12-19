@@ -33,13 +33,13 @@ function RowName({ row }: { row: Dj1929BrokerRow }) {
   );
 }
 
-function BrokerRows({ rows, operation }: { rows: Dj1929BrokerRow[]; operation: 13 | 10 }) {
+function BrokerRows({ rows, operation }: { rows: Dj1929BrokerRow[]; operation: 13 | 10 | 11 }) {
   const { t } = useTranslation();
   if (rows.length === 0) return null;
   const col = (key: Dj1929BrokerField["field"], header: string) => ({ key, header, cell: (r: Dj1929BrokerRow): ReactNode => <FigureCell f={fieldOf(r, key)} /> });
   const common = {
     rows,
-    rowKey: (r: Dj1929BrokerRow) => `${r.tax_id}:${r.ticker ?? ""}:${r.only ?? ""}`,
+    rowKey: (r: Dj1929BrokerRow) => `${r.operation}:${r.tax_id ?? ""}:${r.ticker ?? ""}:${r.only ?? ""}`,
     name: { header: t("taxReturn.dj1929.table.name"), cell: (r: Dj1929BrokerRow) => <RowName row={r} /> },
     rowClassName: (r: Dj1929BrokerRow) => (r.only != null || r.fields.some((f) => f.differs) ? styles.mismatch : undefined),
   };
@@ -49,6 +49,8 @@ function BrokerRows({ rows, operation }: { rows: Dj1929BrokerRow[]; operation: 1
       columns={[col("gains", t("taxReturn.dj1929.table.gains")), col("losses", t("taxReturn.dj1929.table.losses"))]}
       headline={col("value_dec31", t("taxReturn.dj1929.table.value"))}
     />
+  ) : operation === 11 ? (
+    <TaxDetailList {...common} columns={[]} headline={col("interest", t("taxReturn.dj1929.table.interest"))} />
   ) : (
     <TaxDetailList {...common} columns={[col("tax_paid", t("taxReturn.dj1929.table.taxPaid"))]} headline={col("dividends", t("taxReturn.dj1929.table.dividends"))} />
   );
@@ -81,6 +83,7 @@ function BrokerBlock({ b }: { b: Dj1929BrokerComparison }) {
             <p className={cn(styles.notice, styles.quiet)}>{t("taxReturn.dj1929.brokers.figureHint")}</p>
             <BrokerRows rows={b.rows.filter((r) => r.operation === 13)} operation={13} />
             <BrokerRows rows={b.rows.filter((r) => r.operation === 10)} operation={10} />
+            <BrokerRows rows={b.rows.filter((r) => r.operation === 11)} operation={11} />
           </>
         )
       ) : null}

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { Dj1929CsvRow } from "nw-tracker-contracts/formats/dj1929Csv";
-import { compareDj1929Broker, type Dj1929BrokerAppRow, type Dj1929Rate } from "./brokerCompare.js";
+import { compareDj1929Broker, type Dj1929BrokerAppInterest, type Dj1929BrokerAppRow, type Dj1929Rate } from "./brokerCompare.js";
 
 const APP_RATE: Dj1929Rate = { date: "2025-12-31", clp: 900 };
 const BROKER_RATE: Dj1929Rate = { date: "2026-01-02", clp: 910 };
@@ -52,8 +52,12 @@ const dividend = (gross: number, tax: number): Dj1929CsvRow => ({
   taxPaidClp: tax,
 });
 const file = (rows: Dj1929CsvRow[]) => ({ broker: "zzbroker", fileName: "dj1929.csv", receivedAt: "2026-03-20T12:00:00Z", rows });
-const compare = (rows: Dj1929CsvRow[], appRows = [app()]) =>
-  compareDj1929Broker({ file: file(rows), app: appRows, appRate: APP_RATE, rates: RATES, priceDates: PRICE_DATES });
+const compare = (rows: Dj1929CsvRow[], appRows = [app()], appInterest: Dj1929BrokerAppInterest | null = null) =>
+  compareDj1929Broker({ file: file(rows), app: appRows, appInterest, appRate: APP_RATE, rates: RATES, priceDates: PRICE_DATES });
+const interest = (clp: number, name = "SWEEP", taxId: string | null = null): Dj1929CsvRow => ({
+  operation: 11, name, taxId, country: "US", domicile: null, city: null, interestClp: clp, taxPaidClp: null,
+});
+const appInterest: Dj1929BrokerAppInterest = { name: "ZZ Clearing LLC", taxId: "12-3456789", country: "US", creditsUsd: [1.004, 2.006] };
 
 describe("compareDj1929Broker", () => {
   it("agrees at the app's own basis and names no basis", () => {
@@ -102,5 +106,24 @@ describe("compareDj1929Broker", () => {
     const big = [app({ units: 1, dividends: [], closes: [{ date: "2025-12-31", priceUsd: 6000 }] })];
     expect(compare([asset(5_400_030)], big).status).toBe("agrees");
     expect(compare([asset(5_400_100)], big).status).toBe("differs");
+  });
+
+  it("holds the broker's interest to the app's at the basis it found, each credit rounded, whatever the payer's name", () => {
+    // Basis 910 (from the asset row): round(1.004×910) + round(2.006×910) = 914 + 1825 = 2739
+    const r = compare([asset(185640), dividend(2330, 355), interest(2739)], [app()], appInterest);
+    expect(r.status).toBe("agrees");
+    const row = r.rows.find((x) => x.operation === 11);
+    expect(row).toMatchObject({ tax_id: "12-3456789", name: "ZZ Clearing LLC", only: null });
+    expect(row?.fields[0]).toMatchObject({ field: "interest", app: 904 + 1805, app_at_broker_basis: 2739, informed: 2739, differs: false });
+    // Within one peso per credit; beyond it differs.
+    expect(compare([asset(185640), dividend(2330, 355), interest(2741)], [app()], appInterest).status).toBe("agrees");
+    expect(compare([asset(185640), dividend(2330, 355), interest(2745)], [app()], appInterest).status).toBe("differs");
+  });
+
+  it("interest on one side only differs", () => {
+    expect(compare([asset(180000), dividend(2304, 351)], [app()], appInterest).rows.find((x) => x.operation === 11)?.only).toBe("app");
+    const onlyFile = compare([asset(180000), dividend(2304, 351), interest(500)]);
+    expect(onlyFile.status).toBe("differs");
+    expect(onlyFile.rows.find((x) => x.operation === 11)).toMatchObject({ only: "file", name: "SWEEP", tax_id: null });
   });
 });

@@ -5,7 +5,8 @@ import { defineIngestKind } from "../defineKind.js";
  * A broker's DJ 1929 importer file (docs/dj1929-plan.md phase 4): the rows the broker computed for
  * its own share of the owner's Sección B, read with `parseDj1929Csv`. The server stores them as the
  * broker's reading for that año tributario (a second file with other bytes replaces the first),
- * fills an issuer address the registry lacks from a dividend row, and later holds the app's own
+ * fills an issuer address the registry lacks from a dividend row and an interest payer the app lacks
+ * from an interest row, and later holds the app's own
  * 1929 to them (phase 5). It never writes a movement.
  */
 
@@ -18,12 +19,24 @@ export const dj1929FileRowSchema = z.discriminatedUnion("operation", [
   z
     .object({ operation: z.literal(10), name: text, taxId: text, country, domicile: text, city: text, dividendsClp: pesos, taxPaidClp: pesos })
     .strict(),
+  z
+    .object({
+      operation: z.literal(11),
+      name: text,
+      taxId: text.nullable(),
+      country,
+      domicile: text.nullable(),
+      city: text.nullable(),
+      interestClp: pesos,
+      taxPaidClp: pesos.nullable(),
+    })
+    .strict(),
 ]);
 
 export const brokerDj1929FileKind = defineIngestKind({
   kind: "broker.dj1929_file",
   schema_version: 1,
-  description: "A broker's DJ 1929 importer file for one año tributario: its asset (13) and dividend (10) rows.",
+  description: "A broker's DJ 1929 importer file for one año tributario: its asset (13), dividend (10) and interest (11) rows.",
   ref: "document",
   payload: z
     .object({
@@ -62,6 +75,18 @@ export type BrokerDj1929FileApplyDetails = {
     city: string;
     /** The address on file when it `differs`. */
     on_file: { domicile: string; city: string } | null;
+  }[];
+  /**
+   * One entry per interest row: what it did to this broker's interest payer (`dj1929_interest_payers`).
+   * Optional: an older server leaves it out.
+   */
+  interest_payers?: {
+    name: string;
+    tax_id: string | null;
+    country: string;
+    /** `set`: written (none was on file); `same`: on file and equal; `differs`: on file and different, left as it is. */
+    outcome: "set" | "same" | "differs";
+    on_file: { name: string; tax_id: string | null; country: string } | null;
   }[];
   /**
    * The file held to the app's own DJ 1929 rows at this broker after the write (docs/dj1929-plan.md

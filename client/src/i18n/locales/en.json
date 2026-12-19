@@ -3279,6 +3279,7 @@
       "provisional": "The income year is still open: holdings are valued today and the figures still move. The file is offered once the year closes.",
       "summary": "{{rows}} · value {{value}}",
       "summaryBlocked": "Missing facts",
+      "summaryInterest": "interest {{value}}",
       "summaryNone": "Nothing to declare",
       "summaryNotRequired": "Not required",
       "summaryFailed": "Could not load",
@@ -3291,10 +3292,12 @@
         "dividend_detail_pending": "Dividends without their gross and withholding detail: {{tickers}}. A sworn statement takes no estimate.",
         "isin_missing": "No ISIN on file: {{tickers}}. Set it with npm run instrument:set-isin -w nw-tracker-server.",
         "name_missing": "No instrument name on file: {{tickers}}.",
+        "interest_payer_missing": "No payer on file for this interest: {{tickers}}. Set it with npm run dj1929:set-interest-payer -w nw-tracker-server.",
         "issuer_missing": "No issuer address on file for these dividend payers: {{tickers}}. Set it with npm run instrument:set-issuer -w nw-tracker-server."
       },
       "assetsTitle": "13 · Capital gains: holdings and sales",
       "dividendsTitle": "10 · Dividends",
+      "interestTitle": "11 · Interest",
       "table": {
         "ticker": "Symbol",
         "name": "Instrument",
@@ -3305,7 +3308,12 @@
         "value": "Value 31-Dec",
         "issuer": "Issuer address",
         "taxPaid": "Tax paid abroad",
-        "dividends": "Gross dividends"
+        "dividends": "Gross dividends",
+        "payer": "Payer",
+        "payerTaxId": "Tax ID",
+        "country": "Country",
+        "interestUsd": "Interest (USD)",
+        "interest": "Interest"
       },
       "download": "Download the file (CSV)",
       "downloadFailed": "The file could not be downloaded: {{message}}",

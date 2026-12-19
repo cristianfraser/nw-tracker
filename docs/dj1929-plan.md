@@ -270,7 +270,7 @@ Sources read: the SII's DJ 1929 instructions (AT2025,
 these points), Circular 31 de 2021 (art. 41 A / 41 B), SII FAQs 6953 and 6962, Res. Ex. 123/2025
 (deadline), Fintual's help articles (7010875 «guía paso a paso … 1929», 7011262, 8991767, 13764983)
 and Racional's (6010953 «paso a paso para declarar mis stocks», 7183034, 6104285, 9247904). Every
-decision below, taken or deferred, is checked again in April 2027 (§ «April 2027 review»).
+decision below, taken or deferred, is checked again in the tax season (§ «Tax season review»).
 
 1. **Rate.** The 1929's own instructions now say it outright (Sección B): «el tipo de cambio o
    paridad vigente al 31 de diciembre del año respectivo que se informa, según publicación del
@@ -295,13 +295,25 @@ decision below, taken or deferred, is checked again in April 2027 (§ «April 20
    Chilean, so 1104 left it out. **Done 2026-12-19:** a broker cash's `interestCountry`
    (`BROKER_CASH_INTEREST_COUNTRY`, `taxFacts/payers.ts`) puts their dollar interest in 1104; the
    open AT2027 draft gains its 1104 interest; no filed year and no 1040 moves.
-   **Operación 11 is not built:** the SII's row (`instruccionesDJ1929.pdf` AT2025) names the
+   **Operación 11, built 2026-12-19:** the SII's row (`instruccionesDJ1929.pdf` AT2025) names the
    entity «pagadora de la renta», its Tax-ID «que tuviera» and country, no domicile or city (those
    are for operations 5, 9, 10 and 21), the gross in «Rentas del exterior»; Racional's help prints
    the instrument name, a Tax-ID and an address marked «Solo SWEEP» and names no payer (its
-   custodian is unconfirmed; one third-party page says DriveWealth). The payer's name and tax id
-   are read from Racional's first file in April, then the row is built (layout, kind schema, the
-   rows table's `operation` CHECK, the comparer, the section).
+   custodian is unconfirmed; one third-party page says DriveWealth). So the payer is a fact
+   (`dj1929_interest_payers`, migration 456, keyed `broker:<slug>` / `bank:<issuer>` by who stands
+   behind the account), never derived: set by hand (`npm run dj1929:set-interest-payer -w
+   nw-tracker-server`, report-first; no arguments lists the payers) or filled from a broker file's
+   interest row when none is on file (a differing one is reported, never overwritten). The build
+   writes one row per payer of the F22's foreign interest lines (dollars summed, × the year-end
+   observado; no address, no tax paid) and is `blocked` (`interest_payer_missing`) until each payer
+   has one; the brokers' files carry interest rows (an empty tax id allowed, address optional,
+   field 19 optional), and the comparer holds a broker's interest rows, summed, against the app's
+   interest at that broker, each credit rounded at the basis rate, within 1 peso per credit,
+   matched by operation (the names differ: the app's payer, the broker's «SWEEP»). Bank interest
+   is never compared. Left for the tax season: the payer's name and tax id as Racional's file
+   prints them (and Fintual's, if its AT2027 file has an interest row: if it has none while the app
+   has interest at Fintual, the comparison differs on that row — decide then whether that is a
+   broker omission or a reason to compare interest only when the file lists it).
 4. **London / Irish ETFs.** In scope: «inversiones, cualquiera sea su naturaleza» in shares or
    cuotas of a foreign entity; country `IE`. See 10 for the tax id.
 5. **US retirement accounts and the HSA.** No text names them; the scope words are broad and the
@@ -317,41 +329,53 @@ decision below, taken or deferred, is checked again in April 2027 (§ «April 20
    (its help names only the column). Racional ships «reporte-operaciones-stocks-<year>.csv» in the
    app («Declaración en Chile») and by mail before 15 April, says «Agrega una fila por operación»
    and «No edites el archivo CSV». **Recommendation: keep the tax id, then the name**; read the
-   first real Racional file in April and pin it as a fixture.
+   first real Racional file in the tax season and pin it as a fixture.
 9. **One instrument at two brokers.** The SII is silent (a row = operación + entity). Fintual tells
    the client to «agregar nuevas filas en la Sección B según te hayan informado las otras
    instituciones» — appending, which would give one row per broker. **Recommendation: keep one
-   row per entity, summed** (what the row is), and look in April whether both brokers report the
+   row per entity, summed** (what the row is), and look in the tax season whether both brokers report the
    same security; if they do and the SII's importer refuses a repeated entity, that decides it.
 10. **A non-US security's tax id.** The instructions: «el código de identificación tributaria que
     tuviera la entidad extranjera» — the entity's, if it has one; nothing names the ISIN. Brokers
     print a security identifier for US shares (the CUSIP, not the issuer's EIN), so they read the
     column as the security's id. **Recommendation: print the ISIN for a non-US security** (it
     unblocks LIN, CCJ, CSPX and VWRA), confirmed or replaced by what Fintual prints for LIN in its
-    April file. **Built 2026-12-19** (`dj1929TaxIdOfIsin`; country = the ISIN's prefix; a broker
+    AT2027 file. **Built 2026-12-19** (`dj1929TaxIdOfIsin`; country = the ISIN's prefix; a broker
     file's row matches the registry by the same id). If Fintual prints another id for LIN, its
     AT2027 comparison differs on that row: follow the file then.
 11. **Which day dates a dividend.** Rentas are «percibidas o devengadas»; Circular 31 converts on
     «el día en que se han percibido o devengado». A person's global complementario is on what was
     received. **Recommendation: keep the payment day** (the F22's); a broker that dates by record
-    date is a difference to read in April, only in a year with a December record date paid in
+    date is a difference to read in the tax season, only in a year with a December record date paid in
     January.
 
 Deadline: 30 June of the año tributario (Res. Ex. 123/2025 for AT2026; AT2027's Res. 135/2026 not
 confirmed). The SII's importer layout is not published as a text found here; the fixtures stand in.
 
-## April 2027 review (AT2027)
+## Tax season review (AT2027)
 
-When both brokers' files are in — Fintual's mail around 30 March, Racional's before 15 April —
-and before filing (deadline 30 June), check again every decision above, the taken ones too:
+Pre-tax season (now → March): set what blocks the open year (`interest_payer_missing` for each
+payer the F22's foreign interest names, issuers, dividend detail), so the year builds the day it
+closes. Tax season: when both brokers' files are in — Fintual's mail around 30 March, Racional's
+before 15 April — and before filing (deadline 30 June), check again every decision above, the
+taken ones too:
 
 - **Rates:** which observado each broker used this year (the page's basis note: date and rate),
   and the close date for the value; whether the app's 31 December observado still matches the
   SII's instruction text for AT2027.
 - **Racional's file:** its layout against the fixture (field count, Tax-ID, «una fila por
-  operación»), whether it lists sweep interest (operación 11) — its Nombre, Tax-ID, País and
-  whether it fills the address the SII leaves blank —, and whether it agrees. Then build the app's
-  operación 11 rows (question 3).
+  operación»), whether it lists sweep interest (operación 11) — its Nombre, Tax-ID, País, whether
+  it fills the address the SII leaves blank and what it puts in field 19 —, and whether it agrees.
+  Its interest row fills `broker:racional`'s payer when none was set — check that what it filled
+  names an entity (the help suggests it prints the instrument, «SWEEP/cash», which the SII's
+  «entidad pagadora» is not) before downloading the app's file; one set by hand is kept and the
+  importer prints the difference without failing (question 3).
+- **Interest-only file:** a broker file with interest rows and no asset or dividend row gives the
+  comparer no row to find its basis from, so a broker converting at January's rate reads as
+  differing; look at it then.
+- **Interest rows:** whether Fintual's file lists its sweep interest (operación 11); whether the
+  SII's importer accepts an interest row with an empty tax id (the bank's, if it has none on file);
+  each broker's interest against the app's at its basis (question 3).
 - **LIN** in Fintual's file: what it prints as Tax-ID (question 10) and the country.
 - **Gains:** any sale at a broker in 2026 — which frame its file used (question 2).
 - **Overlap:** a security at both brokers, and how the merged file should carry it (question 9).

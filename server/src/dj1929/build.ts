@@ -20,6 +20,12 @@
  * - **Dividends:** gross and withholding in dollars × the year-end observado, per security, as
  *   `f22/resident.ts` converts them for 1104 / 748. A dividend without its broker detail is
  *   pending on the F22; on a sworn declaration it stops the build.
+ * - **Interest** (operación 11, plan question 3): the F22's foreign interest lines (1104: a broker's
+ *   swept dollars, a foreign bank), one row per payer behind the accounts (`interestPayerKey`),
+ *   the dollars summed then × the year-end observado; name, tax id and country from
+ *   `dj1929_interest_payers` (`npm run dj1929:set-interest-payer -w nw-tracker-server`, or a
+ *   broker's own file); no address (the SII asks none for this operation), no tax paid (none is
+ *   withheld from a non-US person's portfolio interest).
  * - **Tax id:** the CUSIP a US ISIN carries (`dj1929TaxIdOfIsin`), as the brokers print it; a non-US
  *   security's is its ISIN (plan question 10), country the ISIN's. Name from the registry, address from
  *   `instrument_issuers` (`npm run instrument:set-issuer -w nw-tracker-server`).
@@ -34,6 +40,7 @@ import type {
   Dj1929AssetRow,
   Dj1929BrokerComparison,
   Dj1929DividendRow,
+  Dj1929InterestRow,
   Dj1929Payload,
   Dj1929ProblemCode,
 } from "nw-tracker-contracts/dto/taxReturn";
@@ -41,9 +48,10 @@ import { accountHoldingQtyAt } from "../accountValue.js";
 import { db } from "../db.js";
 import { equityBrokerHoldings } from "../equityBrokerHoldings.js";
 import { loadAccountPayers } from "../taxFacts/payers.js";
-import { compareDj1929Broker, type Dj1929BrokerAppRow, type Dj1929Rate, type Dj1929StoredFile } from "./brokerCompare.js";
+import { compareDj1929Broker, type Dj1929BrokerAppInterest, type Dj1929BrokerAppRow, type Dj1929Rate, type Dj1929StoredFile } from "./brokerCompare.js";
 import { holdingPriceAt } from "../holdingPrices.js";
 import { instrumentIssuers } from "../instrumentIssuers.js";
+import { brokerOfInterestPayerKey, dj1929InterestPayers } from "../dj1929InterestPayers.js";
 import { marketSymbol } from "../marketSymbols.js";
 import { foreignEquityAccounts } from "../f22/foreignShares.js";
 import type { F22Draft } from "../f22/types.js";
@@ -55,6 +63,7 @@ const PROBLEM_ORDER: readonly Dj1929ProblemCode[] = [
   "isin_missing",
   "name_missing",
   "issuer_missing",
+  "interest_payer_missing",
 ];
 
 /** A peso figure is compared unrounded: a cent absorbs float noise from summing in another order, never a real difference. */
@@ -85,6 +94,8 @@ export type Dj1929Facts = {
   holdings: readonly Dj1929Holding[];
   symbols: ReadonlyMap<string, { name: string | null; isin: string | null }>;
   issuers: ReadonlyMap<string, { domicile: string; city: string }>;
+  /** The interest payers on file, by payer key (`dj1929_interest_payers`). */
+  interestPayers: ReadonlyMap<string, { name: string; taxId: string | null; country: string }>;
   /** The brokers' files stored for the año tributario. */
   brokerFiles: readonly Dj1929StoredFile[];
   /** The comparison's basis inputs: null for an open year or a year with no broker file stored. */
@@ -92,7 +103,10 @@ export type Dj1929Facts = {
 };
 
 /** The draft fields the 1929 reads. */
-export type Dj1929Draft = Pick<F22Draft, "taxYear" | "incomeYear" | "provisional" | "regime" | "yearEndObservado" | "dividends" | "foreignShares">;
+export type Dj1929Draft = Pick<
+  F22Draft,
+  "taxYear" | "incomeYear" | "provisional" | "regime" | "yearEndObservado" | "dividends" | "foreignShares" | "foreignInterest"
+>;
 
 /** Units and close of one account on `ymd`; null when it holds nothing. Throws on a held position with no dollar price. */
 function holdingAt(accountId: number, ticker: string, ymd: string, settled: boolean): Dj1929Holding | null {
@@ -134,14 +148,14 @@ const stmtFiles = db.prepare(
   `SELECT f.id, f.broker, f.file_name, f.received_at FROM broker_dj1929_files f WHERE f.tax_year = ? ORDER BY f.broker`
 );
 const stmtFileRows = db.prepare(
-  `SELECT operation, name, tax_id, country, domicile, city, value_dec31_minor, gains_minor, losses_minor, dividends_minor, tax_paid_minor
+  `SELECT operation, name, tax_id, country, domicile, city, value_dec31_minor, gains_minor, losses_minor, dividends_minor, tax_paid_minor, interest_minor
    FROM broker_dj1929_rows WHERE file_id = ? ORDER BY ordinal`
 );
 
 type FileRowDb = {
   operation: number;
   name: string;
-  tax_id: string;
+  tax_id: string | null;
   country: string;
   domicile: string | null;
   city: string | null;
@@ -150,6 +164,7 @@ type FileRowDb = {
   losses_minor: number | null;
   dividends_minor: number | null;
   tax_paid_minor: number | null;
+  interest_minor: number | null;
 };
 
 const need = (v: number | string | null, what: string): number | string => {
@@ -164,11 +179,19 @@ function loadStoredBrokerFiles(taxYear: number): Dj1929StoredFile[] {
     broker: f.broker,
     fileName: f.file_name,
     receivedAt: f.received_at,
-    rows: (stmtFileRows.all(f.id) as FileRowDb[]).map((r) =>
-      r.operation === 13
-        ? { operation: 13 as const, name: r.name, taxId: r.tax_id, country: r.country, valueDec31Clp: Number(need(r.value_dec31_minor, "value")), gainsClp: Number(need(r.gains_minor, "gains")), lossesClp: Number(need(r.losses_minor, "losses")) }
-        : { operation: 10 as const, name: r.name, taxId: r.tax_id, country: r.country, domicile: String(need(r.domicile, "domicile")), city: String(need(r.city, "city")), dividendsClp: Number(need(r.dividends_minor, "dividends")), taxPaidClp: Number(need(r.tax_paid_minor, "tax paid")) }
-    ),
+    rows: (stmtFileRows.all(f.id) as FileRowDb[]).map((r): Dj1929CsvRow => {
+      if (r.operation === 11) {
+        return { operation: 11, name: r.name, taxId: r.tax_id, country: r.country, domicile: r.domicile, city: r.city, interestClp: Number(need(r.interest_minor, "interest")), taxPaidClp: r.tax_paid_minor };
+      }
+      const taxId = String(need(r.tax_id, "tax id"));
+      if (r.operation === 13) {
+        return { operation: 13, name: r.name, taxId, country: r.country, valueDec31Clp: Number(need(r.value_dec31_minor, "value")), gainsClp: Number(need(r.gains_minor, "gains")), lossesClp: Number(need(r.losses_minor, "losses")) };
+      }
+      if (r.operation === 10) {
+        return { operation: 10, name: r.name, taxId, country: r.country, domicile: String(need(r.domicile, "domicile")), city: String(need(r.city, "city")), dividendsClp: Number(need(r.dividends_minor, "dividends")), taxPaidClp: Number(need(r.tax_paid_minor, "tax paid")) };
+      }
+      throw new Error(`DJ 1929 broker file ${f.file_name}: stored row of operation ${r.operation}`);
+    }),
   }));
 }
 
@@ -241,6 +264,7 @@ export function loadDj1929Facts(draft: Dj1929Draft, todayYmd: string, opts: { co
     holdings,
     symbols,
     issuers: instrumentIssuers([...tickers]),
+    interestPayers: dj1929InterestPayers(new Set(draft.foreignInterest.lines.map((l) => l.payerKey))),
     brokerFiles,
     compare,
   };
@@ -336,6 +360,15 @@ export function assembleDj1929(draft: Dj1929Draft, facts: Dj1929Facts | null): D
     e.withholdingUsd += d.withholdingUsd;
   }
 
+  const interestByPayer = new Map<string, { accountIds: Set<number>; usd: number }>();
+  for (const l of draft.foreignInterest.lines) {
+    let p = interestByPayer.get(l.payerKey);
+    if (!p) interestByPayer.set(l.payerKey, (p = { accountIds: new Set(), usd: 0 }));
+    p.accountIds.add(l.accountId);
+    p.usd += l.usd;
+  }
+  for (const key of interestByPayer.keys()) if (!facts.interestPayers.has(key)) problem("interest_payer_missing", key);
+
   const entries = [...acc.values()].sort((a, b) => a.ticker.localeCompare(b.ticker));
   const issuers = facts.issuers;
   const facts13 = new Map<string, { name: string; taxId: string; country: string }>();
@@ -354,9 +387,9 @@ export function assembleDj1929(draft: Dj1929Draft, facts: Dj1929Facts | null): D
     return { ...base, status: "blocked", reason: null, problems: list, valued_on: valuedOn, rows: [], totals: null, brokers: notCompared(facts) };
   }
 
-  assertDj1929AgreesWithF22(draft, entries, rate);
+  assertDj1929AgreesWithF22(draft, entries, interestByPayer, rate);
 
-  const rows: (Dj1929AssetRow | Dj1929DividendRow)[] = [];
+  const rows: (Dj1929AssetRow | Dj1929DividendRow | Dj1929InterestRow)[] = [];
   for (const e of entries) {
     const f = requireFact(facts13, e.ticker);
     rows.push({
@@ -393,8 +426,22 @@ export function assembleDj1929(draft: Dj1929Draft, facts: Dj1929Facts | null): D
       tax_paid_clp: Math.round(e.withholdingUsd * rate),
     });
   }
+  for (const [key, p] of [...interestByPayer.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const payer = requireFact(facts.interestPayers, key);
+    rows.push({
+      operation: 11,
+      payer_key: key,
+      name: payer.name,
+      tax_id: payer.taxId,
+      country: payer.country,
+      account_ids: [...p.accountIds].sort((a, b) => a - b),
+      interest_usd: p.usd,
+      interest_clp: Math.round(p.usd * rate),
+    });
+  }
   const assets = rows.filter((r): r is Dj1929AssetRow => r.operation === 13);
   const dividends = rows.filter((r): r is Dj1929DividendRow => r.operation === 10);
+  const interest = rows.filter((r): r is Dj1929InterestRow => r.operation === 11);
   const sum = <R>(xs: readonly R[], f: (r: R) => number) => xs.reduce((s, r) => s + f(r), 0);
   return {
     ...base,
@@ -409,6 +456,7 @@ export function assembleDj1929(draft: Dj1929Draft, facts: Dj1929Facts | null): D
       losses_clp: sum(assets, (r) => r.losses_clp),
       dividends_clp: sum(dividends, (r) => r.dividends_clp),
       tax_paid_clp: sum(dividends, (r) => r.tax_paid_clp),
+      interest_clp: sum(interest, (r) => r.interest_clp),
     },
     brokers: compareWithBrokers(draft, facts, facts13),
   };
@@ -435,10 +483,37 @@ function compareWithBrokers(
   const compare = facts.compare;
   if (compare == null) return notCompared(facts);
   const byBroker = appRowsByBroker(draft, facts, compare, facts13);
+  const interest = appInterestByBroker(draft, facts);
   const priceDates = [...new Set([...compare.closes.values()].flatMap((cs) => cs.map((c) => c.date)))].sort();
   return facts.brokerFiles.map((file) =>
-    compareDj1929Broker({ file, app: byBroker.get(file.broker) ?? [], appRate: compare.yearEndRate, rates: compare.rates, priceDates })
+    compareDj1929Broker({
+      file,
+      app: byBroker.get(file.broker) ?? [],
+      appInterest: interest.get(file.broker) ?? null,
+      appRate: compare.yearEndRate,
+      rates: compare.rates,
+      priceDates,
+    })
   );
+}
+
+/**
+ * The app's interest at each broker (payer `broker:<slug>`): its payer fact and every credit in
+ * dollars. A bank's interest is no broker's and is never compared.
+ */
+function appInterestByBroker(draft: Dj1929Draft, facts: Dj1929Facts): Map<string, Dj1929BrokerAppInterest> {
+  const out = new Map<string, Dj1929BrokerAppInterest & { creditsUsd: number[] }>();
+  for (const l of draft.foreignInterest.lines) {
+    const broker = brokerOfInterestPayerKey(l.payerKey);
+    if (broker == null) continue;
+    let a = out.get(broker);
+    if (!a) {
+      const payer = requireFact(facts.interestPayers, l.payerKey);
+      out.set(broker, (a = { name: payer.name, taxId: payer.taxId, country: payer.country, creditsUsd: [] }));
+    }
+    a.creditsUsd.push(l.usd);
+  }
+  return out;
 }
 
 /** The app's Sección B split per broker (null: what no broker's cash traded), in the comparer's dollars. */
@@ -500,21 +575,32 @@ function appRowsByBroker(
 export function dj1929AppRowsByBroker(
   draft: Dj1929Draft,
   todayYmd: string
-): { yearEndRate: Dj1929Rate; rows: Map<string | null, Dj1929BrokerAppRow[]> } | null {
+): { yearEndRate: Dj1929Rate; rows: Map<string | null, Dj1929BrokerAppRow[]>; interest: Map<string, Dj1929BrokerAppInterest> } | null {
   if (draft.regime !== "resident" || draft.provisional) return null;
   const facts = loadDj1929Facts(draft, todayYmd, { compare: true });
   const payload = assembleDj1929(draft, facts);
   if (payload.status !== "built" || payload.rows.length === 0 || facts.compare == null) return null;
-  const facts13 = new Map(payload.rows.map((r) => [r.ticker.toUpperCase(), { name: r.name, taxId: r.tax_id }]));
-  return { yearEndRate: facts.compare.yearEndRate, rows: appRowsByBroker(draft, facts, facts.compare, facts13) };
+  const facts13 = new Map(
+    payload.rows.flatMap((r) => (r.operation === 11 ? [] : [[r.ticker.toUpperCase(), { name: r.name, taxId: r.tax_id }] as const]))
+  );
+  return {
+    yearEndRate: facts.compare.yearEndRate,
+    rows: appRowsByBroker(draft, facts, facts.compare, facts13),
+    interest: appInterestByBroker(draft, facts),
+  };
 }
 
 /**
  * The rows hold what the F22 declares, before rounding: Σ gains − Σ losses = the foreign share
  * sales under the default frame, Σ gross and Σ withholding = the detailed dividends × the observado
- * (`f22/resident.ts`'s 1104 / 748 parts). Both read the draft's own facts, so a difference is a bug.
+ * (`f22/resident.ts`'s 1104 / 748 parts), Σ interest = the foreign interest (1104's interest part). Both read the draft's own facts, so a difference is a bug.
  */
-function assertDj1929AgreesWithF22(draft: Dj1929Draft, entries: readonly TickerAcc[], rate: number): void {
+function assertDj1929AgreesWithF22(
+  draft: Dj1929Draft,
+  entries: readonly TickerAcc[],
+  interestByPayer: ReadonlyMap<string, { usd: number }>,
+  rate: number
+): void {
   const sales = entries.reduce((s, e) => s + e.gainsClp - e.lossesClp, 0);
   const f22Sales = draft.foreignShares.totalClp[draft.foreignShares.defaultMode];
   const detailed = draft.dividends.filter((d) => d.grossUsd != null && d.withholdingUsd != null);
@@ -526,14 +612,18 @@ function assertDj1929AgreesWithF22(draft: Dj1929Draft, entries: readonly TickerA
   if (Math.abs(sales - f22Sales) > AGREE_EPS_CLP) off.push(`sales ${sales} vs F22 ${f22Sales}`);
   if (Math.abs(gross - f22Gross) > AGREE_EPS_CLP) off.push(`dividends ${gross} vs F22 ${f22Gross}`);
   if (Math.abs(tax - f22Tax) > AGREE_EPS_CLP) off.push(`withholding ${tax} vs F22 ${f22Tax}`);
+  const interest = [...interestByPayer.values()].reduce((s, p) => s + p.usd, 0) * rate;
+  const f22Interest = draft.foreignInterest.usd * rate;
+  if (Math.abs(interest - f22Interest) > AGREE_EPS_CLP) off.push(`interest ${interest} vs F22 ${f22Interest}`);
   if (off.length > 0) throw new Error(`DJ 1929 AT${draft.taxYear} disagrees with the F22: ${off.join("; ")}`);
 }
 
 /** The payload's rows in the SII importer's shape (`formatDj1929Csv`). */
 export function dj1929CsvRows(payload: Dj1929Payload): Dj1929CsvRow[] {
-  return payload.rows.map((r) =>
-    r.operation === 13
-      ? { operation: 13, name: r.name, taxId: r.tax_id, country: r.country, valueDec31Clp: r.value_dec31_clp, gainsClp: r.gains_clp, lossesClp: r.losses_clp }
-      : { operation: 10, name: r.name, taxId: r.tax_id, country: r.country, domicile: r.domicile, city: r.city, dividendsClp: r.dividends_clp, taxPaidClp: r.tax_paid_clp }
-  );
+  return payload.rows.map((r): Dj1929CsvRow => {
+    if (r.operation === 13) return { operation: 13, name: r.name, taxId: r.tax_id, country: r.country, valueDec31Clp: r.value_dec31_clp, gainsClp: r.gains_clp, lossesClp: r.losses_clp };
+    if (r.operation === 10) return { operation: 10, name: r.name, taxId: r.tax_id, country: r.country, domicile: r.domicile, city: r.city, dividendsClp: r.dividends_clp, taxPaidClp: r.tax_paid_clp };
+    // No address (the SII asks none for operación 11) and no tax paid (none withheld).
+    return { operation: 11, name: r.name, taxId: r.tax_id, country: r.country, domicile: null, city: null, interestClp: r.interest_clp, taxPaidClp: null };
+  });
 }
