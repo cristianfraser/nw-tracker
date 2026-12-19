@@ -10086,10 +10086,6 @@
           "en": "No ISIN on file: {{tickers}}. Set it with npm run instrument:set-isin -w nw-tracker-server.",
           "es": "Sin ISIN registrado: {{tickers}}. Regístralo con npm run instrument:set-isin -w nw-tracker-server."
         },
-        "tax_id_unknown": {
-          "en": "A non-US ISIN, whose tax id the app does not derive yet: {{tickers}}.",
-          "es": "ISIN no estadounidense, cuyo identificador tributario la app aún no deriva: {{tickers}}."
-        },
         "name_missing": {
           "en": "No instrument name on file: {{tickers}}.",
           "es": "Sin nombre de instrumento registrado: {{tickers}}."

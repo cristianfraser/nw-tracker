@@ -12,9 +12,16 @@ const T_SAME = "ZZDJFSAME";
 const T_DIFF = "ZZDJFDIFF";
 const CUSIPS = { [T_NEW]: "9ZZ000011", [T_SAME]: "9ZZ000012", [T_DIFF]: "9ZZ000013" } as const;
 const TICKERS = Object.keys(CUSIPS) as (keyof typeof CUSIPS)[];
+const T_IE = "ZZDJFIE";
 
 function isinOf(cusip: string): string {
   for (let d = 0; d < 10; d++) if (isValidIsin(`US${cusip}${d}`)) return `US${cusip}${d}`;
+  throw new Error("no check digit");
+}
+
+/** A synthetic Irish ISIN: no CUSIP inside, so its tax id is the ISIN itself. */
+function ieIsin(): string {
+  for (let d = 0; d < 10; d++) if (isValidIsin(`IE00ZZDJF01${d}`)) return `IE00ZZDJF01${d}`;
   throw new Error("no check digit");
 }
 
@@ -28,7 +35,7 @@ function payload(sha: string, rows: BrokerDj1929FilePayload["rows"]): BrokerDj19
 
 const cleanup = () => {
   db.prepare(`DELETE FROM broker_dj1929_files WHERE tax_year = ?`).run(YEAR);
-  for (const t of TICKERS) {
+  for (const t of [...TICKERS, T_IE]) {
     db.prepare(`DELETE FROM instrument_issuers WHERE ticker = ?`).run(t);
     db.prepare(`DELETE FROM market_symbols WHERE ticker = ?`).run(t);
   }
@@ -37,6 +44,7 @@ const cleanup = () => {
 beforeAll(() => {
   cleanup();
   for (const t of TICKERS) declareTestInstrument(t, { isin: isinOf(CUSIPS[t]) });
+  declareTestInstrument(T_IE, { isin: ieIsin() });
   setInstrumentIssuer(T_SAME, "1 Same St", "Same City");
   setInstrumentIssuer(T_DIFF, "1 Old St", "Old City");
 });
@@ -49,17 +57,19 @@ describe("broker.dj1929_file apply", () => {
     dividend(CUSIPS[T_SAME], "1 Same St", "Same City"),
     dividend(CUSIPS[T_DIFF], "2 Other St", "Other City"),
     dividend("9ZZ000098", "3 Nowhere", "Nocity"),
+    { ...dividend(ieIsin(), "4 Dock Rd", "Dublin"), country: "IE" },
   ];
 
-  it("inserts the file, fills a missing issuer and reports same / differs / unmatched", () => {
+  it("inserts the file, fills a missing issuer (a US CUSIP or another ISIN) and reports same / differs / unmatched", () => {
     const d = applyBrokerDj1929File(payload("a", rows));
     expect(d.outcome).toBe("inserted");
-    expect(d.rows).toBe(5);
+    expect(d.rows).toBe(6);
     expect(d.issuers.map((i) => [i.ticker, i.outcome])).toEqual([
       [T_NEW, "set"],
       [T_SAME, "same"],
       [T_DIFF, "differs"],
       [null, "unmatched"],
+      [T_IE, "set"],
     ]);
     expect(d.issuers[2]!.on_file).toEqual({ domicile: "1 Old St", city: "Old City" });
     expect(instrumentIssuer(T_NEW)).toEqual({ ticker: T_NEW, domicile: "9 New Rd", city: "Newtown" });
@@ -72,7 +82,7 @@ describe("broker.dj1929_file apply", () => {
   it("is unchanged for the same bytes, still reporting the issuers", () => {
     const d = applyBrokerDj1929File(payload("a", rows));
     expect(d.outcome).toBe("unchanged");
-    expect(d.issuers.map((i) => i.outcome)).toEqual(["same", "same", "differs", "unmatched"]);
+    expect(d.issuers.map((i) => i.outcome)).toEqual(["same", "same", "differs", "unmatched", "same"]);
   });
 
   it("replaces the file's rows when other bytes arrive", () => {

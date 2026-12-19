@@ -135,11 +135,24 @@ describe("assembleDj1929", () => {
       { code: "dividend_instrument_missing", tickers: ["#3"] },
       { code: "dividend_detail_pending", tickers: ["ZZA"] },
       { code: "isin_missing", tickers: ["ZZB"] },
-      { code: "tax_id_unknown", tickers: ["ZZC"] },
       { code: "name_missing", tickers: ["ZZD"] },
-      // ZZA paid, so it needs an address; ZZD and ZZB only held or sold.
-      { code: "issuer_missing", tickers: ["ZZA"] },
+      // ZZA and ZZC paid, so they need an address; ZZD and ZZB only held or sold.
+      { code: "issuer_missing", tickers: ["ZZA", "ZZC"] },
     ]);
+  });
+
+  it("prints a non-US security's ISIN as its tax id, with the ISIN's country", () => {
+    const p = assembleDj1929(
+      draft({ dividends: [], foreignShares: shares([]) }),
+      facts({
+        tickerOfAccount: new Map([[5, "ZZC"]]),
+        holdings: [{ accountId: 5, ticker: "ZZC", units: 2, priceUsd: 100, priceDate: "2025-12-31" }],
+        symbols: new Map([["ZZC", { name: "ZZ Gamma plc", isin: "IE00B5BMR087" }]]),
+        issuers: new Map(),
+      })
+    );
+    expect(p.status).toBe("built");
+    expect(p.rows).toEqual([expect.objectContaining({ operation: 13, ticker: "ZZC", tax_id: "IE00B5BMR087", country: "IE", value_dec31_clp: 180_000 })]);
   });
 
   it("has no 1929 in a non-resident year and builds none for a departure year", () => {

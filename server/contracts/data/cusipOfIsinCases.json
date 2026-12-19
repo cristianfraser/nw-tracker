@@ -7,5 +7,13 @@
     { "raw": "IE00B5BMR087", "expect": null, "note": "valid ISIN, not US" },
     { "raw": "US037833100", "expect": null, "note": "wrong length" },
     { "raw": "", "expect": null }
+  ],
+  "dj1929TaxIdOfIsin": [
+    { "raw": "US78462F1030", "expect": { "taxId": "78462F103", "country": "US" }, "note": "a US ISIN prints its CUSIP" },
+    { "raw": " us0378331005 ", "expect": { "taxId": "037833100", "country": "US" } },
+    { "raw": "IE00B5BMR087", "expect": { "taxId": "IE00B5BMR087", "country": "IE" }, "note": "any other ISIN prints whole, country its prefix" },
+    { "raw": "ie00b5bmr087", "expect": { "taxId": "IE00B5BMR087", "country": "IE" } },
+    { "raw": "IE00B5BMR088", "expect": null, "note": "bad check digit" },
+    { "raw": "", "expect": null }
   ]
 }

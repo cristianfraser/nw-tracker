@@ -8,7 +8,7 @@
  * (the registry is the owner's, a file never overwrites it). Runs inside the receiver's
  * transaction (a dry run rolls it back).
  */
-import { cusipOfIsin } from "nw-tracker-contracts/formats/cusip";
+import { dj1929TaxIdOfIsin } from "nw-tracker-contracts/formats/cusip";
 import type { BrokerDj1929FileApplyDetails, BrokerDj1929FilePayload } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
@@ -30,14 +30,14 @@ const stmtInsertRow = db.prepare(
       value_dec31_minor, gains_minor, losses_minor, dividends_minor, tax_paid_minor)
    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 );
-const stmtUsIsins = db.prepare(`SELECT ticker, isin FROM market_symbols WHERE isin LIKE 'US%'`);
+const stmtIsins = db.prepare(`SELECT ticker, isin FROM market_symbols WHERE isin IS NOT NULL`);
 
-/** The registry tickers whose US ISIN carries `cusip`, by CUSIP. */
-function tickersByCusip(): Map<string, string[]> {
+/** The registry tickers by the DJ 1929 tax id their ISIN prints as (a US ISIN's CUSIP, else the ISIN). */
+function tickersByTaxId(): Map<string, string[]> {
   const out = new Map<string, string[]>();
-  for (const row of stmtUsIsins.all() as { ticker: string; isin: string }[]) {
-    const cusip = cusipOfIsin(row.isin);
-    out.set(cusip, [...(out.get(cusip) ?? []), row.ticker]);
+  for (const row of stmtIsins.all() as { ticker: string; isin: string }[]) {
+    const { taxId } = dj1929TaxIdOfIsin(row.isin);
+    out.set(taxId, [...(out.get(taxId) ?? []), row.ticker]);
   }
   return out;
 }
@@ -68,14 +68,14 @@ function storeFile(payload: BrokerDj1929FilePayload): "inserted" | "replaced" | 
 
 export function applyBrokerDj1929File(payload: BrokerDj1929FilePayload): BrokerDj1929FileApplyDetails {
   const outcome = storeFile(payload);
-  const byCusip = tickersByCusip();
+  const byTaxId = tickersByTaxId();
   const issuers: BrokerDj1929FileApplyDetails["issuers"] = [];
   for (const row of payload.rows) {
     if (row.operation !== 10) continue;
     const base = { tax_id: row.taxId, name: row.name, domicile: row.domicile, city: row.city };
-    const tickers = byCusip.get(row.taxId) ?? [];
+    const tickers = byTaxId.get(row.taxId) ?? [];
     if (tickers.length > 1) {
-      throw new Error(`broker.dj1929_file: CUSIP ${row.taxId} («${row.name}») is the ISIN of several tickers (${tickers.join(", ")})`);
+      throw new Error(`broker.dj1929_file: tax id ${row.taxId} («${row.name}») is printed for several tickers (${tickers.join(", ")})`);
     }
     const ticker = tickers[0];
     if (ticker === undefined) {

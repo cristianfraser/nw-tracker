@@ -103,8 +103,8 @@ Lacks:
 
 ### 1. Registry: address per instrument
 
-- Tax id = the CUSIP inside a US ISIN (`cusipOfIsin`, contracts `formats/`, pinned by a case file;
-  a non-US ISIN's identifier for the 1929 is open question 10).
+- Tax id = the CUSIP inside a US ISIN, the ISIN itself for any other (`dj1929TaxIdOfIsin`,
+  contracts `formats/cusip.ts`, pinned by a case file; question 10).
 - Migration: `instruments.issuer_domicile`, `issuer_city` (nullable text), with the audit trail
   the ISIN has.
 - `npm run instrument:set-issuer -w nw-tracker-server` (report-first like `instrument:set-isin`;
@@ -160,7 +160,7 @@ Pure over facts, like the F22 blocks: `buildDj1929(incomeYear) → { rows, total
   inbox (`project_inbox_no_hand_drops`).
 - **Issuer addresses come from these files** (owner's decision, 2026-12-19): a dividend row's
   domicile and city fill `instrument_issuers` for its security when it has none, matched by the
-  CUSIP to the registry ISIN (no match: the row is reported, nothing written). An address already
+  tax id to the registry ISIN (no match: the row is reported, nothing written). An address already
   on file that a broker prints differently is a finding, not an overwrite; `instrument:set-issuer`
   stays for a payer no broker file covers. A broker's tax id for a non-US security is read the
   same way and answers open question 10.
@@ -187,13 +187,13 @@ Pure over facts, like the F22 blocks: `buildDj1929(incomeYear) → { rows, total
 ### 6. Demo
 
 Built (2026-12-19): the demo's dollar broker account carries `broker_cash` `racional|usd`, and the
-generator writes Racional's file for each closed resident year with rows there (AT2019–AT2023) from
+generator writes Racional's file for each closed resident year with rows there (AT2019–AT2024) from
 the app's own per-broker rows (`dj1929AppRowsByBroker`) on Fintual's basis (the first observado of
 January, each dividend rounded on its own), through the real receiver; every one agrees, with the
 rate note. The US payers' issuer addresses are declared instrument facts. Not done: a differing row
-in the worst-case data (the page's amber state was checked once with a synthetic file instead), and
-AT2024, blocked by the Irish ETFs' tax id (open question 10). The demo opens on AT2027, a
-non-resident year: the comparison is under AT2019–AT2023.
+in the worst-case data (the page's amber state was checked once with a synthetic file instead).
+AT2024 builds since the Irish ETFs print their ISIN (question 10, 2026-12-19). The demo opens on
+AT2027, a non-resident year: the comparison is under AT2019–AT2024.
 
 ## Open questions (answer from the files, the SII, or the owner)
 
@@ -319,7 +319,9 @@ decision below, taken or deferred, is checked again in April 2027 (§ «April 20
     print a security identifier for US shares (the CUSIP, not the issuer's EIN), so they read the
     column as the security's id. **Recommendation: print the ISIN for a non-US security** (it
     unblocks LIN, CCJ, CSPX and VWRA), confirmed or replaced by what Fintual prints for LIN in its
-    April file.
+    April file. **Built 2026-12-19** (`dj1929TaxIdOfIsin`; country = the ISIN's prefix; a broker
+    file's row matches the registry by the same id). If Fintual prints another id for LIN, its
+    AT2027 comparison differs on that row: follow the file then.
 11. **Which day dates a dividend.** Rentas are «percibidas o devengadas»; Circular 31 converts on
     «el día en que se han percibido o devengado». A person's global complementario is on what was
     received. **Recommendation: keep the payment day** (the F22's); a broker that dates by record

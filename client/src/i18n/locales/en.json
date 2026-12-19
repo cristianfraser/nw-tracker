@@ -3290,7 +3290,6 @@
         "dividend_instrument_missing": "Dividends with no paying security (movement): {{tickers}}.",
         "dividend_detail_pending": "Dividends without their gross and withholding detail: {{tickers}}. A sworn statement takes no estimate.",
         "isin_missing": "No ISIN on file: {{tickers}}. Set it with npm run instrument:set-isin -w nw-tracker-server.",
-        "tax_id_unknown": "A non-US ISIN, whose tax id the app does not derive yet: {{tickers}}.",
         "name_missing": "No instrument name on file: {{tickers}}.",
         "issuer_missing": "No issuer address on file for these dividend payers: {{tickers}}. Set it with npm run instrument:set-issuer -w nw-tracker-server."
       },

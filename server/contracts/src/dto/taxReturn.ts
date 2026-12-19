@@ -790,7 +790,6 @@ export type UsEstateExposureResponse = {
 /** Why the DJ 1929 cannot be built until the owner sets a fact (`dj1929/build.ts`). */
 export type Dj1929ProblemCode =
   | "isin_missing"
-  | "tax_id_unknown"
   | "name_missing"
   | "issuer_missing"
   | "dividend_detail_pending"

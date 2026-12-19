@@ -3290,7 +3290,6 @@
         "dividend_instrument_missing": "Dividendos sin instrumento pagador (movimiento): {{tickers}}.",
         "dividend_detail_pending": "Dividendos sin el detalle de bruto y retención: {{tickers}}. Una declaración jurada no admite estimaciones.",
         "isin_missing": "Sin ISIN registrado: {{tickers}}. Regístralo con npm run instrument:set-isin -w nw-tracker-server.",
-        "tax_id_unknown": "ISIN no estadounidense, cuyo identificador tributario la app aún no deriva: {{tickers}}.",
         "name_missing": "Sin nombre de instrumento registrado: {{tickers}}.",
         "issuer_missing": "Sin dirección del emisor para estos pagadores de dividendos: {{tickers}}. Regístrala con npm run instrument:set-issuer -w nw-tracker-server."
       },

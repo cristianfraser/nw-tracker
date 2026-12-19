@@ -19,7 +19,6 @@ const PROBLEM_KEY: Record<Dj1929ProblemCode, string> = {
   dividend_instrument_missing: "taxReturn.dj1929.problems.dividend_instrument_missing",
   dividend_detail_pending: "taxReturn.dj1929.problems.dividend_detail_pending",
   isin_missing: "taxReturn.dj1929.problems.isin_missing",
-  tax_id_unknown: "taxReturn.dj1929.problems.tax_id_unknown",
   name_missing: "taxReturn.dj1929.problems.name_missing",
   issuer_missing: "taxReturn.dj1929.problems.issuer_missing",
 };

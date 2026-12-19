@@ -20,15 +20,15 @@
  * - **Dividends:** gross and withholding in dollars × the year-end observado, per security, as
  *   `f22/resident.ts` converts them for 1104 / 748. A dividend without its broker detail is
  *   pending on the F22; on a sworn declaration it stops the build.
- * - **Tax id:** the CUSIP a US ISIN carries (`cusipOfIsin`); a non-US ISIN's identifier is open
- *   (plan question 10) and stops the build. Name from the registry, address from
+ * - **Tax id:** the CUSIP a US ISIN carries (`dj1929TaxIdOfIsin`), as the brokers print it; a non-US
+ *   security's is its ISIN (plan question 10), country the ISIN's. Name from the registry, address from
  *   `instrument_issuers` (`npm run instrument:set-issuer -w nw-tracker-server`).
  *
  * Only a resident year has a 1929; a non-resident year has none and a departure year is not built.
  * What the build needs and lacks is collected and returned at once (`status: "blocked"`, `problems`),
  * which the page words with the command that fixes each one.
  */
-import { cusipOfIsin } from "nw-tracker-contracts/formats/cusip";
+import { dj1929TaxIdOfIsin } from "nw-tracker-contracts/formats/cusip";
 import type { Dj1929CsvRow } from "nw-tracker-contracts/formats/dj1929Csv";
 import type {
   Dj1929AssetRow,
@@ -44,7 +44,6 @@ import { loadAccountPayers } from "../taxFacts/payers.js";
 import { compareDj1929Broker, type Dj1929BrokerAppRow, type Dj1929Rate, type Dj1929StoredFile } from "./brokerCompare.js";
 import { holdingPriceAt } from "../holdingPrices.js";
 import { instrumentIssuers } from "../instrumentIssuers.js";
-import { isinCountry } from "../isin.js";
 import { marketSymbol } from "../marketSymbols.js";
 import { foreignEquityAccounts } from "../f22/foreignShares.js";
 import type { F22Draft } from "../f22/types.js";
@@ -54,7 +53,6 @@ const PROBLEM_ORDER: readonly Dj1929ProblemCode[] = [
   "dividend_instrument_missing",
   "dividend_detail_pending",
   "isin_missing",
-  "tax_id_unknown",
   "name_missing",
   "issuer_missing",
 ];
@@ -348,12 +346,8 @@ export function assembleDj1929(draft: Dj1929Draft, facts: Dj1929Facts | null): D
       problem("isin_missing", e.ticker);
       continue;
     }
-    if (isinCountry(sym.isin) !== "US") {
-      problem("tax_id_unknown", e.ticker);
-      continue;
-    }
     if (e.paid && !issuers.has(e.ticker)) problem("issuer_missing", e.ticker);
-    if (sym.name != null) facts13.set(e.ticker, { name: sym.name.trim(), taxId: cusipOfIsin(sym.isin), country: "US" });
+    if (sym.name != null) facts13.set(e.ticker, { name: sym.name.trim(), ...dj1929TaxIdOfIsin(sym.isin) });
   }
   if (problems.size > 0) {
     const list = PROBLEM_ORDER.filter((code) => problems.has(code)).map((code) => ({ code, tickers: [...(problems.get(code) ?? [])].sort() }));
