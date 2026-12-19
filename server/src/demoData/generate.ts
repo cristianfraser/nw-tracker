@@ -81,7 +81,7 @@ import { ccIssuerBySlug, ccMasterImportKeyPrefix } from "../ccIssuers.js";
 import { isLoanLenderMerchant } from "../expenseDepositLinks.js";
 import { buildPanelAccountNotes, buildPanelCashAccountNotes } from "../panelAccountNotes.js";
 import { DEMO_AFP_MODELO_CSV_PATH, parseDemoAfpModeloCsv } from "./demoRealMarket.js";
-import { dbMarketReader, declareDemoInstruments, DEMO_TICKERS, writeSyntheticMarket, type MarketReader } from "./market.js";
+import { dbMarketReader, declareDemoInstruments, declareDemoIssuers, DEMO_TICKERS, writeSyntheticMarket, type MarketReader } from "./market.js";
 import { requireMarketSymbol } from "../marketSymbols.js";
 import { addDays, addMonths, BTC_TICKER, ETH_TICKER, type Month, type Person, type Ymd } from "./person.js";
 import {
@@ -899,6 +899,7 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   seedHolidayCalendars();
   // The instruments first: the registry decides every holding's calendar and currency.
   declareDemoInstruments([...person.brokerTickers, ...(person.btc ? [BTC_TICKER] : []), ...(person.eth ? [ETH_TICKER] : [])]);
+  declareDemoIssuers(person.brokerTickers);
   const ids = createAccounts(person);
   writePlaces(person, ids);
   // The owner as the bank prints its own transfers (`owner_identity`, migration 277).

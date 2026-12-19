@@ -46,8 +46,9 @@ export type DemoInstrument = {
    */
   isin?: string;
   /**
-   * The issuer's head office, as a DJ 1929 dividend row prints it (`instrument_issuers`): a public
-   * fact, the issuer's published address. Only the US payers carry one.
+   * The issuer's head office, as a DJ 1929 dividend row prints it (`instrument_issuers`): the
+   * issuer's published address as the author recalls it (SPY's as Fintual's file prints it, its ZIP
+   * code corrected), not looked up one by one. Only the US payers carry one.
    */
   issuer?: { domicile: string; city: string };
 };
@@ -128,7 +129,17 @@ export function declareDemoInstruments(tickers: readonly string[] = DEMO_TICKERS
     const i = DEMO_TICKERS.find((t) => t.ticker === ticker);
     if (!i) throw new Error(`demo: ${ticker} has no declared instrument facts (DEMO_TICKERS in demoData/market.ts)`);
     registerInstrument(ticker, demoInstrumentFacts(i), "declared");
-    if (i.issuer) setInstrumentIssuer(ticker, i.issuer.domicile, i.issuer.city);
+  }
+}
+
+/**
+ * Writes the declared issuer address of each of `tickers` that has one (`instrument_issuers`): a
+ * generator step, never the market loader's (the market publish refuses a table outside its list).
+ */
+export function declareDemoIssuers(tickers: readonly string[]): void {
+  for (const ticker of tickers) {
+    const issuer = DEMO_TICKERS.find((t) => t.ticker === ticker)?.issuer;
+    if (issuer) setInstrumentIssuer(ticker, issuer.domicile, issuer.city);
   }
 }
 

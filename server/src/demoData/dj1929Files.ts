@@ -89,5 +89,7 @@ export function writeDemoDj1929BrokerFiles(broker: "racional", today: Ymd): void
     stmtRedate.run(`${taxYear}-03-25T12:00:00.000Z`, broker, taxYear);
     written++;
   }
+  // A person declared to have a broker's file whose every year is blocked or empty shows no comparison: a broken story.
+  if (written === 0) throw new Error(`demo DJ 1929: ${broker} sends a file, but the app builds no rows at ${broker} in any closed resident year`);
   console.log(`demo: ${written} DJ 1929 file(s) from ${broker}, each agreeing with the app's rows`);
 }
