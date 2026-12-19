@@ -21,7 +21,7 @@
  * every other currency is another stream.
  *
  * A side's segments (the billing currency's always, another side's when its stream has cuota plans or
- * it uses something, docs/card-statement-streams-plan.md §B) are the previous facturación's unpaid
+ * it uses something, docs/history/card-statement-streams-plan.md §B) are the previous facturación's unpaid
  * part, the open cycle's purchases (its owed amount less the cuotas it bills, plus the cuota
  * purchases still waiting for their count) and the cuota months, each in the side's currency. They
  * must add up to the side's used cupo: a difference throws with the figures, never a balancing segment.
@@ -314,7 +314,7 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
 }
 
 /**
- * The segments of one side, in its currency (docs/card-statement-streams-plan.md §C: every side whose
+ * The segments of one side, in its currency (docs/history/card-statement-streams-plan.md §C: every side whose
  * stream has cuota plans is built by this one rule, the frame side always): the previous
  * facturación's unpaid part, the open cycle's purchases (what it owes less its own cuotas, plus its
  * feed-typed cuota purchases of unknown count, which it does not owe as a bill), the stream's cuota

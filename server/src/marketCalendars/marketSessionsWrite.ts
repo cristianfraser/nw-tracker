@@ -1,6 +1,6 @@
 /**
  * Writing a market's sessions from an exchange calendar (`MarketCalendar`, the compact reading of
- * `ingest/python/market_sessions.py`; docs/market-data-model-plan.md phase 3). One writer for the
+ * `ingest/python/market_sessions.py`; docs/history/market-data-model-plan.md phase 3). One writer for the
  * migration that seeds them (`sessionsSeed.json`) and the `calendar.sessions` ingest: the window's
  * days are expanded to sessions at the exchange's local times, turned into UTC instants, and the
  * market's rows inside the window are replaced; rows outside it stay.

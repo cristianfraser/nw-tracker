@@ -250,7 +250,7 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
       });
     }
 
-    // Header payments, every stream by one rule (`headerPaymentEvents`, docs/card-statement-streams-plan.md §F).
+    // Header payments, every stream by one rule (`headerPaymentEvents`, docs/history/card-statement-streams-plan.md §F).
     // A dated header (current Santander format): the previous facturación's MONTO CANCELADO is
     // statement meta, never a line — the parser drops the pagado-anterior row by design and only the
     // header carries the amount, with the printed payment date stored alongside (migration 166).
@@ -368,7 +368,7 @@ export function normalizedPostCloseLines(accountId: number): PostCloseStreamEntr
 /**
  * Installment purchases as owed events: +full contract value on the purchase date (cupo is
  * consumed at purchase), in the plan's currency — a plan is a contract in its statement's currency,
- * so a dollar plan on a peso card is debt of the dollar sub-balance (docs/card-statement-streams-plan.md
+ * so a dollar plan on a peso card is debt of the dollar sub-balance (docs/history/card-statement-streams-plan.md
  * §C) —, with its statement-frame value (`frame_value`: as it is in the frame stream, else at the
  * stored mid on the pay-by − 1 of the facturación its purchase falls in, `planStreamAmountInFrame`).
  * Consumed only by the daily owed walk / daily CC netting between
@@ -448,7 +448,7 @@ function postCloseLiveBalanceAdjustmentsFrame(
 
 /**
  * What a card owes per currency (docs/any-currency-plan.md, Phase C3;
- * docs/card-billing-frame-plan.md): one entry per currency it owes in — its billing frame
+ * docs/history/card-billing-frame-plan.md): one entry per currency it owes in — its billing frame
  * (`cardBillingCurrency`) always, first; any other currency once an anchor or a line names it —
  * each to that currency's smallest coin. A currency with no entry owes 0.
  */
@@ -593,7 +593,7 @@ export function unbilledAtMonthEndAdjustmentsByCurrency(
 }
 
 /**
- * A figure of one stream of a card (docs/card-statement-streams-plan.md §A): in the stream's own
+ * A figure of one stream of a card (docs/history/card-statement-streams-plan.md §A): in the stream's own
  * currency (`native`) and in the card's billing frame (`frame`). A card's frame figure is the sum of
  * its streams' frame values, each entry valued at its own rate (never a native total × one rate);
  * the native sums are the per-currency balances.
@@ -788,14 +788,14 @@ export type StatementFacturado = {
 
 /**
  * What a stream's plans bill in a billing month: the stream's plan-ledger month, in its currency (a
- * plan is a contract in its statement's currency, docs/card-statement-streams-plan.md §C).
+ * plan is a contract in its statement's currency, docs/history/card-statement-streams-plan.md §C).
  */
 function streamLedgerFacturadoForBillingMonth(stream: CardStream, billingMonth: string): number {
   return ledgerFacturadoForBillingMonth(stream.accountId, billingMonth, stream.currency);
 }
 
 /**
- * What a statement of a stream billed (docs/card-statement-streams-plan.md §A: one model for every
+ * What a statement of a stream billed (docs/history/card-statement-streams-plan.md §A: one model for every
  * currency of a card; «a statement billed what it printed, credit included»):
  * 1. its printed total, whatever its sign;
  * 2. else, when it has billing lines of its own (`statementOwnBilling`, by `statement_id`: its

@@ -1,5 +1,5 @@
 /**
- * The two places a card amount meets a fixed number (docs/card-billing-frame-plan.md, wave 4): a
+ * The two places a card amount meets a fixed number (docs/history/card-billing-frame-plan.md, wave 4): a
  * matcher's absolute tolerance or floor, and a plan key's total. A plan is a contract in its
  * currency (its statement's, any the card bills in), so both are stated per currency scale here, once.
  */

@@ -8,7 +8,7 @@
  * so the two grains agree on membership. Absent when no member has an installment schedule (as
  * before: those cards draw no daily historial).
  *
- * A card's own block is a native surface (docs/card-billing-frame-plan.md): built and served in
+ * A card's own block is a native surface (docs/history/card-billing-frame-plan.md): built and served in
  * the card's billing frame whatever unit the series was asked in, its owed line read from the
  * card's series in the frame (the owed sub-balances valued in the frame on each day), so it equals
  * the card page's monthly historial on every month-end. A group's block is in the series' unit:

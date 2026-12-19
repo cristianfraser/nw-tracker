@@ -192,7 +192,7 @@ export function decideLiderPoll(i: { now: Date; state: LiderState | null; manual
 }
 
 // ---------------------------------------------------------------------------------------------
-// The bank's promotions page (`fetch:santander-promos`, docs/santander-promos-calendar-plan.md §7)
+// The bank's promotions page (`fetch:santander-promos`, docs/history/santander-promos-calendar-plan.md §7)
 
 /** The day's read of the promotions page is the first hourly poll at or after this Chile hour. */
 export const SANTANDER_PROMOS_READ_HOUR_CHILE = 7;

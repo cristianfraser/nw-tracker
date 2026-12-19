@@ -503,7 +503,7 @@ const promotionRowsStmt = db.prepare<[], PromotionRow>(
 );
 
 /**
- * The bank's promotions overlapping the range (`card_promotions`, docs/santander-promos-calendar-plan.md
+ * The bank's promotions overlapping the range (`card_promotions`, docs/history/santander-promos-calendar-plan.md
  * §3–4), kind `promotion`: a range from its first day (`valid_from`, else the Chile day it was first
  * seen) through `valid_until`, direction none, no amount, in no total, linking to the bank's page.
  * Rows of one page whose ranges overlap are one promotion (an extension read in place is a second

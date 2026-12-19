@@ -25,7 +25,7 @@
  *   A payment dated after the pay-by retires late (frame-consistent with the owed walk);
  *   leftover money with no closed facturación to pay is discarded.
  *
- * Every amount is in one stream's currency (docs/card-statement-streams-plan.md §C: a plan is a
+ * Every amount is in one stream's currency (docs/history/card-statement-streams-plan.md §C: a plan is a
  * contract in its statement's currency, so each stream's cuotas retire against that stream's
  * payments — a dollar stream's ABONO DE DIVISAS), and the arithmetic is in that currency's smallest
  * coin (whole pesos, a dollar or euro stream's cents).
@@ -109,10 +109,10 @@ export function listStreamPaymentEventsForAccount(accountId: number, currency: s
  * payment capacity source for callers that assemble retirement months without the facturaciones
  * view (the installment months builder, which the billing-detail cache builds ON TOP of —
  * reading the view from there would recurse). The stream's statements, in its currency: a stream's
- * cuotas retire against its own payments (docs/card-statement-streams-plan.md §C).
+ * cuotas retire against its own payments (docs/history/card-statement-streams-plan.md §C).
  */
 export function streamFacturadoByCloseIso(accountId: number, currency: string): Map<string, number> {
-  // The frame stream keeps its cache key (`clp_facturado_by_close`, docs/card-billing-frame-plan.md).
+  // The frame stream keeps its cache key (`clp_facturado_by_close`, docs/history/card-billing-frame-plan.md).
   const part = currency === cardBillingCurrency(accountId) ? `clp_facturado_by_close` : `facturado_by_close|${currency}`;
   return getAggregationCached(
     cacheKeyCcBillingPart(accountId, part),

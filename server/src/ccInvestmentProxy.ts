@@ -9,7 +9,7 @@
  * Every ticker is priced in pesos (`priceClpForTickerAt`), so the proxy compares a card's billed
  * amounts with a peso fund: it is served only for a card whose billing frame is that currency
  * ({@link cardHasFacturacionProxy}); any other card has no proxy (its cells read «—»;
- * docs/card-billing-frame-plan.md decision 7 — a product rule, not a fallback).
+ * docs/history/card-billing-frame-plan.md decision 7 — a product rule, not a fallback).
  */
 import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";

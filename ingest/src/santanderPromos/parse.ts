@@ -1,6 +1,6 @@
 /**
  * Reads the text of the bank's «N cuotas sin interés en todo» promotion page (a port of the
- * watcher in `crfrsr-cronjobs`, `jobs/santander/parse.ts`; docs/santander-promos-calendar-plan.md §2).
+ * watcher in `crfrsr-cronjobs`, `jobs/santander/parse.ts`; docs/history/santander-promos-calendar-plan.md §2).
  * Pure: the page's text and the day it was read in, nothing else.
  *
  * - The page is the promo when its text names «N cuotas sin interés» (the address already says

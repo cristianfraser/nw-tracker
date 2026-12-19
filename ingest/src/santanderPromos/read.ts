@@ -1,7 +1,7 @@
 /**
  * Opens the bank's «cuotas sin interés en todo» promotion page in a real Chrome window (off-screen,
  * a profile of its own) and hands back its HTML. The bank's edge answers a plain HTTP client 403
- * and a headless Chrome too, so this is the one way in (docs/santander-promos-calendar-plan.md §2).
+ * and a headless Chrome too, so this is the one way in (docs/history/santander-promos-calendar-plan.md §2).
  */
 import type { BrowserContext, Page } from "playwright-core";
 import { launchBrowser } from "../browser.js";

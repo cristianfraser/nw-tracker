@@ -1,5 +1,5 @@
 /**
- * Header payments, one reader for every stream of a card (docs/card-statement-streams-plan.md §F).
+ * Header payments, one reader for every stream of a card (docs/history/card-statement-streams-plan.md §F).
  *
  * A statement prints the previous facturación's payment in its header («monto pagado período
  * anterior», `cc_statements.monto_pagado_anterior`), with its date when one body line carries it

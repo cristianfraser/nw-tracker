@@ -1,4 +1,4 @@
-/* The ruler above «Calendario»'s month lists (docs/santander-promos-calendar-plan.md §4): the two
+/* The ruler above «Calendario»'s month lists (docs/history/santander-promos-calendar-plan.md §4): the two
    months as one row of days, a tick for each dated row (a payment's height is its amount), a bar in
    a lane for each range. Every position is a fraction the server computed; this draws them. */
 .ruler {

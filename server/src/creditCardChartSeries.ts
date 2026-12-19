@@ -12,7 +12,7 @@ import type {
  * One facturación's bar, stacked, in the card's billing frame (`cardBillingCurrency`): every stream's
  * cuotas, the rest of the frame stream's facturado (its facturado less its own cuotas) and the other
  * streams' facturado less their cuotas, valued in the frame. The three add up to the facturación's
- * total, whatever stream a cuota plan is in (docs/card-statement-streams-plan.md §B).
+ * total, whatever stream a cuota plan is in (docs/history/card-statement-streams-plan.md §B).
  */
 export type CcFacturadoBarSegments = {
   /** «Billed (cuotas)»: every stream's cuotas in the frame — a future month's, what the plans will bill. */

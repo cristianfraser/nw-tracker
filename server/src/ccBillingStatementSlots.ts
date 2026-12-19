@@ -33,7 +33,7 @@ export function primaryStatementOfSlot(accountId: number, slot: CcStatementSlotB
  * A billing month's statements by stream: one statement per currency (a statement over a listing of
  * the same currency, else the latest), the open buckets of a month (one per card currency,
  * `openWebPasteSourcePdf`) each in its own stream like any statement
- * (docs/card-statement-streams-plan.md §A).
+ * (docs/history/card-statement-streams-plan.md §A).
  *
  * An open bucket stands for its month only while that month is not closed by statement: the open
  * month, the next cycle, a provisionally closed month. A bucket of a statement-closed month

@@ -10,7 +10,7 @@ const times = z
 
 /**
  * One exchange's sessions over a window of days, compactly (`ingest/python/market_sessions.py`,
- * the `exchange_calendars` library; docs/market-data-model-plan.md phase 3): eras of usual times
+ * the `exchange_calendars` library; docs/history/market-data-model-plan.md phase 3): eras of usual times
  * (each from its first day on), the weekdays it is closed, the weekdays whose times differ from
  * their era's, and any weekend session. Every other weekday trades at its era's times. All times
  * are the exchange's local wall clock.

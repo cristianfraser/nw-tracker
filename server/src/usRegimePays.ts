@@ -1,5 +1,5 @@
 /**
- * A US W-2 regime's pays of a month (docs/us-income-regime-plan.md, W3): its biweekly pay dates whose
+ * A US W-2 regime's pays of a month (docs/history/us-income-regime-plan.md, W3): its biweekly pay dates whose
  * deposit lands in the month (`usBiweeklyPayDates`: every 14 days from the anchor, scheduled no later
  * than the regime's end, paid the US bank business day on or before), each either on file — a US stub
  * of the employer's EIN paid within {@link US_STUB_ON_FILE_DAYS} of it — or simulated by the app's US

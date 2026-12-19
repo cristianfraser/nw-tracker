@@ -1,5 +1,5 @@
 /**
- * The ruler above the home tile's month lists (docs/santander-promos-calendar-plan.md §4, direction
+ * The ruler above the home tile's month lists (docs/history/santander-promos-calendar-plan.md §4, direction
  * C): yesterday through 60 days ahead as one row of days, every dated row a tick and every range (a bank
  * promotion, a delivery window of more than a day that is not late) a bar in a lane. Built here, whole:
  * positions are fractions of the ruler's width, tick heights are ratios of the busiest day, lanes are

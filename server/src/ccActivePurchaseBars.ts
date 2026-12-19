@@ -9,7 +9,7 @@ type CcMoneyBar = NonNullable<CcInstallmentPurchaseComputed["money_bar"]>;
  * - the list's largest cuota count, which sets the one segment width every cuota bar shares.
  * A plan with no schedule (`cuota_progress` null) has no money bar and takes no part in the scale.
  *
- * Plans in different currencies (docs/card-statement-streams-plan.md §C) are compared in one money:
+ * Plans in different currencies (docs/history/card-statement-streams-plan.md §C) are compared in one money:
  * `frameTotal` gives a plan's total in the card's billing frame (its own total when absent, every
  * plan then being in the frame); the paid and billed shares stay within the plan's own money.
  */

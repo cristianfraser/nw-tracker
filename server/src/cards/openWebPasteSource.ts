@@ -1,6 +1,6 @@
 /**
  * The source name of a card's open bucket: one per billing month and card currency,
- * `import:web-paste|open|<YYYY-MM>|<currency>` (docs/card-statement-streams-plan.md D; migration
+ * `import:web-paste|open|<YYYY-MM>|<currency>` (docs/history/card-statement-streams-plan.md D; migration
  * 400 renamed the one-per-month buckets). Built and read only here (a leaf, no database:
  * `ccOpenWebPasteRepair.ts` re-exports it; migration 400's hook keeps its own frozen copy). The stored kind
  * (`cc_statements.source_kind`, migration 274) reads `listing_open` off the prefix.

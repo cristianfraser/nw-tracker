@@ -1,5 +1,5 @@
 /**
- * The demo person's declared income regime (docs/us-income-regime-plan.md, W5): the US W-2 job he
+ * The demo person's declared income regime (docs/history/us-income-regime-plan.md, W5): the US W-2 job he
  * holds today, declared as the user declares it on the income page — the employer and its EIN, the
  * first pay period's start, a scheduled pay date of the job (its first), the annual salary in effect
  * today and the job's W-4 and benefit elections — so the income page, the home «Flujos» card and the

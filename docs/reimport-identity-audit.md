@@ -121,7 +121,7 @@ gap's) in `refused_plan_merges`.
 *Update 2026-12-02:* the listing merge, the cut-name cleanup, the planted-payment replacement and the
 recurring-pending pass were replaced by the listing planner after two incidents of 2026-12-01 (twin
 cuota purchases and a grocery receipt: purchases deleted and written again by the carry-based
-cleanups); see `docs/listing-restate-plan.md`.
+cleanups); see `docs/history/listing-restate-plan.md`.
 
 ## «Últimos movimientos»: what can move a row besides its stamp
 

@@ -37,7 +37,7 @@ import { ccBilledCuotasIdentity } from "./ccBilledCuotasIdentity.js";
 import { toMinorIn } from "./displayUnits.js";
 
 /**
- * Cuota plans in any card currency (docs/card-statement-streams-plan.md §C, S3b): a statement in any
+ * Cuota plans in any card currency (docs/history/card-statement-streams-plan.md §C, S3b): a statement in any
  * currency the card bills in carries cuota plans in ITS currency, with that stream's own cuota a
  * pagar, deuda en cuotas, schedule and cupo en cuotas; the card's frame figures add every other
  * stream converted into the frame (statement frame: the stored mid on the facturación's pay-by − 1).

@@ -7,7 +7,7 @@
  *
  * One matcher for every way of paying (2026-11-09). The pool: every purchase on another card
  * master in the PAID card's billing frame currency (`cardBillingCurrency`; a purchase in any other
- * currency is never a candidate — docs/card-billing-frame-plan.md decision 7) — a cuota plan (`cc_installment_purchases`, principal printed by its statement when it
+ * currency is never a candidate — docs/history/card-billing-frame-plan.md decision 7) — a cuota plan (`cc_installment_purchases`, principal printed by its statement when it
  * carries interest, else its total), a feed line tagged as a cuota purchase whose plan does not
  * exist yet (`cuota_purchase_kind`) and a one-shot purchase — dated after the facturado's close and
  * up to ten days past its pay-by. Each purchase counts once (statement copies of one purchase share

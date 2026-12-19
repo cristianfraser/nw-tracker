@@ -217,7 +217,7 @@ export const CC_ISSUERS = [
     facturado_paid_at_merchant_prefixes: [],
   },
   {
-    // A fictional bank for tests (docs/card-billing-frame-plan.md): a card billed in dollars with a
+    // A fictional bank for tests (docs/history/card-billing-frame-plan.md): a card billed in dollars with a
     // euro side and cuota plans — the case of another stream and a plan inside a non-peso frame. Its
     // other rules copy Lonestar's: a fixed close, the next cycle the day after, due 25 days later,
     // no listing.

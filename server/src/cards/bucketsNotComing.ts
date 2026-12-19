@@ -1,5 +1,5 @@
 /**
- * The open bucket of a currency whose statement is not coming (docs/card-statement-streams-plan.md
+ * The open bucket of a currency whose statement is not coming (docs/history/card-statement-streams-plan.md
  * S1 follow-up). A statement settles only the buckets of its own currency, so a month that closes
  * with one of its currencies' statements proven not coming (`pdfClosedBillingMonthsForAccount`: the
  * bank closed a later facturación, or that side was never required) would leave that currency's

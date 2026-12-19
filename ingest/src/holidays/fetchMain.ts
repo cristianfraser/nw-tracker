@@ -1,7 +1,7 @@
 /**
  * Read the holiday libraries and send the calendars as one `calendar.holidays`
  * (docs/holiday-calendars-plan.md), then the exchanges' sessions as one `calendar.sessions`
- * (`python/market_sessions.py`, the exchange_calendars library; docs/market-data-model-plan.md).
+ * (`python/market_sessions.py`, the exchange_calendars library; docs/history/market-data-model-plan.md).
  *
  *   npm run fetch:holiday-calendars -w nw-tracker-ingest           # nightly; reads at most once a week
  *   … -- --force                                                   # read now whatever the last read was

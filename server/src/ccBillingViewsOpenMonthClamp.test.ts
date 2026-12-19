@@ -8,7 +8,7 @@ import { toMinorIn } from "./displayUnits.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 
 /**
- * The open month's clamp shapes only the displayed facturado (docs/card-statement-streams-plan.md:
+ * The open month's clamp shapes only the displayed facturado (docs/history/card-statement-streams-plan.md:
  * each stream clamped at zero on its own, the primary statement's rule per stream). What the cycle
  * nets to, a credit included, is what the balance and «Upcoming» read. An open June on a
  * Santander card: May closed by its peso statement (10.000 pesos billed, a dollar statement of

@@ -10,7 +10,7 @@ import { buildCcExpenseLines } from "./flowsExpenses.js";
 import { linePesos, lineAmount, withLineMoney } from "./lineMoney.js";
 
 /**
- * A card that bills in euros, read back (docs/any-currency-plan.md C3, docs/card-billing-frame-plan.md):
+ * A card that bills in euros, read back (docs/any-currency-plan.md C3, docs/history/card-billing-frame-plan.md):
  * euros are its billing frame, so its facturación row bills them as they are (no other stream, no
  * paid rate: a payment from a euro cash account is a frame payment), its expense line is a euro line
  * worth the day's rate in pesos, its ABONO DE DIVISAS is payment evidence keyed in euros, and the

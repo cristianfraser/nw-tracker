@@ -265,7 +265,7 @@ export function formatBankCupoReport(
     );
     if (!o) continue;
     const month = o.last_closed_billing_month ? `${o.last_closed_billing_month}, close ${o.close_iso}` : "no close yet";
-    // Every stream states its own cuotas por facturar (docs/card-statement-streams-plan.md §C), a stream without plans none.
+    // Every stream states its own cuotas por facturar (docs/history/card-statement-streams-plan.md §C), a stream without plans none.
     const st = owedStreamIn(o, s.currency);
     const cuotas =
       onFrame || st.remaining_cuotas > 0 || st.installment_remainder !== 0

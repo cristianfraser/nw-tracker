@@ -175,7 +175,7 @@ describe("foreignOutflowPesoCostByMovement", () => {
     expect(streamDebtPaymentsForAccount(card, "usd")).toEqual([
       { date_iso: "2097-10-09", amount: 940, paid: { amount: costs.get(payment)!.clp, currency: "clp" } },
     ]);
-    // In a frame other than pesos the traced peso cost is no rate (docs/card-billing-frame-plan.md
+    // In a frame other than pesos the traced peso cost is no rate (docs/history/card-billing-frame-plan.md
     // decision 6): the payment states the dollars that left, so the day's rate values it.
     expect(streamDebtPaymentsForAccount(card, "usd", "eur")).toEqual([
       { date_iso: "2097-10-09", amount: 940, paid: { amount: 940, currency: "usd" } },

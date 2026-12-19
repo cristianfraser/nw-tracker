@@ -7,7 +7,7 @@ import { IngestRefusal } from "../ingestReceiver.js";
 
 /**
  * The currencies a card's documents may carry (docs/any-currency-plan.md C3,
- * docs/card-billing-frame-plan.md decision 4): only those the card's issuer declares it bills in
+ * docs/history/card-billing-frame-plan.md decision 4): only those the card's issuer declares it bills in
  * (`CC_ISSUERS[…].statement_currencies`). A currency the app does not know is `unknown_currency`;
  * a known one the issuer does not bill in is `unsupported_currency`, naming `where` — a 4xx through
  * the ingest route, never a 500.
@@ -46,7 +46,7 @@ export function cardCurrencies(accountId: number): string[] {
 }
 
 /**
- * The card's billing frame currency (docs/card-billing-frame-plan.md): what its facturaciones,
+ * The card's billing frame currency (docs/history/card-billing-frame-plan.md): what its facturaciones,
  * cuota plans, month detail, historial and cupo figures are totalled in — the card's own currency,
  * its issuer's primary statement currency. A line, statement or payment in it counts as it is
  * (rounded to its coin); any other currency is another stream, converted into the frame at its own
@@ -58,7 +58,7 @@ export function cardBillingCurrency(accountId: number): string {
 }
 
 /**
- * One facturación stream of a card (docs/card-statement-streams-plan.md §A): the card's statements,
+ * One facturación stream of a card (docs/history/card-statement-streams-plan.md §A): the card's statements,
  * open buckets, lines and plans in one currency, built by one set of rules whatever the currency.
  * The `frame` stream is the one in the card's billing frame ({@link cardBillingCurrency}); every
  * other stream's figures convert into it.
@@ -107,7 +107,7 @@ export function assertCardFrameIsHome(accountId: number, where: string): void {
 /**
  * Throws unless `currency` is the card's billing frame ({@link cardBillingCurrency}): for what works
  * only within one frame — a facturado payment charge, a card-to-card transfer, a financing link's
- * pool (a facturado is paid in the paid card's frame, docs/card-statement-streams-plan.md §C). `what`
+ * pool (a facturado is paid in the paid card's frame, docs/history/card-statement-streams-plan.md §C). `what`
  * names the caller. Returns the currency.
  */
 export function requireFrameCurrency(
@@ -121,7 +121,7 @@ export function requireFrameCurrency(
 }
 
 /**
- * The currencies the card's cuota plans are in (docs/card-statement-streams-plan.md §C: a plan's
+ * The currencies the card's cuota plans are in (docs/history/card-statement-streams-plan.md §C: a plan's
  * currency is its statement's), in stream order (`cardStreams`: the frame first). A plan in a
  * currency none of the card's streams is in throws.
  */

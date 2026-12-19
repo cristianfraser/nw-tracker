@@ -1,4 +1,4 @@
--- Market sessions from the exchange_calendars library (docs/market-data-model-plan.md, phase 3): the
+-- Market sessions from the exchange_calendars library (docs/history/market-data-model-plan.md, phase 3): the
 -- NYSE moves from its holiday list to stored sessions (early closes at 13:00), London's sessions
 -- cover 2015–2030 with its 12:30 half days. The rows come from the committed reading
 -- `server/src/marketCalendars/sessionsSeed.json`; the hook (migrationHooks/marketSessions443.ts)

@@ -363,7 +363,7 @@ function mergeInstallmentLedgerInSession(
       if (!facts) continue;
       const { sorted, first, purchase_date: purchaseDate, total_amount: maxTotal, cuotas_totales: maxCuotas } = facts;
       // A plan is a contract in its statement's currency (its cuota lines'; one currency per chain,
-      // `loanChainPlanFacts`), one the card's issuer bills in (docs/card-statement-streams-plan.md §C).
+      // `loanChainPlanFacts`), one the card's issuer bills in (docs/history/card-statement-streams-plan.md §C).
       const currency = requireCardCurrency(facts.currency, accountId, `installment ledger merge (plan ${agg.canonical_row_id})`);
 
       const merchant = first.line.merchant || null;

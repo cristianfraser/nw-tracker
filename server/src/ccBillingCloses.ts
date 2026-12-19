@@ -119,7 +119,7 @@ export function recordFeedBillingClose(
  * else none — the statement is not compared. A statement in the card's billing frame bills more than
  * its lines: with no printed total it falls back to the plan ledger's month (`streamStatementFacturado`),
  * so its lines are no reading of its billed total. (The frame stream's plans; until plans exist in
- * other streams, docs/card-statement-streams-plan.md S3b, this is the one place the cross-check tells
+ * other streams, docs/history/card-statement-streams-plan.md S3b, this is the one place the cross-check tells
  * the frame stream from the others.)
  */
 export function feedCrossCheckBilledReading(

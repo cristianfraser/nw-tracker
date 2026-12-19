@@ -56,7 +56,7 @@ const BASE: ClIncomeRegimeInput = {
   pension_fund: "uno",
 };
 
-/** A US W-2 regime (docs/us-income-regime-plan.md): the EIN written without its dash, normalized on save. */
+/** A US W-2 regime (docs/history/us-income-regime-plan.md): the EIN written without its dash, normalized on save. */
 const US: UsIncomeRegimeInput = {
   jurisdiction: "us",
   employer_name: `${EMPLOYER} US`,

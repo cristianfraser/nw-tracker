@@ -1,6 +1,6 @@
 /**
  * The US banks' calendar: the Federal Reserve's holidays, by their rules (12 U.S.C. and 5 U.S.C.
- * 6103 holidays, as the Federal Reserve observes them; docs/us-income-regime-plan.md). A payroll
+ * 6103 holidays, as the Federal Reserve observes them; docs/history/us-income-regime-plan.md). A payroll
  * deposit lands on a bank business day, so a W-2 pay date on a holiday or a weekend is paid the
  * business day before. Not the stock market's calendar (`marketHolidays.ts`): banks close on
  * Columbus Day and Veterans Day when the NYSE is open, and open on Good Friday when it is closed.

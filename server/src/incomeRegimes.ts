@@ -57,7 +57,7 @@ import { PAYSLIP_LINES_SQL } from "./payslipLines.js";
 export type IncomeRegimeLine = SimulatedRegimeLine & { position: number };
 
 /**
- * The payroll a regime is paid under (migration 404, docs/us-income-regime-plan.md): Chilean
+ * The payroll a regime is paid under (migration 404, docs/history/us-income-regime-plan.md): Chilean
  * (monthly, AFP, Isapre, gratificación, pesos) or US federal W-2 (biweekly from an anchor pay date,
  * the W-4 and benefit elections, dollars). The payroll's, never the person's tax residency.
  */
@@ -566,7 +566,7 @@ export function groupExpectedPayDay(regimes: readonly Pick<IncomeRegimeDraft, "s
 
 /**
  * The Chilean regimes paying days of `periodMonth` (the monthly payslip grouping's input). US
- * regimes are projected per pay date (docs/us-income-regime-plan.md, W3), not here.
+ * regimes are projected per pay date (docs/history/us-income-regime-plan.md, W3), not here.
  */
 export function activeRegimesForMonth(periodMonth: string): ClIncomeRegime[] {
   return listClIncomeRegimes().filter((r) => regimePaysMonth(r, periodMonth));

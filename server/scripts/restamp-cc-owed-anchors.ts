@@ -13,7 +13,7 @@
  * Cards without a plan ledger keep their CLP rows (the walk reads them as peso anchors).
  *
  * A card whose billing frame is not pesos (`cardBillingCurrency`: its issuer's primary currency,
- * docs/card-billing-frame-plan.md) has no peso walk to split. What older code stored for it is
+ * docs/history/card-billing-frame-plan.md) has no peso walk to split. What older code stored for it is
  * repaired instead: its empty peso anchor rows (a peso amount of 0 beside its frame's) are dropped
  * — a non-zero one throws, the card never billed pesos —, its billing-month snapshot is rebuilt
  * under its frame (`recomputeCcBillingMonthBalances`), and the ordinary writer runs. No real card

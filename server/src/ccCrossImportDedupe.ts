@@ -440,7 +440,7 @@ export function cardLineHasPieces(lineId: number): boolean {
  * first listed, and what was filed on it stays). A line a plan was converted from (the one-shot line
  * on the plan's flow) stays: the plan overlays it.
  *
- * `keepManualPlanLines` (a listing write; docs/listing-restate-plan.md «Wave 2 as built»): a plan not
+ * `keepManualPlanLines` (a listing write; docs/history/listing-restate-plan.md «Wave 2 as built»): a plan not
  * from a statement (hand-made, feed) with no line of its own keeps its earliest superseded line on
  * file as its line, as a conversion does (`lineStays`); the others fold and go. A statement import
  * folds every superseded line (a statement plan's row is synthetic by design, and the statement

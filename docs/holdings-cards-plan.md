@@ -1,6 +1,6 @@
 # Cards as per-currency sub-balances (phase 5 of `holdings-currency-plan.md`, 2026-11-02)
 
-> Later (2026-11-30): the billing frame this plan keeps in pesos is the card's own currency since `docs/card-billing-frame-plan.md`.
+> Later (2026-11-30): the billing frame this plan keeps in pesos is the card's own currency since `docs/history/card-billing-frame-plan.md`.
 
 ## Today (before this change)
 

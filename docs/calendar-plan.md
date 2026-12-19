@@ -512,7 +512,7 @@ the new words in `master.json`.
 additive (AGENTS: `API_VERSION` is for renamed or removed fields and refused bodies); an old tab
 draws a past event unticked until it reloads at its next navigation.
 
-### 2.9 Ranges (2026-12-03, docs/santander-promos-calendar-plan.md §4)
+### 2.9 Ranges (2026-12-03, docs/history/santander-promos-calendar-plan.md §4)
 
 Current state (calendar v9, `upcoming_payments` v14, `API_VERSION` 6):
 

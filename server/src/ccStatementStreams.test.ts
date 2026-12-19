@@ -21,7 +21,7 @@ import { headerPaymentEvents } from "./cards/headerPayments.js";
 import { roundToCurrency } from "./displayUnits.js";
 
 /**
- * One statement model per card currency (docs/card-statement-streams-plan.md S2): a card's streams,
+ * One statement model per card currency (docs/history/card-statement-streams-plan.md S2): a card's streams,
  * a statement's facturado by one rule in every stream, the open month per stream and the one reader
  * of header payments. Every card here is a temporary master of its own.
  */

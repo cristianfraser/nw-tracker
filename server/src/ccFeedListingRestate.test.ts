@@ -12,7 +12,7 @@ import { flowArrival } from "./flows/flowFirstSeen.js";
 import { flowIdForKey } from "./flows/flowIdentity.js";
 
 /**
- * The 2026-12-01 Santander incident end to end, through the card feed (docs/listing-restate-plan.md
+ * The 2026-12-01 Santander incident end to end, through the card feed (docs/history/listing-restate-plan.md
  * «Why»), on synthetic data: two pairs of identical purchases (A, B) at one shop on one day, each
  * converted by hand to a 12-cuota plan, and a one-shot B the next day; the feed then re-lists the
  * four cuota purchases typed «N/CUOTAS PRECIO CONTADO», under the full merchant, a day later.

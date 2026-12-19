@@ -128,7 +128,7 @@ export function buildSantanderStatement(
   // A fact of this source: the Santander international (secondary) statement JSON prints no cuota
   // lines — the bank sells its cuota products on the national statement only. A cuota line there
   // is not a document this importer understands (storing it would read a cuota as a charge, or start
-  // a plan from half a contract), so it is refused, never stored (docs/card-statement-streams-plan.md
+  // a plan from half a contract), so it is refused, never stored (docs/history/card-statement-streams-plan.md
   // §C; a parsed statement of any currency carries its own plans through the canonical import).
   const cuotaLine = main ? undefined : lines.find((l) => l.installment != null);
   if (cuotaLine) {

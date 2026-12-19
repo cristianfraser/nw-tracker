@@ -76,7 +76,7 @@ describe("reconcile identities are exact to the coin", () => {
 /**
  * One reconcile for every statement: the rule set is the document's family, and a cuota line
  * counts by one rule in both — a billed cuota (1/N or later) is an operaciones charge, a 00/N row
- * is not (docs/card-statement-streams-plan.md E).
+ * is not (docs/history/card-statement-streams-plan.md E).
  */
 describe("cuota lines count by one rule in both families", () => {
   const cuota = (currency: string, family: CardStatementLayoutFamily, amount: number, cuotaAmount: number, number: number): CcReconcileRow => ({

@@ -2,7 +2,7 @@ import type { Database as DatabaseType } from "better-sqlite3";
 import { writeLogTriggerSql } from "../markInputTriggers.js";
 
 /**
- * Migration 442: markets as data (docs/market-data-model-plan.md, phase 1). Seeds the four markets
+ * Migration 442: markets as data (docs/history/market-data-model-plan.md, phase 1). Seeds the four markets
  * with exactly the behaviour the code gave them before (`nyseSession.ts`, `londonSession.ts`,
  * Santiago's helpers in `equityQuote.ts`, `marketHolidays.ts`):
  * - nyse: NYSE holidays, 09:30–16:00 New York, closed from 16:05 (grace 5), EOD due 16:05, off-hours trades.

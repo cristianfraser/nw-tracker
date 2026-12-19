@@ -314,7 +314,7 @@ the generated column it would never fire again). Checked as 435, every table wit
   views — is unchanged. Generated columns cannot be written, so step 1 includes the writers.
 - **The scale in the CASE** is the one place a currency's digits are restated. It is a frozen, versioned
   list (`MINOR_SCALES_V1`: clp, usd, eur, uf, plus krw and jpy at 0 digits and hkd at 2 ahead of
-  their `currencies` rows, which docs/market-data-model-plan.md adds) each migration names, so a fresh database and a migrated one build the same
+  their `currencies` rows, which docs/history/market-data-model-plan.md adds) each migration names, so a fresh database and a migrated one build the same
   column; every rebuild asserts the `currencies` rows agree with it and refuses a row in a currency the
   version lacks. A new currency is a new version plus a rebuild of each moved table that must take it;
   until then the rebuild refuses a row in that currency. There is no boot check: no code writes
