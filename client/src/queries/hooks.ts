@@ -1284,6 +1284,11 @@ export function useUsTaxReturn(taxYear: number | null) {
   });
 }
 
+/** The US estate-tax exposure meter (tax page), apart from either return so neither waits on it. */
+export function useUsEstateExposure() {
+  return useQuery({ queryKey: queryKeys.usEstateExposure(), queryFn: () => api.usEstateExposure() });
+}
+
 export function useBenchmarks() {
   return useQuery({
     queryKey: queryKeys.benchmarks(),

@@ -18,6 +18,9 @@ export const formatForm1040Dollars = (n: number): string => formatUsd(n); // con
 /** A Form 1040 figure carried to the cent (a rate base, a basis per share). */
 export const formatForm1040Cents = (n: number): string => formatUsdFine(n); // convention-ok: a Form 1040 figure is stated in dollars by law
 
+/** The US estate-tax meter: the statute states its threshold, credit and tax in dollars. */
+export const formatUsEstateDollars = (n: number): string => formatUsd(n); // convention-ok: US estate tax is stated in dollars by law
+
 /** Chile's tax as the F22 states it, read by the 1040's foreign tax credit. */
 export const formatChileTaxPesos = (n: number): string => formatClp(n); // convention-ok: Chile's tax as the F22 states it, in pesos
 

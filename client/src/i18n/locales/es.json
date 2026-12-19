@@ -3234,6 +3234,50 @@
     }
   },
   "taxReturn": {
+    "estate": {
+      "title": "Exposición al impuesto a la herencia de EE. UU.",
+      "summary": "{{counted}} de {{threshold}}",
+      "summaryUsDomicile": "No se mide: residente en EE. UU.",
+      "summaryFailed": "No se pudo medir",
+      "intro": "Lo que alcanzaría el impuesto a la herencia de EE. UU. si murieras hoy ({{date}}) sin ser ciudadano ni estar domiciliado en EE. UU. La sucesión presenta el Form 706-NA cuando los bienes situados en EE. UU. superan {{threshold}}; un crédito de {{credit}} deja el impuesto en cero hasta ese monto, y sobre él la tasa sube de 26 % a 40 %. Chile no tiene convenio con EE. UU. sobre herencias.",
+      "usDomicile": "Hay una residencia tributaria en EE. UU. declarada desde {{since}}. Quien vive en EE. UU. puede estar domiciliado allí, y entonces el impuesto alcanza todo lo que tiene en el mundo, con una exención mucho mayor: este medidor, que mide la herencia de un no residente, no aplica.",
+      "barLabel": "Contado {{counted}}, con las líneas inciertas {{withAmbiguous}}, frente a {{threshold}}",
+      "figures": {
+        "counted": "Situados en EE. UU. (contado)",
+        "withAmbiguous": "Con las líneas inciertas",
+        "taxCounted": "Impuesto estimado sobre lo contado",
+        "taxWithAmbiguous": "Impuesto estimado con las líneas inciertas"
+      },
+      "classes": {
+        "counted": "Contado",
+        "ambiguous": "Incierto",
+        "excluded": "No situado en EE. UU."
+      },
+      "reasons": {
+        "us_issuer": "Acciones de un emisor de EE. UU. (su ISIN nombra a EE. UU.)",
+        "money_market_fund": "Un fondo money market de EE. UU.: acciones, pero se mantiene como un depósito",
+        "option_contract": "Un contrato de opción: no está resuelto dónde se sitúa",
+        "broker_cash": "Dólares en un bróker: un depósito o un traspaso a acciones de EE. UU., según el bróker",
+        "cash_holder_unknown": "Dólares sin banco ni bróker registrado",
+        "foreign_issuer": "Acciones de un emisor fuera de EE. UU. (su ISIN nombra otro país)",
+        "foreign_issuer_us_isin": "Un certificado de depósito de una empresa extranjera, con ISIN de EE. UU.",
+        "us_bank_deposit": "Un depósito en un banco de EE. UU.: no se sitúa en EE. UU. para un no residente",
+        "foreign_bank_deposit": "Dólares en un banco fuera de EE. UU.",
+        "short_option": "Una opción vendida: una deuda, no un bien de la herencia"
+      },
+      "table": {
+        "symbol": "Símbolo",
+        "account": "Cuenta",
+        "reason": "Por qué",
+        "isin": "ISIN",
+        "value": "Valor hoy"
+      },
+      "cash": "Efectivo",
+      "foreignIssuers": "Dónde está el emisor sale del país del ISIN. Una empresa extranjera listada en EE. UU. con un ISIN de EE. UU. (un ADR) se aparta solo si la app la lista; cualquier otra se cuenta como de EE. UU.",
+      "notModelled": "No se modela: deudas y gastos que reducen la herencia, donaciones, deducciones, ni inmuebles u otros bienes en EE. UU. Los valores son los de hoy, en dólares.",
+      "notAdvice": "Una estimación para vigilar la exposición, no asesoría tributaria.",
+      "isinMissing": "No hay ISIN registrado para {{tickers}}: el medidor no puede saber dónde está el emisor. Regístralo con npm run instrument:set-isin."
+    },
     "list": {
       "f22Title": "Formulario 22 · AT{{year}}",
       "showMore": "Ver {{count}} más",

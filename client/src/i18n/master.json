@@ -9892,6 +9892,152 @@
     }
   },
   "taxReturn": {
+    "estate": {
+      "title": {
+        "en": "US estate tax exposure",
+        "es": "Exposición al impuesto a la herencia de EE. UU."
+      },
+      "summary": {
+        "en": "{{counted}} of {{threshold}}",
+        "es": "{{counted}} de {{threshold}}"
+      },
+      "summaryUsDomicile": {
+        "en": "Not measured: US resident",
+        "es": "No se mide: residente en EE. UU."
+      },
+      "summaryFailed": {
+        "en": "Could not be measured",
+        "es": "No se pudo medir"
+      },
+      "intro": {
+        "en": "What a US estate tax would reach if you died today ({{date}}) as a person who is neither a US citizen nor domiciled in the US. Its estate files Form 706-NA when US-situs assets exceed {{threshold}}; a credit of {{credit}} leaves the tax at zero up to that amount, and above it the rate climbs from 26 % to 40 %. Chile has no estate tax treaty with the US.",
+        "es": "Lo que alcanzaría el impuesto a la herencia de EE. UU. si murieras hoy ({{date}}) sin ser ciudadano ni estar domiciliado en EE. UU. La sucesión presenta el Form 706-NA cuando los bienes situados en EE. UU. superan {{threshold}}; un crédito de {{credit}} deja el impuesto en cero hasta ese monto, y sobre él la tasa sube de 26 % a 40 %. Chile no tiene convenio con EE. UU. sobre herencias."
+      },
+      "usDomicile": {
+        "en": "A US tax residency is declared from {{since}}. Someone living in the US may be domiciled there, and then the estate tax reaches everything owned worldwide, with a far larger exemption: this meter, which measures a nonresident's estate, does not apply.",
+        "es": "Hay una residencia tributaria en EE. UU. declarada desde {{since}}. Quien vive en EE. UU. puede estar domiciliado allí, y entonces el impuesto alcanza todo lo que tiene en el mundo, con una exención mucho mayor: este medidor, que mide la herencia de un no residente, no aplica."
+      },
+      "barLabel": {
+        "en": "Counted {{counted}}, with the uncertain lines {{withAmbiguous}}, against {{threshold}}",
+        "es": "Contado {{counted}}, con las líneas inciertas {{withAmbiguous}}, frente a {{threshold}}"
+      },
+      "figures": {
+        "counted": {
+          "en": "US-situs (counted)",
+          "es": "Situados en EE. UU. (contado)"
+        },
+        "withAmbiguous": {
+          "en": "With the uncertain lines",
+          "es": "Con las líneas inciertas"
+        },
+        "taxCounted": {
+          "en": "Estimated tax on what is counted",
+          "es": "Impuesto estimado sobre lo contado"
+        },
+        "taxWithAmbiguous": {
+          "en": "Estimated tax with the uncertain lines",
+          "es": "Impuesto estimado con las líneas inciertas"
+        }
+      },
+      "classes": {
+        "counted": {
+          "en": "Counted",
+          "es": "Contado"
+        },
+        "ambiguous": {
+          "en": "Uncertain",
+          "es": "Incierto"
+        },
+        "excluded": {
+          "en": "Not US-situs",
+          "es": "No situado en EE. UU."
+        }
+      },
+      "reasons": {
+        "us_issuer": {
+          "en": "Shares of a US issuer (its ISIN names the US)",
+          "es": "Acciones de un emisor de EE. UU. (su ISIN nombra a EE. UU.)"
+        },
+        "money_market_fund": {
+          "en": "A US money-market fund: shares, but held like a deposit",
+          "es": "Un fondo money market de EE. UU.: acciones, pero se mantiene como un depósito"
+        },
+        "option_contract": {
+          "en": "An option contract: where it is situated is not settled",
+          "es": "Un contrato de opción: no está resuelto dónde se sitúa"
+        },
+        "broker_cash": {
+          "en": "Dollars at a broker: a deposit or a sweep into US shares, depending on the broker",
+          "es": "Dólares en un bróker: un depósito o un traspaso a acciones de EE. UU., según el bróker"
+        },
+        "cash_holder_unknown": {
+          "en": "Dollars with no bank or broker on file",
+          "es": "Dólares sin banco ni bróker registrado"
+        },
+        "foreign_issuer": {
+          "en": "Shares of an issuer outside the US (its ISIN names another country)",
+          "es": "Acciones de un emisor fuera de EE. UU. (su ISIN nombra otro país)"
+        },
+        "foreign_issuer_us_isin": {
+          "en": "A depositary receipt of a foreign company, under a US ISIN",
+          "es": "Un certificado de depósito de una empresa extranjera, con ISIN de EE. UU."
+        },
+        "us_bank_deposit": {
+          "en": "A deposit in a US bank: not US-situs for a nonresident",
+          "es": "Un depósito en un banco de EE. UU.: no se sitúa en EE. UU. para un no residente"
+        },
+        "foreign_bank_deposit": {
+          "en": "Dollars in a bank outside the US",
+          "es": "Dólares en un banco fuera de EE. UU."
+        },
+        "short_option": {
+          "en": "A written option: a liability, not an asset of the estate",
+          "es": "Una opción vendida: una deuda, no un bien de la herencia"
+        }
+      },
+      "table": {
+        "symbol": {
+          "en": "Symbol",
+          "es": "Símbolo"
+        },
+        "account": {
+          "en": "Account",
+          "es": "Cuenta"
+        },
+        "reason": {
+          "en": "Why",
+          "es": "Por qué"
+        },
+        "isin": {
+          "en": "ISIN",
+          "es": "ISIN"
+        },
+        "value": {
+          "en": "Value today",
+          "es": "Valor hoy"
+        }
+      },
+      "cash": {
+        "en": "Cash",
+        "es": "Efectivo"
+      },
+      "foreignIssuers": {
+        "en": "Where the issuer is comes from the ISIN's country. A foreign company listed in the US under a US ISIN (an ADR) is set apart only when the app lists it; any other is counted as US.",
+        "es": "Dónde está el emisor sale del país del ISIN. Una empresa extranjera listada en EE. UU. con un ISIN de EE. UU. (un ADR) se aparta solo si la app la lista; cualquier otra se cuenta como de EE. UU."
+      },
+      "notModelled": {
+        "en": "Not modelled: debts and expenses that reduce the estate, gifts, deductions, and US real estate or other property. Values are today's, in dollars.",
+        "es": "No se modela: deudas y gastos que reducen la herencia, donaciones, deducciones, ni inmuebles u otros bienes en EE. UU. Los valores son los de hoy, en dólares."
+      },
+      "notAdvice": {
+        "en": "An estimate to watch the exposure, not tax advice.",
+        "es": "Una estimación para vigilar la exposición, no asesoría tributaria."
+      },
+      "isinMissing": {
+        "en": "No ISIN on file for {{tickers}}: the meter cannot tell where the issuer is. Set each one with npm run instrument:set-isin.",
+        "es": "No hay ISIN registrado para {{tickers}}: el medidor no puede saber dónde está el emisor. Regístralo con npm run instrument:set-isin."
+      }
+    },
     "list": {
       "f22Title": {
         "en": "Formulario 22 · AT{{year}}",

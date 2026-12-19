@@ -680,3 +680,86 @@ export type UsTaxReturnResponse = {
     difference: number | null;
   } | null;
 };
+
+/**
+ * GET /api/tax/us-estate-exposure — what a US estate tax would reach if the person died today, as a
+ * nonresident not a US citizen (server: usEstateExposure.ts, law usEstateTaxLaw.ts). Dollars, the
+ * statute's currency, in every display unit.
+ */
+export type UsEstateExposureClass = "counted" | "ambiguous" | "excluded";
+
+/** Why a row is in its class; the client words it. */
+export type UsEstateExposureReason =
+  /** Stock (or a fund's shares) of a US issuer: US-situs, §2104(a). */
+  | "us_issuer"
+  /** A money-market fund: US shares, but a deposit-like holding; shown apart. */
+  | "money_market_fund"
+  /** A long option contract on a US-listed stock: its situs is unsettled. */
+  | "option_contract"
+  /** Dollars held at a broker: a sweep into US shares or a deposit, depending on the broker. */
+  | "broker_cash"
+  /** Dollars in an account with no stated bank or broker behind it. */
+  | "cash_holder_unknown"
+  /** Stock of a foreign issuer: the ISIN names another country. */
+  | "foreign_issuer"
+  /** A depositary receipt or other line with a US ISIN whose issuer is foreign. */
+  | "foreign_issuer_us_isin"
+  /** A US bank deposit not effectively connected with a US business: not US-situs, §2105(b)(1). */
+  | "us_bank_deposit"
+  /** Dollars at a bank outside the US. */
+  | "foreign_bank_deposit"
+  /** A written (short) option: a liability, not an asset of the estate. */
+  | "short_option";
+
+export type UsEstateExposureRow = {
+  account_id: number;
+  account_name: string;
+  /** The instrument's display symbol, the option's OCC symbol, or null for cash. */
+  symbol: string | null;
+  isin: string | null;
+  class: UsEstateExposureClass;
+  reason: UsEstateExposureReason;
+  /** Today's value in dollars (a short option's is negative). */
+  value: number;
+};
+
+export type UsEstateExposureTotals = {
+  counted: number;
+  ambiguous: number;
+  /** counted + ambiguous: what the estate would hold if every uncertain line is US-situs. */
+  counted_with_ambiguous: number;
+  excluded: number;
+  /** The estimated tax on the counted value: §2001(c) less the US$13,000 credit, never below 0. */
+  tax_counted: number;
+  /** The same on the counted and ambiguous values together. */
+  tax_with_ambiguous: number;
+  /** counted ÷ the filing threshold, and (counted + ambiguous) ÷ it; not capped. */
+  threshold_share_counted: number;
+  threshold_share_with_ambiguous: number;
+  over_threshold_counted: boolean;
+  over_threshold_with_ambiguous: boolean;
+  /** Rows per class, for the headings. */
+  counts: Record<UsEstateExposureClass, number>;
+};
+
+export type UsEstateExposureResidency = {
+  /** `meter`: the estate is measured as a nonresident's; `us_domicile`: a US residency period is open today. */
+  mode: "meter" | "us_domicile";
+  jurisdiction: "cl" | "us";
+  /** False when no residency period is declared (Chile is assumed). */
+  declared: boolean;
+  /** The first day of the period covering today, when one does. */
+  since: string | null;
+};
+
+export type UsEstateExposureResponse = {
+  as_of_date: string;
+  currency: "usd";
+  residency: UsEstateExposureResidency;
+  filing_threshold: number;
+  unified_credit: number;
+  /** Null in `us_domicile` mode: the meter is not the rule there. */
+  totals: UsEstateExposureTotals | null;
+  /** Counted, then ambiguous, then excluded; each by value, largest first. Empty in `us_domicile` mode. */
+  rows: UsEstateExposureRow[];
+};

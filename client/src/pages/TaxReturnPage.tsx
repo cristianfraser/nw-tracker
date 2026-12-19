@@ -5,6 +5,7 @@ import { Loadable } from "../components/ui/Loadable";
 import { useTaxReturn, useUsTaxReturn } from "../queries/hooks";
 import { F22ReturnSections } from "../components/tax/F22ReturnSections";
 import { UsTaxReturnSections } from "../components/tax/UsTaxReturnSections";
+import { UsEstateExposureSection } from "../components/tax/UsEstateExposureSection";
 import { queryLoadError, queryShowsLoading } from "../queries/pageShapeReady";
 import formStyles from "../components/panel/PanelForm.module.css";
 import styles from "../components/tax/TaxRows.module.css";
@@ -96,6 +97,8 @@ export function TaxReturnPage() {
           )}
         </Loadable>
       )}
+      {/* Not a return's: mounted once, last, whatever the year or the return picked. */}
+      <UsEstateExposureSection />
     </main>
   );
 }

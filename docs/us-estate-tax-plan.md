@@ -1,6 +1,6 @@
 # US estate-tax exposure on the tax page
 
-Plan of 2026-12-18 (wave E of `docs/next-wave-plan.md`). Nothing built.
+Plan of 2026-12-18 (wave E of `docs/next-wave-plan.md`). Built 2026-12-18 on `claude/wave-e-estate-509217` (E0–E3); the current rules are in `.claude/rules/tax.md` «The US estate-tax exposure meter».
 
 ## Why
 
