@@ -14,7 +14,8 @@
  * - A slot (`[data-marquee-slot]`: a figure that changes) is locked to the width it measured.
  *   A figure that changes while on screen overflows or leaves room inside its slot and moves
  *   nothing around it. A copy's slots get their true widths back only while the copy is off
- *   screen: when it goes back on at the right end, or while it waits there.
+ *   screen: when it goes back on at the right end, or while it waits there. A lock far off from
+ *   its figure (`SLOT_HEAL_PX`: measured at a bad moment) is fixed on screen at the next render.
  * - A hand can hold the strip (`grab`), move it either way (`dragBy`) and let go (`release`),
  *   which glides on with the hand's speed and eases into the cruise (or to a stop, when the
  *   strip is to stand: a pointer over it, a touch's pause before it starts again). Meanwhile the clock is paused and
@@ -80,6 +81,35 @@ function lockSlots(copy: HTMLElement, onlyNew: boolean): void {
   slots.forEach((slot, i) => {
     slot.style.width = `${widths[i]}px`;
     slot.setAttribute(LOCKED_ATTRIBUTE, "");
+  });
+}
+
+/**
+ * A locked slot whose content is off from its width by more than this has a wrong lock (one
+ * measured at a bad moment, or a figure that changed far more than a price tick), however it got
+ * there: it is locked again to what it holds. Smaller drifts are the lock doing its job.
+ */
+const SLOT_HEAL_PX = 24;
+
+/**
+ * Locks again, to their true widths, the slots whose locked width is far off from their content
+ * (`SLOT_HEAL_PX`). Both widths are read in the same box space, so a transform on the page
+ * cancels out of the comparison.
+ */
+function healSlots(copy: HTMLElement): void {
+  const range = document.createRange();
+  const stale: HTMLElement[] = [];
+  for (const slot of copy.querySelectorAll<HTMLElement>(`[${LOCKED_ATTRIBUTE}]`)) {
+    range.selectNodeContents(slot);
+    const content = range.getBoundingClientRect().width;
+    if (Math.abs(measuredWidth(slot) - content) > SLOT_HEAL_PX) stale.push(slot);
+  }
+  range.detach();
+  if (stale.length === 0) return;
+  for (const slot of stale) slot.style.width = "";
+  const widths = stale.map(measuredWidth);
+  stale.forEach((slot, i) => {
+    slot.style.width = `${widths[i]}px`;
   });
 }
 
@@ -151,8 +181,12 @@ export class MarqueeConveyor {
       this.resizeObserver.observe(el);
       this.cellObserver.observe(el, { childList: true });
     }
-    // A slot that mounted since (an item added, a figure's wrapper changed) is locked as it is.
-    for (const copy of this.placed) lockSlots(copy.el, true);
+    // A slot that mounted since (an item added, a figure's wrapper changed) is locked as it is;
+    // one whose lock no longer fits its figure is locked again (the copy's resize moves the rest).
+    for (const copy of this.placed) {
+      lockSlots(copy.el, true);
+      healSlots(copy.el);
+    }
     this.animateCells();
     this.refreshWaitingCopies();
     this.cover();
@@ -563,7 +597,10 @@ export class MarqueeConveyor {
   /** Cells were added or removed inside a copy (a re-render of the content alone): as after a sync. */
   private onCellsChanged(): void {
     if (this.destroyed) return;
-    for (const copy of this.placed) lockSlots(copy.el, true);
+    for (const copy of this.placed) {
+      lockSlots(copy.el, true);
+      healSlots(copy.el);
+    }
     this.animateCells();
     this.refreshWaitingCopies();
     this.cover();
