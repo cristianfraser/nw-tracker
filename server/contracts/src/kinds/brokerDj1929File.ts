@@ -72,8 +72,8 @@ export type BrokerDj1929FileApplyDetails = {
     name: string;
     /** The registry ticker whose US ISIN carries this CUSIP; null when none does. */
     ticker: string | null;
-    /** `set`: written (none was on file); `same`: on file and equal; `differs`: on file and different, left as it is; `unmatched`: no registry ticker. */
-    outcome: "set" | "same" | "differs" | "unmatched";
+    /** `missing`: none on file, left for the owner to approve (the triage offers it as a fix); `same`: on file and equal; `differs`: on file and different, left as it is; `unmatched`: no registry ticker. */
+    outcome: "missing" | "same" | "differs" | "unmatched";
     domicile: string;
     city: string;
     /** The address on file when it `differs`. */
@@ -87,8 +87,8 @@ export type BrokerDj1929FileApplyDetails = {
     name: string;
     tax_id: string | null;
     country: string;
-    /** `set`: written (none was on file); `same`: on file and equal; `differs`: on file and different, left as it is. */
-    outcome: "set" | "same" | "differs";
+    /** `missing`: none on file, left for the owner to approve (the triage offers it as a fix); `same`: on file and equal; `differs`: on file and different, left as it is. */
+    outcome: "missing" | "same" | "differs";
     on_file: { name: string; tax_id: string | null; country: string } | null;
   }[];
   /**

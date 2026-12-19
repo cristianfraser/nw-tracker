@@ -158,9 +158,11 @@ Pure over facts, like the F22 blocks: `buildDj1929(incomeYear) → { rows, total
   rows do not add up to its own resumen throws (fail fast at import).
 - A hand upload for a file that came another way goes through the account's upload, never the
   inbox (`project_inbox_no_hand_drops`).
-- **Issuer addresses come from these files** (owner's decision, 2026-12-19): a dividend row's
-  domicile and city fill `instrument_issuers` for its security when it has none, matched by the
-  tax id to the registry ISIN (no match: the row is reported, nothing written). An address already
+- **Issuer addresses come from these files, approved by the owner** (owner's decisions,
+  2026-12-19): a dividend row's domicile and city are offered for its security when it has none,
+  matched by the tax id to the registry ISIN — the import reports it `missing` and writes nothing,
+  and the triage's `reminder:` rules offer it as a fix on the Activity page (no match: the row is
+  reported, nothing offered). An address already
   on file that a broker prints differently is a finding, not an overwrite; `instrument:set-issuer`
   stays for a payer no broker file covers. A broker's tax id for a non-US security is read the
   same way and answers open question 10.
@@ -302,8 +304,10 @@ decision below, taken or deferred, is checked again in the tax season (§ «Tax 
    custodian is unconfirmed; one third-party page says DriveWealth). So the payer is a fact
    (`dj1929_interest_payers`, migration 456, keyed `broker:<slug>` / `bank:<issuer>` by who stands
    behind the account), never derived: set by hand (`npm run dj1929:set-interest-payer -w
-   nw-tracker-server`, report-first; no arguments lists the payers) or filled from a broker file's
-   interest row when none is on file (a differing one is reported, never overwritten). The build
+   nw-tracker-server`, report-first; no arguments lists the payers) or approved from a broker file's
+   interest row when none is on file (the import reports it `missing` and the triage offers it as a
+   fix: a broker may print its sweep instrument, «SWEEP/cash», as the payer; a differing one is
+   reported, never overwritten). The build
    writes one row per payer of the F22's foreign interest lines (dollars summed, × the year-end
    observado; no address, no tax paid) and is `blocked` (`interest_payer_missing`) until each payer
    has one; the brokers' files carry interest rows (an empty tax id allowed, address optional,

@@ -61,19 +61,19 @@ describe("broker.dj1929_file apply", () => {
     { ...dividend(ieIsin(), "4 Dock Rd", "Dublin"), country: "IE" },
   ];
 
-  it("inserts the file, fills a missing issuer (a US CUSIP or another ISIN) and reports same / differs / unmatched", () => {
+  it("inserts the file, reports a missing issuer (a US CUSIP or another ISIN) without writing it, and same / differs / unmatched", () => {
     const d = applyBrokerDj1929File(payload("a", rows));
     expect(d.outcome).toBe("inserted");
     expect(d.rows).toBe(6);
     expect(d.issuers.map((i) => [i.ticker, i.outcome])).toEqual([
-      [T_NEW, "set"],
+      [T_NEW, "missing"],
       [T_SAME, "same"],
       [T_DIFF, "differs"],
       [null, "unmatched"],
-      [T_IE, "set"],
+      [T_IE, "missing"],
     ]);
     expect(d.issuers[2]!.on_file).toEqual({ domicile: "1 Old St", city: "Old City" });
-    expect(instrumentIssuer(T_NEW)).toEqual({ ticker: T_NEW, domicile: "9 New Rd", city: "Newtown" });
+    expect(instrumentIssuer(T_NEW)).toBeNull();
     expect(instrumentIssuer(T_DIFF)?.domicile).toBe("1 Old St");
     const stored = db.prepare(`SELECT operation, value_dec31_minor, dividends_minor, currency FROM broker_dj1929_rows r JOIN broker_dj1929_files f ON f.id = r.file_id WHERE f.tax_year = ? ORDER BY ordinal`).all(YEAR);
     expect(stored[0]).toEqual({ operation: 13, value_dec31_minor: 5000, dividends_minor: null, currency: "clp" });
@@ -83,7 +83,7 @@ describe("broker.dj1929_file apply", () => {
   it("is unchanged for the same bytes, still reporting the issuers", () => {
     const d = applyBrokerDj1929File(payload("a", rows));
     expect(d.outcome).toBe("unchanged");
-    expect(d.issuers.map((i) => i.outcome)).toEqual(["same", "same", "differs", "unmatched", "same"]);
+    expect(d.issuers.map((i) => i.outcome)).toEqual(["missing", "same", "differs", "unmatched", "missing"]);
   });
 
   it("replaces the file's rows when other bytes arrive", () => {
@@ -95,14 +95,15 @@ describe("broker.dj1929_file apply", () => {
     expect(db.prepare(`SELECT count(*) AS n FROM broker_dj1929_files WHERE tax_year = ?`).get(YEAR)).toEqual({ n: 1 });
   });
 
-  it("stores an interest row and fills the broker's payer once, comparing it after", () => {
+  it("stores an interest row, reports a missing payer without writing it, and compares one on file", () => {
     const before = dj1929InterestPayer("broker:fintual");
     try {
       db.prepare(`DELETE FROM dj1929_interest_payers WHERE payer_key = 'broker:fintual'`).run();
       const row = { operation: 11 as const, name: "ZZ Clearing LLC", taxId: null, country: "US", domicile: null, city: null, interestClp: 4321, taxPaidClp: null };
       const d = applyBrokerDj1929File(payload("d", [asset, row]));
-      expect(d.interest_payers).toEqual([{ name: "ZZ Clearing LLC", tax_id: null, country: "US", outcome: "set", on_file: null }]);
-      expect(dj1929InterestPayer("broker:fintual")).toMatchObject({ name: "ZZ Clearing LLC", taxId: null, country: "US" });
+      expect(d.interest_payers).toEqual([{ name: "ZZ Clearing LLC", tax_id: null, country: "US", outcome: "missing", on_file: null }]);
+      expect(dj1929InterestPayer("broker:fintual")).toBeNull();
+      setDj1929InterestPayer("broker:fintual", { name: "ZZ Clearing LLC", taxId: null, country: "US" });
       const stored = db.prepare(`SELECT tax_id, interest_minor, tax_paid_minor FROM broker_dj1929_rows r JOIN broker_dj1929_files f ON f.id = r.file_id WHERE f.tax_year = ? AND operation = 11`).get(YEAR);
       expect(stored).toEqual({ tax_id: null, interest_minor: 4321, tax_paid_minor: null });
       const other = applyBrokerDj1929File(payload("e", [asset, { ...row, name: "ZZ Other Custodian" }]));

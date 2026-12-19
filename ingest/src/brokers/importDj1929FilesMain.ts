@@ -31,6 +31,7 @@ async function main(): Promise<number> {
   let differing = 0;
   let comparisonsDiffering = 0;
   let payersDiffering = 0;
+  let missing = 0;
   for (const s of staged) {
     const name = path.basename(s.file);
     let d: BrokerDj1929FileApplyDetails;
@@ -57,6 +58,7 @@ async function main(): Promise<number> {
             : `${i.outcome} (${where})`;
       console.log(`  ${i.tax_id}  ${i.name}${i.ticker ? ` [${i.ticker}]` : ""}: ${line}`);
       if (i.outcome === "differs") differing += 1;
+      if (i.outcome === "missing") missing += 1;
     }
     for (const p of d.interest_payers ?? []) {
       const who = `${p.name}${p.tax_id ? ` (${p.tax_id})` : ""}, ${p.country}`;
@@ -66,6 +68,7 @@ async function main(): Promise<number> {
           : `${p.outcome} (${who})`;
       console.log(`  interest payer: ${line}`);
       if (p.outcome === "differs") payersDiffering += 1;
+      if (p.outcome === "missing") missing += 1;
     }
   }
   console.log(apply ? "\nWritten." : "\nReport only — nothing written. Re-run with --apply.");
@@ -74,6 +77,10 @@ async function main(): Promise<number> {
   }
   if (differing > 0) {
     console.log(`\n${differing} issuer address(es) differ from the broker's file — reconcile by hand (instrument:set-issuer).`);
+  }
+  if (missing > 0) {
+    // Never written by the import: the triage offers them as fixes to approve on the Activity page.
+    console.log(`\n${missing} fact(s) the file prints are not on file — left for you to approve (Activity page, or instrument:set-issuer / dj1929:set-interest-payer).`);
   }
   if (payersDiffering > 0) {
     // A note, not a failure: a broker may print its sweep instrument («SWEEP/cash») where the payer set by hand names the entity.

@@ -3,20 +3,19 @@
  * (docs/dj1929-plan.md phase 4). A broker's DJ 1929 importer file is the broker's own reading for
  * its share of the owner's Sección B: stored per (broker, año tributario), replaced when other
  * bytes arrive, never writing a movement. Each dividend row (operación 10) also tells where its
- * foreign issuer sits: an instrument whose US ISIN carries the row's CUSIP and that has no issuer
- * on file gets that domicile and city; an address on file that differs is reported and left
- * (the registry is the owner's, a file never overwrites it). Each interest row (operación 11)
- * names who paid this broker's swept dollars: with no payer on file for `broker:<broker>`
- * (`dj1929_interest_payers`) the first such row sets it; one on file is compared, never
- * overwritten. Runs inside the receiver's
+ * foreign issuer sits, and each interest row (operación 11) who paid this broker's swept dollars
+ * (`broker:<broker>` in `dj1929_interest_payers`). Neither is ever written here: the facts are the
+ * owner's, and a broker may print its sweep instrument («SWEEP/cash») where the payer is an entity.
+ * One on file is compared (`same` / `differs`); none on file is reported `missing`, and the
+ * triage's `reminder:` rules offer the file's value as a fix to approve. Runs inside the receiver's
  * transaction (a dry run rolls it back).
  */
 import { dj1929TaxIdOfIsin } from "nw-tracker-contracts/formats/cusip";
 import type { BrokerDj1929FileApplyDetails, BrokerDj1929FilePayload } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
-import { instrumentIssuer, setInstrumentIssuer } from "./instrumentIssuers.js";
-import { dj1929InterestPayer, setDj1929InterestPayer } from "./dj1929InterestPayers.js";
+import { instrumentIssuer } from "./instrumentIssuers.js";
+import { dj1929InterestPayer } from "./dj1929InterestPayers.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { judgeDj1929Brokers, settleDj1929Verdict } from "./dj1929/brokerCheck.js";
 
@@ -93,8 +92,7 @@ export function applyBrokerDj1929File(payload: BrokerDj1929FilePayload): BrokerD
     }
     const onFile = instrumentIssuer(ticker);
     if (onFile === null) {
-      setInstrumentIssuer(ticker, row.domicile, row.city);
-      issuers.push({ ...base, ticker, outcome: "set", on_file: null });
+      issuers.push({ ...base, ticker, outcome: "missing", on_file: null });
     } else if (onFile.domicile === row.domicile && onFile.city === row.city) {
       issuers.push({ ...base, ticker, outcome: "same", on_file: null });
     } else {
@@ -111,7 +109,7 @@ export function applyBrokerDj1929File(payload: BrokerDj1929FilePayload): BrokerD
   };
 }
 
-/** This broker's interest payer from the file's interest rows: set when none is on file, else compared. */
+/** This broker's interest payer from the file's interest rows: compared with the one on file, `missing` when none is. */
 function settleInterestPayers(payload: BrokerDj1929FilePayload): NonNullable<BrokerDj1929FileApplyDetails["interest_payers"]> {
   const key = `broker:${payload.broker}`;
   const out: NonNullable<BrokerDj1929FileApplyDetails["interest_payers"]> = [];
@@ -120,8 +118,7 @@ function settleInterestPayers(payload: BrokerDj1929FilePayload): NonNullable<Bro
     const base = { name: row.name, tax_id: row.taxId, country: row.country };
     const onFile = dj1929InterestPayer(key);
     if (onFile === null) {
-      setDj1929InterestPayer(key, { name: row.name, taxId: row.taxId, country: row.country });
-      out.push({ ...base, outcome: "set", on_file: null });
+      out.push({ ...base, outcome: "missing", on_file: null });
     } else if (onFile.name === row.name && onFile.taxId === row.taxId && onFile.country === row.country) {
       out.push({ ...base, outcome: "same", on_file: null });
     } else {
