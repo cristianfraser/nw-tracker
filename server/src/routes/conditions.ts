@@ -37,6 +37,7 @@ import { acknowledgeReview, markReviewBuilding, reviewCaptureFile, reviewOf, sto
 import { listShadowRecords, shadowRecordFile } from "../conditionTriage/shadowBundles.js";
 import { enqueueConditionTriage, investigateNow, takeTriageSnapshot, triageShouldYield } from "../conditionTriage/triageQueue.js";
 import { serverConfig } from "../config.js";
+import { pushTriageFinding } from "../pushNotify.js";
 import { ingestAuthMiddleware, type IngestAuthConfig } from "../ingestAuth.js";
 import { InputError, writeHandler } from "../inputError.js";
 import { parseBody } from "./shared.js";
@@ -83,7 +84,10 @@ export function registerConditionRoutes(app: express.Express, options: { auth?: 
     writeHandler((req, res) => {
       const id = insertFinding(parseBody(conditionFindingSubmitSchema, req));
       const auto = maybeAutoApply(id, new Date());
-      res.status(201).json({ id, auto, finding: findingById(id) });
+      const finding = findingById(id);
+      // Once per stored finding, after auto-apply decided: «fixed automatically», «fix ready» or «question» (title only).
+      void pushTriageFinding(finding);
+      res.status(201).json({ id, auto, finding });
     })
   );
 

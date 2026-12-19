@@ -126,3 +126,64 @@ export function pushNotificationForCondition(
     return null;
   }
 }
+
+/**
+ * The condition triage's owner pushes (docs/condition-triage-plan.md «Phone pushes»). Called once per
+ * finding, by the route that stored it, after `maybeAutoApply` ran. The title is a fixed English
+ * sentence plus at most the condition FAMILY (the key's text before its first `:`, a code slug): the
+ * rest of a key carries account ids and card endings, and a condition's title or a finding's summary
+ * can name amounts, so none of them ever reaches the public relay.
+ */
+export type TriageFindingPushInput = {
+  condition_key: string;
+  verdict: string;
+  options: readonly { actions: readonly unknown[] }[];
+  questions: readonly { id: string; blocks: boolean }[];
+  answered_question_ids: readonly string[];
+  applied_at: string | null;
+  applied_by: string | null;
+  undone_at: string | null;
+};
+
+const FAMILY_SLUG_RE = /^[a-z][a-z0-9-]{0,40}$/;
+
+/** The key's family when it is a plain slug, else null (the title then names none). */
+export function triageFamilyOfKey(conditionKey: string): string | null {
+  const family = conditionKey.split(":", 1)[0] ?? "";
+  return FAMILY_SLUG_RE.test(family) ? family : null;
+}
+
+/**
+ * What a stored finding pushes, or null: the fix applied automatically; a fix the owner can apply
+ * with one tap (a `data_fix` option with actions, no blocking question waiting); a blocking question
+ * waiting for the owner's answer (the condition cannot move without it). A by-hand option, a finding
+ * with only unblocking questions, `unknown`, `code_bug` and the rest push nothing.
+ */
+export function triageFindingPushTitle(f: TriageFindingPushInput): string | null {
+  const family = triageFamilyOfKey(f.condition_key);
+  const suffix = family == null ? "" : ` (${family})`;
+  if (f.applied_at != null) return f.applied_by === "auto" && f.undone_at == null ? `Claude fixed it automatically${suffix}` : null;
+  const blocked = f.questions.some((q) => q.blocks && !f.answered_question_ids.includes(q.id));
+  if (blocked) return `Claude has a question${suffix}`;
+  if (f.verdict === "data_fix" && f.options.some((o) => o.actions.length > 0)) return `Claude has a fix ready${suffix}`;
+  return null;
+}
+
+/** Pushes a stored finding's title under the shared channel rules and storm cap. Never throws, never waits. */
+export function pushTriageFinding(
+  f: TriageFindingPushInput,
+  opts: { channel?: PushChannel | null; nowMs?: number } = {}
+): Promise<void> | null {
+  try {
+    const title = triageFindingPushTitle(f);
+    if (title == null) return null;
+    const channel = opts.channel === undefined ? pushChannel() : opts.channel;
+    if (channel == null) return null;
+    const admitted = admitPush(title, opts.nowMs ?? Date.now());
+    if (admitted == null) return null;
+    return publishPush(channel, admitted);
+  } catch (e) {
+    console.error(`[push] push skipped: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+}
