@@ -81,3 +81,8 @@ export function setDj1929InterestPayer(
   stmtUpsert.run(key, name, taxId, country, new Date().toISOString());
   return { before, after: { payerKey: key, name, taxId, country } };
 }
+
+/** Removes the payer of `key` (a triage fix's Undo, when none was on file before it). */
+export function deleteDj1929InterestPayer(key: string): void {
+  db.prepare(`DELETE FROM dj1929_interest_payers WHERE payer_key = ?`).run(key);
+}

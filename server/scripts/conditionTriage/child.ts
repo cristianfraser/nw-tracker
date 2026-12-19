@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { triageOptionSchema, triageReproductionSchema, type TriageOption } from "nw-tracker-contracts/requests/conditionFindings";
+import { optionProofCloses } from "nw-tracker-contracts/triageActions";
 import { assertWorkDatabase, unrecordedMigrations } from "./guards.js";
 
 const serverDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -124,7 +125,7 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
     if (draft != null) {
       const proved = prove(key, draft.options);
       // The rules post only a fix their proof closes (an option that writes); anything less goes on to the reproduction.
-      const closes = draft.options.every((o, i) => o.actions.length === 0 || proved.options[i]?.proof?.within_tolerance === true);
+      const closes = draft.options.every((o, i) => o.actions.length === 0 || optionProofCloses(o, proved.options[i]?.proof ?? null));
       draft = closes ? { ...draft, options: proved.options } : null;
     }
     return { draft, answers_seen: draft == null ? [] : (r.rules?.answers_seen ?? []), answers, missing_evidence: r.missing_evidence };

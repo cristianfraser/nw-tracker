@@ -32,6 +32,7 @@ import { ensureCacheFresh } from "./cacheRegistry.js";
 import { runAsOwnWrite } from "./liveQuotesStamp.js";
 import { startDbBackupScheduler } from "./dbBackupScheduler.js";
 import { startLateDocumentCheck } from "./lateDocuments.js";
+import { startReminders } from "./reminders.js";
 import { startDemoMarketPublishJob } from "./demoMarketPublishJob.js";
 import { registerMetaRoutes } from "./routes/meta.js";
 import { registerAccountsRoutes } from "./routes/accounts.js";
@@ -199,6 +200,7 @@ const server = app.listen(PORT, HOST, () => {
   startLiveMarketQuotesScheduler();
   startDbBackupScheduler();
   startLateDocumentCheck();
+  startReminders();
   startConditionTriagePick();
   startDemoMarketPublishJob();
   startDashboardCacheWarmer();

@@ -181,7 +181,9 @@ describe("the broker.listed_missing rule", () => {
     const option = draft?.options[0];
     if (option == null) throw new Error("no option");
     expect(option.pattern).toBe("broker.listed_missing");
-    expect(option.actions[0]?.body).toMatchObject({ counterpart_account_id: wallet, counterpart_role: kind === "buy" ? "from" : "to", flow_kind: `stock_${kind}` });
+    const first = option.actions[0];
+    if (first?.kind !== "movement_create") throw new Error("not a movement action");
+    expect(first.body).toMatchObject({ counterpart_account_id: wallet, counterpart_role: kind === "buy" ? "from" : "to", flow_kind: `stock_${kind}` });
 
     const proved = proveOption(key, option);
     expect(proved.refusal).toBeNull();

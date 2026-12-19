@@ -6,6 +6,7 @@
 import type {
   TriageDisclosure,
   TriageEvidence,
+  TriageFactAction,
   TriageFixPattern,
   TriageOption,
   TriageOptionId,
@@ -56,7 +57,7 @@ export interface ConditionFindingDto {
   disclosure_choice: "local" | "real" | null;
   /** A newer notification of the key exists than the one this finding investigated. */
   stale: boolean;
-  /** Undo is possible: applied, not undone, every written movement untouched. */
+  /** Undo is possible: applied, not undone, every written movement and every set fact untouched. */
   can_undo: boolean;
   /** Per option: a prepared review exists (`ready`), is being built, or failed. */
   reviews: { option_id: TriageOptionId; kind: "code" | "data"; status: "building" | "ready" | "failed" }[];
@@ -84,10 +85,22 @@ export interface ConditionFixWrite {
   units: number | null;
 }
 
+/** One fact a fix set or would set, as the apply route reports it: the value before (null: none on file) and after. */
+export interface ConditionFactWrite {
+  action_kind: TriageFactAction["kind"];
+  /** The payer key, or the ticker. */
+  subject: string;
+  before: TriageFactAction["value"] | null;
+  after: TriageFactAction["value"];
+}
+
 /** `POST /api/conditions/findings/:id/apply`. */
 export interface ConditionFindingApplyResponse {
   dry_run: boolean;
+  /** The movements a movement option wrote (empty for an option of facts). */
   writes: ConditionFixWrite[];
+  /** The facts an option of facts set (empty for a movement option). */
+  facts: ConditionFactWrite[];
   /** The judge on the live data: before and after the option. */
   proof: { before_diff: number; after_diff: number; within_tolerance: boolean };
   finding: ConditionFindingDto;
@@ -106,6 +119,8 @@ export interface TriageFixPatternDto {
   confirmed_in_a_row: number;
   /** Earned: the user may switch it to automatic. */
   eligible: boolean;
+  /** Its fixes write movements, so an automatic one needs an amount and a shares cap; false for a kind of fix that sets facts. */
+  capped: boolean;
   /** The largest amount one action may move, in its currency's own units; an action in another currency is never automatic. */
   max_amount: TriageFixAmountCap | null;
   max_shares: number | null;

@@ -7,6 +7,7 @@ import type {
   ConditionFindingDto,
 } from "nw-tracker-contracts/dto/conditionFindings";
 import type { TriageOption, TriageOptionId, TriageQuestion } from "nw-tracker-contracts/requests/conditionFindings";
+import { isFactAction, optionProofCloses } from "nw-tracker-contracts/triageActions";
 import type { AppMessageOpenCondition } from "../../types";
 import { formatGroupedDecimal } from "../../format";
 import { formatWhen } from "../../storedInstant";
@@ -23,6 +24,7 @@ import i18n from "../../i18n";
 import { StatusWord } from "../ui/OpenRows";
 import {
   actionSentence,
+  factWriteSentence,
   canApply,
   isByHandOption,
   codeFixBrief,
@@ -126,6 +128,8 @@ function OptionCard({
   const blocked = unansweredQuestions(finding).some((q) => q.blocks);
   const enabled = canApply(finding, option.id, preview);
   const byHand = isByHandOption(finding, option);
+  // An option of facts clears problems one by one: its proof is progress, not a closed difference.
+  const facts = option.actions.length > 0 && option.actions.every(isFactAction);
   const busy = apply.isPending || undo.isPending;
   const copyBrief = () => {
     navigator.clipboard.writeText(codeFixBrief(finding, option)).then(
@@ -161,13 +165,24 @@ function OptionCard({
         <p className={styles.proof}>{proofLine(option, t)}</p>
       ) : null}
       {preview ? (
-        <p className={styles.proof}>
-          {t("activity.triage.option.previewResult", {
-            before: formatGroupedDecimal(preview.proof.before_diff, 0, 6),
-            after: formatGroupedDecimal(preview.proof.after_diff, 0, 6),
-          })}{" "}
-          {preview.proof.within_tolerance ? "" : t("activity.triage.option.previewNotClosing")}
-        </p>
+        <>
+          <p className={styles.proof}>
+            {t(facts ? "activity.triage.option.previewResultFacts" : "activity.triage.option.previewResult", {
+              before: formatGroupedDecimal(preview.proof.before_diff, 0, 6),
+              after: formatGroupedDecimal(preview.proof.after_diff, 0, 6),
+            })}{" "}
+            {optionProofCloses(option, preview.proof)
+              ? ""
+              : t(facts ? "activity.triage.option.previewNotClosingFacts" : "activity.triage.option.previewNotClosing")}
+          </p>
+          {preview.facts.length > 0 ? (
+            <ul className={styles.plain}>
+              {preview.facts.map((w) => (
+                <li key={`${w.action_kind}:${w.subject}`}>{factWriteSentence(w, i18n.t.bind(i18n))}</li>
+              ))}
+            </ul>
+          ) : null}
+        </>
       ) : null}
       {mine ? <AppliedLine finding={finding} /> : null}
       {canWrite ? (
@@ -211,7 +226,9 @@ function OptionCard({
       {settled ? null : <ReviewControl finding={finding} option={option} canWrite={canWrite} build={buildReview} />}
       {finding.verdict === "data_fix" && !settled && !byHand && !enabled ? (
         <p className={styles.hint}>
-          {blocked ? t("activity.triage.option.blockedByQuestion") : t("activity.triage.option.needsPreview")}
+          {blocked
+            ? t("activity.triage.option.blockedByQuestion")
+            : t(facts ? "activity.triage.option.needsPreviewFacts" : "activity.triage.option.needsPreview")}
         </p>
       ) : null}
       {copied === "failed" ? <p className="error">{t("activity.triage.option.copyFailed")}</p> : null}

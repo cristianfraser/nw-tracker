@@ -33,6 +33,9 @@ export const dj1929FileRowSchema = z.discriminatedUnion("operation", [
     .strict(),
 ]);
 
+/** The brokers whose DJ 1929 files the app reads. */
+export const BROKER_DJ1929_BROKERS = ["fintual", "racional"] as const;
+
 export const brokerDj1929FileKind = defineIngestKind({
   kind: "broker.dj1929_file",
   schema_version: 1,
@@ -40,7 +43,7 @@ export const brokerDj1929FileKind = defineIngestKind({
   ref: "document",
   payload: z
     .object({
-      broker: z.enum(["fintual", "racional"]),
+      broker: z.enum(BROKER_DJ1929_BROKERS),
       /** The año tributario the file declares (income year + 1), from the mail or the upload. */
       tax_year: z.number().int().min(2017).max(2100),
       file: z

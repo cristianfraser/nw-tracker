@@ -1,10 +1,13 @@
 import type {
+  ConditionFactWrite,
   ConditionFindingApplyResponse,
   ConditionFindingDto,
   ConditionTriageState,
 } from "nw-tracker-contracts/dto/conditionFindings";
+import { isFactAction, optionProofCloses } from "nw-tracker-contracts/triageActions";
 import type {
   TriageAction,
+  TriageFactAction,
   TriageFixPattern,
   TriageOption,
   TriageOptionId,
@@ -42,9 +45,9 @@ export function unansweredQuestions(finding: ConditionFindingDto): TriageQuestio
   return finding.questions.filter((q) => !finding.answered_question_ids.includes(q.id));
 }
 
-/** The options whose proof closes the difference. */
+/** The options whose proof closes the difference (an option of facts: leaves fewer problems). */
 export function closingOptions(finding: ConditionFindingDto): TriageOption[] {
-  return finding.options.filter((o) => o.proof?.within_tolerance === true);
+  return finding.options.filter((o) => optionProofCloses(o, o.proof));
 }
 
 /** Whether the finding waits for the user: an unanswered question, or a choice between options that each close the difference. */
@@ -78,13 +81,15 @@ export function canApply(
   const option = finding.options.find((o) => o.id === optionId);
   if (option == null || isByHandOption(finding, option)) return false;
   if (preview == null || !preview.dry_run) return false;
-  if (!preview.proof.within_tolerance) return false;
+  if (!optionProofCloses(option, preview.proof)) return false;
   return !unansweredQuestions(finding).some((q) => q.blocks);
 }
 
 /** The i18n key of a kind of fix. */
 export const FIX_PATTERN_KEY: Record<TriageFixPattern, string> = {
   "broker.listed_missing": "activity.triage.patterns.brokerListedMissing",
+  "dj1929.interest_payer_from_file": "activity.triage.patterns.dj1929InterestPayerFromFile",
+  "dj1929.issuer_from_file": "activity.triage.patterns.dj1929IssuerFromFile",
 };
 
 function textOf(v: unknown): string | null {
@@ -107,6 +112,7 @@ export function actionSentence(
   t: Translate,
   hasKey: (key: string) => boolean
 ): string {
+  if (isFactAction(action)) return factSentence(action.kind, factSubject(action), action.expect_current, action.value, t);
   const body = action.body;
   const label = (id: number) => accounts.find((a) => a.id === id)?.name ?? t("activity.triage.action.accountId", { id });
   const ticker = accounts.find((a) => a.id === action.account_id)?.ticker ?? null;
@@ -130,6 +136,37 @@ export function actionSentence(
   });
 }
 
+function factSubject(a: TriageFactAction): string {
+  return a.kind === "dj1929_interest_payer_set" ? a.payer_key : a.ticker;
+}
+
+/** A fact's value in one line: «name · tax id · country», «domicile · city»; «—» for none on file. */
+function factValueText(value: TriageFactAction["value"] | null): string {
+  if (value == null) return "—";
+  if ("domicile" in value) return `${value.domicile} · ${value.city}`;
+  return [value.name, value.tax_id ?? "—", value.country].join(" · ");
+}
+
+/**
+ * One fact a fix sets, as a sentence: «Interest payer broker:zz: — → ZZ LLC · 00-0000000 · US»,
+ * «Issuer of ZZ: — → 1 Example Plaza · Springfield».
+ */
+export function factSentence(
+  kind: TriageFactAction["kind"],
+  subject: string,
+  before: TriageFactAction["value"] | null,
+  after: TriageFactAction["value"],
+  t: Translate
+): string {
+  const key = kind === "dj1929_interest_payer_set" ? "activity.triage.action.interestPayer" : "activity.triage.action.issuer";
+  return t(key, { subject, before: factValueText(before), after: factValueText(after) });
+}
+
+/** A fact the apply route reports (Preview or Apply), as a sentence. */
+export function factWriteSentence(w: ConditionFactWrite, t: Translate): string {
+  return factSentence(w.action_kind, w.subject, w.before, w.after, t);
+}
+
 /**
  * A by-hand option (docs/everything-attention-plan.md §5.3): a data fix with no action, done by the
  * person. It shows «By hand» instead of Preview and Apply, and is never applied by the app.
@@ -138,9 +175,15 @@ export function isByHandOption(finding: Pick<ConditionFindingDto, "verdict">, op
   return finding.verdict === "data_fix" && option.actions.length === 0;
 }
 
-/** The proof of an option in words: it closes the difference, or what it leaves. */
+/** The proof of an option in words: it closes the difference, or what it leaves (an option of facts: the problems it clears). */
 export function proofLine(option: TriageOption, t: Translate): string {
   if (option.proof == null) return t("activity.triage.option.noProof");
+  if (option.actions.length > 0 && option.actions.every(isFactAction)) {
+    return t("activity.triage.option.proofFacts", {
+      before: formatGroupedDecimal(option.proof.before_diff, 0, 0),
+      after: formatGroupedDecimal(option.proof.after_diff, 0, 0),
+    });
+  }
   if (option.proof.within_tolerance) return t("activity.triage.option.proofCloses");
   return t("activity.triage.option.proofLeaves", { amount: formatGroupedDecimal(Math.abs(option.proof.after_diff), 0, 6) });
 }

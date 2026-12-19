@@ -1135,8 +1135,12 @@
         "undoPending": "Undoing…",
         "proofCloses": "Closes the difference",
         "proofLeaves": "Leaves a difference of {{amount}}",
+        "proofFacts": "Problems left: {{before}} → {{after}}",
         "noProof": "No proof on file",
         "previewResult": "Preview: the difference goes from {{before}} to {{after}}.",
+        "previewResultFacts": "Preview: the problems left go from {{before}} to {{after}}.",
+        "previewNotClosingFacts": "The preview clears no problem, so it cannot be applied.",
+        "needsPreviewFacts": "Preview first: Apply opens once the preview clears a problem.",
         "previewNotClosing": "The preview does not close the difference, so it cannot be applied.",
         "byHand": "By hand",
         "byHandHint": "You do this one yourself: there is nothing for the app to apply. The condition closes once its check agrees.",
@@ -1155,6 +1159,8 @@
         "create": "Create on {{account}}{{against}}: {{date}} · {{kind}} · {{amount}}",
         "createUnits": "Create on {{account}}{{against}}: {{date}} · {{kind}} {{units}} · {{amount}}",
         "against": " (against {{account}})",
+        "interestPayer": "Interest payer {{subject}}: {{before}} → {{after}}",
+        "issuer": "Issuer of {{subject}}: {{before}} → {{after}}",
         "accountId": "account #{{id}}"
       },
       "expectedBy": "Expected to clear by {{date}}",
@@ -1223,7 +1229,9 @@
         "noRemote": "The clone remote is not configured, so there are no commands to copy."
       },
       "patterns": {
-        "brokerListedMissing": "A movement the broker's list states is missing"
+        "brokerListedMissing": "A movement the broker's list states is missing",
+        "dj1929InterestPayerFromFile": "A DJ 1929 interest payer, as the broker's file names it",
+        "dj1929IssuerFromFile": "An issuer address, as the broker's DJ 1929 file prints it"
       }
     }
   },

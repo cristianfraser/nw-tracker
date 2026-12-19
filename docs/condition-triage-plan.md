@@ -643,6 +643,17 @@ fixes it by hand. A `movement_delete` action comes only with a general delete pa
 `movementWrites.ts` and a route, not in slice 1 (§8, decision 6). The Undo of §4.4 is narrower: it deletes only movements that a
 fix wrote, recorded in `condition_fix_movements`.
 
+**Fact actions (2026-12-19).** Two actions set a fact instead of writing a movement:
+`dj1929_interest_payer_set` (`tax_year`, `payer_key`, `value` {name, tax_id, country}) and
+`instrument_issuer_set` (`tax_year`, `ticker`, `value` {domicile, city}), each with `expect_current`,
+the fact the finding saw (null: none on file), checked at apply (`changed_since` otherwise). Kinds of
+fix `dj1929.interest_payer_from_file` and `dj1929.issuer_from_file`. An option sets facts or writes
+movements, never both. An option of facts closes on progress (`after_diff < before_diff`,
+`optionProofCloses`), since the judge counts problems and one fact rarely clears a year. Apply records
+before and after in `condition_fix_facts`; Undo restores the old value while the fact is unchanged; a
+fact fix is confirmed after 7 days unchanged; the automatic switch takes no caps for these kinds. Fix
+reviews measure `GET /api/tax-return/dj1929?tax_year=` before and after.
+
 ### 3.2 The store
 
 Migration `<next>_condition_findings.sql`:

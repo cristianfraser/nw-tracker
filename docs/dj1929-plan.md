@@ -354,6 +354,15 @@ confirmed). The SII's importer layout is not published as a text found here; the
 
 ## Tax season review (AT2027)
 
+Two reminders on the home server raise these as «Needs attention» (`reminders.ts`, AGENTS.md
+«Reminders»), each with the year's live state, and the triage offers the facts the brokers' files
+state as fixes to approve (`reminder:` rules):
+
+```
+npm run reminder -w nw-tracker-server -- --add --on=2027-03-01 --title="DJ 1929 AT2027: set what blocks it" --text="Pre-tax season: set what the app's DJ 1929 for AT2027 still lacks (docs/dj1929-plan.md «Tax season review»)." --check=dj1929:2027 --resolve=when_clear --apply
+npm run reminder -w nw-tracker-server -- --add --on=2027-04-01 --title="DJ 1929 AT2027: tax season review" --text="Fintual and Racional files in? Go over «Tax season review» in docs/dj1929-plan.md before filing (deadline 30 June)." --check=dj1929:2027 --apply
+```
+
 Pre-tax season (now → March): set what blocks the open year (`interest_payer_missing` for each
 payer the F22's foreign interest names, issuers, dividend detail), so the year builds the day it
 closes. Tax season: when both brokers' files are in — Fintual's mail around 30 March, Racional's

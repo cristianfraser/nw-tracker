@@ -244,6 +244,7 @@ describe("condition triage, over HTTP", () => {
     expect(claimNextJob("condition.triage", "vitest", new Date()).job?.id).toBe(job.body.job.id);
     const f = finding(job.body.job.id, 0.1, -0.1);
     const action = f.options[0]!.actions[0]!;
+    if (action.kind !== "movement_create") throw new Error("not a movement action");
     action.body = { ...action.body, occurred_on: "2096-10-21" };
     action.expect_absent = { ...action.expect_absent, occurred_on: "2096-10-21" };
     const posted = await call<{ id: number }>("POST", "/api/conditions/findings", f);
@@ -287,6 +288,7 @@ describe("condition triage, over HTTP", () => {
     expect(claimNextJob("condition.triage", "vitest", new Date()).job?.id).toBe(job.body.job.id);
     const f = finding(job.body.job.id, 0.1, -0.1);
     const action = f.options[0]!.actions[0]!;
+    if (action.kind !== "movement_create") throw new Error("not a movement action");
     action.body = { ...action.body, occurred_on: "2096-10-22" };
     action.expect_absent = { ...action.expect_absent, occurred_on: "2096-10-22" };
     const posted = await call<{ id: number; auto: string; finding: ConditionFindingDto }>("POST", "/api/conditions/findings", f);

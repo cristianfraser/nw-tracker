@@ -37,7 +37,7 @@ const stmtInsertRow = db.prepare(
 const stmtIsins = db.prepare(`SELECT ticker, isin FROM market_symbols WHERE isin IS NOT NULL`);
 
 /** The registry tickers by the DJ 1929 tax id their ISIN prints as (a US ISIN's CUSIP, else the ISIN). */
-function tickersByTaxId(): Map<string, string[]> {
+export function tickersByTaxId(): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const row of stmtIsins.all() as { ticker: string; isin: string }[]) {
     const { taxId } = dj1929TaxIdOfIsin(row.isin);

@@ -144,6 +144,7 @@ describe("mayAutoApply", () => {
     mode: "auto",
     confirmed_in_a_row: 5,
     eligible: true,
+    capped: true,
     max_amount: { amount: 20, currency: "usd" },
     max_shares: 1,
     proposed_max_amount: null,

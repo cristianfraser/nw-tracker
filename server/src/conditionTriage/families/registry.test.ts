@@ -86,7 +86,7 @@ describe("the family registry", () => {
       if (f.tier === "none") expect(f.hasModule, f.prefix).toBe(false);
     }
     const judged = triageFamilyRegistry().filter((f) => f.hasJudge).map((f) => f.prefix);
-    expect(judged.sort()).toEqual(["broker-balance:", "broker-holding:"]);
+    expect(judged.sort()).toEqual(["broker-balance:", "broker-holding:", "reminder:"]);
   });
 });
 

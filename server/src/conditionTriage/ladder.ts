@@ -1,12 +1,15 @@
 /**
  * What became of an applied fix, and the ladder a kind of fix climbs (docs/condition-triage-plan.md
  * §4.1, §4.4). A fix is **confirmed** when the check itself resolved its episode
- * (`resolved_by = 'check'`) and **unconfirmed** when two reads after it still differed. Each kind of
+ * (`resolved_by = 'check'`) and **unconfirmed** when two reads after it still differed; a fix of
+ * facts, which no read confirms, when its facts stood a week as it set them (unconfirmed when
+ * something else changed one). Each kind of
  * fix (`triage_fix_patterns`) counts its confirmed fixes in a row; five earn the offer to apply that
  * kind automatically, which only the user turns on; the first Undo, unconfirmed fix or failed live
  * proof sends it back to asking.
  */
 import { TRIAGE_FIX_PATTERNS, type TriageFixPattern, type TriageFixPatternPatchInput, type TriageOption } from "nw-tracker-contracts/requests/conditionFindings";
+import { isFactAction, optionProofCloses } from "nw-tracker-contracts/triageActions";
 import type { ConditionAutoFixesResponse, ConditionFindingDto, TriageFixPatternDto } from "nw-tracker-contracts/dto";
 import { insertAppMessage } from "../appMessages.js";
 import { chileWallClockAt } from "../chileDate.js";
@@ -14,6 +17,7 @@ import { serverConfig } from "../config.js";
 import { db } from "../db.js";
 import { InputError } from "../inputError.js";
 import { fromMinorIn, isLoadedCurrency, roundToMinorIn, toMinorIn } from "../displayUnits.js";
+import { factWritesIntact, factWritesOf } from "./factActions.js";
 import { findingById } from "./findings.js";
 
 /** Confirmed fixes in a row that earn the offer to apply a kind automatically. */
@@ -22,6 +26,11 @@ export const FIXES_TO_EARN_AUTO = 5;
 export const MAX_AUTO_FIXES_PER_DAY = 3;
 /** Reads after a fix that still differ before it counts as unconfirmed. */
 const UNCONFIRMED_AFTER_READS = 2;
+/** The kinds of fix that set facts: no amount or share count to cap. */
+const FACT_FIX_PATTERNS: ReadonlySet<TriageFixPattern> = new Set(["dj1929.interest_payer_from_file", "dj1929.issuer_from_file"]);
+
+/** Days a fact a fix set must stand, untouched and not undone, before the fix counts as confirmed. */
+export const FACT_FIX_CONFIRM_DAYS = 7;
 
 type PatternRow = {
   pattern: TriageFixPattern;
@@ -55,7 +64,13 @@ function patternDto(r: PatternRow): TriageFixPatternDto {
     max_amount_minor != null && max_amount_currency != null
       ? { amount: fromMinorIn(max_amount_minor, max_amount_currency), currency: max_amount_currency }
       : null;
-  return { ...rest, max_amount, eligible: r.confirmed_in_a_row >= FIXES_TO_EARN_AUTO, ...proposedCaps(r.pattern) };
+  return {
+    ...rest,
+    max_amount,
+    eligible: r.confirmed_in_a_row >= FIXES_TO_EARN_AUTO,
+    capped: !FACT_FIX_PATTERNS.has(r.pattern),
+    ...proposedCaps(r.pattern),
+  };
 }
 
 /** The larger of a running cap and an amount, kept in the running cap's currency (another is skipped). */
@@ -87,6 +102,7 @@ function proposedCaps(pattern: TriageFixPattern): Pick<TriageFixPatternDto, "pro
     if (option?.pattern !== pattern) continue;
     seen += 1;
     for (const a of option.actions) {
+      if (isFactAction(a)) continue;
       const { amount: amt, currency } = a.body;
       if (typeof amt === "number" && typeof currency === "string") amount = largerInCurrency(amount, Math.abs(toMinorIn(amt, currency)), currency);
       const units = a.body.units_delta ?? a.body.unit_amount;
@@ -178,12 +194,19 @@ function readsAfter(key: string, since: string): { mismatch: boolean }[] {
   return [];
 }
 
+/** Applied `days` days or more before `now` (`applied_at` is SQLite UTC). */
+function appliedDaysAgo(appliedAt: string, now: Date, days: number): boolean {
+  return now.getTime() - new Date(`${appliedAt.replace(" ", "T")}Z`).getTime() >= days * 86_400_000;
+}
+
 /**
  * Stamps the outcome of every applied fix still waiting: confirmed when the check resolved its
- * episode, unconfirmed when two reads after it still differed (the kind goes back to asking). Run
- * after each broker read and before the outcomes are listed.
+ * episode, unconfirmed when two reads after it still differed (the kind goes back to asking). A fix
+ * of facts has no read to wait for: it is confirmed once its facts stood {@link FACT_FIX_CONFIRM_DAYS}
+ * days as it wrote them, and unconfirmed as soon as something else changed one. Run after each
+ * broker read and before the outcomes are listed.
  */
-export function settleFixOutcomes(): void {
+export function settleFixOutcomes(now: Date = new Date()): void {
   const waiting = db
     .prepare(
       `SELECT id, condition_key, episode_message_id, applied_at FROM condition_findings
@@ -196,6 +219,17 @@ export function settleFixOutcomes(): void {
       | undefined;
     const f = findingById(w.id);
     const pattern = appliedPatternOf(f);
+    const facts = factWritesOf(w.id);
+    if (facts.length > 0) {
+      if (!factWritesIntact(facts)) {
+        db.prepare(`UPDATE condition_findings SET unconfirmed_at = datetime('now') WHERE id = ?`).run(w.id);
+        if (pattern) demotePattern(pattern, `a fact finding ${w.id} set on ${w.condition_key} was changed by something else`);
+      } else if (appliedDaysAgo(w.applied_at, now, FACT_FIX_CONFIRM_DAYS)) {
+        db.prepare(`UPDATE condition_findings SET confirmed_at = datetime('now') WHERE id = ?`).run(w.id);
+        if (pattern) db.prepare(`UPDATE triage_fix_patterns SET confirmed_in_a_row = confirmed_in_a_row + 1 WHERE pattern = ?`).run(pattern);
+      }
+      continue;
+    }
     if (episode?.resolved_by === "check") {
       db.prepare(`UPDATE condition_findings SET confirmed_at = ? WHERE id = ?`).run(episode.resolved_at, w.id);
       if (pattern) db.prepare(`UPDATE triage_fix_patterns SET confirmed_in_a_row = confirmed_in_a_row + 1 WHERE pattern = ?`).run(pattern);
@@ -236,10 +270,13 @@ export function mayAutoApply(
   if (option.pattern == null) return { apply: false, why: "the option has no kind" };
   const pattern = patterns.find((p) => p.pattern === option.pattern);
   if (!pattern || pattern.mode !== "auto") return { apply: false, why: `${option.pattern} is not automatic` };
-  if (!option.proof?.within_tolerance) return { apply: false, why: "its proof does not close the difference" };
+  if (!optionProofCloses(option, option.proof)) return { apply: false, why: "its proof does not close the difference" };
   if (input.autoFixesToday >= MAX_AUTO_FIXES_PER_DAY) return { apply: false, why: `${MAX_AUTO_FIXES_PER_DAY} automatic fixes already today` };
   if (option.actions.length === 0) return { apply: false, why: "no action" };
+  // A fact carries no amount or share count: the caps measure movements only.
+  if (option.actions.every(isFactAction)) return { apply: true, option };
   for (const a of option.actions) {
+    if (isFactAction(a)) return { apply: false, why: "an option mixes facts and movements" };
     const cap = pattern.max_amount;
     if (cap == null || pattern.max_shares == null) return { apply: false, why: "the kind has no caps" };
     const amount = a.body.amount;

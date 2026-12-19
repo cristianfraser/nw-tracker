@@ -1135,8 +1135,12 @@
         "undoPending": "Deshaciendo…",
         "proofCloses": "Cierra la diferencia",
         "proofLeaves": "Deja una diferencia de {{amount}}",
+        "proofFacts": "Problemas pendientes: {{before}} → {{after}}",
         "noProof": "Sin prueba registrada",
         "previewResult": "Previsualización: la diferencia pasa de {{before}} a {{after}}.",
+        "previewResultFacts": "Previsualización: los problemas pendientes pasan de {{before}} a {{after}}.",
+        "previewNotClosingFacts": "La previsualización no resuelve ningún problema, así que no se puede aplicar.",
+        "needsPreviewFacts": "Primero previsualiza: Aplicar se habilita cuando la previsualización resuelve un problema.",
         "previewNotClosing": "La previsualización no cierra la diferencia, así que no se puede aplicar.",
         "byHand": "A mano",
         "byHandHint": "Esta la haces tú: no hay nada que la app aplique. La condición se cierra cuando su control cuadre.",
@@ -1155,6 +1159,8 @@
         "create": "Crear en {{account}}{{against}}: {{date}} · {{kind}} · {{amount}}",
         "createUnits": "Crear en {{account}}{{against}}: {{date}} · {{kind}} {{units}} · {{amount}}",
         "against": " (contra {{account}})",
+        "interestPayer": "Pagador de intereses {{subject}}: {{before}} → {{after}}",
+        "issuer": "Emisor de {{subject}}: {{before}} → {{after}}",
         "accountId": "la cuenta #{{id}}"
       },
       "expectedBy": "Debería despejarse hacia el {{date}}",
@@ -1223,7 +1229,9 @@
         "noRemote": "El remoto de clonado no está configurado, así que no hay comandos que copiar."
       },
       "patterns": {
-        "brokerListedMissing": "Falta un movimiento que la lista del corredor indica"
+        "brokerListedMissing": "Falta un movimiento que la lista del corredor indica",
+        "dj1929InterestPayerFromFile": "Un pagador de intereses de la DJ 1929, como lo nombra el archivo del corredor",
+        "dj1929IssuerFromFile": "La dirección de un emisor, como la imprime el archivo DJ 1929 del corredor"
       }
     }
   },

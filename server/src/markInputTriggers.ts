@@ -384,9 +384,9 @@ export function markInputRuleForSource(source: string): MarkInputRule {
  * neither list.
  */
 export const UNLOGGED_TABLES: readonly string[] = [
-  "app_messages", "bank_account_balance_checks", "broker_list_compares", "condition_answers", "condition_findings", "condition_fix_movements", "condition_fix_reviews", "condition_triage_attempts", "triage_fix_patterns", "bank_account_balance_snapshots", "broker_balance_reads", "broker_holding_reads",
+  "app_messages", "bank_account_balance_checks", "broker_list_compares", "condition_answers", "condition_findings", "condition_fix_facts", "condition_fix_movements", "condition_fix_reviews", "condition_triage_attempts", "triage_fix_patterns", "bank_account_balance_snapshots", "broker_balance_reads", "broker_holding_reads",
   "cc_bank_cupo_captures", "cc_bank_cupo_checks", "cc_bank_cupo_snapshots", "app_notifications", "display_settings", "flow_contribuciones_marks", "fintual_goal_reads", "fx_daily_yahoo_rejected", "ingest_documents", "ingest_runs",
-  "jobs", "late_document_notifications", "store_receipt_backlog_findings", "runtime_error_signatures", "mortgage_lender_balance_reads", "latest_movement_order_snapshot_rows", "latest_movement_order_snapshots", "live_market_quotes", "mark_input_changes", "market_symbol_fetch_errors", "scheduled_job_last_runs",
+  "jobs", "late_document_notifications", "reminders", "store_receipt_backlog_findings", "runtime_error_signatures", "mortgage_lender_balance_reads", "latest_movement_order_snapshot_rows", "latest_movement_order_snapshots", "live_market_quotes", "mark_input_changes", "market_symbol_fetch_errors", "scheduled_job_last_runs",
   "schema_migrations", "sqlite_sequence", "sync_log_entries", "sync_source_failure_streaks", "track17_printed_carriers", "unemployment_fund_verdicts", "usage_endpoint_hourly", "usage_page_views",
 ];
 

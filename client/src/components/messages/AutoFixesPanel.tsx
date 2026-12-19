@@ -36,7 +36,8 @@ function PatternRow({ pattern, canWrite }: { pattern: TriageFixPatternDto; canWr
   const capCurrency = startAmount?.currency ?? null;
   const amountValue = positive(amount);
   const sharesValue = positive(shares);
-  const capsOk = amountValue != null && capCurrency != null && sharesValue != null;
+  // A kind of fix that sets facts moves no amount or shares: nothing to cap.
+  const capsOk = !pattern.capped || (amountValue != null && capCurrency != null && sharesValue != null);
   const auto = pattern.mode === "auto";
   return (
     <li className={styles.card}>
@@ -61,18 +62,22 @@ function PatternRow({ pattern, canWrite }: { pattern: TriageFixPatternDto; canWr
       {canWrite && !auto && pattern.eligible ? (
         <>
           <p>{t("activity.triage.auto.offer")}</p>
-          {capCurrency != null ? (
+          {pattern.capped && capCurrency != null ? (
             <label className={styles.sectionTitle}>
               {t("activity.triage.auto.capAmount", { currency: capCurrency.toUpperCase() })}
               <Input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" />
             </label>
           ) : null}
-          <label className={styles.sectionTitle}>
-            {t("activity.triage.auto.capShares")}
-            <Input value={shares} onChange={(e) => setShares(e.target.value)} inputMode="decimal" />
-          </label>
-          {!capsOk ? <p className={styles.hint}>{t("activity.triage.auto.capsNeeded")}</p> : null}
-          <p className={styles.hint}>{t("activity.triage.auto.capOtherCurrency")}</p>
+          {pattern.capped ? (
+            <>
+              <label className={styles.sectionTitle}>
+                {t("activity.triage.auto.capShares")}
+                <Input value={shares} onChange={(e) => setShares(e.target.value)} inputMode="decimal" />
+              </label>
+              {!capsOk ? <p className={styles.hint}>{t("activity.triage.auto.capsNeeded")}</p> : null}
+              <p className={styles.hint}>{t("activity.triage.auto.capOtherCurrency")}</p>
+            </>
+          ) : null}
           <div className={styles.buttons}>
             <Button
               size="sm"
@@ -80,11 +85,13 @@ function PatternRow({ pattern, canWrite }: { pattern: TriageFixPatternDto; canWr
               onClick={() =>
                 mutation.mutate({
                   pattern: pattern.pattern,
-                  body: {
-                    mode: "auto",
-                    max_amount: amountValue != null && capCurrency != null ? { amount: amountValue, currency: capCurrency } : null,
-                    max_shares: sharesValue,
-                  },
+                  body: pattern.capped
+                    ? {
+                        mode: "auto",
+                        max_amount: amountValue != null && capCurrency != null ? { amount: amountValue, currency: capCurrency } : null,
+                        max_shares: sharesValue,
+                      }
+                    : { mode: "auto" },
                 })
               }
             >

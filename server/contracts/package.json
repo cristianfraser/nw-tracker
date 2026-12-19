@@ -32,6 +32,10 @@
     "./groceryReceiptUploads": {
       "types": "./src/groceryReceiptUploads.ts",
       "default": "./src/groceryReceiptUploads.ts"
+    },
+    "./triageActions": {
+      "types": "./src/triageActions.ts",
+      "default": "./src/triageActions.ts"
     }
   },
   "scripts": {

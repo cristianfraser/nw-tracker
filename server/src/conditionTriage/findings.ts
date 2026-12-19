@@ -8,6 +8,7 @@
  * investigated (`basis_message_id`); it is **stale** once a newer notification of the key exists.
  */
 import { z } from "zod";
+import { isFactAction } from "nw-tracker-contracts/triageActions";
 import {
   triageEvidenceSchema,
   triageOptionSchema,
@@ -22,6 +23,7 @@ import type { ConditionAnswerDto, ConditionFindingDto } from "nw-tracker-contrac
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { db } from "../db.js";
 import { InputError } from "../inputError.js";
+import { factWritesIntact, factWritesOf } from "./factActions.js";
 
 /** The open episode of a key: its oldest and newest open notification, or null when the condition is not open. */
 export type ConditionEpisode = { key: string; episode_message_id: number; newest_message_id: number; newest_created_at: string; title: string };
@@ -216,7 +218,7 @@ function toDto(r: FindingRow): ConditionFindingDto {
     dismissed_at: r.dismissed_at,
     disclosure_choice: r.disclosure_choice,
     stale: newest.id != null && newest.id > r.basis_message_id,
-    can_undo: r.applied_at != null && r.undone_at == null && fixMovementsIntact(r),
+    can_undo: r.applied_at != null && r.undone_at == null && fixWritesIntact(r),
     reviews,
     accounts: accountsOfOptions(options),
   };
@@ -227,6 +229,7 @@ function accountsOfOptions(options: TriageOption[]): ConditionFindingDto["accoun
   const ids = new Set<number>();
   for (const o of options) {
     for (const a of o.actions) {
+      if (isFactAction(a)) continue;
       ids.add(a.account_id);
       const counterpart = a.body.counterpart_account_id;
       if (typeof counterpart === "number") ids.add(counterpart);
@@ -239,16 +242,29 @@ function accountsOfOptions(options: TriageOption[]): ConditionFindingDto["accoun
     .all(...list) as ConditionFindingDto["accounts"];
 }
 
-/** Every movement the applied fix wrote is still on file (a fold or a hand delete cascades its record away). */
-function fixMovementsIntact(r: FindingRow): boolean {
+/**
+ * Every movement the applied fix wrote is still on file (a fold or a hand delete cascades its record
+ * away), and every fact it set is still what it wrote.
+ */
+function fixWritesIntact(r: FindingRow): boolean {
   if (r.applied_result_json == null) return false;
-  const written = parseJsonWith(appliedResultSchema, r.applied_result_json, `condition_findings ${r.id} applied_result`).movement_ids;
+  const applied = parseJsonWith(appliedResultSchema, r.applied_result_json, `condition_findings ${r.id} applied_result`);
+  const written = applied.movement_ids;
+  const factCount = applied.facts?.length ?? 0;
+  if (written.length === 0 && factCount === 0) return false;
   const kept = db.prepare(`SELECT COUNT(*) AS n FROM condition_fix_movements WHERE finding_id = ?`).get(r.id) as { n: number };
-  return written.length > 0 && kept.n === written.length;
+  if (kept.n !== written.length) return false;
+  const facts = factWritesOf(r.id);
+  return facts.length === factCount && factWritesIntact(facts);
 }
 
-/** What an apply stores on its finding: the movements it wrote. */
-export const appliedResultSchema = z.object({ movement_ids: z.array(z.number().int().positive()) }).strict();
+/** What an apply stores on its finding: the movements it wrote, and the facts it set (an option of facts). */
+export const appliedResultSchema = z
+  .object({
+    movement_ids: z.array(z.number().int().positive()),
+    facts: z.array(z.object({ action_kind: z.string(), subject: z.string() }).strict()).optional(),
+  })
+  .strict();
 
 /** «Dismiss»: the user set the finding aside. */
 export function dismissFinding(id: number): ConditionFindingDto {

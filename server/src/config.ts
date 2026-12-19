@@ -79,6 +79,8 @@ export type ServerConfig = {
   usageLog: boolean;
   /** The daily «Document not received» check (`lateDocuments.ts`); never on the demo. */
   lateDocumentCheck: boolean;
+  /** The daily reminders job (`reminders.ts`); never on the demo. */
+  reminders: boolean;
   /** The «Últimos movimientos» order log (`latestMovementOrderLog.ts`); never on the demo. */
   latestMovementsOrderLog: boolean;
   /**
@@ -126,6 +128,7 @@ export const BACKGROUND_JOB_FLAGS = [
   "JOB_QUEUE_EXECUTOR_ENABLED",
   "DEMO_MARKET_PUBLISH_ENABLED",
   "LATE_DOCUMENT_CHECK_ENABLED",
+  "REMINDERS_ENABLED",
   "LATEST_MOVEMENTS_ORDER_LOG_ENABLED",
   "CONDITION_TRIAGE_ENABLED",
 ] as const;
@@ -275,6 +278,8 @@ export function parseServerConfig(env: NodeJS.ProcessEnv): ServerConfig {
     usageLog: flag("USAGE_LOG_ENABLED", true),
     // Never on the demo, whatever the flag says: its documents are generated, nobody awaits them.
     lateDocumentCheck: !demo && flag("LATE_DOCUMENT_CHECK_ENABLED", true),
+    // Never on the demo: nobody there set a reminder.
+    reminders: !demo && flag("REMINDERS_ENABLED", true),
     latestMovementsOrderLog: !demo && flag("LATEST_MOVEMENTS_ORDER_LOG_ENABLED", true),
     conditionTriage: !demo && flag("CONDITION_TRIAGE_ENABLED", false),
     conditionTriageAutoApply: !demo && flag("CONDITION_TRIAGE_AUTO_APPLY", false),
@@ -387,7 +392,7 @@ export function describeServerConfig(c: ServerConfig): string {
   return (
     `config: ${c.profile.demo ? "demo" : "personal"} profile; background jobs ${on(c.backgroundJobs)}; ` +
     `global sync ${on(c.globalSync.enabled)}, live quotes ${on(c.liveQuotes.enabled)}, backup ${on(c.dbBackup.enabled)}, ` +
-    `cache warm ${on(c.cacheWarm)}, usage log ${on(c.usageLog)}, late documents ${on(c.lateDocumentCheck)}, condition triage ${on(c.conditionTriage)}, movements order log ${on(c.latestMovementsOrderLog)}, 17TRACK ${on(c.shipmentTracking17Track)}, ingest scheduler ${on(c.ingestScheduler)}, ` +
+    `cache warm ${on(c.cacheWarm)}, usage log ${on(c.usageLog)}, late documents ${on(c.lateDocumentCheck)}, reminders ${on(c.reminders)}, condition triage ${on(c.conditionTriage)}, movements order log ${on(c.latestMovementsOrderLog)}, 17TRACK ${on(c.shipmentTracking17Track)}, ingest scheduler ${on(c.ingestScheduler)}, ` +
     `job executor ${on(c.jobQueueExecutor)}`
   );
 }

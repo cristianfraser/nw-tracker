@@ -24,6 +24,7 @@ import { checkFailedFamily } from "./checkFailed.js";
 import { errorFamily } from "./error.js";
 import { groceryReceiptFamily } from "./groceryReceipt.js";
 import { ingestUnitFamily } from "./ingestUnit.js";
+import { reminderFamily } from "./reminder.js";
 import { schedulerRunFamily } from "./schedulerRun.js";
 import type { JudgeReading, RulesContext, TriageFamilyModule } from "./types.js";
 
@@ -59,6 +60,7 @@ const MODULES: Partial<Record<TriageFamily, FamilyEntry>> = {
   "cache-warm": entry(cacheWarmFamily),
   "grocery-receipt:": entry(groceryReceiptFamily),
   "ingest-unit:": entry(ingestUnitFamily),
+  "reminder:": entry(reminderFamily),
 };
 
 /** The module of a family that has none of its own: no rule, so the «no coded rule fits» finding. */

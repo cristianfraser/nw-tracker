@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ConditionFindingApplyResponse, ConditionFindingDto } from "nw-tracker-contracts/dto/conditionFindings";
 import type { TriageAction, TriageOption } from "nw-tracker-contracts/requests/conditionFindings";
 import i18n from "../../i18n";
-import { actionSentence, canApply, codeFixBrief, isByHandOption, needsInput, proofLine, triageStatus } from "./conditionTriage";
+import { actionSentence, canApply, codeFixBrief, factWriteSentence, isByHandOption, needsInput, proofLine, triageStatus } from "./conditionTriage";
 
 function action(over: Record<string, unknown> = {}): TriageAction {
   return {
@@ -66,7 +66,7 @@ function finding(over: Partial<ConditionFindingDto> = {}): ConditionFindingDto {
 }
 
 function preview(within: boolean): ConditionFindingApplyResponse {
-  return { dry_run: true, writes: [], proof: { before_diff: 1, after_diff: within ? 0 : 1, within_tolerance: within }, finding: finding() };
+  return { dry_run: true, writes: [], facts: [], proof: { before_diff: 1, after_diff: within ? 0 : 1, within_tolerance: within }, finding: finding() };
 }
 
 const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, o);
@@ -164,5 +164,34 @@ describe("codeFixBrief", () => {
     expect(brief).toContain("/api/conditions/broker-balance:1:usd/findings");
     expect(brief).toContain("failing test");
     expect(brief).not.toContain("12,34");
+  });
+});
+
+describe("options of facts", () => {
+  const payer: TriageAction = {
+    kind: "dj1929_interest_payer_set",
+    tax_year: 2031,
+    payer_key: "broker:zz",
+    value: { name: "ZZ Custody LLC", tax_id: null, country: "US" },
+    expect_current: null,
+  };
+  const facts = option({ actions: [payer], proof: { before_diff: 3, after_diff: 2, within_tolerance: false } });
+
+  it("say which fact goes from what to what", () => {
+    expect(actionSentence(payer, [], t, (k) => i18n.exists(k))).toBe("Pagador de intereses broker:zz: — → ZZ Custody LLC · — · US");
+    expect(
+      factWriteSentence(
+        { action_kind: "instrument_issuer_set", subject: "ZZ", before: { domicile: "Old St", city: "Oldtown" }, after: { domicile: "1 Example Plaza", city: "Springfield" } },
+        t
+      )
+    ).toBe("Emisor de ZZ: Old St · Oldtown → 1 Example Plaza · Springfield");
+  });
+
+  it("count the problems they clear, and may be applied once a preview leaves fewer", () => {
+    expect(proofLine(facts, t)).toBe("Problemas pendientes: 3 → 2");
+    const f = finding({ options: [facts] });
+    const progress: ConditionFindingApplyResponse = { ...preview(false), proof: { before_diff: 3, after_diff: 2, within_tolerance: false } };
+    expect(canApply(f, "a", progress)).toBe(true);
+    expect(canApply(f, "a", { ...progress, proof: { before_diff: 3, after_diff: 3, within_tolerance: false } })).toBe(false);
   });
 });

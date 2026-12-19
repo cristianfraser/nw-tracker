@@ -58,3 +58,8 @@ export function setInstrumentIssuer(
   stmtUpsert.run(symbol.ticker, d, c, new Date().toISOString());
   return { before, after: { ticker: symbol.ticker, domicile: d, city: c } };
 }
+
+/** Removes the issuer address of `ticker` (a triage fix's Undo, when none was on file before it). */
+export function deleteInstrumentIssuer(ticker: string): void {
+  db.prepare(`DELETE FROM instrument_issuers WHERE ticker = ?`).run(ticker.trim().toUpperCase());
+}

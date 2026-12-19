@@ -1,12 +1,15 @@
 /**
- * Applying a data fix and undoing it (docs/condition-triage-plan.md §3.3, §4.1, §4.4). The option's
- * actions go in through the hand-entry path (`createMovementForAccount`), so a fix is exactly what the
- * user would have typed. Each is proven on the live database first: no movement of the action's
- * day, kind and amount exists yet (`expect_absent`), and the family's judge agrees once they are in.
- * A preview runs the same and rolls back.
+ * Applying a data fix and undoing it (docs/condition-triage-plan.md §3.3, §4.1, §4.4). A movement
+ * option's actions go in through the hand-entry path (`createMovementForAccount`), so a fix is exactly
+ * what the user would have typed; an option of facts sets each through the fact's own setter
+ * (`factActions.ts`). Each is proven on the live database first: no movement of the action's day,
+ * kind and amount exists yet (`expect_absent`), or the fact is still what it was (`expect_current`),
+ * and the family's judge agrees once they are in (`optionProofCloses`: a movement option closes the
+ * difference, an option of facts leaves fewer problems). A preview runs the same and rolls back.
  */
-import type { ConditionFindingApplyResponse, ConditionFindingDto, ConditionFixWrite } from "nw-tracker-contracts/dto";
+import type { ConditionFactWrite, ConditionFindingApplyResponse, ConditionFindingDto, ConditionFixWrite } from "nw-tracker-contracts/dto";
 import type { TriageOption, TriageOptionId } from "nw-tracker-contracts/requests/conditionFindings";
+import { isFactAction, optionProofCloses } from "nw-tracker-contracts/triageActions";
 import { z } from "zod";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { insertAppMessage } from "../appMessages.js";
@@ -18,13 +21,14 @@ import { rolledBack } from "../ingestReceiver.js";
 import { enqueueIngestUnitRun } from "../ingestRunScheduler.js";
 import { createMovementForAccount, type MovementCreateWrite } from "../movementCreate.js";
 import { deleteFixMovements, movementRecordsNaming } from "../movementWrites.js";
+import { factWritesIntact, factWritesOf, recordFactWrites, restoreFactWrites, writeFactAction } from "./factActions.js";
 import { appliedResultSchema, blockingQuestionsUnanswered, findingById, openEpisode } from "./findings.js";
 import { judgeCondition } from "./families/index.js";
 import type { JudgeReading } from "./families/types.js";
 import { appliedPatternOf, autoApplyInputs, demotePattern, listFixPatterns, mayAutoApply } from "./ladder.js";
 
 export type ApplyRefusal = { code: string; message: string };
-type Applied = { writes: ConditionFixWrite[]; before: JudgeReading; after: JudgeReading };
+type Applied = { writes: ConditionFixWrite[]; facts: ConditionFactWrite[]; before: JudgeReading; after: JudgeReading };
 
 /** Judges agree when the difference is the same to a millionth of a unit (shares) or the coin. */
 function sameDiff(a: number, b: number): boolean {
@@ -54,14 +58,23 @@ class RefusedApply extends Error {
 function writeOption(conditionKey: string, option: TriageOption): Applied {
   const before = judgeCondition(conditionKey);
   if (before.within_tolerance) throw new RefusedApply({ code: "already_agrees", message: "the check already agrees: nothing to fix" });
-  if (option.proof && !sameDiff(before.diff, option.proof.before_diff)) {
+  // An option of facts guards each fact itself (`expect_current`): another fact set meanwhile moves the count, not this fix.
+  const factsOnly = option.actions.length > 0 && option.actions.every(isFactAction);
+  if (option.proof && !factsOnly && !sameDiff(before.diff, option.proof.before_diff)) {
     throw new RefusedApply({
       code: "changed_since",
       message: `the difference is ${before.diff} now, ${option.proof.before_diff} when the fix was proven: something changed since`,
     });
   }
   const writes: ConditionFixWrite[] = [];
+  const facts: ConditionFactWrite[] = [];
   for (const a of option.actions) {
+    if (isFactAction(a)) {
+      const out = writeFactAction(a);
+      if (!out.ok) throw new RefusedApply(out.refusal);
+      facts.push(out.write);
+      continue;
+    }
     const currency = a.body.currency;
     if (typeof currency !== "string") throw new RefusedApply({ code: "invalid_action", message: "an action states no currency" });
     if (movementExists(a.account_id, a.expect_absent, currency)) {
@@ -75,10 +88,10 @@ function writeOption(conditionKey: string, option: TriageOption): Applied {
     writes.push({ movement_id: out.id, ...out.write });
   }
   const after = judgeCondition(conditionKey);
-  if (!after.within_tolerance) {
+  if (!optionProofCloses(option, { before_diff: before.diff, after_diff: after.diff, within_tolerance: after.within_tolerance })) {
     throw new RefusedApply({ code: "does_not_close", message: `the fix leaves a difference of ${after.diff}` });
   }
-  return { writes, before, after };
+  return { writes, facts, before, after };
 }
 
 function optionOf(f: ConditionFindingDto, optionId: TriageOptionId): TriageOption {
@@ -120,9 +133,14 @@ export function applyFindingOption(
       const applied = run();
       const rec = db.prepare(`INSERT INTO condition_fix_movements (finding_id, movement_id, written_json) VALUES (?, ?, ?)`);
       for (const w of applied.writes) rec.run(f.id, w.movement_id, JSON.stringify(w));
+      recordFactWrites(f.id, applied.facts);
+      const result = {
+        movement_ids: applied.writes.map((w) => w.movement_id),
+        ...(applied.facts.length > 0 ? { facts: applied.facts.map((w) => ({ action_kind: w.action_kind, subject: w.subject })) } : {}),
+      };
       db.prepare(
         `UPDATE condition_findings SET applied_option = ?, applied_at = datetime('now'), applied_by = ?, applied_result_json = ? WHERE id = ?`
-      ).run(optionId, opts.by, JSON.stringify({ movement_ids: applied.writes.map((w) => w.movement_id) }), f.id);
+      ).run(optionId, opts.by, JSON.stringify(result), f.id);
       return applied;
     })();
     if (confirmUnit) enqueueIngestUnitRun(confirmUnit.poll, confirmUnit.unit, now);
@@ -137,6 +155,7 @@ function response(dryRun: boolean, r: Applied, finding: ConditionFindingDto): Co
   return {
     dry_run: dryRun,
     writes: dryRun ? r.writes.map((w) => ({ ...w, movement_id: null })) : r.writes,
+    facts: r.facts,
     proof: { before_diff: r.before.diff, after_diff: r.after.diff, within_tolerance: r.after.within_tolerance },
     finding,
   };
@@ -172,9 +191,12 @@ export function maybeAutoApply(findingId: number, now: Date): string {
     demoteOnFailedProof(findingId, decision.option.id, out.refusal);
     return `automatic apply refused: ${out.refusal.message}`;
   }
-  const sentence = out.response.writes
-    .map((w) => `${w.flow_kind ?? "movement"} ${w.amount} ${w.currency.toUpperCase()}${w.units != null ? ` · ${w.units} units` : ""} on ${w.occurred_on}`)
-    .join("; ");
+  const sentence = [
+    ...out.response.writes.map(
+      (w) => `${w.flow_kind ?? "movement"} ${w.amount} ${w.currency.toUpperCase()}${w.units != null ? ` · ${w.units} units` : ""} on ${w.occurred_on}`
+    ),
+    ...out.response.facts.map((w) => `${w.action_kind === "dj1929_interest_payer_set" ? "interest payer" : "issuer address"} of ${w.subject} set`),
+  ].join("; ");
   insertAppMessage("notification", `Fixed automatically: ${f.condition_key}`, sentence, { jobId: f.job_id });
   return `applied automatically: ${sentence}`;
 }
@@ -226,6 +248,10 @@ export function undoFinding(findingId: number): ConditionFindingDto {
   const appliedJson = (db.prepare(`SELECT applied_result_json FROM condition_findings WHERE id = ?`).get(f.id) as { applied_result_json: string })
     .applied_result_json;
   const written = parseJsonWith(appliedResultSchema, appliedJson, `condition_findings ${f.id} applied_result`).movement_ids;
+  const facts = factWritesOf(f.id);
+  if (!factWritesIntact(facts)) {
+    throw new InputError(`a fact the fix set changed since: undo by hand`, 409, { code: "changed_since" });
+  }
   const kept = db.prepare(`SELECT movement_id, written_json FROM condition_fix_movements WHERE finding_id = ?`).all(f.id) as {
     movement_id: number;
     written_json: string;
@@ -249,6 +275,7 @@ export function undoFinding(findingId: number): ConditionFindingDto {
   }
   db.transaction(() => {
     deleteFixMovements(f.id);
+    restoreFactWrites(facts);
     db.prepare(`UPDATE condition_findings SET undone_at = datetime('now') WHERE id = ?`).run(f.id);
   })();
   const pattern = appliedPatternOf(f);
@@ -271,8 +298,12 @@ function brokerOfKey(key: string): BrokerSlug {
   throw new Error(`condition ${key} names no broker`);
 }
 
-/** The unit run that reads the broker again, so the check confirms the fix in minutes (§3.4). */
-function confirmingUnitOf(key: string): { poll: "hourly" | "nightly"; unit: string } {
+/**
+ * The unit run that reads the broker again, so the check confirms the fix in minutes (§3.4); null
+ * for a key no broker read confirms (a fact fix on a reminder's check).
+ */
+function confirmingUnitOf(key: string): { poll: "hourly" | "nightly"; unit: string } | null {
+  if (!key.startsWith("broker-holding:") && !key.startsWith("broker-balance:")) return null;
   return brokerOfKey(key) === "fintual" ? { poll: "hourly", unit: "fintual-wallet" } : { poll: "nightly", unit: "racional" };
 }
 
@@ -298,6 +329,11 @@ export function proveOption(
     if (err.refusal.code === "does_not_close" && before != null) {
       const after = rolledBack(() => {
         for (const a of option.actions) {
+          if (isFactAction(a)) {
+            const out = writeFactAction(a);
+            if (!out.ok) throw new Error(out.refusal.message);
+            continue;
+          }
           const out = createMovementForAccount(a.account_id, a.body);
           if (!out.ok) throw new Error(out.error);
         }

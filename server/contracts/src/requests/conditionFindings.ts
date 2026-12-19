@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { currencyCodeSchema, isoDateSchema } from "../formats/schemas.js";
 import { movementCreateBodySchema } from "./movements.js";
+import { isFactAction } from "../triageActions.js";
 
 export const TRIAGE_VERDICTS = ["data_fix", "code_bug", "transient", "unknown"] as const;
 export type TriageVerdict = (typeof TRIAGE_VERDICTS)[number];
@@ -71,6 +72,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "contribution-credit:", tier: "rules" },
   { prefix: "unexplained-flows:", tier: "rules" },
   { prefix: "dj1929-broker:", tier: "rules" },
+  { prefix: "reminder:", tier: "rules" },
   { prefix: "series-identity:", tier: "rules" },
   { prefix: "pl-identity:", tier: "rules" },
   { prefix: "cache-canary:", tier: "rules" },
@@ -116,10 +118,19 @@ export function triageFamilyOf(conditionKey: string): TriageFamily | null {
   return spec == null || spec.tier === "none" ? null : spec.prefix;
 }
 
+const interestPayerFactSchema = z
+  .object({ name: z.string().min(1).max(200), tax_id: z.string().min(1).max(60).nullable(), country: z.string().regex(/^[A-Z]{2}$/) })
+  .strict();
+const issuerFactSchema = z.object({ domicile: z.string().min(1).max(300), city: z.string().min(1).max(120) }).strict();
+const taxYearSchema = z.number().int().min(2000).max(2100);
+
 /**
- * One write a data fix makes, through the route the app already has for it. `expect_absent` is the
- * guard checked again at the click: a movement with that day, kind and amount must not exist on
- * the account (the mail import booked it overnight).
+ * One write a data fix makes, through the route the app already has for it. A **movement** action
+ * goes in through the hand-entry path; `expect_absent` is the guard checked again at the click: a
+ * movement with that day, kind and amount must not exist on the account (the mail import booked it
+ * overnight). A **fact** action sets one fact through its setter — a DJ 1929 interest payer, an
+ * instrument's issuer address —; `expect_current` is its guard: the fact must still be what it was
+ * when the fix was proposed (null: none on file). `tax_year` is the año tributario the fact unblocks.
  */
 export const triageActionSchema = z.discriminatedUnion("kind", [
   z
@@ -130,8 +141,35 @@ export const triageActionSchema = z.discriminatedUnion("kind", [
       expect_absent: z.object({ occurred_on: isoDateSchema, flow_kind: z.string().min(1), amount: z.number() }).strict(),
     })
     .strict(),
+  z
+    .object({
+      kind: z.literal("dj1929_interest_payer_set"),
+      tax_year: taxYearSchema,
+      payer_key: z.string().regex(/^(broker|bank):[a-z0-9_]+$/),
+      value: interestPayerFactSchema,
+      expect_current: interestPayerFactSchema.nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("instrument_issuer_set"),
+      tax_year: taxYearSchema,
+      ticker: z.string().min(1).max(40),
+      value: issuerFactSchema,
+      expect_current: issuerFactSchema.nullable(),
+    })
+    .strict(),
 ]);
 export type TriageAction = z.infer<typeof triageActionSchema>;
+export type TriageMovementAction = Extract<TriageAction, { kind: "movement_create" }>;
+export type TriageFactAction = Exclude<TriageAction, TriageMovementAction>;
+export type TriageInterestPayerFact = z.infer<typeof interestPayerFactSchema>;
+export type TriageIssuerFact = z.infer<typeof issuerFactSchema>;
+
+/** The fact a fact action sets: the payer key, or the ticker. */
+export function factActionSubject(a: TriageFactAction): string {
+  return a.kind === "dj1929_interest_payer_set" ? a.payer_key : a.ticker;
+}
 
 export const codePointerSchema = z
   .object({ file: z.string().min(1).max(300), line: z.number().int().positive().optional(), change: z.string().max(400) })
@@ -139,7 +177,7 @@ export const codePointerSchema = z
 export type CodePointer = z.infer<typeof codePointerSchema>;
 
 /** Kinds of fix the server recognises, so one can earn automatic application (§4.4). Set by coded rules only. */
-export const TRIAGE_FIX_PATTERNS = ["broker.listed_missing"] as const;
+export const TRIAGE_FIX_PATTERNS = ["broker.listed_missing", "dj1929.interest_payer_from_file", "dj1929.issuer_from_file"] as const;
 export type TriageFixPattern = (typeof TRIAGE_FIX_PATTERNS)[number];
 
 export const TRIAGE_OPTION_IDS = ["a", "b", "c"] as const;
@@ -225,6 +263,8 @@ function checkFindingShape(
     if (o.code_pointers.length > 0 && f.verdict !== "code_bug") issue("only a code_bug option carries code pointers", ["options", i, "code_pointers"]);
     // A by-hand option (a data fix with no action) is done by the person: never a kind of fix the ladder counts.
     if (o.pattern != null && o.actions.length === 0) issue("a by-hand option (no actions) carries no fix pattern", ["options", i, "pattern"]);
+    const facts = o.actions.filter(isFactAction).length;
+    if (facts > 0 && facts < o.actions.length) issue("an option writes movements or sets facts, not both", ["options", i, "actions"]);
   }
   if ((f.verdict === "data_fix" || f.verdict === "code_bug") && f.options.length === 0) issue(`a ${f.verdict} finding needs an option`, ["options"]);
   if ((f.verdict === "transient" || f.verdict === "unknown") && f.options.length > 0) issue(`a ${f.verdict} finding has no options`, ["options"]);

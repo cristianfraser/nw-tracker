@@ -3304,6 +3304,10 @@
           "en": "Leaves a difference of {{amount}}",
           "es": "Deja una diferencia de {{amount}}"
         },
+        "proofFacts": {
+          "en": "Problems left: {{before}} → {{after}}",
+          "es": "Problemas pendientes: {{before}} → {{after}}"
+        },
         "noProof": {
           "en": "No proof on file",
           "es": "Sin prueba registrada"
@@ -3311,6 +3315,18 @@
         "previewResult": {
           "en": "Preview: the difference goes from {{before}} to {{after}}.",
           "es": "Previsualización: la diferencia pasa de {{before}} a {{after}}."
+        },
+        "previewResultFacts": {
+          "en": "Preview: the problems left go from {{before}} to {{after}}.",
+          "es": "Previsualización: los problemas pendientes pasan de {{before}} a {{after}}."
+        },
+        "previewNotClosingFacts": {
+          "en": "The preview clears no problem, so it cannot be applied.",
+          "es": "La previsualización no resuelve ningún problema, así que no se puede aplicar."
+        },
+        "needsPreviewFacts": {
+          "en": "Preview first: Apply opens once the preview clears a problem.",
+          "es": "Primero previsualiza: Aplicar se habilita cuando la previsualización resuelve un problema."
         },
         "previewNotClosing": {
           "en": "The preview does not close the difference, so it cannot be applied.",
@@ -3377,6 +3393,14 @@
         "against": {
           "en": " (against {{account}})",
           "es": " (contra {{account}})"
+        },
+        "interestPayer": {
+          "en": "Interest payer {{subject}}: {{before}} → {{after}}",
+          "es": "Pagador de intereses {{subject}}: {{before}} → {{after}}"
+        },
+        "issuer": {
+          "en": "Issuer of {{subject}}: {{before}} → {{after}}",
+          "es": "Emisor de {{subject}}: {{before}} → {{after}}"
         },
         "accountId": {
           "en": "account #{{id}}",
@@ -3629,6 +3653,14 @@
         "brokerListedMissing": {
           "en": "A movement the broker's list states is missing",
           "es": "Falta un movimiento que la lista del corredor indica"
+        },
+        "dj1929InterestPayerFromFile": {
+          "en": "A DJ 1929 interest payer, as the broker's file names it",
+          "es": "Un pagador de intereses de la DJ 1929, como lo nombra el archivo del corredor"
+        },
+        "dj1929IssuerFromFile": {
+          "en": "An issuer address, as the broker's DJ 1929 file prints it",
+          "es": "La dirección de un emisor, como la imprime el archivo DJ 1929 del corredor"
         }
       }
     }
