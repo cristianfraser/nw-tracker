@@ -126,3 +126,7 @@ short list of critical notifications.
 AGENTS.md «Server runtime modes»: a bullet for the heartbeat agent and the push allowlist;
 `docs/everything-attention-plan.md` §8.5's accepted gap now points here; `docs/restore.md` lists the
 heartbeat agent among the agents to reinstall.
+
+## Triage pushes
+
+The condition triage pushes a stored finding the owner can act on: «Claude fixed it automatically», «Claude has a question» (blocking, unanswered) or «Claude has a fix ready», each with the condition family slug only (never the key's account ids, a title or a summary: ntfy.sh is a public relay). Hooked in `POST /api/conditions/findings` after auto-apply; shares `admitPush`/`publishPush` and the storm cap. By-hand options, `unknown` and `code_bug` findings push nothing.

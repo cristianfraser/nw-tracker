@@ -1273,3 +1273,7 @@ The user took every recommendation. Where a decision changed the plan, the secti
 - whether a unit run forces the Racional crawl, or the Racional confirmation waits for the nightly
   (§3.4);
 - that the triage user cannot open the owner's files, by the wrapper's own check (§1.7).
+
+## Phone pushes
+
+A finding that carries an Apply-able option, was applied automatically, or waits on a blocking question sends one title-only ntfy push (docs/push-alerts-plan.md «Triage pushes»), once per stored finding.

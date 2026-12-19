@@ -6,6 +6,9 @@ import {
   conditionKeyPushes,
   pushChannel,
   pushNotificationForCondition,
+  pushTriageFinding,
+  triageFindingPushTitle,
+  type TriageFindingPushInput,
   resetPushStormWindow,
 } from "./pushNotify.js";
 
@@ -117,5 +120,47 @@ describe("pushNotificationForCondition", () => {
     await expect(pushNotificationForCondition("b", "foreign-keys", { channel: CHANNEL, nowMs: 1 })).resolves.toBeUndefined();
     expect(err).toHaveBeenCalledTimes(2);
     for (const call of err.mock.calls) expect(String(call[0])).not.toContain(CHANNEL.topic);
+  });
+});
+
+describe("triage finding pushes", () => {
+  const base: TriageFindingPushInput = {
+    condition_key: "bank-cupo:41:usd",
+    verdict: "data_fix",
+    options: [{ actions: [{}] }],
+    questions: [],
+    answered_question_ids: [],
+    applied_at: null,
+    applied_by: null,
+    undone_at: null,
+  };
+
+  it("titles: fix ready, applied automatically, blocking question; nothing for by-hand, unknown or unblocking questions", () => {
+    expect(triageFindingPushTitle(base)).toBe("Claude has a fix ready (bank-cupo)");
+    expect(triageFindingPushTitle({ ...base, applied_at: "2026-12-19 10:00:00", applied_by: "auto" })).toBe("Claude fixed it automatically (bank-cupo)");
+    expect(triageFindingPushTitle({ ...base, applied_at: "2026-12-19 10:00:00", applied_by: "user" })).toBeNull();
+    expect(triageFindingPushTitle({ ...base, options: [{ actions: [] }] })).toBeNull();
+    expect(triageFindingPushTitle({ ...base, verdict: "unknown", options: [], questions: [{ id: "q1", blocks: false }] })).toBeNull();
+    expect(triageFindingPushTitle({ ...base, verdict: "unknown", options: [], questions: [{ id: "q1", blocks: true }] })).toBe("Claude has a question (bank-cupo)");
+    expect(triageFindingPushTitle({ ...base, questions: [{ id: "q1", blocks: true }], answered_question_ids: [] })).toBe("Claude has a question (bank-cupo)");
+    expect(triageFindingPushTitle({ ...base, verdict: "code_bug", options: [{ actions: [] }] })).toBeNull();
+  });
+
+  it("names only the family: never the rest of the key, and none for a key that is no slug", () => {
+    expect(triageFindingPushTitle({ ...base, condition_key: "broker-holding:racional:AAPL" })).toBe("Claude has a fix ready (broker-holding)");
+    expect(triageFindingPushTitle({ ...base, condition_key: "9999:x" })).toBe("Claude has a fix ready");
+    expect(triageFindingPushTitle(base)).not.toMatch(/41|usd/);
+  });
+
+  it("publishes the title once through the shared channel and storm cap, and is off without a channel", async () => {
+    const calls = stubFetch(async () => new Response("{}", { status: 200 }));
+    expect(pushTriageFinding(base, { channel: null })).toBeNull();
+    expect(pushTriageFinding({ ...base, options: [{ actions: [] }] }, { channel: CHANNEL })).toBeNull();
+    await pushTriageFinding(base, { channel: CHANNEL, nowMs: 1 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.body.title).toBe("Claude has a fix ready (bank-cupo)");
+    for (let i = 0; i < PUSH_STORM_LIMIT; i++) await pushTriageFinding(base, { channel: CHANNEL, nowMs: 2 });
+    expect(calls.at(-1)?.body.title).toBe(PUSH_OVERFLOW_TITLE);
+    vi.unstubAllGlobals();
   });
 });
