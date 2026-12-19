@@ -65,7 +65,7 @@ function DashboardClock({ clock, now }: { clock: DashboardClockDto; now: Date })
   );
 }
 
-/** The time with its separator blinking once a second (lit and still under reduced motion); a screen
+/** The time with its separator blinking every two seconds (lit and still under reduced motion); a screen
  * reader hears the whole time once. */
 function BlinkingTime({ time }: { time: string }) {
   const sep = /\D/.exec(time);

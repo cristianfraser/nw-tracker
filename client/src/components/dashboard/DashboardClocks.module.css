@@ -39,9 +39,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The time's separator blinks once a second; under reduced motion it stays lit. */
+/* The time's separator blinks every two seconds (one lit, one dim); under reduced motion it stays lit. */
 .sep {
-  animation: clock-sep-blink 1s steps(1, end) infinite;
+  animation: clock-sep-blink 2s steps(1, end) infinite;
 }
 
 @keyframes clock-sep-blink {
@@ -59,7 +59,7 @@
 .offset {
   color: var(--muted);
   white-space: nowrap;
-  font-size: 0.75em;
+  font-size: 0.65em;
 }
 
 /* The city with its UTC offset beside it, smaller. */
@@ -77,8 +77,9 @@
 }
 
 /* Desktop (gap ① of the summary row, `.cards-summary__aside`): the row split in as many equal
-   parts as there are clocks, each clock centred in its part (city and offset over time, left-aligned with each other), its
-   time sized to the part's width. */
+   parts as there are clocks, each part centring its time alone; the city and offset sit over the
+   time, aligned to its left edge, positioned out of flow so they never widen the part. The time is
+   sized to the part's width. */
 .row {
   flex: 1 1 auto;
   display: grid;
@@ -94,10 +95,15 @@
 }
 
 .row .face {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.3rem;
+  position: relative;
   line-height: 1;
+}
+
+.row .head {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 0.3rem);
+  white-space: nowrap;
 }
 
 .row .city {
