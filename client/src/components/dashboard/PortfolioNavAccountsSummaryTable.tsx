@@ -14,6 +14,7 @@ import {
 } from "../../dashboardCardBreakdown";
 import { formatPct } from "../../format";
 import { useTranslation } from "../../i18n";
+import { navCardPct, navPctValue } from "../../navCardPct";
 import { requireNavCardMetrics } from "../../portfolioNavDashboardCards";
 import type { DisplayUnit } from "../../queries/keys";
 import { resolveNavTreeLabel } from "../../sidebarNavFromApi";
@@ -76,7 +77,7 @@ function accountRowPct(row: DashboardAccountRow | null, slice: PeriodSlice): num
 }
 
 function serverPct(pct: PctBySlice) {
-  return (slice: PeriodSlice): number | null => finiteOrNull(pct[slice].value);
+  return (slice: PeriodSlice): number | null => navPctValue(pct, slice);
 }
 
 /** The server's total cell carries the on-deposits figure; other cells do not. */
@@ -125,8 +126,8 @@ export function PortfolioNavAccountsSummaryTable({
         ...base,
         value: entry.value.child,
         metricsByPeriod: entry.child,
-        pct: serverPct(entry.row_pct),
-        pctOnDeposits: serverPctOnDeposits(entry.row_pct),
+        pct: serverPct(navCardPct(entry, "child")),
+        pctOnDeposits: serverPctOnDeposits(navCardPct(entry, "child")),
         fxMissing: entry.value.fx_missing,
         syncStale: entry.value.sync_stale,
         offHours: offHoursPriceOfNavValue(entry.value),
@@ -166,8 +167,8 @@ export function PortfolioNavAccountsSummaryTable({
         name: t("groupPage.accountsTable.totalRow"),
         value: metrics.value.parent,
         metricsByPeriod: metrics.parent,
-        pct: serverPct(metrics.parent_pct),
-        pctOnDeposits: serverPctOnDeposits(metrics.parent_pct),
+        pct: serverPct(navCardPct(metrics, "parent")),
+        pctOnDeposits: serverPctOnDeposits(navCardPct(metrics, "parent")),
         fxMissing: metrics.value.fx_missing,
         syncStale: metrics.value.sync_stale,
         offHours: offHoursPriceOfNavValue(metrics.value),

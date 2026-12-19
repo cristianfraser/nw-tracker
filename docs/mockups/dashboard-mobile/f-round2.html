@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>F · Round 2: the picks put together</title>
+<link rel="stylesheet" href="base.css"><script src="data.js"></script>
+<style>
+  h2.part { font-size: 1.02rem; margin: 2.6rem 0 .3rem; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem .75rem; align-items: start; }
+  .card { min-width: 0; padding: .45rem .1rem .45rem; border-top: 1px solid var(--border); }
+  .card .val { font-size: 1.02rem; margin: .22rem 0 .18rem; display: block; }
+  .card .row { margin-top: .1rem; }
+  .k { color: #aab6c5; font-size: .66rem; margin-right: .3rem; }
+  .hero { padding: .5rem .1rem .55rem; }
+  .hero .val { font-size: 1.85rem; letter-spacing: -.02em; margin: .15rem 0 .1rem; display: block; }
+  .hero .row { margin-top: .12rem; }
+  .spark { display: block; width: 100%; height: 40px; margin: .15rem 0 .25rem; }
+  .clockline { display: flex; gap: 1rem; font-size: .7rem; padding: .35rem .75rem; border-bottom: 1px solid var(--border); font-family: var(--font-mono); }
+  .clockline .c b { font-weight: 600; color: var(--text); margin-left: .3rem; }
+  .clockline .c.closed { opacity: .45; }
+  .clockline .c span { color: var(--muted); font-family: "DM Sans"; }
+  .banner { display: flex; gap: .5rem; align-items: center; min-height: 44px; padding: 0 .75rem; font-size: .76rem; background: color-mix(in srgb, var(--warning) 12%, var(--bg)); border-bottom: 1px solid color-mix(in srgb, var(--warning) 35%, transparent); }
+  .grp { margin-top: .3rem; font-size: .72rem; }
+  .grp .g { display: flex; justify-content: space-between; align-items: baseline; min-height: 26px; padding: .15rem 0; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); cursor: pointer; }
+  .grp .g .tw { color: var(--muted); width: .8rem; display: inline-block; }
+  .grp .leaf { display: flex; justify-content: space-between; padding: .05rem 0 .05rem .8rem; color: var(--muted); font-size: .68rem; }
+  .grp .leaf .mono { color: var(--text); }
+  .chip { font-size: .68rem; }
+  .chip.pos { color: #bbf7d0; } .chip.neg { color: #fecaca; }
+  .both { display: inline-flex; gap: .3rem; align-items: baseline; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; padding: .5rem .9rem 1.2rem; box-shadow: 0 -12px 30px rgba(0,0,0,.5); }
+  .sheet .grab { width: 36px; height: 4px; background: var(--border); border-radius: 2px; margin: 0 auto .6rem; }
+  .ptab { display: grid; grid-template-columns: 3rem 1fr 1fr; gap: .3rem .5rem; font-size: .76rem; font-family: var(--font-mono); align-items: baseline; }
+  .ptab .h { font-family: "DM Sans"; color: var(--muted); font-size: .64rem; text-transform: uppercase; letter-spacing: .04em; }
+  .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.55); }
+  .fixedticker { position: relative; z-index: 2; background: var(--bg); box-shadow: 0 6px 10px rgba(0,0,0,.5); }
+  /* matrix */
+  table.mx { border-collapse: collapse; font-size: .78rem; }
+  .mx th, .mx td { border: 1px solid var(--border); padding: .45rem .7rem; text-align: right; vertical-align: top; }
+  .mx th { color: var(--muted); font-weight: 500; text-align: left; font-size: .72rem; }
+  .mx td .row { justify-content: flex-end; gap: .5rem; margin: .1rem 0; }
+  .mx .pick { outline: 2px solid var(--accent); outline-offset: -2px; }
+  /* desktop clocks */
+  .dclocks { display: flex; gap: 1.6rem; padding: .5rem .8rem; border: 1px dashed color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 6px; width: fit-content; position: relative; }
+  .dclk .city { font-size: .72rem; color: var(--muted); display: flex; gap: .5rem; justify-content: space-between; }
+  .dclk .time { font-family: var(--font-mono); font-size: 1.05rem; font-weight: 600; }
+  .dclk.closed { opacity: .42; }
+  .tip { position: absolute; background: #000; border-radius: 5px; padding: .45rem .6rem; font-size: .72rem; box-shadow: 0 0 0 1px rgba(255,255,255,.04), 0 4px 14px rgba(255,255,255,.09); line-height: 1.5; white-space: nowrap; }
+  .tip .muted { color: #9aa6b5; }
+  /* settings */
+  .settings { width: 640px; border: 1px solid var(--border); border-radius: 8px; padding: .9rem 1.1rem; background: var(--bg); }
+  .settings h3 { font-size: 1rem; margin: .2rem 0 .6rem; }
+  .settings h3 + p { margin-top: -.4rem; }
+  .set { display: grid; grid-template-columns: 11rem 1fr; gap: .2rem 1rem; padding: .55rem 0; border-top: 1px solid var(--border); align-items: baseline; }
+  .set .what { grid-column: 1; color: var(--muted); font-size: .72rem; }
+  .set .ch { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: .9rem; flex-wrap: wrap; font-size: .82rem; }
+  .set .ch span { color: var(--muted); cursor: pointer; }
+  .set .ch span.on { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+  .clkrow { display: grid; grid-template-columns: 1.2rem 1fr 4.5rem 9rem 4.5rem 1.2rem; gap: .6rem; align-items: center; padding: .4rem 0; border-top: 1px solid var(--border); font-size: .82rem; }
+  .clkrow .mono { font-size: .76rem; color: var(--muted); }
+  .sw { width: 30px; height: 17px; border-radius: 9px; background: var(--surface2); position: relative; border: 1px solid var(--border); }
+  .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--muted); }
+  .sw.on { background: color-mix(in srgb, var(--positive) 45%, var(--surface2)); }
+  .sw.on::after { left: 15px; background: #fff; }
+  .add { margin-top: .6rem; display: flex; gap: .5rem; align-items: center; }
+  .add .inp { flex: 1; border: 1px solid var(--border); border-radius: 5px; padding: .3rem .5rem; color: var(--muted); font-size: .8rem; }
+  .sugg { border: 1px solid var(--border); border-radius: 5px; margin-top: .25rem; font-size: .78rem; }
+  .sugg div { padding: .3rem .5rem; display: flex; justify-content: space-between; } .sugg div + div { border-top: 1px solid var(--border); }
+</style></head>
+<body>
+<h1 class="mock-title">F · Round 2: the picks put together</h1>
+<p class="mock-idea">These are the decisions so far. A6's hero with groups you can expand that stay expanded. B2's chip, with three choices for how a change shows: $, %, or both (with short amounts). The C1 order with movements before upcoming, plus the C4 sheet. Clocks show only HH:MM, chosen in settings. The clock line and banner scroll away under the ticker. Synthetic data.</p>
+
+<div class="mock-stage" id="phones"></div>
+
+<h2 class="part">1 · How a change reads: $ / % / both (a setting, three choices, no quick toggle)</h2>
+<p class="mock-idea">The % has one decimal and no sign: the colour and the ▲▼ on the $ give the direction. In «%» alone, the chip keeps a small ▲▼ so the direction never rests on colour alone (third column). In «both», amounts of a million or more go short. The outlined cell is the pick shown on the phones.</p>
+<div id="matrix"></div>
+<p class="mock-idea" style="margin-top:1rem">Short-form options for «both» (the hero always keeps the full number, so this applies to the change only):</p>
+<div id="shorts"></div>
+
+<h2 class="part">2 · Groups expand in place and stay open</h2>
+<p class="mock-idea">Tap a group row (the whole row, at least 26 px tall, inside a card that is itself the tap for C4). Each open group is remembered on this device (localStorage, e.g. <code>nw-tracker.home.openGroups</code>), so «Stocks» stays open across visits. Here only «Stocks» is open; this works in the live phone above.</p>
+
+<h2 class="part">3 · Desktop clocks: HH:MM, city and UTC; a closed market dims; the rest in a tooltip</h2>
+<div id="desk"></div>
+
+<h2 class="part">4 · Settings: the change display and the clocks</h2>
+<p class="mock-idea">These sit in /panel/settings «Display», in its own style (a line per setting, the choices as text, the current one underlined), plus a «Clocks» section. Defaults: your settings show Santiago and New York; the demo person adds Seoul (its holdings are in Korea). A city with a market (exchange) dims while that market is closed.</p>
+<div id="settings" style="display:flex;gap:2rem;flex-wrap:wrap;align-items:flex-start"></div>
+
+<script>
+const B = MOCK.buckets, nw = B[0];
+const groups = {
+  inv: [], cc: [],
+  re: [["Centro", 64210300, [["value", 110648348], ["mortgage", -46438048]]], ["Vitacura", 88670110, [["value", 236308110], ["mortgage", -147638000]]]],
+  ret: [["APV", 61408900, [["apv-a", 40816297], ["apv-b", 20592603]]], ["AFP + AFC", 37331315, [["UNO-A", 37139059], ["AFC", 192256]]]],
+  brk: [["Stocks", 18204611, [["AAPL", 8402110], ["MSFT", 6120488], ["SPY", 3682013]]], ["Crypto", 7666194, [["Bitcoin", 6904120], ["Ether", 762074]]]],
+  cash: [["Savings", 9102300, [["Cuenta ahorro", 7302300], ["Fondo money market", 1800000]]], ["Checking", 5126806, [["Cuenta corriente", 4904110], ["Cuenta vista", 222696]]]],
+};
+const OPEN_KEY = "mock.dashboard.openGroups";
+let open = new Set(JSON.parse(localStorage.getItem(OPEN_KEY) || '["brk/Stocks"]'));
+
+// The change, by mode / style / short form
+const p1 = (p) => Math.abs(p).toFixed(1).replace(".", ",") + " %";
+const shortAmt = (n, form) => {
+  const a = Math.abs(n), ar = n > 0 ? "▲" : n < 0 ? "▼" : "◆";
+  const dec = (x, d) => x.toFixed(d).replace(".", ",");
+  if (form === "full" || a < 1000) return ar + fmt(n, { sign: true }).slice(1);
+  if (a >= 1e6) return ar + ({ m1: dec(a / 1e6, 1) + "M", m2: dec(a / 1e6, 2) + "M", m3: dec(a / 1e6, 3) + "M", mm: dec(a / 1e6, 1) + " MM" })[form];
+  return ar + ({ m1: Math.round(a / 1e3) + "k", m2: Math.round(a / 1e3) + "k", m3: Math.round(a / 1e3) + "k", mm: Math.round(a / 1e3) + " mil" })[form];
+};
+const delta = (n, p, { mode = "both", style = "chip", form = "m2", arrowInPct = true } = {}) => {
+  const c = cls(n);
+  const pc = arrowInPct && mode === "pct" ? (n > 0 ? "▲" : n < 0 ? "▼" : "◆") : "";
+  const pctTxt = p == null ? "—" : pc + p1(p);
+  const pctEl = style === "chip" ? `<span class="chip ${p ? c : "flat"}">${pctTxt}</span>`
+    : style === "paren" ? `<span class="d ${c}" style="opacity:.75">(${pctTxt})</span>` : `<span class="d ${c}">${pctTxt}</span>`;
+  const amtEl = (f) => `<span class="d ${c}">${shortAmt(n, f)}</span>`;
+  if (mode === "abs") return amtEl("full");
+  if (mode === "pct") return pctEl;
+  return `<span class="both">${amtEl(form)}${pctEl}</span>`;
+};
+
+const grpHtml = (slug, interactive) => !groups[slug]?.length ? "" : `<div class="grp">${groups[slug].map(([n, v, leaves]) => {
+  const id = slug + "/" + n, isOpen = open.has(id);
+  return `<div class="g" ${interactive ? `data-g="${id}"` : ""}><span><span class="tw">${isOpen ? "▾" : "▸"}</span>${n}</span><span class="mono">${fmt(v)}</span></div>` +
+    (isOpen ? leaves.map(([l, lv]) => `<div class="leaf"><span>${l}</span><span class="mono">${fmt(lv)}</span></div>`).join("") : "");
+}).join("")}</div>`;
+
+const spark = `<svg class="spark" viewBox="0 0 300 40" preserveAspectRatio="none"><path d="M0 32 L20 30 L40 31 L60 27 L80 28 L100 24 L120 25 L140 21 L160 23 L180 18 L200 19 L220 14 L240 16 L260 11 L280 9 L300 6" fill="none" stroke="#e2e8f0" stroke-width="1.6"/><path d="M0 32 L20 30 L40 31 L60 27 L80 28 L100 24 L120 25 L140 21 L160 23 L180 18 L200 19 L220 14 L240 16 L260 11 L280 9 L300 6 L300 40 L0 40Z" fill="rgba(148,163,184,.12)"/></svg>`;
+const ticker = `<div class="ticker fixedticker"><span>UNO-A <b>95.594,7</b> <span class="neg">▼0,89%</span></span><span>RISKY NORRIS <b>4.100,55</b> <span class="pos">▲0,31%</span></span><span>SPY <b>681,20</b></span></div>`;
+const clockline = `<div class="clockline"><span class="c">Santiago<b>12:30</b> <span>UTC−3</span></span><span class="c">New York<b>10:30</b> <span>UTC−5</span></span></div>`;
+const banner = `<div class="banner"><span class="dot" style="background:var(--warning)"></span><span style="flex:1">2 need attention · Lider login, Checking 2026-11</span><span class="muted">›</span></div>`;
+
+const page = (opt, interactive) => {
+  const hero = `<div class="hero"><div class="row"><span class="pill nw">Net worth</span><span class="d muted">30 days</span></div><span class="val">${fmt(nw.value)}</span>${spark}
+    <div class="row"><span class="lbl">Day</span>${delta(nw.day, nw.dayPct, opt)}</div><div class="row"><span class="lbl">Month</span>${delta(nw.month, nw.monthPct, opt)}</div></div>`;
+  const cards = `<div class="grid">${B.slice(1).map(b => `<div class="card"><span class="pill ${b.slug}">${b.label}</span><span class="val">${fmt(b.value)}</span>
+    ${b.liability ? `<div class="row"><span class="k">due</span><span class="d muted">in 3 days · 22 / 25</span></div>` :
+    `<div class="row"><span class="k">Day</span>${delta(b.day, b.dayPct, opt)}</div><div class="row"><span class="k">Month</span>${delta(b.month, b.monthPct, opt)}</div>`}
+    ${grpHtml(b.slug, interactive)}</div>`).join("")}</div>`;
+  const moves = `<div class="sec">Latest movements <small>↗</small></div>${MOCK.moves.slice(0, 4).map(([a, s, v, c]) => `<div class="li"><span class="ell">${a}<div class="sub">${s}</div></span><span class="mono ${c}">${v}</span></div>`).join("")}`;
+  const upcoming = `<div class="sec">Upcoming <small>↗</small></div><div class="ruler"><span class="today" style="left:2%"></span><i class="cc" style="left:20%;height:16px"></i><i style="left:34%;height:24px"></i><i class="cc" style="left:41%;height:10px"></i><i style="left:78%;height:8px"></i></div>
+    ${MOCK.upcoming.slice(0, 3).map(([a, w, v, k]) => `<div class="li"><span class="ell">${a}<div class="sub">${w}</div></span><span class="mono ${k === "in" ? "pos" : ""}">${v}</span></div>`).join("")}`;
+  const rest = `<div class="sec">Flows <small>↗</small></div><div class="chart" style="height:70px">Flows periods (unchanged)</div><div class="sec">Net worth</div><div class="chart">Charts from here down</div>`;
+  return { hero, cards, moves, upcoming, rest };
+};
+const phone = (label, inner, notes, extra = "", pre = "") =>
+  `<div><p class="mock-frame-label">${label}</p><div class="phone" style="max-height:${extra ? "1180px" : "none"}">${ticker}${pre}<div class="phone-body">${inner}</div>${extra}</div><ul class="note">${notes.map(n => `<li>${n}</li>`).join("")}</ul></div>`;
+
+function renderPhones() {
+  const P = page({ mode: "both", form: "m2" }, true);
+  const Pct = page({ mode: "pct" }, false);
+  const sheetBoth = `<div class="scrim"></div><div class="sheet"><div class="grab"></div>
+    <div class="row"><span class="pill brk">Brokerage</span><span class="muted" style="font-size:.75rem">Open page ›</span></div>
+    <div class="val" style="font-size:1.5rem;margin:.3rem 0 .5rem">${fmt(25870805)}</div>
+    <div class="ptab"><span class="h"></span><span class="h" style="text-align:right">Deposits</span><span class="h" style="text-align:right">P/L</span>
+    ${[["Day", null, 1110890, 4.49], ["Month", -10, 3481078, 15.55], ["Year", 11719772, 1762407, 7.31], ["Total", -7255219, 33126024, 64.2]].map(([l, d, v, p]) =>
+      `<span style="font-family:DM Sans">${l}</span><span class="muted" style="text-align:right">${d == null ? "—" : fmt(d)}</span><span style="text-align:right">${delta(v, p, { mode: "both", form: "full" })}</span>`).join("")}</div>
+    <div class="hair" style="margin:.6rem 0 .2rem"></div>${grpHtml("brk", false)}</div>`;
+  const scrolled = `<div style="margin-top:-140px">${P.cards}</div>` + P.moves;
+  document.getElementById("phones").innerHTML = [
+    phone("<b>F1 · The top of the page (live: tap a group row).</b> Clock line, banner, A6 hero, grid in «both», movements, then upcoming.", P.hero + P.cards + P.moves + P.upcoming + P.rest,
+      ["Order: hero → buckets → Latest movements → Upcoming → Flows → charts → tables (C1 with the two lists flipped).", "The activity banner is there only while something is open."], "", clockline + banner),
+    phone("<b>F2 · Scrolled.</b> The clock line and banner have gone up under the ticker like the rest of the page; only the ticker stays.", scrolled,
+      ["Nothing new is sticky: the ticker is the only fixed bar (plus the bottom dock)."]),
+    phone("<b>F3 · Mode «%».</b> One decimal, a small ▲▼ in the chip.", Pct.hero + Pct.cards, ["The same page with the setting on «%»."], "", clockline),
+    phone("<b>F4 · Tap a card: the C4 sheet</b>, in the chosen mode («both» here, full amounts since there is room).", P.hero + P.cards, ["Every period with deposits, P/L and %; the groups expand here too and share their open state with the card."], sheetBoth),
+  ].join("");
+  document.querySelectorAll("[data-g]").forEach(el => el.onclick = (e) => {
+    e.stopPropagation(); const id = el.dataset.g; open.has(id) ? open.delete(id) : open.add(id);
+    localStorage.setItem(OPEN_KEY, JSON.stringify([...open])); renderPhones();
+  });
+}
+renderPhones();
+
+// 1 · matrix
+const sample = [[1219504, 0.45], [5912126, 2.23], [-211400, -1.46], [0, 0]];
+const styles = [["chip", "B2 · chip"], ["paren", "B1 · parentheses"], ["plain", "B3 · plain"]];
+const modes = [["abs", "$"], ["pct", "%"], ["both", "Both"]];
+document.getElementById("matrix").innerHTML = `<table class="mx"><tr><th></th>${modes.map(([, l]) => `<th>${l}</th>`).join("")}</tr>
+  ${styles.map(([s, sl]) => `<tr><th>${sl}</th>${modes.map(([m]) => `<td class="${s === "chip" && m === "both" ? "pick" : ""}">${sample.map(([n, p]) => `<div class="row">${delta(n, p, { mode: m, style: s, form: "m2" })}</div>`).join("")}</td>`).join("")}</tr>`).join("")}
+  <tr><th>% without ▲▼<br><span class="muted" style="font-weight:400">(colour only)</span></th><td></td><td>${sample.map(([n, p]) => `<div class="row">${delta(n, p, { mode: "pct", arrowInPct: false })}</div>`).join("")}</td><td></td></tr></table>`;
+const forms = [["m1", "1 decimal"], ["m2", "2 decimals"], ["m3", "3 decimals"], ["mm", "Chilean «MM» / «mil»"]];
+const ns = [[1219504, 0.45], [131420, 0.08], [41204880, 17.9], [-2456737, -1.6]];
+document.getElementById("shorts").innerHTML = `<table class="mx"><tr>${forms.map(([, l]) => `<th>${l}</th>`).join("")}</tr><tr>${forms.map(([f]) => `<td class="${f === "m2" ? "pick" : ""}">${ns.map(([n, p]) => `<div class="row">${delta(n, p, { mode: "both", form: f })}</div>`).join("")}</td>`).join("")}</tr></table>
+  <p class="note" style="max-width:52rem">Short form only where the currency's amounts run to millions (pesos). In dollars or euros the change is short already (US$1.208), so «both» keeps it full. The rule: short when the full amount is over 7 digits, or always in the cards when «both» is on.</p>`;
+
+// 3 · desktop clocks
+const clocks = (withKr) => [["Santiago", "12:30", "UTC−3", true, "Bolsa de Santiago · open", "closes 16:00 (in 3 h 30)"], ["New York", "10:30", "UTC−5", true, "NYSE · open", "closes 16:00 (in 5 h 30) · pre/post 04:00–20:00"], ...(withKr ? [["Seoul", "00:30", "UTC+9", false, "KRX · closed", "opens Mon 09:00 (Sun 21:00 Chile)"]] : [])];
+const dcl = (list, tipAt) => `<div class="dclocks">${list.map(([c, t, u, o], i) => `<div class="dclk ${o ? "" : "closed"}"><div class="city"><span>${c}</span><span>${u}</span></div><div class="time">${t}</div></div>`).join("")}
+  ${tipAt != null ? `<div class="tip" style="top:calc(100% + 6px);left:${tipAt * 7.2}rem">${list[tipAt][4]}<br><span class="muted">${list[tipAt][5]}</span><br><span class="muted">Sat 00:30, Dec 19 in Seoul</span></div>` : ""}</div>`;
+document.getElementById("desk").innerHTML = `<div style="display:flex;gap:3rem;flex-wrap:wrap;align-items:flex-start;padding-bottom:5rem">
+  <div><p class="mock-frame-label"><b>Your default:</b> Santiago and New York, both open.</p>${dcl(clocks(false))}</div>
+  <div><p class="mock-frame-label"><b>The demo person:</b> + Seoul, dimmed (KRX closed). Hovering it shows the tooltip.</p>${dcl(clocks(true), 2)}</div>
+  <div><p class="mock-frame-label"><b>In place</b> (gap ① beside Investments): the clocks, small, top-right of the card row.</p>
+  <div style="width:520px;border:1px solid var(--border);border-radius:6px;padding:.5rem;display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:.5rem;font-size:.72rem">
+  <div><span class="pill nw">Net worth</span><div class="val" style="font-size:1rem">${fmt(nw.value)}</div></div><div><span class="pill inv">Investments</span><div class="val" style="font-size:1rem">$124.611.020</div></div>
+  <div style="display:flex;gap:1rem;justify-content:flex-end">${clocks(true).map(([c, t, u, o]) => `<div class="dclk ${o ? "" : "closed"}"><div class="city"><span>${c}</span></div><div class="time" style="font-size:.95rem">${t}</div><div class="muted" style="font-size:.62rem">${u}</div></div>`).join("")}</div></div>
+  <p class="note">On the phone the same list is the line under the ticker (F1). A tap shows the tooltip.</p></div></div>`;
+
+// 4 · settings
+const set = (name, what, choices, on) => `<div class="set"><span>${name}</span><span class="what">${what}</span><span class="ch">${choices.map(c => `<span class="${c === on ? "on" : ""} ${/\d/.test(c) ? "mono" : ""}">${c}</span>`).join("")}</span></div>`;
+document.getElementById("settings").innerHTML = `<div class="settings"><h3>Display</h3>
+  ${set("Language", "Every label and month name.", ["Español", "English"], "English")}
+  ${set("Number format", "How amounts are written and typed.", ["1.234,56", "1,234.56"], "1.234,56")}
+  ${set("Changes shown as", "Day, month, year and total P/L on the cards and the sheet.", ["$", "%", "Both"], "Both")}
+  ${set("Short amounts", "When «Both» is on, a peso change in millions is written short.", ["1,2M", "1,22M", "1,219M", "1,2 MM", "Off"], "1,22M")}
+  ${set("% decimals", "Decimals of a % change.", ["0", "1", "2"], "1")}
+  <p class="note" style="max-width:none">A per-device setting (localStorage), like the number format, with an optional different default on a phone.</p></div>
+  <div class="settings"><h3>Clocks</h3><p class="muted" style="font-size:.74rem">On the dashboard, beside the cards (desktop) and under the ticker (phone). A city with a market dims while it is closed.</p>
+  <div class="clkrow" style="color:var(--muted);font-size:.68rem;text-transform:uppercase;letter-spacing:.04em"><span></span><span>City</span><span>UTC</span><span>Market</span><span>Show</span><span></span></div>
+  ${[["Santiago", "−3", "Bolsa de Santiago", true], ["New York", "−5", "NYSE", true], ["Seoul", "+9", "KRX", false], ["London", "+0", "LSE", false]].map(([c, u, m, on]) =>
+    `<div class="clkrow"><span class="muted">⋮⋮</span><span>${c}</span><span class="mono">UTC${u}</span><span class="muted" style="font-size:.76rem">${m} ▾</span><span class="sw ${on ? "on" : ""}"></span><span class="muted">×</span></div>`).join("")}
+  <div class="add"><span class="inp">Add a city… «tok»</span></div>
+  <div class="sugg"><div><span>Tokyo</span><span class="muted mono">UTC+9 · TSE</span></div><div><span>Toronto</span><span class="muted mono">UTC−5 · TSX</span></div></div>
+  <p class="note" style="max-width:none">Drag ⋮⋮ to reorder. The list is stored on the server per person, so the demo person's default (with Seoul) is a seed row of its own. The market list is the server's market-session table (hours and holidays), so a city with no market shows the time only. The UTC offset follows daylight time.</p></div>`;
+</script>
+</body></html>

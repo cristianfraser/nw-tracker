@@ -39,7 +39,7 @@ import type { Acct, Ledger } from "./simulate.js";
 import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
 import { buildCcGlanceForAccount } from "../ccGlance.js";
 import { ccGroupLanesResponse } from "../ccGroupLanes.js";
-import { CREDIT_CARD_GROUP_SLUG } from "../liabilitiesGlance.js";
+import { CREDIT_CARD_GROUP_SLUG } from "../navTreeModel.js";
 import { buildDashboardCcUpcomingPayments } from "../dashboardCcUpcomingPayments.js";
 import { ccOwedByCurrency } from "../ccOwedByCurrency.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";

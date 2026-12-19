@@ -1,3 +1,4 @@
+import type { ShortAmountForm } from "./changeDisplayPreference";
 import i18n from "./i18n";
 import {
   numberLocaleForSeparator,
@@ -253,16 +254,95 @@ export function formatCompactMoney(n: number, unit: CurrencyDisplayUnit): string
 }
 
 /** Magnitude split for {@link formatCompactMoney}; `frac` is the max (trimmed) decimal count. */
-function compactMagnitude(abs: number): { mantissa: number; suffix: string; frac: 0 | 1 } {
+function compactMagnitude(abs: number): { mantissa: number; suffix: string; frac: number } {
+  return magnitudeBand(
+    abs,
+    (thousands) => (thousands >= 100 ? 0 : 1),
+    (millions) => (millions >= 100 ? 0 : 1)
+  );
+}
+
+/**
+ * `abs` as a mantissa in its band (none under a thousand, «k», «M»), with the decimals each band's
+ * rule gives. A thousands figure that rounds to 1.000k is promoted to the M band: «1.000k» would
+ * be a lie about the magnitude.
+ */
+function magnitudeBand(
+  abs: number,
+  thousandsFrac: (thousands: number) => number,
+  millionsFrac: (millions: number) => number
+): { mantissa: number; suffix: "" | "k" | "M"; frac: number } {
   if (abs < 1_000) return { mantissa: abs, suffix: "", frac: 0 };
   if (abs < 1_000_000) {
     const thousands = abs / 1_000;
-    const frac: 0 | 1 = thousands >= 100 ? 0 : 1;
-    // 9xx.xxx → "1.000k" would be a lie about the magnitude; promote it to the M band.
+    const frac = thousandsFrac(thousands);
     if (roundTo(thousands, frac) < 1_000) return { mantissa: thousands, suffix: "k", frac };
   }
   const millions = abs / 1_000_000;
-  return { mantissa: millions, suffix: "M", frac: millions >= 100 ? 0 : 1 };
+  return { mantissa: millions, suffix: "M", frac: millionsFrac(millions) };
+}
+
+/** Decimals of the M band per short form (`changeDisplayPreference.ts`); thousands are whole. */
+const SHORT_FORM_MILLION_DECIMALS: Record<Exclude<ShortAmountForm, "off">, number> = {
+  m1: 1,
+  m2: 2,
+  m3: 3,
+  mm: 1,
+};
+
+/**
+ * A change written short, for NumberFlow (no sign, no currency; ▲▼ and colour give the
+ * direction): «1,22M», «131k» — or with the Chilean `mm` form «1,2 MM», «131 mil» (the suffix
+ * worded by language). Null when the change stays in full: the form is `off`, the amount is
+ * under a thousand, or the currency prints decimals (dollars, euros: their changes are short
+ * already). Only a currency without decimals — pesos — reaches millions in a card's change.
+ */
+export function shortChangeNumberFlowParts(
+  n: number,
+  unit: CurrencyDisplayUnit,
+  form: ShortAmountForm
+): {
+  value: number;
+  suffix: string;
+  locales: string;
+  format: { minimumFractionDigits: number; maximumFractionDigits: number; signDisplay: "never" };
+} | null {
+  if (form === "off" || !Number.isFinite(n)) return null;
+  if (currencyFormatInfo(unit).displayDigits > 0) return null;
+  const abs = Math.abs(Math.round(n));
+  const band = magnitudeBand(abs, () => 0, () => SHORT_FORM_MILLION_DECIMALS[form]);
+  if (band.suffix === "") return null;
+  const suffix =
+    form === "mm"
+      ? band.suffix === "M"
+        ? "\u00A0MM"
+        : `\u00A0${i18n.t("dashboard.cardChange.shortThousandsMm")}`
+      : band.suffix;
+  return {
+    value: roundTo(band.mantissa, band.frac),
+    suffix,
+    locales: numberLocale,
+    format: { minimumFractionDigits: band.frac, maximumFractionDigits: band.frac, signDisplay: "never" },
+  };
+}
+
+/**
+ * {@link shortChangeNumberFlowParts} as text, unsigned («1,22M»); null when the change stays in
+ * full. For a label (the settings' samples); a card's figure rolls through NumberFlow.
+ */
+export function formatShortChange(n: number, unit: CurrencyDisplayUnit, form: ShortAmountForm): string | null {
+  const parts = shortChangeNumberFlowParts(n, unit, form);
+  if (!parts) return null;
+  const { minimumFractionDigits, maximumFractionDigits } = parts.format;
+  return `${normalizeIntlNum(numFmt(minimumFractionDigits, maximumFractionDigits).format(parts.value))}${parts.suffix}`;
+}
+
+/**
+ * A change's % for NumberFlow from the server's FRACTION (0,0045 → «0,5%» at one decimal), with
+ * no sign: the chip's colour (and ▲▼ where it stands alone) gives the direction.
+ */
+export function pctChangeNumberFlowParts(fraction: number, decimals: number) {
+  return plainPercentNumberFlowParts(fraction * 100, decimals);
 }
 
 function roundTo(n: number, frac: number): number {

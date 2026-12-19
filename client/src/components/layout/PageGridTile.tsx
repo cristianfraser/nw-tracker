@@ -6,7 +6,7 @@ import { BelowFoldHiddenContext } from "../../dashboardFold";
  * One section of a page on the column grid (styles/page-grid.css, docs/layout-grid-plan.md).
  * The heading lives inside the tile, so the grid's row gap is the only space between sections.
  * `id` is the tile's stable name (`data-tile`). Tiles are drawn in DOM order at every width
- * (nothing reorders them). `wideSpan` is a dashboard tile's column span below its big-desktop
+ * (no CSS reorders them; the dashboard renders each tier's order, dashboardLayout.ts). `wideSpan` is a dashboard tile's column span below its big-desktop
  * band (`dashboardLayout.ts`); `smallSpan` its column span on the small desktop when it shares a
  * row (half the width).
  */

@@ -13,10 +13,15 @@ type Props = {
    * colour = plain text.
    */
   colorRgb?: string | null;
+  /**
+   * The card opens its sheet (`useCardSheet`): the label is then the sheet's button — the card's
+   * one meaning, with the page reached from the sheet — instead of a link to `titleTo`.
+   */
+  onOpen?: () => void;
 };
 
 /** Card title row — label only; the Δ lives in the metric rows. */
-export function DashboardCardTitleRow({ label, titleTo, colorRgb }: Props) {
+export function DashboardCardTitleRow({ label, titleTo, colorRgb, onOpen }: Props) {
   const rgb = parseRgbTriplet(colorRgb);
   const text = rgb ? (
     <Pill
@@ -31,7 +36,15 @@ export function DashboardCardTitleRow({ label, titleTo, colorRgb }: Props) {
   ) : (
     label
   );
-  const labelNode = titleTo ? <Link to={titleTo}>{text}</Link> : text;
+  const labelNode = onOpen ? (
+    <button type="button" className="card-title-row__button" aria-haspopup="dialog" onClick={onOpen}>
+      {text}
+    </button>
+  ) : titleTo ? (
+    <Link to={titleTo}>{text}</Link>
+  ) : (
+    text
+  );
   return (
     <div className={cn("card-title-row title-container")}>
       <span className="title card-title-row__label">{labelNode}</span>

@@ -830,6 +830,8 @@ export type Person = {
   splits: StockSplit[];
   /** Days the AFP paid a withdrawal of funds (10 % of the balance, 35 UF floor, 150 UF cap). */
   afpWithdrawals: Ymd[];
+  /** World clocks added after the seeded Santiago and New York (`dashboard_clocks`). */
+  extraClocks: { label: string; time_zone: string; market_id: string | null }[];
   dap: TermDeposits | null;
   /** A second US broker from `from`: the dollar DCA and lump sums go there (null: none). */
   ibkr: SecondBroker | null;
@@ -898,6 +900,7 @@ export const DEMO_PERSON: Person = {
   plays: PLAYS,
   splits: SPLITS,
   afpWithdrawals: AFP_WITHDRAWALS,
+  extraClocks: [{ label: "Seoul", time_zone: "Asia/Seoul", market_id: "seoul" }],
   dap: DAP,
   ibkr: IBKR,
   optionsWheel: OPTIONS_WHEEL,
@@ -992,6 +995,7 @@ export function testPerson(today: Ymd): Person {
     plays: [{ kind: "buy", date: ymd(back(3), 15), ticker: "AAPL", usd: 800 }],
     splits: [],
     afpWithdrawals: [],
+    extraClocks: [],
     dap: null,
     ibkr: null,
     optionsWheel: null,

@@ -25,6 +25,12 @@ type Props = {
   bottomLines?: CardBreakdownLine[];
   /** Pin `bottomLines` to the card footer (direct flex child + margin-top: auto). */
   pinBottomToCard?: boolean;
+  /**
+   * Every line with lines under it folds, and its whole row is the toggle (the phone card and
+   * the card sheet): the label and amount are no links there, and a tap on it never reaches the
+   * card. Elsewhere a section line always shows its lines and a group folds by its caret.
+   */
+  rowToggles?: boolean;
 };
 
 /**
@@ -101,6 +107,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
   refFor,
   leaving,
   animateLines,
+  rowToggles,
   onOpenMore,
 }: {
   node: CardBreakdownNode;
@@ -116,6 +123,8 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
   leaving: boolean;
   /** Whether lines coming and going animate (live figures; see `DashboardCardBreakdown`). */
   animateLines: boolean;
+  /** Fold every line with lines under it by a whole-row toggle (`DashboardCardBreakdown`). */
+  rowToggles: boolean;
   /** On the closing «+N more» line: opens its list's left-out lines in its place. */
   onOpenMore?: () => void;
 }) {
@@ -133,8 +142,9 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
     soleChild.children.length === 0 &&
     Boolean(soleChild.to?.startsWith("/account/"));
   // A group under a section line folds its lines behind a caret, closed until opened (the choice
-  // kept per group); a section line always shows its lines.
-  const foldable = depth >= 1 && !hideOnlyChild && node.children.length > 0 && !node.more;
+  // kept per group); a section line always shows its lines — except with `rowToggles`, where
+  // every line folds (the phone card starts at its group rows).
+  const foldable = (depth >= 1 || rowToggles) && !hideOnlyChild && node.children.length > 0 && !node.more;
   const [groupOpen, toggleGroup] = useBreakdownGroupOpen(node.to ?? `label:${node.label}`);
   const showsChildren = !hideOnlyChild && (!foldable || groupOpen);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -181,6 +191,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
     );
   }
 
+  const rowToggle = rowToggles && foldable && !pending;
   return (
     // A top-level row fades with its nested rows (fading those too would compound).
     <li
@@ -188,6 +199,29 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
       inert={leaving}
       className={cn(liClass, isGroup && reveal === "reveal" && cardRevealClass(reveal))}
     >
+      {rowToggle ? (
+        // The whole row opens and closes the group; the tap stops here, so it never opens the
+        // card's sheet.
+        <button
+          type="button"
+          className={cn(styles.row, styles.rowToggle, rowStale && styles.rowStale)}
+          aria-expanded={groupOpen}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleGroup();
+          }}
+        >
+          <span className={cn(styles.toggleCaret, groupOpen && styles.toggleCaretOpen)} aria-hidden />
+          <span className={styles.label}>{node.label}</span>
+          <BreakdownAmount
+            node={{ ...node, to: undefined }}
+            unit={unit}
+            animated={animated}
+            muted={!isGroup || node.more === true}
+            usdFractionDigits={usdFractionDigits}
+          />
+        </button>
+      ) : (
       <div className={cn(styles.row, rowStale && styles.rowStale)}>
         {foldable && !pending ? (
           <button
@@ -220,6 +254,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
           />
         )}
       </div>
+      )}
       {nested.entries.length > 0 ? (
         <ul className={styles.nested}>
           {nested.entries.map(({ key: labelKey, item: [child], state }) => (
@@ -235,6 +270,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
               refFor={nested.refFor}
               leaving={leaving || state === "leaving"}
               animateLines={animateLines}
+              rowToggles={rowToggles}
               onOpenMore={child.more ? openMore : undefined}
             />
           ))}
@@ -255,6 +291,7 @@ function BreakdownList({
   rowKeyPrefix,
   usdFractionDigits,
   animateLines,
+  rowToggles,
 }: {
   lines: CardBreakdownLine[];
   unit: DisplayUnit;
@@ -265,6 +302,7 @@ function BreakdownList({
   rowKeyPrefix: string;
   usdFractionDigits: 0 | 1 | 2;
   animateLines: boolean;
+  rowToggles: boolean;
 }) {
   // Structurally shared with the last render's: an equal node is the same object (the rows' memo).
   const items = useStructuralValue(nestCardBreakdownLines(lines));
@@ -293,6 +331,7 @@ function BreakdownList({
           refFor={refFor}
           leaving={state === "leaving"}
           animateLines={animateLines}
+          rowToggles={rowToggles}
           onOpenMore={node.more ? openMore : undefined}
         />
       ))}
@@ -307,6 +346,7 @@ export function DashboardCardBreakdown({
   animated = true,
   bottomLines,
   pinBottomToCard = false,
+  rowToggles = false,
 }: Props) {
   // Lines grow in and collapse away only between two draws of live figures in one unit: never
   // on the first draw, while the strip is its pending frame, or across a unit switch (the held
@@ -334,6 +374,7 @@ export function DashboardCardBreakdown({
         rowKeyPrefix="row"
         usdFractionDigits={usdFractionDigits}
         animateLines={animateLines}
+        rowToggles={rowToggles}
       />
     );
   }
@@ -349,6 +390,7 @@ export function DashboardCardBreakdown({
             rowKeyPrefix="main"
             usdFractionDigits={usdFractionDigits}
             animateLines={animateLines}
+            rowToggles={rowToggles}
           />
         ) : null}
         <div className="card-breakdown-spacer" aria-hidden />
@@ -361,6 +403,7 @@ export function DashboardCardBreakdown({
           rowKeyPrefix="bottom"
           usdFractionDigits={usdFractionDigits}
           animateLines={animateLines}
+          rowToggles={rowToggles}
         />
       </>
     );
@@ -375,6 +418,7 @@ export function DashboardCardBreakdown({
         rowKeyPrefix="main"
         usdFractionDigits={usdFractionDigits}
         animateLines={animateLines}
+        rowToggles={rowToggles}
       />
       <div className={styles.push} aria-hidden />
       <BreakdownList
@@ -384,6 +428,7 @@ export function DashboardCardBreakdown({
         rowKeyPrefix="bottom"
         usdFractionDigits={usdFractionDigits}
         animateLines={animateLines}
+        rowToggles={rowToggles}
       />
     </div>
   );

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CHANGE_DISPLAY_LS_KEY, PCT_DECIMALS_LS_KEY, SHORT_AMOUNTS_LS_KEY } from "./changeDisplayPreference";
 import { DISPLAY_UNIT_LS_KEY, parsePreferenceStorageChange } from "./displayPreferenceStorageSync";
 import { LANGUAGE_LS_KEY } from "./languagePreference";
 import { DECIMAL_SEPARATOR_LS_KEY } from "./numberFormatPreference";
@@ -55,5 +56,14 @@ describe("parsePreferenceStorageChange", () => {
     expect(parsePreferenceStorageChange("nw-tracker.chartGranularity", "yearly")).toBeNull();
     expect(parsePreferenceStorageChange("nw:dashboard-nav-snapshot-v5", "{}")).toBeNull();
     expect(parsePreferenceStorageChange("some-other-app.key", "usd")).toBeNull();
+  });
+
+  it("parses the change-display preferences and refuses other values", () => {
+    expect(parsePreferenceStorageChange(CHANGE_DISPLAY_LS_KEY, "pct")).toEqual({ pref: "changeDisplay", value: "pct" });
+    expect(parsePreferenceStorageChange(SHORT_AMOUNTS_LS_KEY, "mm")).toEqual({ pref: "shortAmounts", value: "mm" });
+    expect(parsePreferenceStorageChange(PCT_DECIMALS_LS_KEY, "0")).toEqual({ pref: "pctDecimals", value: 0 });
+    expect(parsePreferenceStorageChange(CHANGE_DISPLAY_LS_KEY, "percent")).toBeNull();
+    expect(parsePreferenceStorageChange(SHORT_AMOUNTS_LS_KEY, "m4")).toBeNull();
+    expect(parsePreferenceStorageChange(PCT_DECIMALS_LS_KEY, "3")).toBeNull();
   });
 });

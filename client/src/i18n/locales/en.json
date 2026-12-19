@@ -600,6 +600,28 @@
     "liabilitiesCoverageOwed": "Total owed"
   },
   "dashboard": {
+    "activity": {
+      "title": "Activity",
+      "openCount": "Open: {{count}}",
+      "empty": "Nothing to report.",
+      "since": "Open since {{time}}",
+      "banner": "Needs attention ({{count}}) · {{titles}}",
+      "bannerLabel": "Needs attention ({{count}}): {{titles}}. Open the Activity page"
+    },
+    "cardChange": {
+      "day": "Day",
+      "month": "Month",
+      "year": "Year",
+      "total": "Total",
+      "shortThousandsMm": "k"
+    },
+    "cardSheet": {
+      "details": "Details: {{name}}",
+      "openPage": "Open page ›",
+      "period": "Period",
+      "deposits": "Deposits",
+      "change": "P/L"
+    },
     "breakdownMore": "+{{count}} more",
     "breakdownOpen": "Show the lines under {{name}}",
     "breakdownClose": "Hide the lines under {{name}}",
@@ -4271,6 +4293,16 @@
   },
   "panelSettings": {
     "display": {
+      "changeDisplay": "Changes shown as",
+      "changeDisplayWhat": "The day, month, year and total P/L on the cards and their sheet.",
+      "changeDisplayBoth": "Both",
+      "changeDisplayAbsName": "Amount",
+      "changeDisplayPctName": "Percent",
+      "shortAmounts": "Short amounts",
+      "shortAmountsWhat": "With «Both», how a change in thousands or millions of pesos is written.",
+      "shortAmountsOff": "Off",
+      "pctDecimals": "% decimals",
+      "pctDecimalsWhat": "Decimals of a % change.",
       "title": "Display",
       "languageWhat": "Every label and month name.",
       "numberFormatWhat": "How amounts are written and typed.",

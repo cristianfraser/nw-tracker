@@ -56,7 +56,15 @@ import {
   useDashboardAboutPreview,
   useDashboardFold,
 } from "../dashboardFold";
-import { dashboardAllocationStackSpans, dashboardTileSmallSpan, dashboardTileWideSpan } from "../dashboardLayout";
+import {
+  dashboardAllocationStackSpans,
+  dashboardTileOnFirstScreen,
+  dashboardTileSmallSpan,
+  dashboardTileWideSpan,
+} from "../dashboardLayout";
+import { useLayoutTier } from "../useIsNarrowViewport";
+import { DashboardActivityFeed } from "../components/dashboard/DashboardActivity";
+import { DashboardTopStrip } from "../components/dashboard/DashboardTopStrip";
 import type { TimeseriesBlock } from "../types";
 
 const NET_WORTH_PORTFOLIO_GROUP = "net_worth";
@@ -121,6 +129,10 @@ export function DashboardPage() {
   const fold = useDashboardFold();
   // The tiles below the fold fetch nothing of their own until they are shown (dashboardFold.ts).
   const belowFoldShown = fold === "full";
+  // The tier's arrangement places the tiles (dashboardLayout.ts); the phone's net-worth chart is
+  // below its fold.
+  const tier = useLayoutTier();
+  const netWorthChartShown = belowFoldShown || dashboardTileOnFirstScreen(tier, "net-worth-chart");
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { displayUnit } = useDisplayPreferences();
@@ -210,7 +222,12 @@ export function DashboardPage() {
   // Day view: the net-worth chart swaps to the daily series (overview-daily fetch), held like
   // the bundle across a unit or range change (a held daily series is drawn, dimmed, in its unit).
   const overviewDays = timeRangeToDays(overviewRange);
-  const overviewDaily = useHeldDashboardOverviewDaily("home.overviewDaily", displayUnit, overviewDays, overviewIsDaily);
+  const overviewDaily = useHeldDashboardOverviewDaily(
+    "home.overviewDaily",
+    displayUnit,
+    overviewDays,
+    overviewIsDaily && netWorthChartShown
+  );
   const overviewDailyData = overviewDaily.data;
   // The value map replaces the composition chart; only a real bundle (live or held) carries it.
   const valueMap = useMemo(
@@ -548,73 +565,66 @@ export function DashboardPage() {
   // Composition chart: shares served with the bundle (monthly) or from
   // the overview-daily payload (none while it is pending: the pending frame); overview line
   // dataKey `cash` maps to the cash_eqs bucket color.
-  const dashboardCharts = (
-    <>
-      <PageGridTile
-        id="net-worth-chart"
-        className="chart-grid chart-grid--full-width-stack"
-      >
-        <LineChartPanel
-          title={t("dashboard.sections.overviewTitle")}
-          block={netWorthChart.block ?? netWorthChartBlock}
-          displayUnit={netWorthChart.unit ?? ts.unit}
-          thickKey="total_nw"
-          includeAccumulatedLines={false}
-          colorPlan={OVERVIEW_COLOR_PLAN}
-          entranceMs={inAboutPreview ? NET_WORTH_ABOUT_ENTRANCE_MS : undefined}
-          xAxisGranularity={
-            overviewIsDaily ? "day" : overviewPrefs.period === "year" ? "year" : "month"
-          }
-          timeRange={overviewRange}
-          athMarker={netWorthChart.ath}
-          controls={overviewControls}
-          loading={valuationChartsLoading}
-        />
-      </PageGridTile>
-
-    </>
+  const netWorthChartTile = (
+    <PageGridTile
+      id="net-worth-chart"
+      className="chart-grid chart-grid--full-width-stack"
+    >
+      <LineChartPanel
+        title={t("dashboard.sections.overviewTitle")}
+        block={netWorthChart.block ?? netWorthChartBlock}
+        displayUnit={netWorthChart.unit ?? ts.unit}
+        thickKey="total_nw"
+        includeAccumulatedLines={false}
+        colorPlan={OVERVIEW_COLOR_PLAN}
+        entranceMs={inAboutPreview ? NET_WORTH_ABOUT_ENTRANCE_MS : undefined}
+        xAxisGranularity={
+          overviewIsDaily ? "day" : overviewPrefs.period === "year" ? "year" : "month"
+        }
+        timeRange={overviewRange}
+        athMarker={netWorthChart.ath}
+        controls={overviewControls}
+        loading={valuationChartsLoading}
+      />
+    </PageGridTile>
   );
 
   // Below the cards, the main chart and the rail: two equal columns on the big desktop.
-  const dashboardPairedCharts = (
-    <>
-      <DashboardFlowsChart displayUnit={displayUnit} alone={retirementBrokerageForCharts.length === 0} />
-
-      {retirementBrokerageForCharts.length > 0 ? (
-        <>
-          <PageGridTile
-            id="perf-combo"
-            wideSpan={dashboardTileWideSpan("perf-combo")}
-            smallSpan={dashboardTileSmallSpan("perf-combo")}
-            className="chart-grid chart-grid--full-line"
-          >
-            <MonthlyPerformanceComboChart
-              title={
-                isYearly ? t("dashboard.sections.perfChartTitleYearly") : t("dashboard.sections.perfChartTitleMonthly")
-              }
-              points={perfChart.points}
-              displayUnit={perfChart.unit ?? ts.unit}
-              valueFormat={perfPctView ? "percent" : "money"}
-              xAxisGranularity={combosXAxis}
-              timeRange={combosRange}
-              controls={perfControls}
-              barSeries={perfBarSeries}
-              // The YTD area always shows; the «Total» toggle adds the all-time P/L as a line.
-              areaKey={perfPctView ? "ytd_pct" : "ytd_combined"}
-              areaName={
-                isYearly ? t("dashboard.sections.yearTotalCombined") : t("dashboard.sections.ytdCombined")
-              }
-              areaFill="rgba(148, 163, 184, 0.22)"
-              areaStroke="#64748b"
-              alternateYearAreaStripes
-              lineSeries={perfLineSeries}
-              loading={combosLoading}
-            />
-          </PageGridTile>
-        </>
-      ) : null}
-    </>
+  const flowsChartTile = (
+    <DashboardFlowsChart displayUnit={displayUnit} alone={retirementBrokerageForCharts.length === 0} />
   );
+  const perfComboTile =
+    retirementBrokerageForCharts.length > 0 ? (
+      <PageGridTile
+        id="perf-combo"
+        wideSpan={dashboardTileWideSpan("perf-combo")}
+        smallSpan={dashboardTileSmallSpan("perf-combo")}
+        className="chart-grid chart-grid--full-line"
+      >
+        <MonthlyPerformanceComboChart
+          title={
+            isYearly ? t("dashboard.sections.perfChartTitleYearly") : t("dashboard.sections.perfChartTitleMonthly")
+          }
+          points={perfChart.points}
+          displayUnit={perfChart.unit ?? ts.unit}
+          valueFormat={perfPctView ? "percent" : "money"}
+          xAxisGranularity={combosXAxis}
+          timeRange={combosRange}
+          controls={perfControls}
+          barSeries={perfBarSeries}
+          // The YTD area always shows; the «Total» toggle adds the all-time P/L as a line.
+          areaKey={perfPctView ? "ytd_pct" : "ytd_combined"}
+          areaName={
+            isYearly ? t("dashboard.sections.yearTotalCombined") : t("dashboard.sections.ytdCombined")
+          }
+          areaFill="rgba(148, 163, 184, 0.22)"
+          areaStroke="#64748b"
+          alternateYearAreaStripes
+          lineSeries={perfLineSeries}
+          loading={combosLoading}
+        />
+      </PageGridTile>
+    ) : null;
 
   // From 880 one column with Rentabilidad under it, beside the detalle table (GroupInfoBase).
   const dashboardAllocation = (
@@ -665,7 +675,7 @@ export function DashboardPage() {
           : null
       }
       coldStripShape={DASHBOARD_COLD_STRIP}
-      charts={dashboardCharts}
+      charts={null}
       tableAccounts={netWorthTableAccounts}
       dashboard={{
         mainClassName: "page-dashboard",
@@ -673,27 +683,33 @@ export function DashboardPage() {
         detailPeriods: DASHBOARD_DETAIL_PERIODS,
         flowsTitleKey: "dashboard.wealthFlowsTitle",
         flowsExcludeSpending: true,
-        pairs: dashboardPairedCharts,
-        rail: (
-          <>
-            {/* One row whenever both fit, «Upcoming» taking what the periods leave (page-grid.css `.dashboard-flows-pair`); stacked in the rail. */}
-            <div className="page-tile dashboard-flows-pair">
-              <DashboardFlowsPeriods displayUnit={displayUnit} />
-              <UpcomingPaymentsPanel
-                data={bundle.data?.upcomingPayments ?? null}
-                loading={contentLoading}
-                error={bundle.error}
-              />
-            </div>
+        tier,
+        tiles: {
+          "net-worth-chart": netWorthChartTile,
+          "flows-periods": <DashboardFlowsPeriods displayUnit={displayUnit} />,
+          "cc-upcoming": (
+            <UpcomingPaymentsPanel
+              data={bundle.data?.upcomingPayments ?? null}
+              loading={contentLoading}
+              error={bundle.error}
+            />
+          ),
+          "latest-movements": (
             <LatestMovementsTable
               data={bundle.data?.latestMovements ?? null}
               unit={bundle.unit ?? null}
               loading={contentLoading}
               error={bundle.error}
             />
-          </>
-        ),
-        allocation: dashboardAllocation,
+          ),
+          "flows-chart": flowsChartTile,
+          "perf-combo": perfComboTile,
+          allocation: dashboardAllocation,
+        },
+        // Activity: a feed in the big desktop's rail, a banner atop the phone's page; neither in
+        // the demo's About preview, whose height is measured once.
+        flowsFeed: tier === "l" && !inAboutPreview ? <DashboardActivityFeed /> : undefined,
+        topStrip: tier === "m" && !inAboutPreview ? <DashboardTopStrip /> : undefined,
         allocationStackSpans: dashboardAllocationStackSpans(),
         tileWideSpan: dashboardTileWideSpan,
         tileSmallSpan: dashboardTileSmallSpan,

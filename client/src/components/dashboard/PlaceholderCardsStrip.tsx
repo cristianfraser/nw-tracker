@@ -6,6 +6,7 @@ import { PortfolioEntityCardsStrip } from "./PortfolioEntityCardsStrip";
 import compactStyles from "./CompactEntityCard.module.css";
 import metricStyles from "./CardGroupMetrics.module.css";
 import styles from "./PlaceholderCardsStrip.module.css";
+import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 
 /** Non-breaking space: an element with the real text's height and nothing to read. */
 const BLANK = "\u00A0";
@@ -20,8 +21,20 @@ function BlankMetricRow() {
   );
 }
 
-/** Blank counterpart of the card's title row, balance row and month / year / total metric rows. */
-function BlankCardRows({ titled }: { titled: boolean }) {
+/** A blank phone change line («Day» / «Month»), at the loaded line's height. */
+function BlankPhoneRow() {
+  return (
+    <div className={metricStyles.phoneRow}>
+      <span className={cn(metricStyles.amount, styles.blankMetric, "mono")}>{BLANK}</span>
+    </div>
+  );
+}
+
+/**
+ * Blank counterpart of the card's title row, balance row and month / year / total metric rows —
+ * on a phone its «Day» and «Month» lines, as the loaded card draws them.
+ */
+function BlankCardRows({ titled, narrow }: { titled: boolean; narrow: boolean }) {
   return (
     <>
       {titled ? <DashboardCardTitleRow label={BLANK} /> : null}
@@ -30,20 +43,29 @@ function BlankCardRows({ titled }: { titled: boolean }) {
       </div>
       <div>
         <div className={metricStyles.root}>
-          <BlankMetricRow />
-          <BlankMetricRow />
-          <span className="card-divider" aria-hidden="true" />
-          <BlankMetricRow />
+          {narrow ? (
+            <>
+              <BlankPhoneRow />
+              <BlankPhoneRow />
+            </>
+          ) : (
+            <>
+              <BlankMetricRow />
+              <BlankMetricRow />
+              <span className="card-divider" aria-hidden="true" />
+              <BlankMetricRow />
+            </>
+          )}
         </div>
       </div>
     </>
   );
 }
 
-function summaryCard(titled: boolean): ReactNode {
+function summaryCard(titled: boolean, narrow: boolean): ReactNode {
   return (
     <div className={compactStyles.root}>
-      <BlankCardRows titled={titled} />
+      <BlankCardRows titled={titled} narrow={narrow} />
     </div>
   );
 }
@@ -55,23 +77,24 @@ function summaryCard(titled: boolean): ReactNode {
  * Beside other summary cards each is titled, as the real strip titles them, so the rows line up.
  */
 export function PlaceholderCardsStrip({ summary, detail }: ColdStripShape) {
+  const narrow = useIsNarrowViewport();
   if (summary < 1) return null;
   const titled = summary > 1;
   const extraSummary = Array.from({ length: summary - 1 }, (_, i) => ({
     key: `summary-${i + 1}`,
-    slot: summaryCard(titled),
+    slot: summaryCard(titled, narrow),
   }));
   const detailSlots =
     detail > 0
       ? Array.from({ length: detail }, (_, i) => (
           <div key={`detail-${i}`} className="card card--detail card--detail-stretch">
-            <BlankCardRows titled />
+            <BlankCardRows titled narrow={narrow} />
           </div>
         ))
       : null;
   return (
     <PortfolioEntityCardsStrip
-      compactSlot={summaryCard(titled)}
+      compactSlot={summaryCard(titled, narrow)}
       summarySlots={extraSummary}
       detailSlots={detailSlots}
       wrapValueGroup={false}

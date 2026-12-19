@@ -21,7 +21,8 @@ import { creditCardGroupLedgerResponse, resolveCcMasterAccountIds } from "./cred
 import { db } from "./db.js";
 import { roundToCurrency, toMinorIn } from "./displayUnits.js";
 import { cachedFlowsExpenseLinesList } from "./flowsExpenseLineLists.js";
-import { CREDIT_CARD_GROUP_SLUG, buildLiabilitiesGlance } from "./liabilitiesGlance.js";
+import { buildLiabilitiesGlance } from "./liabilitiesGlance.js";
+import { CREDIT_CARD_GROUP_SLUG } from "./navTreeModel.js";
 import { convertCurrency } from "./rates.js";
 import { buildUpcomingPayments } from "./upcomingPayments.js";
 import { listCcPaymentEvidenceRows } from "./ccPaymentMirrorEvidence.js";

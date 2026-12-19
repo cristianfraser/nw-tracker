@@ -9,6 +9,7 @@ import {
 } from "./dashboardAccounts.js";
 import { getDashboardLayoutCards } from "./dashboardLayout.js";
 import { buildNavCardMetricsBySlug } from "./dashboardNavCardMetrics.js";
+import { creditCardUpcomingDueBySlug } from "./ccUpcomingDue.js";
 import { buildNavValueMapPayload } from "./navValueMap.js";
 import { buildDashboardNwBucketTotals, type DashboardNwBucketTotals } from "./dashboardNwBucketTotals.js";
 import { getLiabilitiesNavRootNode, getNetWorthNavGroupNode } from "./navTree.js";
@@ -84,6 +85,7 @@ export async function buildDashboardPagePayload(unit: TsUnit) {
         bucketTotals,
         chainedGroupPct,
         unit,
+        upcomingDueBySlug: creditCardUpcomingDueBySlug(),
       });
       // The liabilities: in pesos the breakdown's sum; in another unit the Pasivos page's own
       // total (its root card, Σ of each liability account's own value at the debt side), so the

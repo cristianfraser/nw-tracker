@@ -821,6 +821,14 @@ const DEMO_TRANSLATED_GROUP_LABELS: { slug: string; label_i18n_key: string }[] =
   { slug: "brokerage_opciones", label_i18n_key: "brokerage.groups.opciones" },
 ];
 
+/** The seeded Santiago and New York clocks, then the person's own (the demo's Seoul). */
+function writeDemoClocks(person: Person): void {
+  let position = (db.prepare(`SELECT COALESCE(MAX(position), -1) + 1 AS p FROM dashboard_clocks`).get() as { p: number }).p;
+  for (const c of person.extraClocks) {
+    db.prepare(`INSERT INTO dashboard_clocks (position, label, time_zone, market_id, shown) VALUES (?, ?, ?, ?, 1)`).run(position++, c.label, c.time_zone, c.market_id);
+  }
+}
+
 function translateDemoGroupLabels(person: Person): void {
   const set = db.prepare(`UPDATE portfolio_groups SET label_i18n_key = ? WHERE slug = ?`);
   const labels = [...DEMO_TRANSLATED_GROUP_LABELS, ...person.brokerageThemes.map((t) => ({ slug: t.slug, label_i18n_key: t.label_i18n_key }))];
@@ -994,6 +1002,7 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   declareDemoIncomeRegime(person, today);
   writeDemoCardPromotion(today);
   seedNavTree();
+  writeDemoClocks(person);
   translateDemoGroupLabels(person);
   applyColors(person, ids);
 

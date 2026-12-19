@@ -2,6 +2,9 @@ import { useState, type ReactNode } from "react";
 import { useTranslation } from "../../i18n";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { CHART_STYLES, type ChartStyle } from "../../chartStylePreference";
+import { PCT_DECIMALS, SHORT_AMOUNT_FORMS, type ChangeDisplay } from "../../changeDisplayPreference";
+import { currencySymbol, formatPct, formatShortChange } from "../../format";
+import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { ChartStylesPreviewModal } from "../../components/charts/ChartStylesPreviewModal";
 import { RoughPolylines, roughPenFor } from "../../components/charts/roughShapes";
 import { TaxResidencySection } from "../../components/panel/TaxResidencySection";
@@ -47,6 +50,11 @@ function ChartStyleSample({ style }: { style: ChartStyle }) {
   );
 }
 
+/** The sample the short-amount forms are shown on: a peso change of 1.219.504. */
+const SHORT_SAMPLE = 1_219_504;
+/** The sample the % decimals are shown on: 2,45 %. */
+const PCT_SAMPLE = 2.45;
+
 /** One setting: its name and what it changes, then its choices as a group. */
 function Setting({ id, name, what, children }: { id: string; name: string; what: ReactNode; children: ReactNode }) {
   return (
@@ -69,8 +77,26 @@ function Setting({ id, name, what, children }: { id: string; name: string; what:
  */
 export function SettingsPage() {
   const { t } = useTranslation();
-  const { decimalSeparator, setDecimalSeparator, language, setLanguage, chartStyle, setChartStyle } =
-    useDisplayPreferences();
+  const {
+    displayUnit,
+    decimalSeparator,
+    setDecimalSeparator,
+    language,
+    setLanguage,
+    chartStyle,
+    setChartStyle,
+    changeDisplay,
+    setChangeDisplay,
+    shortAmounts,
+    setShortAmounts,
+    pctDecimals,
+    setPctDecimals,
+  } = useDisplayPreferences();
+  const changeChoices: { value: ChangeDisplay; label: string; name: string }[] = [
+    { value: "abs", label: currencySymbol(displayUnit, "bare").trim(), name: t("panelSettings.display.changeDisplayAbsName") },
+    { value: "pct", label: "%", name: t("panelSettings.display.changeDisplayPctName") },
+    { value: "both", label: t("panelSettings.display.changeDisplayBoth"), name: t("panelSettings.display.changeDisplayBoth") },
+  ];
   const [previewOpen, setPreviewOpen] = useState(false);
 
   return (
@@ -137,6 +163,64 @@ export function SettingsPage() {
                     {t(STYLE_SHORT_KEY[s])}
                   </button>
                 </Tooltip>
+              ))}
+            </span>
+          </Setting>
+          <Setting
+            id="nw-settings-change-display"
+            name={t("panelSettings.display.changeDisplay")}
+            what={t("panelSettings.display.changeDisplayWhat")}
+          >
+            <span className="surface-controls__set">
+              {changeChoices.map((c) => (
+                <button
+                  key={c.value}
+                  type="button"
+                  className={changeDisplay === c.value ? "is-on" : undefined}
+                  aria-pressed={changeDisplay === c.value}
+                  aria-label={c.name}
+                  onClick={() => setChangeDisplay(c.value)}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </span>
+          </Setting>
+          <Setting
+            id="nw-settings-short-amounts"
+            name={t("panelSettings.display.shortAmounts")}
+            what={t("panelSettings.display.shortAmountsWhat")}
+          >
+            <span className="surface-controls__set mono">
+              {SHORT_AMOUNT_FORMS.map((form) => (
+                <button
+                  key={form}
+                  type="button"
+                  className={shortAmounts === form ? "is-on" : undefined}
+                  aria-pressed={shortAmounts === form}
+                  onClick={() => setShortAmounts(form)}
+                >
+                  {formatShortChange(SHORT_SAMPLE, HOME_CURRENCY, form) ?? t("panelSettings.display.shortAmountsOff")}
+                </button>
+              ))}
+            </span>
+          </Setting>
+          <Setting
+            id="nw-settings-pct-decimals"
+            name={t("panelSettings.display.pctDecimals")}
+            what={t("panelSettings.display.pctDecimalsWhat")}
+          >
+            <span className="surface-controls__set mono">
+              {PCT_DECIMALS.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  className={pctDecimals === d ? "is-on" : undefined}
+                  aria-pressed={pctDecimals === d}
+                  onClick={() => setPctDecimals(d)}
+                >
+                  {formatPct(PCT_SAMPLE, d)}
+                </button>
               ))}
             </span>
           </Setting>

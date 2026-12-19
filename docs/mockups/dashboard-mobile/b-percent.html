@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>B · Showing the % change</title>
+<link rel="stylesheet" href="base.css"><script src="data.js"></script>
+<style>
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+  .card { min-width: 0; padding: .45rem .1rem .5rem; border-top: 1px solid var(--border); }
+  .card .val { font-size: 1.02rem; margin: .25rem 0 .2rem; display: block; }
+  .card .row { margin-top: .1rem; }
+  .k { color: var(--muted); font-size: .62rem; letter-spacing: .05em; margin-right: .25rem; }
+  .hero { padding: .55rem .1rem .7rem; }
+  .hero .val { font-size: 1.85rem; letter-spacing: -.02em; margin: .2rem 0 .3rem; display: block; }
+  .meter { position: relative; height: 4px; background: var(--surface2); border-radius: 2px; margin: .25rem 0 .1rem; }
+  .meter::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--muted); }
+  .meter i { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+  .flip { position: relative; outline: 1px dashed var(--accent); outline-offset: 3px; border-radius: 3px; }
+  .flip::after { content: "tapped"; position: absolute; right: 0; top: .3rem; font-size: .6rem; color: var(--accent); }
+  /* desktop card (the strip at 1440+: ~270 px per card) */
+  .dcard { width: 272px; padding: .4rem .35rem; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); }
+  .dcard .val { font-size: 1.15rem; }
+  .dcard .row { font-size: var(--font-size-card-meta); min-height: 1rem; }
+  .dcard .dep { color: var(--muted); font-family: var(--font-mono); }
+  .dcard .dim { opacity: .72; }
+  .dstage { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+  .ptag { font-family: var(--font-mono); font-size: .64rem; opacity: .75; margin-left: .3rem; }
+</style></head>
+<body>
+<h1 class="mock-title">B · Showing the % change next to (or instead of) the $</h1>
+<p class="mock-idea">Today every card shows only the absolute P/L. The % is the period's P/L over its opening value (the server already has it for Rentabilidad). It has to come from the server's payload, never computed in the client (GUIDELINES: the server shapes, the client picks). Each frame shows the net-worth hero and two buckets at 390 px.</p>
+<div class="mock-stage" id="stage"></div>
+<h2 class="mock-title" style="margin-top:2.5rem">Desktop: the same choices on the 272 px strip card</h2>
+<p class="mock-idea">The desktop card keeps every period (day, month, year, total). The question is only where the % goes.</p>
+<div class="dstage" id="dstage"></div>
+
+<script>
+const [nw, , re, , brk] = MOCK.buckets;
+const ticker = `<div class="ticker"><span>UNO-A <b>95.594,7</b> <span class="neg">▼0,89%</span></span><span>SPY <b>681,20</b> <span class="pos">▲0,62%</span></span></div>`;
+const frame = (label, body, notes) =>
+  `<div><p class="mock-frame-label">${label}</p><div class="phone">${ticker}<div class="phone-body">${body}</div></div><ul class="note">${notes.map(n => `<li>${n}</li>`).join("")}</ul></div>`;
+const A = (n) => `<span class="d ${cls(n)}">${fmt(n, { sign: true })}</span>`;
+const P = (p, o) => `<span class="d ${cls(p)}">${pct(p, o)}</span>`;
+
+const build = (heroRow, cardRow, extraHero = "") =>
+  `<div class="hero"><span class="pill nw">Net worth</span><span class="val">${fmt(nw.value)}</span>${extraHero}
+   <div class="row"><span class="lbl">Day</span>${heroRow(nw, "day")}</div><div class="row"><span class="lbl">Month</span>${heroRow(nw, "month")}</div></div>
+   <div class="grid">${[re, brk].map(b => `<div class="card"><span class="pill ${b.slug}">${b.label}</span><span class="val">${fmt(b.value)}</span>
+   <div class="row"><span class="k">D</span>${cardRow(b, "day")}</div><div class="row"><span class="k">M</span>${cardRow(b, "month")}</div></div>`).join("")}</div>`;
+
+// B1 inline parentheses
+const B1 = build((b, k) => `<span>${A(b[k])} <span class="d ${cls(b[k])}" style="opacity:.75">(${pct(b[k + "Pct"], { arrow: false })})</span></span>`,
+  (b, k) => `<span>${A(b[k])}</span>`) ;
+// B2 chips
+const B2 = build((b, k) => `<span>${A(b[k])} <span class="chip ${cls(b[k])}">${pct(b[k + "Pct"], { arrow: false, plus: true })}</span></span>`,
+  (b, k) => `<span class="chip ${cls(b[k + "Pct"])}">${pct(b[k + "Pct"], { arrow: false, plus: true })}</span>`);
+// B3 global toggle in the dock, % state
+const B3 = build((b, k) => P(b[k + "Pct"]), (b, k) => P(b[k + "Pct"])) +
+  `<div class="dock">Currency: CLP ⌃ <span class="seg"><span>Δ $</span><span class="on">Δ %</span></span> ☾</div>`;
+// B4 tap one card to flip it (only that card)
+const B4 = `<div class="hero"><span class="pill nw">Net worth</span><span class="val">${fmt(nw.value)}</span>
+  <div class="row"><span class="lbl">Day</span>${A(nw.day)}</div><div class="row"><span class="lbl">Month</span>${A(nw.month)}</div></div>
+  <div class="grid"><div class="card flip"><span class="pill re">Real estate</span><span class="val">${fmt(re.value)}</span>
+  <div class="row"><span class="k">D</span>${P(re.dayPct)}</div><div class="row"><span class="k">M</span>${P(re.monthPct)}</div></div>
+  <div class="card"><span class="pill brk">Brokerage</span><span class="val">${fmt(brk.value)}</span>
+  <div class="row"><span class="k">D</span>${A(brk.day)}</div><div class="row"><span class="k">M</span>${A(brk.month)}</div></div></div>`;
+// B5 two lines: % big, $ small under (or reverse)
+const B5 = build((b, k) => `<span style="text-align:right">${P(b[k + "Pct"])}<br><span class="d muted">${fmt(b[k], { sign: true }).slice(1)}</span></span>`,
+  (b, k) => `<span style="text-align:right">${P(b[k + "Pct"])}<br><span class="d muted" style="font-size:.64rem">${fmt(b[k], { sign: true }).slice(1)}</span></span>`);
+// B6 a diverging meter (±5 % full scale) under the value + %
+const meter = (p) => { const w = Math.min(Math.abs(p) / 5, 1) * 50; return `<div class="meter"><i style="${p >= 0 ? `left:50%;width:${w}%` : `right:50%;width:${w}%`};background:var(--${p >= 0 ? "positive" : "negative"})"></i></div>`; };
+const B6 = `<div class="hero"><span class="pill nw">Net worth</span><span class="val">${fmt(nw.value)}</span>
+  <div class="row"><span class="lbl">Day</span><span>${A(nw.day)} ${P(nw.dayPct, { arrow: false })}</span></div>${meter(nw.dayPct)}
+  <div class="row"><span class="lbl">Month</span><span>${A(nw.month)} ${P(nw.monthPct, { arrow: false })}</span></div>${meter(nw.monthPct)}</div>
+  <div class="grid">${[re, brk].map(b => `<div class="card"><span class="pill ${b.slug}">${b.label}</span><span class="val">${fmt(b.value)}</span>
+  <div class="row"><span class="k">D</span>${P(b.dayPct)}</div>${meter(b.dayPct)}<div class="row"><span class="k">M</span>${P(b.monthPct)}</div>${meter(b.monthPct)}</div>`).join("")}</div>`;
+
+document.getElementById("stage").innerHTML = [
+  frame("<b>B1 · % in parentheses after the $, hero only.</b> Buckets stay $.", B1, ["This is the smallest change. It works for the hero, but a bucket cell has no room for both."]),
+  frame("<b>B2 · % as a tinted chip.</b> The hero shows $ + chip. A bucket shows the chip only.", B2, ["The chip reads at a glance, even before the numbers. It's the same look as the ticker strip's colours."]),
+  frame("<b>B3 · A global $ | % switch in the bottom dock</b>, beside Currency. Shown here in the % state.", B3, ["It's one place for the setting and applies to every card on every page (desktop too).", "On mobile it could start at % and on desktop at $: «only % on mobile at first»."]),
+  frame("<b>B4 · Tap a card to flip it.</b> Only that card shows %, until you tap it again.", B4, ["There's no setting to find, but a flipped card is easy to forget. The flip could reset after 10 s."]),
+  frame("<b>B5 · % on top, $ small under it.</b> Both are always shown.", B5, ["Nothing is lost, but each row is two lines tall, so the grid is about 30 % taller."]),
+  frame("<b>B6 · % with a diverging meter</b> (full scale ±5 %).", B6, ["You can see which bucket moved most before reading a number.", "The scale is per period (day ±2 %, month ±5 %) or fitted to the strip's largest move."]),
+].join("");
+
+// Desktop strip card: three ways
+const per = [["month", "monthDep"], ["year", "yearDep"]];
+const dcard = (title, rowFn, totalFn) => `<div><p class="mock-frame-label">${title}</p><div class="dcard">
+  <span class="pill nw">Net worth</span>
+  <div class="row" style="font-size:inherit;margin:.15rem 0"><span class="val">${fmt(nw.value)}</span>${rowFn(nw.day, nw.dayPct)}</div>
+  ${per.map(([k, dk]) => `<div class="row"><span class="dep">${fmt(nw[dk])}</span>${rowFn(nw[k], nw[k + "Pct"])}</div>`).join("")}
+  <div class="row hair dim" style="padding-top:.1rem"><span class="dep">${fmt(nw.totalDep)}</span>${totalFn ? totalFn() : rowFn(nw.total, 51.4)}</div></div></div>`;
+document.getElementById("dstage").innerHTML = [
+  dcard("<b>D1 · Today.</b> $ only.", (n) => A(n)),
+  dcard("<b>D2 · A small % after each Δ.</b>", (n, p) => `<span>${A(n)}<span class="ptag ${cls(n)}">${pct(p, { arrow: false, plus: true })}</span></span>`),
+  dcard("<b>D3 · The $ | % switch from B3.</b> The deposits column stays $.", (n, p) => P(p)),
+  dcard("<b>D4 · Hover shows %.</b> The tooltip that today only names the row also gives the %.", (n) => A(n)),
+].join("");
+</script>
+</body></html>

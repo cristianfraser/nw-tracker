@@ -425,3 +425,6 @@ export function isInvestmentRootsHub(slug: string): boolean {
   if (!g || g.childGroupIds.length === 0) return false;
   return g.childGroupIds.every((id) => navGroupById(id)?.investmentRoot === true);
 }
+
+/** The Pasivos node that holds the credit cards (`seedLiabilitiesTree`). */
+export const CREDIT_CARD_GROUP_SLUG = "liabilities_credit_card";

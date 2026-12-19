@@ -11,6 +11,17 @@
  * a cleared key keeps the tab's current in-memory state; the next write
  * re-seeds it).
  */
+import {
+  CHANGE_DISPLAY_LS_KEY,
+  PCT_DECIMALS_LS_KEY,
+  SHORT_AMOUNTS_LS_KEY,
+  isChangeDisplay,
+  isShortAmountForm,
+  parsePctDecimals,
+  type ChangeDisplay,
+  type PctDecimals,
+  type ShortAmountForm,
+} from "./changeDisplayPreference";
 import { CHART_STYLE_LS_KEY, isChartStyle, type ChartStyle } from "./chartStylePreference";
 import { LANGUAGE_LS_KEY, type AppLanguage } from "./languagePreference";
 import { DECIMAL_SEPARATOR_LS_KEY, type DecimalSeparator } from "./numberFormatPreference";
@@ -22,7 +33,10 @@ export type DisplayPreferenceStorageChange =
   | { pref: "displayUnit"; value: DisplayUnit }
   | { pref: "decimalSeparator"; value: DecimalSeparator }
   | { pref: "language"; value: AppLanguage }
-  | { pref: "chartStyle"; value: ChartStyle };
+  | { pref: "chartStyle"; value: ChartStyle }
+  | { pref: "changeDisplay"; value: ChangeDisplay }
+  | { pref: "shortAmounts"; value: ShortAmountForm }
+  | { pref: "pctDecimals"; value: PctDecimals };
 
 export function parsePreferenceStorageChange(
   key: string | null,
@@ -50,6 +64,14 @@ export function parsePreferenceStorageChange(
         return { pref: "chartStyle", value: newValue };
       }
       return null;
+    case CHANGE_DISPLAY_LS_KEY:
+      return isChangeDisplay(newValue) ? { pref: "changeDisplay", value: newValue } : null;
+    case SHORT_AMOUNTS_LS_KEY:
+      return isShortAmountForm(newValue) ? { pref: "shortAmounts", value: newValue } : null;
+    case PCT_DECIMALS_LS_KEY: {
+      const decimals = parsePctDecimals(newValue);
+      return decimals == null ? null : { pref: "pctDecimals", value: decimals };
+    }
     default:
       return null;
   }

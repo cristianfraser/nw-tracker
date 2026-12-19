@@ -1,36 +1,54 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * The one narrow-viewport breakpoint, shared with CSS. Anything that swaps layout by width
- * uses `@media (max-width: 879px)` (shell.css, tables.css `.mobile-only`); this constant is
- * the JS half of that same line so the two can never drift. It is also the shell's small-desktop
- * line: from 880 the sidebar is a persistent track beside the content's column grid (tokens.css). The only
- * other line is 1440, the big-desktop tier (wider gutter, the dashboard rail) — nothing in JS
- * reads it.
+ * The two layout lines, shared with CSS. Anything that swaps layout by width uses
+ * `@media (max-width: 879px)` (shell.css, tables.css `.mobile-only`) or `@media (min-width: 1440px)`
+ * (the big-desktop tier: wider gutter, the dashboard rail, page-grid.css); these constants are the
+ * JS half of the same lines so the two can never drift. From 880 the sidebar is a persistent track
+ * beside the content's column grid (tokens.css). JS reads them for what CSS cannot express: chart
+ * tick text (`useIsNarrowViewport`) and the dashboard's tile order per tier (`useLayoutTier`,
+ * dashboardLayout.ts).
  */
 export const NARROW_VIEWPORT_MEDIA_QUERY = "(max-width: 879px)";
+export const BIG_DESKTOP_MEDIA_QUERY = "(min-width: 1440px)";
 
-function mediaQueryList(): MediaQueryList | null {
+/** The page grid's tiers: `l` ≥ 1440, `s` 880–1439, `m` below 880 (dashboardLayout.ts `GRID`). */
+export type LayoutTier = "l" | "s" | "m";
+
+function mediaQueryList(query: string): MediaQueryList | null {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
-  return window.matchMedia(NARROW_VIEWPORT_MEDIA_QUERY);
+  return window.matchMedia(query);
 }
 
-let cachedList: MediaQueryList | null | undefined;
+const cachedLists = new Map<string, MediaQueryList | null>();
 
-function list(): MediaQueryList | null {
-  if (cachedList === undefined) cachedList = mediaQueryList();
-  return cachedList;
+function list(query: string): MediaQueryList | null {
+  if (!cachedLists.has(query)) cachedLists.set(query, mediaQueryList(query));
+  return cachedLists.get(query) ?? null;
 }
 
-function subscribe(onChange: () => void): () => void {
-  const mql = list();
-  if (!mql) return () => {};
-  mql.addEventListener("change", onChange);
-  return () => mql.removeEventListener("change", onChange);
+function subscribeTo(queries: readonly string[]) {
+  return (onChange: () => void): (() => void) => {
+    const lists = queries.map(list).filter((mql): mql is MediaQueryList => mql != null);
+    for (const mql of lists) mql.addEventListener("change", onChange);
+    return () => {
+      for (const mql of lists) mql.removeEventListener("change", onChange);
+    };
+  };
 }
 
-function getSnapshot(): boolean {
-  return list()?.matches ?? false;
+const subscribeNarrow = subscribeTo([NARROW_VIEWPORT_MEDIA_QUERY]);
+const subscribeTier = subscribeTo([NARROW_VIEWPORT_MEDIA_QUERY, BIG_DESKTOP_MEDIA_QUERY]);
+
+function isNarrow(): boolean {
+  return list(NARROW_VIEWPORT_MEDIA_QUERY)?.matches ?? false;
+}
+
+function tierSnapshot(): LayoutTier {
+  if (isNarrow()) return "m";
+  // Without media queries (vitest, SSR): the big desktop.
+  const big = list(BIG_DESKTOP_MEDIA_QUERY);
+  return big == null || big.matches ? "l" : "s";
 }
 
 /**
@@ -42,5 +60,15 @@ function getSnapshot(): boolean {
  * desktop presentation. Prefer plain CSS whenever the change is purely visual.
  */
 export function useIsNarrowViewport(): boolean {
-  return useSyncExternalStore(subscribe, getSnapshot, () => false);
+  return useSyncExternalStore(subscribeNarrow, isNarrow, () => false);
+}
+
+/**
+ * The page grid's tier now, read synchronously on the first render (no flash of another tier's
+ * order). The dashboard renders its tiles in this tier's arrangement (dashboardLayout.ts
+ * `DASHBOARD_ARRANGEMENT`). Same 880 line as `useIsNarrowViewport`: `m` exactly when that is
+ * true. Non-browser contexts report `l`.
+ */
+export function useLayoutTier(): LayoutTier {
+  return useSyncExternalStore(subscribeTier, tierSnapshot, () => "l");
 }

@@ -16,6 +16,7 @@
  *
  * The Pasivos tree holds the credit-card and the mortgage groups only; another liability kind throws.
  */
+import { CREDIT_CARD_GROUP_SLUG } from "./navTreeModel.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
 import type {
   LiabilitiesGlanceDto,
@@ -50,7 +51,6 @@ export function foldUpcomingLoans(
 
 /** The page's node and its two groups. */
 export const LIABILITIES_ROOT_SLUG = "liabilities";
-export const CREDIT_CARD_GROUP_SLUG = "liabilities_credit_card";
 
 const LIABILITY_KINDS = new Set(["credit_card", "mortgage"]);
 

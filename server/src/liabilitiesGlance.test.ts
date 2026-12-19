@@ -4,7 +4,8 @@ import { ccGroupLanesResponse } from "./ccGroupLanes.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { buildDashboardAccountRow } from "./dashboardAccounts.js";
 import { roundToCurrency } from "./displayUnits.js";
-import { buildLiabilitiesGlance, CREDIT_CARD_GROUP_SLUG, foldUpcomingLoans, LIABILITIES_ROOT_SLUG } from "./liabilitiesGlance.js";
+import { buildLiabilitiesGlance, foldUpcomingLoans, LIABILITIES_ROOT_SLUG } from "./liabilitiesGlance.js";
+import { CREDIT_CARD_GROUP_SLUG } from "./navTreeModel.js";
 import { listLiabilitiesTabAccountRows } from "./liabilityTabAccounts.js";
 import { UPCOMING_PAYMENTS_HORIZON_MONTHS } from "./upcomingPayments.js";
 

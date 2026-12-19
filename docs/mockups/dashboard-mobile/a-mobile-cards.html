@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>A · Mobile cards: grid and density</title>
+<link rel="stylesheet" href="base.css"><script src="data.js"></script>
+<style>
+  .hero { padding: .55rem .1rem .7rem; }
+  .hero .val { font-size: 1.85rem; letter-spacing: -.02em; line-height: 1.15; margin: .2rem 0 .3rem; }
+  .hero .row + .row { margin-top: .12rem; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem .75rem; }
+  .card { min-width: 0; padding: .45rem .1rem .5rem; border-top: 1px solid var(--border); }
+  .card .val { font-size: 1.02rem; margin: .25rem 0 .2rem; display: block; }
+  .card .row { margin-top: .08rem; }
+  .card .kids { margin-top: .3rem; font-size: .7rem; color: var(--muted); }
+  .card .kids .row { font-size: .7rem; }
+  .k { color: var(--muted); font-size: .62rem; font-family: "DM Sans"; letter-spacing: .05em; margin-right: .25rem; }
+  .more { color: var(--muted); font-size: .68rem; margin-top: .25rem; }
+  .segbar { display: flex; justify-content: space-between; align-items: center; margin: .2rem 0 .5rem; }
+  .wl { display: grid; grid-template-columns: auto minmax(0,1fr) auto; column-gap: .55rem; align-items: center; padding: .5rem 0; }
+  .wl + .wl { border-top: 1px solid var(--border); }
+  .wl .val { font-size: .98rem; }
+  .wl .bar { width: 4px; align-self: stretch; border-radius: 2px; }
+  .wl .right { text-align: right; display: flex; flex-direction: column; gap: .12rem; align-items: flex-end; }
+  .spark { display: block; width: 100%; height: 38px; margin: .1rem 0 .2rem; }
+</style></head>
+<body>
+<h1 class="mock-title">A · Mobile cards: the grid and how much each card says</h1>
+<p class="mock-idea">Today the phone shows one card per row with five lines each (value + day, then month, year and total as deposits | Δ). These frames are 390 px wide (iPhone 15/16), with pesos at full magnitude. Each one keeps <b>day and month</b> on the card and moves year and total elsewhere. Every number is synthetic.</p>
+<div class="mock-stage" id="stage"></div>
+
+<script>
+const B = MOCK.buckets, nw = B[0], rest = B.slice(1);
+const ticker = `<div class="ticker"><span>UNO-A <b>95.594,7</b> <span class="neg">▼0,89%</span></span><span>RISKY NORRIS <b>4.100,55</b> <span class="pos">▲0,31%</span></span><span>SPY <b>681,20</b> <span class="pos">▲0,62%</span></span></div>`;
+const frame = (label, body, notes, w = "") =>
+  `<div><p class="mock-frame-label">${label}</p><div class="phone ${w}">${ticker}<div class="phone-body">${body}</div></div>${notes ? `<ul class="note">${notes.map(n => `<li>${n}</li>`).join("")}</ul>` : ""}</div>`;
+const dAbs = (n) => `<span class="d ${cls(n)}">${fmt(n, { sign: true })}</span>`;
+const dPct = (p) => `<span class="d ${cls(p)}">${pct(p)}</span>`;
+const kids = (b, open) => !b.kids.length ? "" : open
+  ? `<div class="kids">${b.kids.map(([n, v]) => `<div class="row"><span>${n}</span><span class="mono">${fmt(v)}</span></div>`).join("")}</div>`
+  : `<div class="more">${b.kids.length} groups ›</div>`;
+
+// A1: hero + 2-col, absolute, D / M labelled
+const heroAbs = `<div class="hero"><span class="pill nw">Net worth</span>
+  <div class="val">${fmt(nw.value)}</div>
+  <div class="row"><span class="lbl">Day</span>${dAbs(nw.day)}</div>
+  <div class="row"><span class="lbl">Month</span>${dAbs(nw.month)}</div></div>`;
+const cardAbs = (b, open = false) => `<div class="card"><span class="pill ${b.slug}">${b.label}</span>
+  <span class="val">${fmt(b.value)}</span>
+  ${b.liability ? `<div class="row"><span class="k">DUE</span><span class="d muted">Dec 22 · 25</span></div>` :
+  `<div class="row"><span class="k">D</span>${dAbs(b.day)}</div><div class="row"><span class="k">M</span>${dAbs(b.month)}</div>`}
+  ${kids(b, open)}</div>`;
+const A1 = heroAbs + `<div class="grid">${rest.map(b => cardAbs(b)).join("")}</div>`;
+
+// A2: hero + 2-col, % first (the question «only % on mobile at first?»)
+const heroPct = `<div class="hero"><span class="pill nw">Net worth</span>
+  <div class="val">${fmt(nw.value)}</div>
+  <div class="row"><span class="lbl">Day</span><span>${dPct(nw.dayPct)} <span class="d muted">${fmt(nw.day, { sign: true }).slice(1)}</span></span></div>
+  <div class="row"><span class="lbl">Month</span><span>${dPct(nw.monthPct)} <span class="d muted">${fmt(nw.month, { sign: true }).slice(1)}</span></span></div></div>`;
+const cardPct = (b) => `<div class="card"><span class="pill ${b.slug}">${b.label}</span>
+  <span class="val">${fmt(b.value)}</span>
+  ${b.liability ? `<div class="row"><span class="k">DUE</span><span class="d muted">Dec 22 · 25</span></div>` :
+  `<div class="row"><span class="k">D</span>${dPct(b.dayPct)}</div><div class="row"><span class="k">M</span>${dPct(b.monthPct)}</div>`}
+  ${kids(b, false)}</div>`;
+const A2 = heroPct + `<div class="grid">${rest.map(cardPct).join("")}</div>`;
+
+// A3: everything in two columns, NW as one cell, both numbers stacked
+const cardBoth = (b) => `<div class="card"><span class="pill ${b.slug}">${b.label}</span>
+  <span class="val">${fmt(b.value)}</span>
+  ${b.liability ? `<div class="row"><span class="k">DUE</span><span class="d muted">Dec 22 · 25</span></div>` :
+  `<div class="row"><span class="k">D</span>${dAbs(b.day)}</div><div class="row"><span></span><span class="d ${cls(b.dayPct)}" style="opacity:.7">${pct(b.dayPct, { arrow: false, plus: true })}</span></div>
+   <div class="row"><span class="k">M</span>${dAbs(b.month)}</div><div class="row"><span></span><span class="d ${cls(b.monthPct)}" style="opacity:.7">${pct(b.monthPct, { arrow: false, plus: true })}</span></div>`}</div>`;
+const A3 = `<div class="grid" style="margin-top:.4rem">${B.map(cardBoth).join("")}</div>`;
+
+// A4: one period chosen for every card (segmented D / M / Y / Total), one row each
+const card1 = (b) => `<div class="card"><span class="pill ${b.slug}">${b.label}</span>
+  <span class="val">${fmt(b.value)}</span>
+  ${b.liability ? `<div class="row"><span class="d muted">due Dec 22 · 25</span></div>` :
+  `<div class="row">${dAbs(b.month)}<span class="chip ${cls(b.monthPct)}">${pct(b.monthPct, { arrow: false, plus: true })}</span></div>`}</div>`;
+const A4 = `<div class="segbar"><span class="seg"><span>Day</span><span class="on">Month</span><span>Year</span><span>Total</span></span><span class="seg"><span class="on">Δ $</span><span>Δ %</span></span></div>
+  <div class="hero" style="padding-top:0"><span class="pill nw">Net worth</span><div class="val">${fmt(nw.value)}</div>
+  <div class="row">${dAbs(nw.month)}<span class="chip pos">+${pct(nw.monthPct, { arrow: false })}</span></div>
+  <div class="row"><span class="lbl">deposits</span><span class="d muted">${fmt(nw.monthDep)}</span></div></div>
+  <div class="grid">${rest.map(card1).join("")}</div>`;
+
+// A5: watchlist list (one column, a stock-app row per bucket)
+const wl = (b) => `<div class="wl"><span class="bar" style="background:var(--c-${b.slug})"></span>
+  <div style="min-width:0"><div style="font-size:.82rem;font-weight:600">${b.label}</div><div class="val">${fmt(b.value)}</div></div>
+  <div class="right">${b.liability ? `<span class="d muted">due Dec 22</span>` :
+  `<span class="chip ${b.dayPct ? cls(b.dayPct) : "flat"}">${pct(b.dayPct)}</span><span class="d ${cls(b.month)}"><span class="k">M</span>${fmt(b.month, { sign: true })}</span>`}</div></div>`;
+const A5 = `<div class="hero"><span class="pill nw">Net worth</span><div class="val">${fmt(nw.value)}</div>
+  <div class="row"><span class="lbl">Day</span>${dAbs(nw.day)}</div><div class="row"><span class="lbl">Month</span>${dAbs(nw.month)}</div></div>
+  ${rest.map(wl).join("")}`;
+
+// A6: hero with a 30-day sparkline, grid with group rows opened
+const spark = `<svg class="spark" viewBox="0 0 300 38" preserveAspectRatio="none"><path d="M0 30 L20 28 L40 29 L60 25 L80 26 L100 22 L120 23 L140 19 L160 21 L180 16 L200 17 L220 12 L240 14 L260 9 L280 8 L300 5" fill="none" stroke="#e2e8f0" stroke-width="1.6"/><path d="M0 30 L20 28 L40 29 L60 25 L80 26 L100 22 L120 23 L140 19 L160 21 L180 16 L200 17 L220 12 L240 14 L260 9 L280 8 L300 5 L300 38 L0 38Z" fill="rgba(148,163,184,.12)"/></svg>`;
+const A6 = `<div class="hero"><div class="row"><span class="pill nw">Net worth</span><span class="d muted">30 days</span></div>
+  <div class="row" style="align-items:center"><div class="val">${fmt(nw.value)}</div></div>${spark}
+  <div class="row"><span class="lbl">Day</span><span>${dAbs(nw.day)} <span class="chip pos">+0,45 %</span></span></div>
+  <div class="row"><span class="lbl">Month</span><span>${dAbs(nw.month)} <span class="chip pos">+2,23 %</span></span></div></div>
+  <div class="grid">${rest.map(b => cardAbs(b, true)).join("")}</div>`;
+
+document.getElementById("stage").innerHTML = [
+  frame("<b>A1 · Net worth on top, buckets 2 × 3, $ change.</b> Day and month have a one-letter key. Year, total and deposits are on the bucket's page and on a tap (see C).", A1,
+    ["Rows per card go from 5 to 3. Six buckets take about one screen.", "The groups inside (Centro / Vitacura, APV / AFP) fold into «2 groups ›»."]),
+  frame("<b>A2 · The same grid, % first.</b> The cards show % only. The hero keeps the $ dimmed beside its %.", A2,
+    ["A % compares cards of very different sizes (real estate +0,02 % vs brokerage +4,49 %), which the $ can't.", "A tap on a card swaps % and $ for every card (see B)."]),
+  frame("<b>A3 · Everything in two columns.</b> Net worth is one cell. Each period shows $ with its % under it.", A3,
+    ["This is the densest frame: seven cards with four delta lines each.", "Net worth loses its hero weight. That's the reading of the sketch with no full-width row."]),
+  frame("<b>A4 · One period for the whole strip.</b> A Day / Month / Year / Total switch above the cards gives one row per card: $ and a % chip.", A4,
+    ["Nothing is gone. Year and total are one tap away, and the hero adds that period's deposits.", "The switch (and $ | %) is remembered per device, like the other surface controls."]),
+  frame("<b>A5 · A watchlist, not cards.</b> One row per bucket with a colour bar: the day % as a chip and the month $ under it.", A5,
+    ["This reads like the phone's Stocks app. It's the fastest list to scan, but it's one column.", "The rows could reorder by day move (biggest first) as an option."]),
+  frame("<b>A6 · A hero with a 30-day sparkline, groups opened.</b> The sparkline stands in for the big chart until you scroll to it. The groups stay listed.", A6,
+    ["The sparkline lets the full net-worth chart move near the bottom (see D)."]),
+].join("");
+</script>
+</body></html>

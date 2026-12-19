@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>D · Desktop: clocks and an activity feed in the free space</title>
+<link rel="stylesheet" href="base.css"><script src="data.js"></script>
+<style>
+  body { padding-bottom: 4rem; }
+  .desk { width: 1900px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; display: grid; grid-template-columns: 150px 1fr; background: var(--bg); }
+  .side { background: color-mix(in srgb, var(--surface) 30%, var(--bg)); padding: .7rem .6rem; font-size: .8rem; color: var(--muted); line-height: 1.7; }
+  .side b { color: var(--text); font-size: .95rem; display: block; margin-bottom: .5rem; }
+  .side .on { color: var(--text); background: var(--surface2); border-radius: 4px; padding: 0 .3rem; }
+  .main { min-width: 0; }
+  .dticker { font-family: var(--font-mono); font-size: .72rem; padding: .3rem .8rem; border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; color: var(--warning); display: flex; gap: 1rem; }
+  .dticker b { color: var(--text); font-weight: 400; }
+  .band { display: grid; grid-template-columns: 8fr 4fr; gap: 1.2rem; padding: .7rem .9rem; }
+  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+  .dc { padding: .35rem .45rem .45rem; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); min-width: 0; font-size: var(--font-size-card-meta); }
+  .dc .val { font-size: 1.08rem; }
+  .dc .row { min-height: 1rem; }
+  .dc .dep { color: var(--muted); font-family: var(--font-mono); }
+  .dc .kids { margin-top: .3rem; }
+  .dc .kids .row { font-size: .74rem; }
+  .slot { outline: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -3px; border-radius: 4px; position: relative; }
+  .slot-tag { position: absolute; top: -.55rem; right: .5rem; font-size: .6rem; color: var(--accent); background: var(--bg); padding: 0 .3rem; }
+  /* clocks */
+  .clocks { grid-column: span 2; display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; padding: .35rem .5rem; border-bottom: 1px solid var(--border); }
+  .clk .city { font-size: .72rem; color: var(--muted); display: flex; justify-content: space-between; }
+  .clk .time { font-family: var(--font-mono); font-size: 1.55rem; font-weight: 600; letter-spacing: -.01em; line-height: 1.15; }
+  .clk .time small { font-size: .7rem; color: var(--muted); font-weight: 400; margin-left: .2rem; }
+  .clk .sess { height: 4px; background: var(--surface2); border-radius: 2px; position: relative; margin: .3rem 0 .2rem; }
+  .clk .sess i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 2px; background: var(--positive); }
+  .clk .state { font-size: .68rem; display: flex; flex-direction: column; }
+  .open { color: var(--positive); } .closed { color: var(--muted); }
+  .seg7 { font-family: "JetBrains Mono"; font-weight: 300; color: #ff6b4a; text-shadow: 0 0 8px rgba(255,107,74,.45); }
+  /* rail */
+  .rail { min-width: 0; }
+  .flowsrow { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1.35fr); gap: 1rem; }
+  .fp .row { font-size: .78rem; } .fp .row span:last-child { font-family: var(--font-mono); }
+  .act { font-size: .76rem; }
+  .act .li { padding: .22rem 0; font-size: .76rem; grid-template-columns: 1rem minmax(0,1fr) auto; }
+  .act .ic { text-align: center; }
+  .timeline { position: relative; height: 54px; margin: .2rem 0 .1rem; }
+  .timeline .lane { position: absolute; left: 3.2rem; right: 0; height: 10px; border-radius: 2px; background: var(--surface2); }
+  .timeline .lane i { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: color-mix(in srgb, var(--positive) 55%, transparent); }
+  .timeline .name { position: absolute; left: 0; font-size: .64rem; color: var(--muted); font-family: var(--font-mono); }
+  .timeline .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--accent); }
+  .below { display: grid; grid-template-columns: 8fr 4fr; gap: 1.2rem; padding: 0 .9rem .9rem; }
+  .ph { height: 150px; }
+  .mini { display: flex; gap: 1.1rem; align-items: baseline; font-family: var(--font-mono); font-size: .72rem; margin-left: auto; color: var(--muted); }
+  .mini b { color: var(--text); font-weight: 500; }
+</style></head>
+<body>
+<h1 class="mock-title">D · Desktop (1440+): clocks for Santiago / New York / Seoul and an activity feed in the two empty areas</h1>
+<p class="mock-idea">The two red marks on the screenshot are (1) the empty half of the first card row, right of Investments, and (2) the space right of «Flows» in the rail, above Upcoming. Each clock carries its market's session (Bolsa de Santiago, NYSE, KRX), since the ticker already streams .KS and .SN quotes. The mock time is Friday Dec 18, 12:30 in Chile (already Saturday in Seoul).</p>
+
+<div id="stage"></div>
+
+<script>
+const B = MOCK.buckets;
+const [nw, inv, re, ret, brk, cash, cc] = B;
+const A = (n) => `<span class="d ${cls(n)}">${fmt(n, { sign: true })}</span>`;
+const card = (b, opts = {}) => `<div class="dc"><span class="pill ${b.slug}">${b.label}</span>
+  <div class="row" style="margin:.15rem 0"><span class="val">${fmt(b.value)}</span>${b.liability ? "" : A(b.day)}</div>
+  ${b.liability ? "" : `<div class="row"><span class="dep">${fmt(b.monthDep)}</span>${A(b.month)}</div><div class="row"><span class="dep">${fmt(b.yearDep)}</span>${A(b.year)}</div>
+  <div class="row hair" style="opacity:.72"><span class="dep">${fmt(b.totalDep)}</span>${A(b.total)}</div>`}
+  ${opts.kids && b.kids.length ? `<div class="kids">${b.kids.map(([n, v]) => `<div class="row"><span>${n}</span><span class="mono">${fmt(v)}</span></div>`).join("")}</div>` : ""}</div>`;
+const clocks = (style = "") => `<div class="clocks slot" style="${style}"><span class="slot-tag">gap ①</span>
+  ${[["Santiago", "12:30", ":41", "Bolsa de Santiago", "open", "closes in 3 h 30", 54, "UTC−3"],
+     ["New York", "10:30", ":41", "NYSE", "open", "closes in 5 h 30", 15, "UTC−5"],
+     ["Seoul", "00:30", ":41", "KRX", "closed", "opens Mon 09:00", 0, "UTC+9 · Sat"]].map(([c, t, s, m, st, nx, p, tz]) =>
+    `<div class="clk"><div class="city"><span>${c}</span><span>${tz}</span></div><div class="time">${t}<small>${s}</small></div>
+     <div class="sess"><i style="width:${p}%;${st === "closed" ? "background:var(--muted)" : ""}"></i></div>
+     <div class="state"><span class="${st}">● ${m}</span><span class="muted">${nx}</span></div></div>`).join("")}</div>`;
+const flowsPeriods = `<div class="fp"><div class="lbl">Current month</div>${[["Income", "$4.810.400"], ["Spending", "$2.402.118"], ["Saved", "▲2.408.282"], ["Invested", "$1.402.330"]].map(([a, b]) => `<div class="row"><span class="muted">${a}</span><span>${b}</span></div>`).join("")}</div>
+  <div class="fp"><div class="lbl">Last 12 months</div>${[["Income", "$56.120.880"], ["Spending", "$31.885.310"], ["Saved", "▲24.235.570"], ["Invested", "$17.120.891"]].map(([a, b]) => `<div class="row"><span class="muted">${a}</span><span>${b}</span></div>`).join("")}</div>`;
+const activity = (tag = "gap ②") => `<div class="act slot" style="padding:.25rem .4rem"><span class="slot-tag">${tag}</span>
+  <div class="row" style="margin-bottom:.15rem"><span style="font-weight:600;font-size:.95rem">Activity <span class="muted" style="font-weight:400">↗</span></span><span class="chip neg" style="font-size:.62rem">2 open</span></div>
+  ${MOCK.activity.map(([k, t, s]) => `<div class="li"><span class="ic ${k === "attn" ? "neg" : "pos"}">${k === "attn" ? "●" : "✓"}</span><span class="ell">${t}<div class="sub">${s}</div></span><span></span></div>`).join("")}</div>`;
+const upcoming = `<div class="sec">Upcoming <small>↗</small></div><div class="ruler-scale"><span>Dec 19</span><span>Jan 1</span><span>Jan 8</span><span>Jan 15</span><span>Feb 1</span></div>
+  <div class="ruler"><span class="today" style="left:2%"></span><i class="cc" style="left:12%;height:16px"></i><i style="left:20%;height:24px"></i><i class="cc" style="left:25%;height:10px"></i><i style="left:46%;height:8px"></i><i style="left:70%;height:14px"></i></div>
+  ${MOCK.upcoming.map(([a, w, v, k]) => `<div class="li"><span class="ell">${a} <span class="sub">· ${w}</span></span><span class="mono ${k === "in" ? "pos" : ""}">${v}</span></div>`).join("")}`;
+const below = `<div class="below"><div><div class="sec">Net worth <small style="margin-left:auto">D M Y · 1y 3y 5y 10y total</small></div><div class="chart ph">Net-worth chart (unchanged)</div></div>
+  <div><div class="sec">Latest movements <small>↗</small></div>${MOCK.moves.slice(0, 4).map(([a, s, v, c]) => `<div class="li"><span class="ell">${a}<div class="sub">${s}</div></span><span class="mono ${c}">${v}</span></div>`).join("")}</div></div>`;
+const shell = (topBand, label, notes) => `<p class="mock-frame-label" style="max-width:none;margin-top:2rem">${label}</p>
+  <div class="desk"><div class="side"><b>NW Tracker</b>About<br><span class="on">Dashboard</span><br>Cash<br>Liabilities<br>Real estate<br>Investments<br>Retirement<br>…</div>
+  <div class="main"><div class="dticker"><span>EUR/USD <b>1,0731</b> <span class="pos">▲0,55%</span></span><span>UNO-A <b>94,74</b> <span class="neg">▼0,55%</span></span><span>000660.KS <b>915,00</b> <span class="pos">▲1,16%</span></span><span>SPY <b>681,20</b></span></div>
+  ${topBand}${below}</div></div><ul class="note" style="max-width:62rem">${notes.map(n => `<li>${n}</li>`).join("")}</ul>`;
+
+// D1: clocks in gap 1, activity in gap 2
+const D1 = `<div class="band"><div><div class="cards">${card(nw)}${card(inv)}${clocks()}
+  ${card(brk, { kids: 1 })}${card(ret, { kids: 1 })}${card(re, { kids: 1 })}${card(cash, { kids: 1 })}</div></div>
+  <div class="rail"><div class="sec" style="margin-top:0">Flows <small>↗</small></div><div class="flowsrow">${flowsPeriods}${activity()}</div>${upcoming}</div></div>`;
+
+// D2: a market timeline in gap 1 (24 h, three sessions, the now line), activity still gap 2
+const lanes = [["SCL", 0, 22, 54], ["NYC", 1, 6, 6 + 27]];
+const timeline = `<div class="slot" style="grid-column:span 2;padding:.4rem .6rem;border-bottom:1px solid var(--border)"><span class="slot-tag">gap ①</span>
+  <div class="row"><span style="font-weight:600;font-size:.9rem">Markets</span><span class="mini"><span>SCL <b>12:30</b></span><span>NYC <b>10:30</b></span><span>SEL <b>00:30</b> Sat</span></span></div>
+  <div class="ruler-scale" style="margin:.35rem 0 .1rem 3.2rem"><span>00</span><span>06</span><span>12</span><span>18</span><span>24 (Chile time)</span></div>
+  <div class="timeline">
+    <span class="name" style="top:0">Santiago</span><div class="lane" style="top:1px"><i style="left:39.6%;width:27%"></i></div>
+    <span class="name" style="top:18px">NYSE</span><div class="lane" style="top:19px"><i style="left:47.9%;width:27%"></i><i style="left:37.5%;width:10.4%;opacity:.35"></i><i style="left:75%;width:16.6%;opacity:.35"></i></div>
+    <span class="name" style="top:36px">KRX</span><div class="lane" style="top:37px"><i style="left:87.5%;width:12.5%;background:color-mix(in srgb,var(--muted) 40%,transparent)"></i><i style="left:0;width:15%;background:color-mix(in srgb,var(--muted) 40%,transparent)"></i></div>
+    <span class="now" style="left:calc(3.2rem + (100% - 3.2rem) * .521)"></span></div>
+  <div class="row" style="font-size:.7rem"><span><span class="open">● Santiago open</span> · closes 16:00</span><span><span class="open">● NYSE open</span> · pre/post shaded</span><span class="closed">● KRX closed · opens Sun 21:00 Chile time</span></div></div>`;
+const D2 = `<div class="band"><div><div class="cards">${card(nw)}${card(inv)}${timeline}
+  ${card(brk, { kids: 1 })}${card(ret, { kids: 1 })}${card(re, { kids: 1 })}${card(cash, { kids: 1 })}</div></div>
+  <div class="rail"><div class="sec" style="margin-top:0">Flows <small>↗</small></div><div class="flowsrow">${flowsPeriods}${activity()}</div>${upcoming}</div></div>`;
+
+// D3: activity in gap 1 (wide), clocks small in the rail gap
+const smallClocks = `<div class="slot" style="padding:.25rem .4rem"><span class="slot-tag">gap ②</span>
+  ${[["Santiago", "12:30", "open", "Bolsa · 3 h 30 left"], ["New York", "10:30", "open", "NYSE · 5 h 30 left"], ["Seoul", "00:30", "closed", "KRX · Mon 09:00"]].map(([c, t, s, n]) =>
+  `<div style="padding:.18rem 0;border-bottom:1px solid var(--border)"><div class="row"><span style="font-size:.74rem">${c}</span><span class="mono" style="font-size:1.05rem;font-weight:600">${t}</span></div><div class="${s}" style="font-size:.66rem">● ${n}</div></div>`).join("")}</div>`;
+const wideAct = `<div class="slot" style="grid-column:span 2;padding:.35rem .6rem;border-bottom:1px solid var(--border)"><span class="slot-tag">gap ①</span>
+  <div class="row"><span style="font-weight:600;font-size:.95rem">Needs attention <span class="chip neg" style="font-size:.62rem">2</span></span><span class="muted" style="font-size:.72rem">Activity ↗</span></div>
+  ${MOCK.activity.slice(0, 2).map(([k, t, s]) => `<div class="li" style="font-size:.78rem"><span><span class="neg">●</span> ${t}</span><span class="muted" style="font-size:.7rem">${s}</span></div>`).join("")}
+  <div class="row" style="font-size:.7rem;margin-top:.2rem;color:var(--muted)"><span><span class="pos">✓</span> Hourly poll 12:00</span><span><span class="pos">✓</span> Deploy 81aa84a 11:41</span><span><span class="pos">✓</span> Nightly 22:14</span></div></div>`;
+const D3 = `<div class="band"><div><div class="cards">${card(nw)}${card(inv)}${wideAct}
+  ${card(brk, { kids: 1 })}${card(ret, { kids: 1 })}${card(re, { kids: 1 })}${card(cash, { kids: 1 })}</div></div>
+  <div class="rail"><div class="sec" style="margin-top:0">Flows <small>↗</small></div><div class="flowsrow">${flowsPeriods}${smallClocks}</div>${upcoming}</div></div>`;
+
+document.getElementById("stage").innerHTML =
+  shell(D1, "<b>D1 · Three clocks in gap ①, the activity feed in gap ②.</b> Each clock shows the time, how far the market is through its session, and when it next closes or opens.",
+    ["The clocks go where the eye lands first, next to the two headline cards.", "The feed: open conditions (red) first, then the last runs and the deploy. It's the same data as /panel/activity «Needs attention», and the 2 is the sidebar badge's count.", "The seconds tick; it's a client clock, so nothing is fetched. Market hours come from the server's market-session table (holidays included), not hardcoded."]) +
+  shell(D2, "<b>D2 · One market timeline instead of three clocks.</b> 24 hours in Chile time, a lane per market, the now line. Pre- and post-market are shaded for NYSE.",
+    ["Overlap reads at a glance (Santiago and New York both open now; Seoul opens tonight in Chile time).", "The three times sit compact in the heading. It's the off-hours price work (pre/post) made visible."]) +
+  shell(D3, "<b>D3 · Reversed: «Needs attention» gets the wide slot ①, the clocks shrink into ②.</b>",
+    ["Use this if what's broken matters more than the time. The ✓ line keeps the last runs to one row.", "With nothing open, gap ① could fall back to the clocks (D1) on its own."]);
+</script>
+</body></html>

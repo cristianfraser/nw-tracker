@@ -5,6 +5,8 @@ import type { DisplayUnit } from "../../queries/keys";
 import { DashboardCardTitleRow } from "./DashboardCardTitleRow";
 import { DashboardCardValue } from "./DashboardCardValue";
 import type { OffHoursPrice } from "../offHours/OffHoursMark";
+import type { CardSheetContent } from "./CardSheet";
+import { useCardSheet } from "./useCardSheet";
 
 export type DetailedGroupCardProps = {
   title: string;
@@ -31,6 +33,8 @@ export type DetailedGroupCardProps = {
   syncStale?: boolean;
   /** Priced by an off-hours trade (some account under it): the session icon, dimmed a little. */
   offHours?: OffHoursPrice | null;
+  /** What the card's sheet shows; a click on the card (or its title) opens it. */
+  sheet?: CardSheetContent;
 };
 
 /**
@@ -51,10 +55,14 @@ export function DetailedGroupCard({
   fxMissing = false,
   syncStale = false,
   offHours = null,
+  sheet,
 }: DetailedGroupCardProps) {
+  const cardSheet = useCardSheet(sheet);
   return (
-    <div className={cn(outerClassName, className)}>
-      <DashboardCardTitleRow label={title} titleTo={titleTo} colorRgb={titleColorRgb} />
+    // The click is a pointer convenience: the title button opens the sheet by keyboard.
+    // react-doctor-disable-next-line react-doctor/no-noninteractive-element-interactions
+    <div className={cn(outerClassName, className, cardSheet.open && "card-opens-sheet")} onClick={cardSheet.onCardClick}>
+      <DashboardCardTitleRow label={title} titleTo={titleTo} colorRgb={titleColorRgb} onOpen={cardSheet.open} />
       <CardFigures className="value">
         <DashboardCardValue
           flashOnChange
@@ -69,6 +77,7 @@ export function DetailedGroupCard({
       </CardFigures>
       {metrics ? <CardFigures>{metrics}</CardFigures> : null}
       {breakdown}
+      {cardSheet.sheet}
     </div>
   );
 }

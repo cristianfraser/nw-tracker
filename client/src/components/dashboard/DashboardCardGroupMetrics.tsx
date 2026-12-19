@@ -13,6 +13,10 @@ import {
 } from "../../format";
 import type { DisplayUnit } from "../../queries/keys";
 import { useTranslation } from "../../i18n";
+import { cardPeriodPct as periodPct } from "../../navCardPct";
+import type { NavPctByPeriod } from "../../types";
+import { useIsNarrowViewport } from "../../useIsNarrowViewport";
+import { ChangeFigure } from "./ChangeFigure";
 import { AnimatedNumberFlow } from "./AnimatedNumberFlow";
 import { DashboardCardsValueGroup } from "./DashboardCardValue";
 import { DeltaMetricFlow } from "./DeltaMetricFlow";
@@ -28,10 +32,16 @@ const METRIC_TIMING = {
 type Props = {
   /** All three period slices; rows carry no visible labels (tooltip + a11y text only). */
   metricsByPeriod: CardGroupMetricsByPeriod;
+  /**
+   * The server's % per period that goes with `metricsByPeriod` (`navCardPct`: `child` ↔
+   * `row_pct`, `parent` ↔ `parent_pct`). Undefined: the card shows no % (a liability).
+   */
+  pct?: NavPctByPeriod;
   /** The unit the card shows (its metrics are in it). */
   unit: DisplayUnit;
   animated?: boolean;
 };
+
 
 /** Shared decimal alignment for every Δ on the card (the balance-row day Δ included). */
 export function cardDeltaFractionDigits(
@@ -54,6 +64,7 @@ export function cardDeltaFractionDigits(
  */
 export function CardValueDayPl({
   metricsByPeriod,
+  pct,
   unit,
   animated = true,
   offHours = null,
@@ -62,6 +73,9 @@ export function CardValueDayPl({
   offHours?: OffHoursPrice | null;
 }) {
   const { t } = useTranslation();
+  // On a phone the day is a line of its own under the balance (`DashboardCardGroupMetrics`).
+  const narrow = useIsNarrowViewport();
+  if (narrow) return null;
   const label = t("dashboard.cardBreakdown.periodDeltaDay");
   const fractionDigits = cardDeltaFractionDigits(metricsByPeriod, unit);
   // «Día» is the regular session's change; what off-hours trades add is its own figure beside it.
@@ -72,8 +86,9 @@ export function CardValueDayPl({
     <Tooltip content={label}>
       <span className={styles.valueDayPl}>
         <span className="visually-hidden">{label}</span>
-        <DeltaMetricFlow
+        <ChangeFigure
           delta={roundedMetricDelta(metricsByPeriod.day, unit, "period")}
+          pct={periodPct(pct, "day")}
           animated={animated}
           unit={unit}
           fractionDigits={fractionDigits}
@@ -130,6 +145,7 @@ function MetricsRow({
   deposited,
   depositedLabel,
   delta,
+  pct,
   deltaLabel,
   deltaFractionDigits,
   unit,
@@ -139,6 +155,8 @@ function MetricsRow({
   deposited: number | null;
   depositedLabel: string;
   delta: number | null;
+  /** The period's % (a fraction or null); undefined: the card shows none. */
+  pct: number | null | undefined;
   deltaLabel: string;
   deltaFractionDigits: number;
   unit: DisplayUnit;
@@ -156,8 +174,9 @@ function MetricsRow({
       </Tooltip>
       <Tooltip content={deltaLabel}>
         <span className={styles.deltaWrap}>
-          <DeltaMetricFlow
+          <ChangeFigure
             delta={delta}
+            pct={pct}
             animated={animated}
             fractionDigits={deltaFractionDigits}
             unit={unit}
@@ -169,16 +188,57 @@ function MetricsRow({
 }
 
 /**
+ * The phone card's change lines (below 880): «Day» and «Month», each a readable key and the change
+ * in the chosen display. Year, total and deposits are in the card's sheet.
+ */
+function PhoneChangeRows({ metricsByPeriod, pct, unit, animated = true }: Props) {
+  const { t } = useTranslation();
+  const fractionDigits = cardDeltaFractionDigits(metricsByPeriod, unit);
+  const rows = [
+    { period: "day" as const, key: t("dashboard.cardChange.day"), label: t("dashboard.cardBreakdown.periodDeltaDay") },
+    { period: "month" as const, key: t("dashboard.cardChange.month"), label: t("dashboard.cardBreakdown.periodDeltaMonth") },
+  ];
+  return (
+    <div className={styles.root}>
+      <DashboardCardsValueGroup>
+        {rows.map(({ period, key, label }) => (
+          <div key={period} className={styles.phoneRow}>
+            {/* The key is the visible word; a screen reader hears the full name of the figure. */}
+            <span className={styles.phoneKey} aria-hidden>
+              {key}
+            </span>
+            <span className="visually-hidden">{label}</span>
+            <ChangeFigure
+              delta={roundedMetricDelta(metricsByPeriod[period], unit, "period")}
+              pct={periodPct(pct, period)}
+              animated={animated}
+              unit={unit}
+              fractionDigits={fractionDigits}
+            />
+          </div>
+        ))}
+      </DashboardCardsValueGroup>
+    </div>
+  );
+}
+
+/**
  * Card metrics: `mes deposits|Δ`, `año deposits|Δ`, then a dimmed lifetime
  * `total deposits|Δ` row below a divider. The day Δ sits on the balance row
- * (`CardValueDayPl`); the day period shows no deposits figure by design.
+ * (`CardValueDayPl`); the day period shows no deposits figure by design. On a phone
+ * (below 880) the card shows only the «Day» and «Month» lines (`PhoneChangeRows`).
  */
 export function DashboardCardGroupMetrics({
   metricsByPeriod,
+  pct,
   unit,
   animated = true,
 }: Props) {
   const { t } = useTranslation();
+  const narrow = useIsNarrowViewport();
+  if (narrow) {
+    return <PhoneChangeRows metricsByPeriod={metricsByPeriod} pct={pct} unit={unit} animated={animated} />;
+  }
 
   // Lifetime fields are identical across slices — read them from the month slice.
   const lifetime = metricsByPeriod.month;
@@ -193,6 +253,7 @@ export function DashboardCardGroupMetrics({
           deposited={roundedMetricDeposits(metricsByPeriod.month, "period")}
           depositedLabel={t("dashboard.cardBreakdown.periodDepositsMonth")}
           delta={roundedMetricDelta(metricsByPeriod.month, unit, "period")}
+          pct={periodPct(pct, "month")}
           deltaLabel={t("dashboard.cardBreakdown.periodDeltaMonth")}
         />
         <MetricsRow
@@ -200,6 +261,7 @@ export function DashboardCardGroupMetrics({
           deposited={roundedMetricDeposits(metricsByPeriod.year, "period")}
           depositedLabel={t("dashboard.cardBreakdown.periodDepositsYear")}
           delta={roundedMetricDelta(metricsByPeriod.year, unit, "period")}
+          pct={periodPct(pct, "year")}
           deltaLabel={t("dashboard.cardBreakdown.periodDeltaYear")}
         />
         <span className="card-divider" aria-hidden="true" />
@@ -208,6 +270,7 @@ export function DashboardCardGroupMetrics({
           deposited={roundedMetricDeposits(lifetime, "total")}
           depositedLabel={t("dashboard.cardBreakdown.totalDeposited")}
           delta={roundedMetricDelta(lifetime, unit, "total")}
+          pct={periodPct(pct, "total")}
           deltaLabel={t("dashboard.cardBreakdown.totalDelta")}
           dim
         />

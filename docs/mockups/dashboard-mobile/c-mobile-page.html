@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>C · Mobile page order</title>
+<link rel="stylesheet" href="base.css"><script src="data.js"></script>
+<style>
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem .75rem; }
+  .card { min-width: 0; padding: .4rem .1rem .4rem; border-top: 1px solid var(--border); }
+  .card .val { font-size: 1rem; margin: .2rem 0 .15rem; display: block; }
+  .k { color: var(--muted); font-size: .62rem; letter-spacing: .05em; margin-right: .25rem; }
+  .hero { padding: .5rem .1rem .6rem; }
+  .hero .val { font-size: 1.8rem; letter-spacing: -.02em; margin: .15rem 0 .25rem; display: block; }
+  .fold { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--border); padding: .55rem 0; display: flex; justify-content: space-between; }
+  .order { counter-reset: n; }
+  .tag { font-size: .6rem; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 3px; padding: 0 .25rem; margin-left: auto; font-weight: 400; }
+  .tabs { display: flex; gap: 1rem; border-bottom: 1px solid var(--border); margin: 1rem 0 .4rem; font-weight: 600; font-size: .95rem; }
+  .tabs span { padding: .3rem 0; color: var(--muted); }
+  .tabs span.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  .tabs b { font-size: .62rem; background: var(--negative); color: #000; border-radius: 8px; padding: 0 .3rem; margin-left: .2rem; vertical-align: .15rem; }
+  .banner { display: flex; gap: .5rem; align-items: center; padding: .4rem .75rem; font-size: .75rem; background: color-mix(in srgb, var(--warning) 12%, var(--bg)); border-bottom: 1px solid color-mix(in srgb, var(--warning) 35%, transparent); }
+  .banner .dot { background: var(--warning); }
+  .flows { display: grid; grid-template-columns: 1fr 1fr; gap: .2rem 1rem; font-size: .78rem; }
+  .flows .row span:last-child { font-family: var(--font-mono); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; padding: .5rem .9rem 1.2rem; box-shadow: 0 -12px 30px rgba(0,0,0,.5); }
+  .sheet .grab { width: 36px; height: 4px; background: var(--border); border-radius: 2px; margin: 0 auto .6rem; }
+  .ptab { display: grid; grid-template-columns: 3.2rem 1fr 1fr 4rem; gap: .25rem .5rem; font-size: .74rem; font-family: var(--font-mono); align-items: baseline; }
+  .ptab .h { font-family: "DM Sans"; color: var(--muted); font-size: .64rem; text-transform: uppercase; letter-spacing: .04em; }
+  .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.55); }
+  .act .ic { width: 1rem; display: inline-block; text-align: center; margin-right: .3rem; }
+</style></head>
+<body>
+<h1 class="mock-title">C · The phone's page order: what's live first, charts last</h1>
+<p class="mock-idea">Today the phone stacks the desktop's DOM order: cards → net-worth chart → flows/upcoming → latest movements → charts → tables (<code>dashboardLayout.ts</code>: «nothing reorders tiles»). These frames show the phone as a check-in screen. Full-page frames, synthetic data.</p>
+<div class="mock-stage" id="stage"></div>
+<script>
+const B = MOCK.buckets, nw = B[0], rest = B.slice(1);
+const ticker = `<div class="ticker"><span>UNO-A <b>95.594,7</b> <span class="neg">▼0,89%</span></span><span>RISKY NORRIS <b>4.100,55</b> <span class="pos">▲0,31%</span></span><span>SPY <b>681,20</b></span></div>`;
+const frame = (label, body, notes, pre = "", post = "") =>
+  `<div><p class="mock-frame-label">${label}</p><div class="phone">${ticker}${pre}<div class="phone-body">${body}</div>${post}</div><ul class="note">${notes.map(n => `<li>${n}</li>`).join("")}</ul></div>`;
+const A = (n) => `<span class="d ${cls(n)}">${fmt(n, { sign: true })}</span>`;
+const chip = (p) => `<span class="chip ${p ? cls(p) : "flat"}">${pct(p, { arrow: false, plus: p > 0 })}</span>`;
+const cards = `<div class="hero"><span class="pill nw">Net worth</span><span class="val">${fmt(nw.value)}</span>
+  <div class="row"><span class="lbl">Day</span><span>${A(nw.day)} ${chip(nw.dayPct)}</span></div>
+  <div class="row"><span class="lbl">Month</span><span>${A(nw.month)} ${chip(nw.monthPct)}</span></div></div>
+  <div class="grid">${rest.map(b => `<div class="card"><span class="pill ${b.slug}">${b.label}</span><span class="val">${fmt(b.value)}</span>
+  ${b.liability ? `<div class="row"><span class="k">DUE</span><span class="d muted">Dec 22 · 25</span></div>` :
+  `<div class="row"><span class="k">D</span>${A(b.day)}</div><div class="row"><span class="k">M</span>${A(b.month)}</div>`}</div>`).join("")}</div>`;
+const upcoming = (n = 3) => `<div class="sec">Upcoming <small>↗</small></div>
+  <div class="ruler-scale"><span>Dec 19</span><span>Jan 1</span><span>Jan 8</span><span>Jan 15</span></div>
+  <div class="ruler"><span class="today" style="left:2%"></span><i class="cc" style="left:20%;height:16px"></i><i style="left:34%;height:24px"></i><i class="cc" style="left:41%;height:10px"></i><i style="left:78%;height:8px"></i></div>
+  ${MOCK.upcoming.slice(0, n).map(([a, w, v, k]) => `<div class="li"><span class="ell">${a}<div class="sub">${w}</div></span><span class="mono ${k === "in" ? "pos" : ""}" style="font-style:${k === "cc" ? "italic" : "normal"}">${v}</span></div>`).join("")}`;
+const moves = (n = 4) => `<div class="sec">Latest movements <small>↗</small></div>
+  ${MOCK.moves.slice(0, n).map(([a, s, v, c]) => `<div class="li"><span class="ell">${a}<div class="sub">${s}</div></span><span class="mono ${c}">${v}</span></div>`).join("")}`;
+const activity = (n = 4) => `<div class="sec">Activity <span class="chip neg" style="font-size:.64rem">2 open</span><small style="margin-left:auto">↗</small></div><div class="act">
+  ${MOCK.activity.slice(0, n).map(([k, t, s]) => `<div class="li"><span class="ell"><span class="ic ${k === "attn" ? "neg" : "pos"}">${k === "attn" ? "●" : "✓"}</span>${t}<div class="sub" style="padding-left:1.3rem">${s}</div></span><span></span></div>`).join("")}</div>`;
+const flows = `<div class="sec">Flows <small>↗</small></div><div class="flows">
+  <span class="lbl">Current month</span><span class="lbl">Last 12 months</span>
+  <div class="row"><span class="muted">Income</span><span>$4.810.400</span></div><div class="row"><span class="muted">Income</span><span>$56.120.880</span></div>
+  <div class="row"><span class="muted">Spending</span><span>$2.402.118</span></div><div class="row"><span class="muted">Spending</span><span>$31.885.310</span></div>
+  <div class="row"><span class="muted">Saved</span><span class="pos">▲2.408.282</span></div><div class="row"><span class="muted">Saved</span><span class="pos">▲24.235.570</span></div></div>`;
+const chart = (t) => `<div class="sec">${t}<small style="margin-left:auto">D M Y · 1y</small></div><div class="chart">${t}</div>`;
+const folded = ["Allocation", "Rentabilidad", "Monthly detail", "Wealth flows", "Accounts"].map(t => `<div class="fold"><span>${t}</span><span>›</span></div>`).join("");
+
+const C1 = cards + upcoming() + moves() + activity(3) + flows + chart("Net worth") + chart("Flows") + chart("P/L by class") + folded + `<div class="dock">Currency: CLP ⌃ <span class="seg"><span class="on">Δ $</span><span>Δ %</span></span> ☾</div>`;
+const C2 = cards + `<div class="tabs"><span class="on">Upcoming</span><span>Movements</span><span>Activity<b>2</b></span></div>` + upcoming(4).replace(/<div class="sec">.*?<\/div>/, "") + `<div class="fold" style="border:0;justify-content:flex-end;color:var(--accent)">All upcoming ›</div>` + flows + chart("Net worth") + folded;
+const banner = `<div class="banner"><span class="dot"></span><span style="flex:1">2 need attention · Lider login, Checking 2026-11</span><span class="muted">›</span></div>`;
+const C3 = cards + upcoming() + moves(5) + flows + chart("Net worth") + folded;
+const sheet = `<div class="scrim"></div><div class="sheet"><div class="grab"></div>
+  <div class="row"><span class="pill brk">Brokerage</span><span class="muted" style="font-size:.75rem">Open page ›</span></div>
+  <div class="val" style="font-size:1.5rem;margin:.3rem 0 .5rem">${fmt(25870805)}</div>
+  <div class="ptab"><span class="h"></span><span class="h" style="text-align:right">Deposits</span><span class="h" style="text-align:right">P/L</span><span class="h" style="text-align:right">%</span>
+  ${[["Day", null, 1110890, 4.49], ["Month", -10, 3481078, 15.55], ["Year", 11719772, 1762407, 7.31], ["Total", -7255219, 33126024, null]].map(([l, d, v, p]) =>
+    `<span style="font-family:DM Sans">${l}</span><span class="muted" style="text-align:right">${d == null ? "—" : fmt(d)}</span><span class="${cls(v)}" style="text-align:right">${fmt(v, { sign: true })}</span><span class="${cls(v)}" style="text-align:right">${p == null ? "—" : pct(p, { arrow: false })}</span>`).join("")}</div>
+  <div class="hair" style="margin:.6rem 0 .3rem"></div>
+  ${[["Stocks", 18204611, 3.1], ["Crypto", 7666194, 7.9]].map(([n, v, p]) => `<div class="li"><span>${n}</span><span class="mono">${fmt(v)} <span class="chip pos">+${pct(p, { arrow: false })}</span></span></div>`).join("")}</div>`;
+const C4 = cards + upcoming(2);
+
+document.getElementById("stage").innerHTML = [
+  frame("<b>C1 · Live first.</b> Cards → Upcoming → Latest movements → Activity → Flows → then the charts, with the tables folded at the end.", C1,
+    ["This answers «calendar and latest moves second and third».", "Activity shows the open conditions first, then the last runs (3 rows; ↗ goes to /panel/activity).", "The charts keep their controls. The tables fold to one line each (tap to open)."]),
+  frame("<b>C2 · One tabbed tile for the live lists.</b> Upcoming | Movements | Activity share one slot, with a badge for open conditions.", C2,
+    ["This is the shortest page, since the big lists never stack.", "Opening on the tab that changed (a new movement, a new condition) is an option."]),
+  frame("<b>C3 · Activity as a banner, not a section.</b> It shows only when something needs attention and sits under the ticker.", C3,
+    ["The page stays about money; the jobs feed lives on /panel/activity.", "There's no banner when nothing is open."], banner),
+  frame("<b>C4 · Where year and total went: tap a card.</b> A bottom sheet shows every period (deposits, P/L, %), the groups, and «Open page ›».", C4,
+    ["It's the same data as the desktop card, so no number is lost on the phone.", "A long press could do the $ ↔ % flip instead (B4)."], "", sheet),
+].join("");
+</script>
+</body></html>

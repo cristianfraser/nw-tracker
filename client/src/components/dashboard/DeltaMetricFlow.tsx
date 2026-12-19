@@ -1,7 +1,8 @@
 import { memo } from "react";
 import { cn } from "../../cn";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
-import { plainNumberFlowParts, plainPercentNumberFlowParts } from "../../format";
+import type { ShortAmountForm } from "../../changeDisplayPreference";
+import { plainNumberFlowParts, plainPercentNumberFlowParts, shortChangeNumberFlowParts } from "../../format";
 import { AnimatedNumberFlow } from "./AnimatedNumberFlow";
 import { DIGIT_ROLL_TIMING } from "../../motion";
 import styles from "./CardGroupMetrics.module.css";
@@ -20,8 +21,10 @@ type Props = {
       /** The unit of the payload the delta comes from (a held payload keeps its own), not the
        * display unit: the number flow rolls, never flashes, when it changes. */
       unit: DisplayUnit;
+      /** Write a large amount short («1,22M», `shortChangeNumberFlowParts`); omitted: in full. */
+      shortForm?: ShortAmountForm;
     }
-  | { deltaFormat: "percent"; unit?: undefined }
+  | { deltaFormat: "percent"; unit?: undefined; shortForm?: undefined }
 );
 
 /**
@@ -35,6 +38,7 @@ export const DeltaMetricFlow = memo(function DeltaMetricFlow({
   fractionDigits = 0,
   deltaFormat = "absolute",
   unit,
+  shortForm,
 }: Props) {
   useDisplayPreferences();
   if (delta == null) {
@@ -62,7 +66,8 @@ export const DeltaMetricFlow = memo(function DeltaMetricFlow({
         mapDisplayValue={(n) =>
           deltaFormat === "percent"
             ? plainPercentNumberFlowParts(n, fractionDigits)
-            : plainNumberFlowParts(n, fractionDigits)
+            : ((shortForm != null && unit != null ? shortChangeNumberFlowParts(n, unit, shortForm) : null) ??
+              plainNumberFlowParts(n, fractionDigits))
         }
         className={cn(styles.amount, "mono")}
         transformTiming={METRIC_TIMING.transformTiming}

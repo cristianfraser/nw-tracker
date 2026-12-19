@@ -3,22 +3,16 @@ import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { invalidateResources, resources } from "../../queries/resources";
 import { Button } from "@crfrsr/ui";
-import type { IngestRunSummary, IngestRunsStatusResponse } from "../../types";
+import type { IngestRunsStatusResponse } from "../../types";
 import { cn } from "../../cn";
 import { DEMO_BUILD } from "../../dashboardPath";
 import { useStartIngestRunMutation } from "../../queries/hooks";
 import { loadableClass } from "../ui/Loadable";
-import { OpenRow, OpenRows, RowFacts, StatusWord, type StatusTone } from "../ui/OpenRows";
+import { OpenRow, OpenRows, RowFacts, StatusWord } from "../ui/OpenRows";
+import { ingestRunStatusTone } from "./statusTones";
 import { IngestRunPipelinePane } from "./IngestRunPipelinePane";
 import { formatWhen } from "../../storedInstant";
 import styles from "./SyncLogStatusPanel.module.css";
-
-function statusTone(run: IngestRunSummary): StatusTone {
-  if (run.status === "done") return "ok";
-  if (run.status === "requested") return "active";
-  if (run.status === "failed" || run.status === "lost") return "bad";
-  return "muted";
-}
 
 /**
  * The hosted demo runs no ingest service: its run history is generated from its documents, so
@@ -87,7 +81,7 @@ export function IngestRunsPanel({
               title={t(`importSync.ingest.kinds.${row.kind}`)}
               status={
                 latest ? (
-                  <StatusWord tone={statusTone(latest)}>{t(`importSync.ingest.status.${latest.status}`)}</StatusWord>
+                  <StatusWord tone={ingestRunStatusTone(latest)}>{t(`importSync.ingest.status.${latest.status}`)}</StatusWord>
                 ) : (
                   <StatusWord tone="muted">{t("importSync.ingest.never")}</StatusWord>
                 )

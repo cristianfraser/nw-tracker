@@ -97,3 +97,58 @@
 .amountDown {
   color: var(--negative);
 }
+
+/* «Both»: the amount, then the % chip (`ChangeFigure`). */
+.both {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3em;
+  white-space: nowrap;
+}
+
+/* The % chip (B2): tinted by direction, unsigned; the text a lighter shade of the tone. */
+.chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.15em;
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+  font-size: 0.95em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.chipUp {
+  background: color-mix(in srgb, var(--positive) 16%, transparent);
+  color: color-mix(in srgb, var(--positive) 55%, var(--text));
+}
+
+.chipDown {
+  background: color-mix(in srgb, var(--negative) 16%, transparent);
+  color: color-mix(in srgb, var(--negative) 55%, var(--text));
+}
+
+.chipFlat {
+  background: var(--surface2);
+  color: var(--muted);
+}
+
+.chipArrow {
+  font-size: 0.6em;
+  line-height: 1;
+  align-self: center;
+}
+
+/* Phone card rows (`DashboardCardGroupMetrics` below 880): a readable key, then the change. */
+.phoneRow {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-height: 1.15rem;
+}
+
+.phoneKey {
+  min-width: 2.6rem;
+  color: var(--muted);
+  font-size: var(--font-size-card-meta);
+}

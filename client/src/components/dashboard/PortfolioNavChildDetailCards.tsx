@@ -13,6 +13,8 @@ import type { DashboardResponse, NavTreeNodeDto } from "../../types";
 import { resolveNavTreeLabel } from "../../sidebarNavFromApi";
 import type { DisplayUnit } from "../../queries/keys";
 import { offHoursPriceOfNavValue } from "../offHours/OffHoursMark";
+import { navCardPct, navNodeShowsPct } from "../../navCardPct";
+import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 
 export type PortfolioNavChildDetailCardsProps = {
   dash: Pick<
@@ -23,6 +25,11 @@ export type PortfolioNavChildDetailCardsProps = {
   /** The payload's unit (every figure of `dash` is in it). */
   unit: DisplayUnit;
   animated?: boolean;
+  /**
+   * False under a liability (`navNodeShowsPct` of the strip's parent): its account leaves carry no
+   * Pasivos marker of their own, so they inherit the parent's «no %».
+   */
+  parentShowsPct: boolean;
 };
 
 /** Second-row dashboard-style cards for first-level portfolio nav children (subset of dashboard accounts). */
@@ -31,7 +38,10 @@ export function PortfolioNavChildDetailCards({
   navChildren,
   unit,
   animated = true,
+  parentShowsPct,
 }: PortfolioNavChildDetailCardsProps) {
+  // On a phone a card's groups start folded and a whole group row is its toggle.
+  const narrow = useIsNarrowViewport();
   const sorted = useMemo(() => {
     const filtered = navChildren.filter(
       (c) =>
@@ -64,11 +74,14 @@ export function PortfolioNavChildDetailCards({
             : "";
         const fxMissing = entry.value.fx_missing;
         const syncStale = entry.value.sync_stale;
+        // The detail card shows the `child` metrics, so its % is the matching `row_pct`.
+        const pct = parentShowsPct && navNodeShowsPct(child) ? navCardPct(entry, "child") : undefined;
+        const title = resolveNavTreeLabel(child);
 
         return (
           <DetailedGroupCard
             key={child.node_id}
-            title={resolveNavTreeLabel(child)}
+            title={title}
             titleTo={rp || undefined}
             titleColorRgb={child.color_rgb}
             value={value}
@@ -78,9 +91,26 @@ export function PortfolioNavChildDetailCards({
             offHours={offHoursPriceOfNavValue(entry.value)}
             animated={animated}
             className={cashClass}
+            sheet={
+              dash.pending
+                ? undefined
+                : {
+                    title,
+                    to: rp || undefined,
+                    value,
+                    unit,
+                    metricsByPeriod,
+                    pct,
+                    fxMissing,
+                    syncStale,
+                    offHours: offHoursPriceOfNavValue(entry.value),
+                    breakdown: br ? { lines: br.lines, bottomLines: br.bottomLines } : null,
+                  }
+            }
             valueDelta={
               <CardValueDayPl
                 metricsByPeriod={metricsByPeriod}
+                pct={pct}
                 unit={unit}
                 animated={animated}
                 offHours={offHoursPriceOfNavValue(entry.value)}
@@ -89,6 +119,7 @@ export function PortfolioNavChildDetailCards({
             metrics={
               <DashboardCardGroupMetrics
                 metricsByPeriod={metricsByPeriod}
+                pct={pct}
                 unit={unit}
                 animated={animated}
               />
@@ -101,6 +132,7 @@ export function PortfolioNavChildDetailCards({
                   pinBottomToCard={br.pinBottom}
                   unit={unit}
                   animated={false}
+                  rowToggles={narrow}
                 />
               ) : null
             }

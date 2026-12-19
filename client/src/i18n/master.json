@@ -1641,6 +1641,46 @@
     }
   },
   "dashboard": {
+    "activity": {
+      "title": {
+        "en": "Activity",
+        "es": "Actividad"
+      },
+      "openCount": {
+        "en": "Open: {{count}}",
+        "es": "Abiertas: {{count}}"
+      },
+      "empty": {
+        "en": "Nothing to report.",
+        "es": "Nada que informar."
+      },
+      "since": {
+        "en": "Open since {{time}}",
+        "es": "Abierta desde {{time}}"
+      },
+      "banner": {
+        "en": "Needs attention ({{count}}) · {{titles}}",
+        "es": "Requiere atención ({{count}}) · {{titles}}"
+      },
+      "bannerLabel": {
+        "en": "Needs attention ({{count}}): {{titles}}. Open the Activity page",
+        "es": "Requiere atención ({{count}}): {{titles}}. Abrir la página de actividad"
+      }
+    },
+    "cardChange": {
+      "day": { "en": "Day", "es": "Día" },
+      "month": { "en": "Month", "es": "Mes" },
+      "year": { "en": "Year", "es": "Año" },
+      "total": { "en": "Total", "es": "Total" },
+      "shortThousandsMm": { "en": "k", "es": "mil" }
+    },
+    "cardSheet": {
+      "details": { "en": "Details: {{name}}", "es": "Detalle: {{name}}" },
+      "openPage": { "en": "Open page ›", "es": "Abrir página ›" },
+      "period": { "en": "Period", "es": "Período" },
+      "deposits": { "en": "Deposits", "es": "Depósitos" },
+      "change": { "en": "P/L", "es": "P/L" }
+    },
     "breakdownMore": {
       "en": "+{{count}} more",
       "es": "+{{count}} más"
@@ -13158,6 +13198,16 @@
   },
   "panelSettings": {
     "display": {
+      "changeDisplay": { "en": "Changes shown as", "es": "Cambios como" },
+      "changeDisplayWhat": { "en": "The day, month, year and total P/L on the cards and their sheet.", "es": "El P/L del día, mes, año y total en las tarjetas y su detalle." },
+      "changeDisplayBoth": { "en": "Both", "es": "Ambos" },
+      "changeDisplayAbsName": { "en": "Amount", "es": "Monto" },
+      "changeDisplayPctName": { "en": "Percent", "es": "Porcentaje" },
+      "shortAmounts": { "en": "Short amounts", "es": "Montos cortos" },
+      "shortAmountsWhat": { "en": "With «Both», how a change in thousands or millions of pesos is written.", "es": "Con «Ambos», cómo se escribe un cambio de miles o millones de pesos." },
+      "shortAmountsOff": { "en": "Off", "es": "No" },
+      "pctDecimals": { "en": "% decimals", "es": "Decimales del %" },
+      "pctDecimalsWhat": { "en": "Decimals of a % change.", "es": "Decimales de un cambio en %." },
       "title": {
         "en": "Display",
         "es": "Visualización"

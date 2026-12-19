@@ -11,6 +11,17 @@ import {
   DISPLAY_UNIT_LS_KEY,
   parsePreferenceStorageChange,
 } from "../displayPreferenceStorageSync";
+import {
+  persistChangeDisplay,
+  persistPctDecimals,
+  persistShortAmounts,
+  readInitialChangeDisplay,
+  readInitialPctDecimals,
+  readInitialShortAmounts,
+  type ChangeDisplay,
+  type PctDecimals,
+  type ShortAmountForm,
+} from "../changeDisplayPreference";
 import { persistChartStyle, readInitialChartStyle, type ChartStyle } from "../chartStylePreference";
 import { setDecimalSeparatorForFormatting } from "../format";
 import i18n from "../i18n";
@@ -54,6 +65,15 @@ type DisplayPreferencesContextValue = {
   /** Chart rendering style (plain | chalk | chalk-sketch | rough); see chartStylePreference.ts. */
   chartStyle: ChartStyle;
   setChartStyle: (s: ChartStyle) => void;
+  /** How a card shows a change: amount, %, or both (`changeDisplayPreference.ts`). */
+  changeDisplay: ChangeDisplay;
+  setChangeDisplay: (v: ChangeDisplay) => void;
+  /** How «both» writes an amount of a thousand or more in a currency without decimals. */
+  shortAmounts: ShortAmountForm;
+  setShortAmounts: (v: ShortAmountForm) => void;
+  /** Decimals of a % change. */
+  pctDecimals: PctDecimals;
+  setPctDecimals: (v: PctDecimals) => void;
 };
 
 const DisplayPreferencesContext = createContext<DisplayPreferencesContextValue | null>(null);
@@ -65,6 +85,9 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
   );
   const [language, setLanguageState] = useState<AppLanguage>(readInitialLanguage);
   const [chartStyle, setChartStyleState] = useState<ChartStyle>(readInitialChartStyle);
+  const [changeDisplay, setChangeDisplayState] = useState<ChangeDisplay>(readInitialChangeDisplay);
+  const [shortAmounts, setShortAmountsState] = useState<ShortAmountForm>(readInitialShortAmounts);
+  const [pctDecimals, setPctDecimalsState] = useState<PctDecimals>(readInitialPctDecimals);
 
   // Each preference splits into apply (side effects + state, shared with the
   // cross-tab storage handler below) and set (apply + persist; user-initiated).
@@ -111,6 +134,21 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     persistChartStyle(s);
   }, []);
 
+  const setChangeDisplay = useCallback((v: ChangeDisplay) => {
+    setChangeDisplayState(v);
+    persistChangeDisplay(v);
+  }, []);
+
+  const setShortAmounts = useCallback((v: ShortAmountForm) => {
+    setShortAmountsState(v);
+    persistShortAmounts(v);
+  }, []);
+
+  const setPctDecimals = useCallback((v: PctDecimals) => {
+    setPctDecimalsState(v);
+    persistPctDecimals(v);
+  }, []);
+
   // The chart CSS keys on `<html data-chart-style>`; a ChartStyleScope sets the same attribute
   // on a subtree to override it there.
   useEffect(() => {
@@ -140,6 +178,15 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
         case "chartStyle":
           setChartStyleState(change.value);
           break;
+        case "changeDisplay":
+          setChangeDisplayState(change.value);
+          break;
+        case "shortAmounts":
+          setShortAmountsState(change.value);
+          break;
+        case "pctDecimals":
+          setPctDecimalsState(change.value);
+          break;
       }
     };
     window.addEventListener("storage", onStorage);
@@ -156,6 +203,12 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
       setLanguage,
       chartStyle,
       setChartStyle,
+      changeDisplay,
+      setChangeDisplay,
+      shortAmounts,
+      setShortAmounts,
+      pctDecimals,
+      setPctDecimals,
     }),
     [
       displayUnit,
@@ -166,6 +219,12 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
       setLanguage,
       chartStyle,
       setChartStyle,
+      changeDisplay,
+      setChangeDisplay,
+      shortAmounts,
+      setShortAmounts,
+      pctDecimals,
+      setPctDecimals,
     ]
   );
 

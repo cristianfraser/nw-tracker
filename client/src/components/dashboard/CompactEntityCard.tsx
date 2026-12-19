@@ -7,6 +7,9 @@ import { cn } from "../../cn";
 import type { DisplayUnit } from "../../queries/keys";
 import styles from "./CompactEntityCard.module.css";
 import type { OffHoursPrice } from "../offHours/OffHoursMark";
+import { useTranslation } from "../../i18n";
+import type { CardSheetContent } from "./CardSheet";
+import { useCardSheet } from "./useCardSheet";
 
 export type CompactEntityCardProps = {
   /** Omit to skip the title row (e.g. the hero card, whose name repeats the page title). */
@@ -33,6 +36,10 @@ export type CompactEntityCardProps = {
   valueVariant?: DashboardCardValueVariant;
   /** Optional account list / footer (e.g. cash bucket breakdown). */
   breakdown?: ReactNode;
+  /** A slot under the balance for the hero's net-worth sparkline (plan phase 1.3; not built yet). */
+  heroSlot?: ReactNode;
+  /** What the card's sheet shows; a click on the card (or its title) opens it. */
+  sheet?: CardSheetContent;
 };
 
 /**
@@ -53,12 +60,30 @@ export function CompactEntityCard({
   fxMissing = false,
   syncStale = false,
   offHours = null,
+  heroSlot,
+  sheet,
 }: CompactEntityCardProps) {
+  const { t } = useTranslation();
+  const cardSheet = useCardSheet(sheet);
   return (
+    // The click is a pointer convenience: the title (or, untitled, the hidden button) opens the
+    // sheet by keyboard.
+    // react-doctor-disable-next-line react-doctor/no-noninteractive-element-interactions
     <div
-      className={cn(styles.root, breakdown != null && breakdown !== false && styles.rootWithBreakdown)}
+      className={cn(
+        styles.root,
+        breakdown != null && breakdown !== false && styles.rootWithBreakdown,
+        cardSheet.open && "card-opens-sheet"
+      )}
+      onClick={cardSheet.onCardClick}
     >
-      {label != null ? <DashboardCardTitleRow label={label} titleTo={to} colorRgb={labelColorRgb} /> : null}
+      {label != null ? (
+        <DashboardCardTitleRow label={label} titleTo={to} colorRgb={labelColorRgb} onOpen={cardSheet.open} />
+      ) : cardSheet.open && sheet ? (
+        <button type="button" className="visually-hidden card-sheet-button" aria-haspopup="dialog" onClick={cardSheet.open}>
+          {t("dashboard.cardSheet.details", { name: sheet.title })}
+        </button>
+      ) : null}
       {subtitle ? <span className={cn("muted", styles.subtitle)}>{subtitle}</span> : null}
       <CardFigures className="value mono">
         {/* No change flash on a summary card (the page's own total, an account's hero): only the
@@ -74,8 +99,10 @@ export function CompactEntityCard({
         />
         {valueDelta}
       </CardFigures>
+      {heroSlot}
       {metrics ? <CardFigures>{metrics}</CardFigures> : null}
       {breakdown}
+      {cardSheet.sheet}
     </div>
   );
 }

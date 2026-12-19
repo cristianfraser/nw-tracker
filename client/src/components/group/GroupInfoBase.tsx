@@ -1,4 +1,4 @@
-import { useCallback, useContext, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { FlowsPanel } from "../account/FlowsPanel";
 import {
   MONTHLY_PERF_DETAIL_PAGE_SIZE,
@@ -16,8 +16,10 @@ import { Loadable } from "../ui/Loadable";
 import { PageGridTile } from "../layout/PageGridTile";
 import { PageTitleRow } from "../layout/PageTitleRow";
 import { cn } from "../../cn";
-import { BelowFoldHiddenContext, type DashboardFold } from "../../dashboardFold";
-import { ChartEntranceGateContext } from "../charts/chartEntrance";
+import type { DashboardFold } from "../../dashboardFold";
+import type { DashboardTileId } from "../../dashboardLayout";
+import type { LayoutTier } from "../../useIsNarrowViewport";
+import { DashboardTiles, FoldPart } from "./DashboardTiles";
 import { PeriodReturnsWithBenchmark as PlainPeriodReturnsWithBenchmark } from "../perf/PeriodReturnsTable";
 import { memoWithDisplayPreferences } from "../ui/memoWithDisplayPreferences";
 import { PlaceholderCardsStrip } from "../dashboard/PlaceholderCardsStrip";
@@ -74,19 +76,21 @@ export type GroupInfoDashboardOptions = {
   flowsTitleKey: string;
   /** The flows table leaves out the checking movements the Expenses page counts as spending. */
   flowsExcludeSpending: boolean;
+  /** The tier whose arrangement the page renders (`useLayoutTier`, dashboardLayout.ts). */
+  tier: LayoutTier;
   /**
-   * The rail: tiles that sit beside the strip and the main charts on the big-desktop tier
-   * (styles/page-grid.css `.page-rail`) and in the one stack below it. The wide tables, then the
-   * export row and the accounts tree, stay below both stacks.
+   * The page's own tiles by id (the charts, «Flujos», «Upcoming», «Últimos movimientos»); the
+   * strip, Rentabilidad, the tables, the export row and the accounts tree are GroupInfoBase's. Each
+   * is placed by the tier's arrangement (`DashboardTiles`); the page's `charts` are not used.
    */
-  rail: ReactNode;
-  /** Tiles after the band of the main column and the rail (the other charts). */
-  pairs: ReactNode;
+  tiles: Partial<Record<DashboardTileId, ReactNode>>;
+  /** Big desktop: the activity feed beside the «Flujos» periods in the rail (gap ②). */
+  flowsFeed?: ReactNode;
   /**
-   * The allocation tile: from 880 one column with Rentabilidad under it (`ALLOCATION_STACK`),
-   * beside the detalle table; below 880 the two stack in that order.
+   * Above every tile, outside the dimmed body: the phone's top strip (the activity banner, later
+   * the clocks), which scrolls with the page.
    */
-  allocation: ReactNode;
+  topStrip?: ReactNode;
   /** The allocation stack's spans below the band on the big desktop and on the small desktop. */
   allocationStackSpans: { wide: number; small: number };
   /** Big desktop: a tile's span below the band (dashboardLayout.ts). */
@@ -94,7 +98,7 @@ export type GroupInfoDashboardOptions = {
   /** Small desktop: a tile's column span when it shares its row (dashboardLayout.ts). */
   tileSmallSpan: (id: GroupInfoTileId) => number | undefined;
   /**
-   * How much is drawn below the first screen (the strip, the main charts and the rail): `cut`
+   * How much is drawn below the tier's first screen (dashboardLayout.ts `FIRST_SCREEN`): `cut`
    * leaves the tiles out, `hidden` renders them invisible and inert with their own queries off,
    * `full` is the whole page (the demo's About preview, dashboardFold.ts).
    */
@@ -182,8 +186,6 @@ export function GroupInfoBase({
   const serverPaginatedMonthlyDetail = dashboard?.serverPaginatedMonthlyDetail ?? false;
   const flowsTitleKey = dashboard?.flowsTitleKey ?? "groupPage.flowsTitle";
   const flowsExcludeSpending = dashboard?.flowsExcludeSpending ?? false;
-  const rail = dashboard?.rail;
-  const pairs = dashboard?.pairs;
   const tileWideSpan = dashboard?.tileWideSpan;
   const tileSmallSpan = dashboard?.tileSmallSpan;
   const fold: DashboardFold = dashboard?.fold ?? "full";
@@ -339,8 +341,8 @@ export function GroupInfoBase({
   ) : null;
 
   // undefined = still loading (frame, dimmed — also before the nav names the group); null = the
-  // server sends none. With a rail (the dashboard) the list sits right under the allocation tile, in
-  // one column with it (`ALLOCATION_STACK`, dashboardLayout.ts).
+  // server sends none. On the dashboard the list sits right under the allocation tile, in one
+  // column with it (`ALLOCATION_STACK`, dashboardLayout.ts).
   const returnsGroupSlug = portfolio?.groupSlug ?? "";
   const serverMonthlyPage = serverMonthly.data?.page ?? monthlyPage;
   const serverMonthlyTotal = serverMonthly.data?.total ?? 0;
@@ -462,73 +464,60 @@ export function GroupInfoBase({
     );
   }
 
+  const detailTile = tablesEnabled ? (
+    <PageGridTile id="detail" wideSpan={tileWideSpan?.("detail")} smallSpan={tileSmallSpan?.("detail")}>
+      {detailBody}
+    </PageGridTile>
+  ) : null;
+  const wealthFlowsTile = tablesEnabled ? (
+    <PageGridTile id="wealth-flows" wideSpan={tileWideSpan?.("wealth-flows")}>
+      {flowsBody}
+    </PageGridTile>
+  ) : null;
+
+  if (dashboard) {
+    return (
+      <main className={dashboard.mainClassName}>
+        {dashboard.topStrip}
+        <Loadable loading={mainFigureLoading} className={cn(pageShellStyles.contentShell, "page-grid")}>
+          {title != null ? <PageTitleRow title={title} /> : null}
+          <DashboardTiles
+            tier={dashboard.tier}
+            fold={fold}
+            allocationStackSpans={dashboard.allocationStackSpans}
+            flowsFeed={dashboard.flowsFeed}
+            tiles={{
+              ...dashboard.tiles,
+              strip,
+              returns: returnsTile,
+              detail: detailTile,
+              "wealth-flows": wealthFlowsTile,
+              export: exportTile,
+              accounts: accountsTile,
+            }}
+          />
+        </Loadable>
+      </main>
+    );
+  }
+
   return (
-    <main className={dashboard?.mainClassName}>
+    <main>
       <Loadable loading={mainFigureLoading} className={cn(pageShellStyles.contentShell, "page-grid")}>
         {title != null ? <PageTitleRow title={title} /> : null}
-        {rail ? (
-          <>
-            <div className="page-main">
-              {strip}
-              {charts}
-            </div>
-            <div className="page-rail">{rail}</div>
-            {belowFold(pairs)}
-            {belowFold(
-              <div
-                className="page-tile page-tile--wide page-tile--small-span dashboard-tile-stack"
-                style={
-                  {
-                    "--tile-span-l": dashboard!.allocationStackSpans.wide,
-                    "--tile-span-s": dashboard!.allocationStackSpans.small,
-                  } as CSSProperties
-                }
-              >
-                {dashboard!.allocation}
-                {returnsTile}
-              </div>
-            )}
-          </>
-        ) : (
-          <>
-            {strip}
-            {charts}
-            {belowFold(pairs)}
-            {belowFold(returnsTile)}
-          </>
-        )}
-        {tablesEnabled && fold !== "cut" ? (
+        {strip}
+        {charts}
+        {belowFold(returnsTile)}
+        {fold !== "cut" ? (
           <FoldPart hidden={fold === "hidden"}>
-            <PageGridTile
-              id="detail"
-              wideSpan={tileWideSpan?.("detail")}
-              smallSpan={tileSmallSpan?.("detail")}
-            >
-              {detailBody}
-            </PageGridTile>
-
-            <PageGridTile id="wealth-flows" wideSpan={tileWideSpan?.("wealth-flows")}>
-              {flowsBody}
-            </PageGridTile>
+            {detailTile}
+            {wealthFlowsTile}
           </FoldPart>
         ) : null}
-        {/* The export row and the accounts tree close the page on every tier, rail or not. */}
+        {/* The export row and the accounts tree close the page. */}
         {belowFold(exportTile)}
         {belowFold(accountsTile)}
       </Loadable>
     </main>
-  );
-}
-
-/**
- * Tiles below the first screen: hidden (invisible, inert) while the fold says so, and their charts'
- * entrances held until they are shown, so a chart never plays its entrance unseen.
- */
-function FoldPart({ hidden, children }: { hidden: boolean; children: ReactNode }) {
-  const gateOpen = useContext(ChartEntranceGateContext);
-  return (
-    <BelowFoldHiddenContext.Provider value={hidden}>
-      <ChartEntranceGateContext.Provider value={gateOpen && !hidden}>{children}</ChartEntranceGateContext.Provider>
-    </BelowFoldHiddenContext.Provider>
   );
 }

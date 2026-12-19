@@ -158,3 +158,40 @@
 .moreButton:hover .label {
   text-decoration: underline;
 }
+
+/* A line whose whole row folds its group (`rowToggles`: the phone card, the card sheet): one
+   button at least 26px tall, a caret in front of the label, no button chrome. */
+.rowToggle {
+  width: 100%;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  align-items: center;
+  cursor: pointer;
+}
+
+.toggleCaret {
+  position: relative;
+  flex: 0 0 0.8rem;
+  align-self: stretch;
+  color: var(--muted);
+}
+
+.toggleCaret::before {
+  content: "";
+  position: absolute;
+  left: 0.15rem;
+  top: 50%;
+  border-style: solid;
+  border-width: 3px 0 3px 4px;
+  border-color: transparent transparent transparent currentColor;
+  transform: translateY(-50%);
+}
+
+.toggleCaretOpen::before {
+  transform: translateY(-50%) rotate(90deg);
+}

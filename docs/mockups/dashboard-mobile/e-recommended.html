@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>E · A combined proposal (after the design review)</title>
+<link rel="stylesheet" href="base.css"><script src="data.js"></script>
+<style>
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem .75rem; }
+  .card { min-width: 0; padding: .45rem .1rem .45rem; border-top: 1px solid var(--border); }
+  .card .val { font-size: 1.02rem; margin: .22rem 0 .18rem; display: block; }
+  .k { color: #aab6c5; font-size: .66rem; margin-right: .3rem; }
+  .hero { padding: .5rem .1rem .55rem; }
+  .hero .val { font-size: 1.85rem; letter-spacing: -.02em; margin: .15rem 0 .1rem; display: block; }
+  .hero .row { margin-top: .12rem; }
+  .spark { display: block; width: 100%; height: 44px; margin: .15rem 0 .25rem; }
+  .sess { display: flex; gap: .7rem; font-size: .66rem; color: var(--muted); padding: .3rem .75rem; border-bottom: 1px solid var(--border); font-family: var(--font-mono); white-space: nowrap; overflow: hidden; }
+  .sess .o { color: var(--positive); } .sess .c { color: var(--muted); }
+  .banner { display: flex; gap: .5rem; align-items: center; min-height: 44px; padding: 0 .75rem; font-size: .76rem; background: color-mix(in srgb, var(--warning) 12%, var(--bg)); border-bottom: 1px solid color-mix(in srgb, var(--warning) 35%, transparent); }
+  .contrib { margin: .35rem 0 .2rem; }
+  .contrib .bar { display: flex; height: 8px; border-radius: 3px; overflow: hidden; gap: 1px; }
+  .contrib .leg { display: flex; flex-wrap: wrap; gap: .1rem .7rem; font-size: .66rem; color: var(--muted); margin-top: .25rem; font-family: var(--font-mono); }
+  .contrib .leg i { display: inline-block; width: .5rem; height: .5rem; border-radius: 2px; margin-right: .25rem; vertical-align: -.02rem; }
+  .key { display: flex; gap: .8rem; font-size: .64rem; color: var(--muted); margin: .25rem 0 .1rem; }
+  .key i { display: inline-block; width: 6px; height: 10px; margin-right: .25rem; vertical-align: -.1rem; }
+  .closed .dayrow { opacity: .55; }
+  .big { font-size: .92rem !important; }
+  .phone.lg { font-size: 130%; }
+  .phone.lg .card .val { font-size: 1.25rem; }
+  .phone.lg .grid { grid-template-columns: 1fr; }
+  .phone.lg .card { display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
+  .phone.lg .card .pill { grid-column: 1 / -1; justify-self: start; }
+</style></head>
+<body>
+<h1 class="mock-title">E · A combined proposal, after the design review</h1>
+<p class="mock-idea">This combines A1's grid with the hero's $ and % chip (B2) and buckets in $. It adds a today-only sparkline, a «what moved today» contribution bar (it reconciles % and $), and market sessions as chips under the ticker instead of clocks. Activity shows only as a banner when something is open, then come Upcoming (now keyed) and Movements. The % switch is labelled «Δ $ | Δ %» so it can't be read as a currency.</p>
+<div class="mock-stage" id="stage"></div>
+<script>
+const B = MOCK.buckets, nw = B[0], rest = B.slice(1);
+const A = (n) => `<span class="d ${cls(n)}">${fmt(n, { sign: true })}</span>`;
+const chip = (p) => `<span class="chip ${p ? cls(p) : "flat"}" style="color:${p > 0 ? "#bbf7d0" : p < 0 ? "#fecaca" : ""}">${pct(p, { arrow: false, plus: p > 0 })}</span>`;
+const ticker = `<div class="ticker"><span>UNO-A <b>95.594,7</b> <span class="neg">▼0,89%</span></span><span>SPY <b>681,20</b> <span class="pos">▲0,62%</span></span><span>000660.KS <b>915,00</b></span></div>`;
+const frame = (label, body, notes, pre = "", cl = "") => `<div><p class="mock-frame-label">${label}</p><div class="phone ${cl}">${ticker}${pre}<div class="phone-body">${body}</div></div><ul class="note">${notes.map(n => `<li>${n}</li>`).join("")}</ul></div>`;
+const sessOpen = `<div class="sess"><span class="o">● Santiago 3 h 30</span><span class="o">● NYSE 5 h 30</span><span class="c">○ KRX Mon 09:00</span></div>`;
+const sessClosed = `<div class="sess"><span class="c">○ Santiago Mon 09:30</span><span class="c">○ NYSE Mon 09:30</span><span class="c">○ KRX Mon 09:00</span></div>`;
+const banner = `<div class="banner"><span class="dot" style="background:var(--warning)"></span><span style="flex:1">2 need attention · Lider login, Checking 2026-11</span><span class="muted">›</span></div>`;
+const intraday = `<svg class="spark" viewBox="0 0 300 44" preserveAspectRatio="none">
+  <line x1="0" x2="300" y1="30" y2="30" stroke="#2a3544" stroke-dasharray="3 3"/>
+  <path d="M0 30 L15 31 L30 29 L45 27 L60 28 L75 24 L90 22 L105 23 L120 19 L135 16 L150 17 L165 13 L180 12" fill="none" stroke="#e2e8f0" stroke-width="1.6"/>
+  <path d="M0 30 L15 31 L30 29 L45 27 L60 28 L75 24 L90 22 L105 23 L120 19 L135 16 L150 17 L165 13 L180 12 L180 44 L0 44Z" fill="rgba(52,211,153,.12)"/>
+  <circle cx="180" cy="12" r="2.5" fill="#34d399"/><text x="300" y="40" fill="#8b98a8" font-size="9" text-anchor="end" font-family="JetBrains Mono">16:00</text><text x="2" y="40" fill="#8b98a8" font-size="9" font-family="JetBrains Mono">09:30</text></svg>`;
+const parts = [["ret", 77410], ["brk", 1110890], ["re", 31204]];
+const contrib = `<div class="contrib"><div class="lbl" style="margin-bottom:.2rem">What moved today</div><div class="bar">${parts.map(([s, v]) => `<span style="flex:${v};background:var(--c-${s})"></span>`).join("")}</div>
+  <div class="leg">${[["brk", "Brokerage", 1110890], ["ret", "Retirement", 77410], ["re", "Real estate", 31204]].map(([s, l, v]) => `<span><i style="background:var(--c-${s})"></i>${l} ${fmt(v, { sign: true })}</span>`).join("")}</div></div>`;
+const grid = (closed) => `<div class="grid">${rest.map(b => `<div class="card"><span class="pill ${b.slug}">${b.label}</span><span class="val">${fmt(b.value)}</span>
+  ${b.liability ? `<div class="row"><span class="k">due</span><span class="d muted">in 3 days · 22 / 25</span></div>` : closed
+  ? `<div class="row"><span class="k">Month</span>${A(b.month)}</div><div class="row dayrow"><span class="k">Fri</span>${A(b.day)}</div>`
+  : `<div class="row"><span class="k">Day</span>${A(b.day)}</div><div class="row"><span class="k">Month</span>${A(b.month)}</div>`}</div>`).join("")}</div>`;
+const upcoming = `<div class="sec">Upcoming <small>↗</small></div>
+  <div class="key"><span><i style="border:1px solid var(--muted)"></i>card close</span><span><i style="background:var(--text)"></i>payment / income</span><span><i style="background:var(--accent);width:2px"></i>today</span></div>
+  <div class="ruler"><span class="today" style="left:2%"></span><i class="cc" style="left:20%;height:16px"></i><i style="left:34%;height:24px"></i><i class="cc" style="left:41%;height:10px"></i><i style="left:78%;height:8px"></i></div>
+  ${MOCK.upcoming.slice(0, 3).map(([a, w, v, k]) => `<div class="li"><span class="ell">${a}<div class="sub">${w}${k === "cc" ? " · billed so far" : ""}</div></span><span class="mono ${k === "in" ? "pos" : ""}">${v}</span></div>`).join("")}`;
+const moves = `<div class="sec">Latest movements <small>↗</small></div>${MOCK.moves.slice(0, 4).map(([a, s, v, c]) => `<div class="li"><span class="ell">${a}<div class="sub">${s}</div></span><span class="mono ${c}">${v}</span></div>`).join("")}`;
+const heroOpen = `<div class="hero"><div class="row"><span class="pill nw">Net worth</span><span class="d muted">today</span></div><span class="val">${fmt(nw.value)}</span>${intraday}
+  <div class="row"><span class="lbl">Day</span><span>${A(nw.day)} ${chip(nw.dayPct)}</span></div>
+  <div class="row"><span class="lbl">Month</span><span>${A(nw.month)} ${chip(nw.monthPct)}</span></div>${contrib}</div>`;
+const heroClosed = `<div class="hero closed"><div class="row"><span class="pill nw">Net worth</span><span class="d muted">markets closed · last Fri</span></div><span class="val">${fmt(nw.value)}</span>
+  <div class="row"><span class="lbl big" style="color:var(--text)">Month</span><span>${A(nw.month)} ${chip(nw.monthPct)}</span></div>
+  <div class="row dayrow"><span class="lbl">Fri</span><span>${A(nw.day)} ${chip(nw.dayPct)}</span></div>
+  <div class="row dayrow"><span class="lbl">Year</span><span>${A(nw.year)} ${chip(nw.yearPct)}</span></div></div>`;
+document.getElementById("stage").innerHTML = [
+  frame("<b>E1 · A weekday with markets open.</b> Session chips, the attention banner, the hero for today, what moved, the grid, Upcoming, Movements. Charts follow (C1).", heroOpen + grid(false) + upcoming + moves,
+    ["A tap on a card opens the C4 sheet (one meaning for a tap; no flip gesture).", "The bar shows each bucket's share of today's net-worth move: brokerage's 4,49 % is most of today's pesos, while real estate barely moves.", "Healthy runs never show here; the banner disappears when nothing is open."], sessOpen + banner),
+  frame("<b>E2 · Weekend: markets closed.</b> The day rows would all be ◆0, so Month leads, Friday is dimmed under it, and the hero adds Year. There's no sparkline.", heroClosed + grid(true) + upcoming,
+    ["The rule is the server's: «the day the last session closed», not a client guess.", "Every session chip says when it opens next."], sessClosed),
+  frame("<b>E3 · Larger text (130 %).</b> A 12-digit balance no longer fits half a phone, so the grid falls back to one row per bucket: value left, Day and Month right.", heroOpen.replace(intraday, "").replace(contrib, "") + grid(false),
+    ["This switches on a container query on the card's width, not on a device check.", "All targets are at least 44 px tall (whole rows tap)."], sessOpen, "lg"),
+].join("");
+</script>
+</body></html>

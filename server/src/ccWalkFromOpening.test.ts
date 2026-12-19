@@ -8,7 +8,7 @@ import { createManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
 import { ccOwedByCurrencyAtYmd, ccOwedNativeValueClp } from "./ccOwedWalk.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
-import { CREDIT_CARD_GROUP_SLUG } from "./liabilitiesGlance.js";
+import { CREDIT_CARD_GROUP_SLUG } from "./navTreeModel.js";
 import { linkedCreditCardClpForCashCardAsOf } from "./liabilityTree.js";
 import { latestCreditCardDisplayedBalance } from "./valuationLatest.js";
 import { convertValue } from "./valueConvert.js";

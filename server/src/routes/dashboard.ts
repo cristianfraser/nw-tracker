@@ -46,6 +46,9 @@ import {
 import { writeHandler } from "../inputError.js";
 import { recurringPaymentCreateSchema } from "nw-tracker-contracts/requests/dashboard";
 import { requestDisplayUnit } from "../displayUnits.js";
+import { dashboardClocksPutSchema } from "nw-tracker-contracts/requests/dashboardClocks";
+import { listDashboardClocks, listMarketOptions, replaceDashboardClocks } from "../dashboardClocks.js";
+import { HERO_SERIES_DEFAULT_DAYS, HERO_SERIES_MAX_DAYS, buildHeroSeries } from "../heroSeries.js";
 
 export function registerDashboardRoutes(app: express.Express): void {
 app.get("/api/dashboard/nav-snapshot", async (req, res) => {
@@ -127,6 +130,36 @@ app.get("/api/dashboard/overview-daily", async (req, res) => {
     return;
   }
   res.json(getDashboardOverviewDaily(unit, days));
+});
+
+/**
+ * The home hero's sparkline: net worth per calendar day in the unit, read from the cached
+ * overview-daily payload (`days` 1..365, default 30), so a window change refetches nothing else.
+ */
+app.get("/api/dashboard/hero-series", (req, res) => {
+  const unit = requestDisplayUnit(req.query, { surface: "/api/dashboard/hero-series" });
+  const days = req.query.days != null ? Number(req.query.days) : HERO_SERIES_DEFAULT_DAYS;
+  if (!Number.isInteger(days) || days < 1 || days > HERO_SERIES_MAX_DAYS) {
+    res.status(400).json({ error: `days must be 1..${HERO_SERIES_MAX_DAYS}` });
+    return;
+  }
+  res.json(buildHeroSeries(unit, days));
+});
+
+/** The person's world clocks with each market's session state now (`dashboardClocks.ts`). */
+app.get("/api/dashboard/clocks", (_req, res) => {
+  res.json(listDashboardClocks());
+});
+
+/** Replaces the clocks with the full ordered list (the demo is read-only by its middleware). */
+app.put("/api/dashboard/clocks", writeHandler((req, res) => {
+  replaceDashboardClocks(parseBody(dashboardClocksPutSchema, req));
+  res.json(listDashboardClocks());
+}));
+
+/** The markets a clock may follow (the settings picker). */
+app.get("/api/markets", (_req, res) => {
+  res.json({ markets: listMarketOptions() });
 });
 
 /**

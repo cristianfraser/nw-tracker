@@ -197,6 +197,18 @@ export interface NavCardMetricsDto {
   parent_pct: NavPctByPeriod;
   /** The liquidated rows of the node's accounts table, grouped as one row (absent: none). */
   liquidated?: NavLiquidatedRowsDto;
+  /**
+   * The Pasivos credit-card node only: the pay-by dates of the facturaciones still owed, earliest
+   * first, one per distinct day, with the days from today (Chile) — negative when past. Absent when
+   * nothing is owed. The card shows «due in N days · 22 / 25» from it; the client does no date math.
+   */
+  upcoming_due?: NavCardUpcomingDue[];
+}
+
+export interface NavCardUpcomingDue {
+  due_iso: string;
+  days_until: number;
+  overdue: boolean;
 }
 
 /** Mirror of server `NavLiquidatedRowsDto`. */
@@ -545,3 +557,43 @@ export interface DailySeriesResponse {
    */
   chart_end_ymd?: string;
 }
+
+/** A market's session at the request instant, for a dashboard clock. */
+export type DashboardClockSession = {
+  /** `unknown`: the market's calendar has no sessions on file for the days asked about (a tooltip says so). */
+  state: "open" | "closed" | "unknown";
+  /** The next change of state (ISO instant); null for a market that never closes or has no next edge on file. */
+  next_edge_at: string | null;
+  next_edge: "open" | "close" | null;
+  /** The next close's local time (HH:MM, the market's zone), with `next_edge` = `close`. */
+  closes_local?: string;
+  /** The next open's local time (HH:MM, the market's zone), with `next_edge` = `open`. */
+  opens_local?: string;
+};
+
+export type DashboardClockDto = {
+  id: number;
+  position: number;
+  label: string;
+  time_zone: string;
+  market_id: string | null;
+  /** The market's exchange name (a proper noun, not translated); null without a market. */
+  market_label: string | null;
+  shown: boolean;
+  /** Null for a clock with no market. */
+  session: DashboardClockSession | null;
+};
+
+/** `GET /api/dashboard/clocks` and the answer of `PUT`. */
+export type DashboardClocksPayload = { clocks: DashboardClockDto[] };
+
+/** `GET /api/markets`: the markets a clock may follow. */
+export type MarketOptionDto = { id: string; label: string; time_zone: string };
+export type MarketsPayload = { markets: MarketOptionDto[] };
+
+/** `GET /api/dashboard/hero-series?unit=&days=`: net-worth daily points in the unit (days with no value left out). */
+export type HeroSeriesPayload = {
+  unit: string;
+  days: number;
+  points: { as_of_date: string; value: number }[];
+};

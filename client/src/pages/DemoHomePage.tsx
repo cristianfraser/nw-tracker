@@ -13,6 +13,8 @@ import {
   type DashboardFold,
 } from "../dashboardFold";
 import { DASHBOARD_ALIAS_PATH } from "../dashboardPath";
+import { dashboardPreviewEndTile } from "../dashboardLayout";
+import { useLayoutTier, type LayoutTier } from "../useIsNarrowViewport";
 import { skipNextScrollRestore } from "../useScrollMemory";
 import { DEMO_REPO_URL } from "../components/layout/DemoTour";
 import { AboutArchitecture } from "../components/demo/AboutArchitecture";
@@ -84,17 +86,19 @@ function layoutTop(el: HTMLElement): number {
 }
 
 /**
- * The About preview's height: the dashboard down to the end of its net-worth chart (legend
- * included), measured in the untransformed layout and kept current as the chart loads or resizes.
+ * The About preview's height: the dashboard down to the end of its tier's last first-screen tile
+ * (the net-worth chart, legend included, on desktop; «Upcoming» on a phone,
+ * `dashboardPreviewEndTile`), measured in the untransformed layout and kept current as it loads or
+ * resizes.
  */
-function usePreviewHeight(frameRef: RefObject<HTMLDivElement | null>): number | null {
+function usePreviewHeight(frameRef: RefObject<HTMLDivElement | null>, tier: LayoutTier): number | null {
   const [height, setHeight] = useState<number | null>(null);
   // The cleanup below disconnects both observers.
   // react-doctor-disable-next-line react-doctor/effect-needs-cleanup
   useEffect(() => {
     const frame = frameRef.current;
     if (!frame) return;
-    // The chart tile's size, and everything above it: the cards strip grows when its real numbers
+    // The end tile's size, and everything above it: the cards strip grows when its real numbers
     // replace the placeholders, which moves the chart down without resizing it.
     const observed = new Map<string, HTMLElement>();
     const watch = (selector: string): HTMLElement | null => {
@@ -110,7 +114,7 @@ function usePreviewHeight(frameRef: RefObject<HTMLDivElement | null>): number | 
     };
     const measure = () => {
       watch('[data-tile="strip"]');
-      const tile = watch('[data-tile="net-worth-chart"]');
+      const tile = watch(`[data-tile="${dashboardPreviewEndTile(tier)}"]`);
       if (!tile) return;
       setHeight(layoutTop(tile) + tile.offsetHeight - layoutTop(frame) + PREVIEW_BOTTOM_GAP_PX);
     };
@@ -124,7 +128,7 @@ function usePreviewHeight(frameRef: RefObject<HTMLDivElement | null>): number | 
       ro.disconnect();
       mo.disconnect();
     };
-  }, [frameRef]);
+  }, [frameRef, tier]);
   return height;
 }
 
@@ -147,7 +151,8 @@ export function DemoHomePage() {
   // load of /dashboard renders them at once. Coming back to About drops them again, so every move
   // in animates the first screen alone.
   const [full, setFull] = useState(!about);
-  const previewHeight = usePreviewHeight(frameRef);
+  const tier = useLayoutTier();
+  const previewHeight = usePreviewHeight(frameRef, tier);
   // Leaving a scrolled About: the page stays in its About state (pinned preview, text fading out)
   // until it is back at the top, and only then is the preview released and moved in. Decided while
   // rendering the route change, so the dashboard state never reaches the screen first.

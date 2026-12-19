@@ -60,7 +60,8 @@
   gap: 0.5rem;
 }
 
-/* The dashboard's two stacks. Below the big-desktop tier the containers vanish
+/* The dashboard's two stacks (both desktop tiers; the phone renders its tiles flat in its own
+   order, dashboardLayout.ts). Below the big-desktop tier the containers vanish
    (`display: contents`) and their tiles are page-grid items in DOM order; from 1440 the main
    stack takes the first 8 columns and the rail the last 4, side by side, each its own column of
    rows, so a long rail never opens whitespace inside the main stack. The wide tables follow
@@ -184,9 +185,10 @@
   }
 }
 
-/* The home «Flujos» periods and «Upcoming»: one wrapper, one row whenever both fit — the
-   periods at their own width, «Upcoming» taking the rest down to 19rem (what it needs to keep
-   a payment on one line) — and stacked otherwise: on a narrow phone, and always in the rail. */
+/* The home «Flujos» periods and «Upcoming» on both desktop tiers: one wrapper, one row whenever
+   both fit — the periods at their own width, «Upcoming» taking the rest down to 19rem (what it
+   needs to keep a payment on one line) — and stacked otherwise (always in the rail). The phone
+   renders the two as tiles of their own, «Upcoming» first (dashboardLayout.ts). */
 .dashboard-flows-pair {
   display: flex;
   flex-wrap: wrap;
@@ -204,6 +206,27 @@
 
 .dashboard-flows-pair>:last-child {
   flex: 1 1 19rem;
+}
+
+/* The big desktop: the activity feed beside the periods (gap ②), in the pair's first slot; it
+   drops under the periods when the rail is too narrow for both. */
+.dashboard-flows-pair>.dashboard-flows-feed-row {
+  flex: 1 1 100%;
+}
+
+.dashboard-flows-feed-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--row-gap) var(--gutter);
+  align-items: flex-start;
+}
+
+.dashboard-flows-feed-row>:first-child {
+  flex: 0 1 auto;
+}
+
+.dashboard-flows-feed-row>:last-child {
+  flex: 1 1 12rem;
 }
 
 /* Small desktop: a dashboard tile that shares its row (`PageGridTile` `smallSpan`) spans half the

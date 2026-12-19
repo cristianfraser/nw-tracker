@@ -22,6 +22,7 @@ import { resolveNavTreeLabel } from "../../sidebarNavFromApi";
 import type { DashboardResponse, NavTreeNodeDto } from "../../types";
 import type { DisplayUnit } from "../../queries/keys";
 import { offHoursPriceOfNavValue } from "../offHours/OffHoursMark";
+import { navCardPct, navNodeShowsPct } from "../../navCardPct";
 
 type StripDash = Pick<
   DashboardResponse,
@@ -46,6 +47,8 @@ type NavSummaryCardProps = {
   /** The payload's unit (every figure of `dash` is in it). */
   unit: DisplayUnit;
   animated: boolean;
+  /** Whether the card shows a % (false for a liability). */
+  showsPct: boolean;
 };
 
 /**
@@ -59,9 +62,14 @@ function NavSummaryCard({
   to,
   unit,
   animated,
+  showsPct,
 }: NavSummaryCardProps) {
   const value = navParentMainValue(dash, node);
-  const metricsByPeriod = requireNavCardMetrics(dash, node).parent;
+  const entry = requireNavCardMetrics(dash, node);
+  const metricsByPeriod = entry.parent;
+  // The summary card shows the `parent` metrics, so its % is the matching `parent_pct`.
+  const pct = showsPct ? navCardPct(entry, "parent") : undefined;
+  const offHours = offHoursPriceOfNavValue(entry.value);
   return (
     <CompactEntityCard
       label={label}
@@ -70,19 +78,36 @@ function NavSummaryCard({
       value={value}
       unit={unit}
       animated={animated}
-      offHours={offHoursPriceOfNavValue(requireNavCardMetrics(dash, node).value)}
+      offHours={offHours}
       valueVariant="main"
+      sheet={
+        dash.pending
+          ? undefined
+          : {
+              title: label ?? resolveNavTreeLabel(node),
+              to,
+              value,
+              unit,
+              metricsByPeriod,
+              pct,
+              fxMissing: entry.value.fx_missing,
+              syncStale: entry.value.sync_stale,
+              offHours,
+            }
+      }
       valueDelta={
         <CardValueDayPl
           metricsByPeriod={metricsByPeriod}
+          pct={pct}
           unit={unit}
           animated={animated}
-          offHours={offHoursPriceOfNavValue(requireNavCardMetrics(dash, node).value)}
+          offHours={offHours}
         />
       }
       metrics={
         <DashboardCardGroupMetrics
           metricsByPeriod={metricsByPeriod}
+          pct={pct}
           unit={unit}
           animated={animated}
         />
@@ -205,6 +230,7 @@ export const PortfolioNavEntityCardsStrip = memo(function PortfolioNavEntityCard
               label={parentLabel}
               unit={unit}
               animated={animated}
+              showsPct={navNodeShowsPct(parentNavNode)}
             />
           )
         }
@@ -218,6 +244,7 @@ export const PortfolioNavEntityCardsStrip = memo(function PortfolioNavEntityCard
               to={hub.route_path?.trim() || undefined}
               unit={unit}
               animated={animated}
+              showsPct={navNodeShowsPct(hub)}
             />
           ),
         }))}
@@ -228,6 +255,7 @@ export const PortfolioNavEntityCardsStrip = memo(function PortfolioNavEntityCard
               navChildren={detailChildren}
               unit={unit}
               animated={animated}
+              parentShowsPct={navNodeShowsPct(parentNavNode)}
             />
           ) : null
         }

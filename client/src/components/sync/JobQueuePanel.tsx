@@ -10,16 +10,10 @@ import { useJobActionMutation } from "../../queries/hooks";
 import { MessageList } from "../messages/MessageList";
 import { jobRowAnchor } from "./jobRowAnchor";
 import { loadableClass } from "../ui/Loadable";
-import { OpenRow, OpenRows, RowFacts, StatusWord, type StatusTone } from "../ui/OpenRows";
+import { OpenRow, OpenRows, RowFacts, StatusWord } from "../ui/OpenRows";
+import { jobStatusTone } from "./statusTones";
 import { formatWhen } from "../../storedInstant";
 import styles from "./SyncLogStatusPanel.module.css";
-
-function statusTone(job: JobView): StatusTone {
-  if (job.status === "done") return "ok";
-  if (job.status === "running" || job.status === "queued") return "active";
-  if (job.status === "failed" || job.status === "lost") return "bad";
-  return "muted";
-}
 
 function kindLabel(t: TFunction, slug: string): string {
   return t(`importSync.jobs.kinds.${slug}`);
@@ -80,7 +74,7 @@ function JobStatus({ job }: { job: JobView }) {
   }
   return (
     <>
-      <StatusWord tone={statusTone(job)}>{t(`importSync.jobs.status.${job.status}`)}</StatusWord>
+      <StatusWord tone={jobStatusTone(job)}>{t(`importSync.jobs.status.${job.status}`)}</StatusWord>
       {flag ? <> · {flag}</> : null}
     </>
   );

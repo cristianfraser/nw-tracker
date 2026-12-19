@@ -600,6 +600,28 @@
     "liabilitiesCoverageOwed": "Total adeudado"
   },
   "dashboard": {
+    "activity": {
+      "title": "Actividad",
+      "openCount": "Abiertas: {{count}}",
+      "empty": "Nada que informar.",
+      "since": "Abierta desde {{time}}",
+      "banner": "Requiere atención ({{count}}) · {{titles}}",
+      "bannerLabel": "Requiere atención ({{count}}): {{titles}}. Abrir la página de actividad"
+    },
+    "cardChange": {
+      "day": "Día",
+      "month": "Mes",
+      "year": "Año",
+      "total": "Total",
+      "shortThousandsMm": "mil"
+    },
+    "cardSheet": {
+      "details": "Detalle: {{name}}",
+      "openPage": "Abrir página ›",
+      "period": "Período",
+      "deposits": "Depósitos",
+      "change": "P/L"
+    },
     "breakdownMore": "+{{count}} más",
     "breakdownOpen": "Mostrar las líneas bajo {{name}}",
     "breakdownClose": "Ocultar las líneas bajo {{name}}",
@@ -4271,6 +4293,16 @@
   },
   "panelSettings": {
     "display": {
+      "changeDisplay": "Cambios como",
+      "changeDisplayWhat": "El P/L del día, mes, año y total en las tarjetas y su detalle.",
+      "changeDisplayBoth": "Ambos",
+      "changeDisplayAbsName": "Monto",
+      "changeDisplayPctName": "Porcentaje",
+      "shortAmounts": "Montos cortos",
+      "shortAmountsWhat": "Con «Ambos», cómo se escribe un cambio de miles o millones de pesos.",
+      "shortAmountsOff": "No",
+      "pctDecimals": "Decimales del %",
+      "pctDecimalsWhat": "Decimales de un cambio en %.",
       "title": "Visualización",
       "languageWhat": "Todos los textos y los nombres de los meses.",
       "numberFormatWhat": "Cómo se escriben y se ingresan los montos.",

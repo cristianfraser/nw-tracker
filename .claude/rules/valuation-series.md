@@ -79,6 +79,9 @@ paths:
 - **A card line's label is the account's name** (rows carry no `nav_label`; strip breakdowns and accounts table read `name`; no kind-slug short labels). The real-estate card lists several properties at the first level with valor and hipoteca under each (`buildRealEstateCardBreakdown`); one property keeps head line = property.
 - **A hub the strip spreads into children's cards gets its own summary card in row 1.** `portfolioStripSummaryHubs` (`portfolioNavFromApi.ts`, same predicate that spreads the hub) adds one per such hub, from the tree, never a slug, drawn by the same `NavSummaryCard` as the hub page's hero (`parent` variant + `value.parent` via `navParentMainValue`), so home Inversiones ≡ `/inversiones`. With several summary cards each is titled (the page's own too). Row 1 holds only summary cards; on desktop the next card starts a new row (`cards.css`).
 
+- **Hero sparkline (`heroSeries.ts`).** `GET /api/dashboard/hero-series?unit=&days=` (`days` 1..365, default 30) → `{unit, days, points: [{as_of_date, value}]}`: the net-worth line of the cached overview-daily payload (`getDashboardOverviewDaily`, the same builder and live last point), a day with no value left out. It never re-derives; the client only draws it.
+- **The credit-card card's «due in N days» (`ccUpcomingDue.ts`).** The Pasivos credit-card node's `card_metrics_by_slug` entry carries `upcoming_due: [{due_iso, days_until, overdue}]` — the distinct pay-by days of the facturaciones still owed (the home «Upcoming» rows, `buildDashboardCcUpcomingPayments`), earliest first, `days_until` from Chile today (negative when past); absent when nothing is owed. Callers pass it as `upcomingDueBySlug` to `buildNavCardMetricsBySlug`.
+
 ## Net-worth portfolio tree (`portfolio_groups`)
 
 - **Single nav tree** from `net_worth`: sidebar and group pages use `portfolio_group_items` (`accountIdsInPortfolioGroup` in `server/src/portfolioGroupTree.ts`).
