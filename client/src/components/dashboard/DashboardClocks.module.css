@@ -42,6 +42,14 @@
 .offset {
   color: var(--muted);
   white-space: nowrap;
+  font-size: 0.75em;
+}
+
+/* The city with its UTC offset beside it, smaller. */
+.head {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3em;
 }
 
 .tip {
@@ -51,30 +59,36 @@
   white-space: nowrap;
 }
 
-/* Desktop (gap ① of the summary row, `.cards-summary__aside`): the city over the time over the
-   offset, the clocks side by side at the row's right edge. */
+/* Desktop (gap ① of the summary row, `.cards-summary__aside`): the row split in as many equal
+   parts as there are clocks, each clock centred in its part (city and offset over time, left-aligned with each other), its
+   time sized to the part's width. */
 .row {
-  justify-content: flex-end;
-  gap: 1.5rem;
+  flex: 1 1 auto;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.row .clock {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .row .face {
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.2rem;
+  gap: 0.3rem;
   line-height: 1;
 }
 
 .row .city {
-  font-size: var(--font-size-card-label);
+  font-size: clamp(var(--font-size-card-label), 9cqi, 1.1rem);
 }
 
 .row .time {
-  font-size: 1.05rem;
-}
-
-.row .offset {
-  font-size: var(--font-size-card-meta);
+  font-size: clamp(1.05rem, 24cqi, 2.6rem);
 }
 
 /* The phone: one line atop the page, above the activity banner, scrolling with it; sideways when

@@ -292,9 +292,8 @@ const SHORT_FORM_MILLION_DECIMALS: Record<Exclude<ShortAmountForm, "off">, numbe
 
 /**
  * A change written short, for NumberFlow (no sign, no currency; ▲▼ and colour give the
- * direction): «1,22M», «131k» — or with the Chilean `mm` form «1,2 MM», «131 mil» (the suffix
- * worded by language). Null when the change stays in full: the form is `off`, the amount is
- * under a thousand, or the currency prints decimals (dollars, euros: their changes are short
+ * direction): «1,22M» — or with the Chilean `mm` form «1,2 MM». Null when the change stays in
+ * full: the form is `off`, the amount is under a million (it fits a card whole), or the currency prints decimals (dollars, euros: their changes are short
  * already). Only a currency without decimals — pesos — reaches millions in a card's change.
  */
 export function shortChangeNumberFlowParts(
@@ -310,14 +309,10 @@ export function shortChangeNumberFlowParts(
   if (form === "off" || !Number.isFinite(n)) return null;
   if (currencyFormatInfo(unit).displayDigits > 0) return null;
   const abs = Math.abs(Math.round(n));
+  // Under a million the change fits a card whole, so only millions go short.
+  if (abs < 1_000_000) return null;
   const band = magnitudeBand(abs, () => 0, () => SHORT_FORM_MILLION_DECIMALS[form]);
-  if (band.suffix === "") return null;
-  const suffix =
-    form === "mm"
-      ? band.suffix === "M"
-        ? "\u00A0MM"
-        : `\u00A0${i18n.t("dashboard.cardChange.shortThousandsMm")}`
-      : band.suffix;
+  const suffix = form === "mm" ? "\u00A0MM" : band.suffix;
   return {
     value: roundTo(band.mantissa, band.frac),
     suffix,

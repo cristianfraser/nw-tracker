@@ -650,8 +650,7 @@
       "day": "Day",
       "month": "Month",
       "year": "Year",
-      "total": "Total",
-      "shortThousandsMm": "k"
+      "total": "Total"
     },
     "cardSheet": {
       "details": "Details: {{name}}",
@@ -4402,7 +4401,7 @@
       "changeDisplayAbsName": "Amount",
       "changeDisplayPctName": "Percent",
       "shortAmounts": "Short amounts",
-      "shortAmountsWhat": "With «Both», how a change in thousands or millions of pesos is written.",
+      "shortAmountsWhat": "With «Both», how a change of a million pesos or more is written.",
       "shortAmountsOff": "Off",
       "pctDecimals": "% decimals",
       "pctDecimalsWhat": "Decimals of a % change.",

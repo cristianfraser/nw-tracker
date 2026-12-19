@@ -21,12 +21,10 @@ describe("formatShortChange", () => {
     expect(formatShortChange(1_219_504, "clp", "mm")).toBe("1,2\u00A0MM");
   });
 
-  it("writes thousands whole, and promotes a figure that rounds to 1.000k to millions", () => {
-    expect(formatShortChange(131_420, "clp", "m2")).toBe("131k");
-    expect(formatShortChange(-131_420, "clp", "m1")).toBe("131k");
-    // Vitest runs in Spanish: the Chilean form says «mil».
-    expect(formatShortChange(131_420, "clp", "mm")).toBe("131\u00A0mil");
-    expect(formatShortChange(999_600, "clp", "m2")).toBe("1,00M");
+  it("keeps a change under a million in full", () => {
+    expect(formatShortChange(131_420, "clp", "m2")).toBeNull();
+    expect(formatShortChange(-999_600, "clp", "mm")).toBeNull();
+    expect(formatShortChange(1_000_000, "clp", "m2")).toBe("1,00M");
   });
 
   it("follows the decimal separator", () => {

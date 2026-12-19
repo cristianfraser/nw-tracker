@@ -1787,8 +1787,7 @@
       "day": { "en": "Day", "es": "Día" },
       "month": { "en": "Month", "es": "Mes" },
       "year": { "en": "Year", "es": "Año" },
-      "total": { "en": "Total", "es": "Total" },
-      "shortThousandsMm": { "en": "k", "es": "mil" }
+      "total": { "en": "Total", "es": "Total" }
     },
     "cardSheet": {
       "details": { "en": "Details: {{name}}", "es": "Detalle: {{name}}" },
@@ -13568,7 +13567,7 @@
       "changeDisplayAbsName": { "en": "Amount", "es": "Monto" },
       "changeDisplayPctName": { "en": "Percent", "es": "Porcentaje" },
       "shortAmounts": { "en": "Short amounts", "es": "Montos cortos" },
-      "shortAmountsWhat": { "en": "With «Both», how a change in thousands or millions of pesos is written.", "es": "Con «Ambos», cómo se escribe un cambio de miles o millones de pesos." },
+      "shortAmountsWhat": { "en": "With «Both», how a change of a million pesos or more is written.", "es": "Con «Ambos», cómo se escribe un cambio de un millón de pesos o más." },
       "shortAmountsOff": { "en": "Off", "es": "No" },
       "pctDecimals": { "en": "% decimals", "es": "Decimales del %" },
       "pctDecimalsWhat": { "en": "Decimals of a % change.", "es": "Decimales de un cambio en %." },

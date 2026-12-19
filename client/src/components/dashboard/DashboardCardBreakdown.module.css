@@ -160,10 +160,10 @@
 }
 
 /* A line whose whole row folds its group (`rowToggles`: the phone card, the card sheet): one
-   button at least 26px tall, a caret in front of the label, no button chrome. */
+   button 22px tall, a caret in front of the label, no button chrome. */
 .rowToggle {
   width: 100%;
-  min-height: 26px;
+  min-height: 22px;
   padding: 0;
   border: 0;
   background: none;
@@ -207,4 +207,11 @@
 
 .dueOverdue {
   color: var(--negative);
+}
+
+/* The phone card keeps to its figures: no due line. */
+@media (max-width: 879px) {
+  .due {
+    display: none;
+  }
 }

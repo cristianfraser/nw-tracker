@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { cn } from "../../cn";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import {
@@ -8,6 +8,7 @@ import {
 } from "../../dashboardCardBreakdown";
 import {
   accountingCurrencyNumberFlowParts,
+  shortChangeNumberFlowParts,
   currencyHasAdaptiveCardDecimals,
   minAdaptiveUsdFractionDigits,
 } from "../../format";
@@ -118,12 +119,15 @@ export const DepositedMetricFlow = memo(function DepositedMetricFlow({
   value,
   unit,
   animated,
+  short = false,
 }: {
   value: number | null;
   unit: DisplayUnit;
   animated: boolean;
+  /** Write a million or more short («$50,12M», `shortChangeNumberFlowParts`), negatives in parentheses. */
+  short?: boolean;
 }) {
-  useDisplayPreferences();
+  const { shortAmounts } = useDisplayPreferences();
   if (value == null) {
     return <span className={cn(styles.amount, styles.amountEmpty, "mono")}>—</span>;
   }
@@ -132,13 +136,59 @@ export const DepositedMetricFlow = memo(function DepositedMetricFlow({
       value={value}
       animated={animated}
       unit={unit}
-      mapDisplayValue={(n) => accountingCurrencyNumberFlowParts(n, unit, "bare")}
+      mapDisplayValue={(n) => {
+        const full = accountingCurrencyNumberFlowParts(n, unit, "bare");
+        const parts = short ? shortChangeNumberFlowParts(n, unit, shortAmounts) : null;
+        if (!parts) return full;
+        return { ...parts, prefix: full.prefix, suffix: `${parts.suffix}${full.suffix}` };
+      }}
       className={cn(styles.amount, "mono")}
       transformTiming={METRIC_TIMING.transformTiming}
       spinTiming={METRIC_TIMING.spinTiming}
     />
   );
 });
+
+/**
+ * A card row's figures stay whole while they fit; when they overlap, the deposits go short first
+ * (1), then the P/L too (2). A new width or display setting starts again whole.
+ */
+function useFitStage(): { ref: RefObject<HTMLDivElement | null>; value: number } {
+  const prefs = useDisplayPreferences();
+  const [value, setValue] = useState(0);
+  const ref = useRef<HTMLDivElement>(null);
+  const prefsKey = `${prefs.changeDisplay}|${prefs.shortAmounts}|${prefs.pctDecimals}|${prefs.decimalSeparator}`;
+  useLayoutEffect(() => {
+    setValue(0);
+  }, [prefsKey]);
+  useLayoutEffect(() => {
+    const row = ref.current;
+    if (!row) return;
+    let width = row.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (row.clientWidth !== width) {
+        width = row.clientWidth;
+        setValue(0);
+      }
+    });
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    const row = ref.current;
+    if (!row || value >= 2) return;
+    // The row box keeps its width; its two figures overlap inside it. Compare their drawn edges
+    // (zero-width pieces, like the screen-reader text, left out).
+    const [left, right] = [...row.children] as HTMLElement[];
+    if (!left || !right) return;
+    const rects = (el: HTMLElement) =>
+      [el, ...el.querySelectorAll("*")].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 1);
+    const leftEdge = Math.max(...rects(left).map((r) => r.right));
+    const rightEdge = Math.min(...rects(right).map((r) => r.left));
+    if (leftEdge > rightEdge - 4) setValue(value + 1);
+  });
+  return { ref, value };
+}
 
 /** One `deposits | Δ` row; labels are tooltips + visually-hidden text only. */
 function MetricsRow({
@@ -163,13 +213,16 @@ function MetricsRow({
   animated: boolean;
   dim?: boolean;
 }) {
+  const stage = useFitStage();
+  const shortDeposits = stage.value >= 1;
+  const shortDelta = stage.value >= 2;
   return (
-    <div className={cn(styles.row, dim && styles.rowDim)}>
+    <div ref={stage.ref} className={cn(styles.row, dim && styles.rowDim)}>
       <Tooltip content={depositedLabel}>
         <span className={styles.deposited}>
           <span className="visually-hidden">{depositedLabel}</span>
           {/* Only the P/L figures animate (and the card's balance); the deposits stay still. */}
-          <DepositedMetricFlow value={deposited} unit={unit} animated={false} />
+          <DepositedMetricFlow value={deposited} unit={unit} animated={false} short={shortDeposits} />
         </span>
       </Tooltip>
       <Tooltip content={deltaLabel}>
@@ -180,6 +233,7 @@ function MetricsRow({
             animated={animated}
             fractionDigits={deltaFractionDigits}
             unit={unit}
+            short={shortDelta}
           />
         </span>
       </Tooltip>

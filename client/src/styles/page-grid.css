@@ -209,7 +209,7 @@
 }
 
 /* The big desktop: the activity feed beside the periods (gap ②), in the pair's first slot; it
-   drops under the periods when the rail is too narrow for both. */
+   drops under the periods only when less than 8rem is left beside them. */
 .dashboard-flows-pair>.dashboard-flows-feed-row {
   flex: 1 1 100%;
 }
@@ -226,7 +226,8 @@
 }
 
 .dashboard-flows-feed-row>:last-child {
-  flex: 1 1 12rem;
+  flex: 1 1 8rem;
+  min-width: 0;
 }
 
 /* Small desktop: a dashboard tile that shares its row (`PageGridTile` `smallSpan`) spans half the

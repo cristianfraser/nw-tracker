@@ -67,7 +67,15 @@ export function PortfolioEntityCardsStrip({
             <div className={cn(SUMMARY_SHELL, compactStripClassName)}>{compactSlot}</div>
           ) : null}
           {summaryShells(summaryRow)}
-          {summaryAside != null ? <div className="cards-summary__aside">{summaryAside}</div> : null}
+          {summaryAside != null ? (
+            // From the cell after the last card to the row's end (an end alone would span one cell).
+            <div
+              className="cards-summary__aside"
+              style={{ gridColumnStart: (hasCompact ? 1 : 0) + summaryRow.length + 1 }}
+            >
+              {summaryAside}
+            </div>
+          ) : null}
         </div>
       ) : null}
       {hasDetails ? (

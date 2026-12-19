@@ -650,8 +650,7 @@
       "day": "Día",
       "month": "Mes",
       "year": "Año",
-      "total": "Total",
-      "shortThousandsMm": "mil"
+      "total": "Total"
     },
     "cardSheet": {
       "details": "Detalle: {{name}}",
@@ -4402,7 +4401,7 @@
       "changeDisplayAbsName": "Monto",
       "changeDisplayPctName": "Porcentaje",
       "shortAmounts": "Montos cortos",
-      "shortAmountsWhat": "Con «Ambos», cómo se escribe un cambio de miles o millones de pesos.",
+      "shortAmountsWhat": "Con «Ambos», cómo se escribe un cambio de un millón de pesos o más.",
       "shortAmountsOff": "No",
       "pctDecimals": "Decimales del %",
       "pctDecimalsWhat": "Decimales de un cambio en %.",

@@ -88,16 +88,14 @@
 }
 
 /* The summary row's empty cells right of its cards (`PortfolioEntityCardsStrip` `summaryAside`:
-   the dashboard's clocks, gap ①): from after the last card to the row's end, its content at the
-   top right. The card before it keeps the line that closes the row. Desktop only (the phone has
-   its own clock line). */
+   the dashboard's clocks, gap ①): from after the last card to the row's end, its content filling
+   it. The card before it keeps the line that closes the row. Desktop only (the phone has its own
+   clock line). */
 .cards-summary__aside {
   grid-column-end: -1;
   display: flex;
-  justify-content: flex-end;
-  align-items: flex-start;
+  align-items: stretch;
   min-width: 0;
-  padding-top: var(--space-xs);
 }
 
 @media (min-width: 880px) {

@@ -37,9 +37,11 @@ function DashboardClock({ clock, now }: { clock: DashboardClockDto; now: Date })
   // A clock's reading for a screen reader: the city, its time and offset, then (described) the tooltip.
   const body = (
     <span className={styles.face}>
-      <span className={styles.city}>{face.label}</span>
+      <span className={styles.head}>
+        <span className={styles.city}>{face.label}</span>
+        <span className={styles.offset}>{face.offset}</span>
+      </span>
       <span className={cn("mono", styles.time)}>{face.time}</span>
-      <span className={styles.offset}>{face.offset}</span>
     </span>
   );
   return (
