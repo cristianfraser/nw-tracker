@@ -557,7 +557,7 @@ non-dry runs with steps (the poll's runs and its unit runs), each step's label, 
 |---|---|---|
 | R2 | a loud failed step is `needs_owner` | `data_fix`, one by-hand option from a fixed table by kind (no personal value) |
 | R3 | one step label failed loudly in each of its last 3 recorded runs, spanning at least 2 h, any class | `code_bug`, one option, no code pointer (the report keeps no stack), every run as evidence |
-| R1 | every loud failed step is `transient`, and the unit failed in fewer than 3 runs in a row | `transient`, `expect_by` = the Chile day of the poll's next slot + 1 h, never before today |
+| R1 | every loud failed step is `transient`, the unit failed in fewer than 3 runs in a row, and that run is at most 2 h (hourly) / 26 h (nightly) old — an older one means the unit has not run since (a gate, a skip), and the rule would otherwise repeat every morning | `transient`, `expect_by` = the Chile day of the poll's next slot + 1 h, never before today |
 
 Anything else fires no rule: the «no coded rule fits» finding says the class was missing. A
 `transient` finding needs nothing more from the picker: the next passing run resolves the key, and a

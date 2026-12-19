@@ -15,15 +15,17 @@
  *   recorded it, spanning at least {@link REPEATED_MIN_SPAN_MS} (so a run of hourly retries alone is
  *   no streak), whatever its class → code bug, one option with no code pointer (an ingest step
  *   keeps no stack in its report).
- * - R1 transient: every loud failed step of that run is `transient` and the unit failed in fewer
- *   than {@link TRANSIENT_STREAK_CAP} runs in a row → transient, `expect_by` = the Chile day of the
+ * - R1 transient: every loud failed step of that run is `transient`, the unit failed in fewer
+ *   than {@link TRANSIENT_STREAK_CAP} runs in a row, and that run is recent ({@link RECENT_RUN_MS}
+ *   of the poll: one period plus a margin — an older one means the unit has not run since, a gate
+ *   or a skip, so «the next run passes it» would be said every morning) → transient, `expect_by` = the Chile day of the
  *   poll's next slot after the cut plus {@link NEXT_RUN_MARGIN_MS}, never before today; the key is
  *   resolved by that run passing, and picked again once `expect_by` passed while it is open.
  * - Anything else (an unclassified failure, a transient one past the cap that is not repeated per
- *   step) fires no rule: the «no coded rule fits» finding names what is missing.
+ *   step, a transient one the unit has not run since) fires no rule: the «no coded rule fits» finding names what is missing.
  */
 import type { IngestPollKind, IngestStepFailureClass } from "nw-tracker-contracts";
-import { chileCalendarTodayYmd, chileWallClockAt } from "../../chileDate.js";
+import { chileWallClockAt } from "../../chileDate.js";
 import { isLoudFailure, type DailyRunStep } from "../../dailyRunLog.js";
 import { parseIngestUnitConditionKey, pollUnitTable, unitRunHistory } from "../../ingestRunConditions.js";
 import { nextIngestSlotsAfter } from "../../ingestRunPolicy.js";
@@ -38,6 +40,8 @@ export const REPEATED_RUNS = 3;
 export const REPEATED_MIN_SPAN_MS = 2 * 60 * 60_000;
 /** R1: a transient failure in this many runs in a row or more is no longer read as transient. */
 export const TRANSIENT_STREAK_CAP = 3;
+/** R1: the failing run is at most this old when the triage reads it, per poll. */
+export const RECENT_RUN_MS: Readonly<Record<IngestPollKind, number>> = { hourly: 2 * 60 * 60_000, nightly: 26 * 60 * 60_000 };
 /** R1: the next run is expected to have recorded by its slot plus this. */
 const NEXT_RUN_MARGIN_MS = 60 * 60_000;
 
@@ -85,7 +89,7 @@ function cutIngestUnitSlice(key: string, now: Date = new Date()): IngestUnitSlic
     unit,
     unit_label: label,
     now: now.toISOString(),
-    today: chileCalendarTodayYmd(),
+    today: chileWallClockAt(now).ymd,
     next_slot: nextIngestSlotsAfter(now)[poll].toISOString(),
     runs,
   };
@@ -209,7 +213,8 @@ export function explainIngestUnit(slice: IngestUnitSlice): RulesFinding | null {
 
   // R1: every failure of the run is one its source called transient, and not for long.
   const streak = unitStreak(slice.runs);
-  if (failed.every((s) => s.failure_class?.class === "transient") && streak < TRANSIENT_STREAK_CAP) {
+  const recent = Date.parse(slice.now) - Date.parse(latest.recorded_at) <= RECENT_RUN_MS[slice.poll];
+  if (failed.every((s) => s.failure_class?.class === "transient") && streak < TRANSIENT_STREAK_CAP && recent) {
     const by = chileWallClockAt(new Date(Date.parse(slice.next_slot) + NEXT_RUN_MARGIN_MS)).ymd;
     const kinds = [...new Set(failed.map((s) => s.failure_class?.kind))].join(", ");
     return draft({
@@ -227,7 +232,7 @@ export const ingestUnitFamily = {
   cutSlice: (key: string) => cutIngestUnitSlice(key),
   explain: (slice: IngestUnitSlice) => explainIngestUnit(slice),
   missingEvidence:
-    "The failed step's structured class (failure_class on the run report's step, stated where the error is known): this failure was unclassified, or a transient one repeated without one step failing in enough runs to call it a bug. Read the run's pipeline and the poll's log.",
+    "The failed step's structured class (failure_class on the run report's step, stated where the error is known): this failure was unclassified, or a transient one repeated without one step failing in enough runs to call it a bug, or a transient one the unit has not run since (run the unit from the Activity page). Read the run's pipeline and the poll's log.",
 } satisfies TriageFamilyModule<IngestUnitSlice>;
 
 /** For tests: the slice at a given instant. */

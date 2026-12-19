@@ -53,6 +53,13 @@ describe("ingest-unit rules", () => {
     expect(f!.draft.expect_by).toBe("2030-03-10");
   });
 
+  it("R1 needs a recent failing run: a unit that has not run since is no transient", () => {
+    const s = slice([[failed("fetch Racional", TIMEOUT)]]);
+    s.now = "2030-03-12T15:00:00.000Z";
+    s.today = "2030-03-12";
+    expect(explainIngestUnit(s)).toBeNull();
+  });
+
   it("R1 stops at the streak cap", () => {
     const runs = Array.from({ length: TRANSIENT_STREAK_CAP }, (_, i) => [failed(`step ${i}`, TIMEOUT)]);
     expect(explainIngestUnit(slice(runs))).toBeNull();
