@@ -151,6 +151,25 @@ export function chileWallTimeToInstant(wall: string): Date {
   return new Date(at.getTime() + Number(m[4] ?? 0) * 1000);
 }
 
+const chileMinuteFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Santiago",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** An instant as the Chile wall clock reads it: «YYYY-MM-DD HH:MM». */
+export function chileMinuteLabel(at: Date): string {
+  const parts = chileMinuteFormatter.formatToParts(at);
+  const g = (t: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === t)?.value;
+  const y = g("year"), mo = g("month"), d = g("day"), h = g("hour"), mi = g("minute");
+  if (!y || !mo || !d || !h || !mi) throw new Error("Could not format Chile time");
+  return `${y}-${mo}-${d} ${h}:${mi}`;
+}
+
 let todayYmdCache: { atSecond: number; ymd: string } | null = null;
 
 export function chileCalendarTodayYmd(): string {

@@ -15,6 +15,28 @@ below:
   environment value wins over the file. `notify-test.sh` exits 1 when either path is not set or not
   accepted.
 
+## Extensions (2026-12-19)
+
+- **P5. Demo heartbeat.** `scripts/heartbeat.sh` also probes the hosted demo: with `DEMO_HEALTH_URL`
+  (its `https://…/api/health`) and `DEMO_HEARTBEAT_URL` (a second healthchecks check, same period and
+  grace, ntfy integration on the same topic) both set in the root `.env`, a 200 with `ok: true` pings
+  the second check; anything else pings nothing. Independent of the local server and of
+  `HEARTBEAT_URL`; its own state file (`cfraser/.demo-heartbeat-state`, `NW_DEMO_HEARTBEAT_STATE`) and
+  log lines, the URLs never printed. The probe is no visit and does not wake the demo's market:
+  `/api/health` is excluded by `isCountableRequest` (`demoAnalytics.ts`), the only caller of
+  `noteDemoMarketActivity`; curl's user agent is a bot too. It appears as a `GET /api/health` row in
+  the usage and performance log, as Render's own checks do.
+- **P6. Outage log.** The healthchecks push says a server is down; nothing in the app recorded it
+  when the whole Mac was off. The heartbeat keeps the last minute it saw the server healthy
+  (`cfraser/.heartbeat-gap`); on the first healthy answer after more than 5 minutes it POSTs the gap
+  (`{from_at, to_at}`, epoch seconds) to `/api/ingest/server-outages`, which writes one keyless `log`
+  «Server was unreachable from <from> to <to>» (Chile time) under «Other activity». Decisions: the
+  route sits under the ingest access rules (local, `INGEST_TOKEN`, never the demo) as the service's
+  error reports do; epoch seconds avoid a zone to misread; a malformed, reversed, over-30-day or
+  future gap is a 400 and is dropped by the script; a gap the server did not accept stays in the
+  state file (at most 5) and is retried every run; no server-side dedupe (no table for a log line:
+  only a lost answer after the write could log a gap twice); not a condition and not a push.
+
 ## Why
 
 Every notification is an `app_messages` row read on the Activity page. When the home server, the

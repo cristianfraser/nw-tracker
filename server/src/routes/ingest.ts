@@ -31,6 +31,8 @@ import { withAppMessageJob } from "../appMessages.js";
 import { jobById } from "../jobQueue.js";
 import { recordIngestServiceError } from "../ingestServiceErrors.js";
 import { ingestServiceErrorSchema } from "nw-tracker-contracts/requests/ingestErrors";
+import { serverOutageSchema } from "nw-tracker-contracts/requests/serverOutages";
+import { recordServerOutage } from "../serverOutages.js";
 
 export interface IngestRoutesOptions {
   kinds?: readonly IngestKindDefinition[];
@@ -241,6 +243,22 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
       return;
     }
     recordIngestServiceError(reported.data);
+    res.json({ ok: true });
+  });
+
+  // A gap the external heartbeat saw (`serverOutages.ts`): before `/:kind`, like «errors».
+  router.post("/server-outages", (req, res) => {
+    const outage = serverOutageSchema.safeParse(req.body ?? {});
+    if (!outage.success) {
+      res.status(400).json({ error: "invalid_server_outage", message: "Not a server outage.", issues: outage.error.issues } satisfies IngestErrorBody);
+      return;
+    }
+    try {
+      recordServerOutage(outage.data);
+    } catch (e) {
+      res.status(400).json({ error: "invalid_server_outage", message: e instanceof Error ? e.message : String(e) } satisfies IngestErrorBody);
+      return;
+    }
     res.json({ ok: true });
   });
 
