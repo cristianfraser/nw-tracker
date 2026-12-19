@@ -23,6 +23,7 @@ import { useCloseOnOutsidePointer } from "../components/deliveries/useCloseOnOut
 import { useHeldCalendar } from "../queries/hooks";
 import type { CalendarDayDto, CalendarEventDto, CalendarMonthDto, CalendarRangeDto } from "../types";
 import styles from "./CalendarPage.module.css";
+import { Tooltip } from "../components/ui/Tooltip";
 
 /** The months asked at once: the current one and the two after it. */
 const FIRST_MONTHS = 3;
@@ -92,13 +93,14 @@ function EventAmount({ event, unit }: { event: CalendarEventDto; unit: string })
   const sign = event.direction === "in" ? "+" : "";
   const unsure = event.amount_certainty === "estimated" || event.amount_certainty === "expected";
   return (
+    <Tooltip content={hints.join(" · ") || null}>
     <span
       className={cn("mono", unsure && styles.estimate, event.kind === "card_close" && "muted")}
-      title={hints.join(" · ") || undefined}
     >
       {sign}
       {formatCurrency(event.amount_in_unit, unit)}
     </span>
+    </Tooltip>
   );
 }
 
@@ -130,7 +132,8 @@ function RangeLine({ range, notes }: { range: CalendarRangeDto; notes: string[] 
   const ended = event.status === "done";
   const detail = event.detail ? calendarEventDetailText(t, event.detail, event.date, event.date_to) : null;
   return (
-    <li className={cn(styles.event, ended && styles.paid)} title={`${event.date} → ${event.date_to}`}>
+    <Tooltip content={`${event.date} → ${event.date_to}`}>
+    <li className={cn(styles.event, ended && styles.paid)}>
       <span className={styles.kind}>
         <i className={cn(styles.mark, styles.markRange)} aria-hidden="true" />
         {t(`calendar.kinds.${event.kind}`)}
@@ -148,6 +151,7 @@ function RangeLine({ range, notes }: { range: CalendarRangeDto; notes: string[] 
       </span>
       <span className={styles.amount} />
     </li>
+    </Tooltip>
   );
 }
 
@@ -188,10 +192,10 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
     event.name
   );
   return (
+    <Tooltip content={unconfirmed ? `${dateHint} · ${t("calendar.delivery.unconfirmedHint")}` : dateHint}>
     <li
       data-delivery-row={actionable ? panelId : undefined}
       className={cn(styles.event, pastDue && styles.pastDue, unconfirmed && styles.unconfirmed, happened && styles.paid, open && styles.open)}
-      title={unconfirmed ? `${dateHint} · ${t("calendar.delivery.unconfirmedHint")}` : dateHint}
     >
       <span className={cn(styles.kind, styles[`kind_${event.direction}`])}>
         <EventMark event={event} />
@@ -201,13 +205,12 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
         {name}
         {detail ? <span className="muted"> · {detail}</span> : null}
         {updated ? (
-          <span
-            className={delivery?.stale ? styles.stale : "muted"}
-            title={[deliveryLastEventHint(t, updated), delivery?.stale ? t("calendar.delivery.staleHint") : null].filter((s) => s != null).join(" · ")}
-          >
-            {" "}
-            · {deliveryUpdatedAgo(t, updated.at, new Date())}
-          </span>
+          <Tooltip content={[deliveryLastEventHint(t, updated), delivery?.stale ? t("calendar.delivery.staleHint") : null].filter((s) => s != null).join(" · ")}>
+            <span className={delivery?.stale ? styles.stale : "muted"}>
+              {" "}
+              · {deliveryUpdatedAgo(t, updated.at, new Date())}
+            </span>
+          </Tooltip>
         ) : null}
         {happened ? <span className="muted"> · {happenedWord(t, event)}</span> : null}
         {pastDue ? (
@@ -230,6 +233,7 @@ function EventLine({ event, unit }: { event: CalendarEventDto; unit: string }) {
         </div>
       ) : null}
     </li>
+    </Tooltip>
   );
 }
 
@@ -262,11 +266,13 @@ function DayRow({
       onMouseEnter={() => onLit(day.date)}
       onMouseLeave={() => onLit(null)}
     >
-      <div className={styles.date} title={day.date}>
-        <span className={cn("mono", styles.dayNumber)}>{day.date.slice(8, 10)}</span>
-        <span className={styles.weekday}>{formatWeekdayShort(day.date)}</span>
-        {when ? <span className={styles.when}>{when}</span> : null}
-      </div>
+      <Tooltip content={day.date}>
+        <div className={styles.date}>
+          <span className={cn("mono", styles.dayNumber)}>{day.date.slice(8, 10)}</span>
+          <span className={styles.weekday}>{formatWeekdayShort(day.date)}</span>
+          {when ? <span className={styles.when}>{when}</span> : null}
+        </div>
+      </Tooltip>
       <ul className={styles.events}>
         {day.holidays.map((h) => (
           <li key={h.calendar} className={cn(styles.event, styles.holiday)}>
@@ -365,18 +371,20 @@ function DayCell({
   const target = listed ? day.date : overdue.length > 0 ? today : null;
   if (target == null) {
     return (
-      <span className={className} style={bandStyle} data-half={half ?? undefined} title={title}>
-        {content}
-      </span>
+      <Tooltip content={title}>
+        <span className={className} style={bandStyle} data-half={half ?? undefined}>
+          {content}
+        </span>
+      </Tooltip>
     );
   }
   return (
+    <Tooltip content={title}>
     <button
       type="button"
       className={className}
       style={bandStyle}
       data-half={half ?? undefined}
-      title={title}
       aria-label={
         marks.length + named === 1
           ? t("calendar.dayEventsOne", { date: day.date })
@@ -390,6 +398,7 @@ function DayCell({
     >
       {content}
     </button>
+    </Tooltip>
   );
 }
 
@@ -498,9 +507,11 @@ function UndatedTile({ events, unit }: { events: readonly CalendarEventDto[]; un
   const { t } = useTranslation();
   return (
     <PageGridTile id="calendar-undated" aria-labelledby="calendar-undated-heading">
-      <h2 id="calendar-undated-heading" className={styles.monthHeading} title={t("calendar.undatedHint")}>
-        <span>{t("calendar.undated")}</span>
-      </h2>
+      <Tooltip content={t("calendar.undatedHint")}>
+        <h2 id="calendar-undated-heading" className={styles.monthHeading}>
+          <span>{t("calendar.undated")}</span>
+        </h2>
+      </Tooltip>
       <ul className={cn(styles.events, styles.days)}>
         {events.map((e) => (
           <EventLine key={e.key} event={e} unit={unit} />

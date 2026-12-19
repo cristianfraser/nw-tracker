@@ -18,6 +18,7 @@ import type {
 } from "../../types";
 import { PaginatedTable, useClientPagination } from "../../components/ui/PaginatedTable";
 import { ColumnTable, type TableColumn } from "../../components/ui/ColumnTable";
+import { Tooltip } from "../../components/ui/Tooltip";
 import { Button } from "@crfrsr/ui";
 import { CreditCardFacturacionModalSections } from "../../components/credit-card/CreditCardFacturacionModalSections";
 import {
@@ -55,13 +56,15 @@ function CloseDateCell({ row }: { row: CcFacturacionDto }) {
   const { t } = useTranslation();
   if (row.close_date_source === "estimated") {
     return (
-      <span className="muted" title={t("accountDetail.creditCard.closeDateEstimatedHint")}>
-        ≈ {row.close_date_iso}
-      </span>
+      <Tooltip content={t("accountDetail.creditCard.closeDateEstimatedHint")}>
+        <span className="muted">≈ {row.close_date_iso}</span>
+      </Tooltip>
     );
   }
   if (row.close_date_source === "announced") {
-    return <span title={t("accountDetail.creditCard.closeDateAnnouncedHint")}>{row.close_date_iso}</span>;
+    return <Tooltip content={t("accountDetail.creditCard.closeDateAnnouncedHint")}>
+        <span>{row.close_date_iso}</span>
+      </Tooltip>;
   }
   return <>{row.close_date_iso}</>;
 }
@@ -72,9 +75,9 @@ function PayByCell({ row }: { row: CcFacturacionDto }) {
   if (row.pay_by_iso == null) return <>—</>;
   if (row.pay_by_source === "derived") {
     return (
-      <span className="muted" title={t("accountDetail.creditCard.payByDerivedHint")}>
-        ≈ {row.pay_by_iso}
-      </span>
+      <Tooltip content={t("accountDetail.creditCard.payByDerivedHint")}>
+        <span className="muted">≈ {row.pay_by_iso}</span>
+      </Tooltip>
     );
   }
   return <>{row.pay_by_iso}</>;
@@ -91,9 +94,9 @@ function ProvisionalMark({ row, billingCurrency }: { row: CcFacturacionDto; bill
         })}`
       : "";
   return (
-    <span className="muted" title={`${t("accountDetail.creditCard.provisionalCloseHint")}${estimate}`}>
-      *
-    </span>
+    <Tooltip content={`${t("accountDetail.creditCard.provisionalCloseHint")}${estimate}`}>
+      <span className="muted">*</span>
+    </Tooltip>
   );
 }
 

@@ -55,6 +55,7 @@ import type {
 } from "../types";
 import type { GlancePendingNode } from "../components/group/GroupGlance";
 import { PageTitleRow } from "../components/layout/PageTitleRow";
+import { Tooltip } from "../components/ui/Tooltip";
 
 // The charts redraw only when what they draw changes: a live price move reaches them once per
 // tick of the charts' clock (`liveChartCadence.ts`), so every prop they get keeps its identity
@@ -422,15 +423,16 @@ export function GroupInfoPage() {
     const percentToggle = (
       <span className="surface-controls">
         <span className="surface-controls__set">
-          <button
-            type="button"
-            className={positionsPercentOn ? "is-on" : undefined}
-            aria-pressed={positionsPercentOn}
-            title={percentToggleTitle}
-            onClick={() => setPositionsPercent(!positionsPercentOn)}
-          >
-            {percentToggleLabel}
-          </button>
+          <Tooltip content={percentToggleTitle}>
+            <button
+              type="button"
+              className={positionsPercentOn ? "is-on" : undefined}
+              aria-pressed={positionsPercentOn}
+              onClick={() => setPositionsPercent(!positionsPercentOn)}
+            >
+              {percentToggleLabel}
+            </button>
+          </Tooltip>
         </span>
       </span>
     );

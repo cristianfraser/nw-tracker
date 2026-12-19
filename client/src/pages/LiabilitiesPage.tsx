@@ -32,6 +32,7 @@ import mortgageStyles from "../components/liabilities/MortgageGroup.module.css";
 import styles from "../components/liabilities/Liabilities.module.css";
 import { emptyCcGroupLanes } from "../placeholders/ccGroupLanesPlaceholder";
 import { mortgageLoansFromNav } from "../placeholders/mortgageLoansPlaceholder";
+import { Tooltip } from "../components/ui/Tooltip";
 import type { LiabilitiesGlanceDto, NavTreeNodeDto } from "../types";
 
 const BLANK = " ";
@@ -281,16 +282,19 @@ function ChartsRow({ slug, glance, loading }: { slug: string; glance: Liabilitie
             <span className="surface-controls">
               <span className="surface-controls__set" role="group" aria-label={t("liabilities.page.coverageViewLabel")}>
                 {([true, false] as const).map((percent) => (
-                  <button
+                  <Tooltip
                     key={String(percent)}
-                    type="button"
-                    className={view.percent === percent ? "is-on" : undefined}
-                    aria-pressed={view.percent === percent}
-                    title={t(percent ? "liabilities.page.coverageViewPercent" : "liabilities.page.coverageViewAmount")}
-                    onClick={() => view.setPercent(percent)}
+                    content={t(percent ? "liabilities.page.coverageViewPercent" : "liabilities.page.coverageViewAmount")}
                   >
-                    {t(percent ? "liabilities.page.coverageViewPercentShort" : "liabilities.page.coverageViewAmountShort")}
-                  </button>
+                    <button
+                      type="button"
+                      className={view.percent === percent ? "is-on" : undefined}
+                      aria-pressed={view.percent === percent}
+                      onClick={() => view.setPercent(percent)}
+                    >
+                      {t(percent ? "liabilities.page.coverageViewPercentShort" : "liabilities.page.coverageViewAmountShort")}
+                    </button>
+                  </Tooltip>
                 ))}
               </span>
             </span>

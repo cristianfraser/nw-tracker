@@ -4,7 +4,7 @@ import { BankIcon } from "../icons/BankIcon";
 import { CreditCardIcon } from "../icons/CreditCardIcon";
 import { BriefcaseIcon } from "../icons/BriefcaseIcon";
 import { PencilIcon } from "../icons/PencilIcon";
-import { HoverPopover } from "../ui/HoverPopover";
+import { Tooltip, TooltipIconButton } from "../ui/Tooltip";
 
 const ICON = {
   card: CreditCardIcon,
@@ -42,8 +42,10 @@ export function ExpenseOriginIcon({ origin }: { origin: ExpenseLineOrigin }) {
   const label = useExpenseOriginLabel()(origin);
   const Icon = ICON[origin.kind];
   return (
-    <HoverPopover ariaLabel={label} trigger={<Icon size={16} />}>
-      {label}
-    </HoverPopover>
+    <Tooltip content={label}>
+      <TooltipIconButton aria-label={label}>
+        <Icon size={16} />
+      </TooltipIconButton>
+    </Tooltip>
   );
 }

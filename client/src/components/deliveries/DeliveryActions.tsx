@@ -10,6 +10,7 @@ import { ArrowUpRightIcon } from "../icons/ArrowUpRightIcon";
 import { MoreIcon } from "../icons/MoreIcon";
 import styles from "./DeliveryActions.module.css";
 import { deliveryShipmentId } from "./deliveryShipment";
+import { Tooltip } from "../ui/Tooltip";
 
 /**
  * A delivery's ⋯: opens its actions on a line under the row (`DeliveryActionsPanel`). On the home
@@ -34,21 +35,22 @@ export function DeliveryMoreButton({
   const { t } = useTranslation();
   const label = t("calendar.delivery.actions", { name: event.name });
   return (
-    <button
-      type="button"
-      className={cn(styles.more, compact && styles.compact, open && styles.open, className)}
-      aria-expanded={open}
-      aria-controls={panelId}
-      aria-label={label}
-      title={label}
-      onClick={(e) => {
-        // The row's own tap handler must not toggle it back.
-        e.stopPropagation();
-        onToggle();
-      }}
-    >
-      <MoreIcon size={compact ? 14 : 16} />
-    </button>
+    <Tooltip content={label}>
+      <button
+        type="button"
+        className={cn(styles.more, compact && styles.compact, open && styles.open, className)}
+        aria-expanded={open}
+        aria-controls={panelId}
+        aria-label={label}
+        onClick={(e) => {
+          // The row's own tap handler must not toggle it back.
+          e.stopPropagation();
+          onToggle();
+        }}
+      >
+        <MoreIcon size={compact ? 14 : 16} />
+      </button>
+    </Tooltip>
   );
 }
 

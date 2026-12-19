@@ -3,6 +3,7 @@ import { useTranslation } from "../../i18n";
 import { formatMoney } from "../../format";
 import { formatYearMonthLabel } from "../../formatDateLabel";
 import type { LiabilitiesGlanceDto } from "../../types";
+import { Tooltip } from "../ui/Tooltip";
 import styles from "./CcUpcomingPaymentsList.module.css";
 
 /**
@@ -34,22 +35,24 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
             <span className={styles.month}>{formatYearMonthLabel(m.month)}</span>
             <span className={styles.bar} aria-hidden>
               {m.parts.map((p, i) => (
-                <i
+                <Tooltip
                   key={`${p.kind}-${p.account_id}-${i}`}
-                  title={`${p.name}: ${money(p.amount)}${p.bounds != null ? ` (${boundsHint(p)})` : ""}`}
-                  style={{ width: `${(p.amount / scale) * 100}%`, background: `rgb(${p.color_rgb})` }}
-                />
+                  content={`${p.name}: ${money(p.amount)}${p.bounds != null ? ` (${boundsHint(p)})` : ""}`}
+                  focusable={false}
+                >
+                  <i style={{ width: `${(p.amount / scale) * 100}%`, background: `rgb(${p.color_rgb})` }} />
+                </Tooltip>
               ))}
             </span>
             <b className={`${styles.total} mono`}>{money(m.total)}</b>
             <span className={styles.parts}>
               {m.loans_folded ? (
                 <span className={styles.part}>
+                  <Tooltip content={t("liabilities.page.loansFoldedHint")}>
                   <button
                     type="button"
                     className={styles.foldToggle}
                     aria-expanded={openMonths.has(m.month)}
-                    title={t("liabilities.page.loansFoldedHint")}
                     onClick={() =>
                       setOpenMonths((prev) => {
                         const next = new Set(prev);
@@ -73,6 +76,7 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
                       ›
                     </span>
                   </button>
+                  </Tooltip>
                 </span>
               ) : null}
               {m.parts.map((p, i) => (
@@ -82,13 +86,12 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
                 <span key={`${p.kind}-${p.account_id}-${i}`} className={styles.part}>
                   <i className={styles.swatch} style={{ background: `rgb(${p.color_rgb})` }} aria-hidden />
                   {p.name}{" "}
-                  <span
-                    className="mono"
-                    title={[p.estimate ? t("liabilities.page.estimateHint") : null, boundsHint(p)].filter((x) => x != null).join(" · ") || undefined}
-                  >
-                    {p.estimate ? "≈ " : ""}
-                    {money(p.amount)}
-                  </span>
+                  <Tooltip content={[p.estimate ? t("liabilities.page.estimateHint") : null, boundsHint(p)].filter((x) => x != null).join(" · ") || null}>
+                    <span className="mono">
+                      {p.estimate ? "≈ " : ""}
+                      {money(p.amount)}
+                    </span>
+                  </Tooltip>
                 </span>
                 )
               ))}

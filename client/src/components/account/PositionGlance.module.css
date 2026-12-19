@@ -275,8 +275,8 @@
   top: -2px;
 }
 
-/* The high: its tick is the trigger of a hover/tap card with the price, date and distance
-   (HoverPopover), on a 16px hit area centred on the tick. */
+/* The high: its tick is the trigger of a hover/tap tooltip with the price, date and distance
+   (Tooltip), on a 16px hit area centred on the tick. */
 .highAnchor {
   position: absolute;
   top: 9px;
@@ -300,7 +300,7 @@
 }
 
 .highTrigger:hover .tick,
-.highTrigger[aria-expanded="true"] .tick {
+.highTrigger[aria-describedby] .tick {
   background: var(--text);
   opacity: 1;
 }

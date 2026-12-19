@@ -7,6 +7,7 @@ import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { AnimatedNumberFlow } from "./AnimatedNumberFlow";
 import { cn } from "../../cn";
 import { OffHoursMarked, type OffHoursPrice } from "../offHours/OffHoursMark";
+import { Tooltip } from "../ui/Tooltip";
 import { DIGIT_ROLL_TIMING } from "../../motion";
 import styles from "./DashboardCardValue.module.css";
 
@@ -184,12 +185,9 @@ export const DashboardCardValue = memo(function DashboardCardValue({
       data-pad-all={pad != null && pad.fractionDigits > 0 && pad.padding === pad.fractionDigits ? "" : undefined}
       emptyFallback={
         fxMissing ? (
-          <span
-            className={cn(valueClass, styles.valueEmpty, "dashboard-card-value-empty", styles.valueFxError)}
-            title={t("fxCoverage.cardMissingFx", { unit: unit.toUpperCase() })}
-          >
-            !
-          </span>
+          <Tooltip content={t("fxCoverage.cardMissingFx", { unit: unit.toUpperCase() })}>
+            <span className={cn(valueClass, styles.valueEmpty, "dashboard-card-value-empty", styles.valueFxError)}>!</span>
+          </Tooltip>
         ) : (
           <span className={cn(valueClass, styles.valueEmpty, "dashboard-card-value-empty")}>—</span>
         )

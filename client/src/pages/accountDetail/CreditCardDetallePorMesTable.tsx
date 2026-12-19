@@ -9,6 +9,7 @@ import type { CcBillingDetailMonthDto } from "../../types";
 import { rollupCcBillingDetailYearly } from "../../ccYearlyRollup";
 import { PaginatedTable, pageForFirstMatch, useClientPagination } from "../../components/ui/PaginatedTable";
 import { ColumnTable, type TableColumn } from "../../components/ui/ColumnTable";
+import { Tooltip } from "../../components/ui/Tooltip";
 
 const PAGE_SIZE = 12;
 
@@ -17,9 +18,9 @@ function renderFacturado(row: CcBillingDetailMonthDto, projectedHint: string, bi
     return formatOrDash(row.total_facturado, cardBillingFormatter(billingCurrency));
   }
   return (
-    <span className="muted" title={projectedHint}>
-      ≈ {formatCardBilling(row.cuota_a_pagar_next_mes, billingCurrency)}
-    </span>
+    <Tooltip content={projectedHint}>
+      <span className="muted">≈ {formatCardBilling(row.cuota_a_pagar_next_mes, billingCurrency)}</span>
+    </Tooltip>
   );
 }
 
@@ -31,9 +32,9 @@ function ProvisionalMark({ row }: { row: CcBillingDetailMonthDto }) {
   const { t } = useTranslation();
   if (!row.provisional) return null;
   return (
-    <span className="muted" title={t("accountDetail.creditCard.provisionalCloseHint")}>
-      *
-    </span>
+    <Tooltip content={t("accountDetail.creditCard.provisionalCloseHint")}>
+      <span className="muted">*</span>
+    </Tooltip>
   );
 }
 

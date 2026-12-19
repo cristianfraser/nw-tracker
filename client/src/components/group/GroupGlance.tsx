@@ -1,4 +1,5 @@
 import { Fragment, memo, useCallback, useState, type CSSProperties, type ReactNode } from "react";
+import { Tooltip } from "../ui/Tooltip";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { readPref, writePref } from "../../usePersistedPref";
 import { ChevronIcon } from "../ui/ChevronIcon";
@@ -362,12 +363,14 @@ function TodayCell({ row, sold }: { row: GroupGlanceRowDto; sold: boolean }) {
         </span>
       ) : null}
       {showChange && offHoursPl ? (
-        <span className={styles.offHoursChange} title={t("dashboard.cardBreakdown.offHoursDelta")}>
-          <span className="visually-hidden">{t("dashboard.cardBreakdown.offHoursDelta")} </span>
-          <OffHoursMarked price={offHours} placement="inline" size={11}>
-            <span>({formatSignedMoney(offHoursPl)})</span>
-          </OffHoursMarked>
-        </span>
+        <Tooltip content={t("dashboard.cardBreakdown.offHoursDelta")}>
+          <span className={styles.offHoursChange}>
+            <span className="visually-hidden">{t("dashboard.cardBreakdown.offHoursDelta")} </span>
+            <OffHoursMarked price={offHours} placement="inline" size={11}>
+              <span>({formatSignedMoney(offHoursPl)})</span>
+            </OffHoursMarked>
+          </span>
+        </Tooltip>
       ) : null}
     </span>
   );
@@ -413,20 +416,21 @@ function PeriodCell({
         <span className="visually-hidden">{t("groupPage.investmentGlance.figure.pl")} </span>
         {pl ? formatSignedMoney(pl) : "—"}
       </span>
-      <span
-        className={cn(styles.periodDeposits, !depositsShown && styles.periodDepositsEmpty)}
-        title={depositsShown ? t("groupPage.investmentGlance.figure.deposits") : undefined}
-        aria-hidden={depositsShown ? undefined : true}
-      >
-        {depositsShown ? (
-          <>
-            <span className="visually-hidden">{t("groupPage.investmentGlance.figure.deposits")} </span>
-            {formatSignedMoney(deposits)}
-          </>
-        ) : (
-          BLANK
-        )}
-      </span>
+      <Tooltip content={depositsShown ? t("groupPage.investmentGlance.figure.deposits") : null}>
+        <span
+          className={cn(styles.periodDeposits, !depositsShown && styles.periodDepositsEmpty)}
+          aria-hidden={depositsShown ? undefined : true}
+        >
+          {depositsShown ? (
+            <>
+              <span className="visually-hidden">{t("groupPage.investmentGlance.figure.deposits")} </span>
+              {formatSignedMoney(deposits)}
+            </>
+          ) : (
+            BLANK
+          )}
+        </span>
+      </Tooltip>
     </span>
   );
 }

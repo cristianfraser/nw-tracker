@@ -12,6 +12,7 @@ import type {
 } from "../../types";
 import { cn } from "../../cn";
 import { OpenRow, OpenRows } from "../ui/OpenRows";
+import { Tooltip } from "../ui/Tooltip";
 import {
   availableDocumentsColumnsHaveSplit,
   buildAvailableDocumentsColumns,
@@ -104,26 +105,29 @@ function CoverageCell({
     <td className={cn(styles.cell, className)}>
       {doc ? (
         // A link, so a modified or middle click opens the file in a tab; a plain click opens the viewer.
-        <a
-          href={apiHref(doc.view_href)}
-          target="_blank"
-          rel="noreferrer"
-          className={styles.cellLink}
-          title={`${doc.file_name}\n${label}`}
-          aria-label={label}
-          aria-haspopup="dialog"
-          onClick={(e) => {
-            if (!documentClickOpensViewer(e)) return;
-            e.preventDefault();
-            onOpen({ columnName: name, month, document: doc });
-          }}
-        >
-          <Mark state={cell.state} />
-        </a>
+        <Tooltip content={`${doc.file_name}\n${label}`}>
+          <a
+            href={apiHref(doc.view_href)}
+            target="_blank"
+            rel="noreferrer"
+            className={styles.cellLink}
+            aria-label={label}
+            aria-haspopup="dialog"
+            onClick={(e) => {
+              if (!documentClickOpensViewer(e)) return;
+              e.preventDefault();
+              onOpen({ columnName: name, month, document: doc });
+            }}
+          >
+            <Mark state={cell.state} />
+          </a>
+        </Tooltip>
       ) : (
-        <span className={styles.cellMark} title={label} role="img" aria-label={label}>
-          <Mark state={cell.state} />
-        </span>
+        <Tooltip content={label}>
+          <span className={styles.cellMark} role="img" aria-label={label}>
+            <Mark state={cell.state} />
+          </span>
+        </Tooltip>
       )}
     </td>
   );

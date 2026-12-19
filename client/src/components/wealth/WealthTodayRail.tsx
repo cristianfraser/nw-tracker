@@ -9,6 +9,7 @@ import {
   percentileLabel,
 } from "./wealthSeries";
 import styles from "./WealthPercentile.module.css";
+import { Tooltip } from "../ui/Tooltip";
 
 function StandingRow({
   name,
@@ -98,17 +99,17 @@ export function WealthTodayRail({
           {BENCHMARK_COUNTRIES.map((c) => {
             const on = enabled.includes(c);
             return (
-              <button
-                key={c}
-                type="button"
-                className={on ? "is-on" : undefined}
-                aria-pressed={on}
-                title={t(`wealthPercentile.countries.${c}`)}
-                aria-label={t(`wealthPercentile.countries.${c}`)}
-                onClick={() => onToggle(c)}
-              >
-                {c}
-              </button>
+              <Tooltip key={c} content={t(`wealthPercentile.countries.${c}`)}>
+                <button
+                  type="button"
+                  className={on ? "is-on" : undefined}
+                  aria-pressed={on}
+                  aria-label={t(`wealthPercentile.countries.${c}`)}
+                  onClick={() => onToggle(c)}
+                >
+                  {c}
+                </button>
+              </Tooltip>
             );
           })}
         </span>

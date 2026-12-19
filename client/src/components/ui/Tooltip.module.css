@@ -1,0 +1,84 @@
+/* The tooltip box: black (`--tooltip-bg`), lifted off the dark page by a faint light glow; short and wrapping. */
+.tooltip {
+  max-width: min(20rem, calc(100vw - 1rem));
+  background: var(--tooltip-bg);
+  color: var(--tooltip-text);
+  border-radius: 2px;
+  box-shadow: var(--tooltip-shadow);
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: start;
+  white-space: normal;
+  letter-spacing: normal;
+  text-transform: none;
+  pointer-events: auto;
+  /* Content inside is styled with the app's tokens; `--text` / `--muted` read as the box's own. */
+  --text: var(--tooltip-text);
+  --muted: var(--tooltip-muted);
+}
+
+.body {
+  padding: 0.1rem 0.5rem;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* The arrow: drawn pointing down (box above the trigger) and turned for the other sides. */
+.arrow {
+  display: flex;
+}
+
+.arrow svg {
+  display: block;
+  fill: var(--tooltip-bg);
+  /* The box's glow, following the arrow's shape. */
+  filter: drop-shadow(0 0 3px color-mix(in srgb, #fff 10%, transparent));
+}
+
+/* The box's edge on the arrow's slanted sides (drawn under the fill, so 1px shows outside it); the
+   base stays open into the box. */
+.arrow svg .edge {
+  fill: none;
+  stroke: var(--tooltip-edge);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.arrow[data-placement="bottom"] svg {
+  rotate: 180deg;
+}
+
+.arrow[data-placement="left"] svg {
+  rotate: -90deg;
+}
+
+.arrow[data-placement="right"] svg {
+  rotate: 90deg;
+}
+
+/* An icon trigger (ⓘ, a dot, a tick): a bare button, muted until pointed at. */
+.iconTrigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.1rem;
+  margin: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: help;
+  line-height: 0;
+  vertical-align: middle;
+}
+
+.iconTrigger:hover,
+.iconTrigger[aria-describedby] {
+  color: var(--text);
+}
+
+.iconTrigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

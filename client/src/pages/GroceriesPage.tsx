@@ -22,6 +22,7 @@ import { cn } from "../cn";
 import { Pill } from "../components/ui/Pill";
 import { ColumnTable, type TableColumn } from "../components/ui/ColumnTable";
 import { formatReceiptPesos } from "../formatNative";
+import { Tooltip } from "../components/ui/Tooltip";
 import styles from "./GroceriesPage.module.css";
 import type {
   GroceriesSummary,
@@ -293,16 +294,16 @@ export function GroceriesPage() {
 
   const suggestionButtons = (g: UnclassifiedGroup) =>
     g.suggestions.map((s) => (
-      <Button
-        key={s.product_id}
-        variant="link"
-        className={styles.name}
-        onClick={() => runClassify({ targets: [g], product_id: s.product_id })}
-        disabled={assignBusy}
-        title={s.via}
-      >
-        {s.product_name}
-      </Button>
+      <Tooltip key={s.product_id} content={s.via}>
+        <Button
+          variant="link"
+          className={styles.name}
+          onClick={() => runClassify({ targets: [g], product_id: s.product_id })}
+          disabled={assignBusy}
+        >
+          {s.product_name}
+        </Button>
+      </Tooltip>
     ));
   const groupCheckbox = (g: UnclassifiedGroup) => (
     <input type="checkbox" checked={selected.has(groupKey(g))} onChange={() => toggleSelected(groupKey(g))} />
@@ -608,11 +609,11 @@ export function GroceriesPage() {
   // the bank's line for the same day and amount pairs it.
   const pendingBranchPill = (r: ReceiptRow) =>
     r.card_line_status === "pending_branch" ? (
-      <Pill
-        size="small"
-        label={t("groceries.receipts.cardLine.pendingBranch")}
-        title={t("groceries.receipts.cardLine.pendingBranchHint")}
-      />
+      <Tooltip content={t("groceries.receipts.cardLine.pendingBranchHint")}>
+        <span>
+          <Pill size="small" label={t("groceries.receipts.cardLine.pendingBranch")} />
+        </span>
+      </Tooltip>
     ) : null;
   const receiptColumns: TableColumn<ReceiptRow>[] = [
     { key: "date", header: t("groceries.receipts.colDate"), cell: (r) => isoMinute(r.purchased_at) },

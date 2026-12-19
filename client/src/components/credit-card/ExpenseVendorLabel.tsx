@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "../../cn";
 import { shownNameText, useTranslation } from "../../i18n";
 import type { FlowCcExpenseLineRow } from "../../types";
-import { HoverPopover } from "../ui/HoverPopover";
+import { Tooltip, TooltipIconButton } from "../ui/Tooltip";
 import { InfoIcon } from "../icons/InfoIcon";
 import { MoreIcon } from "../icons/MoreIcon";
 import { paymentReceiptDetailLines } from "../flows/PaymentReceiptLine";
@@ -224,13 +224,11 @@ export function ExpenseVendorLabel({
     <Root className={cn(styles.vendor, inline && styles.inline, oneLine && styles.oneLine, className)}>
       {oneLine ? <span className={styles.oneLineText}>{text}</span> : text}
       {info.length > 0 ? (
-        <HoverPopover
-          className={styles.infoTrigger}
-          ariaLabel={t("expenses.creditCard.lineRow.infoAria")}
-          trigger={<InfoIcon size={14} />}
-        >
-          {info}
-        </HoverPopover>
+        <Tooltip content={info}>
+          <TooltipIconButton className={styles.infoTrigger} aria-label={t("expenses.creditCard.lineRow.infoAria")}>
+            <InfoIcon size={14} />
+          </TooltipIconButton>
+        </Tooltip>
       ) : null}
     </Root>
   );
@@ -263,17 +261,18 @@ export function ExpenseRowMoreButton({
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      className={cn(styles.moreButton, expanded && styles.moreButtonOpen)}
-      aria-expanded={expanded}
-      aria-controls={controls}
-      aria-label={ariaLabel}
-      title={needsAction ? needsActionTitle : undefined}
-      onClick={onClick}
-    >
-      <MoreIcon size={16} />
-      {needsAction ? <span className={styles.needsActionBadge} aria-hidden /> : null}
-    </button>
+    <Tooltip content={needsAction ? needsActionTitle : null}>
+      <button
+        type="button"
+        className={cn(styles.moreButton, expanded && styles.moreButtonOpen)}
+        aria-expanded={expanded}
+        aria-controls={controls}
+        aria-label={ariaLabel}
+        onClick={onClick}
+      >
+        <MoreIcon size={16} />
+        {needsAction ? <span className={styles.needsActionBadge} aria-hidden /> : null}
+      </button>
+    </Tooltip>
   );
 }

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { Tooltip } from "../ui/Tooltip";
 import { currencyFormatInfo, formatCurrencyFine, formatGroupedDecimal, formatPct, formatPctCompactParts } from "../../format";
 import { useTranslation } from "../../i18n";
 import type { WatchlistChanges } from "../../types";
@@ -70,13 +71,15 @@ export function HeatCell({ value }: { value: number | null }) {
   const { text, sign } = formatPctCompactParts(value);
   const direction = sign > 0 ? "up" : sign < 0 ? "down" : "flat";
   return (
-    <td
-      className={`watchlist-heat__cell watchlist-heat__cell--${direction}`}
-      style={{ "--heat": heatLevel(value).toFixed(3) } as CSSProperties}
-      title={formatPct(value, 2)}
-    >
-      {text}
-    </td>
+    // The exact figure on hover; not a tab stop (nine cells a row, the compact figure is the cell's text).
+    <Tooltip content={formatPct(value, 2)} focusable={false}>
+      <td
+        className={`watchlist-heat__cell watchlist-heat__cell--${direction}`}
+        style={{ "--heat": heatLevel(value).toFixed(3) } as CSSProperties}
+      >
+        {text}
+      </td>
+    </Tooltip>
   );
 }
 

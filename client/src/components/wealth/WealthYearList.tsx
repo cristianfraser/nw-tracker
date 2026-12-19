@@ -18,6 +18,7 @@ import {
   percentileLabelBelowThreshold,
 } from "./wealthSeries";
 import styles from "./WealthPercentile.module.css";
+import { Tooltip } from "../ui/Tooltip";
 
 const NOTE_TAG_KEYS: Record<WealthDistributionNote, string> = {
   latest_distribution: "wealthPercentile.notes.latestDistribution.tag",
@@ -194,9 +195,9 @@ export function WealthYearList({
           <span>{t("wealthPercentile.years.financial")}</span>
           <span>{t("wealthPercentile.years.chileFinancial")}</span>
           {countries.map((c) => (
-            <span key={c} title={t(`wealthPercentile.countries.${c}`)}>
-              {c}
-            </span>
+            <Tooltip key={c} content={t(`wealthPercentile.countries.${c}`)}>
+              <span>{c}</span>
+            </Tooltip>
           ))}
           <span />
         </div>

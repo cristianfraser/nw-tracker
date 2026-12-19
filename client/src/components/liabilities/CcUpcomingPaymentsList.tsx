@@ -3,6 +3,7 @@ import { useTranslation } from "../../i18n";
 import { formatMoney } from "../../format";
 import { formatYearMonthLabel } from "../../formatDateLabel";
 import type { CcGroupLanesResponse, CcGroupUpcomingMonthDto } from "../../types";
+import { Tooltip } from "../ui/Tooltip";
 import styles from "./CcUpcomingPaymentsList.module.css";
 
 type Kind = CcGroupUpcomingMonthDto["parts"][number]["kind"];
@@ -44,16 +45,20 @@ export function CcUpcomingPaymentsList({ data, loading }: { data: CcGroupLanesRe
                 {m.parts.map((p) => {
                   const card = cardOf(p.account_id);
                   return (
-                    <i
+                    <Tooltip
                       key={`${p.account_id}-${p.kind}`}
-                      title={`${card?.name ?? p.account_id} · ${t(KIND_LABEL[p.kind])}: ${money(p.amount, p.currency)}`}
-                      style={
-                        {
-                          width: `${(p.amount_in_unit / scale) * 100}%`,
-                          background: card ? `rgb(${card.color_rgb})` : "var(--muted)",
-                        } as CSSProperties
-                      }
-                    />
+                      content={`${card?.name ?? p.account_id} · ${t(KIND_LABEL[p.kind])}: ${money(p.amount, p.currency)}`}
+                      focusable={false}
+                    >
+                      <i
+                        style={
+                          {
+                            width: `${(p.amount_in_unit / scale) * 100}%`,
+                            background: card ? `rgb(${card.color_rgb})` : "var(--muted)",
+                          } as CSSProperties
+                        }
+                      />
+                    </Tooltip>
                   );
                 })}
               </span>
@@ -66,10 +71,12 @@ export function CcUpcomingPaymentsList({ data, loading }: { data: CcGroupLanesRe
                     <span key={id} className={styles.part}>
                       <i className={styles.swatch} style={{ background: card ? `rgb(${card.color_rgb})` : "var(--muted)" }} aria-hidden />
                       {card?.name ?? id}{" "}
-                      <span className="mono" title={v.estimate ? t("groupPage.creditCardLanes.estimateHint") : undefined}>
-                        {v.estimate ? "≈ " : ""}
-                        {money(v.amount, v.currency)}
-                      </span>
+                      <Tooltip content={v.estimate ? t("groupPage.creditCardLanes.estimateHint") : null}>
+                        <span className="mono">
+                          {v.estimate ? "≈ " : ""}
+                          {money(v.amount, v.currency)}
+                        </span>
+                      </Tooltip>
                     </span>
                   );
                 })}

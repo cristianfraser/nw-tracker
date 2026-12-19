@@ -5,6 +5,7 @@ import { formatYearMonthLabel } from "../../formatDateLabel";
 import { useTranslation } from "../../i18n";
 import { loadableClass } from "../ui/Loadable";
 import styles from "./FlowMonthRows.module.css";
+import { Tooltip } from "../ui/Tooltip";
 
 /** A calendar month of a list as the server sends it, newest first; its total is the caller's (`monthTotal`). */
 export type FlowMonth<R> = { month: string; rows: R[] };
@@ -25,10 +26,12 @@ function collapsedMonthCount(months: readonly FlowMonth<unknown>[]): number {
 /** A row's day: the day of the month drawn, the full date for a screen reader and on hover. */
 export function MonthRowDay({ ymd }: { ymd: string }) {
   return (
-    <span className={cn("mono", styles.day)} title={ymd}>
-      <span aria-hidden="true">{ymd.slice(8, 10)}</span>
-      <span className="visually-hidden">{ymd}</span>
-    </span>
+    <Tooltip content={ymd}>
+      <span className={cn("mono", styles.day)}>
+        <span aria-hidden="true">{ymd.slice(8, 10)}</span>
+        <span className="visually-hidden">{ymd}</span>
+      </span>
+    </Tooltip>
   );
 }
 

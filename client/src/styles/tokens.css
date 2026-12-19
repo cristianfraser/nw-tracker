@@ -61,6 +61,14 @@
   --border: #2a3544;
   --text: #e8edf4;
   --muted: #8b98a8;
+  /** The tooltip (`components/ui/Tooltip.tsx`): a black box; on the dark page a faint light glow
+      lifts it (a black shadow would not show). */
+  --tooltip-bg: #000;
+  --tooltip-text: #e8edf4;
+  --tooltip-muted: #9aa6b5;
+  /* The 1px light edge round the box, also drawn on the arrow's two slanted sides. */
+  --tooltip-edge: color-mix(in srgb, #fff 4%, transparent);
+  --tooltip-shadow: 0 0 0 1px var(--tooltip-edge), 0 4px 14px color-mix(in srgb, #fff 9%, transparent);
   --accent: #3d9cf9;
   --accent-dim: #2563a8;
   --positive: #34d399;

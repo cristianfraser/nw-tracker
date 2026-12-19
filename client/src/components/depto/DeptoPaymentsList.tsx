@@ -17,6 +17,7 @@ import type {
   MortgageGroupPaymentLoanDto,
 } from "../../types";
 import { pct1Signed, signedMoney, toneOf } from "./deptoFormat";
+import { Tooltip } from "../ui/Tooltip";
 import styles from "./Depto.module.css";
 
 /** The loan a row of a merged list belongs to (the mortgage group page with several loans). */
@@ -37,7 +38,11 @@ export type DeptoPrepayScope = { accountId: number } | { portfolioGroup: string 
 /** The loan's swatch before a row's number on a merged list (its name on hover). */
 function LoanSwatch({ loan }: LoanTag) {
   if (!loan) return null;
-  return <i className={styles.sw} style={{ background: `rgb(${loan.color_rgb})`, marginRight: 6 }} title={loan.name} role="img" aria-label={loan.name} />;
+  return (
+    <Tooltip content={loan.name} delay={0}>
+      <i className={styles.sw} style={{ background: `rgb(${loan.color_rgb})`, marginRight: 6 }} role="img" aria-label={loan.name} />
+    </Tooltip>
+  );
 }
 
 /** Rows shown before «N pagos» opens the rest. */
@@ -76,12 +81,9 @@ function SplitBar({ bar, scale, loanCurrency }: { bar: DeptoPaymentBarDto; scale
     <span className={styles.sbar}>
       <span className={styles.segs} style={{ width: w(Math.min(1, total)) }}>
         {bar.segments.map((s) => (
-          <i
-            key={s.part}
-            className={styles[`part_${s.part}`]}
-            style={{ width: total > 0 ? w(s.share / total) : 0 }}
-            title={t(PART_LABEL_KEY[s.part])}
-          />
+          <Tooltip key={s.part} content={t(PART_LABEL_KEY[s.part])} focusable={false}>
+            <i className={styles[`part_${s.part}`]} style={{ width: total > 0 ? w(s.share / total) : 0 }} />
+          </Tooltip>
         ))}
       </span>
       {bar.clipped ? <em className="mono">› {formatMoney({ value: scale, currency: loanCurrency })}</em> : null}
@@ -97,21 +99,27 @@ function PrepayCell({ cell, unit, irr }: { cell: DeptoPrepayCellDto | undefined;
     <span className={cn("mono", styles.dl)}>
       <span className={styles.pvt}>
         <span className={styles.pv}>
-          <i
-            style={{ width: w(cell.prepaid_share ?? 0), background: "var(--depto-prepaid)" }}
-            title={cell.prepaid_value != null ? `${t("accountDetail.depto.prepaid")} ${formatMoney({ value: cell.prepaid_value, currency: unit })}` : undefined}
-          />
-          <i
-            style={{ width: w(cell.invested_share ?? 0), background: "var(--depto-invested)" }}
-            title={cell.invested_value != null ? `${t("accountDetail.depto.invested")} ${formatMoney({ value: cell.invested_value, currency: unit })}` : undefined}
-          />
+          <Tooltip
+            content={cell.prepaid_value != null ? `${t("accountDetail.depto.prepaid")} ${formatMoney({ value: cell.prepaid_value, currency: unit })}` : null}
+            focusable={false}
+          >
+            <i style={{ width: w(cell.prepaid_share ?? 0), background: "var(--depto-prepaid)" }} />
+          </Tooltip>
+          <Tooltip
+            content={cell.invested_value != null ? `${t("accountDetail.depto.invested")} ${formatMoney({ value: cell.invested_value, currency: unit })}` : null}
+            focusable={false}
+          >
+            <i style={{ width: w(cell.invested_share ?? 0), background: "var(--depto-invested)" }} />
+          </Tooltip>
         </span>
         {irr}
       </span>
-      <span className={cn(styles.r, styles[toneOf(cell.delta) ?? "muted"])} title={t("accountDetail.depto.prepayDeltaTitle")}>
-        <span className={styles.line}>{signedMoney(cell.delta, unit)}</span>
-        {cell.delta_pct != null ? <span className={styles.sub}>{pct1Signed(cell.delta_pct)}</span> : null}
-      </span>
+      <Tooltip content={t("accountDetail.depto.prepayDeltaTitle")}>
+        <span className={cn(styles.r, styles[toneOf(cell.delta) ?? "muted"])}>
+          <span className={styles.line}>{signedMoney(cell.delta, unit)}</span>
+          {cell.delta_pct != null ? <span className={styles.sub}>{pct1Signed(cell.delta_pct)}</span> : null}
+        </span>
+      </Tooltip>
     </span>
   );
 }
@@ -170,12 +178,9 @@ export function DeptoPaymentsList({
     pct == null ? (
       <b />
     ) : (
-      <b
-        style={{ color }}
-        title={`${t(annualized ? "periodReturns.irrAnnual" : "periodReturns.irr", { pct: formatPct(pct * 100, 1) })} · ${t("periodReturns.irrTitle")}`}
-      >
-        {formatPct(pct * 100, 1)}
-      </b>
+      <Tooltip content={`${t(annualized ? "periodReturns.irrAnnual" : "periodReturns.irr", { pct: formatPct(pct * 100, 1) })} · ${t("periodReturns.irrTitle")}`}>
+        <b style={{ color }}>{formatPct(pct * 100, 1)}</b>
+      </Tooltip>
     );
 
   return (
@@ -189,18 +194,20 @@ export function DeptoPaymentsList({
           <span className={styles.r}>{t("accountDetail.depto.colInterest")}</span>
           <span className={styles.r}>{t("accountDetail.depto.colBalance")}</span>
           <span className={styles.r}>{t("accountDetail.depto.colMin")}</span>
-          <span className={styles.r} title={t("accountDetail.depto.prepayDeltaTitle")}>
-            {options.length ? (
-              <select
-                className={styles.benchSelect}
-                value={selected}
-                aria-label={t("accountDetail.depto.compareWith")}
-                onChange={(e) => setBenchmark(e.target.value)}
-              >
-                <BenchmarkSelectOptions t={t} options={options} />
-              </select>
-            ) : null}
-          </span>
+          <Tooltip content={t("accountDetail.depto.prepayDeltaTitle")} focusable={false}>
+            <span className={styles.r}>
+              {options.length ? (
+                <select
+                  className={styles.benchSelect}
+                  value={selected}
+                  aria-label={t("accountDetail.depto.compareWith")}
+                  onChange={(e) => setBenchmark(e.target.value)}
+                >
+                  <BenchmarkSelectOptions t={t} options={options} />
+                </select>
+              ) : null}
+            </span>
+          </Tooltip>
         </div>
 
         {nexts.map((next) => (
@@ -358,15 +365,16 @@ function PaymentRow({
       <Cell lines={[formatMoney({ value: row.balance_loan, currency: loanCurrency }), formatMoney({ value: row.balance_pay, currency: payCurrency })]} />
       <span className={cn("mono", styles.r, styles.muted)}>
         {onEditMinimum && !isPrepago && /^\d+$/.test(row.key.trim()) ? (
-          <button
-            type="button"
-            className={styles.lnk}
-            onClick={() => onEditMinimum(row)}
-            title={t("accountDetail.depto.editMinimum")}
-            aria-label={t("accountDetail.depto.editMinimumTitle", { cuota: row.key })}
-          >
-            {row.min_loan != null ? formatMoney({ value: row.min_loan, currency: loanCurrency }) : t("accountDetail.depto.editMinimum")}
-          </button>
+          <Tooltip content={t("accountDetail.depto.editMinimum")}>
+            <button
+              type="button"
+              className={styles.lnk}
+              onClick={() => onEditMinimum(row)}
+              aria-label={t("accountDetail.depto.editMinimumTitle", { cuota: row.key })}
+            >
+              {row.min_loan != null ? formatMoney({ value: row.min_loan, currency: loanCurrency }) : t("accountDetail.depto.editMinimum")}
+            </button>
+          </Tooltip>
         ) : row.min_loan != null ? (
           formatMoney({ value: row.min_loan, currency: loanCurrency })
         ) : (

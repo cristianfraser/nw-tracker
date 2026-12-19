@@ -8,6 +8,7 @@ import { cn } from "../../cn";
 import { holidayLayers } from "../../holidayStyle";
 import { ParcelIcon, ParcelSmallIcon } from "../icons/ParcelIcons";
 import { ArrowInPixelIcon, CardUprightPixelIcon } from "../icons/pixelIcons";
+import { Tooltip } from "../ui/Tooltip";
 import styles from "./UpcomingRuler.module.css";
 
 /** What the pointer is on: the list rows it stands for (by key). */
@@ -23,28 +24,39 @@ const TICK_RANGE_PX = 14;
 const TICK_STACK_PX = 7;
 
 /** A lane's link: the bank's page in a new tab, an app route, or nothing. */
-function LaneLink({ lane, className, style, title, onEnter, onLeave, children }: {
+function LaneLink({ lane, className, style, hint, onEnter, onLeave, children }: {
   lane: UpcomingTimelineLaneDto;
   className: string;
   style: React.CSSProperties;
-  title: string;
+  /** Its tooltip. */
+  hint: string;
   onEnter: () => void;
   onLeave: () => void;
   children: ReactNode;
 }) {
-  const common = { className, style, title, onMouseEnter: onEnter, onMouseLeave: onLeave, onFocus: onEnter, onBlur: onLeave };
-  if (lane.route_path == null) return <span {...common}>{children}</span>;
+  const common = { className, style, onMouseEnter: onEnter, onMouseLeave: onLeave, onFocus: onEnter, onBlur: onLeave };
+  if (lane.route_path == null) {
+    return (
+      <Tooltip content={hint}>
+        <span {...common}>{children}</span>
+      </Tooltip>
+    );
+  }
   if (lane.external) {
     return (
-      <a {...common} href={lane.route_path} target="_blank" rel="noopener noreferrer">
-        {children}
-      </a>
+      <Tooltip content={hint}>
+        <a {...common} href={lane.route_path} target="_blank" rel="noopener noreferrer">
+          {children}
+        </a>
+      </Tooltip>
     );
   }
   return (
-    <Link {...common} to={lane.route_path}>
-      {children}
-    </Link>
+    <Tooltip content={hint}>
+      <Link {...common} to={lane.route_path}>
+        {children}
+      </Link>
+    </Tooltip>
   );
 }
 
@@ -52,7 +64,7 @@ function LaneLink({ lane, className, style, title, onEnter, onLeave, children }:
  * The ruler above «Calendario»'s month lists (docs/history/santander-promos-calendar-plan.md §4): the two
  * months as one row of days. Every dated row is a tick (a payment's height is its day's share of the
  * busiest day, money in an arrow, a card close a small card, a delivery a parcel), every range a bar in
- * its own lane with its name inside it (cut with an ellipsis; the bar's title gives it whole). The server computed each position, height, lane row and
+ * its own lane with its name inside it (cut with an ellipsis; the bar's tooltip gives it whole). The server computed each position, height, lane row and
  * clip (`upcoming_payments.timeline`); this only draws. Hovering a tick or a bar marks the list rows
  * it stands for, and a row marks its tick (`hover`, kept by the panel); a tick's date, kind, rows
  * and amount are its accessible label. With no `timeline` yet the empty frame shows (dimmed by the
@@ -116,15 +128,21 @@ export function UpcomingRuler({
           ))}
         </div>
         {timeline?.holidays.map((h) => (
-          <div
+          <Tooltip
             key={h.date}
-            className={styles.holiday}
-            style={{ left: pct(h.at - 0.5 / timeline.days), width: pct(1 / timeline.days), ...holidayLayers(h.calendars.map((c) => c.calendar)) }}
-            title={`${h.date} · ${h.calendars.map((c) => `${t(`calendar.holidays.${c.key}`)} (${t(`calendar.holidayCalendars.${c.calendar}`)})`).join(" · ")}`}
-          />
+            content={`${h.date} · ${h.calendars.map((c) => `${t(`calendar.holidays.${c.key}`)} (${t(`calendar.holidayCalendars.${c.calendar}`)})`).join(" · ")}`}
+            focusable={false}
+          >
+            <div
+              className={styles.holiday}
+              style={{ left: pct(h.at - 0.5 / timeline.days), width: pct(1 / timeline.days), ...holidayLayers(h.calendars.map((c) => c.calendar)) }}
+            />
+          </Tooltip>
         ))}
         {timeline?.today_at != null ? (
-          <div className={styles.today} style={{ left: pct(timeline.today_at) }} title={t("dashboard.ccUpcoming.timeline.today", { date: timeline.today })} />
+          <Tooltip content={t("dashboard.ccUpcoming.timeline.today", { date: timeline.today })} focusable={false}>
+            <div className={styles.today} style={{ left: pct(timeline.today_at) }} />
+          </Tooltip>
         ) : null}
         <div className={styles.payLane}>
           {timeline?.ticks.map((tick, i) => (
@@ -185,23 +203,25 @@ export function UpcomingRuler({
                   lane={lane}
                   className={cn(styles.item, on([lane.key]) && styles.itemOn)}
                   style={{ top: `${lane.row * 1.15}rem`, left: pct(lane.left), width: pct(lane.width) }}
-                  title={laneHint(lane)}
+                  hint={laneHint(lane)}
                   onEnter={enter}
                   onLeave={() => onHover(null)}
                 >
                   <span
                     className={cn(styles.bar, lane.clipped_start && styles.barStarted, lane.clipped_end && styles.barClippedEnd, lane.state === "future" && styles.barFuture)}
                   >
-                    {/* The name stays in the bar, clipped; the lane's title carries it whole. */}
+                    {/* The name stays in the bar, clipped; the lane's tooltip carries it whole. */}
                     <span className={styles.barName}>{name}</span>
                   </span>
                 </LaneLink>
               );
             })}
             {timeline.more_lanes > 0 ? (
-              <Link to="/calendar" className={cn("text-link", styles.more)} title={t("dashboard.ccUpcoming.timeline.moreHint", { n: timeline.more_lanes })}>
-                {t("dashboard.ccUpcoming.timeline.more", { n: timeline.more_lanes })}
-              </Link>
+              <Tooltip content={t("dashboard.ccUpcoming.timeline.moreHint", { n: timeline.more_lanes })}>
+                <Link to="/calendar" className={cn("text-link", styles.more)}>
+                  {t("dashboard.ccUpcoming.timeline.more", { n: timeline.more_lanes })}
+                </Link>
+              </Tooltip>
             ) : null}
           </div>
         ) : null}

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { Tooltip } from "../ui/Tooltip";
 import { cn } from "../../cn";
 import { useTranslation } from "../../i18n";
 import { formatInstrumentUnits, formatMoney, formatPct } from "../../format";
@@ -65,14 +66,16 @@ function MemberRow({ member }: { member: BasketGlanceMemberDto }) {
             </span>
           ) : null}
           {quote ? (
-            <span
-              title={t("groupPage.basketGlance.priceTitle", {
+            <Tooltip
+              content={t("groupPage.basketGlance.priceTitle", {
                 date: quote.price_as_of,
                 cost: formatMoney(quote.average_cost),
               })}
             >
-              <PricePill price={quote.price} priceVsCost={quote.price_vs_cost} />
-            </span>
+              <span>
+                <PricePill price={quote.price} priceVsCost={quote.price_vs_cost} />
+              </span>
+            </Tooltip>
           ) : null}
         </span>
       ) : null}

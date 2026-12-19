@@ -11,6 +11,7 @@ import rows from "../income/IncomeRows.module.css";
 import { FLOWS_PL_BUCKET_SERIES, FLOWS_PL_TOTAL_COLOR } from "./flowsPlBuckets";
 import styles from "./FlowPeriodRows.module.css";
 import { ZeroBar, zeroBarExtent, zeroBarSides } from "./ZeroBar";
+import { Tooltip } from "../ui/Tooltip";
 
 const PAGE_SIZE = 12;
 
@@ -125,20 +126,24 @@ export function FlowsPlPeriodList({
             <span className={cn(rows.parts, rows.mParts, rows.small)}>
               {/* Every bucket on every row, a zero included: the four amounts keep their places. */}
               {FLOWS_PL_BUCKET_SERIES.map((b) => (
-                <span key={b.slug} className={rows.nowrap} title={flowsPlBucketLabel(b.slug)}>
-                  <i className={rows.dot} style={{ background: b.color }} />
-                  <span className="mono">{money(row[b.slug])}</span>
-                </span>
+                <Tooltip key={b.slug} focusable={false} content={flowsPlBucketLabel(b.slug)}>
+                  <span className={rows.nowrap}>
+                    <i className={rows.dot} style={{ background: b.color }} />
+                    <span className="mono">{money(row[b.slug])}</span>
+                  </span>
+                </Tooltip>
               ))}
             </span>
-            <span className={cn("mono", rows.num, rows.strong, rows.mTotal)} title={t("flows.pl.colTotal")}>
-              {money(row.total)}
-            </span>
+            <Tooltip focusable={false} content={t("flows.pl.colTotal")}>
+              <span className={cn("mono", rows.num, rows.strong, rows.mTotal)}>{money(row.total)}</span>
+            </Tooltip>
             {/* The income rows' line-count slot: the running total, quiet, to scan down the list. */}
-            <span className={cn("mono muted", rows.num, rows.small, rows.mCount)} title={t("flows.pl.colCumulative")}>
-              <span className="visually-hidden">{t("flows.pl.colCumulative")} </span>
-              {money(row.cumulative_total)}
-            </span>
+            <Tooltip focusable={false} content={t("flows.pl.colCumulative")}>
+              <span className={cn("mono muted", rows.num, rows.small, rows.mCount)}>
+                <span className="visually-hidden">{t("flows.pl.colCumulative")} </span>
+                {money(row.cumulative_total)}
+              </span>
+            </Tooltip>
             <ChevronIcon className={rows.chevron} />
           </button>
           {open ? (

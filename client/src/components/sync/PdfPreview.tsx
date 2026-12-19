@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask, TextLayer } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { useTranslation } from "../../i18n";
 import { Loadable } from "../ui/Loadable";
+import { Tooltip } from "../ui/Tooltip";
 import { loadPdfjs, pdfjsAssetUrl, type PdfjsModule } from "./pdfjsLoader";
 import { PDF_ERROR_MESSAGE_KEYS, pdfErrorKind, type PdfErrorKind } from "./pdfViewerErrors";
 import { canStepPdfScale, canvasPixelCap, canvasPixelRatio, fitWidthScale, stepPdfScale } from "./pdfZoom";
@@ -307,33 +308,36 @@ export function PdfPreview({ url }: { url: string }) {
     <Loadable loading={state.status === "loading"} className={styles.frame}>
       <div className={`surface-controls ${styles.bar}`}>
         <span className="surface-controls__set" role="group" aria-label={t("importSync.viewer.zoomLabel")}>
-          <button
-            type="button"
-            disabled={scale == null || !canStepPdfScale(scale, -1)}
-            aria-label={t("importSync.viewer.zoomOut")}
-            title={t("importSync.viewer.zoomOut")}
-            onClick={() => scale != null && setScale({ kind: "manual", scale: stepPdfScale(scale, -1) })}
-          >
-            −
-          </button>
-          <button
-            type="button"
-            disabled={scale == null || !canStepPdfScale(scale, 1)}
-            aria-label={t("importSync.viewer.zoomIn")}
-            title={t("importSync.viewer.zoomIn")}
-            onClick={() => scale != null && setScale({ kind: "manual", scale: stepPdfScale(scale, 1) })}
-          >
-            +
-          </button>
-          <button
-            type="button"
-            className={zoom.kind === "fit" ? "is-on" : undefined}
-            aria-pressed={zoom.kind === "fit"}
-            title={t("importSync.viewer.fitWidthName")}
-            onClick={() => setScale({ kind: "fit" })}
-          >
-            {t("importSync.viewer.fitWidth")}
-          </button>
+          <Tooltip content={t("importSync.viewer.zoomOut")}>
+            <button
+              type="button"
+              disabled={scale == null || !canStepPdfScale(scale, -1)}
+              aria-label={t("importSync.viewer.zoomOut")}
+              onClick={() => scale != null && setScale({ kind: "manual", scale: stepPdfScale(scale, -1) })}
+            >
+              −
+            </button>
+          </Tooltip>
+          <Tooltip content={t("importSync.viewer.zoomIn")}>
+            <button
+              type="button"
+              disabled={scale == null || !canStepPdfScale(scale, 1)}
+              aria-label={t("importSync.viewer.zoomIn")}
+              onClick={() => scale != null && setScale({ kind: "manual", scale: stepPdfScale(scale, 1) })}
+            >
+              +
+            </button>
+          </Tooltip>
+          <Tooltip content={t("importSync.viewer.fitWidthName")}>
+            <button
+              type="button"
+              className={zoom.kind === "fit" ? "is-on" : undefined}
+              aria-pressed={zoom.kind === "fit"}
+              onClick={() => setScale({ kind: "fit" })}
+            >
+              {t("importSync.viewer.fitWidth")}
+            </button>
+          </Tooltip>
         </span>
         {pageCount != null ? (
           <span className={`muted ${styles.count}`}>

@@ -1,4 +1,5 @@
 import { useTranslation } from "../../i18n";
+import { Tooltip } from "../ui/Tooltip";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { cn } from "../../cn";
 import { useCurrencies, useOffHoursPricesSetting, useSetOffHoursPrices } from "../../queries/hooks";
@@ -58,17 +59,18 @@ export function AppDisplayPreferencesBar() {
               </select>
             </label>
             {offHours.data?.available ? (
-              <button
-                type="button"
-                className={cn(styles.offHours, offHoursOn && styles.offHoursOn)}
-                aria-pressed={offHoursOn}
-                aria-label={t("app.displayPreferences.offHoursPrices")}
-                title={t("app.displayPreferences.offHoursPricesHint")}
-                disabled={setOffHours.isPending}
-                onClick={() => setOffHours.mutate(!offHoursOn)}
-              >
-                <MoonIcon size={14} />
-              </button>
+              <Tooltip content={t("app.displayPreferences.offHoursPricesHint")}>
+                <button
+                  type="button"
+                  className={cn(styles.offHours, offHoursOn && styles.offHoursOn)}
+                  aria-pressed={offHoursOn}
+                  aria-label={t("app.displayPreferences.offHoursPrices")}
+                  disabled={setOffHours.isPending}
+                  onClick={() => setOffHours.mutate(!offHoursOn)}
+                >
+                  <MoonIcon size={14} />
+                </button>
+              </Tooltip>
             ) : null}
           </div>
         </div>

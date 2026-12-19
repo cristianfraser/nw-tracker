@@ -1,4 +1,5 @@
 import type { TransferCounterparty } from "../../types/flows";
+import { Tooltip } from "../ui/Tooltip";
 
 const ARROW: Record<TransferCounterparty["direction"], string> = { out: "→", in: "←", own: "⇄" };
 
@@ -26,9 +27,11 @@ export function TransferCounterpartyLine({ counterparty }: { counterparty: Trans
   const summary = [c.name, account].filter(Boolean).join(" · ");
   const detail = transferCounterpartyDetailLines(c).join("\n");
   return (
-    <div className="muted" style={{ fontSize: "0.85em" }} title={detail}>
-      {ARROW[c.direction]} {summary || "—"}
-      {c.comment ? <span style={{ marginLeft: "0.35rem", fontStyle: "italic" }}>«{c.comment}»</span> : null}
-    </div>
+    <Tooltip content={detail}>
+      <div className="muted" style={{ fontSize: "0.85em" }}>
+        {ARROW[c.direction]} {summary || "—"}
+        {c.comment ? <span style={{ marginLeft: "0.35rem", fontStyle: "italic" }}>«{c.comment}»</span> : null}
+      </div>
+    </Tooltip>
   );
 }

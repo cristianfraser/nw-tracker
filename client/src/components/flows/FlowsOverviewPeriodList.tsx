@@ -14,6 +14,7 @@ import { flowsOverviewBar, flowsOverviewBarExtent } from "./flowsOverviewBar";
 import { FLOWS_OVERVIEW_COLORS, FLOWS_OVERVIEW_SERIES, type FlowsOverviewSeries } from "./flowsOverviewColors";
 import styles from "./FlowPeriodRows.module.css";
 import { ZeroBar } from "./ZeroBar";
+import { Tooltip } from "../ui/Tooltip";
 
 const PAGE_SIZE = 12;
 
@@ -227,23 +228,22 @@ export function FlowsOverviewPeriodList({
               {FLOWS_OVERVIEW_SERIES.map((s) => {
                 const estimated = headlineProjected(row, s);
                 return (
-                  <span
+                  <Tooltip
                     key={s}
-                    className={rows.nowrap}
-                    title={estimated ? `${t(SERIES_LABEL_KEY[s])} · ${t("flows.overview.expectedHint")}` : t(SERIES_LABEL_KEY[s])}
+                    focusable={false}
+                    content={estimated ? `${t(SERIES_LABEL_KEY[s])} · ${t("flows.overview.expectedHint")}` : t(SERIES_LABEL_KEY[s])}
                   >
-                    <SeriesMark series={s} />
-                    <span className={cn("mono", estimated && styles.estimate)}>{money(headline(row, s))}</span>
-                  </span>
+                    <span className={rows.nowrap}>
+                      <SeriesMark series={s} />
+                      <span className={cn("mono", estimated && styles.estimate)}>{money(headline(row, s))}</span>
+                    </span>
+                  </Tooltip>
                 );
               })}
             </span>
-            <span
-              className={cn("mono", rows.num, rows.strong, rows.mTotal)}
-              title={t("flows.overview.netWorthChange")}
-            >
-              {money(row.net_worth_change)}
-            </span>
+            <Tooltip focusable={false} content={t("flows.overview.netWorthChange")}>
+              <span className={cn("mono", rows.num, rows.strong, rows.mTotal)}>{money(row.net_worth_change)}</span>
+            </Tooltip>
             {/* The income rows' line-count slot: these rows have none. */}
             <span className={rows.mCount} />
             <ChevronIcon className={rows.chevron} />

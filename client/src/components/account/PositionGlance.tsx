@@ -17,7 +17,7 @@ import type {
 } from "../../types";
 import { queryKeys } from "../../queries/keys";
 import { loadableClass } from "../ui/Loadable";
-import { HoverPopover } from "../ui/HoverPopover";
+import { Tooltip, TooltipIconButton } from "../ui/Tooltip";
 import { SurfaceControls } from "../ui/SurfaceControls";
 import { useSurfacePrefs } from "../../surfaceDisplayPrefs";
 import {
@@ -300,11 +300,13 @@ export function GlanceTitleLine({
             <span className={loadableClass(secondaryLoading, cn("mono", styles.titleSecondary))}>{formatMoney(secondary)}</span>
           ) : null}
           {day?.pl ? (
-            <span className={cn("mono", styles.titleDay, directionClass(day.direction))} title={dayLabel ?? t("accountDetail.positionGlance.dayPl")}>
-              {directionArrow(day.direction)}
-              {formatMoney({ value: Math.abs(day.pl.value), currency: day.pl.currency })}
-              {day.pct != null ? ` (${formatPct(Math.abs(day.pct) * 100)})` : null}
-            </span>
+            <Tooltip content={dayLabel ?? t("accountDetail.positionGlance.dayPl")}>
+              <span className={cn("mono", styles.titleDay, directionClass(day.direction))}>
+                {directionArrow(day.direction)}
+                {formatMoney({ value: Math.abs(day.pl.value), currency: day.pl.currency })}
+                {day.pct != null ? ` (${formatPct(Math.abs(day.pct) * 100)})` : null}
+              </span>
+            </Tooltip>
           ) : null}
         </span>
       </div>
@@ -482,19 +484,21 @@ function TrackGroup({ pricing }: { pricing: PositionGlancePricingDto }) {
         </span>
         <i className={styles.tick} style={{ left: pctOf(track.cost.share) }} />
         <span className={styles.highAnchor} style={{ left: pctOf(track.high.share) }}>
-          <HoverPopover
-            ariaLabel={t("accountDetail.positionGlance.high")}
-            className={styles.highTrigger}
-            trigger={<i className={cn(styles.tick, styles.tickHigh)} />}
-          >
-            <span className={styles.highTip}>
-              {t("accountDetail.positionGlance.high")} <span className="mono">{formatMoney(track.high.price)}</span>
-              <span className="mono">
-                {" · "}
-                {track.high.date} · {formatSignedPct(track.high.pct_from_high, 1)}
+          <Tooltip
+            content={
+              <span className={styles.highTip}>
+                {t("accountDetail.positionGlance.high")} <span className="mono">{formatMoney(track.high.price)}</span>
+                <span className="mono">
+                  {" · "}
+                  {track.high.date} · {formatSignedPct(track.high.pct_from_high, 1)}
+                </span>
               </span>
-            </span>
-          </HoverPopover>
+            }
+          >
+            <TooltipIconButton className={styles.highTrigger} aria-label={t("accountDetail.positionGlance.high")}>
+              <i className={cn(styles.tick, styles.tickHigh)} />
+            </TooltipIconButton>
+          </Tooltip>
         </span>
         <i className={cn(styles.tick, styles.tickNow, tone)} style={{ left: pctOf(track.price.share) }} />
       </div>
@@ -638,9 +642,9 @@ function BrokersGroup({ position }: { position: AccountPositionSnapshot }) {
   const brokers = position.brokers ?? [];
   return (
     <Group>
-      <div className={styles.brokersTitle} title={t("accountDetail.brokerHoldings.hint")}>
-        {t("accountDetail.brokerHoldings.title")}
-      </div>
+      <Tooltip content={t("accountDetail.brokerHoldings.hint")}>
+        <div className={styles.brokersTitle}>{t("accountDetail.brokerHoldings.title")}</div>
+      </Tooltip>
       <div className={styles.brokers}>
         {brokers.map((h) => (
           <div key={h.cash_account_id ?? "none"} className={styles.brokerRow}>

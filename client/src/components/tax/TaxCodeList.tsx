@@ -3,6 +3,7 @@ import { useTranslation } from "../../i18n";
 import { cn } from "../../cn";
 import { loadableClass } from "../ui/Loadable";
 import styles from "./TaxRows.module.css";
+import { Tooltip } from "../ui/Tooltip";
 
 /** One code of the F22 or one line of the 1040, as the server states it. */
 export type TaxCodeRow = {
@@ -113,9 +114,9 @@ export function TaxCodeList({
               {labels.filed}
             </span>
             {withInformed ? (
-              <span className={styles.num} title={labels.informedShort != null ? labels.informed : undefined}>
-                {labels.informedShort ?? labels.informed}
-              </span>
+              <Tooltip content={labels.informedShort != null ? labels.informed : null}>
+                <span className={styles.num}>{labels.informedShort ?? labels.informed}</span>
+              </Tooltip>
             ) : null}
             <span className={styles.num}>
               {labels.draft}
@@ -158,28 +159,30 @@ export function TaxCodeList({
                     {r.note ? <span className={styles.conceptNote}>{r.note}</span> : null}
                   </span>
                   {/* Wrapped only: the row's one value and which sources state it. */}
-                  <span className={cn(styles.num, styles.one, r.changed && styles.bad)} title={r.estimated ? labels.estimated : undefined}>
-                    <span className="visually-hidden">{stated.join(", ")}: </span>
-                    {approx}
-                    {cell(r.draft ?? r.filed ?? r.informed)}
-                  </span>
-                  <span className={styles.marks} title={stated.join(" · ")} aria-hidden>
-                    <i className={cn(styles.mark, r.filed != null && styles.markFiled)} />
-                    {withInformed ? <i className={cn(styles.mark, r.informed != null && styles.markInformed)} /> : null}
-                    <i className={cn(styles.mark, r.draft != null && styles.markDraft)} />
-                  </span>
+                  <Tooltip content={r.estimated ? labels.estimated : null}>
+                    <span className={cn(styles.num, styles.one, r.changed && styles.bad)}>
+                      <span className="visually-hidden">{stated.join(", ")}: </span>
+                      {approx}
+                      {cell(r.draft ?? r.filed ?? r.informed)}
+                    </span>
+                  </Tooltip>
+                  <Tooltip content={stated.join(" · ")} focusable={false}>
+                    <span className={styles.marks} aria-hidden>
+                      <i className={cn(styles.mark, r.filed != null && styles.markFiled)} />
+                      {withInformed ? <i className={cn(styles.mark, r.informed != null && styles.markInformed)} /> : null}
+                      <i className={cn(styles.mark, r.draft != null && styles.markDraft)} />
+                    </span>
+                  </Tooltip>
                   <span className={styles.values}>
                     {value(labels.filed, r.filed)}
                     {withInformed ? value(labels.informed, r.informed, r.informedDiffers ? styles.warn : repeat) : null}
-                    <span
-                   
-                      className={cn(styles.num, r.draft == null && styles.empty, repeat)}
-                      title={r.estimated ? labels.estimated : undefined}
-                    >
-                      <span className={styles.label}>{labels.draft}</span>
-                      {approx}
-                      {cell(r.draft)}
-                    </span>
+                    <Tooltip content={r.estimated ? labels.estimated : null}>
+                      <span className={cn(styles.num, r.draft == null && styles.empty, repeat)}>
+                        <span className={styles.label}>{labels.draft}</span>
+                        {approx}
+                        {cell(r.draft)}
+                      </span>
+                    </Tooltip>
                     <span className={cn(styles.num, r.changed ? styles.bad : styles.sameDifference, r.difference == null && styles.empty)}>
                       {r.difference != null ? (
                         <>

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { Tooltip } from "./Tooltip";
 import { useTranslation } from "../../i18n";
 import { TIME_RANGE_OPTIONS, type TimeRange } from "../../timeRange";
 import type { SurfaceCompositionView, SurfacePeriod } from "../../surfaceDisplayPrefs";
@@ -12,7 +13,7 @@ const VIEW_LABEL_KEYS: Record<SurfaceCompositionView, string> = {
   map: "valueMap.viewMap",
 };
 
-/** Full period names: the buttons' hover titles and accessible names. */
+/** Full period names: the buttons' tooltips and accessible names. */
 const PERIOD_LABEL_KEYS: Record<SurfacePeriod, string> = {
   day: "dashboard.daily",
   month: "dashboard.monthly",
@@ -92,34 +93,34 @@ export function SurfaceControls({
           aria-label={t(periodKind === "return" ? "valueMap.periodLabel" : "dashboard.chartGranularityLabel")}
         >
           {periodOptions.map((p) => (
-            <button
-              key={p}
-              type="button"
-              className={p === period ? "is-on" : undefined}
-              aria-pressed={p === period}
-              title={periodKind === "return" ? undefined : t(PERIOD_LABEL_KEYS[p])}
-              aria-label={periodKind === "return" ? undefined : t(PERIOD_LABEL_KEYS[p])}
-              onClick={() => onPeriodChange(p)}
-            >
-              {t((periodKind === "return" ? RETURN_PERIOD_LABEL_KEYS : PERIOD_SHORT_KEYS)[p])}
-            </button>
+            <Tooltip key={p} content={periodKind === "return" ? null : t(PERIOD_LABEL_KEYS[p])}>
+              <button
+                type="button"
+                className={p === period ? "is-on" : undefined}
+                aria-pressed={p === period}
+                aria-label={periodKind === "return" ? undefined : t(PERIOD_LABEL_KEYS[p])}
+                onClick={() => onPeriodChange(p)}
+              >
+                {t((periodKind === "return" ? RETURN_PERIOD_LABEL_KEYS : PERIOD_SHORT_KEYS)[p])}
+              </button>
+            </Tooltip>
           ))}
         </span>
       ) : null}
       {range != null && onRangeChange ? (
         <span className="surface-controls__set" role="group" aria-label={t("dashboard.rangeLabel")}>
           {rangeOptions.map((r) => (
-            <button
-              key={r}
-              type="button"
-              className={r === range ? "is-on" : undefined}
-              aria-pressed={r === range}
-              title={t(`surfaceControls.rangeName.${r}`)}
-              aria-label={t(`surfaceControls.rangeName.${r}`)}
-              onClick={() => onRangeChange(r)}
-            >
-              {t(`surfaceControls.shortRange.${r}`)}
-            </button>
+            <Tooltip key={r} content={t(`surfaceControls.rangeName.${r}`)}>
+              <button
+                type="button"
+                className={r === range ? "is-on" : undefined}
+                aria-pressed={r === range}
+                aria-label={t(`surfaceControls.rangeName.${r}`)}
+                onClick={() => onRangeChange(r)}
+              >
+                {t(`surfaceControls.shortRange.${r}`)}
+              </button>
+            </Tooltip>
           ))}
         </span>
       ) : null}

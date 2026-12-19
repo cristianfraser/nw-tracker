@@ -5,6 +5,7 @@ import { CHART_STYLES, type ChartStyle } from "../../chartStylePreference";
 import { ChartStylesPreviewModal } from "../../components/charts/ChartStylesPreviewModal";
 import { RoughPolylines, roughPenFor } from "../../components/charts/roughShapes";
 import { TaxResidencySection } from "../../components/panel/TaxResidencySection";
+import { Tooltip } from "../../components/ui/Tooltip";
 import styles from "./SettingsPage.module.css";
 
 const STYLE_SHORT_KEY: Record<ChartStyle, string> = {
@@ -125,17 +126,17 @@ export function SettingsPage() {
           >
             <span className={styles.styles}>
               {CHART_STYLES.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className={`${styles.style} ${s === chartStyle ? styles.styleOn : ""}`}
-                  aria-pressed={s === chartStyle}
-                  title={t(`app.displayPreferences.chartStyles.${s}`)}
-                  onClick={() => setChartStyle(s)}
-                >
-                  <ChartStyleSample style={s} />
-                  {t(STYLE_SHORT_KEY[s])}
-                </button>
+                <Tooltip key={s} content={t(`app.displayPreferences.chartStyles.${s}`)}>
+                  <button
+                    type="button"
+                    className={`${styles.style} ${s === chartStyle ? styles.styleOn : ""}`}
+                    aria-pressed={s === chartStyle}
+                    onClick={() => setChartStyle(s)}
+                  >
+                    <ChartStyleSample style={s} />
+                    {t(STYLE_SHORT_KEY[s])}
+                  </button>
+                </Tooltip>
               ))}
             </span>
           </Setting>

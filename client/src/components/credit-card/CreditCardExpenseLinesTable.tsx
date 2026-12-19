@@ -50,6 +50,7 @@ import {
   useLinkCardRefundMutation,
   useUnlinkCardRefundMutation,
 } from "../../queries/hooks";
+import { Tooltip } from "../ui/Tooltip";
 import { nextSeenKeys } from "../../rowArrivalAnimation";
 import { useRowArrivalAnimation } from "./useRowArrivalAnimation";
 import styles from "./CreditCardExpenseLinesTable.module.css";
@@ -204,10 +205,12 @@ function ExpenseLineCategoryPicker({
             {t("expenses.creditCard.categoryUniqueLabel")}
           </label>
           {link && !line.category_unique ? (
-            <label className={styles.uniqueLabel} title={t("expenses.creditCard.categorySpecificHint")}>
-              <input type="checkbox" checked={specific} disabled={pending} onChange={(e) => setSpecific(e.target.checked)} />
-              {t("expenses.creditCard.categorySpecificLabel", { link: link.label })}
-            </label>
+            <Tooltip content={t("expenses.creditCard.categorySpecificHint")}>
+              <label className={styles.uniqueLabel}>
+                <input type="checkbox" checked={specific} disabled={pending} onChange={(e) => setSpecific(e.target.checked)} />
+                {t("expenses.creditCard.categorySpecificLabel", { link: link.label })}
+              </label>
+            </Tooltip>
           ) : null}
         </>
       }
@@ -296,9 +299,11 @@ function MoneyDirectionIcon({ flow }: { flow: ExpenseRowFlow }) {
         : ArrowLeftRightIcon;
   const label = t(`dashboard.latestMovements.direction.${kind}`);
   return (
-    <span role="img" aria-label={label} title={label} className={cn(styles.direction, styles[`direction_${flow.direction}`])}>
-      <Icon size={14} />
-    </span>
+    <Tooltip content={label} delay={0}>
+      <span role="img" aria-label={label} className={cn(styles.direction, styles[`direction_${flow.direction}`])}>
+        <Icon size={14} />
+      </span>
+    </Tooltip>
   );
 }
 
@@ -1150,9 +1155,9 @@ function BranchChoice({ choices }: { choices: { key: string; options: string[] }
   const pick = usePostVendorBranchChoiceMutation();
   return (
     <div className={styles.panelBigGroup}>
-      <span className="muted" title={t("expenses.creditCard.lineRow.branchChoiceHint")}>
-        {t("expenses.creditCard.lineRow.branchChoiceLabel")}
-      </span>
+      <Tooltip content={t("expenses.creditCard.lineRow.branchChoiceHint")}>
+        <span className="muted">{t("expenses.creditCard.lineRow.branchChoiceLabel")}</span>
+      </Tooltip>
       {choices.options.map((option) => (
         <Button
           key={option}

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api";
 import { invalidateResources, resources } from "../../queries/resources";
 import { cn } from "../../cn";
+import { Tooltip } from "../ui/Tooltip";
 import styles from "./PanelForm.module.css";
 
 type Props = {
@@ -19,15 +20,17 @@ export function GroupBasketToggle({ slug, basket }: Props) {
     onSuccess: () => invalidateResources(queryClient, resources.panelAccounts()),
   });
   return (
-    <label className={cn("muted", styles.check)} title={t("panelAccounts.groupBasketToggle")}>
-      <input
-        type="checkbox"
-        checked={basket}
-        disabled={mutation.isPending}
-        aria-label={t("panelAccounts.groupBasketToggle")}
-        onChange={(e) => mutation.mutate(e.target.checked)}
-      />
-      <span>{t("panelAccounts.colBasket")}</span>
-    </label>
+    <Tooltip content={t("panelAccounts.groupBasketToggle")} focusable={false}>
+      <label className={cn("muted", styles.check)}>
+        <input
+          type="checkbox"
+          checked={basket}
+          disabled={mutation.isPending}
+          aria-label={t("panelAccounts.groupBasketToggle")}
+          onChange={(e) => mutation.mutate(e.target.checked)}
+        />
+        <span>{t("panelAccounts.colBasket")}</span>
+      </label>
+    </Tooltip>
   );
 }

@@ -1,4 +1,5 @@
 import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
+import { Tooltip } from "../ui/Tooltip";
 import { type ReactNode } from "react";
 import { useSurfaceLiquidatedOpen } from "../../surfaceDisplayPrefs";
 import { Button } from "@crfrsr/ui";
@@ -272,10 +273,12 @@ export function PortfolioNavAccountsSummaryTable({
       slice === "total" ? "total" : "period"
     );
     return (
-      <span title={labels.deposits[slice]} className={styles.depositsLine}>
-        {value != null ? <span aria-hidden>{value >= 0 ? "\u2192" : "\u2190"}</span> : null}
-        <DepositedMetricFlow value={value} unit={unit} animated={isAnimated(variant)} />
-      </span>
+      <Tooltip content={labels.deposits[slice]}>
+        <span className={styles.depositsLine}>
+          {value != null ? <span aria-hidden>{value >= 0 ? "\u2192" : "\u2190"}</span> : null}
+          <DepositedMetricFlow value={value} unit={unit} animated={isAnimated(variant)} />
+        </span>
+      </Tooltip>
     );
   };
   /** `▲1xx.xxx (2,68%)` — P/L with the flow-adjusted period % as a parenthetical. */
@@ -286,7 +289,8 @@ export function PortfolioNavAccountsSummaryTable({
     const onDeposits = slice === "total" ? row.pctOnDeposits() : null;
     return (
       <span className={styles.plLine}>
-        <span title={labels.pl[slice]}>
+        <Tooltip content={labels.pl[slice]}>
+        <span>
           <DeltaMetricFlow
             delta={roundedMetricDelta(
               slice === "total" ? metricsByPeriod.month : metricsByPeriod[slice],
@@ -299,17 +303,17 @@ export function PortfolioNavAccountsSummaryTable({
             className="accounts-summary-delta"
           />
         </span>
+        </Tooltip>
         {pct != null ? (
-          <span
-            className={cn("mono muted", styles.pct)}
-            title={
+          <Tooltip
+            content={
               onDeposits != null
                 ? t("groupPage.accountsTable.pctOnDeposits", { pct: formatPct(onDeposits * 100) })
                 : labels.pct
             }
           >
-            ({formatPct(pct * 100)})
-          </span>
+            <span className={cn("mono muted", styles.pct)}>({formatPct(pct * 100)})</span>
+          </Tooltip>
         ) : null}
       </span>
     );

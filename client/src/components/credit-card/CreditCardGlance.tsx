@@ -12,6 +12,7 @@ import type {
   CcGlanceSegmentDto,
   CcGlanceSideDto,
 } from "../../types";
+import { Tooltip } from "../ui/Tooltip";
 import { queryKeys } from "../../queries/keys";
 import styles from "./CreditCardGlance.module.css";
 
@@ -427,7 +428,9 @@ export function CreditCardGlance({ accountId, glance }: { accountId: number; gla
               <span className="mono">{formatMoney({ value: prev.total, currency: billing })}</span>{" "}
               <span className={styles.paid}>{t("accountDetail.creditCard.glance.paid")}</span>
               {prev.is_provisional_close ? (
-                <span title={t("accountDetail.creditCard.provisionalCloseHint")}>*</span>
+                <Tooltip content={t("accountDetail.creditCard.provisionalCloseHint")}>
+                  <span>*</span>
+                </Tooltip>
               ) : null}
             </>
           ) : (
@@ -438,7 +441,9 @@ export function CreditCardGlance({ accountId, glance }: { accountId: number; gla
                   <AmountsJoined amounts={prev.owed} billing={billing} />
                 </span>
                 {prev.is_provisional_close ? (
-                  <span title={t("accountDetail.creditCard.provisionalCloseHint")}>*</span>
+                  <Tooltip content={t("accountDetail.creditCard.provisionalCloseHint")}>
+                  <span>*</span>
+                </Tooltip>
                 ) : null}
               </span>
               <br />

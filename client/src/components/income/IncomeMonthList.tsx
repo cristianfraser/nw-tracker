@@ -17,6 +17,7 @@ import { PaginatedTable, useClientPagination } from "../ui/PaginatedTable";
 import { INCOME_KIND_SERIES } from "./incomeColors";
 import { IncomeKindPicker, IncomeKindPill, IncomeLineRow } from "./IncomeLineRow";
 import styles from "./IncomeRows.module.css";
+import { Tooltip } from "../ui/Tooltip";
 
 const PAGE_SIZE = 12;
 
@@ -227,27 +228,28 @@ export function IncomeMonthList({
             <KindBar row={row} scale={scale} className={styles.mBar} />
             <span className={cn(styles.parts, styles.mParts, styles.small)}>
               {INCOME_KIND_SERIES.filter((s) => row[s.kind] !== 0).map((s) => (
-                <span key={s.kind} className={styles.nowrap} title={t(`income.chart.${s.kind}`)}>
-                  <i className={styles.dot} style={{ background: s.color }} />
-                  <span className="visually-hidden">{t(`income.chart.${s.kind}`)} </span>
-                  <span className="mono">{money(row[s.kind])}</span>
-                </span>
+                <Tooltip key={s.kind} focusable={false} content={t(`income.chart.${s.kind}`)}>
+                  <span className={styles.nowrap}>
+                    <i className={styles.dot} style={{ background: s.color }} />
+                    <span className="visually-hidden">{t(`income.chart.${s.kind}`)} </span>
+                    <span className="mono">{money(row[s.kind])}</span>
+                  </span>
+                </Tooltip>
               ))}
             </span>
             <span className={cn("mono", styles.num, styles.strong, styles.mTotal)}>{money(row.total)}</span>
-            <span
-              className={cn("muted", styles.num, styles.small, styles.mCount)}
-              title={t("expenses.creditCard.colLineCount")}
-            >
-              {row.line_count > 0 ? (
-                <>
-                  <span aria-hidden>{row.line_count}</span>
-                  <span className="visually-hidden">{lineCount(row.line_count)}</span>
-                </>
-              ) : (
-                ""
-              )}
-            </span>
+            <Tooltip focusable={false} content={t("expenses.creditCard.colLineCount")}>
+              <span className={cn("muted", styles.num, styles.small, styles.mCount)}>
+                {row.line_count > 0 ? (
+                  <>
+                    <span aria-hidden>{row.line_count}</span>
+                    <span className="visually-hidden">{lineCount(row.line_count)}</span>
+                  </>
+                ) : (
+                  ""
+                )}
+              </span>
+            </Tooltip>
             {opens ? <ChevronIcon className={styles.chevron} /> : <span />}
           </div>
           {open ? (

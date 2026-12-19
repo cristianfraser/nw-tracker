@@ -20,9 +20,10 @@ function hoverCardsWarm(): boolean {
  * The open state of a hover card: `schedule` opens or closes it after a short delay (so a pointer
  * crossing the trigger opens nothing, and one moving from the trigger onto the card keeps it
  * open) — no delay to open while another card is open or has just closed —, `cancel` drops a
- * pending change, `toggle` is the tap (touch screens have no hover).
+ * pending change, `toggle` is the tap (touch screens have no hover). `openDelayMs` (default 120)
+ * is the first card's wait; 0 opens at once.
  */
-export function useHoverCard() {
+export function useHoverCard({ openDelayMs = OPEN_DELAY_MS }: { openDelayMs?: number } = {}) {
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -48,13 +49,13 @@ export function useHoverCard() {
   const schedule = useCallback((next: boolean) => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
-    if (next && hoverCardsWarm()) {
+    if (next && (openDelayMs <= 0 || hoverCardsWarm())) {
       for (const close of [...openClosers]) close();
       setOpen(true);
       return;
     }
-    timer.current = setTimeout(() => setOpen(next), next ? OPEN_DELAY_MS : CLOSE_DELAY_MS);
-  }, []);
+    timer.current = setTimeout(() => setOpen(next), next ? openDelayMs : CLOSE_DELAY_MS);
+  }, [openDelayMs]);
   const toggle = useCallback(() => {
     cancel();
     setOpen((o) => !o);

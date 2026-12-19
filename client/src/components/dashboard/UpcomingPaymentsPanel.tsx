@@ -1,4 +1,5 @@
 import { memo, useEffect, useId, useRef, useState, type HTMLAttributes, type RefObject } from "react";
+import { Tooltip } from "../ui/Tooltip";
 import type { TFunction } from "i18next";
 import { Link } from "react-router-dom";
 import { useTranslation } from "../../i18n";
@@ -48,9 +49,11 @@ function DueCell({ item }: { item: UpcomingPaymentItemDto }) {
   if (item.overdue) {
     const word = item.due_kind === "on" ? t("dashboard.ccUpcoming.payOnShort") : t("dashboard.ccUpcoming.payByShort");
     return (
-      <span style={{ color: "var(--negative)" }} title={t("dashboard.ccUpcoming.overdueHint")}>
-        {word} <span className="mono">{item.due_iso}</span>
-      </span>
+      <Tooltip content={t("dashboard.ccUpcoming.overdueHint")}>
+        <span style={{ color: "var(--negative)" }}>
+          {word} <span className="mono">{item.due_iso}</span>
+        </span>
+      </Tooltip>
     );
   }
   const { day, suffix } = dayOfMonthLabelParts(item.due_iso);
@@ -59,13 +62,15 @@ function DueCell({ item }: { item: UpcomingPaymentItemDto }) {
   const derived = item.card?.pay_by_source === "derived";
   const hint = derived ? `${item.due_iso} · ${t("accountDetail.creditCard.payByDerivedHint")}` : item.due_iso;
   return (
-    <span className="muted" title={hint}>
-      <span className={styles.dueWord}>
-        {item.due_kind === "on" ? t("dashboard.ccUpcoming.payOnDay") : t("dashboard.ccUpcoming.payByDay")}
-      </span>{" "}
-      <span className={`mono ${styles.dueDay}`}>{day}</span>
-      <DaySuffix suffix={suffix} />
-    </span>
+    <Tooltip content={hint}>
+      <span className="muted">
+        <span className={styles.dueWord}>
+          {item.due_kind === "on" ? t("dashboard.ccUpcoming.payOnDay") : t("dashboard.ccUpcoming.payByDay")}
+        </span>{" "}
+        <span className={`mono ${styles.dueDay}`}>{day}</span>
+        <DaySuffix suffix={suffix} />
+      </span>
+    </Tooltip>
   );
 }
 
@@ -89,21 +94,18 @@ function DueSoonDot({ dueSoon, event = false }: { dueSoon: "today" | "tomorrow" 
   const variant = dueSoon === "late" ? styles.dueSoonLate : dueSoon === "today" ? styles.dueSoonToday : null;
   return (
     <dd className={styles.dueSoonCell}>
-      <span
-        className={variant ? `${styles.dueSoonDot} ${variant}` : styles.dueSoonDot}
-        title={label}
-        role="img"
-        aria-label={label}
-      />
+      <Tooltip content={label} delay={0}>
+        <span className={variant ? `${styles.dueSoonDot} ${variant}` : styles.dueSoonDot} role="img" aria-label={label} />
+      </Tooltip>
     </dd>
   );
 }
 
 /**
  * A bill reads in the display unit (the server's `*_in_unit`, at today's mid rate); stated in another
- * currency, the hover adds the amount as stated.
+ * currency, the tooltip adds the amount as stated.
  */
-function withNativeHint(hint: string | undefined, amount: Money, unit: string): string | undefined {
+function withStatedAmount(hint: string | undefined, amount: Money, unit: string): string | undefined {
   if (amount.currency === unit) return hint;
   const native = formatMoney(amount, { precision: "full" });
   return hint ? `${hint} · ${native}` : native;
@@ -117,9 +119,9 @@ function AmountCell({ item, unit }: { item: UpcomingPaymentItemDto; unit: string
   if (card && card.amount.value !== card.billed.value) {
     const billed = formatMoney(card.billed);
     return (
-      <span className="mono" title={withNativeHint(t("dashboard.ccUpcoming.partlyPaidHint", { amount: billed }), item.amount, unit)}>
-        {shown}
-      </span>
+      <Tooltip content={withStatedAmount(t("dashboard.ccUpcoming.partlyPaidHint", { amount: billed }), item.amount, unit)}>
+        <span className="mono">{shown}</span>
+      </Tooltip>
     );
   }
   const className = item.estimated ? `mono ${styles.estimate}` : "mono";
@@ -131,16 +133,16 @@ function AmountCell({ item, unit }: { item: UpcomingPaymentItemDto; unit: string
     });
     const hint = `${bounds} · ${t("dashboard.ccUpcoming.mortgagePaceHint")}${item.estimated ? ` · ${t("dashboard.ccUpcoming.estimatedHint")}` : ""}`;
     return (
-      <span className={className} title={withNativeHint(hint, item.amount, unit)}>
-        {shown}
-      </span>
+      <Tooltip content={withStatedAmount(hint, item.amount, unit)}>
+        <span className={className}>{shown}</span>
+      </Tooltip>
     );
   }
   // An estimate reads in italics (no «≈»), its reason on hover.
   return (
-    <span className={className} title={withNativeHint(item.estimated ? t("dashboard.ccUpcoming.estimatedHint") : undefined, item.amount, unit)}>
-      {shown}
-    </span>
+    <Tooltip content={withStatedAmount(item.estimated ? t("dashboard.ccUpcoming.estimatedHint") : undefined, item.amount, unit)}>
+      <span className={className}>{shown}</span>
+    </Tooltip>
   );
 }
 
@@ -192,11 +194,14 @@ function ItemLabel({ item }: { item: UpcomingPaymentItemDto }) {
   // The name may end in «…» on a narrow tile, so the hover starts with it whole.
   const hint = [item.name, item.detail ? detailText(t, item.detail) : null, asterisk].filter((s) => s != null).join(" · ");
   return (
-    <span title={hint || undefined}>
-      {word ? `${word} · ` : ""}
-      {item.name}
-      {asterisk ? <span className="muted">*</span> : null}
-    </span>
+    // Inside the row's link, so no tab stop of its own.
+    <Tooltip content={hint || null} focusable={false}>
+      <span>
+        {word ? `${word} · ` : ""}
+        {item.name}
+        {asterisk ? <span className="muted">*</span> : null}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -227,9 +232,11 @@ function IncomingLine({
     : t("dashboard.ccUpcoming.incomingExpectedHint", { date: item.date });
   const estimated = item.amount_certainty === "estimated";
   const label = (
-    <span title={`${t(`calendar.kinds.${item.kind}`)} · ${item.name}`}>
-      {t(`calendar.kinds.${item.kind}`)} · {item.name}
-    </span>
+    <Tooltip content={`${t(`calendar.kinds.${item.kind}`)} · ${item.name}`} focusable={false}>
+      <span>
+        {t(`calendar.kinds.${item.kind}`)} · {item.name}
+      </span>
+    </Tooltip>
   );
   return (
     <div
@@ -250,24 +257,25 @@ function IncomingLine({
       </dt>
       <dd className={styles.due}>
         {late ? (
-          <span style={{ color: "var(--negative)" }} title={dateHint}>
-            {t("dashboard.ccUpcoming.payOnShort")} <span className="mono">{item.date}</span>
-          </span>
+          <Tooltip content={dateHint}>
+            <span style={{ color: "var(--negative)" }}>
+              {t("dashboard.ccUpcoming.payOnShort")} <span className="mono">{item.date}</span>
+            </span>
+          </Tooltip>
         ) : (
-          <span className="muted" title={dateHint}>
-            <span className={styles.dueWord}>{t("dashboard.ccUpcoming.payOnDay")}</span> <span className={`mono ${styles.dueDay}`}>{day}</span>
-            <DaySuffix suffix={suffix} />
-          </span>
+          <Tooltip content={dateHint}>
+            <span className="muted">
+              <span className={styles.dueWord}>{t("dashboard.ccUpcoming.payOnDay")}</span> <span className={`mono ${styles.dueDay}`}>{day}</span>
+              <DaySuffix suffix={suffix} />
+            </span>
+          </Tooltip>
         )}
       </dd>
       {item.status === "today" || item.status === "tomorrow" ? <DueSoonDot dueSoon={item.status} event /> : null}
       <dd className={styles.amount}>
-        <span
-          className={estimated ? `mono ${styles.estimate}` : "mono"}
-          title={withNativeHint(estimated ? t("dashboard.ccUpcoming.incomingEstimatedHint") : undefined, item.amount, unit)}
-        >
-          +{formatCurrency(item.amount_in_unit, unit)}
-        </span>
+        <Tooltip content={withStatedAmount(estimated ? t("dashboard.ccUpcoming.incomingEstimatedHint") : undefined, item.amount, unit)}>
+          <span className={estimated ? `mono ${styles.estimate}` : "mono"}>+{formatCurrency(item.amount_in_unit, unit)}</span>
+        </Tooltip>
       </dd>
     </div>
   );
@@ -289,9 +297,9 @@ function DeliveryUpdated({ item }: { item: UpcomingNoteDto }) {
   if (detail?.last_event == null) return null;
   const hint = [deliveryLastEventHint(t, detail.last_event), detail.stale ? t("calendar.delivery.staleHint") : null].filter((s) => s != null).join(" · ");
   return (
-    <span className={detail.stale ? styles.deliveryStale : "muted"} title={hint}>
-      {deliveryUpdatedAgo(t, detail.last_event.at, new Date())}
-    </span>
+    <Tooltip content={hint}>
+      <span className={detail.stale ? styles.deliveryStale : "muted"}>{deliveryUpdatedAgo(t, detail.last_event.at, new Date())}</span>
+    </Tooltip>
   );
 }
 
@@ -306,9 +314,9 @@ function DeliveryEnd({ item, open, onToggle, panelId }: { item: UpcomingNoteDto;
   const hint = item.detail.last_event ? deliveryLastEventHint(t, item.detail.last_event) : undefined;
   return (
     <span className={styles.deliveryEnd}>
-      <span className={cn(styles.deliveryValue, "muted")} title={hint}>
-        {deliveryValueText(t, slot)}
-      </span>
+      <Tooltip content={hint}>
+        <span className={cn(styles.deliveryValue, "muted")}>{deliveryValueText(t, slot)}</span>
+      </Tooltip>
       {deliveryHasActions(item) ? (
         <DeliveryMoreButton event={item} open={open} onToggle={onToggle} panelId={panelId} compact className={styles.deliveryMore} />
       ) : null}
@@ -348,14 +356,16 @@ function NoteLine({
   const hint = [t(`calendar.kinds.${item.kind}`), item.name, detail].filter((s) => s != null).join(" · ");
   // A delivery is its parcel and the store; a close says «Close» before the card (the full kind on hover).
   const label = (
-    <span title={hint} className={styles.noteLabel}>
-      {item.kind === "delivery" ? (
-        <ParcelIcon className={styles.noteIcon} aria-label={t("calendar.kinds.delivery")} />
-      ) : (
-        `${t("dashboard.ccUpcoming.closeShort")} · `
-      )}
-      {item.name}
-    </span>
+    <Tooltip content={hint} focusable={false}>
+      <span className={styles.noteLabel}>
+        {item.kind === "delivery" ? (
+          <ParcelIcon className={styles.noteIcon} aria-label={t("calendar.kinds.delivery")} />
+        ) : (
+          `${t("dashboard.ccUpcoming.closeShort")} · `
+        )}
+        {item.name}
+      </span>
+    </Tooltip>
   );
   return (
     <div
@@ -388,19 +398,25 @@ function NoteLine({
           <DeliveryUpdated item={item} />
         ) : month == null ? null : item.status === "late" && item.date.slice(0, 7) !== month ? (
           // Late since an earlier month than the one it is listed under: its full date, so «el 28» never reads as this month's.
-          <span style={{ color: "var(--negative)" }} title={t("dashboard.ccUpcoming.lateDeliveryHint")}>
-            {t("dashboard.ccUpcoming.payOnShort")} <span className="mono">{item.date}</span>
-          </span>
+          <Tooltip content={t("dashboard.ccUpcoming.lateDeliveryHint")}>
+            <span style={{ color: "var(--negative)" }}>
+              {t("dashboard.ccUpcoming.payOnShort")} <span className="mono">{item.date}</span>
+            </span>
+          </Tooltip>
         ) : item.status === "late" ? (
-          <span style={{ color: "var(--negative)" }} title={t("dashboard.ccUpcoming.lateDeliveryHint")}>
-            <span className={styles.dueWord}>{t("dashboard.ccUpcoming.payOnDay")}</span> <span className={`mono ${styles.dueDay}`}>{day}</span>
-            <DaySuffix suffix={suffix} />
-          </span>
+          <Tooltip content={t("dashboard.ccUpcoming.lateDeliveryHint")}>
+            <span style={{ color: "var(--negative)" }}>
+              <span className={styles.dueWord}>{t("dashboard.ccUpcoming.payOnDay")}</span> <span className={`mono ${styles.dueDay}`}>{day}</span>
+              <DaySuffix suffix={suffix} />
+            </span>
+          </Tooltip>
         ) : (
-          <span className="muted" title={item.date_certainty === "fixed" ? item.date : `≈ ${item.date}`}>
-            <span className={styles.dueWord}>{t("dashboard.ccUpcoming.payOnDay")}</span> <span className={`mono ${styles.dueDay}`}>{day}</span>
-            <DaySuffix suffix={suffix} />
-          </span>
+          <Tooltip content={item.date_certainty === "fixed" ? item.date : `≈ ${item.date}`}>
+            <span className="muted">
+              <span className={styles.dueWord}>{t("dashboard.ccUpcoming.payOnDay")}</span> <span className={`mono ${styles.dueDay}`}>{day}</span>
+              <DaySuffix suffix={suffix} />
+            </span>
+          </Tooltip>
         )}
       </dd>
       {month != null && (item.status === "today" || item.status === "tomorrow" || (item.status === "late" && item.kind === "delivery")) ? (
@@ -409,12 +425,9 @@ function NoteLine({
       <dd className={styles.amount}>
         {delivery ? <DeliveryEnd item={item} open={open} onToggle={() => setOpen((o) => !o)} panelId={panelId} /> : null}
         {item.amount != null ? (
-          <span
-            className={`mono muted ${styles.estimate}`}
-            title={withNativeHint(item.detail?.kind === "cuotas_only" ? t("calendar.cuotasOnlyHint") : t("calendar.closeBillSoFar"), item.amount, unit)}
-          >
-            {formatCurrency(requireAmountInUnit(item), unit)}
-          </span>
+          <Tooltip content={withStatedAmount(item.detail?.kind === "cuotas_only" ? t("calendar.cuotasOnlyHint") : t("calendar.closeBillSoFar"), item.amount, unit)}>
+            <span className={`mono muted ${styles.estimate}`}>{formatCurrency(requireAmountInUnit(item), unit)}</span>
+          </Tooltip>
         ) : null}
       </dd>
       {actionable && open ? (

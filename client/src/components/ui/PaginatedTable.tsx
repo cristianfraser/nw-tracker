@@ -4,6 +4,7 @@ import { Button } from "@crfrsr/ui";
 import { loadableClass } from "./Loadable";
 import { cn } from "../../cn";
 import styles from "./PaginatedTable.module.css";
+import { Tooltip } from "./Tooltip";
 
 /**
  * Client-side pagination state + page slice. Pass the full sorted array; get back the current page's rows.
@@ -83,14 +84,15 @@ export function PaginatedTable({
       {filters ? <div className={styles.filters}>{filters}</div> : null}
       {canPaginate || pagerPending ? (
         <div className={styles.pager}>
-          <Button variant="ghost" size="icon"
-            aria-label={t("table.paginationPrev")}
-            title={t("table.paginationPrev")}
-            disabled={pagerPending || safePage <= 1}
-            onClick={() => onPageChange(safePage - 1)}
-          >
-            ‹
-          </Button>
+          <Tooltip content={t("table.paginationPrev")}>
+            <Button variant="ghost" size="icon"
+              aria-label={t("table.paginationPrev")}
+              disabled={pagerPending || safePage <= 1}
+              onClick={() => onPageChange(safePage - 1)}
+            >
+              ‹
+            </Button>
+          </Tooltip>
 
           <label className={cn("muted", styles.pageLabel)}>
             {t("table.paginationPageAria")}
@@ -108,14 +110,15 @@ export function PaginatedTable({
             </select>
           </label>
 
-          <Button variant="ghost" size="icon"
-            aria-label={t("table.paginationNext")}
-            title={t("table.paginationNext")}
-            disabled={pagerPending || safePage >= totalPages}
-            onClick={() => onPageChange(safePage + 1)}
-          >
-            ›
-          </Button>
+          <Tooltip content={t("table.paginationNext")}>
+            <Button variant="ghost" size="icon"
+              aria-label={t("table.paginationNext")}
+              disabled={pagerPending || safePage >= totalPages}
+              onClick={() => onPageChange(safePage + 1)}
+            >
+              ›
+            </Button>
+          </Tooltip>
 
           <span className={cn("muted", styles.pageOf)}>
             {t("table.paginationPageOf", { page: safePage, total: totalPages })}

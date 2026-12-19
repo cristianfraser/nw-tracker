@@ -22,6 +22,7 @@ import { useCcExpenseCategoryLevel } from "../useCcExpenseCategoryLevel";
 import { useCcExpenseExcludedBigGroups } from "../useCcExpenseExcludedBigGroups";
 import { loadableClass } from "../components/ui/Loadable";
 import { EXPENSES_SPENT_RANGES, type ExpensesSpentRange, type FlowCcExpenseLineRow } from "../types";
+import { Tooltip } from "../components/ui/Tooltip";
 
 function asSpentRange(r: string): ExpensesSpentRange {
   return (EXPENSES_SPENT_RANGES as readonly string[]).includes(r) ? (r as ExpensesSpentRange) : "1y";
@@ -131,15 +132,16 @@ export function ExpensesPage() {
               {t("expenses.creditCard.categoryLevelSubcategory")}
             </button>
           </span>
-          <button
-            type="button"
-            className={toggle(includePreTax)}
-            title={t("expenses.creditCard.includePreTaxHint")}
-            aria-pressed={includePreTax}
-            onClick={() => setIncludePreTax(!includePreTax)}
-          >
-            {t("expenses.creditCard.includePreTax")}
-          </button>
+          <Tooltip content={t("expenses.creditCard.includePreTaxHint")}>
+            <button
+              type="button"
+              className={toggle(includePreTax)}
+              aria-pressed={includePreTax}
+              onClick={() => setIncludePreTax(!includePreTax)}
+            >
+              {t("expenses.creditCard.includePreTax")}
+            </button>
+          </Tooltip>
           <Button variant="secondary" onClick={() => setManualOpen(true)}>
             {t("expenses.creditCard.manualExpense.add")}
           </Button>

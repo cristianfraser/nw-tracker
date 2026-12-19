@@ -2,6 +2,7 @@ import { memo, type ComponentType, type CSSProperties } from "react";
 import { useStructuralValue } from "../../useStructuralValue";
 import type { IconProps } from "../icons/iconProps";
 import { cn } from "../../cn";
+import { Tooltip } from "../ui/Tooltip";
 import styles from "./PerfDetailRows.module.css";
 
 /**
@@ -50,10 +51,12 @@ const PerfDetailRowItem = memo(function PerfDetailRowItem({ row }: { row: PerfDe
         <span className={cn("mono", styles.closing)}>
           {row.closing}
           {row.closingNote ? (
-            <span className={cn("muted", styles.closingNote)} title={row.closingNote.title}>
-              {" "}
-              {row.closingNote.amount}
-            </span>
+            <Tooltip content={row.closingNote.title} focusable={false}>
+              <span className={cn("muted", styles.closingNote)}>
+                {" "}
+                {row.closingNote.amount}
+              </span>
+            </Tooltip>
           ) : null}
         </span>
       </span>
@@ -61,56 +64,56 @@ const PerfDetailRowItem = memo(function PerfDetailRowItem({ row }: { row: PerfDe
         {row.flows.map((flow, i) => (
           // An empty slot is a fixed positional placeholder (it has no key of its own).
           // react-doctor-disable-next-line react-doctor/no-array-index-as-key
-          <span key={flow?.key ?? `empty-${i}`} className={cn("mono", styles.flow)} title={flow?.title}>
-            {flow ? (
-              <>
-                {flow.icon ? (
-                  <flow.icon size={16} className={styles.icon} />
-                ) : (
-                  <span className={styles.arrow} aria-hidden="true">
-                    {flow.direction === "out" ? "←" : "→"}
-                  </span>
-                )}
-                <span className="visually-hidden">{flow.title}: </span>
-                {flow.amount}
-              </>
-            ) : null}
-          </span>
+          <Tooltip key={flow?.key ?? `empty-${i}`} content={flow?.title ?? null} focusable={false}>
+            <span className={cn("mono", styles.flow)}>
+              {flow ? (
+                <>
+                  {flow.icon ? (
+                    <flow.icon size={16} className={styles.icon} />
+                  ) : (
+                    <span className={styles.arrow} aria-hidden="true">
+                      {flow.direction === "out" ? "←" : "→"}
+                    </span>
+                  )}
+                  <span className="visually-hidden">{flow.title}: </span>
+                  {flow.amount}
+                </>
+              ) : null}
+            </span>
+          </Tooltip>
         ))}
       </span>
-      <span
-        className={cn(
-          "mono",
-          styles.result,
-          row.result?.sign === 1 && styles.positive,
-          row.result?.sign === -1 && styles.negative
-        )}
-        title={row.result?.title}
-      >
-        {row.result ? (
-          <>
-            <span aria-hidden="true">{row.result.sign === 1 ? "▲" : row.result.sign === -1 ? "▼" : "·"}</span>
-            <span className="visually-hidden">{row.result.title}: </span>
-            {row.result.amount}
-            {row.result.pct ? <span className={styles.pct}>({row.result.pct})</span> : null}
-          </>
-        ) : null}
-      </span>
+      <Tooltip content={row.result?.title ?? null} focusable={false}>
+        <span
+          className={cn(
+            "mono",
+            styles.result,
+            row.result?.sign === 1 && styles.positive,
+            row.result?.sign === -1 && styles.negative
+          )}
+        >
+          {row.result ? (
+            <>
+              <span aria-hidden="true">{row.result.sign === 1 ? "▲" : row.result.sign === -1 ? "▼" : "·"}</span>
+              <span className="visually-hidden">{row.result.title}: </span>
+              {row.result.amount}
+              {row.result.pct ? <span className={styles.pct}>({row.result.pct})</span> : null}
+            </>
+          ) : null}
+        </span>
+      </Tooltip>
       <span className={styles.totals}>
         {row.totals.map((total) => (
-          <span
-            key={total.key}
-            className={cn("mono muted", styles.total)}
-            data-total={total.key}
-            title={total.title}
-          >
-            <span className={styles.totalPrefix} aria-hidden="true">
-              {total.prefix}
+          <Tooltip key={total.key} content={total.title} focusable={false}>
+            <span className={cn("mono muted", styles.total)} data-total={total.key}>
+              <span className={styles.totalPrefix} aria-hidden="true">
+                {total.prefix}
+              </span>
+              <span className="visually-hidden">{total.title}: </span>
+              {total.amount}
+              {total.pct ? <span className={styles.pct}>({total.pct})</span> : null}
             </span>
-            <span className="visually-hidden">{total.title}: </span>
-            {total.amount}
-            {total.pct ? <span className={styles.pct}>({total.pct})</span> : null}
-          </span>
+          </Tooltip>
         ))}
       </span>
     </li>

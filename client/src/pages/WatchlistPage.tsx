@@ -19,6 +19,7 @@ import {
 import type { WatchlistRow, WatchlistSymbolSearchResult } from "../types";
 import { Button, Combobox, CommandItem } from "@crfrsr/ui";
 import { DASHBOARD_PATH } from "../dashboardPath";
+import { Tooltip } from "../components/ui/Tooltip";
 
 function symbolLabel(row: WatchlistRow, t: (key: string) => string): string {
   if (row.label_i18n_key) {
@@ -35,11 +36,13 @@ function FetchErrorNote({ error }: { error: NonNullable<WatchlistRow["fetch_erro
   const label = error.stage === "live" ? t("watchlist.fetchErrorLive") : t("watchlist.fetchErrorHistory");
   const detail = `${error.message} (${formatWhen(error.failed_at)})`;
   return (
-    <span className="watchlist-table__fetch-error" role="note" title={`${label}: ${detail}`}>
-      {label}
-      {/* On a phone only the label shows (the pinned column stays narrow); the title keeps it all. */}
-      <span className="watchlist-table__fetch-error-detail">: {detail}</span>
-    </span>
+    <Tooltip content={`${label}: ${detail}`}>
+      <span className="watchlist-table__fetch-error" role="note">
+        {label}
+        {/* On a phone only the label shows (the pinned column stays narrow); the tooltip keeps it all. */}
+        <span className="watchlist-table__fetch-error-detail">: {detail}</span>
+      </span>
+    </Tooltip>
   );
 }
 
@@ -195,9 +198,11 @@ function WatchlistTable({
       header={
         <thead>
           <tr>
-            <th className="watchlist-table__marquee" title={t("watchlist.marqueeAria")}>
-              <span className="visually-hidden">{t("watchlist.colMarquee")}</span>
-            </th>
+            <Tooltip content={t("watchlist.marqueeAria")}>
+              <th className="watchlist-table__marquee">
+                <span className="visually-hidden">{t("watchlist.colMarquee")}</span>
+              </th>
+            </Tooltip>
             <th className="watchlist-table__symbol" data-sort-key="symbol" data-sort-type="string">
               {t("watchlist.colSymbol")}
             </th>
@@ -221,17 +226,18 @@ function WatchlistTable({
             symbol: symbolLabel(row, t),
             showActionsColumn: showActions,
             actions: showActions ? (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="watchlist-table__remove"
-                disabled={deleteRow.isPending}
-                aria-label={t("watchlist.removeTicker")}
-                title={t("watchlist.removeTicker")}
-                onClick={() => deleteRow.mutate(row.id)}
-              >
-                ✕
-              </Button>
+              <Tooltip content={t("watchlist.removeTicker")}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="watchlist-table__remove"
+                  disabled={deleteRow.isPending}
+                  aria-label={t("watchlist.removeTicker")}
+                  onClick={() => deleteRow.mutate(row.id)}
+                >
+                  ✕
+                </Button>
+              </Tooltip>
             ) : undefined,
             marquee: (
               <label style={{ display: "inline-flex", alignItems: "center" }}>

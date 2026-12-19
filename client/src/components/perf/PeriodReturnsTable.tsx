@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { Tooltip } from "../ui/Tooltip";
 import { BenchmarkSelectOptions, benchmarkOptionLabel } from "../../benchmarkLabels";
 import { cn } from "../../cn";
 import { formatMoney, formatPct } from "../../format";
@@ -164,10 +165,12 @@ function GapBars({
     );
   };
   return (
-    <span className={styles.bars} title={title} aria-hidden>
-      {bar(you, you != null && you < 0 ? styles.fillDown : styles.fillUp)}
-      {bar(bench, styles.fillBench)}
-    </span>
+    <Tooltip content={title} focusable={false}>
+      <span className={styles.bars} aria-hidden>
+        {bar(you, you != null && you < 0 ? styles.fillDown : styles.fillUp)}
+        {bar(bench, styles.fillBench)}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -215,9 +218,9 @@ function PeriodReturnsFullList({
   const perYear = (n: number) => t("periodReturns.annualizedValue", { pct: formatPct(n * 100) });
   const yearly = (n: number | null | undefined) =>
     n != null ? (
-      <span className={styles.yearly} title={t("periodReturns.annualizedTitle")}>
-        {perYear(n)}
-      </span>
+      <Tooltip content={t("periodReturns.annualizedTitle")}>
+        <span className={styles.yearly}>{perYear(n)}</span>
+      </Tooltip>
     ) : null;
   // A pending figure keeps the yearly line the loaded one will carry (a window over a year: the
   // pending lists' «total»), so the row does not grow when the payload lands.
@@ -258,7 +261,9 @@ function PeriodReturnsFullList({
             <span>{t("periodReturns.colIrr")}</span>
             <span />
             <span>
-              <span className={styles.swatch} title={benchLabel} />
+              <Tooltip content={benchLabel} focusable={false}>
+                <span className={styles.swatch} />
+              </Tooltip>
               {t("periodReturns.colPct")}
             </span>
             <span>{t("periodReturns.colPl")}</span>
@@ -279,64 +284,70 @@ function PeriodReturnsFullList({
             return (
               <div key={period} role="listitem" className={cn(styles.fullRow, period === "total" && styles.total)}>
                 <span className={styles.label}>{t(PERIOD_LABEL_KEY[period])}</span>
-                <span className={cn("mono", styles.num)} title={cellTitle(cell)}>
-                  <SrLabel>{t("periodReturns.srReturn")}</SrLabel>
-                  <span className={toneClass(cell?.pct)}>{own(cell, pctText(cell?.pct))}</span>
-                  {cell == null ? pendingYearly(period) : yearly(cell.annualized_pct)}
-                </span>
+                <Tooltip content={cellTitle(cell)}>
+                  <span className={cn("mono", styles.num)}>
+                    <SrLabel>{t("periodReturns.srReturn")}</SrLabel>
+                    <span className={toneClass(cell?.pct)}>{own(cell, pctText(cell?.pct))}</span>
+                    {cell == null ? pendingYearly(period) : yearly(cell.annualized_pct)}
+                  </span>
+                </Tooltip>
                 <span className={cn("mono", styles.num, toneClass(cell?.nominal_pl))}>
                   <SrLabel>{t("periodReturns.srPl")}</SrLabel>
                   {own(cell, money(cell?.nominal_pl))}
                 </span>
-                <span
-                  className={cn("mono", styles.num, styles.muted, styles.wideOnly, benchDim)}
-                  title={t("periodReturns.irrTitle")}
-                >
-                  <SrLabel>{t("periodReturns.srIrr")}</SrLabel>
-                  {benchFig(irrCell(b?.real_irr_pct, b?.irr_annualized))}
-                </span>
+                <Tooltip content={t("periodReturns.irrTitle")}>
+                  <span className={cn("mono", styles.num, styles.muted, styles.wideOnly, benchDim)}>
+                    <SrLabel>{t("periodReturns.srIrr")}</SrLabel>
+                    {benchFig(irrCell(b?.real_irr_pct, b?.irr_annualized))}
+                  </span>
+                </Tooltip>
                 <GapBars
                   you={cell?.pct ?? null}
                   bench={b?.benchmark_pct ?? null}
                   zero={barsZero}
                   title={t("periodReturns.barsTitle", { benchmark: benchLabel })}
                 />
-                <span className={cn("mono", styles.num, styles.muted, styles.wideOnly, benchDim)} title={benchTitle(b)}>
-                  <SrLabel>{srBench(t("periodReturns.srReturn"))}</SrLabel>
-                  <span>{benchFig(pctText(b?.benchmark_pct))}</span>
-                  {benchPending ? pendingYearly(period) : yearly(b?.benchmark_annualized_pct)}
-                </span>
-                <span className={cn("mono", styles.num, styles.muted, styles.wideOnly, benchDim)} title={benchTitle(b)}>
-                  <SrLabel>{srBench(t("periodReturns.srPl"))}</SrLabel>
-                  {benchFig(benchMoney(b?.shadow_pl))}
-                </span>
-                <span
-                  className={cn("mono", styles.num, styles.muted, styles.wideOnly, benchDim)}
-                  title={t("periodReturns.irrTitle")}
-                >
-                  <SrLabel>{srBench(t("periodReturns.srIrr"))}</SrLabel>
-                  {benchFig(irrCell(b?.shadow_irr_pct, b?.irr_annualized))}
-                </span>
+                <Tooltip content={benchTitle(b)}>
+                  <span className={cn("mono", styles.num, styles.muted, styles.wideOnly, benchDim)}>
+                    <SrLabel>{srBench(t("periodReturns.srReturn"))}</SrLabel>
+                    <span>{benchFig(pctText(b?.benchmark_pct))}</span>
+                    {benchPending ? pendingYearly(period) : yearly(b?.benchmark_annualized_pct)}
+                  </span>
+                </Tooltip>
+                <Tooltip content={benchTitle(b)}>
+                  <span className={cn("mono", styles.num, styles.muted, styles.wideOnly, benchDim)}>
+                    <SrLabel>{srBench(t("periodReturns.srPl"))}</SrLabel>
+                    {benchFig(benchMoney(b?.shadow_pl))}
+                  </span>
+                </Tooltip>
+                <Tooltip content={t("periodReturns.irrTitle")}>
+                  <span className={cn("mono", styles.num, styles.muted, styles.wideOnly, benchDim)}>
+                    <SrLabel>{srBench(t("periodReturns.srIrr"))}</SrLabel>
+                    {benchFig(irrCell(b?.shadow_irr_pct, b?.irr_annualized))}
+                  </span>
+                </Tooltip>
                 <span className={cn("mono", styles.num, styles.delta, toneClass(b?.delta_pl), benchDim)}>
                   <SrLabel>{t("periodReturns.srDelta", { benchmark: benchLabel })}</SrLabel>
                   {benchFig(b?.delta_pl != null ? t("periodReturns.delta", { amount: benchMoney(b.delta_pl) }) : null)}
                 </span>
                 <span className={cn("mono", styles.detail, benchDim)}>
-                  <span title={t("periodReturns.irrTitle")}>
-                    {benchFig(irrText(b?.real_irr_pct, b?.irr_annualized))}
-                  </span>
-                  <span className={styles.detailBench} title={benchTitle(b)}>
-                    <span className={styles.swatch} />
-                    {shadowDetail.length
-                      ? shadowDetail.map(([label, text], i) => (
-                          <span key={label}>
-                            {i > 0 ? <span aria-hidden>{" · "}</span> : null}
-                            <SrLabel>{srBench(label)}</SrLabel>
-                            {text}
-                          </span>
-                        ))
-                      : benchFig(null)}
-                  </span>
+                  <Tooltip content={t("periodReturns.irrTitle")}>
+                    <span>{benchFig(irrText(b?.real_irr_pct, b?.irr_annualized))}</span>
+                  </Tooltip>
+                  <Tooltip content={benchTitle(b)}>
+                    <span className={styles.detailBench}>
+                      <span className={styles.swatch} />
+                      {shadowDetail.length
+                        ? shadowDetail.map(([label, text], i) => (
+                            <span key={label}>
+                              {i > 0 ? <span aria-hidden>{" · "}</span> : null}
+                              <SrLabel>{srBench(label)}</SrLabel>
+                              {text}
+                            </span>
+                          ))
+                        : benchFig(null)}
+                    </span>
+                  </Tooltip>
                 </span>
               </div>
             );

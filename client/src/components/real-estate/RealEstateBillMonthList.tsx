@@ -14,6 +14,7 @@ import {
 import type { RealEstateBillSlot, RealEstateExpensesResponse } from "../../types";
 import { ExpenseRowMoreButton } from "../credit-card/ExpenseVendorLabel";
 import styles from "../flows/FlowMonthRows.module.css";
+import { Tooltip } from "../ui/Tooltip";
 
 type PlaceBlock = RealEstateExpensesResponse["by_account"][string];
 
@@ -247,9 +248,9 @@ function RealEstateBillRow({
       </span>
       <span className={styles.notes}>
         {notes.map((n) => (
-          <span key={n.key} className={n.warn ? styles.warn : undefined} title={n.title}>
-            {n.text}
-          </span>
+          <Tooltip key={n.key} content={n.title}>
+            <span className={n.warn ? styles.warn : undefined}>{n.text}</span>
+          </Tooltip>
         ))}
       </span>
       {open && entryId != null ? (

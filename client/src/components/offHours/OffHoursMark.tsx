@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Tooltip } from "../ui/Tooltip";
 import type { OffHoursSession } from "../../types";
 import { cn } from "../../cn";
 import { useTranslation } from "../../i18n";
@@ -57,9 +58,12 @@ function OffHoursIcon({
   const label = useOffHoursLabel()(price);
   const Icon = ICONS[price.session];
   return (
-    <span className={cn(styles.mark, styles[placement], className)} title={label} role="img" aria-label={label}>
-      <Icon size={size} />
-    </span>
+    // The icon may sit inside a link or a card: no tab stop of its own; its name is the label either way.
+    <Tooltip content={label} delay={0} focusable={false}>
+      <span className={cn(styles.mark, styles[placement], className)} role="img" aria-label={label}>
+        <Icon size={size} />
+      </span>
+    </Tooltip>
   );
 }
 

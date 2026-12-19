@@ -30,6 +30,7 @@ import { useCcInstallmentGastosMode } from "../../useCcInstallmentGastosMode";
 import { DeltaMetricFlow } from "./DeltaMetricFlow";
 import styles from "./DashboardFlowsSummary.module.css";
 import type { ComponentType } from "react";
+import { Tooltip } from "../ui/Tooltip";
 import type { IconProps } from "../icons/iconProps";
 import { BanknoteIcon } from "../icons/BanknoteIcon";
 import { CashChangeIcon } from "../icons/CashChangeIcon";
@@ -46,7 +47,7 @@ const ZERO_ROW: FlowsOverviewRow = { period_month: "", as_of_date: "", ...ZERO_F
 type SummaryLine = {
   id: string;
   labelKey: string;
-  /** Stands for the label on the line; the label stays as its title (hover) and for screen readers. */
+  /** Stands for the label on the line; the label stays as its tooltip and for screen readers. */
   icon: ComponentType<IconProps>;
   value: (row: FlowsOverviewRow) => number;
   /** The value includes a projected part (an expected salary that has not arrived): drawn as an estimate. */
@@ -141,14 +142,14 @@ export const DashboardFlowsPeriods = memo(function DashboardFlowsPeriods({ displ
                 const estimated = marksEstimates && line.estimated?.(row) === true;
                 return (
                   <div key={line.id} className={line.section ? styles.lineSection : styles.line}>
-                    <dt title={t(line.labelKey)}>
-                      <line.icon size={16} className={styles.icon} />
-                      <span className="visually-hidden">{t(line.labelKey)}</span>
-                    </dt>
-                    <dd
-                      className={cn(line.delta ? undefined : "mono", estimated && styles.estimate)}
-                      title={estimated ? t("dashboard.flows.expectedHint") : undefined}
-                    >
+                    <Tooltip content={t(line.labelKey)}>
+                      <dt>
+                        <line.icon size={16} className={styles.icon} />
+                        <span className="visually-hidden">{t(line.labelKey)}</span>
+                      </dt>
+                    </Tooltip>
+                    <Tooltip content={estimated ? t("dashboard.flows.expectedHint") : null}>
+                    <dd className={cn(line.delta ? undefined : "mono", estimated && styles.estimate)}>
                       {line.delta ? (
                         <DeltaMetricFlow
                           delta={value}
@@ -165,6 +166,7 @@ export const DashboardFlowsPeriods = memo(function DashboardFlowsPeriods({ displ
                       )}
                       {estimated ? <span className="visually-hidden"> {t("dashboard.flows.expectedSr")}</span> : null}
                     </dd>
+                    </Tooltip>
                   </div>
                 );
               })}

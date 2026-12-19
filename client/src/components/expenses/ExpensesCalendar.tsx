@@ -3,6 +3,7 @@ import { formatCurrency } from "../../format";
 import { formatYearMonthLabel } from "../../formatDateLabel";
 import { MonthGrid, type MonthGridHalf } from "../ui/MonthGrid";
 import styles from "./ExpensesSpent.module.css";
+import { Tooltip } from "../ui/Tooltip";
 
 /**
  * Month grids (7 columns, Monday first), two by two, oldest first; the top row (the older months)
@@ -48,18 +49,18 @@ export function ExpensesCalendar({
             ymd === today ? styles.cellToday : "",
           ].join(" ");
           return (
-            <button
-              key={ymd}
-              type="button"
-              className={classes}
-              data-half={half ?? undefined}
-              data-level={day.level}
-              title={`${ymd} · ${formatCurrency(day.total, unit)}`}
-              aria-pressed={ymd === selectedDay}
-              onClick={() => onDay(ymd)}
-            >
-              {n}
-            </button>
+            <Tooltip key={ymd} content={`${ymd} · ${formatCurrency(day.total, unit)}`}>
+              <button
+                type="button"
+                className={classes}
+                data-half={half ?? undefined}
+                data-level={day.level}
+                aria-pressed={ymd === selectedDay}
+                onClick={() => onDay(ymd)}
+              >
+                {n}
+              </button>
+            </Tooltip>
           );
         };
         return (

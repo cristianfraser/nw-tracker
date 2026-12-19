@@ -12,7 +12,7 @@ import {
   useExpenseVendorLinkLabel,
   type ExpenseVendorLinks,
 } from "../credit-card/ExpenseVendorLabel";
-import { HoverPopover } from "../ui/HoverPopover";
+import { Tooltip, TooltipIconButton } from "../ui/Tooltip";
 import { InfoIcon } from "../icons/InfoIcon";
 import { CalendarPixelIcon } from "../icons/pixelIcons";
 import type {
@@ -177,9 +177,11 @@ function RowInfo({ row }: { row: CheckingStatementRowDto }) {
   }
   if (blocks.length === 0) return null;
   return (
-    <HoverPopover className={styles.info} ariaLabel={t("expenses.creditCard.lineRow.infoAria")} trigger={<InfoIcon size={14} />}>
-      {blocks}
-    </HoverPopover>
+    <Tooltip content={blocks}>
+      <TooltipIconButton className={styles.info} aria-label={t("expenses.creditCard.lineRow.infoAria")}>
+        <InfoIcon size={14} />
+      </TooltipIconButton>
+    </Tooltip>
   );
 }
 
@@ -242,16 +244,13 @@ function MonthHead({
   const rec = month.reconciliation;
   const recMark =
     rec.status === "matches" ? (
-      <span className={styles.matches} title={t("accountDetail.checking.statement.matches")}>
-        {"✓"}
-      </span>
+      <Tooltip content={t("accountDetail.checking.statement.matches")} delay={0}>
+        <span className={styles.matches}>{"✓"}</span>
+      </Tooltip>
     ) : rec.status === "differs" ? (
-      <span
-        className={styles.differs}
-        title={t("accountDetail.checking.statement.differs", { difference: formatMoney({ value: rec.difference, currency }) })}
-      >
-        {signed(rec.difference, currency)}
-      </span>
+      <Tooltip content={t("accountDetail.checking.statement.differs", { difference: formatMoney({ value: rec.difference, currency }) })}>
+        <span className={styles.differs}>{signed(rec.difference, currency)}</span>
+      </Tooltip>
     ) : rec.status === "open" ? (
       <span className={styles.status}>{t("accountDetail.checking.statement.open")}</span>
     ) : rec.status === "none" ? null : (

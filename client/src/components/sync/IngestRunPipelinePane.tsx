@@ -16,6 +16,7 @@ import { useIngestRunPipeline } from "../../queries/hooks";
 import { queryLoadError, queryShowsLoading } from "../../queries/pageShapeReady";
 import { formatWhen } from "../../storedInstant";
 import { loadableClass } from "../ui/Loadable";
+import { Tooltip } from "../ui/Tooltip";
 import styles from "./IngestRunPipelinePane.module.css";
 
 /**
@@ -182,11 +183,13 @@ function PaneBar({ run, p, onClose }: { run: IngestRunSummary; p: IngestRunPipel
           </>
         ) : null}
       </span>
-      <button type="button" className={styles.close} onClick={onClose} aria-label={t("importSync.pipeline.close")} title={t("importSync.pipeline.close")}>
-        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-      </button>
+      <Tooltip content={t("importSync.pipeline.close")}>
+        <button type="button" className={styles.close} onClick={onClose} aria-label={t("importSync.pipeline.close")}>
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </button>
+      </Tooltip>
     </header>
   );
 }
@@ -380,13 +383,13 @@ function JobBox({ unit, selected, onSelect }: { unit: IngestRunPipelineUnit; sel
         ) : unit.status === "blocked" || unit.status === "pending" ? (
           <span className={styles.jobMuted}>{t(`importSync.pipeline.status.${unit.status}`)}</span>
         ) : unit.status === "skipped" ? (
-          <span className={styles.jobMuted} title={unit.skipped.map((k) => `${k.label}: ${k.reason}`).join("\n")}>
-            {t("importSync.pipeline.status.skipped")}
-          </span>
+          <Tooltip content={unit.skipped.map((k) => `${k.label}: ${k.reason}`).join("\n")} focusable={false}>
+            <span className={styles.jobMuted}>{t("importSync.pipeline.status.skipped")}</span>
+          </Tooltip>
         ) : unit.status === "quiet" ? (
-          <span className={styles.pill} title={quietWhy(unit.steps)}>
-            {t("importSync.pipeline.status.quiet")}
-          </span>
+          <Tooltip content={quietWhy(unit.steps)} focusable={false}>
+            <span className={styles.pill}>{t("importSync.pipeline.status.quiet")}</span>
+          </Tooltip>
         ) : unit.notice_count ? (
           <span className={styles.info}>{t("importSync.pipeline.noticesN", { n: formatGroupedDecimal(unit.notice_count, 0) })}</span>
         ) : null}
@@ -622,9 +625,9 @@ function StepList({ steps, skipped = [] }: { steps: IngestRunPipelineStep[]; ski
               <StatusIcon status={status} />
               <span className={styles.stepLabel}>{s.label}</span>
               {status === "quiet" ? (
-                <span className={styles.pill} title={s.nothing ?? undefined}>
-                  {t("importSync.pipeline.status.quiet")}
-                </span>
+                <Tooltip content={s.nothing}>
+                  <span className={styles.pill}>{t("importSync.pipeline.status.quiet")}</span>
+                </Tooltip>
               ) : (
                 <span className={cn(styles.stepReason, styles[`text_${status}`])}>{status === "ok" ? "" : t(`importSync.pipeline.status.${status}`)}</span>
               )}
@@ -726,9 +729,9 @@ function JobList({
                   {u.status === "running" ? (
                     <span className={styles.jobRunning}>{u.running_step?.label ?? t("importSync.pipeline.status.running")}</span>
                   ) : u.status === "quiet" ? (
-                    <span className={styles.pill} title={quietWhy(u.steps)}>
-                      {t("importSync.pipeline.status.quiet")}
-                    </span>
+                    <Tooltip content={quietWhy(u.steps)} focusable={false}>
+                      <span className={styles.pill}>{t("importSync.pipeline.status.quiet")}</span>
+                    </Tooltip>
                   ) : null}
                   <span className={styles.jobDur}>{unitShowsDuration(u) ? formatDuration(t, u.seconds) : ""}</span>
                   <span className={cn(styles.chev, isOpen && styles.chevOpen)} aria-hidden="true">

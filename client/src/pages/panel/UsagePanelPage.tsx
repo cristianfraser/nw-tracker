@@ -4,6 +4,7 @@ import { Button } from "@crfrsr/ui";
 import { PageGridTile } from "../../components/layout/PageGridTile";
 import { Loadable } from "../../components/ui/Loadable";
 import { OpenRow, OpenRows, RowFacts } from "../../components/ui/OpenRows";
+import { Tooltip } from "../../components/ui/Tooltip";
 import { formatDateTimeLabel } from "../../formatDateLabel";
 import { formatGroupedDecimal, formatOrDash, formatPct } from "../../format";
 import { useTranslation } from "../../i18n";
@@ -269,9 +270,11 @@ function NotFoundPaths({ paths }: { paths: UsageNotFoundPath[] }) {
   return (
     <ul className={styles.paths}>
       {paths.map((p) => (
-        <li key={p.path} title={t("usage.notFoundPathTitle", { last: formatDateTimeLabel(new Date(p.last_viewed_at)) })}>
-          <span className="mono">{p.path}</span> ×{formatCount(p.views)}
-        </li>
+        <Tooltip key={p.path} content={t("usage.notFoundPathTitle", { last: formatDateTimeLabel(new Date(p.last_viewed_at)) })}>
+          <li>
+            <span className="mono">{p.path}</span> ×{formatCount(p.views)}
+          </li>
+        </Tooltip>
       ))}
     </ul>
   );

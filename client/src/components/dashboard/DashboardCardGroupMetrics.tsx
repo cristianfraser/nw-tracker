@@ -17,6 +17,7 @@ import { AnimatedNumberFlow } from "./AnimatedNumberFlow";
 import { DashboardCardsValueGroup } from "./DashboardCardValue";
 import { DeltaMetricFlow } from "./DeltaMetricFlow";
 import { OffHoursMarked, type OffHoursPrice } from "../offHours/OffHoursMark";
+import { Tooltip } from "../ui/Tooltip";
 import styles from "./CardGroupMetrics.module.css";
 import { DIGIT_ROLL_TIMING } from "../../motion";
 const METRIC_TIMING = {
@@ -68,28 +69,32 @@ export function CardValueDayPl({
   const offHoursDelta = metricsByPeriod.day.off_hours_delta;
   const offHoursLabel = t("dashboard.cardBreakdown.offHoursDelta");
   return (
-    <span className={styles.valueDayPl} title={label}>
-      <span className="visually-hidden">{label}</span>
-      <DeltaMetricFlow
-        delta={roundedMetricDelta(metricsByPeriod.day, unit, "period")}
-        animated={animated}
-        unit={unit}
-        fractionDigits={fractionDigits}
-      />
-      {offHoursDelta != null ? (
-        <span className={styles.offHoursDelta} title={offHoursLabel}>
-          <span className="visually-hidden">{offHoursLabel}</span>
-          <OffHoursMarked price={offHoursPrice} placement="gutter" size={10}>
-            <DeltaMetricFlow
-              delta={roundedMetricDelta({ ...metricsByPeriod.day, delta_period: offHoursDelta }, unit, "period")}
-              animated={animated}
-              unit={unit}
-              fractionDigits={fractionDigits}
-            />
-          </OffHoursMarked>
-        </span>
-      ) : null}
-    </span>
+    <Tooltip content={label}>
+      <span className={styles.valueDayPl}>
+        <span className="visually-hidden">{label}</span>
+        <DeltaMetricFlow
+          delta={roundedMetricDelta(metricsByPeriod.day, unit, "period")}
+          animated={animated}
+          unit={unit}
+          fractionDigits={fractionDigits}
+        />
+        {offHoursDelta != null ? (
+          <Tooltip content={offHoursLabel}>
+            <span className={styles.offHoursDelta}>
+              <span className="visually-hidden">{offHoursLabel}</span>
+              <OffHoursMarked price={offHoursPrice} placement="gutter" size={10}>
+                <DeltaMetricFlow
+                  delta={roundedMetricDelta({ ...metricsByPeriod.day, delta_period: offHoursDelta }, unit, "period")}
+                  animated={animated}
+                  unit={unit}
+                  fractionDigits={fractionDigits}
+                />
+              </OffHoursMarked>
+            </span>
+          </Tooltip>
+        ) : null}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -142,19 +147,23 @@ function MetricsRow({
 }) {
   return (
     <div className={cn(styles.row, dim && styles.rowDim)}>
-      <span className={styles.deposited} title={depositedLabel}>
-        <span className="visually-hidden">{depositedLabel}</span>
-        {/* Only the P/L figures animate (and the card's balance); the deposits stay still. */}
-        <DepositedMetricFlow value={deposited} unit={unit} animated={false} />
-      </span>
-      <span className={styles.deltaWrap} title={deltaLabel}>
-        <DeltaMetricFlow
-          delta={delta}
-          animated={animated}
-          fractionDigits={deltaFractionDigits}
-          unit={unit}
-        />
-      </span>
+      <Tooltip content={depositedLabel}>
+        <span className={styles.deposited}>
+          <span className="visually-hidden">{depositedLabel}</span>
+          {/* Only the P/L figures animate (and the card's balance); the deposits stay still. */}
+          <DepositedMetricFlow value={deposited} unit={unit} animated={false} />
+        </span>
+      </Tooltip>
+      <Tooltip content={deltaLabel}>
+        <span className={styles.deltaWrap}>
+          <DeltaMetricFlow
+            delta={delta}
+            animated={animated}
+            fractionDigits={deltaFractionDigits}
+            unit={unit}
+          />
+        </span>
+      </Tooltip>
     </div>
   );
 }

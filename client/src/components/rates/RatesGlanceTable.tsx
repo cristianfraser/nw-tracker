@@ -4,6 +4,7 @@ import { useTranslation } from "../../i18n";
 import type { RatesGlanceRow } from "../../types";
 import { formatMarketValue, HeatCells, HeatHeadCells } from "../watchlist/heatGrid";
 import { ratesRowLabel } from "./ratesSeries";
+import { Tooltip } from "../ui/Tooltip";
 
 /**
  * The rates page's glance: the watchlist's heat grid with one row per series — today's value and
@@ -40,12 +41,9 @@ export function RatesGlanceTable({
           <td className="watchlist-table__symbol mono">
             <span className="watchlist-table__symbol-text">{ratesRowLabel(row, t)}</span>
           </td>
-          <td
-            className="watchlist-table__price mono"
-            title={row.as_of_date != null ? t("rates.glance.asOf", { date: row.as_of_date }) : undefined}
-          >
-            {formatMarketValue(row)}
-          </td>
+          <Tooltip content={row.as_of_date != null ? t("rates.glance.asOf", { date: row.as_of_date }) : null}>
+            <td className="watchlist-table__price mono">{formatMarketValue(row)}</td>
+          </Tooltip>
           <HeatCells changes={row.changes} />
         </tr>
       ))}

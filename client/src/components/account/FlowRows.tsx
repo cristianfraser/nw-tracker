@@ -1,6 +1,7 @@
 import { cn } from "../../cn";
 import { useTranslation } from "../../i18n";
 import { Pill } from "../ui/Pill";
+import { Tooltip } from "../ui/Tooltip";
 import styles from "./FlowRows.module.css";
 
 /** One movement as the list draws it (every string already formatted). */
@@ -135,15 +136,15 @@ export function FlowRows({
             <span className={cn("mono", styles.amount)}>
               {row.amount}
               {row.units && !unitsColumn ? (
-                <sup className={styles.units} title={unitsLabel ?? t("accountDetail.flowUnitsColumn")}>
-                  {row.units}
-                </sup>
+                <Tooltip content={unitsLabel ?? t("accountDetail.flowUnitsColumn")}>
+                  <sup className={styles.units}>{row.units}</sup>
+                </Tooltip>
               ) : null}
             </span>
             {unitsColumn ? (
-              <span className={cn("mono", styles.unitsCell)} title={unitsLabel ?? t("accountDetail.flowUnitsColumn")}>
-                {row.units}
-              </span>
+              <Tooltip content={unitsLabel ?? t("accountDetail.flowUnitsColumn")}>
+                <span className={cn("mono", styles.unitsCell)}>{row.units}</span>
+              </Tooltip>
             ) : null}
             <span className={cn("muted", styles.note)} title={row.noteTitle ?? row.note ?? undefined}>
               {row.note}

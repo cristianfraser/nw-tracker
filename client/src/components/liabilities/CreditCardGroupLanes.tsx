@@ -11,7 +11,7 @@ import type {
   CcGroupLanesResponse,
 } from "../../types";
 import styles from "./CreditCardGroupLanes.module.css";
-import { HoverPopover } from "../ui/HoverPopover";
+import { Tooltip, TooltipIconButton } from "../ui/Tooltip";
 import {
   laneDotHitExtents,
   laneEventRank,
@@ -63,7 +63,9 @@ function OwedCell({
   return (
     <span className={cn(styles.owed, "mono")}>
       {converted ? (
-        <b title={t("groupPage.creditCardLanes.owedInUnitHint")}>{formatMoney({ value: inUnit.value, currency: inUnit.unit })}</b>
+        <Tooltip content={t("groupPage.creditCardLanes.owedInUnitHint")}>
+          <b>{formatMoney({ value: inUnit.value, currency: inUnit.unit })}</b>
+        </Tooltip>
       ) : (
         <b>{formatMoney({ value: owedTotal, currency })}</b>
       )}
@@ -76,19 +78,21 @@ function CupoCell({ cupo, currency, withTotal }: { cupo: CcGroupLaneCardDto["cup
   const { t } = useTranslation();
   if (cupo == null) return <span className={cn(styles.cupo, "mono")}>—</span>;
   return (
-    <span className={cn(styles.cupo, "mono")} title={t("groupPage.creditCardLanes.cupoOf", { total: formatMoney({ value: cupo.total, currency }) })}>
-      <span className={styles.cupoLine}>
-        <span className={styles.cupoBar} aria-hidden>
-          <i style={{ width: `${Math.min(1, cupo.used_share) * 100}%` }} />
+    <Tooltip content={t("groupPage.creditCardLanes.cupoOf", { total: formatMoney({ value: cupo.total, currency }) })}>
+      <span className={cn(styles.cupo, "mono")}>
+        <span className={styles.cupoLine}>
+          <span className={styles.cupoBar} aria-hidden>
+            <i style={{ width: `${Math.min(1, cupo.used_share) * 100}%` }} />
+          </span>
+          <span className={styles.cupoPct}>{formatPct(cupo.used_share * 100, 0)}</span>
         </span>
-        <span className={styles.cupoPct}>{formatPct(cupo.used_share * 100, 0)}</span>
+        {withTotal ? (
+          <span className={styles.sub}>
+            {t("groupPage.creditCardLanes.cupoOf", { total: formatMoney({ value: cupo.total, currency }) })}
+          </span>
+        ) : null}
       </span>
-      {withTotal ? (
-        <span className={styles.sub}>
-          {t("groupPage.creditCardLanes.cupoOf", { total: formatMoney({ value: cupo.total, currency }) })}
-        </span>
-      ) : null}
-    </span>
+    </Tooltip>
   );
 }
 
@@ -127,7 +131,7 @@ function sameLayout(a: LaneLayout | null, b: LaneLayout): boolean {
  * when the lane resizes): centred, or turned to one side to stay inside the lane and clear of a near
  * neighbour, so every amount stays on one line. The lane is one height: a label with no clear side
  * is hidden (the lower rank gives way: an amount due on a closed bill, then the close, then an open
- * bill's estimate). Every dot is a button whose hover / tap card (`HoverPopover`) states the event's
+ * bill's estimate). Every dot is a button whose hover / tap tooltip (`Tooltip`) states the event's
  * kind, date, bill and amount, so a hidden label stays reachable on every device. Only the dots
  * take the pointer (the events' label boxes overlap their neighbours' dots exactly when labels
  * collide): each dot's hit area is the app's tap size, cut at the midpoint to a nearer dot
@@ -211,11 +215,8 @@ function Lane({ card, axis }: { card: CcGroupLaneCardDto; axis: CcGroupLanesResp
           >
             {/* The labels are what the dot's button names; a hidden one keeps its width for the layout. */}
             <em aria-hidden>{kindLabel(e)}</em>
-            <HoverPopover
-              className={styles.dotButton}
-              ariaLabel={label}
-              trigger={<i className={e.kind === "close" ? styles.ring : styles.dot} aria-hidden />}
-            >
+            <Tooltip
+              content={
               <span className={styles.eventCard}>
                 <span>{label}</span>
                 <span className={styles.eventCardSub}>
@@ -223,7 +224,12 @@ function Lane({ card, axis }: { card: CcGroupLaneCardDto; axis: CcGroupLanesResp
                 </span>
                 {e.estimate ? <span className={styles.eventCardSub}>{t("groupPage.creditCardLanes.estimateHint")}</span> : null}
               </span>
-            </HoverPopover>
+              }
+            >
+              <TooltipIconButton className={styles.dotButton} aria-label={label}>
+                <i className={e.kind === "close" ? styles.ring : styles.dot} aria-hidden />
+              </TooltipIconButton>
+            </Tooltip>
             <b className="mono" aria-hidden>
               {amount}
             </b>

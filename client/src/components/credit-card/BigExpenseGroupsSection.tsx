@@ -21,6 +21,7 @@ import { Button } from "@crfrsr/ui";
 import { loadableClass } from "../ui/Loadable";
 import { cn } from "../../cn";
 import styles from "./BigExpenseGroupsSection.module.css";
+import { Tooltip } from "../ui/Tooltip";
 
 function BigGroupBlock({
   slug,
@@ -105,17 +106,11 @@ function BigGroupBlock({
             <Button variant="ghost" disabled={rename.isPending} onClick={onRename}>
               {t("expenses.creditCard.bigGroups.renameAction")}
             </Button>
-            <Button variant="ghost"
-              disabled={del.isPending || purchaseCount > 0}
-              title={
-                purchaseCount > 0
-                  ? t("expenses.creditCard.bigGroups.deleteBlockedHint")
-                  : undefined
-              }
-              onClick={onDelete}
-            >
-              {t("expenses.creditCard.bigGroups.deleteAction")}
-            </Button>
+            <Tooltip content={purchaseCount > 0 ? t("expenses.creditCard.bigGroups.deleteBlockedHint") : null}>
+              <Button variant="ghost" disabled={del.isPending || purchaseCount > 0} onClick={onDelete}>
+                {t("expenses.creditCard.bigGroups.deleteAction")}
+              </Button>
+            </Tooltip>
           </>
         )}
         <label className={cn("radio-pill", styles.filter)}>

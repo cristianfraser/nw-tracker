@@ -240,7 +240,7 @@
   visibility: hidden;
 }
 
-/* The dot is a button (its hover / tap card names the event), the one part of an event that takes
+/* The dot is a button (its hover / tap tooltip names the event), the one part of an event that takes
    the pointer. Its hit area is 24px square, the app's tap size, cut at the midpoint to a nearer dot
    (--hit-left / --hit-right: px from the dot's centre, `laneDotHitExtents`), so the nearer dot wins. */
 .event .dotButton {

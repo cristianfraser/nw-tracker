@@ -23,6 +23,7 @@ import { formatCurrency, formatGroupedDecimal } from "../format";
 import { useHeldWealthPercentile } from "../queries/hooks";
 import type { WealthBenchmarkCountry } from "../types";
 import bandStyles from "./accountDetail/PositionAccountDetailPage.module.css";
+import { Tooltip } from "../components/ui/Tooltip";
 
 /** Benchmarks shown out of the box; the rail's buttons toggle the full list. */
 const DEFAULT_ENABLED_BENCHMARKS: readonly WealthBenchmarkCountry[] = ["US", "AU", "DE", "MX"];
@@ -215,17 +216,17 @@ export function WealthPercentilePage() {
                   {SCALE_MODES.map((m) => {
                     const name = t(m === "log" ? "wealthPercentile.chart.scaleLogName" : "wealthPercentile.chart.scaleLinearName");
                     return (
-                      <button
-                        key={m}
-                        type="button"
-                        className={m === scaleMode ? "is-on" : undefined}
-                        aria-pressed={m === scaleMode}
-                        title={name}
-                        aria-label={name}
-                        onClick={() => chooseScale(m)}
-                      >
-                        {t(m === "log" ? "wealthPercentile.chart.scaleLog" : "wealthPercentile.chart.scaleLinear")}
-                      </button>
+                      <Tooltip key={m} content={name}>
+                        <button
+                          type="button"
+                          className={m === scaleMode ? "is-on" : undefined}
+                          aria-pressed={m === scaleMode}
+                          aria-label={name}
+                          onClick={() => chooseScale(m)}
+                        >
+                          {t(m === "log" ? "wealthPercentile.chart.scaleLog" : "wealthPercentile.chart.scaleLinear")}
+                        </button>
+                      </Tooltip>
                     );
                   })}
                 </span>
