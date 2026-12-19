@@ -4028,7 +4028,13 @@
       "taxedOpenNoTax": "With the income recorded so far it pays no IGC.",
       "foreignUnusedOpen": "Foreign share loss in {{year}}: {{amount}}. It offsets only foreign share gains of the same year, not salary, funds or crypto: selling foreign shares at a gain of up to {{amount}} by {{year}}-12-31 would pay no tax.",
       "foreignUnusedClosed": "{{amount}} of foreign share loss went unused in {{year}}: it offsets only foreign share gains of the same year and does not carry over.",
-      "foreignTaxedOpen": "Foreign share gain in {{year}}: {{amount}}. Selling foreign shares, crypto or funds at a loss of up to {{amount}} by {{year}}-12-31 would offset it."
+      "foreignTaxedOpen": "Foreign share gain in {{year}}: {{amount}}. Selling foreign shares, crypto or funds at a loss of up to {{amount}} by {{year}}-12-31 would offset it.",
+      "itemsHead": "What makes up the year's result",
+      "colDate": "Date",
+      "colSource": "Source",
+      "colWhat": "What",
+      "colResult": "Result",
+      "rest": "rest of {{source}} (interest, distributions, figures reported by third parties)"
     },
     "payroll": {
       "summaryDifference": "difference {{difference}}",
@@ -4039,7 +4045,19 @@
       "colWithheld": "Withheld",
       "colTable": "By the table",
       "colDifference": "Difference",
-      "rebuilt": "rebuilt"
+      "rebuilt": "rebuilt",
+      "yearHead": "The year: what the withholding counts for",
+      "yearHeadProvisional": "The year so far ({{year}} is open): what the withholding counts for",
+      "yearExplain": "The monthly withholding is a payment on account. What counts is the year: the global complementario on the year's whole taxable income, less the tax withheld (actualizado to December, code 162) and the form's other credits.",
+      "yearBase": "Taxable income of the year (170)",
+      "yearIgc": "Global complementario on it (157)",
+      "yearWithheld": "Less tax withheld, actualizado (162)",
+      "yearOtherCredits": "Less other credits",
+      "yearDetermined": "IGC determined (304)",
+      "yearOtherItems": "Other retentions and taxes of the form (fee retentions, art. 107 tax…)",
+      "yearToPay": "To pay in April (305)",
+      "yearRefund": "To be refunded (305)",
+      "yearEven": "Nothing to pay or refund (305)"
     },
     "settlement": {
       "title": "Settlement",

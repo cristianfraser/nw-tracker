@@ -5,6 +5,7 @@
  */
 import { capitalLossPoolClp } from "./chain.js";
 import type { ForeignShareYearResult } from "./foreignShares.js";
+import type { FundRedemption } from "./estimates.js";
 import type { F22Codes, F22LossOffset, F22OffsetBalance } from "./types.js";
 
 export const EMPTY_OFFSET: F22OffsetBalance = { gainsClp: 0, lossesClp: 0, deductedClp: 0, unusedLossClp: 0, taxedGainClp: 0, taxEffectClp: null };
@@ -23,6 +24,7 @@ export function capitalLossOffset(input: {
   dividendsNetClp: number;
   declaredLossClp: number;
   fundLossClp: number;
+  fundRedemptions: FundRedemption[];
   foreignFx1032: number;
   foreignFxLoss: number;
 }): F22LossOffset {
@@ -54,6 +56,7 @@ export function capitalLossOffset(input: {
       // Only the `igc_1032` route puts the dollars' exchange result in the pool; under 1901 it is apart.
       { source: "foreign_fx", gainClp: input.foreignFx1032, lossClp: input.foreignFxLoss },
     ],
+    fundRedemptions: input.fundRedemptions,
     gainsClp,
     lossesClp,
     deductedClp,

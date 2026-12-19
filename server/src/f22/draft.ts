@@ -226,7 +226,7 @@ export function buildF22Draft(
       draft,
       foreignSharesIdpcClp: 0,
       estimatedCodes: [],
-      lossOffset: { ...EMPTY_OFFSET, parts: [] },
+      lossOffset: { ...EMPTY_OFFSET, parts: [], fundRedemptions: [] },
       foreignShareOffset: EMPTY_OFFSET,
       foreignFxIdpcClp: 0,
       propertyTaxCredit: null,

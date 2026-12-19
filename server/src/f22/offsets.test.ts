@@ -21,6 +21,7 @@ function lossOffset(draftInput: F22Codes, taxed = true, taxOf: F22TaxOf = tenPct
     dividendsNetClp: 0,
     declaredLossClp: 0,
     fundLossClp: 0,
+    fundRedemptions: [],
     foreignFx1032: 0,
     foreignFxLoss: 0,
     ...extra,

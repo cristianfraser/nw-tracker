@@ -9,7 +9,7 @@ import { FOREIGN_TAX_CREDIT_CAP, IDPC_RATE } from "../legalParameters.js";
 import type { InformedDjField } from "../siiInformedDj.js";
 import type { F22WindowBlocks } from "./blocks.js";
 import { capCapitalLosses, computeF22Tax } from "./chain.js";
-import { fundRedemptionGainsForYear, mortgageInterestDeduction, mortgageInterestForYear } from "./estimates.js";
+import { fundRedemptionGainsForYear, mortgageInterestDeduction, mortgageInterestForYear, type FundRedemption } from "./estimates.js";
 import { feesBox, writeFeesBoxCodes } from "./fees.js";
 import { f22Code305, f22Code955, f22ForeignSalaryCreditCap, f22PropertyTaxCreditCap } from "./identities.js";
 import { capitalLossOffset, foreignShareOffset } from "./offsets.js";
@@ -160,6 +160,7 @@ export function residentPart(input: F22ResidentInput): F22ResidentResult {
   if (foreignFx1032 > 0) estimatedCodes.push(1032);
   if (foreignFxLoss > 0) estimatedCodes.push(169);
   let fundLossClp = 0;
+  let fundRedemptions: FundRedemption[] = [];
   let mortgageInterest = informedMortgageInterest ?? 0;
   // Over a filed form the lender's figure replaces the filed 751, and 750 is drafted from it; in a
   // departure year the ledger's part-year figure does.
@@ -169,6 +170,7 @@ export function residentPart(input: F22ResidentInput): F22ResidentResult {
   }
   if (base === "payroll" || base === "fees" || base === "none") {
     const funds = fundRedemptionGainsForYear(incomeYear, residentWindow);
+    fundRedemptions = funds.redemptions;
     if (funds.gainClp > 0) {
       draftInput[155] = funds.gainClp;
       draftInput[1869] = funds.gainClp;
@@ -233,6 +235,7 @@ export function residentPart(input: F22ResidentInput): F22ResidentResult {
     dividendsNetClp,
     declaredLossClp,
     fundLossClp,
+    fundRedemptions,
     foreignFx1032,
     foreignFxLoss,
   });

@@ -10,7 +10,7 @@ import { portfolioStartYmd } from "../portfolioStart.js";
 import { ART107_INR_FROM } from "./art107.js";
 import { buildF22Draft } from "./draft.js";
 import { PAYMENT_SECTION_CODES } from "./resident.js";
-import type { F22ExcludedReason, F22OffsetBalance } from "./types.js";
+import type { F22Draft, F22ExcludedReason, F22LossOffsetSource, F22OffsetBalance } from "./types.js";
 import type { TaxResidencyPeriod } from "../taxResidency.js";
 
 export type F22RowSection =
@@ -204,6 +204,79 @@ function offsetBalancePayload(o: F22OffsetBalance) {
   };
 }
 
+type LossOffsetItem = { source: F22LossOffsetSource; kind: "sale" | "rest" | "total"; date: string | null; name: string | null; result_clp: number };
+
+/**
+ * What makes up the year's result in the loss offset, source by source: each crypto sale, foreign
+ * share sale and estimated fund redemption with its result in December pesos, then for what a
+ * source has with no sale behind it here (dividends, interest, an art. 107 fund's distributions, a
+ * filed or informed figure, the dollars' exchange result) one `rest` row after its sales, or one
+ * `total` row when it lists none. A source's rows add up
+ * to its part's gain less loss (foreign shares: their own net, which the pool takes only when positive).
+ */
+export function lossOffsetItems(d: Pick<F22Draft, "crypto" | "foreignShares" | "lossOffset">): LossOffsetItem[] {
+  const out: LossOffsetItem[] = [];
+  const mode = d.foreignShares.defaultMode;
+  const listed: Partial<Record<F22LossOffsetSource, LossOffsetItem[]>> = {
+    crypto: d.crypto.sales.map((s) => ({
+      source: "crypto",
+      kind: "sale",
+      date: s.date,
+      name: s.coin.replace(/-USD$/, ""),
+      result_clp: Math.round(s.gainDecemberClp),
+    })),
+    foreign_shares: d.foreignShares.disposals.map((s) => ({
+      source: "foreign_shares",
+      kind: "sale",
+      date: s.date,
+      name: s.accountName,
+      result_clp: Math.round(s.resultClp[mode]),
+    })),
+    funds_interest: d.lossOffset.fundRedemptions.map((r) => ({
+      source: "funds_interest",
+      kind: "sale",
+      date: r.date,
+      name: r.accountName,
+      result_clp: r.resultClp,
+    })),
+  };
+  for (const part of d.lossOffset.parts) {
+    const rows = [...(listed[part.source] ?? [])].sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
+    const net = part.source === "foreign_shares" ? Math.round(d.foreignShares.totalClp[mode]) : part.gainClp - part.lossClp;
+    const rest = net - rows.reduce((s, r) => s + r.result_clp, 0);
+    out.push(...rows);
+    if (rest !== 0 && Math.abs(rest) > rows.length) out.push({ source: part.source, kind: rows.length > 0 ? "rest" : "total", date: null, name: null, result_clp: rest });
+  }
+  return out;
+}
+
+/**
+ * What the monthly withholding counts for: the year's IGC on the year's whole base (157 on 170),
+ * less the withheld impuesto único actualizado (162, line 46) and the form's other credits, is the
+ * IGC determined (304); the other retentions and taxes of the form (198, 1830, 900, …) take it to
+ * the year's result (305: positive to pay, negative refunded). Null where the draft computes no IGC
+ * (no base, a non-resident year).
+ */
+function payrollWithholdingYearSettlement(d: ReturnType<typeof buildF22Draft>) {
+  if (!d.taxComputed || d.regime === "nonresident") return null;
+  const v = (c: number) => d.draft[c] ?? 0;
+  const withheld = v(162);
+  const igc = v(157);
+  const determined = v(304);
+  const result = v(305);
+  return {
+    taxable_base_clp: v(170),
+    igc_clp: igc,
+    withheld_clp: withheld,
+    /** 136, 1637, 1018, 610, 746: what 304 subtracts besides 162. */
+    other_credits_clp: igc - withheld - determined,
+    igc_determined_clp: determined,
+    /** 305 − 304: the fee retentions (198) subtracted, the art. 107 tax (1830) and contributions (900) added. */
+    other_items_clp: result - determined,
+    result_clp: result,
+  };
+}
+
 export function buildF22Payload(taxYear: number) {
   const d = buildF22Draft(taxYear);
   const accountNames = accountNamesById();
@@ -320,7 +393,13 @@ export function buildF22Payload(taxYear: number) {
     payroll_withholding: (() => {
       const checks = buildPayslipChecks();
       const months = payrollWithholdingMonths(d.incomeYear, checks);
-      return { ...payrollWithholdingYear(d.incomeYear, checks), checked_payslips: months.length, differs: months.some((m) => m.differs), months };
+      return {
+        ...payrollWithholdingYear(d.incomeYear, checks),
+        checked_payslips: months.length,
+        differs: months.some((m) => m.differs),
+        months,
+        year: payrollWithholdingYearSettlement(d),
+      };
     })(),
     rows,
     tax_filed: taxFiled,
@@ -353,6 +432,7 @@ export function buildF22Payload(taxYear: number) {
     dividends_pending: dividendRows.filter((x) => x.gross_usd == null).length,
     loss_offset: {
       parts: d.lossOffset.parts.map((x) => ({ source: x.source, gain_clp: x.gainClp, loss_clp: x.lossClp })),
+      items: lossOffsetItems(d),
       ...offsetBalancePayload(d.lossOffset),
     },
     foreign_share_offset: offsetBalancePayload(d.foreignShareOffset),

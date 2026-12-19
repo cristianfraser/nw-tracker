@@ -4028,7 +4028,13 @@
       "taxedOpenNoTax": "Con los ingresos registrados hasta ahora no paga IGC.",
       "foreignUnusedOpen": "Pérdida en acciones extranjeras en {{year}}: {{amount}}. Solo compensa ganancias en acciones extranjeras del mismo año, no sueldo, fondos ni cripto: vender acciones extranjeras con ganancia de hasta {{amount}} antes del {{year}}-12-31 no pagaría impuesto.",
       "foreignUnusedClosed": "{{amount}} de pérdida en acciones extranjeras quedaron sin usar en {{year}}: solo compensa ganancias en acciones extranjeras del mismo año y no se arrastra.",
-      "foreignTaxedOpen": "Ganancia en acciones extranjeras en {{year}}: {{amount}}. Vender acciones extranjeras, cripto o fondos con pérdida de hasta {{amount}} antes del {{year}}-12-31 la compensaría."
+      "foreignTaxedOpen": "Ganancia en acciones extranjeras en {{year}}: {{amount}}. Vender acciones extranjeras, cripto o fondos con pérdida de hasta {{amount}} antes del {{year}}-12-31 la compensaría.",
+      "itemsHead": "Qué compone el resultado del año",
+      "colDate": "Fecha",
+      "colSource": "Origen",
+      "colWhat": "Qué",
+      "colResult": "Resultado",
+      "rest": "resto de {{source}} (intereses, distribuciones, cifras informadas)"
     },
     "payroll": {
       "summaryDifference": "diferencia {{difference}}",
@@ -4039,7 +4045,19 @@
       "colWithheld": "Retenido",
       "colTable": "Según tabla",
       "colDifference": "Diferencia",
-      "rebuilt": "reconstruida"
+      "rebuilt": "reconstruida",
+      "yearHead": "El año: contra qué se descuenta lo retenido",
+      "yearHeadProvisional": "El año hasta ahora ({{year}} sigue abierto): contra qué se descuenta lo retenido",
+      "yearExplain": "La retención mensual es un pago a cuenta. Lo que cuenta es el año: el global complementario sobre toda la renta del año, menos el impuesto retenido (actualizado a diciembre, código 162) y los demás créditos del formulario.",
+      "yearBase": "Renta imponible del año (170)",
+      "yearIgc": "Global complementario sobre ella (157)",
+      "yearWithheld": "Menos impuesto retenido, actualizado (162)",
+      "yearOtherCredits": "Menos otros créditos",
+      "yearDetermined": "IGC determinado (304)",
+      "yearOtherItems": "Otras retenciones e impuestos del formulario (retención de honorarios, impuesto art. 107…)",
+      "yearToPay": "A pagar en abril (305)",
+      "yearRefund": "A devolver (305)",
+      "yearEven": "Nada que pagar ni devolver (305)"
     },
     "settlement": {
       "title": "Liquidación del F22",

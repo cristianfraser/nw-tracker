@@ -12315,6 +12315,30 @@
       "foreignTaxedOpen": {
         "en": "Foreign share gain in {{year}}: {{amount}}. Selling foreign shares, crypto or funds at a loss of up to {{amount}} by {{year}}-12-31 would offset it.",
         "es": "Ganancia en acciones extranjeras en {{year}}: {{amount}}. Vender acciones extranjeras, cripto o fondos con pérdida de hasta {{amount}} antes del {{year}}-12-31 la compensaría."
+      },
+      "itemsHead": {
+        "en": "What makes up the year's result",
+        "es": "Qué compone el resultado del año"
+      },
+      "colDate": {
+        "en": "Date",
+        "es": "Fecha"
+      },
+      "colSource": {
+        "en": "Source",
+        "es": "Origen"
+      },
+      "colWhat": {
+        "en": "What",
+        "es": "Qué"
+      },
+      "colResult": {
+        "en": "Result",
+        "es": "Resultado"
+      },
+      "rest": {
+        "en": "rest of {{source}} (interest, distributions, figures reported by third parties)",
+        "es": "resto de {{source}} (intereses, distribuciones, cifras informadas)"
       }
     },
     "payroll": {
@@ -12353,6 +12377,54 @@
       "rebuilt": {
         "en": "rebuilt",
         "es": "reconstruida"
+      },
+      "yearHead": {
+        "en": "The year: what the withholding counts for",
+        "es": "El año: contra qué se descuenta lo retenido"
+      },
+      "yearHeadProvisional": {
+        "en": "The year so far ({{year}} is open): what the withholding counts for",
+        "es": "El año hasta ahora ({{year}} sigue abierto): contra qué se descuenta lo retenido"
+      },
+      "yearExplain": {
+        "en": "The monthly withholding is a payment on account. What counts is the year: the global complementario on the year's whole taxable income, less the tax withheld (actualizado to December, code 162) and the form's other credits.",
+        "es": "La retención mensual es un pago a cuenta. Lo que cuenta es el año: el global complementario sobre toda la renta del año, menos el impuesto retenido (actualizado a diciembre, código 162) y los demás créditos del formulario."
+      },
+      "yearBase": {
+        "en": "Taxable income of the year (170)",
+        "es": "Renta imponible del año (170)"
+      },
+      "yearIgc": {
+        "en": "Global complementario on it (157)",
+        "es": "Global complementario sobre ella (157)"
+      },
+      "yearWithheld": {
+        "en": "Less tax withheld, actualizado (162)",
+        "es": "Menos impuesto retenido, actualizado (162)"
+      },
+      "yearOtherCredits": {
+        "en": "Less other credits",
+        "es": "Menos otros créditos"
+      },
+      "yearDetermined": {
+        "en": "IGC determined (304)",
+        "es": "IGC determinado (304)"
+      },
+      "yearOtherItems": {
+        "en": "Other retentions and taxes of the form (fee retentions, art. 107 tax…)",
+        "es": "Otras retenciones e impuestos del formulario (retención de honorarios, impuesto art. 107…)"
+      },
+      "yearToPay": {
+        "en": "To pay in April (305)",
+        "es": "A pagar en abril (305)"
+      },
+      "yearRefund": {
+        "en": "To be refunded (305)",
+        "es": "A devolver (305)"
+      },
+      "yearEven": {
+        "en": "Nothing to pay or refund (305)",
+        "es": "Nada que pagar ni devolver (305)"
       }
     },
     "settlement": {

@@ -186,6 +186,14 @@ export type TaxReturnOffsetBalance = {
 /** The year's code-169 pool (F22 line 17): losses deduct only from these gains, in the same year. */
 export type TaxReturnLossOffset = TaxReturnOffsetBalance & {
   parts: { source: TaxReturnLossOffsetSource; gain_clp: number; loss_clp: number }[]; // convention-ok: an F22 figure is stated in pesos by law
+  /**
+   * What makes up the year's result, source by source in `parts` order: each crypto sale, foreign
+   * share sale and estimated fund redemption (`sale`, result in December pesos), then what a source
+   * has with no sale behind it (dividends, interest, a filed figure): `rest` after its sales,
+   * `total` when it lists none. A
+   * source's rows add up to its gain less loss (foreign shares: their own net).
+   */
+  items: { source: TaxReturnLossOffsetSource; kind: "sale" | "rest" | "total"; date: string | null; name: string | null; result_clp: number }[]; // convention-ok: an F22 figure is stated in pesos by law
 };
 
 /** One place's rent of the year (server: f22/rentals.ts), reajustada to December. */
@@ -380,6 +388,21 @@ export type TaxReturnResponse = {
     /** Some checked payslip withheld something other than the table's tax. */
     differs: boolean;
     months: { payslip_id: number; period_month: string; origin: "document" | "rebuilt"; withheld: number; by_table: number; difference: number; differs: boolean }[];
+    /**
+     * The year the withholding is a credit against, from the draft's codes: the base (170), the IGC
+     * on it (157), the withheld tax actualizado (162), the other credits 304 subtracts, the IGC
+     * determined (304), the form's other items (305 − 304: fee retentions, art. 107 tax,
+     * contributions) and the result (305; negative = a refund). Null where the draft computes no IGC.
+     */
+    year: {
+      taxable_base_clp: number; // convention-ok: an F22 figure is stated in pesos by law
+      igc_clp: number; // convention-ok: an F22 figure is stated in pesos by law
+      withheld_clp: number; // convention-ok: an F22 figure is stated in pesos by law
+      other_credits_clp: number; // convention-ok: an F22 figure is stated in pesos by law
+      igc_determined_clp: number; // convention-ok: an F22 figure is stated in pesos by law
+      other_items_clp: number; // convention-ok: an F22 figure is stated in pesos by law
+      result_clp: number; // convention-ok: an F22 figure is stated in pesos by law
+    } | null;
   };
   rows: TaxReturnRow[];
   /** The income tax determined as filed / as drafted: the IGC (304) plus the Impuesto Adicional (34). */

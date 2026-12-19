@@ -6,6 +6,7 @@ import type { YearResidency } from "../taxResidency.js";
 import type { ForeignFxPosture, ForeignPurchaseCost } from "../foreignCashTaxLotEvents.js";
 import type { Art107Distribution, Art107TaxYear } from "./art107.js";
 import type { CryptoYearTaxResult } from "./crypto.js";
+import type { FundRedemption } from "./estimates.js";
 import type { F22ForeignInterest, F22ForeignSalary } from "./foreignIncome.js";
 import type { ForeignShareYearResult } from "./foreignShares.js";
 import type { F22Rentals } from "./rentals.js";
@@ -54,6 +55,8 @@ export type F22OffsetBalance = {
 /** The year's code-169 pool, with what each source put in. */
 export type F22LossOffset = F22OffsetBalance & {
   parts: { source: F22LossOffsetSource; gainClp: number; lossClp: number }[];
+  /** The fund redemptions behind `funds_interest` when the draft estimated them from the ledger; empty when a form or DJ states them. */
+  fundRedemptions: FundRedemption[];
 };
 
 export type F22DividendLine = {

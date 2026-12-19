@@ -8,7 +8,7 @@ import { formatF22Pesos, formatTaxDocumentDollars } from "../../formatNative";
 import type { TaxReturnResponse } from "../../types";
 import { TaxCodeList, type TaxCodeRow } from "./TaxCodeList";
 import { TaxFacts, TaxFigures, type TaxFact, type TaxFigure } from "./TaxHeader";
-import { TaxDetailList, TaxSection } from "./TaxSection";
+import { TaxDetailList, TaxPairs, TaxSection } from "./TaxSection";
 import { countLabel } from "./taxCount";
 import styles from "./TaxRows.module.css";
 
@@ -160,6 +160,30 @@ function LossOffsetSection({ data }: { data: TaxReturnResponse }) {
       }
     >
       {hints}
+      {data.loss_offset.items.length > 0 ? (
+        <>
+          <p className={styles.pairsHead}>{t("taxReturn.lossOffset.itemsHead")}</p>
+          <TaxDetailList
+            rows={data.loss_offset.items}
+            rowKey={(r, i) => `${r.source}-${r.kind}-${r.date ?? ""}-${i}`}
+            lead={{ header: t("taxReturn.lossOffset.colDate"), cell: (r) => <span className="mono">{r.date ?? ""}</span> }}
+            name={{
+              header: t("taxReturn.lossOffset.colWhat"),
+              cell: (r) => {
+                const source = t(`taxReturn.lossOffset.source.${r.source}`);
+                if (r.kind === "total") return source.charAt(0).toUpperCase() + source.slice(1);
+                return r.kind === "rest" ? t("taxReturn.lossOffset.rest", { source }) : `${r.name ?? ""} · ${source}`;
+              },
+            }}
+            columns={[]}
+            headline={{
+              key: "result",
+              header: t("taxReturn.lossOffset.colResult"),
+              cell: (r) => <span className={r.result_clp < 0 ? styles.bad : undefined}>{formatF22Pesos(r.result_clp)}</span>,
+            }}
+          />
+        </>
+      ) : null}
     </TaxSection>
   );
 }
@@ -303,7 +327,43 @@ function PayrollWithholdingSection({ data }: { data: TaxReturnResponse }) {
           cell: (m) => (m.differs ? <span className={styles.bad}>{formatF22Pesos(m.difference)}</span> : "—"),
         }}
       />
+      {w.year ? <PayrollWithholdingYear year={w.year} incomeYear={data.income_year} provisional={data.provisional} /> : null}
     </TaxSection>
+  );
+}
+
+/** The year the monthly withholding is a credit against: the draft's 170, 157, 162 and 304. */
+function PayrollWithholdingYear({
+  year,
+  incomeYear,
+  provisional,
+}: {
+  year: NonNullable<TaxReturnResponse["payroll_withholding"]["year"]>;
+  incomeYear: number;
+  provisional: boolean;
+}) {
+  const { t } = useTranslation();
+  const resultKey = year.result_clp > 0 ? "taxReturn.payroll.yearToPay" : year.result_clp < 0 ? "taxReturn.payroll.yearRefund" : "taxReturn.payroll.yearEven";
+  return (
+    <>
+      <TaxPairs
+        head={provisional ? t("taxReturn.payroll.yearHeadProvisional", { year: incomeYear }) : t("taxReturn.payroll.yearHead")}
+        pairs={[
+          { key: "base", label: t("taxReturn.payroll.yearBase"), value: formatF22Pesos(year.taxable_base_clp) },
+          { key: "igc", label: t("taxReturn.payroll.yearIgc"), value: formatF22Pesos(year.igc_clp) },
+          { key: "withheld", label: t("taxReturn.payroll.yearWithheld"), value: formatF22Pesos(-year.withheld_clp) },
+          ...(year.other_credits_clp !== 0
+            ? [{ key: "other", label: t("taxReturn.payroll.yearOtherCredits"), value: formatF22Pesos(-year.other_credits_clp) }]
+            : []),
+          { key: "determined", label: t("taxReturn.payroll.yearDetermined"), value: formatF22Pesos(year.igc_determined_clp) },
+          ...(year.other_items_clp !== 0
+            ? [{ key: "items", label: t("taxReturn.payroll.yearOtherItems"), value: formatF22Pesos(year.other_items_clp) }]
+            : []),
+          { key: "result", label: t(resultKey), value: formatF22Pesos(Math.abs(year.result_clp)) },
+        ]}
+      />
+      <p className="muted">{t("taxReturn.payroll.yearExplain")}</p>
+    </>
   );
 }
 

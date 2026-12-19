@@ -25,7 +25,10 @@ function yearEndPct(): { pct: Pct; toMonth: (incomeYear: number) => string } {
   return { pct: ipc.pct, toMonth: (y) => ipc.december(y).toMonth };
 }
 
-export type FundRedemptionEstimate = { redemptionsClp: number; gainClp: number; lossClp: number };
+/** One redemption of the estimate: its proceeds, its FIFO cost reajustado and the result actualizado to December. */
+export type FundRedemption = { date: string; accountName: string; proceedsClp: number; costClp: number; resultClp: number };
+
+export type FundRedemptionEstimate = { redemptionsClp: number; gainClp: number; lossClp: number; redemptions: FundRedemption[] };
 
 /** The Fintual goals outside APV: the fund redemptions DJ 1894 reports (APV redemptions are not). */
 const isNonApvFintualFund = (seriesKey: string) => seriesKey.startsWith("fintual_cert_") && !seriesKey.startsWith("fintual_cert_apv");
@@ -37,14 +40,16 @@ export function fundRedemptionGainsForYear(incomeYear: number, window: DateWindo
   let redemptions = 0;
   let gain = 0;
   let loss = 0;
+  const items: FundRedemption[] = [];
   for (const d of inYear ? fundDisposalFacts(inYear, { method: "fifo", accounts }) : []) {
     const cost = d.slices.reduce((s, x) => s + x.cost * (1 + pct(monthBeforeYmd(x.acquiredOn), monthBeforeYmd(d.date)) / 100), 0);
     const result = (d.proceeds - cost) * (1 + pct(monthBeforeYmd(d.date), toMonth(incomeYear)) / 100);
     redemptions += d.proceeds;
+    items.push({ date: d.date, accountName: d.accountName, proceedsClp: Math.round(d.proceeds), costClp: Math.round(cost), resultClp: Math.round(result) });
     if (result >= 0) gain += result;
     else loss -= result;
   }
-  return { redemptionsClp: Math.round(redemptions), gainClp: Math.round(gain), lossClp: Math.round(loss) };
+  return { redemptionsClp: Math.round(redemptions), gainClp: Math.round(gain), lossClp: Math.round(loss), redemptions: items };
 }
 
 /**
