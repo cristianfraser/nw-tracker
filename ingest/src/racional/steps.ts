@@ -19,6 +19,7 @@ import {
   stagedRowFromListRow,
   type RacionalApiListPage,
 } from "./appData.js";
+import { gotoOnceMore } from "../navigation.js";
 
 /**
  * The crawl reads Racional's own data, not the page (since the 2026-11 rebuild, `appData.ts`):
@@ -194,7 +195,7 @@ export async function openMovements(page: Page, recorder: Recorder, watermarkKey
   lastScrapedMovements = [];
   const before = recorder.calls.length;
   // The list is asked for only by a navigation inside the app: from the home, its menu link.
-  if (new URL(page.url()).pathname.startsWith("/movements")) await page.goto(HOME_URL, { waitUntil: "domcontentloaded" });
+  if (new URL(page.url()).pathname.startsWith("/movements")) await gotoOnceMore(page, "Racional home", HOME_URL, { waitUntil: "domcontentloaded" });
   const listPage = await awaitResultDuring<RacionalApiListPage>(
     page,
     () => page.locator(SELECTOR.movementsLink).first().click(),

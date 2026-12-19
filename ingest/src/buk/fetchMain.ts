@@ -33,6 +33,7 @@ import { assertRunAllowed, minIntervalArg } from "../runGuard.js";
 import { networkLine } from "../trace.js";
 import { hasPayslipCopy, keepPayslipCopy, payslipCopyFile, payslipFile } from "./payslipCopies.js";
 import { periodFromBukMonth, type PayslipRow } from "./payslipTable.js";
+import { gotoOnceMore } from "../navigation.js";
 
 const BANK = "buk" as const;
 
@@ -64,7 +65,7 @@ async function saveDiagnostics(page: Page, label: string): Promise<string> {
 /** Two-step sign-in; ends on the portal. Throws with Buk's own words when it refuses. */
 async function signIn(page: Page, recorder: Recorder, email: string, password: string): Promise<void> {
   recorder.currentStep = "login-email";
-  await page.goto(`${BASE_URL}/`, { waitUntil: "domcontentloaded" });
+  await gotoOnceMore(page, "Buk sign-in", `${BASE_URL}/`, { waitUntil: "domcontentloaded" });
   if (!page.url().includes("/users/sign_in")) return; // still signed in
   // Enter submits each step: the e-mail step's button is a <button>, the password step's an <input>.
   const emailField = page.locator('input[type="email"]');
@@ -88,7 +89,7 @@ async function signIn(page: Page, recorder: Recorder, email: string, password: s
 async function readPayslipTable(page: Page, recorder: Recorder): Promise<PayslipRow[]> {
   recorder.currentStep = "payslip-table";
   // The portal's shortcut names the employee id; reading it keeps the id out of the config.
-  await page.goto(`${BASE_URL}/static_pages/portal`, { waitUntil: "domcontentloaded" });
+  await gotoOnceMore(page, "Buk portal", `${BASE_URL}/static_pages/portal`, { waitUntil: "domcontentloaded" });
   const shortcut = page.locator('a[href*="/liquidaciones"]').first();
   await shortcut.waitFor({ state: "attached", timeout: 30_000 });
   const href = await shortcut.getAttribute("href");
@@ -97,7 +98,7 @@ async function readPayslipTable(page: Page, recorder: Recorder): Promise<Payslip
   }
   // Without the shortcut's `?source_request=Shortcuts`: that variant lists only the last three
   // months, labelled «Septiembre 2026»; the plain path is the full table with «09-2026».
-  await page.goto(`${BASE_URL}${new URL(href, BASE_URL).pathname}`, { waitUntil: "domcontentloaded" });
+  await gotoOnceMore(page, "Buk payslips", `${BASE_URL}${new URL(href, BASE_URL).pathname}`, { waitUntil: "domcontentloaded" });
   await page.locator("table").first().waitFor({ timeout: 30_000 });
   const raw = await page.evaluate(() =>
     Array.from(document.querySelectorAll("table tr"))

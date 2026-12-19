@@ -29,6 +29,7 @@ import { codeFromTerminal } from "./capture.js";
 import { waitForMetlifeCode } from "./codeMail.js";
 import { metlifeLoginLatch, signInWithMetlife } from "./login.js";
 import { METLIFE_API_HOST, metlifeApiName, metlifeReadAt, metlifeStatementPayload, type MetlifeApiCall, type MetlifeApiName } from "./statement.js";
+import { gotoOnceMore } from "../navigation.js";
 
 const BANK = "metlife" as const;
 export const METLIFE_PAYMENT_PAGE_URL = "https://portaldeclientes.metlife.cl/PIP/centroDePago/centroDePago";
@@ -260,7 +261,7 @@ async function readAnswers(opts: MetlifeReadOptions, run: SiteRun, rut: string, 
     // of the session counts (the latest 200 per call); each step waits for what is still missing.
     run.begin("payment-page");
     await dismissOverlays(page, "MetLife", "metlife-read");
-    await page.goto(METLIFE_PAYMENT_PAGE_URL, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await gotoOnceMore(page, "MetLife payments", METLIFE_PAYMENT_PAGE_URL, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await waitForAnswers(page, answers, ["pending"], STEP_ANSWER_WAIT_MS);
     const pendingOk = haveAll(answers, ["pending"]);
     await run.end(page, "payment-page", pendingOk, pendingOk ? "" : "the page gave no pending answer");

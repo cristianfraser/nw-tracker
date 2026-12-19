@@ -50,6 +50,7 @@ import { chileWallClock } from "../santander/fetchHistory.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { parseContributionsCertificate, parseMovementsCertificate, pdfLayoutText } from "./certificates.js";
 import { tryLogin } from "./login.js";
+import { gotoOnceMore } from "../navigation.js";
 
 const BANK = "afp-uno" as const;
 
@@ -174,11 +175,8 @@ async function signInAndReadHome(page: Page, rut: string, clave: string, run: Si
   run.begin("login");
   let loginPage: Page = page;
   for (let attempt = 1; attempt <= 2; attempt++) {
-    if (attempt === 1) await page.goto(START_URL, { waitUntil: "domcontentloaded" });
-    else {
-      log("AFP UNO: reloading for a second sign-in attempt");
-      await page.goto(START_URL, { waitUntil: "domcontentloaded" });
-    }
+    if (attempt === 2) log("AFP UNO: reloading for a second sign-in attempt");
+    await gotoOnceMore(page, "AFP UNO", START_URL, { waitUntil: "domcontentloaded" });
     // The clock starts at «Enter», not before the form is filled (the two together passed a minute).
     const submitted: { page?: Page; answer?: Promise<Response> } = {};
     const filled = await tryLogin(page, rut, clave, (p) => {

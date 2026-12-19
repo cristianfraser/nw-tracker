@@ -21,6 +21,7 @@ import { saveClaveUnicaDiagnostics } from "../claveUnica/login.js";
 import { loginLatch } from "../loginLatch.js";
 import { log } from "../log.js";
 import { clickPastOverlays, dismissOverlays } from "../overlays.js";
+import { gotoOnceMore } from "../navigation.js";
 
 export const METLIFE_LOGIN_URL = "https://portaldeclientes.metlife.cl/PIP/login";
 
@@ -186,7 +187,7 @@ async function codeFields(page: Page): Promise<{ fields: Locator; boxes: boolean
 export async function signInWithMetlife(page: Page, opts: MetlifeLoginOptions): Promise<Page> {
   const rut = metlifeRutForLogin(opts.rut);
   await dismissOverlays(page, opts.label, "metlife-login");
-  await page.goto(METLIFE_LOGIN_URL, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  await gotoOnceMore(page, "MetLife login", METLIFE_LOGIN_URL, { waitUntil: "domcontentloaded", timeout: 60_000 });
 
   // 1. The credentials page (or the portal itself, the session kept by the browser profile).
   const first = await waitForStage(page, ["credentials", "portal"], PAGE_WAIT_MS);

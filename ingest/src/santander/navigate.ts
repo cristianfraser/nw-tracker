@@ -1,5 +1,6 @@
 import type { Page } from "playwright-core";
 import { APP_BASE } from "./routes.js";
+import { gotoOnceMore } from "../navigation.js";
 
 /**
  * Open a private-app route. Hash-only changes don't reload the document, so the hash is set
@@ -15,6 +16,6 @@ export async function openRoute(page: Page, route: string): Promise<void> {
       window.location.hash = hash;
     }, route);
   } else {
-    await page.goto(`${APP_BASE}#${route}`, { waitUntil: "domcontentloaded" });
+    await gotoOnceMore(page, "Santander app", `${APP_BASE}#${route}`, { waitUntil: "domcontentloaded" });
   }
 }

@@ -5,6 +5,7 @@ import { ENDPOINT, HOME_URL, SELECTOR, STC_LOGIN_URL, TEXT } from "./routes.js";
 import type { Recorder } from "../capture.js";
 import { countApiCalls } from "../wait.js";
 import { log, logStep } from "../log.js";
+import { gotoOnceMore } from "../navigation.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { clearLoginLatch, recordCredentialsRejected, recordLoginChallenge } from "./loginLatch.js";
 
@@ -638,28 +639,11 @@ async function loginFrameState(page: Page): Promise<string> {
 }
 
 /**
- * Load the public homepage, once more when the first load times out: on 2026-12-17 02:30 one
- * hourly's homepage never reached «domcontentloaded» within the navigation timeout while the
- * polls before and after loaded it in seconds. Only a timeout is retried — an HTTP or network
- * error answers the same way twice — and never more than once, so a bank that is really down
- * still fails the step within two timeouts.
- */
-export async function loadHomepage(goto: () => Promise<unknown>): Promise<void> {
-  try {
-    await goto();
-  } catch (err) {
-    if (!(err instanceof Error) || err.name !== "TimeoutError") throw err;
-    log(`homepage did not load (${firstLine(err)}) — loading it once more`);
-    await goto();
-  }
-}
-
-/**
  * Load the public homepage and click its login button. A blocked click is retried once after a
  * second overlay sweep — unless the panel opened anyway, since a second click would land behind it.
  */
 async function openLoginPanel(page: Page, frame: FrameLocator): Promise<void> {
-  await loadHomepage(() => page.goto(HOME_URL, { waitUntil: "domcontentloaded" }));
+  await gotoOnceMore(page, "Santander homepage", HOME_URL, { waitUntil: "domcontentloaded" });
   await assertNotBotBlocked(page);
 
   logStep("opening login panel");

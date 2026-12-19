@@ -2,6 +2,7 @@ import type { Page } from "playwright-core";
 import { LOGIN_URL, SELECTOR, TEXT } from "./routes.js";
 import { settle } from "../wait.js";
 import { log, logStep } from "../log.js";
+import { gotoOnceMore } from "../navigation.js";
 
 /**
  * Log in with e-mail + password.
@@ -15,7 +16,7 @@ import { log, logStep } from "../log.js";
  * field exists.
  */
 export async function login(page: Page, email: string, password: string): Promise<void> {
-  await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded" });
+  await gotoOnceMore(page, "Racional login", LOGIN_URL, { waitUntil: "domcontentloaded" });
   await settle(page);
 
   if (!page.url().includes("/login")) {

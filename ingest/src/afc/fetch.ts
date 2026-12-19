@@ -47,6 +47,7 @@ import { afcIsSignedIn } from "./capture.js";
 import { signInWithAfcClave } from "./login.js";
 import { parseAfcCartola, parseAfcCotizacionesCertificate, pdfTextLayout, unemploymentFundDocumentsPayload } from "./documents.js";
 import { resolveAfcCartolasDir } from "../email/afcCartolas.js";
+import { gotoOnceMore } from "../navigation.js";
 
 const BANK = "afc" as const;
 const START_URL = "https://personas.afc.cl/auth/login";
@@ -127,7 +128,7 @@ async function clickVisibleText(page: Page, text: string): Promise<void> {
  * `window.__nwInlineDownloads`.
  */
 async function downloadCertificatePdf(page: Page): Promise<Buffer> {
-  await page.goto(CERTIFICADOS_URL, { waitUntil: "domcontentloaded" });
+  await gotoOnceMore(page, "AFC certificates", CERTIFICADOS_URL, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(3_000);
   await clickVisibleText(page, "Cotizaciones pagadas");
   await page.waitForTimeout(1_500);
@@ -201,7 +202,7 @@ async function readAndSend(run: SiteRun, opts: AfcFetchOptions, rut: string, cla
     run.attach(page);
     run.begin("login");
     const homeRead = readHome(page);
-    await page.goto(START_URL, { waitUntil: "domcontentloaded" });
+    await gotoOnceMore(page, "AFC", START_URL, { waitUntil: "domcontentloaded" });
     page =
       opts.login === "clave_unica"
         ? await signInWithClaveUnica(page, {
