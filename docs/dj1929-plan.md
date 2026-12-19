@@ -1,6 +1,6 @@
 # DJ 1929 from the ledger, checked against the brokers' files
 
-Status: phases 1–5 built (2026-12-19); phase 6 (demo) open. Phase 0 done for Fintual.
+Status: phases 1–6 built (2026-12-19). Phase 0 done for Fintual.
 
 What the build changed from the phases below (the rule is in `.claude/rules/tax.md`):
 
@@ -186,9 +186,14 @@ Pure over facts, like the F22 blocks: `buildDj1929(incomeYear) → { rows, total
 
 ### 6. Demo
 
-The demo person holds foreign shares: the generator writes each demo broker's 1929 file from the
-same facts (so the demo shows an agreeing comparison), and one deliberately differing row in the
-worst-case data if the section needs to show the amber state.
+Built (2026-12-19): the demo's dollar broker account carries `broker_cash` `racional|usd`, and the
+generator writes Racional's file for each closed resident year with rows there (AT2019–AT2023) from
+the app's own per-broker rows (`dj1929AppRowsByBroker`) on Fintual's basis (the first observado of
+January, each dividend rounded on its own), through the real receiver; every one agrees, with the
+rate note. The US payers' issuer addresses are declared instrument facts. Not done: a differing row
+in the worst-case data (the page's amber state was checked once with a synthetic file instead), and
+AT2024, blocked by the Irish ETFs' tax id (open question 10). The demo opens on AT2027, a
+non-resident year: the comparison is under AT2019–AT2023.
 
 ## Open questions (answer from the files, the SII, or the owner)
 

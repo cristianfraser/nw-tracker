@@ -189,7 +189,7 @@ function yearEndCloses(accountId: number, incomeYear: number): { date: string; p
 }
 
 /** The positions, registry facts and issuers of the draft's year, from the database. */
-export function loadDj1929Facts(draft: Dj1929Draft, todayYmd: string): Dj1929Facts {
+export function loadDj1929Facts(draft: Dj1929Draft, todayYmd: string, opts: { compare?: boolean } = {}): Dj1929Facts {
   const valuedOn = draft.provisional ? todayYmd : `${draft.incomeYear}-12-31`;
   const accounts = foreignEquityAccounts();
   const holdings: Dj1929Holding[] = [];
@@ -200,7 +200,7 @@ export function loadDj1929Facts(draft: Dj1929Draft, todayYmd: string): Dj1929Fac
   const brokerFiles = loadStoredBrokerFiles(draft.taxYear);
   let compare: Dj1929CompareFacts | null = null;
   // The per-broker split is read only for a comparison: the app's own rows never depend on it.
-  if (brokerFiles.length > 0 && !draft.provisional) {
+  if ((brokerFiles.length > 0 || opts.compare === true) && !draft.provisional) {
     const brokerOf = brokerOfAccountMap();
     const holdingsByBroker: { ticker: string; broker: string | null; units: number; priceDate: string }[] = [];
     for (const h of holdings) {
@@ -440,6 +440,20 @@ function compareWithBrokers(
 ): Dj1929BrokerComparison[] {
   const compare = facts.compare;
   if (compare == null) return notCompared(facts);
+  const byBroker = appRowsByBroker(draft, facts, compare, facts13);
+  const priceDates = [...new Set([...compare.closes.values()].flatMap((cs) => cs.map((c) => c.date)))].sort();
+  return facts.brokerFiles.map((file) =>
+    compareDj1929Broker({ file, app: byBroker.get(file.broker) ?? [], appRate: compare.yearEndRate, rates: compare.rates, priceDates })
+  );
+}
+
+/** The app's Sección B split per broker (null: what no broker's cash traded), in the comparer's dollars. */
+function appRowsByBroker(
+  draft: Dj1929Draft,
+  facts: Dj1929Facts,
+  compare: Dj1929CompareFacts,
+  facts13: ReadonlyMap<string, { name: string; taxId: string }>
+): Map<string | null, Dj1929BrokerAppRow[]> {
   type Acc = { units: number; priceDate: string | null; gainsClp: number; lossesClp: number; dividends: { grossUsd: number; withholdingUsd: number }[] };
   const byBroker = new Map<string | null, Map<string, Acc>>();
   const acc = (broker: string | null, ticker: string): Acc => {
@@ -471,14 +485,34 @@ function compareWithBrokers(
     if (d.instrumentTicker == null || d.grossUsd == null || d.withholdingUsd == null) throw new Error(`DJ 1929: dividend ${d.movementId} reached the comparison without its detail`);
     acc(brokerOf(d.movementId), d.instrumentTicker.toUpperCase()).dividends.push({ grossUsd: d.grossUsd, withholdingUsd: d.withholdingUsd });
   }
-  const priceDates = [...new Set([...compare.closes.values()].flatMap((cs) => cs.map((c) => c.date)))].sort();
-  return facts.brokerFiles.map((file) => {
-    const app: Dj1929BrokerAppRow[] = [...(byBroker.get(file.broker) ?? new Map<string, Acc>()).entries()].map(([ticker, a]) => {
-      const f = requireFact(facts13, ticker);
-      return { ticker, name: f.name, taxId: f.taxId, units: a.units, priceDate: a.units === 0 ? null : a.priceDate, closes: compare.closes.get(ticker) ?? [], gainsClp: a.gainsClp, lossesClp: a.lossesClp, dividends: a.dividends };
-    });
-    return compareDj1929Broker({ file, app, appRate: compare.yearEndRate, rates: compare.rates, priceDates });
-  });
+  const out = new Map<string | null, Dj1929BrokerAppRow[]>();
+  for (const [broker, m] of byBroker) {
+    out.set(
+      broker,
+      [...m.entries()].map(([ticker, a]) => {
+        const f = requireFact(facts13, ticker);
+        return { ticker, name: f.name, taxId: f.taxId, units: a.units, priceDate: a.units === 0 ? null : a.priceDate, closes: compare.closes.get(ticker) ?? [], gainsClp: a.gainsClp, lossesClp: a.lossesClp, dividends: a.dividends };
+      })
+    );
+  }
+  return out;
+}
+
+/**
+ * The app's own rows at each broker for a closed resident year it builds, in the comparer's dollars,
+ * with the F22's year-end rate: what a broker's file is held to. Null for a year with no built rows
+ * (blocked, open, not required, departure). The demo generator writes its broker's file from it.
+ */
+export function dj1929AppRowsByBroker(
+  draft: Dj1929Draft,
+  todayYmd: string
+): { yearEndRate: Dj1929Rate; rows: Map<string | null, Dj1929BrokerAppRow[]> } | null {
+  if (draft.regime !== "resident" || draft.provisional) return null;
+  const facts = loadDj1929Facts(draft, todayYmd, { compare: true });
+  const payload = assembleDj1929(draft, facts);
+  if (payload.status !== "built" || payload.rows.length === 0 || facts.compare == null) return null;
+  const facts13 = new Map(payload.rows.map((r) => [r.ticker.toUpperCase(), { name: r.name, taxId: r.tax_id }]));
+  return { yearEndRate: facts.compare.yearEndRate, rows: appRowsByBroker(draft, facts, facts.compare, facts13) };
 }
 
 /**

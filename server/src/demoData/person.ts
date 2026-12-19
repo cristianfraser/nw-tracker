@@ -837,6 +837,11 @@ export type Person = {
   optionsWheel: OptionsWheel | null;
   /** Every ticker the broker can hold (SPY first: the DCA and lump sums buy it). */
   brokerTickers: string[];
+  /**
+   * The Chilean broker's slug (`broker_cash` on its dollar account) when it sends its DJ 1929
+   * importer file each March (`dj1929Files.ts`); null: no role, no file.
+   */
+  dj1929Broker: "racional" | null;
   /** Brokerage groups the stocks are filed in by theme (a ticker in none stays under Stocks). */
   brokerageThemes: BrokerageTheme[];
   dividendPerShareUsd: Record<string, number>;
@@ -897,6 +902,7 @@ export const DEMO_PERSON: Person = {
   ibkr: IBKR,
   optionsWheel: OPTIONS_WHEEL,
   brokerTickers: BROKER_TICKERS,
+  dj1929Broker: "racional",
   brokerageThemes: BROKERAGE_THEMES,
   dividendPerShareUsd: DIVIDEND_PER_SHARE_USD,
   btc: BTC,
@@ -990,6 +996,7 @@ export function testPerson(today: Ymd): Person {
     ibkr: null,
     optionsWheel: null,
     brokerTickers: ["SPY", "AAPL"],
+    dj1929Broker: null,
     brokerageThemes: [],
     dividendPerShareUsd: { SPY: 1.55, AAPL: 0.23 },
     btc: null,

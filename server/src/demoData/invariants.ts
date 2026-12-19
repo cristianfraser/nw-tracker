@@ -2,6 +2,7 @@
  * What must hold after a synthetic database is generated. A failure throws (the build fails; the live demo
  * keeps its previous version). The report is printed by the generate script.
  */
+import { judgeDj1929Brokers } from "../dj1929/brokerCheck.js";
 import { minorAmountSql } from "../moneySql.js";
 import { checkDemoIncomeRegime } from "./incomeRegimes.js";
 import { foreignCashBalanceAt } from "../foreignCashAccounts.js";
@@ -97,6 +98,18 @@ export type DemoDbReport = {
 /** How far net worth may land from the person's target before the build complains. */
 export const NET_WORTH_TOLERANCE = 0.25;
 
+/** Each stored broker DJ 1929 file, judged as the nightly judges it: anything but `agrees` is a problem. */
+function checkDemoDj1929BrokerFiles(today: Ymd): string[] {
+  const years = (db.prepare(`SELECT DISTINCT tax_year FROM broker_dj1929_files ORDER BY tax_year`).all() as { tax_year: number }[]).map((r) => r.tax_year);
+  const out: string[] = [];
+  for (const y of years) {
+    for (const v of judgeDj1929Brokers(y, today)) {
+      if (v.status !== "agrees") out.push(`DJ 1929 AT${y}: ${v.broker}'s file reads ${v.status} against the app's rows`);
+    }
+  }
+  return out;
+}
+
 export function assertDemoInvariants(
   ledger: Ledger,
   ids: Map<Acct, number>,
@@ -107,6 +120,8 @@ export function assertDemoInvariants(
   const problems: string[] = [];
   // The declared US income regime projects the month's pays still to come as the story pays them.
   problems.push(...checkDemoIncomeRegime(ledger.person, today));
+  // Every broker DJ 1929 file on file agrees with the app's rows at that broker (`dj1929Files.ts`).
+  problems.push(...checkDemoDj1929BrokerFiles(today));
 
   // The app's checking balances equal the ones the story kept.
   for (const acct of ["vista", "checking"] as const) {

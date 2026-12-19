@@ -13,6 +13,7 @@ import { db } from "../db.js";
 import { storedPairRate } from "../rates.js";
 import { isWeekendYmd } from "../marketHolidays.js";
 import { equityMarketKind, equityQuoteCurrency } from "../equityQuote.js";
+import { setInstrumentIssuer } from "../instrumentIssuers.js";
 import { registerInstrument, type InstrumentFacts, type MarketQuoteCurrency, type MarketSymbolKind } from "../marketSymbols.js";
 import { upsertSpAfpFundUnits, type SpAfpFundUnitRow } from "../spAfpFundUnits.js";
 import { stream } from "./rng.js";
@@ -44,9 +45,21 @@ export type DemoInstrument = {
    * confirmed (the Santiago IPSA ETF) and for coins, which have none.
    */
   isin?: string;
+  /**
+   * The issuer's head office, as a DJ 1929 dividend row prints it (`instrument_issuers`): a public
+   * fact, the issuer's published address. Only the US payers carry one.
+   */
+  issuer?: { domicile: string; city: string };
 };
 
-const us = (ticker: string, firstUse: Ymd, name: string, instrument_type: "EQUITY" | "ETF", isin: string): DemoInstrument => ({
+const us = (
+  ticker: string,
+  firstUse: Ymd,
+  name: string,
+  instrument_type: "EQUITY" | "ETF",
+  isin: string,
+  issuer: { domicile: string; city: string }
+): DemoInstrument => ({
   ticker,
   firstUse,
   market_kind: "nyse",
@@ -55,20 +68,21 @@ const us = (ticker: string, firstUse: Ymd, name: string, instrument_type: "EQUIT
   name,
   instrument_type,
   isin,
+  issuer,
 });
 
 /** Every ticker the person holds, with the first day the story needs its price and its declared facts. */
 export const DEMO_TICKERS: DemoInstrument[] = [
-  us("SPY", "2018-05-01", "SPDR S&P 500 ETF Trust", "ETF", "US78462F1030"),
-  us("AAPL", "2019-03-01", "Apple Inc.", "EQUITY", "US0378331005"),
-  us("AMD", "2019-07-01", "Advanced Micro Devices, Inc.", "EQUITY", "US0079031078"),
-  us("MSFT", "2020-04-01", "Microsoft Corporation", "EQUITY", "US5949181045"),
-  us("ZM", "2020-10-01", "Zoom Communications, Inc.", "EQUITY", "US98980L1017"),
-  us("NVDA", "2021-03-01", "NVIDIA Corporation", "EQUITY", "US67066G1040"),
-  us("INTC", "2021-04-01", "Intel Corporation", "EQUITY", "US4581401001"),
-  us("OILK", "2026-05-01", "ProShares K-1 Free Crude Oil ETF", "ETF", "US74347G8042"),
-  us("LNG", "2026-05-01", "Cheniere Energy, Inc.", "EQUITY", "US16411R2085"),
-  us("SGOV", "2024-05-01", "iShares 0-3 Month Treasury Bond ETF", "ETF", "US46436E7186"),
+  us("SPY", "2018-05-01", "SPDR S&P 500 ETF Trust", "ETF", "US78462F1030", { domicile: "State Street Bank and Trust Company One Lincoln Street Boston, MA 02111 USA", city: "Boston" }),
+  us("AAPL", "2019-03-01", "Apple Inc.", "EQUITY", "US0378331005", { domicile: "One Apple Park Way, Cupertino, CA 95014 USA", city: "Cupertino" }),
+  us("AMD", "2019-07-01", "Advanced Micro Devices, Inc.", "EQUITY", "US0079031078", { domicile: "2485 Augustine Drive, Santa Clara, CA 95054 USA", city: "Santa Clara" }),
+  us("MSFT", "2020-04-01", "Microsoft Corporation", "EQUITY", "US5949181045", { domicile: "One Microsoft Way, Redmond, WA 98052 USA", city: "Redmond" }),
+  us("ZM", "2020-10-01", "Zoom Communications, Inc.", "EQUITY", "US98980L1017", { domicile: "55 Almaden Boulevard, San Jose, CA 95113 USA", city: "San Jose" }),
+  us("NVDA", "2021-03-01", "NVIDIA Corporation", "EQUITY", "US67066G1040", { domicile: "2788 San Tomas Expressway, Santa Clara, CA 95051 USA", city: "Santa Clara" }),
+  us("INTC", "2021-04-01", "Intel Corporation", "EQUITY", "US4581401001", { domicile: "2200 Mission College Boulevard, Santa Clara, CA 95054 USA", city: "Santa Clara" }),
+  us("OILK", "2026-05-01", "ProShares K-1 Free Crude Oil ETF", "ETF", "US74347G8042", { domicile: "7272 Wisconsin Avenue, Bethesda, MD 20814 USA", city: "Bethesda" }),
+  us("LNG", "2026-05-01", "Cheniere Energy, Inc.", "EQUITY", "US16411R2085", { domicile: "845 Texas Avenue, Houston, TX 77002 USA", city: "Houston" }),
+  us("SGOV", "2024-05-01", "iShares 0-3 Month Treasury Bond ETF", "ETF", "US46436E7186", { domicile: "400 Howard Street, San Francisco, CA 94105 USA", city: "San Francisco" }),
   {
     ticker: "CFIETFIPSA.SN",
     firstUse: "2025-06-01",
@@ -114,6 +128,7 @@ export function declareDemoInstruments(tickers: readonly string[] = DEMO_TICKERS
     const i = DEMO_TICKERS.find((t) => t.ticker === ticker);
     if (!i) throw new Error(`demo: ${ticker} has no declared instrument facts (DEMO_TICKERS in demoData/market.ts)`);
     registerInstrument(ticker, demoInstrumentFacts(i), "declared");
+    if (i.issuer) setInstrumentIssuer(ticker, i.issuer.domicile, i.issuer.city);
   }
 }
 

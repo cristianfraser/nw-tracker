@@ -113,6 +113,7 @@ import {
 import { DEMO_US_BANK_ISSUER } from "../taxFacts/payers.js";
 import { assertDemoInvariants, roundStoredUf, type DemoDbReport } from "./invariants.js";
 import { writeIngestHistory } from "./ingestHistory.js";
+import { writeDemoDj1929BrokerFiles } from "./dj1929Files.js";
 import { demoAnnulmentLine, linkDemoCardRefunds, markDemoAnnulment } from "./cardStories.js";
 import { writeGroceryReceipts } from "./groceryReceipts.js";
 import { declareDemoIncomeRegime } from "./incomeRegimes.js";
@@ -169,6 +170,10 @@ function createAccounts(person: Person): Map<Acct, number> {
   ids.set("checkingUsd", createAccount(ensureAssetGroup("cash_eqs__cuenta_usd__usd", "Cuenta corriente USD", "cash_eqs__checking_accounts"), "Cuenta corriente USD"));
   ids.set("brokerClp", createAccount(ensureAssetGroup("cash_eqs__cash_savings__broker_clp__clp", "Broker CLP", "cash_eqs__cash_savings"), "Broker CLP", { key: buildPanelCashAccountNotes("clp", "broker_clp") }));
   ids.set("brokerUsd", createAccount(ensureAssetGroup("cash_eqs__cash_savings__broker_usd__usd", "Broker USD", "cash_eqs__cash_savings"), "Broker USD", { key: buildPanelCashAccountNotes("usd", "broker_usd") }));
+  if (person.dj1929Broker) {
+    // The broker that sends a DJ 1929 file says so by its role (data, like IBKR's): the 1929 splits its rows by it.
+    db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', ?)`).run(ids.get("brokerUsd")!, `${person.dj1929Broker}|usd`); // convention-ok: the broker's dollar cash
+  }
   if (person.btc) {
     ids.set("exchangeClp", createAccount(ensureAssetGroup("brokerage_crypto__buda_clp", "Exchange CLP", "brokerage_crypto"), "Exchange CLP", { key: BUDA_ACCOUNT_IMPORT_KEY }));
     ids.set("btc", createAccount(g("brokerage_crypto__bitcoin"), "Bitcoin", { ticker: BTC_TICKER }));
@@ -975,6 +980,7 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
     fs.rmSync(checkpoint, { force: true });
   }
   writeDemoFiledReturns(ledger, today);
+  if (person.dj1929Broker) writeDemoDj1929BrokerFiles(person.dj1929Broker, today);
 
   for (const c of person.cards) recomputeCcBillingMonthBalances(ids.get(`card:${c.key}` as Acct)!);
   seedCategoryRules(ledger, ids);
