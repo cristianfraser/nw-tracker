@@ -137,6 +137,12 @@ Pure over facts, like the F22 blocks: `buildDj1929(incomeYear) → { rows, total
   rows do not add up to its own resumen throws (fail fast at import).
 - A hand upload for a file that came another way goes through the account's upload, never the
   inbox (`project_inbox_no_hand_drops`).
+- **Issuer addresses come from these files** (owner's decision, 2026-12-19): a dividend row's
+  domicile and city fill `instrument_issuers` for its security when it has none, matched by the
+  CUSIP to the registry ISIN (no match: the row is reported, nothing written). An address already
+  on file that a broker prints differently is a finding, not an overwrite; `instrument:set-issuer`
+  stays for a payer no broker file covers. A broker's tax id for a non-US security is read the
+  same way and answers open question 10.
 
 ### 5. The invariant
 
