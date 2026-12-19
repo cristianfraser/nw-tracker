@@ -3102,6 +3102,44 @@
   },
   "groceries": {
     "title": "Groceries",
+    "inflation": {
+      "title": "Grocery inflation",
+      "intro": "Your own basket month to month (chained Jevons over the products bought in consecutive months) against the CPI, all at 100 in {{month}}.",
+      "series": {
+        "paid": "Price paid",
+        "list": "List price",
+        "ipcTotal": "CPI",
+        "ipcFood": "Food CPI"
+      },
+      "changeLine": "{{series}}: {{cumulative}}",
+      "changeLine12": "{{series}}: {{cumulative}} · 12 months {{twelve}}",
+      "coverageBase": "Base month",
+      "coverageCounted": "{{count}} products matched · {{share}} of the spend",
+      "coverageOut": "Not counted: {{count}} products matched · {{share}} of the spend (needs {{minProducts}} and {{minShare}})",
+      "foodNotSynced": "The food CPI is not synced yet.",
+      "noReceipts": "No classified purchases yet: classify the receipts' lines to price them.",
+      "noOverlap": "No month has both receipts and the CPI yet.",
+      "unclassified": "{{share}} of the spend in these months is on unclassified lines, which are not priced.",
+      "excludedUnknownSizes": "Not priced, package sizes unknown: {{names}}.",
+      "excludedWeighed": "Not priced, weighed but not measured in a mass unit: {{names}}.",
+      "movers": {
+        "title": "Biggest moves",
+        "colProduct": "Product",
+        "colFirst": "First",
+        "colLatest": "Latest",
+        "colChange": "Change",
+        "colLastChange": "Since previous",
+        "perUnit": "{{price}}/{{unit}}",
+        "perPackage": "{{price}}/package",
+        "priceAt": "{{price}} in {{month}}",
+        "cardLine": "{{first}} → {{latest}}",
+        "none": "No product bought in two different months yet."
+      },
+      "shrink": {
+        "title": "Smaller packages",
+        "line": "{{name}}: {{from}} → {{to}}, {{fromPrice}} → {{toPrice}} per package ({{change}} per unit)"
+      }
+    },
     "photos": {
       "title": "Receipt photos",
       "add": "Add photos",

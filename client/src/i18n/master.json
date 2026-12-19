@@ -9514,6 +9514,134 @@
       "en": "Groceries",
       "es": "Supermercado"
     },
+    "inflation": {
+      "title": {
+        "en": "Grocery inflation",
+        "es": "Inflación del supermercado"
+      },
+      "intro": {
+        "en": "Your own basket month to month (chained Jevons over the products bought in consecutive months) against the CPI, all at 100 in {{month}}.",
+        "es": "Tu canasta mes a mes (Jevons encadenado sobre los productos comprados en meses seguidos) contra el IPC, todo en 100 en {{month}}."
+      },
+      "series": {
+        "paid": {
+          "en": "Price paid",
+          "es": "Precio pagado"
+        },
+        "list": {
+          "en": "List price",
+          "es": "Precio lista"
+        },
+        "ipcTotal": {
+          "en": "CPI",
+          "es": "IPC"
+        },
+        "ipcFood": {
+          "en": "Food CPI",
+          "es": "IPC alimentos"
+        }
+      },
+      "changeLine": {
+        "en": "{{series}}: {{cumulative}}",
+        "es": "{{series}}: {{cumulative}}"
+      },
+      "changeLine12": {
+        "en": "{{series}}: {{cumulative}} · 12 months {{twelve}}",
+        "es": "{{series}}: {{cumulative}} · 12 meses {{twelve}}"
+      },
+      "coverageBase": {
+        "en": "Base month",
+        "es": "Mes base"
+      },
+      "coverageCounted": {
+        "en": "{{count}} products matched · {{share}} of the spend",
+        "es": "{{count}} productos comparados · {{share}} del gasto"
+      },
+      "coverageOut": {
+        "en": "Not counted: {{count}} products matched · {{share}} of the spend (needs {{minProducts}} and {{minShare}})",
+        "es": "No cuenta: {{count}} productos comparados · {{share}} del gasto (requiere {{minProducts}} y {{minShare}})"
+      },
+      "foodNotSynced": {
+        "en": "The food CPI is not synced yet.",
+        "es": "El IPC de alimentos aún no se sincroniza."
+      },
+      "noReceipts": {
+        "en": "No classified purchases yet: classify the receipts' lines to price them.",
+        "es": "Aún no hay compras clasificadas: clasifica las líneas de las boletas para medir sus precios."
+      },
+      "noOverlap": {
+        "en": "No month has both receipts and the CPI yet.",
+        "es": "Aún no hay un mes con boletas e IPC."
+      },
+      "unclassified": {
+        "en": "{{share}} of the spend in these months is on unclassified lines, which are not priced.",
+        "es": "{{share}} del gasto de estos meses está en líneas sin clasificar, que no se miden."
+      },
+      "excludedUnknownSizes": {
+        "en": "Not priced, package sizes unknown: {{names}}.",
+        "es": "Sin medir, formatos de tamaño desconocido: {{names}}."
+      },
+      "excludedWeighed": {
+        "en": "Not priced, weighed but not measured in a mass unit: {{names}}.",
+        "es": "Sin medir, se pesan pero su unidad base no es de masa: {{names}}."
+      },
+      "movers": {
+        "title": {
+          "en": "Biggest moves",
+          "es": "Mayores cambios"
+        },
+        "colProduct": {
+          "en": "Product",
+          "es": "Producto"
+        },
+        "colFirst": {
+          "en": "First",
+          "es": "Primera"
+        },
+        "colLatest": {
+          "en": "Latest",
+          "es": "Última"
+        },
+        "colChange": {
+          "en": "Change",
+          "es": "Cambio"
+        },
+        "colLastChange": {
+          "en": "Since previous",
+          "es": "Desde la anterior"
+        },
+        "perUnit": {
+          "en": "{{price}}/{{unit}}",
+          "es": "{{price}}/{{unit}}"
+        },
+        "perPackage": {
+          "en": "{{price}}/package",
+          "es": "{{price}}/formato"
+        },
+        "priceAt": {
+          "en": "{{price}} in {{month}}",
+          "es": "{{price}} en {{month}}"
+        },
+        "cardLine": {
+          "en": "{{first}} → {{latest}}",
+          "es": "{{first}} → {{latest}}"
+        },
+        "none": {
+          "en": "No product bought in two different months yet.",
+          "es": "Aún no hay productos comprados en dos meses distintos."
+        }
+      },
+      "shrink": {
+        "title": {
+          "en": "Smaller packages",
+          "es": "Formatos más chicos"
+        },
+        "line": {
+          "en": "{{name}}: {{from}} → {{to}}, {{fromPrice}} → {{toPrice}} per package ({{change}} per unit)",
+          "es": "{{name}}: {{from}} → {{to}}, {{fromPrice}} → {{toPrice}} por formato ({{change}} por unidad)"
+        }
+      }
+    },
     "photos": {
       "title": { "en": "Receipt photos", "es": "Fotos de boletas" },
       "add": { "en": "Add photos", "es": "Agregar fotos" },

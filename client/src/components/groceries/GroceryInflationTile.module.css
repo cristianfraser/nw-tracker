@@ -1,0 +1,76 @@
+.body {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.body > p,
+.body > h4 {
+  margin: 0;
+}
+
+.changes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-caption);
+}
+
+.chart {
+  width: 100%;
+  height: 280px;
+  contain: inline-size;
+}
+
+.hints {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: var(--font-size-caption);
+}
+
+/* A price that rose is a cost: red; one that fell, green. */
+.up {
+  color: var(--negative);
+}
+
+.down {
+  color: var(--positive);
+}
+
+/* The phone row of a mover (hand-paired with the column list, like the page's other tables). */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.1rem 0.75rem;
+  align-items: baseline;
+  padding: 0.2rem 0;
+  min-width: 0;
+}
+
+.amount {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--font-size-prose);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sub {
+  grid-column: 1 / -1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.name {
+  display: inline;
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}

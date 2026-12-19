@@ -3102,6 +3102,44 @@
   },
   "groceries": {
     "title": "Supermercado",
+    "inflation": {
+      "title": "Inflación del supermercado",
+      "intro": "Tu canasta mes a mes (Jevons encadenado sobre los productos comprados en meses seguidos) contra el IPC, todo en 100 en {{month}}.",
+      "series": {
+        "paid": "Precio pagado",
+        "list": "Precio lista",
+        "ipcTotal": "IPC",
+        "ipcFood": "IPC alimentos"
+      },
+      "changeLine": "{{series}}: {{cumulative}}",
+      "changeLine12": "{{series}}: {{cumulative}} · 12 meses {{twelve}}",
+      "coverageBase": "Mes base",
+      "coverageCounted": "{{count}} productos comparados · {{share}} del gasto",
+      "coverageOut": "No cuenta: {{count}} productos comparados · {{share}} del gasto (requiere {{minProducts}} y {{minShare}})",
+      "foodNotSynced": "El IPC de alimentos aún no se sincroniza.",
+      "noReceipts": "Aún no hay compras clasificadas: clasifica las líneas de las boletas para medir sus precios.",
+      "noOverlap": "Aún no hay un mes con boletas e IPC.",
+      "unclassified": "{{share}} del gasto de estos meses está en líneas sin clasificar, que no se miden.",
+      "excludedUnknownSizes": "Sin medir, formatos de tamaño desconocido: {{names}}.",
+      "excludedWeighed": "Sin medir, se pesan pero su unidad base no es de masa: {{names}}.",
+      "movers": {
+        "title": "Mayores cambios",
+        "colProduct": "Producto",
+        "colFirst": "Primera",
+        "colLatest": "Última",
+        "colChange": "Cambio",
+        "colLastChange": "Desde la anterior",
+        "perUnit": "{{price}}/{{unit}}",
+        "perPackage": "{{price}}/formato",
+        "priceAt": "{{price}} en {{month}}",
+        "cardLine": "{{first}} → {{latest}}",
+        "none": "Aún no hay productos comprados en dos meses distintos."
+      },
+      "shrink": {
+        "title": "Formatos más chicos",
+        "line": "{{name}}: {{from}} → {{to}}, {{fromPrice}} → {{toPrice}} por formato ({{change}} por unidad)"
+      }
+    },
     "photos": {
       "title": "Fotos de boletas",
       "add": "Agregar fotos",
