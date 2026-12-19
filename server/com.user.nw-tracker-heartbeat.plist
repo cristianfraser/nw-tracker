@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The external heartbeat (docs/push-alerts-plan.md P1): every minute scripts/heartbeat.sh pings
+  HEARTBEAT_URL (the root .env) while the server answers /api/health. Install on the home server with:
+
+      scripts/install-heartbeat-agent.sh
+
+  A template: the installer fills __REPO_ROOT__ and __PATH__ (scripts/agent-plist.sh).
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.user.nw-tracker-heartbeat</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>__REPO_ROOT__/scripts/heartbeat.sh</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>__REPO_ROOT__</string>
+	<key>StartInterval</key>
+	<integer>60</integer>
+	<key>StandardOutPath</key>
+	<string>__REPO_ROOT__/cfraser/heartbeat.log</string>
+	<key>StandardErrorPath</key>
+	<string>__REPO_ROOT__/cfraser/heartbeat.log</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>__PATH__</string>
+	</dict>
+	<key>ProcessType</key>
+	<string>Background</string>
+</dict>
+</plist>

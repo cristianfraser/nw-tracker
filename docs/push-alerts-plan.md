@@ -1,6 +1,19 @@
 # Push alerts and an external heartbeat
 
-Plan of 2026-12-18 (wave P of `docs/next-wave-plan.md`). Nothing built.
+Plan of 2026-12-18 (wave P of `docs/next-wave-plan.md`). P1–P3 built 2026-12-18 (branch
+`claude/wave-p-push-212af8`); P4 is the owner's, by hand. Where the build differs from the text
+below:
+
+- **A push is published as JSON** (`POST <NTFY_SERVER>/` with `{"topic", "title", "priority"}`),
+  not with `Title:` / `Priority:` headers: a title with «» or accents needs no header encoding in
+  `curl` or `fetch` (undici refuses non-Latin-1 header values). Still a title only, no click URL.
+- **The overflow push reads «More notifications on the Activity page»**, sent with the sixth push of
+  a window: the count is not known then, and a timer to send it at the window's end was not worth it.
+- **Inside a transaction** the server's push waits one turn and goes only if the row is still there
+  (a rollback took it back).
+- **The scripts read `NW_ENV_FILE`** (default the root `.env`) so tests never read a real one; an
+  environment value wins over the file. `notify-test.sh` exits 1 when either path is not set or not
+  accepted.
 
 ## Why
 

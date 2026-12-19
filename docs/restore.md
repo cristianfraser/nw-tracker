@@ -115,12 +115,14 @@ address and public name, `DB_BACKUP_DIR` a folder that must exist (or remove the
 server/scripts/install-server-agent.sh
 ingest/switch-schedule.sh to-server
 scripts/install-deploy-agent.sh
+scripts/install-heartbeat-agent.sh
 ```
 
 The tracked plists are templates (`scripts/agent-plist.sh` fills this checkout's path and the
 PATH of this shell's Node and MacPorts). `switch-schedule.sh to-server` is what turns the polls
 on (`INGEST_SCHEDULER_ENABLED=1` in the installed server plist); without it nothing fetches and
-nothing says so. Machine settings that live only in the installed copies, set by hand with
+nothing says so. The heartbeat agent pings only while `HEARTBEAT_URL` is in `.env`; then run
+`scripts/notify-test.sh` once (one push, one ping: docs/push-alerts-plan.md P4). Machine settings that live only in the installed copies, set by hand with
 `plutil -replace EnvironmentVariables.<KEY> -string <value>` and kept by every reinstall: the
 ingest service's run gates (`NW_TRACKER_PARALLEL_BANK_SESSIONS=1` on the home server, after its
 supervised trial; `ingest/src/runner/runGates.ts`).

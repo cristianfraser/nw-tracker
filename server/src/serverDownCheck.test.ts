@@ -25,12 +25,21 @@ let statePath = "";
 let healthy: http.Server;
 let healthyUrl = "";
 let downUrl = "";
+type Push = { topic: string; title: string; priority: number };
+let pushes: Push[] = [];
+let ntfy: Record<string, string> = {};
 
 beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-server-down-"));
-  healthy = http.createServer((_req, res) => {
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ ok: true }));
+  healthy = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c: Buffer) => (body += c.toString("utf8")));
+    req.on("end", () => {
+      // The same stand-in plays the ntfy relay (scripts/notify.sh posts to its root).
+      if (req.method === "POST") pushes.push(JSON.parse(body) as Push); // json-ok: the stub reading what the script sent
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true }));
+    });
   });
   await new Promise<void>((resolve) => healthy.listen(0, "127.0.0.1", resolve));
   healthyUrl = `http://127.0.0.1:${(healthy.address() as AddressInfo).port}`;
@@ -47,6 +56,8 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
+  pushes = [];
+  ntfy = {};
   dbPath = path.join(dir, `messages-${Math.random().toString(36).slice(2)}.db`);
   statePath = path.join(dir, `state-${Math.random().toString(36).slice(2)}`);
   const db = new Database(dbPath);
@@ -76,6 +87,11 @@ async function check(api: string, nowS: number, dry = false): Promise<string> {
       NW_SERVER_DOWN_API: api,
       NW_SERVER_DOWN_NOW: String(nowS),
       NW_SERVER_DOWN_AFTER_S: "600",
+      // No real .env and no topic from this process: pushes go to the stand-in only when a test says so.
+      NW_ENV_FILE: path.join(dir, "no-such-env"),
+      NTFY_TOPIC: "",
+      NTFY_SERVER: "",
+      ...ntfy,
     },
   });
   return stdout.trim();
@@ -107,6 +123,19 @@ describe("scripts/server-down-check.sh", () => {
       { title: "Server not answering", condition_key: "server-down", resolved_at: expect.any(String), resolved_by: "check" },
     ]);
     expect(fs.existsSync(statePath)).toBe(false);
+  });
+
+  it("pushes a title on raise and on resolve, and nothing in between or on a dry run", async () => {
+    ntfy = { NTFY_TOPIC: "push_test_topic", NTFY_SERVER: healthyUrl };
+    await check(downUrl, T0);
+    await check(downUrl, T0 + 700, true);
+    expect(pushes).toEqual([]);
+    await check(downUrl, T0 + 600);
+    await check(downUrl, T0 + 780);
+    expect(pushes).toEqual([{ topic: "push_test_topic", title: "Server not answering", priority: 5 }]);
+    await check(healthyUrl, T0 + 960);
+    await check(healthyUrl, T0 + 1020);
+    expect(pushes.map((p) => p.title)).toEqual(["Server not answering", "Server answering again"]);
   });
 
   it("starts the clock again after a healthy answer: two short outages raise nothing", async () => {

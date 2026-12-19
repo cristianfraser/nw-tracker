@@ -34,6 +34,14 @@ set -euo pipefail
 main() {
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+# notify (phone push, title only; docs/push-alerts-plan.md P2), sourced before anything checks out
+# another commit: this run keeps the functions it started with whatever the checkout becomes.
+if [[ -f "$REPO/scripts/notify.sh" ]]; then
+  # shellcheck source=notify.sh
+  source "$REPO/scripts/notify.sh"
+else
+  notify() { :; }
+fi
 LOG="$REPO/cfraser/deploy.log"
 STATE="$REPO/cfraser/.deploy-state"
 LOCK="$REPO/cfraser/.deploy.lock"
@@ -96,6 +104,10 @@ message() { # kind title body
     sqlite3 "$DB" "INSERT INTO app_messages (kind, title, body) VALUES ('$1', '$esc_title', '$esc_body');" \
       || log "could not record the message: $2"
   fi
+  # These rows carry no condition key, so the server's push allowlist never sees them: a
+  # notification pushes from here, whether or not the INSERT worked (a database that cannot be
+  # written is when the push matters most).
+  if [[ "$1" == "notification" ]]; then notify "$2" 4; fi
 }
 
 server_listening() { lsof -nP -iTCP:"${PORT:-3001}" -sTCP:LISTEN >/dev/null 2>&1; }
