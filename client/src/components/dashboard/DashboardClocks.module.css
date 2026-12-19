@@ -88,7 +88,7 @@
 }
 
 .row .time {
-  font-size: clamp(1.05rem, 24cqi, 2.6rem);
+  font-size: clamp(1.05rem, 24cqi, 1.75rem);
 }
 
 /* The phone: one line atop the page, above the activity banner, scrolling with it; sideways when

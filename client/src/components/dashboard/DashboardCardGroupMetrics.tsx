@@ -149,45 +149,60 @@ export const DepositedMetricFlow = memo(function DepositedMetricFlow({
   );
 });
 
-/**
- * A card row's figures stay whole while they fit; when they overlap, the deposits go short first
- * (1), then the P/L too (2). A new width or display setting starts again whole.
- */
-function useFitStage(): { ref: RefObject<HTMLDivElement | null>; value: number } {
+/** When the width or a display setting changes, start again whole: `reset` is called. */
+function useFitReset(ref: RefObject<HTMLElement | null>, reset: () => void) {
   const prefs = useDisplayPreferences();
-  const [value, setValue] = useState(0);
-  const ref = useRef<HTMLDivElement>(null);
   const prefsKey = `${prefs.changeDisplay}|${prefs.shortAmounts}|${prefs.pctDecimals}|${prefs.decimalSeparator}`;
+  const resetRef = useRef(reset);
+  resetRef.current = reset;
+  // Only on a change: on mount a row may already have asked to go short in this same pass.
+  const shownKey = useRef(prefsKey);
   useLayoutEffect(() => {
-    setValue(0);
+    if (shownKey.current === prefsKey) return;
+    shownKey.current = prefsKey;
+    resetRef.current();
   }, [prefsKey]);
   useLayoutEffect(() => {
-    const row = ref.current;
-    if (!row) return;
-    let width = row.clientWidth;
+    const el = ref.current;
+    if (!el) return;
+    let width = el.clientWidth;
     const observer = new ResizeObserver(() => {
-      if (row.clientWidth !== width) {
-        width = row.clientWidth;
-        setValue(0);
+      if (el.clientWidth !== width) {
+        width = el.clientWidth;
+        resetRef.current();
       }
     });
-    observer.observe(row);
+    observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [ref]);
+}
+
+/** Whether a row's two figures overlap: the row box keeps its width, so compare their drawn edges
+ * (zero-width pieces, like the screen-reader text, left out). */
+function rowFiguresOverlap(row: HTMLElement): boolean {
+  const [left, right] = [...row.children] as HTMLElement[];
+  if (!left || !right) return false;
+  const rects = (el: HTMLElement) =>
+    [el, ...el.querySelectorAll("*")].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 1);
+  return Math.max(...rects(left).map((r) => r.right)) > Math.min(...rects(right).map((r) => r.left)) - 4;
+}
+
+/**
+ * A card row's figures stay whole while they fit. When they overlap, the card's deposits go short
+ * — every row's, so the column reads in one unit (`onDepositsOverflow`) — and if the row still
+ * overlaps, its own P/L goes short too.
+ */
+function useRowFit(shortDeposits: boolean, onDepositsOverflow: () => void) {
+  const [shortDelta, setShortDelta] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useFitReset(ref, () => setShortDelta(false));
   useLayoutEffect(() => {
     const row = ref.current;
-    if (!row || value >= 2) return;
-    // The row box keeps its width; its two figures overlap inside it. Compare their drawn edges
-    // (zero-width pieces, like the screen-reader text, left out).
-    const [left, right] = [...row.children] as HTMLElement[];
-    if (!left || !right) return;
-    const rects = (el: HTMLElement) =>
-      [el, ...el.querySelectorAll("*")].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 1);
-    const leftEdge = Math.max(...rects(left).map((r) => r.right));
-    const rightEdge = Math.min(...rects(right).map((r) => r.left));
-    if (leftEdge > rightEdge - 4) setValue(value + 1);
+    if (!row || shortDelta || !rowFiguresOverlap(row)) return;
+    if (!shortDeposits) onDepositsOverflow();
+    else setShortDelta(true);
   });
-  return { ref, value };
+  return { ref, shortDelta };
 }
 
 /** One `deposits | Δ` row; labels are tooltips + visually-hidden text only. */
@@ -201,7 +216,12 @@ function MetricsRow({
   unit,
   animated,
   dim = false,
+  shortDeposits,
+  onDepositsOverflow,
 }: {
+  /** The card's deposits are written short (one of its rows did not fit them whole). */
+  shortDeposits: boolean;
+  onDepositsOverflow: () => void;
   deposited: number | null;
   depositedLabel: string;
   delta: number | null;
@@ -213,11 +233,10 @@ function MetricsRow({
   animated: boolean;
   dim?: boolean;
 }) {
-  const stage = useFitStage();
-  const shortDeposits = stage.value >= 1;
-  const shortDelta = stage.value >= 2;
+  const fit = useRowFit(shortDeposits, onDepositsOverflow);
+  const shortDelta = fit.shortDelta;
   return (
-    <div ref={stage.ref} className={cn(styles.row, dim && styles.rowDim)}>
+    <div ref={fit.ref} className={cn(styles.row, dim && styles.rowDim)}>
       <Tooltip content={depositedLabel}>
         <span className={styles.deposited}>
           <span className="visually-hidden">{depositedLabel}</span>
@@ -290,6 +309,9 @@ export function DashboardCardGroupMetrics({
 }: Props) {
   const { t } = useTranslation();
   const narrow = useIsNarrowViewport();
+  const [shortDeposits, setShortDeposits] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useFitReset(rootRef, () => setShortDeposits(false));
   if (narrow) {
     return <PhoneChangeRows metricsByPeriod={metricsByPeriod} pct={pct} unit={unit} animated={animated} />;
   }
@@ -297,10 +319,16 @@ export function DashboardCardGroupMetrics({
   // Lifetime fields are identical across slices — read them from the month slice.
   const lifetime = metricsByPeriod.month;
   const deltaFractionDigits = cardDeltaFractionDigits(metricsByPeriod, unit);
-  const shared = { deltaFractionDigits, unit, animated };
+  const shared = {
+    deltaFractionDigits,
+    unit,
+    animated,
+    shortDeposits,
+    onDepositsOverflow: () => setShortDeposits(true),
+  };
 
   return (
-    <div className={styles.root} aria-label={t("dashboard.cardBreakdown.summaryAria")}>
+    <div ref={rootRef} className={styles.root} aria-label={t("dashboard.cardBreakdown.summaryAria")}>
       <DashboardCardsValueGroup>
         <MetricsRow
           {...shared}
