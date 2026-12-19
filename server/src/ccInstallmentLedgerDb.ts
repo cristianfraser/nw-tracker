@@ -641,7 +641,7 @@ export function filterLedgerPurchasesForSchedule(purchases: PurchaseRow[]): Purc
 }
 
 /**
- * One stream's plan ledger (docs/card-statement-streams-plan.md §C): the card's plans in `currency`
+ * One stream's plan ledger (docs/history/card-statement-streams-plan.md §C): the card's plans in `currency`
  * (a plan's currency is its statement's) and their stored cuotas. Every schedule figure is built per
  * stream, natively; a frame figure converts every other stream into the frame (`planStreamFrame.ts`).
  */
@@ -1113,7 +1113,7 @@ export type CcInstallmentsDbPayload = {
 
 /**
  * One stream's plan schedule as the card payload reads it, every figure in the stream's `currency`
- * (docs/card-statement-streams-plan.md §C: a plan is a contract in its statement's currency).
+ * (docs/history/card-statement-streams-plan.md §C: a plan is a contract in its statement's currency).
  */
 export type CcInstallmentStreamSchedule = {
   currency: string;
@@ -1139,7 +1139,7 @@ export type CcInstallmentStreamSchedule = {
  * facturación's cuotas and the debt after it at the stored mid on that facturación's pay-by − 1 —
  * a closed month's own, an open or projected month's latest stored mid, today's —; the remaining
  * principal at the current month's). Each purchase row keeps its own plan's money (the served shape
- * gains its currency in docs/card-statement-streams-plan.md S3a). The per-stream schedules are
+ * gains its currency in docs/history/card-statement-streams-plan.md S3a). The per-stream schedules are
  * {@link ccInstallmentStreamSchedules}.
  */
 export function ccInstallmentsDbApiPayload(accountId: number): CcInstallmentsDbPayload {
@@ -1303,7 +1303,7 @@ export function ccInstallmentsDbApiPayloadWithStreams(accountId: number): {
 }
 
 /**
- * «Cuotas por facturación» per stream, each natively in its currency (docs/card-statement-streams-plan.md
+ * «Cuotas por facturación» per stream, each natively in its currency (docs/history/card-statement-streams-plan.md
  * §B, the payload's `by_currency`): the frame stream first, then every other stream with cuotas ahead,
  * each stream's months rolled off by its own rule (a month's cuotas paid, else its pay-by passed), as
  * the frame-summed `months` are. A card whose plans are all in its frame has one stream, `months`

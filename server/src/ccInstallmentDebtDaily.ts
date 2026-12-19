@@ -7,8 +7,8 @@
  * per-day owed walk — on a card's own page and, per billing frame (`…ForAccounts`), on the Pasivos
  * / credit-card group pages.
  *
- * In the card's billing frame (`cardBillingCurrency`, docs/card-billing-frame-plan.md): a plan is a
- * contract in its statement's currency (docs/card-statement-streams-plan.md §C), so the walk is one
+ * In the card's billing frame (`cardBillingCurrency`, docs/history/card-billing-frame-plan.md): a plan is a
+ * contract in its statement's currency (docs/history/card-statement-streams-plan.md §C), so the walk is one
  * sub-balance per plan currency — the frame stream's as it is, every other stream's converted at
  * each date's rate (debt side), as the owed walk values a card's sub-balances —; a pending cuota
  * purchase is its principal in the frame, and «saldo total» is the card's owed sub-balances valued in
@@ -129,7 +129,7 @@ type CcPlanDebtStreamEvents = { currency: string; events: CcPlanDebtEvent[] };
 /**
  * Signed daily plan-debt events for a CC master: `events`, the frame stream's (in its billing frame,
  * pending cuota purchases included), and `others`, every other plan stream's in its own currency
- * (docs/card-statement-streams-plan.md §C); null when the account has no schedule.
+ * (docs/history/card-statement-streams-plan.md §C); null when the account has no schedule.
  */
 function ccInstallmentDebtEvents(
   accountId: number

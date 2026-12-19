@@ -1,6 +1,6 @@
 # Group unit price — plan and outcome
 
-Status: built in the working tree (uncommitted). Goal: next to each value in the glance table, the
+Status: **built and committed** (42dc11e27, 2026-12-04). Goal: next to each value in the glance table, the
 price of one unit of what the row holds — for accounts and for groups («Acciones», «SOXX», «APV»).
 
 ## What was built

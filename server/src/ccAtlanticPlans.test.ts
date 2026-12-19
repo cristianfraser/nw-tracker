@@ -28,7 +28,7 @@ import { ccBilledCuotasIdentity } from "./ccBilledCuotasIdentity.js";
 import { toMinorIn } from "./displayUnits.js";
 
 /**
- * Cuota plans on a card whose billing frame is not pesos (docs/card-billing-frame-plan.md, wave 4):
+ * Cuota plans on a card whose billing frame is not pesos (docs/history/card-billing-frame-plan.md, wave 4):
  * the `atlantic` test issuer bills in dollars and sells in cuotas. Its plans are dollar contracts,
  * stored in dollars and cents (migration 396), through the real import:
  *

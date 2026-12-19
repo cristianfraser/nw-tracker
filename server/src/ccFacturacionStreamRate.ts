@@ -37,7 +37,7 @@ export type FacturacionStreamRate = {
 
 /**
  * One payment of a card's debt in a non-frame currency: the amount it paid of that debt, and what
- * actually left for it (`paid`, in the currency it left in — docs/card-billing-frame-plan.md
+ * actually left for it (`paid`, in the currency it left in — docs/history/card-billing-frame-plan.md
  * decision 6). It gives the facturación a paid rate only when `paid` is in the card's frame.
  */
 export type StreamDebtPayment = { date_iso: string; amount: number; paid: { amount: number; currency: string } };
@@ -94,7 +94,7 @@ export function facturacionStreamRates(
   const paidByMonth = new Map<string, { frame: number; amount: number }>();
   for (const p of payments) {
     // A payment whose money left in another currency than the frame states no rate into it: the
-    // day's rate values it (docs/card-billing-frame-plan.md decision 6).
+    // day's rate values it (docs/history/card-billing-frame-plan.md decision 6).
     if (p.paid.currency !== opts.frame) continue;
     const f = facturacionPaidOn(sorted, p.date_iso);
     if (!f) continue;
@@ -142,12 +142,12 @@ const stmtForeignCashPayments = db.prepare(
  *   counter leg in `currency`): the amount that left, in the currency it left in — the frame's
  *   gives the facturación its paid rate; any other (euros bought with pesos for a dollar card)
  *   still pays the debt but states no rate into the frame, so the day's rate values it
- *   (docs/card-billing-frame-plan.md decision 6);
+ *   (docs/history/card-billing-frame-plan.md decision 6);
  * - the payments made in `currency` from a foreign cash account holding it (`pago_tarjeta` in the
  *   currency with no counter leg): on a peso frame, the pesos that money cost (traced by
  *   `foreignCashCostLots.ts`); on any other frame, the non-frame amount itself — the tracer prices
  *   tax lots in pesos, which is no rate into another frame, so the day's rate applies
- *   (docs/card-billing-frame-plan.md decision 6);
+ *   (docs/history/card-billing-frame-plan.md decision 6);
  * - the traspasos de deuda out of it (the bank moving that debt onto the card's main statement at
  *   its own rate, `cc_traspaso_deuda_links`): the cargo leg in the frame.
  */

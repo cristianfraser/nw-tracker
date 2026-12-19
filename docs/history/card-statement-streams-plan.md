@@ -1,6 +1,6 @@
 # One statement model per card currency («streams»)
 
-Status: built, 2026-12-01 (S0–S6; «As built» below). Follows `docs/card-billing-frame-plan.md`.
+Status: built, 2026-12-01 (S0–S6; «As built» below). Follows `docs/history/card-billing-frame-plan.md`.
 The rules as they stand are in `.claude/rules/cards.md`; the sections before «As built» are the plan
 as written.
 

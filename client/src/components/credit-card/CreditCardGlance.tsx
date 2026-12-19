@@ -94,7 +94,7 @@ function bracketOnWidened(
 }
 
 /**
- * How each segment of a side's bar looks, the same for every side (docs/card-statement-streams-plan.md
+ * How each segment of a side's bar looks, the same for every side (docs/history/card-statement-streams-plan.md
  * §B: every stream's side is built by one rule): the previous facturación muted, the purchases in the
  * accent, each later cuota month fading a step further into the track.
  */

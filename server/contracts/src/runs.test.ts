@@ -100,5 +100,6 @@ describe("ingestRunStepSchema failure", () => {
     expect(ingestRunStepSchema.safeParse({ label: "Santander promotions", ok: false, seconds: 3, problems: ["wall"] }).success).toBe(true);
     expect(ingestRunStepSchema.safeParse({ label: "Santander promotions", ok: false, seconds: 3, problems: ["wall"], failure: "log" }).success).toBe(true);
     expect(ingestRunStepSchema.safeParse({ label: "Santander promotions", ok: false, seconds: 3, failure: "quiet" }).success).toBe(false);
+    expect(ingestRunStepSchema.safeParse({ label: "fetch Santander", ok: false, seconds: 3, failure: "latched" }).success).toBe(true);
   });
 });

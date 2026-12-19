@@ -1,5 +1,5 @@
 /**
- * Cuota plans in any card currency (docs/card-statement-streams-plan.md §C, S3b): a plan is a
+ * Cuota plans in any card currency (docs/history/card-statement-streams-plan.md §C, S3b): a plan is a
  * contract in its statement's currency, so a card's plans form one ledger per stream. Every reader
  * builds each stream's figures natively; the card's frame figure is the frame stream's figure plus
  * every other stream's converted into the frame here — the one statement-frame rule non-frame billed

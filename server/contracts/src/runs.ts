@@ -215,6 +215,16 @@ export const feederAlreadyRanSchema = z
 export { INGEST_RUN_STEP_LINE_MAX, INGEST_RUN_STEP_NOTICES_MAX, INGEST_RUN_STEP_PROBLEMS_MAX } from "./runLimits.js";
 
 /**
+ * A failed step's failure that is not loud (`IngestRunStep.failure`):
+ * - `log`: the step's atom declares its failure quiet (a read the user does not need to be told
+ *   failed: the bank's promotions page);
+ * - `latched`: the bank's login is latched off (`ingest/src/loginLatch.ts`), which the report's
+ *   bank state already raises as `bank-login:<bank>`: one cause, one notification.
+ */
+export const INGEST_RUN_STEP_FAILURES = ["log", "latched"] as const;
+export type IngestRunStepFailure = (typeof INGEST_RUN_STEP_FAILURES)[number];
+
+/**
  * One step of a run. Strict: a server refuses a key it does not know, so a field is added as
  * optional and left out when empty — an older feeder's report still parses, and a newer feeder's
  * report without the field still reaches an older server.
@@ -237,12 +247,12 @@ export const ingestRunStepSchema = z
      */
     timed_out: z.literal(true).optional(),
     /**
-     * `log`: the step's atom declares its failure quiet (a read the user does not need to be told
-     * failed: the bank's promotions page). Only on a failed step, so an older server still parses
-     * the report of a run where it passed. A poll whose only failed steps are quiet is recorded as
-     * a keyless `log` and starts no outage (`dailyRunLog.ts`).
+     * Why a failed step's failure is not loud ({@link INGEST_RUN_STEP_FAILURES}). Only on a failed
+     * step, so an older server still parses the report of a run where it passed. A poll whose only
+     * failed steps carry one is recorded as a keyless `log` and starts no outage (`dailyRunLog.ts`),
+     * and the step raises no `ingest-unit:` key; it is still no pass of its label.
      */
-    failure: z.literal("log").optional(),
+    failure: z.enum(INGEST_RUN_STEP_FAILURES).optional(),
     /**
      * What the step staged or wrote, when it reported a count (documents staged + rows inserted);
      * left out by a step that reports none, so «nothing new» is only ever said of a step that counted.

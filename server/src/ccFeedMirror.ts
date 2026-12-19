@@ -1,6 +1,6 @@
 /**
  * Mirror a card listing onto the open buckets (2026-09-26; every card feed since
- * docs/listing-restate-plan.md wave 2).
+ * docs/history/listing-restate-plan.md wave 2).
  *
  * A feed returns the card's whole unbilled list on every fetch, so a bucket line of the current
  * cycle that the feed no longer lists is something the bank dropped: a pending authorization it

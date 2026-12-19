@@ -297,7 +297,7 @@ export const ATOMS = {
   }),
   /**
    * The bank's «cuotas sin interés en todo» page, read in a real Chrome window of its own profile
-   * (docs/santander-promos-calendar-plan.md). A failure is logged, never badged: the calendar is the surface.
+   * (docs/history/santander-promos-calendar-plan.md). A failure is logged, never badged: the calendar is the surface.
    * Its label is the contracts' (the server finds the last read of the page by it).
    */
   santanderPromos: defineAtom({ id: "santander-promos", script: "fetch:santander-promos", resource: "portal:santander-promos", timeoutMs: PORTAL_STEP_TIMEOUT_MS, failure: "log" }, runDry(HOURLY, SANTANDER_PROMOS_STEP_LABEL)),

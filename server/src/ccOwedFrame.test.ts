@@ -4,7 +4,7 @@ import { judgeBankCupo, type BankCupoSnapshot } from "./ccBankCupoCheck.js";
 import { assembleCcOwedByCurrency, ccOwedTotalIn, type CcOwedByCurrency } from "./ccOwedByCurrency.js";
 import { ccOwedValueClpOrThrowWith, ccOwedValueClpWith } from "./ccOwedWalk.js";
 
-// A card whose billing frame is not pesos (docs/card-billing-frame-plan.md): dollars, with a euro
+// A card whose billing frame is not pesos (docs/history/card-billing-frame-plan.md): dollars, with a euro
 // side. Every function here takes the frame or the owed map as input, so no card row is needed.
 
 describe("the owed map in a dollar frame", () => {

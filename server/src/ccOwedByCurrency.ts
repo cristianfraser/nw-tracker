@@ -32,7 +32,7 @@ export type CcOwedByCurrency = {
   /** The card's billing frame currency (`cardBillingCurrency`): the first stream's. */
   frame_currency: string;
   /**
-   * What the card owes per stream, each in its currency to its coin (docs/card-statement-streams-plan.md
+   * What the card owes per stream, each in its currency to its coin (docs/history/card-statement-streams-plan.md
    * §B: every stream is the same object): the frame stream first, then every other stream of the card
    * (`cardStreams`) and every currency its latest closed facturación bills or a later line is in, by code.
    */

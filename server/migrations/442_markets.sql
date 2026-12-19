@@ -1,4 +1,4 @@
--- Markets as data (docs/market-data-model-plan.md, phase 1). One row per market the app values
+-- Markets as data (docs/history/market-data-model-plan.md, phase 1). One row per market the app values
 -- prices on; the session engine (`marketSession.ts`) reads it, so a new exchange is a row, not code.
 --   day_basis: which day a price of the market is labelled with — 'session' (the exchange's own
 --     trading day), 'chile_calendar' (the Chile calendar day: the Bolsa de Santiago today), 'utc'

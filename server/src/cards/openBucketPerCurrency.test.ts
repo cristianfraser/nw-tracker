@@ -13,7 +13,7 @@ import { markAnnulledPurchaseManually } from "../ccAnnulledPurchaseManual.js";
 import { statementSlotsByBillingMonth } from "../ccBillingStatementSlots.js";
 
 /**
- * One open bucket per card currency and billing month (docs/card-statement-streams-plan.md S1):
+ * One open bucket per card currency and billing month (docs/history/card-statement-streams-plan.md S1):
  * every listing source files a line in the bucket of its own currency, the repair moves keep it
  * there, a line is in its statement's currency at write, and migration 400 moved the lines of the
  * one-per-month buckets.
@@ -95,7 +95,7 @@ describe("one open bucket per card currency", () => {
     expect(again.skipped_duplicate).toBe(3);
     expect(["FARMACIA S1", "CLOUD S1"].map((m) => lineOn(m).dedupe_key)).toEqual(keys);
     expect(buckets()).toHaveLength(2);
-    // Each bucket stands in the month's slot as its own stream's statement (docs/card-statement-streams-plan.md S2).
+    // Each bucket stands in the month's slot as its own stream's statement (docs/history/card-statement-streams-plan.md S2).
     expect(statementSlotsByBillingMonth(accountId).get("2026-06")?.get("clp")?.source_pdf).toBe(openWebPasteSourcePdf("2026-06", "clp"));
     expect(statementSlotsByBillingMonth(accountId).get("2026-06")?.get("usd")?.source_pdf).toBe(openWebPasteSourcePdf("2026-06", "usd"));
   });

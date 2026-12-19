@@ -18,7 +18,7 @@ import { convertValue } from "./valueConvert.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 
 /**
- * Edges of cards whose billing frame is not pesos (docs/card-billing-frame-plan.md, wave 5): a
+ * Edges of cards whose billing frame is not pesos (docs/history/card-billing-frame-plan.md, wave 5): a
  * dollar card with no walk valued in other units from its dollars; a card that sells cuotas, bills
  * in dollars and has no plan still anchored from its statements; the statement-frame split's
  * exactness bound; the reconcile's layout rules; the feed-close cross-check by frame.

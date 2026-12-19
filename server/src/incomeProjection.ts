@@ -30,7 +30,7 @@
  * A payslip the month's data cannot simulate (`RegimeSimulationError`) is reported in `errors` once,
  * under the regime in force at pay day, and left out; the rest of the projection stands.
  *
- * **A US W-2 regime projects each pay date** (docs/us-income-regime-plan.md, W3; `usRegimePays.ts`):
+ * **A US W-2 regime projects each pay date** (docs/history/us-income-regime-plan.md, W3; `usRegimePays.ts`):
  * one item per biweekly pay landing in the month that no stub on file is, its stub simulated in the
  * regime's currency (dollars). The same two steps replace it, per pay: a credit held in its currency
  * (the income line's own dollars, never a converted amount) on or after its pay date − {@link

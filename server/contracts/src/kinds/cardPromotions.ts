@@ -4,7 +4,7 @@ import { defineIngestKind } from "../defineKind.js";
 const day = z.iso.date();
 
 /**
- * One read of a bank's «N cuotas sin interés en todo» promotion page (docs/santander-promos-calendar-plan.md):
+ * One read of a bank's «N cuotas sin interés en todo» promotion page (docs/history/santander-promos-calendar-plan.md):
  * what the page says now, or `promo: null` when it names no promotion (none yet, or the last one
  * has ended). A read with no promo writes nothing: a promotion is never deleted when a read misses
  * it. `raw_text` is the validity sentence as printed (provenance and the identity of a re-read);

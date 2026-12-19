@@ -1,6 +1,6 @@
 /**
  * The session engine: every market's clock, trading days and session edges, read from the
- * `markets` / `market_sessions` rows (migration 442, docs/market-data-model-plan.md). One code path
+ * `markets` / `market_sessions` rows (migration 442, docs/history/market-data-model-plan.md). One code path
  * for every exchange; a new market is a row. Per market:
  * - `session_source` 'holidays': a weekday that is not a public holiday of `holiday_calendar`
  *   (`holidays`, the `calendar.holidays` ingest) trades `open_local`–`close_local`;

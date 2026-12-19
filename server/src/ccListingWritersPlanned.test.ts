@@ -1,5 +1,5 @@
 /**
- * Every `insertLines` writer goes through the listing line planner (docs/listing-restate-plan.md
+ * Every `insertLines` writer goes through the listing line planner (docs/history/listing-restate-plan.md
  * wave 2): a hand paste, a planting source (a receipt's charge) and an annulment undone by hand. A
  * re-listed or reworded row restates its line (a bank's listing) or is held by it (a planting
  * source); a repeat writes nothing; three identical rows are three lines. Synthetic card,

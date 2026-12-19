@@ -107,7 +107,7 @@ export function revalueCcOwedAnchorValuations(accountId: number): number {
 
 // The card's VALUE in pesos at the row's date (`ccOwedValueClpOrThrow`), whatever its billing frame:
 // a cache the group charts, the mark triggers and `accountMarkClpAtYmd` read, not a billing figure
-// (docs/card-billing-frame-plan.md, «The card's `valuations` rows stay one peso row per anchor date»).
+// (docs/history/card-billing-frame-plan.md, «The card's `valuations` rows stay one peso row per anchor date»).
 const upsertValuationMonth = db.prepare(`
   INSERT INTO valuations (account_id, as_of_date, value, currency)
   VALUES (@account_id, @as_of_date, @value_clp, 'clp')

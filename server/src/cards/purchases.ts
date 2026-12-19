@@ -100,7 +100,7 @@ export type CardOneShotLine = {
 export function installmentPurchaseLedgerDedupeKey(pr: {
   purchase_date: string;
   total_amount: number;
-  /** The plan's currency: two plans in different currencies are two purchases (docs/card-statement-streams-plan.md §C). */
+  /** The plan's currency: two plans in different currencies are two purchases (docs/history/card-statement-streams-plan.md §C). */
   currency: string;
   cuotas_totales: number;
   merchant: string | null;
@@ -1044,7 +1044,7 @@ export type CardPlanRow = {
   account_id: number;
   canonical_row_id: string;
   purchase_date: string;
-  /** The plan's total, in `currency` — its statement's (migration 396; docs/card-statement-streams-plan.md §C). */
+  /** The plan's total, in `currency` — its statement's (migration 396; docs/history/card-statement-streams-plan.md §C). */
   total_amount: number;
   currency: string;
   cuotas_totales: number;
@@ -1061,7 +1061,7 @@ const PLAN_COLUMNS = `id, account_id, canonical_row_id, purchase_date, ${minorAm
 
 /**
  * Plan rows (or their cuotas) of card masters: each row's currency must be one of its card's
- * streams (`cardPlanCurrencies`, docs/card-statement-streams-plan.md §C: a plan is a contract in its
+ * streams (`cardPlanCurrencies`, docs/history/card-statement-streams-plan.md §C: a plan is a contract in its
  * statement's currency, any currency the card bills in), checked once per card. Readers group the
  * rows by currency; a frame figure converts every other stream into the frame. `what` names the
  * reader.
@@ -1444,7 +1444,7 @@ export type LedgerPlan = {
   canonical_row_id: string;
   card_group: string;
   purchase_date: string;
-  /** The plan's total, in `currency` — its statement's (migration 396; docs/card-statement-streams-plan.md §C). */
+  /** The plan's total, in `currency` — its statement's (migration 396; docs/history/card-statement-streams-plan.md §C). */
   total_amount: number;
   currency: string;
   cuotas_totales: number;

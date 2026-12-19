@@ -14,7 +14,7 @@ import { setForceRefetch } from "../documentLedger.js";
 import { assertValidSteps, shouldRunStep } from "../steps.js";
 import type { RunOptions, StepResult } from "../runTypes.js";
 import { isPrivateAppUrl, login, LoginBouncedError } from "./login.js";
-import { assertLoginNotLatched } from "./loginLatch.js";
+import { assertLoginNotLatched, santanderLoginLatch } from "./loginLatch.js";
 import { readSantanderExperiments } from "./experiments.js";
 import { LOGIN_HOSTS } from "./routes.js";
 import { fetchCardMovements, fetchCardStatements } from "./cards.js";
@@ -108,12 +108,32 @@ function browserIsGone(session: Session, err: unknown): boolean {
 }
 
 /**
- * One nightly pass over Santander.
- *
+ * One nightly pass over Santander ({@link runSantanderSession}). A pass that fails while the login is
+ * latched off — refused before the browser opened, or latched by this login — says so in its step
+ * result (`login_latched`): the run report's bank state raises `bank-login:santander`, and the step's
+ * failure is marked `latched`, so the latch is one notification, not that and the unit's.
+ */
+export async function runSantander(opts: RunOptions): Promise<number> {
+  let code: number;
+  try {
+    code = await runSantanderSession(opts);
+  } catch (err) {
+    reportLatchedFailure();
+    throw err;
+  }
+  if (code !== 0) reportLatchedFailure();
+  return code;
+}
+
+function reportLatchedFailure(): void {
+  if (santanderLoginLatch.isLatched()) reportStepResult({ login_latched: true });
+}
+
+/**
  * Steps are independent: a statement page that changed shape must not cost us the day's movements,
  * so each step reports its own outcome and the run exits non-zero if any of them failed.
  */
-export async function runSantander(opts: RunOptions): Promise<number> {
+async function runSantanderSession(opts: RunOptions): Promise<number> {
   assertValidSteps("santander", opts.only);
   setForceRefetch(opts.force);
   const config = loadBankConfig("santander");

@@ -1,5 +1,5 @@
 /**
- * The Lider receipt incident of 2026-12-01 end to end through the BCI listing (docs/listing-restate-plan.md
+ * The Lider receipt incident of 2026-12-01 end to end through the BCI listing (docs/history/listing-restate-plan.md
  * «Why», wave 2): a grocery receipt plants its card line under the branch's bank name; the site then
  * lists the charge under the acquirer's legal name, beside an earlier purchase at the same branch at
  * another amount. The purchase must stay the line the receipt wrote — its flow, its arrival — whether

@@ -280,7 +280,7 @@ export type CcCupoFrame = {
    */
   cupoAfterClose: (billingMonth: string) => number;
   /**
-   * {@link CcCupoFrame.cupoEnCuotas} per stream (docs/card-statement-streams-plan.md §C: a plan is a
+   * {@link CcCupoFrame.cupoEnCuotas} per stream (docs/history/card-statement-streams-plan.md §C: a plan is a
    * contract in its statement's currency, so each stream has its own cupo en cuotas — the bank states
    * the cupo per currency): the frame stream always, every other stream with plans or pending cuota
    * purchases; each in its currency (`native`) and in the frame (`frame`: a plan figure at the stored
@@ -292,7 +292,7 @@ export type CcCupoFrame = {
 };
 
 /**
- * One non-frame stream's plan schedule, natively in its currency (docs/card-statement-streams-plan.md
+ * One non-frame stream's plan schedule, natively in its currency (docs/history/card-statement-streams-plan.md
  * §C, S3b: a statement in any currency the card bills in carries cuota plans in that currency).
  */
 export type CcPlanStream = {
@@ -408,7 +408,7 @@ export function facturacionRowPlanCuotasByStream(
 }
 
 /**
- * One stream of a facturación as the card payload serves it (docs/card-statement-streams-plan.md §B,
+ * One stream of a facturación as the card payload serves it (docs/history/card-statement-streams-plan.md §B,
  * `CcFacturacionStreamDto`): every stream, the frame's included, is this object.
  */
 export type CcFacturacionStream = {
@@ -809,7 +809,7 @@ function facturadoTotalForStatementSlot(
 /**
  * One stream's displayed open-month facturado before rounding: its lines less its pending cuota
  * purchases, clamped at zero — the primary statement's rule, applied to every stream on its own
- * (docs/card-statement-streams-plan.md: one model; a stream whose open cycle nets a credit shows 0,
+ * (docs/history/card-statement-streams-plan.md: one model; a stream whose open cycle nets a credit shows 0,
  * whatever the other streams bill). Display only: what the cycle nets to, credit included, is
  * `charges − pendingCuotaPurchases` itself (`OpenMonthStreams.net`).
  */
@@ -1206,7 +1206,7 @@ export function buildBillingDetailByMonth(
 
 /**
  * {@link buildBillingDetailByMonth} with each row's statement-frame balance (`balance_statement`, the
- * month-end anchor) per stream (docs/card-statement-streams-plan.md §A): every stream of the card
+ * month-end anchor) per stream (docs/history/card-statement-streams-plan.md §A): every stream of the card
  * (`cardStreams`, the frame first, 0 when it owes nothing), each in its own currency to its coin.
  * The builder accumulates each figure as a pair — in its stream's currency and in the frame — so
  * the frame balance is the sum of the frame values (each entry at its own rate) and the per-stream

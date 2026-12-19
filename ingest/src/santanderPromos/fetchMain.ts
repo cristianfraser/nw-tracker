@@ -1,6 +1,6 @@
 /**
  * Read the bank's «N cuotas sin interés en todo» promotion page and send what it says as one
- * `card.promotions` (docs/santander-promos-calendar-plan.md §2).
+ * `card.promotions` (docs/history/santander-promos-calendar-plan.md §2).
  *
  *   npm run fetch:santander-promos -w nw-tracker-ingest              # the hourly poll, when the server asks (once a day)
  *   … -- --dry-run                                                   # read, then the server applies and rolls back

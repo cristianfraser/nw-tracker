@@ -290,7 +290,7 @@ export interface CcFacturacionDto {
   /** The statement's printed PAGAR HASTA, or derived from the close while no statement prints it. */
   pay_by_source: "statement" | "derived" | null;
   /**
-   * What the facturación billed per stream of the card (docs/card-statement-streams-plan.md §B), the
+   * What the facturación billed per stream of the card (docs/history/card-statement-streams-plan.md §B), the
    * frame stream (`billing_currency`) first and always present, then every other stream that has
    * anything in this row (a figure, or the rate the row shows it at). Σ `billing_amount` = `facturado_total`; Σ each stream's `cuota_a_pagar` in
    * the frame (at its `rate`) = `cuota_a_pagar`. In a group payload the first stream is every member's
@@ -324,7 +324,7 @@ export interface CcFacturacionDto {
 }
 
 /**
- * One stream of a facturación (a card currency, docs/card-statement-streams-plan.md §B): every stream,
+ * One stream of a facturación (a card currency, docs/history/card-statement-streams-plan.md §B): every stream,
  * the frame's included, is this object. `facturado`, `cuota_a_pagar` and `deuda_en_cuotas` are in the
  * stream's `currency`; `billing_amount` is its facturado in the payload's `billing_currency`.
  */
@@ -540,7 +540,7 @@ export interface AccountCcInstallmentsResponse {
   hidden_cancelled_purchases?: CcInstallmentPurchaseComputed[];
   months: CcInstallmentMonthRow[];
   /**
-   * «Cuotas por facturación» per stream, each natively in its `currency` (docs/card-statement-streams-plan.md §B):
+   * «Cuotas por facturación» per stream, each natively in its `currency` (docs/history/card-statement-streams-plan.md §B):
    * the frame stream first, then every other stream with cuotas ahead; `months` is their sum in the frame.
    * Empty with no cuotas ahead.
    */

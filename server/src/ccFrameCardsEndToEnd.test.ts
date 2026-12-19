@@ -35,7 +35,7 @@ import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaste
 import { getVitestSantanderCcMasterAccountId } from "./test/vitestDbSeed.js";
 
 /**
- * Cards whose billing frame is not pesos (docs/card-billing-frame-plan.md, wave 3), end to end
+ * Cards whose billing frame is not pesos (docs/history/card-billing-frame-plan.md, wave 3), end to end
  * through the import every card's statements go through (`applyCanonicalCardStatements`): a
  * dollar-only card (`lonestar`) and a euro-only card (`euronova`) read every billing figure in their
  * own currency with no peso side, while their value in pesos, dollars and euros is the owed walk
@@ -604,7 +604,7 @@ describe("a dollar card with a euro side (atlantic)", () => {
     });
     const stmt = (currency: string) =>
       statement({ key: k, cardGroup: "ATLANTIC", last4: "7703", currency, close: CLOSE_2, from: addDays(CLOSE_1, 1), saldoAnterior: 0, paid: 0, facturado: 100.01, lines: [cuota(currency, 1)] });
-    // A plan's currency is its statement's (docs/card-statement-streams-plan.md §C): the euro side's
+    // A plan's currency is its statement's (docs/history/card-statement-streams-plan.md §C): the euro side's
     // cuota line is a euro plan of the card (S3b), removed again before the dollar one is written.
     const euro = mergeInstallmentLedgerFromStatements(atlantic, [stmt("eur")], { keepManualPlanLines: false });
     expect(planRows([atlantic]).map((p) => [p.total_amount, p.currency])).toEqual([[300.03, "eur"]]);

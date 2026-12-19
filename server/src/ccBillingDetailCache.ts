@@ -22,7 +22,7 @@ type CcInstallmentsDbPayload = ReturnType<typeof ccInstallmentsDbApiPayload>;
 /**
  * The frame stream's plan schedule by facturación month over the full history — what the detalle
  * and the facturaciones read each month's cuota a pagar from (`ledgerMonths`; every other stream's
- * plans are read by the views from their own schedules, docs/card-statement-streams-plan.md §C).
+ * plans are read by the views from their own schedules, docs/history/card-statement-streams-plan.md §C).
  * One source: `planScheduleMonthsFromHistory` over the stream's history months, which this bundle
  * reads from the schedule it built and every other reader through `planScheduleMonthsForStream`.
  * `payload.months` is filtered to rows whose pay-by has not passed; building either view from it

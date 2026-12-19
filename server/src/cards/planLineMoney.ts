@@ -1,7 +1,7 @@
 /**
- * The money of an expense line a cuota plan gives (docs/card-billing-frame-plan.md, wave 4): a
+ * The money of an expense line a cuota plan gives (docs/history/card-billing-frame-plan.md, wave 4): a
  * plan's cuota, its «Total» row, a financed purchase's slice. A plan is a contract in its statement's
- * currency (docs/card-statement-streams-plan.md §C), so such a line is built in that currency, the
+ * currency (docs/history/card-statement-streams-plan.md §C), so such a line is built in that currency, the
  * way a statement line of that stream is (a plan outside the card's frame reaches the frame at its
  * facturación's rate, `withPlanLinesInFrame` in `flowsExpenses.ts`):
  *
@@ -69,7 +69,7 @@ export function planLineMoney(value: number, currency: string, day: string, what
  * `lineMoney.ts` reads the builders' fields: `amount` when a builder stated it (a third currency),
  * else its dollars (`amount_usd`, the legacy dollar path), else its pesos. A plan and the lines of its
  * purchase are compared in it (a plan is a contract in its statement's currency,
- * docs/card-statement-streams-plan.md §C): a statement line of another stream than the card's frame
+ * docs/history/card-statement-streams-plan.md §C): a statement line of another stream than the card's frame
  * already states its frame figure in `billing_value`, which no plan of its own currency is in.
  */
 export function draftOwnAmount(l: { amount_clp: number; amount_usd?: number | null; amount?: Money | null }): number {

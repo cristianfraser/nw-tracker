@@ -29,7 +29,7 @@ import { declareTestInstrument } from "./test/instrumentFixtures.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 
 /**
- * A Seoul stock under decision B1 (docs/market-data-model-plan.md §3): the KRX session opens at
+ * A Seoul stock under decision B1 (docs/history/market-data-model-plan.md §3): the KRX session opens at
  * 21:00 Chile (December: Chile UTC−3, Seoul UTC+9) and is dated the next calendar day, so for three
  * hours a day a live price belongs to a session after Chile today.
  */

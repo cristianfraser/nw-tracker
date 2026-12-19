@@ -10,7 +10,7 @@
  * at the buy rate; a currency the card is in credit in at the asset side; a peso sub-balance as it
  * is). An unpaid non-frame debt therefore follows the peso until it is paid. The value is pesos
  * whatever the card's billing frame: it is what the `valuations` cache and `accountMarkClpAtYmd`
- * hold (docs/card-billing-frame-plan.md). A card with no per-currency anchor (no plan ledger: the
+ * hold (docs/history/card-billing-frame-plan.md). A card with no per-currency anchor (no plan ledger: the
  * anchor writer never ran for it) walks its CLP `valuations` rows as peso anchors — only a card
  * whose billing frame is pesos, for whom those values are its peso sub-balance.
  *
@@ -52,7 +52,7 @@ export type CcOwedWalkMark = { value_clp: number; as_of_date: string };
 /**
  * The currency of a card's VALUE on a date (`ccOwedNativeValueClp`, the walk marks): pesos, because
  * the card's `valuations` rows and `accountMarkClpAtYmd` are a peso cache by design — not its
- * billing frame (docs/card-billing-frame-plan.md, «The card's `valuations` rows stay one peso row
+ * billing frame (docs/history/card-billing-frame-plan.md, «The card's `valuations` rows stay one peso row
  * per anchor date»).
  */
 const CARD_VALUE_CURRENCY: CurrencyCode = HOME_CURRENCY; // convention-ok: the card's value cache (valuations, accountMarkClpAtYmd) is pesos by design
@@ -401,7 +401,7 @@ function storedWalkAnchorsBefore(accountId: number, today: string): { as_of_date
  * The payments of each non-frame debt with a real rate on file (`streamDebtPaymentsForAccount`), per
  * day: what left for each, in the card's frame. A payment whose money left in another currency
  * (the debt's own, or pesos buying euros for a dollar card) states no rate into the frame
- * (decision 6 of docs/card-billing-frame-plan.md) and keeps the day's.
+ * (decision 6 of docs/history/card-billing-frame-plan.md) and keeps the day's.
  */
 function realRatePaymentsByDay(accountId: number): Map<string, RealRatePayments> {
   const out = new Map<string, RealRatePayments>();

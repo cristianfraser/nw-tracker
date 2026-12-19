@@ -3,7 +3,7 @@ import type { CalendarEventDto, UpcomingPaymentsDto } from "nw-tracker-contracts
 import { mergedOrder } from "./upcomingIncoming.js";
 import { buildUpcomingTimeline } from "./upcomingTimeline.js";
 
-/** The ruler over two months (docs/santander-promos-calendar-plan.md §4): synthetic months and events, no database. */
+/** The ruler over two months (docs/history/santander-promos-calendar-plan.md §4): synthetic months and events, no database. */
 const TODAY = "2096-12-03";
 const NO_HOLIDAYS = (): [] => [];
 type Month = UpcomingPaymentsDto["months"][number];

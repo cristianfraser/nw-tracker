@@ -1,5 +1,5 @@
 -- A bank's «N cuotas sin interés en todo» promotions, as its promotion page stated them
--- (docs/santander-promos-calendar-plan.md §3; ingest kind `card.promotions`). One row per promotion
+-- (docs/history/santander-promos-calendar-plan.md §3; ingest kind `card.promotions`). One row per promotion
 -- the page named: a re-read bumps `last_seen_at`, nothing is deleted when a read misses it. A page
 -- that states only its end leaves `valid_from` null (the calendar starts it on `first_seen_at`).
 -- `raw_text` is the validity sentence as printed: the identity of a re-read of the same wording.

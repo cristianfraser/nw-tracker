@@ -1,6 +1,10 @@
 # Deliveries: goods on their way, on the calendar
 
-Status: plan only (2026-12-01). Nothing here is built. Part of the calendar
+Status: **built in part** (2026-12-01 → 12-16): D1 + D2 (80c7c9b93), D2b EDEN (f3e4e467b), D3
+Mercado Libre (99fb826b4), detection of unread senders (dff8e07d5), D6 17TRACK (0e6e40656, 18f5cb40c),
+then the parcel rows and the carrier form (c14f25ce6, d1e00ea63). Open: D4 Amazon, D5 AliExpress,
+and D6's first run against the live 17TRACK API (`SHIPMENT_TRACKING_17TRACK_ENABLED` is off by
+default). The current rules are `.claude/rules/ingest-sources.md` «Deliveries». Part of the calendar
 (docs/calendar-plan.md): a new event kind beside payments, salary and money arrivals.
 
 Goal: when something bought online is on its way, the calendar shows it on the day it is expected —

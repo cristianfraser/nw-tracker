@@ -646,7 +646,7 @@ export function buildCcExpenseLines(
 }
 
 /**
- * The lines of a cuota plan outside its card's frame (docs/card-statement-streams-plan.md §C: a plan
+ * The lines of a cuota plan outside its card's frame (docs/history/card-statement-streams-plan.md §C: a plan
  * is a contract in its statement's currency) in the frame: the plan line builders state a plan
  * line's money in its plan's currency (`planLineMoney`, its `billing_value` in that currency); its
  * figure in the card's frame is that amount at its facturación's rate for that stream — the rate the

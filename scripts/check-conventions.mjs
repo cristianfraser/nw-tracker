@@ -45,7 +45,7 @@
  *
  * 17. No comparison with a market id outside the session engine (server/src, client/src,
  *     ingest/src; `marketSession.ts`, `syncSourceIds.ts`, migration hooks, the demo's data and
- *     tests excepted): a market is a row of `markets` (docs/market-data-model-plan.md), so code asks
+ *     tests excepted): a market is a row of `markets` (docs/history/market-data-model-plan.md), so code asks
  *     the row's fields (`requireMarket`, `isAroundTheClockMarket`, `marketEodSourceOf`) or names the
  *     engine's `NYSE` where New York is the code's nature. Flags `=== "london"`, `!== "crypto24"`,
  *     `case "santiago":` for the ids in `MARKET_IDS`.

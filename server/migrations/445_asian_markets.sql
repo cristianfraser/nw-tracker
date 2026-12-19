@@ -1,4 +1,4 @@
--- Seoul, Tokyo and Hong Kong as markets (docs/market-data-model-plan.md, phases 5 and 6): the won, the
+-- Seoul, Tokyo and Hong Kong as markets (docs/history/market-data-model-plan.md, phases 5 and 6): the won, the
 -- yen and the Hong Kong dollar as currencies (on demand: not display units, their USD pair loaded once
 -- an instrument quotes in them, `fxPairsSync.ts`), the three exchanges as `markets` rows trading on the
 -- exchange_calendars sessions of the committed reading (XKRX, XTKS, XHKG, 2015–2030; outside them a

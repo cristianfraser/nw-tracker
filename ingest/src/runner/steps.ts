@@ -8,6 +8,7 @@ import {
   INGEST_RUN_STEP_PROBLEMS_MAX,
   type IngestKeyedNotices,
   type IngestRunStep,
+  type IngestRunStepFailure,
 } from "nw-tracker-contracts";
 import { readStepResult, STEP_RESULT_ENV, type StepResult } from "../stepResult.js";
 import { KILL_GRACE_MS } from "./stepTimeouts.js";
@@ -92,6 +93,8 @@ export function runStepRecord(
   timedOutAfterMs: number | null = null,
   quietFailure = false
 ): IngestRunStep {
+  // A latched login is the bank-login condition's, whatever the atom declares; a timeout stays loud.
+  const failure: IngestRunStepFailure | null = ok ? null : result.login_latched && timedOutAfterMs == null ? "latched" : quietFailure ? "log" : null;
   const line = (text: string) => text.slice(0, INGEST_RUN_STEP_LINE_MAX);
   // The line that says why a killed step ended comes before what the step itself reported.
   const timeoutLine = timedOutAfterMs != null ? [`timed out after ${formatTimeout(timedOutAfterMs)}`] : [];
@@ -117,7 +120,7 @@ export function runStepRecord(
     ...(notices.length > 0 ? { notices } : {}),
     ...(timedOutAfterMs != null ? { timed_out: true as const } : {}),
     // Only on a failed step: a report where the step passed is the same as before the field.
-    ...(!ok && quietFailure ? { failure: "log" as const } : {}),
+    ...(failure ? { failure } : {}),
     // Left out when the step judged none (the skew rule of `notices`).
     ...(result.keyed_notices ? { keyed_notices: boundedKeyedNotices(result.keyed_notices, line) } : {}),
   };

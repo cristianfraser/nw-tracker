@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exchange sessions from the maintained `exchange_calendars` library (docs/market-data-model-plan.md).
+"""Exchange sessions from the maintained `exchange_calendars` library (docs/history/market-data-model-plan.md).
 
   python/.venv/bin/python python/market_sessions.py --from=2015-01-01 --through=2030-12-31 XNYS XLON
 

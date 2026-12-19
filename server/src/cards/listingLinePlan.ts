@@ -1,5 +1,5 @@
 /**
- * The card listing-line planner (pure; the rule: `docs/listing-restate-plan.md` «Design»).
+ * The card listing-line planner (pure; the rule: `docs/history/listing-restate-plan.md` «Design»).
  *
  * A listing (the card feed today; every `insertLines` writer from wave 2) is the bank's whole
  * unbilled list. Before anything is written, the planner says which line each listing row ends on:

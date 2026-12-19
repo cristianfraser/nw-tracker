@@ -1,6 +1,6 @@
 /**
  * A listing that states no close (the Lider BCI site's unbilled list) proves itself complete per
- * currency by the bank's cupo identity alone (docs/listing-restate-plan.md «Every listing proves
+ * currency by the bank's cupo identity alone (docs/history/listing-restate-plan.md «Every listing proves
  * itself per currency»): the site's «cupo utilizado», captured with the listing, equals the last
  * close's facturado on record + the cuotas por facturar + the listed rows the app counts once the
  * listing is written, to the coin — the terms the bank cupo check computes for the app

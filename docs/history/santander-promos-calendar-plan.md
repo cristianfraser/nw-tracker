@@ -1,6 +1,6 @@
 # Santander «cuotas sin interés en todo» on the calendar
 
-Status: built 2026-12-03 (P1–P3, uncommitted); the home-server dry run against the bank is still to do. Owner decisions are in §5.
+Status: **built and committed** (P1–P3: 5e734cf05, 2026-12-03; the once-a-day read and its quiet failure: a1da9385c, 2026-12-15). The current rule is `.claude/rules/ingest-sources.md` «`card.promotions`». Open: whether the home-server dry run against the bank was done (not recorded here). Owner decisions are in §5.
 Scope: only the «N cuotas sin interés en todo» promo. No merchant promos, no exclusions.
 
 ## 1. What exists today

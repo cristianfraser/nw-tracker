@@ -673,11 +673,12 @@ plan section when it starts.
 
 Points the waves recorded and did not close:
 
-- A nightly whose Santander session fails because the login is latched raises both
-  `bank-login:santander` and `ingest-unit:nightly:santander-session`: two notifications, one cause.
-  Folding them needs the step to say «latched» structurally (a failure code on the step).
-- Lider Turnstile: `lider_state.latched` goes null 20 h after the latch, so a block that persists
-  raises `bank-login:lider` each night and resolves it the next afternoon.
+- ~~A nightly whose Santander session fails because the login is latched raises both
+  `bank-login:santander` and `ingest-unit:nightly:santander-session`.~~ Closed by wave T
+  (docs/next-wave-plan.md §2 T3): the step is marked `failure: "latched"`, no loud failure.
+- ~~Lider Turnstile: `lider_state.latched` goes null 20 h after the latch, so a block that persists
+  raises `bank-login:lider` each night.~~ Closed by wave T: only a run whose Lider outcome is `ok`
+  resolves it.
 - A unit whose failed step a poll stops running (the hourly's conditional steps) stays open until a
   unit run passes it or it is resolved by hand.
 - `racional-detail` judges the crawl's new rows only: the watermark passes an unopened row, so a

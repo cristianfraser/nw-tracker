@@ -12,7 +12,7 @@ import { snapshotTables } from "./test/snapshotTables.js";
 
 /**
  * Tokyo's lunch break (11:30–12:30 local): the live gate is off and no bar exists yet, so the
- * morning's last print is held until the afternoon opens (docs/market-data-model-plan.md phase 6).
+ * morning's last print is held until the afternoon opens (docs/history/market-data-model-plan.md phase 6).
  */
 
 const TICKER = "VITESTTSE.T";

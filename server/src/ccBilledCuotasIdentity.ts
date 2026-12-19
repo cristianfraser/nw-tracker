@@ -9,7 +9,7 @@ import { cardBillingCurrency, cardNonFramePlanCurrencies } from "./cards/cardCur
 import { findLines } from "./cards/purchases.js";
 
 /**
- * One facturación of one stream: every figure in the stream's currency (docs/card-statement-streams-plan.md
+ * One facturación of one stream: every figure in the stream's currency (docs/history/card-statement-streams-plan.md
  * §C: a plan is a contract in its statement's currency, so each statement's printed cuotas are its
  * stream's cuota a pagar). The frame stream's rows carry no `currency` (they are the card's billing
  * frame, `cardBillingCurrency`); every other stream with plans states its own.

@@ -1,6 +1,6 @@
 /**
  * The bank's «cuotas sin interés en todo» promotions (`card.promotions`, migration 415,
- * docs/santander-promos-calendar-plan.md §3). One row per promotion a page stated; nothing is
+ * docs/history/santander-promos-calendar-plan.md §3). One row per promotion a page stated; nothing is
  * deleted when a read misses it, and a read that names none (`promo: null`) writes nothing.
  *
  * - The same wording read again while its promotion is still running keeps its stored dates and

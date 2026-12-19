@@ -1,5 +1,5 @@
 /**
- * A US W-2 pay stub as the employer's payroll computes it (docs/us-income-regime-plan.md, W1): the
+ * A US W-2 pay stub as the employer's payroll computes it (docs/history/us-income-regime-plan.md, W1): the
  * period's regular pay plus any supplemental pay, federal withholding by Pub. 15-T's percentage
  * method for the W-4 posture plus the flat supplemental rate, Social Security and Medicare on the
  * FICA wages against the year's wages so far, a pre-tax 401(k) deferral capped at the year's limit

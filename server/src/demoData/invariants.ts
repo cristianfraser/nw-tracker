@@ -651,7 +651,7 @@ function checkAbroadCards(ledger: Ledger, ids: Map<Acct, number>, problems: stri
 }
 
 /**
- * A card that bills in one currency, its frame (docs/card-billing-frame-plan.md): its facturaciones,
+ * A card that bills in one currency, its frame (docs/history/card-billing-frame-plan.md): its facturaciones,
  * cupo, lane and upcoming payments are in it, and no other side appears in its payloads or its
  * stored billing rows (its peso `valuations` are its value, not a billing figure).
  */

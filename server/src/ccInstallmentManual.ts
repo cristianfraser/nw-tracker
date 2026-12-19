@@ -33,7 +33,7 @@ export type ManualCcPurchaseInput = {
   /** In `currency`, at most to its coin. */
   total_amount: number;
   /**
-   * The plan's currency: one the card's issuer bills in (docs/card-statement-streams-plan.md §C — a
+   * The plan's currency: one the card's issuer bills in (docs/history/card-statement-streams-plan.md §C — a
    * plan's currency is its statement's). A line converted to cuotas names its own; a plan typed by
    * hand on the card page is entered in the card's billing frame (`cardBillingCurrency`), the
    * currency the form shows.

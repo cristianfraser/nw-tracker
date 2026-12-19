@@ -49,7 +49,7 @@ function LaneLink({ lane, className, style, title, onEnter, onLeave, children }:
 }
 
 /**
- * The ruler above «Calendario»'s month lists (docs/santander-promos-calendar-plan.md §4): the two
+ * The ruler above «Calendario»'s month lists (docs/history/santander-promos-calendar-plan.md §4): the two
  * months as one row of days. Every dated row is a tick (a payment's height is its day's share of the
  * busiest day, money in an arrow, a card close a small card, a delivery a parcel), every range a bar in
  * its own lane with its name inside it (cut with an ellipsis; the bar's title gives it whole). The server computed each position, height, lane row and

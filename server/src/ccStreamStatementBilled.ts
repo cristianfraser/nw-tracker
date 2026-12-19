@@ -16,7 +16,7 @@ export function isSettlementCreditLine(line: { id: number; kind: string | null; 
 }
 
 /**
- * What a statement bills by its OWN lines (docs/card-statement-streams-plan.md §A, one rule for
+ * What a statement bills by its OWN lines (docs/history/card-statement-streams-plan.md §A, one rule for
  * every currency of a card), in the statement's currency, to its coin: its one-shot lines — the
  * ones a plan supersedes (the plan bills them) and contract summaries («03 CUOTAS COMERC») left
  * out — net of credits, less its settlement credits ({@link isSettlementCreditLine}: the previous

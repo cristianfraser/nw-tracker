@@ -1,5 +1,5 @@
 /**
- * The exchanges' sessions (`calendar.sessions`, docs/market-data-model-plan.md phase 3): each
+ * The exchanges' sessions (`calendar.sessions`, docs/history/market-data-model-plan.md phase 3): each
  * calendar's window replaces the sessions of every market whose `calendar_code` it is
  * (`replaceMarketSessions`), in the receiver's transaction. A calendar no market uses is listed,
  * never stored (Seoul, Tokyo and Hong Kong are read before their markets exist). The NYSE's closed
