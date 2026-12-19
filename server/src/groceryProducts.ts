@@ -250,6 +250,15 @@ export function listGroceryReceiptItems(receiptId: number): GroceryReceiptItemRo
     .all(receiptId) as GroceryReceiptItemRow[];
 }
 
+/**
+ * The alias a receipt item was printed under (`a`), for its configured content and brand: same
+ * chain, then the barcode when the item has one, else the description. Expects the item as `i`
+ * and its receipt as `r`.
+ */
+export const GROCERY_ITEM_ALIAS_JOIN_SQL = `LEFT JOIN grocery_product_aliases a ON a.store_chain = r.store_chain
+         AND ((i.barcode IS NOT NULL AND a.barcode = i.barcode)
+           OR (i.barcode IS NULL AND a.barcode IS NULL AND a.description = i.description))`;
+
 export type ProductHistoryRow = {
   purchased_at: string;
   store_chain: string;
@@ -297,9 +306,7 @@ export function groceryProductHistory(productId: number): GroceryProductHistory 
               b.name AS brand_name, a.content AS alias_content
        FROM grocery_receipt_items i
        JOIN grocery_receipts r ON r.id = i.receipt_id
-       LEFT JOIN grocery_product_aliases a ON a.store_chain = r.store_chain
-         AND ((i.barcode IS NOT NULL AND a.barcode = i.barcode)
-           OR (i.barcode IS NULL AND a.barcode IS NULL AND a.description = i.description))
+       ${GROCERY_ITEM_ALIAS_JOIN_SQL}
        LEFT JOIN grocery_brands b ON b.id = a.brand_id
        WHERE i.product_id = ?
        ORDER BY r.purchased_at`
@@ -436,7 +443,7 @@ export type { GroceryBaseUnit };
 
 type UnitDimension = "count" | "mass" | "volume" | "length";
 
-const UNIT_DIMENSION: Record<GroceryBaseUnit, UnitDimension> = {
+export const UNIT_DIMENSION: Record<GroceryBaseUnit, UnitDimension> = {
   un: "count",
   g: "mass",
   kg: "mass",
@@ -446,7 +453,7 @@ const UNIT_DIMENSION: Record<GroceryBaseUnit, UnitDimension> = {
 };
 
 /** Factor from a unit to its dimension's CANONICAL small unit (g / ml / m / un). */
-const CANONICAL_FACTOR: Record<GroceryBaseUnit, number> = {
+export const CANONICAL_FACTOR: Record<GroceryBaseUnit, number> = {
   un: 1,
   g: 1,
   kg: 1000,
