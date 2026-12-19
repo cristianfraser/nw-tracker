@@ -54,6 +54,9 @@ export const DeltaMetricFlow = memo(function DeltaMetricFlow({
   const sign = delta > 0 ? 1 : delta < 0 ? -1 : 0;
   const tone =
     sign > 0 ? styles.deltaUp : sign < 0 ? styles.deltaDown : "";
+  // A short amount's letter («M») is drawn dimmer than its digits, so it reads as a unit.
+  const shortNow =
+    deltaFormat !== "percent" && shortForm != null && unit != null && shortChangeNumberFlowParts(delta, unit, shortForm) != null;
   return (
     <span className={cn(styles.delta, tone, className)}>
       <span className={styles.deltaIcon} aria-hidden>
@@ -69,7 +72,7 @@ export const DeltaMetricFlow = memo(function DeltaMetricFlow({
             : ((shortForm != null && unit != null ? shortChangeNumberFlowParts(n, unit, shortForm) : null) ??
               plainNumberFlowParts(n, fractionDigits))
         }
-        className={cn(styles.amount, "mono")}
+        className={cn(styles.amount, shortNow && styles.amountShort, "mono")}
         transformTiming={METRIC_TIMING.transformTiming}
         spinTiming={METRIC_TIMING.spinTiming}
       />

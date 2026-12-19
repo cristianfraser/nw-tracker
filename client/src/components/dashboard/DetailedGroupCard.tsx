@@ -62,7 +62,7 @@ export function DetailedGroupCard({
     // The click is a pointer convenience: the title button opens the sheet by keyboard.
     // react-doctor-disable-next-line react-doctor/no-noninteractive-element-interactions
     <div className={cn(outerClassName, className, cardSheet.open && "card-opens-sheet")} onClick={cardSheet.onCardClick}>
-      <DashboardCardTitleRow label={title} titleTo={titleTo} colorRgb={titleColorRgb} onOpen={cardSheet.open} />
+      <DashboardCardTitleRow label={title} titleTo={titleTo} colorRgb={titleColorRgb} onOpen={cardSheet.open} offHours={offHours} />
       <CardFigures className="value">
         <DashboardCardValue
           flashOnChange
@@ -71,7 +71,6 @@ export function DetailedGroupCard({
           animated={animated}
           fxMissing={fxMissing}
           syncStale={syncStale}
-          offHours={offHours}
         />
         {valueDelta}
       </CardFigures>

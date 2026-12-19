@@ -23,7 +23,11 @@ export type CardGroupMetrics = {
   deposits_period: number | null;
   /** Balance change vs prior month/year-end close. */
   delta_period: number | null;
-  /** Day only: what off-hours trades add on top of the regular session's «Día»; absent when none. */
+  /**
+   * Day only, both or neither: `delta_period` is the day's one change, off-hours trades included;
+   * these are its parts — the regular session's change and what off-hours trades add.
+   */
+  regular_session_delta?: number | null;
   off_hours_delta?: number;
 };
 
@@ -195,8 +199,15 @@ function cardMetricsForAccountRow(
     deposits: finiteOr(r.deposits, missing),
     delta_total: finiteOr(r.delta_total, null),
     deposits_period: finiteOr(dep, missing),
-    delta_period: finiteOr(delta, null),
-    ...(period === "day" && r.off_hours_delta != null ? { off_hours_delta: r.off_hours_delta } : {}),
+    ...(period === "day" && r.off_hours_delta != null && r.delta_day != null
+      ? {
+          // The day is one figure (the server's card rule, `dashboardNavCardMetrics.ts`); the row's
+          // `delta_day` is its regular-session part.
+          delta_period: r.delta_day + r.off_hours_delta,
+          regular_session_delta: r.delta_day,
+          off_hours_delta: r.off_hours_delta,
+        }
+      : { delta_period: finiteOr(delta, null) }),
   };
 }
 

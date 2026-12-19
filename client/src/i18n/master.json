@@ -2147,6 +2147,14 @@
         "en": "Day P/L",
         "es": "P/L del día"
       },
+      "dayRegularSession": {
+        "en": "Regular session",
+        "es": "Sesión regular"
+      },
+      "dayOffHours": {
+        "en": "Off-hours trades",
+        "es": "Fuera de horario"
+      },
       "offHoursDelta": {
         "en": "Added by off-hours trades (not in the day's P/L)",
         "es": "Agregado por operaciones fuera de horario (fuera del P/L del día)"

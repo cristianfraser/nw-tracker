@@ -240,6 +240,12 @@
   white-space: nowrap;
 }
 
+/* The off-hours session icon after the label (`DashboardCardTitleRow`): never squeezed out. */
+.card-title-row.title-container>.card-title-row__off-hours {
+  flex-shrink: 0;
+  align-self: center;
+}
+
 .card-title-row.title-container>.title.card-title-row__label a {
   display: block;
   max-width: 100%;

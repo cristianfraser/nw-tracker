@@ -767,6 +767,8 @@
       "periodDeltaMonth": "P/L del mes",
       "periodDeltaYear": "P/L del año",
       "periodDeltaDay": "P/L del día",
+      "dayRegularSession": "Sesión regular",
+      "dayOffHours": "Fuera de horario",
       "offHoursDelta": "Agregado por operaciones fuera de horario (fuera del P/L del día)",
       "summaryAria": "Depósitos y Δ total y del período"
     },

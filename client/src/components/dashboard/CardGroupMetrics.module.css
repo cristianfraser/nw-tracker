@@ -29,16 +29,21 @@
   font-weight: 400;
 }
 
-/* What off-hours trades add, stacked above the regular session's «Día»: smaller and dimmed,
- * out of flow so the balance row keeps its height (it sits in the header row's free right side). */
-.offHoursDelta {
-  position: absolute;
-  right: 0;
-  bottom: 100%;
-  font-size: 0.8em;
-  line-height: 1;
-  white-space: nowrap;
-  opacity: 0.6;
+/* The day P/L's tooltip with its parts: the title, then each part's name and figure. */
+.dayPlTip {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 0.8em;
+  row-gap: 0.15em;
+}
+
+.dayPlTipTitle {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+
+.dayPlTip .mono {
+  text-align: right;
 }
 
 .deposited {
@@ -55,6 +60,11 @@
 
 .amount {
   font-variant-numeric: tabular-nums;
+}
+
+/* A short amount («$50,12M»): the unit letter dimmer than the digits, so it never reads as one. */
+:global(number-flow-react).amountShort::part(suffix) {
+  opacity: 0.55;
 }
 
 .amountEmpty {

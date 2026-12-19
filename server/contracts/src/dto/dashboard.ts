@@ -119,7 +119,12 @@ export interface NavCardPeriodMetricsDto {
   delta_total: number | null;
   deposits_period: number | null;
   delta_period: number | null;
-  /** Day only: Σ of the rows' `off_hours_delta` (what off-hours trades add on top of «Día»); absent when none. */
+  /**
+   * Day only, both present or both absent (no row priced off-hours): `delta_period` is the day's
+   * one change, off-hours trades included; these are its two parts — the regular session's change
+   * (Σ of the rows' `delta_day`) and what off-hours trades add (Σ of their `off_hours_delta`).
+   */
+  regular_session_delta?: number | null;
   off_hours_delta?: number;
 }
 

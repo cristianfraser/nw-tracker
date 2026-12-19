@@ -44,14 +44,27 @@ export type CardPeriodMetricsDto = {
   delta_total: number | null;
   deposits_period: number | null;
   delta_period: number | null;
-  /** Day only: what off-hours trades add on top of the regular session; absent when none. */
+  /**
+   * Day only, both or neither (no row priced off-hours): the two parts of `delta_period` — the
+   * regular session's change and what off-hours trades add on top of it.
+   */
+  regular_session_delta?: number | null;
   off_hours_delta?: number;
 };
 
-/** Σ of the defined off-hours deltas, as an optional field (absent when none is defined). */
-function offHoursDeltaField(values: readonly (number | undefined)[]): { off_hours_delta?: number } {
-  const defined = values.filter((v): v is number => v !== undefined);
-  return defined.length === 0 ? {} : { off_hours_delta: defined.reduce((a, b) => a + b, 0) };
+type OffHoursParts = Pick<CardPeriodMetricsDto, "regular_session_delta" | "off_hours_delta">;
+
+/**
+ * The day's breakdown fields over parts, each its regular-session change and its optional
+ * off-hours part: absent when no part has an off-hours part.
+ */
+function offHoursPartsField(parts: readonly { regular: number | null | undefined; offHours: number | undefined }[]): OffHoursParts {
+  const offHours = parts.flatMap((p) => (p.offHours === undefined ? [] : [p.offHours]));
+  if (offHours.length === 0) return {};
+  return {
+    regular_session_delta: sumLeg(parts.map((p) => p.regular), null),
+    off_hours_delta: offHours.reduce((a, b) => a + b, 0),
+  };
 }
 
 export type NavCardMetricsVariantDto = {
@@ -214,8 +227,17 @@ function periodDeposits(r: CardMetricsAccountRow, period: CardMetricsPeriod): nu
   return period === "month" ? r.deposits_month : period === "day" ? r.deposits_day : r.deposits_year;
 }
 
+/**
+ * A row's change over the period. The card's day is one figure: the regular session's change plus
+ * what off-hours trades add (`off_hours_delta`, kept beside it as the breakdown).
+ */
 function periodDelta(r: CardMetricsAccountRow, period: CardMetricsPeriod): number | null | undefined {
-  return period === "month" ? r.delta_month : period === "day" ? r.delta_day : r.delta_year;
+  if (period === "day") return dayDeltaWithOffHours(r);
+  return period === "month" ? r.delta_month : r.delta_year;
+}
+
+function dayDeltaWithOffHours(r: Pick<CardMetricsAccountRow, "delta_day" | "off_hours_delta">): number | null | undefined {
+  return r.delta_day == null || r.off_hours_delta === undefined ? r.delta_day : r.delta_day + r.off_hours_delta;
 }
 
 /** Σ of the rows' card metrics for one period (null = no row contributes that leg). */
@@ -242,7 +264,7 @@ export function cardMetricsFromRows(
       rows.map((r) => periodDelta(r, period)),
       null
     ),
-    ...(period === "day" ? offHoursDeltaField(rows.map((r) => r.off_hours_delta)) : {}),
+    ...(period === "day" ? offHoursPartsField(rows.map((r) => ({ regular: r.delta_day, offHours: r.off_hours_delta }))) : {}),
   };
 }
 
@@ -267,7 +289,12 @@ export function sumCardMetrics(parts: readonly CardPeriodMetricsDto[], unit: TsU
       parts.map((m) => m.delta_period),
       null
     ),
-    ...offHoursDeltaField(parts.map((m) => m.off_hours_delta)),
+    ...offHoursPartsField(
+      parts.map((m) => ({
+        regular: m.off_hours_delta === undefined ? m.delta_period : m.regular_session_delta,
+        offHours: m.off_hours_delta,
+      }))
+    ),
   };
 }
 
@@ -339,12 +366,12 @@ export function rowPctForRows(rows: readonly CardMetricsAccountRow[], unit: TsUn
   });
   return {
     day: cell(
-      // The live day closes at the regular session's value (off-hours trades are their own figure).
+      // The card's day is one figure, off-hours trades included: it closes at the shown value.
       rows.map((r) => ({
-        delta: r.delta_day,
+        delta: dayDeltaWithOffHours(r),
         prior: r.prior_day_close,
         flow: r.deposits_day,
-        close: r.current_value == null ? null : r.current_value - (r.off_hours_delta ?? 0),
+        close: r.current_value,
       })),
       true
     ),

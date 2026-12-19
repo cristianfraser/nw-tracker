@@ -1,9 +1,10 @@
-import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { memo, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { cn } from "../../cn";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import {
   roundedMetricDelta,
   roundedMetricDeposits,
+  type CardGroupMetrics,
   type CardGroupMetricsByPeriod,
 } from "../../dashboardCardBreakdown";
 import {
@@ -20,8 +21,8 @@ import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 import { ChangeFigure } from "./ChangeFigure";
 import { AnimatedNumberFlow } from "./AnimatedNumberFlow";
 import { DashboardCardsValueGroup } from "./DashboardCardValue";
-import { DeltaMetricFlow } from "./DeltaMetricFlow";
-import { OffHoursMarked, type OffHoursPrice } from "../offHours/OffHoursMark";
+import type { OffHoursPrice } from "../offHours/OffHoursMark";
+import { formatSignedMoney } from "../account/positionGlanceLayout";
 import { Tooltip } from "../ui/Tooltip";
 import styles from "./CardGroupMetrics.module.css";
 import { DIGIT_ROLL_TIMING } from "../../motion";
@@ -59,18 +60,36 @@ export function cardDeltaFractionDigits(
 }
 
 /**
+ * The day P/L's tooltip: its name, and when off-hours trades priced part of the card, the one day
+ * figure's two parts — the regular session's change and what off-hours trades add.
+ */
+function DayPlTooltip({ day, unit, label }: { day: CardGroupMetrics; unit: DisplayUnit; label: string }) {
+  const { t } = useTranslation();
+  if (day.off_hours_delta === undefined) return <>{label}</>;
+  const part = (v: number | null | undefined) => (v == null ? "—" : formatSignedMoney({ value: v, currency: unit }));
+  return (
+    <span className={styles.dayPlTip}>
+      <span className={styles.dayPlTipTitle}>{label}</span>
+      <span>{t("dashboard.cardBreakdown.dayRegularSession")}</span>
+      <span className="mono">{part(day.regular_session_delta)}</span>
+      <span>{t("dashboard.cardBreakdown.dayOffHours")}</span>
+      <span className="mono">{part(day.off_hours_delta)}</span>
+    </span>
+  );
+}
+
+/**
  * Day P/L rendered on the card's balance row (`valueDelta` slot of the card components) —
- * the day period has no deposits row of its own, only this Δ. Label lives in the tooltip
- * and a11y text, not the layout.
+ * the day period has no deposits row of its own, only this Δ: one figure, off-hours trades
+ * included, its parts in the tooltip. Label lives in the tooltip and a11y text, not the layout.
  */
 export function CardValueDayPl({
   metricsByPeriod,
   pct,
   unit,
   animated = true,
-  offHours = null,
 }: Props & {
-  /** The card's off-hours price (its latest trade's session and time), drawn beside the off-hours figure. */
+  /** Unused here: the card draws its off-hours session icon after its title. */
   offHours?: OffHoursPrice | null;
 }) {
   const { t } = useTranslation();
@@ -79,12 +98,8 @@ export function CardValueDayPl({
   if (narrow) return null;
   const label = t("dashboard.cardBreakdown.periodDeltaDay");
   const fractionDigits = cardDeltaFractionDigits(metricsByPeriod, unit);
-  // «Día» is the regular session's change; what off-hours trades add is its own figure beside it.
-  const offHoursPrice = offHours;
-  const offHoursDelta = metricsByPeriod.day.off_hours_delta;
-  const offHoursLabel = t("dashboard.cardBreakdown.offHoursDelta");
   return (
-    <Tooltip content={label}>
+    <Tooltip content={<DayPlTooltip day={metricsByPeriod.day} unit={unit} label={label} />}>
       <span className={styles.valueDayPl}>
         <span className="visually-hidden">{label}</span>
         <ChangeFigure
@@ -94,21 +109,6 @@ export function CardValueDayPl({
           unit={unit}
           fractionDigits={fractionDigits}
         />
-        {offHoursDelta != null ? (
-          <Tooltip content={offHoursLabel}>
-            <span className={styles.offHoursDelta}>
-              <span className="visually-hidden">{offHoursLabel}</span>
-              <OffHoursMarked price={offHoursPrice} placement="gutter" size={10}>
-                <DeltaMetricFlow
-                  delta={roundedMetricDelta({ ...metricsByPeriod.day, delta_period: offHoursDelta }, unit, "period")}
-                  animated={animated}
-                  unit={unit}
-                  fractionDigits={fractionDigits}
-                />
-              </OffHoursMarked>
-            </span>
-          </Tooltip>
-        ) : null}
       </span>
     </Tooltip>
   );
@@ -131,21 +131,28 @@ export const DepositedMetricFlow = memo(function DepositedMetricFlow({
   if (value == null) {
     return <span className={cn(styles.amount, styles.amountEmpty, "mono")}>—</span>;
   }
+  // A short amount's letter («M») is drawn dimmer than its digits (`.amountShort`), so it reads as a
+  // unit, not a digit; a negative's closing parenthesis then sits outside the figure, at full tone.
+  const shortNow = short && shortChangeNumberFlowParts(value, unit, shortAmounts) != null;
+  const closeParen = shortNow && accountingCurrencyNumberFlowParts(value, unit, "bare").suffix;
   return (
-    <AnimatedNumberFlow
-      value={value}
-      animated={animated}
-      unit={unit}
-      mapDisplayValue={(n) => {
-        const full = accountingCurrencyNumberFlowParts(n, unit, "bare");
-        const parts = short ? shortChangeNumberFlowParts(n, unit, shortAmounts) : null;
-        if (!parts) return full;
-        return { ...parts, prefix: full.prefix, suffix: `${parts.suffix}${full.suffix}` };
-      }}
-      className={cn(styles.amount, "mono")}
-      transformTiming={METRIC_TIMING.transformTiming}
-      spinTiming={METRIC_TIMING.spinTiming}
-    />
+    <>
+      <AnimatedNumberFlow
+        value={value}
+        animated={animated}
+        unit={unit}
+        mapDisplayValue={(n) => {
+          const full = accountingCurrencyNumberFlowParts(n, unit, "bare");
+          const parts = short ? shortChangeNumberFlowParts(n, unit, shortAmounts) : null;
+          if (!parts) return full;
+          return { ...parts, prefix: full.prefix };
+        }}
+        className={cn(styles.amount, shortNow && styles.amountShort, "mono")}
+        transformTiming={METRIC_TIMING.transformTiming}
+        spinTiming={METRIC_TIMING.spinTiming}
+      />
+      {closeParen ? <span className={cn(styles.amount, "mono")}>{closeParen}</span> : null}
+    </>
   );
 });
 
@@ -276,7 +283,10 @@ function PhoneChangeRow({
   unit,
   fractionDigits,
   animated,
+  tooltip,
 }: {
+  /** The figure's tooltip (the day's parts when off-hours trades priced part of the card). */
+  tooltip?: ReactNode;
   keyWord: string;
   label: string;
   delta: number | null;
@@ -292,17 +302,19 @@ function PhoneChangeRow({
       <span className={styles.phoneKey} aria-hidden>
         {keyWord}
       </span>
-      <span className={styles.phoneFigure}>
-        <span className="visually-hidden">{label}</span>
-        <ChangeFigure
-          delta={delta}
-          pct={pct}
-          animated={animated}
-          unit={unit}
-          fractionDigits={fractionDigits}
-          short={fit.shortDelta}
-        />
-      </span>
+      <Tooltip content={tooltip ?? null}>
+        <span className={styles.phoneFigure}>
+          <span className="visually-hidden">{label}</span>
+          <ChangeFigure
+            delta={delta}
+            pct={pct}
+            animated={animated}
+            unit={unit}
+            fractionDigits={fractionDigits}
+            short={fit.shortDelta}
+          />
+        </span>
+      </Tooltip>
     </div>
   );
 }
@@ -333,6 +345,11 @@ function PhoneChangeRows({ metricsByPeriod, pct, unit, animated = true }: Props)
             animated={animated}
             unit={unit}
             fractionDigits={fractionDigits}
+            tooltip={
+              period === "day" && metricsByPeriod.day.off_hours_delta !== undefined ? (
+                <DayPlTooltip day={metricsByPeriod.day} unit={unit} label={label} />
+              ) : undefined
+            }
           />
         ))}
       </DashboardCardsValueGroup>

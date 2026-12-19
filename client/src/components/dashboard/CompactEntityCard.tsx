@@ -78,7 +78,7 @@ export function CompactEntityCard({
       onClick={cardSheet.onCardClick}
     >
       {label != null ? (
-        <DashboardCardTitleRow label={label} titleTo={to} colorRgb={labelColorRgb} onOpen={cardSheet.open} />
+        <DashboardCardTitleRow label={label} titleTo={to} colorRgb={labelColorRgb} onOpen={cardSheet.open} offHours={offHours} />
       ) : cardSheet.open && sheet ? (
         <button type="button" className="visually-hidden card-sheet-button" aria-haspopup="dialog" onClick={cardSheet.open}>
           {t("dashboard.cardSheet.details", { name: sheet.title })}
@@ -95,7 +95,8 @@ export function CompactEntityCard({
           variant={valueVariant}
           fxMissing={fxMissing}
           syncStale={syncStale}
-          offHours={offHours}
+          // A titled card draws the session icon after its title, not on the balance.
+          offHours={label != null ? null : offHours}
         />
         {valueDelta}
       </CardFigures>
