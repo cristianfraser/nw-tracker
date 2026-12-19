@@ -12,6 +12,7 @@ import { paymentProcessorSlug, type PaymentProcessorSlug } from "nw-tracker-cont
 import type { PaymentProcessorReceiptsPayload, ProcessorReceipt, ReceiptEvent, ReceiptStay, ReceiptTrip, ReceiptVehiclePermit } from "nw-tracker-contracts";
 import { ccInstallmentInterestForAccount } from "./ccInstallmentInterest.js";
 import { db } from "./db.js";
+import { sumStoredIn } from "./displayUnits.js";
 import { storeOnce } from "./ingestReceiver.js";
 import { storedPairRate } from "./rates.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
@@ -594,7 +595,7 @@ export function matchPaymentReceipts(
   for (const members of byOrder.values()) {
     if (members.length < 2) continue;
     const latest = members[members.length - 1]!;
-    const sum = Math.round(members.reduce((t, m) => t + m.amount!, 0) * 100) / 100;
+    const sum = sumStoredIn(members.map((m) => m.amount!), latest.currency);
     const together: StoredPaymentReceipt = {
       ...latest,
       amount: sum,
