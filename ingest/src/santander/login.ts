@@ -70,6 +70,10 @@ async function enterText(field: Locator, text: string, typing: FieldTyping, kind
   }
   const keys = kind === "rut" ? text.replace(/[.\-\s]/g, "") : text;
   for (const key of keys) {
+    // The RUT field's formatter can move the caret to the start while a slow page re-renders, so
+    // every later key lands in front of the first («23.456.78K-1» for «12.345.678-K»): each key
+    // goes at the end.
+    if (kind === "rut") await field.press("End");
     await field.pressSequentially(key);
     await field.page().waitForTimeout(KEY_PAUSE_MIN_MS + Math.random() * (KEY_PAUSE_MAX_MS - KEY_PAUSE_MIN_MS));
   }
@@ -80,6 +84,30 @@ async function enterText(field: Locator, text: string, typing: FieldTyping, kind
  * the bounces of 2026-12-09/10 stayed there for good.
  */
 const IDENTITY_BOUNCE_SETTLE_MS = 15_000;
+
+/** Times a RUT is typed into a cleared field before its mismatch fails the login. */
+const RUT_ENTRY_ATTEMPTS = 2;
+
+/**
+ * Clear the RUT field, type the RUT and leave it (the field reformats on blur); typed again once when
+ * the field does not hold it. Returns what the field holds after the last attempt, for the caller to
+ * compare (`normalizeRut`).
+ */
+async function enterRut(field: Locator, rut: string, typing: FieldTyping): Promise<string> {
+  let landed = "";
+  for (let attempt = 1; attempt <= RUT_ENTRY_ATTEMPTS; attempt++) {
+    // Clear before typing: a browser-autofilled value left in place gets merged with the typed one by
+    // the field's formatter, producing an invalid RUT and an unexplained login failure.
+    await field.click();
+    await field.clear();
+    await enterText(field, rut, typing, "rut");
+    await field.blur();
+    landed = await field.inputValue();
+    if (normalizeRut(landed) === normalizeRut(rut)) return landed;
+    if (attempt < RUT_ENTRY_ATTEMPTS) logStep("the RUT field did not take the RUT: typing it again");
+  }
+  return landed;
+}
 
 function firstLine(err: unknown): string {
   return (err instanceof Error ? err.message : String(err)).split("\n")[0] ?? "";
@@ -377,13 +405,13 @@ async function loginOnIdentityPage(page: Page, frame: FrameLocator, rut: string,
   };
 
   if ((await passInputs.count().catch(() => 0)) === 0) {
-    await rutInput.click();
-    await rutInput.clear();
-    await enterText(rutInput, rut, typing, "rut");
-    await rutInput.blur();
-    const landed = await rutInput.inputValue();
+    const landed = await enterRut(rutInput, rut, typing);
     if (normalizeRut(landed) !== normalizeRut(rut)) {
-      await fail("RUT field mismatch", `The two-step login's RUT field holds "${landed}" after typing — expected "${rut}"`);
+      await fail(
+        "RUT field mismatch",
+        `The two-step login's RUT field holds "${landed}" after typing it ${RUT_ENTRY_ATTEMPTS} times — expected "${rut}"`,
+        { class: "transient", kind: "form_input" },
+      );
     }
     await page
       .getByRole("button", { name: TEXT.identityContinue })
@@ -792,16 +820,13 @@ async function submitPanelForm(
 
   logStep("logging in");
 
-  // Clear before typing: a browser-autofilled value left in place gets merged with the typed one by
-  // the field's formatter, producing an invalid RUT and an unexplained login failure.
-  await rutInput.click();
-  await rutInput.clear();
-  await enterText(rutInput, rut, typing, "rut");
-  // The RUT reformats on blur, so verify after it — comparing without separators.
-  await rutInput.blur();
-  const landed = await rutInput.inputValue();
+  // The RUT reformats on blur, so it is compared after it — without separators.
+  const landed = await enterRut(rutInput, rut, typing);
   if (normalizeRut(landed) !== normalizeRut(rut)) {
-    throw new ClassifiedStepError({ class: "transient", kind: "form_input" }, `RUT field holds "${landed}" after typing — expected "${rut}". Clearing did not take.`);
+    throw new ClassifiedStepError(
+      { class: "transient", kind: "form_input" },
+      `RUT field holds "${landed}" after typing it ${RUT_ENTRY_ATTEMPTS} times — expected "${rut}".`,
+    );
   }
 
   await passInput.click();
