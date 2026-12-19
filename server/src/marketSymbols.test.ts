@@ -5,6 +5,7 @@ import {
   marketSymbol,
   registerInstrument,
   requireMarketSymbol,
+  setInstrumentIsin,
   tickersInUse,
   unregisteredTickersInUse,
   type InstrumentFacts,
@@ -57,10 +58,19 @@ describe("the instrument registry", () => {
     registerInstrument(T, facts(), "declared");
     db.prepare(`INSERT INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, '2026-11-02', 10, 'usd')`).run(T);
     // Same facts again (a provider re-verifying it) is fine; a richer statement too.
-    expect(registerInstrument(T, facts({ isin: "US0000000000" }), "yahoo").isin).toBe("US0000000000");
+    expect(registerInstrument(T, facts({ isin: "US00000000Z4" }), "yahoo").isin).toBe("US00000000Z4");
     expect(() => registerInstrument(T, facts({ market_kind: "london" }), "yahoo")).toThrow(/never reframe/);
     expect(() => registerInstrument(T, facts({ quote_currency: "clp" }), "yahoo")).toThrow(/never reframe/);
     expect(requireMarketSymbol(T).market_kind).toBe("nyse");
+  });
+
+  it("keeps a stored ISIN when a provider states none, and refuses an invalid one", () => {
+    registerInstrument(T, facts({ isin: "us00000000z4" }), "declared");
+    expect(requireMarketSymbol(T).isin).toBe("US00000000Z4");
+    expect(registerInstrument(T, facts(), "yahoo").isin).toBe("US00000000Z4");
+    expect(() => registerInstrument(T, facts({ isin: "US00000000Z5" }), "yahoo")).toThrow(/not a valid ISIN/);
+    expect(setInstrumentIsin(T, "XS00000000Z8").after.isin).toBe("XS00000000Z8");
+    expect(() => setInstrumentIsin(T, "XS00000000Z9")).toThrow(/not a valid ISIN/);
   });
 
   it("refuses a first registration whose currency is not the stored bars'", () => {
@@ -80,6 +90,7 @@ describe("every ticker of the generated database is registered", () => {
         market_kind: declared.market_kind,
         quote_currency: declared.quote_currency,
         display_symbol: declared.display_symbol,
+        isin: declared.isin ?? null,
       });
     }
   });

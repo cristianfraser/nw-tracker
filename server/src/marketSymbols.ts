@@ -1,6 +1,7 @@
 import { db } from "./db.js";
 import { dbStateMemo } from "./dbStateMemo.js";
 import { isMarketTradingDay, listSessionMarketIds, type MarketId } from "./marketSession.js";
+import { requireValidIsin } from "./isin.js";
 
 /**
  * The instrument registry (`market_symbols`, migrations 210 / 303 / 305 / 315): the one source of an
@@ -37,6 +38,11 @@ export type InstrumentFacts = {
   instrument_type: string | null;
   /** The symbol without a provider's exchange suffix (CSPX, CFIETFIPSA, SPY). */
   display_symbol: string;
+  /**
+   * The ISIN, when the source states one (a declaration; no price provider does). None keeps the
+   * stored one: a re-registration from a provider never erases an ISIN set by hand
+   * ({@link setInstrumentIsin}). Checked (shape and check digit) before it is written.
+   */
   isin?: string | null;
 };
 
@@ -61,7 +67,7 @@ const stmtUpsert = db.prepare(
    VALUES (@ticker, @quote_currency, @market_kind, @isin, @display_symbol, @name, @exchange, @instrument_type, @source, @verified_at)
    ON CONFLICT(ticker) DO UPDATE SET
      quote_currency = excluded.quote_currency, market_kind = excluded.market_kind,
-     isin = excluded.isin, display_symbol = excluded.display_symbol, name = excluded.name,
+     isin = COALESCE(excluded.isin, market_symbols.isin), display_symbol = excluded.display_symbol, name = excluded.name,
      exchange = excluded.exchange, instrument_type = excluded.instrument_type, source = excluded.source,
      verified_at = excluded.verified_at`
 );
@@ -146,11 +152,12 @@ export function registerInstrument(
       );
     }
   }
+  const isin = facts.isin == null ? null : requireValidIsin(facts.isin, `registerInstrument: ${key}`);
   const row: MarketSymbolRow = {
     ticker: key,
     quote_currency: facts.quote_currency,
     market_kind: facts.market_kind,
-    isin: facts.isin ?? null,
+    isin,
     display_symbol: facts.display_symbol.trim().toUpperCase(),
     name: facts.name,
     exchange: facts.exchange,
@@ -159,7 +166,21 @@ export function registerInstrument(
     verified_at: now.toISOString(),
   };
   stmtUpsert.run(row);
-  return row;
+  return stmtOne.get(key) as MarketSymbolRow;
+}
+
+const stmtSetIsin = db.prepare(`UPDATE market_symbols SET isin = ? WHERE ticker = ?`);
+
+/**
+ * Sets the ISIN of a registered instrument (the owner's backfill, `npm run instrument:set-isin`):
+ * no price provider states one, and the US estate-tax meter decides situs from it. Throws on an
+ * unregistered ticker or an invalid ISIN. Returns the row as it was before and after.
+ */
+export function setInstrumentIsin(ticker: string, isin: string): { before: MarketSymbolRow; after: MarketSymbolRow } {
+  const before = requireMarketSymbol(ticker);
+  const valid = requireValidIsin(isin, `setInstrumentIsin: ${before.ticker}`);
+  stmtSetIsin.run(valid, before.ticker);
+  return { before, after: stmtOne.get(before.ticker) as MarketSymbolRow };
 }
 
 /**
