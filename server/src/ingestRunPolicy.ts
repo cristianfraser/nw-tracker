@@ -55,10 +55,11 @@ export function hourlySlotAtOrBefore(now: Date): Date {
 
 /** The next slot of each kind strictly after `now` (the nightly ±1 h across a DST change is fine for display). */
 export function nextIngestSlotsAfter(now: Date): Record<IngestPollKind, Date> {
-  return {
-    hourly: new Date(hourlySlotAtOrBefore(now).getTime() + HOUR_MS),
-    nightly: nightlySlotAtOrBefore(new Date(now.getTime() + 24 * HOUR_MS)),
-  };
+  const nightly = nightlySlotAtOrBefore(new Date(now.getTime() + 24 * HOUR_MS));
+  const nextGrid = hourlySlotAtOrBefore(now).getTime() + HOUR_MS;
+  // The daily slot is the nightly's: the next hourly poll is the slot after it.
+  const hourly = new Date(nextGrid === nightlySlotAtOrBefore(new Date(nextGrid)).getTime() ? nextGrid + HOUR_MS : nextGrid);
+  return { hourly, nightly };
 }
 
 export type IngestSchedulerInputs = {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LiderState, SantanderState } from "nw-tracker-contracts";
 import {
+  nextIngestSlotsAfter,
   decideAfcFetch,
   decideMetlifeRead,
   decidePayslipsRun,
@@ -396,5 +397,15 @@ describe("decideSantanderPromosRead", () => {
 
   it("a manual run reads it", () => {
     expect(decide("2026-12-15T11:30:00Z", { manual: true, lastCleanReadAt: at("2026-12-15T10:31:00Z"), lastFailedReadAt: at("2026-12-15T11:00:00Z") })).toHaveProperty("request");
+  });
+});
+
+describe("nextIngestSlotsAfter", () => {
+  it("skips the daily slot for the next hourly poll", () => {
+    // 21:45 Chile in winter (UTC−4): the next hourly is 23:30, the daily 22:30.
+    const next = nextIngestSlotsAfter(new Date("2026-06-11T01:45:00Z"));
+    expect(next.hourly.toISOString()).toBe("2026-06-11T03:30:00.000Z");
+    expect(next.nightly.toISOString()).toBe("2026-06-11T02:30:00.000Z");
+    expect(nextIngestSlotsAfter(new Date("2026-06-11T00:45:00Z")).hourly.toISOString()).toBe("2026-06-11T01:30:00.000Z");
   });
 });
