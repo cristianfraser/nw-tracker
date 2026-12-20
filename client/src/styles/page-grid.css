@@ -190,6 +190,7 @@
    needs to keep a payment on one line) — and stacked otherwise (always in the rail). The phone
    renders the two as tiles of their own, «Upcoming» first (dashboardLayout.ts). */
 .dashboard-flows-pair {
+  container: flows-pair / inline-size;
   display: flex;
   flex-wrap: wrap;
   gap: var(--row-gap) var(--gutter);
@@ -208,17 +209,18 @@
   flex: 1 1 19rem;
 }
 
-/* The big desktop: the activity feed beside the periods (gap ②), in the pair's first slot. Whether
-   it fits beside them is the row's width, not the figures': the periods are narrower while their
-   figures load, so a content-based wrap would drop the feed under them once the figures land and
-   push the calendar below down. Beside them from 25rem (the loaded periods' ~15rem, the gutter and
-   the feed's 8rem); under them below that, from the first frame. */
+/* The big desktop: the activity feed beside the periods (gap ②), in the pair's first slot. Where
+   it goes is the pair's width, never the figures': from 25rem (the periods' ~15–20rem, the gutter
+   and room for the feed's words) it stays beside them on one line, taking whatever width they leave
+   (its words ellipsed if they must), so neither the figures landing after the loading zeros nor
+   wider figures (another language, bigger amounts) drop it under them and push the calendar down.
+   Below 25rem it is under them from the first frame. The query is the pair's: the row it styles
+   cannot be its own container. */
 .dashboard-flows-pair>.dashboard-flows-feed-row {
   flex: 1 1 100%;
 }
 
 .dashboard-flows-feed-row {
-  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   gap: var(--row-gap) var(--gutter);
@@ -230,13 +232,17 @@
   min-width: 0;
 }
 
-@container (min-width: 25rem) {
+@container flows-pair (min-width: 25rem) {
+  .dashboard-flows-feed-row {
+    flex-wrap: nowrap;
+  }
+
   .dashboard-flows-feed-row>:first-child {
-    flex: 0 1 auto;
+    flex: none;
   }
 
   .dashboard-flows-feed-row>:last-child {
-    flex: 1 1 8rem;
+    flex: 1 1 0;
   }
 }
 
