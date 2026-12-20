@@ -54,8 +54,8 @@ export function DashboardClocks({ variant }: { variant: "row" | "line" }) {
 }
 
 /**
- * The phone's clock line: the line split in as many equal parts as there are clocks, each clock
- * centred in its part, while every clock fits its part with room to spare; else a marquee (slower
+ * The phone's clock line: each clock its own width, spread evenly over the line, while they all fit
+ * with at least a gap around each; else a marquee (slower
  * than the market ticker above it). The choice is made before paint from a hidden set of the
  * clocks at their widest («00:00», the same width as any time in the monospace digits), so a minute
  * tick never changes it; only the line's width or the clocks do. Under reduced motion the marquee
@@ -75,8 +75,8 @@ function ClockLine({ clocks, now }: { clocks: DashboardClockDto[]; now: Date }) 
       const style = getComputedStyle(line);
       const inner = line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       const gap = parseFloat(style.fontSize) * CLOCK_PART_MIN_GAP_EM;
-      const widest = Math.max(0, ...[...measure.children].map((c) => c.getBoundingClientRect().width));
-      setFits(widest + gap <= inner / measure.children.length);
+      const widths = [...measure.children].map((c) => c.getBoundingClientRect().width);
+      setFits(widths.reduce((a, w) => a + w, 0) + gap * (widths.length + 1) <= inner);
     };
     decide();
     const observer = new ResizeObserver(decide);
@@ -113,7 +113,7 @@ function ClockLine({ clocks, now }: { clocks: DashboardClockDto[]; now: Date }) 
   );
 }
 
-/** The room a clock leaves in its part, at least (em of the line's text). */
+/** The space between two clocks, and at the line's ends, at least (em of the line's text). */
 const CLOCK_PART_MIN_GAP_EM = 1;
 /** The clock line's marquee speed (px/s): slower than the market ticker's 42 above it. */
 const CLOCK_MARQUEE_SPEED = 24;

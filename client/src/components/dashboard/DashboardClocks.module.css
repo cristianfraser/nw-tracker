@@ -161,7 +161,8 @@
 }
 
 /* The phone: one line atop the page, above the activity banner, scrolling with it (`ClockLine`):
-   equal parts, each clock centred, while they fit; else a marquee. Both, and the loading stand-in,
+   each clock its own width, spread evenly over the line (equal space between them and at both
+   ends), while they fit; else a marquee. Both, and the loading stand-in,
    are one height. The side padding is the top strip's (`DashboardTopStrip`), which reaches the
    window's edges. */
 .line {
@@ -177,15 +178,9 @@
 }
 
 .lineParts {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  align-items: center;
-}
-
-.lineParts .clock {
   display: flex;
-  justify-content: center;
+  justify-content: space-evenly;
+  align-items: center;
 }
 
 /* The marquee runs under the side padding to the window's edges. */
