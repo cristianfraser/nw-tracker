@@ -105,6 +105,8 @@ afterAll(() => {
   db.prepare(`DELETE FROM movements WHERE ? IN (account_id, from_account_id, to_account_id) OR ? IN (account_id, from_account_id, to_account_id)`).run(id, cashId);
   db.prepare(`DELETE FROM accounts WHERE id IN (?, ?)`).run(id, cashId);
   db.prepare(`DELETE FROM market_symbols WHERE ticker = ?`).run(TICKER);
+  // The watchlist sync gives the account's ticker a display series of its own.
+  db.prepare(`DELETE FROM market_display_series WHERE source = 'account' AND kind = 'equity' AND upper(series_key) = ?`).run(TICKER);
   vi.useRealTimers();
   clearAggregationCache();
 });
