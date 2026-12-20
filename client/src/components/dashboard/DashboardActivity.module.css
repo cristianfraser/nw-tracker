@@ -17,11 +17,11 @@
 }
 
 /* The heading and the lines start at the rail: the rail's lanes and the dot (ActivityRail.module.css
-   `.lanes` 5px each, `.dotCell` 0.9em + 0.35em, in the rows' caption size) hang into the gutter
+   `.lanes` 3px each, `.dotCell` 0.9em + 0.35em, in the rows' caption size) hang into the gutter
    beside the periods, 0.75rem clear of them: where the gutter is narrower than that, the tile moves in
    by the rest. */
 .feed {
-  --feed-hang: calc(var(--feed-lanes, 0) * 5px + 1.25 * var(--font-size-caption));
+  --feed-hang: calc(var(--feed-lanes, 0) * 3px + 1.25 * var(--font-size-caption));
   padding-inline-start: max(0px, calc(var(--feed-hang) + 0.75rem - var(--gutter)));
 }
 
@@ -94,14 +94,15 @@
   flex-direction: column;
   flex: 1 1 auto;
   min-width: 0;
-  padding-block: 0.15rem;
+  padding-block: 0.2rem;
 }
 
 /* When the line happened, small, in the figures' face. */
 .time {
   font-family: var(--font-mono);
-  font-size: 0.75em;
-  line-height: 1.2;
+  font-size: 0.65em;
+  line-height: 1;
+  margin-bottom: -0.1em; /* the name's line box starts above its capitals */
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
