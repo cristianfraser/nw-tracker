@@ -557,6 +557,10 @@ export function DashboardPage() {
   const heroFrame = useMemo(() => (heroSparkShown ? <HeroSparklineFrame /> : undefined), [heroSparkShown]);
   const clocksAsideShown = tier !== "m" && !inAboutPreview;
   const summaryAside = useMemo(() => (clocksAsideShown ? <DashboardClocks variant="row" /> : undefined), [clocksAsideShown]);
+  // One element across the page's renders, like the aside: the clock line and the activity banner
+  // re-render on their own minute tick and queries, not on every dashboard render.
+  const topStripShown = tier === "m" && !inAboutPreview;
+  const topStrip = useMemo(() => (topStripShown ? <DashboardTopStrip /> : undefined), [topStripShown]);
 
   if (err) {
     return (
@@ -724,7 +728,7 @@ export function DashboardPage() {
         // Activity: a feed in the big desktop's rail, a banner atop the phone's page; neither in
         // the demo's About preview, whose height is measured once.
         flowsFeed: tier === "l" && !inAboutPreview ? <DashboardActivityFeed /> : undefined,
-        topStrip: tier === "m" && !inAboutPreview ? <DashboardTopStrip /> : undefined,
+        topStrip,
         heroSlot,
         heroFrame,
         summaryAside,
