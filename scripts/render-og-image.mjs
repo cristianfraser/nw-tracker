@@ -79,7 +79,7 @@ try {
   .brand { font-size: 30px; font-weight: 600; }
   h1 { font-size: 54px; line-height: 1.06; font-weight: 700; letter-spacing: -0.02em; }
   h1 em { font-style: normal; color: #3d9cf9; }
-  p { font-size: 22px; line-height: 1.4; color: #8b98a8; text-wrap: balance; }
+  p { font-size: 22px; line-height: 1.4; color: #8b98a8; }
   .tag { align-self: flex-start; font-size: 18px; font-weight: 600; color: #0c0f14;
     background: #3d9cf9; padding: 10px 20px; border-radius: 999px; }
   .stage { position: absolute; left: 470px; top: 60px; width: 900px; height: 562px; perspective: 1800px; }
@@ -91,8 +91,8 @@ try {
 <body>
   <div class="text">
     <div class="brand">NW Tracker</div>
-    <h1>Every account, <em>valued every day</em></h1>
-    <p>A live, automated <span style="white-space: nowrap">net-worth</span> and expense tracker.</p>
+    <h1>A live, automated <em>net-worth tracker</em></h1>
+    <p>An automated net-worth and expense tracker, connected to banks, cards, brokers and pension funds.</p>
     <span class="tag">Live demo · fictional data</span>
   </div>
   <div class="stage"><div class="screen"></div></div>
