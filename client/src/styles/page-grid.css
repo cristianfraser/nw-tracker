@@ -208,26 +208,36 @@
   flex: 1 1 19rem;
 }
 
-/* The big desktop: the activity feed beside the periods (gap ②), in the pair's first slot; it
-   drops under the periods only when less than 8rem is left beside them. */
+/* The big desktop: the activity feed beside the periods (gap ②), in the pair's first slot. Whether
+   it fits beside them is the row's width, not the figures': the periods are narrower while their
+   figures load, so a content-based wrap would drop the feed under them once the figures land and
+   push the calendar below down. Beside them from 25rem (the loaded periods' ~15rem, the gutter and
+   the feed's 8rem); under them below that, from the first frame. */
 .dashboard-flows-pair>.dashboard-flows-feed-row {
   flex: 1 1 100%;
 }
 
 .dashboard-flows-feed-row {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   gap: var(--row-gap) var(--gutter);
   align-items: flex-start;
 }
 
-.dashboard-flows-feed-row>:first-child {
-  flex: 0 1 auto;
+.dashboard-flows-feed-row>* {
+  flex: 1 1 100%;
+  min-width: 0;
 }
 
-.dashboard-flows-feed-row>:last-child {
-  flex: 1 1 8rem;
-  min-width: 0;
+@container (min-width: 25rem) {
+  .dashboard-flows-feed-row>:first-child {
+    flex: 0 1 auto;
+  }
+
+  .dashboard-flows-feed-row>:last-child {
+    flex: 1 1 8rem;
+  }
 }
 
 /* Small desktop: a dashboard tile that shares its row (`PageGridTile` `smallSpan`) spans half the

@@ -265,12 +265,13 @@ export const LatestMovementsTable = memo(function LatestMovementsTable({
         hideHeader
         emptyLabel={t("dashboard.latestMovements.empty")}
         loading={loading}
+        loadingRows={maxRows ?? 0}
         unit={unit}
         animateArrivals
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- preferences: the rows format at render (no cached format).
-    [items, data, loading, unit, t, preferences]
+    [items, data, loading, maxRows, unit, t, preferences]
   );
 
   return (

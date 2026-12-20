@@ -7,11 +7,18 @@
 }
 
 /* Dropped under the periods (a rail too narrow for both: the small end of the big desktop), the
-   feed spans the rail; there it keeps its first three rows, so it does not push «Upcoming» down.
+   feed spans the rail; there it keeps its first three rows and their room, so it does not push
+   «Upcoming» down.
    Beside the periods it is never 20rem wide (the rail is at most ~31rem, the periods ~15rem). */
 @container activity-feed (min-width: 20rem) {
   .rows>li:nth-child(n + 4) {
     display: none;
+  }
+
+  /* Its three rows' room from the first frame (a row is 1.6em, `.row`): the rows arriving, or a
+     condition opening later, never push «Upcoming» down. */
+  .rows {
+    min-height: calc(3 * 1.6em);
   }
 }
 

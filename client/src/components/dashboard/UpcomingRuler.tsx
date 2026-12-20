@@ -73,6 +73,9 @@ function LaneLink({ lane, className, style, hint, onEnter, onLeave, children }: 
 /** A month block narrower than this (of the ruler) cannot hold its name: the name sits at the ruler's right edge. */
 const MONTH_NAME_MIN_WIDTH = 0.12;
 
+/** One lane row's height under the ruler, in rem. */
+const LANE_ROW_REM = 1.15;
+
 export function UpcomingRuler({
   timeline,
   unit,
@@ -184,8 +187,13 @@ export function UpcomingRuler({
             </button>
           ))}
         </div>
+        {timeline == null ? (
+          // Before the timeline arrives, one lane's room (the usual count: a cuota plan or a
+          // delivery), so the list under the ruler does not move down when it lands.
+          <div className={styles.lanes} style={{ height: `${LANE_ROW_REM}rem` }} aria-hidden="true" />
+        ) : null}
         {timeline != null && timeline.lane_rows > 0 ? (
-          <div className={styles.lanes} style={{ height: `${(timeline.lane_rows + (timeline.more_lanes > 0 ? 1 : 0)) * 1.15}rem` }}>
+          <div className={styles.lanes} style={{ height: `${(timeline.lane_rows + (timeline.more_lanes > 0 ? 1 : 0)) * LANE_ROW_REM}rem` }}>
             {timeline.lanes.map((lane) => {
               const keys = lane.kind === "delivery" ? [lane.key] : [];
               const enter = () => onHover({ keys });
@@ -202,7 +210,7 @@ export function UpcomingRuler({
                   key={lane.key}
                   lane={lane}
                   className={cn(styles.item, on([lane.key]) && styles.itemOn)}
-                  style={{ top: `${lane.row * 1.15}rem`, left: pct(lane.left), width: pct(lane.width) }}
+                  style={{ top: `${lane.row * LANE_ROW_REM}rem`, left: pct(lane.left), width: pct(lane.width) }}
                   hint={laneHint(lane)}
                   onEnter={enter}
                   onLeave={() => onHover(null)}

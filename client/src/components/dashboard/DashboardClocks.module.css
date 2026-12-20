@@ -13,6 +13,11 @@
   min-width: 0;
 }
 
+/* The loading list's stand-in clock: it holds the line's height, unseen. */
+.standIn {
+  visibility: hidden;
+}
+
 .dimmed {
   opacity: 0.42;
 }

@@ -3,7 +3,7 @@ import { clockFace, clockTooltipLines, shownClocks } from "../../dashboardClocks
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { useTranslation } from "../../i18n";
 import { useDashboardClocks } from "../../queries/hooks";
-import type { ClockHands } from "../../dashboardClocks";
+import type { ClockFace, ClockHands } from "../../dashboardClocks";
 import type { DashboardClockDto } from "../../types";
 import { useMinuteNow } from "../../useMinuteNow";
 import { Tooltip } from "../ui/Tooltip";
@@ -18,13 +18,25 @@ import styles from "./DashboardClocks.module.css";
  */
 export function DashboardClocks({ variant }: { variant: "row" | "line" }) {
   const { t } = useTranslation();
-  const { data } = useDashboardClocks();
+  const { data, isPending } = useDashboardClocks();
   const nowMs = useMinuteNow();
+  const listClass = cn(styles.clocks, variant === "row" ? styles.row : styles.line);
+  // While the list loads, the line keeps a clock's height (an invisible stand-in), so the page below
+  // does not move down when the clocks arrive. A loaded list with no shown clock leaves no line.
+  if (isPending) {
+    return (
+      <div className={listClass} aria-hidden="true">
+        <span className={cn(styles.clock, styles.standIn)}>
+          <ClockBody label="—" time="00:00" half={null} hands={{ hour: 0, minute: 0 }} offset="" />
+        </span>
+      </div>
+    );
+  }
   const clocks = data ? shownClocks(data.clocks) : [];
   if (clocks.length === 0) return null;
   const now = new Date(nowMs);
   return (
-    <ul className={cn(styles.clocks, variant === "row" ? styles.row : styles.line)} aria-label={t("dashboard.clocks.title")}>
+    <ul className={listClass} aria-label={t("dashboard.clocks.title")}>
       {clocks.map((c) => (
         <DashboardClock key={c.id} clock={c} now={now} />
       ))}
@@ -38,21 +50,7 @@ function DashboardClock({ clock, now }: { clock: DashboardClockDto; now: Date })
   const face = clockFace(clock, now, clockFormat);
   const lines = clockTooltipLines(clock, now, clockFormat, t);
   // A clock's reading for a screen reader: the city, its offset and time, then (described) the tooltip.
-  const body = (
-    <span className={styles.face}>
-      <AnalogFace hands={face.hands} />
-      <span className={styles.reading}>
-        <span className={styles.head}>
-          <span className={styles.city}>{face.label}</span>
-          <span className="visually-hidden">{face.offset}</span>
-        </span>
-        <span className={cn("mono", styles.time)}>
-          <BlinkingTime time={face.time} />
-          {face.half != null ? <span className={styles.half}>{t(`dashboard.clocks.${face.half}`)}</span> : null}
-        </span>
-      </span>
-    </span>
-  );
+  const body = <ClockBody label={face.label} time={face.time} half={face.half} hands={face.hands} offset={face.offset} />;
   return (
     <li className={cn(styles.clock, face.dimmed && styles.dimmed)}>
       <Tooltip
@@ -70,6 +68,32 @@ function DashboardClock({ clock, now }: { clock: DashboardClockDto; now: Date })
         {body}
       </Tooltip>
     </li>
+  );
+}
+
+/** A clock's face: the analog dial, then the city over the time. */
+function ClockBody({
+  label,
+  time,
+  half,
+  hands,
+  offset,
+}: Pick<ClockFace, "label" | "time" | "half" | "hands" | "offset">) {
+  const { t } = useTranslation();
+  return (
+    <span className={styles.face}>
+      <AnalogFace hands={hands} />
+      <span className={styles.reading}>
+        <span className={styles.head}>
+          <span className={styles.city}>{label}</span>
+          <span className="visually-hidden">{offset}</span>
+        </span>
+        <span className={cn("mono", styles.time)}>
+          <BlinkingTime time={time} />
+          {half != null ? <span className={styles.half}>{t(`dashboard.clocks.${half}`)}</span> : null}
+        </span>
+      </span>
+    </span>
   );
 }
 

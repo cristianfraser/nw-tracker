@@ -1286,6 +1286,25 @@ export function ExpenseListStaticRow({
   );
 }
 
+/** A blank row with a row's parts (two text lines, an unseen pill, the origin box), so it is a row's height. */
+function LoadingRow() {
+  return (
+    <li className={styles.row} aria-hidden="true">
+      <div className={styles.origin} />
+      <div className={cn("mono", "muted", styles.date)}>{"\u00a0"}</div>
+      <div className={cn(styles.pills, styles.loadingPills)}>
+        <Pill size="small" label={"\u00a0"} />
+      </div>
+      <div className={styles.vendor}>
+        <span>{"\u00a0"}</span>
+      </div>
+      <div className={styles.amountCell}>
+        <span className={cn("mono", styles.amount)}>{"\u00a0"}</span>
+      </div>
+    </li>
+  );
+}
+
 /** The cell class a static row's vendor label takes (the expense rows' vendor styling). */
 export const expenseListVendorClassName = styles.vendor;
 
@@ -1345,6 +1364,7 @@ export function CreditCardExpenseLinesTable({
   defaultSort = null,
   dateOf,
   loading,
+  loadingRows = 0,
   animateArrivals = false,
   unit: unitProp,
 }: {
@@ -1378,6 +1398,12 @@ export function CreditCardExpenseLinesTable({
   dateOf?: (line: FlowCcExpenseLineRow) => string;
   /** Lines still loading: the header renders with no rows (not the empty label), dimmed. */
   loading?: boolean;
+  /**
+   * While loading with no rows, draw this many blank rows of a row's height: a list whose length is
+   * known (the phone dashboard's fixed count) keeps its height, so nothing below it moves when the
+   * rows arrive.
+   */
+  loadingRows?: number;
   /**
    * A row whose key was not shown before fades in with a tint and the rows below slide down on
    * desktop (`items` only; first data and value-only refetches animate nothing).
@@ -1487,6 +1513,9 @@ export function CreditCardExpenseLinesTable({
         </div>
         )}
         <ul role="list" ref={listRef}>
+          {loading && rowCount === 0
+            ? Array.from({ length: loadingRows }, (_, i) => <LoadingRow key={`loading-${i}`} />)
+            : null}
           {(items ?? visible.map((line): ExpenseListItem => ({ kind: "expense", line }))).map((item) => {
             const rowKey = item.kind === "custom" ? item.key : expenseLineRowKey(item.line);
             const wrap = (node: ReactNode) =>

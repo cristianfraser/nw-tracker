@@ -279,6 +279,11 @@
   white-space: nowrap;
 }
 
+/* A loading row's stand-in pill: it gives the line a pill's height, unseen. */
+.loadingPills {
+  visibility: hidden;
+}
+
 .pills {
   grid-area: pills;
   display: flex;
