@@ -95,10 +95,12 @@ On branch `ingest-schedule`. Rules in `.claude/rules/ingest-protocol.md` («Run 
   (completa)»), the run messages and the unit-failure notifications. Stored names are unchanged:
   run kinds `hourly` / `nightly`, job kinds, condition keys (`ingest:nightly` stays on the push
   allow list), step labels and the log files.
-- **Wave 3's guards are kept.** The 45-minute balance-poll clearance and the 60-minute repeat
-  window both still guard late starts (a 21:30 poll held to 22:10 by a wake or a deploy would log
-  in to Santander minutes before the full session; a manual full run at 21:50 would be followed by
-  a second at 22:30); deleting them was only safe if slots always start on time.
+- **Wave 3's guards are kept.** The 45-minute balance-poll clearance still holds back a 21:30
+  poll that starts late (held by a wake or a deploy) from logging in to Santander minutes before
+  the full session, and the 60-minute repeat window a second full run right behind one started by
+  hand; deleting them was only safe if slots always start on time. The window gates only the full
+  run: the 23:30 poll after a full run that ended at 22:40 still runs (`ingestRunPolicy.test.ts`,
+  with the late-poll clearance cases).
 - **Not built:** wave 4 (see its section: the service runs one job at a time, so a maintenance
   slot would still queue behind a hung daily; it only helps when a unit throws before the close),
   the registry end state.

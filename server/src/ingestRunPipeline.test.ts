@@ -356,7 +356,7 @@ describe("the demo's ingest history", () => {
     // A late poll at 22:00 (01:00 UTC-3 in March): the server leaves Lider out, the import has nothing read.
     const quiet = hourlyPlan(r, new Date("2026-03-10T01:00:00Z"), false, stream(1, "lider"));
     expect(unit(quiet, "lider-fetch").skipped).toEqual([
-      { label: "fetch Lider BCI (hourly)", reason: expect.stringContaining("the daily run starts in 30 min and reads it") },
+      { label: "fetch Lider BCI (hourly)", reason: expect.stringContaining("the full sources poll starts in 30 min and reads it") },
     ]);
     expect(unit(quiet, "lider-import").skipped).toEqual([{ label: "Lider BCI movements (hourly)", reason: "no Lider BCI listing was read this hour" }]);
     expect(quiet.steps.some((s) => s.label.includes("Lider"))).toBe(false);

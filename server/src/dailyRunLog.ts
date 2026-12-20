@@ -265,7 +265,7 @@ export function formatDailyRunBody(steps: readonly DailyRunStep[], lastSuccessAt
     lines.push("First recorded run.");
   } else if (stale > 1) {
     lines.push("");
-    lines.push(`Last successful run was ${stale} day(s) ago — nightly runs were missed.`);
+    lines.push(`Last successful run was ${stale} day(s) ago — full sources polls were missed.`);
   }
   return lines.join("\n");
 }

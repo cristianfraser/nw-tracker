@@ -108,7 +108,7 @@ export function decideIngestRun(inputs: IngestSchedulerInputs): IngestSchedulerD
         action: "skip",
         kind: "nightly",
         slot: nightly,
-        reason: `a daily run finished ${minutes(sinceLast)} min ago`,
+        reason: `a full sources poll finished ${minutes(sinceLast)} min ago`,
       };
     }
     return { action: "request", kind: "nightly", slot: nightly, reason: `${DAILY_SLOT_LABEL} slot, ${slotLabel(nightly, now)}` };
@@ -156,7 +156,7 @@ function nightlyClearanceSkip(now: Date): { skip: string } | null {
   const nextNightly = nightlySlotAtOrBefore(new Date(now.getTime() + 24 * HOUR_MS));
   const until = nextNightly.getTime() - now.getTime();
   if (until >= BALANCE_POLL_NIGHTLY_CLEARANCE_MINUTES * 60_000) return null;
-  return { skip: `the daily run starts in ${minutes(until)} min and reads it (clearance ${BALANCE_POLL_NIGHTLY_CLEARANCE_MINUTES} min)` };
+  return { skip: `the full sources poll starts in ${minutes(until)} min and reads it (clearance ${BALANCE_POLL_NIGHTLY_CLEARANCE_MINUTES} min)` };
 }
 
 /**

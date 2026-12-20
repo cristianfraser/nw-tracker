@@ -98,11 +98,17 @@ describe("decideIngestRun", () => {
   it("skips the slot right behind a run that finished less than an hour ago", () => {
     expect(
       decideIngestRun(inputs({ now: at("2026-10-01T01:30:30Z"), lastDailyRunAt: at("2026-10-01T01:10:00Z") }))
-    ).toMatchObject({ action: "skip", kind: "nightly", slot: NIGHTLY_0930, reason: "a daily run finished 21 min ago" });
+    ).toMatchObject({ action: "skip", kind: "nightly", slot: NIGHTLY_0930, reason: "a full sources poll finished 21 min ago" });
     // An afternoon run does not cancel the evening's (2026-09-25).
     expect(
       decideIngestRun(inputs({ now: at("2026-10-01T01:30:30Z"), lastDailyRunAt: at("2026-09-30T15:55:00Z") }))
     ).toMatchObject({ action: "request", kind: "nightly" });
+  });
+
+  it("asks for the 23:30 poll after a daily that finished at 22:40: the repeat window holds back only a second daily", () => {
+    expect(
+      decideIngestRun(inputs({ now: at("2026-10-01T02:30:20Z"), lastNightlySlot: NIGHTLY_0930, lastDailyRunAt: at("2026-10-01T01:40:00Z"), lastHourlySlot: at("2026-10-01T00:30:00Z") }))
+    ).toMatchObject({ action: "request", kind: "hourly", slot: at("2026-10-01T02:30:00Z") });
   });
 
   it("starts with the latest hourly slot when no hourly has run yet", () => {
@@ -157,10 +163,10 @@ describe("a left-out bank read says why", () => {
   it("names the daily-slot clearance, the gap and the latch", () => {
     // 21:30 Chile on 2026-09-30 is 00:30Z on 2026-10-01.
     expect(decideSantanderBalancePoll({ now: at("2026-10-01T01:00:00Z"), state: { ...fresh, login_latched: false } })).toEqual({
-      skip: "the daily run starts in 30 min and reads it (clearance 45 min)",
+      skip: "the full sources poll starts in 30 min and reads it (clearance 45 min)",
     });
     expect(decideLiderPoll({ now: at("2026-10-01T01:00:00Z"), state: { ...fresh, latched: null } })).toEqual({
-      skip: "the daily run starts in 30 min and reads it (clearance 45 min)",
+      skip: "the full sources poll starts in 30 min and reads it (clearance 45 min)",
     });
     expect(decideLiderPoll({ now: at("2026-09-30T15:30:00Z"), state: { ...fresh, last_attempt_at: "2026-09-30T15:20:00.000Z", latched: null } })).toEqual({
       skip: "the site was tried 10 min ago (gap 35 min)",

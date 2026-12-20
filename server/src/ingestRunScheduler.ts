@@ -393,12 +393,12 @@ function coveredByDailyRun(job: JobRow, kind: IngestPollKind, slot: Date, now: D
   const last = lastNightlyRecordedAt();
   if (!last) return null;
   if (kind === "nightly") {
-    if (last.getTime() >= slot.getTime()) return `a daily run finished at ${last.toISOString()}, after the slot`;
+    if (last.getTime() >= slot.getTime()) return `a full sources poll finished at ${last.toISOString()}, after the slot`;
     const since = now.getTime() - last.getTime();
-    if (since >= 0 && since < DAILY_RUN_REPEAT_WINDOW_MINUTES * 60_000) return `a daily run finished ${Math.round(since / 60_000)} min ago`;
+    if (since >= 0 && since < DAILY_RUN_REPEAT_WINDOW_MINUTES * 60_000) return `a full sources poll finished ${Math.round(since / 60_000)} min ago`;
     return null;
   }
-  return last.getTime() > slot.getTime() ? `the nightly run that finished at ${last.toISOString()} covered it` : null;
+  return last.getTime() > slot.getTime() ? `the full sources poll that finished at ${last.toISOString()} covered it` : null;
 }
 
 export type IngestDispatchContext = {
