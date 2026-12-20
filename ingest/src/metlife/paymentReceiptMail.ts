@@ -67,3 +67,14 @@ export function decodeMetlifePaymentReceipt(mail: Pick<ArchivedMail, "subject" |
     due_on: isoOrThrow(detail[3]!, "Fecha de vencimiento"),
   };
 }
+
+/** What the MetLife receipt mails are searched and staged by. */
+export const METLIFE_RECEIPT_ARCHIVE = {
+  from: METLIFE_RECEIPT_SENDER,
+  label: "MetLife receipts",
+  wantSubject: isMetlifeReceiptSubject,
+  dir: "metlife-mail",
+};
+
+/** The mail stream the receipts are read as. */
+export const METLIFE_RECEIPT_STREAM = "metlife-receipts";

@@ -9,6 +9,7 @@
  * subscription sign-up) decodes to null, and a receipt this decoder cannot read throws.
  */
 import { parseChileanNumber, type ProcessorReceipt } from "nw-tracker-contracts";
+import type { MailStreamSpec } from "../email/mailCursor.js";
 import type { ArchivedMail } from "../email/mailFetcher.js";
 import { LATAM_PROCESSORS } from "./latamMails.js";
 import { UBER_PROCESSORS } from "./uberMails.js";
@@ -765,3 +766,17 @@ export const PAYMENT_PROCESSORS: readonly PaymentProcessor[] = [
   ...TICKET_PROCESSORS,
   ...VEHICLE_PERMIT_PROCESSORS,
 ];
+
+/** What a processor's mails are searched and staged by (exactly one of from / gmraw). */
+export const paymentReceiptArchiveSpec = (p: PaymentProcessor) => ({
+  ...(p.gmraw ? { gmraw: p.gmraw } : { from: p.from }),
+  label: `${p.slug} receipts`,
+  wantSubject: p.wantSubject,
+  ...(p.pdfAttachment ? { pdfAttachment: p.pdfAttachment } : {}),
+  dir: "payment-receipt-mails",
+});
+
+/** The mail stream a processor is read as (`payment-receipts/<slug>`). */
+export function paymentReceiptStreamSpec(p: PaymentProcessor, bootstrapDays: number): MailStreamSpec {
+  return { ...paymentReceiptArchiveSpec(p), stream: `payment-receipts/${p.slug}`, bootstrapDays };
+}

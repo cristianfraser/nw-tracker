@@ -40,6 +40,7 @@ import {
   type PurchaseShipmentsPayload,
   type YearlessDate,
 } from "nw-tracker-contracts";
+import type { MailStreamSpec } from "../email/mailCursor.js";
 import type { ArchivedMail } from "../email/mailFetcher.js";
 
 export type ShipmentMailSource = {
@@ -498,3 +499,17 @@ export const SHIPMENT_MAIL_SOURCES: readonly ShipmentMailSource[] = [
     link: (href) => ML_PURCHASE_LINK.test(href),
   },
 ];
+
+/** What a shipment mailer's mails are searched and staged by. */
+export const shipmentArchiveSpec = (source: ShipmentMailSource) => ({
+  from: source.from,
+  label: `${source.slug} shipment mails`,
+  wantSubject: source.wantSubject,
+  dir: "shipment-mails",
+  ...(source.link ? { link: source.link } : {}),
+});
+
+/** The mail stream a shipment mailer is read as (`shipment-mails/<slug>`). */
+export function shipmentStreamSpec(source: ShipmentMailSource, bootstrapDays: number): MailStreamSpec {
+  return { ...shipmentArchiveSpec(source), stream: `shipment-mails/${source.slug}`, bootstrapDays };
+}

@@ -29,7 +29,7 @@ import { groupDecoded, sendPendingMails } from "../email/pendingSend.js";
 import { log } from "../log.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
-import { decodeMetlifePaymentReceipt, isMetlifeReceiptSubject, METLIFE_RECEIPT_SENDER } from "./paymentReceiptMail.js";
+import { decodeMetlifePaymentReceipt, METLIFE_RECEIPT_ARCHIVE, METLIFE_RECEIPT_STREAM } from "./paymentReceiptMail.js";
 
 const argv = process.argv.slice(2);
 const dryRun = argv.includes("--dry-run");
@@ -38,12 +38,7 @@ const arg = (name: string) => argv.find((a) => a.startsWith(`--${name}=`))?.slic
 /** The default window: a stream's bootstrap and `--days`' default. */
 const DEFAULT_DAYS = 45;
 
-const ARCHIVE = {
-  from: METLIFE_RECEIPT_SENDER,
-  label: "MetLife receipts",
-  wantSubject: isMetlifeReceiptSubject,
-  dir: "metlife-mail",
-};
+const ARCHIVE = METLIFE_RECEIPT_ARCHIVE;
 
 function chileToday(): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" }).format(new Date());
@@ -56,7 +51,7 @@ const describe = (p: Receipt["payload"]) =>
 
 /** The default run: the MetLife stream's pending receipts, one request per mail. */
 async function streamMain(session: MailSession, cardLast4: string): Promise<number> {
-  const spec = { ...ARCHIVE, stream: "metlife-receipts", bootstrapDays: DEFAULT_DAYS };
+  const spec = { ...ARCHIVE, stream: METLIFE_RECEIPT_STREAM, bootstrapDays: DEFAULT_DAYS };
   const read = await readMailStream(session, spec, { dryRun });
   const client = dryRun ? null : ingestClient();
   const sent = await sendPendingMails({

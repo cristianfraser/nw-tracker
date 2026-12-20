@@ -36,7 +36,7 @@ import { groupDecoded, sendPendingMails, type StreamMail } from "../email/pendin
 import { log } from "../log.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
-import { SHIPMENT_MAIL_SOURCES } from "./shipmentMails.js";
+import { SHIPMENT_MAIL_SOURCES, shipmentArchiveSpec, shipmentStreamSpec } from "./shipmentMails.js";
 import { unreadShipmentMailNotices, unreadShipmentMailQuery } from "./unreadShipmentMails.js";
 
 const argv = process.argv.slice(2);
@@ -54,14 +54,6 @@ type Decoded = { mail: ArchivedMail; payload: PurchaseShipmentsPayload };
 function chileToday(): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" }).format(new Date());
 }
-
-const archiveSpec = (source: Source) => ({
-  from: source.from,
-  label: `${source.slug} shipment mails`,
-  wantSubject: source.wantSubject,
-  dir: "shipment-mails",
-  ...(source.link ? { link: source.link } : {}),
-});
 
 const describe = (p: PurchaseShipmentsPayload) =>
   `${p.sent_at_chile} ${p.store} ${p.order_key}${p.status ? ` ${p.status}` : ""}: ` +
@@ -89,7 +81,7 @@ async function streamMain(session: MailSession): Promise<number> {
   assertDistinctStreams([...SHIPMENT_MAIL_SOURCES.map((x) => `shipment-mails/${x.slug}`), "shipment-mails/unread"]);
   const mails: StreamMail<Source>[] = [];
   for (const source of SHIPMENT_MAIL_SOURCES) {
-    const spec = { ...archiveSpec(source), stream: `shipment-mails/${source.slug}`, bootstrapDays: DEFAULT_DAYS };
+    const spec = shipmentStreamSpec(source, DEFAULT_DAYS);
     const read = await readMailStream(session, spec, { dryRun });
     reads.push({ label: spec.label, read });
     mails.push(...read.pending.map((pending) => ({ source, stream: spec.stream, label: spec.label, pending })));
@@ -155,7 +147,7 @@ async function windowMain(session: MailSession, days: number): Promise<number> {
   const problems: string[] = [];
   const decoded: Decoded[] = [];
   for (const source of SHIPMENT_MAIL_SOURCES) {
-    const { file } = await archiveMails({ session, ...archiveSpec(source), fromYmd, toYmd, fileName: `${source.slug}-window.json` });
+    const { file } = await archiveMails({ session, ...shipmentArchiveSpec(source), fromYmd, toYmd, fileName: `${source.slug}-window.json` });
     // json-ok: archiveMails wrote this file as ArchivedMail[] (mailFetcher.ts)
     for (const mail of JSON.parse(fs.readFileSync(file, "utf8")) as ArchivedMail[]) {
       try {

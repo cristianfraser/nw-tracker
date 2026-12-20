@@ -6,7 +6,7 @@ import {
   type IncomingWireNotice,
 } from "nw-tracker-contracts";
 import type { MailSession } from "../email/imapSession.js";
-import { readMailStream, type MailStreamRead } from "../email/mailCursor.js";
+import { readMailStream, type MailStreamRead, type MailStreamSpec } from "../email/mailCursor.js";
 import { archiveMails } from "../email/mailFetcher.js";
 import { groupDecoded, sendPendingMails, type StreamMail } from "../email/pendingSend.js";
 import { log } from "../log.js";
@@ -19,7 +19,7 @@ import {
   type WireMail,
 } from "./incomingWireMails.js";
 
-type WireSource = {
+export type WireSource = {
   slug: string;
   label: string;
   from: string;
@@ -28,7 +28,7 @@ type WireSource = {
   decode: (mail: WireMail) => IncomingWireNotice;
 };
 
-const SOURCES: WireSource[] = [
+export const INCOMING_WIRE_SOURCES: WireSource[] = [
   {
     slug: "security",
     label: "Banco Security wire copies",
@@ -47,7 +47,12 @@ const SOURCES: WireSource[] = [
   },
 ];
 
-const archiveSpec = (s: WireSource) => ({ from: s.from, label: s.label, wantSubject: (subject: string) => s.subject.test(subject), dir: s.dir });
+const incomingWireArchiveSpec = (s: WireSource) => ({ from: s.from, label: s.label, wantSubject: (subject: string) => s.subject.test(subject), dir: s.dir });
+
+/** The mail stream a wire mailer is read as (`incoming-wires/<slug>`). */
+export function incomingWireStreamSpec(source: WireSource, bootstrapDays: number): MailStreamSpec {
+  return { ...incomingWireArchiveSpec(source), stream: `incoming-wires/${source.slug}`, bootstrapDays };
+}
 
 /**
  * Prints what the server booked and what still waits; returns whether a request is past its pay day
@@ -91,8 +96,8 @@ export async function runIncomingWireStreams(
 ): Promise<{ problems: string[]; written: number; fresh: number }> {
   const reads: { label: string; read: MailStreamRead }[] = [];
   const mails: StreamMail<WireSource>[] = [];
-  for (const source of SOURCES) {
-    const spec = { ...archiveSpec(source), stream: `incoming-wires/${source.slug}`, bootstrapDays };
+  for (const source of INCOMING_WIRE_SOURCES) {
+    const spec = incomingWireStreamSpec(source, bootstrapDays);
     const read = await readMailStream(session, spec, { dryRun });
     reads.push({ label: spec.label, read });
     mails.push(...read.pending.map((pending) => ({ source, stream: spec.stream, label: spec.label, pending })));
@@ -129,8 +134,8 @@ export async function runIncomingWires(session: MailSession, fromYmd: string, to
   let failed = 0;
   let written = 0;
   const notices: IncomingWireNotice[] = [];
-  for (const source of SOURCES) {
-    const { file } = await archiveMails({ session, ...archiveSpec(source), fromYmd, toYmd, fileName: `window-wires-${fromYmd}_${toYmd}.json` });
+  for (const source of INCOMING_WIRE_SOURCES) {
+    const { file } = await archiveMails({ session, ...incomingWireArchiveSpec(source), fromYmd, toYmd, fileName: `window-wires-${fromYmd}_${toYmd}.json` });
     // json-ok: archiveMails wrote this file as ArchivedMail[] (mailFetcher.ts)
     const mails = JSON.parse(fs.readFileSync(file, "utf8")) as WireMail[];
     for (const mail of mails) {

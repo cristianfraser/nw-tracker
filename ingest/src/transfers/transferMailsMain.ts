@@ -40,39 +40,18 @@ import {
   type BankAccountTransferNoticesApplyDetails,
   type TransferNotice,
 } from "nw-tracker-contracts";
-import { decodeBancoChileTransferMail } from "../bancochile/transferMails.js";
 import { withMailSession, type MailSession } from "../email/imapSession.js";
 import { readMailStream } from "../email/mailCursor.js";
-import { archiveMails, type ArchiveSpec } from "../email/mailFetcher.js";
+import { archiveMails } from "../email/mailFetcher.js";
 import { groupDecoded, sendPendingMails } from "../email/pendingSend.js";
-import { SANTANDER_TRANSACTIONAL_ARCHIVE } from "../email/santanderMailArchive.js";
 import { log } from "../log.js";
-import { decodeTransferMail } from "../santander/transferMails.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
 import { runIncomingWires, runIncomingWireStreams } from "../wires/incomingWiresStep.js";
+import { TRANSFER_MAIL_SOURCES, transferMailStreamSpec, type ArchivedMail, type TransferMailSource } from "./transferMailSources.js";
 
-type ArchivedMail = { message_id: string; sent_at_chile: string; subject: string; text: string };
-
-type Source = {
-  issuer: "santander" | "bancochile";
-  archive: ArchiveSpec;
-  decode: (mail: ArchivedMail) => TransferNotice | null;
-};
-
-const SOURCES: Source[] = [
-  { issuer: "santander", archive: SANTANDER_TRANSACTIONAL_ARCHIVE, decode: decodeTransferMail },
-  {
-    issuer: "bancochile",
-    archive: {
-      from: "serviciodetransferencias@bancochile.cl",
-      label: "Banco de Chile transfer mails",
-      wantSubject: (s) => /^(Transferencias de Fondos de |Aviso de transferencia de fondos)/i.test(s),
-      dir: "bancochile-mail-archive",
-    },
-    decode: decodeBancoChileTransferMail,
-  },
-];
+const SOURCES = TRANSFER_MAIL_SOURCES;
+type Source = TransferMailSource;
 
 const argv = process.argv.slice(2);
 const dryRun = argv.includes("--dry-run");
@@ -103,7 +82,7 @@ function logAnswer(d: BankAccountTransferNoticesApplyDetails): void {
 
 /** The default run: each mailer's stream, its pending notices sent in one envelope. */
 async function streamSource(session: MailSession, source: Source): Promise<{ problems: string[]; fresh: number }> {
-  const spec = { ...source.archive, stream: `transfer-mails/${source.issuer}`, bootstrapDays: DEFAULT_DAYS };
+  const spec = transferMailStreamSpec(source, DEFAULT_DAYS);
   const read = await readMailStream(session, spec, { dryRun });
   const client = dryRun ? null : ingestClient();
   const sent = await sendPendingMails({

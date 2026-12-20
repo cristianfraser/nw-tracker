@@ -10,30 +10,12 @@
 import { setForceRefetch } from "../documentLedger.js";
 import { log } from "../log.js";
 import { reportStepResult } from "../stepResult.js";
-import { AFC_CARTOLAS_SOURCE } from "./afcCartolas.js";
-import { APPLE_MAIL_SOURCE } from "./appleMail.js";
-import { BUK_PAYSLIPS_SOURCE } from "./bukPayslips.js";
-import { FINTUAL_DJ1929_SOURCE } from "./fintualDj1929.js";
-import { FINTUAL_ACCIONES_SOURCE } from "./fintualDocs.js";
-import { LIDER_BOLETAS_SOURCE } from "./liderBoletas.js";
-import { LIDER_STATEMENT_SOURCE } from "./liderStatements.js";
-import { fetchMailDocuments, type MailSource } from "./mailFetcher.js";
-import { SANTANDER_DOCS_SOURCE } from "./santanderDocs.js";
-
-const SOURCES: Record<string, MailSource> = {
-  "santander-docs": SANTANDER_DOCS_SOURCE,
-  "lider-boletas": LIDER_BOLETAS_SOURCE,
-  "lider-statements": LIDER_STATEMENT_SOURCE,
-  "fintual-docs": FINTUAL_ACCIONES_SOURCE,
-  "fintual-dj1929": FINTUAL_DJ1929_SOURCE,
-  "apple-mail": APPLE_MAIL_SOURCE,
-  "afc-cartolas": AFC_CARTOLAS_SOURCE,
-  "buk-payslip-mails": BUK_PAYSLIPS_SOURCE,
-};
+import { fetchMailDocuments } from "./mailFetcher.js";
+import { MAIL_DOCUMENT_SOURCES } from "./mailSources.js";
 
 const [name, ...argv] = process.argv.slice(2);
-const source = SOURCES[name ?? ""];
-if (!source) throw new Error(`usage: fetchMailMain.ts <${Object.keys(SOURCES).join("|")}> [--days=N] [--all] [--dry-run] [--force]`);
+const source = MAIL_DOCUMENT_SOURCES[name ?? ""];
+if (!source) throw new Error(`usage: fetchMailMain.ts <${Object.keys(MAIL_DOCUMENT_SOURCES).join("|")}> [--days=N] [--all] [--dry-run] [--force]`);
 const daysRaw = Number(argv.find((a) => a.startsWith("--days="))?.split("=")[1]);
 setForceRefetch(argv.includes("--force"));
 

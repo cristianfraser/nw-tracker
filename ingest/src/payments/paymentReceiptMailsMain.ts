@@ -34,7 +34,8 @@ import { groupDecoded, sendPendingMails, type StreamMail } from "../email/pendin
 import { log } from "../log.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
-import { PAYMENT_PROCESSORS, type PaymentProcessor } from "./paymentReceiptMails.js";
+import { PAYMENT_PROCESSORS, paymentReceiptArchiveSpec, paymentReceiptStreamSpec } from "./paymentReceiptMails.js";
+import type { PaymentProcessor } from "./paymentProcessor.js";
 
 const argv = process.argv.slice(2);
 const dryRun = argv.includes("--dry-run");
@@ -57,14 +58,6 @@ function processorForFile(file: string): PaymentProcessor {
   return p;
 }
 
-const archiveSpec = (p: PaymentProcessor) => ({
-  ...(p.gmraw ? { gmraw: p.gmraw } : { from: p.from }),
-  label: `${p.slug} receipts`,
-  wantSubject: p.wantSubject,
-  ...(p.pdfAttachment ? { pdfAttachment: p.pdfAttachment } : {}),
-  dir: "payment-receipt-mails",
-});
-
 function logAnswer(d: PaymentProcessorReceiptsApplyDetails): void {
   log(`server: ${d.new_receipts} new; ${d.paired} receipt(s) paired with an expense line; unpaired ${JSON.stringify(d.unpaired)}`);
   for (const a of d.ambiguous.slice(0, 20)) log(`  ambiguous: ${a}`);
@@ -76,7 +69,7 @@ async function streamMain(session: MailSession): Promise<number> {
   assertDistinctStreams(PAYMENT_PROCESSORS.map((x) => `payment-receipts/${x.slug}`));
   const mails: StreamMail<PaymentProcessor>[] = [];
   for (const p of PAYMENT_PROCESSORS) {
-    const spec = { ...archiveSpec(p), stream: `payment-receipts/${p.slug}`, bootstrapDays: DEFAULT_DAYS };
+    const spec = paymentReceiptStreamSpec(p, DEFAULT_DAYS);
     const read = await readMailStream(session, spec, { dryRun });
     reads.push({ label: spec.label, read });
     mails.push(...read.pending.map((pending) => ({ source: p, stream: spec.stream, label: spec.label, pending })));
@@ -133,7 +126,7 @@ async function windowMails(session: MailSession): Promise<{ mails: TaggedMail[];
   }
   const mails: TaggedMail[] = [];
   for (const p of PAYMENT_PROCESSORS) {
-    const { file } = await archiveMails({ session, ...archiveSpec(p), fromYmd, toYmd, fileName: `${p.slug}-${fromYmd}_${toYmd}.json` });
+    const { file } = await archiveMails({ session, ...paymentReceiptArchiveSpec(p), fromYmd, toYmd, fileName: `${p.slug}-${fromYmd}_${toYmd}.json` });
     // json-ok: archiveMails wrote this file as ArchivedMail[] (mailFetcher.ts)
     mails.push(...(JSON.parse(fs.readFileSync(file, "utf8")) as ArchivedMail[]).map((mail) => ({ processor: p, mail })));
   }

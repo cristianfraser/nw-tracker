@@ -39,8 +39,8 @@ import { sendPendingMails, type StreamMail } from "../email/pendingSend.js";
 import { log } from "../log.js";
 import { reportStepResult } from "../stepResult.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
-import { decodeHoaStatement, HOA_NOTES_PDF, HOA_STATEMENT_SUBJECT, HOA_UNIT_PDF, loadHoaSenders } from "./hoaStatementMails.js";
-import { pendingBills, UTILITY_PROVIDERS, utilityBillsFromDecoded, type DecodedUtilityBill, type UtilityProvider } from "./utilityBillMails.js";
+import { pendingBills, utilityBillsFromDecoded, type DecodedUtilityBill, type UtilityProvider } from "./utilityBillMails.js";
+import { utilityArchiveSpec, utilityProviders, utilityStreamName, utilityStreamSpec } from "./utilityProviders.js";
 
 const argv = process.argv.slice(2);
 const dryRun = argv.includes("--dry-run");
@@ -54,18 +54,7 @@ function chileToday(): string {
 }
 
 /** The bill mailers: the utilities, then each configured building administration. */
-const PROVIDERS: readonly UtilityProvider[] = [
-  ...UTILITY_PROVIDERS,
-  ...loadHoaSenders().map((s) => ({
-    slug: s.provider,
-    from: s.from,
-    // One stream per sender: two senders may state one provider's statements (`hoa-mail.json`).
-    stream: `${s.provider}/${s.from}`,
-    wantSubject: (subject: string) => HOA_STATEMENT_SUBJECT.test(subject),
-    pdfAttachment: (filename: string) => HOA_UNIT_PDF.test(filename) || HOA_NOTES_PDF.test(filename),
-    decode: (mail: ArchivedMail) => decodeHoaStatement(mail, s.provider),
-  })),
-];
+const PROVIDERS = utilityProviders();
 
 type TaggedMail = { provider: UtilityProvider; mail: ArchivedMail };
 
@@ -76,15 +65,6 @@ function providerForFile(file: string): UtilityProvider {
   return p;
 }
 
-const archiveSpec = (p: UtilityProvider) => ({
-  from: p.from,
-  label: `${p.slug} bills`,
-  wantSubject: p.wantSubject,
-  ...(p.pdfAttachment ? { pdfAttachment: p.pdfAttachment } : {}),
-  dir: "utility-bill-mails",
-});
-
-/** What the send stored and what following the stored bills found (printed; the settle step fails on it). */
 function logAnswer(d: UtilityBillApplyDetails): void {
   log(`server: ${d.new_bills} new bill(s)`);
   for (const b of d.bills) {
@@ -102,10 +82,10 @@ function logAnswer(d: UtilityBillApplyDetails): void {
 /** The default run: every provider's stream, its pending bills sent in one envelope. */
 async function streamMain(session: MailSession): Promise<number> {
   const reads: { label: string; read: MailStreamRead }[] = [];
-  assertDistinctStreams(PROVIDERS.map((x) => `utility-bills/${x.stream ?? x.slug}`));
+  assertDistinctStreams(PROVIDERS.map(utilityStreamName));
   const mails: StreamMail<UtilityProvider>[] = [];
   for (const p of PROVIDERS) {
-    const spec = { ...archiveSpec(p), stream: `utility-bills/${p.stream ?? p.slug}`, bootstrapDays: DEFAULT_DAYS };
+    const spec = utilityStreamSpec(p, DEFAULT_DAYS);
     const read = await readMailStream(session, spec, { dryRun });
     reads.push({ label: spec.label, read });
     mails.push(...read.pending.map((pending) => ({ source: p, stream: spec.stream, label: spec.label, pending })));
@@ -164,7 +144,7 @@ async function windowMails(session: MailSession): Promise<{ mails: TaggedMail[];
   }
   const mails: TaggedMail[] = [];
   for (const p of PROVIDERS) {
-    const { file } = await archiveMails({ session, ...archiveSpec(p), fromYmd, toYmd, fileName: `${p.slug}-${fromYmd}_${toYmd}.json` });
+    const { file } = await archiveMails({ session, ...utilityArchiveSpec(p), fromYmd, toYmd, fileName: `${p.slug}-${fromYmd}_${toYmd}.json` });
     // json-ok: archiveMails wrote this file as ArchivedMail[] (mailFetcher.ts)
     mails.push(...(JSON.parse(fs.readFileSync(file, "utf8")) as ArchivedMail[]).map((mail) => ({ provider: p, mail })));
   }
