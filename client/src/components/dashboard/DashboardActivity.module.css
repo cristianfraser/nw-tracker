@@ -16,6 +16,19 @@
   min-height: 5rem;
 }
 
+/* The line's names start under the heading's: the rail's lanes and the dot (ActivityRail.module.css
+   `.lanes` 5px each, `.dotCell` 0.9em + 0.35em, in the rows' caption size) hang into the gutter
+   beside the periods, 0.75rem clear of them: where the gutter is narrower than that, the tile moves in
+   by the rest. */
+.feed {
+  --feed-hang: calc(var(--feed-lanes, 0) * 5px + 1.25 * var(--font-size-caption));
+  padding-inline-start: max(0px, calc(var(--feed-hang) + 0.75rem - var(--gutter)));
+}
+
+.rows {
+  margin-inline-start: calc(-1 * var(--feed-hang));
+}
+
 .head {
   display: flex;
   align-items: baseline;
@@ -35,7 +48,7 @@
 
 .rows {
   list-style: none;
-  margin-inline: 0;
+  margin-inline-end: 0;
   margin-bottom: 0;
   padding: 0;
   font-size: var(--font-size-caption);
@@ -51,7 +64,7 @@
 .link {
   display: flex;
   align-items: baseline;
-  gap: var(--space-xs);
+  gap: 0;
   color: inherit;
   text-decoration: none;
   border-radius: 2px;
@@ -99,6 +112,7 @@
   flex: 0 1 auto;
   min-width: 0;
   margin-inline-start: auto;
+  padding-inline-start: var(--space-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

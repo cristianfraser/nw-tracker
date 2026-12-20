@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import type { TFunction } from "i18next";
 import type { ActivityFeedLine } from "../../types";
@@ -51,7 +51,7 @@ export function DashboardActivityFeed() {
   const listRef = useRowArrivalAnimation(useFeedArrivals(lines));
 
   return (
-    <PageGridTile id="activity-feed" className={styles.feed}>
+    <PageGridTile id="activity-feed" className={styles.feed} style={{ "--feed-lanes": lanes } as CSSProperties}>
       <div className={styles.head}>
         <h2>
           <HeadingLink to={ACTIVITY_PATH}>{t("dashboard.activity.title")}</HeadingLink>
