@@ -688,6 +688,12 @@ button.annRow:hover {
   border-top: 1px solid var(--run-line);
   background: #0c1016;
 }
+/* A job's steps (or why it has none) sit under its name, as a tree: the job line's icon (16px) and
+   gap (0.55rem, `.jlLine`) further in, their dividers starting there too. */
+.jlBody > .steps,
+.jlBody > .jempty {
+  margin-inline-start: calc(16px + 0.55rem);
+}
 .chev {
   color: var(--muted);
   transition: transform 150ms var(--ease-out);
