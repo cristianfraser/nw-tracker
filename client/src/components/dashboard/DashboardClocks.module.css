@@ -160,15 +160,52 @@
   font-size: clamp(1rem, 24cqi, 1.1rem);
 }
 
-/* The phone: one line atop the page, above the activity banner, scrolling with it; sideways when
-   the clocks need more than the width. */
+/* The phone: one line atop the page, above the activity banner, scrolling with it (`ClockLine`):
+   equal parts, each clock centred, while they fit; else a marquee. Both, and the loading stand-in,
+   are one height. The side padding is the top strip's (`DashboardTopStrip`), which reaches the
+   window's edges. */
 .line {
-  gap: 1rem;
-  padding: 0.4rem 0.75rem;
-  overflow-x: auto;
-  scrollbar-width: none;
+  position: relative;
+  padding-inline: var(--top-strip-inline, 0.75rem);
   font-size: var(--font-size-card-meta);
   border-bottom: 1px solid var(--hairline);
+}
+
+.lineParts,
+.lineMarquee {
+  height: calc(1.4em + 0.8rem);
+}
+
+.lineParts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+}
+
+.lineParts .clock {
+  display: flex;
+  justify-content: center;
+}
+
+/* The marquee runs under the side padding to the window's edges. */
+.lineMarquee {
+  margin-inline: calc(-1 * var(--top-strip-inline, 0.75rem));
+}
+
+.lineMarquee .clock {
+  padding-right: 1.5rem;
+}
+
+/* The clocks at their widest, unseen, for the fit test. */
+.measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
 }
 
 .line .face {

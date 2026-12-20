@@ -1,0 +1,12 @@
+/* The phone's top strip (`DashboardTopStrip`): its lines glued to each other and to the window's
+   edges — out past the content's side margin, one grid item so no row gap falls between them. Each
+   line pads its text in by the margin plus its own inset, where it sat before. */
+.strip {
+  --top-strip-inline: calc(var(--margin-inline) + 0.75rem);
+  margin-inline: calc(-1 * var(--margin-inline));
+}
+
+/* Both lines with nothing to say: no row. */
+.strip:empty {
+  display: none;
+}

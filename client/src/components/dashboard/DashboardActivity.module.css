@@ -221,7 +221,7 @@
   align-items: center;
   gap: var(--space-xs);
   min-height: 44px;
-  padding-inline: 0.75rem;
+  padding-inline: var(--top-strip-inline, 0.75rem);
   font-size: var(--font-size-prose-sm);
   color: inherit;
   text-decoration: none;

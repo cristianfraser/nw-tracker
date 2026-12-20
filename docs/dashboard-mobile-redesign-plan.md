@@ -20,9 +20,12 @@ decisions are page F, `f-round2.html`; BRIEF.md holds the first round and a desi
 - **Clocks (D1, reduced):** each clock shows the city, the UTC offset and HH:MM, with no seconds. A clock
   dims while its market is closed, and its market details sit in a tooltip. Which clocks show is a
   setting: the owner gets Santiago and New York; the demo person also gets Seoul. On desktop they fill gap ①
-  (right of Investments in the first card row); on the phone they are one line under the ticker.
+  (right of Investments in the first card row); on the phone they are one line under the ticker: equal
+  parts with each clock centred while every clock fits its part, else a marquee slower than the ticker
+  (24 px/s against its 42), decided before paint from the clocks at their widest time.
 - **Activity:** on desktop, a short feed in gap ② (right of «Flows» in the rail). On the phone, only a
-  banner while a condition is open. The clock line and the banner scroll with the page. Only the ticker
+  banner while a condition is open. The clock line and the banner are one strip, glued together and out
+  to the window's edges, and scroll with the page. Only the ticker
   (and the bottom dock) are fixed.
 - **Order mechanism:** the page renders its tiles in the current tier's order (not CSS `order`), so focus
   and screen-reader order always match what is drawn.

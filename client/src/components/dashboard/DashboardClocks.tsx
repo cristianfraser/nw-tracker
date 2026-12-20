@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { cn } from "../../cn";
 import { clockFace, clockTooltipLines, shownClocks } from "../../dashboardClocks";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
@@ -6,6 +7,7 @@ import { useDashboardClocks } from "../../queries/hooks";
 import type { ClockFace, ClockHands } from "../../dashboardClocks";
 import type { DashboardClockDto } from "../../types";
 import { useMinuteNow } from "../../useMinuteNow";
+import { AppMarquee, MarqueeSlot } from "../layout/AppMarquee";
 import { Tooltip } from "../ui/Tooltip";
 import styles from "./DashboardClocks.module.css";
 
@@ -13,30 +15,37 @@ import styles from "./DashboardClocks.module.css";
  * The dashboard's world clocks (docs/dashboard-mobile-redesign-plan.md phase 4): each shown clock's
  * city and time (24 h or AM/PM, the viewer's setting; its UTC offset in the tooltip) on a shared minute tick, dimmed while its market is closed, its
  * market and the next open or close in a tooltip. `row` is the desktop's (beside the summary cards,
- * gap ①), `line` the phone's one line above the activity banner. Nothing while no clock is shown
- * (or before the list arrives: the clocks are an extra, nothing waits for them).
+ * gap ①), `line` the phone's one line above the activity banner (`ClockLine`). Nothing while no
+ * clock is shown (or before the list arrives: the clocks are an extra, nothing waits for them).
  */
 export function DashboardClocks({ variant }: { variant: "row" | "line" }) {
   const { t } = useTranslation();
   const { data, isPending } = useDashboardClocks();
   const nowMs = useMinuteNow();
-  const listClass = cn(styles.clocks, variant === "row" ? styles.row : styles.line);
   // While the list loads, the line keeps a clock's height (an invisible stand-in), so the page below
   // does not move down when the clocks arrive. A loaded list with no shown clock leaves no line.
   if (isPending) {
-    return (
-      <div className={listClass} aria-hidden="true">
-        <span className={cn(styles.clock, styles.standIn)}>
-          <ClockBody label="—" time="00:00" half={null} hands={{ hour: 0, minute: 0 }} offset="" />
-        </span>
+    const standIn = (
+      <span className={cn(styles.clock, styles.standIn)}>
+        <ClockBody label="—" time="00:00" half={null} hands={{ hour: 0, minute: 0 }} offset="" />
+      </span>
+    );
+    return variant === "row" ? (
+      <div className={cn(styles.clocks, styles.row)} aria-hidden="true">
+        {standIn}
+      </div>
+    ) : (
+      <div className={styles.line} aria-hidden="true">
+        <div className={cn(styles.clocks, styles.lineParts)}>{standIn}</div>
       </div>
     );
   }
   const clocks = data ? shownClocks(data.clocks) : [];
   if (clocks.length === 0) return null;
   const now = new Date(nowMs);
+  if (variant === "line") return <ClockLine clocks={clocks} now={now} />;
   return (
-    <ul className={listClass} aria-label={t("dashboard.clocks.title")}>
+    <ul className={cn(styles.clocks, styles.row)} aria-label={t("dashboard.clocks.title")}>
       {clocks.map((c) => (
         <DashboardClock key={c.id} clock={c} now={now} />
       ))}
@@ -44,15 +53,84 @@ export function DashboardClocks({ variant }: { variant: "row" | "line" }) {
   );
 }
 
-function DashboardClock({ clock, now }: { clock: DashboardClockDto; now: Date }) {
+/**
+ * The phone's clock line: the line split in as many equal parts as there are clocks, each clock
+ * centred in its part, while every clock fits its part with room to spare; else a marquee (slower
+ * than the market ticker above it). The choice is made before paint from a hidden set of the
+ * clocks at their widest («00:00», the same width as any time in the monospace digits), so a minute
+ * tick never changes it; only the line's width or the clocks do. Under reduced motion the marquee
+ * stands still and scrolls by hand (`AppMarquee`).
+ */
+function ClockLine({ clocks, now }: { clocks: DashboardClockDto[]; now: Date }) {
+  const { t } = useTranslation();
+  const { clockFormat } = useDisplayPreferences();
+  const lineRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const [fits, setFits] = useState(true);
+  useLayoutEffect(() => {
+    const line = lineRef.current;
+    const measure = measureRef.current;
+    if (line == null || measure == null) return;
+    const decide = () => {
+      const style = getComputedStyle(line);
+      const inner = line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const gap = parseFloat(style.fontSize) * CLOCK_PART_MIN_GAP_EM;
+      const widest = Math.max(0, ...[...measure.children].map((c) => c.getBoundingClientRect().width));
+      setFits(widest + gap <= inner / measure.children.length);
+    };
+    decide();
+    const observer = new ResizeObserver(decide);
+    observer.observe(line);
+    observer.observe(measure);
+    return () => observer.disconnect();
+  }, [clocks.length]);
+  return (
+    <div ref={lineRef} className={styles.line} role="group" aria-label={t("dashboard.clocks.title")}>
+      <div ref={measureRef} className={styles.measure} aria-hidden="true">
+        {clocks.map((c) => {
+          const face = clockFace(c, now, clockFormat);
+          return (
+            <span key={c.id} className={styles.clock}>
+              <ClockBody label={face.label} time={WIDEST_TIME} half={face.half} hands={face.hands} offset="" />
+            </span>
+          );
+        })}
+      </div>
+      {fits ? (
+        <ul className={cn(styles.clocks, styles.lineParts)}>
+          {clocks.map((c) => (
+            <DashboardClock key={c.id} clock={c} now={now} />
+          ))}
+        </ul>
+      ) : (
+        <AppMarquee speed={CLOCK_MARQUEE_SPEED} className={styles.lineMarquee}>
+          {clocks.map((c) => (
+            <DashboardClock key={c.id} clock={c} now={now} as="span" />
+          ))}
+        </AppMarquee>
+      )}
+    </div>
+  );
+}
+
+/** The room a clock leaves in its part, at least (em of the line's text). */
+const CLOCK_PART_MIN_GAP_EM = 1;
+/** The clock line's marquee speed (px/s): slower than the market ticker's 42 above it. */
+const CLOCK_MARQUEE_SPEED = 24;
+/** A time at its widest: the digits are monospace, so any 24-hour time, or a 12-hour one from 10:00. */
+const WIDEST_TIME = "00:00";
+
+function DashboardClock({ clock, now, as: Item = "li" }: { clock: DashboardClockDto; now: Date; as?: "li" | "span" }) {
   const { t } = useTranslation();
   const { clockFormat } = useDisplayPreferences();
   const face = clockFace(clock, now, clockFormat);
   const lines = clockTooltipLines(clock, now, clockFormat, t);
   // A clock's reading for a screen reader: the city, its offset and time, then (described) the tooltip.
-  const body = <ClockBody label={face.label} time={face.time} half={face.half} hands={face.hands} offset={face.offset} />;
+  const body = (
+    <ClockBody label={face.label} time={face.time} half={face.half} hands={face.hands} offset={face.offset} slot={Item === "span"} />
+  );
   return (
-    <li className={cn(styles.clock, face.dimmed && styles.dimmed)}>
+    <Item className={cn(styles.clock, face.dimmed && styles.dimmed)}>
       <Tooltip
         content={
           <span className={styles.tip}>
@@ -67,19 +145,26 @@ function DashboardClock({ clock, now }: { clock: DashboardClockDto; now: Date })
       >
         {body}
       </Tooltip>
-    </li>
+    </Item>
   );
 }
 
-/** A clock's face: the analog dial, then the city over the time. */
+/** A clock's face: the analog dial, then the city over the time (`slot`: in a marquee, its width held while it scrolls). */
 function ClockBody({
   label,
   time,
   half,
   hands,
   offset,
-}: Pick<ClockFace, "label" | "time" | "half" | "hands" | "offset">) {
+  slot = false,
+}: Pick<ClockFace, "label" | "time" | "half" | "hands" | "offset"> & { slot?: boolean }) {
   const { t } = useTranslation();
+  const reading = (
+    <span className={cn("mono", styles.time)}>
+      <BlinkingTime time={time} />
+      {half != null ? <span className={styles.half}>{t(`dashboard.clocks.${half}`)}</span> : null}
+    </span>
+  );
   return (
     <span className={styles.face}>
       <AnalogFace hands={hands} />
@@ -88,10 +173,7 @@ function ClockBody({
           <span className={styles.city}>{label}</span>
           <span className="visually-hidden">{offset}</span>
         </span>
-        <span className={cn("mono", styles.time)}>
-          <BlinkingTime time={time} />
-          {half != null ? <span className={styles.half}>{t(`dashboard.clocks.${half}`)}</span> : null}
-        </span>
+        {slot ? <MarqueeSlot>{reading}</MarqueeSlot> : reading}
       </span>
     </span>
   );
