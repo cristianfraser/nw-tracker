@@ -69,10 +69,11 @@
   --row-arrival-tint: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
-/* A line: rail and dot, its time, the name, the right text (the gate's step, the wait). */
+/* A line, two columns: the rail and dot, centred on the line; then its time over its name and right
+   text (the gate's step, the wait). */
 .link {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0;
   color: inherit;
   text-decoration: none;
@@ -88,15 +89,27 @@
   text-decoration-color: var(--muted);
 }
 
-/* When the line happened, in the figures' face: it never gives way, the name does. */
+.body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-block: 0.15rem;
+}
+
+/* When the line happened, small, in the figures' face. */
 .time {
-  flex: none;
-  min-width: 5ch; /* «HH:MM»: a weekday line's name starts where a today line's does */
-  margin-inline-end: 0.5em;
   font-family: var(--font-mono);
-  font-size: var(--font-size-card-meta);
+  font-size: 0.75em;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
+}
+
+.main {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
 }
 
 /* The name keeps its room first; the right text gives way before it (a narrow rail). */

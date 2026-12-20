@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { TFunction } from "i18next";
 import type { ActivityFeedLine } from "../../types";
@@ -35,9 +35,18 @@ function jobLineRight(t: TFunction, line: JobLine): { text: string; tone: "run" 
   return null;
 }
 
-/** A line's time, after its dot: when the job ended, started or arrived, or since when the condition is open (`HH:MM` today, else the weekday or the day). */
-function LineTime({ at }: { at: string }) {
-  return <span className={styles.time}>{formatWhenShort(at)}</span>;
+/**
+ * A line's second column, beside its rail and dot: its time on a small first row — when the job
+ * ended, started or arrived, or since when the condition is open (`HH:MM` today, else the weekday or
+ * the day) —, then its name and right text.
+ */
+function LineBody({ at, children }: { at: string; children: ReactNode }) {
+  return (
+    <span className={styles.body}>
+      <span className={styles.time}>{formatWhenShort(at)}</span>
+      <span className={styles.main}>{children}</span>
+    </span>
+  );
 }
 
 /**
@@ -110,11 +119,12 @@ function ActivityFeedLineRow({ line, lanes }: { line: ActivityFeedLine; lanes: n
       <li className={styles.row} data-arrival-key={feedLineKey(line)}>
         <Link to={ACTIVITY_PATH} className={styles.link}>
           <ActivityRailCells rail={line.rail} lanes={lanes} dot="condition" />
-          <LineTime at={line.since} />
-          <Tooltip content={t("dashboard.activity.since", { time: formatWhen(line.since) })}>
-            <span className={cn(styles.text, styles.condition)}>{line.title}</span>
-          </Tooltip>
-          {line.more > 0 ? <span className={cn(styles.right, styles.bad)}>{t("dashboard.activity.more", { count: line.more })}</span> : null}
+          <LineBody at={line.since}>
+            <Tooltip content={t("dashboard.activity.since", { time: formatWhen(line.since) })}>
+              <span className={cn(styles.text, styles.condition)}>{line.title}</span>
+            </Tooltip>
+            {line.more > 0 ? <span className={cn(styles.right, styles.bad)}>{t("dashboard.activity.more", { count: line.more })}</span> : null}
+          </LineBody>
         </Link>
       </li>
     );
@@ -125,14 +135,15 @@ function ActivityFeedLineRow({ line, lanes }: { line: ActivityFeedLine; lanes: n
     <li className={styles.row} data-arrival-key={feedLineKey(line)}>
       <Link to={activityJobHref(line.job_id)} className={styles.link}>
         <ActivityRailCells rail={line.rail} lanes={lanes} dot={jobRailDot(line.status, line.failed_steps)} />
-        <LineTime at={line.at} />
-        <Tooltip content={[`${label} #${line.job_id}`, right?.text, formatWhen(line.at)].filter(Boolean).join(" · ")}>
-          <span className={cn(styles.text, line.status === "queued" && styles.queued)}>
-            {label}
-            {line.subject && line.kind_slug !== "ingest_unit" ? <span className={styles.subject}>{line.subject}</span> : null}
-          </span>
-        </Tooltip>
-        {right ? <span className={cn(styles.right, styles[right.tone])}>{right.text}</span> : null}
+        <LineBody at={line.at}>
+          <Tooltip content={[`${label} #${line.job_id}`, right?.text, formatWhen(line.at)].filter(Boolean).join(" · ")}>
+            <span className={cn(styles.text, line.status === "queued" && styles.queued)}>
+              {label}
+              {line.subject && line.kind_slug !== "ingest_unit" ? <span className={styles.subject}>{line.subject}</span> : null}
+            </span>
+          </Tooltip>
+          {right ? <span className={cn(styles.right, styles[right.tone])}>{right.text}</span> : null}
+        </LineBody>
       </Link>
     </li>
   );
