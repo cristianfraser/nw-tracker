@@ -9,6 +9,11 @@ WRONG_CLAVE_PATTERNS: UNVERIFIED wording. No real wrong-clave page has been capt
 are guesses at a narrow set of phrases that name the credential. Anything that does not match is
 "transient": no latch, a clear message, diagnostics saved. When a real wrong-clave page is seen,
 add its exact wording here (the diagnostics file login-rejected.txt holds the page text).
+
+`login_answer_verdict` reads the bank's own answer to the login request (`loginCaptcha` on
+api-ssff.retailcard.cl), which says more than the page: on 2026-12-19 and 12-20 at ~01:30 the bank
+answered 200 with a session token while the page stayed on /login, waiting a minute on the site's
+`mora` call (answered 500), and went to the dashboard two seconds after the fetcher gave up.
 """
 
 from __future__ import annotations
@@ -43,3 +48,21 @@ def classify_login_failure(text: str) -> str:
         if re.search(pattern, folded):
             return "wrong_clave"
     return "transient"
+
+
+def login_answer_verdict(answer: object) -> str:
+    """The bank's answer to the login request (`{"status", "body"}` as the fetcher keeps it, or None).
+
+    'accepted' — 200 with a session token: the clave was accepted, whatever the page shows;
+    'unanswered' — no answer arrived: the clave was never judged;
+    'answered' — any other answer: possibly a refusal, read by the page text instead.
+    Only token presence is read, never its value.
+    """
+    if answer is None:
+        return "unanswered"
+    if not isinstance(answer, dict):
+        return "answered"
+    body = answer.get("body")
+    if answer.get("status") == 200 and isinstance(body, dict) and body.get("access_token"):
+        return "accepted"
+    return "answered"

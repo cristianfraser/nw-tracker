@@ -215,8 +215,11 @@ describe("a step's keyed notices", () => {
 });
 
 describe("a step's failure class from its exit status", () => {
-  it("states Lider BCI's Turnstile exit as a challenge token", () => {
-    expect(atomCommand(ATOMS.liderSession, "hourly").exitClasses).toEqual({ 3: { class: "transient", kind: "challenge_token" } });
+  it("states Lider BCI's Turnstile exit as a challenge token and its login stall as a timeout", () => {
+    expect(atomCommand(ATOMS.liderSession, "hourly").exitClasses).toEqual({
+      3: { class: "transient", kind: "challenge_token" },
+      4: { class: "transient", kind: "timeout" },
+    });
   });
 
   it("records the exit status's class on the failed step", async () => {

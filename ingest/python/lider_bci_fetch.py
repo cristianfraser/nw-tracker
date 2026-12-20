@@ -17,6 +17,11 @@ Modes:
 Safety, since the bank blocks the clave after 3 failed logins:
   * the form is sent once, and only when the Turnstile token is issued, both fields hold exactly
     what was typed and the button is enabled;
+  * a login that stays on /login past its wait is judged by the bank's own answer first
+    (`login_answer_verdict`): a login the bank accepted (`loginCaptcha` 200 with a token) is waited
+    for once more and then the dashboard is opened once — never a second login, so the clave is
+    still presented once; a stall with no refusal (accepted, or never answered) exits 4, a transient
+    failure the runner classifies as a timeout (atoms.ts);
   * a login that stays on /login writes cfraser/.lider-login-rejected.json ONLY when the page
     states a wrong credential (`lider_login_failure.classify_login_failure`, unverified wording);
     later runs then refuse to log in until the Keychain item is newer than the rejection (or
@@ -48,7 +53,7 @@ from typing import Any
 from scrapling.fetchers import StealthySession
 
 from lider_browser_cache import clear_http_cache
-from lider_login_failure import classify_login_failure
+from lider_login_failure import classify_login_failure, login_answer_verdict
 from lider_trace import LiderTrace, balances_requests, bank_endpoints_seen, page_reads
 
 REPO = Path(__file__).resolve().parents[2]
@@ -60,6 +65,9 @@ TURNSTILE_RETRY_HOURS = 20
 FEED_DIR = CFRASER / "lider-card-feed"
 DIAGNOSTICS = CFRASER / "scraper-diagnostics"
 EXIT_TURNSTILE = 3
+# The login stalled with no refusal: the bank accepted it (or never answered) and the page never
+# left /login. Transient (ingest/src/runner/atoms.ts `LIDER_LOGIN_STALL_EXIT_CODE`).
+EXIT_LOGIN_STALL = 4
 PROFILE_DIR = CFRASER / ".lider-browser-profile"
 CAPTURES = CFRASER / "lider-captures"
 
@@ -72,6 +80,11 @@ DASHBOARD_URL = f"{ORIGIN}/private-home/dashboard"
 # the answer arrives loses it: the listing then proves nothing (no cupo identity). Seconds the
 # dashboard is given for it, after the 4 s the promotional modal needs.
 BALANCES_WAIT_SECONDS = 20
+# The page's own wait for the login to leave /login, then the extra wait given to a login the bank
+# accepted (the site's `mora` call has held the page a full minute at night), then the dashboard.
+LOGIN_NAVIGATION_SECONDS = 60
+LOGIN_ACCEPTED_EXTRA_SECONDS = 60
+LOGIN_DASHBOARD_SECONDS = 30
 
 SEL_RUT = 'input[placeholder="Rut" i]'
 SEL_PASS = 'input[formcontrolname="pass"]'
@@ -145,11 +158,17 @@ class TurnstileFailed(RuntimeError):
     pass
 
 
+class LoginStalled(RuntimeError):
+    """The page never left /login and nothing refused the clave (exit `EXIT_LOGIN_STALL`)."""
+
+
 # The feed's endpoints (last path segment on api-ssff.retailcard.cl/ssff-api-creditcard/api/).
 EP_NATIONAL = "movfacturarpesos"
 EP_INTERNATIONAL_PREFIX = "movfacturar"
 EP_BALANCES = "consultasaldos"
 EP_HEADER = "consultadatoscabecera"
+# The login request (api-ssff.retailcard.cl/ssff-api-auth-manager/v3/loginCaptcha).
+EP_LOGIN = "loginCaptcha"
 
 
 def endpoint_name(url: str) -> str:
@@ -246,6 +265,9 @@ def main() -> None:
             body = response.json()
         except Exception:
             return
+        if "retailcard.cl" in url and endpoint_name(url) == EP_LOGIN:
+            # Kept in memory for `login_answer_verdict` in every mode (only token presence is read).
+            latest[EP_LOGIN] = {"status": response.status, "body": body}
         if feed:
             if "retailcard.cl" in url:
                 ep = endpoint_name(url)
@@ -274,6 +296,8 @@ def main() -> None:
             result["error"] = f"{type(e).__name__}: {e}"
             if isinstance(e, TurnstileFailed):
                 result["turnstile_failed"] = True
+            if isinstance(e, LoginStalled):
+                result["login_stalled"] = True
             try:
                 shot(page, "error", always=True)
                 (out_dir / "error-page.txt").write_text(page.inner_text("body"))
@@ -287,6 +311,57 @@ def main() -> None:
         result["balances_requests"] = balances_requests(TRACE.lines, EP_BALANCES)
         result["bank_endpoints_seen"] = bank_endpoints_seen(TRACE.lines, BANK_API_HOST)
         log(f"{EP_BALANCES}: {len(result['balances_requests'])} request event(s) this session; trace {result.get('trace')}")
+
+    def left_login(page: Any, seconds: float) -> bool:
+        try:
+            page.wait_for_url(lambda u: "/login" not in u, timeout=seconds * 1000)
+            return True
+        except Exception:
+            return False
+
+    def settle_accepted_login(page: Any) -> None:
+        """The bank accepted the login but the page is still on /login: wait once more, then open the
+        dashboard once. Never a second login: the clave is presented once."""
+        log(f"the bank accepted the login but the page is still on /login after {LOGIN_NAVIGATION_SECONDS} s "
+            f"— waiting {LOGIN_ACCEPTED_EXTRA_SECONDS} s more")
+        if left_login(page, LOGIN_ACCEPTED_EXTRA_SECONDS):
+            result["login_settled"] = "waited"
+            return
+        shot(page, "login-accepted-stalled", always=True)
+        log("still on /login — opening the dashboard once")
+        page.goto(DASHBOARD_URL, wait_until="domcontentloaded")
+        if left_login(page, LOGIN_DASHBOARD_SECONDS):
+            result["login_settled"] = "dashboard"
+            return
+        stage_end(page, "login", False)
+        raise LoginStalled(
+            "the bank accepted the login (loginCaptcha 200) but the page never left /login, "
+            "also after opening the dashboard; NOT latched"
+        )
+
+    def login_failed(page: Any, verdict: str) -> None:
+        text = page.inner_text("body")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "login-rejected.txt").write_text(text)
+        shot(page, "login-rejected", always=True)
+        stage_end(page, "login", False)
+        message = " ".join(text.split())[:300]
+        if classify_login_failure(text) == "wrong_clave":
+            LATCH_PATH.write_text(json.dumps({
+                "rejected_at": datetime.now(timezone.utc).isoformat(),
+                "message": message,
+            }, ensure_ascii=False, indent=2))
+            raise RuntimeError("the bank rejected the clave; latched further logins")
+        log(f"login failure not recognised as a wrong clave (no latch); page text: {message!r}")
+        if verdict == "unanswered":
+            raise LoginStalled(
+                "still on /login after submitting and the bank never answered the login; "
+                "NOT latched, see login-rejected.txt and the screenshot"
+            )
+        raise RuntimeError(
+            "still on /login after submitting, the bank answered the login without a session and the "
+            "page does not state a wrong clave; NOT latched, see login-rejected.txt and the screenshot"
+        )
 
     def run(page: Any) -> None:
         page.on("request", observe(on_request))
@@ -342,27 +417,13 @@ def main() -> None:
                 return
 
             submit_btn.click()
-            try:
-                page.wait_for_url(lambda u: "/login" not in u, timeout=60_000)
-            except Exception:
-                text = page.inner_text("body")
-                out_dir.mkdir(parents=True, exist_ok=True)
-                (out_dir / "login-rejected.txt").write_text(text)
-                shot(page, "login-rejected", always=True)
-                stage_end(page, "login", False)
-                message = " ".join(text.split())[:300]
-                if classify_login_failure(text) == "wrong_clave":
-                    LATCH_PATH.write_text(json.dumps({
-                        "rejected_at": datetime.now(timezone.utc).isoformat(),
-                        "message": message,
-                    }, ensure_ascii=False, indent=2))
-                    raise RuntimeError("the bank rejected the clave; latched further logins")
-                log(f"login failure not recognised as a wrong clave (no latch); page text: {message!r}")
-                raise RuntimeError(
-                    "still on /login after submitting, page does not state a wrong clave "
-                    "(transient site error?); NOT latched, see login-rejected.txt and the screenshot"
-                )
-            result["logged_in"] = True
+            if not left_login(page, LOGIN_NAVIGATION_SECONDS):
+                verdict = login_answer_verdict(latest.get(EP_LOGIN))
+                result["login_answer"] = verdict
+                if verdict == "accepted":
+                    settle_accepted_login(page)
+                else:
+                    login_failed(page, verdict)
             log(f"logged in: {page.url}")
             stage_end(page, "login", True)
             TRACE.step = "dashboard"
@@ -490,6 +551,9 @@ def main() -> None:
         }, ensure_ascii=False, indent=2))
         summary(result, ok=False, reason="turnstile_failed")
         sys.exit(EXIT_TURNSTILE)
+    if result.get("login_stalled"):
+        summary(result, ok=False, reason=result["error"])
+        sys.exit(EXIT_LOGIN_STALL)
     if result.get("logged_in") and TURNSTILE_LATCH_PATH.exists():
         TURNSTILE_LATCH_PATH.unlink()
 

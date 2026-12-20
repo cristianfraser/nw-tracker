@@ -8,7 +8,7 @@ import {
   type LiderState,
 } from "nw-tracker-contracts";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
-import { ATOMS, LIDER_TURNSTILE_EXIT_CODE, runAtom, skipAtom } from "./atoms.js";
+import { ATOMS, LIDER_LOGIN_STALL_EXIT_CODE, LIDER_TURNSTILE_EXIT_CODE, runAtom, skipAtom } from "./atoms.js";
 import type { StepRunner } from "./steps.js";
 
 /**
@@ -115,7 +115,9 @@ export async function runLiderFetch(
     ? { mode, outcome: "ok", note: null }
     : fetched.code === LIDER_TURNSTILE_EXIT_CODE
       ? { mode, outcome: "turnstile", note: "Cloudflare Turnstile did not pass" }
-      : { mode, outcome: "failed", note: fetched.timedOut ? "timed out" : `exit ${fetched.code}` };
+      : fetched.code === LIDER_LOGIN_STALL_EXIT_CODE
+        ? { mode, outcome: "failed", note: "login stalled on /login (no refusal)" }
+        : { mode, outcome: "failed", note: fetched.timedOut ? "timed out" : `exit ${fetched.code}` };
   opts.record(outcome);
   return outcome;
 }

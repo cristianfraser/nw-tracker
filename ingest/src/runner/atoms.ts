@@ -11,6 +11,8 @@ import type { AtomResource, IngestCommand, StepOutcome, StepRunner } from "./ste
 
 /** `fetch:lider-bci`'s exit status when Cloudflare's Turnstile did not pass (or its latch refused the read). */
 export const LIDER_TURNSTILE_EXIT_CODE = 3;
+/** The Lider login stalled on /login with nothing refusing the clave (`EXIT_LOGIN_STALL`, lider_bci_fetch.py). */
+export const LIDER_LOGIN_STALL_EXIT_CODE = 4;
 
 /**
  * The atoms: every step the two polls run, declared once (docs/ingest-polls-plan.md, «Atom
@@ -177,14 +179,18 @@ export const ATOMS = {
     run: form(DAILY, "Santander USD movements"),
     dry: form(DAILY, dryLabel("Santander USD movements"), "--dry-run"),
   }),
-  // Turnstile issued no token (or its latch refused the read): the fetcher (Python) says so by its exit status.
+  // Turnstile issued no token (or its latch refused the read), or the login stalled on /login with
+  // nothing refusing the clave: the fetcher (Python) says so by its exit status.
   liderSession: defineAtom({
     id: "lider-session",
     script: "fetch:lider-bci",
     resource: "lider-session",
     timeoutMs: BANK_SESSION_TIMEOUT_MS,
     provides: ["lider-listing"],
-    exitClasses: { [LIDER_TURNSTILE_EXIT_CODE]: { class: "transient", kind: "challenge_token" } },
+    exitClasses: {
+      [LIDER_TURNSTILE_EXIT_CODE]: { class: "transient", kind: "challenge_token" },
+      [LIDER_LOGIN_STALL_EXIT_CODE]: { class: "transient", kind: "timeout" },
+    },
   }, {
     hourly: form(HOURLY, "fetch Lider BCI (hourly)"),
     // The daily poll retries past the Turnstile latch once a day (never past a rejected clave).
