@@ -63,10 +63,12 @@ CREATE INDEX idx_ingest_runs_recorded ON ingest_runs (kind, recorded_at) WHERE r
 ;
 
 -- The hourly poll's mail units moved to the mail poll: a condition raised for one of them can no
--- longer be resolved by an hourly run (no hourly run has that unit), and a queued unit run of one
--- names a unit the hourly table lost. The mail poll's own runs raise their own keys from now on.
+-- longer be resolved by an hourly run (no hourly run has that unit), and a unit that kept its id
+-- lost its mail steps, whose failed labels would never pass there again. Every open hourly unit
+-- key is resolved; a real failure is raised again by the next hourly run. A queued unit run of a
+-- moved unit names a unit the hourly table lost.
 UPDATE app_messages SET resolved_at = datetime('now'), resolved_by = 'check'
-WHERE resolved_at IS NULL AND condition_key IN ('ingest-unit:hourly:mail', 'ingest-unit:hourly:metlife-receipts', 'ingest-unit:hourly:racional');
+WHERE resolved_at IS NULL AND condition_key LIKE 'ingest-unit:hourly:%';
 
 UPDATE jobs SET status = 'superseded', finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 WHERE kind = 'ingest.unit' AND status = 'queued'

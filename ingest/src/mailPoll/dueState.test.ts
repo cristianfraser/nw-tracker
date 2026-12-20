@@ -3,7 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
+  MAIL_ATOM_FLOOR_AHEAD_MINUTES,
   MAIL_ATOM_FLOOR_MINUTES,
+  MAIL_ATOM_RETRY_MINUTES,
   currentDueAtoms,
   dueAtoms,
   emptyMailDueState,
@@ -12,6 +14,7 @@ import {
   noteMatches,
   readMailDueState,
   recordMailRunOutcomes,
+  runStartDueAtoms,
   writeMailDueState,
 } from "./dueState.js";
 
@@ -60,13 +63,34 @@ describe("markAtomRan", () => {
     expect(dueAtoms(after, NOW, ["santander-docs"])).toEqual([]);
   });
 
-  it("a failed run leaves the command due", () => {
-    expect(markAtomRan(matched, "santander-docs", false, NOW)).toEqual(matched);
+  it("a failed run keeps its mail and holds the command back, then it is due again", () => {
+    const failed = markAtomRan(matched, "santander-docs", false, NOW);
+    expect(failed.matched).toEqual(matched.matched);
+    const at = (m: number) => new Date(NOW.getTime() + m * 60_000);
+    expect(dueAtoms(failed, at(2), ["santander-docs"])).toEqual([]);
+    expect(dueAtoms(failed, at(MAIL_ATOM_RETRY_MINUTES - 1), ["santander-docs"])).toEqual([]);
+    expect(dueAtoms(failed, at(MAIL_ATOM_RETRY_MINUTES), ["santander-docs"])).toEqual([{ atom: "santander-docs", reason: "new mail (1)" }]);
+    // A good run afterwards lifts the hold.
+    const recovered = markAtomRan(failed, "santander-docs", true, at(MAIL_ATOM_RETRY_MINUTES));
+    expect(recovered.failed_at["santander-docs"]).toBeUndefined();
   });
 
   it("forgets handled UIDs after the memory window", () => {
     const after = markAtomRan(markAtomRan(matched, "santander-docs", true, NOW), "santander-docs", true, new Date(NOW.getTime() + 21 * 60_000));
     expect(after.handled_uids["santander-docs"]).toEqual([]);
+  });
+});
+
+describe("a run's start", () => {
+  it("takes the commands whose floor falls due within the look-ahead, the probe only those due now", () => {
+    const soon = minutesAgo(MAIL_ATOM_FLOOR_MINUTES - MAIL_ATOM_FLOOR_AHEAD_MINUTES);
+    const later = minutesAgo(MAIL_ATOM_FLOOR_MINUTES - MAIL_ATOM_FLOOR_AHEAD_MINUTES - 1);
+    const state = { ...emptyMailDueState(), last_ok: { "santander-docs": soon, "broker-fetch": later } };
+    expect(dueAtoms(state, NOW, ["santander-docs", "broker-fetch"])).toEqual([]);
+    expect(dueAtoms(state, NOW, ["santander-docs", "broker-fetch"], MAIL_ATOM_FLOOR_AHEAD_MINUTES).map((d) => d.atom)).toEqual(["santander-docs"]);
+    writeMailDueState(state);
+    expect(runStartDueAtoms(NOW).map((d) => d.atom)).toContain("santander-docs");
+    expect(currentDueAtoms(NOW).map((d) => d.atom)).not.toContain("santander-docs");
   });
 });
 
@@ -99,10 +123,11 @@ describe("state file", () => {
     expect(() => readMailDueState()).toThrow(/probe\.json/);
   });
 
-  it("the runner's outcomes are recorded and read back as due", () => {
+  it("the runner's outcomes are recorded: a good command is done, a failed one waits its hold", () => {
     recordMailRunOutcomes([{ atom: "santander-docs", ok: true }, { atom: "lider-boletas", ok: false }], NOW);
     const due = currentDueAtoms(NOW).map((d) => d.atom);
-    expect(due).toContain("lider-boletas");
+    expect(due).not.toContain("lider-boletas");
     expect(due).not.toContain("santander-docs");
+    expect(currentDueAtoms(new Date(NOW.getTime() + MAIL_ATOM_RETRY_MINUTES * 60_000)).map((d) => d.atom)).toContain("lider-boletas");
   });
 });

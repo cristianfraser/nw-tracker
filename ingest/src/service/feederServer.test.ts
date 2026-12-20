@@ -194,6 +194,18 @@ describe("POST /mail/due", () => {
     expect(await res.json()).toEqual({ error: "probe_failed", message: "imap down" });
   });
 
+  it("answers what the stored state makes due when the probe throws, naming the failure", async () => {
+    const s = await start({
+      mailDue: async () => {
+        throw new Error("imap down");
+      },
+      mailDueFallback: () => [{ atom: "broker-fetch", reason: "last good run 61 min ago" }],
+    });
+    const res = await ask(s.base);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ due: [{ atom: "broker-fetch", reason: "last good run 61 min ago" }], probe_error: "imap down" });
+  });
+
   it("concurrent calls share one probe", async () => {
     let probes = 0;
     let release: (a: MailDueAnswer) => void = () => {};

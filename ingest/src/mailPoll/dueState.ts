@@ -17,6 +17,15 @@ import { MAIL_POLL_ROUTES, type MailPollAtomId } from "./routes.js";
 /** A command whose last good run in the mail poll is this old (or that never ran) is due. */
 export const MAIL_ATOM_FLOOR_MINUTES = 60;
 
+/** A command whose last run failed waits this long before it is due again (its matched mail is kept). */
+export const MAIL_ATOM_RETRY_MINUTES = 15;
+
+/**
+ * When a run starts, a command whose floor falls due within this many minutes runs with it: the
+ * commands' floors stay together instead of drifting into one-command runs.
+ */
+export const MAIL_ATOM_FLOOR_AHEAD_MINUTES = 15;
+
 /** How long the probe remembers the UIDs it passed and the UIDs a run handled (covers Gmail's search-index lag). */
 export const MAIL_PROBE_MEMORY_MINUTES = 20;
 
@@ -37,6 +46,8 @@ const mailDueStateSchema = z
     handled_uids: z.record(z.string(), z.array(z.object({ uid: uidSchema, at: isoSchema }).strict())),
     /** The command's last good run in the mail poll. */
     last_ok: z.record(z.string(), isoSchema),
+    /** The command's last failed run, cleared by a good one: it holds the command back `MAIL_ATOM_RETRY_MINUTES`. */
+    failed_at: z.record(z.string(), isoSchema),
   })
   .strict();
 export type MailDueState = z.infer<typeof mailDueStateSchema>;
@@ -44,7 +55,7 @@ export type MailDueState = z.infer<typeof mailDueStateSchema>;
 export type DueAtom = { atom: MailPollAtomId; reason: string };
 
 export function emptyMailDueState(): MailDueState {
-  return { version: 1, uid_validity: null, through_uid: 0, uid_marks: [], matched: {}, handled_uids: {}, last_ok: {} };
+  return { version: 1, uid_validity: null, through_uid: 0, uid_marks: [], matched: {}, handled_uids: {}, last_ok: {}, failed_at: {} };
 }
 
 export function mailDueStateFile(): string {
@@ -66,10 +77,16 @@ export function writeMailDueState(state: MailDueState): void {
 
 const ALL_ATOMS = Object.keys(MAIL_POLL_ROUTES) as MailPollAtomId[];
 
-/** The commands due at `now`: new mail matched, else never ran, else last good run at least the floor ago. */
-export function dueAtoms(state: MailDueState, now: Date, atoms: readonly MailPollAtomId[] = ALL_ATOMS): DueAtom[] {
+/**
+ * The commands due at `now`: new mail matched, else never ran, else last good run at least the
+ * floor ago (`aheadMinutes` earlier: a run starting takes the commands about to be due). A command
+ * whose last run failed is held back `MAIL_ATOM_RETRY_MINUTES`, whatever else makes it due.
+ */
+export function dueAtoms(state: MailDueState, now: Date, atoms: readonly MailPollAtomId[] = ALL_ATOMS, aheadMinutes = 0): DueAtom[] {
   const out: DueAtom[] = [];
   for (const atom of atoms) {
+    const failed = state.failed_at[atom];
+    if (failed !== undefined && now.getTime() - Date.parse(failed) < MAIL_ATOM_RETRY_MINUTES * 60_000) continue;
     const matched = state.matched[atom];
     if (matched) {
       out.push({ atom, reason: `new mail (${matched.uids.length})` });
@@ -81,7 +98,7 @@ export function dueAtoms(state: MailDueState, now: Date, atoms: readonly MailPol
       continue;
     }
     const minutes = Math.floor((now.getTime() - Date.parse(ok)) / 60_000);
-    if (minutes >= MAIL_ATOM_FLOOR_MINUTES) out.push({ atom, reason: `last good run ${minutes} min ago` });
+    if (minutes >= MAIL_ATOM_FLOOR_MINUTES - aheadMinutes) out.push({ atom, reason: `last good run ${minutes} min ago` });
   }
   return out;
 }
@@ -91,9 +108,14 @@ function trimHandled(handled: { uid: number; at: string }[], now: Date): { uid: 
   return handled.filter((h) => Date.parse(h.at) >= from);
 }
 
-/** A command's run ended: a good one clears its matches (remembering their UIDs), a failed one leaves it due. */
+/**
+ * A command's run ended: a good one clears its matches (remembering their UIDs); a failed one keeps
+ * them and holds the command back `MAIL_ATOM_RETRY_MINUTES`, so a mail that keeps failing is tried
+ * every quarter hour, not at every probe.
+ */
 export function markAtomRan(state: MailDueState, atom: MailPollAtomId, ok: boolean, at: Date): MailDueState {
-  if (!ok) return state;
+  if (!ok) return { ...state, failed_at: { ...state.failed_at, [atom]: at.toISOString() } };
+  const { [atom]: _failed, ...failedRest } = state.failed_at;
   const { [atom]: matched, ...matchedRest } = state.matched;
   const handled = trimHandled(
     [...(state.handled_uids[atom] ?? []), ...(matched?.uids ?? []).map((uid) => ({ uid, at: at.toISOString() }))],
@@ -104,6 +126,7 @@ export function markAtomRan(state: MailDueState, atom: MailPollAtomId, ok: boole
     matched: matchedRest,
     handled_uids: { ...state.handled_uids, [atom]: handled },
     last_ok: { ...state.last_ok, [atom]: at.toISOString() },
+    failed_at: failedRest,
   };
 }
 
@@ -118,9 +141,14 @@ export function noteMatches(state: MailDueState, matches: ReadonlyMap<MailPollAt
   return { ...state, matched };
 }
 
-/** What the runner reads at the start of a mail run: the commands due now (it does not probe again). */
+/** What the probe's fallback answers when Gmail could not be read: the commands due now from the state alone. */
 export function currentDueAtoms(now: Date): DueAtom[] {
   return dueAtoms(readMailDueState(), now);
+}
+
+/** What the runner reads at the start of a mail run (it does not probe again): due now, or within the floor's look-ahead. */
+export function runStartDueAtoms(now: Date): DueAtom[] {
+  return dueAtoms(readMailDueState(), now, ALL_ATOMS, MAIL_ATOM_FLOOR_AHEAD_MINUTES);
 }
 
 /** What the runner records after a mail run: each command's outcome. */

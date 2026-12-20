@@ -3,7 +3,10 @@ import type { IngestRunCompletion, IngestRunRequest } from "nw-tracker-contracts
 import { HOURLY_RUN_CONDITION_KEY, NIGHTLY_RUN_CONDITION_KEY } from "./dailyRunLog.js";
 import { db } from "./db.js";
 import { enqueueIngestUnitRun, startManualIngestUnitRun, type FeederAnswer } from "./ingestRunScheduler.js";
-import { catalogRuns } from "./ingestCatalog.js";
+import { buildIngestCatalog, catalogRuns } from "./ingestCatalog.js";
+import { buildIngestRunPipeline } from "./ingestRunPipeline.js";
+import { buildJobQueuePayload } from "./jobQueueView.js";
+import { claimJob, completeJob, enqueueJob } from "./jobQueue.js";
 import { completeIngestRun, ingestRunById } from "./ingestRuns.js";
 import { jobById, listJobsByStatus } from "./jobQueue.js";
 import { jobQueueTick } from "./jobQueueExecutor.js";
@@ -152,5 +155,49 @@ describe("the catalog's runs of a poll", () => {
     const runs = catalogRuns("nightly");
     expect(runs.map((r) => r.kind)).toEqual(["unit", "nightly"]);
     expect(runs.every((r) => r.poll === null || r.poll === "nightly")).toBe(true);
+  });
+});
+
+describe("runs and jobs stored before the mail poll took the hourly's mail units", () => {
+  it("still draw: an hourly run naming mail, metlife-receipts and racional, and a finished hourly unit job for mail", () => {
+    const at = "2099-06-10T07:30:00.000Z";
+    const units = [
+      { id: "mail", label: "Mail fetchers", stage: "start", after: [], outcome: "ran" },
+      { id: "santander", label: "Santander balance poll", stage: "start", after: [], outcome: "ran" },
+      { id: "metlife-receipts", label: "MetLife receipts", stage: "settle", after: ["mail"], outcome: "ran" },
+      { id: "racional", label: "Racional", stage: "settle", after: ["mail"], outcome: "ran" },
+    ];
+    const steps = [
+      { label: "Santander e-mail documents", ok: true, seconds: 3, unit: "mail" },
+      { label: "Santander balance poll", ok: true, seconds: 30, unit: "santander" },
+      { label: "MetLife receipts", ok: true, seconds: 4, unit: "metlife-receipts" },
+      { label: "fetch Racional", ok: false, seconds: 9, unit: "racional" },
+    ];
+    const id = Number(
+      db
+        .prepare(
+          `INSERT INTO ingest_runs (kind, slot_at, status, reason, finished_at, recorded_at, steps_json, units_json, exit_code, failed_steps)
+           VALUES ('hourly', ?, 'failed', 'vitest-old-shape', ?, ?, ?, ?, 1, 1) RETURNING id`
+        )
+        .pluck()
+        .get(at, at, at, JSON.stringify(steps), JSON.stringify(units))
+    );
+    const row = ingestRunById(id)!;
+    const pipeline = buildIngestRunPipeline(row);
+    expect(pipeline.units.map((u) => u.id)).toEqual(["mail", "santander", "metlife-receipts", "racional"]);
+    // The catalog lists today's units only; the moved ones' history is not listed under the hourly.
+    const catalog = buildIngestCatalog({ nightly: [], hourly: [row], mail: [] });
+    const hourly = catalog.polls.find((p) => p.kind === "hourly")!;
+    expect(hourly.units.some((u) => u.id === "mail")).toBe(false);
+    expect(hourly.units.find((u) => u.id === "santander")?.last?.ok).toBe(true);
+
+    const { job } = enqueueJob(
+      { kind: "ingest.unit", dedupe_key: "ingest.unit:hourly:mail", payload: { slot: at, manual: true, poll: "hourly", unit: "mail" }, enqueued_by: "manual", reason: "r", not_before: new Date(at), stale_after: null },
+      new Date(at)
+    );
+    expect(claimJob(job.id, "vitest-old-shape", new Date(at))).toBe(true);
+    completeJob(job.id, { ok: true, result: null, error: null }, new Date(at));
+    const view = buildJobQueuePayload(new Date(at));
+    expect(view.recent.some((j) => j.id === job.id)).toBe(true);
   });
 });

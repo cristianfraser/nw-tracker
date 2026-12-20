@@ -18,7 +18,7 @@ import { INGEST_JOB_ENV } from "../serverApi.js";
 import { lastRunAt } from "../runGuard.js";
 import { lastSuccessfulSantanderFetchAt } from "../santander/fetchHistory.js";
 import { santanderLoginLatch } from "../santander/loginLatch.js";
-import { currentDueAtoms, recordMailRunOutcomes } from "../mailPoll/dueState.js";
+import { runStartDueAtoms, recordMailRunOutcomes } from "../mailPoll/dueState.js";
 import { runHourlyPoll } from "./hourlyPoll.js";
 import { runMailPoll } from "./mailPoll.js";
 import { liderVeto, readLiderState, recordLiderFetch } from "./liderState.js";
@@ -154,7 +154,7 @@ export async function runRequestedRun(
           ? await runMailPoll(x, {
               ...shared,
               manual,
-              due: new Map(currentDueAtoms(new Date()).map((d) => [d.atom, d.reason])),
+              due: new Map(runStartDueAtoms(new Date()).map((d) => [d.atom, d.reason])),
               recordOutcomes: (outcomes) => recordMailRunOutcomes(outcomes, new Date()),
             })
           : await runHourlyPoll(x, {

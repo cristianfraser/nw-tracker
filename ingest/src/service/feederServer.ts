@@ -57,6 +57,8 @@ export type FeederDeps = {
   groceryReceipts?: GroceryReceiptsDeps;
   /** The mail probe (`POST /mail/due`): which mail commands are due now; absent = 404. */
   mailDue?: () => Promise<MailDueAnswer>;
+  /** What is due from the stored state alone, answered when the probe fails (`MailDueAnswer.probe_error`). */
+  mailDueFallback?: (now: Date) => MailDueAnswer["due"];
 };
 
 /**
@@ -224,10 +226,18 @@ export function createFeederServer(deps: FeederDeps): { server: http.Server; cur
         probing ??= mailDue().finally(() => {
           probing = null;
         });
+        const started = Date.now();
         try {
           return send(res, 200, await probing);
         } catch (err) {
-          return send(res, 502, { error: "probe_failed", message: err instanceof Error ? err.message : String(err) });
+          const message = err instanceof Error ? err.message : String(err);
+          if (!deps.mailDueFallback) return send(res, 502, { error: "probe_failed", message });
+          try {
+            const answer: MailDueAnswer = { due: deps.mailDueFallback(new Date()), ms: Date.now() - started, probe_error: message.slice(0, 500) || "probe failed" };
+            return send(res, 200, answer);
+          } catch (fallbackErr) {
+            return send(res, 502, { error: "probe_failed", message: `${message}; state: ${fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)}` });
+          }
         }
       }
       if (req.method === "POST" && url.pathname.startsWith(`${FEEDER_PARSE_PATH}/`)) {

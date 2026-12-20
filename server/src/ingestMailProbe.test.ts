@@ -36,6 +36,12 @@ describe("the mail probe", () => {
     expect(job).toMatchObject({ kind: "ingest.mail", reason: "mail due: santander-docs (new mail (1)), broker-fetch (last good run 61 min ago)" });
   });
 
+  it("queues the run the stored state makes due when the probe failed, and says the probe failed", async () => {
+    const failed = probe({ due: [{ atom: "broker-fetch", reason: "last good run 61 min ago" }], ms: 5, probe_error: "imap down" });
+    expect(await mailProbeTick(AT, failed.ask)).toMatchObject({ action: "queued", probe_error: "imap down" });
+    expect(queuedByDedupeKey("ingest.mail")).not.toBeNull();
+  });
+
   it("does not ask while a mail run is queued or running, nor when the service is running one", async () => {
     await mailProbeTick(AT, probe({ due: [{ atom: "lider-statements", reason: "new mail (1)" }], ms: 1 }).ask);
     const queued = queuedByDedupeKey("ingest.mail");

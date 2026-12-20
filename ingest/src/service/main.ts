@@ -26,6 +26,7 @@ import {
   stageGroceryReceiptUpload,
 } from "../grocery/uploads.js";
 import { readRunGates, RUN_GATE_VARS } from "../runner/runGates.js";
+import { currentDueAtoms } from "../mailPoll/dueState.js";
 import { runMailProbeChild } from "../mailPoll/probeChild.js";
 import { parsePort } from "../numberArgs.js";
 
@@ -67,6 +68,7 @@ const { server } = createFeederServer({
   token: envValue("INGEST_TOKEN") ?? null,
   parse: PARSE_FORMATS,
   mailDue: () => runMailProbeChild(),
+  mailDueFallback: (now) => currentDueAtoms(now),
   groceryReceipts: {
     upload: (u) => stageGroceryReceiptUpload(u),
     list: () => listGroceryStagedReceipts(),

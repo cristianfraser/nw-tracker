@@ -65,6 +65,12 @@ export const mailDueAnswerSchema = z
     due: z.array(z.object({ atom: z.string().min(1), reason: z.string().min(1) }).strict()),
     /** How long the probe took, for the log. */
     ms: z.number().nonnegative(),
+    /**
+     * The probe failed: `due` is then what the stored state says without reading Gmail (the
+     * commands past their hourly floor), so a broken probe never stops the mail; the server still
+     * counts the tick as failed.
+     */
+    probe_error: z.string().min(1).optional(),
   })
   .strict();
 export type MailDueAnswer = z.infer<typeof mailDueAnswerSchema>;
