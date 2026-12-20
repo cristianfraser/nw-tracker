@@ -96,8 +96,8 @@ function AnalogFace({ hands }: { hands: ClockHands }) {
   return (
     <svg className={styles.analog} viewBox="-12 -12 24 24" aria-hidden="true">
       <circle r="11" className={styles.analogRim} />
-      <line y2="-5.5" transform={`rotate(${hands.hour})`} className={styles.analogHand} />
-      <line y2="-8.5" transform={`rotate(${hands.minute})`} className={styles.analogHand} />
+      <line y2="-3.8" transform={`rotate(${hands.hour})`} className={styles.analogHand} />
+      <line y2="-7.5" transform={`rotate(${hands.minute})`} className={styles.analogHand} />
       <circle r="1.1" className={styles.analogHub} />
     </svg>
   );

@@ -134,7 +134,7 @@
 
 .row .face {
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.25rem;
 }
 
 .row .reading {
@@ -161,7 +161,7 @@
 }
 
 .row .time {
-  font-size: clamp(1rem, 24cqi, 1.2rem);
+  font-size: clamp(1rem, 24cqi, 1.1rem);
 }
 
 /* The phone: one line atop the page, above the activity banner, scrolling with it; sideways when
