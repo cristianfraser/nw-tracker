@@ -93,7 +93,7 @@ describe("buildSidebarNavFromApi", () => {
     expect(flows?.children?.map((c) => c.id)).toEqual(["ingresos", "depositos", "gastos"]);
   });
 
-  it("marks net-worth groups with rows under them with a square and the expenses row with a triangle", () => {
+  it("marks main net-worth buckets with a square, deeper groups with none, and the expenses row with a triangle", () => {
     const leaf = (id: number) => ({ ...navNode(`acc.${id}`, `account_${id}`), account_id: id, color_rgb: "1,2,3" });
     const group = (id: string, children: NavTreeNodeDto[]) => ({ ...navNode(id, id, children), color_rgb: "10,20,30" });
     // SOXX: a sub-bucket listed beside Acciones' stocks, which opens like any group.
@@ -102,7 +102,8 @@ describe("buildSidebarNavFromApi", () => {
     const payload: SidebarNavResponse = {
       schema_version: DTO_SCHEMA_VERSIONS.sidebar_nav,
       dashboard: null,
-      main: [group("inversiones", [group("brokerage", [acciones])])],
+      // Inversiones is a hub the strip spreads into its children, so Brokerage is a main bucket too.
+      main: [{ ...group("inversiones", [group("brokerage", [acciones])]), group_kind: "nav_bucket" }],
       flows: group("flows", [navNode("ingresos", "ingresos"), { ...navNode("gastos", "flows_expenses"), route_path: "/flows/expenses" }]),
       calendar: null,
       projections: null,
@@ -113,12 +114,14 @@ describe("buildSidebarNavFromApi", () => {
     };
     const tree = buildSidebarNavFromApi(payload);
     const inversiones = tree.find((n) => n.id === "inversiones")!;
-    const accionesRow = inversiones.children![0]!.children![0]!;
+    const brokerageRow = inversiones.children![0]!;
+    const accionesRow = brokerageRow.children![0]!;
     expect(inversiones.marker?.shape).toBe("square");
-    expect(accionesRow.marker?.shape).toBe("square");
+    expect(brokerageRow.marker?.shape).toBe("square");
+    expect(accionesRow.marker).toBeUndefined();
     expect(accionesRow.children!.map((c) => [c.id, c.marker?.shape ?? null])).toEqual([
       ["acc.1", null],
-      ["soxx", "square"],
+      ["soxx", null],
     ]);
     const flows = tree.find((n) => n.id === "flows")!;
     expect(flows.marker).toBeUndefined();

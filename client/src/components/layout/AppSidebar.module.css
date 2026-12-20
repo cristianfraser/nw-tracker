@@ -133,8 +133,8 @@
 }
 
 /* Open / close a group: a chevron hung in the margin left of the text, where a group's square
-   sits. Shown on hover or keyboard focus, and always while a group without a square is closed;
-   over a square it takes the square's place. */
+   sits. A group without a square always shows it; over a square it shows on hover or keyboard
+   focus and takes the square's place. */
 .toggle {
   position: absolute;
   top: 0;
@@ -176,7 +176,7 @@
 
 .row:hover .chevron,
 .row:has(:focus-visible) .chevron,
-.toggleCollapsed:not(.toggleOverMarker) .chevron {
+.toggle:not(.toggleOverMarker) .chevron {
   opacity: 1;
 }
 
@@ -185,13 +185,8 @@
   opacity: 0;
 }
 
-/* Touch screens have no hover: a group without a square always shows its chevron, and a group's
-   square stays and is itself the button. */
+/* Touch screens have no hover: a group's square stays and is itself the button. */
 @media (hover: none) {
-  .toggle:not(.toggleOverMarker) .chevron {
-    opacity: 1;
-  }
-
   /* A tap leaves :hover on the row: these outrank the hover rules above. */
   .row .toggleOverMarker .chevron,
   .row:hover .toggleOverMarker .chevron,

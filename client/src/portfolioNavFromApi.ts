@@ -131,7 +131,7 @@ export function resolveDashboardBucketFromNavNode(node: NavTreeNodeDto): Dashboa
  * Hub the strip spreads into its children's cards (inversiones → brokerage + retirement).
  * The cash_eqs hub is a dashboard bucket itself and keeps its own card.
  */
-function isFlattenedStripHub(node: NavTreeNodeDto): boolean {
+export function isFlattenedStripHub(node: NavTreeNodeDto): boolean {
   return isNavHubNode(node) && node.slug !== "cash_eqs";
 }
 

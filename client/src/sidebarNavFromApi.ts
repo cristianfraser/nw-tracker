@@ -1,6 +1,7 @@
 import i18n from "./i18n";
 import { mutedPillBackgroundRgb, parseRgbTriplet } from "./chartColors";
 import { EXPENSES_FAVICON_SPEC, EXPENSES_ROUTE } from "./favicon";
+import { isFlattenedStripHub } from "./portfolioNavFromApi";
 import type { NavTreeNodeDto, SidebarNavResponse } from "./types";
 import { sortNavTreeLeavesFirst, type SidebarNavMarker, type SidebarNavNode } from "./sidebarNavTree";
 
@@ -69,8 +70,8 @@ export function visibleNavChildren(dtos: NavTreeNodeDto[]): NavTreeNodeDto[] {
 }
 
 /**
- * A row's mark: the expenses row shows its favicon's triangle; under the net-worth sections a group
- * with rows under it (`group`) its colour square, in its card pill's colour.
+ * A row's mark: the expenses row shows its favicon's triangle; a main net-worth bucket with rows
+ * under it (`group`) its colour square, in its card pill's colour.
  */
 function navNodeMarker(dto: NavTreeNodeDto, group: boolean): SidebarNavMarker | undefined {
   if (dto.route_path === EXPENSES_ROUTE) return { shape: "triangle-down", color: EXPENSES_FAVICON_SPEC.color };
@@ -82,10 +83,12 @@ function navNodeMarker(dto: NavTreeNodeDto, group: boolean): SidebarNavMarker | 
 /**
  * A sub-group listed beside accounts (Portafolio IPSA among Acciones' stocks) keeps the seeded
  * order and opens into its own rows like any group.
- * `markers`: under the net-worth sections, a group with rows under it (the rows that show a chevron)
- * carries its colour square.
+ * `markers`: a main bucket — a net-worth section, or a child of a hub the dashboard strip spreads
+ * into its children's cards (Inversiones → Brokerage, Retiro) — with rows under it carries its
+ * colour square; every group below one shows only its chevron.
  */
 function mapNode(dto: NavTreeNodeDto, markers = false): SidebarNavNode {
+  const childMarkers = markers && isFlattenedStripHub(dto);
   const visible = visibleNavChildren(dto.children);
   const mixed =
     visible.some((c) => c.account_id != null) && visible.some((c) => c.account_id == null);
@@ -93,8 +96,8 @@ function mapNode(dto: NavTreeNodeDto, markers = false): SidebarNavNode {
     visible.length === 0
       ? undefined
       : mixed
-        ? visible.map((c) => mapNode(c, markers))
-        : sortNavTreeLeavesFirst(visible).map((c) => mapNode(c, markers));
+        ? visible.map((c) => mapNode(c, childMarkers))
+        : sortNavTreeLeavesFirst(visible).map((c) => mapNode(c, childMarkers));
   const children = childDtos && childDtos.length > 0 ? childDtos : undefined;
   const holdsAccounts =
     children != null && visible.some((c) => c.account_id != null || c.expense_account_id != null);
