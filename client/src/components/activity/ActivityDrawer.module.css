@@ -12,7 +12,7 @@
 
 @media (min-width: 1100px) {
   :root {
-    --activity-drawer-w: clamp(26rem, 40vw, 42rem);
+    --activity-drawer-w: clamp(26rem, 45vw, 56rem);
   }
 
   /* The page's column gives the drawer its room, eased like the drawer. */
@@ -139,6 +139,12 @@
   flex-direction: column;
   gap: var(--space-md);
   font-size: var(--font-size-table);
+}
+
+/* The body scrolls, its parts never: a part that clips its own edges (the run graph's pane) would
+   otherwise shrink to the room left and hide its end. */
+.body > * {
+  flex-shrink: 0;
 }
 
 .actions:empty {
