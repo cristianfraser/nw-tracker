@@ -22,7 +22,7 @@ decisions are page F, `f-round2.html`; BRIEF.md holds the first round and a desi
   setting: the owner gets Santiago and New York; the demo person also gets Seoul. On desktop they fill gap ①
   (right of Investments in the first card row); on the phone they are one line under the ticker: each
   clock its own width, spread evenly (`space-evenly`) while they all fit, else a marquee slower than the ticker
-  (24 px/s against its 42), decided before paint from the clocks at their widest time.
+  (20 px/s against its 42), decided before paint from the clocks at their widest time.
 - **Activity:** on desktop, a short feed in gap ② (right of «Flows» in the rail). On the phone, only a
   banner while a condition is open. The clock line and the banner are one strip, glued together and out
   to the window's edges, and scroll with the page. Only the ticker

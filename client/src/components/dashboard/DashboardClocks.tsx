@@ -116,7 +116,7 @@ function ClockLine({ clocks, now }: { clocks: DashboardClockDto[]; now: Date }) 
 /** The space between two clocks, and at the line's ends, at least (em of the line's text). */
 const CLOCK_PART_MIN_GAP_EM = 1;
 /** The clock line's marquee speed (px/s): slower than the market ticker's 42 above it. */
-const CLOCK_MARQUEE_SPEED = 24;
+const CLOCK_MARQUEE_SPEED = 20;
 /** A time at its widest: the digits are monospace, so any 24-hour time, or a 12-hour one from 10:00. */
 const WIDEST_TIME = "00:00";
 
