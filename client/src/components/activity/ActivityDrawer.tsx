@@ -6,6 +6,7 @@ import { IngestRunPipelinePane } from "../sync/IngestRunPipelinePane";
 import { CloseButton } from "../ui/CloseButton";
 import type { ActivityTarget } from "./activityTarget";
 import { JobActions, JobFacts, JobStatusWords, jobKindLabel } from "./jobWords";
+import { JobSteps } from "./JobSteps";
 import styles from "./ActivityDrawer.module.css";
 
 function findJob(queue: JobQueueResponse | undefined, id: number): JobView | undefined {
@@ -74,6 +75,7 @@ export function ActivityDrawer({
             <div className={styles.actions}>
               <JobActions job={job} />
             </div>
+            <JobSteps job={job} />
             <JobFacts job={job} />
             {job.ingest_run ? <IngestRunPipelinePane key={job.ingest_run.id} runId={job.ingest_run.id} runStatus={job.ingest_run.status} /> : null}
             <section className={styles.messages}>

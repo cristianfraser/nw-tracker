@@ -4,7 +4,7 @@ import { DAILY_POLL_MESSAGE_TITLE, HOURLY_POLL_MESSAGE_TITLE, HOURLY_POLL_NOTICE
 import { db } from "./db.js";
 import { completeIngestRun, markIngestRunRequested } from "./ingestRuns.js";
 import { SCHEDULER_ENQUEUED_BY, enqueueIngestRun } from "./ingestRunScheduler.js";
-import { claimJob, jobById, markJobLost } from "./jobQueue.js";
+import { claimJob, completeJob, heartbeatJob, jobById, markJobLost } from "./jobQueue.js";
 import { buildJobQueuePayload, cancelQueuedJob, retryJob } from "./jobQueueView.js";
 import { buildActivityFeed } from "./activityFeed.js";
 import { enqueueClaimedJob } from "./jobClaims.js";
@@ -54,6 +54,26 @@ describe("linked rail and the activity feed", () => {
       [deploy.id, "end"],
     ]);
     expect(feed).toMatchObject({ lanes: 1, running: 2, queued: 1 });
+  });
+
+  it("serves the steps a worker heartbeats, counted, and a step still running when the job ended as stopped", () => {
+    const gate = enqueueClaimedJob({ kind: "deploy.gate", sha: SHA, reason: "main moved" }, T0).job;
+    claimJob(gate.id, "deploy-agent", at(1));
+    expect(buildJobQueuePayload(at(2)).running[0]).toMatchObject({ steps: null, step_count: null });
+    heartbeatJob(gate.id, at(2), "server lint", [
+      { name: "typecheck and conventions", state: "passed", seconds: 41 },
+      { name: "server lint", state: "running", seconds: null },
+      { name: "server tests", state: "pending", seconds: null },
+    ]);
+    // A heartbeat with progress alone keeps the steps.
+    heartbeatJob(gate.id, at(3), "server lint");
+    const running = buildJobQueuePayload(at(3)).running[0];
+    expect(running?.steps?.map((st) => st.state)).toEqual(["passed", "running", "pending"]);
+    expect(running?.step_count).toEqual({ passed: 1, total: 3 });
+
+    completeJob(gate.id, { ok: false, error: "the agent stopped" }, at(4));
+    const done = buildJobQueuePayload(at(4)).recent.find((j) => j.id === gate.id);
+    expect(done?.steps?.map((st) => st.state)).toEqual(["passed", "stopped", "pending"]);
   });
 
   it("drops a link the five lines cut, and puts the newest open condition first", () => {

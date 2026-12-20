@@ -1,4 +1,4 @@
-import type { IngestRunKind } from "nw-tracker-contracts";
+import type { IngestRunKind, JobStep } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { EXCLUSIVE_RESOURCE, coalesceQueued, leaseExpiresAt, type JobStatus, type QueuedJob, type RunningJob } from "./jobQueuePolicy.js";
 
@@ -100,6 +100,7 @@ export type JobRow = {
   error: string | null;
   /** What the worker last said it is doing (heartbeat), while running. */
   progress: string | null;
+  steps_json: string | null;
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
@@ -222,7 +223,7 @@ export function claimJob(id: number, worker: string, now: Date): boolean {
   return (
     db
       .prepare(
-        `UPDATE jobs SET status = 'running', worker = ?, claimed_at = ?, heartbeat_at = ?, started_at = ?, error = NULL, progress = NULL
+        `UPDATE jobs SET status = 'running', worker = ?, claimed_at = ?, heartbeat_at = ?, started_at = ?, error = NULL, progress = NULL, steps_json = NULL
          WHERE id = ? AND status = 'queued'`
       )
       .run(worker, at, at, at, id).changes === 1
@@ -234,17 +235,21 @@ export function claimJob(id: number, worker: string, now: Date): boolean {
  * lost) or its lease has already run out: the policy counts that job as lost from that instant
  * (another job, a deploy included, may have started since), so a late heartbeat must not bring
  * it back. Its report is still taken (`completeJob`). `progress`, when given, is what the worker is
- * doing now (shown on the job's row); a heartbeat without it keeps the last one.
+ * doing now (shown on the job's row) and `steps` its step list (the gate's checklist); a heartbeat
+ * without either keeps the last one.
  */
-export function heartbeatJob(id: number, now: Date, progress?: string): boolean {
+export function heartbeatJob(id: number, now: Date, progress?: string, steps?: readonly JobStep[]): boolean {
   const job = jobById(id);
   if (!job || job.status !== "running") return false;
   const [running] = runningForPolicy([job]);
   if (!running || leaseExpiresAt(running) <= now.getTime()) return false;
   return (
     db
-      .prepare(`UPDATE jobs SET heartbeat_at = ?, progress = COALESCE(?, progress) WHERE id = ? AND status = 'running'`)
-      .run(now.toISOString(), progress ?? null, id).changes === 1
+      .prepare(
+        `UPDATE jobs SET heartbeat_at = ?, progress = COALESCE(?, progress), steps_json = COALESCE(?, steps_json)
+         WHERE id = ? AND status = 'running'`
+      )
+      .run(now.toISOString(), progress ?? null, steps ? JSON.stringify(steps) : null, id).changes === 1
   );
 }
 

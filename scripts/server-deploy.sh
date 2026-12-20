@@ -137,13 +137,88 @@ for k in sys.argv[1].split("."):
 print("" if v is None else v)' "$1"; }
 
 # Keep the claimed job's lease (a deploy holds it 20 minutes without a heartbeat). The server
-# restarting in between is expected: a missed heartbeat is not an error. An argument is what the
-# job is doing now (the test gate's step), shown on its row.
+# restarting in between is expected: a missed heartbeat is not an error. The first argument is what
+# the job is doing now (the test gate's step), shown on its row; the second its step list as JSON
+# (`jobStepsSchema`, contracts jobs.ts), the job's checklist. A server that refuses the steps (one
+# older than this script) still gets the heartbeat without them, so the lease never lapses over it.
 job_heartbeat() {
   [[ -n "$JOB_ID" ]] || return 0
-  local body='{}'
-  [[ -n "${1:-}" ]] && body="$(/usr/bin/python3 -c 'import json,sys; print(json.dumps({"progress": sys.argv[1][:200]}))' "$1")"
-  jobs_api "/api/jobs/$JOB_ID/heartbeat" "$body" >/dev/null 2>&1 || true
+  local body
+  body="$(/usr/bin/python3 -c '
+import json, sys
+body = {}
+if sys.argv[1]: body["progress"] = sys.argv[1][:200]
+if sys.argv[2]: body["steps"] = json.loads(sys.argv[2])
+print(json.dumps(body))' "${1:-}" "${2:-}")"
+  if ! jobs_api "/api/jobs/$JOB_ID/heartbeat" "$body" >/dev/null 2>&1 && [[ -n "${2:-}" ]]; then
+    body="$(/usr/bin/python3 -c 'import json,sys; print(json.dumps({"progress": sys.argv[1][:200]} if sys.argv[1] else {}))' "${1:-}")"
+    jobs_api "/api/jobs/$JOB_ID/heartbeat" "$body" >/dev/null 2>&1 || true
+  fi
+  return 0
+}
+
+# The test gate's checklist, from its log: the plan it prints first (`gate: planned <name>`), then
+# each step's start (`== gate: <name> (<command>)`), pass (`== gate: <name> passed in <n> s`) or
+# failure (`gate: FAILED at <name>`). Empty while the gate has printed no plan (still setting up, or a
+# commit whose gate.sh predates the plan).
+gate_steps() {
+  /usr/bin/python3 - "$REPO/cfraser/deploy-gate.log" <<'PY'
+import json, re, sys
+names, state, seconds, prev_planned = [], {}, {}, False
+try:
+    lines = open(sys.argv[1], errors="replace").read().splitlines()
+except OSError:
+    lines = []
+for ln in lines:
+    if ln.startswith("gate: planned "):
+        if not prev_planned:
+            names, state, seconds = [], {}, {}
+        names.append(ln[len("gate: planned "):])
+        prev_planned = True
+        continue
+    prev_planned = False
+    m = re.match(r"^== gate: (.+) passed in (\d+) s$", ln)
+    if m:
+        state[m[1]], seconds[m[1]] = "passed", int(m[2])
+    elif ln.startswith("gate: FAILED at "):
+        state[ln[len("gate: FAILED at "):]] = "failed"
+    else:
+        for n in names:
+            if n not in state and ln.startswith(f"== gate: {n} ("):
+                state[n] = "running"
+if names:
+    print(json.dumps([{"name": n, "state": state.get(n, "pending"), "seconds": seconds.get(n)} for n in names]))
+PY
+}
+
+# The deploy's checklist: its steps in order, the one it is on, and each finished step's seconds.
+DEPLOY_STEPS=("snapshot" "fast-forward" "install and build" "migrations and instruments" "restart" "health check")
+DEPLOY_STEP_SECONDS=()
+deploy_at=-1
+deploy_step_started=0
+deploy_steps_json() { # state of the current step: running | passed | failed
+  /usr/bin/python3 -c '
+import json, sys
+names = sys.argv[3].split("\n")
+secs = sys.argv[4].split()
+at, current = int(sys.argv[1]), sys.argv[2]
+out = []
+for i, n in enumerate(names):
+    st = "passed" if i < at else current if i == at else "pending"
+    out.append({"name": n, "state": st, "seconds": int(secs[i]) if st == "passed" and i < len(secs) else None})
+print(json.dumps(out))' "$deploy_at" "$1" "$(printf '%s\n' "${DEPLOY_STEPS[@]}")" "${DEPLOY_STEP_SECONDS[*]:-}"
+}
+deploy_step() { # name: the step before it passed, this one runs; always succeeds
+  local i
+  (( deploy_at >= 0 )) && DEPLOY_STEP_SECONDS[deploy_at]=$((SECONDS - deploy_step_started))
+  for i in "${!DEPLOY_STEPS[@]}"; do [[ "${DEPLOY_STEPS[$i]}" == "$1" ]] && deploy_at=$i; done
+  deploy_step_started=$SECONDS
+  job_heartbeat "$1" "$(deploy_steps_json running)"
+}
+deploy_steps_end() { # passed | failed: the step it is on ends so (passed: every step passed)
+  DEPLOY_STEP_SECONDS[deploy_at]=$((SECONDS - deploy_step_started))
+  if [[ "$1" == passed ]]; then deploy_at=${#DEPLOY_STEPS[@]}; fi
+  job_heartbeat "" "$(deploy_steps_json "$1")"
 }
 
 # The step the test gate is on, from its log: a setup step (`== npm ci`, `== uv sync --frozen`,
@@ -175,13 +250,15 @@ run_gate() {
   last=$((SECONDS - 55))
   while kill -0 "$pid" 2>/dev/null; do
     if (( SECONDS - last >= 60 )); then
-      job_heartbeat "$(gate_progress)"
+      job_heartbeat "$(gate_progress)" "$(gate_steps)"
       last=$SECONDS
     fi
     sleep 5
   done
   wait "$pid" || gate_rc=$?
   GATE_PID=""
+  # The checklist as the gate left it, before the job is completed.
+  job_heartbeat "" "$(gate_steps)"
   gate_out="$(cat "$out_file")"
   rm -f "$out_file"
 }
@@ -658,15 +735,21 @@ release_demo_after_deploy() {
 STAGE=deploying
 log "Deploying $(git rev-parse --short=8 "$old") → $short"
 echo "$commits" | sed 's/^/    /' | tee -a "$LOG"
+deploy_step "snapshot"
 (cd server && npm run -s db:snapshot -- --label="before-deploy-$short") >>"$LOG" 2>&1
 # shellcheck disable=SC2012 # snapshot names carry no spaces (dbSnapshot.ts)
 SNAPSHOT="$(ls -t server/data/snapshots/*-before-deploy-"$short".db 2>/dev/null | head -1 || true)"
 SNAPSHOT="${SNAPSHOT:-server/data/snapshots/<timestamp>-before-deploy-$short.db}"
 # The migrations this deploy brings: they stay applied if it is rolled back (named in the notification).
 new_migrations="$(git diff --name-only --diff-filter=A "$old" "$new" -- server/migrations | sed 's|^server/migrations/||' | tr '\n' ' ')"
+deploy_step "fast-forward"
 git merge --ff-only --quiet "$new"
 
-if job_heartbeat && install_and_build "$changed" && job_heartbeat && stop_server_for_migrations && register_instruments && job_heartbeat && restart "$changed" activate && healthy_at "$new"; then
+if deploy_step "install and build" && install_and_build "$changed" \
+  && deploy_step "migrations and instruments" && stop_server_for_migrations && register_instruments \
+  && deploy_step "restart" && restart "$changed" activate \
+  && deploy_step "health check" && healthy_at "$new"; then
+  deploy_steps_end passed
   STAGE=finished
   prune_client_builds
   log "Deployed $short"
@@ -678,6 +761,7 @@ if job_heartbeat && install_and_build "$changed" && job_heartbeat && stop_server
 fi
 
 STAGE=finished
+deploy_steps_end failed
 log "Deploy of $short failed; rolling back to $(git rev-parse --short=8 "$old")"
 git reset --hard --quiet "$old"
 # No automatic database restore: requests may have written since the snapshot. The notification
@@ -690,6 +774,8 @@ old_short="$(git rev-parse --short=8 "$old")"
 if healthy_at "$old"; then
   outcome="was rolled back to $old_short"
   log "Rolled back to $old_short"
+  # The failed step again, now that a server answers (the first try may have found it restarting).
+  job_heartbeat "" "$(deploy_steps_json failed)"
   job_complete false "the server did not come back healthy on $short; rolled back"
 else
   outcome="was rolled back to $old_short, which did not come back healthy either (check cfraser/server.log)"

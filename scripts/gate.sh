@@ -48,6 +48,12 @@ STEPS=(
   "server tests|server|npm run -s test:vitest -w nw-tracker-server"
 )
 
+# The plan first, one line per step: the deploy agent reads it off the log, with each step's start,
+# pass and failure, into the test job's checklist (server-deploy.sh `gate_steps`).
+for step in "${STEPS[@]}"; do
+  echo "gate: planned ${step%%|*}"
+done
+
 started=$SECONDS
 for step in "${STEPS[@]}"; do
   name="${step%%|*}"

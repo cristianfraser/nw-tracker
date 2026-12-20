@@ -7,8 +7,9 @@ import { leaseExpiresAt, type JobWaitReason } from "./jobQueuePolicy.js";
 import { appMessagesByJob, type AppMessageRow } from "./appMessages.js";
 import { db } from "./db.js";
 import { notifyJobQueue } from "./jobQueueSignal.js";
-import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS } from "nw-tracker-contracts";
-import type { ActivityRail } from "nw-tracker-contracts/dto/sync";
+import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, jobStepsSchema } from "nw-tracker-contracts";
+import type { ActivityRail, JobStepView } from "nw-tracker-contracts/dto/sync";
+import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { activityRails } from "./activityRail.js";
 import { chileWallClockAt } from "./chileDate.js";
 
@@ -50,6 +51,8 @@ export type JobView = {
   waiting: JobWaitView | null;
   /** The commit (7 characters) of a test gate or deploy, the label of a unit run's unit; null for other kinds. */
   subject: string | null;
+  steps: JobStepView[] | null;
+  step_count: { passed: number; total: number } | null;
   /** The ingest run this job is (its outcome), when it has one. */
   ingest_run: { id: number; status: string; failed_steps: number | null } | null;
   /** The messages this job caused (`app_messages.job_id`), oldest first. */
@@ -94,6 +97,17 @@ export function jobWaitView(r: JobWaitReason): JobWaitView {
     case "busy":
       return { code: "busy", held_by: { id: r.held_by.id, kind_slug: kindSlug(r.held_by.kind) } };
   }
+}
+
+/**
+ * A job's steps as its worker last heartbeated them (the gate's checks), with the count of those
+ * passed; a step still running once the job ended (failed elsewhere, lost, cancelled) is `stopped`.
+ */
+function jobStepsView(j: Pick<JobRow, "id" | "status" | "steps_json">): Pick<JobView, "steps" | "step_count"> {
+  if (j.steps_json == null) return { steps: null, step_count: null };
+  const stored = parseJsonWith(jobStepsSchema, j.steps_json, `jobs.steps_json of job ${j.id}`);
+  const steps: JobStepView[] = stored.map((st) => ({ ...st, state: st.state === "running" && j.status !== "running" ? "stopped" : st.state }));
+  return { steps, step_count: { passed: steps.filter((st) => st.state === "passed").length, total: steps.length } };
 }
 
 /** A test gate's or deploy's commit, a unit run's unit label; null for other kinds. */
@@ -194,6 +208,7 @@ export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePaylo
       error: j.error,
       waiting: j.status === "queued" && waiting.has(j.id) ? jobWaitView(waiting.get(j.id)!) : null,
       subject: jobSubject(j),
+      ...jobStepsView(j),
       ingest_run: runs.get(j.id) ?? null,
       messages: own,
       notification_count: notifications.length,

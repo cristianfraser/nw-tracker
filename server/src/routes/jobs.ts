@@ -52,7 +52,7 @@ export function registerJobRoutes(app: express.Express, options: { auth?: Ingest
     if (!beat.success) {
       return refuse(res, 400, { error: "invalid_job_request", message: "Not a heartbeat.", issues: beat.error.issues });
     }
-    if (!heartbeatJob(id, new Date(), beat.data.progress)) {
+    if (!heartbeatJob(id, new Date(), beat.data.progress, beat.data.steps)) {
       const state = job.status === "running" ? "past its lease (lost)" : job.status;
       return refuse(res, 409, { error: "job_not_running", message: `Job ${id} is ${state}` });
     }

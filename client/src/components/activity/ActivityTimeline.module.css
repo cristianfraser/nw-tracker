@@ -104,6 +104,13 @@
   color: var(--accent);
 }
 
+.stepCount {
+  margin-inline-start: 0.4em;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-card-meta);
+  color: var(--muted);
+}
+
 .status {
   white-space: nowrap;
 }

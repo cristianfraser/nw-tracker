@@ -72,10 +72,28 @@ From the top:
 
 The queue's job view gains `subject` (as in §4), so the page's lines name the commit or the unit too.
 
+## 6. Job checklists: the gate's checks and the deploy's steps
+
+The drawer of a test gate or a deploy shows its step list, each passed (with its time), running,
+failed, stopped (the job ended while it ran) or still to come, and its timeline line a «10/11».
+
+- `scripts/gate.sh` prints its plan first (`gate: planned <name>`, one line per step). The deploy
+  agent's `gate_steps` (`scripts/server-deploy.sh`) reads the plan and each step's start, pass and
+  failure off the gate log into the list; the deploy has six named steps (`DEPLOY_STEPS`: snapshot,
+  fast-forward, install and build, migrations and instruments, restart, health check), advanced by
+  `deploy_step` and closed by `deploy_steps_end`.
+- The heartbeat carries `steps` (`jobStepsSchema`, contracts `jobs.ts`) beside `progress`; the agent
+  sends one last heartbeat with the final list before completing. A server that refuses the field
+  gets the heartbeat again without it, so a job's lease never lapses over it.
+- `jobs.steps_json` (migration 460) keeps the last list, reset at claim. `JobView.steps` and
+  `step_count` serve it; a step still running once the job ended is `stopped`.
+
 ## Not in this change
 
-- **The gate's step count («7/10») and a progress bar:** the agent reports only the step's name (`jobs.progress`, from the gate log). A count needs the heartbeat to carry the step's index and total, plus a column, the API change and a `server-deploy.sh` change; the gate and server ship together. A follow-up.
-- **Progress bars for ingest runs in flight:** the pipeline counts them, but the feed would have to build the run's pipeline on every poll. A follow-up, if wanted.
+- **Ingest runs in flight:** a poll's drawer shows its graph once the run reports, but the ingest
+  service sends a run's steps only at its end, so a running poll shows «the jobs show once the
+  ingest service sends them». Live steps need the ingest runner to heartbeat each unit's state.
+  A follow-up.
 
 ## Files
 

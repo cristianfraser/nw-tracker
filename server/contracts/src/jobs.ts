@@ -44,8 +44,26 @@ export const jobEnqueueRequestSchema = z
   .strict();
 export type JobEnqueueRequest = z.infer<typeof jobEnqueueRequestSchema>;
 
-/** A heartbeat may say what the worker is doing now (the test gate's step), shown on the job's row. */
-export const jobHeartbeatRequestSchema = z.object({ progress: z.string().min(1).max(200).optional() }).strict();
+/** One step of a job that reports its steps (the test gate's checks), as its worker last saw it. */
+export const jobStepSchema = z
+  .object({
+    name: z.string().min(1).max(120),
+    state: z.enum(["pending", "running", "passed", "failed"]),
+    /** A passed step's duration. */
+    seconds: z.number().int().nonnegative().nullable(),
+  })
+  .strict();
+export type JobStep = z.infer<typeof jobStepSchema>;
+
+export const jobStepsSchema = z.array(jobStepSchema).min(1).max(40);
+
+/**
+ * A heartbeat may say what the worker is doing now (the test gate's step), shown on the job's row,
+ * and its whole step list, each step's state (the gate's checklist in the Activity drawer).
+ */
+export const jobHeartbeatRequestSchema = z
+  .object({ progress: z.string().min(1).max(200).optional(), steps: jobStepsSchema.optional() })
+  .strict();
 export type JobHeartbeatRequest = z.infer<typeof jobHeartbeatRequestSchema>;
 
 export const jobClaimRequestSchema = z.object({ kind: z.enum(CLAIMED_JOB_KINDS), worker: z.string().min(1) }).strict();

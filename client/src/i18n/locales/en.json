@@ -1124,6 +1124,14 @@
       "nothingNow": "Nothing running or waiting."
     },
     "drawer": {
+      "steps": "Steps",
+      "stepCount": "{{passed}}/{{total}}",
+      "stepState": {
+        "running": "running",
+        "failed": "failed",
+        "stopped": "stopped",
+        "pending": "—"
+      },
       "run": "Run #{{id}}",
       "job": "Job #{{id}}",
       "jobNotListed": "This job is older than the queue's recent list.",

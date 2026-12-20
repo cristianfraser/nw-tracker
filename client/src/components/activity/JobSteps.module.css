@@ -1,0 +1,116 @@
+/* A job's checklist in the Activity drawer: a mark, the step, its time or state. */
+.steps h3 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  margin: 0 0 var(--space-xs);
+  font-size: var(--font-size-ui);
+}
+
+.steps h3 small {
+  font-weight: 400;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-card-meta);
+  color: var(--muted);
+}
+
+.steps ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-xs);
+  min-height: 1.9em;
+}
+
+.steps li + li {
+  border-top: 1px solid var(--border);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-card-meta);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The marks: a check, a spinning ring, a cross, a dash, an empty ring. */
+.mark {
+  position: relative;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--muted);
+}
+
+.passed .mark {
+  border-color: var(--positive);
+  background: color-mix(in srgb, var(--positive) 18%, transparent);
+}
+
+.passed .mark::after {
+  content: "";
+  position: absolute;
+  left: 0.19rem;
+  top: 0.06rem;
+  width: 0.18rem;
+  height: 0.34rem;
+  border: solid var(--positive);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.running .mark {
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  border-top-color: var(--accent);
+  animation: step-spin 0.9s linear infinite;
+}
+
+.running .name {
+  color: var(--accent);
+}
+
+.failed .mark {
+  border-radius: 2px;
+  border-color: var(--negative);
+  background: color-mix(in srgb, var(--negative) 20%, transparent);
+}
+
+.failed .name,
+.failed .state {
+  color: var(--negative);
+}
+
+.stopped .mark {
+  border-style: dashed;
+}
+
+.pending .name,
+.stopped .name {
+  color: var(--muted);
+}
+
+@keyframes step-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .running .mark {
+    animation: none;
+    border-color: var(--accent);
+  }
+}

@@ -1124,6 +1124,14 @@
       "nothingNow": "Nada en curso ni en espera."
     },
     "drawer": {
+      "steps": "Pasos",
+      "stepCount": "{{passed}}/{{total}}",
+      "stepState": {
+        "running": "en curso",
+        "failed": "falló",
+        "stopped": "detenido",
+        "pending": "—"
+      },
       "run": "Corrida #{{id}}",
       "job": "Trabajo #{{id}}",
       "jobNotListed": "Este trabajo es anterior a la lista reciente de la cola.",

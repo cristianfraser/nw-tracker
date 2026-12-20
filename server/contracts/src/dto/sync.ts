@@ -376,6 +376,13 @@ export type ActivityRail = (ActivityRailCell | null)[];
 export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled" | "superseded" | "lost";
 
 /** One job of the queue, as the Activity page shows it. */
+export type JobStepView = {
+  name: string;
+  state: "pending" | "running" | "passed" | "failed" | "stopped";
+  /** A passed step's duration. */
+  seconds: number | null;
+};
+
 export interface JobView {
   id: number;
   kind_slug: string;
@@ -396,6 +403,13 @@ export interface JobView {
   waiting: JobWaitView | null;
   /** What the job is about, when its kind has a subject: the commit (7 characters) of a test gate or deploy, the label of a unit run's unit. */
   subject: string | null;
+  /**
+   * The job's steps as its worker last reported them (the test gate's checks), in order; null for a
+   * job that reports none. A step still running when the job ended is `stopped`.
+   */
+  steps: JobStepView[] | null;
+  /** With `steps`: how many passed, of how many (the line's «5/11»). */
+  step_count: { passed: number; total: number } | null;
   ingest_run: { id: number; status: string; failed_steps: number | null } | null;
   /** The messages this job caused (`AppMessageDto.job_id`), oldest first. */
   messages: AppMessageDto[];

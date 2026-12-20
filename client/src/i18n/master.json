@@ -3227,6 +3227,32 @@
       }
     },
     "drawer": {
+      "steps": {
+        "en": "Steps",
+        "es": "Pasos"
+      },
+      "stepCount": {
+        "en": "{{passed}}/{{total}}",
+        "es": "{{passed}}/{{total}}"
+      },
+      "stepState": {
+        "running": {
+          "en": "running",
+          "es": "en curso"
+        },
+        "failed": {
+          "en": "failed",
+          "es": "falló"
+        },
+        "stopped": {
+          "en": "stopped",
+          "es": "detenido"
+        },
+        "pending": {
+          "en": "—",
+          "es": "—"
+        }
+      },
       "run": {
         "en": "Run #{{id}}",
         "es": "Corrida #{{id}}"
