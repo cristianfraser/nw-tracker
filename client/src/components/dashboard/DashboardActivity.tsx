@@ -21,9 +21,13 @@ function jobLineLabel(t: TFunction, line: JobLine): string {
   return line.kind_slug === "ingest_unit" && line.subject ? line.subject : jobKindLabel(t, line.kind_slug);
 }
 
-/** A job line's right text and its tone: the gate's step while it runs, the short wait, or when it ended. */
+/** A job line's right text and its tone: the step and the count while it runs, the short wait, or when it ended. */
 function jobLineRight(t: TFunction, line: JobLine): { text: string; tone: "run" | "wait" | "bad" | null } {
-  if (line.status === "running") return { text: line.progress ?? t("importSync.jobs.status.running"), tone: "run" };
+  if (line.status === "running") {
+    const count = line.step_count ? t("activity.drawer.stepCount", { done: line.step_count.done, total: line.step_count.total }) : null;
+    const text = [line.progress, count].filter(Boolean).join(" · ");
+    return { text: text || t("importSync.jobs.status.running"), tone: "run" };
+  }
   if (line.status === "queued") return { text: jobWaitingShort(t, line.waiting), tone: "wait" };
   const failed = line.status === "failed" || line.status === "lost" || (line.failed_steps ?? 0) > 0;
   return { text: formatWhenShort(line.at), tone: failed ? "bad" : null };
@@ -136,6 +140,7 @@ export function DashboardActivityBanner() {
   const text = [
     t("dashboard.activity.bannerRunning", { kind: jobLineLabel(t, running) }),
     running.progress,
+    running.step_count ? t("activity.drawer.stepCount", { done: running.step_count.done, total: running.step_count.total }) : null,
     queued > 0 ? t("dashboard.activity.bannerQueued", { count: queued }) : null,
   ]
     .filter(Boolean)

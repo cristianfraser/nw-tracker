@@ -1,5 +1,5 @@
 import { ingestJobSlot, ingestSchedulerEnabled, ingestUnitOfJob, MANUAL_ENQUEUED_BY, enqueueIngestRun, enqueueIngestUnitRun } from "./ingestRunScheduler.js";
-import { markIngestRunSkipped } from "./ingestRuns.js";
+import { markIngestRunSkipped, type IngestRunRow } from "./ingestRuns.js";
 import { currentJobQueueDecision } from "./jobQueueExecutor.js";
 import { cancelJob, ingestRunKindOfJob, jobById, jobPayload, listJobsByStatus, listRecentFinishedJobs, type JobRow } from "./jobQueue.js";
 import { enqueueClaimedJob, type ClaimedJobPayload } from "./jobClaims.js";
@@ -7,7 +7,7 @@ import { leaseExpiresAt, type JobWaitReason } from "./jobQueuePolicy.js";
 import { appMessagesByJob, type AppMessageRow } from "./appMessages.js";
 import { db } from "./db.js";
 import { notifyJobQueue } from "./jobQueueSignal.js";
-import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, jobStepsSchema } from "nw-tracker-contracts";
+import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, ingestRunPlannedUnitSchema, ingestRunProgressSchema, jobStepsSchema } from "nw-tracker-contracts";
 import type { ActivityRail, JobStepView } from "nw-tracker-contracts/dto/sync";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { activityRails } from "./activityRail.js";
@@ -52,7 +52,7 @@ export type JobView = {
   /** The commit (7 characters) of a test gate or deploy, the label of a unit run's unit; null for other kinds. */
   subject: string | null;
   steps: JobStepView[] | null;
-  step_count: { passed: number; total: number } | null;
+  step_count: { done: number; total: number } | null;
   /** The ingest run this job is (its outcome), when it has one. */
   ingest_run: { id: number; status: string; failed_steps: number | null } | null;
   /** The messages this job caused (`app_messages.job_id`), oldest first. */
@@ -101,13 +101,27 @@ export function jobWaitView(r: JobWaitReason): JobWaitView {
 
 /**
  * A job's steps as its worker last heartbeated them (the gate's checks), with the count of those
- * passed; a step still running once the job ended (failed elsewhere, lost, cancelled) is `stopped`.
+ * done (passed or failed); a step still running once the job ended (failed elsewhere, lost, cancelled) is `stopped`.
  */
 function jobStepsView(j: Pick<JobRow, "id" | "status" | "steps_json">): Pick<JobView, "steps" | "step_count"> {
   if (j.steps_json == null) return { steps: null, step_count: null };
   const stored = parseJsonWith(jobStepsSchema, j.steps_json, `jobs.steps_json of job ${j.id}`);
   const steps: JobStepView[] = stored.map((st) => ({ ...st, state: st.state === "running" && j.status !== "running" ? "stopped" : st.state }));
-  return { steps, step_count: { passed: steps.filter((st) => st.state === "passed").length, total: steps.length } };
+  return { steps, step_count: { done: steps.filter((st) => st.state === "passed" || st.state === "failed").length, total: steps.length } };
+}
+
+/** How far a job got (`JobView.step_count`): its own steps, else its ingest run's units in flight. */
+export function jobStepCount(j: Pick<JobRow, "id" | "status" | "steps_json">, run: JobIngestRun | undefined): JobView["step_count"] {
+  return withRunUnitCount(jobStepsView(j), run).step_count;
+}
+
+/** An ingest job in flight counts its run's units where it has no steps of its own. */
+function withRunUnitCount(view: Pick<JobView, "steps" | "step_count">, run: JobIngestRun | undefined): Pick<JobView, "steps" | "step_count"> {
+  return view.step_count == null && run?.unit_count != null ? { ...view, step_count: run.unit_count } : view;
+}
+
+function ingestRunView(run: JobIngestRun | undefined): JobView["ingest_run"] {
+  return run ? { id: run.id, status: run.status, failed_steps: run.failed_steps } : null;
 }
 
 /** A test gate's or deploy's commit, a unit run's unit label; null for other kinds. */
@@ -148,12 +162,32 @@ function chileDayOfInstant(iso: string): string {
   return chileWallClockAt(new Date(iso)).ymd;
 }
 
-function ingestRunsByJob(ids: number[]): Map<number, { id: number; status: string; failed_steps: number | null }> {
+export type JobIngestRun = { id: number; status: string; failed_steps: number | null; unit_count: { done: number; total: number } | null };
+
+/**
+ * Each job's ingest run, with its units' count while it is in flight: of the units its feeder
+ * planned, how many settled by its latest progress (the job line's «5/19»; the drawer draws the
+ * graph itself). Null before the shape arrives and once the run has ended.
+ */
+export function ingestRunsByJob(ids: readonly number[]): Map<number, JobIngestRun> {
   if (!ids.length) return new Map();
   const rows = db
-    .prepare(`SELECT id, job_id, status, failed_steps FROM ingest_runs WHERE job_id IN (${ids.map(() => "?").join(",")}) ORDER BY id`)
-    .all(...ids) as { id: number; job_id: number; status: string; failed_steps: number | null }[];
-  return new Map(rows.map((r) => [r.job_id, { id: r.id, status: r.status, failed_steps: r.failed_steps }]));
+    .prepare(
+      `SELECT id, job_id, status, failed_steps, planned_units_json, progress_json FROM ingest_runs
+       WHERE job_id IN (${ids.map(() => "?").join(",")}) ORDER BY id`
+    )
+    .all(...ids) as (Pick<IngestRunRow, "id" | "status" | "failed_steps" | "planned_units_json" | "progress_json"> & { job_id: number })[];
+  return new Map(
+    rows.map((r) => {
+      let unitCount: JobIngestRun["unit_count"] = null;
+      if (r.status === "requested" && r.planned_units_json != null) {
+        const total = parseJsonWith(ingestRunPlannedUnitSchema.array(), r.planned_units_json, `ingest run ${r.id} planned units`).length;
+        const progress = r.progress_json == null ? null : parseJsonWith(ingestRunProgressSchema, r.progress_json, `ingest run ${r.id} progress`);
+        unitCount = { done: (progress?.units ?? []).filter((u) => u.state !== "running").length, total };
+      }
+      return [r.job_id, { id: r.id, status: r.status, failed_steps: r.failed_steps, unit_count: unitCount }];
+    })
+  );
 }
 
 /**
@@ -208,8 +242,8 @@ export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePaylo
       error: j.error,
       waiting: j.status === "queued" && waiting.has(j.id) ? jobWaitView(waiting.get(j.id)!) : null,
       subject: jobSubject(j),
-      ...jobStepsView(j),
-      ingest_run: runs.get(j.id) ?? null,
+      ...withRunUnitCount(jobStepsView(j), runs.get(j.id)),
+      ingest_run: ingestRunView(runs.get(j.id)),
       messages: own,
       notification_count: notifications.length,
       open_notification_count: notifications.filter((m) => m.condition_key != null && m.resolved_at == null).length,

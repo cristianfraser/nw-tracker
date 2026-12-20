@@ -88,12 +88,15 @@ failed, stopped (the job ended while it ran) or still to come, and its timeline 
 - `jobs.steps_json` (migration 460) keeps the last list, reset at claim. `JobView.steps` and
   `step_count` serve it; a step still running once the job ended is `stopped`.
 
-## Not in this change
+## Ingest runs in flight
 
-- **Ingest runs in flight:** a poll's drawer shows its graph once the run reports, but the ingest
-  service sends a run's steps only at its end, so a running poll shows «the jobs show once the
-  ingest service sends them». Live steps need the ingest runner to heartbeat each unit's state.
-  A follow-up.
+The ingest service already sends a running poll's planned units at its start and its progress as
+units settle (`POST /api/ingest/runs/:id/shape` and `/progress`), so the drawer draws the poll's
+graph live, each unit pending, running or settled. The job's line counts the same thing:
+`JobView.step_count` (and the feed line's) is the run's units settled of those planned while it is
+in flight (`ingestRunsByJob`, `jobStepCount`), where a gate or a deploy counts its steps done
+(passed or failed) of all. The timeline line, the dashboard feed and the phone banner show it
+beside the step («server tests · 10/11», «3/13»).
 
 ## Files
 

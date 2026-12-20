@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { insertAppMessage, listAppMessages, resolveAppMessages, withAppMessageJob } from "./appMessages.js";
 import { DAILY_POLL_MESSAGE_TITLE, HOURLY_POLL_MESSAGE_TITLE, HOURLY_POLL_NOTICES_TITLE } from "./dailyRunLog.js";
 import { db } from "./db.js";
-import { completeIngestRun, markIngestRunRequested } from "./ingestRuns.js";
+import { completeIngestRun, markIngestRunRequested, recordIngestRunProgress, recordIngestRunShape } from "./ingestRuns.js";
 import { SCHEDULER_ENQUEUED_BY, enqueueIngestRun } from "./ingestRunScheduler.js";
 import { claimJob, completeJob, heartbeatJob, jobById, markJobLost } from "./jobQueue.js";
 import { buildJobQueuePayload, cancelQueuedJob, retryJob } from "./jobQueueView.js";
@@ -69,11 +69,38 @@ describe("linked rail and the activity feed", () => {
     heartbeatJob(gate.id, at(3), "server lint");
     const running = buildJobQueuePayload(at(3)).running[0];
     expect(running?.steps?.map((st) => st.state)).toEqual(["passed", "running", "pending"]);
-    expect(running?.step_count).toEqual({ passed: 1, total: 3 });
+    expect(running?.step_count).toEqual({ done: 1, total: 3 });
 
     completeJob(gate.id, { ok: false, error: "the agent stopped" }, at(4));
     const done = buildJobQueuePayload(at(4)).recent.find((j) => j.id === gate.id);
     expect(done?.steps?.map((st) => st.state)).toEqual(["passed", "stopped", "pending"]);
+  });
+
+  it("counts a poll's units settled of those planned while it runs, on its job and its feed line", () => {
+    const job = enqueueIngestRun("hourly", T0, "slot", SCHEDULER_ENQUEUED_BY, T0).job;
+    claimJob(job.id, "ingest-service", at(1));
+    const runId = markIngestRunRequested("hourly", T0, "slot", at(1), null, job.id);
+    // Before the feeder sends its shape there is nothing to count.
+    expect(buildJobQueuePayload(at(2)).running[0]?.step_count).toBeNull();
+    recordIngestRunShape(runId, {
+      units: [
+        { id: "mail", label: "Mail", stage: "start", after: [] },
+        { id: "cards", label: "Cards", stage: "feeds", after: ["mail"] },
+        { id: "close", label: "Close", stage: "close", after: ["cards"] },
+      ],
+    });
+    recordIngestRunProgress(runId, {
+      seq: 1,
+      units: [
+        { id: "mail", state: "ran" },
+        { id: "cards", state: "running" },
+      ],
+      steps: [],
+      running: [{ unit: "cards", label: "card listing", started_at: at(3).toISOString() }],
+    });
+    expect(buildJobQueuePayload(at(4)).running[0]?.step_count).toEqual({ done: 1, total: 3 });
+    const line = buildActivityFeed(at(4)).lines.find((l) => l.kind === "job" && l.job_id === job.id);
+    expect(line?.kind === "job" ? line.step_count : undefined).toEqual({ done: 1, total: 3 });
   });
 
   it("drops a link the five lines cut, and puts the newest open condition first", () => {

@@ -3232,8 +3232,8 @@
         "es": "Pasos"
       },
       "stepCount": {
-        "en": "{{passed}}/{{total}}",
-        "es": "{{passed}}/{{total}}"
+        "en": "{{done}}/{{total}}",
+        "es": "{{done}}/{{total}}"
       },
       "stepState": {
         "running": {

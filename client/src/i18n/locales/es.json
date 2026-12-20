@@ -1125,7 +1125,7 @@
     },
     "drawer": {
       "steps": "Pasos",
-      "stepCount": "{{passed}}/{{total}}",
+      "stepCount": "{{done}}/{{total}}",
       "stepState": {
         "running": "en curso",
         "failed": "falló",

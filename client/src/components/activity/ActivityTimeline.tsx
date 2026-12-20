@@ -45,7 +45,7 @@ function TimelineLine({
           {job.progress ? <span className={styles.progress}>· {job.progress}</span> : null}
           {job.status === "running" && job.step_count ? (
             <span className={styles.stepCount}>
-              {t("activity.drawer.stepCount", { passed: job.step_count.passed, total: job.step_count.total })}
+              {t("activity.drawer.stepCount", { done: job.step_count.done, total: job.step_count.total })}
             </span>
           ) : null}
         </span>

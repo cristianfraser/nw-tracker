@@ -15,7 +15,7 @@ export function JobSteps({ job }: { job: JobView }) {
     <section className={styles.steps}>
       <h3>
         {t("activity.drawer.steps")}
-        <small>{t("activity.drawer.stepCount", { passed: job.step_count.passed, total: job.step_count.total })}</small>
+        <small>{t("activity.drawer.stepCount", { done: job.step_count.done, total: job.step_count.total })}</small>
       </h3>
       <ol>
         {job.steps.map((step) => (

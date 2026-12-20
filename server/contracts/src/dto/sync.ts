@@ -408,8 +408,11 @@ export interface JobView {
    * job that reports none. A step still running when the job ended is `stopped`.
    */
   steps: JobStepView[] | null;
-  /** With `steps`: how many passed, of how many (the line's «5/11»). */
-  step_count: { passed: number; total: number } | null;
+  /**
+   * How far the job got, for its line's «5/11»: with `steps`, those done (passed or failed) of all;
+   * for an ingest run in flight, its units settled of those planned. Null otherwise.
+   */
+  step_count: { done: number; total: number } | null;
   ingest_run: { id: number; status: string; failed_steps: number | null } | null;
   /** The messages this job caused (`AppMessageDto.job_id`), oldest first. */
   messages: AppMessageDto[];
@@ -462,6 +465,8 @@ export type ActivityFeedLine =
       /** When it finished; a running job when it started, a queued one when it arrived. */
       at: string;
       failed_steps: number | null;
+      /** A running job's progress count (`JobView.step_count`): the gate's checks, a poll's units. */
+      step_count: { done: number; total: number } | null;
       rail: ActivityRail;
     };
 
