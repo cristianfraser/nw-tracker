@@ -6245,12 +6245,14 @@
     },
     "colPct": { "en": "%", "es": "%" },
     "colPl": { "en": "P/L", "es": "P/L" },
-    "colIrr": { "en": "IRR", "es": "TIR" },
-    "colDelta": { "en": "Δ P/L", "es": "Δ P/L" },
+    "groupYou": { "en": "You", "es": "Tú" },
+    "groupDifference": { "en": "Difference", "es": "Diferencia" },
+    "deltaPp": { "en": "{{pp}} pp", "es": "{{pp}} pp" },
+    "shadowMade": { "en": "would have made {{amount}}", "es": "habría ganado {{amount}}" },
     "annualizedValue": { "en": "{{pct}} p.a.", "es": "{{pct}} a.a." },
-    "barsTitle": {
-      "en": "Your return (top) and {{benchmark}}'s (bottom) over the period, on the row's own scale",
-      "es": "Tu rentabilidad (arriba) y la de {{benchmark}} (abajo) en el período, a la escala de la fila"
+    "deltaBarTitle": {
+      "en": "Your P/L minus {{benchmark}}'s, on the list's scale: to the right when you did better, to the left when you lagged. The Total is left out of the scale.",
+      "es": "Tu ganancia menos la de {{benchmark}}, a la escala de la lista: a la derecha si te fue mejor, a la izquierda si quedaste atrás. El Total queda fuera de la escala."
     },
     "empty": {
       "en": "No return yet: there is not enough history.",
@@ -6275,6 +6277,10 @@
     "srDelta": {
       "en": "Difference in profit against {{benchmark}}",
       "es": "Diferencia de ganancia frente a {{benchmark}}"
+    },
+    "srDeltaPct": {
+      "en": "Difference in return against {{benchmark}}",
+      "es": "Diferencia de rentabilidad frente a {{benchmark}}"
     }
   },
   "benchmarks": {

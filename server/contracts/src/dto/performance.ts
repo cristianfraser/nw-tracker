@@ -38,6 +38,8 @@ export interface BenchmarkComparisonCell {
   shadow_pl: number | null;
   /** Real P/L − shadow P/L. */
   delta_pl: number | null;
+  /** Real % − the benchmark's % (fractions). */
+  delta_pct: number | null;
   /** IRR of the real money and of its shadow: yearly when `irr_annualized`, else over the window. */
   real_irr_pct: number | null;
   shadow_irr_pct: number | null;

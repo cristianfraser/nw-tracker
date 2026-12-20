@@ -2072,16 +2072,19 @@
     "irrTitle": "Tasa interna de retorno del dinero: la tasa que convierte el valor inicial y cada aporte y retiro, en sus fechas, en el valor final. Anual en períodos de un año o más, del período en los más cortos. En blanco cuando ninguna tasa única calza con los flujos.",
     "colPct": "%",
     "colPl": "P/L",
-    "colIrr": "TIR",
-    "colDelta": "Δ P/L",
+    "groupYou": "Tú",
+    "groupDifference": "Diferencia",
+    "deltaPp": "{{pp}} pp",
+    "shadowMade": "habría ganado {{amount}}",
     "annualizedValue": "{{pct}} a.a.",
-    "barsTitle": "Tu rentabilidad (arriba) y la de {{benchmark}} (abajo) en el período, a la escala de la fila",
+    "deltaBarTitle": "Tu ganancia menos la de {{benchmark}}, a la escala de la lista: a la derecha si te fue mejor, a la izquierda si quedaste atrás. El Total queda fuera de la escala.",
     "empty": "Aún no hay rentabilidad: falta historia.",
     "srReturn": "Rentabilidad",
     "srPl": "Ganancia o pérdida",
     "srIrr": "TIR",
     "srBench": "{{benchmark}}, {{figure}}",
-    "srDelta": "Diferencia de ganancia frente a {{benchmark}}"
+    "srDelta": "Diferencia de ganancia frente a {{benchmark}}",
+    "srDeltaPct": "Diferencia de rentabilidad frente a {{benchmark}}"
   },
   "benchmarks": {
     "mortgage": "Hipoteca (UF + {{rate}})",

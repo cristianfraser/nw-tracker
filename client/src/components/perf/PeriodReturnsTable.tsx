@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Tooltip } from "../ui/Tooltip";
 import { BenchmarkSelectOptions, benchmarkOptionLabel } from "../../benchmarkLabels";
 import { cn } from "../../cn";
-import { formatMoney, formatPct } from "../../format";
+import { formatGroupedDecimal, formatMoney, formatPct } from "../../format";
 import { useTranslation } from "../../i18n";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { useBenchmarks, useHeldBenchmarkComparison } from "../../queries/hooks";
@@ -116,72 +116,113 @@ function ReturnsHeading({
 }
 
 /**
- * Where the gap bars' zero sits, shared by every row of the list so all bars start from one
- * origin: at the left edge when no figure is negative, else as far right as the most negative row
- * needs (its negative share of the row's range), never past mid-track.
+ * The Δ bar: your P/L minus the benchmark's, from a zero mid-track — right (green) when you did
+ * better, left (red) when you lagged — on the list's shared scale (`max`, the largest |Δ| among
+ * the rows that draw one). Geometry only; the figure is the server's.
  */
-function gapBarsZero(pairs: readonly (readonly (number | null)[])[]): number {
-  let share = 0;
-  for (const pair of pairs) {
-    const neg = Math.max(0, ...pair.map((v) => -(v ?? 0)));
-    const pos = Math.max(0, ...pair.map((v) => v ?? 0));
-    if (neg > 0) share = Math.max(share, neg / (neg + pos));
+function DeltaBar({ delta, max, title }: { delta: number | null | undefined; max: number; title: string }) {
+  let fill: { style: CSSProperties; className: string | undefined } | null = null;
+  if (delta != null && delta !== 0 && Number.isFinite(delta) && max > 0) {
+    const w = Math.min(1, Math.abs(delta) / max) * 50;
+    fill =
+      delta > 0
+        ? { style: { left: "50%", width: `${w}%` }, className: styles.fillUp }
+        : { style: { left: `${50 - w}%`, width: `${w}%` }, className: styles.fillDown };
   }
-  return Math.min(0.5, share);
-}
-
-/**
- * The gap bars: your % over the benchmark's from the list's shared zero (`gapBarsZero`), on the
- * row's own scale (the larger magnitude fills its side of the track). Geometry only — both figures
- * are the server's.
- */
-function GapBars({
-  you,
-  bench,
-  zero: z,
-  title,
-}: {
-  you: number | null;
-  bench: number | null;
-  zero: number;
-  title: string;
-}) {
-  const neg = Math.max(0, -(you ?? 0), -(bench ?? 0));
-  const pos = Math.max(0, you ?? 0, bench ?? 0);
-  const scale = Math.min(neg > 0 ? z / neg : Infinity, pos > 0 ? (1 - z) / pos : Infinity);
-  const split = z > 0;
-  const zero = z * 100;
-  const bar = (v: number | null, className: string | undefined) => {
-    let fill: CSSProperties | null = null;
-    if (v != null && v !== 0 && Number.isFinite(scale)) {
-      const w = Math.abs(v) * scale * 100;
-      fill = { left: `${v < 0 ? zero - w : zero}%`, width: `${w}%` };
-    }
-    return (
-      <span className={styles.track}>
-        {split ? <span className={styles.zero} style={{ left: `${zero}%` }} /> : null}
-        {fill ? <span className={cn(styles.fill, className)} style={fill} /> : null}
-      </span>
-    );
-  };
   return (
     <Tooltip content={title} focusable={false}>
-      <span className={styles.bars} aria-hidden>
-        {bar(you, you != null && you < 0 ? styles.fillDown : styles.fillUp)}
-        {bar(bench, styles.fillBench)}
+      <span className={styles.deltaBar} aria-hidden>
+        <span className={styles.track}>
+          <span className={styles.zero} style={{ left: "50%" }} />
+          {fill ? <span className={cn(styles.fill, fill.className)} style={fill.style} /> : null}
+        </span>
       </span>
     </Tooltip>
   );
 }
 
 /**
- * Rentabilidad — one line per period with a return, in the payload's order: the chained
- * flow-adjusted % (its yearly rate under it on windows over a year), the P/L, the money's IRR, a
- * pair of bars (your % over the benchmark's), the benchmark's %, the P/L the same flows would have
- * made there (shadow) and its IRR, and Δ = your P/L − the shadow's. Every figure is server-computed.
- * Column labels head the list while one line per period fits its frame; narrower (a container
- * query on the frame, never the viewport) each period is three lines: %, P/L and Δ; the bars; the
- * IRRs and the benchmark's figures, muted, the benchmark marked by its bar's swatch.
+ * What both lists format with: each figure in its own payload's unit (a held comparison may
+ * briefly be in another than the list), blank while its payload loads, «—» once a null is in.
+ */
+function useListFigures(displayUnit: DisplayUnit, comparison: BenchmarkComparisonProps, loading: boolean | undefined) {
+  const { t } = useTranslation();
+  const selected = comparison.options.find((o) => o.slug === comparison.selected);
+  const benchLabel = selected ? benchmarkOptionLabel(t, selected) : "";
+  const benchPending = comparison.data == null;
+  const benchUnit = comparison.data?.unit;
+  const money = (n: number | null | undefined) => (n != null ? formatMoney({ value: n, currency: displayUnit }) : null);
+  const benchMoney = (n: number | null | undefined) =>
+    n != null && benchUnit != null ? formatMoney({ value: n, currency: benchUnit }) : null;
+  const pctText = (n: number | null | undefined) => (n != null ? formatPct(n * 100) : null);
+  const deltaText = (n: number | null | undefined) => {
+    if (n == null || benchUnit == null) return null;
+    const m = formatMoney({ value: n, currency: benchUnit });
+    return t("periodReturns.delta", { amount: n > 0 ? `+${m}` : m });
+  };
+  const ppText = (n: number | null | undefined) =>
+    n == null
+      ? null
+      : t("periodReturns.deltaPp", { pp: `${n > 0 ? "+" : ""}${formatGroupedDecimal(n * 100, 2)}` });
+  const shadowMadeText = (n: number | null | undefined) => {
+    const m = benchMoney(n);
+    return m == null ? null : t("periodReturns.shadowMade", { amount: m });
+  };
+  const perYear = (n: number) => t("periodReturns.annualizedValue", { pct: formatPct(n * 100) });
+  const irrText = (n: number | null | undefined, annual: boolean | undefined) =>
+    n == null ? null : t(annual ? "periodReturns.irrAnnual" : "periodReturns.irr", { pct: formatPct(n * 100) });
+  return {
+    t,
+    benchLabel,
+    benchPending,
+    benchDim: cn((benchPending || comparison.loading) && !loading && styles.pending),
+    money,
+    benchMoney,
+    pctText,
+    deltaText,
+    ppText,
+    shadowMadeText,
+    perYear,
+    irrText,
+    /** Own figures are blank only on a pending row (no cell). */
+    own: (cell: PeriodReturnCell | null, s: string | null) => (cell == null ? BLANK : (s ?? DASH)),
+    /** The benchmark's figures are blank while the comparison loads. */
+    benchFig: (s: string | null) => (benchPending ? BLANK : (s ?? DASH)),
+    srBench: (figure: string) => t("periodReturns.srBench", { benchmark: benchLabel, figure }),
+    benchTitle: (b: BenchmarkComparisonCell | undefined): string | undefined => {
+      if (benchPending) return undefined;
+      return b?.benchmark_pct == null
+        ? t("periodReturns.benchmarkUnavailable", { benchmark: benchLabel })
+        : t("periodReturns.shadowTitle", { benchmark: benchLabel, start: b.window_start_date ?? "—" });
+    },
+  };
+}
+
+/** The group heads over the figure columns: you, the benchmark (its swatch and name), the difference. */
+function GroupHeads({ benchLabel, rowClass, diffSpan }: { benchLabel: string; rowClass: string | undefined; diffSpan: 1 | 2 }) {
+  const { t } = useTranslation();
+  return (
+    <div className={cn(rowClass, styles.groupHead)} aria-hidden>
+      <span />
+      <span className={styles.groupSpan2}>{t("periodReturns.groupYou")}</span>
+      <span className={styles.groupSpan2}>
+        <span className={styles.swatch} />
+        {benchLabel}
+      </span>
+      <span className={diffSpan === 2 ? styles.groupSpan2 : undefined}>{t("periodReturns.groupDifference")}</span>
+    </div>
+  );
+}
+
+/**
+ * Rentabilidad — one line per period with a return, in the payload's order, its figures in three
+ * groups: yours (the chained flow-adjusted %, its yearly rate under it on windows over a year;
+ * the P/L, the money's IRR under it), the benchmark's with the same flows (its %, the P/L it would
+ * have made and its IRR), and the difference (Δ P/L, the % gap in points under it, and a bar from
+ * zero on the list's scale — the Total, which dwarfs the others, keeps its figures and draws
+ * none). Every figure is server-computed. Group and column heads sit over the list while one line
+ * per period fits its frame; narrower (a container query on the frame, never the viewport) each
+ * period is three lines: %, P/L and Δ; the bar; the benchmark's figures, muted.
  */
 function PeriodReturnsFullList({
   title,
@@ -198,41 +239,30 @@ function PeriodReturnsFullList({
   comparison: BenchmarkComparisonProps;
   loading?: boolean;
 }) {
-  const { t } = useTranslation();
+  const f = useListFigures(displayUnit, comparison, loading);
+  const { t } = f;
   const rows = listRows(data, comparison, FULL_PENDING_PERIODS);
-  const barsZero = gapBarsZero(rows.map(({ cell, bench: b }) => [cell?.pct ?? null, b?.benchmark_pct ?? null]));
-  const selected = comparison.options.find((o) => o.slug === comparison.selected);
-  const benchLabel = selected ? benchmarkOptionLabel(t, selected) : "";
-  const benchPending = comparison.data == null;
-  const benchDim = cn((benchPending || comparison.loading) && !loading && styles.pending);
-  // Each figure in its own payload's unit (a held comparison may briefly be in another than the list).
-  const money = (n: number | null | undefined) => (n != null ? formatMoney({ value: n, currency: displayUnit }) : null);
-  const benchUnit = comparison.data?.unit;
-  const benchMoney = (n: number | null | undefined) =>
-    n != null && benchUnit != null ? formatMoney({ value: n, currency: benchUnit }) : null;
-  const pctText = (n: number | null | undefined) => (n != null ? formatPct(n * 100) : null);
-  // Own figures are blank only on a pending row (no cell); the benchmark's while the comparison loads.
-  const own = (cell: PeriodReturnCell | null, s: string | null) => (cell == null ? BLANK : (s ?? DASH));
-  const benchFig = (s: string | null) => (benchPending ? BLANK : (s ?? DASH));
-  const srBench = (figure: string) => t("periodReturns.srBench", { benchmark: benchLabel, figure });
-  const perYear = (n: number) => t("periodReturns.annualizedValue", { pct: formatPct(n * 100) });
+  const barMax = Math.max(
+    0,
+    ...rows.filter((r) => r.period !== "total").map((r) => Math.abs(r.bench?.delta_pl ?? 0))
+  );
   const yearly = (n: number | null | undefined) =>
     n != null ? (
       <Tooltip content={t("periodReturns.annualizedTitle")}>
-        <span className={styles.yearly}>{perYear(n)}</span>
+        <span className={styles.sub}>{f.perYear(n)}</span>
       </Tooltip>
     ) : null;
-  // A pending figure keeps the yearly line the loaded one will carry (a window over a year: the
-  // pending lists' «total»), so the row does not grow when the payload lands.
-  const pendingYearly = (period: PeriodReturnKey) =>
-    period === "total" ? <span className={styles.yearly}>{BLANK}</span> : null;
-  // The IRR columns (their label names them): the rate, «p.a.» when it is yearly.
-  const irrCell = (n: number | null | undefined, annual: boolean | undefined) =>
-    n == null ? null : annual ? perYear(n) : formatPct(n * 100);
-  // The narrow detail line names the IRR itself.
-  const irrText = (n: number | null | undefined, annual: boolean | undefined) =>
-    n == null ? null : t(annual ? "periodReturns.irrAnnual" : "periodReturns.irr", { pct: formatPct(n * 100) });
-
+  // A pending figure keeps the second line the loaded one will carry, so the row does not grow
+  // when the payload lands.
+  const pendingSub = <span className={styles.sub}>{BLANK}</span>;
+  const irrSub = (n: number | null | undefined, annual: boolean | undefined, pending: boolean) =>
+    pending ? (
+      pendingSub
+    ) : (
+      <Tooltip content={t("periodReturns.irrTitle")}>
+        <span className={styles.sub}>{f.irrText(n, annual) ?? DASH}</span>
+      </Tooltip>
+    );
   const cellTitle = (cell: PeriodReturnCell | null): string | undefined => {
     if (cell == null || loading) return undefined;
     if (cell.window_start_date) return t("periodReturns.windowTitleDate", { start: cell.window_start_date });
@@ -241,12 +271,7 @@ function PeriodReturnsFullList({
     }
     return undefined;
   };
-  const benchTitle = (b: BenchmarkComparisonCell | undefined): string | undefined => {
-    if (benchPending) return undefined;
-    return b?.benchmark_pct == null
-      ? t("periodReturns.benchmarkUnavailable", { benchmark: benchLabel })
-      : t("periodReturns.shadowTitle", { benchmark: benchLabel, start: b.window_start_date ?? "—" });
-  };
+  const barTitle = t("periodReturns.deltaBarTitle", { benchmark: f.benchLabel });
 
   return (
     <>
@@ -254,30 +279,22 @@ function PeriodReturnsFullList({
       {rows.length === 0 ? <p className={styles.empty}>{t("periodReturns.empty")}</p> : null}
       <div className={styles.frame} hidden={rows.length === 0}>
         <div role="list" className={loadableClass(loading, styles.full)} aria-busy={loading || undefined}>
+          <GroupHeads benchLabel={f.benchLabel} rowClass={styles.fullRow} diffSpan={2} />
           <div className={cn(styles.fullRow, styles.colHead)} aria-hidden>
             <span />
             <span>{t("periodReturns.colPct")}</span>
             <span>{t("periodReturns.colPl")}</span>
-            <span>{t("periodReturns.colIrr")}</span>
-            <span />
-            <span>
-              <Tooltip content={benchLabel} focusable={false}>
-                <span className={styles.swatch} />
-              </Tooltip>
-              {t("periodReturns.colPct")}
-            </span>
+            <span>{t("periodReturns.colPct")}</span>
             <span>{t("periodReturns.colPl")}</span>
-            <span>{t("periodReturns.colIrr")}</span>
-            <span>{t("periodReturns.colDelta")}</span>
+            <span>{t("periodReturns.colPl")}</span>
+            <span />
           </div>
           {rows.map(({ period, cell, bench: b }) => {
-            // The narrow line's benchmark figures, each named for a screen reader and kept whole
-            // (the line wraps only between them).
-            const shadowDetail = [
-              [t("periodReturns.srReturn"), pctText(b?.benchmark_pct)],
-              [t("periodReturns.annualizedTitle"), b?.benchmark_annualized_pct != null ? perYear(b.benchmark_annualized_pct) : null],
-              [t("periodReturns.srPl"), benchMoney(b?.shadow_pl)],
-              [t("periodReturns.srIrr"), irrText(b?.shadow_irr_pct, b?.irr_annualized)],
+            const benchDetail = [
+              [t("periodReturns.srReturn"), f.pctText(b?.benchmark_pct)],
+              [t("periodReturns.annualizedTitle"), b?.benchmark_annualized_pct != null ? f.perYear(b.benchmark_annualized_pct) : null],
+              [t("periodReturns.srPl"), f.benchMoney(b?.shadow_pl)],
+              [t("periodReturns.srIrr"), f.irrText(b?.shadow_irr_pct, b?.irr_annualized)],
             ]
               .filter((piece): piece is [string, string] => piece[1] != null)
               .map(([label, text]) => [label, text.replace(/ /g, "\u00a0")] as const);
@@ -287,68 +304,58 @@ function PeriodReturnsFullList({
                 <Tooltip content={cellTitle(cell)}>
                   <span className={cn("mono", styles.num)}>
                     <SrLabel>{t("periodReturns.srReturn")}</SrLabel>
-                    <span className={toneClass(cell?.pct)}>{own(cell, pctText(cell?.pct))}</span>
-                    {cell == null ? pendingYearly(period) : yearly(cell.annualized_pct)}
+                    <span className={toneClass(cell?.pct)}>{f.own(cell, f.pctText(cell?.pct))}</span>
+                    {cell == null ? (period === "total" ? pendingSub : null) : yearly(cell.annualized_pct)}
                   </span>
                 </Tooltip>
-                <span className={cn("mono", styles.num, toneClass(cell?.nominal_pl))}>
+                <span className={cn("mono", styles.num)}>
                   <SrLabel>{t("periodReturns.srPl")}</SrLabel>
-                  {own(cell, money(cell?.nominal_pl))}
-                </span>
-                <Tooltip content={t("periodReturns.irrTitle")}>
-                  <span className={cn("mono", styles.num, styles.muted, styles.wideOnly, benchDim)}>
+                  <span className={toneClass(cell?.nominal_pl)}>{f.own(cell, f.money(cell?.nominal_pl))}</span>
+                  <span className={f.benchDim}>
                     <SrLabel>{t("periodReturns.srIrr")}</SrLabel>
-                    {benchFig(irrCell(b?.real_irr_pct, b?.irr_annualized))}
+                    {irrSub(b?.real_irr_pct, b?.irr_annualized, f.benchPending)}
                   </span>
-                </Tooltip>
-                <GapBars
-                  you={cell?.pct ?? null}
-                  bench={b?.benchmark_pct ?? null}
-                  zero={barsZero}
-                  title={t("periodReturns.barsTitle", { benchmark: benchLabel })}
-                />
-                <Tooltip content={benchTitle(b)}>
-                  <span className={cn("mono", styles.num, styles.muted, styles.wideOnly, benchDim)}>
-                    <SrLabel>{srBench(t("periodReturns.srReturn"))}</SrLabel>
-                    <span>{benchFig(pctText(b?.benchmark_pct))}</span>
-                    {benchPending ? pendingYearly(period) : yearly(b?.benchmark_annualized_pct)}
-                  </span>
-                </Tooltip>
-                <Tooltip content={benchTitle(b)}>
-                  <span className={cn("mono", styles.num, styles.muted, styles.wideOnly, benchDim)}>
-                    <SrLabel>{srBench(t("periodReturns.srPl"))}</SrLabel>
-                    {benchFig(benchMoney(b?.shadow_pl))}
-                  </span>
-                </Tooltip>
-                <Tooltip content={t("periodReturns.irrTitle")}>
-                  <span className={cn("mono", styles.num, styles.muted, styles.wideOnly, benchDim)}>
-                    <SrLabel>{srBench(t("periodReturns.srIrr"))}</SrLabel>
-                    {benchFig(irrCell(b?.shadow_irr_pct, b?.irr_annualized))}
-                  </span>
-                </Tooltip>
-                <span className={cn("mono", styles.num, styles.delta, toneClass(b?.delta_pl), benchDim)}>
-                  <SrLabel>{t("periodReturns.srDelta", { benchmark: benchLabel })}</SrLabel>
-                  {benchFig(b?.delta_pl != null ? t("periodReturns.delta", { amount: benchMoney(b.delta_pl) }) : null)}
                 </span>
-                <span className={cn("mono", styles.detail, benchDim)}>
-                  <Tooltip content={t("periodReturns.irrTitle")}>
-                    <span>{benchFig(irrText(b?.real_irr_pct, b?.irr_annualized))}</span>
-                  </Tooltip>
-                  <Tooltip content={benchTitle(b)}>
-                    <span className={styles.detailBench}>
-                      <span className={styles.swatch} />
-                      {shadowDetail.length
-                        ? shadowDetail.map(([label, text], i) => (
-                            <span key={label}>
-                              {i > 0 ? <span aria-hidden>{" · "}</span> : null}
-                              <SrLabel>{srBench(label)}</SrLabel>
-                              {text}
-                            </span>
-                          ))
-                        : benchFig(null)}
-                    </span>
-                  </Tooltip>
+                <Tooltip content={f.benchTitle(b)}>
+                  <span className={cn("mono", styles.num, styles.muted, styles.wideOnly, f.benchDim)}>
+                    <SrLabel>{f.srBench(t("periodReturns.srReturn"))}</SrLabel>
+                    <span>{f.benchFig(f.pctText(b?.benchmark_pct))}</span>
+                    {f.benchPending ? (period === "total" ? pendingSub : null) : yearly(b?.benchmark_annualized_pct)}
+                  </span>
+                </Tooltip>
+                <Tooltip content={f.benchTitle(b)}>
+                  <span className={cn("mono", styles.num, styles.muted, styles.wideOnly, f.benchDim)}>
+                    <SrLabel>{f.srBench(t("periodReturns.srPl"))}</SrLabel>
+                    <span>{f.benchFig(f.benchMoney(b?.shadow_pl))}</span>
+                    <SrLabel>{f.srBench(t("periodReturns.srIrr"))}</SrLabel>
+                    {irrSub(b?.shadow_irr_pct, b?.irr_annualized, f.benchPending)}
+                  </span>
+                </Tooltip>
+                <span className={cn("mono", styles.num, styles.delta, f.benchDim)}>
+                  <SrLabel>{t("periodReturns.srDelta", { benchmark: f.benchLabel })}</SrLabel>
+                  <span className={toneClass(b?.delta_pl)}>{f.benchFig(f.deltaText(b?.delta_pl))}</span>
+                  <SrLabel>{t("periodReturns.srDeltaPct", { benchmark: f.benchLabel })}</SrLabel>
+                  <span className={styles.sub}>{f.benchPending ? BLANK : (f.ppText(b?.delta_pct) ?? DASH)}</span>
                 </span>
+                {period === "total" ? (
+                  <span className={styles.deltaBar} aria-hidden />
+                ) : (
+                  <DeltaBar delta={f.benchPending ? null : b?.delta_pl} max={barMax} title={barTitle} />
+                )}
+                <Tooltip content={f.benchTitle(b)}>
+                  <span className={cn("mono", styles.detail, f.benchDim)}>
+                    <span className={styles.swatch} />
+                    {benchDetail.length
+                      ? benchDetail.map(([label, text], i) => (
+                          <span key={label}>
+                            {i > 0 ? <span aria-hidden>{" · "}</span> : null}
+                            <SrLabel>{f.srBench(label)}</SrLabel>
+                            {text}
+                          </span>
+                        ))
+                      : f.benchFig(null)}
+                  </span>
+                </Tooltip>
               </div>
             );
           })}
@@ -360,9 +367,11 @@ function PeriodReturnsFullList({
 
 /**
  * Rentabilidad as a short list (a page that places it beside a chart): one line per period the
- * payload has a return for — its label, the % (green / red), the amount, the benchmark's % muted at
- * the right — a hairline under each. Every figure is the payload's and the comparison's, as in the
- * full list.
+ * payload has a return for, in three groups — yours (%, P/L), the benchmark's with the same flows
+ * (%, the P/L it would have made), the difference (Δ P/L) — under group and column heads, a
+ * hairline under each line. Narrower (a container query on its frame) each period is two lines:
+ * yours, then the benchmark's figures and Δ, muted. Every figure is the payload's and the
+ * comparison's, as in the full list.
  */
 function PeriodReturnsCompactList({
   title,
@@ -379,42 +388,74 @@ function PeriodReturnsCompactList({
   comparison: BenchmarkComparisonProps;
   loading?: boolean;
 }) {
-  const { t } = useTranslation();
+  const f = useListFigures(displayUnit, comparison, loading);
+  const { t } = f;
   const rows = listRows(data, comparison, COMPACT_PENDING_PERIODS);
-  const selected = comparison.options.find((o) => o.slug === comparison.selected);
-  const benchLabel = selected ? benchmarkOptionLabel(t, selected) : "";
-  const benchPending = comparison.data == null;
-  const benchDim = cn(comparison.loading && !loading && styles.pending);
   return (
     <>
       <ReturnsHeading title={title} titleAs={titleAs} comparison={comparison} />
-      {rows.length === 0 ? (
-        <p className={styles.empty}>{t("periodReturns.empty")}</p>
-      ) : (
-        <div role="list" className={loadableClass(loading, styles.compactList)} aria-busy={loading || undefined}>
+      {rows.length === 0 ? <p className={styles.empty}>{t("periodReturns.empty")}</p> : null}
+      <div className={styles.compactFrame} hidden={rows.length === 0}>
+        <div role="list" className={loadableClass(loading, styles.compact)} aria-busy={loading || undefined}>
+          <GroupHeads benchLabel={f.benchLabel} rowClass={styles.compactRow} diffSpan={1} />
+          <div className={cn(styles.compactRow, styles.colHead)} aria-hidden>
+            <span />
+            <span>{t("periodReturns.colPct")}</span>
+            <span>{t("periodReturns.colPl")}</span>
+            <span>{t("periodReturns.colPct")}</span>
+            <span>{t("periodReturns.colPl")}</span>
+            <span>{t("periodReturns.colPl")}</span>
+          </div>
           {rows.map(({ period, cell, bench: b }) => (
             <div key={period} role="listitem" className={cn(styles.compactRow, period === "total" && styles.total)}>
               <span className={styles.label}>{t(PERIOD_LABEL_KEY[period])}</span>
               <span className={cn("mono", styles.num, toneClass(cell?.pct))}>
                 <SrLabel>{t("periodReturns.srReturn")}</SrLabel>
-                {cell == null ? BLANK : cell.pct != null ? formatPct(cell.pct * 100) : DASH}
+                {f.own(cell, f.pctText(cell?.pct))}
               </span>
               <span className={cn("mono", styles.num, toneClass(cell?.nominal_pl))}>
                 <SrLabel>{t("periodReturns.srPl")}</SrLabel>
-                {cell == null
-                  ? BLANK
-                  : cell.nominal_pl != null
-                    ? formatMoney({ value: cell.nominal_pl, currency: displayUnit })
-                    : DASH}
+                {f.own(cell, f.money(cell?.nominal_pl))}
               </span>
-              <span className={cn("mono", styles.num, styles.compactBench, benchDim)}>
-                <SrLabel>{t("periodReturns.srBench", { benchmark: benchLabel, figure: t("periodReturns.srReturn") })}</SrLabel>
-                {benchPending ? BLANK : b?.benchmark_pct != null ? formatPct(b.benchmark_pct * 100) : DASH}
+              <Tooltip content={f.benchTitle(b)}>
+                <span className={cn("mono", styles.num, styles.muted, styles.wideOnly, f.benchDim)}>
+                  <SrLabel>{f.srBench(t("periodReturns.srReturn"))}</SrLabel>
+                  {f.benchFig(f.pctText(b?.benchmark_pct))}
+                </span>
+              </Tooltip>
+              <Tooltip content={f.benchTitle(b)}>
+                <span className={cn("mono", styles.num, styles.muted, styles.wideOnly, f.benchDim)}>
+                  <SrLabel>{f.srBench(t("periodReturns.srPl"))}</SrLabel>
+                  {f.benchFig(f.benchMoney(b?.shadow_pl))}
+                </span>
+              </Tooltip>
+              <span className={cn("mono", styles.num, styles.delta, styles.wideOnly, toneClass(b?.delta_pl), f.benchDim)}>
+                <SrLabel>{t("periodReturns.srDelta", { benchmark: f.benchLabel })}</SrLabel>
+                {f.benchFig(f.deltaText(b?.delta_pl))}
               </span>
+              <Tooltip content={f.benchTitle(b)}>
+                <span className={cn("mono", styles.detail, f.benchDim)}>
+                  <span className={styles.swatch} />
+                  <span>
+                    <SrLabel>{f.srBench(t("periodReturns.srReturn"))}</SrLabel>
+                    {f.benchFig(f.pctText(b?.benchmark_pct))}
+                  </span>
+                  <span aria-hidden>{" · "}</span>
+                  <span>
+                    <SrLabel>{f.srBench(t("periodReturns.srPl"))}</SrLabel>
+                    {f.benchFig(f.shadowMadeText(b?.shadow_pl))}
+                  </span>
+                  <span aria-hidden>{" · "}</span>
+                  <span className={toneClass(b?.delta_pl)}>
+                    <SrLabel>{t("periodReturns.srDelta", { benchmark: f.benchLabel })}</SrLabel>
+                    {f.benchFig(f.deltaText(b?.delta_pl))}
+                  </span>
+                </span>
+              </Tooltip>
             </div>
           ))}
         </div>
-      )}
+      </div>
     </>
   );
 }

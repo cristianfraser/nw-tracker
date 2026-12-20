@@ -32,10 +32,7 @@ import { accountProfile } from "./accountProfile.js";
 import { accountSummaryProfileFields } from "./accountRowProfileFields.js";
 import { optionContractForAccount } from "./optionContracts.js";
 import { dashboardBucketSlugForAccountId, isInvestmentPerformanceAccount } from "./portfolioGroupTree.js";
-import { computePeriodReturns } from "./periodReturns.js";
-import { withShortHorizonCells } from "./periodReturnsShortHorizon.js";
-import { withDailyChainedReturns } from "./periodReturnsDaily.js";
-import { accountDailyPctPoints } from "./dailyPctSeries.js";
+import { accountPeriodReturns } from "./accountPeriodReturns.js";
 
 import { equityReturnSnapshot } from "./equityReturns.js";
 import { attachColorsToValuationPayload } from "./chartColorRgb.js";
@@ -244,29 +241,15 @@ export async function buildAccountDetailBundle(
     monthly_performance != null &&
     monthly_performance.monthly.length > 0 &&
     isInvestmentPerformanceAccount(accountId)
-      ? withDailyChainedReturns(
-          withShortHorizonCells(
-            computePeriodReturns(monthly_performance.monthly, unit),
-            [
-              {
-                account_id: accountId,
-                name: cat.account_name,
-                bucket_slug: cat.bucket_slug,
-                import_key: cat.account_import_key,
-                exclude_from_group_totals: 0,
-              },
-            ],
-            unit
-          ),
-          accountDailyPctPoints(
-            {
-              account_id: accountId,
-              name: cat.account_name,
-              bucket_slug: cat.bucket_slug,
-              import_key: cat.account_import_key,
-            },
-            unit
-          )
+      ? accountPeriodReturns(
+          {
+            account_id: accountId,
+            name: cat.account_name,
+            bucket_slug: cat.bucket_slug,
+            import_key: cat.account_import_key,
+          },
+          monthly_performance.monthly,
+          unit
         )
       : null;
 

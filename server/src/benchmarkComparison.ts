@@ -16,7 +16,6 @@ import { addCalendarMonths } from "nw-tracker-contracts";
 import { liveDayAnchorYmd } from "./liveDayAnchor.js";
 import { nodeValueAtMemberDates } from "./nodeValue.js";
 import {
-  computePeriodReturns,
   type PeriodReturnKey,
   type PeriodReturnsPayload,
 } from "./periodReturns.js";
@@ -24,9 +23,9 @@ import {
   bucketValueInUnitAt,
   includeShortHorizonAccount,
   type ShortHorizonAccountRef,
-  withShortHorizonCells,
 } from "./periodReturnsShortHorizon.js";
 import { windowIrr } from "./irr.js";
+import { accountPeriodReturns } from "./accountPeriodReturns.js";
 import { isInvestmentPerformanceAccount } from "./portfolioGroupTree.js";
 import { listAccountsForGroupTab, type TsUnit } from "./valuationTimeseries.js";
 import { convertCurrency, isCurrencyCode } from "./rates.js";
@@ -58,6 +57,8 @@ export type BenchmarkComparisonCell = {
   shadow_pl: number | null;
   /** Real P/L − shadow P/L (positive: the real money did better). */
   delta_pl: number | null;
+  /** Real % − the benchmark's % over the window, as fractions (positive: the real money did better). */
+  delta_pct: number | null;
   /**
    * Internal rates of return of the real money and of its shadow over the window
    * ({@link windowIrr}): the same starting value and flows, each side's own end value.
@@ -202,6 +203,7 @@ export function computeBenchmarkComparison(input: {
       benchmark_annualized_pct: null,
       shadow_pl: null,
       delta_pl: null,
+      delta_pct: null,
       real_irr_pct: null,
       shadow_irr_pct: null,
       irr_annualized: false,
@@ -256,6 +258,7 @@ export function computeBenchmarkComparison(input: {
       benchmark_annualized_pct: annualized,
       shadow_pl: s.shadow_pl,
       delta_pl: cell.nominal_pl != null ? cell.nominal_pl - s.shadow_pl : null,
+      delta_pct: cell.pct != null ? cell.pct - s.benchmark_pct : null,
       real_irr_pct: realIrr?.pct ?? null,
       shadow_irr_pct: shadowIrr?.pct ?? null,
       irr_annualized: (realIrr ?? shadowIrr)?.annualized ?? false,
@@ -308,7 +311,13 @@ function benchmarkComparisonForAccountAt(
     import_key: acc.import_key,
     exclude_from_group_totals: 0,
   };
-  const real = withShortHorizonCells(computePeriodReturns(perf.monthly, unit), [ref], unit, now);
+  // The cells the account page shows (chained), so `delta_pct` is against the % on screen.
+  const real = accountPeriodReturns(
+    { account_id: accountId, name: acc.name, bucket_slug: acc.bucket_slug, import_key: acc.import_key },
+    perf.monthly,
+    unit,
+    now
+  );
   if (real == null) return null;
   return computeBenchmarkComparison({ benchmark, real, monthly: perf.monthly, accounts: [ref], unit, now });
 }

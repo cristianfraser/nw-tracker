@@ -2072,16 +2072,19 @@
     "irrTitle": "Internal rate of return of the money: the rate that turns the starting value and every deposit and withdrawal, on their dates, into the value at the end. Yearly on periods of a year or more, over the period on shorter ones. Blank when no single rate fits the flows.",
     "colPct": "%",
     "colPl": "P/L",
-    "colIrr": "IRR",
-    "colDelta": "Δ P/L",
+    "groupYou": "You",
+    "groupDifference": "Difference",
+    "deltaPp": "{{pp}} pp",
+    "shadowMade": "would have made {{amount}}",
     "annualizedValue": "{{pct}} p.a.",
-    "barsTitle": "Your return (top) and {{benchmark}}'s (bottom) over the period, on the row's own scale",
+    "deltaBarTitle": "Your P/L minus {{benchmark}}'s, on the list's scale: to the right when you did better, to the left when you lagged. The Total is left out of the scale.",
     "empty": "No return yet: there is not enough history.",
     "srReturn": "Return",
     "srPl": "Profit or loss",
     "srIrr": "IRR",
     "srBench": "{{benchmark}}, {{figure}}",
-    "srDelta": "Difference in profit against {{benchmark}}"
+    "srDelta": "Difference in profit against {{benchmark}}",
+    "srDeltaPct": "Difference in return against {{benchmark}}"
   },
   "benchmarks": {
     "mortgage": "Mortgage (UF + {{rate}})",
