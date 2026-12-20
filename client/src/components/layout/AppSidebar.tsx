@@ -32,6 +32,7 @@ import { DEMO_TOUR_ENABLED, startDemoTour } from "./DemoTour";
 import { DASHBOARD_PATH, DEMO_BUILD } from "../../dashboardPath";
 import { cn } from "../../cn";
 import { SidebarDisplayControls } from "./SidebarDisplayControls";
+import { NARROW_VIEWPORT_MEDIA_QUERY } from "../../useIsNarrowViewport";
 import styles from "./AppSidebar.module.css";
 import type { DisplayUnit } from "../../queries/keys";
 
@@ -353,7 +354,8 @@ export function AppSidebar({ showDisplayControls }: { showDisplayControls: boole
   // «NW Tracker» is sticky inside the scroll area (so its scrollbar runs the sidebar's full
   // height) and the display controls sit right under it, scrolled up behind it when they first
   // appear (a page load; on the demo, once the dashboard moved in): scrolling the sidebar back to
-  // its top reveals them. Keyboard focus scrolls them into view by itself.
+  // its top reveals them. Keyboard focus scrolls them into view by itself. Not on a phone, where the
+  // sidebar is a drawer that starts closed: opening it shows the controls.
   const navRef = useRef<HTMLElement>(null);
   const brandRef = useRef<HTMLDivElement>(null);
   const hideoutRef = useRef<HTMLDivElement>(null);
@@ -362,6 +364,7 @@ export function AppSidebar({ showDisplayControls }: { showDisplayControls: boole
     const brand = brandRef.current;
     const hideout = hideoutRef.current;
     if (!showDisplayControls || nav == null || brand == null || hideout == null || nav.scrollTop > 0) return;
+    if (window.matchMedia(NARROW_VIEWPORT_MEDIA_QUERY).matches) return;
     nav.scrollTop = hideout.getBoundingClientRect().bottom - brand.getBoundingClientRect().bottom;
   }, [showDisplayControls]);
 
