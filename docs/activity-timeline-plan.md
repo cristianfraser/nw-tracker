@@ -1,0 +1,94 @@
+# Activity timeline, one drawer, and the dashboard feed with a linked rail
+
+Mockups: `docs/mockups/activity/` — page A (`page-a-drawer.html`) and the panel's «Now + latest» with the R2 rail (`panel-rail.html`), picked 2026-12-20.
+
+## Why
+
+- On `/panel/activity` only the poll rows open a run graph. Queue rows, «Needs attention» rows and «What the polls run» rows open without one, though each of them names a run.
+- Graphs open inside their rows, so several can be open at once, each in a different place.
+- The dashboard's activity feed is a fixed list: open conditions, then the last daily run, the last hourly run and the last deploy. It says nothing about tests running, or a deploy waiting for them.
+
+## What changes
+
+### 1. One drawer for the whole page
+
+- A side drawer on the right (a full-screen sheet on a phone) shows one thing at a time: a job or a run.
+- Its state is in the URL: `?job=<id>` or `?run=<id>[&unit=<id>]`. So a link from the dashboard, a condition or a notification opens it, and Back closes it. The old `#job-<id>` hash opens the same drawer.
+- A job shows its header facts and its Cancel / Retry. Below that comes its run graph when it is an ingest job (`ingest_run.id`), then its messages.
+- A run shows its graph. With `unit`, that unit is the selected job in the graph, so its steps show under it.
+- The pipeline pane takes a run id and reads its bar from the pipeline payload (`p.run`), so anything that knows a run id can open it.
+
+### 2. The page: one timeline instead of the queue list
+
+From the top:
+
+- **Needs attention:** unchanged. A condition's «job #n» link opens the drawer.
+- **Auto fixes:** unchanged.
+- **Polls:** one compact line per poll (last run, outcome, next slot, Run now). The line opens the drawer on its latest run; nothing expands in place.
+- **Activity:** two parts.
+  - «Now»: running jobs, then queued ones, with the wait reason, the gate's step, and the rail (§3).
+  - «Latest»: finished jobs grouped by Chile day, newest first, with «Show more…».
+
+  Every line opens the drawer on its job. This replaces the queue list (`JobQueuePanel`).
+- **What the polls run:** each unit is one line (last run, outcome, stage, Run). The line opens the drawer on the unit's last run with that unit selected. A unit that never ran opens nothing.
+- **Other activity:** unchanged.
+
+### 3. The linked rail (R2)
+
+- A queued job that waits for another listed job is linked to it. The jobs that wait name the one they wait for, in `JobView.waiting`: `held_by` for `resource`, `exclusive` and `busy`, `for_job` for `draining`.
+- A queued deploy is also linked to the running or queued test gate of the same commit (`payload.sha`).
+- Finished jobs and time waits (`not_before`) never link.
+- Linked jobs form components. A component with two or more listed lines is drawn as a bracket in a lane to the left of the status dots:
+  - `start` on its first line and `end` on its last.
+  - `tap` on a member between them.
+  - `pass` on an unlinked line it spans.
+- Lines keep their natural order. Two components whose spans overlap take two lanes, assigned greedily by start.
+- A lane is 5 px: a 1.5 px stroke and an arm to the dot.
+- The bracket is the accent colour while a member runs, else the queued (warning) colour.
+- The server computes the lanes (`activityRail.ts`, pure) and sends them per line. The client only draws them.
+
+### 4. The dashboard feed: «Now + latest»
+
+- A new `GET /api/activity/feed` (`activityFeed.ts`) builds the panel's lines, at most 5, in this order:
+  1. One condition line: the newest open condition, plus the count of the others.
+  2. Running jobs.
+  3. Queued jobs.
+  4. The latest finished jobs.
+- The rail is computed on the cut list: a link whose other end was cut is dropped.
+- Each job line carries:
+  - `job_id`, `kind_slug` and `status`
+  - `subject`: the commit's 7 characters for a gate or deploy, the unit's label for a unit run
+  - `progress`: the gate's step
+  - `waiting`
+  - `at`: when it started, finished or was queued
+  - `failed_steps`
+  - its rail cells
+- With nothing open, running or queued, the feed is the latest five.
+- The panel words its lines in short forms («after Tests», «07:40», the end time) and draws the rail. A line links to `/panel/activity?job=<id>`, and the condition line to the page's top.
+- On the phone the banner stays, and it also names running work («Tests running · 1 open»).
+- The feed polls every 5 s while anything runs or waits, else every 30 s, like the queue.
+
+### 5. `JobView.subject`
+
+The queue's job view gains `subject` (as in §4), so the page's lines name the commit or the unit too.
+
+## Not in this change
+
+- **The gate's step count («7/10») and a progress bar:** the agent reports only the step's name (`jobs.progress`, from the gate log). A count needs the heartbeat to carry the step's index and total, plus a column, the API change and a `server-deploy.sh` change; the gate and server ship together. A follow-up.
+- **Progress bars for ingest runs in flight:** the pipeline counts them, but the feed would have to build the run's pipeline on every poll. A follow-up, if wanted.
+
+## Files
+
+- Server:
+  - `server/src/activityRail.ts` (+ test)
+  - `server/src/activityFeed.ts` (+ test)
+  - `jobQueueView.ts` (subject, and the rail for «Now» in the queue payload)
+  - `routes/sync.ts` (`GET /api/activity/feed`)
+  - contracts `dto/sync.ts`
+- Client:
+  - `pages/panel/ActivityPage.tsx`
+  - `components/activity/ActivityDrawer.tsx`, `ActivityTimeline.tsx`, `ActivityRail.tsx` (rail cells, shared with the dashboard)
+  - `IngestRunPipelinePane.tsx` (takes a run id and an initial unit)
+  - `IngestRunsPanel.tsx`, `IngestCatalogPanel.tsx` (lines open the drawer)
+  - `components/dashboard/DashboardActivity.tsx`, `dashboardActivityRows.ts` (gone: the server builds the lines)
+  - `master.json`

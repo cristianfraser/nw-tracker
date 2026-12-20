@@ -6,6 +6,8 @@ import { completeIngestRun, markIngestRunRequested } from "./ingestRuns.js";
 import { SCHEDULER_ENQUEUED_BY, enqueueIngestRun } from "./ingestRunScheduler.js";
 import { claimJob, jobById, markJobLost } from "./jobQueue.js";
 import { buildJobQueuePayload, cancelQueuedJob, retryJob } from "./jobQueueView.js";
+import { buildActivityFeed } from "./activityFeed.js";
+import { enqueueClaimedJob } from "./jobClaims.js";
 import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js";
 
 // This file empties the queue and the run table around every test.
@@ -28,6 +30,49 @@ afterEach(() => {
   clear();
   if (previousFlag === undefined) delete process.env.INGEST_SCHEDULER_ENABLED;
   else process.env.INGEST_SCHEDULER_ENABLED = previousFlag;
+});
+
+describe("linked rail and the activity feed", () => {
+  const SHA = "3f9a2c1d0e5b6a7980112233445566778899aabb";
+
+  it("links a queued deploy to the test gate of its commit, past a poll running beside them", () => {
+    const gate = enqueueClaimedJob({ kind: "deploy.gate", sha: SHA, reason: "main moved" }, T0).job;
+    claimJob(gate.id, "deploy-agent", at(1));
+    const hourly = enqueueIngestRun("hourly", at(2), ":30 slot", SCHEDULER_ENQUEUED_BY, at(2)).job;
+    claimJob(hourly.id, "ingest-service", at(2));
+    const deploy = enqueueClaimedJob({ kind: "deploy", sha: SHA, reason: "main moved" }, at(3)).job;
+    const p = buildJobQueuePayload(at(4));
+    expect(p.now).toEqual([gate.id, hourly.id, deploy.id]);
+    expect(p.now_rail.lanes).toBe(1);
+    expect([gate.id, hourly.id, deploy.id].map((id) => p.now_rail.rails[id]?.[0]?.shape)).toEqual(["start", "pass", "end"]);
+    expect(p.running.find((j) => j.id === gate.id)?.subject).toBe("3f9a2c1");
+
+    const feed = buildActivityFeed(at(4));
+    expect(feed.lines.map((l) => (l.kind === "job" ? [l.job_id, l.rail[0]?.shape ?? null] : null))).toEqual([
+      [gate.id, "start"],
+      [hourly.id, "pass"],
+      [deploy.id, "end"],
+    ]);
+    expect(feed).toMatchObject({ lanes: 1, running: 2, queued: 1 });
+  });
+
+  it("drops a link the five lines cut, and puts the newest open condition first", () => {
+    insertAppMessage("notification", "Synthetic condition A", "body", { conditionKey: "test-activity:a" });
+    insertAppMessage("notification", "Synthetic condition B", "body", { conditionKey: "test-activity:b" });
+    const gate = enqueueClaimedJob({ kind: "deploy.gate", sha: SHA, reason: "main moved" }, T0).job;
+    claimJob(gate.id, "deploy-agent", at(1));
+    for (let i = 0; i < 3; i++) {
+      const h = enqueueIngestRun("hourly", at(2 + i), `:${i} slot`, SCHEDULER_ENQUEUED_BY, at(2 + i)).job;
+      if (i === 0) claimJob(h.id, "ingest-service", at(2));
+    }
+    enqueueClaimedJob({ kind: "deploy", sha: SHA, reason: "main moved" }, at(9));
+    const feed = buildActivityFeed(at(10), 4);
+    expect(feed.lines[0]).toMatchObject({ kind: "condition", title: "Synthetic condition B", more: feed.open_count - 1 });
+    expect(feed.lines).toHaveLength(4);
+    // The deploy is the sixth line: cut, so the gate links to nothing shown.
+    expect(feed.lanes).toBe(0);
+    db.prepare(`DELETE FROM app_messages WHERE condition_key LIKE 'test-activity:%'`).run();
+  });
 });
 
 describe("job queue view", () => {

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type {
@@ -8,7 +8,6 @@ import type {
   IngestRunPipelineStep,
   IngestRunPipelineUnit,
   IngestRunPipelineUnitStatus,
-  IngestRunSummary,
 } from "../../types";
 import { cn } from "../../cn";
 import { formatGroupedDecimal } from "../../format";
@@ -103,35 +102,52 @@ function allSteps(p: IngestRunPipelineResponse): IngestRunPipelineStep[] {
   return [...p.units.flatMap((u) => u.steps), ...p.steps];
 }
 
-export function IngestRunPipelinePane({ run, onClose }: { run: IngestRunSummary; onClose: () => void }) {
+export function IngestRunPipelinePane({
+  runId,
+  runStatus,
+  unit,
+}: {
+  runId: number;
+  /** The run's status when the opener knows it (a run in flight is asked again while it runs); else the payload's. */
+  runStatus?: string;
+  /** The job (unit) selected at first: «What the polls run» opens a unit's last run on that unit. */
+  unit?: string | null;
+}) {
   const { t } = useTranslation();
-  const query = useIngestRunPipeline(run.id, run.status);
+  const [known, setKnown] = useState<string | undefined>(runStatus);
+  const query = useIngestRunPipeline(runId, runStatus ?? known ?? "unknown");
   const p = query.data;
+  // Opened by id alone, the run's status comes with its payload; a finished run is then never asked again.
+  const loadedStatus = p?.run.id === runId ? p.run.status : undefined;
+  useEffect(() => {
+    if (runStatus === undefined && loadedStatus !== undefined) setKnown(loadedStatus);
+  }, [runStatus, loadedStatus]);
   const loading = queryShowsLoading(query);
   const loadError = queryLoadError(query);
   return (
-    <section className={styles.pane} aria-label={t(`importSync.ingest.kinds.${run.kind}`)}>
-      <PaneBar run={run} p={p} onClose={onClose} />
+    <section className={styles.pane} aria-label={p ? t(`importSync.ingest.kinds.${p.run.kind}`) : undefined}>
+      {p ? <PaneBar p={p} /> : null}
       <div className={loadableClass(loading, styles.body)}>
         {loadError ? (
           <p className="error">{loadError instanceof Error ? loadError.message : t("common.loadFailed")}</p>
         ) : p ? (
-          <PipelineBody key={p.run.id} p={p} />
+          <PipelineBody key={`${p.run.id}:${unit ?? ""}`} p={p} initialUnit={unit ?? null} />
         ) : null}
       </div>
     </section>
   );
 }
 
-function PaneBar({ run, p, onClose }: { run: IngestRunSummary; p: IngestRunPipelineResponse | undefined; onClose: () => void }) {
+function PaneBar({ p }: { p: IngestRunPipelineResponse }) {
   const { t } = useTranslation();
-  const steps = p ? allSteps(p) : [];
+  const run = p.run;
+  const steps = allSteps(p);
   const failed = steps.filter((s) => !s.ok).length;
   const withNotices = steps.filter((s) => s.notices.length > 0).length;
   // A run in flight counts its jobs; one with no steps (lost, never started) has nothing to count.
-  const inFlight = p != null && p.run.status === "requested" && p.layout === "pipeline";
-  const done = p ? p.units.length - p.counts.pending - p.counts.running : 0;
-  const counts: ReactNode[] = p && inFlight
+  const inFlight = p.run.status === "requested" && p.layout === "pipeline";
+  const done = p.units.length - p.counts.pending - p.counts.running;
+  const counts: ReactNode[] = inFlight
     ? [
         <span key="r" className={styles.info}>
           {t("importSync.pipeline.inProgress", { done: formatGroupedDecimal(done, 0), n: formatGroupedDecimal(p.units.length, 0) })}
@@ -147,18 +163,18 @@ function PaneBar({ run, p, onClose }: { run: IngestRunSummary; p: IngestRunPipel
           </span>
         ) : null,
       ].filter(Boolean)
-    : p && steps.length > 0
+    : steps.length > 0
     ? [
         <span key="n">{t("importSync.pipeline.steps", { n: formatGroupedDecimal(steps.length, 0) })}</span>,
         failed ? (
           <span key="f" className={styles.neg}>
             {t("importSync.pipeline.failedN", { n: formatGroupedDecimal(failed, 0) })}
           </span>
-        ) : steps.length ? (
+        ) : (
           <span key="f" className={styles.pos}>
             {t("importSync.pipeline.noneFailed")}
           </span>
-        ) : null,
+        ),
         withNotices ? (
           <span key="i" className={styles.info}>
             {t("importSync.pipeline.withNotices", { n: formatGroupedDecimal(withNotices, 0) })}
@@ -183,13 +199,6 @@ function PaneBar({ run, p, onClose }: { run: IngestRunSummary; p: IngestRunPipel
           </>
         ) : null}
       </span>
-      <Tooltip content={t("importSync.pipeline.close")}>
-        <button type="button" className={styles.close} onClick={onClose} aria-label={t("importSync.pipeline.close")}>
-          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          </svg>
-        </button>
-      </Tooltip>
     </header>
   );
 }
@@ -207,9 +216,11 @@ function joinDots(parts: ReactNode[]): ReactNode[] {
   );
 }
 
-function PipelineBody({ p }: { p: IngestRunPipelineResponse }) {
+function PipelineBody({ p, initialUnit }: { p: IngestRunPipelineResponse; initialUnit: string | null }) {
   const { t } = useTranslation();
-  const [chosen, setChosen] = useState<string | null | undefined>(undefined);
+  const [chosen, setChosen] = useState<string | null | undefined>(
+    initialUnit != null && p.units.some((u) => u.id === initialUnit) ? initialUnit : undefined
+  );
   const selected = chosen === undefined ? defaultSelection(p) : chosen;
   const unitById = new Map(p.units.map((u) => [u.id, u]));
 

@@ -1,11 +1,15 @@
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { useLocation, useNavigate } from "react-router-dom";
+import { ActivityDrawer } from "../../components/activity/ActivityDrawer";
+import { ActivityTimeline } from "../../components/activity/ActivityTimeline";
+import { activityJobHref, useActivityTarget } from "../../components/activity/activityTarget";
 import { PageGridTile } from "../../components/layout/PageGridTile";
 import { AutoFixesPanel } from "../../components/messages/AutoFixesPanel";
 import { AttentionPanel } from "../../components/messages/AttentionPanel";
 import { MessageList } from "../../components/messages/MessageList";
 import { IngestCatalogPanel } from "../../components/sync/IngestCatalogPanel";
 import { IngestRunsPanel } from "../../components/sync/IngestRunsPanel";
-import { JobQueuePanel } from "../../components/sync/JobQueuePanel";
 import { SyncLogStatusPanel } from "../../components/sync/SyncLogStatusPanel";
 import {
   useConditionAutoFixes,
@@ -19,9 +23,11 @@ import {
 import { queryLoadError } from "../../queries/pageShapeReady";
 
 /**
- * Activity: what needs attention (open conditions, unread findings), the ingest runs and the job
- * queue with each job's messages, then everything no job caused (the market sources and the
- * messages of the sync, backups, late documents…). Nothing is marked read by opening it.
+ * Activity (docs/activity-timeline-plan.md): what needs attention (open conditions, unread
+ * findings), the polls, the timeline of jobs («Now» with the linked rail, «Latest» by day), what the
+ * polls run, then everything no job caused (the market sources and the messages of the sync,
+ * backups, late documents…). Every line opens one drawer (`?job=` / `?run=`), the only place a run
+ * graph shows. Nothing is marked read by opening it.
  */
 export function ActivityPage() {
   const { t } = useTranslation();
@@ -40,6 +46,14 @@ export function ActivityPage() {
   } = useIngestRunsStatus();
   const { data: catalog, error: catalogError, isPending: catalogPending } = useIngestCatalog();
   const { data: jobQueue, error: jobQueueError, isPending: jobQueuePending } = useJobQueue();
+  const { target, open, close } = useActivityTarget();
+  const location = useLocation();
+  const navigate = useNavigate();
+  // An older link to a job's row (`#job-<id>`) opens that job in the drawer.
+  useEffect(() => {
+    const m = /^#job-(\d+)$/.exec(location.hash);
+    if (m) navigate(activityJobHref(Number(m[1])), { replace: true });
+  }, [location.hash, navigate]);
 
   // A failed background refetch (these poll) keeps the data on screen (`queryLoadError`).
   const loadErrors = [
@@ -77,14 +91,17 @@ export function ActivityPage() {
 
       <PageGridTile id="ingest-runs">
         <h2 className="flow-section-title">{t("importSync.ingestRunsTitle")}</h2>
-        <IngestRunsPanel status={ingestRuns} loading={ingestRunsPending} />
-        <h3>{t("importSync.jobs.title")}</h3>
-        <JobQueuePanel queue={jobQueue} loading={jobQueuePending} />
+        <IngestRunsPanel status={ingestRuns} loading={ingestRunsPending} target={target} onOpen={open} />
+      </PageGridTile>
+
+      <PageGridTile id="activity-timeline">
+        <h2 className="flow-section-title">{t("activity.timeline.title")}</h2>
+        <ActivityTimeline queue={jobQueue} loading={jobQueuePending} target={target} onOpen={open} />
       </PageGridTile>
 
       <PageGridTile id="ingest-catalog">
         <h2 className="flow-section-title">{t("importSync.catalog.title")}</h2>
-        <IngestCatalogPanel catalog={catalog} loading={catalogPending} />
+        <IngestCatalogPanel catalog={catalog} loading={catalogPending} target={target} onOpen={open} />
       </PageGridTile>
 
       <PageGridTile id="other-activity">
@@ -92,6 +109,8 @@ export function ActivityPage() {
         <SyncLogStatusPanel status={syncStatus} loading={syncStatusPending} />
         <MessageList rows={other?.messages ?? []} emptyLabel={t("activity.other.empty")} loading={otherPending} />
       </PageGridTile>
+
+      {target ? <ActivityDrawer target={target} queue={jobQueue} onClose={close} /> : null}
     </>
   );
 }

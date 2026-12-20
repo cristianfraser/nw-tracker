@@ -119,6 +119,8 @@ export const queryKeys = {
   ingestRunPipeline: (id: number, status: string) => withEntity(["ingestRunPipeline", id, status] as const, 2),
   ingestCatalog: () => ["ingestCatalog"] as const,
   jobQueue: () => ["jobQueue"] as const,
+  /** Under the queue's key, so whatever refreshes the queue refreshes the dashboard's feed. */
+  activityFeed: () => ["jobQueue", "activityFeed"] as const,
   liveQuotesStamp: () => ["liveQuotesStamp"] as const,
   importSyncDocumentCoverage: () => ["importSyncDocumentCoverage"] as const,
   importSyncSheetPreview: (sheetHref: string) => ["importSyncSheetPreview", sheetHref] as const,

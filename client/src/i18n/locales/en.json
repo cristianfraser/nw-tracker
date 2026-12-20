@@ -636,10 +636,14 @@
     "activity": {
       "title": "Activity",
       "openCount": "Open: {{count}}",
-      "empty": "Nothing to report.",
       "since": "Open since {{time}}",
       "banner": "Needs attention ({{count}}) · {{titles}}",
-      "bannerLabel": "Needs attention ({{count}}): {{titles}}. Open the Activity page"
+      "bannerLabel": "Needs attention ({{count}}): {{titles}}. Open the Activity page",
+      "more": "+{{count}}",
+      "quiet": "All quiet",
+      "bannerRunning": "{{kind}} running",
+      "bannerQueued": "{{count}} waiting",
+      "bannerRunningLabel": "{{text}}. Open the Activity page"
     },
     "cardChange": {
       "day": "Day",
@@ -1112,6 +1116,19 @@
     }
   },
   "activity": {
+    "timeline": {
+      "title": "Jobs",
+      "now": "Now",
+      "latest": "Latest",
+      "today": "Today",
+      "nothingNow": "Nothing running or waiting."
+    },
+    "drawer": {
+      "run": "Run #{{id}}",
+      "job": "Job #{{id}}",
+      "jobNotListed": "This job is older than the queue's recent list.",
+      "noMessages": "No messages from this job."
+    },
     "unreadBadge": "{{count}} unread",
     "attention": {
       "title": "Needs attention",
@@ -1415,10 +1432,6 @@
       "runCoalesced": "Already queued.",
       "title": "What the polls run",
       "never": "never recorded",
-      "lastRun": "Last run",
-      "lastOk": "Last pass",
-      "waitsFor": "Waits for",
-      "noSteps": "No step recorded yet",
       "ok": "passed",
       "failed": "failed"
     },
@@ -1452,7 +1465,6 @@
       "durHourMin": "{{h}}h {{m}}m",
       "reason": "Reason",
       "requested": "Requested",
-      "close": "Close",
       "annotations": "Annotations",
       "notStarted": "Did not start",
       "notStartedN": "{{n}} did not start",
@@ -1500,7 +1512,6 @@
       "nextAt": "next {{time}}"
     },
     "jobs": {
-      "title": "Queue",
       "summary": "{{running}} running, {{queued}} waiting.",
       "empty": "Nothing has gone through the queue yet.",
       "colDetail": "Detail",
@@ -1532,6 +1543,10 @@
         "exclusive": "{{kind}} #{{id}} is restarting the server.",
         "draining": "The queue is clearing for {{kind}} #{{id}}.",
         "busy": "Starts once no job runs ({{kind}} #{{id}} is running)."
+      },
+      "waitingShort": {
+        "next": "next",
+        "after": "after {{kind}}"
       },
       "runningDetail": "{{worker}}: last heartbeat {{heartbeat}}, lease until {{lease}}.",
       "cancel": "Cancel",

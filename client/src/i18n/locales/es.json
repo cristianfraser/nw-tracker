@@ -636,10 +636,14 @@
     "activity": {
       "title": "Actividad",
       "openCount": "Abiertas: {{count}}",
-      "empty": "Nada que informar.",
       "since": "Abierta desde {{time}}",
       "banner": "Requiere atención ({{count}}) · {{titles}}",
-      "bannerLabel": "Requiere atención ({{count}}): {{titles}}. Abrir la página de actividad"
+      "bannerLabel": "Requiere atención ({{count}}): {{titles}}. Abrir la página de actividad",
+      "more": "+{{count}}",
+      "quiet": "Todo en calma",
+      "bannerRunning": "{{kind}} en curso",
+      "bannerQueued": "{{count}} en espera",
+      "bannerRunningLabel": "{{text}}. Abrir la página de actividad"
     },
     "cardChange": {
       "day": "Día",
@@ -1112,6 +1116,19 @@
     }
   },
   "activity": {
+    "timeline": {
+      "title": "Trabajos",
+      "now": "Ahora",
+      "latest": "Recientes",
+      "today": "Hoy",
+      "nothingNow": "Nada en curso ni en espera."
+    },
+    "drawer": {
+      "run": "Corrida #{{id}}",
+      "job": "Trabajo #{{id}}",
+      "jobNotListed": "Este trabajo es anterior a la lista reciente de la cola.",
+      "noMessages": "Este trabajo no dejó mensajes."
+    },
     "unreadBadge": "{{count}} sin leer",
     "attention": {
       "title": "Requiere atención",
@@ -1415,10 +1432,6 @@
       "runCoalesced": "Ya estaba en cola.",
       "title": "Qué ejecutan las consultas",
       "never": "sin registro",
-      "lastRun": "Última ejecución",
-      "lastOk": "Último éxito",
-      "waitsFor": "Espera a",
-      "noSteps": "Aún sin pasos registrados",
       "ok": "ok",
       "failed": "falló"
     },
@@ -1452,7 +1465,6 @@
       "durHourMin": "{{h}}h {{m}}m",
       "reason": "Motivo",
       "requested": "Pedida",
-      "close": "Cerrar",
       "annotations": "Anotaciones",
       "notStarted": "No empezó",
       "notStartedN": "{{n}} no empezaron",
@@ -1500,7 +1512,6 @@
       "nextAt": "próxima {{time}}"
     },
     "jobs": {
-      "title": "Cola",
       "summary": "{{running}} en curso, {{queued}} en espera.",
       "empty": "Todavía no ha pasado nada por la cola.",
       "colDetail": "Detalle",
@@ -1532,6 +1543,10 @@
         "exclusive": "{{kind}} #{{id}} está reiniciando el servidor.",
         "draining": "La cola se está vaciando para {{kind}} #{{id}}.",
         "busy": "Parte cuando no corra ningún trabajo ({{kind}} #{{id}} está corriendo)."
+      },
+      "waitingShort": {
+        "next": "sigue",
+        "after": "tras {{kind}}"
       },
       "runningDetail": "{{worker}}: última señal {{heartbeat}}, plazo hasta {{lease}}.",
       "cancel": "Cancelar",

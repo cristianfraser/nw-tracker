@@ -7,6 +7,10 @@ import { leaseExpiresAt, type JobWaitReason } from "./jobQueuePolicy.js";
 import { appMessagesByJob, type AppMessageRow } from "./appMessages.js";
 import { db } from "./db.js";
 import { notifyJobQueue } from "./jobQueueSignal.js";
+import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS } from "nw-tracker-contracts";
+import type { ActivityRail } from "nw-tracker-contracts/dto/sync";
+import { activityRails } from "./activityRail.js";
+import { chileWallClockAt } from "./chileDate.js";
 
 /**
  * The job queue as the Activity page shows it (docs/job-queue-plan.md, phase 4): what runs,
@@ -44,6 +48,8 @@ export type JobView = {
   progress: string | null;
   error: string | null;
   waiting: JobWaitView | null;
+  /** The commit (7 characters) of a test gate or deploy, the label of a unit run's unit; null for other kinds. */
+  subject: string | null;
   /** The ingest run this job is (its outcome), when it has one. */
   ingest_run: { id: number; status: string; failed_steps: number | null } | null;
   /** The messages this job caused (`app_messages.job_id`), oldest first. */
@@ -64,12 +70,18 @@ export type JobQueuePayload = {
   recent_shown: number;
   /** Every listed job's id in the order the page draws them: arrival order, newest first, whatever the state. */
   order: number[];
+  /** The page's «Now»: running jobs, then queued ones, each in arrival order, oldest first. */
+  now: number[];
+  /** «Now»'s linked rail (`activityRails`): lanes, and each line's cells by job id. */
+  now_rail: { lanes: number; rails: Record<number, ActivityRail> };
+  /** The page's «Latest»: the finished jobs of `recent` by Chile day, newest first. */
+  recent_days: { day: string; ids: number[] }[];
 };
 
 /** Finished jobs the page shows before «Show more…»; running and waiting jobs always show. */
 const RECENT_SHOWN = 5;
 
-function waitView(r: JobWaitReason): JobWaitView {
+export function jobWaitView(r: JobWaitReason): JobWaitView {
   switch (r.code) {
     case "not_before":
       return r;
@@ -82,6 +94,44 @@ function waitView(r: JobWaitReason): JobWaitView {
     case "busy":
       return { code: "busy", held_by: { id: r.held_by.id, kind_slug: kindSlug(r.held_by.kind) } };
   }
+}
+
+/** A test gate's or deploy's commit, a unit run's unit label; null for other kinds. */
+export function jobSubject(j: JobRow): string | null {
+  if (j.kind === "deploy" || j.kind === "deploy.gate") return jobPayload<ClaimedJobPayload>(j).sha.slice(0, 7);
+  if (j.kind === "ingest.unit") {
+    const { poll, unit } = ingestUnitOfJob(j);
+    const units: Record<string, { label: string }> = poll === "nightly" ? DAILY_POLL_UNITS : HOURLY_POLL_UNITS;
+    const described = units[unit];
+    if (!described) throw new Error(`Unit job ${j.id} names unit ${unit}, which ${poll} does not declare`);
+    return described.label;
+  }
+  return null;
+}
+
+/**
+ * Which listed jobs wait for which (docs/activity-timeline-plan.md §3): a queued job whose wait
+ * names another job (`held_by`, `for_job`) waits for it, and a queued deploy waits for the running or
+ * queued test gate of its commit. Time waits name no job; finished jobs wait for nothing.
+ */
+export function jobLinks(live: readonly JobRow[], waiting: ReadonlyMap<number, JobWaitReason>): [number, number][] {
+  const links: [number, number][] = [];
+  const gates = live.filter((j) => j.kind === "deploy.gate");
+  for (const j of live) {
+    if (j.status !== "queued") continue;
+    const w = waiting.get(j.id);
+    if (w && w.code !== "not_before") links.push([w.code === "draining" ? w.for_job.id : w.held_by.id, j.id]);
+    if (j.kind === "deploy") {
+      const sha = jobPayload<ClaimedJobPayload>(j).sha;
+      for (const g of gates) if (jobPayload<ClaimedJobPayload>(g).sha === sha) links.push([g.id, j.id]);
+    }
+  }
+  return links;
+}
+
+/** The Chile day of a stored instant (an ISO string). */
+function chileDayOfInstant(iso: string): string {
+  return chileWallClockAt(new Date(iso)).ymd;
 }
 
 function ingestRunsByJob(ids: number[]): Map<number, { id: number; status: string; failed_steps: number | null }> {
@@ -142,7 +192,8 @@ export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePaylo
           : null,
       progress: j.status === "running" ? j.progress : null,
       error: j.error,
-      waiting: j.status === "queued" && waiting.has(j.id) ? waitView(waiting.get(j.id)!) : null,
+      waiting: j.status === "queued" && waiting.has(j.id) ? jobWaitView(waiting.get(j.id)!) : null,
+      subject: jobSubject(j),
       ingest_run: runs.get(j.id) ?? null,
       messages: own,
       notification_count: notifications.length,
@@ -151,8 +202,21 @@ export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePaylo
       can_retry: canRetry(j, schedulerOn),
     };
   };
+  const live = [...running, ...queued];
+  const nowIds = live.map((j) => j.id);
+  const rail = activityRails(nowIds, jobLinks(live, waiting), new Set(running.map((j) => j.id)));
+  const recentDays: { day: string; ids: number[] }[] = [];
+  for (const j of recent) {
+    const day = chileDayOfInstant(j.finished_at ?? j.created_at);
+    const last = recentDays[recentDays.length - 1];
+    if (last?.day === day) last.ids.push(j.id);
+    else recentDays.push({ day, ids: [j.id] });
+  }
   return {
     scheduler_enabled: schedulerOn,
+    now: nowIds,
+    now_rail: { lanes: rail.lanes, rails: Object.fromEntries(nowIds.map((id, i) => [id, rail.rails[i] ?? []])) },
+    recent_days: recentDays,
     running: running.map(view),
     queued: queued.map(view),
     recent: recent.map(view),

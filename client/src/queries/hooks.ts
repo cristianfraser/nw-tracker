@@ -667,6 +667,15 @@ export function useJobQueue() {
   });
 }
 
+/** The dashboard's activity feed: polled every 5 s while a job runs or waits, else every 30 s, like the queue. */
+export function useActivityFeed() {
+  return useQuery({
+    queryKey: queryKeys.activityFeed(),
+    queryFn: () => api.activityFeed(),
+    refetchInterval: (query) => (query.state.data && (query.state.data.running || query.state.data.queued) ? 5_000 : 30_000),
+  });
+}
+
 export function useJobActionMutation() {
   const queryClient = useQueryClient();
   return useMutation({

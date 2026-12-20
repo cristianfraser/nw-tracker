@@ -1,0 +1,137 @@
+/* The left edge of an activity line: the linked rail's lanes, then the status dot
+   (docs/activity-timeline-plan.md §3). A lane is as narrow as a bracket can be: 5px. */
+.edge {
+  display: inline-flex;
+  align-self: stretch;
+  align-items: stretch;
+  flex: none;
+}
+
+.lanes {
+  display: flex;
+  width: calc(var(--lanes) * 5px);
+}
+
+.lane {
+  position: relative;
+  width: 5px;
+  flex: none;
+  --stroke: 1.5px;
+  --arm: calc(var(--after) * 5px + 3px + 3px);
+}
+
+.run {
+  --rail: color-mix(in srgb, var(--accent) 60%, var(--border));
+}
+
+.wait {
+  --rail: color-mix(in srgb, var(--warning) 55%, var(--border));
+}
+
+/* Start: down from the middle, an arm to the dot, a rounded corner. */
+.start::after,
+.end::after {
+  content: "";
+  position: absolute;
+  left: 1px;
+  width: var(--arm);
+  border-left: var(--stroke) solid var(--rail);
+}
+
+.start::after {
+  top: 50%;
+  bottom: 0;
+  border-top: var(--stroke) solid var(--rail);
+  border-top-left-radius: 3px;
+}
+
+.end::after {
+  top: 0;
+  height: 50%;
+  border-bottom: var(--stroke) solid var(--rail);
+  border-bottom-left-radius: 3px;
+}
+
+/* A member between: the stroke runs through, an arm out at the middle. A line passed: the stroke only. */
+.tap::before,
+.pass::before {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: 0;
+  bottom: 0;
+  border-left: var(--stroke) solid var(--rail);
+}
+
+.tap::after {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: 50%;
+  width: var(--arm);
+  border-top: var(--stroke) solid var(--rail);
+}
+
+.dotCell {
+  display: grid;
+  place-items: center;
+  width: 0.9em;
+  margin-inline-end: 0.35em;
+  position: relative;
+  z-index: 1;
+}
+
+.dot {
+  display: block;
+  box-sizing: border-box;
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+}
+
+.running {
+  border: 1.5px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-top-color: var(--accent);
+  animation: rail-spin 0.9s linear infinite;
+}
+
+.queued {
+  border: 1.5px solid var(--warning);
+}
+
+.ok {
+  width: 0.45em;
+  height: 0.45em;
+  background: var(--positive);
+}
+
+.failed {
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: 1px;
+  background: var(--negative);
+}
+
+.never {
+  border: 1.5px dashed var(--muted);
+}
+
+.condition {
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: 1px;
+  background: var(--negative);
+  transform: rotate(45deg);
+}
+
+@keyframes rail-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .running {
+    animation: none;
+  }
+}

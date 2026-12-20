@@ -5,7 +5,7 @@ import type { AppMessageDto, AppMessageOpenCondition, AppMessagesAttentionRespon
 import { DEMO_BUILD } from "../../dashboardPath";
 import { useMarkMessageReadMutation, useMarkMessagesReadMutation, useResolveMessageConditionMutation } from "../../queries/hooks";
 import { formatWhen } from "../../storedInstant";
-import { jobRowAnchor } from "../sync/jobRowAnchor";
+import { activityJobHref } from "../activity/activityTarget";
 import { MessageList } from "./MessageList";
 import { TriageBlock, TriageStatusWord } from "./TriageBlock";
 import styles from "./AttentionPanel.module.css";
@@ -16,7 +16,7 @@ import styles from "./AttentionPanel.module.css";
  * says how often it was reported and since when, and can be resolved by hand; an opened unread
  * one-shot finding can be marked read on its own. «Mark all read» shows
  * while the server says anything listed is unread; the open conditions stay. A message a listed job
- * caused links to that job's row. With nothing listed it says all is clear.
+ * caused opens that job in the page's drawer. With nothing listed it says all is clear.
  */
 export function AttentionPanel({
   attention,
@@ -41,7 +41,7 @@ export function AttentionPanel({
     const jobLink =
       row.job_id != null && listedJobIds.has(row.job_id) ? (
         <p className={styles.jobLink}>
-          <Link to={{ hash: jobRowAnchor(row.job_id) }}>{t("activity.attention.showJob", { id: row.job_id })}</Link>
+          <Link to={activityJobHref(row.job_id)}>{t("activity.attention.showJob", { id: row.job_id })}</Link>
         </p>
       ) : null;
     if (!condition) {

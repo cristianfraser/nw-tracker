@@ -57,6 +57,7 @@ import { buildIngestCatalog, catalogRuns } from "../ingestCatalog.js";
 import { buildIngestRunPipeline, ingestRunSummary } from "../ingestRunPipeline.js";
 import { ingestSchedulerEnabled, startManualIngestRun, startManualIngestUnitRun } from "../ingestRunScheduler.js";
 import { nextIngestSlotsAfter } from "../ingestRunPolicy.js";
+import { buildActivityFeed } from "../activityFeed.js";
 import { buildJobQueuePayload, cancelQueuedJob, retryJob, type JobActionOutcome } from "../jobQueueView.js";
 
 const summaryOrNull = (row: IngestRunRow | null) => (row ? ingestRunSummary(row) : null);
@@ -172,6 +173,12 @@ app.post("/api/import-sync/ingest-units", writeHandler((req, res) => {
 // The job queue (docs/job-queue-plan.md): running, waiting (and why), recent; cancel a queued job, retry a failed run.
 app.get("/api/import-sync/jobs", (_req, res) => {
   res.json(buildJobQueuePayload(new Date()));
+});
+
+// The dashboard's activity feed (docs/activity-timeline-plan.md §4): at most five lines, the newest open
+// condition first, then running, queued and the latest finished jobs, with the linked rail.
+app.get("/api/activity/feed", (_req, res) => {
+  res.json(buildActivityFeed(new Date()));
 });
 
 const jobAction = (action: (id: number, now: Date) => JobActionOutcome) => (req: express.Request, res: express.Response) => {

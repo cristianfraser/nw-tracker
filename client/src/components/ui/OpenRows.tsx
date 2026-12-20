@@ -86,6 +86,8 @@ export function OpenRow({
   open: openProp,
   onOpenChange,
   anchorId,
+  onSelect,
+  selected = false,
 }: {
   lead?: ReactNode;
   title: ReactNode;
@@ -102,6 +104,10 @@ export function OpenRow({
   onOpenChange?: (open: boolean) => void;
   /** The row's element id, for a link that jumps to it. */
   anchorId?: string;
+  /** A row with no body that shows its thing elsewhere (the Activity page's drawer): the line is a button that calls this. */
+  onSelect?: () => void;
+  /** With `onSelect`: the row's thing is the one shown. */
+  selected?: boolean;
 }) {
   const [openState, setOpenState] = useState(defaultOpen);
   const open = openProp ?? openState;
@@ -111,6 +117,7 @@ export function OpenRow({
   };
   const id = useId();
   const openable = children != null && children !== false;
+  const selectable = !openable && onSelect != null;
   const isOpen = openable && open;
   const hasLead = lead != null;
   const hasStatus = status != null;
@@ -144,7 +151,7 @@ export function OpenRow({
           {first}
         </span>
       ) : null}
-      {openable ? (
+      {openable || selectable ? (
         <span className={styles.chevron} aria-hidden="true">
           ›
         </span>
@@ -152,7 +159,7 @@ export function OpenRow({
     </>
   );
   return (
-    <li id={anchorId} className={cn(styles.row, isOpen && styles.open)} style={cellColumns}>
+    <li id={anchorId} className={cn(styles.row, isOpen && styles.open, selectable && selected && styles.selected)} style={cellColumns}>
       <div className={styles.line}>
         {openable ? (
           <button
@@ -163,6 +170,17 @@ export function OpenRow({
             aria-labelledby={cn(`${id}-title`, hasStatus && `${id}-status`, hasLead && `${id}-lead`)}
             aria-describedby={showFirst ? `${id}-first` : undefined}
             onClick={() => setOpen(!open)}
+          >
+            {cells}
+          </button>
+        ) : selectable ? (
+          <button
+            type="button"
+            className={styles.toggle}
+            aria-current={selected ? "true" : undefined}
+            aria-labelledby={cn(`${id}-title`, hasStatus && `${id}-status`, hasLead && `${id}-lead`)}
+            aria-describedby={showFirst ? `${id}-first` : undefined}
+            onClick={onSelect}
           >
             {cells}
           </button>

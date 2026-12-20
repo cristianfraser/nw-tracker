@@ -363,6 +363,16 @@ export type JobWaitView =
   | { code: "draining"; for_job: { id: number; kind_slug: string } }
   | { code: "busy"; held_by: { id: number; kind_slug: string } };
 
+/** One lane of a line's linked rail (docs/activity-timeline-plan.md §3): where a bracket starts, holds a member, ends, or passes a line it spans. */
+export interface ActivityRailCell {
+  shape: "start" | "tap" | "end" | "pass";
+  /** `run` while a member of the bracket runs, else `wait`. */
+  tone: "run" | "wait";
+}
+
+/** A line's lanes, left to right; null where no bracket spans the line. Empty when the list has no link. */
+export type ActivityRail = (ActivityRailCell | null)[];
+
 export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled" | "superseded" | "lost";
 
 /** One job of the queue, as the Activity page shows it. */
@@ -384,6 +394,8 @@ export interface JobView {
   progress: string | null;
   error: string | null;
   waiting: JobWaitView | null;
+  /** What the job is about, when its kind has a subject: the commit (7 characters) of a test gate or deploy, the label of a unit run's unit. */
+  subject: string | null;
   ingest_run: { id: number; status: string; failed_steps: number | null } | null;
   /** The messages this job caused (`AppMessageDto.job_id`), oldest first. */
   messages: AppMessageDto[];
@@ -404,6 +416,52 @@ export interface JobQueueResponse {
   recent_shown: number;
   /** Every listed job's id in the order the page draws them: arrival order, newest first, whatever the state. */
   order: number[];
+  /** The page's «Now»: running jobs, then queued ones, each in arrival order, oldest first. */
+  now: number[];
+  /** «Now»'s linked rail: how many lanes, and each line's cells (by job id; every id of `now`). */
+  now_rail: { lanes: number; rails: Record<number, ActivityRail> };
+  /** The page's «Latest»: the finished jobs of `recent` by Chile day, newest first. */
+  recent_days: { day: string; ids: number[] }[];
+}
+
+/** One line of the dashboard's activity feed (`GET /api/activity/feed`). */
+export type ActivityFeedLine =
+  | {
+      kind: "condition";
+      /** The newest open condition. */
+      key: string;
+      title: string;
+      since: string;
+      /** How many other conditions are open. */
+      more: number;
+      rail: ActivityRail;
+    }
+  | {
+      kind: "job";
+      job_id: number;
+      kind_slug: string;
+      status: JobStatus;
+      subject: string | null;
+      /** The gate's step, while it runs. */
+      progress: string | null;
+      waiting: JobWaitView | null;
+      /** When it finished; a running job when it started, a queued one when it arrived. */
+      at: string;
+      failed_steps: number | null;
+      rail: ActivityRail;
+    };
+
+/**
+ * `GET /api/activity/feed`: the dashboard's activity lines, at most five — the newest open condition
+ * (with how many others are open), then the running jobs, the queued ones and the latest finished —
+ * with the linked rail drawn on the lines it shows (docs/activity-timeline-plan.md §4).
+ */
+export interface ActivityFeedResponse {
+  lines: ActivityFeedLine[];
+  lanes: number;
+  open_count: number;
+  running: number;
+  queued: number;
 }
 
 export type AppMessageKind = "notification" | "log";

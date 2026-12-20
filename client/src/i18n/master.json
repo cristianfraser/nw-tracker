@@ -1746,10 +1746,6 @@
         "en": "Open: {{count}}",
         "es": "Abiertas: {{count}}"
       },
-      "empty": {
-        "en": "Nothing to report.",
-        "es": "Nada que informar."
-      },
       "since": {
         "en": "Open since {{time}}",
         "es": "Abierta desde {{time}}"
@@ -1761,6 +1757,26 @@
       "bannerLabel": {
         "en": "Needs attention ({{count}}): {{titles}}. Open the Activity page",
         "es": "Requiere atención ({{count}}): {{titles}}. Abrir la página de actividad"
+      },
+      "more": {
+        "en": "+{{count}}",
+        "es": "+{{count}}"
+      },
+      "quiet": {
+        "en": "All quiet",
+        "es": "Todo en calma"
+      },
+      "bannerRunning": {
+        "en": "{{kind}} running",
+        "es": "{{kind}} en curso"
+      },
+      "bannerQueued": {
+        "en": "{{count}} waiting",
+        "es": "{{count}} en espera"
+      },
+      "bannerRunningLabel": {
+        "en": "{{text}}. Open the Activity page",
+        "es": "{{text}}. Abrir la página de actividad"
       }
     },
     "cardChange": {
@@ -3188,6 +3204,46 @@
     }
   },
   "activity": {
+    "timeline": {
+      "title": {
+        "en": "Jobs",
+        "es": "Trabajos"
+      },
+      "now": {
+        "en": "Now",
+        "es": "Ahora"
+      },
+      "latest": {
+        "en": "Latest",
+        "es": "Recientes"
+      },
+      "today": {
+        "en": "Today",
+        "es": "Hoy"
+      },
+      "nothingNow": {
+        "en": "Nothing running or waiting.",
+        "es": "Nada en curso ni en espera."
+      }
+    },
+    "drawer": {
+      "run": {
+        "en": "Run #{{id}}",
+        "es": "Corrida #{{id}}"
+      },
+      "job": {
+        "en": "Job #{{id}}",
+        "es": "Trabajo #{{id}}"
+      },
+      "jobNotListed": {
+        "en": "This job is older than the queue's recent list.",
+        "es": "Este trabajo es anterior a la lista reciente de la cola."
+      },
+      "noMessages": {
+        "en": "No messages from this job.",
+        "es": "Este trabajo no dejó mensajes."
+      }
+    },
     "unreadBadge": {
       "en": "{{count}} unread",
       "es": "{{count}} sin leer"
@@ -4265,22 +4321,6 @@
         "en": "never recorded",
         "es": "sin registro"
       },
-      "lastRun": {
-        "en": "Last run",
-        "es": "Última ejecución"
-      },
-      "lastOk": {
-        "en": "Last pass",
-        "es": "Último éxito"
-      },
-      "waitsFor": {
-        "en": "Waits for",
-        "es": "Espera a"
-      },
-      "noSteps": {
-        "en": "No step recorded yet",
-        "es": "Aún sin pasos registrados"
-      },
       "ok": {
         "en": "passed",
         "es": "ok"
@@ -4394,10 +4434,6 @@
       "requested": {
         "en": "Requested",
         "es": "Pedida"
-      },
-      "close": {
-        "en": "Close",
-        "es": "Cerrar"
       },
       "annotations": {
         "en": "Annotations",
@@ -4563,10 +4599,6 @@
       }
     },
     "jobs": {
-      "title": {
-        "en": "Queue",
-        "es": "Cola"
-      },
       "summary": {
         "en": "{{running}} running, {{queued}} waiting.",
         "es": "{{running}} en curso, {{queued}} en espera."
@@ -4669,6 +4701,16 @@
         "busy": {
           "en": "Starts once no job runs ({{kind}} #{{id}} is running).",
           "es": "Parte cuando no corra ningún trabajo ({{kind}} #{{id}} está corriendo)."
+        }
+      },
+      "waitingShort": {
+        "next": {
+          "en": "next",
+          "es": "sigue"
+        },
+        "after": {
+          "en": "after {{kind}}",
+          "es": "tras {{kind}}"
         }
       },
       "runningDetail": {

@@ -1042,6 +1042,7 @@ export const api = {
       body: JSON.stringify({ poll, unit }),
     }),
   jobQueue: () => j<import("./types").JobQueueResponse>("/api/import-sync/jobs"),
+  activityFeed: () => j<import("./types").ActivityFeedResponse>("/api/activity/feed"),
   cancelJob: (id: number) => j<import("./types").JobQueueResponse>(`/api/import-sync/jobs/${id}/cancel`, { method: "POST" }),
   retryJob: (id: number) => j<import("./types").JobQueueResponse>(`/api/import-sync/jobs/${id}/retry`, { method: "POST" }),
   importSyncDocumentCoverage: () =>

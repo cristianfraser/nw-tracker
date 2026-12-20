@@ -1,0 +1,155 @@
+/* The Activity page's timeline (docs/activity-timeline-plan.md §2): «Now» with the linked rail, then
+   «Latest» by day. One line per job; the whole line opens the drawer. */
+.timeline {
+  font-size: var(--font-size-table);
+}
+
+.part {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0 var(--space-xs);
+  font-size: var(--font-size-ui);
+}
+
+.part small {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: var(--font-size-card-meta);
+}
+
+.day {
+  margin: var(--space-xs) 0 0;
+  font-size: var(--font-size-card-meta);
+  font-weight: 500;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.empty {
+  margin: 0;
+}
+
+.lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.line + .line {
+  border-top: 1px solid var(--border);
+}
+
+.button {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  cursor: pointer;
+  display: grid;
+  /* rail · time · title · status · detail · chevron */
+  grid-template-columns: auto 3.2em minmax(0, 1.3fr) auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  column-gap: var(--space-sm);
+  min-height: 2.1em;
+}
+
+.button > span:not(:first-child) {
+  align-self: center;
+}
+
+.button:hover,
+.button:focus-visible {
+  background: var(--surface);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.selected .button {
+  background: var(--surface2);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.time {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-card-meta);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kind {
+  font-weight: 600;
+}
+
+.subject,
+.id {
+  margin-inline-start: 0.4em;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-card-meta);
+  color: var(--muted);
+}
+
+.progress {
+  margin-inline-start: 0.4em;
+  color: var(--accent);
+}
+
+.status {
+  white-space: nowrap;
+}
+
+.detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.chevron {
+  color: var(--muted);
+  padding-inline-end: var(--space-xs);
+}
+
+/* Narrow (a phone): the detail goes under the title. */
+@media (max-width: 879px) {
+  .button {
+    grid-template-columns: auto 3.2em minmax(0, 1fr) auto auto;
+    grid-template-areas: "rail time title status chevron" "rail . detail detail .";
+    padding-block: 0.25em;
+  }
+
+  .button > :first-child {
+    grid-area: rail;
+  }
+
+  .time {
+    grid-area: time;
+  }
+
+  .title {
+    grid-area: title;
+  }
+
+  .status {
+    grid-area: status;
+  }
+
+  .detail {
+    grid-area: detail;
+  }
+
+  .chevron {
+    grid-area: chevron;
+  }
+}

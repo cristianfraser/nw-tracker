@@ -1,33 +1,46 @@
 import { Link } from "react-router-dom";
+import type { TFunction } from "i18next";
+import type { ActivityFeedLine } from "../../types";
 import { cn } from "../../cn";
-import { activityFeedRows, type ActivityFeedRow } from "../../dashboardActivityRows";
 import { useTranslation } from "../../i18n";
-import { useIngestRunsStatus, useJobQueue, useMessagesAttention } from "../../queries/hooks";
-import { formatWhen } from "../../storedInstant";
+import { useActivityFeed, useMessagesAttention } from "../../queries/hooks";
+import { formatWhen, formatWhenShort } from "../../storedInstant";
+import { ActivityRailCells, jobRailDot } from "../activity/ActivityRail";
+import { ACTIVITY_PATH, activityJobHref } from "../activity/activityTarget";
+import { jobKindLabel, jobWaitingShort } from "../activity/jobWords";
 import { PageGridTile } from "../layout/PageGridTile";
 import { HeadingLink } from "../ui/HeadingLink";
 import { loadableClass } from "../ui/Loadable";
-import { StatusWord } from "../ui/OpenRows";
 import { Tooltip } from "../ui/Tooltip";
-import { ingestRunStatusTone, jobStatusTone } from "../sync/statusTones";
 import styles from "./DashboardActivity.module.css";
 
-const ACTIVITY_PATH = "/panel/activity";
+type JobLine = Extract<ActivityFeedLine, { kind: "job" }>;
+
+/** A job line's name: its kind, or a unit run's unit. */
+function jobLineLabel(t: TFunction, line: JobLine): string {
+  return line.kind_slug === "ingest_unit" && line.subject ? line.subject : jobKindLabel(t, line.kind_slug);
+}
+
+/** A job line's right text and its tone: the gate's step while it runs, the short wait, or when it ended. */
+function jobLineRight(t: TFunction, line: JobLine): { text: string; tone: "run" | "wait" | "bad" | null } {
+  if (line.status === "running") return { text: line.progress ?? t("importSync.jobs.status.running"), tone: "run" };
+  if (line.status === "queued") return { text: jobWaitingShort(t, line.waiting), tone: "wait" };
+  const failed = line.status === "failed" || line.status === "lost" || (line.failed_steps ?? 0) > 0;
+  return { text: formatWhenShort(line.at), tone: failed ? "bad" : null };
+}
 
 /**
- * The big desktop's activity feed, beside the «Flujos» periods in the rail (gap ②,
- * docs/dashboard-mobile-redesign-plan.md phase 5): the open conditions first, then the latest
- * nightly and hourly runs and the newest deploy, one line each (`activityFeedRows`), from the
- * Activity page's own queries, so the two agree. Resolving stays on that page.
+ * The big desktop's activity feed, beside the «Flujos» periods in the rail
+ * (docs/activity-timeline-plan.md §4): the newest open condition, then what runs, what waits and the
+ * latest finished jobs, at most five lines, built by the server (`GET /api/activity/feed`) with the
+ * linked rail joining jobs that wait for one another. A line opens its job on the Activity page.
  */
 export function DashboardActivityFeed() {
   const { t } = useTranslation();
-  const attention = useMessagesAttention();
-  const runs = useIngestRunsStatus();
-  const jobs = useJobQueue();
-  const rows = activityFeedRows(attention.data, runs.data, jobs.data);
-  const openCount = attention.data?.open.length ?? 0;
-  const loading = attention.isPending || runs.isPending || jobs.isPending;
+  const feed = useActivityFeed();
+  const lines = feed.data?.lines ?? [];
+  const lanes = feed.data?.lanes ?? 0;
+  const openCount = feed.data?.open_count ?? 0;
 
   return (
     <PageGridTile id="activity-feed" className={styles.feed}>
@@ -39,14 +52,14 @@ export function DashboardActivityFeed() {
           <span className={styles.openCount}>{t("dashboard.activity.openCount", { count: openCount })}</span>
         ) : null}
       </div>
-      {attention.error != null ? (
+      {feed.error != null ? (
         <p className="error">{t("common.loadFailed")}</p>
-      ) : !loading && rows.length === 0 ? (
-        <p className="muted">{t("dashboard.activity.empty")}</p>
+      ) : !feed.isPending && lines.length === 0 ? (
+        <p className="muted">{t("dashboard.activity.quiet")}</p>
       ) : (
-        <ul className={loadableClass(loading, styles.rows)}>
-          {rows.map((row) => (
-            <ActivityFeedLine key={row.key} row={row} />
+        <ul className={loadableClass(feed.isPending, styles.rows)}>
+          {lines.map((line) => (
+            <ActivityFeedLineRow key={line.kind === "job" ? line.job_id : `c:${line.key}`} line={line} lanes={lanes} />
           ))}
         </ul>
       )}
@@ -54,57 +67,83 @@ export function DashboardActivityFeed() {
   );
 }
 
-function ActivityFeedLine({ row }: { row: ActivityFeedRow }) {
+function ActivityFeedLineRow({ line, lanes }: { line: ActivityFeedLine; lanes: number }) {
   const { t } = useTranslation();
-  if (row.kind === "condition") {
+  if (line.kind === "condition") {
     return (
       <li className={styles.row}>
-        <Tooltip content={t("dashboard.activity.since", { time: formatWhen(row.since) })}>
-          <span className={cn(styles.text, styles.condition)}>{row.title}</span>
-        </Tooltip>
+        <Link to={ACTIVITY_PATH} className={styles.link}>
+          <ActivityRailCells rail={line.rail} lanes={lanes} dot="condition" />
+          <Tooltip content={t("dashboard.activity.since", { time: formatWhen(line.since) })}>
+            <span className={cn(styles.text, styles.condition)}>{line.title}</span>
+          </Tooltip>
+          {line.more > 0 ? <span className={cn(styles.right, styles.bad)}>{t("dashboard.activity.more", { count: line.more })}</span> : null}
+        </Link>
       </li>
     );
   }
-  const label =
-    row.kind === "run" ? t(`importSync.ingest.kinds.${row.poll}`) : t("importSync.jobs.kinds.deploy");
-  const status =
-    row.kind === "run" ? (
-      <StatusWord tone={ingestRunStatusTone(row)}>{t(`importSync.ingest.status.${row.status}`)}</StatusWord>
-    ) : (
-      <StatusWord tone={jobStatusTone(row)}>{t(`importSync.jobs.status.${row.status}`)}</StatusWord>
-    );
+  const right = jobLineRight(t, line);
+  const label = jobLineLabel(t, line);
   return (
     <li className={styles.row}>
-      <Tooltip content={formatWhen(row.at)}>
-        <span className={styles.text}>{label}</span>
-      </Tooltip>
-      {status}
+      <Link to={activityJobHref(line.job_id)} className={styles.link}>
+        <ActivityRailCells rail={line.rail} lanes={lanes} dot={jobRailDot(line.status, line.failed_steps)} />
+        <Tooltip content={[`${label} #${line.job_id}`, line.status === "running" || line.status === "queued" ? right.text : null, formatWhen(line.at)].filter(Boolean).join(" · ")}>
+          <span className={cn(styles.text, line.status === "queued" && styles.queued)}>
+            {label}
+            {line.subject && line.kind_slug !== "ingest_unit" ? <span className={styles.subject}>{line.subject}</span> : null}
+          </span>
+        </Tooltip>
+        <span className={cn(styles.right, right.tone && styles[right.tone])}>{right.text}</span>
+      </Link>
     </li>
   );
 }
 
 /**
  * The phone's activity banner: one line while any condition is open (the count and the first
- * titles), the whole line a link to the Activity page with a 44px target; nothing otherwise. It
- * sits atop the page content, under the fixed ticker, and scrolls with the page.
+ * titles), else while a job runs (the first running job, and how many wait); the whole line a link
+ * to the Activity page with a 44px target; nothing when all is quiet. It sits atop the page content,
+ * under the fixed ticker, and scrolls with the page.
  */
 export function DashboardActivityBanner() {
   const { t } = useTranslation();
   const { data } = useMessagesAttention();
+  const feed = useActivityFeed();
   const open = data?.open ?? [];
-  if (open.length === 0) return null;
-  const titles = open
-    .slice(0, 2)
-    .map((c) => c.message.title)
-    .join(", ");
+  if (open.length > 0) {
+    const titles = open
+      .slice(0, 2)
+      .map((c) => c.message.title)
+      .join(", ");
+    return (
+      <Link
+        to={ACTIVITY_PATH}
+        className={styles.banner}
+        aria-label={t("dashboard.activity.bannerLabel", { count: open.length, titles })}
+      >
+        <span className={styles.bannerDot} aria-hidden="true" />
+        <span className={styles.bannerText}>{t("dashboard.activity.banner", { count: open.length, titles })}</span>
+        <span className={styles.bannerChevron} aria-hidden="true">
+          ›
+        </span>
+      </Link>
+    );
+  }
+  const running = feed.data?.lines.find((l): l is JobLine => l.kind === "job" && l.status === "running");
+  if (!running) return null;
+  const queued = feed.data?.queued ?? 0;
+  const text = [
+    t("dashboard.activity.bannerRunning", { kind: jobLineLabel(t, running) }),
+    running.progress,
+    queued > 0 ? t("dashboard.activity.bannerQueued", { count: queued }) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <Link
-      to={ACTIVITY_PATH}
-      className={styles.banner}
-      aria-label={t("dashboard.activity.bannerLabel", { count: open.length, titles })}
-    >
-      <span className={styles.bannerDot} aria-hidden="true" />
-      <span className={styles.bannerText}>{t("dashboard.activity.banner", { count: open.length, titles })}</span>
+    <Link to={activityJobHref(running.job_id)} className={cn(styles.banner, styles.bannerRunning)} aria-label={t("dashboard.activity.bannerRunningLabel", { text })}>
+      <ActivityRailCells rail={[]} lanes={0} dot="running" />
+      <span className={styles.bannerText}>{text}</span>
       <span className={styles.bannerChevron} aria-hidden="true">
         ›
       </span>

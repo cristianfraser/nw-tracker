@@ -122,6 +122,12 @@
   transition: transform 150ms var(--ease-out);
 }
 
+/* A selectable row whose thing is shown (the Activity page's drawer). */
+.selected {
+  background: var(--surface2);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
 .open .chevron {
   transform: rotate(90deg);
 }
