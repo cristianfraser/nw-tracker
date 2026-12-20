@@ -256,7 +256,7 @@ export const DashboardFlowsChart = memo(function DashboardFlowsChart({
       smallSpan={alone ? undefined : dashboardTileSmallSpan("flows-chart")}
       className="chart-grid chart-grid--full-line"
     >
-      {overview.error != null ? (
+      {overview.error != null && overview.data == null ? (
         <p className="error">{overview.error instanceof Error ? overview.error.message : t("common.loadFailed")}</p>
       ) : (
       <FlowsOverviewChart

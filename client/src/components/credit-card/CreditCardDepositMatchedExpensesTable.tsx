@@ -70,7 +70,7 @@ export function CreditCardDepositMatchedExpensesTable({ includePreTax }: { inclu
           {depositMatched.length}
         </span>
       </h3>
-      {query.error != null ? (
+      {query.error != null && query.data == null ? (
         <p className="error">{query.error instanceof Error ? query.error.message : t("common.loadFailed")}</p>
       ) : null}
       {paged.length > 1 ? (

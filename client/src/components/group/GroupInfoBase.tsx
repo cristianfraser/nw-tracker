@@ -408,7 +408,7 @@ export function GroupInfoBase({
         />
       </div>
       {isDaily ? (
-        dailySeries.error != null ? (
+        dailySeries.error != null && dailySeries.data == null ? (
           <p className="error">
             {dailySeries.error instanceof Error
               ? dailySeries.error.message

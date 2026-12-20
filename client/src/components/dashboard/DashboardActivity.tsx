@@ -73,7 +73,8 @@ export function DashboardActivityFeed() {
           <span className={styles.openCount}>{t("dashboard.activity.openCount", { count: openCount })}</span>
         ) : null}
       </div>
-      {feed.error != null ? (
+      {/* A refresh that fails (the server restarting during a deploy) keeps the lines on screen. */}
+      {feed.error != null && feed.data == null ? (
         <p className="error">{t("common.loadFailed")}</p>
       ) : !feed.isPending && lines.length === 0 ? (
         <p className="muted">{t("dashboard.activity.quiet")}</p>
