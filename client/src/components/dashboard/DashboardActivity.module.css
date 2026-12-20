@@ -6,11 +6,28 @@
   container: activity-feed / inline-size;
 }
 
-/* Its five rows' room from the first frame (a row is 1.6em, `.row`): the rows arriving, or a
-   condition opening later, never push «Upcoming» down. All five always show: a cut list could end
-   a linked bracket in the middle. */
+/* The rows sit on the «Flujos» lines beside them (DashboardFlowsSummary.module.css): they start
+   under the period title (`.periodTitle`, one line of the card label's size), each a line's 1rem,
+   the third one below a section line's 1px, and on the big desktop the fourth keeps the space
+   under deposits. Their room is held from the first frame, so the rows arriving, or a condition
+   opening later, never push «Upcoming» down. All five always show: a cut list could end a linked
+   bracket in the middle. */
 .rows {
-  min-height: calc(5 * 1.6em);
+  min-height: calc(var(--font-size-card-label) + 5rem + 1px);
+}
+
+.row:nth-child(3) {
+  border-top: 1px solid transparent;
+}
+
+@media (min-width: 1440px) {
+  .rows {
+    min-height: calc(var(--font-size-card-label) + 5rem + 1px + 0.4375rem);
+  }
+
+  .row:nth-child(4) {
+    margin-bottom: 0.4375rem;
+  }
 }
 
 .head {
@@ -33,12 +50,14 @@
 .rows {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: var(--font-size-card-label) 0 0;
   font-size: var(--font-size-caption);
 }
 
+/* The tint a new line arrives under (`useRowArrivalAnimation`), as on the latest movements. */
 .row {
-  line-height: 1.6;
+  line-height: 1rem;
+  --row-arrival-tint: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 /* A line: rail and dot, the name, the right text (the gate's step, the wait, when it ended). */

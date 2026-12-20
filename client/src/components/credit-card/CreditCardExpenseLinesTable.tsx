@@ -52,7 +52,7 @@ import {
 } from "../../queries/hooks";
 import { Tooltip } from "../ui/Tooltip";
 import { nextSeenKeys } from "../../rowArrivalAnimation";
-import { useRowArrivalAnimation } from "./useRowArrivalAnimation";
+import { useRowArrivalAnimation } from "../../useRowArrivalAnimation";
 import styles from "./CreditCardExpenseLinesTable.module.css";
 
 function lineCategorySlug(line: FlowCcExpenseLineRow): string {

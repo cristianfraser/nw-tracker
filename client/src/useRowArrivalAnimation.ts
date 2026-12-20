@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
-import { NARROW_VIEWPORT_MEDIA_QUERY } from "../../useIsNarrowViewport";
-import { EASE_OUT } from "../../motion";
-import { ARRIVAL_MS, ARRIVAL_TINT_MS, arrivalShifts } from "../../rowArrivalAnimation";
+import { NARROW_VIEWPORT_MEDIA_QUERY } from "./useIsNarrowViewport";
+import { EASE_OUT } from "./motion";
+import { ARRIVAL_MS, ARRIVAL_TINT_MS, arrivalShifts } from "./rowArrivalAnimation";
 
 /** Attribute naming a row wrapper's arrival key (the identity `arrived` holds); read by the animation, not by CSS. */
 const ROW_ARRIVAL_KEY_ATTR = "data-arrival-key";

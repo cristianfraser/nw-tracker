@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { TFunction } from "i18next";
 import type { ActivityFeedLine } from "../../types";
@@ -5,6 +6,8 @@ import { cn } from "../../cn";
 import { useTranslation } from "../../i18n";
 import { useActivityFeed, useMessagesAttention } from "../../queries/hooks";
 import { formatWhen, formatWhenShort } from "../../storedInstant";
+import { nextSeenKeys } from "../../rowArrivalAnimation";
+import { useRowArrivalAnimation } from "../../useRowArrivalAnimation";
 import { ActivityRailCells, jobRailDot } from "../activity/ActivityRail";
 import { ACTIVITY_PATH, activityJobHref } from "../activity/activityTarget";
 import { jobKindLabel, jobWaitingShort } from "../activity/jobWords";
@@ -45,6 +48,7 @@ export function DashboardActivityFeed() {
   const lines = feed.data?.lines ?? [];
   const lanes = feed.data?.lanes ?? 0;
   const openCount = feed.data?.open_count ?? 0;
+  const listRef = useRowArrivalAnimation(useFeedArrivals(lines));
 
   return (
     <PageGridTile id="activity-feed" className={styles.feed}>
@@ -61,9 +65,9 @@ export function DashboardActivityFeed() {
       ) : !feed.isPending && lines.length === 0 ? (
         <p className="muted">{t("dashboard.activity.quiet")}</p>
       ) : (
-        <ul className={loadableClass(feed.isPending, styles.rows)}>
+        <ul ref={listRef} className={loadableClass(feed.isPending, styles.rows)}>
           {lines.map((line) => (
-            <ActivityFeedLineRow key={line.kind === "job" ? line.job_id : `c:${line.key}`} line={line} lanes={lanes} />
+            <ActivityFeedLineRow key={feedLineKey(line)} line={line} lanes={lanes} />
           ))}
         </ul>
       )}
@@ -71,11 +75,35 @@ export function DashboardActivityFeed() {
   );
 }
 
+function feedLineKey(line: ActivityFeedLine): string {
+  return line.kind === "job" ? `j:${line.job_id}` : `c:${line.key}`;
+}
+
+/**
+ * The lines this feed has never shown, for the render that commits them (the latest movements'
+ * rule, `nextSeenKeys`): a job queued, started or finished above the lines on screen comes in and
+ * the rest slide down; the first data and a line changing state animate nothing.
+ */
+function useFeedArrivals(lines: readonly ActivityFeedLine[]): ReadonlySet<string> {
+  const [arrival, setArrival] = useState<{ keys: string; seen: ReadonlySet<string> | null; arrived: ReadonlySet<string> }>({
+    keys: "",
+    seen: null,
+    arrived: new Set(),
+  });
+  const keys = lines.map(feedLineKey).join("\n");
+  // Adjusting state while rendering, so the arrivals belong to the render that shows them.
+  if (keys !== arrival.keys) {
+    const next = nextSeenKeys(arrival.seen, keys === "" ? [] : keys.split("\n"));
+    setArrival({ keys, seen: next.seen, arrived: next.arrived });
+  }
+  return arrival.arrived;
+}
+
 function ActivityFeedLineRow({ line, lanes }: { line: ActivityFeedLine; lanes: number }) {
   const { t } = useTranslation();
   if (line.kind === "condition") {
     return (
-      <li className={styles.row}>
+      <li className={styles.row} data-arrival-key={feedLineKey(line)}>
         <Link to={ACTIVITY_PATH} className={styles.link}>
           <ActivityRailCells rail={line.rail} lanes={lanes} dot="condition" />
           <Tooltip content={t("dashboard.activity.since", { time: formatWhen(line.since) })}>
@@ -89,7 +117,7 @@ function ActivityFeedLineRow({ line, lanes }: { line: ActivityFeedLine; lanes: n
   const right = jobLineRight(t, line);
   const label = jobLineLabel(t, line);
   return (
-    <li className={styles.row}>
+    <li className={styles.row} data-arrival-key={feedLineKey(line)}>
       <Link to={activityJobHref(line.job_id)} className={styles.link}>
         <ActivityRailCells rail={line.rail} lanes={lanes} dot={jobRailDot(line.status, line.failed_steps)} />
         <Tooltip content={[`${label} #${line.job_id}`, line.status === "running" || line.status === "queued" ? right.text : null, formatWhen(line.at)].filter(Boolean).join(" · ")}>
