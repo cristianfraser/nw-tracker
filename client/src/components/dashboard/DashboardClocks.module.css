@@ -26,15 +26,15 @@
 /* The analog face beside the digits (`AnalogFace`), as tall as the digits and their label. */
 .analog {
   flex: none;
-  width: 2.2rem;
-  height: 2.2rem;
+  width: 2rem;
+  height: 2rem;
   overflow: visible;
 }
 
 .analogRim {
   fill: none;
   stroke: var(--muted);
-  stroke-width: 1.4;
+  stroke-width: 1.8;
 }
 
 .analogHand {
