@@ -216,7 +216,7 @@
           "parts": {
             "runner": {
               "name": "Ejecutor",
-              "desc": "una consulta por hora a los sitios del banco y las tarjetas (la de las 22:30 es la consulta diaria) y una consulta de correo minutos después de que llega el correo de un documento, iniciadas por el servidor; un paso fallido nunca detiene el resto"
+              "desc": "una consulta de fuentes por hora a los sitios del banco y las tarjetas (la de las 22:30 corre completa: cada importación, los portales y los respaldos) y una consulta de correo minutos después de que llega el correo de un documento, iniciadas por el servidor; un paso fallido nunca detiene el resto"
             },
             "web": {
               "name": "Sesiones web",
@@ -248,7 +248,7 @@
           "parts": {
             "sched": {
               "name": "Planificador + cola de trabajos",
-              "desc": "decide cuándo corre el servicio de ingesta; las consultas diarias, las horarias y los deploys esperan su turno"
+              "desc": "decide cuándo corre el servicio de ingesta; las consultas de fuentes, las de correo y los deploys esperan su turno"
             },
             "recv": {
               "name": "Receptor de ingesta",
@@ -1442,7 +1442,7 @@
       "ok": "ok",
       "failed": "falló"
     },
-    "ingestRunsTitle": "Consultas diarias y horarias",
+    "ingestRunsTitle": "Consultas de fuentes y de correo",
     "pipeline": {
       "stages": {
         "start": "Inicio",
@@ -1500,9 +1500,9 @@
       "idle": "Ninguna corrida en curso.",
       "colNext": "Próxima",
       "kinds": {
-        "hourly": "Consulta horaria",
+        "hourly": "Consulta de fuentes",
         "unit": "Corrida de una unidad",
-        "nightly": "Consulta diaria",
+        "nightly": "Consulta de fuentes (completa)",
         "mail": "Consulta de correo"
       },
       "status": {
@@ -1524,8 +1524,8 @@
       "empty": "Todavía no ha pasado nada por la cola.",
       "colDetail": "Detalle",
       "kinds": {
-        "ingest_nightly": "Consulta diaria",
-        "ingest_hourly": "Consulta horaria",
+        "ingest_nightly": "Consulta de fuentes (completa)",
+        "ingest_hourly": "Consulta de fuentes",
         "ingest_mail": "Consulta de correo",
         "ingest_unit": "Corrida de una unidad",
         "deploy": "Despliegue",
@@ -3239,7 +3239,7 @@
       "duplicate": "Ya estaban subidas: {{names}}",
       "importing": "Importando…",
       "importQueued": "Importación en cola…",
-      "importNotStarted": "Subida; la importación corre en la próxima consulta horaria.",
+      "importNotStarted": "Subida; la importación corre en la próxima consulta de fuentes.",
       "failedCount": "{{count}} sin leer",
       "state": {
         "waiting": "Pendiente",

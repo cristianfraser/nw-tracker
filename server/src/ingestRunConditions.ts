@@ -46,7 +46,7 @@ export function pollUnitTable(poll: IngestPollKind): Readonly<Record<string, { l
 }
 
 /** A poll's name in messages. */
-export const POLL_NAMES: Record<IngestPollKind, string> = { nightly: "Daily poll", hourly: "Hourly poll", mail: "Mail poll" };
+export const POLL_NAMES: Record<IngestPollKind, string> = { nightly: "Sources poll (full)", hourly: "Sources poll", mail: "Mail poll" };
 
 export const INGEST_UNIT_CONDITION_PREFIX = "ingest-unit:";
 
@@ -65,7 +65,7 @@ export function parseIngestUnitConditionKey(key: string): { poll: IngestPollKind
   return { poll, unit };
 }
 
-/** The notification title of a failed unit, e.g. «Daily poll unit failed: Santander session». */
+/** The notification title of a failed unit, e.g. «Sources poll (full) unit failed: Santander session». */
 export function ingestUnitFailedTitle(poll: IngestPollKind, unitLabel: string): string {
   return `${POLL_NAMES[poll]} unit failed: ${unitLabel}`;
 }

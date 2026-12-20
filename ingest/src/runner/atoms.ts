@@ -22,7 +22,7 @@ export const LIDER_LOGIN_STALL_EXIT_CODE = 4;
  *
  * **Labels are stored state.** The server compares a failed step's label with the previous
  * poll's (`server/src/dailyRunLog.ts`), so a label never changes with a rename here; `atoms.test.ts`
- * pins them unique per poll. The polls (`hourlyPoll.ts`, `dailyPoll.ts`) own the order and the
+ * pins them unique per poll. The polls (`sourcesPoll.ts`, `mailPoll.ts`) own the order and the
  * gates (staged counts, server requests, vetoes); they only pick an atom and a form.
  */
 
@@ -33,7 +33,7 @@ export type { AtomResource };
 
 /**
  * Data a step reads (`needs`) or brings in (`provides`). The polls declare their units' order and
- * dependencies by hand (`hourlyPoll.ts`, `dailyPoll.ts`); `lanes.test.ts` holds them to this
+ * dependencies by hand (`sourcesPoll.ts`, `mailPoll.ts`); `lanes.test.ts` holds them to this
  * registry: when a provider comes before a reader in the declared order, the lanes finish the
  * provider before the reader starts. `mail-staged` and `checking-xlsx` are what lands in
  * `cfraser/inbox/` (or the inbox pipeline's other inputs): their providers never run beside it.

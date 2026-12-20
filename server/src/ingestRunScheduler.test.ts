@@ -260,7 +260,7 @@ describe("scheduler + executor", () => {
     expect(jobById(first.job_id!)).toMatchObject({ status: "lost", error: expect.stringMatching(/no heartbeat from ingest-service for 5 min/) });
     expect(ingestRunById(runId)).toMatchObject({ status: "lost" });
     expect(runMessages()).toEqual([
-      expect.objectContaining({ kind: "notification", title: "Daily poll failed", body: expect.stringMatching(/no heartbeat/) }),
+      expect.objectContaining({ kind: "notification", title: "Sources poll (full) failed", body: expect.stringMatching(/no heartbeat/) }),
     ]);
     // Its slot had no hourly poll; the queue is free for the next one.
     expect(feeder.calls.map((c) => c.kind)).toEqual(["nightly"]);
@@ -457,7 +457,7 @@ describe("run reports", () => {
     expect(ingestRunById(run_id)).toMatchObject({ status: "failed", exit_code: 1, failed_steps: 1, santander_outcome: "ok" });
     expect(jobById(job_id!)).toMatchObject({ status: "failed", error: "exit 1, 1 failed step(s)" });
     expect(runMessages()).toEqual([
-      expect.objectContaining({ kind: "notification", title: "Daily poll failed", body: expect.stringMatching(/inbox pipeline/) }),
+      expect.objectContaining({ kind: "notification", title: "Sources poll (full) failed", body: expect.stringMatching(/inbox pipeline/) }),
     ]);
     await expect(client.completeRun(run_id, failed)).rejects.toThrow(/run_not_waiting/);
     await expect(client.completeRun(999_999, failed)).rejects.toThrow(/unknown_ingest_run/);
@@ -575,7 +575,7 @@ describe("run reports", () => {
     const client = createIngestClient({ baseUrl: await start(), feederId: "vitest" });
     await client.completeRun(lastRunId(feeder), report());
     expect(ingestRunById(lastRunId(feeder))).toMatchObject({ status: "done", failed_steps: 0 });
-    expect(runMessages().map((m) => m.title)).toEqual(["Daily poll"]);
+    expect(runMessages().map((m) => m.title)).toEqual(["Sources poll (full)"]);
   });
 
   it("records nothing for a dry run or a quiet hourly poll", async () => {

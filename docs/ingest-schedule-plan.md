@@ -1,8 +1,8 @@
 # Ingest schedule plan: a mail run, one poll with a profile, the daily at 22:30
 
-Status (2026-12-20): wave 1 (the mail poll, as built: «Built: the mail poll») and the daily at 22:30
-(wave 3's slot change, one constant) are on the `ingest-schedule` branch; wave 2 (one poll with a
-profile), wave 4 and the end state are proposals. Follows docs/ingest-polls-plan.md (atoms,
+Status (2026-12-20): waves 1–3 are built on the `ingest-schedule` branch (the mail poll, one sources
+poll with a profile, the daily at 22:30; «Built» below); wave 4 is decided against for now and the
+end state stays a direction. Follows docs/ingest-polls-plan.md (atoms,
 molecules, lanes: done). Waves are ordered by value per effort; each one ships and deploys on its own.
 The sections below keep the original proposal; «Built» says where the build departs from it.
 
@@ -35,7 +35,7 @@ balance poll 67 s, inbox 14 s, utility bill mails 14 s (max 390), Fintual wallet
 check 10 s, boletas 10 s, Apple 8.5 s, Lider statement 7.6 s, Fintual docs 7.5 s, Santander docs
 7.1 s, transfer mails 7 s, broker mail 6.3 s, MetLife receipts 5.8 s.
 
-## Built: the mail poll and the 22:30 slot
+## Built: the mail poll, one sources poll, the 22:30 slot
 
 On branch `ingest-schedule`. Rules in `.claude/rules/ingest-protocol.md` («Run protocol») and
 `ingest-sources.md` («Mail poll»); what departs from the proposal below:
@@ -72,7 +72,36 @@ On branch `ingest-schedule`. Rules in `.claude/rules/ingest-protocol.md` («Run 
 - **The demo's generated history** draws a mail run 20 min before the :30 poll of an hour in
   which a document's mail landed, and no hourly in the daily slot.
 - **Answers to the open questions:** interval 2 min; a mail run does not push.
-- **Not built:** wave 2 (one poll graph with a profile), wave 4, the registry end state.
+- **One sources poll with a profile (wave 2).** `ingest/src/runner/sourcesPoll.ts`
+  (`runSourcesPoll`) replaces `dailyPoll.ts` and `hourlyPoll.ts`; the profile is the run kind's
+  (`sourcesPollProfile`: `nightly` → `full`, `hourly` → `regular`), so no wire field and no queued
+  job changes. One unit table, `SOURCES_POLL_UNITS` (contracts): each unit names the profiles it
+  runs in and its waits in each; `DAILY_POLL_UNITS` / `HOURLY_POLL_UNITS` are that table's views,
+  which the server keeps reading. Units in both profiles are one declaration (`lider-fetch`,
+  `lider-import`, `transfers`, `utility-bills`, `shipments`) whose body reads the profile.
+  Departures from the proposal: **no unit id changed** (the shared ids already named the same
+  thing; the ids that differ — `santander-session` / `santander`, `inbox` / `imports`, `metlife` /
+  `metlife-read` — hold different steps), so no migration and no condition re-keying; **the gates
+  stay explicit** (the grocery count, `differs` against a Lider read choosing the cupo check's form,
+  contribuciones only when Lider wrote rows, the solo overrides and the dry forms do not derive
+  from `needs` / `provides`); the two profiles keep their different Santander import order on
+  purpose. Proof: `sourcesPoll.matrix.test.ts` records both profiles over ~120 scenarios (requests,
+  step results, vetoes, dry, manual, lanes on and off, every unit alone) as file snapshots, taken
+  from the old runners first; the new runner reproduces the regular profile byte for byte, and the
+  full one but for `shipments` now declared after `utility-bills` (one table order for both; the
+  unit waits for nothing) and the result's `activity: false`, which the feeder used to add.
+- **Named «Sources poll»** in what a person reads: «Sources poll» (the regular profile) and
+  «Sources poll (full)» (the daily slot) in the UI (es «Consulta de fuentes», «Consulta de fuentes
+  (completa)»), the run messages and the unit-failure notifications. Stored names are unchanged:
+  run kinds `hourly` / `nightly`, job kinds, condition keys (`ingest:nightly` stays on the push
+  allow list), step labels and the log files.
+- **Wave 3's guards are kept.** The 45-minute balance-poll clearance and the 60-minute repeat
+  window both still guard late starts (a 21:30 poll held to 22:10 by a wake or a deploy would log
+  in to Santander minutes before the full session; a manual full run at 21:50 would be followed by
+  a second at 22:30); deleting them was only safe if slots always start on time.
+- **Not built:** wave 4 (see its section: the service runs one job at a time, so a maintenance
+  slot would still queue behind a hung daily; it only helps when a unit throws before the close),
+  the registry end state.
 
 ## Wave 1 — the mail run (the original proposal; see «Built»)
 
@@ -202,7 +231,10 @@ Statement JSON, ledger integrity, holidays, the backup mail and the cfraser back
 session. They can be a `maintenance` profile on their own slot (e.g. 23:30, after the daily), so a
 bank failure or a hung session at 22:30 never delays the off-machine backups. Order inside stays:
 statement JSON → ledger integrity; cfraser backup last (nothing else writes under `cfraser/`).
-Only worth it if a daily run is ever seen holding the backups back.
+Only worth it if a daily run is ever seen holding the backups back. **Decided against for now
+(2026-12-20):** the ingest service takes one run at a time, so a maintenance run on its own slot
+queues behind a hung daily anyway; it would only rescue the close when a unit threw before it. A
+new run kind would also need its own keys and a place on the push allow list.
 
 ## End state — a task registry (direction, not a wave)
 

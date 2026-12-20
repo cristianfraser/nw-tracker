@@ -541,8 +541,8 @@
                 "es": "Ejecutor"
               },
               "desc": {
-                "en": "an hourly poll of the bank and card sites (the 22:30 slot is the daily poll) and a mail poll minutes after a document's mail lands, started by the server; one failed step never stops the rest",
-                "es": "una consulta por hora a los sitios del banco y las tarjetas (la de las 22:30 es la consulta diaria) y una consulta de correo minutos después de que llega el correo de un documento, iniciadas por el servidor; un paso fallido nunca detiene el resto"
+                "en": "a sources poll of the bank and card sites every hour (the 22:30 one runs in full: every import, the portals and the backups) and a mail poll minutes after a document's mail lands, started by the server; one failed step never stops the rest",
+                "es": "una consulta de fuentes por hora a los sitios del banco y las tarjetas (la de las 22:30 corre completa: cada importación, los portales y los respaldos) y una consulta de correo minutos después de que llega el correo de un documento, iniciadas por el servidor; un paso fallido nunca detiene el resto"
               }
             },
             "web": {
@@ -621,8 +621,8 @@
                 "es": "Planificador + cola de trabajos"
               },
               "desc": {
-                "en": "decides when the ingest service runs; daily polls, hourly polls and deploys wait their turn",
-                "es": "decide cuándo corre el servicio de ingesta; las consultas diarias, las horarias y los deploys esperan su turno"
+                "en": "decides when the ingest service runs; sources polls, mail polls and deploys wait their turn",
+                "es": "decide cuándo corre el servicio de ingesta; las consultas de fuentes, las de correo y los deploys esperan su turno"
               }
             },
             "recv": {
@@ -4353,8 +4353,8 @@
       }
     },
     "ingestRunsTitle": {
-      "en": "Daily and hourly polls",
-      "es": "Consultas diarias y horarias"
+      "en": "Sources and mail polls",
+      "es": "Consultas de fuentes y de correo"
     },
     "pipeline": {
       "stages": {
@@ -4561,16 +4561,16 @@
       },
       "kinds": {
         "hourly": {
-          "en": "Hourly poll",
-          "es": "Consulta horaria"
+          "en": "Sources poll",
+          "es": "Consulta de fuentes"
         },
         "unit": {
           "en": "Unit run",
           "es": "Corrida de una unidad"
         },
         "nightly": {
-          "en": "Daily poll",
-          "es": "Consulta diaria"
+          "en": "Sources poll (full)",
+          "es": "Consulta de fuentes (completa)"
         },
         "mail": {
           "en": "Mail poll",
@@ -4639,12 +4639,12 @@
       },
       "kinds": {
         "ingest_nightly": {
-          "en": "Daily poll",
-          "es": "Consulta diaria"
+          "en": "Sources poll (full)",
+          "es": "Consulta de fuentes (completa)"
         },
         "ingest_hourly": {
-          "en": "Hourly poll",
-          "es": "Consulta horaria"
+          "en": "Sources poll",
+          "es": "Consulta de fuentes"
         },
         "ingest_mail": {
           "en": "Mail poll",
@@ -9900,7 +9900,7 @@
       "duplicate": { "en": "Already uploaded: {{names}}", "es": "Ya estaban subidas: {{names}}" },
       "importing": { "en": "Importing…", "es": "Importando…" },
       "importQueued": { "en": "Import queued…", "es": "Importación en cola…" },
-      "importNotStarted": { "en": "Uploaded; the import runs at the next hourly poll.", "es": "Subida; la importación corre en la próxima consulta horaria." },
+      "importNotStarted": { "en": "Uploaded; the import runs at the next sources poll.", "es": "Subida; la importación corre en la próxima consulta de fuentes." },
       "failedCount": { "en": "{{count}} not read", "es": "{{count}} sin leer" },
       "state": {
         "waiting": { "en": "Waiting", "es": "Pendiente" },

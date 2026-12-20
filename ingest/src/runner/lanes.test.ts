@@ -2,11 +2,13 @@ import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, MAIL_POLL_UNITS, ingestRunShapePro
 import { describe, expect, it } from "vitest";
 import type { StepResult } from "../stepResult.js";
 import { ALL_ATOMS, type Atom, type Poll } from "./atoms.js";
-import { runDailyPoll, type DailyPollOptions } from "./dailyPoll.js";
-import { runHourlyPoll, type HourlyPollOptions } from "./hourlyPoll.js";
+import { runSourcesPoll, type SourcesPollOptions } from "./sourcesPoll.js";
 import { runMailPoll, type MailPollOptions } from "./mailPoll.js";
 import { LanePlan, type LaneOptions } from "./lanes.js";
 import { runStepRecord, skipLine, type IngestCommand, type StepRunner } from "./steps.js";
+
+type HourlyPollOptions = Extract<SourcesPollOptions, { profile: "regular" }>;
+type DailyPollOptions = Extract<SourcesPollOptions, { profile: "full" }>;
 
 /**
  * The polls' lanes, run by a fake runner whose steps take a controllable time: each step's start
@@ -64,6 +66,7 @@ const HOURLY_RESULTS: Record<string, StepResult> = {
   "import:lider-movements": { inserted: 1 },
 };
 const HOURLY: Omit<HourlyPollOptions, "lanes"> = {
+  profile: "regular",
   dryRun: false,
   santanderFetch: { mode: "balance-poll", reason: "hourly" },
   santanderVeto: () => null,
@@ -89,6 +92,7 @@ const DAILY_RESULTS: Record<string, StepResult> = {
   "fetch:afc-cartolas": { staged: 1 },
 };
 const DAILY: Omit<DailyPollOptions, "lanes"> = {
+  profile: "full",
   dryRun: false,
   afpUnoFetch: { reason: "nightly" },
   afcFetch: null,
@@ -101,7 +105,7 @@ type Run = { events: Event[]; labels: string[] };
 
 async function hourly(lanes: LaneOptions, duration: (key: string) => number): Promise<Run> {
   const { x, events } = timedRunner(HOURLY_RESULTS, duration);
-  await runHourlyPoll(x, { ...HOURLY, lanes });
+  await runSourcesPoll(x, { ...HOURLY, lanes });
   return { events, labels: x.steps.map((s) => s.label) };
 }
 
@@ -113,7 +117,7 @@ async function mail(lanes: LaneOptions, duration: (key: string) => number): Prom
 
 async function daily(lanes: LaneOptions, duration: (key: string) => number): Promise<Run> {
   const { x, events } = timedRunner(DAILY_RESULTS, duration);
-  await runDailyPoll(x, { ...DAILY, lanes });
+  await runSourcesPoll(x, { ...DAILY, lanes });
   return { events, labels: x.steps.map((s) => s.label) };
 }
 
@@ -227,10 +231,10 @@ describe("gates read the same values with lanes on", () => {
   ];
   it.each(hourlyScenarios)("hourly: $name", async ({ results = {}, failing = [], opts }) => {
     const off = timedRunner(results, () => 0, failing);
-    const offResult = await runHourlyPoll(off.x, { ...HOURLY, ...opts, lanes: OFF });
+    const offResult = await runSourcesPoll(off.x, { ...HOURLY, ...opts, lanes: OFF });
     for (const seed of [41, 42, 43]) {
       const on = timedRunner(results, random(seed), failing);
-      expect(await runHourlyPoll(on.x, { ...HOURLY, ...opts, lanes: ON })).toEqual(offResult);
+      expect(await runSourcesPoll(on.x, { ...HOURLY, ...opts, lanes: ON })).toEqual(offResult);
       expect(on.x.steps).toEqual(off.x.steps);
       expect([...on.notes].sort()).toEqual([...off.notes].sort());
     }
@@ -240,7 +244,7 @@ describe("gates read the same values with lanes on", () => {
     const slowBanks = (key: string) => (key === "fetch:santander" || key === "fetch:lider-bci" ? 30 : 1);
     for (const lanes of [ON, { parallel: true, parallelBankSessions: true }]) {
       const run = timedRunner(HOURLY_RESULTS, slowBanks);
-      await runHourlyPoll(run.x, { ...HOURLY, lanes });
+      await runSourcesPoll(run.x, { ...HOURLY, lanes });
       const promos = run.events.find((e) => e.key === "fetch:santander-promos")!;
       for (const key of ["fetch:santander", "fetch:lider-bci"]) {
         expect(run.events.find((e) => e.key === key)!.end, `${key} (${JSON.stringify(lanes)})`).toBeLessThan(promos.start);
@@ -251,7 +255,7 @@ describe("gates read the same values with lanes on", () => {
   it("hourly: a promotions read the server left out is a skip on its unit, with the server's reason", async () => {
     const run = timedRunner(HOURLY_RESULTS, () => 0);
     const units: IngestRunUnit[] = [];
-    await runHourlyPoll(run.x, { ...HOURLY, santanderPromosFetch: null, santanderPromosSkip: "read at 2026-12-15 07:31 Chile", lanes: ON, units });
+    await runSourcesPoll(run.x, { ...HOURLY, santanderPromosFetch: null, santanderPromosSkip: "read at 2026-12-15 07:31 Chile", lanes: ON, units });
     expect(run.events.some((e) => e.key === "fetch:santander-promos")).toBe(false);
     expect(units.find((u) => u.id === "santander-promos")!.skipped).toEqual([{ label: "Santander promotions", reason: "read at 2026-12-15 07:31 Chile" }]);
   });
@@ -259,7 +263,7 @@ describe("gates read the same values with lanes on", () => {
   it("hourly: a Lider read the Santander veto leaves alone starts with the run", async () => {
     const slowMail = (key: string) => (key === "track:shipments" ? 10 : 1);
     const { x, events } = timedRunner(HOURLY_RESULTS, slowMail);
-    await runHourlyPoll(x, { ...HOURLY, santanderVeto: () => "latched", lanes: ON });
+    await runSourcesPoll(x, { ...HOURLY, santanderVeto: () => "latched", lanes: ON });
     const lider = events.find((e) => e.key === "fetch:lider-bci")!;
     expect(lider.start).toBeLessThan(events.find((e) => e.key === "track:shipments")!.end);
   });
@@ -273,10 +277,10 @@ describe("gates read the same values with lanes on", () => {
   ];
   it.each(dailyScenarios)("daily: $name", async ({ results = {}, failing = [], opts }) => {
     const off = timedRunner(results, () => 0, failing);
-    const offResult = await runDailyPoll(off.x, { ...DAILY, ...opts, lanes: OFF });
+    const offResult = await runSourcesPoll(off.x, { ...DAILY, ...opts, lanes: OFF });
     for (const seed of [51, 52, 53]) {
       const on = timedRunner(results, random(seed), failing);
-      expect(await runDailyPoll(on.x, { ...DAILY, ...opts, lanes: ON })).toEqual(offResult);
+      expect(await runSourcesPoll(on.x, { ...DAILY, ...opts, lanes: ON })).toEqual(offResult);
       expect(on.x.steps).toEqual(off.x.steps);
       expect([...on.notes].sort()).toEqual([...off.notes].sort());
     }
@@ -348,9 +352,9 @@ describe("a step with nothing to import", () => {
 
 describe("the run's shape", () => {
   it.each([
-    ["hourly", HOURLY_POLL_UNITS, (x: StepRunner, units: IngestRunUnit[]) => runHourlyPoll(x, { ...HOURLY, lanes: ON, units }), HOURLY_RESULTS],
+    ["hourly", HOURLY_POLL_UNITS, (x: StepRunner, units: IngestRunUnit[]) => runSourcesPoll(x, { ...HOURLY, lanes: ON, units }), HOURLY_RESULTS],
     ["mail", MAIL_POLL_UNITS, (x: StepRunner, units: IngestRunUnit[]) => runMailPoll(x, { ...MAIL, lanes: ON, units }), MAIL_RESULTS],
-    ["daily", DAILY_POLL_UNITS, (x: StepRunner, units: IngestRunUnit[]) => runDailyPoll(x, { ...DAILY, lanes: ON, units }), DAILY_RESULTS],
+    ["daily", DAILY_POLL_UNITS, (x: StepRunner, units: IngestRunUnit[]) => runSourcesPoll(x, { ...DAILY, lanes: ON, units }), DAILY_RESULTS],
   ] as const)("the %s poll declares every unit of its table, in stage order, and tags every step", async (_poll, table, run, results) => {
     const { x } = timedRunner(results, () => 0);
     const units: IngestRunUnit[] = [];
@@ -431,8 +435,8 @@ describe("the run's shape", () => {
 
   it("solo polls: each unit alone runs only its own steps, whatever the gates read from the units it waits for", async () => {
     for (const [poll, units, run] of [
-      ["hourly", HOURLY_POLL_UNITS, async (solo: string) => { const { x } = timedRunner(HOURLY_RESULTS, () => 0); const sink: IngestRunUnit[] = []; await runHourlyPoll(x, { ...HOURLY, lanes: ON, units: sink, solo }); return { x, sink }; }],
-      ["daily", DAILY_POLL_UNITS, async (solo: string) => { const { x } = timedRunner(DAILY_RESULTS, () => 0); const sink: IngestRunUnit[] = []; await runDailyPoll(x, { ...DAILY, afcFetch: { reason: "by hand" }, lanes: ON, units: sink, solo }); return { x, sink }; }],
+      ["hourly", HOURLY_POLL_UNITS, async (solo: string) => { const { x } = timedRunner(HOURLY_RESULTS, () => 0); const sink: IngestRunUnit[] = []; await runSourcesPoll(x, { ...HOURLY, lanes: ON, units: sink, solo }); return { x, sink }; }],
+      ["daily", DAILY_POLL_UNITS, async (solo: string) => { const { x } = timedRunner(DAILY_RESULTS, () => 0); const sink: IngestRunUnit[] = []; await runSourcesPoll(x, { ...DAILY, afcFetch: { reason: "by hand" }, lanes: ON, units: sink, solo }); return { x, sink }; }],
     ] as const) {
       for (const id of Object.keys(units)) {
         const { x, sink } = await run(id);

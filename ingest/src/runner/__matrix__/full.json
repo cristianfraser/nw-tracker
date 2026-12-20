@@ -1,0 +1,5795 @@
+{
+  "nothing asked": {
+    "calls": [
+      "fetch:santander --min-interval=0",
+      "fetch:santander-docs",
+      "fetch:lider-boletas",
+      "fetch:lider-statements",
+      "fetch:fintual-docs",
+      "fetch:apple-mail",
+      "fetch:afc-cartolas",
+      "fetch:buk-payslip-mails",
+      "import:cfraser-inbox",
+      "import:santander-movements",
+      "import:checking-usd-movements",
+      "fetch:lider-bci --retry-turnstile",
+      "import:lider-movements",
+      "server-task cc_payment_mirrors",
+      "server-task contribuciones_bills",
+      "server-task cc_bank_cupo_check",
+      "server-task mortgage_card_match_check",
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
+      "import:payment-receipt-mails",
+      "import:utility-bills",
+      "server-task utility_bills_settle",
+      "import:shipment-mails",
+      "track:shipments",
+      "import:metlife-receipts",
+      "import:apple-mail",
+      "fetch:emails",
+      "check:broker-emails",
+      "import:fintual-emails --apply",
+      "import:fintual-acciones --apply",
+      "import:fintual-wallet --apply",
+      "import:racional-emails --apply",
+      "fetch:holiday-calendars",
+      "backup:db-mail",
+      "import:santander-statements --apply",
+      "server-task ledger_integrity_check",
+      "backup:cfraser"
+    ],
+    "notes": [
+      "=== MetLife read (skipped — the server did not ask for it)",
+      "=== fetch Racional (skipped — no e-mail said anything moved)",
+      "=== AFP UNO (apply) (skipped — the server did not ask for it tonight)",
+      "=== AFC (apply) (skipped — no contribution expected and no cartola mail tonight)",
+      "=== import payslips (skipped — the server did not ask and no payslip mail came tonight)"
+    ],
+    "labels": [
+      "santander-session: fetch Santander",
+      "mail: Santander e-mail documents",
+      "mail: Lider boletas",
+      "mail: Lider statement e-mail",
+      "mail: Fintual Acciones documents",
+      "mail: Apple receipts e-mail",
+      "mail: AFC cartolas e-mail",
+      "mail: Buk payslip e-mail",
+      "inbox: inbox pipeline",
+      "santander-imports: Santander movements",
+      "santander-imports: Santander USD movements",
+      "lider-fetch: fetch Lider BCI",
+      "lider-import: Lider BCI movements",
+      "card-checks: Convert CC payment mirrors after card feed",
+      "card-checks: Contribuciones bills from Tesorería payments",
+      "card-checks: CC bank cupo check",
+      "card-checks: Mortgage card match check",
+      "transfers: Transfer mails",
+      "transfers: Pair transfer notices",
+      "transfers: Book incoming wires",
+      "payment-receipts: Payment receipt mails",
+      "utility-bills: Utility bill mails",
+      "utility-bills: Follow utility bills",
+      "shipments: Shipment check",
+      "shipments: Track shipments",
+      "metlife: MetLife receipts",
+      "apple: Apple receipts",
+      "broker-fetch: fetch broker e-mail",
+      "broker-imports: broker e-mail check",
+      "broker-imports: Fintual e-mail movements (apply)",
+      "broker-imports: Fintual Acciones dividend breakdowns (apply)",
+      "broker-imports: Fintual wallet interest (apply)",
+      "broker-imports: Racional e-mail movements (apply)",
+      "holiday-calendars: Holiday calendars",
+      "db-backup-mail: Database backup mail",
+      "statement-json: Santander statements (apply)",
+      "ledger-integrity: Ledger integrity check",
+      "cfraser-backup: cfraser backup"
+    ],
+    "units": [
+      {
+        "id": "santander-session",
+        "label": "Santander session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "mail",
+        "label": "Mail fetchers",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "inbox",
+        "label": "Inbox pipeline",
+        "stage": "feeds",
+        "after": [
+          "santander-session",
+          "mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "santander-imports",
+        "label": "Santander imports",
+        "stage": "feeds",
+        "after": [
+          "inbox"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-fetch",
+        "label": "Lider BCI session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-import",
+        "label": "Lider BCI import",
+        "stage": "feeds",
+        "after": [
+          "lider-fetch",
+          "santander-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "card-checks",
+        "label": "Card checks",
+        "stage": "feeds",
+        "after": [
+          "lider-import"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "transfers",
+        "label": "Transfers",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payment-receipts",
+        "label": "Payment receipts",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "utility-bills",
+        "label": "Utility bills",
+        "stage": "settle",
+        "after": [
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "shipments",
+        "label": "Shipments",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "metlife",
+        "label": "MetLife",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "MetLife read",
+            "reason": "the server did not ask for it"
+          }
+        ]
+      },
+      {
+        "id": "apple",
+        "label": "Apple",
+        "stage": "settle",
+        "after": [
+          "metlife"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-fetch",
+        "label": "Broker mail",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-imports",
+        "label": "Broker imports",
+        "stage": "brokers",
+        "after": [
+          "broker-fetch",
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "racional",
+        "label": "Racional",
+        "stage": "brokers",
+        "after": [
+          "broker-imports"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "fetch Racional",
+            "reason": "no e-mail said anything moved"
+          }
+        ]
+      },
+      {
+        "id": "afp-uno",
+        "label": "AFP UNO",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "AFP UNO (apply)",
+            "reason": "the server did not ask for it tonight"
+          }
+        ]
+      },
+      {
+        "id": "afc",
+        "label": "AFC",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "racional"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "AFC (apply)",
+            "reason": "no contribution expected and no cartola mail tonight"
+          }
+        ]
+      },
+      {
+        "id": "payslips",
+        "label": "Payslips",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "afc"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "import payslips",
+            "reason": "the server did not ask and no payslip mail came tonight"
+          }
+        ]
+      },
+      {
+        "id": "holiday-calendars",
+        "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "db-backup-mail",
+        "label": "Database backup mail",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "statement-json",
+        "label": "Statement JSON",
+        "stage": "close",
+        "after": [
+          "santander-session",
+          "mail",
+          "inbox",
+          "santander-imports",
+          "lider-fetch",
+          "lider-import",
+          "card-checks",
+          "transfers",
+          "payment-receipts",
+          "utility-bills",
+          "shipments",
+          "metlife",
+          "apple",
+          "broker-fetch",
+          "broker-imports",
+          "racional",
+          "afp-uno",
+          "afc",
+          "payslips",
+          "holiday-calendars",
+          "db-backup-mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "ledger-integrity",
+        "label": "Ledger integrity",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "cfraser-backup",
+        "label": "cfraser backup",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "lider": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "activity": false
+    }
+  },
+  "every portal asked": {
+    "calls": [
+      "fetch:santander --min-interval=0",
+      "fetch:santander-docs",
+      "fetch:lider-boletas",
+      "fetch:lider-statements",
+      "fetch:fintual-docs",
+      "fetch:apple-mail",
+      "fetch:afc-cartolas",
+      "fetch:buk-payslip-mails",
+      "import:cfraser-inbox",
+      "import:santander-movements",
+      "import:checking-usd-movements",
+      "fetch:lider-bci --retry-turnstile",
+      "import:lider-movements",
+      "server-task cc_payment_mirrors",
+      "server-task contribuciones_bills",
+      "server-task cc_bank_cupo_check",
+      "server-task mortgage_card_match_check",
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
+      "import:payment-receipt-mails",
+      "import:utility-bills",
+      "server-task utility_bills_settle",
+      "import:shipment-mails",
+      "track:shipments",
+      "import:metlife-receipts",
+      "fetch:metlife --read",
+      "import:apple-mail",
+      "fetch:emails",
+      "check:broker-emails",
+      "import:fintual-emails --apply",
+      "import:fintual-acciones --apply",
+      "import:fintual-wallet --apply",
+      "import:racional-emails --apply",
+      "fetch:afp-uno --apply",
+      "fetch:afc --apply --expect=2030-09",
+      "fetch:buk-payslips --unless-read=2030-09",
+      "parse:payroll-liquidaciones",
+      "import:previred-indicators",
+      "import:payroll-liquidaciones --no-strict",
+      "fetch:holiday-calendars",
+      "backup:db-mail",
+      "import:santander-statements --apply",
+      "server-task ledger_integrity_check",
+      "backup:cfraser"
+    ],
+    "notes": [
+      "MetLife read: a receipt",
+      "=== fetch Racional (skipped — no e-mail said anything moved)",
+      "AFP UNO: every night",
+      "AFC: contribution expected",
+      "payslips: the 3rd"
+    ],
+    "labels": [
+      "santander-session: fetch Santander",
+      "mail: Santander e-mail documents",
+      "mail: Lider boletas",
+      "mail: Lider statement e-mail",
+      "mail: Fintual Acciones documents",
+      "mail: Apple receipts e-mail",
+      "mail: AFC cartolas e-mail",
+      "mail: Buk payslip e-mail",
+      "inbox: inbox pipeline",
+      "santander-imports: Santander movements",
+      "santander-imports: Santander USD movements",
+      "lider-fetch: fetch Lider BCI",
+      "lider-import: Lider BCI movements",
+      "card-checks: Convert CC payment mirrors after card feed",
+      "card-checks: Contribuciones bills from Tesorería payments",
+      "card-checks: CC bank cupo check",
+      "card-checks: Mortgage card match check",
+      "transfers: Transfer mails",
+      "transfers: Pair transfer notices",
+      "transfers: Book incoming wires",
+      "payment-receipts: Payment receipt mails",
+      "utility-bills: Utility bill mails",
+      "utility-bills: Follow utility bills",
+      "shipments: Shipment check",
+      "shipments: Track shipments",
+      "metlife: MetLife receipts",
+      "metlife: MetLife read (posted)",
+      "apple: Apple receipts",
+      "broker-fetch: fetch broker e-mail",
+      "broker-imports: broker e-mail check",
+      "broker-imports: Fintual e-mail movements (apply)",
+      "broker-imports: Fintual Acciones dividend breakdowns (apply)",
+      "broker-imports: Fintual wallet interest (apply)",
+      "broker-imports: Racional e-mail movements (apply)",
+      "afp-uno: AFP UNO (apply)",
+      "afc: AFC (apply)",
+      "payslips: fetch Buk payslips",
+      "payslips: parse payslips",
+      "payslips: payroll parameters",
+      "payslips: import payslips",
+      "holiday-calendars: Holiday calendars",
+      "db-backup-mail: Database backup mail",
+      "statement-json: Santander statements (apply)",
+      "ledger-integrity: Ledger integrity check",
+      "cfraser-backup: cfraser backup"
+    ],
+    "units": [
+      {
+        "id": "santander-session",
+        "label": "Santander session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "mail",
+        "label": "Mail fetchers",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "inbox",
+        "label": "Inbox pipeline",
+        "stage": "feeds",
+        "after": [
+          "santander-session",
+          "mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "santander-imports",
+        "label": "Santander imports",
+        "stage": "feeds",
+        "after": [
+          "inbox"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-fetch",
+        "label": "Lider BCI session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-import",
+        "label": "Lider BCI import",
+        "stage": "feeds",
+        "after": [
+          "lider-fetch",
+          "santander-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "card-checks",
+        "label": "Card checks",
+        "stage": "feeds",
+        "after": [
+          "lider-import"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "transfers",
+        "label": "Transfers",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payment-receipts",
+        "label": "Payment receipts",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "utility-bills",
+        "label": "Utility bills",
+        "stage": "settle",
+        "after": [
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "shipments",
+        "label": "Shipments",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "metlife",
+        "label": "MetLife",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "apple",
+        "label": "Apple",
+        "stage": "settle",
+        "after": [
+          "metlife"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-fetch",
+        "label": "Broker mail",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-imports",
+        "label": "Broker imports",
+        "stage": "brokers",
+        "after": [
+          "broker-fetch",
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "racional",
+        "label": "Racional",
+        "stage": "brokers",
+        "after": [
+          "broker-imports"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "fetch Racional",
+            "reason": "no e-mail said anything moved"
+          }
+        ]
+      },
+      {
+        "id": "afp-uno",
+        "label": "AFP UNO",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "afc",
+        "label": "AFC",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "racional"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payslips",
+        "label": "Payslips",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "afc"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "holiday-calendars",
+        "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "db-backup-mail",
+        "label": "Database backup mail",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "statement-json",
+        "label": "Statement JSON",
+        "stage": "close",
+        "after": [
+          "santander-session",
+          "mail",
+          "inbox",
+          "santander-imports",
+          "lider-fetch",
+          "lider-import",
+          "card-checks",
+          "transfers",
+          "payment-receipts",
+          "utility-bills",
+          "shipments",
+          "metlife",
+          "apple",
+          "broker-fetch",
+          "broker-imports",
+          "racional",
+          "afp-uno",
+          "afc",
+          "payslips",
+          "holiday-calendars",
+          "db-backup-mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "ledger-integrity",
+        "label": "Ledger integrity",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "cfraser-backup",
+        "label": "cfraser backup",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "lider": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "activity": false
+    }
+  },
+  "mail staged, nothing asked": {
+    "calls": [
+      "fetch:santander --min-interval=0",
+      "fetch:santander-docs",
+      "fetch:lider-boletas",
+      "fetch:lider-statements",
+      "fetch:fintual-docs",
+      "fetch:apple-mail",
+      "fetch:afc-cartolas",
+      "fetch:buk-payslip-mails",
+      "import:cfraser-inbox",
+      "import:santander-movements",
+      "import:checking-usd-movements",
+      "fetch:lider-bci --retry-turnstile",
+      "import:lider-movements",
+      "server-task cc_payment_mirrors",
+      "server-task contribuciones_bills",
+      "server-task cc_bank_cupo_check",
+      "server-task mortgage_card_match_check",
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
+      "import:payment-receipt-mails",
+      "import:utility-bills",
+      "server-task utility_bills_settle",
+      "import:shipment-mails",
+      "track:shipments",
+      "import:metlife-receipts",
+      "fetch:metlife --read",
+      "import:apple-mail",
+      "fetch:emails",
+      "check:broker-emails",
+      "import:fintual-emails --apply",
+      "import:fintual-acciones --apply",
+      "import:fintual-wallet --apply",
+      "import:racional-emails --apply",
+      "fetch:racional",
+      "import:racional-movements --apply",
+      "fetch:afc --apply",
+      "parse:payroll-liquidaciones",
+      "import:previred-indicators",
+      "import:payroll-liquidaciones --no-strict",
+      "fetch:holiday-calendars",
+      "backup:db-mail",
+      "import:santander-statements --apply",
+      "server-task ledger_integrity_check",
+      "backup:cfraser"
+    ],
+    "notes": [
+      "MetLife read: 1 payment receipt(s) stored this run",
+      "e-mail reported new Racional activity — fetching",
+      "=== AFP UNO (apply) (skipped — the server did not ask for it tonight)",
+      "AFC: 1 cartola mail(s) staged tonight",
+      "payslips: 1 payslip mail(s) staged tonight"
+    ],
+    "labels": [
+      "santander-session: fetch Santander",
+      "mail: Santander e-mail documents",
+      "mail: Lider boletas",
+      "mail: Lider statement e-mail",
+      "mail: Fintual Acciones documents",
+      "mail: Apple receipts e-mail",
+      "mail: AFC cartolas e-mail",
+      "mail: Buk payslip e-mail",
+      "inbox: inbox pipeline",
+      "santander-imports: Santander movements",
+      "santander-imports: Santander USD movements",
+      "lider-fetch: fetch Lider BCI",
+      "lider-import: Lider BCI movements",
+      "card-checks: Convert CC payment mirrors after card feed",
+      "card-checks: Contribuciones bills from Tesorería payments",
+      "card-checks: CC bank cupo check",
+      "card-checks: Mortgage card match check",
+      "transfers: Transfer mails",
+      "transfers: Pair transfer notices",
+      "transfers: Book incoming wires",
+      "payment-receipts: Payment receipt mails",
+      "utility-bills: Utility bill mails",
+      "utility-bills: Follow utility bills",
+      "shipments: Shipment check",
+      "shipments: Track shipments",
+      "metlife: MetLife receipts",
+      "metlife: MetLife read (posted)",
+      "apple: Apple receipts",
+      "broker-fetch: fetch broker e-mail",
+      "broker-imports: broker e-mail check",
+      "broker-imports: Fintual e-mail movements (apply)",
+      "broker-imports: Fintual Acciones dividend breakdowns (apply)",
+      "broker-imports: Fintual wallet interest (apply)",
+      "broker-imports: Racional e-mail movements (apply)",
+      "racional: fetch Racional",
+      "racional: Racional movements (apply)",
+      "afc: AFC (apply)",
+      "payslips: parse payslips",
+      "payslips: payroll parameters",
+      "payslips: import payslips",
+      "holiday-calendars: Holiday calendars",
+      "db-backup-mail: Database backup mail",
+      "statement-json: Santander statements (apply)",
+      "ledger-integrity: Ledger integrity check",
+      "cfraser-backup: cfraser backup"
+    ],
+    "units": [
+      {
+        "id": "santander-session",
+        "label": "Santander session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "mail",
+        "label": "Mail fetchers",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "inbox",
+        "label": "Inbox pipeline",
+        "stage": "feeds",
+        "after": [
+          "santander-session",
+          "mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "santander-imports",
+        "label": "Santander imports",
+        "stage": "feeds",
+        "after": [
+          "inbox"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-fetch",
+        "label": "Lider BCI session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-import",
+        "label": "Lider BCI import",
+        "stage": "feeds",
+        "after": [
+          "lider-fetch",
+          "santander-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "card-checks",
+        "label": "Card checks",
+        "stage": "feeds",
+        "after": [
+          "lider-import"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "transfers",
+        "label": "Transfers",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payment-receipts",
+        "label": "Payment receipts",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "utility-bills",
+        "label": "Utility bills",
+        "stage": "settle",
+        "after": [
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "shipments",
+        "label": "Shipments",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "metlife",
+        "label": "MetLife",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "apple",
+        "label": "Apple",
+        "stage": "settle",
+        "after": [
+          "metlife"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-fetch",
+        "label": "Broker mail",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-imports",
+        "label": "Broker imports",
+        "stage": "brokers",
+        "after": [
+          "broker-fetch",
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "racional",
+        "label": "Racional",
+        "stage": "brokers",
+        "after": [
+          "broker-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "afp-uno",
+        "label": "AFP UNO",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "AFP UNO (apply)",
+            "reason": "the server did not ask for it tonight"
+          }
+        ]
+      },
+      {
+        "id": "afc",
+        "label": "AFC",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "racional"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payslips",
+        "label": "Payslips",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "afc"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "holiday-calendars",
+        "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "db-backup-mail",
+        "label": "Database backup mail",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "statement-json",
+        "label": "Statement JSON",
+        "stage": "close",
+        "after": [
+          "santander-session",
+          "mail",
+          "inbox",
+          "santander-imports",
+          "lider-fetch",
+          "lider-import",
+          "card-checks",
+          "transfers",
+          "payment-receipts",
+          "utility-bills",
+          "shipments",
+          "metlife",
+          "apple",
+          "broker-fetch",
+          "broker-imports",
+          "racional",
+          "afp-uno",
+          "afc",
+          "payslips",
+          "holiday-calendars",
+          "db-backup-mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "ledger-integrity",
+        "label": "Ledger integrity",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "cfraser-backup",
+        "label": "cfraser backup",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "lider": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "activity": false
+    }
+  },
+  "every portal asked, mail staged": {
+    "calls": [
+      "fetch:santander --min-interval=0",
+      "fetch:santander-docs",
+      "fetch:lider-boletas",
+      "fetch:lider-statements",
+      "fetch:fintual-docs",
+      "fetch:apple-mail",
+      "fetch:afc-cartolas",
+      "fetch:buk-payslip-mails",
+      "import:cfraser-inbox",
+      "import:santander-movements",
+      "import:checking-usd-movements",
+      "fetch:lider-bci --retry-turnstile",
+      "import:lider-movements",
+      "server-task cc_payment_mirrors",
+      "server-task contribuciones_bills",
+      "server-task cc_bank_cupo_check",
+      "server-task mortgage_card_match_check",
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
+      "import:payment-receipt-mails",
+      "import:utility-bills",
+      "server-task utility_bills_settle",
+      "import:shipment-mails",
+      "track:shipments",
+      "import:metlife-receipts",
+      "fetch:metlife --read",
+      "import:apple-mail",
+      "fetch:emails",
+      "check:broker-emails",
+      "import:fintual-emails --apply",
+      "import:fintual-acciones --apply",
+      "import:fintual-wallet --apply",
+      "import:racional-emails --apply",
+      "fetch:racional",
+      "import:racional-movements --apply",
+      "fetch:afp-uno --apply",
+      "fetch:afc --apply --expect=2030-09",
+      "fetch:buk-payslips --unless-read=2030-09",
+      "parse:payroll-liquidaciones",
+      "import:previred-indicators",
+      "import:payroll-liquidaciones --no-strict",
+      "fetch:holiday-calendars",
+      "backup:db-mail",
+      "import:santander-statements --apply",
+      "server-task ledger_integrity_check",
+      "backup:cfraser"
+    ],
+    "notes": [
+      "MetLife read: a receipt",
+      "e-mail reported new Racional activity — fetching",
+      "AFP UNO: every night",
+      "AFC: contribution expected",
+      "payslips: the 3rd; 1 payslip mail(s) staged tonight"
+    ],
+    "labels": [
+      "santander-session: fetch Santander",
+      "mail: Santander e-mail documents",
+      "mail: Lider boletas",
+      "mail: Lider statement e-mail",
+      "mail: Fintual Acciones documents",
+      "mail: Apple receipts e-mail",
+      "mail: AFC cartolas e-mail",
+      "mail: Buk payslip e-mail",
+      "inbox: inbox pipeline",
+      "santander-imports: Santander movements",
+      "santander-imports: Santander USD movements",
+      "lider-fetch: fetch Lider BCI",
+      "lider-import: Lider BCI movements",
+      "card-checks: Convert CC payment mirrors after card feed",
+      "card-checks: Contribuciones bills from Tesorería payments",
+      "card-checks: CC bank cupo check",
+      "card-checks: Mortgage card match check",
+      "transfers: Transfer mails",
+      "transfers: Pair transfer notices",
+      "transfers: Book incoming wires",
+      "payment-receipts: Payment receipt mails",
+      "utility-bills: Utility bill mails",
+      "utility-bills: Follow utility bills",
+      "shipments: Shipment check",
+      "shipments: Track shipments",
+      "metlife: MetLife receipts",
+      "metlife: MetLife read (posted)",
+      "apple: Apple receipts",
+      "broker-fetch: fetch broker e-mail",
+      "broker-imports: broker e-mail check",
+      "broker-imports: Fintual e-mail movements (apply)",
+      "broker-imports: Fintual Acciones dividend breakdowns (apply)",
+      "broker-imports: Fintual wallet interest (apply)",
+      "broker-imports: Racional e-mail movements (apply)",
+      "racional: fetch Racional",
+      "racional: Racional movements (apply)",
+      "afp-uno: AFP UNO (apply)",
+      "afc: AFC (apply)",
+      "payslips: fetch Buk payslips",
+      "payslips: parse payslips",
+      "payslips: payroll parameters",
+      "payslips: import payslips",
+      "holiday-calendars: Holiday calendars",
+      "db-backup-mail: Database backup mail",
+      "statement-json: Santander statements (apply)",
+      "ledger-integrity: Ledger integrity check",
+      "cfraser-backup: cfraser backup"
+    ],
+    "units": [
+      {
+        "id": "santander-session",
+        "label": "Santander session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "mail",
+        "label": "Mail fetchers",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "inbox",
+        "label": "Inbox pipeline",
+        "stage": "feeds",
+        "after": [
+          "santander-session",
+          "mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "santander-imports",
+        "label": "Santander imports",
+        "stage": "feeds",
+        "after": [
+          "inbox"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-fetch",
+        "label": "Lider BCI session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-import",
+        "label": "Lider BCI import",
+        "stage": "feeds",
+        "after": [
+          "lider-fetch",
+          "santander-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "card-checks",
+        "label": "Card checks",
+        "stage": "feeds",
+        "after": [
+          "lider-import"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "transfers",
+        "label": "Transfers",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payment-receipts",
+        "label": "Payment receipts",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "utility-bills",
+        "label": "Utility bills",
+        "stage": "settle",
+        "after": [
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "shipments",
+        "label": "Shipments",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "metlife",
+        "label": "MetLife",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "apple",
+        "label": "Apple",
+        "stage": "settle",
+        "after": [
+          "metlife"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-fetch",
+        "label": "Broker mail",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-imports",
+        "label": "Broker imports",
+        "stage": "brokers",
+        "after": [
+          "broker-fetch",
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "racional",
+        "label": "Racional",
+        "stage": "brokers",
+        "after": [
+          "broker-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "afp-uno",
+        "label": "AFP UNO",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "afc",
+        "label": "AFC",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "racional"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payslips",
+        "label": "Payslips",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "afc"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "holiday-calendars",
+        "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "db-backup-mail",
+        "label": "Database backup mail",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "statement-json",
+        "label": "Statement JSON",
+        "stage": "close",
+        "after": [
+          "santander-session",
+          "mail",
+          "inbox",
+          "santander-imports",
+          "lider-fetch",
+          "lider-import",
+          "card-checks",
+          "transfers",
+          "payment-receipts",
+          "utility-bills",
+          "shipments",
+          "metlife",
+          "apple",
+          "broker-fetch",
+          "broker-imports",
+          "racional",
+          "afp-uno",
+          "afc",
+          "payslips",
+          "holiday-calendars",
+          "db-backup-mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "ledger-integrity",
+        "label": "Ledger integrity",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "cfraser-backup",
+        "label": "cfraser backup",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "lider": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "activity": false
+    }
+  },
+  "afc overdue": {
+    "calls": [
+      "fetch:santander --min-interval=0",
+      "fetch:santander-docs",
+      "fetch:lider-boletas",
+      "fetch:lider-statements",
+      "fetch:fintual-docs",
+      "fetch:apple-mail",
+      "fetch:afc-cartolas",
+      "fetch:buk-payslip-mails",
+      "import:cfraser-inbox",
+      "import:santander-movements",
+      "import:checking-usd-movements",
+      "fetch:lider-bci --retry-turnstile",
+      "import:lider-movements",
+      "server-task cc_payment_mirrors",
+      "server-task contribuciones_bills",
+      "server-task cc_bank_cupo_check",
+      "server-task mortgage_card_match_check",
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
+      "import:payment-receipt-mails",
+      "import:utility-bills",
+      "server-task utility_bills_settle",
+      "import:shipment-mails",
+      "track:shipments",
+      "import:metlife-receipts",
+      "fetch:metlife --read",
+      "import:apple-mail",
+      "fetch:emails",
+      "check:broker-emails",
+      "import:fintual-emails --apply",
+      "import:fintual-acciones --apply",
+      "import:fintual-wallet --apply",
+      "import:racional-emails --apply",
+      "fetch:afp-uno --apply",
+      "fetch:afc --apply --expect=2030-08 --overdue",
+      "fetch:buk-payslips --unless-read=2030-09",
+      "parse:payroll-liquidaciones",
+      "import:previred-indicators",
+      "import:payroll-liquidaciones --no-strict",
+      "fetch:holiday-calendars",
+      "backup:db-mail",
+      "import:santander-statements --apply",
+      "server-task ledger_integrity_check",
+      "backup:cfraser"
+    ],
+    "notes": [
+      "MetLife read: a receipt",
+      "=== fetch Racional (skipped — no e-mail said anything moved)",
+      "AFP UNO: every night",
+      "AFC: late",
+      "payslips: the 3rd"
+    ],
+    "labels": [
+      "santander-session: fetch Santander",
+      "mail: Santander e-mail documents",
+      "mail: Lider boletas",
+      "mail: Lider statement e-mail",
+      "mail: Fintual Acciones documents",
+      "mail: Apple receipts e-mail",
+      "mail: AFC cartolas e-mail",
+      "mail: Buk payslip e-mail",
+      "inbox: inbox pipeline",
+      "santander-imports: Santander movements",
+      "santander-imports: Santander USD movements",
+      "lider-fetch: fetch Lider BCI",
+      "lider-import: Lider BCI movements",
+      "card-checks: Convert CC payment mirrors after card feed",
+      "card-checks: Contribuciones bills from Tesorería payments",
+      "card-checks: CC bank cupo check",
+      "card-checks: Mortgage card match check",
+      "transfers: Transfer mails",
+      "transfers: Pair transfer notices",
+      "transfers: Book incoming wires",
+      "payment-receipts: Payment receipt mails",
+      "utility-bills: Utility bill mails",
+      "utility-bills: Follow utility bills",
+      "shipments: Shipment check",
+      "shipments: Track shipments",
+      "metlife: MetLife receipts",
+      "metlife: MetLife read (posted)",
+      "apple: Apple receipts",
+      "broker-fetch: fetch broker e-mail",
+      "broker-imports: broker e-mail check",
+      "broker-imports: Fintual e-mail movements (apply)",
+      "broker-imports: Fintual Acciones dividend breakdowns (apply)",
+      "broker-imports: Fintual wallet interest (apply)",
+      "broker-imports: Racional e-mail movements (apply)",
+      "afp-uno: AFP UNO (apply)",
+      "afc: AFC (apply)",
+      "payslips: fetch Buk payslips",
+      "payslips: parse payslips",
+      "payslips: payroll parameters",
+      "payslips: import payslips",
+      "holiday-calendars: Holiday calendars",
+      "db-backup-mail: Database backup mail",
+      "statement-json: Santander statements (apply)",
+      "ledger-integrity: Ledger integrity check",
+      "cfraser-backup: cfraser backup"
+    ],
+    "units": [
+      {
+        "id": "santander-session",
+        "label": "Santander session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "mail",
+        "label": "Mail fetchers",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "inbox",
+        "label": "Inbox pipeline",
+        "stage": "feeds",
+        "after": [
+          "santander-session",
+          "mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "santander-imports",
+        "label": "Santander imports",
+        "stage": "feeds",
+        "after": [
+          "inbox"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-fetch",
+        "label": "Lider BCI session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-import",
+        "label": "Lider BCI import",
+        "stage": "feeds",
+        "after": [
+          "lider-fetch",
+          "santander-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "card-checks",
+        "label": "Card checks",
+        "stage": "feeds",
+        "after": [
+          "lider-import"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "transfers",
+        "label": "Transfers",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payment-receipts",
+        "label": "Payment receipts",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "utility-bills",
+        "label": "Utility bills",
+        "stage": "settle",
+        "after": [
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "shipments",
+        "label": "Shipments",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "metlife",
+        "label": "MetLife",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "apple",
+        "label": "Apple",
+        "stage": "settle",
+        "after": [
+          "metlife"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-fetch",
+        "label": "Broker mail",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-imports",
+        "label": "Broker imports",
+        "stage": "brokers",
+        "after": [
+          "broker-fetch",
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "racional",
+        "label": "Racional",
+        "stage": "brokers",
+        "after": [
+          "broker-imports"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "fetch Racional",
+            "reason": "no e-mail said anything moved"
+          }
+        ]
+      },
+      {
+        "id": "afp-uno",
+        "label": "AFP UNO",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "afc",
+        "label": "AFC",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "racional"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payslips",
+        "label": "Payslips",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "afc"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "holiday-calendars",
+        "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "db-backup-mail",
+        "label": "Database backup mail",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "statement-json",
+        "label": "Statement JSON",
+        "stage": "close",
+        "after": [
+          "santander-session",
+          "mail",
+          "inbox",
+          "santander-imports",
+          "lider-fetch",
+          "lider-import",
+          "card-checks",
+          "transfers",
+          "payment-receipts",
+          "utility-bills",
+          "shipments",
+          "metlife",
+          "apple",
+          "broker-fetch",
+          "broker-imports",
+          "racional",
+          "afp-uno",
+          "afc",
+          "payslips",
+          "holiday-calendars",
+          "db-backup-mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "ledger-integrity",
+        "label": "Ledger integrity",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "cfraser-backup",
+        "label": "cfraser backup",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "lider": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "activity": false
+    }
+  },
+  "payslips import only": {
+    "calls": [
+      "fetch:santander --min-interval=0",
+      "fetch:santander-docs",
+      "fetch:lider-boletas",
+      "fetch:lider-statements",
+      "fetch:fintual-docs",
+      "fetch:apple-mail",
+      "fetch:afc-cartolas",
+      "fetch:buk-payslip-mails",
+      "import:cfraser-inbox",
+      "import:santander-movements",
+      "import:checking-usd-movements",
+      "fetch:lider-bci --retry-turnstile",
+      "import:lider-movements",
+      "server-task cc_payment_mirrors",
+      "server-task contribuciones_bills",
+      "server-task cc_bank_cupo_check",
+      "server-task mortgage_card_match_check",
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
+      "import:payment-receipt-mails",
+      "import:utility-bills",
+      "server-task utility_bills_settle",
+      "import:shipment-mails",
+      "track:shipments",
+      "import:metlife-receipts",
+      "import:apple-mail",
+      "fetch:emails",
+      "check:broker-emails",
+      "import:fintual-emails --apply",
+      "import:fintual-acciones --apply",
+      "import:fintual-wallet --apply",
+      "import:racional-emails --apply",
+      "parse:payroll-liquidaciones",
+      "import:previred-indicators",
+      "import:payroll-liquidaciones --no-strict",
+      "fetch:holiday-calendars",
+      "backup:db-mail",
+      "import:santander-statements --apply",
+      "server-task ledger_integrity_check",
+      "backup:cfraser"
+    ],
+    "notes": [
+      "=== MetLife read (skipped — the server did not ask for it)",
+      "=== fetch Racional (skipped — no e-mail said anything moved)",
+      "=== AFP UNO (apply) (skipped — the server did not ask for it tonight)",
+      "=== AFC (apply) (skipped — no contribution expected and no cartola mail tonight)",
+      "payslips: waits for its deposit"
+    ],
+    "labels": [
+      "santander-session: fetch Santander",
+      "mail: Santander e-mail documents",
+      "mail: Lider boletas",
+      "mail: Lider statement e-mail",
+      "mail: Fintual Acciones documents",
+      "mail: Apple receipts e-mail",
+      "mail: AFC cartolas e-mail",
+      "mail: Buk payslip e-mail",
+      "inbox: inbox pipeline",
+      "santander-imports: Santander movements",
+      "santander-imports: Santander USD movements",
+      "lider-fetch: fetch Lider BCI",
+      "lider-import: Lider BCI movements",
+      "card-checks: Convert CC payment mirrors after card feed",
+      "card-checks: Contribuciones bills from Tesorería payments",
+      "card-checks: CC bank cupo check",
+      "card-checks: Mortgage card match check",
+      "transfers: Transfer mails",
+      "transfers: Pair transfer notices",
+      "transfers: Book incoming wires",
+      "payment-receipts: Payment receipt mails",
+      "utility-bills: Utility bill mails",
+      "utility-bills: Follow utility bills",
+      "shipments: Shipment check",
+      "shipments: Track shipments",
+      "metlife: MetLife receipts",
+      "apple: Apple receipts",
+      "broker-fetch: fetch broker e-mail",
+      "broker-imports: broker e-mail check",
+      "broker-imports: Fintual e-mail movements (apply)",
+      "broker-imports: Fintual Acciones dividend breakdowns (apply)",
+      "broker-imports: Fintual wallet interest (apply)",
+      "broker-imports: Racional e-mail movements (apply)",
+      "payslips: parse payslips",
+      "payslips: payroll parameters",
+      "payslips: import payslips",
+      "holiday-calendars: Holiday calendars",
+      "db-backup-mail: Database backup mail",
+      "statement-json: Santander statements (apply)",
+      "ledger-integrity: Ledger integrity check",
+      "cfraser-backup: cfraser backup"
+    ],
+    "units": [
+      {
+        "id": "santander-session",
+        "label": "Santander session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "mail",
+        "label": "Mail fetchers",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "inbox",
+        "label": "Inbox pipeline",
+        "stage": "feeds",
+        "after": [
+          "santander-session",
+          "mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "santander-imports",
+        "label": "Santander imports",
+        "stage": "feeds",
+        "after": [
+          "inbox"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-fetch",
+        "label": "Lider BCI session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-import",
+        "label": "Lider BCI import",
+        "stage": "feeds",
+        "after": [
+          "lider-fetch",
+          "santander-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "card-checks",
+        "label": "Card checks",
+        "stage": "feeds",
+        "after": [
+          "lider-import"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "transfers",
+        "label": "Transfers",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payment-receipts",
+        "label": "Payment receipts",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "utility-bills",
+        "label": "Utility bills",
+        "stage": "settle",
+        "after": [
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "shipments",
+        "label": "Shipments",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "metlife",
+        "label": "MetLife",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "MetLife read",
+            "reason": "the server did not ask for it"
+          }
+        ]
+      },
+      {
+        "id": "apple",
+        "label": "Apple",
+        "stage": "settle",
+        "after": [
+          "metlife"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-fetch",
+        "label": "Broker mail",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-imports",
+        "label": "Broker imports",
+        "stage": "brokers",
+        "after": [
+          "broker-fetch",
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "racional",
+        "label": "Racional",
+        "stage": "brokers",
+        "after": [
+          "broker-imports"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "fetch Racional",
+            "reason": "no e-mail said anything moved"
+          }
+        ]
+      },
+      {
+        "id": "afp-uno",
+        "label": "AFP UNO",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "AFP UNO (apply)",
+            "reason": "the server did not ask for it tonight"
+          }
+        ]
+      },
+      {
+        "id": "afc",
+        "label": "AFC",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "racional"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "AFC (apply)",
+            "reason": "no contribution expected and no cartola mail tonight"
+          }
+        ]
+      },
+      {
+        "id": "payslips",
+        "label": "Payslips",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "afc"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "holiday-calendars",
+        "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "db-backup-mail",
+        "label": "Database backup mail",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "statement-json",
+        "label": "Statement JSON",
+        "stage": "close",
+        "after": [
+          "santander-session",
+          "mail",
+          "inbox",
+          "santander-imports",
+          "lider-fetch",
+          "lider-import",
+          "card-checks",
+          "transfers",
+          "payment-receipts",
+          "utility-bills",
+          "shipments",
+          "metlife",
+          "apple",
+          "broker-fetch",
+          "broker-imports",
+          "racional",
+          "afp-uno",
+          "afc",
+          "payslips",
+          "holiday-calendars",
+          "db-backup-mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "ledger-integrity",
+        "label": "Ledger integrity",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "cfraser-backup",
+        "label": "cfraser backup",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "lider": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "activity": false
+    }
+  },
+  "santander session fails": {
+    "calls": [
+      "fetch:santander --min-interval=0",
+      "fetch:santander-docs",
+      "fetch:lider-boletas",
+      "fetch:lider-statements",
+      "fetch:fintual-docs",
+      "fetch:apple-mail",
+      "fetch:afc-cartolas",
+      "fetch:buk-payslip-mails",
+      "import:cfraser-inbox",
+      "import:santander-movements",
+      "import:checking-usd-movements",
+      "fetch:lider-bci --retry-turnstile",
+      "import:lider-movements",
+      "server-task cc_payment_mirrors",
+      "server-task contribuciones_bills",
+      "server-task cc_bank_cupo_check",
+      "server-task mortgage_card_match_check",
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
+      "import:payment-receipt-mails",
+      "import:utility-bills",
+      "server-task utility_bills_settle",
+      "import:shipment-mails",
+      "track:shipments",
+      "import:metlife-receipts",
+      "fetch:metlife --read",
+      "import:apple-mail",
+      "fetch:emails",
+      "check:broker-emails",
+      "import:fintual-emails --apply",
+      "import:fintual-acciones --apply",
+      "import:fintual-wallet --apply",
+      "import:racional-emails --apply",
+      "fetch:afp-uno --apply",
+      "fetch:afc --apply --expect=2030-09",
+      "fetch:buk-payslips --unless-read=2030-09",
+      "parse:payroll-liquidaciones",
+      "import:previred-indicators",
+      "import:payroll-liquidaciones --no-strict",
+      "fetch:holiday-calendars",
+      "backup:db-mail",
+      "import:santander-statements --apply",
+      "server-task ledger_integrity_check",
+      "backup:cfraser"
+    ],
+    "notes": [
+      "MetLife read: a receipt",
+      "=== fetch Racional (skipped — no e-mail said anything moved)",
+      "AFP UNO: every night",
+      "AFC: contribution expected",
+      "payslips: the 3rd"
+    ],
+    "labels": [
+      "santander-session: fetch Santander (failed)",
+      "mail: Santander e-mail documents",
+      "mail: Lider boletas",
+      "mail: Lider statement e-mail",
+      "mail: Fintual Acciones documents",
+      "mail: Apple receipts e-mail",
+      "mail: AFC cartolas e-mail",
+      "mail: Buk payslip e-mail",
+      "inbox: inbox pipeline",
+      "santander-imports: Santander movements",
+      "santander-imports: Santander USD movements",
+      "lider-fetch: fetch Lider BCI",
+      "lider-import: Lider BCI movements",
+      "card-checks: Convert CC payment mirrors after card feed",
+      "card-checks: Contribuciones bills from Tesorería payments",
+      "card-checks: CC bank cupo check",
+      "card-checks: Mortgage card match check",
+      "transfers: Transfer mails",
+      "transfers: Pair transfer notices",
+      "transfers: Book incoming wires",
+      "payment-receipts: Payment receipt mails",
+      "utility-bills: Utility bill mails",
+      "utility-bills: Follow utility bills",
+      "shipments: Shipment check",
+      "shipments: Track shipments",
+      "metlife: MetLife receipts",
+      "metlife: MetLife read (posted)",
+      "apple: Apple receipts",
+      "broker-fetch: fetch broker e-mail",
+      "broker-imports: broker e-mail check",
+      "broker-imports: Fintual e-mail movements (apply)",
+      "broker-imports: Fintual Acciones dividend breakdowns (apply)",
+      "broker-imports: Fintual wallet interest (apply)",
+      "broker-imports: Racional e-mail movements (apply)",
+      "afp-uno: AFP UNO (apply)",
+      "afc: AFC (apply)",
+      "payslips: fetch Buk payslips",
+      "payslips: parse payslips",
+      "payslips: payroll parameters",
+      "payslips: import payslips",
+      "holiday-calendars: Holiday calendars",
+      "db-backup-mail: Database backup mail",
+      "statement-json: Santander statements (apply)",
+      "ledger-integrity: Ledger integrity check",
+      "cfraser-backup: cfraser backup"
+    ],
+    "units": [
+      {
+        "id": "santander-session",
+        "label": "Santander session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "mail",
+        "label": "Mail fetchers",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "inbox",
+        "label": "Inbox pipeline",
+        "stage": "feeds",
+        "after": [
+          "santander-session",
+          "mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "santander-imports",
+        "label": "Santander imports",
+        "stage": "feeds",
+        "after": [
+          "inbox"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-fetch",
+        "label": "Lider BCI session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-import",
+        "label": "Lider BCI import",
+        "stage": "feeds",
+        "after": [
+          "lider-fetch",
+          "santander-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "card-checks",
+        "label": "Card checks",
+        "stage": "feeds",
+        "after": [
+          "lider-import"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "transfers",
+        "label": "Transfers",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payment-receipts",
+        "label": "Payment receipts",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "utility-bills",
+        "label": "Utility bills",
+        "stage": "settle",
+        "after": [
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "shipments",
+        "label": "Shipments",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "metlife",
+        "label": "MetLife",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "apple",
+        "label": "Apple",
+        "stage": "settle",
+        "after": [
+          "metlife"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-fetch",
+        "label": "Broker mail",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-imports",
+        "label": "Broker imports",
+        "stage": "brokers",
+        "after": [
+          "broker-fetch",
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "racional",
+        "label": "Racional",
+        "stage": "brokers",
+        "after": [
+          "broker-imports"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "fetch Racional",
+            "reason": "no e-mail said anything moved"
+          }
+        ]
+      },
+      {
+        "id": "afp-uno",
+        "label": "AFP UNO",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "afc",
+        "label": "AFC",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "racional"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payslips",
+        "label": "Payslips",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "afc"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "holiday-calendars",
+        "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "db-backup-mail",
+        "label": "Database backup mail",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "statement-json",
+        "label": "Statement JSON",
+        "stage": "close",
+        "after": [
+          "santander-session",
+          "mail",
+          "inbox",
+          "santander-imports",
+          "lider-fetch",
+          "lider-import",
+          "card-checks",
+          "transfers",
+          "payment-receipts",
+          "utility-bills",
+          "shipments",
+          "metlife",
+          "apple",
+          "broker-fetch",
+          "broker-imports",
+          "racional",
+          "afp-uno",
+          "afc",
+          "payslips",
+          "holiday-calendars",
+          "db-backup-mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "ledger-integrity",
+        "label": "Ledger integrity",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "cfraser-backup",
+        "label": "cfraser backup",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": {
+        "mode": "nightly",
+        "outcome": "failed",
+        "note": null
+      },
+      "lider": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "activity": false
+    }
+  },
+  "lider turnstile": {
+    "calls": [
+      "fetch:santander --min-interval=0",
+      "fetch:santander-docs",
+      "fetch:lider-boletas",
+      "fetch:lider-statements",
+      "fetch:fintual-docs",
+      "fetch:apple-mail",
+      "fetch:afc-cartolas",
+      "fetch:buk-payslip-mails",
+      "import:cfraser-inbox",
+      "import:santander-movements",
+      "import:checking-usd-movements",
+      "fetch:lider-bci --retry-turnstile",
+      "import:lider-movements",
+      "server-task cc_payment_mirrors",
+      "server-task contribuciones_bills",
+      "server-task cc_bank_cupo_check",
+      "server-task mortgage_card_match_check",
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
+      "import:payment-receipt-mails",
+      "import:utility-bills",
+      "server-task utility_bills_settle",
+      "import:shipment-mails",
+      "track:shipments",
+      "import:metlife-receipts",
+      "fetch:metlife --read",
+      "import:apple-mail",
+      "fetch:emails",
+      "check:broker-emails",
+      "import:fintual-emails --apply",
+      "import:fintual-acciones --apply",
+      "import:fintual-wallet --apply",
+      "import:racional-emails --apply",
+      "fetch:afp-uno --apply",
+      "fetch:afc --apply --expect=2030-09",
+      "fetch:buk-payslips --unless-read=2030-09",
+      "parse:payroll-liquidaciones",
+      "import:previred-indicators",
+      "import:payroll-liquidaciones --no-strict",
+      "fetch:holiday-calendars",
+      "backup:db-mail",
+      "import:santander-statements --apply",
+      "server-task ledger_integrity_check",
+      "backup:cfraser"
+    ],
+    "notes": [
+      "MetLife read: a receipt",
+      "=== fetch Racional (skipped — no e-mail said anything moved)",
+      "AFP UNO: every night",
+      "AFC: contribution expected",
+      "payslips: the 3rd"
+    ],
+    "labels": [
+      "santander-session: fetch Santander",
+      "mail: Santander e-mail documents",
+      "mail: Lider boletas",
+      "mail: Lider statement e-mail",
+      "mail: Fintual Acciones documents",
+      "mail: Apple receipts e-mail",
+      "mail: AFC cartolas e-mail",
+      "mail: Buk payslip e-mail",
+      "inbox: inbox pipeline",
+      "santander-imports: Santander movements",
+      "santander-imports: Santander USD movements",
+      "lider-fetch: fetch Lider BCI (failed)",
+      "lider-import: Lider BCI movements",
+      "card-checks: Convert CC payment mirrors after card feed",
+      "card-checks: Contribuciones bills from Tesorería payments",
+      "card-checks: CC bank cupo check",
+      "card-checks: Mortgage card match check",
+      "transfers: Transfer mails",
+      "transfers: Pair transfer notices",
+      "transfers: Book incoming wires",
+      "payment-receipts: Payment receipt mails",
+      "utility-bills: Utility bill mails",
+      "utility-bills: Follow utility bills",
+      "shipments: Shipment check",
+      "shipments: Track shipments",
+      "metlife: MetLife receipts",
+      "metlife: MetLife read (posted)",
+      "apple: Apple receipts",
+      "broker-fetch: fetch broker e-mail",
+      "broker-imports: broker e-mail check",
+      "broker-imports: Fintual e-mail movements (apply)",
+      "broker-imports: Fintual Acciones dividend breakdowns (apply)",
+      "broker-imports: Fintual wallet interest (apply)",
+      "broker-imports: Racional e-mail movements (apply)",
+      "afp-uno: AFP UNO (apply)",
+      "afc: AFC (apply)",
+      "payslips: fetch Buk payslips",
+      "payslips: parse payslips",
+      "payslips: payroll parameters",
+      "payslips: import payslips",
+      "holiday-calendars: Holiday calendars",
+      "db-backup-mail: Database backup mail",
+      "statement-json: Santander statements (apply)",
+      "ledger-integrity: Ledger integrity check",
+      "cfraser-backup: cfraser backup"
+    ],
+    "units": [
+      {
+        "id": "santander-session",
+        "label": "Santander session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "mail",
+        "label": "Mail fetchers",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "inbox",
+        "label": "Inbox pipeline",
+        "stage": "feeds",
+        "after": [
+          "santander-session",
+          "mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "santander-imports",
+        "label": "Santander imports",
+        "stage": "feeds",
+        "after": [
+          "inbox"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-fetch",
+        "label": "Lider BCI session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-import",
+        "label": "Lider BCI import",
+        "stage": "feeds",
+        "after": [
+          "lider-fetch",
+          "santander-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "card-checks",
+        "label": "Card checks",
+        "stage": "feeds",
+        "after": [
+          "lider-import"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "transfers",
+        "label": "Transfers",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payment-receipts",
+        "label": "Payment receipts",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "utility-bills",
+        "label": "Utility bills",
+        "stage": "settle",
+        "after": [
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "shipments",
+        "label": "Shipments",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "metlife",
+        "label": "MetLife",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "apple",
+        "label": "Apple",
+        "stage": "settle",
+        "after": [
+          "metlife"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-fetch",
+        "label": "Broker mail",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-imports",
+        "label": "Broker imports",
+        "stage": "brokers",
+        "after": [
+          "broker-fetch",
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "racional",
+        "label": "Racional",
+        "stage": "brokers",
+        "after": [
+          "broker-imports"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "fetch Racional",
+            "reason": "no e-mail said anything moved"
+          }
+        ]
+      },
+      {
+        "id": "afp-uno",
+        "label": "AFP UNO",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "afc",
+        "label": "AFC",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "racional"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payslips",
+        "label": "Payslips",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "afc"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "holiday-calendars",
+        "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "db-backup-mail",
+        "label": "Database backup mail",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "statement-json",
+        "label": "Statement JSON",
+        "stage": "close",
+        "after": [
+          "santander-session",
+          "mail",
+          "inbox",
+          "santander-imports",
+          "lider-fetch",
+          "lider-import",
+          "card-checks",
+          "transfers",
+          "payment-receipts",
+          "utility-bills",
+          "shipments",
+          "metlife",
+          "apple",
+          "broker-fetch",
+          "broker-imports",
+          "racional",
+          "afp-uno",
+          "afc",
+          "payslips",
+          "holiday-calendars",
+          "db-backup-mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "ledger-integrity",
+        "label": "Ledger integrity",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "cfraser-backup",
+        "label": "cfraser backup",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "lider": {
+        "mode": "nightly",
+        "outcome": "turnstile",
+        "note": "Cloudflare Turnstile did not pass"
+      },
+      "activity": false
+    }
+  },
+  "shipments none due": {
+    "calls": [
+      "fetch:santander --min-interval=0",
+      "fetch:santander-docs",
+      "fetch:lider-boletas",
+      "fetch:lider-statements",
+      "fetch:fintual-docs",
+      "fetch:apple-mail",
+      "fetch:afc-cartolas",
+      "fetch:buk-payslip-mails",
+      "import:cfraser-inbox",
+      "import:santander-movements",
+      "import:checking-usd-movements",
+      "fetch:lider-bci --retry-turnstile",
+      "import:lider-movements",
+      "server-task cc_payment_mirrors",
+      "server-task contribuciones_bills",
+      "server-task cc_bank_cupo_check",
+      "server-task mortgage_card_match_check",
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
+      "import:payment-receipt-mails",
+      "import:utility-bills",
+      "server-task utility_bills_settle",
+      "import:shipment-mails",
+      "import:metlife-receipts",
+      "import:apple-mail",
+      "fetch:emails",
+      "check:broker-emails",
+      "import:fintual-emails --apply",
+      "import:fintual-acciones --apply",
+      "import:fintual-wallet --apply",
+      "import:racional-emails --apply",
+      "fetch:holiday-calendars",
+      "backup:db-mail",
+      "import:santander-statements --apply",
+      "server-task ledger_integrity_check",
+      "backup:cfraser"
+    ],
+    "notes": [
+      "=== Track shipments (skipped — no shipment due a carrier read)",
+      "=== MetLife read (skipped — the server did not ask for it)",
+      "=== fetch Racional (skipped — no e-mail said anything moved)",
+      "=== AFP UNO (apply) (skipped — the server did not ask for it tonight)",
+      "=== AFC (apply) (skipped — no contribution expected and no cartola mail tonight)",
+      "=== import payslips (skipped — the server did not ask and no payslip mail came tonight)"
+    ],
+    "labels": [
+      "santander-session: fetch Santander",
+      "mail: Santander e-mail documents",
+      "mail: Lider boletas",
+      "mail: Lider statement e-mail",
+      "mail: Fintual Acciones documents",
+      "mail: Apple receipts e-mail",
+      "mail: AFC cartolas e-mail",
+      "mail: Buk payslip e-mail",
+      "inbox: inbox pipeline",
+      "santander-imports: Santander movements",
+      "santander-imports: Santander USD movements",
+      "lider-fetch: fetch Lider BCI",
+      "lider-import: Lider BCI movements",
+      "card-checks: Convert CC payment mirrors after card feed",
+      "card-checks: Contribuciones bills from Tesorería payments",
+      "card-checks: CC bank cupo check",
+      "card-checks: Mortgage card match check",
+      "transfers: Transfer mails",
+      "transfers: Pair transfer notices",
+      "transfers: Book incoming wires",
+      "payment-receipts: Payment receipt mails",
+      "utility-bills: Utility bill mails",
+      "utility-bills: Follow utility bills",
+      "shipments: Shipment check",
+      "metlife: MetLife receipts",
+      "apple: Apple receipts",
+      "broker-fetch: fetch broker e-mail",
+      "broker-imports: broker e-mail check",
+      "broker-imports: Fintual e-mail movements (apply)",
+      "broker-imports: Fintual Acciones dividend breakdowns (apply)",
+      "broker-imports: Fintual wallet interest (apply)",
+      "broker-imports: Racional e-mail movements (apply)",
+      "holiday-calendars: Holiday calendars",
+      "db-backup-mail: Database backup mail",
+      "statement-json: Santander statements (apply)",
+      "ledger-integrity: Ledger integrity check",
+      "cfraser-backup: cfraser backup"
+    ],
+    "units": [
+      {
+        "id": "santander-session",
+        "label": "Santander session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "mail",
+        "label": "Mail fetchers",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "inbox",
+        "label": "Inbox pipeline",
+        "stage": "feeds",
+        "after": [
+          "santander-session",
+          "mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "santander-imports",
+        "label": "Santander imports",
+        "stage": "feeds",
+        "after": [
+          "inbox"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-fetch",
+        "label": "Lider BCI session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-import",
+        "label": "Lider BCI import",
+        "stage": "feeds",
+        "after": [
+          "lider-fetch",
+          "santander-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "card-checks",
+        "label": "Card checks",
+        "stage": "feeds",
+        "after": [
+          "lider-import"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "transfers",
+        "label": "Transfers",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payment-receipts",
+        "label": "Payment receipts",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "utility-bills",
+        "label": "Utility bills",
+        "stage": "settle",
+        "after": [
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "shipments",
+        "label": "Shipments",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "Track shipments",
+            "reason": "no shipment due a carrier read"
+          }
+        ]
+      },
+      {
+        "id": "metlife",
+        "label": "MetLife",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "MetLife read",
+            "reason": "the server did not ask for it"
+          }
+        ]
+      },
+      {
+        "id": "apple",
+        "label": "Apple",
+        "stage": "settle",
+        "after": [
+          "metlife"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-fetch",
+        "label": "Broker mail",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-imports",
+        "label": "Broker imports",
+        "stage": "brokers",
+        "after": [
+          "broker-fetch",
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "racional",
+        "label": "Racional",
+        "stage": "brokers",
+        "after": [
+          "broker-imports"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "fetch Racional",
+            "reason": "no e-mail said anything moved"
+          }
+        ]
+      },
+      {
+        "id": "afp-uno",
+        "label": "AFP UNO",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "AFP UNO (apply)",
+            "reason": "the server did not ask for it tonight"
+          }
+        ]
+      },
+      {
+        "id": "afc",
+        "label": "AFC",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "racional"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "AFC (apply)",
+            "reason": "no contribution expected and no cartola mail tonight"
+          }
+        ]
+      },
+      {
+        "id": "payslips",
+        "label": "Payslips",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "afc"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "import payslips",
+            "reason": "the server did not ask and no payslip mail came tonight"
+          }
+        ]
+      },
+      {
+        "id": "holiday-calendars",
+        "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "db-backup-mail",
+        "label": "Database backup mail",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "statement-json",
+        "label": "Statement JSON",
+        "stage": "close",
+        "after": [
+          "santander-session",
+          "mail",
+          "inbox",
+          "santander-imports",
+          "lider-fetch",
+          "lider-import",
+          "card-checks",
+          "transfers",
+          "payment-receipts",
+          "utility-bills",
+          "shipments",
+          "metlife",
+          "apple",
+          "broker-fetch",
+          "broker-imports",
+          "racional",
+          "afp-uno",
+          "afc",
+          "payslips",
+          "holiday-calendars",
+          "db-backup-mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "ledger-integrity",
+        "label": "Ledger integrity",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "cfraser-backup",
+        "label": "cfraser backup",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "lider": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "activity": false
+    }
+  },
+  "dry run, every portal asked": {
+    "calls": [
+      "fetch:santander-docs --dry-run",
+      "fetch:lider-boletas --dry-run",
+      "fetch:lider-statements --dry-run",
+      "fetch:fintual-docs --dry-run",
+      "fetch:apple-mail --dry-run",
+      "fetch:afc-cartolas --dry-run",
+      "fetch:buk-payslip-mails --dry-run",
+      "import:cfraser-inbox --dry-run",
+      "import:santander-movements --dry-run",
+      "import:checking-usd-movements --dry-run",
+      "import:lider-movements --dry-run",
+      "server-task cc_payment_mirrors --dry-run",
+      "server-task contribuciones_bills --dry-run",
+      "import:transfer-mails --dry-run",
+      "server-task transfer_notices_settle --dry-run",
+      "server-task incoming_wires_settle --dry-run",
+      "import:payment-receipt-mails --dry-run",
+      "import:utility-bills --dry-run",
+      "server-task utility_bills_settle --dry-run",
+      "import:shipment-mails --dry-run",
+      "track:shipments --dry-run",
+      "import:metlife-receipts --dry-run",
+      "fetch:metlife --read --dry-run",
+      "import:apple-mail --dry-run",
+      "check:broker-emails",
+      "import:fintual-emails",
+      "import:racional-emails",
+      "import:racional-movements",
+      "fetch:holiday-calendars --dry-run",
+      "backup:db-mail --dry-run",
+      "import:santander-statements",
+      "server-task ledger_integrity_check --dry-run",
+      "backup:cfraser --dry-run"
+    ],
+    "notes": [
+      "=== fetch Santander (skipped — dry run)",
+      "=== fetch Lider BCI (skipped — dry run)",
+      "MetLife read: a receipt",
+      "=== AFP UNO (apply) (skipped — dry run (asked: every night))",
+      "=== AFC (apply) (skipped — dry run (asked: contribution expected))",
+      "=== import payslips (skipped — dry run (asked: the 3rd))"
+    ],
+    "labels": [
+      "mail: Santander e-mail documents (dry run)",
+      "mail: Lider boletas (dry run)",
+      "mail: Lider statement e-mail (dry run)",
+      "mail: Fintual Acciones documents (dry run)",
+      "mail: Apple receipts e-mail (dry run)",
+      "mail: AFC cartolas e-mail (dry run)",
+      "mail: Buk payslip e-mail (dry run)",
+      "inbox: inbox pipeline (dry run)",
+      "santander-imports: Santander movements (dry run)",
+      "santander-imports: Santander USD movements (dry run)",
+      "lider-import: Lider BCI movements (dry run)",
+      "card-checks: Convert CC payment mirrors after card feed (dry run)",
+      "card-checks: Contribuciones bills from Tesorería payments (dry run)",
+      "transfers: Transfer mails (dry run)",
+      "transfers: Pair transfer notices (dry run)",
+      "transfers: Book incoming wires (dry run)",
+      "payment-receipts: Payment receipt mails (dry run)",
+      "utility-bills: Utility bill mails (dry run)",
+      "utility-bills: Follow utility bills (dry run)",
+      "shipments: Shipment check (dry run)",
+      "shipments: Track shipments (dry run)",
+      "metlife: MetLife receipts (dry run)",
+      "metlife: MetLife read (posted) (dry run)",
+      "apple: Apple receipts (dry run)",
+      "broker-imports: broker e-mail check (dry run)",
+      "broker-imports: Fintual e-mail movements (dry run)",
+      "broker-imports: Racional e-mail movements (dry run)",
+      "racional: Racional movements (dry run)",
+      "holiday-calendars: Holiday calendars (dry run)",
+      "db-backup-mail: Database backup mail (dry run)",
+      "statement-json: Santander statements (report only)",
+      "ledger-integrity: Ledger integrity check (dry run)",
+      "cfraser-backup: cfraser backup (dry run)"
+    ],
+    "units": [
+      {
+        "id": "santander-session",
+        "label": "Santander session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "fetch Santander",
+            "reason": "dry run"
+          }
+        ]
+      },
+      {
+        "id": "mail",
+        "label": "Mail fetchers",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "inbox",
+        "label": "Inbox pipeline",
+        "stage": "feeds",
+        "after": [
+          "santander-session",
+          "mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "santander-imports",
+        "label": "Santander imports",
+        "stage": "feeds",
+        "after": [
+          "inbox"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-fetch",
+        "label": "Lider BCI session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "fetch Lider BCI",
+            "reason": "dry run"
+          }
+        ]
+      },
+      {
+        "id": "lider-import",
+        "label": "Lider BCI import",
+        "stage": "feeds",
+        "after": [
+          "lider-fetch",
+          "santander-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "card-checks",
+        "label": "Card checks",
+        "stage": "feeds",
+        "after": [
+          "lider-import"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "transfers",
+        "label": "Transfers",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payment-receipts",
+        "label": "Payment receipts",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "utility-bills",
+        "label": "Utility bills",
+        "stage": "settle",
+        "after": [
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "shipments",
+        "label": "Shipments",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "metlife",
+        "label": "MetLife",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "apple",
+        "label": "Apple",
+        "stage": "settle",
+        "after": [
+          "metlife"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-fetch",
+        "label": "Broker mail",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-imports",
+        "label": "Broker imports",
+        "stage": "brokers",
+        "after": [
+          "broker-fetch",
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "racional",
+        "label": "Racional",
+        "stage": "brokers",
+        "after": [
+          "broker-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "afp-uno",
+        "label": "AFP UNO",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "AFP UNO (apply)",
+            "reason": "dry run (asked: every night)"
+          }
+        ]
+      },
+      {
+        "id": "afc",
+        "label": "AFC",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "racional"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "AFC (apply)",
+            "reason": "dry run (asked: contribution expected)"
+          }
+        ]
+      },
+      {
+        "id": "payslips",
+        "label": "Payslips",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "afc"
+        ],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "import payslips",
+            "reason": "dry run (asked: the 3rd)"
+          }
+        ]
+      },
+      {
+        "id": "holiday-calendars",
+        "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "db-backup-mail",
+        "label": "Database backup mail",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "statement-json",
+        "label": "Statement JSON",
+        "stage": "close",
+        "after": [
+          "santander-session",
+          "mail",
+          "inbox",
+          "santander-imports",
+          "lider-fetch",
+          "lider-import",
+          "card-checks",
+          "transfers",
+          "payment-receipts",
+          "utility-bills",
+          "shipments",
+          "metlife",
+          "apple",
+          "broker-fetch",
+          "broker-imports",
+          "racional",
+          "afp-uno",
+          "afc",
+          "payslips",
+          "holiday-calendars",
+          "db-backup-mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "ledger-integrity",
+        "label": "Ledger integrity",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "cfraser-backup",
+        "label": "cfraser backup",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "manual, every portal asked": {
+    "calls": [
+      "fetch:santander --min-interval=0",
+      "fetch:santander-docs",
+      "fetch:lider-boletas",
+      "fetch:lider-statements",
+      "fetch:fintual-docs",
+      "fetch:apple-mail",
+      "fetch:afc-cartolas",
+      "fetch:buk-payslip-mails",
+      "import:cfraser-inbox",
+      "import:santander-movements",
+      "import:checking-usd-movements",
+      "fetch:lider-bci --retry-turnstile",
+      "import:lider-movements",
+      "server-task cc_payment_mirrors",
+      "server-task contribuciones_bills",
+      "server-task cc_bank_cupo_check",
+      "server-task mortgage_card_match_check",
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
+      "import:payment-receipt-mails",
+      "import:utility-bills",
+      "server-task utility_bills_settle",
+      "import:shipment-mails",
+      "track:shipments",
+      "import:metlife-receipts",
+      "fetch:metlife --read --min-interval=0",
+      "import:apple-mail",
+      "fetch:emails",
+      "check:broker-emails",
+      "import:fintual-emails --apply",
+      "import:fintual-acciones --apply",
+      "import:fintual-wallet --apply",
+      "import:racional-emails --apply",
+      "fetch:racional --min-interval=0",
+      "import:racional-movements --apply",
+      "fetch:afp-uno --apply --min-interval=0",
+      "fetch:afc --apply --min-interval=0 --expect=2030-09",
+      "fetch:buk-payslips --unless-read=2030-09 --min-interval=0",
+      "parse:payroll-liquidaciones",
+      "import:previred-indicators",
+      "import:payroll-liquidaciones --no-strict",
+      "fetch:holiday-calendars",
+      "backup:db-mail",
+      "import:santander-statements --apply",
+      "server-task ledger_integrity_check",
+      "backup:cfraser"
+    ],
+    "notes": [
+      "MetLife read: a receipt",
+      "e-mail reported new Racional activity — fetching",
+      "AFP UNO: every night",
+      "AFC: contribution expected",
+      "payslips: the 3rd; 1 payslip mail(s) staged tonight"
+    ],
+    "labels": [
+      "santander-session: fetch Santander",
+      "mail: Santander e-mail documents",
+      "mail: Lider boletas",
+      "mail: Lider statement e-mail",
+      "mail: Fintual Acciones documents",
+      "mail: Apple receipts e-mail",
+      "mail: AFC cartolas e-mail",
+      "mail: Buk payslip e-mail",
+      "inbox: inbox pipeline",
+      "santander-imports: Santander movements",
+      "santander-imports: Santander USD movements",
+      "lider-fetch: fetch Lider BCI",
+      "lider-import: Lider BCI movements",
+      "card-checks: Convert CC payment mirrors after card feed",
+      "card-checks: Contribuciones bills from Tesorería payments",
+      "card-checks: CC bank cupo check",
+      "card-checks: Mortgage card match check",
+      "transfers: Transfer mails",
+      "transfers: Pair transfer notices",
+      "transfers: Book incoming wires",
+      "payment-receipts: Payment receipt mails",
+      "utility-bills: Utility bill mails",
+      "utility-bills: Follow utility bills",
+      "shipments: Shipment check",
+      "shipments: Track shipments",
+      "metlife: MetLife receipts",
+      "metlife: MetLife read (posted)",
+      "apple: Apple receipts",
+      "broker-fetch: fetch broker e-mail",
+      "broker-imports: broker e-mail check",
+      "broker-imports: Fintual e-mail movements (apply)",
+      "broker-imports: Fintual Acciones dividend breakdowns (apply)",
+      "broker-imports: Fintual wallet interest (apply)",
+      "broker-imports: Racional e-mail movements (apply)",
+      "racional: fetch Racional",
+      "racional: Racional movements (apply)",
+      "afp-uno: AFP UNO (apply)",
+      "afc: AFC (apply)",
+      "payslips: fetch Buk payslips",
+      "payslips: parse payslips",
+      "payslips: payroll parameters",
+      "payslips: import payslips",
+      "holiday-calendars: Holiday calendars",
+      "db-backup-mail: Database backup mail",
+      "statement-json: Santander statements (apply)",
+      "ledger-integrity: Ledger integrity check",
+      "cfraser-backup: cfraser backup"
+    ],
+    "units": [
+      {
+        "id": "santander-session",
+        "label": "Santander session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "mail",
+        "label": "Mail fetchers",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "inbox",
+        "label": "Inbox pipeline",
+        "stage": "feeds",
+        "after": [
+          "santander-session",
+          "mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "santander-imports",
+        "label": "Santander imports",
+        "stage": "feeds",
+        "after": [
+          "inbox"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-fetch",
+        "label": "Lider BCI session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-import",
+        "label": "Lider BCI import",
+        "stage": "feeds",
+        "after": [
+          "lider-fetch",
+          "santander-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "card-checks",
+        "label": "Card checks",
+        "stage": "feeds",
+        "after": [
+          "lider-import"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "transfers",
+        "label": "Transfers",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payment-receipts",
+        "label": "Payment receipts",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "utility-bills",
+        "label": "Utility bills",
+        "stage": "settle",
+        "after": [
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "shipments",
+        "label": "Shipments",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "metlife",
+        "label": "MetLife",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "apple",
+        "label": "Apple",
+        "stage": "settle",
+        "after": [
+          "metlife"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-fetch",
+        "label": "Broker mail",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-imports",
+        "label": "Broker imports",
+        "stage": "brokers",
+        "after": [
+          "broker-fetch",
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "racional",
+        "label": "Racional",
+        "stage": "brokers",
+        "after": [
+          "broker-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "afp-uno",
+        "label": "AFP UNO",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "afc",
+        "label": "AFC",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "racional"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payslips",
+        "label": "Payslips",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "afc"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "holiday-calendars",
+        "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "db-backup-mail",
+        "label": "Database backup mail",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "statement-json",
+        "label": "Statement JSON",
+        "stage": "close",
+        "after": [
+          "santander-session",
+          "mail",
+          "inbox",
+          "santander-imports",
+          "lider-fetch",
+          "lider-import",
+          "card-checks",
+          "transfers",
+          "payment-receipts",
+          "utility-bills",
+          "shipments",
+          "metlife",
+          "apple",
+          "broker-fetch",
+          "broker-imports",
+          "racional",
+          "afp-uno",
+          "afc",
+          "payslips",
+          "holiday-calendars",
+          "db-backup-mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "ledger-integrity",
+        "label": "Ledger integrity",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "cfraser-backup",
+        "label": "cfraser backup",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "lider": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "activity": false
+    }
+  },
+  "lanes on": {
+    "calls": [
+      "backup:cfraser",
+      "backup:db-mail",
+      "check:broker-emails",
+      "fetch:afc --apply --expect=2030-09",
+      "fetch:afc-cartolas",
+      "fetch:afp-uno --apply",
+      "fetch:apple-mail",
+      "fetch:buk-payslip-mails",
+      "fetch:buk-payslips --unless-read=2030-09",
+      "fetch:emails",
+      "fetch:fintual-docs",
+      "fetch:holiday-calendars",
+      "fetch:lider-bci --retry-turnstile",
+      "fetch:lider-boletas",
+      "fetch:lider-statements",
+      "fetch:metlife --read",
+      "fetch:racional",
+      "fetch:santander --min-interval=0",
+      "fetch:santander-docs",
+      "import:apple-mail",
+      "import:cfraser-inbox",
+      "import:checking-usd-movements",
+      "import:fintual-acciones --apply",
+      "import:fintual-emails --apply",
+      "import:fintual-wallet --apply",
+      "import:lider-movements",
+      "import:metlife-receipts",
+      "import:payment-receipt-mails",
+      "import:payroll-liquidaciones --no-strict",
+      "import:previred-indicators",
+      "import:racional-emails --apply",
+      "import:racional-movements --apply",
+      "import:santander-movements",
+      "import:santander-statements --apply",
+      "import:shipment-mails",
+      "import:transfer-mails",
+      "import:utility-bills",
+      "parse:payroll-liquidaciones",
+      "server-task cc_bank_cupo_check",
+      "server-task cc_payment_mirrors",
+      "server-task contribuciones_bills",
+      "server-task incoming_wires_settle",
+      "server-task ledger_integrity_check",
+      "server-task mortgage_card_match_check",
+      "server-task transfer_notices_settle",
+      "server-task utility_bills_settle",
+      "track:shipments"
+    ],
+    "notes": [
+      "AFC: contribution expected",
+      "AFP UNO: every night",
+      "MetLife read: a receipt",
+      "e-mail reported new Racional activity — fetching",
+      "payslips: the 3rd; 1 payslip mail(s) staged tonight"
+    ],
+    "labels": [
+      "santander-session: fetch Santander",
+      "mail: Santander e-mail documents",
+      "mail: Lider boletas",
+      "mail: Lider statement e-mail",
+      "mail: Fintual Acciones documents",
+      "mail: Apple receipts e-mail",
+      "mail: AFC cartolas e-mail",
+      "mail: Buk payslip e-mail",
+      "inbox: inbox pipeline",
+      "santander-imports: Santander movements",
+      "santander-imports: Santander USD movements",
+      "lider-fetch: fetch Lider BCI",
+      "lider-import: Lider BCI movements",
+      "card-checks: Convert CC payment mirrors after card feed",
+      "card-checks: Contribuciones bills from Tesorería payments",
+      "card-checks: CC bank cupo check",
+      "card-checks: Mortgage card match check",
+      "transfers: Transfer mails",
+      "transfers: Pair transfer notices",
+      "transfers: Book incoming wires",
+      "payment-receipts: Payment receipt mails",
+      "utility-bills: Utility bill mails",
+      "utility-bills: Follow utility bills",
+      "shipments: Shipment check",
+      "shipments: Track shipments",
+      "metlife: MetLife receipts",
+      "metlife: MetLife read (posted)",
+      "apple: Apple receipts",
+      "broker-fetch: fetch broker e-mail",
+      "broker-imports: broker e-mail check",
+      "broker-imports: Fintual e-mail movements (apply)",
+      "broker-imports: Fintual Acciones dividend breakdowns (apply)",
+      "broker-imports: Fintual wallet interest (apply)",
+      "broker-imports: Racional e-mail movements (apply)",
+      "racional: fetch Racional",
+      "racional: Racional movements (apply)",
+      "afp-uno: AFP UNO (apply)",
+      "afc: AFC (apply)",
+      "payslips: fetch Buk payslips",
+      "payslips: parse payslips",
+      "payslips: payroll parameters",
+      "payslips: import payslips",
+      "holiday-calendars: Holiday calendars",
+      "db-backup-mail: Database backup mail",
+      "statement-json: Santander statements (apply)",
+      "ledger-integrity: Ledger integrity check",
+      "cfraser-backup: cfraser backup"
+    ],
+    "units": [
+      {
+        "id": "santander-session",
+        "label": "Santander session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "mail",
+        "label": "Mail fetchers",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "inbox",
+        "label": "Inbox pipeline",
+        "stage": "feeds",
+        "after": [
+          "santander-session",
+          "mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "santander-imports",
+        "label": "Santander imports",
+        "stage": "feeds",
+        "after": [
+          "inbox"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-fetch",
+        "label": "Lider BCI session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-import",
+        "label": "Lider BCI import",
+        "stage": "feeds",
+        "after": [
+          "lider-fetch",
+          "santander-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "card-checks",
+        "label": "Card checks",
+        "stage": "feeds",
+        "after": [
+          "lider-import"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "transfers",
+        "label": "Transfers",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payment-receipts",
+        "label": "Payment receipts",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "utility-bills",
+        "label": "Utility bills",
+        "stage": "settle",
+        "after": [
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "shipments",
+        "label": "Shipments",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "metlife",
+        "label": "MetLife",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "apple",
+        "label": "Apple",
+        "stage": "settle",
+        "after": [
+          "metlife"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-fetch",
+        "label": "Broker mail",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-imports",
+        "label": "Broker imports",
+        "stage": "brokers",
+        "after": [
+          "broker-fetch",
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "racional",
+        "label": "Racional",
+        "stage": "brokers",
+        "after": [
+          "broker-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "afp-uno",
+        "label": "AFP UNO",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "afc",
+        "label": "AFC",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "racional"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payslips",
+        "label": "Payslips",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "afc"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "holiday-calendars",
+        "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "db-backup-mail",
+        "label": "Database backup mail",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "statement-json",
+        "label": "Statement JSON",
+        "stage": "close",
+        "after": [
+          "santander-session",
+          "mail",
+          "inbox",
+          "santander-imports",
+          "lider-fetch",
+          "lider-import",
+          "card-checks",
+          "transfers",
+          "payment-receipts",
+          "utility-bills",
+          "shipments",
+          "metlife",
+          "apple",
+          "broker-fetch",
+          "broker-imports",
+          "racional",
+          "afp-uno",
+          "afc",
+          "payslips",
+          "holiday-calendars",
+          "db-backup-mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "ledger-integrity",
+        "label": "Ledger integrity",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "cfraser-backup",
+        "label": "cfraser backup",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "lider": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "activity": false
+    }
+  },
+  "lanes on, parallel bank sessions": {
+    "calls": [
+      "backup:cfraser",
+      "backup:db-mail",
+      "check:broker-emails",
+      "fetch:afc --apply --expect=2030-09",
+      "fetch:afc-cartolas",
+      "fetch:afp-uno --apply",
+      "fetch:apple-mail",
+      "fetch:buk-payslip-mails",
+      "fetch:buk-payslips --unless-read=2030-09",
+      "fetch:emails",
+      "fetch:fintual-docs",
+      "fetch:holiday-calendars",
+      "fetch:lider-bci --retry-turnstile",
+      "fetch:lider-boletas",
+      "fetch:lider-statements",
+      "fetch:metlife --read",
+      "fetch:racional",
+      "fetch:santander --min-interval=0",
+      "fetch:santander-docs",
+      "import:apple-mail",
+      "import:cfraser-inbox",
+      "import:checking-usd-movements",
+      "import:fintual-acciones --apply",
+      "import:fintual-emails --apply",
+      "import:fintual-wallet --apply",
+      "import:lider-movements",
+      "import:metlife-receipts",
+      "import:payment-receipt-mails",
+      "import:payroll-liquidaciones --no-strict",
+      "import:previred-indicators",
+      "import:racional-emails --apply",
+      "import:racional-movements --apply",
+      "import:santander-movements",
+      "import:santander-statements --apply",
+      "import:shipment-mails",
+      "import:transfer-mails",
+      "import:utility-bills",
+      "parse:payroll-liquidaciones",
+      "server-task cc_bank_cupo_check",
+      "server-task cc_payment_mirrors",
+      "server-task contribuciones_bills",
+      "server-task incoming_wires_settle",
+      "server-task ledger_integrity_check",
+      "server-task mortgage_card_match_check",
+      "server-task transfer_notices_settle",
+      "server-task utility_bills_settle",
+      "track:shipments"
+    ],
+    "notes": [
+      "AFC: contribution expected",
+      "AFP UNO: every night",
+      "MetLife read: a receipt",
+      "e-mail reported new Racional activity — fetching",
+      "payslips: the 3rd; 1 payslip mail(s) staged tonight"
+    ],
+    "labels": [
+      "santander-session: fetch Santander",
+      "mail: Santander e-mail documents",
+      "mail: Lider boletas",
+      "mail: Lider statement e-mail",
+      "mail: Fintual Acciones documents",
+      "mail: Apple receipts e-mail",
+      "mail: AFC cartolas e-mail",
+      "mail: Buk payslip e-mail",
+      "inbox: inbox pipeline",
+      "santander-imports: Santander movements",
+      "santander-imports: Santander USD movements",
+      "lider-fetch: fetch Lider BCI",
+      "lider-import: Lider BCI movements",
+      "card-checks: Convert CC payment mirrors after card feed",
+      "card-checks: Contribuciones bills from Tesorería payments",
+      "card-checks: CC bank cupo check",
+      "card-checks: Mortgage card match check",
+      "transfers: Transfer mails",
+      "transfers: Pair transfer notices",
+      "transfers: Book incoming wires",
+      "payment-receipts: Payment receipt mails",
+      "utility-bills: Utility bill mails",
+      "utility-bills: Follow utility bills",
+      "shipments: Shipment check",
+      "shipments: Track shipments",
+      "metlife: MetLife receipts",
+      "metlife: MetLife read (posted)",
+      "apple: Apple receipts",
+      "broker-fetch: fetch broker e-mail",
+      "broker-imports: broker e-mail check",
+      "broker-imports: Fintual e-mail movements (apply)",
+      "broker-imports: Fintual Acciones dividend breakdowns (apply)",
+      "broker-imports: Fintual wallet interest (apply)",
+      "broker-imports: Racional e-mail movements (apply)",
+      "racional: fetch Racional",
+      "racional: Racional movements (apply)",
+      "afp-uno: AFP UNO (apply)",
+      "afc: AFC (apply)",
+      "payslips: fetch Buk payslips",
+      "payslips: parse payslips",
+      "payslips: payroll parameters",
+      "payslips: import payslips",
+      "holiday-calendars: Holiday calendars",
+      "db-backup-mail: Database backup mail",
+      "statement-json: Santander statements (apply)",
+      "ledger-integrity: Ledger integrity check",
+      "cfraser-backup: cfraser backup"
+    ],
+    "units": [
+      {
+        "id": "santander-session",
+        "label": "Santander session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "mail",
+        "label": "Mail fetchers",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "inbox",
+        "label": "Inbox pipeline",
+        "stage": "feeds",
+        "after": [
+          "santander-session",
+          "mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "santander-imports",
+        "label": "Santander imports",
+        "stage": "feeds",
+        "after": [
+          "inbox"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-fetch",
+        "label": "Lider BCI session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "lider-import",
+        "label": "Lider BCI import",
+        "stage": "feeds",
+        "after": [
+          "lider-fetch",
+          "santander-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "card-checks",
+        "label": "Card checks",
+        "stage": "feeds",
+        "after": [
+          "lider-import"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "transfers",
+        "label": "Transfers",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payment-receipts",
+        "label": "Payment receipts",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "utility-bills",
+        "label": "Utility bills",
+        "stage": "settle",
+        "after": [
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "shipments",
+        "label": "Shipments",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "metlife",
+        "label": "MetLife",
+        "stage": "settle",
+        "after": [
+          "card-checks"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "apple",
+        "label": "Apple",
+        "stage": "settle",
+        "after": [
+          "metlife"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-fetch",
+        "label": "Broker mail",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "broker-imports",
+        "label": "Broker imports",
+        "stage": "brokers",
+        "after": [
+          "broker-fetch",
+          "transfers"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "racional",
+        "label": "Racional",
+        "stage": "brokers",
+        "after": [
+          "broker-imports"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "afp-uno",
+        "label": "AFP UNO",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "afc",
+        "label": "AFC",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "racional"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "payslips",
+        "label": "Payslips",
+        "stage": "brokers",
+        "after": [
+          "mail",
+          "afc"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "holiday-calendars",
+        "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "db-backup-mail",
+        "label": "Database backup mail",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
+        "id": "statement-json",
+        "label": "Statement JSON",
+        "stage": "close",
+        "after": [
+          "santander-session",
+          "mail",
+          "inbox",
+          "santander-imports",
+          "lider-fetch",
+          "lider-import",
+          "card-checks",
+          "transfers",
+          "payment-receipts",
+          "utility-bills",
+          "shipments",
+          "metlife",
+          "apple",
+          "broker-fetch",
+          "broker-imports",
+          "racional",
+          "afp-uno",
+          "afc",
+          "payslips",
+          "holiday-calendars",
+          "db-backup-mail"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "ledger-integrity",
+        "label": "Ledger integrity",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      },
+      {
+        "id": "cfraser-backup",
+        "label": "cfraser backup",
+        "stage": "close",
+        "after": [
+          "statement-json"
+        ],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "lider": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "activity": false
+    }
+  },
+  "solo santander-session": {
+    "calls": [
+      "fetch:santander --min-interval=0"
+    ],
+    "notes": [],
+    "labels": [
+      "santander-session: fetch Santander"
+    ],
+    "units": [
+      {
+        "id": "santander-session",
+        "label": "Santander session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo mail": {
+    "calls": [
+      "fetch:santander-docs",
+      "fetch:lider-boletas",
+      "fetch:lider-statements",
+      "fetch:fintual-docs",
+      "fetch:apple-mail",
+      "fetch:afc-cartolas",
+      "fetch:buk-payslip-mails"
+    ],
+    "notes": [],
+    "labels": [
+      "mail: Santander e-mail documents",
+      "mail: Lider boletas",
+      "mail: Lider statement e-mail",
+      "mail: Fintual Acciones documents",
+      "mail: Apple receipts e-mail",
+      "mail: AFC cartolas e-mail",
+      "mail: Buk payslip e-mail"
+    ],
+    "units": [
+      {
+        "id": "mail",
+        "label": "Mail fetchers",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo inbox": {
+    "calls": [
+      "import:cfraser-inbox"
+    ],
+    "notes": [],
+    "labels": [
+      "inbox: inbox pipeline"
+    ],
+    "units": [
+      {
+        "id": "inbox",
+        "label": "Inbox pipeline",
+        "stage": "feeds",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo santander-imports": {
+    "calls": [
+      "import:santander-movements",
+      "import:checking-usd-movements"
+    ],
+    "notes": [],
+    "labels": [
+      "santander-imports: Santander movements",
+      "santander-imports: Santander USD movements"
+    ],
+    "units": [
+      {
+        "id": "santander-imports",
+        "label": "Santander imports",
+        "stage": "feeds",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo lider-fetch": {
+    "calls": [
+      "fetch:lider-bci --retry-turnstile"
+    ],
+    "notes": [],
+    "labels": [
+      "lider-fetch: fetch Lider BCI"
+    ],
+    "units": [
+      {
+        "id": "lider-fetch",
+        "label": "Lider BCI session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "activity": false
+    }
+  },
+  "solo lider-import": {
+    "calls": [
+      "import:lider-movements"
+    ],
+    "notes": [],
+    "labels": [
+      "lider-import: Lider BCI movements"
+    ],
+    "units": [
+      {
+        "id": "lider-import",
+        "label": "Lider BCI import",
+        "stage": "feeds",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo card-checks": {
+    "calls": [
+      "server-task cc_payment_mirrors",
+      "server-task contribuciones_bills",
+      "server-task cc_bank_cupo_check",
+      "server-task mortgage_card_match_check"
+    ],
+    "notes": [],
+    "labels": [
+      "card-checks: Convert CC payment mirrors after card feed",
+      "card-checks: Contribuciones bills from Tesorería payments",
+      "card-checks: CC bank cupo check",
+      "card-checks: Mortgage card match check"
+    ],
+    "units": [
+      {
+        "id": "card-checks",
+        "label": "Card checks",
+        "stage": "feeds",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo transfers": {
+    "calls": [
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle"
+    ],
+    "notes": [],
+    "labels": [
+      "transfers: Transfer mails",
+      "transfers: Pair transfer notices",
+      "transfers: Book incoming wires"
+    ],
+    "units": [
+      {
+        "id": "transfers",
+        "label": "Transfers",
+        "stage": "settle",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo payment-receipts": {
+    "calls": [
+      "import:payment-receipt-mails"
+    ],
+    "notes": [],
+    "labels": [
+      "payment-receipts: Payment receipt mails"
+    ],
+    "units": [
+      {
+        "id": "payment-receipts",
+        "label": "Payment receipts",
+        "stage": "settle",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo utility-bills": {
+    "calls": [
+      "import:utility-bills",
+      "server-task utility_bills_settle"
+    ],
+    "notes": [],
+    "labels": [
+      "utility-bills: Utility bill mails",
+      "utility-bills: Follow utility bills"
+    ],
+    "units": [
+      {
+        "id": "utility-bills",
+        "label": "Utility bills",
+        "stage": "settle",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo shipments": {
+    "calls": [
+      "import:shipment-mails",
+      "track:shipments"
+    ],
+    "notes": [],
+    "labels": [
+      "shipments: Shipment check",
+      "shipments: Track shipments"
+    ],
+    "units": [
+      {
+        "id": "shipments",
+        "label": "Shipments",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo metlife": {
+    "calls": [
+      "import:metlife-receipts",
+      "fetch:metlife --read"
+    ],
+    "notes": [
+      "MetLife read: a receipt"
+    ],
+    "labels": [
+      "metlife: MetLife receipts",
+      "metlife: MetLife read (posted)"
+    ],
+    "units": [
+      {
+        "id": "metlife",
+        "label": "MetLife",
+        "stage": "settle",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo apple": {
+    "calls": [
+      "import:apple-mail"
+    ],
+    "notes": [],
+    "labels": [
+      "apple: Apple receipts"
+    ],
+    "units": [
+      {
+        "id": "apple",
+        "label": "Apple",
+        "stage": "settle",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo broker-fetch": {
+    "calls": [
+      "fetch:emails"
+    ],
+    "notes": [],
+    "labels": [
+      "broker-fetch: fetch broker e-mail"
+    ],
+    "units": [
+      {
+        "id": "broker-fetch",
+        "label": "Broker mail",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo broker-imports": {
+    "calls": [
+      "check:broker-emails",
+      "import:fintual-emails --apply",
+      "import:fintual-acciones --apply",
+      "import:fintual-wallet --apply",
+      "import:racional-emails --apply"
+    ],
+    "notes": [],
+    "labels": [
+      "broker-imports: broker e-mail check",
+      "broker-imports: Fintual e-mail movements (apply)",
+      "broker-imports: Fintual Acciones dividend breakdowns (apply)",
+      "broker-imports: Fintual wallet interest (apply)",
+      "broker-imports: Racional e-mail movements (apply)"
+    ],
+    "units": [
+      {
+        "id": "broker-imports",
+        "label": "Broker imports",
+        "stage": "brokers",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo racional": {
+    "calls": [
+      "fetch:racional",
+      "import:racional-movements --apply"
+    ],
+    "notes": [
+      "run by hand — fetching"
+    ],
+    "labels": [
+      "racional: fetch Racional",
+      "racional: Racional movements (apply)"
+    ],
+    "units": [
+      {
+        "id": "racional",
+        "label": "Racional",
+        "stage": "brokers",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo afp-uno": {
+    "calls": [
+      "fetch:afp-uno --apply"
+    ],
+    "notes": [
+      "AFP UNO: every night"
+    ],
+    "labels": [
+      "afp-uno: AFP UNO (apply)"
+    ],
+    "units": [
+      {
+        "id": "afp-uno",
+        "label": "AFP UNO",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo afc": {
+    "calls": [
+      "fetch:afc --apply --expect=2030-09"
+    ],
+    "notes": [
+      "AFC: contribution expected"
+    ],
+    "labels": [
+      "afc: AFC (apply)"
+    ],
+    "units": [
+      {
+        "id": "afc",
+        "label": "AFC",
+        "stage": "brokers",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo payslips": {
+    "calls": [
+      "fetch:buk-payslips --unless-read=2030-09",
+      "parse:payroll-liquidaciones",
+      "import:previred-indicators",
+      "import:payroll-liquidaciones --no-strict"
+    ],
+    "notes": [
+      "payslips: the 3rd"
+    ],
+    "labels": [
+      "payslips: fetch Buk payslips",
+      "payslips: parse payslips",
+      "payslips: payroll parameters",
+      "payslips: import payslips"
+    ],
+    "units": [
+      {
+        "id": "payslips",
+        "label": "Payslips",
+        "stage": "brokers",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo holiday-calendars": {
+    "calls": [
+      "fetch:holiday-calendars"
+    ],
+    "notes": [],
+    "labels": [
+      "holiday-calendars: Holiday calendars"
+    ],
+    "units": [
+      {
+        "id": "holiday-calendars",
+        "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo db-backup-mail": {
+    "calls": [
+      "backup:db-mail"
+    ],
+    "notes": [],
+    "labels": [
+      "db-backup-mail: Database backup mail"
+    ],
+    "units": [
+      {
+        "id": "db-backup-mail",
+        "label": "Database backup mail",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo statement-json": {
+    "calls": [
+      "import:santander-statements --apply"
+    ],
+    "notes": [],
+    "labels": [
+      "statement-json: Santander statements (apply)"
+    ],
+    "units": [
+      {
+        "id": "statement-json",
+        "label": "Statement JSON",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo ledger-integrity": {
+    "calls": [
+      "server-task ledger_integrity_check"
+    ],
+    "notes": [],
+    "labels": [
+      "ledger-integrity: Ledger integrity check"
+    ],
+    "units": [
+      {
+        "id": "ledger-integrity",
+        "label": "Ledger integrity",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo cfraser-backup": {
+    "calls": [
+      "backup:cfraser"
+    ],
+    "notes": [],
+    "labels": [
+      "cfraser-backup: cfraser backup"
+    ],
+    "units": [
+      {
+        "id": "cfraser-backup",
+        "label": "cfraser backup",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo santander-session, nothing asked": {
+    "calls": [
+      "fetch:santander --min-interval=0"
+    ],
+    "notes": [],
+    "labels": [
+      "santander-session: fetch Santander"
+    ],
+    "units": [
+      {
+        "id": "santander-session",
+        "label": "Santander session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo mail, nothing asked": {
+    "calls": [
+      "fetch:santander-docs",
+      "fetch:lider-boletas",
+      "fetch:lider-statements",
+      "fetch:fintual-docs",
+      "fetch:apple-mail",
+      "fetch:afc-cartolas",
+      "fetch:buk-payslip-mails"
+    ],
+    "notes": [],
+    "labels": [
+      "mail: Santander e-mail documents",
+      "mail: Lider boletas",
+      "mail: Lider statement e-mail",
+      "mail: Fintual Acciones documents",
+      "mail: Apple receipts e-mail",
+      "mail: AFC cartolas e-mail",
+      "mail: Buk payslip e-mail"
+    ],
+    "units": [
+      {
+        "id": "mail",
+        "label": "Mail fetchers",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo inbox, nothing asked": {
+    "calls": [
+      "import:cfraser-inbox"
+    ],
+    "notes": [],
+    "labels": [
+      "inbox: inbox pipeline"
+    ],
+    "units": [
+      {
+        "id": "inbox",
+        "label": "Inbox pipeline",
+        "stage": "feeds",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo santander-imports, nothing asked": {
+    "calls": [
+      "import:santander-movements",
+      "import:checking-usd-movements"
+    ],
+    "notes": [],
+    "labels": [
+      "santander-imports: Santander movements",
+      "santander-imports: Santander USD movements"
+    ],
+    "units": [
+      {
+        "id": "santander-imports",
+        "label": "Santander imports",
+        "stage": "feeds",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo lider-fetch, nothing asked": {
+    "calls": [
+      "fetch:lider-bci --retry-turnstile"
+    ],
+    "notes": [],
+    "labels": [
+      "lider-fetch: fetch Lider BCI"
+    ],
+    "units": [
+      {
+        "id": "lider-fetch",
+        "label": "Lider BCI session",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": {
+        "mode": "nightly",
+        "outcome": "ok",
+        "note": null
+      },
+      "activity": false
+    }
+  },
+  "solo lider-import, nothing asked": {
+    "calls": [
+      "import:lider-movements"
+    ],
+    "notes": [],
+    "labels": [
+      "lider-import: Lider BCI movements"
+    ],
+    "units": [
+      {
+        "id": "lider-import",
+        "label": "Lider BCI import",
+        "stage": "feeds",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo card-checks, nothing asked": {
+    "calls": [
+      "server-task cc_payment_mirrors",
+      "server-task contribuciones_bills",
+      "server-task cc_bank_cupo_check",
+      "server-task mortgage_card_match_check"
+    ],
+    "notes": [],
+    "labels": [
+      "card-checks: Convert CC payment mirrors after card feed",
+      "card-checks: Contribuciones bills from Tesorería payments",
+      "card-checks: CC bank cupo check",
+      "card-checks: Mortgage card match check"
+    ],
+    "units": [
+      {
+        "id": "card-checks",
+        "label": "Card checks",
+        "stage": "feeds",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo transfers, nothing asked": {
+    "calls": [
+      "import:transfer-mails",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle"
+    ],
+    "notes": [],
+    "labels": [
+      "transfers: Transfer mails",
+      "transfers: Pair transfer notices",
+      "transfers: Book incoming wires"
+    ],
+    "units": [
+      {
+        "id": "transfers",
+        "label": "Transfers",
+        "stage": "settle",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo payment-receipts, nothing asked": {
+    "calls": [
+      "import:payment-receipt-mails"
+    ],
+    "notes": [],
+    "labels": [
+      "payment-receipts: Payment receipt mails"
+    ],
+    "units": [
+      {
+        "id": "payment-receipts",
+        "label": "Payment receipts",
+        "stage": "settle",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo utility-bills, nothing asked": {
+    "calls": [
+      "import:utility-bills",
+      "server-task utility_bills_settle"
+    ],
+    "notes": [],
+    "labels": [
+      "utility-bills: Utility bill mails",
+      "utility-bills: Follow utility bills"
+    ],
+    "units": [
+      {
+        "id": "utility-bills",
+        "label": "Utility bills",
+        "stage": "settle",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo shipments, nothing asked": {
+    "calls": [
+      "import:shipment-mails",
+      "track:shipments"
+    ],
+    "notes": [],
+    "labels": [
+      "shipments: Shipment check",
+      "shipments: Track shipments"
+    ],
+    "units": [
+      {
+        "id": "shipments",
+        "label": "Shipments",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo metlife, nothing asked": {
+    "calls": [
+      "import:metlife-receipts"
+    ],
+    "notes": [
+      "=== MetLife read (skipped — the server did not ask for it)"
+    ],
+    "labels": [
+      "metlife: MetLife receipts"
+    ],
+    "units": [
+      {
+        "id": "metlife",
+        "label": "MetLife",
+        "stage": "settle",
+        "after": [],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "MetLife read",
+            "reason": "the server did not ask for it"
+          }
+        ]
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo apple, nothing asked": {
+    "calls": [
+      "import:apple-mail"
+    ],
+    "notes": [],
+    "labels": [
+      "apple: Apple receipts"
+    ],
+    "units": [
+      {
+        "id": "apple",
+        "label": "Apple",
+        "stage": "settle",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo broker-fetch, nothing asked": {
+    "calls": [
+      "fetch:emails"
+    ],
+    "notes": [],
+    "labels": [
+      "broker-fetch: fetch broker e-mail"
+    ],
+    "units": [
+      {
+        "id": "broker-fetch",
+        "label": "Broker mail",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo broker-imports, nothing asked": {
+    "calls": [
+      "check:broker-emails",
+      "import:fintual-emails --apply",
+      "import:fintual-acciones --apply",
+      "import:fintual-wallet --apply",
+      "import:racional-emails --apply"
+    ],
+    "notes": [],
+    "labels": [
+      "broker-imports: broker e-mail check",
+      "broker-imports: Fintual e-mail movements (apply)",
+      "broker-imports: Fintual Acciones dividend breakdowns (apply)",
+      "broker-imports: Fintual wallet interest (apply)",
+      "broker-imports: Racional e-mail movements (apply)"
+    ],
+    "units": [
+      {
+        "id": "broker-imports",
+        "label": "Broker imports",
+        "stage": "brokers",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo racional, nothing asked": {
+    "calls": [
+      "fetch:racional",
+      "import:racional-movements --apply"
+    ],
+    "notes": [
+      "run by hand — fetching"
+    ],
+    "labels": [
+      "racional: fetch Racional",
+      "racional: Racional movements (apply)"
+    ],
+    "units": [
+      {
+        "id": "racional",
+        "label": "Racional",
+        "stage": "brokers",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo afp-uno, nothing asked": {
+    "calls": [],
+    "notes": [
+      "=== AFP UNO (apply) (skipped — the server did not ask for it tonight)"
+    ],
+    "labels": [],
+    "units": [
+      {
+        "id": "afp-uno",
+        "label": "AFP UNO",
+        "stage": "start",
+        "after": [],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "AFP UNO (apply)",
+            "reason": "the server did not ask for it tonight"
+          }
+        ]
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo afc, nothing asked": {
+    "calls": [],
+    "notes": [
+      "=== AFC (apply) (skipped — no contribution expected and no cartola mail tonight)"
+    ],
+    "labels": [],
+    "units": [
+      {
+        "id": "afc",
+        "label": "AFC",
+        "stage": "brokers",
+        "after": [],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "AFC (apply)",
+            "reason": "no contribution expected and no cartola mail tonight"
+          }
+        ]
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo payslips, nothing asked": {
+    "calls": [],
+    "notes": [
+      "=== import payslips (skipped — the server did not ask and no payslip mail came tonight)"
+    ],
+    "labels": [],
+    "units": [
+      {
+        "id": "payslips",
+        "label": "Payslips",
+        "stage": "brokers",
+        "after": [],
+        "outcome": "ran",
+        "skipped": [
+          {
+            "label": "import payslips",
+            "reason": "the server did not ask and no payslip mail came tonight"
+          }
+        ]
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo holiday-calendars, nothing asked": {
+    "calls": [
+      "fetch:holiday-calendars"
+    ],
+    "notes": [],
+    "labels": [
+      "holiday-calendars: Holiday calendars"
+    ],
+    "units": [
+      {
+        "id": "holiday-calendars",
+        "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo db-backup-mail, nothing asked": {
+    "calls": [
+      "backup:db-mail"
+    ],
+    "notes": [],
+    "labels": [
+      "db-backup-mail: Database backup mail"
+    ],
+    "units": [
+      {
+        "id": "db-backup-mail",
+        "label": "Database backup mail",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo statement-json, nothing asked": {
+    "calls": [
+      "import:santander-statements --apply"
+    ],
+    "notes": [],
+    "labels": [
+      "statement-json: Santander statements (apply)"
+    ],
+    "units": [
+      {
+        "id": "statement-json",
+        "label": "Statement JSON",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo ledger-integrity, nothing asked": {
+    "calls": [
+      "server-task ledger_integrity_check"
+    ],
+    "notes": [],
+    "labels": [
+      "ledger-integrity: Ledger integrity check"
+    ],
+    "units": [
+      {
+        "id": "ledger-integrity",
+        "label": "Ledger integrity",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo cfraser-backup, nothing asked": {
+    "calls": [
+      "backup:cfraser"
+    ],
+    "notes": [],
+    "labels": [
+      "cfraser-backup: cfraser backup"
+    ],
+    "units": [
+      {
+        "id": "cfraser-backup",
+        "label": "cfraser backup",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  }
+}

@@ -4,6 +4,8 @@ import path from "node:path";
 import {
   SANTANDER_MIN_GAP_AFTER_ATTEMPT_MINUTES,
   ingestRunPoll,
+  sourcesPollProfile,
+  type LiderFetchOutcome,
   type IngestPollKind,
   type IngestRunCompletion,
   type IngestRunPlannedUnit,
@@ -19,10 +21,9 @@ import { lastRunAt } from "../runGuard.js";
 import { lastSuccessfulSantanderFetchAt } from "../santander/fetchHistory.js";
 import { santanderLoginLatch } from "../santander/loginLatch.js";
 import { runStartDueAtoms, recordMailRunOutcomes } from "../mailPoll/dueState.js";
-import { runHourlyPoll } from "./hourlyPoll.js";
 import { runMailPoll } from "./mailPoll.js";
 import { liderVeto, readLiderState, recordLiderFetch } from "./liderState.js";
-import { runDailyPoll } from "./dailyPoll.js";
+import { runSourcesPoll } from "./sourcesPoll.js";
 import { readRunGates, type RunGates } from "./runGates.js";
 import { logStamp, processStepRunner, type StepRunner } from "./steps.js";
 
@@ -89,7 +90,7 @@ function notifyDailyPollFailure(failed: number): void {
   // A desktop alert; harmless where osascript is missing.
   spawnSync("osascript", [
     "-e",
-    `display notification "${failed} step(s) failed — see the app or cfraser/daily-poll.log" with title "nw-tracker daily poll failed"`,
+    `display notification "${failed} step(s) failed — see the app or cfraser/daily-poll.log" with title "nw-tracker sources poll (full) failed"`,
   ]);
 }
 
@@ -136,42 +137,36 @@ export async function runRequestedRun(
     const manual = request.manual === true;
     if (manual) x.note("manual run: preventive guards skipped");
     const shared = { dryRun, lanes, units, onShapeDeclared: deps.onShape, onProgress: deps.onProgress, solo };
+    const common = { ...shared, manual, metlifeRead: request.metlife_read, recordLiderFetch: (outcome: LiderFetchOutcome) => recordLiderFetch(outcome) };
     const result =
-      poll === "nightly"
-        ? {
-            ...(await runDailyPoll(x, {
-              ...shared,
+      poll === "mail"
+        ? await runMailPoll(x, {
+            ...shared,
+            manual,
+            due: new Map(runStartDueAtoms(new Date()).map((d) => [d.atom, d.reason])),
+            recordOutcomes: (outcomes) => recordMailRunOutcomes(outcomes, new Date()),
+          })
+        : sourcesPollProfile(poll) === "full"
+          ? await runSourcesPoll(x, {
+              ...common,
+              profile: "full",
               afpUnoFetch: request.afp_uno_fetch,
               afcFetch: request.afc_fetch,
               payslips: request.payslips,
-              metlifeRead: request.metlife_read,
-              manual,
-              recordLiderFetch: (outcome) => recordLiderFetch(outcome),
-            })),
-            activity: false,
-          }
-        : poll === "mail"
-          ? await runMailPoll(x, {
-              ...shared,
-              manual,
-              due: new Map(runStartDueAtoms(new Date()).map((d) => [d.atom, d.reason])),
-              recordOutcomes: (outcomes) => recordMailRunOutcomes(outcomes, new Date()),
             })
-          : await runHourlyPoll(x, {
-            ...shared,
-            santanderFetch: request.santander_fetch,
-            santanderSkip: request.santander_skip,
-            manual,
-            santanderVeto: () => santanderVeto(readSantanderState(), new Date(), manual),
-            groceryInboxCount,
-            metlifeRead: request.metlife_read,
-            liderFetch: request.lider_fetch,
-            liderSkip: request.lider_skip,
-            santanderPromosFetch: request.santander_promos_fetch,
-            santanderPromosSkip: request.santander_promos_skip,
-            liderVeto: () => liderVeto(readLiderState(), new Date(), manual),
-            recordLiderFetch: (outcome) => recordLiderFetch(outcome),
-          });
+          : await runSourcesPoll(x, {
+              ...common,
+              profile: "regular",
+              santanderFetch: request.santander_fetch,
+              santanderSkip: request.santander_skip,
+              santanderVeto: () => santanderVeto(readSantanderState(), new Date(), manual),
+              groceryInboxCount,
+              liderFetch: request.lider_fetch,
+              liderSkip: request.lider_skip,
+              santanderPromosFetch: request.santander_promos_fetch,
+              santanderPromosSkip: request.santander_promos_skip,
+              liderVeto: () => liderVeto(readLiderState(), new Date(), manual),
+            });
     const failed = x.steps.filter((s) => !s.ok).length;
     x.note(`${runName} run ${request.run_id} finished with ${failed} failed step(s)`);
     if (request.kind === "nightly" && failed > 0 && !dryRun) notifyDailyPollFailure(failed);

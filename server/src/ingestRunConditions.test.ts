@@ -103,7 +103,7 @@ describe("one key per failed unit", () => {
     expect(keyed.every((m) => m.kind === "notification")).toBe(true);
     const run = msgs.filter((m) => m.condition_key == null);
     expect(run).toHaveLength(1);
-    expect(run[0]).toMatchObject({ kind: "log", title: "Daily poll failed" });
+    expect(run[0]).toMatchObject({ kind: "log", title: "Sources poll (full) failed" });
     expect(isOpen(NIGHTLY_RUN_CONDITION_KEY)).toBe(false);
   });
 
@@ -149,7 +149,7 @@ describe("one key per failed unit", () => {
       })
     );
     const run = written().find((m) => m.condition_key === NIGHTLY_RUN_CONDITION_KEY);
-    expect(run).toMatchObject({ kind: "notification", title: "Daily poll failed" });
+    expect(run).toMatchObject({ kind: "notification", title: "Sources poll (full) failed" });
     expect(run!.body).toContain("Unit(s) that threw: statement-json.");
     expect(run!.body).toContain("Not started, because a unit they wait for threw: ledger-integrity, cfraser-backup.");
     // A later run whose failures are all units' resolves the run's key.
@@ -162,7 +162,7 @@ describe("one key per failed unit", () => {
     completeIngestRun(requested("nightly"), completion([], { exit_code: 1, units: nightlyUnits() }));
     const msgs = written();
     expect(msgs).toHaveLength(1);
-    expect(msgs[0]).toMatchObject({ kind: "notification", title: "Daily poll failed", condition_key: NIGHTLY_RUN_CONDITION_KEY });
+    expect(msgs[0]).toMatchObject({ kind: "notification", title: "Sources poll (full) failed", condition_key: NIGHTLY_RUN_CONDITION_KEY });
   });
 
   it("an older feeder's report without units keeps the run's key for every failure", () => {
@@ -206,7 +206,7 @@ describe("keyed notices", () => {
     completeIngestRun(requested("nightly"), completion([step([])]));
     expect(isOpen(key)).toBe(false);
     // A keyed notice is no run notice: the clean run that carried one was a log.
-    expect(written().filter((m) => m.condition_key == null).every((m) => m.kind === "log" || m.title === "Daily poll failed")).toBe(true);
+    expect(written().filter((m) => m.condition_key == null).every((m) => m.kind === "log" || m.title === "Sources poll (full) failed")).toBe(true);
   });
 
   it("a judgment scoped to some subjects leaves the others' notices open", () => {
@@ -294,7 +294,7 @@ describe("bank login latches", () => {
     expect(added.filter((m) => m.condition_key != null).map((m) => m.condition_key)).toEqual([bankLoginConditionKey("santander")]);
     const run = added.filter((m) => m.condition_key == null);
     expect(run).toHaveLength(1);
-    expect(run[0]).toMatchObject({ kind: "log", title: "Daily poll failed" });
+    expect(run[0]).toMatchObject({ kind: "log", title: "Sources poll (full) failed" });
     expect(run[0]!.body).toContain(`FAIL  ${session} (1s) — login latched`);
     expect(isOpen(NIGHTLY_RUN_CONDITION_KEY)).toBe(false);
   });
@@ -328,7 +328,7 @@ describe("bank login latches", () => {
 
 describe("conditions the old rule opened", () => {
   it("a passing unit run no longer resolves ingest:nightly", () => {
-    insertAppMessage("notification", "Daily poll failed", "old", { conditionKey: NIGHTLY_RUN_CONDITION_KEY });
+    insertAppMessage("notification", "Sources poll (full) failed", "old", { conditionKey: NIGHTLY_RUN_CONDITION_KEY });
     completeIngestRun(requested("unit", { poll: "nightly", unit: "afc" }), completion([ok("AFC (apply)", "afc")]));
     expect(isOpen(NIGHTLY_RUN_CONDITION_KEY)).toBe(true);
   });

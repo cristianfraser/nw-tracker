@@ -216,7 +216,7 @@
           "parts": {
             "runner": {
               "name": "Runner",
-              "desc": "an hourly poll of the bank and card sites (the 22:30 slot is the daily poll) and a mail poll minutes after a document's mail lands, started by the server; one failed step never stops the rest"
+              "desc": "a sources poll of the bank and card sites every hour (the 22:30 one runs in full: every import, the portals and the backups) and a mail poll minutes after a document's mail lands, started by the server; one failed step never stops the rest"
             },
             "web": {
               "name": "Web sessions",
@@ -248,7 +248,7 @@
           "parts": {
             "sched": {
               "name": "Run scheduler + job queue",
-              "desc": "decides when the ingest service runs; daily polls, hourly polls and deploys wait their turn"
+              "desc": "decides when the ingest service runs; sources polls, mail polls and deploys wait their turn"
             },
             "recv": {
               "name": "Ingest receiver",
@@ -1442,7 +1442,7 @@
       "ok": "passed",
       "failed": "failed"
     },
-    "ingestRunsTitle": "Daily and hourly polls",
+    "ingestRunsTitle": "Sources and mail polls",
     "pipeline": {
       "stages": {
         "start": "Start",
@@ -1500,9 +1500,9 @@
       "idle": "No run in progress.",
       "colNext": "Next",
       "kinds": {
-        "hourly": "Hourly poll",
+        "hourly": "Sources poll",
         "unit": "Unit run",
-        "nightly": "Daily poll",
+        "nightly": "Sources poll (full)",
         "mail": "Mail poll"
       },
       "status": {
@@ -1524,8 +1524,8 @@
       "empty": "Nothing has gone through the queue yet.",
       "colDetail": "Detail",
       "kinds": {
-        "ingest_nightly": "Daily poll",
-        "ingest_hourly": "Hourly poll",
+        "ingest_nightly": "Sources poll (full)",
+        "ingest_hourly": "Sources poll",
         "ingest_mail": "Mail poll",
         "ingest_unit": "Unit run",
         "deploy": "Deploy",
@@ -3239,7 +3239,7 @@
       "duplicate": "Already uploaded: {{names}}",
       "importing": "Importing…",
       "importQueued": "Import queued…",
-      "importNotStarted": "Uploaded; the import runs at the next hourly poll.",
+      "importNotStarted": "Uploaded; the import runs at the next sources poll.",
       "failedCount": "{{count}} not read",
       "state": {
         "waiting": "Waiting",

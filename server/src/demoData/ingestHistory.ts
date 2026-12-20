@@ -316,7 +316,7 @@ function demoSkipReason(slot: Date): string {
   return d.skip;
 }
 
-/** What the runner records on `lider-import` when the hour read no listing (`hourlyPoll.ts`). */
+/** What the runner records on `lider-import` when the hour read no listing (`sourcesPoll.ts`, regular profile). */
 const LIDER_NOT_READ = "no Lider BCI listing was read this hour";
 
 /** Whether the server would ask for the Lider read at the slot; throws where it disagrees with the demo's own choice. */
@@ -357,7 +357,7 @@ export function hourlyPlan(r: Rng, slot: Date, balancePoll: boolean, lider: Rng 
       skipped["lider-import"] = [{ label: "Lider BCI movements (hourly)", reason: LIDER_NOT_READ }];
     }
   }
-  // What the imports unit finds nothing to do for (`runHourlyPoll`): no checking listing, no photo.
+  // What the imports unit finds nothing to do for (`runSourcesPoll`, regular profile): no checking listing, no photo.
   skipped.imports = [{ label: "inbox pipeline", reason: "nothing new staged" }];
   return {
     kind: "hourly",

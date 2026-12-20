@@ -25,18 +25,18 @@ import type { IngestKeyedNotices, IngestRunStepFailure, IngestRunUnit, IngestSte
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 
-export const DAILY_POLL_MESSAGE_TITLE = "Daily poll";
-export const DAILY_POLL_FAILED_TITLE = "Daily poll failed";
+export const DAILY_POLL_MESSAGE_TITLE = "Sources poll (full)";
+export const DAILY_POLL_FAILED_TITLE = "Sources poll (full) failed";
 /** The condition a failed nightly run's notification reports; a clean nightly run resolves it. */
 export const NIGHTLY_RUN_CONDITION_KEY = "ingest:nightly";
 
 // The hourly poll records under its own titles, so a person can tell the two runs apart.
-export const HOURLY_POLL_MESSAGE_TITLE = "Hourly poll";
-export const HOURLY_POLL_FAILED_TITLE = "Hourly poll failed";
+export const HOURLY_POLL_MESSAGE_TITLE = "Sources poll";
+export const HOURLY_POLL_FAILED_TITLE = "Sources poll failed";
 /** The condition a failed hourly poll reports; a clean poll resolves it. */
 export const HOURLY_RUN_CONDITION_KEY = "ingest:hourly";
 /** The notices of an hourly poll whose own row is a log, as their own notification. */
-export const HOURLY_POLL_NOTICES_TITLE = "Hourly poll notices";
+export const HOURLY_POLL_NOTICES_TITLE = "Sources poll notices";
 
 // The mail poll records like the hourly poll, under its own titles and key.
 export const MAIL_POLL_MESSAGE_TITLE = "Mail poll";
