@@ -85,10 +85,10 @@ export function ActivityTimeline({
   const lanes = queue?.now_rail.lanes ?? 0;
   // «Show more…» folds the finished jobs past the server's count, across the day groups in order.
   const shown = expanded ? Infinity : (queue?.recent_shown ?? 0);
-  let left = shown;
-  const days = (queue?.recent_days ?? []).flatMap((d) => {
-    const ids = d.ids.slice(0, Math.max(0, left));
-    left -= ids.length;
+  // Each day keeps what the days before it left of the count (the job's place across all days).
+  const days = (queue?.recent_days ?? []).flatMap((d, i, all) => {
+    const before = all.slice(0, i).reduce((n, prev) => n + prev.ids.length, 0);
+    const ids = d.ids.slice(0, Math.max(0, shown - before));
     return ids.length ? [{ day: d.day, jobs: ids.flatMap((id) => byId.get(id) ?? []) }] : [];
   });
   const hasHidden = (queue?.recent.length ?? 0) > (queue?.recent_shown ?? 0);
