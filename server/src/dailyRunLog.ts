@@ -14,7 +14,7 @@
  * `recordHourlyEmailRun`.)
  *
  * It also reports the gap since the last successful run, which catches the failure mode a
- * per-run status cannot: a run that never happened at all (Mac asleep or off at 22:00, agent
+ * per-run status cannot: a run that never happened at all (Mac asleep or off at the daily slot, agent
  * unloaded). `staleDailyRunDays` is the read side of that for any surface that wants to show it.
  *
  * The messages are for people: nothing reads state back from them. What a message decides from
@@ -162,7 +162,7 @@ export type PreviousRun = {
 export const DAILY_RUN_REPEAT_WINDOW_MINUTES = 60;
 
 /**
- * The Chile day of an instant. Never the UTC day: 22:00 Chile is 01:00–02:00 the NEXT day in UTC,
+ * The Chile day of an instant. Never the UTC day: 22:30 Chile is 01:30–02:30 the NEXT day in UTC,
  * so last night's run would read as today's.
  */
 function chileYmd(at: Date): string {

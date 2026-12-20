@@ -18,7 +18,7 @@ import { normalizeAccountNumber } from "nw-tracker-contracts";
  *   - Credit first (mail fetched after the nightly import): the credit is PROMOTED IN PLACE into
  *     the transfer — `account_id` cleared, `from`/`to` set — keeping the movement id and making a
  *     second row structurally impossible.
- *   - Mail first (retiro paid in the morning; the daily xlsx only arrives at 22:00): the transfer
+ *   - Mail first (retiro paid in the morning; the daily xlsx only arrives with the daily run): the transfer
  *     is SYNTHESIZED from the mail, and the checking importers skip the bank's later listing of
  *     the credit as `superseded_by_transfer` (`findMatchingInternalTransferLegId`), stamping the
  *     confirmation in `fintual_synthetic_retiro_transfers` (see fintualSyntheticRetiros.ts).

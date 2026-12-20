@@ -15,28 +15,28 @@ import {
   type IngestSchedulerInputs,
 } from "./ingestRunPolicy.js";
 
-/** 2026-09-30 is UTC−3 in Chile (spring-forward was 2026-09-06): 22:00 Chile = 01:00Z next day. */
+/** 2026-09-30 is UTC−3 in Chile (spring-forward was 2026-09-06): 22:30 Chile = 01:30Z next day. */
 const at = (iso: string) => new Date(iso);
-const NIGHTLY_0930 = at("2026-10-01T01:00:00Z"); // 2026-09-30 22:00 Chile
-const NIGHTLY_0929 = at("2026-09-30T01:00:00Z"); // 2026-09-29 22:00 Chile
+const NIGHTLY_0930 = at("2026-10-01T01:30:00Z"); // 2026-09-30 22:30 Chile
+const NIGHTLY_0929 = at("2026-09-30T01:30:00Z"); // 2026-09-29 22:30 Chile
 
 function inputs(over: Partial<IngestSchedulerInputs>): IngestSchedulerInputs {
   return {
     now: at("2026-09-30T18:10:00Z"),
     lastNightlySlot: NIGHTLY_0929,
     lastHourlySlot: at("2026-09-30T17:30:00Z"),
-    lastDailyRunAt: at("2026-09-30T01:20:00Z"),
+    lastDailyRunAt: at("2026-09-30T01:50:00Z"),
     ...over,
   };
 }
 
 describe("slots", () => {
-  it("finds the latest 22:00 Chile at or before now", () => {
+  it("finds the latest 22:30 Chile at or before now", () => {
     expect(nightlySlotAtOrBefore(at("2026-09-30T18:10:00Z"))).toEqual(NIGHTLY_0929);
     expect(nightlySlotAtOrBefore(NIGHTLY_0930)).toEqual(NIGHTLY_0930);
-    expect(nightlySlotAtOrBefore(at("2026-10-01T00:59:59Z"))).toEqual(NIGHTLY_0929);
-    // Winter time (UTC−4): 22:00 Chile = 02:00Z.
-    expect(nightlySlotAtOrBefore(at("2026-07-15T12:00:00Z"))).toEqual(at("2026-07-15T02:00:00Z"));
+    expect(nightlySlotAtOrBefore(at("2026-10-01T01:29:59Z"))).toEqual(NIGHTLY_0929);
+    // Winter time (UTC−4): 22:30 Chile = 02:30Z.
+    expect(nightlySlotAtOrBefore(at("2026-07-15T12:00:00Z"))).toEqual(at("2026-07-15T02:30:00Z"));
   });
 
   it("finds the latest :30", () => {
@@ -60,17 +60,28 @@ describe("decideIngestRun", () => {
     });
   });
 
-  it("asks for the nightly at 22:00, ahead of the hourly", () => {
+  it("asks for the nightly at 22:30, in place of that slot's hourly", () => {
     expect(
-      decideIngestRun(inputs({ now: at("2026-10-01T01:00:20Z"), lastHourlySlot: at("2026-09-30T23:30:00Z") }))
-    ).toMatchObject({ action: "request", kind: "nightly", slot: NIGHTLY_0930, reason: "22:00 slot, on time" });
+      decideIngestRun(inputs({ now: at("2026-10-01T01:30:20Z"), lastHourlySlot: at("2026-10-01T00:30:00Z") }))
+    ).toMatchObject({ action: "request", kind: "nightly", slot: NIGHTLY_0930, reason: "22:30 slot, on time" });
   });
 
-  it("runs a slept-through 22:00 on wake, once", () => {
+  it("leaves the daily slot to the daily run: no hourly at 22:30, the next one at 23:30", () => {
+    const answered = { lastNightlySlot: NIGHTLY_0930, lastHourlySlot: at("2026-10-01T00:30:00Z") };
+    expect(decideIngestRun(inputs({ ...answered, now: at("2026-10-01T01:35:00Z") }))).toEqual({ action: "idle" });
+    expect(decideIngestRun(inputs({ ...answered, now: at("2026-10-01T02:29:00Z") }))).toEqual({ action: "idle" });
+    expect(decideIngestRun(inputs({ ...answered, now: at("2026-10-01T02:30:05Z") }))).toMatchObject({
+      action: "request",
+      kind: "hourly",
+      slot: at("2026-10-01T02:30:00Z"),
+    });
+  });
+
+  it("runs a slept-through 22:30 on wake, once", () => {
     const wake = at("2026-10-01T07:21:00Z"); // 04:21 Chile
     const d = decideIngestRun(inputs({ now: wake, lastHourlySlot: at("2026-09-30T23:30:00Z") }));
     expect(d).toMatchObject({ action: "request", kind: "nightly", slot: NIGHTLY_0930 });
-    expect(d.action === "request" && d.reason).toMatch(/381 min late/);
+    expect(d.action === "request" && d.reason).toMatch(/351 min late/);
     // Once that slot is queued, the hour's poll is next (it waits in the queue behind the nightly).
     expect(
       decideIngestRun(inputs({ now: wake, lastNightlySlot: NIGHTLY_0930, lastHourlySlot: at("2026-09-30T23:30:00Z") }))
@@ -79,17 +90,17 @@ describe("decideIngestRun", () => {
 
   it("counts a daily run recorded after the slot as its answer (a LaunchAgent or manual run)", () => {
     expect(
-      decideIngestRun(inputs({ now: at("2026-10-01T01:40:00Z"), lastNightlySlot: null, lastDailyRunAt: at("2026-10-01T01:12:00Z"), lastHourlySlot: at("2026-10-01T01:30:00Z") }))
+      decideIngestRun(inputs({ now: at("2026-10-01T02:10:00Z"), lastNightlySlot: null, lastDailyRunAt: at("2026-10-01T01:42:00Z"), lastHourlySlot: at("2026-10-01T00:30:00Z") }))
     ).toEqual({ action: "idle" });
   });
 
   it("skips the slot right behind a run that finished less than an hour ago", () => {
     expect(
-      decideIngestRun(inputs({ now: at("2026-10-01T01:00:30Z"), lastDailyRunAt: at("2026-10-01T00:40:00Z") }))
+      decideIngestRun(inputs({ now: at("2026-10-01T01:30:30Z"), lastDailyRunAt: at("2026-10-01T01:10:00Z") }))
     ).toMatchObject({ action: "skip", kind: "nightly", slot: NIGHTLY_0930, reason: "a daily run finished 21 min ago" });
     // An afternoon run does not cancel the evening's (2026-09-25).
     expect(
-      decideIngestRun(inputs({ now: at("2026-10-01T01:00:30Z"), lastDailyRunAt: at("2026-09-30T15:55:00Z") }))
+      decideIngestRun(inputs({ now: at("2026-10-01T01:30:30Z"), lastDailyRunAt: at("2026-09-30T15:55:00Z") }))
     ).toMatchObject({ action: "request", kind: "nightly" });
   });
 
@@ -125,30 +136,30 @@ describe("decideLiderPoll", () => {
     expect(decideLiderPoll({ now, state: state({ last_attempt_at: "2026-09-30T14:55:00.000Z" }) })).toHaveProperty("request");
   });
 
-  it("a manual run skips the gap, the 22:00 clearance and the Turnstile latch, never a rejected clave", () => {
+  it("a manual run skips the gap, the daily-slot clearance and the Turnstile latch, never a rejected clave", () => {
     const now = at("2026-09-30T15:30:00Z");
     expect(decideLiderPoll({ now, state: state({ last_attempt_at: "2026-09-30T15:00:00.000Z" }), manual: true })).toHaveProperty("request");
-    expect(decideLiderPoll({ now: at("2026-10-01T00:30:00Z"), state: state(), manual: true })).toHaveProperty("request");
+    expect(decideLiderPoll({ now: at("2026-10-01T01:00:00Z"), state: state(), manual: true })).toHaveProperty("request");
     expect(decideLiderPoll({ now, state: state({ latched: "turnstile" }), manual: true })).toHaveProperty("request");
     expect(decideLiderPoll({ now, state: state({ latched: "login_rejected" }), manual: true })).toHaveProperty("skip");
   });
 
-  it("leaves the 22:00 slot to the nightly, which always reads the site", () => {
-    expect(decideLiderPoll({ now: at("2026-10-01T00:30:00Z"), state: state() })).toHaveProperty("skip");
-    expect(decideLiderPoll({ now: at("2026-10-01T00:14:00Z"), state: state() })).toHaveProperty("request");
-    expect(decideLiderPoll({ now: at("2026-09-30T23:30:00Z"), state: state() })).toHaveProperty("request");
+  it("leaves the daily slot to the nightly, which always reads the site; 21:30 reads it", () => {
+    expect(decideLiderPoll({ now: at("2026-10-01T01:00:00Z"), state: state() })).toHaveProperty("skip");
+    expect(decideLiderPoll({ now: at("2026-10-01T00:44:00Z"), state: state() })).toHaveProperty("request");
+    expect(decideLiderPoll({ now: at("2026-10-01T00:30:00Z"), state: state() })).toHaveProperty("request");
   });
 });
 
 describe("a left-out bank read says why", () => {
   const fresh = { last_attempt_at: "2026-09-30T14:30:30.000Z", last_success_at: "2026-09-30T14:30:30.000Z" };
-  it("names the 22:00 clearance, the gap and the latch", () => {
+  it("names the daily-slot clearance, the gap and the latch", () => {
     // 21:30 Chile on 2026-09-30 is 00:30Z on 2026-10-01.
-    expect(decideSantanderBalancePoll({ now: at("2026-10-01T00:30:00Z"), state: { ...fresh, login_latched: false } })).toEqual({
-      skip: "the 22:00 run starts in 30 min and reads it (clearance 45 min)",
+    expect(decideSantanderBalancePoll({ now: at("2026-10-01T01:00:00Z"), state: { ...fresh, login_latched: false } })).toEqual({
+      skip: "the daily run starts in 30 min and reads it (clearance 45 min)",
     });
-    expect(decideLiderPoll({ now: at("2026-10-01T00:30:00Z"), state: { ...fresh, latched: null } })).toEqual({
-      skip: "the 22:00 run starts in 30 min and reads it (clearance 45 min)",
+    expect(decideLiderPoll({ now: at("2026-10-01T01:00:00Z"), state: { ...fresh, latched: null } })).toEqual({
+      skip: "the daily run starts in 30 min and reads it (clearance 45 min)",
     });
     expect(decideLiderPoll({ now: at("2026-09-30T15:30:00Z"), state: { ...fresh, last_attempt_at: "2026-09-30T15:20:00.000Z", latched: null } })).toEqual({
       skip: "the site was tried 10 min ago (gap 35 min)",
@@ -179,17 +190,17 @@ describe("decideSantanderBalancePoll", () => {
     expect(decideSantanderBalancePoll({ now, state: state({ last_attempt_at: "2026-09-30T15:00:00.000Z" }) })).toHaveProperty("skip");
   });
 
-  it("a manual run skips the gap and the 22:00 clearance, never a latched login", () => {
+  it("a manual run skips the gap and the daily-slot clearance, never a latched login", () => {
     expect(decideSantanderBalancePoll({ now: at("2026-09-30T15:30:00Z"), state: state({ last_attempt_at: "2026-09-30T15:00:00.000Z" }), manual: true })).toMatchObject({ request: { mode: "balance-poll" } });
-    expect(decideSantanderBalancePoll({ now: at("2026-10-01T00:30:00Z"), state: state(), manual: true })).toMatchObject({ request: { mode: "balance-poll" } });
+    expect(decideSantanderBalancePoll({ now: at("2026-10-01T01:00:00Z"), state: state(), manual: true })).toMatchObject({ request: { mode: "balance-poll" } });
     expect(decideSantanderBalancePoll({ now: at("2026-09-30T15:30:00Z"), state: state({ login_latched: true }), manual: true })).toHaveProperty("skip");
   });
 
-  it("leaves the 22:00 slot clear: no poll at 21:30, none at 22:30 behind the nightly's own login", () => {
-    expect(decideSantanderBalancePoll({ now: at("2026-10-01T00:30:00Z"), state: state() })).toHaveProperty("skip");
-    expect(decideSantanderBalancePoll({ now: at("2026-09-30T23:30:00Z"), state: state() })).toMatchObject({ request: { mode: "balance-poll" } });
-    const nightly = state({ last_attempt_at: "2026-10-01T01:00:40.000Z" });
-    expect(decideSantanderBalancePoll({ now: at("2026-10-01T01:30:00Z"), state: nightly })).toHaveProperty("skip");
+  it("leaves the daily slot clear: the 21:30 poll reads, a late one near 22:30 does not, none right behind the nightly's own login", () => {
+    expect(decideSantanderBalancePoll({ now: at("2026-10-01T00:30:00Z"), state: state() })).toMatchObject({ request: { mode: "balance-poll" } });
+    expect(decideSantanderBalancePoll({ now: at("2026-10-01T01:00:00Z"), state: state() })).toHaveProperty("skip");
+    const nightly = state({ last_attempt_at: "2026-10-01T01:30:40.000Z" });
+    expect(decideSantanderBalancePoll({ now: at("2026-10-01T02:00:00Z"), state: nightly })).toHaveProperty("skip");
     expect(decideSantanderBalancePoll({ now: at("2026-10-01T02:30:00Z"), state: nightly })).toMatchObject({ request: { mode: "balance-poll" } });
   });
 });
@@ -292,8 +303,8 @@ describe("the mortgage lender's quote slot and read", () => {
 
   it("decideIngestRun queues an hourly for the 07:00 slot, then the :30 grid takes over", () => {
     const base = {
-      lastNightlySlot: at("2026-11-11T01:00:00Z"),
-      lastDailyRunAt: at("2026-11-11T01:20:00Z"),
+      lastNightlySlot: at("2026-11-11T01:30:00Z"),
+      lastDailyRunAt: at("2026-11-11T01:50:00Z"),
       lastHourlySlot: at("2026-11-11T09:30:00Z"),
     };
     const now = at("2026-11-11T10:00:30Z");

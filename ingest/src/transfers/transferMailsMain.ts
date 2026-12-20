@@ -3,7 +3,7 @@
  * transfer went to or came from. The server stores the notices, pairs each with its bank row, and
  * writes the movement of a fresh transfer whose bank row has not arrived yet — an incoming
  * transfer's credit, a payment to a third party's debit (the checking feed only comes with the
- * 22:00 bank session).
+ * daily bank session).
  *
  * Two mailers: Santander, about the client's own transfers and some incoming ones, and Banco de
  * Chile, which mails the recipient of a transfer its clients send (the user's father's wires).

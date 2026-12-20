@@ -67,7 +67,7 @@ import { ScheduledJob, atStartThen, nextAlignedMs } from "./schedulerKernel.js";
  * queue since docs/job-queue-plan.md, phase 2): every tick reads the wall clock, `ingest_runs` and
  * the queue, lets `decideIngestRun` pick the slot that is due, and queues it; the executor
  * dispatches it to the ingest service (`dispatchIngestJob`). A fixed-interval tick, not a timer
- * set for 22:00: timers stall while the machine sleeps, the wall clock does not, so the first tick after a wake sees the missed
+ * set for the daily slot: timers stall while the machine sleeps, the wall clock does not, so the first tick after a wake sees the missed
  * slot. Off unless `INGEST_SCHEDULER_ENABLED=1`, which only the primary instance's LaunchAgent
  * sets (never the root `.env`, which every dev server loads).
  */
@@ -159,7 +159,7 @@ type RunRequestExtras = {
 function runRequestExtras(kind: IngestPollKind, now: Date, { manual }: { manual: boolean }): RunRequestExtras {
   // An hourly poll opens the bank to compare its balances with the app (`decideSantanderBalancePoll`)
   // and reads Lider BCI's card site (the nightly always does) unless a latch stands, the site was
-  // tried moments ago, or the 22:00 slot is near (`decideLiderPoll`); a left-out read says why.
+  // tried moments ago, or the daily slot is near (`decideLiderPoll`); a left-out read says why.
   const santander = kind === "hourly" ? decideSantanderBalancePoll({ now, state: latestSantanderState(), manual }) : null;
   const lider = kind === "hourly" ? decideLiderPoll({ now, state: latestLiderState(), manual }) : null;
   // The bank's promotions page: once a Chile day from 07:00, and again once the stored promotion ended.
@@ -537,7 +537,7 @@ export type ManualIngestRunOutcome =
  * starts as soon as the ingest service is free; a run of the same kind already queued is moved up
  * instead. Only the instance whose scheduler is on may queue: the feeder reports to the primary
  * server. A slot a manual run overlaps is answered by it: an hourly at 14:40 answers the 14:30
- * slot, and a nightly that just finished makes the 22:00 slot skip (the one-hour repeat window).
+ * slot, and a nightly that just finished makes the daily slot skip (the one-hour repeat window).
  */
 export function startManualIngestRun(kind: IngestPollKind, now: Date, schedulerOn: boolean = ingestSchedulerEnabled()): ManualIngestRunOutcome {
   if (!schedulerOn) {

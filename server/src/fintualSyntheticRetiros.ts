@@ -4,7 +4,7 @@
  * A «Pagamos tu retiro» e-mail carries exact amount, payment date, goal AND cuota count, so
  * `fintualEmailImport` writes the goal → checking transfer from the mail alone when the bank
  * credit has not been imported yet (the daily «últimos movimientos» xlsx only arrives with the
- * nightly 22:00 bank session). Each synthesis is recorded here; when the bank's own listing of
+ * nightly daily bank session). Each synthesis is recorded here; when the bank's own listing of
  * the credit shows up, the checking importers skip it as `superseded_by_transfer`
  * (`findMatchingInternalTransferLegId`) and stamp the confirmation — the skip inserts nothing,
  * so the stamp is the only trace that the bank really paid. A row still unconfirmed after the

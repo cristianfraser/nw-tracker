@@ -240,7 +240,7 @@ function asPreviousRun(row: IngestRunRow): PreviousRun {
 }
 
 /**
- * The latest run of `kind` whose outcome was recorded (`recorded_at`), newest first: what the 22:00
+ * The latest run of `kind` whose outcome was recorded (`recorded_at`), newest first: what the daily
  * repeat skip, the gap since the last successful nightly and the hourly poll's badge rule read.
  * `succeededOnly` skips the failed ones; `reportedOnly` skips runs written off as lost (they ran
  * nothing to its end, so they cover no slot); `excludingRunId` leaves out the run being recorded.

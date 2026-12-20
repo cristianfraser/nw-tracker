@@ -29,7 +29,7 @@
  * NORMALISED_KEYS: replaced wherever the key appears, in any file.
  */
 const NORMALISED_KEYS = new Map([
-  // Ingest scheduler: the next :30 / 22:00 slot after «now» (moves every half hour).
+  // Ingest scheduler: the next :30 / daily slot after «now» (moves every half hour).
   ["next_slot_at", "next schedule slot after the request clock"],
 ]);
 /**

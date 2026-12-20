@@ -3,7 +3,7 @@
  *
  * A transfer is mailed the moment it is made — Banco de Chile mails the recipient of its clients'
  * transfers, Santander mails some incoming ones and a receipt for every payment the user makes to a
- * third party — while the checking account's own feed only arrives with the 22:00 bank session. So
+ * third party — while the checking account's own feed only arrives with the daily bank session. So
  * `applyBankTransferNotices` writes the movement from the mail (a credit in, a debit out), dated
  * the day the mail was sent, and records it here with its pesos signed for the account. When the
  * bank lists the same money, the checking importers keep the mail's row and skip the bank's

@@ -2,7 +2,7 @@
  * The demo's ingest history (docs/history/demo-about-plan.md, step 4): what the scheduler and the ingest
  * service would have recorded while the fictional person's documents arrived, so the Activity page
  * shows the pipeline. Generated, like everything else in the demo, from the same
- * story: a nightly run at 22:00 Chile every day, an hourly poll at :30 every hour (it records an
+ * story: a nightly run in the 22:30 Chile slot every day, an hourly poll at :30 every other hour (it records an
  * app message only when it imported something — a document's mail landed that hour — or failed),
  * the nightly bank checks (card cupo and deposit balances, set to what the ledger says that night,
  * so they agree), a few rare failures that the next clean run resolves, and on the last day one
@@ -35,7 +35,7 @@ import type { DailyRunStep } from "../dailyRunLog.js";
 import { withAppMessageJob } from "../appMessages.js";
 import { db } from "../db.js";
 import { ingestRunById, markIngestRunRequested, recordIngestRunMessage } from "../ingestRuns.js";
-import { decideLiderPoll, decideSantanderBalancePoll } from "../ingestRunPolicy.js";
+import { DAILY_SLOT_HOUR_CHILE, DAILY_SLOT_LABEL, decideLiderPoll, decideSantanderBalancePoll, nightlySlotAtOrBefore } from "../ingestRunPolicy.js";
 import { INGEST_SERVICE_WORKER, SCHEDULER_ENQUEUED_BY } from "../ingestRunScheduler.js";
 import { INGEST_TASKS } from "../ingestTasks.js";
 import { claimJob, completeJob, enqueueJob, heartbeatJob } from "../jobQueue.js";
@@ -289,8 +289,8 @@ export function nightlyPlan(r: Rng, ymd: Ymd, payslipNight: boolean, hasMortgage
   ];
   return {
     kind: "nightly",
-    slot: chileAt(ymd, 22),
-    reason: "22:00 slot, on time",
+    slot: nightlySlotAtOrBefore(chileAt(ymd, 23, 59)),
+    reason: `${DAILY_SLOT_LABEL} slot, on time`,
     steps,
     activity: true,
     santander: { request: null, reason: null, outcome: bankFails ? "failed" : "ok" },
@@ -379,7 +379,7 @@ export function hourlyPlan(
     santander: balancePoll
       ? { request: "balance-poll", reason: "hourly: the bank's balances against the app", outcome: "ok" }
       : { request: null, reason: null, outcome: null },
-    // The server's own words for a poll it left out (the demo leaves out only the 21:30 one).
+    // The server's own words for a poll it left out.
     skipped,
   };
 }
@@ -499,16 +499,23 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
           redateChecks(at, before);
         });
       };
+      let carried: readonly MailDoc[] = [];
       for (let hour = 0; hour < 24; hour++) {
         const slot = new Date(chileAt(ymd, hour).getTime() + 30 * 60_000);
         if (slot.getTime() > chileAt(lastNight, 23, 59).getTime()) break;
         // A daylight-saving change repeats or skips an hour of the wall clock; a slot runs once.
         if (seenSlots.has(slot.getTime())) continue;
         seenSlots.add(slot.getTime());
-        // The nightly runs between the 21:30 and 22:30 polls; the 21:30 poll leaves the bank to it.
-        if (hour === 22) writeNightly();
-        const docs = arrivals.get(`${ymd} ${String(hour).padStart(2, "0")}`) ?? [];
-        const balancePoll = hour !== 21;
+        const arrived = arrivals.get(`${ymd} ${String(hour).padStart(2, "0")}`) ?? [];
+        // The daily slot runs the nightly instead of that hour's poll; the mail it would have read waits for the next one.
+        if (hour === DAILY_SLOT_HOUR_CHILE) {
+          writeNightly();
+          carried = arrived;
+          continue;
+        }
+        const docs = [...carried, ...arrived];
+        carried = [];
+        const balancePoll = true;
         // Last day, 09:30: a PDF the inbox holds — the one finding «Needs attention» shows.
         const oversizedMail = ymd === lastNight && hour === 9;
         writeRun(hourlyPlan(r, slot, docs, balancePoll, r.chance(1 / 240), oversizedMail, liderStream(`hourly|${hour}`)), r, () => {});

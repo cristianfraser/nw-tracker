@@ -33,9 +33,9 @@ setPersonJobHistoryAside();
 
 /**
  * Far-future clock: every daily run the test DB already holds is long before these slots, so
- * only the rows written here decide. 2099-06-10 is winter in Chile (UTC−4): 22:00 = 02:00Z.
+ * only the rows written here decide. 2099-06-10 is winter in Chile (UTC−4): 22:30 = 02:30Z.
  */
-const NIGHTLY = new Date("2099-06-11T02:00:00Z");
+const NIGHTLY = new Date("2099-06-11T02:30:00Z");
 
 type Call = {
   runId: number;
@@ -100,8 +100,8 @@ const STATE = {
 /** A report as the runner sends it. */
 function report(over: Partial<IngestRunCompletion> = {}): IngestRunCompletion {
   return {
-    started_at: "2099-06-11T02:00:11.000Z",
-    finished_at: "2099-06-11T02:12:00.000Z",
+    started_at: "2099-06-11T02:30:11.000Z",
+    finished_at: "2099-06-11T02:42:00.000Z",
     exit_code: 0,
     steps: [{ label: "fetch Santander", ok: true, seconds: 400 }],
     dry_run: false,
@@ -136,62 +136,65 @@ describe("scheduler + executor", () => {
   });
   afterEach(clear);
 
-  it("queues the nightly and starts it; the hour's poll waits for it instead of being dropped", async () => {
+  it("queues the nightly in its slot's place and starts it; the next hour's poll waits for it instead of being dropped", async () => {
     const feeder = fakeFeeder({ status: "accepted" });
-    const first = await step("2099-06-11T02:00:10Z", feeder);
+    const first = await step("2099-06-11T02:30:10Z", feeder);
     expect(first.decision).toMatchObject({ action: "request", kind: "nightly", slot: NIGHTLY });
-    expect(feeder.calls).toEqual([{ runId: expect.any(Number), jobId: first.job_id, kind: "nightly", reason: "22:00 slot, on time", santanderFetch: null, liderFetch: null }]);
+    expect(feeder.calls).toEqual([{ runId: expect.any(Number), jobId: first.job_id, kind: "nightly", reason: "22:30 slot, on time", santanderFetch: null, liderFetch: null }]);
     const runId = lastRunId(feeder);
     expect(ingestRunById(runId)).toMatchObject({ status: "requested", slot_at: NIGHTLY.toISOString(), job_id: first.job_id });
     expect(jobById(first.job_id!)).toMatchObject({ status: "running", worker: "ingest-service" });
 
-    // Same minute: the hour's :30 slot (01:30Z) is queued and waits for the ingest service.
-    const second = await step("2099-06-11T02:00:40Z", feeder);
+    // The slot is the nightly's: no hourly poll for it.
+    expect((await step("2099-06-11T02:30:40Z", feeder)).decision).toEqual({ action: "idle" });
+    // The service heartbeats past the next slot: that hour's poll is queued and waits for the ingest service.
+    for (let t = Date.parse("2099-06-11T02:31:00Z"); t <= Date.parse("2099-06-11T03:31:00Z"); t += 60_000) heartbeatJob(first.job_id!, new Date(t));
+    const second = await step("2099-06-11T03:30:05Z", feeder);
     expect(second.decision).toMatchObject({ action: "request", kind: "hourly" });
     expect(jobById(second.job_id!)).toMatchObject({ status: "queued" });
-    expect((await step("2099-06-11T02:01:10Z", feeder)).decision).toEqual({ action: "idle" });
     expect(feeder.calls).toHaveLength(1);
 
-    // The service heartbeats; the nightly reports; the waiting hourly starts.
-    heartbeatJob(first.job_id!, new Date("2099-06-11T02:04:00Z"));
+    // The nightly reports; the waiting hourly starts.
     completeIngestRun(runId, report());
     expect(jobById(first.job_id!)).toMatchObject({ status: "done" });
-    await step("2099-06-11T02:12:30Z", feeder);
+    await step("2099-06-11T03:32:30Z", feeder);
     expect(feeder.calls.at(-1)).toMatchObject({ kind: "hourly", jobId: second.job_id });
   });
 
   it("an hourly queued past the next slot is absorbed by it: one run, the newer slot", async () => {
     const feeder = fakeFeeder({ status: "accepted" });
-    const nightly = await step("2099-06-11T02:00:10Z", feeder);
-    const h1 = await step("2099-06-11T02:00:40Z", feeder);
-    // The nightly keeps heartbeating, every minute, past the next slot.
-    for (let minute = 1; minute <= 34; minute += 1) {
-      expect(heartbeatJob(nightly.job_id!, new Date(`2099-06-11T02:${String(minute).padStart(2, "0")}:00Z`))).toBe(true);
-    }
-    const h2 = await step("2099-06-11T02:30:05Z", feeder);
+    const nightly = await step("2099-06-11T02:30:10Z", feeder);
+    // The nightly keeps heartbeating, every minute, past the next two slots.
+    const beatUntil = (iso: string) => {
+      for (let t = Date.parse("2099-06-11T02:31:00Z"); t <= Date.parse(iso); t += 60_000) expect(heartbeatJob(nightly.job_id!, new Date(t))).toBe(true);
+    };
+    beatUntil("2099-06-11T03:30:00Z");
+    const h1 = await step("2099-06-11T03:30:05Z", feeder);
+    beatUntil("2099-06-11T04:34:00Z");
+    const h2 = await step("2099-06-11T04:30:05Z", feeder);
     expect(h2.job_id).toBe(h1.job_id);
     expect(listJobsByStatus("queued")).toHaveLength(1);
-    expect(JSON.parse(jobById(h1.job_id!)!.payload_json)).toEqual({ slot: "2099-06-11T02:30:00.000Z" });
-    completeIngestRun(lastRunId(feeder), report({ finished_at: "2099-06-11T02:35:00.000Z" }));
-    await step("2099-06-11T02:35:30Z", feeder);
+    expect(JSON.parse(jobById(h1.job_id!)!.payload_json)).toEqual({ slot: "2099-06-11T04:30:00.000Z" });
+    completeIngestRun(lastRunId(feeder), report({ finished_at: "2099-06-11T04:35:00.000Z" }));
+    await step("2099-06-11T04:35:30Z", feeder);
     expect(feeder.calls.map((c) => c.kind)).toEqual(["nightly", "hourly"]);
-    expect(ingestRunById(lastRunId(feeder))).toMatchObject({ slot_at: "2099-06-11T02:30:00.000Z" });
+    expect(ingestRunById(lastRunId(feeder))).toMatchObject({ slot_at: "2099-06-11T04:30:00.000Z" });
   });
 
   it("keeps a nightly the service did not take queued, retrying the same run id, badging an outage once", async () => {
     const feeder = fakeFeeder({ status: "unreachable", detail: "fetch failed — connect ECONNREFUSED" });
     const notified: DispatchState = { notified: new Set() };
-    const a = await step("2099-06-11T02:00:10Z", feeder, notified);
+    const a = await step("2099-06-11T02:30:10Z", feeder, notified);
     // One unanswered request is not an outage yet (a timeout right after a wake): no badge.
     expect(db.prepare(`SELECT kind FROM app_messages WHERE title = ?`).all(INGEST_UNREACHABLE_TITLE)).toEqual([]);
     expect(jobById(a.job_id!)).toMatchObject({ status: "queued", error: expect.stringMatching(/ECONNREFUSED/) });
     const runId = lastRunId(feeder);
     expect(ingestRunById(runId)).toMatchObject({ status: "not_started" });
-    // Not offered again before the retry delay (the hour's poll, free to go meanwhile, is offered — and fails too).
-    await step("2099-06-11T02:00:20Z", feeder, notified);
+    // Not offered again before the retry delay.
+    await step("2099-06-11T02:30:20Z", feeder, notified);
     const nightlyCalls = () => feeder.calls.filter((c) => c.kind === "nightly").map((c) => c.runId);
     expect(nightlyCalls()).toEqual([runId]);
-    await step("2099-06-11T02:00:45Z", feeder, notified);
+    await step("2099-06-11T02:30:45Z", feeder, notified);
     expect(nightlyCalls()).toEqual([runId, runId]);
     expect(db.prepare(`SELECT kind FROM app_messages WHERE title = ?`).all(INGEST_UNREACHABLE_TITLE)).toEqual([{ kind: "notification" }]);
 
@@ -200,7 +203,7 @@ describe("scheduler + executor", () => {
     ).toEqual([{ condition_key: INGEST_UNREACHABLE_CONDITION_KEY, resolved_at: null }]);
 
     feeder.answer = { status: "accepted" };
-    await step("2099-06-11T02:01:20Z", feeder, notified);
+    await step("2099-06-11T02:31:20Z", feeder, notified);
     // The service answered again: the outage's notification is resolved.
     expect(
       (db.prepare(`SELECT resolved_at FROM app_messages WHERE title = ?`).get(INGEST_UNREACHABLE_TITLE) as { resolved_at: string | null })
@@ -219,18 +222,18 @@ describe("scheduler + executor", () => {
       db
         .prepare(`SELECT condition_key FROM app_messages WHERE title = ? AND resolved_at IS NULL`)
         .all(INGEST_UNREACHABLE_TITLE) as { condition_key: string }[];
-    await step("2099-06-11T02:30:05Z", feeder, state);
-    await step("2099-06-11T02:30:40Z", feeder, state);
+    await step("2099-06-11T03:30:05Z", feeder, state);
+    await step("2099-06-11T03:30:40Z", feeder, state);
     expect(feeder.calls.map((c) => c.kind)).toEqual(["hourly", "hourly"]);
     expect(open()).toEqual([]);
-    await step("2099-06-11T02:31:15Z", feeder, state);
+    await step("2099-06-11T03:31:15Z", feeder, state);
     expect(open()).toEqual([{ condition_key: INGEST_UNREACHABLE_CONDITION_KEY }]);
     // Still down: no second notification while it is open.
-    await step("2099-06-11T02:31:50Z", feeder, state);
+    await step("2099-06-11T03:31:50Z", feeder, state);
     expect(open()).toHaveLength(1);
     // The service answers, busy: an answer all the same.
     feeder.answer = { status: "busy", detail: "running a outside run" };
-    await step("2099-06-11T02:32:25Z", feeder, state);
+    await step("2099-06-11T03:32:25Z", feeder, state);
     expect(open()).toEqual([]);
     expect(state.unreachableInARow).toBe(0);
   });
@@ -238,29 +241,30 @@ describe("scheduler + executor", () => {
   it("keeps an hourly the service is busy for queued until it can start (no longer given up)", async () => {
     db.prepare(`INSERT INTO ingest_runs (kind, slot_at, status, reason) VALUES ('nightly', ?, 'done', 'test')`).run(NIGHTLY.toISOString());
     const feeder = fakeFeeder({ status: "busy", detail: "running a outside run" });
-    const hourly = await step("2099-06-11T02:30:05Z", feeder);
+    const hourly = await step("2099-06-11T03:30:05Z", feeder);
     expect(jobById(hourly.job_id!)).toMatchObject({ status: "queued" });
     feeder.answer = { status: "accepted" };
-    await step("2099-06-11T02:40:00Z", feeder);
+    await step("2099-06-11T03:40:00Z", feeder);
     expect(jobById(hourly.job_id!)).toMatchObject({ status: "running" });
     expect(feeder.calls).toHaveLength(2);
   });
 
   it("writes off a run whose service stopped heartbeating, as a failed run, and frees the queue", async () => {
     const feeder = fakeFeeder({ status: "accepted" });
-    const first = await step("2099-06-11T02:00:10Z", feeder);
+    const first = await step("2099-06-11T02:30:10Z", feeder);
     const runId = lastRunId(feeder);
-    heartbeatJob(first.job_id!, new Date("2099-06-11T02:01:00Z"));
-    await step("2099-06-11T02:05:30Z", feeder);
+    heartbeatJob(first.job_id!, new Date("2099-06-11T02:31:00Z"));
+    await step("2099-06-11T02:35:30Z", feeder);
     expect(jobById(first.job_id!)!.status).toBe("running");
-    await step("2099-06-11T02:06:30Z", feeder);
+    await step("2099-06-11T02:36:30Z", feeder);
     expect(jobById(first.job_id!)).toMatchObject({ status: "lost", error: expect.stringMatching(/no heartbeat from ingest-service for 5 min/) });
     expect(ingestRunById(runId)).toMatchObject({ status: "lost" });
     expect(runMessages()).toEqual([
       expect.objectContaining({ kind: "notification", title: "Daily poll failed", body: expect.stringMatching(/no heartbeat/) }),
     ]);
-    // The hour's poll, queued meanwhile, started once the nightly was written off.
-    expect(feeder.calls.map((c) => c.kind)).toEqual(["nightly", "hourly"]);
+    // Its slot had no hourly poll; the queue is free for the next one.
+    expect(feeder.calls.map((c) => c.kind)).toEqual(["nightly"]);
+    expect(listJobsByStatus("queued")).toEqual([]);
     // A late report of the lost run is still recorded.
     completeIngestRun(runId, report());
     expect(jobById(first.job_id!)!.status).toBe("done");
@@ -268,15 +272,15 @@ describe("scheduler + executor", () => {
 
   it("supersedes a queued nightly a run started by hand already covered", async () => {
     const feeder = fakeFeeder({ status: "busy", detail: "running a outside run" });
-    const queued = await step("2099-06-11T02:00:10Z", feeder);
+    const queued = await step("2099-06-11T02:30:10Z", feeder);
     expect(jobById(queued.job_id!)).toMatchObject({ status: "queued" });
     // A nightly run started by hand just before the slot is recorded after it.
     db.prepare(
       `INSERT INTO ingest_runs (kind, slot_at, status, reason, steps_json, dry_run, recorded_at)
-       VALUES ('nightly', '2099-06-11T01:55:00.000Z', 'done', 'manual', '[{"label":"fetch Santander","ok":true}]', 0, '2099-06-11T02:10:00.000Z')`
+       VALUES ('nightly', '2099-06-11T02:25:00.000Z', 'done', 'manual', '[{"label":"fetch Santander","ok":true}]', 0, '2099-06-11T02:40:00.000Z')`
     ).run();
     feeder.answer = { status: "accepted" };
-    await step("2099-06-11T02:11:00Z", feeder);
+    await step("2099-06-11T02:41:00Z", feeder);
     expect(jobById(queued.job_id!)).toMatchObject({ status: "superseded", error: expect.stringMatching(/after the slot/) });
     expect(listRecentIngestRuns().find((r) => r.kind === "nightly")).toMatchObject({ status: "skipped", job_id: queued.job_id });
     expect(feeder.calls.filter((c) => c.kind === "nightly")).toHaveLength(1);
@@ -284,14 +288,16 @@ describe("scheduler + executor", () => {
 
   it("asks each hourly poll for a balance poll, but not right behind the nightly's own login", async () => {
     const ok = fakeFeeder({ status: "accepted" });
-    await step("2099-06-11T02:00:10Z", ok);
-    const bankFacts = { ...STATE, last_attempt_at: "2099-06-11T02:00:15.000Z", last_success_at: "2099-06-11T02:01:00.000Z" };
+    // The machine woke late: the 22:30 nightly runs at 23:20 Chile and logs in.
+    await step("2099-06-11T03:20:10Z", ok);
+    expect(ok.calls.at(-1)).toMatchObject({ kind: "nightly" });
+    const bankFacts = { ...STATE, last_attempt_at: "2099-06-11T03:20:15.000Z", last_success_at: "2099-06-11T03:21:00.000Z" };
     completeIngestRun(lastRunId(ok), report({ santander_state: bankFacts }));
-    // The hour's poll queued at 02:00:40 starts once the nightly is done: the bank was tried 25 s ago.
-    await step("2099-06-11T02:00:40Z", ok);
-    expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", santanderFetch: null, santanderSkip: "the bank was tried 0 min ago (gap 35 min)" });
-    completeIngestRun(lastRunId(ok), report({ santander: null, santander_state: bankFacts }));
+    // The 23:30 poll: the bank was tried 10 min ago.
     await step("2099-06-11T03:30:05Z", ok);
+    expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", santanderFetch: null, santanderSkip: "the bank was tried 10 min ago (gap 35 min)" });
+    completeIngestRun(lastRunId(ok), report({ santander: null, santander_state: bankFacts }));
+    await step("2099-06-11T04:30:05Z", ok);
     expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", santanderFetch: { mode: "balance-poll" } });
     expect(ok.calls.at(-1)!.santanderSkip).toBeUndefined();
     expect(ingestRunById(lastRunId(ok))).toMatchObject({ santander_request: "balance-poll" });
@@ -299,19 +305,20 @@ describe("scheduler + executor", () => {
 
   it("asks each hourly poll for a Lider BCI read from the feeder's facts, never while a latch stands", async () => {
     const ok = fakeFeeder({ status: "accepted" });
-    await step("2099-06-11T02:00:10Z", ok);
+    await step("2099-06-11T02:30:10Z", ok);
     expect(ok.calls.at(-1)).toMatchObject({ kind: "nightly", liderFetch: null });
-    const liderFacts = { last_attempt_at: "2099-06-11T02:05:00.000Z", last_success_at: "2099-06-11T02:05:00.000Z", latched: null };
+    // A long nightly: its Lider read at 23:10 Chile.
+    const liderFacts = { last_attempt_at: "2099-06-11T03:10:00.000Z", last_success_at: "2099-06-11T03:10:00.000Z", latched: null };
     completeIngestRun(lastRunId(ok), report({ lider: { mode: "nightly", outcome: "ok", note: null }, lider_state: liderFacts }));
     expect(ingestRunById(lastRunId(ok))).toMatchObject({ lider_outcome: "ok", lider_state_json: JSON.stringify(liderFacts) });
-    // Tried 25 min ago by the nightly: this poll does not ask.
-    await step("2099-06-11T02:30:05Z", ok);
-    expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", liderFetch: null });
-    completeIngestRun(lastRunId(ok), report({ santander: null, lider_state: { ...liderFacts, latched: "turnstile" } }));
+    // Tried 20 min ago by the nightly: this poll does not ask.
     await step("2099-06-11T03:30:05Z", ok);
     expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", liderFetch: null });
-    completeIngestRun(lastRunId(ok), report({ santander: null, lider_state: liderFacts }));
+    completeIngestRun(lastRunId(ok), report({ santander: null, lider_state: { ...liderFacts, latched: "turnstile" } }));
     await step("2099-06-11T04:30:05Z", ok);
+    expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", liderFetch: null });
+    completeIngestRun(lastRunId(ok), report({ santander: null, lider_state: liderFacts }));
+    await step("2099-06-11T05:30:05Z", ok);
     expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", liderFetch: { reason: expect.any(String) } });
     expect(ingestRunById(lastRunId(ok))).toMatchObject({ lider_request: "poll" });
     // A feeder report with no Lider facts leaves the latest ones standing.
@@ -335,7 +342,7 @@ describe("startManualIngestRun", () => {
   });
 
   it("queues a run that starts now and answers its hour's slot", async () => {
-    db.prepare(`INSERT INTO ingest_runs (kind, slot_at, status, reason) VALUES ('nightly', ?, 'done', 'test')`).run("2099-06-10T02:00:00.000Z");
+    db.prepare(`INSERT INTO ingest_runs (kind, slot_at, status, reason) VALUES ('nightly', ?, 'done', 'test')`).run("2099-06-10T02:30:00.000Z");
     db.prepare(`INSERT INTO ingest_runs (kind, slot_at, status, reason) VALUES ('hourly', ?, 'done', 'test')`).run("2099-06-10T17:30:00.000Z");
     const feeder = fakeFeeder({ status: "accepted" });
     const out = startManualIngestRun("hourly", AT, true);
@@ -381,12 +388,12 @@ describe("manual runs and the preventive guards", () => {
   });
 
   it("a scheduled run stays unmarked", () => {
-    const job = enqueueIngestRun("nightly", NIGHTLY, "22:00 slot", SCHEDULER_ENQUEUED_BY, AT).job;
+    const job = enqueueIngestRun("nightly", NIGHTLY, "22:30 slot", SCHEDULER_ENQUEUED_BY, AT).job;
     expect(payload(job.id)).toEqual({ slot: NIGHTLY.toISOString() });
   });
 
   it("a manual run is requested with manual and skips the gap behind the bank's last attempt; the attempt is still recorded", async () => {
-    db.prepare(`INSERT INTO ingest_runs (kind, slot_at, status, reason) VALUES ('nightly', ?, 'done', 'test')`).run("2099-06-10T02:00:00.000Z");
+    db.prepare(`INSERT INTO ingest_runs (kind, slot_at, status, reason) VALUES ('nightly', ?, 'done', 'test')`).run("2099-06-10T02:30:00.000Z");
     const recent = { ...STATE, last_attempt_at: "2099-06-10T18:30:00.000Z", last_success_at: "2099-06-10T18:30:00.000Z" };
     const feeder = fakeFeeder({ status: "accepted" });
     // Seed the bank's latest state through a finished run.
@@ -435,7 +442,7 @@ describe("run reports", () => {
 
   it("records a finished run and its job, and refuses a second report", async () => {
     const feeder = fakeFeeder({ status: "accepted" });
-    const { job_id } = await step("2099-06-11T02:00:10Z", feeder);
+    const { job_id } = await step("2099-06-11T02:30:10Z", feeder);
     const run_id = lastRunId(feeder);
     const base = await start();
     const client = createIngestClient({ baseUrl: base, feederId: "vitest" });
@@ -459,7 +466,7 @@ describe("run reports", () => {
 
   it("keeps a run's planned shape while it is in flight, drawn pending, and refuses it once reported", async () => {
     const feeder = fakeFeeder({ status: "accepted" });
-    await step("2099-06-11T02:00:10Z", feeder);
+    await step("2099-06-11T02:30:10Z", feeder);
     const run_id = lastRunId(feeder);
     const base = await start();
     const client = createIngestClient({ baseUrl: base, feederId: "vitest" });
@@ -491,7 +498,7 @@ describe("run reports", () => {
 
   it("keeps the latest progress of a run in flight, ignores an older one, and refuses it before the shape and after the report", async () => {
     const feeder = fakeFeeder({ status: "accepted" });
-    await step("2099-06-11T02:00:10Z", feeder);
+    await step("2099-06-11T02:30:10Z", feeder);
     const run_id = lastRunId(feeder);
     const base = await start();
     const client = createIngestClient({ baseUrl: base, feederId: "vitest" });
@@ -542,7 +549,7 @@ describe("run reports", () => {
 
   it("heartbeats a running job, and refuses one that is not running", async () => {
     const feeder = fakeFeeder({ status: "accepted" });
-    const { job_id } = await step("2099-06-11T02:00:10Z", feeder);
+    const { job_id } = await step("2099-06-11T02:30:10Z", feeder);
     const client = createIngestClient({ baseUrl: await start(), feederId: "vitest" });
     await client.heartbeatJob(job_id!);
     expect(jobById(job_id!)!.heartbeat_at! > "2099").toBe(false); // stamped with the real clock
@@ -553,7 +560,7 @@ describe("run reports", () => {
 
   it("takes the report of a run marked not started: the service had taken it after all", async () => {
     const down = fakeFeeder({ status: "unreachable", detail: "The operation was aborted due to timeout" });
-    const { job_id } = await step("2099-06-11T02:00:10Z", down);
+    const { job_id } = await step("2099-06-11T02:30:10Z", down);
     const run_id = lastRunId(down);
     expect(ingestRunById(run_id)).toMatchObject({ status: "not_started" });
     const client = createIngestClient({ baseUrl: await start(), feederId: "vitest" });
@@ -564,7 +571,7 @@ describe("run reports", () => {
 
   it("marks a clean run done", async () => {
     const feeder = fakeFeeder({ status: "accepted" });
-    await step("2099-06-11T02:00:10Z", feeder);
+    await step("2099-06-11T02:30:10Z", feeder);
     const client = createIngestClient({ baseUrl: await start(), feederId: "vitest" });
     await client.completeRun(lastRunId(feeder), report());
     expect(ingestRunById(lastRunId(feeder))).toMatchObject({ status: "done", failed_steps: 0 });
@@ -573,9 +580,9 @@ describe("run reports", () => {
 
   it("records nothing for a dry run or a quiet hourly poll", async () => {
     const feeder = fakeFeeder({ status: "accepted" });
-    await step("2099-06-11T02:00:10Z", feeder);
+    await step("2099-06-11T02:30:10Z", feeder);
     completeIngestRun(lastRunId(feeder), report({ dry_run: true }));
-    await step("2099-06-11T02:30:05Z", feeder);
+    await step("2099-06-11T03:30:05Z", feeder);
     const hourly = lastRunId(feeder);
     completeIngestRun(hourly, report({ santander: null, activity: false }));
     expect(runMessages()).toEqual([]);

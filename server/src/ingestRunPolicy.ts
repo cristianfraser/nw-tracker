@@ -12,11 +12,12 @@ import { DAILY_RUN_REPEAT_WINDOW_MINUTES } from "./dailyRunLog.js";
 /**
  * When the ingest service runs (docs/ingest-split-plan.md, Phase 2) — one pure decision:
  *
- * - The nightly run answers the 22:00 Chile slot. A slot the machine slept through runs on wake
+ * - The nightly (daily) run answers one slot of the hourly grid: `DAILY_SLOT_HOUR_CHILE`:30 Chile
+ *   (22:30), and the hourly poll leaves that slot to it. A slot the machine slept through runs on wake
  *   (the latest slot only — three nights asleep is one catch-up run, not three). A slot is
  *   already answered when a run requested for it exists or any daily run was recorded after it
  *   (a manual run, or a LaunchAgent run before this scheduler took over), and is skipped when a
- *   run finished less than an hour ago (a manual run just before 22:00).
+ *   run finished less than an hour ago (a manual run just before the slot).
  * - The hourly poll answers the :30 slot of every hour, plus one extra slot at 07:00 Chile
  *   on the 11th while the mortgage lender's quote of the cycle's cuota is not stored
  *   (`metlifeQuoteSlotAtOrBefore`): the bank posts the new cuota overnight, and the 07:00 run
@@ -25,16 +26,26 @@ import { DAILY_RUN_REPEAT_WINDOW_MINUTES } from "./dailyRunLog.js";
  *   queue, never skipped — an hourly that waits past the next slot is absorbed by it.
  */
 
-export const NIGHTLY_SLOT_HOUR_CHILE = 22;
+/**
+ * The hour (Chile) of the daily run's slot: the :30 slot of this hour of the hourly grid runs the
+ * daily poll instead of the hourly one. Moving the daily run is changing this number (any hour:
+ * the slot is always on the grid, so no hourly runs right beside it).
+ */
+export const DAILY_SLOT_HOUR_CHILE = 22;
+/** The daily slot's minute: the hourly grid's (Chile's UTC offset is whole hours). */
+const DAILY_SLOT_MINUTE = 30;
 const HOUR_MS = 3_600_000;
 const HALF_HOUR_MS = 1_800_000;
 
-/** The latest 22:00 Chile at or before `now`. */
+/** The daily slot as a Chile wall-clock label («22:30»), for reasons and notes. */
+export const DAILY_SLOT_LABEL = `${String(DAILY_SLOT_HOUR_CHILE).padStart(2, "0")}:${String(DAILY_SLOT_MINUTE).padStart(2, "0")}`;
+
+/** The latest daily slot (`DAILY_SLOT_HOUR_CHILE`:30 Chile) at or before `now`. */
 export function nightlySlotAtOrBefore(now: Date): Date {
   const wall = chileWallClockAt(now);
-  const today = dateAtTimeZoneWallClock(wall.ymd, NIGHTLY_SLOT_HOUR_CHILE, 0, "America/Santiago");
+  const today = dateAtTimeZoneWallClock(wall.ymd, DAILY_SLOT_HOUR_CHILE, DAILY_SLOT_MINUTE, "America/Santiago");
   if (today.getTime() <= now.getTime()) return today;
-  return dateAtTimeZoneWallClock(chileCalendarAddDays(wall.ymd, -1), NIGHTLY_SLOT_HOUR_CHILE, 0, "America/Santiago");
+  return dateAtTimeZoneWallClock(chileCalendarAddDays(wall.ymd, -1), DAILY_SLOT_HOUR_CHILE, DAILY_SLOT_MINUTE, "America/Santiago");
 }
 
 /** The latest :30 at or before `now` (Chile's UTC offset is whole hours, so :30 local is :30 UTC). */
@@ -93,10 +104,14 @@ export function decideIngestRun(inputs: IngestSchedulerInputs): IngestSchedulerD
         reason: `a daily run finished ${minutes(sinceLast)} min ago`,
       };
     }
-    return { action: "request", kind: "nightly", slot: nightly, reason: `22:00 slot, ${slotLabel(nightly, now)}` };
+    return { action: "request", kind: "nightly", slot: nightly, reason: `${DAILY_SLOT_LABEL} slot, ${slotLabel(nightly, now)}` };
   }
 
+  // The daily slot is one of the grid's: the daily run answers it, so the hourly poll waits for the next.
   const grid = hourlySlotAtOrBefore(now);
+  if (grid.getTime() === nightly.getTime() && (inputs.extraHourlySlot == null || inputs.extraHourlySlot.getTime() <= grid.getTime())) {
+    return { action: "idle" };
+  }
   const extra = inputs.extraHourlySlot;
   const useExtra = extra != null && extra.getTime() <= now.getTime() && extra.getTime() > grid.getTime();
   const hourly = useExtra ? extra : grid;
@@ -134,12 +149,12 @@ function nightlyClearanceSkip(now: Date): { skip: string } | null {
   const nextNightly = nightlySlotAtOrBefore(new Date(now.getTime() + 24 * HOUR_MS));
   const until = nextNightly.getTime() - now.getTime();
   if (until >= BALANCE_POLL_NIGHTLY_CLEARANCE_MINUTES * 60_000) return null;
-  return { skip: `the 22:00 run starts in ${minutes(until)} min and reads it (clearance ${BALANCE_POLL_NIGHTLY_CLEARANCE_MINUTES} min)` };
+  return { skip: `the daily run starts in ${minutes(until)} min and reads it (clearance ${BALANCE_POLL_NIGHTLY_CLEARANCE_MINUTES} min)` };
 }
 
 /**
- * No balance poll this close to the 22:00 slot: the nightly logs in anyway, and a poll at :30 would
- * leave the nightly's own fetch inside the scraper's 30-minute run guard.
+ * No balance poll this close to the daily slot: the daily run logs in anyway. On schedule the
+ * hourly before it is a full hour earlier, so this only holds back a late or manual-adjacent poll.
  */
 export const BALANCE_POLL_NIGHTLY_CLEARANCE_MINUTES = 45;
 
@@ -147,17 +162,17 @@ export type SantanderBalancePollInputs = {
   now: Date;
   /** The feeder's bank facts from its latest report; null before the first report. */
   state: SantanderState | null;
-  /** A run the user started by hand skips the preventive guards (the gap, the 22:00 clearance); the latch stands. */
+  /** A run the user started by hand skips the preventive guards (the gap, the daily-slot clearance); the latch stands. */
   manual?: boolean;
 };
 
 /**
  * Whether an hourly poll opens the bank for a balance poll: every hour, except when the login is
  * latched off (a credentials rejection or a confirmation step), when the bank was tried moments ago (the nightly's
- * own fetch, a manual run) or when the 22:00 slot is near. The poll compares every product's
+ * own fetch, a manual run) or when the daily slot is near. The poll compares every product's
  * stated balance with the app and reads only the movements of the ones that disagree — a movement
  * made anywhere (by the user or not) shows within the hour. A manual run skips the gap and the
- * 22:00 clearance and keeps the latch.
+ * daily-slot clearance and keeps the latch.
  */
 export function decideSantanderBalancePoll(i: SantanderBalancePollInputs): PollDecision<{ mode: SantanderFetchMode; reason: string }> {
   if (i.state?.login_latched) return { skip: "the login is latched off after a credentials rejection or a confirmation step" };
@@ -174,9 +189,9 @@ export function decideSantanderBalancePoll(i: SantanderBalancePollInputs): PollD
  * Whether an hourly poll reads Lider BCI's card site (its open-cycle listing, then the cupo
  * check): every hour, except when a latch the fetcher wrote stands (a rejected clave — three
  * failures block it at the bank — or a failed Turnstile), when the site was tried moments ago,
- * or when the 22:00 slot is near (the nightly reads it anyway). The facts are the feeder's, from
+ * or when the daily slot is near (the nightly reads it anyway). The facts are the feeder's, from
  * its latest run report; none yet (a feeder before the read, or no report) asks. A manual run
- * skips the gap, the 22:00 clearance and the Turnstile latch (the fetch retries past it) and keeps
+ * skips the gap, the daily-slot clearance and the Turnstile latch (the fetch retries past it) and keeps
  * the rejected-clave latch.
  */
 export function decideLiderPoll(i: { now: Date; state: LiderState | null; manual?: boolean }): PollDecision<{ reason: string }> {

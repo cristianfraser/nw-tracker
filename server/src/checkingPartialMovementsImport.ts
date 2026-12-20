@@ -90,7 +90,7 @@ export type PartialListingFetch = { fetchedAt: Date };
  * The day a listed row's money moved, as far as the listing can tell: its posting date, except
  * that Santander's bank day ends at 14:00 and a movement after the cutoff is listed under the
  * NEXT workday — a row dated after the day the listing was read happened on or before that day,
- * and the read is usually the same evening (the nightly fetch at 22:00), so it takes the fetch
+ * and the read is usually the same evening (the nightly fetch at 22:30), so it takes the fetch
  * day. Rows dated on or before the fetch day keep their date.
  */
 function partialRowOccurredOn(bankDate: string, fetchDay: string): string {

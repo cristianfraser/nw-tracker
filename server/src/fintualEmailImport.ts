@@ -384,7 +384,7 @@ export function planFintualEmailMovement(
       }
       if (!match) {
         // No bank leg yet — the daily «últimos movimientos» xlsx only arrives with the nightly
-        // 22:00 bank session, so a retiro paid in the morning has no credit to promote for
+        // daily bank session, so a retiro paid in the morning has no credit to promote for
         // hours and its NAV drop would strand in the day's P/L. The mail alone is stronger
         // evidence than the generic matchers ever get (exact amount, payment date, goal AND
         // cuota count), so the transfer is SYNTHESIZED from it, dated the payment day. No

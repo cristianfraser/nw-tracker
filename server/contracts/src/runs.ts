@@ -16,7 +16,7 @@ import { INGEST_RUN_STEP_LINE_MAX, INGEST_RUN_STEP_NOTICES_MAX, INGEST_RUN_STEP_
  *   feeder → server  POST /api/ingest/runs/<run_id>/complete     IngestRunCompletion
  */
 
-/** `nightly`: the 22:00 run (bank sessions, every import). `hourly`: the :30 poll (the e-mail fetches and imports). The two polls: what the scheduler, the slots and the manual «run now» know. */
+/** `nightly`: the daily run, in the 22:30 slot of the hourly grid (bank sessions, every import). `hourly`: the :30 poll (the e-mail fetches and imports). The two polls: what the scheduler, the slots and the manual «run now» know. */
 export const INGEST_POLL_KINDS = ["nightly", "hourly"] as const;
 export type IngestPollKind = (typeof INGEST_POLL_KINDS)[number];
 
@@ -87,7 +87,7 @@ export const ingestRunRequestSchema = z
       .strict()
       .nullable(),
     /**
-     * Hourly only: why the server did not ask for the balance poll (the 22:00 run is near, the
+     * Hourly only: why the server did not ask for the balance poll (the daily run is near, the
      * bank was tried moments ago, the login is latched), for the run's shape. Left out when it
      * asked, on the nightly, and by a server before skip reasons.
      */

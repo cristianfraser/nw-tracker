@@ -346,16 +346,16 @@ describe("the demo's ingest history", () => {
     const doc = { label: "Santander e-mail documents", what: "statement" } as const;
     expectPipelineOf(hourlyPlan(r, slot, [doc], true, false, false, stream(1, "lider")));
     expectPipelineOf(hourlyPlan(r, slot, [], true, true, true, stream(1, "lider")));
-    expectPipelineOf(hourlyPlan(r, new Date("2026-03-10T00:30:00Z"), [], false, false, false, stream(1, "lider")));
+    expectPipelineOf(hourlyPlan(r, new Date("2026-03-10T01:00:00Z"), [], false, false, false, stream(1, "lider")));
   });
 
   it("records Lider BCI and the imports' skips with the runner's own words", () => {
     const r = stream(1, "pipeline-lider");
     const unit = (plan: RunPlan, id: string) => demoRunShape(plan.kind, plan.steps, plan.skipped).units.find((x) => x.id === id)!;
-    // The 21:30 poll (24:30 UTC-3 in March): the server leaves Lider out, the import has nothing read.
-    const quiet = hourlyPlan(r, new Date("2026-03-10T00:30:00Z"), [], false, false, false, stream(1, "lider"));
+    // A late poll at 22:00 (01:00 UTC-3 in March): the server leaves Lider out, the import has nothing read.
+    const quiet = hourlyPlan(r, new Date("2026-03-10T01:00:00Z"), [], false, false, false, stream(1, "lider"));
     expect(unit(quiet, "lider-fetch").skipped).toEqual([
-      { label: "fetch Lider BCI (hourly)", reason: expect.stringContaining("the 22:00 run starts in 30 min and reads it") },
+      { label: "fetch Lider BCI (hourly)", reason: expect.stringContaining("the daily run starts in 30 min and reads it") },
     ]);
     expect(unit(quiet, "lider-import").skipped).toEqual([{ label: "Lider BCI movements (hourly)", reason: "no Lider BCI listing was read this hour" }]);
     expect(quiet.steps.some((s) => s.label.includes("Lider"))).toBe(false);

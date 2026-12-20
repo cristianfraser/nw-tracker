@@ -79,7 +79,7 @@ function ymCompare(a: string, b: string): number {
 
 /**
  * The current month on the Chile clock. It used to be the UTC month, which turns at 21:00 Chile
- * on a month's last day — inside the nightly 22:00 run.
+ * on a month's last day — inside the nightly run.
  */
 function currentCalendarYm(): string {
   return chileCalendarTodayYmd().slice(0, 7);

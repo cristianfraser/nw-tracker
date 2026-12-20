@@ -104,7 +104,7 @@ function onPasskeyPage(page: Page): boolean {
  * Tick «Mantener sesión» before submitting.
  *
  * This is what makes unattended runs possible at all: Racional e-mails a verification code on a
- * fresh session, and nobody is there to read it at 22:00. Keeping the session alive in the
+ * fresh session, and nobody is there to read it during the nightly run. Keeping the session alive in the
  * persistent profile means the code is asked for once, during the supervised first run.
  */
 async function enableKeepSession(page: Page): Promise<void> {
