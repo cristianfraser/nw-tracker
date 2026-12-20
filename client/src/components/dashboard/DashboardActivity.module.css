@@ -214,13 +214,13 @@
   color: var(--negative);
 }
 
-/* The phone's banner (`DashboardActivityBanner`): one line, the whole line a link, never under
-   the 44px touch target. */
+/* The phone's banner (`DashboardActivityBanner`): one line, the whole line a link, tight above
+   and below. */
 .banner {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
-  min-height: 44px;
+  padding-block: 0.7rem;
   padding-inline: var(--top-strip-inline, 0.75rem);
   font-size: var(--font-size-prose-sm);
   color: inherit;
