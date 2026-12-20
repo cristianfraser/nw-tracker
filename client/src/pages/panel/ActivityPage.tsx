@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ActivityDrawer } from "../../components/activity/ActivityDrawer";
 import { ActivityTimeline } from "../../components/activity/ActivityTimeline";
-import { activityJobHref, useActivityTarget } from "../../components/activity/activityTarget";
+import { activityJobHref, useActivityTarget, useDrawerPresence } from "../../components/activity/activityTarget";
 import { PageGridTile } from "../../components/layout/PageGridTile";
 import { AutoFixesPanel } from "../../components/messages/AutoFixesPanel";
 import { AttentionPanel } from "../../components/messages/AttentionPanel";
@@ -47,6 +47,7 @@ export function ActivityPage() {
   const { data: catalog, error: catalogError, isPending: catalogPending } = useIngestCatalog();
   const { data: jobQueue, error: jobQueueError, isPending: jobQueuePending } = useJobQueue();
   const { target, open, close } = useActivityTarget();
+  const drawer = useDrawerPresence(target);
   const location = useLocation();
   const navigate = useNavigate();
   // An older link to a job's row (`#job-<id>`) opens that job in the drawer.
@@ -110,7 +111,9 @@ export function ActivityPage() {
         <MessageList rows={other?.messages ?? []} emptyLabel={t("activity.other.empty")} loading={otherPending} />
       </PageGridTile>
 
-      {target ? <ActivityDrawer target={target} queue={jobQueue} onClose={close} /> : null}
+      {drawer.shown ? (
+        <ActivityDrawer target={drawer.shown} queue={jobQueue} closing={drawer.closing} onClose={close} onClosed={drawer.onClosed} />
+      ) : null}
     </>
   );
 }

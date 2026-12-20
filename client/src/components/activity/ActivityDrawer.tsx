@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { JobQueueResponse, JobView } from "../../types";
+import { cn } from "../../cn";
 import { MessageList } from "../messages/MessageList";
 import { IngestRunPipelinePane } from "../sync/IngestRunPipelinePane";
 import { CloseButton } from "../ui/CloseButton";
@@ -22,11 +23,16 @@ function findJob(queue: JobQueueResponse | undefined, id: number): JobView | und
 export function ActivityDrawer({
   target,
   queue,
+  closing,
   onClose,
+  onClosed,
 }: {
   target: ActivityTarget;
   queue: JobQueueResponse | undefined;
+  /** Its target was closed: it slides out, then calls `onClosed`. */
+  closing: boolean;
   onClose: () => void;
+  onClosed: () => void;
 }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLElement>(null);
@@ -36,12 +42,20 @@ export function ActivityDrawer({
     ref.current?.focus({ preventScroll: true });
   }, [key]);
   useEffect(() => {
+    if (closing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, closing]);
+  // While open, a wide screen gives the drawer its room (the page column's padding, eased like the
+  // slide); it is handed back as the close starts, so the page widens as the drawer leaves.
+  useEffect(() => {
+    if (closing) return;
+    document.documentElement.setAttribute("data-activity-drawer", "");
+    return () => document.documentElement.removeAttribute("data-activity-drawer");
+  }, [closing]);
 
   const job = target.kind === "job" ? findJob(queue, target.id) : undefined;
   const title =
@@ -52,7 +66,16 @@ export function ActivityDrawer({
         : t("activity.drawer.job", { id: target.id });
 
   return (
-    <aside ref={ref} className={styles.drawer} aria-label={title} tabIndex={-1}>
+    <aside
+      ref={ref}
+      className={cn(styles.drawer, closing && styles.closing)}
+      aria-label={title}
+      aria-hidden={closing || undefined}
+      tabIndex={-1}
+      onAnimationEnd={(e) => {
+        if (closing && e.target === e.currentTarget) onClosed();
+      }}
+    >
       <header className={styles.head}>
         <h2 className={styles.title}>
           {title}

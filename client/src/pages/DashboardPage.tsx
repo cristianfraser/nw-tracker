@@ -725,9 +725,10 @@ export function DashboardPage() {
           "perf-combo": perfComboTile,
           allocation: dashboardAllocation,
         },
-        // Activity: a feed in the big desktop's rail, a banner atop the phone's page; neither in
-        // the demo's About preview, whose height is measured once.
-        flowsFeed: tier === "l" && !inAboutPreview ? <DashboardActivityFeed /> : undefined,
+        // Activity: a feed beside the flow periods on every desktop (under them where their pair is
+        // too narrow), a banner atop the phone's page; neither in the demo's About preview, whose
+        // height is measured once.
+        flowsFeed: tier !== "m" && !inAboutPreview ? <DashboardActivityFeed /> : undefined,
         topStrip,
         heroSlot,
         heroFrame,

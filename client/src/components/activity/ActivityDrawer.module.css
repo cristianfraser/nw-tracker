@@ -1,38 +1,97 @@
-/* The Activity page's drawer (docs/activity-timeline-plan.md §1): on the right under the ticker,
-   over the page's right part, the list still readable beside it; the whole screen on a phone. */
+/* The Activity page's drawer (docs/activity-timeline-plan.md §1), on the right under the ticker.
+   A wide screen (≥ 1100px) makes room for it: the page's column narrows by the drawer's width, in
+   step with its slide, so nothing is covered. Narrower, it lies over the page's right part; on a
+   phone it is the whole screen. It slides in and out on the transform only (no layout in the
+   drawer itself while it moves); closing plays out before it unmounts (`closing`). */
+:root {
+  --activity-drawer-w: min(48rem, 60vw);
+  --activity-drawer-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --activity-drawer-in: 280ms;
+  --activity-drawer-out: 200ms;
+}
+
+@media (min-width: 1100px) {
+  :root {
+    --activity-drawer-w: clamp(26rem, 40vw, 42rem);
+  }
+
+  /* The page's column gives the drawer its room, eased like the drawer. */
+  :global(.layout-main) {
+    transition: padding-inline-end var(--activity-drawer-out) var(--activity-drawer-ease);
+  }
+
+  :global(html[data-activity-drawer] .layout-main) {
+    padding-inline-end: var(--activity-drawer-w);
+    transition-duration: var(--activity-drawer-in);
+  }
+}
+
+@media (max-width: 879px) {
+  :root {
+    --activity-drawer-w: 100vw;
+    --activity-drawer-in: 320ms;
+    --activity-drawer-out: 240ms;
+  }
+}
+
 .drawer {
   position: fixed;
   top: var(--market-ticker-height);
   right: 0;
   bottom: 0;
   z-index: 45;
-  width: min(48rem, 60vw);
+  width: var(--activity-drawer-w);
   display: flex;
   flex-direction: column;
   background: var(--bg);
   border-left: 1px solid var(--border);
-  box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
   outline: none;
-  animation: drawer-in 0.18s var(--ease-out);
+  /* Its content's layout and paint stay inside it: the page's reflow while it slides never reaches in. */
+  contain: layout paint;
+  will-change: transform;
+  animation: drawer-in var(--activity-drawer-in) var(--activity-drawer-ease) both;
+}
+
+.closing {
+  animation: drawer-out var(--activity-drawer-out) var(--activity-drawer-ease) both;
+  pointer-events: none;
+}
+
+/* Lying over the page (narrower than 1100px), it lifts off it with a shadow. */
+@media (max-width: 1099px) {
+  .drawer {
+    box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
+  }
 }
 
 @media (max-width: 879px) {
   .drawer {
-    width: 100%;
     border-left: none;
   }
 }
 
 @keyframes drawer-in {
   from {
-    transform: translateX(1.5rem);
-    opacity: 0;
+    transform: translateX(100%);
   }
 }
 
+@keyframes drawer-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* No slide: the drawer is simply there, or gone (the animations stay, a millisecond long, so the
+   close still ends on its animation). */
 @media (prefers-reduced-motion: reduce) {
-  .drawer {
-    animation: none;
+  .drawer,
+  .closing {
+    animation-duration: 1ms;
+  }
+
+  :global(.layout-main) {
+    transition: none;
   }
 }
 

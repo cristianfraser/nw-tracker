@@ -1,4 +1,4 @@
-/* The big desktop's activity feed beside the «Flujos» periods (page-grid.css
+/* A desktop's activity feed beside the «Flujos» periods (page-grid.css
    `.dashboard-flows-feed-row`): a heading like the periods' and at most five one-line rows
    (the server's `ACTIVITY_FEED_LINES`), about the periods' own height. */
 .feed {

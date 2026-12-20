@@ -209,7 +209,7 @@
   flex: 1 1 19rem;
 }
 
-/* The big desktop: the activity feed beside the periods (gap ②), in the pair's first slot. Where
+/* The desktop (both tiers): the activity feed beside the periods (gap ②), in the pair's first slot. Where
    it goes is the pair's width, never the figures': from 24rem (the loaded periods' ~15rem, the gutter
    and ~7rem for the feed's words: the 1440 desktop's 386px rail leaves it ~7,5rem) it stays beside them on one line, taking whatever width they leave
    (its words ellipsed if they must), so neither the figures landing after the loading zeros nor

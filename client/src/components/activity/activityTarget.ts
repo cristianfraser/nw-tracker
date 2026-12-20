@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 /** The Activity page. */
@@ -62,4 +62,33 @@ export function useActivityTarget(): {
 export function sameTarget(a: ActivityTarget | null, b: ActivityTarget): boolean {
   if (a == null || a.kind !== b.kind || a.id !== b.id) return false;
   return a.kind === "job" || (b.kind === "run" && a.unit === b.unit);
+}
+
+/**
+ * What the drawer shows while it opens, stays and closes: the target, kept through the close so the
+ * drawer can slide out with its content before it unmounts (`closing`, then `onClosed`). Another
+ * target replaces the shown one in place.
+ */
+export function useDrawerPresence(target: ActivityTarget | null): {
+  shown: ActivityTarget | null;
+  closing: boolean;
+  onClosed: () => void;
+} {
+  const [shown, setShown] = useState<ActivityTarget | null>(target);
+  const [closing, setClosing] = useState(false);
+  // Adjusted while rendering (React's derived-state pattern): no frame shows the old state.
+  if (target && (!sameTarget(shown, target) || closing)) {
+    setShown(target);
+    setClosing(false);
+  } else if (!target && shown && !closing) {
+    setClosing(true);
+  }
+  return {
+    shown,
+    closing,
+    onClosed: () => {
+      setShown(null);
+      setClosing(false);
+    },
+  };
 }

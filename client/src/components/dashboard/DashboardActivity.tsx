@@ -30,7 +30,7 @@ function jobLineRight(t: TFunction, line: JobLine): { text: string; tone: "run" 
 }
 
 /**
- * The big desktop's activity feed, beside the «Flujos» periods in the rail
+ * The desktop's activity feed (both tiers), beside the «Flujos» periods in the rail
  * (docs/activity-timeline-plan.md §4): the newest open condition, then what runs, what waits and the
  * latest finished jobs, at most five lines, built by the server (`GET /api/activity/feed`) with the
  * linked rail joining jobs that wait for one another. A line opens its job on the Activity page.
