@@ -32,7 +32,7 @@ import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js
  *   but a deploy waits for it; its heartbeat's progress shows on its row until it ends; a failed or
  *   lost one is retried as a new gate job while no later gate or deploy arrived (the deploy that
  *   waited for it aside);
- * - a deploy enqueued while its commit's newest gate is queued, running or done waits for that gate:
+ * - a deploy enqueued while its commit's newest gate is running or done waits for that gate:
  *   while the gate is queued or running the deploy is not due (it drains nothing, never goes stale);
  *   once the gate is done it is an ordinary deploy, whose 15 minutes start when the gate passed; a
  *   gate that ends otherwise (failed, lost, cancelled, superseded) supersedes it at the next tick;
@@ -170,10 +170,10 @@ function modelEnqueue(
   kind: ModelKind,
   incoming: { notBefore: number | null; staleAfter: number | null; manual: boolean }
 ): void {
-  // A deploy waits for its commit's newest gate while that one is queued, running or done (every
-  // job here is for one commit).
+  // A deploy waits for its commit's newest gate while that one is running or done (every job here
+  // is for one commit).
   const gate = kind === "deploy" ? [...m.jobs].reverse().find((j) => j.kind === "deploy.gate") : undefined;
-  const waitsFor = gate && (gate.status === "queued" || gate.status === "running" || gate.status === "done") ? gate.id : null;
+  const waitsFor = gate && ((gate.status === "running" && !lapsed(gate, m.now)) || gate.status === "done") ? gate.id : null;
   const existing = m.jobs.find((j) => j.status === "queued" && dedupeKey(j.kind) === dedupeKey(kind));
   if (existing) {
     expect(id, "coalesced into the queued job of its key").toBe(existing.id);

@@ -49,8 +49,7 @@ A job kind of its own, **`deploy.gate`** («Pruebas»), claimed and run by the d
 The agent used to queue a commit's deploy only once its gate passed, so the queue never showed the
 two together and the Activity rail could not join them. Now the agent queues the deploy right after
 its gate is granted, and the server makes it wait for that gate (`jobs.waits_for`, migration 461;
-`enqueueClaimedJob` links a deploy to its commit's newest gate while that one is queued, running or
-done):
+`enqueueClaimedJob` links a deploy to its commit's newest gate while that one is running or done):
 
 - while the gate is queued or running, the deploy waits `after` it («Starts once Tests #N passes;
   dropped if it fails»): not due, so it drains nothing (ingest runs still start beside the gate) and
@@ -60,8 +59,8 @@ done):
 - a gate that fails, is lost, cancelled or superseded makes the deploy `orphaned`: the executor
   supersedes it, naming the gate;
 - Retry on the failed gate ignores the deploy that waited for it;
-- `--skip-tests` after a failed gate makes a deploy that waits for nothing; with the server down
-  nothing is queued.
+- `--skip-tests` after a failed gate, or with a Retry gate still queued, makes a deploy that waits
+  for nothing; with the server down nothing is queued.
 
 A deploy of this change is made by the agent before it (the deployed checkout's script), so the first
 push after it is the first queued behind its tests.

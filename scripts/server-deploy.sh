@@ -400,7 +400,7 @@ if (( CHECK )); then
   case "$gate" in
     passed) echo "Would enqueue a deploy of $(git rev-parse --short=8 "$old") → $short (its tests passed):" ;;
     failed) echo "Would not deploy $(git rev-parse --short=8 "$old") → $short: its tests failed (--retest tests it again, --skip-tests deploys it untested):" ;;
-    *) echo "Would test $short, then enqueue a deploy of $(git rev-parse --short=8 "$old") → $short if it passes:" ;;
+    *) echo "Would test $short, with a deploy of $(git rev-parse --short=8 "$old") → $short queued behind the tests (dropped if they fail):" ;;
   esac
   echo "$commits"
   exit 0

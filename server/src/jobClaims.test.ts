@@ -202,6 +202,12 @@ describe("a deploy queued behind its tests", () => {
     expect(deploy.waits_for).toBeNull();
     expect(claimNextJob("deploy", "deploy-agent", at(6)).job).toMatchObject({ id: deploy.id, status: "running" });
   });
+  it("waits for nothing beside a Retry gate no run has claimed yet (--skip-tests during a retest)", () => {
+    const { job: gate } = enqueueClaimedJob({ kind: "deploy.gate", sha: SHA_A, reason: "Retry" }, T0);
+    const { job: deploy } = enqueueClaimedJob({ kind: "deploy", sha: SHA_A, reason: "--skip-tests" }, at(1));
+    expect(deploy.waits_for).toBeNull();
+    expect(jobById(gate.id)?.status).toBe("queued");
+  });
 });
 
 describe("/api/jobs", () => {

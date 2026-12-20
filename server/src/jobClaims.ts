@@ -40,13 +40,14 @@ export type ClaimedJobPayload = { sha: string };
 export const DEPLOY_AGENT_ENQUEUED_BY = "deploy-agent";
 
 /**
- * The test gate a commit's deploy waits for: the commit's newest gate job while it is queued,
- * running or done; none when the newest failed, was lost or set aside (a deploy then is one the
- * agent was told to make untested, `--skip-tests`) or the commit has none.
+ * The test gate a commit's deploy waits for: the commit's newest gate job while it is running (the
+ * agent queues the deploy right after the gate is granted) or done; none when the newest is still
+ * queued (a Retry no run has claimed: a `--skip-tests` deploy must not wait for it), failed, was
+ * lost or set aside, or the commit has none.
  */
 function deployGateFor(sha: string): number | null {
   const gate = newestJobForSha("deploy.gate", sha);
-  return gate && (gate.status === "queued" || gate.status === "running" || gate.status === "done") ? gate.id : null;
+  return gate && (gate.status === "running" || gate.status === "done") ? gate.id : null;
 }
 
 /** Enqueue (or move the target of) the agent's queued job of that kind; its dedupe key is the kind. */
