@@ -211,8 +211,7 @@ function unreadBadgeLabel(count: number): string | null {
   return String(count);
 }
 
-/** `showDisplayControls`: the currency and off-hours controls under the brand (not on the demo's About). */
-export function AppSidebar({ showDisplayControls }: { showDisplayControls: boolean }) {
+export function AppSidebar() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const queryClient = useQueryClient();
@@ -353,7 +352,7 @@ export function AppSidebar({ showDisplayControls }: { showDisplayControls: boole
 
   // «NW Tracker» is sticky inside the scroll area (so its scrollbar runs the sidebar's full
   // height) and the display controls sit right under it, scrolled up behind it when they first
-  // appear (a page load; on the demo, once the dashboard moved in): scrolling the sidebar back to
+  // appear (a page load): scrolling the sidebar back to
   // its top reveals them. Keyboard focus scrolls them into view by itself. Not on a phone, where the
   // sidebar is a drawer that starts closed: opening it shows the controls.
   const navRef = useRef<HTMLElement>(null);
@@ -363,10 +362,10 @@ export function AppSidebar({ showDisplayControls }: { showDisplayControls: boole
     const nav = navRef.current;
     const brand = brandRef.current;
     const hideout = hideoutRef.current;
-    if (!showDisplayControls || nav == null || brand == null || hideout == null || nav.scrollTop > 0) return;
+    if (nav == null || brand == null || hideout == null || nav.scrollTop > 0) return;
     if (window.matchMedia(NARROW_VIEWPORT_MEDIA_QUERY).matches) return;
     nav.scrollTop = hideout.getBoundingClientRect().bottom - brand.getBoundingClientRect().bottom;
-  }, [showDisplayControls]);
+  }, []);
 
   return (
     <aside className="app-sidebar" aria-label={t("sidebar.mainNavAria")}>
@@ -381,12 +380,10 @@ export function AppSidebar({ showDisplayControls }: { showDisplayControls: boole
             NW Tracker
           </NavLink>
         </div>
-        <div className={cn(styles.navInner, showDisplayControls && styles.navInnerWithHideout)}>
-          {showDisplayControls ? (
-            <div className={styles.hideout} ref={hideoutRef}>
-              <SidebarDisplayControls />
-            </div>
-          ) : null}
+        <div className={styles.navInner}>
+          <div className={styles.hideout} ref={hideoutRef}>
+            <SidebarDisplayControls />
+          </div>
           <div className={styles.navScroll}>
             {!tree ? (
               <>

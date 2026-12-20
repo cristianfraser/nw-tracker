@@ -30,20 +30,16 @@
   overflow-y: auto;
 }
 
+/* The display controls' hideout: the scroll area is always at least one view plus the hideout
+   tall, so the controls can be scrolled out of sight however short the nav is. */
 .navInner {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  min-height: calc(100% + var(--sidebar-hideout-h));
 }
 
 .navScroll {
   flex: 0 0 auto;
-}
-
-/* The display controls' hideout: the scroll area is always at least one view plus the hideout
-   tall, so the controls can be scrolled out of sight however short the nav is. */
-.navInnerWithHideout {
-  min-height: calc(100% + var(--sidebar-hideout-h));
 }
 
 .hideout {

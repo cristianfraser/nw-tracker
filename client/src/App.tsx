@@ -135,14 +135,12 @@ function AppTree() {
   const { pathname } = useLocation();
   const demoDashboardMovingIn = useDemoDashboardMovingIn();
   const showTicker = !DEMO_BUILD || (pathname !== "/" && !demoDashboardMovingIn);
-  // The currency selector follows the same rule: About shows no dashboard controls.
-  const showDisplayPreferences = showTicker;
 
   return (
     <div className="layout layout--with-sidebar">
         <LiveQuotesStampWatcher />
         <MobileNavDrawer>
-          <AppSidebar showDisplayControls={showDisplayPreferences} />
+          <AppSidebar />
         </MobileNavDrawer>
         {showTicker ? <MarketTickerPanel /> : null}
         <MortgageUfReminderToast />
