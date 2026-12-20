@@ -66,7 +66,7 @@ the order is C1-flipped; focus order follows it.
 2. **Card rows on `m`.** Value, then «Day» and «Month» lines with readable keys (contrast checked, real
    text for VoiceOver, not 9 px grey). The year and total rows and the deposits column are not rendered on
    `m` (they live in the sheet, phase 3). The desktop card is unchanged apart from phase 2.
-3. **Hero sparkline.** The server serves net worth over the chosen window (default 30 days; 1M / 3M / 6M /
+3. **Hero sparkline.** The server serves net worth over the chosen window (default a year; 1M / 3M / 6M /
    1Y, cycled by tapping its label) as a small block (points in the unit, built from the daily series the overview already caches). The client only
    draws it, with no client slicing of the big series (GUIDELINES: the server shapes). It sits on the
    charts' slow clock (`liveChartCadence.ts`).

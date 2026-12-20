@@ -6,6 +6,9 @@
 export const HERO_WINDOWS = ["1m", "3m", "6m", "1y"] as const;
 export type HeroWindow = (typeof HERO_WINDOWS)[number];
 
+/** The window shown before one is chosen: a year, the line's longest view. */
+export const HERO_DEFAULT_WINDOW: HeroWindow = "1y";
+
 /** The days the server is asked for (`GET /api/dashboard/hero-series?days=`). */
 export const HERO_WINDOW_DAYS: Record<HeroWindow, number> = { "1m": 30, "3m": 91, "6m": 182, "1y": 365 };
 

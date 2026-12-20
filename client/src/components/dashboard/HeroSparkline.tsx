@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { allocationBucketColor } from "../../chartColors";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
-import { HERO_WINDOWS, HERO_WINDOW_DAYS, nextHeroWindow, sparklinePaths } from "../../heroSparkline";
+import { HERO_DEFAULT_WINDOW, HERO_WINDOWS, HERO_WINDOW_DAYS, nextHeroWindow, sparklinePaths } from "../../heroSparkline";
 import { useTranslation } from "../../i18n";
 import { useLiveChartValue } from "../../liveChartCadence";
 import { useHeldDashboardHeroSeries } from "../../queries/hooks";
@@ -15,14 +15,14 @@ const STROKE = allocationBucketColor("total_nw");
 
 /**
  * The net-worth hero's sparkline: the server's points for the chosen window (`hero-series`), drawn
- * as a small area line with no axes; its label cycles 1M / 3M / 6M / 1Y (`home.hero`). On the
+ * as a small area line with no axes; its label cycles 1M / 3M / 6M / 1Y (`home.hero`), a year until one is chosen. On the
  * charts' slow clock under live prices (`liveChartCadence.ts`); while its window loads it keeps the
  * line it drew, dimmed (an empty box at its height before the first).
  */
 export function HeroSparkline() {
   const { t } = useTranslation();
   const { displayUnit } = useDisplayPreferences();
-  const { tab: win, setTab } = useSurfaceTab("home.hero", HERO_WINDOWS);
+  const { tab: win, setTab } = useSurfaceTab("home.hero", HERO_WINDOWS, HERO_DEFAULT_WINDOW);
   const days = HERO_WINDOW_DAYS[win];
   const q = useHeldDashboardHeroSeries("home.hero", displayUnit, days, true);
   const values = useMemo(() => q.data?.points.map((p) => p.value) ?? null, [q.data]);

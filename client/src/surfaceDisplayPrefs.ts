@@ -234,11 +234,13 @@ export function useSurfaceLiquidatedOpen(surfaceId: string | null): {
  */
 export function useSurfaceTab<T extends string>(
   surfaceId: string | null,
-  options: readonly T[]
+  options: readonly T[],
+  /** The tab before any choice is stored; the first option when omitted. */
+  defaultTab?: T
 ): { tab: T; setTab: (tab: T) => void } {
   const [stored, write] = useStoredSurface(surfaceId);
   const setTab = useCallback((tab: T) => write({ tab }), [write]);
-  const tab = options.find((o) => o === stored.tab) ?? options[0];
+  const tab = options.find((o) => o === stored.tab) ?? defaultTab ?? options[0];
   if (tab === undefined) throw new Error("useSurfaceTab: no options");
   return { tab, setTab };
 }
