@@ -220,7 +220,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-xs);
-  padding-block: 0.5rem;
+  padding-block: 0.35rem;
   padding-inline: var(--top-strip-inline, 0.75rem);
   font-size: var(--font-size-prose-sm);
   color: inherit;
@@ -243,9 +243,12 @@
   background: var(--warning);
 }
 
+/* Its own line height: the ellipsis's `overflow: hidden` clips at the line box, which would cut the
+   descenders off at the line height of 1 the banner inherits. */
 .bannerText {
   flex: 1 1 auto;
   min-width: 0;
+  line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
