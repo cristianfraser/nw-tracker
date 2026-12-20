@@ -24,6 +24,11 @@
     padding-inline-end: var(--activity-drawer-w);
     transition-duration: var(--activity-drawer-in);
   }
+
+  /* Leaving the Activity page with the drawer open: the next page takes its width at once. */
+  :global(html[data-activity-drawer-instant] .layout-main) {
+    transition: none;
+  }
 }
 
 @media (max-width: 879px) {

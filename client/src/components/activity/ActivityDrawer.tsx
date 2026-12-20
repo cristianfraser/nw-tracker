@@ -49,6 +49,21 @@ export function ActivityDrawer({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, closing]);
+  // Leaving the page with the drawer open hands the room back at once: the next page lays out at its
+  // own width, never easing out of this one's. Declared before the effect below, so its cleanup
+  // runs first on unmount; a close on the page (`closing`) still eases.
+  useEffect(
+    () => () => {
+      const html = document.documentElement;
+      if (!html.hasAttribute("data-activity-drawer")) return;
+      html.setAttribute("data-activity-drawer-instant", "");
+      html.removeAttribute("data-activity-drawer");
+      // The column takes its width without a transition before the flag goes.
+      void document.querySelector(".layout-main")?.getBoundingClientRect();
+      html.removeAttribute("data-activity-drawer-instant");
+    },
+    []
+  );
   // While open, a wide screen gives the drawer its room (the page column's padding, eased like the
   // slide); it is handed back as the close starts, so the page widens as the drawer leaves.
   useEffect(() => {
