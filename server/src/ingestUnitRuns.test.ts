@@ -63,7 +63,7 @@ describe("running one unit of a poll", () => {
     const again = enqueueIngestUnitRun("nightly", "afc", AT);
     expect(again.coalesced).toBe(true);
     expect(again.job.id).toBe(a.job.id);
-    expect(enqueueIngestUnitRun("hourly", "mail", AT).job.id).not.toBe(a.job.id);
+    expect(enqueueIngestUnitRun("mail", "mail", AT).job.id).not.toBe(a.job.id);
     expect(() => enqueueIngestUnitRun("hourly", "afc", AT)).toThrow(/No unit afc in the hourly poll/);
     expect(jobById(a.job.id)).toMatchObject({ kind: "ingest.unit", enqueued_by: "manual", stale_after: null });
     expect(startManualIngestUnitRun("nightly", "afc", AT, false)).toMatchObject({ status: "refused", reason: "scheduler_off" });
@@ -112,7 +112,7 @@ describe("running one unit of a poll", () => {
     }
     clear();
     const f = feeder();
-    enqueueIngestUnitRun("hourly", "mail", AT);
+    enqueueIngestUnitRun("mail", "mail", AT);
     await jobQueueTick(AT, { request: f.request, notified: new Set() });
     expect([f.requests[0]!.santander_fetch, f.requests[0]!.lider_fetch, f.requests[0]!.metlife_read, f.requests[0]!.santander_promos_fetch]).toEqual([null, null, null, null]);
   });

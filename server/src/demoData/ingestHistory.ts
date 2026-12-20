@@ -26,7 +26,7 @@
  *
  * Deterministic: each month draws from its own stream (`stream(seed, "<month>|ingest")`).
  */
-import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, ingestRunShapeProblem, type IngestRunUnit, type IngestRunUnitSkip, type RunUnitDescription } from "nw-tracker-contracts";
+import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, MAIL_POLL_UNITS, ingestRunShapeProblem, type IngestPollKind, type IngestRunUnit, type IngestRunUnitSkip, type RunUnitDescription } from "nw-tracker-contracts";
 import { loadCreditCardCupos } from "../cards/config.js";
 import { applyBankAccountBalances, ledgerBalanceInOwnCurrency } from "../bankAccountBalances.js";
 import { ccOwedByCurrency, ccOwedTotalIn } from "../ccOwedByCurrency.js";
@@ -201,13 +201,24 @@ const DEMO_NIGHTLY_STEPS: Readonly<Record<string, readonly string[]>> = {
 };
 
 const DEMO_HOURLY_STEPS: Readonly<Record<string, readonly string[]>> = {
-  mail: ["Santander e-mail documents", "BCI statement e-mail", "fetch broker e-mail"],
   santander: ["Santander balance poll"],
   "lider-fetch": ["fetch Lider BCI (hourly)"],
   "lider-import": ["Lider BCI movements (hourly)"],
-  imports: ["inbox pipeline", "CC bank cupo check (Lider BCI)"],
+  imports: ["CC bank cupo check (Lider BCI)"],
+  transfers: ["Pair transfer notices", "Book incoming wires"],
+};
+
+const DEMO_MAIL_STEPS: Readonly<Record<string, readonly string[]>> = {
+  mail: ["Santander e-mail documents", "BCI statement e-mail"],
+  imports: ["inbox pipeline"],
   transfers: ["Transfer mails"],
 };
+
+const POLL_DEMO = {
+  nightly: { table: DAILY_POLL_UNITS, steps: DEMO_NIGHTLY_STEPS },
+  hourly: { table: HOURLY_POLL_UNITS, steps: DEMO_HOURLY_STEPS },
+  mail: { table: MAIL_POLL_UNITS, steps: DEMO_MAIL_STEPS },
+} as const;
 
 /** What a unit the demo does not simulate says about itself. */
 const NOT_SIMULATED = "not simulated on the demo";
@@ -219,12 +230,12 @@ const NOT_SIMULATED = "not simulated on the demo";
  * skipped as «not simulated on the demo». A step in no unit, or a skip for an unknown unit, throws.
  */
 export function demoRunShape(
-  kind: "nightly" | "hourly",
+  kind: IngestPollKind,
   steps: readonly DailyRunStep[],
   skipped: Readonly<Record<string, IngestRunUnitSkip[]>> = {}
 ): { units: IngestRunUnit[]; steps: DailyRunStep[] } {
-  const table: Readonly<Record<string, RunUnitDescription>> = kind === "nightly" ? DAILY_POLL_UNITS : HOURLY_POLL_UNITS;
-  const stepUnits = kind === "nightly" ? DEMO_NIGHTLY_STEPS : DEMO_HOURLY_STEPS;
+  const table: Readonly<Record<string, RunUnitDescription>> = POLL_DEMO[kind].table;
+  const stepUnits: Readonly<Record<string, readonly string[]>> = POLL_DEMO[kind].steps;
   const ids = Object.keys(table);
   for (const id of [...Object.keys(stepUnits), ...Object.keys(skipped)]) if (!table[id]) throw new Error(`demo ingest: unknown unit ${id}`);
   const unitOf = new Map(Object.entries(stepUnits).flatMap(([id, labels]) => labels.map((label) => [label, id] as const)));
@@ -248,7 +259,7 @@ export function demoRunShape(
 }
 
 export type RunPlan = {
-  kind: "nightly" | "hourly";
+  kind: IngestPollKind;
   slot: Date;
   reason: string;
   steps: DailyRunStep[];
@@ -326,27 +337,12 @@ function liderSkipReason(slot: Date): string {
 const OVERSIZED_MAIL_NOTICE =
   "Santander documents: not fetched — Condiciones.pdf is 31 MB, over the 25 MB bound of a mail under an unknown subject";
 
-export function hourlyPlan(
-  r: Rng,
-  slot: Date,
-  docs: readonly MailDoc[],
-  balancePoll: boolean,
-  mailFails: boolean,
-  oversizedMail: boolean,
-  lider: Rng | null
-): RunPlan {
-  const failing = mailFails ? r.pick(["Santander e-mail documents", "Transfer mails"] as const) : null;
-  const has = (label: MailDoc["label"]) => docs.some((d) => d.label === label);
+/** The hourly poll: the bank's balance poll and Lider BCI's card site, and the settles of the stored notices. */
+export function hourlyPlan(r: Rng, slot: Date, balancePoll: boolean, lider: Rng | null): RunPlan {
   const steps: DailyRunStep[] = [
-    {
-      ...step(r, "Santander e-mail documents", has("Santander e-mail documents") ? 5 : 2, has("Santander e-mail documents") ? 9 : 5, failing !== "Santander e-mail documents"),
-      ...(oversizedMail ? { notices: [OVERSIZED_MAIL_NOTICE] } : {}),
-    },
-    step(r, "BCI statement e-mail", has("BCI statement e-mail") ? 4 : 1.5, has("BCI statement e-mail") ? 7 : 4),
-    step(r, "fetch broker e-mail", 2, 4),
     ...(balancePoll ? [step(r, "Santander balance poll", 24, 37)] : []),
-    ...(docs.length > 0 ? [step(r, "inbox pipeline", 14, 38)] : []),
-    step(r, "Transfer mails", 3, 7, failing !== "Transfer mails"),
+    step(r, "Pair transfer notices", 1, 3),
+    step(r, "Book incoming wires", 1, 2),
   ];
   // Lider BCI: the server's own answer for this slot decides (a step when it asks, its reason when
   // it does not); the demo reads the card site exactly where it polls the bank.
@@ -361,25 +357,57 @@ export function hourlyPlan(
       skipped["lider-import"] = [{ label: "Lider BCI movements (hourly)", reason: LIDER_NOT_READ }];
     }
   }
-  // What the imports unit finds nothing to do for (`runHourlyPoll`): the demo's mail holds no
-  // broker, Fintual Acciones or Apple document, and the inbox pipeline runs only for a staged one.
-  skipped.imports = [
-    ...(docs.length > 0 ? [] : [{ label: "inbox pipeline", reason: "nothing new staged" }]),
-    { label: "Fintual e-mail movements (apply)", reason: "no new broker mail" },
-    { label: "Racional e-mail movements (apply)", reason: "no new broker mail" },
-    { label: "Fintual Acciones dividend breakdowns (apply)", reason: "no new document" },
-    { label: "Apple receipts", reason: "no new mail" },
-  ];
+  // What the imports unit finds nothing to do for (`runHourlyPoll`): no checking listing, no photo.
+  skipped.imports = [{ label: "inbox pipeline", reason: "nothing new staged" }];
   return {
     kind: "hourly",
     slot,
     reason: ":30 slot, on time",
     steps,
-    activity: docs.length > 0,
+    activity: false,
     santander: balancePoll
       ? { request: "balance-poll", reason: "hourly: the bank's balances against the app", outcome: "ok" }
       : { request: null, reason: null, outcome: null },
     // The server's own words for a poll it left out.
+    skipped,
+  };
+}
+
+/** What the mail poll records for a command the probe did not find due (`runMailPoll`). */
+const MAIL_NOT_DUE = "no new mail from its senders";
+
+/**
+ * The mail poll minutes after a document's mail landed (`mailPoll.ts`): the fetchers the probe
+ * found due, what they staged imported in the same run.
+ */
+export function mailPlan(r: Rng, slot: Date, docs: readonly MailDoc[], mailFails: boolean, oversizedMail: boolean): RunPlan {
+  const failing = mailFails ? r.pick(["Santander e-mail documents", "Transfer mails"] as const) : null;
+  const has = (label: MailDoc["label"]) => docs.some((d) => d.label === label);
+  const santanderDue = has("Santander e-mail documents") || failing === "Santander e-mail documents" || oversizedMail;
+  const steps: DailyRunStep[] = [
+    ...(santanderDue
+      ? [{ ...step(r, "Santander e-mail documents", has("Santander e-mail documents") ? 5 : 2, has("Santander e-mail documents") ? 9 : 5, failing !== "Santander e-mail documents"), ...(oversizedMail ? { notices: [OVERSIZED_MAIL_NOTICE] } : {}) }]
+      : []),
+    ...(has("BCI statement e-mail") ? [step(r, "BCI statement e-mail", 4, 7)] : []),
+    ...(docs.length > 0 ? [step(r, "inbox pipeline", 14, 38)] : []),
+    ...(failing === "Transfer mails" ? [step(r, "Transfer mails", 3, 7, false)] : []),
+  ];
+  const skipped: Record<string, IngestRunUnitSkip[]> = {
+    mail: [
+      ...(santanderDue ? [] : [{ label: "Santander e-mail documents", reason: MAIL_NOT_DUE }]),
+      ...(has("BCI statement e-mail") ? [] : [{ label: "BCI statement e-mail", reason: MAIL_NOT_DUE }]),
+    ],
+    imports: docs.length > 0 ? [] : [{ label: "inbox pipeline", reason: "nothing new staged" }],
+    ...(failing === "Transfer mails" ? {} : { transfers: [{ label: "Transfer mails", reason: MAIL_NOT_DUE }] }),
+  };
+  for (const [k, v] of Object.entries(skipped)) if (v.length === 0) delete skipped[k];
+  return {
+    kind: "mail",
+    slot,
+    reason: `mail due: ${santanderDue ? "santander-docs (new mail (1))" : "lider-statements (new mail (1))"}`,
+    steps,
+    activity: docs.length > 0,
+    santander: { request: null, reason: null, outcome: null },
     skipped,
   };
 }
@@ -389,8 +417,8 @@ function writeRun(plan: RunPlan, r: Rng, onStarted: (start: Date, jobId: number)
   const enqueuedAt = new Date(plan.slot.getTime() + r.int(1, 25) * 1000);
   const { job } = enqueueJob(
     {
-      kind: plan.kind === "nightly" ? "ingest.nightly" : "ingest.hourly",
-      dedupe_key: plan.kind === "nightly" ? "ingest.nightly" : "ingest.hourly",
+      kind: `ingest.${plan.kind}`,
+      dedupe_key: `ingest.${plan.kind}`,
       payload: { slot: plan.slot.toISOString() },
       enqueued_by: SCHEDULER_ENQUEUED_BY,
       reason: plan.reason,
@@ -507,7 +535,7 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
         if (seenSlots.has(slot.getTime())) continue;
         seenSlots.add(slot.getTime());
         const arrived = arrivals.get(`${ymd} ${String(hour).padStart(2, "0")}`) ?? [];
-        // The daily slot runs the nightly instead of that hour's poll; the mail it would have read waits for the next one.
+        // The daily slot runs the nightly instead of that hour's poll; the mail that hour waits for the next hour's mail run.
         if (hour === DAILY_SLOT_HOUR_CHILE) {
           writeNightly();
           carried = arrived;
@@ -515,10 +543,12 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
         }
         const docs = [...carried, ...arrived];
         carried = [];
-        const balancePoll = true;
         // Last day, 09:30: a PDF the inbox holds — the one finding «Needs attention» shows.
         const oversizedMail = ymd === lastNight && hour === 9;
-        writeRun(hourlyPlan(r, slot, docs, balancePoll, r.chance(1 / 240), oversizedMail, liderStream(`hourly|${hour}`)), r, () => {});
+        const mailFails = r.chance(1 / 240);
+        // The mail poll runs minutes after the hour's mail (the probe's two-minute grid), before the :30 poll.
+        if (docs.length > 0 || mailFails || oversizedMail) writeRun(mailPlan(r, new Date(slot.getTime() - 20 * 60_000), docs, mailFails, oversizedMail), r, () => {});
+        writeRun(hourlyPlan(r, slot, true, liderStream(`hourly|${hour}`)), r, () => {});
       }
     }
     db.prepare(

@@ -10,8 +10,8 @@ function run(id: number, finished: string, steps: DailyRunStep[]): IngestRunRow 
 
 describe("buildIngestCatalog", () => {
   it("lists every declared unit, with no history when nothing ran", () => {
-    const c = buildIngestCatalog({ nightly: [], hourly: [] });
-    expect(c.polls.map((p) => p.kind)).toEqual(["nightly", "hourly"]);
+    const c = buildIngestCatalog({ nightly: [], hourly: [], mail: [] });
+    expect(c.polls.map((p) => p.kind)).toEqual(["nightly", "hourly", "mail"]);
     expect(c.polls[0]!.units.map((u) => u.id)).toEqual(Object.keys(DAILY_POLL_UNITS));
     expect(c.polls[1]!.units.map((u) => u.id)).toEqual(Object.keys(HOURLY_POLL_UNITS));
     expect(c.polls[0]!.units.every((u) => u.last === null && u.last_ok === null && u.steps.length === 0)).toBe(true);
@@ -28,7 +28,7 @@ describe("buildIngestCatalog", () => {
       { label: "Fetch B", ok: true, seconds: 5, unit: "mail" },
       { label: "Retired", ok: true, seconds: 1, unit: "no-such-unit" },
     ]);
-    const mail = buildIngestCatalog({ nightly: [newest, older], hourly: [] }).polls[0]!.units.find((u) => u.id === "mail")!;
+    const mail = buildIngestCatalog({ nightly: [newest, older], hourly: [], mail: [] }).polls[0]!.units.find((u) => u.id === "mail")!;
     expect(mail.last).toMatchObject({ run_id: 3, ok: false, seconds: 10 });
     expect(mail.last_ok).toMatchObject({ run_id: 2, ok: true, seconds: 8 });
     const b = mail.steps.find((s) => s.label === "Fetch B")!;

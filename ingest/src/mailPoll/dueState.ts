@@ -1,0 +1,131 @@
+/**
+ * The mail poll's state: which mail commands are due, kept in `cfraser/mail-cursor/probe.json`
+ * (written temp + rename). The probe (`probe.ts`) adds what new mail matched; a mail run clears a
+ * command only when that command succeeded (`recordMailRunOutcomes`). The probe is an accelerator:
+ * every command is also due when its last good run is `MAIL_ATOM_FLOOR_MINUTES` old, so a probe
+ * that misses a mail costs at most the old hourly cadence.
+ *
+ * The pure functions take and return a state; the caller reads and writes the file.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import { parseJsonWith } from "nw-tracker-contracts/formats/json";
+import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
+import { MAIL_POLL_ROUTES, type MailPollAtomId } from "./routes.js";
+
+/** A command whose last good run in the mail poll is this old (or that never ran) is due. */
+export const MAIL_ATOM_FLOOR_MINUTES = 60;
+
+/** How long the probe remembers the UIDs it passed and the UIDs a run handled (covers Gmail's search-index lag). */
+export const MAIL_PROBE_MEMORY_MINUTES = 20;
+
+const isoSchema = z.string().refine((s) => !Number.isNaN(Date.parse(s)), "not an ISO instant");
+const uidSchema = z.number().int().positive();
+
+const mailDueStateSchema = z
+  .object({
+    version: z.literal(1),
+    uid_validity: z.string().nullable(),
+    /** The highest All Mail UID the probe has looked at. */
+    through_uid: z.number().int().nonnegative(),
+    /** `through_uid` as it stood at recent probes: the Gmail-query routes search from ~15 minutes back. */
+    uid_marks: z.array(z.object({ at: isoSchema, uid: z.number().int().nonnegative() }).strict()),
+    /** New mail matched to a command and not yet handled by a good run. */
+    matched: z.record(z.string(), z.object({ since: isoSchema, uids: z.array(uidSchema) }).strict()),
+    /** UIDs a good run handled recently: a Gmail-query search that sees them again must not match them twice. */
+    handled_uids: z.record(z.string(), z.array(z.object({ uid: uidSchema, at: isoSchema }).strict())),
+    /** The command's last good run in the mail poll. */
+    last_ok: z.record(z.string(), isoSchema),
+  })
+  .strict();
+export type MailDueState = z.infer<typeof mailDueStateSchema>;
+
+export type DueAtom = { atom: MailPollAtomId; reason: string };
+
+export function emptyMailDueState(): MailDueState {
+  return { version: 1, uid_validity: null, through_uid: 0, uid_marks: [], matched: {}, handled_uids: {}, last_ok: {} };
+}
+
+export function mailDueStateFile(): string {
+  return path.join(resolveCfraserDir(), "mail-cursor", "probe.json");
+}
+
+/** The state on file; a missing file is the empty state, an unreadable one throws. */
+export function readMailDueState(): MailDueState {
+  const file = mailDueStateFile();
+  if (!fs.existsSync(file)) return emptyMailDueState();
+  return parseJsonWith(mailDueStateSchema, fs.readFileSync(file, "utf8"), file);
+}
+
+export function writeMailDueState(state: MailDueState): void {
+  const file = mailDueStateFile();
+  ensureDir(path.dirname(file));
+  writeFileAtomic(file, `${JSON.stringify(mailDueStateSchema.parse(state))}\n`);
+}
+
+const ALL_ATOMS = Object.keys(MAIL_POLL_ROUTES) as MailPollAtomId[];
+
+/** The commands due at `now`: new mail matched, else never ran, else last good run at least the floor ago. */
+export function dueAtoms(state: MailDueState, now: Date, atoms: readonly MailPollAtomId[] = ALL_ATOMS): DueAtom[] {
+  const out: DueAtom[] = [];
+  for (const atom of atoms) {
+    const matched = state.matched[atom];
+    if (matched) {
+      out.push({ atom, reason: `new mail (${matched.uids.length})` });
+      continue;
+    }
+    const ok = state.last_ok[atom];
+    if (ok === undefined) {
+      out.push({ atom, reason: "never ran in the mail poll" });
+      continue;
+    }
+    const minutes = Math.floor((now.getTime() - Date.parse(ok)) / 60_000);
+    if (minutes >= MAIL_ATOM_FLOOR_MINUTES) out.push({ atom, reason: `last good run ${minutes} min ago` });
+  }
+  return out;
+}
+
+function trimHandled(handled: { uid: number; at: string }[], now: Date): { uid: number; at: string }[] {
+  const from = now.getTime() - MAIL_PROBE_MEMORY_MINUTES * 60_000;
+  return handled.filter((h) => Date.parse(h.at) >= from);
+}
+
+/** A command's run ended: a good one clears its matches (remembering their UIDs), a failed one leaves it due. */
+export function markAtomRan(state: MailDueState, atom: MailPollAtomId, ok: boolean, at: Date): MailDueState {
+  if (!ok) return state;
+  const { [atom]: matched, ...matchedRest } = state.matched;
+  const handled = trimHandled(
+    [...(state.handled_uids[atom] ?? []), ...(matched?.uids ?? []).map((uid) => ({ uid, at: at.toISOString() }))],
+    at
+  );
+  return {
+    ...state,
+    matched: matchedRest,
+    handled_uids: { ...state.handled_uids, [atom]: handled },
+    last_ok: { ...state.last_ok, [atom]: at.toISOString() },
+  };
+}
+
+/** Merge newly matched UIDs into `matched` (deduped; a command already matched keeps its earliest `since`). */
+export function noteMatches(state: MailDueState, matches: ReadonlyMap<MailPollAtomId, readonly number[]>, now: Date): MailDueState {
+  const matched = { ...state.matched };
+  for (const [atom, uids] of matches) {
+    if (uids.length === 0) continue;
+    const prev = matched[atom];
+    matched[atom] = { since: prev?.since ?? now.toISOString(), uids: [...new Set([...(prev?.uids ?? []), ...uids])].sort((a, b) => a - b) };
+  }
+  return { ...state, matched };
+}
+
+/** What the runner reads at the start of a mail run: the commands due now (it does not probe again). */
+export function currentDueAtoms(now: Date): DueAtom[] {
+  return dueAtoms(readMailDueState(), now);
+}
+
+/** What the runner records after a mail run: each command's outcome. */
+export function recordMailRunOutcomes(outcomes: readonly { atom: MailPollAtomId; ok: boolean }[], at: Date): void {
+  let state = readMailDueState();
+  for (const o of outcomes) state = markAtomRan(state, o.atom, o.ok, at);
+  writeMailDueState(state);
+}

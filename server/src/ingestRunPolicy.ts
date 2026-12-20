@@ -54,12 +54,18 @@ export function hourlySlotAtOrBefore(now: Date): Date {
 }
 
 /** The next slot of each kind strictly after `now` (the nightly ±1 h across a DST change is fine for display). */
+const MAIL_PROBE_MS = 2 * 60_000;
+function nextAlignedMailProbe(now: Date): number {
+  return Math.floor(now.getTime() / MAIL_PROBE_MS) * MAIL_PROBE_MS + MAIL_PROBE_MS;
+}
+
 export function nextIngestSlotsAfter(now: Date): Record<IngestPollKind, Date> {
   const nightly = nightlySlotAtOrBefore(new Date(now.getTime() + 24 * HOUR_MS));
   const nextGrid = hourlySlotAtOrBefore(now).getTime() + HOUR_MS;
   // The daily slot is the nightly's: the next hourly poll is the slot after it.
   const hourly = new Date(nextGrid === nightlySlotAtOrBefore(new Date(nextGrid)).getTime() ? nextGrid + HOUR_MS : nextGrid);
-  return { hourly, nightly };
+  // The mail poll has no slot: it runs when its probe finds mail (`ingestMailProbe.ts`), within minutes.
+  return { hourly, nightly, mail: new Date(nextAlignedMailProbe(now)) };
 }
 
 export type IngestSchedulerInputs = {

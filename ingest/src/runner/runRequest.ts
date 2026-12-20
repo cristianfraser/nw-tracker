@@ -18,7 +18,9 @@ import { INGEST_JOB_ENV } from "../serverApi.js";
 import { lastRunAt } from "../runGuard.js";
 import { lastSuccessfulSantanderFetchAt } from "../santander/fetchHistory.js";
 import { santanderLoginLatch } from "../santander/loginLatch.js";
+import { currentDueAtoms, recordMailRunOutcomes } from "../mailPoll/dueState.js";
 import { runHourlyPoll } from "./hourlyPoll.js";
+import { runMailPoll } from "./mailPoll.js";
 import { liderVeto, readLiderState, recordLiderFetch } from "./liderState.js";
 import { runDailyPoll } from "./dailyPoll.js";
 import { readRunGates, type RunGates } from "./runGates.js";
@@ -29,8 +31,8 @@ import { logStamp, processStepRunner, type StepRunner } from "./steps.js";
  * carries. The service's runners are the only runners.
  */
 
-const LOG_BY_KIND = { nightly: "daily-poll.log", hourly: "hourly-poll.log" } as const;
-/** The hourly poll log rotates at 5 MB (24 runs a day), one generation kept. */
+const LOG_BY_KIND = { nightly: "daily-poll.log", hourly: "hourly-poll.log", mail: "mail-poll.log" } as const;
+/** The hourly and mail poll logs rotate at 5 MB, one generation kept. */
 const HOURLY_LOG_ROTATE_BYTES = 5 * 1024 * 1024;
 
 /** The bank facts the server decides the next balance poll from. */
@@ -77,7 +79,7 @@ function groceryInboxCount(): number {
 
 function openRunLog(kind: IngestPollKind): number {
   const file = path.join(resolveCfraserDir(), LOG_BY_KIND[kind]);
-  if (kind === "hourly" && fs.existsSync(file) && fs.statSync(file).size > HOURLY_LOG_ROTATE_BYTES) {
+  if (kind !== "nightly" && fs.existsSync(file) && fs.statSync(file).size > HOURLY_LOG_ROTATE_BYTES) {
     fs.renameSync(file, `${file}.1`);
   }
   return fs.openSync(file, "a");
@@ -148,7 +150,14 @@ export async function runRequestedRun(
             })),
             activity: false,
           }
-        : await runHourlyPoll(x, {
+        : poll === "mail"
+          ? await runMailPoll(x, {
+              ...shared,
+              manual,
+              due: new Map(currentDueAtoms(new Date()).map((d) => [d.atom, d.reason])),
+              recordOutcomes: (outcomes) => recordMailRunOutcomes(outcomes, new Date()),
+            })
+          : await runHourlyPoll(x, {
             ...shared,
             santanderFetch: request.santander_fetch,
             santanderSkip: request.santander_skip,

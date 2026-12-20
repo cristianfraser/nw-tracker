@@ -3,37 +3,13 @@ import os from "node:os";
 import path from "node:path";
 import type { IngestRunUnit } from "nw-tracker-contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { StepResult } from "../stepResult.js";
 import { runHourlyPoll, type HourlyPollOptions } from "./hourlyPoll.js";
 import { runDailyPoll, type DailyPollOptions } from "./dailyPoll.js";
 import { liderVeto, readLiderState, recordLiderFetch } from "./liderState.js";
 import { INGEST_JOB_ENV, stepJobId } from "../serverApi.js";
 import { runStepEnv, santanderVeto } from "./runRequest.js";
-import { runStepRecord, skipLine, type StepRunner } from "./steps.js";
-
-/**
- * A runner that executes nothing: records each ingest command («script args»), plays the given
- * step results (keyed by script, or by «server-task <task>») and failures.
- */
-function fakeRunner(results: Record<string, StepResult> = {}, failing: string[] = [], codes: Record<string, number> = {}) {
-  const calls: string[] = [];
-  const notes: string[] = [];
-  const x: StepRunner = {
-    steps: [],
-    note: (m) => void notes.push(m),
-    skip: (label, reason) => void notes.push(skipLine(label, reason)),
-    async step(label, command) {
-      calls.push([command.script, ...command.args].join(" "));
-      const key = command.script === "server-task" ? `server-task ${command.args[0]}` : command.script;
-      const code = codes[key] ?? (failing.includes(key) ? 1 : 0);
-      const ok = code === 0;
-      const record = { label, ok, seconds: 0 };
-      x.steps.push(record);
-      return { ok, code, timedOut: false, result: results[key] ?? {}, record };
-    },
-  };
-  return { x, calls, notes };
-}
+import { runStepRecord } from "./steps.js";
+import { fakeRunner } from "./testRunner.js";
 
 const NIGHTLY: DailyPollOptions = {
   dryRun: false,
@@ -230,91 +206,31 @@ const HOURLY: HourlyPollOptions = {
   lanes: { parallel: false, parallelBankSessions: false },
 };
 
+const SETTLES = ["server-task transfer_notices_settle", "server-task incoming_wires_settle"];
+const TAIL = ["track:shipments", "import:fintual-wallet --apply", "fetch:santander-promos"];
+
 describe("runHourlyPoll", () => {
-  it("fetches mail only, and imports nothing in a quiet hour", async () => {
-    const { x, calls, notes } = fakeRunner({ "fetch:emails": { staged: 0 } });
+  it("fetches no mail, and in a quiet hour only settles, tracks carriers and reads the wallet and promotions", async () => {
+    const { x, calls, notes } = fakeRunner();
     expect(await runHourlyPoll(x, HOURLY)).toEqual({ santander: null, lider: null, activity: false });
-    expect(calls).toEqual([
-      "fetch:santander-docs",
-      "fetch:lider-statements",
-      "fetch:lider-boletas",
-      "fetch:fintual-docs",
-      "fetch:apple-mail",
-      "fetch:emails",
-      "import:transfer-mails",
-      "server-task transfer_notices_settle",
-      "server-task incoming_wires_settle",
-      "import:utility-bills",
-      "import:metlife-receipts",
-      "import:shipment-mails",
-      "track:shipments",
-      "import:fintual-wallet --apply",
-      "fetch:santander-promos",
-    ]);
+    expect(calls).toEqual([...SETTLES, ...TAIL]);
     expect(notes).toContain("=== inbox pipeline (skipped — nothing new staged)");
     expect(notes).toContain("=== Follow utility bills (skipped — no bank lines landed this hour)");
   });
 
-  it("imports what the hour staged", async () => {
-    const { x, calls } = fakeRunner({
-      "fetch:santander-docs": { staged: 2 },
-      "fetch:emails": { staged: 1 },
-    });
-    expect((await runHourlyPoll(x, HOURLY)).activity).toBe(true);
-    expect(calls.slice(6)).toEqual([
-      "import:cfraser-inbox",
-      "import:fintual-emails --apply",
-      "import:racional-emails --apply",
-      "import:transfer-mails",
-      "server-task transfer_notices_settle",
-      "server-task incoming_wires_settle",
-      "import:utility-bills",
-      "server-task utility_bills_settle --no-alarms",
-      "import:metlife-receipts",
-      "import:shipment-mails",
-      "track:shipments",
-      "import:fintual-wallet --apply",
-      "fetch:santander-promos",
-    ]);
-    expect(x.steps.map((s) => s.label)).toEqual(expect.arrayContaining(["Pair transfer notices", "Follow utility bills"]));
-  });
-
-  it("crawls Racional the hour its mail import asks for it, lifting the gap on a manual run", async () => {
-    for (const manual of [false, true]) {
-      const { x, calls } = fakeRunner({ "fetch:emails": { staged: 1 }, "import:racional-emails": { read_brokers: ["racional"] } });
-      await runHourlyPoll(x, { ...HOURLY, manual });
-      const at = calls.indexOf("import:racional-emails --apply");
-      expect(at).toBeGreaterThan(-1);
-      expect(calls).toContain(`fetch:racional${manual ? " --min-interval=0" : ""}`);
-      expect(calls.indexOf("import:racional-movements --apply")).toBeGreaterThan(at);
-    }
-    // Broker mail that asks for no crawl: the unit records its skip.
-    const quiet = fakeRunner({ "fetch:emails": { staged: 1 } });
-    await runHourlyPoll(quiet.x, HOURLY);
-    expect(quiet.calls.some((c) => c.startsWith("fetch:racional"))).toBe(false);
-  });
-
-  it("counts a movement written from a transfer mail as activity", async () => {
-    const { x } = fakeRunner({
-      "fetch:emails": { staged: 0 },
-      "import:transfer-mails": { inserted: 1 },
-    });
-    expect((await runHourlyPoll(x, HOURLY)).activity).toBe(true);
-  });
-
   it("settles the stored notices and wires every hour, and bills when bank lines landed, without the overdue alarm, which stays the nightly's", async () => {
-    // The inbox pipeline ran: charges may have landed, so the stored bills are followed.
-    const { x } = fakeRunner({ "fetch:emails": { staged: 0 }, "fetch:santander-docs": { staged: 1 } });
-    await runHourlyPoll(x, HOURLY);
+    // A grocery photo ran the inbox pipeline: charges may have landed, so the stored bills are followed.
+    const { x, calls } = fakeRunner();
+    await runHourlyPoll(x, { ...HOURLY, groceryInboxCount: () => 1 });
     const labels = x.steps.map((s) => s.label);
-    expect(labels.indexOf("Pair transfer notices")).toBe(labels.indexOf("Transfer mails") + 1);
-    expect(labels.indexOf("Book incoming wires")).toBe(labels.indexOf("Transfer mails") + 2);
-    expect(labels.indexOf("Follow utility bills")).toBe(labels.indexOf("Utility bill mails") + 1);
+    expect(labels.indexOf("Pair transfer notices")).toBeGreaterThan(-1);
+    expect(labels.indexOf("Book incoming wires")).toBe(labels.indexOf("Pair transfer notices") + 1);
+    expect(calls).toEqual(["import:cfraser-inbox", ...SETTLES, "server-task utility_bills_settle --no-alarms", ...TAIL]);
+    expect(labels).toContain("Follow utility bills");
     const dry = fakeRunner();
     await runHourlyPoll(dry.x, { ...HOURLY, dryRun: true });
     expect(dry.calls).toEqual(
       expect.arrayContaining([
-        "import:transfer-mails --dry-run",
         "server-task transfer_notices_settle --dry-run",
         "server-task incoming_wires_settle --dry-run",
         "server-task utility_bills_settle --no-alarms --dry-run",
@@ -329,67 +245,63 @@ describe("runHourlyPoll", () => {
 
   it("counts what the settle tasks wrote as activity: movements from mail, wires booked, bills filed", async () => {
     for (const task of ["server-task transfer_notices_settle", "server-task incoming_wires_settle"]) {
-      const { x } = fakeRunner({ "fetch:emails": { staged: 0 }, [task]: { inserted: 1 } });
+      const { x } = fakeRunner({ [task]: { inserted: 1 } });
       expect((await runHourlyPoll(x, HOURLY)).activity).toBe(true);
     }
     // Bills are followed when the Lider listing wrote rows; a bill filed then is activity.
     const lider = { liderFetch: { mode: "poll" as const, reason: "hourly" } };
-    const filed = fakeRunner({ "fetch:emails": { staged: 0 }, "import:lider-movements": { inserted: 1 }, "server-task utility_bills_settle": { inserted: 1 } });
-    await runHourlyPoll(filed.x, { ...HOURLY, ...lider });
+    const filed = fakeRunner({ "import:lider-movements": { inserted: 1 }, "server-task utility_bills_settle": { inserted: 1 } });
+    expect((await runHourlyPoll(filed.x, { ...HOURLY, ...lider })).activity).toBe(true);
     expect(filed.calls).toContain("server-task utility_bills_settle --no-alarms");
-    const quiet = fakeRunner({ "fetch:emails": { staged: 0 } });
+    const quiet = fakeRunner();
     expect((await runHourlyPoll(quiet.x, HOURLY)).activity).toBe(false);
     expect(quiet.calls).not.toContain("server-task utility_bills_settle --no-alarms");
   });
 
-  it("reads the bill mails every hour and counts a new one as activity", async () => {
-    const quiet = fakeRunner({ "fetch:emails": { staged: 0 }, "import:utility-bills": { staged: 0 } });
-    expect((await runHourlyPoll(quiet.x, HOURLY)).activity).toBe(false);
-    expect(quiet.calls).toContain("import:utility-bills");
-    const mailed = fakeRunner({ "fetch:emails": { staged: 0 }, "import:utility-bills": { staged: 1 } });
-    expect((await runHourlyPoll(mailed.x, HOURLY)).activity).toBe(true);
+  it("follows the bills when a balance poll read a listing", async () => {
+    const { x, calls } = fakeRunner({ "fetch:santander": { fetch: ["card-movements"], differs: false } });
+    await runHourlyPoll(x, { ...HOURLY, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
+    expect(calls).toContain("server-task utility_bills_settle --no-alarms");
   });
 
-  it("reads MetLife's receipts every hour and counts a sent one as activity", async () => {
-    const quiet = fakeRunner({ "fetch:emails": { staged: 0 }, "import:metlife-receipts": { staged: 0 } });
-    expect((await runHourlyPoll(quiet.x, HOURLY)).activity).toBe(false);
-    expect(quiet.calls).toContain("import:metlife-receipts");
-    const paid = fakeRunner({ "fetch:emails": { staged: 0 }, "import:metlife-receipts": { staged: 1, inserted: 1 } });
-    expect((await runHourlyPoll(paid.x, HOURLY)).activity).toBe(true);
-    const dry = fakeRunner();
-    await runHourlyPoll(dry.x, { ...HOURLY, dryRun: true });
-    expect(dry.calls).toContain("import:metlife-receipts --dry-run");
-  });
-
-  it("reads MetLife's portal when the server asks, counting a write as activity", async () => {
-    const quiet = fakeRunner({ "fetch:emails": { staged: 0 }, "fetch:metlife": { inserted: 0, staged: 0 } });
+  it("reads MetLife's portal only when the server asks, counting a write as activity", async () => {
+    const quiet = fakeRunner({ "fetch:metlife": { inserted: 0, staged: 0 } });
     const posted = { mode: "posted" as const, reason: "receipt for cuota 13, not in the ledger" };
     expect((await runHourlyPoll(quiet.x, { ...HOURLY, metlifeRead: posted })).activity).toBe(false);
-    expect(quiet.calls.slice(-6)).toEqual(["import:metlife-receipts", "import:shipment-mails", "track:shipments", "fetch:metlife --read", "import:fintual-wallet --apply", "fetch:santander-promos"]);
+    expect(quiet.calls).toEqual([...SETTLES, "track:shipments", "fetch:metlife --read", "import:fintual-wallet --apply", "fetch:santander-promos"]);
     expect(quiet.x.steps.map((s) => s.label)).toContain("MetLife read (posted)");
-    const wrote = fakeRunner({ "fetch:emails": { staged: 0 }, "fetch:metlife": { inserted: 1, staged: 0 } });
+    const wrote = fakeRunner({ "fetch:metlife": { inserted: 1, staged: 0 } });
     expect((await runHourlyPoll(wrote.x, { ...HOURLY, metlifeRead: posted })).activity).toBe(true);
-    const quoted = fakeRunner({ "fetch:emails": { staged: 0 }, "fetch:metlife": { inserted: 0, staged: 1 } });
+    const quoted = fakeRunner({ "fetch:metlife": { inserted: 0, staged: 1 } });
     expect((await runHourlyPoll(quoted.x, { ...HOURLY, metlifeRead: { mode: "quote", reason: "the 11th" } })).activity).toBe(true);
     const dry = fakeRunner();
     await runHourlyPoll(dry.x, { ...HOURLY, dryRun: true, metlifeRead: posted });
     expect(dry.calls).toContain("fetch:metlife --read --dry-run");
   });
 
-  it("reads MetLife's portal unasked when this hour's receipts step stored a receipt", async () => {
-    const paid = fakeRunner({ "fetch:emails": { staged: 0 }, "import:metlife-receipts": { staged: 1, inserted: 1 } });
-    await runHourlyPoll(paid.x, HOURLY);
-    expect(paid.calls.indexOf("fetch:metlife --read")).toBeGreaterThan(paid.calls.indexOf("import:metlife-receipts"));
-    expect(paid.x.steps.map((s) => s.label)).toContain("MetLife read (posted)");
-    const none = fakeRunner({ "fetch:emails": { staged: 0 }, "import:metlife-receipts": { staged: 0 } });
-    await runHourlyPoll(none.x, HOURLY);
-    expect(none.calls).not.toContain("fetch:metlife --read");
+  it("reads MetLife's portal only on the server's request: the hourly stores no receipt, so it never reads unasked", async () => {
+    const { x, calls } = fakeRunner({ "import:metlife-receipts": { staged: 1, inserted: 1 } });
+    await runHourlyPoll(x, HOURLY);
+    expect(calls).not.toContain("fetch:metlife --read");
+    expect(calls).not.toContain("import:metlife-receipts");
+  });
+
+  it("tracks the carriers every hour and counts a carrier reading as activity", async () => {
+    const quiet = fakeRunner({ "track:shipments": { inserted: 0 } });
+    expect((await runHourlyPoll(quiet.x, HOURLY)).activity).toBe(false);
+    expect(quiet.calls).toContain("track:shipments");
+    expect(quiet.calls).not.toContain("import:shipment-mails");
+    const read = fakeRunner({ "track:shipments": { inserted: 1 } });
+    expect((await runHourlyPoll(read.x, HOURLY)).activity).toBe(true);
+    const dry = fakeRunner();
+    await runHourlyPoll(dry.x, { ...HOURLY, dryRun: true });
+    expect(dry.calls).toContain("track:shipments --dry-run");
   });
 
   it("reads the Fintual wallet every hour and counts a booked interest credit as activity", async () => {
-    const quiet = fakeRunner({ "fetch:emails": { staged: 0 }, "import:fintual-wallet": { inserted: 0 } });
+    const quiet = fakeRunner({ "import:fintual-wallet": { inserted: 0 } });
     expect((await runHourlyPoll(quiet.x, HOURLY)).activity).toBe(false);
-    const booked = fakeRunner({ "fetch:emails": { staged: 0 }, "import:fintual-wallet": { inserted: 1 } });
+    const booked = fakeRunner({ "import:fintual-wallet": { inserted: 1 } });
     expect((await runHourlyPoll(booked.x, HOURLY)).activity).toBe(true);
   });
 
@@ -403,18 +315,7 @@ describe("runHourlyPoll", () => {
     const { x, calls } = fakeRunner({ "fetch:santander": { fetch: [], differs: false } });
     const result = await runHourlyPoll(x, { ...HOURLY, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
     expect(result.santander).toEqual({ mode: "balance-poll", outcome: "ok", note: "every product agrees" });
-    expect(calls.slice(6)).toEqual([
-      "fetch:santander --balance-poll",
-      "import:transfer-mails",
-      "server-task transfer_notices_settle",
-      "server-task incoming_wires_settle",
-      "import:utility-bills",
-      "import:metlife-receipts",
-      "import:shipment-mails",
-      "track:shipments",
-      "import:fintual-wallet --apply",
-      "fetch:santander-promos",
-    ]);
+    expect(calls).toEqual(["fetch:santander --balance-poll", ...SETTLES, ...TAIL]);
   });
 
   it("imports the listings the poll read, then judges again", async () => {
@@ -427,7 +328,7 @@ describe("runHourlyPoll", () => {
       lider: null,
       activity: true,
     });
-    expect(calls.slice(6)).toEqual([
+    expect(calls).toEqual([
       "fetch:santander --balance-poll",
       "import:santander-movements",
       "server-task cc_payment_mirrors",
@@ -435,16 +336,9 @@ describe("runHourlyPoll", () => {
       "import:checking-usd-movements",
       "import:cfraser-inbox",
       "server-task cc_bank_cupo_check --recheck=santander",
-      "import:transfer-mails",
-      "server-task transfer_notices_settle",
-      "server-task incoming_wires_settle",
-      "import:utility-bills",
+      ...SETTLES,
       "server-task utility_bills_settle --no-alarms",
-      "import:metlife-receipts",
-      "import:shipment-mails",
-      "track:shipments",
-      "import:fintual-wallet --apply",
-      "fetch:santander-promos",
+      ...TAIL,
     ]);
   });
 
@@ -496,21 +390,6 @@ describe("runHourlyPoll — skipped steps on the run's units", () => {
     // Skips are never steps: the report lists only what ran.
     expect(x.steps.some((st) => st.label === "Santander balance poll" || st.label === "inbox pipeline")).toBe(false);
   });
-
-  it("leaves «Track shipments» out when the check says none is due, and runs it when the check reported no count", async () => {
-    const units: IngestRunUnit[] = [];
-    const none = fakeRunner({ "import:shipment-mails": { staged: 0, shipments_due: 0 } });
-    await runHourlyPoll(none.x, { ...HOURLY, units });
-    expect(none.calls).toContain("import:shipment-mails");
-    expect(none.calls).not.toContain("track:shipments");
-    expect(skippedOf(units, "shipments")).toEqual([{ label: "Track shipments", reason: "no shipment due a carrier read" }]);
-    const due = fakeRunner({ "import:shipment-mails": { shipments_due: 1 } });
-    await runHourlyPoll(due.x, HOURLY);
-    expect(due.calls).toContain("track:shipments");
-    const unknown = fakeRunner({}, ["import:shipment-mails"]);
-    await runHourlyPoll(unknown.x, HOURLY);
-    expect(unknown.calls).toContain("track:shipments");
-  });
 });
 
 describe("runHourlyPoll — Lider BCI", () => {
@@ -521,21 +400,14 @@ describe("runHourlyPoll — Lider BCI", () => {
     const result = await runHourlyPoll(x, { ...HOURLY, liderFetch: asked });
     expect(result.lider).toEqual({ mode: "poll", outcome: "ok", note: null });
     expect(result.activity).toBe(true);
-    expect(calls.slice(6)).toEqual([
+    expect(calls).toEqual([
       "fetch:lider-bci",
       "import:lider-movements",
       "server-task contribuciones_bills",
       "server-task cc_bank_cupo_check",
-      "import:transfer-mails",
-      "server-task transfer_notices_settle",
-      "server-task incoming_wires_settle",
-      "import:utility-bills",
+      ...SETTLES,
       "server-task utility_bills_settle --no-alarms",
-      "import:metlife-receipts",
-      "import:shipment-mails",
-      "track:shipments",
-      "import:fintual-wallet --apply",
-      "fetch:santander-promos",
+      ...TAIL,
     ]);
   });
 
@@ -670,7 +542,7 @@ describe("manual runs skip the preventive guards", () => {
 
   it("a manual hourly MetLife read lifts the fetcher's gap", async () => {
     for (const manual of [false, true]) {
-      const { x, calls } = fakeRunner({ "fetch:emails": { staged: 0 } });
+      const { x, calls } = fakeRunner();
       await runHourlyPoll(x, { ...HOURLY, manual, metlifeRead: { mode: "posted", reason: "receipt for cuota 13" } });
       expect(calls).toContain(`fetch:metlife --read${manual ? " --min-interval=0" : ""}`);
     }

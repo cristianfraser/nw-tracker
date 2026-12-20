@@ -1,4 +1,4 @@
-import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, type IngestPollKind, type RunUnitDescription } from "nw-tracker-contracts";
+import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, MAIL_POLL_UNITS, type IngestPollKind, type RunUnitDescription } from "nw-tracker-contracts";
 import type {
   IngestCatalogOccurrence,
   IngestCatalogResponse,
@@ -17,6 +17,7 @@ import { listRecordedIngestRuns, listRecordedUnitRuns, type IngestRunRow } from 
 const POLLS = [
   { kind: "nightly", units: DAILY_POLL_UNITS },
   { kind: "hourly", units: HOURLY_POLL_UNITS },
+  { kind: "mail", units: MAIL_POLL_UNITS },
 ] as const;
 
 /** How many recorded runs of a poll the catalog looks back over. */
@@ -43,7 +44,7 @@ function occurrence(row: IngestRunRow, steps: readonly DailyRunStep[]): IngestCa
  * `rows` newest first, each a recorded poll run of its own kind. A unit counts in a run that
  * reported steps naming it (a unit its gates left out entirely, or one that never started, has none).
  */
-export function buildIngestCatalog(rowsByKind: Record<"nightly" | "hourly", readonly IngestRunRow[]>): IngestCatalogResponse {
+export function buildIngestCatalog(rowsByKind: Record<IngestPollKind, readonly IngestRunRow[]>): IngestCatalogResponse {
   return {
     polls: POLLS.map(({ kind, units }) => {
       const table = units as Record<string, RunUnitDescription>;

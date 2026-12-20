@@ -25,14 +25,15 @@
  * dry run raises and resolves nothing. Nothing reads a message's text: the state is the run rows.
  */
 import {
-  DAILY_POLL_UNITS,
-  HOURLY_POLL_UNITS,
+  POLL_UNITS,
+  isIngestPollKind,
   INGEST_NOTICE_KEY_PREFIX,
   ingestNoticeFamilyOfKey,
   ingestNoticeTitle,
   keyedNoticesJudge,
   type IngestPollKind,
   type IngestRunCompletion,
+  type IngestRunKind,
 } from "nw-tracker-contracts";
 import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -41,10 +42,11 @@ import { db } from "./db.js";
 
 /** A poll's unit table, by poll. */
 export function pollUnitTable(poll: IngestPollKind): Readonly<Record<string, { label: string }>> {
-  return poll === "nightly" ? DAILY_POLL_UNITS : HOURLY_POLL_UNITS;
+  return POLL_UNITS[poll];
 }
 
-const POLL_NAMES: Record<IngestPollKind, string> = { nightly: "Daily poll", hourly: "Hourly poll" };
+/** A poll's name in messages. */
+export const POLL_NAMES: Record<IngestPollKind, string> = { nightly: "Daily poll", hourly: "Hourly poll", mail: "Mail poll" };
 
 export const INGEST_UNIT_CONDITION_PREFIX = "ingest-unit:";
 
@@ -58,7 +60,7 @@ export function ingestUnitConditionKey(poll: IngestPollKind, unit: string): stri
 export function parseIngestUnitConditionKey(key: string): { poll: IngestPollKind; unit: string } {
   if (!key.startsWith(INGEST_UNIT_CONDITION_PREFIX)) throw new Error(`parseIngestUnitConditionKey: ${key} is no unit condition key`);
   const [poll, unit, ...rest] = key.slice(INGEST_UNIT_CONDITION_PREFIX.length).split(":");
-  if ((poll !== "nightly" && poll !== "hourly") || unit == null || rest.length > 0) throw new Error(`parseIngestUnitConditionKey: ${key} does not read <poll>:<unit>`);
+  if (!isIngestPollKind(poll) || unit == null || rest.length > 0) throw new Error(`parseIngestUnitConditionKey: ${key} does not read <poll>:<unit>`);
   ingestUnitConditionKey(poll, unit);
   return { poll, unit };
 }
@@ -82,7 +84,7 @@ export function raiseIngestUnitFailures(
     const key = ingestUnitConditionKey(poll, f.unit);
     if (hasOpenAppMessage(key)) continue;
     const labels = [...new Set(f.steps.map((s) => s.label))];
-    if (poll === "hourly" && !hourlyFailureBadges(opts.previous ?? null, labels, opts.nowYmd ?? chileCalendarTodayYmd())) continue;
+    if (poll !== "nightly" && !hourlyFailureBadges(opts.previous ?? null, labels, opts.nowYmd ?? chileCalendarTodayYmd())) continue;
     const body = [...formatRunStepLines(f.steps), "", `Open until a later run of the unit passes (a poll or the unit run alone).`].join("\n");
     insertAppMessage("notification", ingestUnitFailedTitle(poll, f.label), body, { conditionKey: key, jobId: opts.jobId ?? null });
     raised.push(key);
@@ -96,7 +98,7 @@ const UNIT_HISTORY_ROWS = 2000;
 type UnitHistoryRow = { id: number; kind: string; unit: string | null; recorded_at: string; steps_json: string };
 
 /** A recorded non-dry run of a poll that may hold a unit's steps: the poll's own runs and the unit runs of that unit. */
-export type UnitHistoryRun = { run_id: number; kind: "nightly" | "hourly" | "unit"; recorded_at: string; steps: DailyRunStep[] };
+export type UnitHistoryRun = { run_id: number; kind: IngestRunKind; recorded_at: string; steps: DailyRunStep[] };
 
 /** The steps of `unit` in a recorded run: the steps naming it; every step of a unit run of it (an older one names none). */
 function stepsOfUnit(row: UnitHistoryRow, unit: string): DailyRunStep[] {

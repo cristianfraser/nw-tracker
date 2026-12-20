@@ -1,6 +1,7 @@
 import {
-  DAILY_POLL_UNITS,
-  HOURLY_POLL_UNITS,
+  HOURLY_UNITS_MOVED_TO_MAIL,
+  POLL_UNITS,
+  isIngestPollKind,
   FEEDER_RUNS_PATH,
   addCalendarMonths,
   feederAlreadyRanSchema,
@@ -179,7 +180,8 @@ function runRequestExtras(kind: IngestPollKind, now: Date, { manual }: { manual:
     payslips: kind === "nightly" ? decidePayslipsRun({ now, latest: latestPayslip() }) : null,
     // Either kind reads the mortgage lender's portal while the cycle's quote is missing (from 07:00
     // on the 11th) or a payment receipt names a cuota the ledger lacks; at most once an hour.
-    metlifeRead: decideMetlifeRead({ now, ...metlifeReadInputs(), lastReadRequestedAt: lastMetlifeReadRequestedAt() }),
+    // The mail poll reads the portal only for a receipt it brought in itself (`runMetlifeRead`).
+    metlifeRead: kind === "mail" ? null : decideMetlifeRead({ now, ...metlifeReadInputs(), lastReadRequestedAt: lastMetlifeReadRequestedAt() }),
     liderFetch: pollRequest(lider),
     liderSkip: pollSkip(lider),
     santanderPromosFetch: pollRequest(promos),
@@ -236,14 +238,16 @@ export function ingestJobSlot(job: JobRow): Date {
 /** The poll and unit a `unit` job runs; throws on a job whose payload does not name them. */
 export function ingestUnitOfJob(job: JobRow): { poll: IngestPollKind; unit: string } {
   const { poll, unit } = jobPayload<IngestJobPayload>(job);
-  if ((poll !== "nightly" && poll !== "hourly") || typeof unit !== "string" || !unitInPollTable(poll, unit)) {
+  // A finished hourly unit job may name a unit the mail poll has since taken (`HOURLY_UNITS_MOVED_TO_MAIL`); none is queued (migration 462).
+  const moved = poll === "hourly" && typeof unit === "string" && (HOURLY_UNITS_MOVED_TO_MAIL as readonly string[]).includes(unit);
+  if (!isIngestPollKind(poll) || typeof unit !== "string" || (!moved && !unitInPollTable(poll, unit))) {
     throw new Error(`Unit job ${job.id} names no unit of a poll: ${job.payload_json}`);
   }
   return { poll, unit };
 }
 
 function unitInPollTable(poll: IngestPollKind, unit: string): boolean {
-  return Object.hasOwn(poll === "nightly" ? DAILY_POLL_UNITS : HOURLY_POLL_UNITS, unit);
+  return Object.hasOwn(POLL_UNITS[poll], unit);
 }
 
 export const UNIT_RUN_REASON = "run by hand: requested from the Activity page";

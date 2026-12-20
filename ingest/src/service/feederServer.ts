@@ -3,6 +3,7 @@ import {
   ingestAccessRefusal,
   requestWasForwarded,
   FEEDER_PARSE_FORMATS,
+  FEEDER_MAIL_DUE_PATH,
   FEEDER_PARSE_PATH,
   FEEDER_RUNS_PATH,
   GROCERY_RECEIPTS_FEEDER_PATH,
@@ -17,6 +18,7 @@ import {
   type GroceryReceiptUploadAnswer,
   type GroceryStagedReceipt,
   type IngestRunCompletion,
+  type MailDueAnswer,
   type IngestRunRequest,
   type LiderState,
   type SantanderState,
@@ -53,6 +55,8 @@ export type FeederDeps = {
   parse?: Partial<Record<FeederParseFormat, FeederParser>>;
   /** Receipt documents uploaded in the app (`/grocery-receipts`); absent = 404. */
   groceryReceipts?: GroceryReceiptsDeps;
+  /** The mail probe (`POST /mail/due`): which mail commands are due now; absent = 404. */
+  mailDue?: () => Promise<MailDueAnswer>;
 };
 
 /**
@@ -151,6 +155,8 @@ export function createFeederServer(deps: FeederDeps): { server: http.Server; cur
   // run must never start again (2026-10-02: run 50 ran twice, the second time into the bank's
   // 30-minute guard).
   const ran = new Set<number>();
+  // One probe at a time: a call that arrives while one runs awaits it.
+  let probing: Promise<MailDueAnswer> | null = null;
 
   /** Heartbeat the run's job until `stop` is called; the server writes a silent job off as lost. */
   function heartbeatWhileRunning(request: IngestRunRequest): () => void {
@@ -211,6 +217,19 @@ export function createFeederServer(deps: FeederDeps): { server: http.Server; cur
       const url = new URL(req.url ?? "/", "http://localhost");
       if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true, running: current });
       if (await handleGroceryReceipts(deps.groceryReceipts, req, res, url.pathname)) return;
+      if (req.method === "POST" && url.pathname === FEEDER_MAIL_DUE_PATH) {
+        const mailDue = deps.mailDue;
+        if (!mailDue) return send(res, 404, { error: "not found" });
+        if (current?.kind === "mail") return send(res, 409, { error: "mail_run_running" });
+        probing ??= mailDue().finally(() => {
+          probing = null;
+        });
+        try {
+          return send(res, 200, await probing);
+        } catch (err) {
+          return send(res, 502, { error: "probe_failed", message: err instanceof Error ? err.message : String(err) });
+        }
+      }
       if (req.method === "POST" && url.pathname.startsWith(`${FEEDER_PARSE_PATH}/`)) {
         const format = decodeURIComponent(url.pathname.slice(FEEDER_PARSE_PATH.length + 1));
         const parser = (FEEDER_PARSE_FORMATS as readonly string[]).includes(format)

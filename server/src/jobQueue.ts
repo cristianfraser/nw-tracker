@@ -44,6 +44,15 @@ export const JOB_KINDS = {
     dispatch: "executor",
     ingest: "hourly",
   },
+  // The mail poll: queued only when the ingest service's probe found a mail command due, so it
+  // runs between the polls (it never holds the service for long) and gives way to both.
+  "ingest.mail": {
+    priority: 30,
+    resources: [INGEST_SERVICE_RESOURCE],
+    lease_ms: 5 * 60_000,
+    dispatch: "executor",
+    ingest: "mail",
+  },
   // One unit of a poll, run alone by hand (docs/ingest-diagnostics-plan.md, part 4): beside no other ingest run.
   "ingest.unit": {
     priority: 45,

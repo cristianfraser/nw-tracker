@@ -31,11 +31,12 @@ export const JOB_OVERDUE_AFTER_MS: Partial<Record<JobKind, number>> = {
   "ingest.nightly": 3 * HOUR_MS,
   "ingest.hourly": 90 * MINUTE_MS,
   "ingest.unit": 60 * MINUTE_MS,
+  "ingest.mail": 30 * MINUTE_MS,
 };
 
 /** How long a queued job of `kind` may wait before it is a condition. */
 export function jobWaitingAfterMs(kind: string): number {
-  return kind === "ingest.hourly" || kind === "ingest.unit" ? 2 * HOUR_MS : 3 * HOUR_MS;
+  return kind === "ingest.hourly" || kind === "ingest.unit" || kind === "ingest.mail" ? 2 * HOUR_MS : 3 * HOUR_MS;
 }
 
 export function jobOverdueConditionKey(kind: string): string {

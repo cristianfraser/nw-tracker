@@ -46,6 +46,7 @@ const JOB_DISPATCHERS: { readonly [K in ExecutorJobKind]: (job: JobRow, now: Dat
   "ingest.nightly": dispatchIngestJob,
   "ingest.hourly": dispatchIngestJob,
   "ingest.unit": dispatchIngestJob,
+  "ingest.mail": dispatchIngestJob,
 };
 
 /** One line per decision, for the log. */

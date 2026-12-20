@@ -1,4 +1,4 @@
-import type { IngestRunStage } from "./runs.js";
+import type { IngestPollKind, IngestRunStage } from "./runs.js";
 
 /**
  * The polls' unit tables (docs/ingest-polls-plan.md, «Parallel lanes»): for each poll, the units it
@@ -72,21 +72,45 @@ export const DAILY_POLL_UNITS = {
   "cfraser-backup": { label: "cfraser backup", stage: "close", after: ["statement-json"] },
 } as const satisfies Record<string, RunUnitDescription>;
 
-/** The hourly poll's units, in declared order (see `DAILY_POLL_UNITS`). */
+/** The hourly poll's units, in declared order (see `DAILY_POLL_UNITS`). The mail commands are the mail poll's. */
 export const HOURLY_POLL_UNITS = {
-  mail: { label: "Mail fetchers", stage: "start", after: [] },
   santander: { label: "Santander balance poll", stage: "start", after: [] },
   "lider-fetch": { label: "Lider BCI session", stage: "start", after: [] },
   "lider-import": { label: "Lider BCI import", stage: "feeds", after: ["lider-fetch", "santander"] },
-  imports: { label: "Imports", stage: "feeds", after: ["mail", "santander", "lider-import"] },
+  imports: { label: "Imports", stage: "feeds", after: ["santander", "lider-import"] },
   transfers: { label: "Transfers", stage: "settle", after: ["imports"] },
   "utility-bills": { label: "Utility bills", stage: "settle", after: ["transfers"] },
-  "metlife-receipts": { label: "MetLife receipts", stage: "settle", after: ["imports"] },
   shipments: { label: "Shipments", stage: "start", after: [] },
-  "metlife-read": { label: "MetLife portal", stage: "settle", after: ["metlife-receipts"] },
+  "metlife-read": { label: "MetLife portal", stage: "settle", after: ["imports"] },
   "fintual-wallet": { label: "Fintual wallet", stage: "settle", after: ["imports"] },
-  // The crawl the Racional mail import asked for this hour (a dividend or trade mail is a nudge).
-  racional: { label: "Racional", stage: "settle", after: ["imports"] },
   // After both bank sessions: its own Chrome never launches beside theirs, whatever the browser locks.
   "santander-promos": { label: "Santander promotions", stage: "start", after: ["santander", "lider-fetch"] },
 } as const satisfies Record<string, RunUnitDescription>;
+
+/**
+ * The mail poll's units (see `DAILY_POLL_UNITS`): the mail commands, each run only when the probe
+ * says it is due, and what their mail feeds the same run.
+ */
+export const MAIL_POLL_UNITS = {
+  mail: { label: "Mail fetchers", stage: "start", after: [] },
+  imports: { label: "Imports", stage: "feeds", after: ["mail"] },
+  transfers: { label: "Transfers", stage: "settle", after: ["imports"] },
+  "utility-bills": { label: "Utility bills", stage: "settle", after: ["transfers"] },
+  "metlife-receipts": { label: "MetLife receipts", stage: "settle", after: ["imports"] },
+  "metlife-read": { label: "MetLife portal", stage: "settle", after: ["metlife-receipts"] },
+  // After the MetLife receipts, which plant card lines a receipt may explain.
+  "payment-receipts": { label: "Payment receipts", stage: "settle", after: ["metlife-receipts"] },
+  shipments: { label: "Shipments", stage: "start", after: [] },
+  // The crawl the Racional mail import asked for (a dividend or trade mail is a nudge).
+  racional: { label: "Racional", stage: "settle", after: ["imports"] },
+} as const satisfies Record<string, RunUnitDescription>;
+
+/** Units the hourly poll ran before the mail poll took them (`MAIL_POLL_UNITS`): stored hourly rows and conditions may name them. */
+export const HOURLY_UNITS_MOVED_TO_MAIL = ["mail", "metlife-receipts", "racional"] as const;
+
+/** Each poll's unit table. */
+export const POLL_UNITS: Readonly<Record<IngestPollKind, Readonly<Record<string, RunUnitDescription>>>> = {
+  nightly: DAILY_POLL_UNITS,
+  hourly: HOURLY_POLL_UNITS,
+  mail: MAIL_POLL_UNITS,
+};

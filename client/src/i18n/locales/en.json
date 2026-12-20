@@ -216,7 +216,7 @@
           "parts": {
             "runner": {
               "name": "Runner",
-              "desc": "a daily poll at 22:00 and an hourly poll, started by the server; one failed step never stops the rest"
+              "desc": "an hourly poll of the bank and card sites (the 22:30 slot is the daily poll) and a mail poll minutes after a document's mail lands, started by the server; one failed step never stops the rest"
             },
             "web": {
               "name": "Web sessions",
@@ -1502,7 +1502,8 @@
       "kinds": {
         "hourly": "Hourly poll",
         "unit": "Unit run",
-        "nightly": "Daily poll"
+        "nightly": "Daily poll",
+        "mail": "Mail poll"
       },
       "status": {
         "requested": "running",
@@ -1525,6 +1526,7 @@
       "kinds": {
         "ingest_nightly": "Daily poll",
         "ingest_hourly": "Hourly poll",
+        "ingest_mail": "Mail poll",
         "ingest_unit": "Unit run",
         "deploy": "Deploy",
         "deploy_gate": "Tests",

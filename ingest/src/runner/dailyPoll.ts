@@ -6,8 +6,9 @@ import { manualGapArgs, runMetlifeRead, runShipments, settleStep } from "./molec
 import type { StepRunner } from "./steps.js";
 
 /**
- * The daily poll (22:00: the bank sessions and every import). The server decided that it runs now
- * (22:00, or the first moment after a wake); nothing here second-guesses that. Gates read the
+ * The daily poll (the 22:30 slot of the hourly grid: the bank sessions and every import, the mail
+ * commands too). The server decided that it runs now
+ * (22:30, or the first moment after a wake); nothing here second-guesses that. Gates read the
  * steps' results (`StepResult`): the AFC cartola mails staged, the broker mail naming Racional.
  * The steps themselves are the atoms of `atoms.ts`; this file owns their order and gates.
  *

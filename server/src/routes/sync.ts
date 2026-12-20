@@ -68,7 +68,7 @@ function ingestRunsStatusPayload(now: Date) {
   return {
     scheduler_enabled: ingestSchedulerEnabled(),
     in_flight: summaryOrNull(inFlightIngestRun()),
-    kinds: (["hourly", "nightly"] as const satisfies readonly IngestPollKind[]).map((kind) => ({
+    kinds: (["hourly", "mail", "nightly"] as const satisfies readonly IngestPollKind[]).map((kind) => ({
       kind,
       latest: summaryOrNull(latestStartedIngestRun(kind)),
       next_slot_at: next[kind].toISOString(),
@@ -129,6 +129,7 @@ app.get("/api/import-sync/ingest-catalog", (_req, res) => {
     buildIngestCatalog({
       nightly: catalogRuns("nightly"),
       hourly: catalogRuns("hourly"),
+      mail: catalogRuns("mail"),
     })
   );
 });

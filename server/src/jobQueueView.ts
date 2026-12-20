@@ -7,7 +7,7 @@ import { leaseExpiresAt, type JobWaitReason } from "./jobQueuePolicy.js";
 import { appMessagesByJob, type AppMessageRow } from "./appMessages.js";
 import { db } from "./db.js";
 import { notifyJobQueue } from "./jobQueueSignal.js";
-import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, ingestRunPlannedUnitSchema, ingestRunProgressSchema, jobStepsSchema } from "nw-tracker-contracts";
+import { HOURLY_UNITS_MOVED_TO_MAIL, MAIL_POLL_UNITS, POLL_UNITS, ingestRunPlannedUnitSchema, ingestRunProgressSchema, jobStepsSchema } from "nw-tracker-contracts";
 import type { ActivityRail, JobStepView } from "nw-tracker-contracts/dto/sync";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { activityRails } from "./activityRail.js";
@@ -134,7 +134,9 @@ export function jobSubject(j: JobRow): string | null {
   if (j.kind === "deploy" || j.kind === "deploy.gate") return jobPayload<ClaimedJobPayload>(j).sha.slice(0, 7);
   if (j.kind === "ingest.unit") {
     const { poll, unit } = ingestUnitOfJob(j);
-    const units: Record<string, { label: string }> = poll === "nightly" ? DAILY_POLL_UNITS : HOURLY_POLL_UNITS;
+    // An hourly unit job from before the mail poll took its unit reads that unit's label there.
+    const moved = poll === "hourly" && (HOURLY_UNITS_MOVED_TO_MAIL as readonly string[]).includes(unit);
+    const units: Readonly<Record<string, { label: string }>> = moved ? MAIL_POLL_UNITS : POLL_UNITS[poll];
     const described = units[unit];
     if (!described) throw new Error(`Unit job ${j.id} names unit ${unit}, which ${poll} does not declare`);
     return described.label;

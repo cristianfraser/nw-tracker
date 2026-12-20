@@ -1,0 +1,108 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  MAIL_ATOM_FLOOR_MINUTES,
+  currentDueAtoms,
+  dueAtoms,
+  emptyMailDueState,
+  mailDueStateFile,
+  markAtomRan,
+  noteMatches,
+  readMailDueState,
+  recordMailRunOutcomes,
+  writeMailDueState,
+} from "./dueState.js";
+
+const NOW = new Date("2026-12-20T15:00:00.000Z");
+const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
+
+let dir: string;
+let saved: string | undefined;
+beforeAll(() => {
+  saved = process.env.CFRASER_CSV_DIR;
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "mail-due-"));
+});
+afterAll(() => {
+  if (saved === undefined) delete process.env.CFRASER_CSV_DIR;
+  else process.env.CFRASER_CSV_DIR = saved;
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+beforeEach(() => {
+  process.env.CFRASER_CSV_DIR = path.join(dir, String(Math.random()));
+});
+
+describe("dueAtoms", () => {
+  it("is due at the floor and not a minute before", () => {
+    const state = { ...emptyMailDueState(), last_ok: { "santander-docs": minutesAgo(MAIL_ATOM_FLOOR_MINUTES - 1), "broker-fetch": minutesAgo(MAIL_ATOM_FLOOR_MINUTES) } };
+    const due = dueAtoms(state, NOW, ["santander-docs", "broker-fetch"]);
+    expect(due).toEqual([{ atom: "broker-fetch", reason: "last good run 60 min ago" }]);
+  });
+
+  it("is due when it never ran, or when new mail matched", () => {
+    const state = noteMatches({ ...emptyMailDueState(), last_ok: { "santander-docs": minutesAgo(1) } }, new Map([["santander-docs", [4, 5, 4]]]), NOW);
+    expect(dueAtoms(state, NOW, ["santander-docs", "lider-boletas"])).toEqual([
+      { atom: "santander-docs", reason: "new mail (2)" },
+      { atom: "lider-boletas", reason: "never ran in the mail poll" },
+    ]);
+  });
+});
+
+describe("markAtomRan", () => {
+  const matched = noteMatches(emptyMailDueState(), new Map([["santander-docs", [7]]]), NOW);
+
+  it("a good run clears the matches and records the run", () => {
+    const after = markAtomRan(matched, "santander-docs", true, NOW);
+    expect(after.matched["santander-docs"]).toBeUndefined();
+    expect(after.last_ok["santander-docs"]).toBe(NOW.toISOString());
+    expect(after.handled_uids["santander-docs"]).toEqual([{ uid: 7, at: NOW.toISOString() }]);
+    expect(dueAtoms(after, NOW, ["santander-docs"])).toEqual([]);
+  });
+
+  it("a failed run leaves the command due", () => {
+    expect(markAtomRan(matched, "santander-docs", false, NOW)).toEqual(matched);
+  });
+
+  it("forgets handled UIDs after the memory window", () => {
+    const after = markAtomRan(markAtomRan(matched, "santander-docs", true, NOW), "santander-docs", true, new Date(NOW.getTime() + 21 * 60_000));
+    expect(after.handled_uids["santander-docs"]).toEqual([]);
+  });
+});
+
+describe("noteMatches", () => {
+  it("merges and dedupes UIDs and keeps the earliest since", () => {
+    const first = noteMatches(emptyMailDueState(), new Map([["broker-fetch", [9, 3]]]), NOW);
+    const later = new Date(NOW.getTime() + 120_000);
+    const second = noteMatches(first, new Map([["broker-fetch", [3, 11]]]), later);
+    expect(second.matched["broker-fetch"]).toEqual({ since: NOW.toISOString(), uids: [3, 9, 11] });
+  });
+});
+
+describe("state file", () => {
+  it("a missing file is the empty state", () => {
+    expect(readMailDueState()).toEqual(emptyMailDueState());
+  });
+
+  it("round-trips, leaving no temp file", () => {
+    const state = noteMatches(emptyMailDueState(), new Map([["utility-bills", [2]]]), NOW);
+    writeMailDueState(state);
+    expect(readMailDueState()).toEqual(state);
+    expect(fs.readdirSync(path.dirname(mailDueStateFile()))).toEqual(["probe.json"]);
+  });
+
+  it("a corrupt file throws", () => {
+    writeMailDueState(emptyMailDueState());
+    fs.writeFileSync(mailDueStateFile(), "{not json");
+    expect(() => readMailDueState()).toThrow(/probe\.json/);
+    fs.writeFileSync(mailDueStateFile(), JSON.stringify({ version: 2 }));
+    expect(() => readMailDueState()).toThrow(/probe\.json/);
+  });
+
+  it("the runner's outcomes are recorded and read back as due", () => {
+    recordMailRunOutcomes([{ atom: "santander-docs", ok: true }, { atom: "lider-boletas", ok: false }], NOW);
+    const due = currentDueAtoms(NOW).map((d) => d.atom);
+    expect(due).toContain("lider-boletas");
+    expect(due).not.toContain("santander-docs");
+  });
+});

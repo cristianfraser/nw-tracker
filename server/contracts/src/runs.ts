@@ -16,9 +16,20 @@ import { INGEST_RUN_STEP_LINE_MAX, INGEST_RUN_STEP_NOTICES_MAX, INGEST_RUN_STEP_
  *   feeder → server  POST /api/ingest/runs/<run_id>/complete     IngestRunCompletion
  */
 
-/** `nightly`: the daily run, in the 22:30 slot of the hourly grid (bank sessions, every import). `hourly`: the :30 poll (the e-mail fetches and imports). The two polls: what the scheduler, the slots and the manual «run now» know. */
-export const INGEST_POLL_KINDS = ["nightly", "hourly"] as const;
+/**
+ * The polls: what the scheduler and the manual «run now» know. `nightly`: the daily run, in the
+ * 22:30 slot of the hourly grid (bank sessions, every import). `hourly`: the :30 poll of the web
+ * sessions the sites would rate-limit (the bank's balance poll, Lider BCI, Fintual's wallet,
+ * carriers, the portals the server asks for). `mail`: the mail commands, run minutes after their
+ * mail arrives (the ingest service's probe of Gmail, `FEEDER_MAIL_DUE_PATH`), and each at least
+ * hourly; it has no slot of its own.
+ */
+export const INGEST_POLL_KINDS = ["nightly", "hourly", "mail"] as const;
 export type IngestPollKind = (typeof INGEST_POLL_KINDS)[number];
+
+export function isIngestPollKind(v: unknown): v is IngestPollKind {
+  return typeof v === "string" && (INGEST_POLL_KINDS as readonly string[]).includes(v);
+}
 
 /**
  * What a run row and a run request can be: a poll, or `unit` — one unit of a poll run alone, by
@@ -39,6 +50,24 @@ export const INGEST_RUNS_API_PATH = "/api/ingest/runs";
 
 /** The feeder's own endpoint for run requests. */
 export const FEEDER_RUNS_PATH = "/runs";
+
+/**
+ * The feeder's mail probe: one Gmail connection reads what arrived since the last probe and
+ * answers which mail commands are due (`MailDueAnswer`); the server queues a `mail` run only when
+ * some are. The probe keeps its own state (what it has read, what is due); a mail run clears a
+ * command only when that command succeeds.
+ */
+export const FEEDER_MAIL_DUE_PATH = "/mail/due";
+
+export const mailDueAnswerSchema = z
+  .object({
+    /** The mail commands (atom ids) due now, each with why (new mail matched, an hour since its last run). */
+    due: z.array(z.object({ atom: z.string().min(1), reason: z.string().min(1) }).strict()),
+    /** How long the probe took, for the log. */
+    ms: z.number().nonnegative(),
+  })
+  .strict();
+export type MailDueAnswer = z.infer<typeof mailDueAnswerSchema>;
 
 /**
  * An hourly poll may also open the bank: `balance-poll` logs in, sends the product summary

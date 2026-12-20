@@ -19,6 +19,7 @@
     "fetch:buk-payslips": "tsx src/buk/fetchMain.ts",
     "fetch:buk-payslip-mails": "tsx src/email/fetchMailMain.ts buk-payslip-mails",
     "fetch:emails": "tsx src/email/main.ts",
+    "probe:mail": "tsx src/mailPoll/probeMain.ts",
     "fetch:santander-docs": "tsx src/email/fetchMailMain.ts santander-docs",
     "import:transfer-mails": "tsx src/transfers/transferMailsMain.ts",
     "import:payment-receipt-mails": "tsx src/payments/paymentReceiptMailsMain.ts",

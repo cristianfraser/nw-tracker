@@ -1,8 +1,8 @@
-import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, ingestRunShapeProblem, type IngestRunUnit } from "nw-tracker-contracts";
+import { POLL_UNITS, ingestRunShapeProblem, type IngestPollKind, type IngestRunUnit } from "nw-tracker-contracts";
 import { afterAll, describe, expect, it } from "vitest";
 import type { DailyRunStep } from "./dailyRunLog.js";
 import { db } from "./db.js";
-import { demoRunShape, hourlyPlan, nightlyPlan, type RunPlan } from "./demoData/ingestHistory.js";
+import { demoRunShape, hourlyPlan, mailPlan, nightlyPlan, type RunPlan } from "./demoData/ingestHistory.js";
 import { stream } from "./demoData/rng.js";
 import { buildIngestRunPipeline } from "./ingestRunPipeline.js";
 import { completeIngestRun, ingestRunById, type IngestRunRow } from "./ingestRuns.js";
@@ -323,7 +323,7 @@ describe("the demo's ingest history", () => {
   /** Every generated run goes through the page's own builder, as the Activity page reads it. */
   function expectPipelineOf(plan: RunPlan): void {
     const shape = demoRunShape(plan.kind, plan.steps, plan.skipped);
-    const table = plan.kind === "nightly" ? DAILY_POLL_UNITS : HOURLY_POLL_UNITS;
+    const table = POLL_UNITS[plan.kind];
     expect(shape.units.map((u) => u.id)).toEqual(Object.keys(table));
     expect(shape.units.map((u) => [...u.after].sort())).toEqual(Object.values(table).map((u) => [...u.after].sort()));
     expect(ingestRunShapeProblem(shape.units, shape.steps)).toBeNull();
@@ -344,39 +344,36 @@ describe("the demo's ingest history", () => {
     expectPipelineOf(nightlyPlan(r, "2026-03-11", false, false, true, null));
     const slot = new Date("2026-03-10T15:30:00Z");
     const doc = { label: "Santander e-mail documents", what: "statement" } as const;
-    expectPipelineOf(hourlyPlan(r, slot, [doc], true, false, false, stream(1, "lider")));
-    expectPipelineOf(hourlyPlan(r, slot, [], true, true, true, stream(1, "lider")));
-    expectPipelineOf(hourlyPlan(r, new Date("2026-03-10T01:00:00Z"), [], false, false, false, stream(1, "lider")));
+    expectPipelineOf(hourlyPlan(r, slot, true, stream(1, "lider")));
+    expectPipelineOf(hourlyPlan(r, new Date("2026-03-10T01:00:00Z"), false, stream(1, "lider")));
+    expectPipelineOf(mailPlan(r, slot, [doc], false, false));
+    expectPipelineOf(mailPlan(r, slot, [], true, true));
   });
 
   it("records Lider BCI and the imports' skips with the runner's own words", () => {
     const r = stream(1, "pipeline-lider");
     const unit = (plan: RunPlan, id: string) => demoRunShape(plan.kind, plan.steps, plan.skipped).units.find((x) => x.id === id)!;
     // A late poll at 22:00 (01:00 UTC-3 in March): the server leaves Lider out, the import has nothing read.
-    const quiet = hourlyPlan(r, new Date("2026-03-10T01:00:00Z"), [], false, false, false, stream(1, "lider"));
+    const quiet = hourlyPlan(r, new Date("2026-03-10T01:00:00Z"), false, stream(1, "lider"));
     expect(unit(quiet, "lider-fetch").skipped).toEqual([
       { label: "fetch Lider BCI (hourly)", reason: expect.stringContaining("the daily run starts in 30 min and reads it") },
     ]);
     expect(unit(quiet, "lider-import").skipped).toEqual([{ label: "Lider BCI movements (hourly)", reason: "no Lider BCI listing was read this hour" }]);
     expect(quiet.steps.some((s) => s.label.includes("Lider"))).toBe(false);
-    // An hour with no document: every import step the runner would skip says why.
+    // No checking listing, no photo: the hourly inbox step says why it did not run.
     const imports = unit(quiet, "imports");
-    expect(imports.skipped).toEqual([
-      { label: "inbox pipeline", reason: "nothing new staged" },
-      { label: "Fintual e-mail movements (apply)", reason: "no new broker mail" },
-      { label: "Racional e-mail movements (apply)", reason: "no new broker mail" },
-      { label: "Fintual Acciones dividend breakdowns (apply)", reason: "no new document" },
-      { label: "Apple receipts", reason: "no new mail" },
-    ]);
+    expect(imports.skipped).toEqual([{ label: "inbox pipeline", reason: "nothing new staged" }]);
     expect(JSON.stringify(imports)).not.toContain("not simulated");
-    // An ordinary hour reads Lider and judges its capture; a document hour runs the inbox pipeline.
-    const doc = { label: "Santander e-mail documents", what: "statement" } as const;
-    const busy = hourlyPlan(r, new Date("2026-03-10T15:30:00Z"), [doc], true, false, false, stream(1, "lider"));
-    expect(busy.steps.map((s) => s.label)).toEqual(
-      expect.arrayContaining(["fetch Lider BCI (hourly)", "Lider BCI movements (hourly)", "CC bank cupo check (Lider BCI)", "inbox pipeline"])
-    );
+    // An ordinary hour reads Lider and judges its capture.
+    const busy = hourlyPlan(r, new Date("2026-03-10T15:30:00Z"), true, stream(1, "lider"));
+    expect(busy.steps.map((s) => s.label)).toEqual(expect.arrayContaining(["fetch Lider BCI (hourly)", "Lider BCI movements (hourly)", "CC bank cupo check (Lider BCI)"]));
     expect(unit(busy, "lider-fetch").skipped).toBeUndefined();
-    expect(unit(busy, "imports").skipped?.map((x) => x.label)).not.toContain("inbox pipeline");
+    // A document's mail: the mail poll fetches it and runs the inbox pipeline; what was not due says so.
+    const doc = { label: "Santander e-mail documents", what: "statement" } as const;
+    const mailed = mailPlan(r, new Date("2026-03-10T15:10:00Z"), [doc], false, false);
+    expect(mailed.steps.map((s) => s.label)).toEqual(["Santander e-mail documents", "inbox pipeline"]);
+    expect(unit(mailed, "mail").skipped).toEqual([{ label: "BCI statement e-mail", reason: "no new mail from its senders" }]);
+    expect(unit(mailed, "imports").skipped).toBeUndefined();
     // The nightly runs its own Lider steps; a person with no BCI card that day says nothing of Lider.
     expect(nightlyPlan(r, "2026-03-10", false, false, false, stream(1, "lider")).steps.map((s) => s.label)).toEqual(
       expect.arrayContaining(["fetch Lider BCI", "Lider BCI movements"])
@@ -391,14 +388,14 @@ describe("the demo's ingest history", () => {
   });
 
   it("holds every stored run of the Vitest person's history to the real table", () => {
-    const rows = db.prepare(`SELECT id FROM ingest_runs WHERE units_json IS NOT NULL AND kind IN ('nightly', 'hourly') AND dry_run = 0`).all() as { id: number }[];
+    const rows = db.prepare(`SELECT id FROM ingest_runs WHERE units_json IS NOT NULL AND kind IN ('nightly', 'hourly', 'mail') AND dry_run = 0`).all() as { id: number }[];
     expect(rows.length).toBeGreaterThan(0);
     for (const { id } of rows) {
       const run = ingestRunById(id)!;
       const units = JSON.parse(run.units_json!) as IngestRunUnit[];
       const steps = JSON.parse(run.steps_json!) as DailyRunStep[];
       expect(ingestRunShapeProblem(units, steps)).toBeNull();
-      const table = run.kind === "nightly" ? DAILY_POLL_UNITS : HOURLY_POLL_UNITS;
+      const table = POLL_UNITS[run.kind as IngestPollKind];
       expect(units.map((u) => u.id)).toEqual(Object.keys(table));
       const p = buildIngestRunPipeline(run);
       expect(p.counts.idle).toBe(0);

@@ -1,9 +1,10 @@
-import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, ingestRunShapeProblem, type IngestRunUnit } from "nw-tracker-contracts";
+import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, MAIL_POLL_UNITS, ingestRunShapeProblem, type IngestRunUnit } from "nw-tracker-contracts";
 import { describe, expect, it } from "vitest";
 import type { StepResult } from "../stepResult.js";
 import { ALL_ATOMS, type Atom, type Poll } from "./atoms.js";
 import { runDailyPoll, type DailyPollOptions } from "./dailyPoll.js";
 import { runHourlyPoll, type HourlyPollOptions } from "./hourlyPoll.js";
+import { runMailPoll, type MailPollOptions } from "./mailPoll.js";
 import { LanePlan, type LaneOptions } from "./lanes.js";
 import { runStepRecord, skipLine, type IngestCommand, type StepRunner } from "./steps.js";
 
@@ -59,10 +60,6 @@ const ON: LaneOptions = { parallel: true, parallelBankSessions: false };
 
 // Every gate open, so every unit has steps to order.
 const HOURLY_RESULTS: Record<string, StepResult> = {
-  "fetch:santander-docs": { staged: 1 },
-  "fetch:fintual-docs": { staged: 1 },
-  "fetch:apple-mail": { staged: 1 },
-  "fetch:emails": { staged: 1 },
   "fetch:santander": { fetch: ["card-movements", "checking-movements", "checking-usd-movements"], differs: true },
   "import:lider-movements": { inserted: 1 },
 };
@@ -77,6 +74,16 @@ const HOURLY: Omit<HourlyPollOptions, "lanes"> = {
   recordLiderFetch: () => {},
   santanderPromosFetch: { reason: "the day's read" },
 };
+const MAIL_RESULTS: Record<string, StepResult> = {
+  "fetch:santander-docs": { staged: 1 },
+  "fetch:fintual-docs": { staged: 1 },
+  "fetch:apple-mail": { staged: 1 },
+  "fetch:emails": { staged: 1 },
+  "import:racional-emails": { read_brokers: ["racional"] },
+  "import:metlife-receipts": { staged: 1 },
+};
+// Every command due.
+const MAIL: Omit<MailPollOptions, "lanes"> = { dryRun: false, manual: true, due: new Map(), recordOutcomes: () => {} };
 const DAILY_RESULTS: Record<string, StepResult> = {
   "import:racional-emails": { read_brokers: ["racional"] },
   "fetch:afc-cartolas": { staged: 1 },
@@ -98,6 +105,12 @@ async function hourly(lanes: LaneOptions, duration: (key: string) => number): Pr
   return { events, labels: x.steps.map((s) => s.label) };
 }
 
+async function mail(lanes: LaneOptions, duration: (key: string) => number): Promise<Run> {
+  const { x, events } = timedRunner(MAIL_RESULTS, duration);
+  await runMailPoll(x, { ...MAIL, lanes });
+  return { events, labels: x.steps.map((s) => s.label) };
+}
+
 async function daily(lanes: LaneOptions, duration: (key: string) => number): Promise<Run> {
   const { x, events } = timedRunner(DAILY_RESULTS, duration);
   await runDailyPoll(x, { ...DAILY, lanes });
@@ -106,6 +119,7 @@ async function daily(lanes: LaneOptions, duration: (key: string) => number): Pro
 
 const POLLS: [Poll, (lanes: LaneOptions, duration: (key: string) => number) => Promise<Run>][] = [
   ["hourly", hourly],
+  ["mail", mail],
   ["daily", daily],
 ];
 
@@ -173,7 +187,8 @@ describe.each(POLLS)("the %s poll in lanes", (poll, run) => {
     }
   });
 
-  it("never overlaps two browser sessions (banks, portals) unless the switch allows it", async () => {
+  // The mail poll opens no bank session.
+  it.skipIf(poll === "mail")("never overlaps two browser sessions (banks, portals) unless the switch allows it", async () => {
     const browsers = (r: Run) => r.events.filter((e) => e.resource === "santander-session" || e.resource === "lider-session" || e.resource?.startsWith("portal:"));
     const sessions = (r: Run) => r.events.filter((e) => e.resource === "santander-session" || e.resource === "lider-session");
     const slowBanks = (key: string) => (key === "fetch:santander" || key === "fetch:lider-bci" || key.startsWith("fetch:afp") ? 30 : 1);
@@ -188,7 +203,8 @@ describe.each(POLLS)("the %s poll in lanes", (poll, run) => {
     expect(overlaps(both[0]!, both[1]!)).toBe(true);
   });
 
-  it("does not hold the mail behind a hung bank session", async () => {
+  // Only the daily poll runs mail beside a bank session.
+  it.runIf(poll === "daily")("does not hold the mail behind a hung bank session", async () => {
     const hung = (key: string) => (key === "fetch:santander" ? 200 : 1);
     const { events } = await run(ON, hung);
     const session = events.find((e) => e.key === "fetch:santander")!;
@@ -241,11 +257,11 @@ describe("gates read the same values with lanes on", () => {
   });
 
   it("hourly: a Lider read the Santander veto leaves alone starts with the run", async () => {
-    const slowMail = (key: string) => (key.startsWith("fetch:") && key !== "fetch:lider-bci" ? 10 : 1);
+    const slowMail = (key: string) => (key === "track:shipments" ? 10 : 1);
     const { x, events } = timedRunner(HOURLY_RESULTS, slowMail);
     await runHourlyPoll(x, { ...HOURLY, santanderVeto: () => "latched", lanes: ON });
     const lider = events.find((e) => e.key === "fetch:lider-bci")!;
-    expect(lider.start).toBeLessThan(events.find((e) => e.key === "fetch:santander-docs")!.end);
+    expect(lider.start).toBeLessThan(events.find((e) => e.key === "track:shipments")!.end);
   });
 
   const dailyScenarios: (Scenario & { opts: Partial<DailyPollOptions> })[] = [
@@ -333,6 +349,7 @@ describe("a step with nothing to import", () => {
 describe("the run's shape", () => {
   it.each([
     ["hourly", HOURLY_POLL_UNITS, (x: StepRunner, units: IngestRunUnit[]) => runHourlyPoll(x, { ...HOURLY, lanes: ON, units }), HOURLY_RESULTS],
+    ["mail", MAIL_POLL_UNITS, (x: StepRunner, units: IngestRunUnit[]) => runMailPoll(x, { ...MAIL, lanes: ON, units }), MAIL_RESULTS],
     ["daily", DAILY_POLL_UNITS, (x: StepRunner, units: IngestRunUnit[]) => runDailyPoll(x, { ...DAILY, lanes: ON, units }), DAILY_RESULTS],
   ] as const)("the %s poll declares every unit of its table, in stage order, and tags every step", async (_poll, table, run, results) => {
     const { x } = timedRunner(results, () => 0);

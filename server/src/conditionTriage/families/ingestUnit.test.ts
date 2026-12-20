@@ -17,17 +17,17 @@ const PASSKEY = { class: "needs_owner", kind: "passkey" } as const;
 const ok = (label: string): Step => ({ label, ok: true });
 const failed = (label: string, failure_class?: Step["failure_class"]): Step => ({ label, ok: false, ...(failure_class ? { failure_class } : {}) });
 
-/** A slice of the hourly poll's Racional unit; runs given newest first, one hour apart. */
+/** A slice of the mail poll's Racional unit; runs given newest first, one hour apart. */
 function slice(runs: Step[][]): IngestUnitSlice {
   return {
-    key: "ingest-unit:hourly:racional",
-    poll: "hourly",
+    key: "ingest-unit:mail:racional",
+    poll: "mail",
     unit: "racional",
     unit_label: "Racional",
     now: "2030-03-10T15:00:00.000Z",
     today: "2030-03-10",
     next_slot: "2030-03-10T15:30:00.000Z",
-    runs: runs.map((steps, i) => ({ run_id: 1000 - i, kind: "hourly", recorded_at: new Date(Date.parse("2030-03-10T14:40:00.000Z") - i * 3_600_000).toISOString(), steps })),
+    runs: runs.map((steps, i) => ({ run_id: 1000 - i, kind: "mail", recorded_at: new Date(Date.parse("2030-03-10T14:40:00.000Z") - i * 3_600_000).toISOString(), steps })),
   };
 }
 
@@ -35,7 +35,7 @@ function expectValidShape(f: ReturnType<typeof explainIngestUnit>) {
   expect(f).not.toBeNull();
   const parsed = conditionFindingSubmitSchema.safeParse({
     ...f!.draft,
-    condition_key: "ingest-unit:hourly:racional",
+    condition_key: "ingest-unit:mail:racional",
     episode_message_id: 1,
     basis_message_id: 1,
     answers_seen: f!.answers_seen,
@@ -124,17 +124,17 @@ describe("the ingest-unit slice", () => {
             .get(kind, poll, unit, at, at, at, JSON.stringify(steps))
         )
       );
-    insert("hourly", null, null, "2098-04-01T10:30:00.000Z", [
+    insert("mail", null, null, "2098-04-01T10:30:00.000Z", [
       { label: "fetch Racional (triage test)", ok: false, unit: "racional", failure_class: TIMEOUT },
       { label: "mail", ok: true, unit: "mail" },
     ]);
-    insert("unit", "hourly", "racional", "2098-04-01T11:00:00.000Z", [{ label: "fetch Racional (triage test)", ok: true }]);
-    insert("hourly", null, null, "2098-04-01T11:30:00.000Z", [{ label: "mail", ok: true, unit: "mail" }]);
-    const s = cutIngestUnitSliceAt("ingest-unit:hourly:racional", new Date("2098-04-01T12:00:00.000Z"));
+    insert("unit", "mail", "racional", "2098-04-01T11:00:00.000Z", [{ label: "fetch Racional (triage test)", ok: true }]);
+    insert("mail", null, null, "2098-04-01T11:30:00.000Z", [{ label: "mail", ok: true, unit: "mail" }]);
+    const s = cutIngestUnitSliceAt("ingest-unit:mail:racional", new Date("2098-04-01T12:00:00.000Z"));
     const mine = s.runs.filter((r) => ids.includes(r.run_id));
-    expect(mine.map((r) => r.kind)).toEqual(["unit", "hourly"]);
+    expect(mine.map((r) => r.kind)).toEqual(["unit", "mail"]);
     expect(mine[1]?.steps).toEqual([{ label: "fetch Racional (triage test)", ok: false, failure_class: TIMEOUT }]);
-    expect(s.next_slot).toBe("2098-04-01T12:30:00.000Z");
+    expect(s.next_slot).toBe("2098-04-01T12:02:00.000Z");
     expect(() => cutIngestUnitSliceAt("ingest-unit:hourly:no-such-unit", new Date())).toThrow();
   });
 });

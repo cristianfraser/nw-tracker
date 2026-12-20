@@ -216,7 +216,7 @@
           "parts": {
             "runner": {
               "name": "Ejecutor",
-              "desc": "una consulta diaria a las 22:00 y una consulta por hora, iniciadas por el servidor; un paso fallido nunca detiene el resto"
+              "desc": "una consulta por hora a los sitios del banco y las tarjetas (la de las 22:30 es la consulta diaria) y una consulta de correo minutos después de que llega el correo de un documento, iniciadas por el servidor; un paso fallido nunca detiene el resto"
             },
             "web": {
               "name": "Sesiones web",
@@ -1502,7 +1502,8 @@
       "kinds": {
         "hourly": "Consulta horaria",
         "unit": "Corrida de una unidad",
-        "nightly": "Consulta diaria"
+        "nightly": "Consulta diaria",
+        "mail": "Consulta de correo"
       },
       "status": {
         "requested": "en curso",
@@ -1525,6 +1526,7 @@
       "kinds": {
         "ingest_nightly": "Consulta diaria",
         "ingest_hourly": "Consulta horaria",
+        "ingest_mail": "Consulta de correo",
         "ingest_unit": "Corrida de una unidad",
         "deploy": "Despliegue",
         "deploy_gate": "Pruebas",

@@ -53,7 +53,7 @@ const RELEASE_RETRY_MS = 30_000;
 const DISPATCH_FAILURE_RETRY_MS = 5 * MIN;
 const SHA = "c".repeat(40);
 /** The one unit this test queues unit runs for. */
-const UNIT = { poll: "hourly", unit: "mail" } as const;
+const UNIT = { poll: "mail", unit: "mail" } as const;
 
 type ModelKind = "deploy" | "deploy.gate" | "ingest.nightly" | "ingest.hourly" | "ingest.unit";
 type ModelStatus = JobRow["status"];

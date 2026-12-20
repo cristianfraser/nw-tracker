@@ -541,8 +541,8 @@
                 "es": "Ejecutor"
               },
               "desc": {
-                "en": "a daily poll at 22:00 and an hourly poll, started by the server; one failed step never stops the rest",
-                "es": "una consulta diaria a las 22:00 y una consulta por hora, iniciadas por el servidor; un paso fallido nunca detiene el resto"
+                "en": "an hourly poll of the bank and card sites (the 22:30 slot is the daily poll) and a mail poll minutes after a document's mail lands, started by the server; one failed step never stops the rest",
+                "es": "una consulta por hora a los sitios del banco y las tarjetas (la de las 22:30 es la consulta diaria) y una consulta de correo minutos después de que llega el correo de un documento, iniciadas por el servidor; un paso fallido nunca detiene el resto"
               }
             },
             "web": {
@@ -4571,6 +4571,10 @@
         "nightly": {
           "en": "Daily poll",
           "es": "Consulta diaria"
+        },
+        "mail": {
+          "en": "Mail poll",
+          "es": "Consulta de correo"
         }
       },
       "status": {
@@ -4641,6 +4645,10 @@
         "ingest_hourly": {
           "en": "Hourly poll",
           "es": "Consulta horaria"
+        },
+        "ingest_mail": {
+          "en": "Mail poll",
+          "es": "Consulta de correo"
         },
         "ingest_unit": {
           "en": "Unit run",

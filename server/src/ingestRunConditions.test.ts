@@ -40,7 +40,7 @@ afterEach(clear);
 
 let slotMinute = 0;
 /** A requested run of `kind`, as the scheduler leaves it before the report. */
-function requested(kind: "nightly" | "hourly" | "unit", unit: { poll: string; unit: string } | null = null): number {
+function requested(kind: "nightly" | "hourly" | "mail" | "unit", unit: { poll: string; unit: string } | null = null): number {
   slotMinute += 1;
   const slot = new Date(Date.UTC(2099, 5, 1, 0, slotMinute)).toISOString();
   return (
@@ -174,13 +174,13 @@ describe("one key per failed unit", () => {
 
   it("the hourly poll raises a unit key only where its failure badges", () => {
     const units: IngestRunUnit[] = [{ id: "mail", label: "Mail fetchers", stage: "start", after: [], outcome: "ran" }];
-    completeIngestRun(requested("hourly"), completion([failed("fetch mail", "mail")], { units }));
-    expect(isOpen(ingestUnitConditionKey("hourly", "mail"))).toBe(true);
+    completeIngestRun(requested("mail"), completion([failed("fetch mail", "mail")], { units }));
+    expect(isOpen(ingestUnitConditionKey("mail", "mail"))).toBe(true);
     expect(isOpen(HOURLY_RUN_CONDITION_KEY)).toBe(false);
     // Resolved by hand, the same outage the same Chile day does not badge again.
-    db.prepare(`UPDATE app_messages SET resolved_at = datetime('now') WHERE condition_key = ?`).run(ingestUnitConditionKey("hourly", "mail"));
-    completeIngestRun(requested("hourly"), completion([failed("fetch mail", "mail")], { units }));
-    expect(isOpen(ingestUnitConditionKey("hourly", "mail"))).toBe(false);
+    db.prepare(`UPDATE app_messages SET resolved_at = datetime('now') WHERE condition_key = ?`).run(ingestUnitConditionKey("mail", "mail"));
+    completeIngestRun(requested("mail"), completion([failed("fetch mail", "mail")], { units }));
+    expect(isOpen(ingestUnitConditionKey("mail", "mail"))).toBe(false);
   });
 });
 

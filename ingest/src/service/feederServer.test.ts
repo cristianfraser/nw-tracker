@@ -1,6 +1,6 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { IngestRunCompletion, IngestRunKind } from "nw-tracker-contracts";
+import type { IngestRunCompletion, IngestRunKind, MailDueAnswer } from "nw-tracker-contracts";
 import { createFeederServer, reportWithRetry, type FeederDeps } from "./feederServer.js";
 
 const DONE: IngestRunCompletion = {
@@ -151,6 +151,60 @@ describe("feeder server", () => {
     expect((await s.post({ run_id: 9, kind: "hourly", reason: "x", santander_fetch: null })).status).toBe(202);
     await s.feeder.idle();
     expect(s.reports[0]).toMatchObject({ runId: 9, completion: { exit_code: 127, steps: null } });
+  });
+});
+
+describe("POST /mail/due", () => {
+  const ANSWER: MailDueAnswer = { due: [{ atom: "santander-docs", reason: "new mail (1)" }], ms: 12 };
+  const ask = (base: string) => fetch(`${base}/mail/due`, { method: "POST" });
+
+  it("is 404 without a probe", async () => {
+    const s = await start();
+    expect((await ask(s.base)).status).toBe(404);
+  });
+
+  it("answers the probe's answer", async () => {
+    const s = await start({ mailDue: async () => ANSWER });
+    const res = await ask(s.base);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(ANSWER);
+  });
+
+  it("is 409 while a mail run is current, and probes again after it", async () => {
+    let probes = 0;
+    const s = await start({ mailDue: async () => (probes++, ANSWER) });
+    await s.post({ run_id: 21, kind: "mail", reason: "due", santander_fetch: null });
+    const busy = await ask(s.base);
+    expect(busy.status).toBe(409);
+    expect(await busy.json()).toEqual({ error: "mail_run_running" });
+    expect(probes).toBe(0);
+    s.finish(DONE);
+    await s.feeder.idle();
+    expect((await ask(s.base)).status).toBe(200);
+  });
+
+  it("is 502 when the probe throws", async () => {
+    const s = await start({
+      mailDue: async () => {
+        throw new Error("imap down");
+      },
+    });
+    const res = await ask(s.base);
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: "probe_failed", message: "imap down" });
+  });
+
+  it("concurrent calls share one probe", async () => {
+    let probes = 0;
+    let release: (a: MailDueAnswer) => void = () => {};
+    const s = await start({ mailDue: () => (probes++, new Promise<MailDueAnswer>((r) => (release = r))) });
+    const a = ask(s.base);
+    const b = ask(s.base);
+    await vi.waitFor(() => expect(probes).toBe(1));
+    release(ANSWER);
+    const [ra, rb] = await Promise.all([a, b]);
+    expect([ra.status, rb.status]).toEqual([200, 200]);
+    expect(probes).toBe(1);
   });
 });
 

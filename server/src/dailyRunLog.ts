@@ -38,6 +38,19 @@ export const HOURLY_RUN_CONDITION_KEY = "ingest:hourly";
 /** The notices of an hourly poll whose own row is a log, as their own notification. */
 export const HOURLY_POLL_NOTICES_TITLE = "Hourly poll notices";
 
+// The mail poll records like the hourly poll, under its own titles and key.
+export const MAIL_POLL_MESSAGE_TITLE = "Mail poll";
+export const MAIL_POLL_FAILED_TITLE = "Mail poll failed";
+/** The condition a failed mail poll reports; a clean mail poll resolves it. */
+export const MAIL_RUN_CONDITION_KEY = "ingest:mail";
+export const MAIL_POLL_NOTICES_TITLE = "Mail poll notices";
+
+/** What the hourly and the mail poll record under (`recordHourlyEmailRun`). */
+const FREQUENT_POLL_RECORDING = {
+  hourly: { message: HOURLY_POLL_MESSAGE_TITLE, failed: HOURLY_POLL_FAILED_TITLE, key: HOURLY_RUN_CONDITION_KEY, notices: HOURLY_POLL_NOTICES_TITLE, name: "hourly" },
+  mail: { message: MAIL_POLL_MESSAGE_TITLE, failed: MAIL_POLL_FAILED_TITLE, key: MAIL_RUN_CONDITION_KEY, notices: MAIL_POLL_NOTICES_TITLE, name: "mail" },
+} as const;
+
 export type DailyRunStep = {
   label: string;
   ok: boolean;
@@ -358,8 +371,11 @@ export function recordHourlyEmailRun(
     jobId?: number | null;
     /** The run's failures by unit (see `recordDailyRun`): a poll whose every failure is a unit's never badges itself. */
     shape?: RunFailureShape | null;
+    /** Which of the two frequent polls this is (default hourly): its titles and condition key. */
+    poll?: "hourly" | "mail";
   }
 ): RecordHourlyEmailRunResult {
+  const rec = FREQUENT_POLL_RECORDING[opts.poll ?? "hourly"];
   const ok = runStepsSucceeded(steps);
   const dryRun = opts.dryRun ?? false;
   const shape = opts.shape ?? null;
@@ -369,7 +385,7 @@ export function recordHourlyEmailRun(
   // nothing: a poll with no other failure ends the outage the key reports, whichever steps are quiet.
   // Failures that are all units' end it too: each unit's key reports its own.
   const keyedOnly = everyFailureKeyed(shape);
-  if (runStepsLoudSucceeded(steps) || keyedOnly) resolveAppMessages(HOURLY_RUN_CONDITION_KEY, dryRun);
+  if (runStepsLoudSucceeded(steps) || keyedOnly) resolveAppMessages(rec.key, dryRun);
   const endsOutage = ok && opts.previous != null && !opts.previous.succeeded;
   if (ok && !opts.activity && !endsOutage && !noticed) {
     return { ok, recorded: false, message_id: null, kind: null, body, notice_message_id: null };
@@ -381,21 +397,21 @@ export function recordHourlyEmailRun(
       : "log";
   const jobId = opts.jobId ?? null;
   const message_id = ok
-    ? insertAppMessage(kind, HOURLY_POLL_MESSAGE_TITLE, body, { dryRun, jobId })
-    : insertAppMessage(kind, HOURLY_POLL_FAILED_TITLE, body, {
+    ? insertAppMessage(kind, rec.message, body, { dryRun, jobId })
+    : insertAppMessage(kind, rec.failed, body, {
         dryRun,
         // Only a notification is a condition (a log is never resolved): an unbadged failure is keyless.
-        conditionKey: kind === "notification" ? HOURLY_RUN_CONDITION_KEY : null,
+        conditionKey: kind === "notification" ? rec.key : null,
         jobId,
       });
   const notice_message_id =
-    noticed && kind === "log" ? insertAppMessage("notification", HOURLY_POLL_NOTICES_TITLE, noticeBody(steps), { dryRun, jobId }) : null;
+    noticed && kind === "log" ? insertAppMessage("notification", rec.notices, noticeBody(steps, rec.name), { dryRun, jobId }) : null;
   return { ok, recorded: true, message_id, kind, body, notice_message_id };
 }
 
 /** The notices of a poll, by step, for their own notification. */
-function noticeBody(steps: readonly DailyRunStep[]): string {
-  const lines = [`${runNoticeCount(steps)} notice(s) from the hourly poll.`];
+function noticeBody(steps: readonly DailyRunStep[], poll: string): string {
+  const lines = [`${runNoticeCount(steps)} notice(s) from the ${poll} poll.`];
   for (const s of steps) {
     if (!s.notices?.length) continue;
     lines.push(s.label);

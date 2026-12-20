@@ -26,6 +26,7 @@ import {
   stageGroceryReceiptUpload,
 } from "../grocery/uploads.js";
 import { readRunGates, RUN_GATE_VARS } from "../runner/runGates.js";
+import { runMailProbeChild } from "../mailPoll/probeChild.js";
 import { parsePort } from "../numberArgs.js";
 
 // The service's own errors reach the server's error tracking: sent once, without the client's
@@ -65,6 +66,7 @@ const { server } = createFeederServer({
   log,
   token: envValue("INGEST_TOKEN") ?? null,
   parse: PARSE_FORMATS,
+  mailDue: () => runMailProbeChild(),
   groceryReceipts: {
     upload: (u) => stageGroceryReceiptUpload(u),
     list: () => listGroceryStagedReceipts(),

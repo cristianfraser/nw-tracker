@@ -1,0 +1,195 @@
+import { MAIL_POLL_UNITS, type IngestRunPlannedUnit, type IngestRunUnit } from "nw-tracker-contracts";
+import type { MailPollAtomId } from "../mailPoll/routes.js";
+import { ATOMS as A, runAtom, skipAtom, type Atom, type AtomForm } from "./atoms.js";
+import { LanePlan, type LaneOptions, type RunShape } from "./lanes.js";
+import { manualGapArgs, runMetlifeRead, settleStep } from "./molecules.js";
+import type { StepOutcome, StepRunner } from "./steps.js";
+
+/**
+ * The mail poll (docs/ingest-schedule-plan.md, wave 1): the mail commands, run minutes after their
+ * mail arrives. The server queues it when the ingest service's probe of Gmail finds a command due
+ * (new mail from its senders, or an hour since its last good run); each command runs only when it
+ * is due (`due`), and what its mail brings in is imported in the same run. A run started by hand,
+ * and a unit run alone, run every command. The daily poll runs every one of them every night too.
+ *
+ * ```
+ * start ┬─ mail:      the document fetchers, broker mail ─┐
+ *       │                                                  ▼
+ *       │   imports: inbox pipeline (a document staged) → broker imports → Acciones → Apple
+ *       │                                                  ▼
+ *       │   transfers → utility bills;  MetLife receipts → MetLife read (a receipt stored);
+ *       │   payment receipts;  Racional crawl (when the Racional mail import asked for one)
+ *       └─ shipments: the store and courier mails
+ * ```
+ */
+
+export type MailPollOptions = {
+  dryRun: boolean;
+  /** A run started by hand: every command runs, and the fetchers skip their preventive gaps. */
+  manual?: boolean;
+  /** The commands due (the probe's state, read at the start of the run); ignored by a manual or unit run. */
+  due: ReadonlyMap<MailPollAtomId, string>;
+  /** Keep each command's outcome (a good run clears it from the probe's due list); not called on a dry run. */
+  recordOutcomes: (outcomes: { atom: MailPollAtomId; ok: boolean }[]) => void;
+  lanes: LaneOptions;
+  units?: IngestRunUnit[] | null;
+  onShapeDeclared?: (units: IngestRunPlannedUnit[]) => void;
+  onProgress?: RunShape["onProgress"];
+  solo?: string;
+};
+
+export type MailPollResult = { santander: null; lider: null; activity: boolean };
+
+const NOT_DUE = "no new mail from its senders";
+
+export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<MailPollResult> {
+  const plan = new LanePlan(x, o.lanes, { sink: o.units ?? null, describe: MAIL_POLL_UNITS, onDeclared: o.onShapeDeclared, onProgress: o.onProgress, solo: o.solo });
+  const everything = o.manual === true || o.solo !== undefined;
+  const outcomes: { atom: MailPollAtomId; ok: boolean }[] = [];
+  const isDue = (atom: MailPollAtomId) => everything || o.due.has(atom);
+
+  /** Run a mail command when it is due (its outcome kept for the probe), else record why not; null when it did not run. */
+  async function mailCommand<F extends Record<string, AtomForm>, K extends keyof F & string>(
+    y: StepRunner,
+    id: MailPollAtomId,
+    atom: Atom<F>,
+    form: K,
+    ...extra: string[]
+  ): Promise<StepOutcome | null> {
+    if (!isDue(id)) {
+      skipAtom(y, atom, form, NOT_DUE);
+      return null;
+    }
+    const reason = o.due.get(id);
+    if (reason && !everything) y.note(`${atom.forms[form]?.label ?? id}: ${reason}`);
+    const r = await runAtom(y, atom, form, ...extra);
+    outcomes.push({ atom: id, ok: r.ok });
+    return r;
+  }
+  const staged = (r: StepOutcome | null) => r?.result.staged ?? 0;
+
+  const mail = plan.unit("mail", [], async (y) => {
+    const run = o.dryRun ? "dry" : "run";
+    const sd = staged(await mailCommand(y, "santander-docs", A.santanderDocs, run));
+    const ls = staged(await mailCommand(y, "lider-statements", A.liderStatements, run));
+    const lb = staged(await mailCommand(y, "lider-boletas", A.liderBoletas, run));
+    const fd = staged(await mailCommand(y, "fintual-docs", A.fintualDocs, run));
+    const am = staged(await mailCommand(y, "apple-mail-fetch", A.appleMailFetch, run));
+    // fetch:emails has no dry mode; --no-mark leaves the watermark alone (a safe re-read).
+    const be = staged(await mailCommand(y, "broker-fetch", A.brokerFetch, o.dryRun ? "hourlyDry" : "run"));
+    return { sdSaved: sd, lsSaved: ls, lbSaved: lb, fdSaved: fd, amSaved: am, beMsgs: be };
+  }, { sdSaved: 0, lsSaved: 0, lbSaved: 0, fdSaved: 0, amSaved: 0, beMsgs: 0 });
+
+  // What the fetchers staged this run, imported now (a solo run imports whatever is staged).
+  const imports = plan.unit("imports", [mail], async (y) => {
+    if (o.dryRun) {
+      skipAtom(y, A.inbox, "run", "dry run");
+      return { inboxRan: false, racionalRead: false };
+    }
+    const m = await mail.done;
+    const solo = o.solo === "imports";
+    let inboxRan = false;
+    if (solo || m.sdSaved > 0 || m.lsSaved > 0 || m.lbSaved > 0) {
+      await runAtom(y, A.inbox, "run");
+      inboxRan = true;
+    } else {
+      skipAtom(y, A.inbox, "run", "nothing new staged");
+    }
+    let racionalRead = false;
+    if (solo || m.beMsgs > 0) {
+      await runAtom(y, A.fintualEmails, "apply");
+      const racionalMail = await runAtom(y, A.racionalEmails, "apply");
+      racionalRead = racionalMail.result.read_brokers?.includes("racional") ?? false;
+    } else {
+      skipAtom(y, A.fintualEmails, "apply", "no new broker mail");
+      skipAtom(y, A.racionalEmails, "apply", "no new broker mail");
+    }
+    if (solo || m.fdSaved > 0) await runAtom(y, A.fintualAcciones, "apply");
+    else skipAtom(y, A.fintualAcciones, "apply", "no new document");
+    if (solo || m.amSaved > 0) await runAtom(y, A.appleMailImport, "run");
+    else skipAtom(y, A.appleMailImport, "run", "no new mail");
+    return { inboxRan, racionalRead };
+  }, { inboxRan: false, racionalRead: false });
+
+  // A transfer to or from the checking account is mailed the moment it is made; its movement is
+  // written from the mail (the settles) until the bank's feed lists it.
+  const transfers = plan.unit("transfers", [imports], async (y) => {
+    const sent = await mailCommand(y, "transfer-mails", A.transferMails, o.dryRun ? "dry" : "run");
+    if (sent == null && o.solo !== "transfers") {
+      skipAtom(y, A.transferNoticesSettle, o.dryRun ? "dry" : "run", NOT_DUE);
+      skipAtom(y, A.incomingWiresSettle, o.dryRun ? "dry" : "run", NOT_DUE);
+      return 0;
+    }
+    const settledTransfers = await settleStep(y, o.dryRun, A.transferNoticesSettle);
+    const settledWires = await settleStep(y, o.dryRun, A.incomingWiresSettle);
+    return (sent?.result.inserted ?? 0) + (settledTransfers.result.inserted ?? 0) + (settledWires.result.inserted ?? 0);
+  }, 0);
+
+  // A utility bill is stored the minutes it is mailed; the stored bills are followed again when
+  // the inbox pipeline ran (charges may have landed). After the transfers: a bill paid by transfer
+  // is matched against the transfer's notice.
+  const bills = plan.unit("utility-bills", [transfers], async (y) => {
+    const sent = await mailCommand(y, "utility-bills", A.utilityBills, o.dryRun ? "dry" : "run");
+    let filed = 0;
+    if (o.dryRun || o.solo === "utility-bills" || (await imports.done).inboxRan) {
+      const settled = await runAtom(y, A.utilityBillsSettle, o.dryRun ? "hourlyDry" : "hourly");
+      filed = settled.result.inserted ?? 0;
+    } else {
+      skipAtom(y, A.utilityBillsSettle, "hourly", "no bank lines landed this run");
+    }
+    return { mails: staged(sent), filed };
+  }, { mails: 0, filed: 0 });
+
+  // MetLife's receipt for a cuota paid online, so its charge is on the card the minutes it is paid,
+  // then the portal's posted read of the cuota a new receipt names.
+  const metlife = plan.unit("metlife-receipts", [imports], async (y) => staged(await mailCommand(y, "metlife-receipts", A.metlifeReceipts, o.dryRun ? "dry" : "run")), 0);
+  const metlifeRead = plan.unit("metlife-read", [metlife], async (y) => runMetlifeRead(y, null, await metlife.done, o.dryRun, o.manual === true), 0);
+
+  // A processor's receipt for a card purchase (the merchant the card line does not name).
+  const payments = plan.unit("payment-receipts", [metlife], async (y) => staged(await mailCommand(y, "payment-receipt-mails", A.paymentReceiptMails, o.dryRun ? "dry" : "run")), 0);
+
+  // Store and courier mails about goods on their way: a «despachado … hoy» lands on the calendar
+  // the minutes it is mailed. The carriers are the hourly poll's.
+  const shipments = plan.unit("shipments", [], async (y) => staged(await mailCommand(y, "shipment-mails", A.shipmentMails, o.dryRun ? "dry" : "run")), 0);
+
+  // When this run's Racional mail import asked for it: the crawl and its import, the minutes the
+  // mail arrives. A crawl that fails is tried again by the daily poll.
+  const racional = plan.unit("racional", [imports], async (y) => {
+    if (o.dryRun) {
+      skipAtom(y, A.racionalFetch, "run", "dry run");
+      return 0;
+    }
+    if (o.solo !== "racional" && !(await imports.done).racionalRead) {
+      skipAtom(y, A.racionalFetch, "run", "no e-mail said anything moved");
+      return 0;
+    }
+    y.note(o.solo === "racional" ? "run by hand — fetching" : "e-mail reported new Racional activity — fetching");
+    await runAtom(y, A.racionalFetch, "run", ...manualGapArgs(o.manual === true));
+    const r = await runAtom(y, A.racionalMovements, "apply");
+    return r.result.inserted ?? 0;
+  }, 0);
+
+  await plan.finish();
+  if (!o.dryRun) o.recordOutcomes(outcomes);
+
+  const m = await mail.done;
+  const counts = {
+    "santander-docs saved": m.sdSaved,
+    "lider statement saved": m.lsSaved,
+    "boletas saved": m.lbSaved,
+    "fintual docs saved": m.fdSaved,
+    "apple mail saved": m.amSaved,
+    "broker mail": m.beMsgs,
+    "movements from transfer mails": await transfers.done,
+    "new bill mails": (await bills.done).mails,
+    "bills filed": (await bills.done).filed,
+    "metlife receipts": await metlife.done,
+    "metlife portal writes": await metlifeRead.done,
+    "payment receipts": await payments.done,
+    "shipment mails": await shipments.done,
+    "racional rows": await racional.done,
+  };
+  const activity = Object.values(counts).some((n) => n > 0);
+  if (activity) x.note(`activity this run: ${Object.entries(counts).map(([k, n]) => `${k}=${n}`).join(", ")}`);
+  return { santander: null, lider: null, activity };
+}

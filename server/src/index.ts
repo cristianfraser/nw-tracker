@@ -60,6 +60,7 @@ import { registerJobRoutes } from "./routes/jobs.js";
 import { registerConditionRoutes } from "./routes/conditions.js";
 import { startConditionTriagePick } from "./conditionTriage/triageQueue.js";
 import { startIngestRunScheduler } from "./ingestRunScheduler.js";
+import { startIngestMailProbe } from "./ingestMailProbe.js";
 import { startJobQueueExecutor } from "./jobQueueExecutor.js";
 import { syncCardToCardPaymentTransfersAtBoot } from "./cardToCardPayments.js";
 import { registerUsageRoutes } from "./routes/usage.js";
@@ -207,6 +208,7 @@ const server = app.listen(PORT, HOST, () => {
   startCacheCanaryJob();
   startMarketSessionEdges();
   startIngestRunScheduler();
+  startIngestMailProbe();
   startJobQueueExecutor();
   startRuntimeErrorsSweep();
   if (usageLogEnabled()) startUsageLogFlusher();

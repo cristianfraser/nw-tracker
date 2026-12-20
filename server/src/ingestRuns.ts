@@ -27,7 +27,7 @@ import {
   type PreviousRun,
   type RunFailureShape,
 } from "./dailyRunLog.js";
-import { pollUnitTable, raiseIngestUnitFailures, resolvePassedIngestUnits, settleBankLogins, settleKeyedNotices } from "./ingestRunConditions.js";
+import { POLL_NAMES, pollUnitTable, raiseIngestUnitFailures, resolvePassedIngestUnits, settleBankLogins, settleKeyedNotices } from "./ingestRunConditions.js";
 import { db } from "./db.js";
 import { completeJob, jobById } from "./jobQueue.js";
 
@@ -105,9 +105,9 @@ export function lastAnsweredSlot(kind: IngestPollKind): Date | null {
     .prepare(
       kind === "nightly"
         ? `SELECT MAX(slot_at) AS s FROM ingest_runs WHERE kind = 'nightly' AND status <> 'not_started'`
-        : `SELECT MAX(slot_at) AS s FROM ingest_runs WHERE kind = 'hourly'`
+        : `SELECT MAX(slot_at) AS s FROM ingest_runs WHERE kind = ?`
     )
-    .get() as { s: string | null };
+    .get(...(kind === "nightly" ? [] : [kind])) as { s: string | null };
   return parseInstant(row.s);
 }
 
@@ -279,11 +279,12 @@ export function recordIngestRunMessage(row: IngestRunRow, opts: { nowYmd?: strin
       settleIngestUnits("nightly", steps, shape, { jobId: row.job_id, nowYmd: opts.nowYmd });
       return;
     }
-    case "hourly": {
-      const previous = latestRecordedIngestRun("hourly", { excludingRunId: row.id });
+    case "hourly":
+    case "mail": {
+      const previous = latestRecordedIngestRun(row.kind, { excludingRunId: row.id });
       const shape = ingestRunFailureShape(row, steps);
-      recordHourlyEmailRun(steps, { activity: row.activity === 1, previous, nowYmd: opts.nowYmd, jobId: row.job_id, shape });
-      settleIngestUnits("hourly", steps, shape, { jobId: row.job_id, nowYmd: opts.nowYmd, previous });
+      recordHourlyEmailRun(steps, { activity: row.activity === 1, previous, nowYmd: opts.nowYmd, jobId: row.job_id, shape, poll: row.kind });
+      settleIngestUnits(row.kind, steps, shape, { jobId: row.job_id, nowYmd: opts.nowYmd, previous });
       return;
     }
     case "unit":
@@ -479,7 +480,7 @@ export function latestStartedIngestRun(kind: IngestPollKind): IngestRunRow | nul
 function recordUnitRunMessage(row: IngestRunRow, steps: readonly DailyRunStep[]): void {
   if (row.dry_run === 1 || !row.poll || !row.unit) return;
   const label = pollUnitTable(row.poll)[row.unit]?.label ?? row.unit;
-  const poll = row.poll === "nightly" ? "Daily poll" : "Hourly poll";
+  const poll = POLL_NAMES[row.poll];
   const failed = steps.some(isLoudFailure);
   const body = steps.length > 0 ? formatRunStepLines(steps).join("\n") : "No step ran: every step of the unit was left out by its gates.";
   insertAppMessage(failed ? "notification" : "log", failed ? `Unit failed: ${label} (${poll})` : `Unit ran: ${label} (${poll})`, body, { jobId: row.job_id });

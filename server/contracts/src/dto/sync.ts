@@ -194,7 +194,7 @@ export interface SyncStatusResponse {
   last_sync_at: string | null;
 }
 
-export type IngestPollKind = "nightly" | "hourly";
+export type IngestPollKind = "nightly" | "hourly" | "mail";
 /** A poll, or `unit`: one unit of a poll run alone by hand (`poll` and `unit` of the summary name it). */
 export type IngestRunKind = IngestPollKind | "unit";
 

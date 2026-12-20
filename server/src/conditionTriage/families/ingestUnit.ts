@@ -24,7 +24,7 @@
  * - Anything else (an unclassified failure, a transient one past the cap that is not repeated per
  *   step, a transient one the unit has not run since) fires no rule: the «no coded rule fits» finding names what is missing.
  */
-import type { IngestPollKind, IngestStepFailureClass } from "nw-tracker-contracts";
+import type { IngestPollKind, IngestRunKind, IngestStepFailureClass } from "nw-tracker-contracts";
 import { chileWallClockAt } from "../../chileDate.js";
 import { isLoudFailure, type DailyRunStep } from "../../dailyRunLog.js";
 import { parseIngestUnitConditionKey, pollUnitTable, unitRunHistory } from "../../ingestRunConditions.js";
@@ -41,13 +41,13 @@ export const REPEATED_MIN_SPAN_MS = 2 * 60 * 60_000;
 /** R1: a transient failure in this many runs in a row or more is no longer read as transient. */
 export const TRANSIENT_STREAK_CAP = 3;
 /** R1: the failing run is at most this old when the triage reads it, per poll. */
-export const RECENT_RUN_MS: Readonly<Record<IngestPollKind, number>> = { hourly: 2 * 60 * 60_000, nightly: 26 * 60 * 60_000 };
+export const RECENT_RUN_MS: Readonly<Record<IngestPollKind, number>> = { hourly: 2 * 60 * 60_000, nightly: 26 * 60 * 60_000, mail: 2 * 60 * 60_000 };
 /** R1: the next run is expected to have recorded by its slot plus this. */
 const NEXT_RUN_MARGIN_MS = 60 * 60_000;
 
 type SliceStep = Pick<DailyRunStep, "label" | "ok" | "timed_out" | "failure" | "failure_class">;
 
-type SliceRun = { run_id: number; kind: "nightly" | "hourly" | "unit"; recorded_at: string; steps: SliceStep[] };
+type SliceRun = { run_id: number; kind: IngestRunKind; recorded_at: string; steps: SliceStep[] };
 
 export type IngestUnitSlice = {
   key: string;

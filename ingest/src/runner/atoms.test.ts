@@ -16,7 +16,7 @@ describe("the atom registry", () => {
     for (const atom of ALL_ATOMS) expect(atom.timeoutMs, atom.id).toBeGreaterThan(0);
   });
 
-  it.each(["hourly", "daily"] as Poll[])("records every step of the %s poll under its own label", (poll) => {
+  it.each(["hourly", "daily", "mail"] as Poll[])("records every step of the %s poll under its own label", (poll) => {
     const labels: string[] = [];
     for (const atom of ALL_ATOMS) {
       for (const f of Object.values(atom.forms)) if (f.polls.includes(poll)) labels.push(f.label);
