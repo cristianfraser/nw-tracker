@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Modal } from "../ui/Modal";
+import { ModalDrawer } from "../ui/ModalDrawer";
 import { useTranslation } from "../../i18n";
 import { useSetRealEstatePlaceDfl2Mutation } from "../../queries/mutations";
 import type { RealEstatePlaceDto } from "../../types";
@@ -40,7 +40,7 @@ export function RealEstatePlaceDfl2Modal({ place, onClose }: { place: RealEstate
   };
 
   return (
-    <Modal
+    <ModalDrawer
       open={place != null}
       onClose={onClose}
       title={t("expenses.realEstate.dfl2ModalTitle", { place: place?.label ?? "" })}
@@ -57,6 +57,6 @@ export function RealEstatePlaceDfl2Modal({ place, onClose }: { place: RealEstate
           </div>
         </div>
       ) : null}
-    </Modal>
+    </ModalDrawer>
   );
 }

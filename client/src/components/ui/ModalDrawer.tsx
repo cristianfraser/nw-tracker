@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import { cn } from "../../cn";
-import styles from "./Modal.module.css";
+import styles from "./ModalDrawer.module.css";
 import { Button } from "@crfrsr/ui";
 import { CloseButton } from "./CloseButton";
 import { HeadingLink } from "./HeadingLink";
+import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 
 export type ModalTitleNav = {
   /** Go to the older period; null = already at oldest (button disabled). */
@@ -14,44 +15,59 @@ export type ModalTitleNav = {
   nextAriaLabel: string;
 };
 
-export type ModalProps = {
+/**
+ * How it shows: `responsive` (default) is a centred modal from 880 and a drawer from `side` below
+ * it; `modal` is always the centred modal; `drawer` always the drawer.
+ */
+export type ModalDrawerPresentation = "responsive" | "modal" | "drawer";
+
+/** The edge a drawer comes from (the bottom by default: a sheet). */
+export type ModalDrawerSide = "bottom" | "left" | "right";
+
+type CommonProps = {
   open: boolean;
   onClose: () => void;
+  presentation?: ModalDrawerPresentation;
+  side?: ModalDrawerSide;
+  children: ReactNode;
+  className?: string;
+};
+
+type TitledProps = CommonProps & {
   title: string;
   /** The page the title opens (as a `HeadingLink`); following it closes the dialog. */
   titleTo?: string;
   subtitle?: ReactNode;
-  children: ReactNode;
   /** Pinned below the scrollable body (e.g. bulk actions). */
   footer?: ReactNode;
-  className?: string;
   /** Layered on the scrollable body (e.g. a document viewer that fills a tall dialog). */
   bodyClassName?: string;
   closeAriaLabel?: string;
   /** Prev/next period chevrons flanking the title (period-detail modals). */
   titleNav?: ModalTitleNav;
+  ariaLabel?: never;
 };
 
-/** Modal dialog using the native HTML dialog element (`showModal` / `close`). */
-export function Modal({
-  open,
-  onClose,
-  title,
-  titleTo,
-  subtitle,
-  children,
-  footer,
-  className,
-  bodyClassName,
-  closeAriaLabel = "Close",
-  titleNav,
-}: ModalProps) {
+/** No header, body or footer: the children are the whole dialog (the phone's nav drawer). */
+type BareProps = CommonProps & {
+  ariaLabel: string;
+  title?: never;
+};
+
+export type ModalDrawerProps = TitledProps | BareProps;
+
+/**
+ * The app's one overlay: a native `<dialog>` opened with `showModal()`, so focus stays inside,
+ * Escape and a backdrop tap close it and the page behind is inert, under one backdrop (a dim and a
+ * small blur, fading in and out). It shows as a centred modal or as a drawer from an edge
+ * (`presentation`, `side`); `data-form` on the element is the form it takes now.
+ */
+export function ModalDrawer(props: ModalDrawerProps) {
+  const { open, onClose, presentation = "responsive", side = "bottom", children, className } = props;
+  const narrow = useIsNarrowViewport();
+  const form = presentation === "responsive" ? (narrow ? "drawer" : "modal") : presentation;
   const titleId = useId();
   const ref = useRef<HTMLDialogElement>(null);
-  const prevBtnRef = useRef<HTMLButtonElement>(null);
-  const nextBtnRef = useRef<HTMLButtonElement>(null);
-  const closeBtnRef = useRef<HTMLButtonElement>(null);
-  const lastNavClick = useRef<"prev" | "next" | null>(null);
   /** The press that began on the backdrop (the `<dialog>` itself), if the current one did. */
   const pressStartedOnBackdrop = useRef(false);
 
@@ -76,37 +92,16 @@ export function Modal({
     return () => el.removeEventListener("close", onDialogClose);
   }, [onClose]);
 
-  // A chevron that disables under focus would drop focus to <body>; hand it to the
-  // opposite chevron (or close) instead so keyboard browsing keeps flowing.
-  useEffect(() => {
-    if (!titleNav || !lastNavClick.current) return;
-    if (lastNavClick.current === "prev" && !titleNav.onPrev) {
-      (titleNav.onNext ? nextBtnRef : closeBtnRef).current?.focus();
-    } else if (lastNavClick.current === "next" && !titleNav.onNext) {
-      (titleNav.onPrev ? prevBtnRef : closeBtnRef).current?.focus();
-    }
-    lastNavClick.current = null;
-  }, [titleNav]);
-
-  const heading = (
-    <h2 id={titleId} className={styles.title} aria-live={titleNav ? "polite" : undefined}>
-      {titleTo ? (
-        <HeadingLink to={titleTo} onClick={() => ref.current?.close()}>
-          {title}
-        </HeadingLink>
-      ) : (
-        title
-      )}
-    </h2>
-  );
-
   return (
     // The backdrop click is a pointer convenience: Escape and the close button close the dialog by keyboard.
     // react-doctor-disable-next-line react-doctor/no-noninteractive-element-interactions
     <dialog
       ref={ref}
-      aria-labelledby={titleId}
+      aria-labelledby={props.title != null ? titleId : undefined}
+      aria-label={props.title != null ? undefined : props.ariaLabel}
       tabIndex={-1}
+      data-form={form}
+      data-side={form === "drawer" ? side : undefined}
       className={cn(styles.dialog, className)}
       onCancel={(e) => {
         e.preventDefault();
@@ -125,6 +120,54 @@ export function Modal({
         if (startedOnBackdrop && e.target === ref.current) ref.current.close();
       }}
     >
+      {props.title != null ? <Titled {...props} titleId={titleId} dialogRef={ref} /> : children}
+    </dialog>
+  );
+}
+
+function Titled({
+  title,
+  titleTo,
+  subtitle,
+  footer,
+  bodyClassName,
+  closeAriaLabel = "Close",
+  titleNav,
+  children,
+  titleId,
+  dialogRef,
+}: TitledProps & { titleId: string; dialogRef: RefObject<HTMLDialogElement | null> }) {
+  const prevBtnRef = useRef<HTMLButtonElement>(null);
+  const nextBtnRef = useRef<HTMLButtonElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const lastNavClick = useRef<"prev" | "next" | null>(null);
+
+  // A chevron that disables under focus would drop focus to <body>; hand it to the
+  // opposite chevron (or close) instead so keyboard browsing keeps flowing.
+  useEffect(() => {
+    if (!titleNav || !lastNavClick.current) return;
+    if (lastNavClick.current === "prev" && !titleNav.onPrev) {
+      (titleNav.onNext ? nextBtnRef : closeBtnRef).current?.focus();
+    } else if (lastNavClick.current === "next" && !titleNav.onNext) {
+      (titleNav.onPrev ? prevBtnRef : closeBtnRef).current?.focus();
+    }
+    lastNavClick.current = null;
+  }, [titleNav]);
+
+  const heading = (
+    <h2 id={titleId} className={styles.title} aria-live={titleNav ? "polite" : undefined}>
+      {titleTo ? (
+        <HeadingLink to={titleTo} onClick={() => dialogRef.current?.close()}>
+          {title}
+        </HeadingLink>
+      ) : (
+        title
+      )}
+    </h2>
+  );
+
+  return (
+    <>
       <header className={styles.header}>
         <div>
           {titleNav ? (
@@ -158,10 +201,10 @@ export function Modal({
           )}
           {subtitle ? <p className={styles.subtitle}>{subtitle}</p> : null}
         </div>
-        <CloseButton ref={closeBtnRef} ariaLabel={closeAriaLabel} onClick={() => ref.current?.close()} />
+        <CloseButton ref={closeBtnRef} ariaLabel={closeAriaLabel} onClick={() => dialogRef.current?.close()} />
       </header>
       <div className={cn(styles.body, bodyClassName)}>{children}</div>
       {footer ? <footer className={styles.footer}>{footer}</footer> : null}
-    </dialog>
+    </>
   );
 }

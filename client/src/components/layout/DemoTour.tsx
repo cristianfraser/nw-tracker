@@ -18,8 +18,9 @@ export const DEMO_REPO_URL = "https://github.com/cristianfraser/nw-tracker";
 const LS_KEY = "nw-tracker.demoTour";
 const LS_FIRST_SEEN_KEY = "nw-tracker.demoTour.firstSeenAt";
 export const DEMO_TOUR_FIRST_VISIT_MS = 24 * 60 * 60 * 1000;
-/** The sidebar footer's «Demo tour» link reopens it from the first step. */
-const START_EVENT = "nw-tracker:demo-tour-start";
+/** The sidebar footer's «Demo tour» link reopens it from the first step (the phone's nav drawer
+    closes on it too, so the tour is not left behind a modal). */
+export const DEMO_TOUR_START_EVENT = "nw-tracker:demo-tour-start";
 
 const TARGET_CLASS = "demo-tour-target";
 const TARGET_POSITIONED_CLASS = "demo-tour-target--positioned";
@@ -85,7 +86,7 @@ function writeClosed(): void {
 }
 
 export function startDemoTour(): void {
-  window.dispatchEvent(new Event(START_EVENT));
+  window.dispatchEvent(new Event(DEMO_TOUR_START_EVENT));
 }
 
 /** Smallest box around everything the element draws: its text and its icons. */
@@ -197,8 +198,8 @@ function DemoTourPopover() {
       setIndex(0);
       setOpen(true);
     };
-    window.addEventListener(START_EVENT, onStart);
-    return () => window.removeEventListener(START_EVENT, onStart);
+    window.addEventListener(DEMO_TOUR_START_EVENT, onStart);
+    return () => window.removeEventListener(DEMO_TOUR_START_EVENT, onStart);
   }, []);
 
   useStepTargets(open && pathname !== "/" ? step.targets : undefined, pathname);

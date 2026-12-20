@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Modal } from "../ui/Modal";
+import { ModalDrawer } from "../ui/ModalDrawer";
 import { useTranslation } from "../../i18n";
 import { useRealEstatePropertyAccounts } from "../../queries/hooks";
 import { useCreateRealEstatePlaceMutation } from "../../queries/mutations";
@@ -74,7 +74,7 @@ export function RealEstateAddPlaceModal({ open, onClose }: Props) {
 
 
   return (
-    <Modal
+    <ModalDrawer
       open={open}
       onClose={onClose}
       title={t("expenses.realEstate.addPlaceModalTitle")}
@@ -137,6 +137,6 @@ export function RealEstateAddPlaceModal({ open, onClose }: Props) {
           </Button>
         </div>
       </div>
-    </Modal>
+    </ModalDrawer>
   );
 }

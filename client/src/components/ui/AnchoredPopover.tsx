@@ -5,7 +5,7 @@ import styles from "./AnchoredPopover.module.css";
 
 /**
  * A react-aria popover anchored to `triggerRef`, rendered inside the trigger's enclosing native
- * `<dialog>` when there is one: `Modal` opens with `showModal()`, which puts the dialog in the top
+ * `<dialog>` when there is one: `ModalDrawer` opens with `showModal()`, which puts the dialog in the top
  * layer, so a popover portaled to `<body>` would sit underneath it.
  *
  * `interactive` (default) wraps the content in a react-aria `Dialog` (focus moves in, Escape and

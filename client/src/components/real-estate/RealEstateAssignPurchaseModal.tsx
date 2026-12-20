@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Modal } from "../ui/Modal";
+import { ModalDrawer } from "../ui/ModalDrawer";
 import { Table } from "../ui/Table";
 import { loadableClass } from "../ui/Loadable";
 import { addCalendarMonths } from "../../calendarMonth";
@@ -101,7 +101,7 @@ export function RealEstateAssignPurchaseModal({ place, open, onClose }: Props) {
   };
 
   return (
-    <Modal
+    <ModalDrawer
       open={open}
       onClose={onClose}
       title={t("expenses.realEstate.assignModalTitle")}
@@ -220,6 +220,6 @@ export function RealEstateAssignPurchaseModal({ place, open, onClose }: Props) {
           ))}
         </Table>
       )}
-    </Modal>
+    </ModalDrawer>
   );
 }

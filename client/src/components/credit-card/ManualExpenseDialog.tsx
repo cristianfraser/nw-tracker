@@ -6,7 +6,7 @@ import { amountFitsCoin, currencyFormatInfo, formatNumberInput, parseNumberInput
 import { useTranslation } from "../../i18n";
 import { useCurrencies, useDeleteManualExpenseMutation, useSaveManualExpenseMutation } from "../../queries/hooks";
 import type { CcExpenseCategoryDto, FlowCcExpenseLineRow } from "../../types";
-import { Modal } from "../ui/Modal";
+import { ModalDrawer } from "../ui/ModalDrawer";
 import { DEMO_EDITS_LIMITED, DEMO_MANUAL_EXPENSE_DESCRIPTIONS } from "../../demoEdits";
 
 /**
@@ -94,7 +94,7 @@ export function ManualExpenseDialog({
   };
 
   return (
-    <Modal
+    <ModalDrawer
       open={open}
       onClose={onClose}
       title={t(expense ? "expenses.creditCard.manualExpense.titleEdit" : "expenses.creditCard.manualExpense.titleNew")}
@@ -157,6 +157,6 @@ export function ManualExpenseDialog({
           ) : null}
         </div>
       </div>
-    </Modal>
+    </ModalDrawer>
   );
 }

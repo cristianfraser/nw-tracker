@@ -4,7 +4,7 @@ import { Button } from "@crfrsr/ui";
 import { queryKeys } from "../../queries/keys";
 import { api } from "../../api";
 import { useTranslation } from "../../i18n";
-import { Modal } from "../ui/Modal";
+import { ModalDrawer } from "../ui/ModalDrawer";
 import { ExportToolbarButton } from "../export/ExportModal";
 import { AccountImportPanel, useAccountImportSlots } from "./AccountImportPanel";
 
@@ -48,24 +48,24 @@ export function AccountActions({
       ) : null}
       {withExport ? <ExportToolbarButton exportPath={`/api/accounts/${accountId}/export.xlsx`} /> : null}
       {movementForm != null ? (
-        <Modal
+        <ModalDrawer
           open={open === "movement"}
           onClose={close}
           title={t("accountDetail.actions.addMovement")}
           closeAriaLabel={t("common.close")}
         >
           {movementForm}
-        </Modal>
+        </ModalDrawer>
       ) : null}
       {importSlots.length > 0 ? (
-        <Modal
+        <ModalDrawer
           open={open === "import"}
           onClose={close}
           title={t("accountDetail.import.sectionTitle")}
           closeAriaLabel={t("common.close")}
         >
           <AccountImportPanel accountId={accountId} slots={importSlots} />
-        </Modal>
+        </ModalDrawer>
       ) : null}
     </>
   );

@@ -9,7 +9,7 @@ import { amountFitsCoin, currencyFormatInfo, formatMoney, formatNumberInput, par
 import { shownNameText, useTranslation } from "../../i18n";
 import { useSaveExpenseLinePiecesMutation } from "../../queries/hooks";
 import type { CcExpenseCategoryDto, FlowCcExpenseLineRow } from "../../types";
-import { Modal } from "../ui/Modal";
+import { ModalDrawer } from "../ui/ModalDrawer";
 import { queryLoadError } from "../../queries/pageShapeReady";
 
 // Row keys come from a counter, never from the position, so removing a middle row keeps the others' inputs.
@@ -123,7 +123,7 @@ export function ExpenseLinePiecesDialog({
   };
 
   return (
-    <Modal
+    <ModalDrawer
       open={open}
       onClose={onClose}
       title={t("expenses.creditCard.pieces.title", { merchant: line ? shownNameText(line.name) : "" })}
@@ -218,6 +218,6 @@ export function ExpenseLinePiecesDialog({
           </div>
         </div>
       ) : null}
-    </Modal>
+    </ModalDrawer>
   );
 }

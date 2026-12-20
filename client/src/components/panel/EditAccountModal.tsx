@@ -7,7 +7,7 @@ import {
   leafBucketSlugForAccount,
   listLeafPortfolioGroupBuckets,
 } from "../../panelAccounts/portfolioNavBuckets";
-import { Modal } from "../ui/Modal";
+import { ModalDrawer } from "../ui/ModalDrawer";
 import type { AccountListRow, NavTreeNodeDto } from "../../types";
 import { Button } from "@crfrsr/ui";
 import { cn } from "../../cn";
@@ -53,7 +53,7 @@ export function EditAccountModal({ account, netWorthRoot, onClose }: Props) {
   });
 
   return (
-    <Modal
+    <ModalDrawer
       open
       onClose={onClose}
       title={t("panelAccounts.editModal.title", { id: account.id })}
@@ -105,6 +105,6 @@ export function EditAccountModal({ account, netWorthRoot, onClose }: Props) {
           </select>
         </label>
       </div>
-    </Modal>
+    </ModalDrawer>
   );
 }

@@ -46,21 +46,8 @@
   min-width: 0;
 }
 
-/* Mobile nav drawer — checkbox + labels are siblings before `.app-sidebar` (see MobileNavDrawer). */
-.nav-drawer-toggle {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-.nav-drawer-tab,
-.nav-drawer-overlay {
+/* The phone's nav drawer tab (see MobileNavDrawer); shown below 880. */
+.nav-drawer-tab {
   display: none;
 }
 
@@ -140,77 +127,23 @@
     transform: translateX(1px);
   }
 
-  .nav-drawer-overlay {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 48;
-    background: rgba(0, 0, 0, 0.5);
-    opacity: 0;
-    pointer-events: none;
-    cursor: pointer;
-    /* Closing (the rule without :checked) is quicker than opening: the user is done with it. */
-    transition: opacity 0.18s var(--ease-out);
-  }
-
-  .app-sidebar {
-    position: fixed;
-    left: 0;
-    top: 0;
+  /* The sidebar in its phone drawer (`MobileNavDrawer`, a left `ModalDrawer`): the sidebar's width
+     and colour, a border and a shadow, since it slides over the page; the backdrop and the motion
+     are the shell's. */
+  dialog.nav-drawer {
     width: var(--sidebar-w);
+    background: var(--sidebar-bg);
     border-right: 1px solid var(--border);
-    z-index: 50;
-    transform: translateX(-100%);
-    transition: transform 0.2s var(--ease-drawer);
-    box-shadow: none;
-  }
-
-  .nav-drawer-toggle:checked~.nav-drawer-tab {
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  .nav-drawer-toggle:checked~.nav-drawer-overlay {
-    opacity: 1;
-    pointer-events: auto;
-    transition-duration: 0.25s;
-  }
-
-  .nav-drawer-toggle:checked~.app-sidebar {
-    transform: translateX(0);
     box-shadow: 4px 0 28px rgba(0, 0, 0, 0.4);
-    transition-duration: 0.28s;
   }
 
-  .layout--with-sidebar:has(.nav-drawer-toggle:checked) {
-    overflow: hidden;
-    height: 100vh;
-    height: 100dvh;
-  }
-}
-
-/* Reduced motion: the drawer fades in where it stands instead of sliding across the screen. */
-@media (max-width: 879px) and (prefers-reduced-motion: reduce) {
-  .app-sidebar {
-    transform: none;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 150ms var(--ease-out), visibility 0s linear 150ms;
-  }
-
-  .nav-drawer-toggle:checked~.app-sidebar {
-    transform: none;
-    opacity: 1;
-    visibility: visible;
-    transition: opacity 150ms var(--ease-out);
+  .nav-drawer .app-sidebar {
+    height: 100%;
+    max-height: none;
   }
 }
 
 @media (min-width: 880px) {
-  .nav-drawer-toggle {
-    display: none;
-  }
-
   /* Small desktop: the ticker is a bar across the content region (the phone's style), not the
      viewport: from the sidebar's edge to the page's, through the content's side padding. */
   .market-ticker-panel {

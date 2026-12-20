@@ -7,7 +7,7 @@ import { useImportSyncSheetPreview } from "../../queries/hooks";
 import { queryLoadError, queryShowsLoading } from "../../queries/pageShapeReady";
 import type { ImportSyncDocumentRef, ImportSyncSheetPreviewResponse } from "../../types";
 import { Loadable } from "../ui/Loadable";
-import { Modal } from "../ui/Modal";
+import { ModalDrawer } from "../ui/ModalDrawer";
 import { PdfPreview } from "./PdfPreview";
 import styles from "./DocumentViewerModal.module.css";
 
@@ -118,7 +118,8 @@ export function DocumentViewerModal({ target, onClose }: { target: DocumentViewe
   const { t } = useTranslation();
   const { document: doc } = target;
   return (
-    <Modal
+    <ModalDrawer
+      presentation="modal"
       open
       onClose={onClose}
       title={t("importSync.viewer.title", { account: target.columnName, month: formatYearMonthLabel(target.month) })}
@@ -149,6 +150,6 @@ export function DocumentViewerModal({ target, onClose }: { target: DocumentViewe
       ) : (
         <SheetPreview sheetHref={doc.sheet_href} />
       )}
-    </Modal>
+    </ModalDrawer>
   );
 }

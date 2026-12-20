@@ -1,6 +1,6 @@
-/* The card sheet (`CardSheet`): `Modal`'s centred dialog from 880, a bottom sheet below it.
-   `dialog.sheet` outranks the Modal's own single-class rules whatever the stylesheet order. */
-dialog.sheet {
+/* The card sheet (`CardSheet`): a responsive `ModalDrawer`, a centred modal from 880 and a bottom
+   sheet below it; its width is the modal's only. */
+dialog.sheet[data-form="modal"] {
   width: min(30rem, calc(100vw - 2rem));
 }
 
@@ -50,68 +50,4 @@ dialog.sheet {
   margin-top: 0.5rem;
   padding-top: 0.35rem;
   border-top: 1px solid var(--overlay-hairline);
-}
-
-
-/* Phone: a sheet from the bottom edge, rising on the drawer's curve and leaving quicker. */
-@media (max-width: 879px) {
-  dialog.sheet {
-    width: 100%;
-    max-width: none;
-    margin: auto 0 0;
-    max-height: 85dvh;
-    border-radius: 8px 8px 0 0;
-    opacity: 1;
-    transform: translateY(100%);
-    transition:
-      transform 200ms var(--ease-drawer),
-      overlay 200ms var(--ease-drawer) allow-discrete,
-      display 200ms var(--ease-drawer) allow-discrete;
-  }
-
-  dialog.sheet[open] {
-    transform: none;
-    transition:
-      transform 280ms var(--ease-drawer),
-      overlay 280ms var(--ease-drawer) allow-discrete,
-      display 280ms var(--ease-drawer) allow-discrete;
-  }
-
-  @starting-style {
-    dialog.sheet[open] {
-      opacity: 1;
-      transform: translateY(100%);
-    }
-  }
-
-  dialog.sheet .body {
-    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
-  }
-}
-
-/* Reduced motion: the sheet fades in place. */
-@media (max-width: 879px) and (prefers-reduced-motion: reduce) {
-  dialog.sheet {
-    opacity: 0;
-    transform: none;
-    transition:
-      opacity 120ms var(--ease-out),
-      overlay 120ms var(--ease-out) allow-discrete,
-      display 120ms var(--ease-out) allow-discrete;
-  }
-
-  dialog.sheet[open] {
-    opacity: 1;
-    transition:
-      opacity 180ms var(--ease-out),
-      overlay 180ms var(--ease-out) allow-discrete,
-      display 180ms var(--ease-out) allow-discrete;
-  }
-
-  @starting-style {
-    dialog.sheet[open] {
-      opacity: 0;
-      transform: none;
-    }
-  }
 }

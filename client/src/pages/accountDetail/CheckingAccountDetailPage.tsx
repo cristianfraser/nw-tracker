@@ -6,7 +6,7 @@ import { AccountActions } from "../../components/account/AccountActions";
 import { CheckingLedgerAnchorForm } from "../../components/account/CheckingLedgerAnchorForm";
 import { CheckingStatement } from "../../components/account/CheckingStatement";
 import { GlanceTitleLine } from "../../components/account/PositionGlance";
-import { Modal } from "../../components/ui/Modal";
+import { ModalDrawer } from "../../components/ui/ModalDrawer";
 import { useAccountMovementForm } from "./accountSurfaces";
 import type { AccountDetailPageData } from "./useAccountDetailPageData";
 
@@ -57,7 +57,7 @@ export function CheckingAccountDetailPage({ data }: Props) {
         />
       </PageGridTile>
 
-      <Modal
+      <ModalDrawer
         open={anchorOpen}
         onClose={() => setAnchorOpen(false)}
         title={t("accountDetail.checking.ledgerAnchorTitle")}
@@ -70,7 +70,7 @@ export function CheckingAccountDetailPage({ data }: Props) {
             cartolaDerivedAnchor={checkingCartolaMonths.cartola_derived_anchor}
           />
         ) : null}
-      </Modal>
+      </ModalDrawer>
     </AccountDetailSharedLayout>
   );
 }

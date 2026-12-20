@@ -1,4 +1,4 @@
-import { Modal } from "./Modal";
+import { ModalDrawer } from "./ModalDrawer";
 import styles from "./ConfirmDialog.module.css";
 import { Button } from "@crfrsr/ui";
 
@@ -27,7 +27,7 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   return (
-    <Modal open={open} onClose={onCancel} title={title} closeAriaLabel={cancelLabel}>
+    <ModalDrawer open={open} onClose={onCancel} title={title} closeAriaLabel={cancelLabel}>
       <p className={styles.message}>{message}</p>
       {error ? <p className="error" role="alert">{error}</p> : null}
       <div className={styles.actions}>
@@ -41,6 +41,6 @@ export function ConfirmDialog({
           {confirmLabel}
         </Button>
       </div>
-    </Modal>
+    </ModalDrawer>
   );
 }

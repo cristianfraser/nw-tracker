@@ -10,7 +10,7 @@ import { useTranslation } from "../../i18n";
 import { cardPeriodPct, type NavCardPeriod } from "../../navCardPct";
 import type { DisplayUnit } from "../../queries/keys";
 import type { NavPctByPeriod } from "../../types";
-import { Modal } from "../ui/Modal";
+import { ModalDrawer } from "../ui/ModalDrawer";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 import type { OffHoursPrice } from "../offHours/OffHoursMark";
 import { CardRevealScope } from "./cardReveal";
@@ -45,8 +45,8 @@ type Row = { period: NavCardPeriod; label: string; deposits: number | null; delt
 
 /**
  * A strip card's sheet (docs/dashboard-mobile-redesign-plan.md, phase 3): a bottom sheet on a
- * phone and a centred dialog from 880 (`Modal`, so focus stays inside, Escape and a backdrop tap
- * close it). Every period × deposits and change in the chosen display (amounts in full: there is
+ * phone and a centred dialog from 880 (a responsive `ModalDrawer`, so focus stays inside, Escape and
+ * a backdrop tap close it). Every period × deposits and change in the chosen display (amounts in full: there is
  * room), the groups (every one open, folding only in the sheet), and its page through the title.
  *
  * Rendered into `document.body`: inside the card it would inherit the card's type and line height,
@@ -90,13 +90,12 @@ export function CardSheet({
   const breakdown = content.breakdown;
   return createPortal(
     <CardRevealScope pending={false}>
-      <Modal
+      <ModalDrawer
         open={open}
         onClose={onClose}
         title={content.title}
         titleTo={content.to}
         className={styles.sheet}
-        bodyClassName={styles.body}
         closeAriaLabel={t("common.close")}
         subtitle={
           <span className={cn(styles.value, "mono")}>
@@ -158,7 +157,7 @@ export function CardSheet({
             </BreakdownStartsOpen>
           </div>
         ) : null}
-      </Modal>
+      </ModalDrawer>
     </CardRevealScope>,
     document.body
   );

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Modal } from "../ui/Modal";
+import { ModalDrawer } from "../ui/ModalDrawer";
 import { Table } from "../ui/Table";
 import { loadableClass } from "../ui/Loadable";
 import { formatMoney } from "../../format";
@@ -46,7 +46,7 @@ export function RealEstateExpenseLinkModal({ slot, open, onClose }: Props) {
   const candidates = data?.candidates ?? [];
 
   return (
-    <Modal
+    <ModalDrawer
       open={open}
       onClose={onClose}
       title={t("expenses.realEstate.linkModalTitle")}
@@ -125,6 +125,6 @@ export function RealEstateExpenseLinkModal({ slot, open, onClose }: Props) {
             ))}
         </Table>
       )}
-    </Modal>
+    </ModalDrawer>
   );
 }

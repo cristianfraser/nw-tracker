@@ -2,7 +2,7 @@ import { Button } from "@crfrsr/ui";
 import { forwardRef } from "react";
 import styles from "./CloseButton.module.css";
 
-/** The overlays' close ×: small and light (`Modal`, the notice toast); muted until hovered. */
+/** The overlays' close ×: small and light (`ModalDrawer`, the notice toast); muted until hovered. */
 export const CloseButton = forwardRef<
   HTMLButtonElement,
   { ariaLabel: string; onClick: () => void }

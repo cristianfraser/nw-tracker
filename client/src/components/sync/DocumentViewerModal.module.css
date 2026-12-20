@@ -1,6 +1,6 @@
 /* The import-sync document viewer (DocumentViewerModal.tsx): a wide, tall dialog whose body is
    the document — the PDF's pages or a workbook's table, which scroll inside the body. The class is
-   doubled on the rules that override Modal.module.css, so they win whatever the stylesheet order. */
+   doubled on the rules that override ModalDrawer.module.css, so they win whatever the stylesheet order. */
 .dialog.dialog {
   width: min(1100px, 95vw);
   max-width: min(1100px, 95vw);
@@ -12,7 +12,6 @@
 
 .dialog.dialog[open] {
   display: flex;
-  flex-direction: column;
 }
 
 .body.body {

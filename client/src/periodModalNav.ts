@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { ModalTitleNav } from "./components/ui/Modal";
+import type { ModalTitleNav } from "./components/ui/ModalDrawer";
 
 /**
  * Rows adjacent to `selectedKey` in period order (newest-first). Input order is irrelevant —

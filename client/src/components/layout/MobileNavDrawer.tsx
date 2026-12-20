@@ -1,44 +1,59 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { useTranslation } from "../../i18n";
+import { useIsNarrowViewport } from "../../useIsNarrowViewport";
+import { ModalDrawer } from "../ui/ModalDrawer";
+import { DEMO_TOUR_START_EVENT } from "./DemoTour";
 
 type Props = {
   children: ReactNode;
 };
 
 /**
- * Mobile off-canvas nav: hidden checkbox toggles drawer + overlay (CSS).
- * Closes on route change so nav links dismiss the panel.
+ * The sidebar's phone form: below 880 it is a left `ModalDrawer` opened by the edge tab, so focus
+ * stays inside, Escape and a backdrop tap close it and the page behind is inert. It closes on a
+ * route change (a nav link dismisses it), when the demo tour starts from its footer link, and when
+ * the window widens past 880, where the sidebar is the plain column again.
  */
 export function MobileNavDrawer({ children }: Props) {
   const { t } = useTranslation();
-  const location = useLocation();
-  const inputRef = useRef<HTMLInputElement>(null);
+  const { pathname } = useLocation();
+  const narrow = useIsNarrowViewport();
+  /** The route it was opened on: open only while still on it. */
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  if (!narrow && openOn != null) setOpenOn(null);
   useEffect(() => {
-    if (inputRef.current) inputRef.current.checked = false;
-  }, [location.pathname]);
+    const close = () => setOpenOn(null);
+    window.addEventListener(DEMO_TOUR_START_EVENT, close);
+    return () => window.removeEventListener(DEMO_TOUR_START_EVENT, close);
+  }, []);
 
+  if (!narrow) return <>{children}</>;
+  const open = openOn === pathname;
   return (
     <>
-      <input
-        ref={inputRef}
-        id="nav-drawer"
-        type="checkbox"
-        className="nav-drawer-toggle"
-        aria-hidden
-        tabIndex={-1}
-      />
-      <label htmlFor="nav-drawer" className="nav-drawer-tab" aria-label={t("sidebar.openMenu")}>
+      <button
+        type="button"
+        className="nav-drawer-tab"
+        aria-label={t("sidebar.openMenu")}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpenOn(pathname)}
+      >
         <span className="nav-drawer-tab__glyph" aria-hidden>
           ›
         </span>
-      </label>
-      <label
-        htmlFor="nav-drawer"
-        className="nav-drawer-overlay"
-        aria-label={t("sidebar.closeMenu")}
-      />
-      {children}
+      </button>
+      <ModalDrawer
+        open={open}
+        onClose={() => setOpenOn(null)}
+        presentation="drawer"
+        side="left"
+        ariaLabel={t("sidebar.mainNavAria")}
+        className="nav-drawer"
+      >
+        {children}
+      </ModalDrawer>
     </>
   );
 }

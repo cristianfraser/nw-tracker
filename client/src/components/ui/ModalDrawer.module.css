@@ -1,0 +1,254 @@
+/* ModalDrawer (ModalDrawer.tsx): one native <dialog>, shown as a centred modal or as a drawer from an
+   edge. `data-form` is the form it takes now (`modal` | `drawer`), `data-side` a drawer's edge.
+   Sizing rules keep their attributes in `:where()` (one class of specificity), so a caller's own
+   class sizes it (`dialog.x` wins outright); the motion rules stay specific. A caller that sizes a
+   responsive one scopes its size to the form it means (`.x[data-form="modal"]`). */
+.dialog {
+  padding: 0;
+  border: 0;
+  background: var(--overlay-bg);
+  color: var(--text);
+  box-shadow: var(--overlay-shadow);
+  overflow: hidden;
+  outline: none;
+  /* On the base rule, never on `[open]`: closing drops `[open]` at once while the transition keeps
+     the open `display` until the fade ends, so a direction set only while open would fall back to
+     a row for the whole fade. */
+  flex-direction: column;
+}
+
+/* The dialog takes focus itself on open (nothing inside shows a ring until Tab), so it never draws
+   one: a focus selector outranks the reset's Firefox-only `:-moz-focusring { outline: auto }`
+   (@crfrsr/ui reset.css, one pseudo-class, as specific as `.dialog`), which otherwise rings it
+   whenever it was opened by keyboard. */
+.dialog:focus {
+  outline: none;
+}
+
+/* A column: the header and footer keep their height and the body gives way, so a short screen or a
+   capped sheet scrolls the body and never cuts off the footer. */
+.dialog[open] {
+  display: flex;
+}
+
+/* The modal. Opening: fades in from a hair smaller (never from nothing), in the drawer's 280 ms.
+   Closing: a fade only, in its 200 ms (`overlay` and `display` keep it in the top layer meanwhile). */
+.dialog:where([data-form="modal"]) {
+  margin: auto;
+  max-width: min(56rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  border-radius: var(--overlay-radius);
+}
+
+.dialog[data-form="modal"] {
+  opacity: 0;
+  transition:
+    opacity 200ms var(--ease-out),
+    overlay 200ms var(--ease-out) allow-discrete,
+    display 200ms var(--ease-out) allow-discrete;
+}
+
+.dialog[data-form="modal"][open] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 280ms var(--ease-out),
+    transform 280ms var(--ease-out),
+    overlay 280ms var(--ease-out) allow-discrete,
+    display 280ms var(--ease-out) allow-discrete;
+}
+
+@starting-style {
+  .dialog[data-form="modal"][open] {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+/* The drawer: slides in from its edge on the drawer's curve, leaving quicker. */
+.dialog:where([data-form="drawer"]) {
+  max-width: none;
+  max-height: none;
+}
+
+.dialog:where([data-form="drawer"][data-side="bottom"]) {
+  width: 100%;
+  margin: auto 0 0;
+  max-height: 85dvh;
+  border-radius: 8px 8px 0 0;
+}
+
+.dialog:where([data-form="drawer"]):where([data-side="left"], [data-side="right"]) {
+  width: min(24rem, 85vw);
+  height: 100vh;
+  height: 100dvh;
+  border-radius: 0;
+}
+
+.dialog:where([data-form="drawer"][data-side="left"]) {
+  margin: 0 auto 0 0;
+}
+
+.dialog:where([data-form="drawer"][data-side="right"]) {
+  margin: 0 0 0 auto;
+}
+
+.dialog[data-form="drawer"] {
+  transition:
+    transform 200ms var(--ease-drawer),
+    overlay 200ms var(--ease-drawer) allow-discrete,
+    display 200ms var(--ease-drawer) allow-discrete;
+}
+
+.dialog[data-form="drawer"][data-side="bottom"] {
+  transform: translateY(100%);
+}
+
+.dialog[data-form="drawer"][data-side="left"] {
+  transform: translateX(-100%);
+}
+
+.dialog[data-form="drawer"][data-side="right"] {
+  transform: translateX(100%);
+}
+
+/* After the side rules, so it wins over their transform. */
+.dialog[data-form="drawer"][open] {
+  transform: none;
+  transition:
+    transform 280ms var(--ease-drawer),
+    overlay 280ms var(--ease-drawer) allow-discrete,
+    display 280ms var(--ease-drawer) allow-discrete;
+}
+
+@starting-style {
+  .dialog[data-form="drawer"][data-side="bottom"][open] {
+    transform: translateY(100%);
+  }
+
+  .dialog[data-form="drawer"][data-side="left"][open] {
+    transform: translateX(-100%);
+  }
+
+  .dialog[data-form="drawer"][data-side="right"][open] {
+    transform: translateX(100%);
+  }
+}
+
+.dialog[data-form="drawer"][data-side="bottom"] .body {
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Reduced motion: the fades stay, the modal's scale goes, and a drawer fades in place. */
+@media (prefers-reduced-motion: reduce) {
+  @starting-style {
+    .dialog[data-form="modal"][open] {
+      transform: none;
+    }
+  }
+
+  .dialog[data-form="drawer"][data-side] {
+    opacity: 0;
+    transform: none;
+    transition:
+      opacity 120ms var(--ease-out),
+      overlay 120ms var(--ease-out) allow-discrete,
+      display 120ms var(--ease-out) allow-discrete;
+  }
+
+  .dialog[data-form="drawer"][data-side][open] {
+    opacity: 1;
+    transition:
+      opacity 180ms var(--ease-out),
+      overlay 180ms var(--ease-out) allow-discrete,
+      display 180ms var(--ease-out) allow-discrete;
+  }
+
+  @starting-style {
+    .dialog[data-form="drawer"][data-side][open] {
+      opacity: 0;
+      transform: none;
+    }
+  }
+}
+
+/* The one overlay: a dim and a small blur, fixed; only the opacity fades (the blur never animates). */
+.dialog::backdrop {
+  background-color: rgb(0 0 0 / 0.55);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  transition:
+    opacity 120ms var(--ease-out),
+    overlay 120ms var(--ease-out) allow-discrete,
+    display 120ms var(--ease-out) allow-discrete;
+}
+
+.dialog[open]::backdrop {
+  opacity: 1;
+  transition:
+    opacity 180ms var(--ease-out),
+    overlay 180ms var(--ease-out) allow-discrete,
+    display 180ms var(--ease-out) allow-discrete;
+}
+
+@starting-style {
+  .dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* A modal's backdrop keeps time with the modal (280 ms in, 200 ms out). */
+.dialog[data-form="modal"]::backdrop {
+  transition-duration: 200ms;
+}
+
+.dialog[data-form="modal"][open]::backdrop {
+  transition-duration: 280ms;
+}
+
+/* On a phone the page behind does not scroll while one is open. */
+@media (max-width: 879px) {
+  :global(html:has(dialog:modal)) {
+    overflow: hidden;
+  }
+}
+
+.header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding: 0.6rem 0.75rem 0.35rem;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-ui);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.subtitle {
+  margin: 0.15rem 0 0;
+  font-size: var(--font-size-caption);
+  color: var(--muted);
+}
+
+.body {
+  min-height: 0;
+  padding: 0.35rem 0.75rem 0.75rem;
+  overflow: auto;
+  max-height: min(70vh, calc(100vh - 8rem));
+}
+
+.footer {
+  flex-shrink: 0;
+  border-top: 1px solid var(--overlay-hairline);
+}

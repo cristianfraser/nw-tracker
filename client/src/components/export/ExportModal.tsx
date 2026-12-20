@@ -2,7 +2,7 @@ import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { downloadFile } from "../../downloadFile";
-import { Modal } from "../ui/Modal";
+import { ModalDrawer } from "../ui/ModalDrawer";
 import { Button, Input } from "@crfrsr/ui";
 import { useCurrencies } from "../../queries/hooks";
 import styles from "./ExportModal.module.css";
@@ -114,7 +114,7 @@ export function ExportToolbarButton({
           {t("export.button")}
         </Button>
       )}
-      <Modal
+      <ModalDrawer
         open={open}
         onClose={() => setOpen(false)}
         title={t("export.title")}
@@ -188,7 +188,7 @@ export function ExportToolbarButton({
             </select>
           </label>
         </p>
-      </Modal>
+      </ModalDrawer>
     </>
   );
 }

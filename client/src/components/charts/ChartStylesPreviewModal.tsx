@@ -2,7 +2,7 @@ import { ChartStylesLabCharts } from "./ChartStylesLabCharts";
 import { ChartStyleScope } from "./chartStyle";
 import { CHART_STYLES, type ChartStyle } from "../../chartStylePreference";
 import { useTranslation } from "../../i18n";
-import { Modal } from "../ui/Modal";
+import { ModalDrawer } from "../ui/ModalDrawer";
 import styles from "./ChartStylesPreviewModal.module.css";
 
 /**
@@ -21,7 +21,8 @@ const STYLE_LABEL_KEY: Record<ChartStyle, string> = {
 export function ChartStylesPreviewModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   return (
-    <Modal
+    <ModalDrawer
+      presentation="modal"
       open={open}
       onClose={onClose}
       title={t("chartStylesLab.title")}
@@ -37,6 +38,6 @@ export function ChartStylesPreviewModal({ open, onClose }: { open: boolean; onCl
           </ChartStyleScope>
         ))}
       </div>
-    </Modal>
+    </ModalDrawer>
   );
 }

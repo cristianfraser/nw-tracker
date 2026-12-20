@@ -26,7 +26,7 @@ import {
   type RegimeFormLine,
   type RegimeLineSide,
 } from "../../incomeRegimeForm";
-import { Modal } from "../ui/Modal";
+import { ModalDrawer } from "../ui/ModalDrawer";
 import { SimulatedPayslipView } from "./SimulatedPayslipView";
 import { UsRegimePaysView } from "./UsRegimePaysView";
 import styles from "./IncomeRegime.module.css";
@@ -170,7 +170,7 @@ export function IncomeRegimeDialog({
   );
 
   return (
-    <Modal
+    <ModalDrawer
       open={open}
       onClose={onClose}
       title={t(regime ? "incomeRegime.titleEdit" : "incomeRegime.titleNew")}
@@ -407,6 +407,6 @@ export function IncomeRegimeDialog({
           </Button>
         </div>
       </div>
-    </Modal>
+    </ModalDrawer>
   );
 }

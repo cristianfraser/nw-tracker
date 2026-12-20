@@ -5,7 +5,7 @@ import { formatOrDash, formatPct } from "../../format";
 import { cardBillingFormatter, formatCardBilling } from "../../formatNative";
 import { cn } from "../../cn";
 import { Loadable } from "../../components/ui/Loadable";
-import { Modal } from "../../components/ui/Modal";
+import { ModalDrawer } from "../../components/ui/ModalDrawer";
 import { useModalPeriodNav } from "../../periodModalNav";
 import { useHeldFlowsExpenseLines } from "../../queries/hooks";
 import { formatYearMonthLabel } from "../../formatDateLabel";
@@ -332,7 +332,7 @@ export function CreditCardFacturacionesTable({
         />
       </PaginatedTable>
 
-      <Modal
+      <ModalDrawer
         open={modalOpen}
         onClose={closeModal}
         closeAriaLabel={t("accountDetail.creditCard.facturacionModalClose")}
@@ -363,7 +363,7 @@ export function CreditCardFacturacionesTable({
             />
           </Loadable>
         )}
-      </Modal>
+      </ModalDrawer>
     </>
   );
 }

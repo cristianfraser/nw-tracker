@@ -10,7 +10,7 @@ import { DeptoHeader } from "../../components/depto/DeptoHeader";
 import { DeptoPropertyBands } from "../../components/depto/DeptoPropertyGlance";
 import { DeptoBalanceBand, DeptoProjection } from "../../components/depto/DeptoMortgageGlance";
 import { DeptoPaymentsList } from "../../components/depto/DeptoPaymentsList";
-import { Modal } from "../../components/ui/Modal";
+import { ModalDrawer } from "../../components/ui/ModalDrawer";
 import { loadableClass } from "../../components/ui/Loadable";
 import { useAccountMovementForm } from "./accountSurfaces";
 import { isDeptoMortgageCategory } from "./shared";
@@ -96,17 +96,17 @@ export function DeptoAccountDetailPage({ data }: { data: AccountDetailPageData }
             </div>
           </PageGridTile>
           {paymentCreate ? (
-            <Modal
+            <ModalDrawer
               open={paymentOpen}
               onClose={() => setPaymentOpen(false)}
               title={t("accountDetail.depto.registerPayment")}
               closeAriaLabel={t("accountDetail.checking.monthModalClose")}
             >
               <MortgagePaymentForm accountId={summary.account_id} schema={paymentCreate} />
-            </Modal>
+            </ModalDrawer>
           ) : null}
           {paymentCreate && loanCurrency ? (
-            <Modal
+            <ModalDrawer
               open={minimumRow != null}
               onClose={() => setMinimumRow(null)}
               title={minimumRow ? t("accountDetail.depto.editMinimumTitle", { cuota: minimumRow.key }) : ""}
@@ -122,7 +122,7 @@ export function DeptoAccountDetailPage({ data }: { data: AccountDetailPageData }
                   onDone={() => setMinimumRow(null)}
                 />
               ) : null}
-            </Modal>
+            </ModalDrawer>
           ) : null}
         </>
       ) : (
