@@ -23,6 +23,8 @@ type Props = {
   animated?: boolean;
   /** In «both», write an amount of a thousand or more short (the cards); the sheet has room. */
   short?: boolean;
+  /** In «both», leave out a % that prints as zero («0,0%»), the amount alone (a card's day). */
+  hideZeroPct?: boolean;
 };
 
 /** -1 / 0 / 1 for the shown change: the amount's sign, else the %'s; 0 when the % rounds to zero alone. */
@@ -46,12 +48,15 @@ function PctChip({
   decimals,
   arrow,
   animated,
+  enter = false,
 }: {
   pct: number | null;
   sign: -1 | 0 | 1;
   decimals: number;
   arrow: boolean;
   animated: boolean;
+  /** Fade in when it appears (a day chip back from «0,0%»). */
+  enter?: boolean;
 }) {
   if (pct == null) {
     return <span className={cn(styles.chip, styles.chipFlat, "mono")}>—</span>;
@@ -59,7 +64,7 @@ function PctChip({
   const shownSign = pctRoundsToZero(pct, decimals) ? 0 : sign;
   const tone = shownSign > 0 ? styles.chipUp : shownSign < 0 ? styles.chipDown : styles.chipFlat;
   return (
-    <span className={cn(styles.chip, tone, "mono")}>
+    <span className={cn(styles.chip, tone, enter && styles.chipEnter, "mono")}>
       {arrow ? (
         <span className={styles.chipArrow} aria-hidden>
           {shownSign > 0 ? "▲" : shownSign < 0 ? "▼" : "◆"}
@@ -91,6 +96,7 @@ export const ChangeFigure = memo(function ChangeFigure({
   fractionDigits = 0,
   animated = true,
   short = true,
+  hideZeroPct = false,
 }: Props) {
   const { changeDisplay, shortAmounts, pctDecimals } = useDisplayPreferences();
   const mode = pct === undefined ? "abs" : changeDisplay;
@@ -110,7 +116,18 @@ export const ChangeFigure = memo(function ChangeFigure({
         fractionDigits={fractionDigits}
         shortForm={short ? shortAmounts : undefined}
       />
-      <PctChip pct={pct} sign={sign} decimals={pctDecimals} arrow={false} animated={animated} />
+      {/* One tree with or without the chip, so the amount keeps rolling when a «0,0%» day chip
+          comes or goes; the chip fades in (`.chipEnter`). */}
+      {hideZeroPct && pct != null && pctRoundsToZero(pct, pctDecimals) ? null : (
+        <PctChip
+          pct={pct}
+          sign={sign}
+          decimals={pctDecimals}
+          arrow={false}
+          animated={animated}
+          enter={animated && hideZeroPct}
+        />
+      )}
     </span>
   );
 });

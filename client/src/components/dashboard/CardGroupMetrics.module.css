@@ -120,6 +120,23 @@
   white-space: nowrap;
 }
 
+/* A day chip coming back from «0,0%» fades in, drawn only: its space is there at once. */
+.chipEnter {
+  transition:
+    opacity 150ms ease-out,
+    scale 150ms ease-out;
+  @starting-style {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chipEnter {
+    transition: none;
+  }
+}
+
 /* Beside its amount, the % is the smaller of the two, drawn before it. */
 .both > .chip {
   order: -1;

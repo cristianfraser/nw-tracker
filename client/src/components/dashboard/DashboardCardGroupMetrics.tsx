@@ -108,6 +108,7 @@ export function CardValueDayPl({
           animated={animated}
           unit={unit}
           fractionDigits={fractionDigits}
+          hideZeroPct
         />
       </span>
     </Tooltip>
@@ -284,9 +285,12 @@ function PhoneChangeRow({
   fractionDigits,
   animated,
   tooltip,
+  hideZeroPct = false,
 }: {
   /** The figure's tooltip (the day's parts when off-hours trades priced part of the card). */
   tooltip?: ReactNode;
+  /** Leave out a «0,0%» (the day's line). */
+  hideZeroPct?: boolean;
   keyWord: string;
   label: string;
   delta: number | null;
@@ -312,6 +316,7 @@ function PhoneChangeRow({
             unit={unit}
             fractionDigits={fractionDigits}
             short={fit.shortDelta}
+            hideZeroPct={hideZeroPct}
           />
         </span>
       </Tooltip>
@@ -350,6 +355,7 @@ function PhoneChangeRows({ metricsByPeriod, pct, unit, animated = true }: Props)
                 <DayPlTooltip day={metricsByPeriod.day} unit={unit} label={label} />
               ) : undefined
             }
+            hideZeroPct={period === "day"}
           />
         ))}
       </DashboardCardsValueGroup>
