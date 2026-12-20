@@ -1,8 +1,8 @@
 diff --git a/node_modules/@number-flow/react/dist/NumberFlow-client-BGPmzcXX.mjs b/node_modules/@number-flow/react/dist/NumberFlow-client-BGPmzcXX.mjs
-index 94a5197..9d43309 100644
+index 94a5197..e40b1e0 100644
 --- a/node_modules/@number-flow/react/dist/NumberFlow-client-BGPmzcXX.mjs
 +++ b/node_modules/@number-flow/react/dist/NumberFlow-client-BGPmzcXX.mjs
-@@ -63,7 +63,10 @@ class NumberFlowImpl extends React.Component {
+@@ -63,8 +63,17 @@ class NumberFlowImpl extends React.Component {
          if (isReact19 && this.el) {
              // React 19 needs this because the attributeChangedCallback isn't called:
              this.el.digits = this.props.digits;
@@ -12,13 +12,20 @@ index 94a5197..9d43309 100644
 +            // the element measures itself (forced layouts) and animates to the value it already shows.
 +            if (this.el._data !== this.props.data) this.el.data = this.props.data;
          }
++        // nw-tracker patch: the element starts with `computedAnimated` true whatever `animated` says, and
++        // only an update of its own value recomputes it. A static flow in a NumberFlowGroup is told
++        // `didUpdate` whenever another member changes; with that stale true it measured itself, and
++        // inside a hidden subtree (a closed dialog, a display:none twin) it wrote `--width: 0`, so its
++        // digits stayed collapsed once shown. A static flow never animates.
++        if (this.el && !this.el.animated) this.el.computedAnimated = false;
      }
      getSnapshotBeforeUpdate(prevProps) {
+         this.updateProperties(prevProps);
 diff --git a/node_modules/@number-flow/react/dist/NumberFlow-client-Cwo3BD4J.js b/node_modules/@number-flow/react/dist/NumberFlow-client-Cwo3BD4J.js
-index bb98ad3..6111002 100644
+index bb98ad3..57f9e61 100644
 --- a/node_modules/@number-flow/react/dist/NumberFlow-client-Cwo3BD4J.js
 +++ b/node_modules/@number-flow/react/dist/NumberFlow-client-Cwo3BD4J.js
-@@ -86,7 +86,10 @@ class NumberFlowImpl extends React__namespace.Component {
+@@ -86,8 +86,17 @@ class NumberFlowImpl extends React__namespace.Component {
          if (isReact19 && this.el) {
              // React 19 needs this because the attributeChangedCallback isn't called:
              this.el.digits = this.props.digits;
@@ -28,5 +35,12 @@ index bb98ad3..6111002 100644
 +            // the element measures itself (forced layouts) and animates to the value it already shows.
 +            if (this.el._data !== this.props.data) this.el.data = this.props.data;
          }
++        // nw-tracker patch: the element starts with `computedAnimated` true whatever `animated` says, and
++        // only an update of its own value recomputes it. A static flow in a NumberFlowGroup is told
++        // `didUpdate` whenever another member changes; with that stale true it measured itself, and
++        // inside a hidden subtree (a closed dialog, a display:none twin) it wrote `--width: 0`, so its
++        // digits stayed collapsed once shown. A static flow never animates.
++        if (this.el && !this.el.animated) this.el.computedAnimated = false;
      }
      getSnapshotBeforeUpdate(prevProps) {
+         this.updateProperties(prevProps);

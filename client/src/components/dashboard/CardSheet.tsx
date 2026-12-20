@@ -18,7 +18,7 @@ import { ChangeFigure } from "./ChangeFigure";
 import { BreakdownStartsOpen } from "./breakdownOpenChoices";
 import { DashboardCardBreakdown } from "./DashboardCardBreakdown";
 import { cardDeltaFractionDigits, DepositedMetricFlow } from "./DashboardCardGroupMetrics";
-import { DashboardCardValue } from "./DashboardCardValue";
+import { DashboardCardsValueGroup, DashboardCardValue } from "./DashboardCardValue";
 import styles from "./CardSheet.module.css";
 
 /**
@@ -50,7 +50,9 @@ type Row = { period: NavCardPeriod; label: string; deposits: number | null; delt
  * room), the groups (every one open, folding only in the sheet), and its page through the title.
  *
  * Rendered into `document.body`: inside the card it would inherit the card's type and line height,
- * and the card's own state (its reveal scope) is reset here.
+ * and the card's own state (its reveal scope) is reset here, and so is its number-flow group: a portal
+ * keeps React context, so the strip's group would otherwise make every number in the sheet — closed
+ * (display:none) most of the time — measure itself on each live card update.
  */
 export function CardSheet({
   open,
@@ -90,6 +92,7 @@ export function CardSheet({
   const breakdown = content.breakdown;
   return createPortal(
     <CardRevealScope pending={false}>
+      <DashboardCardsValueGroup>
       <ModalDrawer
         open={open}
         onClose={onClose}
@@ -158,6 +161,7 @@ export function CardSheet({
           </div>
         ) : null}
       </ModalDrawer>
+      </DashboardCardsValueGroup>
     </CardRevealScope>,
     document.body
   );
