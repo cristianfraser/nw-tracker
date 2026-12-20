@@ -16,14 +16,8 @@
   --space-xl: 1.25rem;
   --space-section: 1.35rem;
   --space-2xl: 1.5rem;
-  /** Gap below fixed marquee; same for display prefs bar offset from viewport top. */
-  --display-prefs-gap: var(--space-2xs);
-  /** Horizontal inset for the floating display prefs panel. */
-  --display-prefs-side: var(--space-md);
-  /** Reserved height under ticker so main content clears the fixed prefs bar (desktop). */
-  --display-prefs-stack-height: 2.625rem;
-  /** Mobile: fixed bottom dock (progressive blur fade + toolbar) — content padding-bottom. */
-  --display-prefs-bar-reserve: 7.5rem;
+  /** How far a fixed card (the mortgage UF reminder, the demo tour) sits from the screen's edges. */
+  --floating-inset: var(--space-md);
   --nav-drawer-tab-gap: var(--space-xs);
   /**
    * Layout grid (docs/layout-grid-plan.md). The shell is two tracks: the sidebar, a fixed
@@ -42,11 +36,11 @@
   --card-pad-x: 0.35rem;
   /** One UI line: the row unit tiles are measured in (react-grid-layout `rowHeight`). */
   --row-unit: 1.5rem;
-  /** The content's side padding: narrowest on a phone, wider on each desktop tier. The bottom keeps
-      only the space the fixed prefs dock covers, so the last row stays visible. */
+  /** The content's side padding: narrowest on a phone, wider on each desktop tier. The bottom is a
+      little air below the last row (and the phone's home indicator). */
   --margin-inline: 0.75rem;
   --margin-top: 0px;
-  --margin-bottom: calc(var(--display-prefs-bar-reserve) + env(safe-area-inset-bottom, 0px));
+  --margin-bottom: calc(var(--space-2xl) + env(safe-area-inset-bottom, 0px));
   --page-max: 100vw;
   --page-w: min(100vw, var(--page-max));
   /** Desktop only (the sidebar is a drawer below 880): the content's column box and one column. */
@@ -135,7 +129,7 @@
   :root {
     --content-cols: 12;
     --margin-inline: 1rem;
-    --margin-bottom: var(--display-prefs-stack-height);
+    --margin-bottom: var(--space-2xl);
   }
 }
 

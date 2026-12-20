@@ -5,9 +5,9 @@
         "en": "Display currency",
         "es": "Divisa de visualización"
       },
-      "displayCurrency": {
-        "en": "Currency: ",
-        "es": "Divisa: "
+      "currencyMenuTitle": {
+        "en": "Show amounts in",
+        "es": "Mostrar montos en"
       },
       "numberFormat": {
         "en": "Number format",

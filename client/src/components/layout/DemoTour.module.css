@@ -1,10 +1,10 @@
 /* Demo welcome / tour: a small card pinned bottom-left of the content, never blocking the page.
-   z-index 31: above the mortgage reminder (30) and prefs dock (10), below the mobile drawer (48+). */
+   z-index 31: above the mortgage reminder (30), below the mobile drawer (48+). */
 .dock {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: var(--display-prefs-bar-reserve);
+  bottom: calc(var(--floating-inset) + env(safe-area-inset-bottom, 0px));
   z-index: 31;
   display: flex;
   justify-content: center;

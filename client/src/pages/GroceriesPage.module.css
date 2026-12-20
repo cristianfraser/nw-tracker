@@ -156,8 +156,7 @@
 @media (max-width: 879px) {
   .assignBar {
     position: sticky;
-    /* Above the fixed display-prefs dock at the bottom of the screen. */
-    bottom: calc(var(--display-prefs-stack-height) + 0.5rem + env(safe-area-inset-bottom, 0px));
+    bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
     z-index: 2;
     margin: 0.5rem 0 0;
     padding: 0.6rem 0.75rem;

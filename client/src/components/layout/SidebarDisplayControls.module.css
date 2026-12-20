@@ -1,0 +1,39 @@
+/* At the top of the sidebar's scroll area, on the top-level rows' text column: the currency
+   chip, then the moon. The chip's own padding is pulled back so its code lines up with the rows'. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0 0.6rem 0 calc(var(--sidebar-text-x) - 0.55rem);
+}
+
+/* The off-hours prices switch: a moon, lit while on. */
+.offHours {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .offHours:hover {
+    background: color-mix(in srgb, #fff 6%, transparent);
+    color: var(--text);
+  }
+}
+
+.offHours:focus-visible {
+  outline: 1px solid color-mix(in srgb, #fff 28%, transparent);
+  outline-offset: -1px;
+}
+
+.offHoursOn {
+  color: var(--off-hours);
+}

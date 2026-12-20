@@ -4,7 +4,9 @@ import { ColorMarker } from "../ui/ColorMarker";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type MouseEvent,
@@ -29,6 +31,7 @@ import { VISIBLE_PANEL_SUBROUTES } from "../../pages/panel/panelSubroutes";
 import { DEMO_TOUR_ENABLED, startDemoTour } from "./DemoTour";
 import { DASHBOARD_PATH, DEMO_BUILD } from "../../dashboardPath";
 import { cn } from "../../cn";
+import { SidebarDisplayControls } from "./SidebarDisplayControls";
 import styles from "./AppSidebar.module.css";
 import type { DisplayUnit } from "../../queries/keys";
 
@@ -207,7 +210,8 @@ function unreadBadgeLabel(count: number): string | null {
   return String(count);
 }
 
-export function AppSidebar() {
+/** `showDisplayControls`: the currency and off-hours controls under the brand (not on the demo's About). */
+export function AppSidebar({ showDisplayControls }: { showDisplayControls: boolean }) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const queryClient = useQueryClient();
@@ -346,20 +350,40 @@ export function AppSidebar() {
     });
   }, [pathname, panelNode]);
 
+  // «NW Tracker» is sticky inside the scroll area (so its scrollbar runs the sidebar's full
+  // height) and the display controls sit right under it, scrolled up behind it when they first
+  // appear (a page load; on the demo, once the dashboard moved in): scrolling the sidebar back to
+  // its top reveals them. Keyboard focus scrolls them into view by itself.
+  const navRef = useRef<HTMLElement>(null);
+  const brandRef = useRef<HTMLDivElement>(null);
+  const hideoutRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const brand = brandRef.current;
+    const hideout = hideoutRef.current;
+    if (!showDisplayControls || nav == null || brand == null || hideout == null || nav.scrollTop > 0) return;
+    nav.scrollTop = hideout.getBoundingClientRect().bottom - brand.getBoundingClientRect().bottom;
+  }, [showDisplayControls]);
+
   return (
     <aside className="app-sidebar" aria-label={t("sidebar.mainNavAria")}>
-      <div className={styles.brand}>
-        <NavLink
-          to="/"
-          end
-          onMouseEnter={() => onPrefetchShape("/")}
-          onFocus={() => onPrefetchShape("/")}
-        >
-          NW Tracker
-        </NavLink>
-      </div>
-      <nav className={styles.nav}>
-        <div className={styles.navInner}>
+      <nav className={styles.nav} ref={navRef}>
+        <div className={styles.brand} ref={brandRef}>
+          <NavLink
+            to="/"
+            end
+            onMouseEnter={() => onPrefetchShape("/")}
+            onFocus={() => onPrefetchShape("/")}
+          >
+            NW Tracker
+          </NavLink>
+        </div>
+        <div className={cn(styles.navInner, showDisplayControls && styles.navInnerWithHideout)}>
+          {showDisplayControls ? (
+            <div className={styles.hideout} ref={hideoutRef}>
+              <SidebarDisplayControls />
+            </div>
+          ) : null}
           <div className={styles.navScroll}>
             {!tree ? (
               <>

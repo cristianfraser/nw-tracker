@@ -1,14 +1,14 @@
-/* Fixed, non-blocking reminder pinned bottom-right, clear of the display-prefs dock.
-   z-index 30: above the prefs dock (10), below the mobile nav drawer (48/50/52). */
+/* Fixed, non-blocking reminder: bottom-centre on a phone, bottom-right from 880.
+   z-index 30: below the mobile nav drawer (48/50/52). */
 .dock {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: var(--display-prefs-bar-reserve);
+  bottom: calc(var(--floating-inset) + env(safe-area-inset-bottom, 0px));
   z-index: 30;
   display: flex;
   justify-content: center;
-  padding: 0 var(--display-prefs-side, 0.75rem);
+  padding: 0 var(--floating-inset);
   pointer-events: none;
 }
 
@@ -89,8 +89,5 @@
     left: auto;
     right: 0;
     justify-content: flex-end;
-    /* Sit above the prefs bar's own bottom-right footprint. */
-    bottom: calc(var(--display-prefs-stack-height) + var(--space-md) + 0.75rem);
-    padding: 0 var(--display-prefs-side, 0.75rem);
   }
 }

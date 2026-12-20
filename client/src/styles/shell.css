@@ -74,7 +74,8 @@
   --sidebar-indent: 8px;
   /* The active row's highlight stops this far short of the sidebar's edges. */
   --sidebar-highlight-inset: 0.35rem;
-  padding: 0.25rem 0;
+  /* No top padding: the scroll area (and its scrollbar) starts at the very top. */
+  padding: 0 0 0.25rem;
   grid-column: 1;
   display: flex;
   flex-direction: column;
@@ -230,14 +231,6 @@
     z-index: 2;
     pointer-events: none;
     background: linear-gradient(to right, var(--bg) 0%, var(--bg) 10%, transparent 100%);
-  }
-
-  /* Host only wraps the dock; no in-flow height on desktop (bar is fixed). */
-  .layout-main>[data-app-display-prefs-host] {
-    height: 0;
-    flex: 0 0 0;
-    overflow: visible;
-    pointer-events: none;
   }
 }
 

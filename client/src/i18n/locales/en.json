@@ -2,7 +2,7 @@
   "app": {
     "displayPreferences": {
       "toolbarAria": "Display currency",
-      "displayCurrency": "Currency: ",
+      "currencyMenuTitle": "Show amounts in",
       "numberFormat": "Number format",
       "chartStyle": "Chart style",
       "chartStyles": {

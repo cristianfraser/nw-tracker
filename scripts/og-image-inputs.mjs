@@ -3,7 +3,7 @@
  * The client files the link-preview image (client/public/og-image.png) is drawn from: what the
  * demo's `/dashboard` renders, as `scripts/render-og-image.mjs` shoots it (the sidebar hidden).
  * That is the import closure — static and dynamic imports, CSS `@import`s and CSS modules — of
- * the dashboard page (`DemoHomePage`), the ticker and the currency bar above it, plus the shell
+ * the dashboard page (`DemoHomePage`) and the ticker above it, plus the shell
  * that lays them out (`App.tsx` itself, not the other pages it imports) and the global stylesheet.
  * Tests and the locale files are left out: a locale change is nearly always another page's copy.
  *
@@ -21,7 +21,6 @@ const CLIENT_SRC = "client/src";
 const ENTRIES = [
   "client/src/pages/DemoHomePage.tsx",
   "client/src/components/layout/MarketTickerPanel.tsx",
-  "client/src/components/layout/AppDisplayPreferencesBar.tsx",
   "client/src/index.css",
 ];
 /** Read for its own markup only: it imports every page. */

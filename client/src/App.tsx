@@ -3,7 +3,6 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { StableNavigateProvider } from "./stableNavigate";
 import { AppSidebar } from "./components/layout/AppSidebar";
 import { MobileNavDrawer } from "./components/layout/MobileNavDrawer";
-import { AppDisplayPreferencesBar } from "./components/layout/AppDisplayPreferencesBar";
 import { MarketTickerPanel } from "./components/layout/MarketTickerPanel";
 import { MortgageUfReminderToast } from "./components/layout/MortgageUfReminderToast";
 import { DisplayPreferencesProvider, useDisplayPreferences } from "./context/DisplayPreferencesContext";
@@ -143,13 +142,12 @@ function AppTree() {
     <div className="layout layout--with-sidebar">
         <LiveQuotesStampWatcher />
         <MobileNavDrawer>
-          <AppSidebar />
+          <AppSidebar showDisplayControls={showDisplayPreferences} />
         </MobileNavDrawer>
         {showTicker ? <MarketTickerPanel /> : null}
         <MortgageUfReminderToast />
         <DemoTour />
         <div className="layout-main">
-          {showDisplayPreferences ? <AppDisplayPreferencesBar /> : null}
           <div className="content">
           <RouteErrorBoundary>
           {/* Blank, and reached only by a direct load of a lazy page's URL before its chunk arrives:

@@ -2,7 +2,7 @@
   "app": {
     "displayPreferences": {
       "toolbarAria": "Divisa de visualización",
-      "displayCurrency": "Divisa: ",
+      "currencyMenuTitle": "Mostrar montos en",
       "numberFormat": "Formato de números",
       "chartStyle": "Estilo de gráficos",
       "chartStyles": {

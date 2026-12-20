@@ -12,7 +12,7 @@ Stateless, reusable building blocks with no domain knowledge.
 
 Global chrome: navigation, page chrome, loading, ticker.
 
-- **AppSidebar**, **MobileNavDrawer**, **AppDisplayPreferencesBar**, **PageTitleRow**, **GlobalLoadingSpinner**, **AppMarquee**, **MarketTickerPanel**
+- **AppSidebar**, **MobileNavDrawer**, **SidebarDisplayControls**, **PageTitleRow**, **GlobalLoadingSpinner**, **AppMarquee**, **MarketTickerPanel**
 
 ## `charts/` — data visualization
 
