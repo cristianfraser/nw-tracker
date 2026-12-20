@@ -62,7 +62,10 @@ export const DeltaMetricFlow = memo(function DeltaMetricFlow({
       <span className={styles.deltaIcon} aria-hidden>
         <span className={styles.deltaGlyph}>{sign > 0 ? "▲" : sign < 0 ? "▼" : "◆"}</span>
       </span>
+      {/* Keyed by the form: going whole ↔ short (a row that stops fitting) is a redraw, not a roll, so
+          the whole figure is never shown rolling into the short one. */}
       <AnimatedNumberFlow
+        key={shortNow ? "short" : "whole"}
         value={delta}
         animated={animated}
         unit={unit ?? null}
