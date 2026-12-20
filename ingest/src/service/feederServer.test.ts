@@ -183,6 +183,17 @@ describe("POST /mail/due", () => {
     expect((await ask(s.base)).status).toBe(200);
   });
 
+  it("is 409 while one mail unit runs by hand, which also writes the probe's state", async () => {
+    let probes = 0;
+    const s = await start({ mailDue: async () => (probes++, ANSWER) });
+    await s.post({ run_id: 22, kind: "unit", poll: "mail", unit: "mail", reason: "by hand", santander_fetch: null });
+    expect((await ask(s.base)).status).toBe(409);
+    expect(probes).toBe(0);
+    s.finish(DONE);
+    await s.feeder.idle();
+    expect((await ask(s.base)).status).toBe(200);
+  });
+
   it("is 502 when the probe throws", async () => {
     const s = await start({
       mailDue: async () => {

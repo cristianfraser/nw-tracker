@@ -10,6 +10,7 @@ import {
   JOB_HEARTBEAT_INTERVAL_MS,
   feederParseRequestSchema,
   groceryReceiptUploadRequestSchema,
+  ingestRunPoll,
   ingestRunRequestSchema,
   type CardStatementPdfIssuer,
   type FeederParseFormat,
@@ -17,6 +18,7 @@ import {
   type GroceryReceiptRefusal,
   type GroceryReceiptUploadAnswer,
   type GroceryStagedReceipt,
+  type IngestPollKind,
   type IngestRunCompletion,
   type MailDueAnswer,
   type IngestRunRequest,
@@ -131,7 +133,8 @@ async function handleGroceryReceipts(
   return true;
 }
 
-type Running = { run_id: number | null; kind: string; started_at: string };
+/** The run in progress; `poll` is the poll it runs (a unit run names its poll there). */
+type Running = { run_id: number | null; kind: string; poll: IngestPollKind; started_at: string };
 
 function send(res: http.ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { "content-type": "application/json" });
@@ -222,7 +225,8 @@ export function createFeederServer(deps: FeederDeps): { server: http.Server; cur
       if (req.method === "POST" && url.pathname === FEEDER_MAIL_DUE_PATH) {
         const mailDue = deps.mailDue;
         if (!mailDue) return send(res, 404, { error: "not found" });
-        if (current?.kind === "mail") return send(res, 409, { error: "mail_run_running" });
+        // A mail run, or one mail unit run by hand: both write the probe's state when they end.
+        if (current?.poll === "mail") return send(res, 409, { error: "mail_run_running" });
         probing ??= mailDue().finally(() => {
           probing = null;
         });
@@ -276,7 +280,7 @@ export function createFeederServer(deps: FeederDeps): { server: http.Server; cur
       if (current?.run_id === request.run_id) return send(res, 202, { accepted: true, run_id: request.run_id });
       if (ran.has(request.run_id)) return send(res, 409, { error: "already_ran", run_id: request.run_id });
       if (current) return send(res, 409, { error: "busy", running: current });
-      current = { run_id: request.run_id, kind: request.kind, started_at: new Date().toISOString() };
+      current = { run_id: request.run_id, kind: request.kind, poll: ingestRunPoll(request), started_at: new Date().toISOString() };
       ran.add(request.run_id);
       deps.log(`run ${request.run_id} (${request.kind}) accepted — ${request.reason}`);
       // Answer first: the run's synchronous start must not hold the server's request past its timeout.
