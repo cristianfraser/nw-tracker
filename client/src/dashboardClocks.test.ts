@@ -66,7 +66,14 @@ describe("clock face", () => {
       time: "10:04",
       half: null,
       dimmed: false,
+      hands: { hour: 302, minute: 24 },
     });
+  });
+
+  it("points the analog hands at the zone's wall time, the hour hand moving with the minutes", () => {
+    expect(clockFace(clock(), new Date("2026-12-21T17:00:00Z"), "24h").hands).toEqual({ hour: 0, minute: 0 });
+    expect(clockFace(clock(), new Date("2026-12-21T20:30:00Z"), "24h").hands).toEqual({ hour: 105, minute: 180 });
+    expect(clockFace(clock(), new Date("2026-12-22T04:45:00Z"), "24h").hands).toEqual({ hour: 352.5, minute: 270 });
   });
 
   it("writes the time in 12 hours with its half of the day when asked", () => {

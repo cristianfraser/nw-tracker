@@ -16,7 +16,26 @@ export const HOME_TIME_ZONE = "America/Santiago";
  * What a clock draws: the city, its UTC offset now and its time now in the viewer's clock format
  * (`14:05`, or `2:05` with `half` `pm`).
  */
-export type ClockFace = { label: string; offset: string; time: string; half: "am" | "pm" | null; dimmed: boolean };
+export type ClockFace = {
+  label: string;
+  offset: string;
+  time: string;
+  half: "am" | "pm" | null;
+  dimmed: boolean;
+  /** The analog face's hands, degrees clockwise from 12. */
+  hands: ClockHands;
+};
+
+export type ClockHands = { hour: number; minute: number };
+
+/** The hands of a 12-hour analog face for a 24-hour «HH:MM» wall time. */
+export function clockHands(hm: string): ClockHands {
+  const [h, m] = hm.split(":").map(Number);
+  if (h === undefined || m === undefined || !Number.isInteger(h) || !Number.isInteger(m)) {
+    throw new Error(`clockHands: not an HH:MM time: ${hm}`);
+  }
+  return { hour: ((h % 12) + m / 60) * 30, minute: m * 6 };
+}
 
 /** A clock dims while its market is closed; «no session data» (`unknown`) and no market do not. */
 export function clockDimmed(clock: Pick<DashboardClockDto, "session">): boolean {
@@ -24,11 +43,13 @@ export function clockDimmed(clock: Pick<DashboardClockDto, "session">): boolean 
 }
 
 export function clockFace(clock: DashboardClockDto, now: Date, format: ClockFormat): ClockFace {
+  const hm = zonedWallClock(now, clock.time_zone).hm;
   return {
     label: clock.label,
     offset: formatUtcOffset(now, clock.time_zone),
-    ...clockTimeParts(zonedWallClock(now, clock.time_zone).hm, format),
+    ...clockTimeParts(hm, format),
     dimmed: clockDimmed(clock),
+    hands: clockHands(hm),
   };
 }
 

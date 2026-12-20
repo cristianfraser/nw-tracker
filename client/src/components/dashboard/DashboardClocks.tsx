@@ -3,6 +3,7 @@ import { clockFace, clockTooltipLines, shownClocks } from "../../dashboardClocks
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { useTranslation } from "../../i18n";
 import { useDashboardClocks } from "../../queries/hooks";
+import type { ClockHands } from "../../dashboardClocks";
 import type { DashboardClockDto } from "../../types";
 import { useMinuteNow } from "../../useMinuteNow";
 import { Tooltip } from "../ui/Tooltip";
@@ -39,13 +40,16 @@ function DashboardClock({ clock, now }: { clock: DashboardClockDto; now: Date })
   // A clock's reading for a screen reader: the city, its time and offset, then (described) the tooltip.
   const body = (
     <span className={styles.face}>
-      <span className={styles.head}>
-        <span className={styles.city}>{face.label}</span>
-        <span className={styles.offset}>{face.offset}</span>
-      </span>
-      <span className={cn("mono", styles.time)}>
-        <BlinkingTime time={face.time} />
-        {face.half != null ? <span className={styles.half}>{t(`dashboard.clocks.${face.half}`)}</span> : null}
+      <AnalogFace hands={face.hands} />
+      <span className={styles.reading}>
+        <span className={styles.head}>
+          <span className={styles.city}>{face.label}</span>
+          <span className={styles.offset}>{face.offset}</span>
+        </span>
+        <span className={cn("mono", styles.time)}>
+          <BlinkingTime time={face.time} />
+          {face.half != null ? <span className={styles.half}>{t(`dashboard.clocks.${face.half}`)}</span> : null}
+        </span>
       </span>
     </span>
   );
@@ -84,5 +88,17 @@ function BlinkingTime({ time }: { time: string }) {
         {time.slice(sep.index + 1)}
       </span>
     </>
+  );
+}
+
+/** A small analog face beside the digits: the hour and minute hands of the clock's wall time. */
+function AnalogFace({ hands }: { hands: ClockHands }) {
+  return (
+    <svg className={styles.analog} viewBox="-12 -12 24 24" aria-hidden="true">
+      <circle r="11" className={styles.analogRim} />
+      <line y2="-5.5" transform={`rotate(${hands.hour})`} className={styles.analogHand} />
+      <line y2="-8.5" transform={`rotate(${hands.minute})`} className={styles.analogHand} />
+      <circle r="1.1" className={styles.analogHub} />
+    </svg>
   );
 }

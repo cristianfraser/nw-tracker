@@ -23,6 +23,35 @@
   cursor: default;
 }
 
+/* The analog face beside the digits (`AnalogFace`), as tall as the digits and their label. */
+.analog {
+  flex: none;
+  width: 2.2rem;
+  height: 2.2rem;
+  overflow: visible;
+}
+
+.analogRim {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.4;
+}
+
+.analogHand {
+  stroke: var(--text);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.analogHub {
+  fill: var(--text);
+}
+
+.reading {
+  display: inline-flex;
+  min-width: 0;
+}
+
 .face:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -104,6 +133,11 @@
 }
 
 .row .face {
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.row .reading {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.3rem;
@@ -142,9 +176,19 @@
 }
 
 .line .face {
-  align-items: baseline;
+  align-items: center;
   gap: 0.35rem;
   line-height: 1.4;
+}
+
+.line .reading {
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.line .analog {
+  width: 1em;
+  height: 1em;
 }
 
 .line .city {
