@@ -318,6 +318,7 @@
   display: inline-grid;
   justify-items: end;
   align-items: baseline;
+  position: relative;
 }
 
 .deliveryEnd > * {
@@ -328,7 +329,13 @@
   white-space: nowrap;
 }
 
+/* Out of flow, centred on the value's line: a hidden ⋯ still taking its 1.1rem on the baseline
+   made the row taller than the others. */
 .deliveryMore {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  translate: 0 -50%;
   opacity: 0;
   pointer-events: none;
 }
