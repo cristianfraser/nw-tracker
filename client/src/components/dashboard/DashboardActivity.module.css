@@ -6,28 +6,14 @@
   container: activity-feed / inline-size;
 }
 
-/* The rows sit on the «Flujos» lines beside them (DashboardFlowsSummary.module.css): they start
-   under the period title (`.periodTitle`, one line of the card label's size), each a line's 1rem,
-   the third one below a section line's 1px, and on the big desktop the fourth keeps the space
-   under deposits. Their room is held from the first frame, so the rows arriving, or a condition
-   opening later, never push «Upcoming» down. All five always show: a cut list could end a linked
-   bracket in the middle. */
+/* One row height, a «Flujos» line's 1rem; the first row is centred on the period titles' line
+   (DashboardFlowsSummary.module.css `.periodTitle`, one line of the card label's size), the rest
+   follow at that pitch. Their room is held from the first frame, so the rows arriving, or a
+   condition opening later, never push «Upcoming» down. All five always show: a cut list could end
+   a linked bracket in the middle. */
 .rows {
-  min-height: calc(var(--font-size-card-label) + 5rem + 1px);
-}
-
-.row:nth-child(3) {
-  border-top: 1px solid transparent;
-}
-
-@media (min-width: 1440px) {
-  .rows {
-    min-height: calc(var(--font-size-card-label) + 5rem + 1px + 0.4375rem);
-  }
-
-  .row:nth-child(4) {
-    margin-bottom: 0.4375rem;
-  }
+  margin-top: calc((var(--font-size-card-label) - 1rem) / 2);
+  min-height: 5rem;
 }
 
 .head {
@@ -49,8 +35,9 @@
 
 .rows {
   list-style: none;
-  margin: 0;
-  padding: var(--font-size-card-label) 0 0;
+  margin-inline: 0;
+  margin-bottom: 0;
+  padding: 0;
   font-size: var(--font-size-caption);
 }
 
