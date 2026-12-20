@@ -1,9 +1,9 @@
 import { assetGroupBySlug, CHECKING_ACCOUNTS_KIND, leafAssetGroupIdForKindSlug } from "./assetGroupTree.js";
+import { deptoPropertyIdOfAccount } from "./accountRoles.js";
 import { db } from "./db.js";
 import {
   bucketOfAccount,
   groupAccountIds,
-  isInvestmentAccount,
   isInvestmentGroup,
   leafGroupOfAccount,
   navGroupById,
@@ -89,9 +89,15 @@ export function groupHasPeriodReturns(slug: string): boolean {
   return slug === "net_worth" || isInvestmentGroup(slug);
 }
 
-/** True when the account lives under an investment root (brokerage, retirement). */
+/**
+ * True when the account's page shows a Rentabilidad table (period returns + benchmark row): every
+ * asset account — investments, and cash too (a DAP, a money-market fund, a broker's or a bank's
+ * cash: its return and what the same money would have made in the benchmark) — except a property,
+ * whose page is the depto ledger's: every account in a net-worth bucket but the property. A debt
+ * sits in none (its P/L is a cost, not a return).
+ */
 export function isInvestmentPerformanceAccount(accountId: number): boolean {
-  return isInvestmentAccount(accountId);
+  return bucketOfAccount(accountId) != null && deptoPropertyIdOfAccount(accountId) == null;
 }
 
 /** The net-worth bucket an account sits in (nearest `nw_bucket` ancestor of its nav leaf). */

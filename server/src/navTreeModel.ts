@@ -308,12 +308,6 @@ export function isCashGroup(slug: string): boolean {
   return bucket != null && nettingGroupOf(bucket) != null;
 }
 
-/** True when an account sits in an investment root's subtree. */
-export function isInvestmentAccount(accountId: number): boolean {
-  const leaf = leafGroupOfAccount(accountId);
-  return leaf != null && navGroupAncestry(leaf.id).some((g) => g.investmentRoot);
-}
-
 /**
  * The group whose owed total this group's own value nets (the cash savings node nets the linked
  * cards), or null. Declared on ONE node: the net-worth bucket above it nets through it

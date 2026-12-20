@@ -6,8 +6,20 @@ import { monthlyPerfForAccountId } from "./groupMonthlyPerfConsolidation.js";
 import { db } from "./db.js";
 import { resolveAccountDailySeries } from "./groupDailySeries.js";
 import { withDailyChainedReturns } from "./periodReturnsDaily.js";
+import { benchmarkComparisonForAccount } from "./benchmarkComparison.js";
+import { getBenchmark } from "./benchmarkLevels.js";
+import { warmedDisplayUnits } from "./displayUnits.js";
 
-/** First investment account (brokerage/retirement) that has monthly perf rows. */
+/** The test person's first account filed under this asset group. */
+function accountIdInAssetGroup(slug: string): number {
+  const row = db
+    .prepare(`SELECT a.id FROM accounts a JOIN asset_groups g ON g.id = a.asset_group_id WHERE g.slug = ? ORDER BY a.id LIMIT 1`)
+    .get(slug) as { id: number } | undefined;
+  if (row == null) throw new Error(`the test person has no account under ${slug}`);
+  return row.id;
+}
+
+/** First account with a Rentabilidad table that has monthly perf rows. */
 function findInvestmentAccountId(): number | null {
   const rows = db.prepare(`SELECT id FROM accounts ORDER BY id`).all() as { id: number }[];
   for (const { id } of rows) {
@@ -19,7 +31,7 @@ function findInvestmentAccountId(): number | null {
 }
 
 describe("accountDetailBundle period_returns", () => {
-  it("attaches period returns wired from the same monthly rows for an investment account", async () => {
+  it("attaches period returns wired from the same monthly rows for an account with a Rentabilidad table", async () => {
     const accountId = findInvestmentAccountId();
     if (accountId == null) return; // synthetic DB may lack a populated investment account
 
@@ -47,12 +59,25 @@ describe("accountDetailBundle period_returns", () => {
     expect(bundle!.period_returns!.periods.slice(2)).toEqual(expected.periods);
   });
 
-  it("returns null period_returns for a non-investment account", async () => {
-    const rows = db.prepare(`SELECT id FROM accounts ORDER BY id`).all() as { id: number }[];
-    const nonInvestmentId = rows.map((r) => r.id).find((id) => !isInvestmentPerformanceAccount(id));
-    if (nonInvestmentId == null) return;
+  it("a cash account — a bank's pesos, a broker's dollars — has period returns and a benchmark row in every core unit", async () => {
+    const mortgage = getBenchmark("mortgage");
+    if (mortgage == null) throw new Error("the test person has no mortgage benchmark");
+    for (const slug of ["cash_eqs__cuenta_corriente", "cash_eqs__cash_savings__broker_usd__usd"]) {
+      const id = accountIdInAssetGroup(slug);
+      expect(isInvestmentPerformanceAccount(id)).toBe(true);
+      for (const unit of warmedDisplayUnits()) {
+        const bundle = await buildAccountDetailBundle(id, unit, "monthly");
+        expect(bundle?.period_returns?.periods.length ?? 0).toBeGreaterThan(0);
+        const comparison = benchmarkComparisonForAccount(id, mortgage, unit);
+        expect(comparison?.periods.length ?? 0).toBeGreaterThan(0);
+      }
+    }
+  });
 
-    const bundle = await buildAccountDetailBundle(nonInvestmentId, "clp", "monthly");
+  it("a card has neither (a debt's P/L is a cost, not a return)", async () => {
+    const id = accountIdInAssetGroup("credit_cards__credit_card");
+    expect(isInvestmentPerformanceAccount(id)).toBe(false);
+    const bundle = await buildAccountDetailBundle(id, "clp", "monthly");
     expect(bundle?.period_returns ?? null).toBeNull();
   });
 });

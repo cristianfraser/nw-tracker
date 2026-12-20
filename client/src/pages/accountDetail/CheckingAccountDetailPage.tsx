@@ -7,6 +7,8 @@ import { CheckingLedgerAnchorForm } from "../../components/account/CheckingLedge
 import { CheckingStatement } from "../../components/account/CheckingStatement";
 import { GlanceTitleLine } from "../../components/account/PositionGlance";
 import { ModalDrawer } from "../../components/ui/ModalDrawer";
+import { PeriodReturnsWithBenchmark } from "../../components/perf/PeriodReturnsTable";
+import styles from "./PositionAccountDetailPage.module.css";
 import { useAccountMovementForm } from "./accountSurfaces";
 import type { AccountDetailPageData } from "./useAccountDetailPageData";
 
@@ -19,11 +21,14 @@ type Props = {
  * balance and its ledger. The title line carries today's balance in the account's own currency, with
  * its value in the display unit beside it when that is another currency; the statement
  * (`CheckingStatement`) is the page, its balance strip following the month in view. A cartola
- * account's ledger anchor is the statement's first line, edited in a modal.
+ * account's ledger anchor is the statement's first line, edited in a modal. Under the statement,
+ * Rentabilidad (the full list: no chart sits beside it here) — the cash's own return and what the
+ * same money would have made in the benchmark; absent once the bundle says the account has none
+ * (no month on file yet).
  */
 export function CheckingAccountDetailPage({ data }: Props) {
   const { t } = useTranslation();
-  const { summary, checkingGlance: glance, checkingCartolaMonths } = data;
+  const { summary, checkingGlance: glance, checkingCartolaMonths, periodReturns } = data;
   const loading = data.contentLoading;
   const { form: addMovementsForm } = useAccountMovementForm(data);
   const [anchorOpen, setAnchorOpen] = useState(false);
@@ -56,6 +61,18 @@ export function CheckingAccountDetailPage({ data }: Props) {
           onAdjustOpening={() => setAnchorOpen(true)}
         />
       </PageGridTile>
+
+      {periodReturns !== null ? (
+        <PageGridTile id="returns" className={styles.fullRow}>
+          <PeriodReturnsWithBenchmark
+            title={t("periodReturns.title")}
+            data={periodReturns ?? null}
+            scope={{ accountId: summary.account_id }}
+            surfaceId={`account.${summary.account_id}.returns`}
+            loading={loading}
+          />
+        </PageGridTile>
+      ) : null}
 
       <ModalDrawer
         open={anchorOpen}
