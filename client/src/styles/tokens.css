@@ -115,6 +115,12 @@
   --font-size-section-title: 1.05rem;
   --content-max-width: 58rem;
   --card-radius: 5px;
+  /* The % chip beside a change (`CardGroupMetrics.module.css` `.chip`): its text and its pill per
+     direction, tuned by eye on the black cards (2026-12-19). */
+  --chip-up-text: #20ac79;
+  --chip-up-bg: #0d3520;
+  --chip-down-text: #d43a45;
+  --chip-down-bg: #39181b;
   /* Numbers: card values, tables, chart axis labels. */
   --font-mono: "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, monospace;
   /* Text: the page's font (also a short amount's unit letter, apart from its mono digits). */
