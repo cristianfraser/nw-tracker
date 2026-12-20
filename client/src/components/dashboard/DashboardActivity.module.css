@@ -220,7 +220,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-xs);
-  padding-block: 0.7rem;
+  padding-block: 0.5rem;
   padding-inline: var(--top-strip-inline, 0.75rem);
   font-size: var(--font-size-prose-sm);
   color: inherit;
