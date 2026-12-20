@@ -17,8 +17,9 @@ import {
   resolvePeriodXAxis,
 } from "./chartLayout";
 import { UNDER_SERIES_Z_INDEX } from "./chartZIndex";
+import { SketchDot } from "./roughShapes";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
-import { FLOWS_OVERVIEW_COLORS } from "../flows/flowsOverviewColors";
+import { FLOWS_OVERVIEW_COLORS, FLOWS_OVERVIEW_NET_WORTH_CHANGE_COLOR } from "../flows/flowsOverviewColors";
 import {
   DEPOSITS_ESTIMATE_KEY,
   DEPOSITS_KEY,
@@ -36,6 +37,30 @@ const EXPENSES_COLOR = FLOWS_OVERVIEW_COLORS.expenses;
 const DEPOSITS_COLOR = FLOWS_OVERVIEW_COLORS.deposits;
 const PL_COLOR = FLOWS_OVERVIEW_COLORS.pl;
 const INCOME_COLOR = FLOWS_OVERVIEW_COLORS.income;
+const NET_WORTH_CHANGE_COLOR = FLOWS_OVERVIEW_NET_WORTH_CHANGE_COLOR;
+const NO_CURVE = () => null;
+type DotProps = { cx?: number; cy?: number; index?: number; payload?: { as_of_date?: string } };
+
+/** One net-worth-change dot of `r`, in the chart's style (none where the point has no value). */
+function netWorthChangeDot(r: number) {
+  return function NetWorthChangeDot({ cx, cy, index, payload }: DotProps) {
+    if (cx == null || cy == null || !Number.isFinite(cx) || !Number.isFinite(cy)) return <g key={`nwc-${index}`} />;
+    return (
+      <SketchDot
+        key={`nwc-${index}`}
+        cx={cx}
+        cy={cy}
+        r={r}
+        color={NET_WORTH_CHANGE_COLOR}
+        seedKey={`nwc|${payload?.as_of_date ?? index}`}
+        outline="var(--bg, #0b0e14)"
+      />
+    );
+  };
+}
+
+const NET_WORTH_CHANGE_DOT = netWorthChangeDot(3.5);
+const NET_WORTH_CHANGE_ACTIVE_DOT = netWorthChangeDot(5);
 /** A projected point's expenses and deposits bars: visibly an estimate. */
 const ESTIMATE_FILL_OPACITY = 0.45;
 
@@ -66,9 +91,15 @@ export function FlowsOverviewChart({
       minV = Math.min(
         minV,
         row.expenses + Math.min(row.deposits, 0) + Math.min(row.pl, 0),
-        row.income
+        row.income,
+        row.net_worth_change
       );
-      maxV = Math.max(maxV, Math.max(row.deposits, 0) + Math.max(row.pl, 0), row.income);
+      maxV = Math.max(
+        maxV,
+        Math.max(row.deposits, 0) + Math.max(row.pl, 0),
+        row.income,
+        row.net_worth_change
+      );
     }
     return buildNiceYAxis(minV, maxV);
   }, [points]);
@@ -208,6 +239,18 @@ export function FlowsOverviewChart({
               strokeDasharray="4 4"
               dot={points.length === 1 ? { r: 3, fill: INCOME_COLOR, stroke: INCOME_COLOR } : false}
               legendType="none"
+            />
+            {/* The period's net-worth change: a dot per period, no line between them. */}
+            <Line
+              type="linear"
+              dataKey="net_worth_change"
+              name={t("flows.overview.netWorthChange")}
+              // The stroke colours the legend's circle; the empty curve draws no line between the dots, in every chart style (the hand-drawn pens leave a Line with its own shape alone).
+              stroke={NET_WORTH_CHANGE_COLOR}
+              shape={NO_CURVE}
+              legendType="circle"
+              dot={NET_WORTH_CHANGE_DOT}
+              activeDot={NET_WORTH_CHANGE_ACTIVE_DOT}
             />
         </AppComposedChart>
       </div>

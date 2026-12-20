@@ -1677,6 +1677,68 @@ export function RoughSwatchTriangleDown({ color }: { color: string }) {
 }
 
 /**
+ * A data point's mark in the chart's style: a plain filled circle in the plain style, otherwise
+ * a quick scribble knotted on the point — two or three legs crossing back through it (one or
+ * two sharp corners), drawn with the chart's own pen, like the ATH mark. Its shape comes from `seedKey` (the point's
+ * category) and is drawn around (0, 0), then moved to (cx, cy), so a point that moves keeps it.
+ */
+export function SketchDot({
+  cx,
+  cy,
+  r,
+  color,
+  seedKey,
+  outline,
+}: {
+  cx: number;
+  cy: number;
+  /** The plain circle's radius; the scribble spans about 3.4 × r. */
+  r: number;
+  color: string;
+  seedKey: string;
+  /** A thin ring around the dot in the plain style (against the bars behind it). */
+  outline?: string;
+}) {
+  const pen = roughPenFor(useChartStyle());
+  const seed = roughSeed(seedKey, 4111);
+  const runs = useMemo(() => [scribbleRun(seed, r * 3.4)], [seed, r]);
+  if (!pen) {
+    return <circle cx={cx} cy={cy} r={r} fill={color} stroke={outline ?? "none"} strokeWidth={outline ? 1 : 0} />;
+  }
+  return (
+    <g transform={`translate(${fmt(cx)} ${fmt(cy)})`}>
+      <RoughPolylines runs={runs} color={color} pen={squigglePenFor(pen)} seed={seed} width={2.2} />
+    </g>
+  );
+}
+
+/**
+ * The scribble's centre line, about `size` across and gathered on (0, 0), as a hand marks a
+ * spot. Mostly a crossing: a leg straight through the point, a short hook along its edge, and a
+ * second leg back through the point at an angle to the first (a «4», a hooked cross). Otherwise
+ * a check: a short leg into the point and a long one out of it.
+ */
+function scribbleRun(seed: number, size: number): Point[] {
+  const rnd = prng(seed);
+  const deg = Math.PI / 180;
+  const R = size / 2;
+  const at = (a: number, k: number): Point => {
+    const rad = R * k * (0.85 + rnd() * 0.3);
+    return [Math.cos(a) * rad, Math.sin(a) * rad];
+  };
+  const a0 = rnd() * 2 * Math.PI;
+  const turn = rnd() < 0.5 ? -1 : 1;
+  if (rnd() < 0.35) {
+    // The check: in to just past the point, then out the other way, longer.
+    return [at(a0, 0.55), at(a0 + 180 * deg, 0.2), at(a0 + (180 - turn * (95 + rnd() * 30)) * deg, 1)];
+  }
+  const a1 = a0 + (180 + (rnd() - 0.5) * 40) * deg;
+  const a2 = a1 + turn * (65 + rnd() * 35) * deg;
+  const a3 = a2 + (180 + (rnd() - 0.5) * 40) * deg;
+  return [at(a0, 1), at(a1, 1), at(a2, 0.9), at(a3, 0.9)];
+}
+
+/**
  * A box legend icon (a bar series: the plain legend draws a filled square) in the hand-drawn
  * styles, in the series colour. Same nested 14-unit box as {@link LegendSquiggleIcon}.
  */

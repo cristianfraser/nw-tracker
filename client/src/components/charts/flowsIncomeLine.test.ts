@@ -12,6 +12,7 @@ const pt = (d: string, income: number, projected = false): FlowsOverviewChartPoi
   deposits: 5,
   deposits_projected: false,
   pl: 1,
+  net_worth_change: 0,
 });
 
 const row = (patch: Partial<FlowsOverviewRow>): FlowsOverviewRow => ({

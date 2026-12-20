@@ -18,6 +18,8 @@ export type FlowsOverviewChartPoint = {
   /** The deposits bar includes a projected part (drawn as an estimate). */
   deposits_projected: boolean;
   pl: number;
+  /** The period's net-worth change (the server's `net_worth_change`, measured only: no projected part), drawn as a dot. */
+  net_worth_change: number;
 };
 
 export const INCOME_SOLID_KEY = "income";
@@ -38,6 +40,7 @@ export function flowsOverviewChartPoint(r: FlowsOverviewRow): FlowsOverviewChart
     deposits: r.expected_deposits,
     deposits_projected: r.projected_deposits !== 0,
     pl: r.pl,
+    net_worth_change: r.net_worth_change,
   };
 }
 

@@ -18,6 +18,7 @@ import { AXIS_LINE_STROKE } from "./chartLayout";
 import {
   LegendBoxIcon,
   LegendSquiggleIcon,
+  SketchDot,
   barHatchSlots,
   roughAreaShape,
   roughBarShape,
@@ -49,8 +50,8 @@ function roughLegendContent(original: unknown, barSlots: ReadonlyMap<string, Bar
     // Recharts draws its built-in line / plainline / rect icons before it looks at `legendIcon`,
     // so each entry (except hidden ones) is re-typed to a symbol type that falls through to it,
     // and the legend's own `iconType` override is dropped.
-    // A box entry (the plain legend's filled square, a bar series) gets a hand-drawn box; every
-    // other entry a hand-drawn line.
+    // A box entry (the plain legend's filled square, a bar series) gets a hand-drawn box, a circle
+    // entry (a dots-only series) its dot; every other entry a hand-drawn line.
     const payload = (lp.payload ?? []).map((e) =>
       e.type === "none"
         ? e
@@ -61,6 +62,8 @@ function roughLegendContent(original: unknown, barSlots: ReadonlyMap<string, Bar
               e.type === "rect" || e.type === "square" ? (
                 // A bar series' box leans the way its bars do.
                 <LegendBoxIcon color={e.color} hatchSlot={barSlots.get(dataKeyString(e.dataKey))} />
+              ) : e.type === "circle" ? (
+                <LegendDotIcon color={e.color} />
               ) : (
                 <LegendSquiggleIcon color={e.color} />
               ),
@@ -73,6 +76,15 @@ function roughLegendContent(original: unknown, barSlots: ReadonlyMap<string, Bar
   };
 }
 
+
+/** A dots-only series' legend icon: its hand-drawn dot, in the same nested 14-unit box as the box icon. */
+function LegendDotIcon({ color }: { color?: string }) {
+  return (
+    <svg x={0} y={0} width={32} height={32} viewBox="0 0 14 14" overflow="visible">
+      <SketchDot cx={7} cy={7} r={4.5} color={color ?? "#94a3b8"} seedKey="legend-dot" />
+    </svg>
+  );
+}
 
 /**
  * The axis lines, hand-drawn: one rough line along each plot edge in `sides` (the originals are
