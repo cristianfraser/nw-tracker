@@ -259,7 +259,14 @@ function bucketsIn(totals: DualBucketTotals, unit: Unit): Record<string, number 
 }
 
 export type DualNavCardMetrics = {
-  value: { child: DualAmount; parent: DualAmount; members: DualAmount; fx_missing: boolean; sync_stale: boolean };
+  value: {
+    child: DualAmount;
+    parent: DualAmount;
+    members: DualAmount;
+    members_day: DualAmount;
+    fx_missing: boolean;
+    sync_stale: boolean;
+  };
   child: DualVariant;
   parent: DualVariant;
   row_pct: DualPctByPeriod;
@@ -291,6 +298,7 @@ export function dualBuildNavCardMetricsBySlug(input: {
         child: { clp: c.value.child, usd: u.value.child },
         parent: { clp: c.value.parent, usd: u.value.parent },
         members: { clp: c.value.members, usd: u.value.members },
+        members_day: { clp: c.value.members_day, usd: u.value.members_day },
         fx_missing: u.value.fx_missing,
         sync_stale: c.value.sync_stale,
       },

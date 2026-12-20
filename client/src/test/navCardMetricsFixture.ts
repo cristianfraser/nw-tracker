@@ -7,6 +7,7 @@ type ValueSpec =
       child?: number | null;
       parent?: number | null;
       members?: number | null;
+      members_day?: number | null;
       fx_missing?: boolean;
       sync_stale?: boolean;
     };
@@ -31,6 +32,7 @@ export function navCardMetricsFixture(
         child: s.child !== undefined ? s.child : (all ?? members),
         parent: s.parent !== undefined ? s.parent : (all ?? members),
         members,
+        members_day: s.members_day ?? null,
         fx_missing: s.fx_missing ?? false,
         sync_stale: s.sync_stale ?? false,
         off_hours: false,

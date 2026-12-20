@@ -87,6 +87,11 @@ export type NavCardValueDto = {
   parent: number | null;
   /** Σ of the member rows the `child` metrics cover, never netted (a card breakdown line). */
   members: number | null;
+  /**
+   * The same rows' day change, off-hours trades folded in (the card's day): a breakdown line's
+   * day figure beside `members`; its % is `row_pct.day`, over the same rows.
+   */
+  members_day: number | null;
   /** Some subtree row has no rate for its value in the unit. */
   fx_missing: boolean;
   /** Every subtree row reads a stale sync source. */
@@ -615,7 +620,8 @@ function nodeValue(node: NavTreeNodeDto, input: NavCardMetricsBuildInput): NavCa
   const { rows, bucketTotals, unit } = input;
   const subtreeIds = navMetricsAccountIdSet(node);
   const subtreeRows = rows.filter((r) => subtreeIds.has(r.account_id));
-  const members = sumRowValues(stripMetricsRows(node, rows), unit);
+  const memberRows = stripMetricsRows(node, rows);
+  const members = sumRowValues(memberRows, unit);
   const fullBucket = usesFullDashboardBucketTotals(node);
   const child = fullBucket ? bucketAmount(bucketTotals, fullBucket) : members;
   const mode = parentTitleModeForNavNode(node);
@@ -632,6 +638,7 @@ function nodeValue(node: NavTreeNodeDto, input: NavCardMetricsBuildInput): NavCa
     child,
     parent,
     members,
+    members_day: cardMetricsFromRows(memberRows, "day", unit).delta_period,
     fx_missing: subtreeRows.some((r) => r.fx_missing === true),
     sync_stale: subtreeRows.length > 0 && subtreeRows.every((r) => r.sync_stale === true),
     ...offHoursOf(subtreeRows),

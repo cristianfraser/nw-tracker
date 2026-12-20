@@ -61,6 +61,11 @@ export interface DashboardAccountRow {
   pct_month?: number | null;
   pct_year?: number | null;
   pct_total?: number | null;
+  /**
+   * The day as a card shows it: the regular session's change plus what off-hours trades add, and
+   * its %; equal to `delta_day` / `pct_day` when no off-hours trade priced the row.
+   */
+  day_change?: { delta: number | null; pct: number | null };
   /** The old all-time figure: P/L acumulado ÷ net deposits (`pct_total` is the compounded return). */
   pct_total_on_deposits?: number | null;
   /** The account page draws a Rentabilidad table (an investment account). */
@@ -142,6 +147,8 @@ export interface NavCardValueDto {
   parent: number | null;
   /** Σ of the member rows the card covers, never netted (a card breakdown line). */
   members: number | null;
+  /** The same rows' day change, off-hours folded in (a breakdown line's day; its % is `row_pct.day`). */
+  members_day: number | null;
   fx_missing: boolean;
   sync_stale: boolean;
   /** Some subtree row is priced by an off-hours trade (the off-hours setting). */

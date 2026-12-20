@@ -207,3 +207,19 @@
   transform: translateY(-50%) rotate(90deg);
 }
 
+
+/* The card sheet's day figures (`dayFigures`): each line's day sits left of its balance, and the
+   balances keep one column wide enough for the largest (rem, not ch: a child row's amount is
+   smaller type), so every day figure ends at the same x. */
+.day {
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--font-size-card-meta-sm);
+}
+
+/* Inline-block: an account row's amount is inside its link, not itself a flex item. The width
+   also holds an off-hours icon in the gutter left of the largest balance. */
+.rootDay :global(.card-breakdown__amount) {
+  display: inline-block;
+  min-width: 7.5rem;
+}

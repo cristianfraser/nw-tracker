@@ -442,6 +442,20 @@ describe("nav card value", () => {
     expect(v.members).toEqual({ clp: 3_000, usd: 3 });
   });
 
+  it("a group line's day counts the same rows as its balance: a cash child its members, not the netted bucket", () => {
+    const dayRows = [
+      row({ ...cashRows[0]!, delta_day_clp: 7, delta_day_usd: 0.007 }),
+      row({ ...cashRows[1]!, delta_day_clp: 2, delta_day_usd: 0.002 }),
+      row({ ...cashRows[2]!, delta_day_clp: 11, delta_day_usd: 0.011 }),
+      row({ ...cashRows[3]!, delta_day_clp: 999, delta_day_usd: 0.999 }),
+    ];
+    const day = buildNavCardMetricsBySlug({ navRoots: [root], rows: dayRows, bucketTotals });
+    expect(day.cash_savings!.value.members_day).toEqual({ clp: 7, usd: 0.007 });
+    expect(day.checking_accounts!.value.members_day).toEqual({ clp: 2, usd: 0.002 });
+    // The row left out of group totals is left out of the line's day too.
+    expect(day.brokerage!.value.members_day).toEqual({ clp: 11, usd: 0.011 });
+  });
+
   it("a bucket's own node reads the bucket total in both variants", () => {
     expect(out.brokerage!.value.child).toEqual({ clp: 1_100, usd: 1.1 });
     expect(out.brokerage!.value.parent).toEqual({ clp: 1_100, usd: 1.1 });

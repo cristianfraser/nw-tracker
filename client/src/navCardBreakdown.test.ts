@@ -189,6 +189,32 @@ describe("buildNavCardBreakdown retirement", () => {
     ]);
   });
 
+  it("carries each line's day from the server: an account's card day, a group's members' day and % over them", () => {
+    const brokerage = groupNode("brokerage", [
+      groupNode("stocks", [leafAccount(3, "aapl")], "/stocks", "Stocks"),
+      groupNode("hormuz", [leafAccount(4, "lng"), leafAccount(5, "oilk")], "/hormuz", "Hormuz"),
+    ], "/brokerage", "Brokerage");
+    const pct = (v: number | null) => ({ value: v });
+    const lines = buildNavCardBreakdown(brokerage, {
+      accounts: [
+        dashRow(3, 10, "brokerage_stocks__aapl", "AAPL"),
+        { ...dashRow(4, 20, "brokerage_hormuz__lng", "LNG"), day_change: { delta: -3, pct: -0.13 } },
+        { ...dashRow(5, 5, "brokerage_hormuz__oilk", "OILK"), day_change: { delta: 0, pct: 0 } },
+      ],
+      card_metrics_by_slug: navCardMetricsFixture(
+        { stocks: 10, hormuz: { members: 25, members_day: -3 } },
+        { hormuz: { row_pct: { day: pct(-0.107), month: pct(null), year: pct(null), total: pct(null) } } }
+      ),
+    });
+    const dayOf = new Map(lines?.map((l) => [l.label, l.day]));
+    expect(dayOf.get("Hormuz")).toEqual({ delta: -3, pct: -0.107 });
+    expect(dayOf.get("LNG")).toEqual({ delta: -3, pct: -0.13 });
+    expect(dayOf.get("OILK")).toEqual({ delta: 0, pct: 0 });
+    // A row with no day on file: no figure drawn.
+    expect(dayOf.has("AAPL")).toBe(true);
+    expect(dayOf.get("AAPL")).toBeUndefined();
+  });
+
   it("marks only stale account lines and all-stale groups", () => {
     const retirement = groupNode("retirement", [
       groupNode(

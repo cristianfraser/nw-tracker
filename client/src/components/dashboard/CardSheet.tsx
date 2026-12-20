@@ -11,6 +11,7 @@ import { cardPeriodPct, type NavCardPeriod } from "../../navCardPct";
 import type { DisplayUnit } from "../../queries/keys";
 import type { NavPctByPeriod } from "../../types";
 import { Modal } from "../ui/Modal";
+import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 import type { OffHoursPrice } from "../offHours/OffHoursMark";
 import { CardRevealScope } from "./cardReveal";
 import { ChangeFigure } from "./ChangeFigure";
@@ -63,6 +64,7 @@ export function CardSheet({
   const { t } = useTranslation();
   const { metricsByPeriod: m, unit, pct } = content;
   const fractionDigits = cardDeltaFractionDigits(m, unit);
+  const narrow = useIsNarrowViewport();
   const rows: Row[] = [
     // The day has no deposits figure on the card, so none here either.
     { period: "day", label: t("dashboard.cardChange.day"), deposits: null, delta: roundedMetricDelta(m.day, unit, "period") },
@@ -150,6 +152,8 @@ export function CardSheet({
                 unit={unit}
                 animated={false}
                 rowToggles
+                // A liability's card has no % and its lines no day (`pct` undefined).
+                dayFigures={pct ? { fractionDigits, narrow } : undefined}
               />
             </BreakdownStartsOpen>
           </div>

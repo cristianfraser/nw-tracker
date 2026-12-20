@@ -11,6 +11,7 @@ import {
   type CardBreakdownNode,
 } from "../../dashboardCardBreakdown";
 import { DashboardCardValue } from "./DashboardCardValue";
+import { ChangeFigure } from "./ChangeFigure";
 import { currencyHasAdaptiveCardDecimals, minAdaptiveUsdFractionDigits } from "../../format";
 import type { DisplayUnit } from "../../queries/keys";
 import { cn } from "../../cn";
@@ -31,7 +32,35 @@ type Props = {
    * card. Elsewhere a section line always shows its lines and a group folds by its caret.
    */
   rowToggles?: boolean;
+  /**
+   * Draw each line's day (the card sheet): its change and % beside its balance, as the «Changes
+   * shown as» setting says; `narrow` (a phone) shows the % alone where «both» would be drawn.
+   * The balances keep one column (`.rootDay`), so the day figures line up against it.
+   */
+  dayFigures?: BreakdownDayFigures;
 };
+
+/** How the sheet draws each line's day (`DashboardCardBreakdown`'s `dayFigures`). */
+export type BreakdownDayFigures = { fractionDigits: number; narrow: boolean };
+
+/** A line's day figure, or an empty slot when the line has none (the «+N more» line, a liability). */
+function BreakdownDay({ node, unit, figures }: { node: CardBreakdownNode; unit: DisplayUnit; figures: BreakdownDayFigures }) {
+  return (
+    <span className={styles.day}>
+      {node.day ? (
+        <ChangeFigure
+          delta={node.day.delta}
+          pct={node.day.pct}
+          unit={unit}
+          fractionDigits={figures.fractionDigits}
+          animated={false}
+          short={figures.narrow}
+          bothAsPct={figures.narrow}
+        />
+      ) : null}
+    </span>
+  );
+}
 
 /**
  * A row's key from its label (and its occurrence among equal labels), never its position: the
@@ -109,6 +138,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
   animateLines,
   rowToggles,
   onOpenMore,
+  dayFigures,
 }: {
   node: CardBreakdownNode;
   unit: DisplayUnit;
@@ -127,6 +157,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
   rowToggles: boolean;
   /** On the closing «+N more» line: opens its list's left-out lines in its place. */
   onOpenMore?: () => void;
+  dayFigures?: BreakdownDayFigures;
 }) {
   const { t } = useTranslation();
   const rowRef = useMemo(() => refFor(presenceKey), [refFor, presenceKey]);
@@ -157,6 +188,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
     animateLines && !leaving
   );
   const liClass = cn(isGroup ? styles.group : styles.child, node.more && styles.more);
+  const day = dayFigures && !pending ? <BreakdownDay node={node} unit={unit} figures={dayFigures} /> : null;
   const rowStale = node.sync_stale === true;
   const label = pending ? (
     <span className={styles.label}>{BLANK}</span>
@@ -179,6 +211,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
       >
         <button type="button" className={cn(styles.row, styles.moreButton)} onClick={onOpenMore} aria-expanded={false}>
           <span className={styles.label}>{node.label}</span>
+          {day}
           <BreakdownAmount
             node={{ ...node, to: undefined }}
             unit={unit}
@@ -213,6 +246,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
         >
           <span className={cn(styles.toggleCaret, groupOpen && styles.toggleCaretOpen)} aria-hidden />
           <span className={styles.label}>{node.label}</span>
+          {day}
           <BreakdownAmount
             node={{ ...node, to: undefined }}
             unit={unit}
@@ -245,13 +279,16 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
             />
           </span>
         ) : (
-          <BreakdownAmount
-            node={node}
-            unit={unit}
-            animated={animated}
-            muted={!isGroup || node.more === true}
-            usdFractionDigits={usdFractionDigits}
-          />
+          <>
+            {day}
+            <BreakdownAmount
+              node={node}
+              unit={unit}
+              animated={animated}
+              muted={!isGroup || node.more === true}
+              usdFractionDigits={usdFractionDigits}
+            />
+          </>
         )}
       </div>
       )}
@@ -272,6 +309,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
               animateLines={animateLines}
               rowToggles={rowToggles}
               onOpenMore={child.more ? openMore : undefined}
+              dayFigures={dayFigures}
             />
           ))}
         </ul>
@@ -292,6 +330,7 @@ function BreakdownList({
   usdFractionDigits,
   animateLines,
   rowToggles,
+  dayFigures,
 }: {
   lines: CardBreakdownLine[];
   unit: DisplayUnit;
@@ -303,6 +342,7 @@ function BreakdownList({
   usdFractionDigits: 0 | 1 | 2;
   animateLines: boolean;
   rowToggles: boolean;
+  dayFigures?: BreakdownDayFigures;
 }) {
   // Structurally shared with the last render's: an equal node is the same object (the rows' memo).
   const items = useStructuralValue(nestCardBreakdownLines(lines));
@@ -317,7 +357,7 @@ function BreakdownList({
   return (
     <>
     <span className={cn("card-divider", dividerClassName)} aria-hidden="true" />
-    <ul className={cn("card-breakdown-root", styles.root, rowToggles && styles.rootToggles, className)}>
+    <ul className={cn("card-breakdown-root", styles.root, rowToggles && styles.rootToggles, dayFigures && styles.rootDay, className)}>
       {entries.map(({ key: labelKey, item: [node], state }) => (
         <BreakdownNodeRow
           key={`${rowKeyPrefix}-0-${labelKey}`}
@@ -333,6 +373,7 @@ function BreakdownList({
           animateLines={animateLines}
           rowToggles={rowToggles}
           onOpenMore={node.more ? openMore : undefined}
+          dayFigures={dayFigures}
         />
       ))}
     </ul>
@@ -347,6 +388,7 @@ export function DashboardCardBreakdown({
   bottomLines,
   pinBottomToCard = false,
   rowToggles = false,
+  dayFigures,
 }: Props) {
   // Lines grow in and collapse away only between two draws of live figures in one unit: never
   // on the first draw, while the strip is its pending frame, or across a unit switch (the held
@@ -375,6 +417,7 @@ export function DashboardCardBreakdown({
         usdFractionDigits={usdFractionDigits}
         animateLines={animateLines}
         rowToggles={rowToggles}
+        dayFigures={dayFigures}
       />
     );
   }
@@ -391,6 +434,7 @@ export function DashboardCardBreakdown({
             usdFractionDigits={usdFractionDigits}
             animateLines={animateLines}
             rowToggles={rowToggles}
+            dayFigures={dayFigures}
           />
         ) : null}
         <div className="card-breakdown-spacer" aria-hidden />
@@ -404,6 +448,7 @@ export function DashboardCardBreakdown({
           usdFractionDigits={usdFractionDigits}
           animateLines={animateLines}
           rowToggles={rowToggles}
+          dayFigures={dayFigures}
         />
       </>
     );
@@ -419,6 +464,7 @@ export function DashboardCardBreakdown({
         usdFractionDigits={usdFractionDigits}
         animateLines={animateLines}
         rowToggles={rowToggles}
+        dayFigures={dayFigures}
       />
       <div className={styles.push} aria-hidden />
       <BreakdownList
@@ -429,6 +475,7 @@ export function DashboardCardBreakdown({
         usdFractionDigits={usdFractionDigits}
         animateLines={animateLines}
         rowToggles={rowToggles}
+        dayFigures={dayFigures}
       />
     </div>
   );

@@ -148,6 +148,10 @@ describe("the live day of a NYSE account", () => {
       expect(row?.delta_day, unit).toBeCloseTo(pl, 2);
       expect(row?.off_hours_delta, unit).toBeCloseTo(regular * 0.1, 2);
       expect(row!.current_value! - row!.off_hours_delta!, unit).toBeCloseTo(regular, 2);
+      // The card's day (a sheet line's): the session's P/L plus the post-market move, its % over the
+      // same prior close, and the regular % without it.
+      expect(row?.day_change?.delta, unit).toBeCloseTo(pl + regular * 0.1, 2);
+      expect(row!.day_change!.pct!, unit).toBeGreaterThan(row!.pct_day!);
     }
     expect(shares).toBeGreaterThan(0);
   });

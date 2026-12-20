@@ -79,6 +79,12 @@ export interface DashboardAccountStats {
   price_traded_at?: string;
   /** What off-hours trades add on top of the regular session's value (absent when nothing). */
   off_hours_delta?: number;
+  /**
+   * The day as a card shows it: the regular session's change plus what off-hours trades add
+   * (`off_hours_delta`), and its %; equal to `delta_day` / `pct_day` when no off-hours trade
+   * priced the row. A card breakdown line's day figure.
+   */
+  day_change?: { delta: number | null; pct: number | null };
   /** Flow-adjusted period returns in the unit (ratios, compounded daily). */
   pct_day?: number | null;
   pct_month?: number | null;

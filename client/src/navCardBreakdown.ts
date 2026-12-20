@@ -57,8 +57,14 @@ function accountLines(
       depth,
       to: accountDetailPath(r.account_id),
       ...accountLineMeta(r),
+      ...accountDay(r),
     }))
   );
+}
+
+/** An account line's day, as the server counts it for the card (`day_change`). */
+function accountDay(r: DashboardAccountRow): Pick<CardBreakdownLine, "day"> {
+  return r.day_change ? { day: r.day_change } : {};
 }
 
 /**
@@ -73,12 +79,14 @@ function groupLine(
   rowsById: Map<number, DashboardAccountRow>
 ): CardBreakdownLine | null {
   if (!listedRows.length) return null;
-  const { members } = requireNavCardMetrics(dash, g).value;
+  const metrics = requireNavCardMetrics(dash, g);
   const gPath = g.route_path?.trim();
   return {
     label: resolveNavTreeLabel(g),
-    value: members,
+    value: metrics.value.members,
     depth,
+    // The same rows' day: `members_day` and its % over them (`row_pct`).
+    day: { delta: metrics.value.members_day, pct: metrics.row_pct.day.value },
     ...(gPath ? { to: gPath } : {}),
     ...groupLineMeta(
       listedRows.map((r) => r.account_id),
@@ -182,6 +190,7 @@ function breakdownBlockForNavNode(
         depth: 0,
         ...(rp ? { to: rp } : {}),
         ...groupLineMeta([row.account_id], rowsById),
+        ...accountDay(row),
       },
       ...accountLines(nodeRows, 1),
     ];

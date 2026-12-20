@@ -50,7 +50,7 @@ function cardMetricsVariantFixture(partial?: {
 function cardMetricsEntryFixture(partial?: {
   child?: Parameters<typeof cardMetricsVariantFixture>[0];
   parent?: Parameters<typeof cardMetricsVariantFixture>[0];
-  value?: { child?: number | null; parent?: number | null; members?: number | null };
+  value?: { child?: number | null; parent?: number | null; members?: number | null; members_day?: number | null };
 }): NavCardMetricsDto {
   const zero = 0;
   return {
@@ -58,6 +58,7 @@ function cardMetricsEntryFixture(partial?: {
       child: partial?.value?.child ?? zero,
       parent: partial?.value?.parent ?? zero,
       members: partial?.value?.members ?? partial?.value?.child ?? zero,
+      members_day: partial?.value?.members_day ?? null,
       fx_missing: false,
       sync_stale: false,
       off_hours: false,

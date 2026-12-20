@@ -51,7 +51,12 @@ export type CardBreakdownLine = {
   more?: true;
   /** On the closing line: the left-out lines, drawn in its place once it is opened. */
   hidden_lines?: CardBreakdownLine[];
+  /** The line's day as the card counts it (off-hours folded in), from the server; absent: none shown. */
+  day?: CardBreakdownDay;
 };
+
+/** A breakdown line's day: the change in the payload's unit and its % (a fraction); null = none on file. */
+export type CardBreakdownDay = { delta: number | null; pct: number | null };
 
 /** Nested breakdown tree for dashboard detail cards (`ul` > `li` > `ul` > `li`). */
 export type CardBreakdownNode = {
@@ -64,6 +69,7 @@ export type CardBreakdownNode = {
   more?: true;
   /** On the closing «+N more» line: the left-out lines as siblings of it, drawn in its place once opened. */
   hidden?: CardBreakdownNode[];
+  day?: CardBreakdownDay;
   children: CardBreakdownNode[];
 };
 
@@ -135,6 +141,7 @@ export function nestCardBreakdownLines(lines: CardBreakdownLine[]): CardBreakdow
       account_ids: line.account_ids,
       sync_stale: line.sync_stale,
       off_hours: line.off_hours,
+      ...(line.day ? { day: line.day } : {}),
       ...(line.more ? { more: true as const } : {}),
       ...(line.hidden_lines?.length ? { hidden: nestHiddenLines(line.hidden_lines, line.depth) } : {}),
       children: [],

@@ -25,6 +25,8 @@ type Props = {
   short?: boolean;
   /** In «both», leave out a % that prints as zero («0,0%»), the amount alone (a card's day). */
   hideZeroPct?: boolean;
+  /** Where «both» has no room (a phone sheet's breakdown rows): the % alone instead. */
+  bothAsPct?: boolean;
 };
 
 /** -1 / 0 / 1 for the shown change: the amount's sign, else the %'s; 0 when the % rounds to zero alone. */
@@ -97,9 +99,10 @@ export const ChangeFigure = memo(function ChangeFigure({
   animated = true,
   short = true,
   hideZeroPct = false,
+  bothAsPct = false,
 }: Props) {
   const { changeDisplay, shortAmounts, pctDecimals } = useDisplayPreferences();
-  const mode = pct === undefined ? "abs" : changeDisplay;
+  const mode = pct === undefined ? "abs" : bothAsPct && changeDisplay === "both" ? "pct" : changeDisplay;
   if (mode === "abs" || pct === undefined) {
     return <DeltaMetricFlow delta={delta} animated={animated} unit={unit} fractionDigits={fractionDigits} />;
   }
