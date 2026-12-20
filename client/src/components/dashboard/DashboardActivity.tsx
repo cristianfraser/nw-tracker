@@ -24,16 +24,20 @@ function jobLineLabel(t: TFunction, line: JobLine): string {
   return line.kind_slug === "ingest_unit" && line.subject ? line.subject : jobKindLabel(t, line.kind_slug);
 }
 
-/** A job line's right text and its tone: the step and the count while it runs, the short wait, or when it ended. */
-function jobLineRight(t: TFunction, line: JobLine): { text: string; tone: "run" | "wait" | "bad" | null } {
+/** A job line's right text and its tone: the step and the count while it runs, the short wait; none once it ended (its time leads the line). */
+function jobLineRight(t: TFunction, line: JobLine): { text: string; tone: "run" | "wait" } | null {
   if (line.status === "running") {
     const count = line.step_count ? t("activity.drawer.stepCount", { done: line.step_count.done, total: line.step_count.total }) : null;
     const text = [line.progress, count].filter(Boolean).join(" · ");
     return { text: text || t("importSync.jobs.status.running"), tone: "run" };
   }
   if (line.status === "queued") return { text: jobWaitingShort(t, line.waiting), tone: "wait" };
-  const failed = line.status === "failed" || line.status === "lost" || (line.failed_steps ?? 0) > 0;
-  return { text: formatWhenShort(line.at), tone: failed ? "bad" : null };
+  return null;
+}
+
+/** A line's time, after its dot: when the job ended, started or arrived, or since when the condition is open (`HH:MM` today, else the weekday or the day). */
+function LineTime({ at }: { at: string }) {
+  return <span className={styles.time}>{formatWhenShort(at)}</span>;
 }
 
 /**
@@ -106,6 +110,7 @@ function ActivityFeedLineRow({ line, lanes }: { line: ActivityFeedLine; lanes: n
       <li className={styles.row} data-arrival-key={feedLineKey(line)}>
         <Link to={ACTIVITY_PATH} className={styles.link}>
           <ActivityRailCells rail={line.rail} lanes={lanes} dot="condition" />
+          <LineTime at={line.since} />
           <Tooltip content={t("dashboard.activity.since", { time: formatWhen(line.since) })}>
             <span className={cn(styles.text, styles.condition)}>{line.title}</span>
           </Tooltip>
@@ -120,13 +125,14 @@ function ActivityFeedLineRow({ line, lanes }: { line: ActivityFeedLine; lanes: n
     <li className={styles.row} data-arrival-key={feedLineKey(line)}>
       <Link to={activityJobHref(line.job_id)} className={styles.link}>
         <ActivityRailCells rail={line.rail} lanes={lanes} dot={jobRailDot(line.status, line.failed_steps)} />
-        <Tooltip content={[`${label} #${line.job_id}`, line.status === "running" || line.status === "queued" ? right.text : null, formatWhen(line.at)].filter(Boolean).join(" · ")}>
+        <LineTime at={line.at} />
+        <Tooltip content={[`${label} #${line.job_id}`, right?.text, formatWhen(line.at)].filter(Boolean).join(" · ")}>
           <span className={cn(styles.text, line.status === "queued" && styles.queued)}>
             {label}
             {line.subject && line.kind_slug !== "ingest_unit" ? <span className={styles.subject}>{line.subject}</span> : null}
           </span>
         </Tooltip>
-        <span className={cn(styles.right, right.tone && styles[right.tone])}>{right.text}</span>
+        {right ? <span className={cn(styles.right, styles[right.tone])}>{right.text}</span> : null}
       </Link>
     </li>
   );
