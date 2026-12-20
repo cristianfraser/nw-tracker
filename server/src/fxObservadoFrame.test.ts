@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { cacheDepNodeReadsLiveInput, newCacheDepNode, runInCacheDepNode } from "./cacheDependencies.js";
 import { dateAtTimeZoneWallClock } from "./chileDate.js";
 import { db } from "./db.js";
 import { LIVE_FX_SYMBOL } from "./liveMarketQuotesConfig.js";
@@ -102,6 +103,30 @@ describe("observadoFrameFxForDay — pending publication", () => {
     expect(observadoFrameFxForDay(D_PUB_C, chileInstant(D_PUB_C, 10, 15))).toEqual({
       clp_per_usd: 920,
       source: "carry",
+      as_of: D_PUB_C,
+    });
+  });
+
+  it("a window is a live input until it closes; a closed window's average is evidence on file", () => {
+    seedObservado({ [D_PUB_A]: 900, [D_PUB_B]: 910, [D_PUB_C]: 920 });
+    seedPrint(D_PUB_C, 9, 30, 950);
+    seedPrint(D_PUB_C, 10, 0, 960);
+    seedPrint(D_PUB_C, 10, 30, 970);
+    const readsLive = (now: Date): boolean => {
+      const node = newCacheDepNode();
+      runInCacheDepNode(node, () => observadoFrameFxForDay(D_PUB_C, now));
+      return cacheDepNodeReadsLiveInput(node);
+    };
+    // Before the window opens and while it is open a print can still enter it.
+    expect(readsLive(chileInstant(D_PUB_C, 8, 0))).toBe(true);
+    expect(readsLive(chileInstant(D_PUB_C, 10, 45))).toBe(true);
+    // Once it closed — that afternoon, or days later while the observado is still pending (a
+    // Friday read on Sunday) — nothing a tick writes can move it: a past figure may keep it.
+    expect(readsLive(chileInstant(D_PUB_C, 14, 0))).toBe(false);
+    expect(readsLive(chileInstant("2091-03-16", 0, 30))).toBe(false);
+    expect(observadoFrameFxForDay(D_PUB_C, chileInstant("2091-03-16", 0, 30))).toEqual({
+      clp_per_usd: 960,
+      source: "interbank_window",
       as_of: D_PUB_C,
     });
   });

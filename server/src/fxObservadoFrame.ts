@@ -68,8 +68,11 @@ function validRow(row: ObservadoRow | undefined): ObservadoRow | null {
   return row;
 }
 
-/** Instants bounding day `ymd`'s interbank window (Chile wall clock), the end capped at `now`. */
-export function interbankWindowBounds(ymd: string, now: Date): { start: Date; end: Date } {
+/**
+ * Instants bounding day `ymd`'s interbank window (Chile wall clock), the end capped at `now`, and
+ * whether the window had closed at `now`.
+ */
+export function interbankWindowBounds(ymd: string, now: Date): { start: Date; end: Date; closed: boolean } {
   const start = dateAtTimeZoneWallClock(
     ymd,
     INTERBANK_WINDOW_START_CHILE.hour,
@@ -82,8 +85,8 @@ export function interbankWindowBounds(ymd: string, now: Date): { start: Date; en
     INTERBANK_WINDOW_END_CHILE.minute,
     CHILE_TZ
   );
-  const end = now.getTime() < close.getTime() ? now : close;
-  return { start, end };
+  const closed = now.getTime() >= close.getTime();
+  return { start, end: closed ? close : now, closed };
 }
 
 /**
@@ -126,15 +129,23 @@ export function pendingInterbankWindows(now: Date): { start: Date; end: Date }[]
   return windows;
 }
 
-/** Running average of the live CLP=X prints inside day `ymd`'s interbank window, up to `now`. */
+/**
+ * Running average of the live CLP=X prints inside day `ymd`'s interbank window, up to `now`.
+ *
+ * A live input only while the window has not closed at `now`: until then a print can still enter
+ * it. A closed window's average is evidence on file — every print is its own inserted row, never
+ * rewritten, and the prune keeps a pending day's prints (`pendingInterbankWindows`) — so a past
+ * day's figure built on it (a Friday read over the weekend, whose observado lands on Monday) may
+ * sit in the history tier; the observado's arrival is a logged write that drops it.
+ */
 export function interbankWindowAverageClpPerUsd(
   ymd: string,
   now: Date
 ): { clp_per_usd: number; prints: number } | null {
+  const { start, end, closed } = interbankWindowBounds(ymd, now);
   // Reported before the window check: a figure built before the window opened must go with the
   // first tick that moves the rate inside it (`cacheDependencies.ts`).
-  noteLiveFxRead(LIVE_FX_SYMBOL);
-  const { start, end } = interbankWindowBounds(ymd, now);
+  if (!closed) noteLiveFxRead(LIVE_FX_SYMBOL);
   if (end.getTime() <= start.getTime()) return null;
   const row = stmtWindowPrints.get(LIVE_FX_SYMBOL, start.toISOString(), end.toISOString()) as
     | { avg: number | null; n: number }
