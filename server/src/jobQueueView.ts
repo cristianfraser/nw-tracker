@@ -29,7 +29,8 @@ export type JobWaitView =
   | { code: "resource"; resource: string; held_by: { id: number; kind_slug: string } }
   | { code: "exclusive"; held_by: { id: number; kind_slug: string } }
   | { code: "draining"; for_job: { id: number; kind_slug: string } }
-  | { code: "busy"; held_by: { id: number; kind_slug: string } };
+  | { code: "busy"; held_by: { id: number; kind_slug: string } }
+  | { code: "after"; job: { id: number; kind_slug: string } };
 
 export type JobView = {
   id: number;
@@ -98,6 +99,8 @@ export function jobWaitView(r: JobWaitReason): JobWaitView {
       return { code: "draining", for_job: { id: r.for_job.id, kind_slug: kindSlug(r.for_job.kind) } };
     case "busy":
       return { code: "busy", held_by: { id: r.held_by.id, kind_slug: kindSlug(r.held_by.kind) } };
+    case "after":
+      return { code: "after", job: { id: r.job.id, kind_slug: kindSlug(r.job.kind) } };
   }
 }
 
@@ -140,21 +143,18 @@ export function jobSubject(j: JobRow): string | null {
 }
 
 /**
- * Which listed jobs are linked (docs/activity-timeline-plan.md §3): a queued job whose wait names
- * another job (`held_by`, `for_job`) waits for it, and a deploy comes from the test gate of its
- * commit, whatever either's state (the deploy agent queues the deploy only once the gate passed, so
- * the two are rarely both live). Time waits name no job.
+ * Which listed jobs are linked (docs/activity-timeline-plan.md §3): a job joined to the job it
+ * waits for (`waits_for`: a deploy, its commit's test gate), whatever either's state, so a finished
+ * pair stays joined; and a queued job whose wait names a running or due job (`held_by`, `for_job`).
+ * Time waits name no job.
  */
 export function jobLinks(jobs: readonly JobRow[], waiting: ReadonlyMap<number, JobWaitReason>): [number, number][] {
   const links: [number, number][] = [];
-  const gates = jobs.filter((j) => j.kind === "deploy.gate");
   for (const j of jobs) {
+    if (j.waits_for != null) links.push([j.waits_for, j.id]);
     const w = j.status === "queued" ? waiting.get(j.id) : undefined;
-    if (w && w.code !== "not_before") links.push([w.code === "draining" ? w.for_job.id : w.held_by.id, j.id]);
-    if (j.kind === "deploy") {
-      const sha = jobPayload<ClaimedJobPayload>(j).sha;
-      for (const g of gates) if (jobPayload<ClaimedJobPayload>(g).sha === sha) links.push([g.id, j.id]);
-    }
+    if (!w || w.code === "not_before" || w.code === "after") continue;
+    links.push([w.code === "draining" ? w.for_job.id : w.held_by.id, j.id]);
   }
   return links;
 }
@@ -195,10 +195,13 @@ export function ingestRunsByJob(ids: readonly number[]): Map<number, JobIngestRu
 /**
  * A test gate can be retried only while it is the deploy agent's newest job: once a later gate or
  * deploy arrived, its commit is deployed or superseded, and a gate queued for it would wait until
- * it goes stale, claimed by nobody.
+ * it goes stale, claimed by nobody. The deploy that waited for this very gate (queued with it,
+ * superseded when it failed) does not count.
  */
 function gateIsNewestAgentJob(id: number): boolean {
-  const later = db.prepare(`SELECT 1 FROM jobs WHERE id > ? AND kind IN ('deploy', 'deploy.gate') LIMIT 1`).get(id);
+  const later = db
+    .prepare(`SELECT 1 FROM jobs WHERE id > ? AND kind IN ('deploy', 'deploy.gate') AND waits_for IS NOT ? LIMIT 1`)
+    .get(id, id);
   return later === undefined;
 }
 

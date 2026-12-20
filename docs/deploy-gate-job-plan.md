@@ -44,6 +44,28 @@ A job kind of its own, **`deploy.gate`** («Pruebas»), claimed and run by the d
   everything under it (`kill_tree` in `on_exit`), so the next run never finds a second gate in the
   same worktree; the job is completed as failed by `on_exit`.
 
+## The deploy queued behind its tests (2026-12-20)
+
+The agent used to queue a commit's deploy only once its gate passed, so the queue never showed the
+two together and the Activity rail could not join them. Now the agent queues the deploy right after
+its gate is granted, and the server makes it wait for that gate (`jobs.waits_for`, migration 461;
+`enqueueClaimedJob` links a deploy to its commit's newest gate while that one is queued, running or
+done):
+
+- while the gate is queued or running, the deploy waits `after` it («Starts once Tests #N passes;
+  dropped if it fails»): not due, so it drains nothing (ingest runs still start beside the gate) and
+  never goes stale;
+- when the gate passes, the deploy's 15 stale minutes start then, and the agent enqueues it again and
+  claims it as before;
+- a gate that fails, is lost, cancelled or superseded makes the deploy `orphaned`: the executor
+  supersedes it, naming the gate;
+- Retry on the failed gate ignores the deploy that waited for it;
+- `--skip-tests` after a failed gate makes a deploy that waits for nothing; with the server down
+  nothing is queued.
+
+A deploy of this change is made by the agent before it (the deployed checkout's script), so the first
+push after it is the first queued behind its tests.
+
 ## Not changed
 
 The gate still runs in its own worktree under `nice`; only a commit that passed is deployed; the

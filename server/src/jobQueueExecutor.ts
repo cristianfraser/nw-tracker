@@ -54,6 +54,7 @@ export function describeJobQueueDecision(d: JobQueueDecision): string {
     ...d.start.map((j) => `start ${j.kind} ${j.id}`),
     ...d.waiting.map((w) => `wait ${w.job.kind} ${w.job.id} (${w.reason.code})`),
     ...d.superseded.map((j) => `supersede ${j.kind} ${j.id}`),
+    ...d.orphaned.map((o) => `orphaned ${o.job.kind} ${o.job.id} (${o.after.kind} ${o.after.id} ${o.after.status})`),
     ...d.lost.map((j) => `lost ${j.kind} ${j.id}`),
   ];
   return parts.length ? parts.join("; ") : "idle";
@@ -89,6 +90,13 @@ function writeOffStale(job: JobRow, now: Date): void {
   const ingestKind = ingestRunKindOfJob(job.kind);
   // A unit job has no run row until it is dispatched (and is never stale).
   if (ingestKind && ingestKind !== "unit") markIngestRunSkipped(ingestKind, ingestJobSlot(job), `superseded while queued (${job.reason})`, job.id);
+}
+
+/** A queued job whose job it waited for ended other than done (a deploy whose tests failed): never started. */
+function writeOffOrphaned(job: JobRow, after: JobQueueDecision["orphaned"][number]["after"], now: Date): void {
+  const error = `${after.kind} job ${after.id}, which it waited for, ended ${after.status}`;
+  if (!supersedeJob(job.id, now, error)) return;
+  console.log(`job-queue: ${job.kind} job ${job.id} superseded — ${error}`);
 }
 
 function requireJob(id: number): JobRow {
@@ -153,6 +161,11 @@ export async function jobQueueTick(now: Date, ctx: JobQueueTickContext): Promise
   const decision = currentJobQueueDecision(now);
   await forEachJob(decision.lost, (j) => `queue:write-off:${j.kind}`, (j) => writeOffLost(requireJob(j.id), now));
   await forEachJob(decision.superseded, (j) => `queue:supersede:${j.kind}`, (j) => writeOffStale(requireJob(j.id), now));
+  await forEachJob(
+    decision.orphaned.map((o) => ({ id: o.job.id, kind: o.job.kind, after: o.after })),
+    (o) => `queue:supersede:${o.kind}`,
+    (o) => writeOffOrphaned(requireJob(o.id), o.after, now)
+  );
   await forEachJob(
     decision.start,
     (j) => `queue:dispatch:${j.kind}`,

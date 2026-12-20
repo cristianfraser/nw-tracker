@@ -1550,7 +1550,8 @@
         "resource": "Esperando {{resource}}, ocupado por {{kind}} #{{id}}.",
         "exclusive": "{{kind}} #{{id}} está reiniciando el servidor.",
         "draining": "La cola se está vaciando para {{kind}} #{{id}}.",
-        "busy": "Parte cuando no corra ningún trabajo ({{kind}} #{{id}} está corriendo)."
+        "busy": "Parte cuando no corra ningún trabajo ({{kind}} #{{id}} está corriendo).",
+        "after": "Parte cuando {{kind}} #{{id}} pase; se descarta si falla."
       },
       "waitingShort": {
         "next": "sigue",

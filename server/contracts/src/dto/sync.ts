@@ -361,7 +361,8 @@ export type JobWaitView =
   | { code: "resource"; resource: string; held_by: { id: number; kind_slug: string } }
   | { code: "exclusive"; held_by: { id: number; kind_slug: string } }
   | { code: "draining"; for_job: { id: number; kind_slug: string } }
-  | { code: "busy"; held_by: { id: number; kind_slug: string } };
+  | { code: "busy"; held_by: { id: number; kind_slug: string } }
+  | { code: "after"; job: { id: number; kind_slug: string } };
 
 /** One lane of a line's linked rail (docs/activity-timeline-plan.md §3): where a bracket starts, holds a member, ends, or passes a line it spans. */
 export interface ActivityRailCell {

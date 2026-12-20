@@ -141,6 +141,69 @@ describe("deploys through the queue", () => {
   });
 });
 
+describe("a deploy queued behind its tests", () => {
+  /** The agent's run: the gate granted, then the deploy queued at once, waiting for it. */
+  function gateThenDeploy(sha = SHA_A) {
+    const { job: gate } = enqueueClaimedJob({ kind: "deploy.gate", sha, reason: "deploy-agent: test" }, T0);
+    expect(claimNextJob("deploy.gate", "deploy-agent", T0).job).toMatchObject({ id: gate.id });
+    const { job: deploy } = enqueueClaimedJob({ kind: "deploy", sha, reason: "deploy-agent: origin/main" }, T0);
+    return { gate, deploy };
+  }
+
+  it("waits for the gate without holding the queue: an hourly poll starts beside the tests", async () => {
+    const { gate, deploy } = gateThenDeploy();
+    expect(deploy.waits_for).toBe(gate.id);
+    enqueueIngestRun("hourly", at(1), ":30 slot", SCHEDULER_ENQUEUED_BY, at(1));
+    heartbeatJob(gate.id, at(1));
+    const f = feeder();
+    const d = await jobQueueTick(at(1), { request: f.request, notified: new Set() });
+    expect(f.calls.map((c) => c.kind)).toEqual(["hourly"]);
+    expect(d.waiting).toEqual([{ job: expect.objectContaining({ id: deploy.id }), reason: { code: "after", job: { id: gate.id, kind: "deploy.gate" } } }]);
+    expect(claimNextJob("deploy", "deploy-agent", at(1))).toEqual({ job: null, waiting: `waiting for deploy.gate job ${gate.id} to finish` });
+    expect(buildJobQueuePayload(at(1)).queued.find((j) => j.id === deploy.id)?.waiting).toEqual({ code: "after", job: { id: gate.id, kind_slug: "deploy_gate" } });
+  });
+
+  it("outlasts a long test run, and is granted once the gate passes, its 15 minutes starting then", async () => {
+    const { gate, deploy } = gateThenDeploy();
+    for (const m of [4, 8, 12, 16, 20, 24]) heartbeatJob(gate.id, at(m));
+    const f = feeder();
+    await jobQueueTick(at(25), { request: f.request, notified: new Set() });
+    expect(jobById(deploy.id)?.status).toBe("queued");
+    completeClaimedJob(gate.id, { ok: true, result: null, error: null }, at(25));
+    expect(jobById(deploy.id)?.stale_after).toBe(new Date(at(25).getTime() + DEPLOY_STALE_AFTER_MS).toISOString());
+    await jobQueueTick(at(25), { request: f.request, notified: new Set() });
+    // The agent asks again (still waiting for the gate it passed) and claims it.
+    expect(enqueueClaimedJob({ kind: "deploy", sha: SHA_A, reason: "deploy-agent: origin/main" }, at(26)).job).toMatchObject({ id: deploy.id, waits_for: gate.id });
+    expect(claimNextJob("deploy", "deploy-agent", at(26)).job).toMatchObject({ id: deploy.id, status: "running" });
+  });
+
+  it("is superseded when its gate fails, and the failed gate can still be retried", async () => {
+    const { gate, deploy } = gateThenDeploy();
+    completeClaimedJob(gate.id, { ok: false, result: null, error: "failed at server tests" }, at(9));
+    expect(claimNextJob("deploy", "deploy-agent", at(9)).waiting).toBe(`deploy.gate job ${gate.id}, which it waited for, ended failed`);
+    await jobQueueTick(at(9), { request: feeder().request, notified: new Set() });
+    expect(jobById(deploy.id)).toMatchObject({ status: "superseded", error: `deploy.gate job ${gate.id}, which it waited for, ended failed` });
+    expect(buildJobQueuePayload(at(10)).recent.find((j) => j.id === gate.id)?.can_retry).toBe(true);
+    expect(retryJob(gate.id, at(10))).toEqual({ ok: true });
+  });
+
+  it("is superseded when its gate's agent goes silent", async () => {
+    const { gate, deploy } = gateThenDeploy();
+    await jobQueueTick(at(6), { request: feeder().request, notified: new Set() });
+    expect(jobById(gate.id)?.status).toBe("lost");
+    expect(jobById(deploy.id)).toMatchObject({ status: "superseded", error: `deploy.gate job ${gate.id}, which it waited for, ended lost` });
+  });
+
+  it("waits for nothing when its commit's newest gate failed: a deploy made untested (--skip-tests)", () => {
+    const { job: gate } = enqueueClaimedJob({ kind: "deploy.gate", sha: SHA_A, reason: "deploy-agent: test" }, T0);
+    claimNextJob("deploy.gate", "deploy-agent", T0);
+    completeClaimedJob(gate.id, { ok: false, result: null, error: "failed" }, at(5));
+    const { job: deploy } = enqueueClaimedJob({ kind: "deploy", sha: SHA_A, reason: "--skip-tests" }, at(6));
+    expect(deploy.waits_for).toBeNull();
+    expect(claimNextJob("deploy", "deploy-agent", at(6)).job).toMatchObject({ id: deploy.id, status: "running" });
+  });
+});
+
 describe("/api/jobs", () => {
   let server: Server | null = null;
   afterEach(async () => {

@@ -31,6 +31,8 @@ export function jobWaitingLabel(t: TFunction, w: JobWaitView): string {
       return t("importSync.jobs.waiting.draining", { kind: jobKindLabel(t, w.for_job.kind_slug), id: w.for_job.id });
     case "busy":
       return t("importSync.jobs.waiting.busy", { kind: jobKindLabel(t, w.held_by.kind_slug), id: w.held_by.id });
+    case "after":
+      return t("importSync.jobs.waiting.after", { kind: jobKindLabel(t, w.job.kind_slug), id: w.job.id });
   }
 }
 
@@ -38,7 +40,7 @@ export function jobWaitingLabel(t: TFunction, w: JobWaitView): string {
 export function jobWaitingShort(t: TFunction, w: JobWaitView | null): string {
   if (!w) return t("importSync.jobs.waitingShort.next");
   if (w.code === "not_before") return formatWhenShort(w.at);
-  const other = w.code === "draining" ? w.for_job : w.held_by;
+  const other = w.code === "draining" ? w.for_job : w.code === "after" ? w.job : w.held_by;
   return t("importSync.jobs.waitingShort.after", { kind: jobKindLabel(t, other.kind_slug) });
 }
 

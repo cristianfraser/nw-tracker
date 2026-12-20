@@ -30,7 +30,12 @@ import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js
  * - the test gate (docs/deploy-gate-job-plan.md) is claimed by the agent only when no other job
  *   runs and nothing better is due; once running it holds nothing (an ingest run starts beside it)
  *   but a deploy waits for it; its heartbeat's progress shows on its row until it ends; a failed or
- *   lost one is retried as a new gate job while no later gate or deploy arrived;
+ *   lost one is retried as a new gate job while no later gate or deploy arrived (the deploy that
+ *   waited for it aside);
+ * - a deploy enqueued while its commit's newest gate is queued, running or done waits for that gate:
+ *   while the gate is queued or running the deploy is not due (it drains nothing, never goes stale);
+ *   once the gate is done it is an ordinary deploy, whose 15 minutes start when the gate passed; a
+ *   gate that ends otherwise (failed, lost, cancelled, superseded) supersedes it at the next tick;
  * - a busy ingest service hands the job back to the queue, offered again 30 s later; a dispatch
  *   that throws hands it back too, offered again 5 minutes later, and the tick goes on;
  * - a report is taken for a running, lost or released (queued) job; done, failed, cancelled and
@@ -67,6 +72,8 @@ type ModelJob = {
   manual: boolean;
   /** What the worker last said it is doing, while running. */
   progress: string | null;
+  /** The gate a deploy waits for. */
+  waitsFor: number | null;
 };
 
 type Model = { now: number; jobs: ModelJob[] };
@@ -89,6 +96,24 @@ function lapsed(j: ModelJob, t: number): boolean {
 
 function stale(j: ModelJob, t: number): boolean {
   return j.staleAfter != null && j.staleAfter <= t;
+}
+
+/**
+ * Whether a queued job's wait for another job lets it be judged at all: `after` while that job is
+ * queued or running (a lapsed lease counts as lost), `orphaned` once it ended other than done,
+ * `free` when it waits for nothing or that job is done.
+ */
+function waitState(m: Model, j: ModelJob): "free" | "after" | "orphaned" {
+  if (j.waitsFor == null) return "free";
+  const dep = m.jobs.find((o) => o.id === j.waitsFor);
+  if (!dep) throw new Error(`model: job ${j.id} waits for a missing job ${j.waitsFor}`);
+  if (dep.status === "queued" || (dep.status === "running" && !lapsed(dep, m.now))) return "after";
+  return dep.status === "done" ? "free" : "orphaned";
+}
+
+/** Stale as the queue judges it: a job still waiting for another never is. */
+function staleNow(m: Model, j: ModelJob): boolean {
+  return waitState(m, j) === "free" && stale(j, m.now);
 }
 
 function liveRunning(m: Model): ModelJob[] {
@@ -118,7 +143,8 @@ function grant(m: Model): ModelJob | null {
   const live = liveRunning(m);
   if (live.some((j) => j.kind === "deploy")) return null;
   const deploy = queuedDeploy(m);
-  if (deploy && !stale(deploy, t)) return live.length === 0 ? deploy : null;
+  // A deploy still waiting for its gate, or whose gate failed, is not due.
+  if (deploy && waitState(m, deploy) === "free" && !stale(deploy, t)) return live.length === 0 ? deploy : null;
   // The ingest jobs share one service; a running gate holds nothing.
   if (live.some((j) => isIngest(j.kind))) return null;
   let best: ModelJob | null = null;
@@ -144,12 +170,17 @@ function modelEnqueue(
   kind: ModelKind,
   incoming: { notBefore: number | null; staleAfter: number | null; manual: boolean }
 ): void {
+  // A deploy waits for its commit's newest gate while that one is queued, running or done (every
+  // job here is for one commit).
+  const gate = kind === "deploy" ? [...m.jobs].reverse().find((j) => j.kind === "deploy.gate") : undefined;
+  const waitsFor = gate && (gate.status === "queued" || gate.status === "running" || gate.status === "done") ? gate.id : null;
   const existing = m.jobs.find((j) => j.status === "queued" && dedupeKey(j.kind) === dedupeKey(kind));
   if (existing) {
     expect(id, "coalesced into the queued job of its key").toBe(existing.id);
     existing.notBefore = existing.notBefore == null || incoming.notBefore == null ? null : Math.min(existing.notBefore, incoming.notBefore);
     existing.staleAfter = incoming.staleAfter;
     existing.manual = existing.manual || incoming.manual;
+    existing.waitsFor = waitsFor;
     return;
   }
   expect(m.jobs.some((j) => j.id === id), "a new job gets a new id").toBe(false);
@@ -165,6 +196,7 @@ function modelEnqueue(
     lease: LEASE[kind],
     manual: incoming.manual,
     progress: null,
+    waitsFor,
   });
 }
 
@@ -201,7 +233,7 @@ function checkInvariants(m: Model): void {
   for (const j of m.jobs) {
     const r = rows.find((row) => row.id === j.id);
     if (!r) throw new Error(`job ${j.id} is missing`);
-    expect({ id: r.id, kind: r.kind, status: r.status }).toEqual({ id: j.id, kind: j.kind, status: j.status });
+    expect({ id: r.id, kind: r.kind, status: r.status, waits_for: r.waits_for }).toEqual({ id: j.id, kind: j.kind, status: j.status, waits_for: j.waitsFor });
     if (j.status === "queued") expect({ not_before: r.not_before, stale_after: r.stale_after }).toEqual({ not_before: iso(j.notBefore), stale_after: iso(j.staleAfter) });
     if (j.status === "running") expect({ beat: r.heartbeat_at ?? r.claimed_at, progress: r.progress }).toEqual({ beat: iso(j.lastBeat), progress: j.progress });
   }
@@ -230,8 +262,8 @@ function checkInvariants(m: Model): void {
   for (const v of view.queued) {
     const j = m.jobs.find((mj) => mj.id === v.id);
     if (!j) continue;
-    // A queued job shows why it waits unless it would start now or has gone stale.
-    const startsOrStale = stale(j, t) || granted?.id === j.id;
+    // A queued job shows why it waits unless it would start now, has gone stale, or its gate failed.
+    const startsOrStale = staleNow(m, j) || waitState(m, j) === "orphaned" || granted?.id === j.id;
     expect({ id: j.id, waits: v.waiting != null }).toEqual({ id: j.id, waits: !startsOrStale });
   }
 }
@@ -328,19 +360,23 @@ class ExecutorTick implements Cmd {
     };
     const deployDue = (() => {
       const d = queuedDeploy(m);
-      return d != null && !stale(d, t);
+      return d != null && waitState(m, d) === "free" && !stale(d, t);
     })();
     const deployRunning = liveRunning(m).some((j) => j.kind === "deploy");
     const runningBefore = new Set(allJobs().filter((row) => row.status === "running").map((row) => row.id));
 
     await jobQueueTick(new Date(t), ctx);
 
-    // Model: lapsed leases are written off, stale jobs superseded, then the best due ingest run
-    // starts (a deploy is never dispatched here: the agent claims it).
-    for (const j of m.jobs) {
-      if (j.status === "running" && lapsed(j, t)) j.status = "lost";
-      else if (j.status === "queued" && stale(j, t)) j.status = "superseded";
-    }
+    // Model: lapsed leases are written off, stale jobs and deploys whose gate failed superseded (all
+    // judged on the queue as it was), then the best due ingest run starts (a deploy is never
+    // dispatched here: the agent claims it).
+    const ends = m.jobs.map((j) =>
+      j.status === "running" && lapsed(j, t) ? "lost" : j.status === "queued" && (staleNow(m, j) || waitState(m, j) === "orphaned") ? "superseded" : null
+    );
+    m.jobs.forEach((j, i) => {
+      const end = ends[i];
+      if (end) j.status = end;
+    });
     const g = grant(m);
     if (g && isIngest(g.kind)) {
       if (outcome === "accepted") {
@@ -383,7 +419,7 @@ class Claim implements Cmd {
     } else {
       expect(answer.job).toBeNull();
       // A job the agent stopped asking for is never granted after 15 minutes.
-      if (queued && stale(queued, m.now)) expect(answer.waiting).toBe("the queued job went stale");
+      if (queued && staleNow(m, queued)) expect(answer.waiting).toBe("the queued job went stale");
     }
     checkInvariants(m);
   }
@@ -435,6 +471,10 @@ class Complete implements Cmd {
     if (j.status === "running" || j.status === "lost" || j.status === "queued") {
       expect(report().status).toBe(this.ok ? "done" : "failed");
       j.status = this.ok ? "done" : "failed";
+      // A gate that passed restarts the stale clock of the deploy waiting for it.
+      if (this.ok && j.kind === "deploy.gate") {
+        for (const d of m.jobs) if (d.status === "queued" && d.waitsFor === j.id && d.staleAfter != null) d.staleAfter = m.now + DEPLOY_STALE_AFTER_MS;
+      }
     } else {
       expect(report).toThrow(/not waiting for a report/);
     }
@@ -471,7 +511,7 @@ class Retry implements Cmd {
     const j = pick(m, this.index);
     const out = retryJob(j.id, new Date(m.now));
     // A test gate only while no later gate or deploy arrived (its commit is still the one to test).
-    const newestAgentJob = !m.jobs.some((o) => o.id > j.id && (o.kind === "deploy" || o.kind === "deploy.gate"));
+    const newestAgentJob = !m.jobs.some((o) => o.id > j.id && (o.kind === "deploy" || o.kind === "deploy.gate") && o.waitsFor !== j.id);
     const retried = j.kind !== "deploy" && (j.status === "failed" || j.status === "lost") && (j.kind !== "deploy.gate" || newestAgentJob);
     expect(out.ok).toBe(retried);
     if (retried) {

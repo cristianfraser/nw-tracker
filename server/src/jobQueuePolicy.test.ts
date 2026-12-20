@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { coalesceQueued, leaseExpiresAt, pickNextJobs, type QueuedJob, type RunningJob } from "./jobQueuePolicy.js";
+import { coalesceQueued, leaseExpiresAt, pickNextJobs, type JobStatus, type QueuedJob, type RunningJob } from "./jobQueuePolicy.js";
 
 const NOW = new Date("2099-06-11T02:00:00.000Z");
 const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000).toISOString();
 
 function queued(id: number, over: Partial<QueuedJob> = {}): QueuedJob {
-  return { id, kind: "ingest.hourly", priority: 40, not_before: null, stale_after: null, resources: ["ingest-service"], starts_when_idle: false, created_at: at(-10), ...over };
+  return { id, kind: "ingest.hourly", priority: 40, not_before: null, stale_after: null, resources: ["ingest-service"], starts_when_idle: false, waits_for: null, created_at: at(-10), ...over };
 }
 
 function running(id: number, over: Partial<RunningJob> = {}): RunningJob {
@@ -187,19 +187,63 @@ describe("pickNextJobs", () => {
       expect(d.waiting[0]!.reason).toEqual({ code: "resource", resource: "server-restart", held_by: { id: 5, kind: "deploy.gate" } });
     });
   });
+
+  describe("waiting for another job (a deploy, its commit's test gate)", () => {
+    const deployAfter = (status: JobStatus, over: Partial<QueuedJob> = {}) =>
+      queued(1, { kind: "deploy", priority: 100, resources: ["server-restart"], waits_for: { id: 5, kind: "deploy.gate", status }, ...over });
+    const runningGate = (id: number, over: Partial<RunningJob> = {}) => running(id, { kind: "deploy.gate", resources: [], ...over });
+
+    it("is not due while that job runs: it drains nothing, so an ingest run starts beside the gate", () => {
+      const d = pickNextJobs([deployAfter("running"), queued(2)], [runningGate(5)], NOW);
+      expect(startedIds(d)).toEqual([2]);
+      expect(d.waiting).toEqual([{ job: expect.objectContaining({ id: 1 }), reason: { code: "after", job: { id: 5, kind: "deploy.gate" } } }]);
+    });
+
+    it("lets that job's queued gate be granted while it waits behind it", () => {
+      const gate = queued(5, { kind: "deploy.gate", priority: 10, resources: [], starts_when_idle: true });
+      expect(startedIds(pickNextJobs([deployAfter("queued"), gate], [], NOW))).toEqual([5]);
+    });
+
+    it("does not go stale while it waits, however long the gate runs", () => {
+      const d = pickNextJobs([deployAfter("running", { stale_after: at(-30) })], [runningGate(5)], NOW);
+      expect(d.superseded).toEqual([]);
+      expect(d.waiting.map((w) => w.reason.code)).toEqual(["after"]);
+    });
+
+    it("is an ordinary deploy once that job is done", () => {
+      expect(startedIds(pickNextJobs([deployAfter("done"), queued(2)], [], NOW))).toEqual([1]);
+      expect(pickNextJobs([deployAfter("done", { stale_after: at(-1) })], [], NOW).superseded.map((j) => j.id)).toEqual([1]);
+    });
+
+    it("is orphaned, never started, when that job ended any other way", () => {
+      for (const status of ["failed", "cancelled", "superseded", "lost"] as const) {
+        const d = pickNextJobs([deployAfter(status), queued(2)], [], NOW);
+        expect(d.orphaned).toEqual([{ job: expect.objectContaining({ id: 1 }), after: { id: 5, kind: "deploy.gate", status } }]);
+        expect(startedIds(d)).toEqual([2]);
+      }
+    });
+
+    it("counts a running gate whose lease ran out as lost", () => {
+      const silent = runningGate(5, { heartbeat_at: at(-6), claimed_at: at(-20) });
+      expect(pickNextJobs([deployAfter("running")], [silent], NOW).orphaned[0]?.after.status).toBe("lost");
+    });
+  });
 });
 
 describe("coalesceQueued", () => {
-  const base = { payload_json: '{"slot":"a"}', reason: "first", enqueued_by: "scheduler", priority: 40, not_before: at(0), stale_after: at(60) };
+  const base = { payload_json: '{"slot":"a"}', reason: "first", enqueued_by: "scheduler", priority: 40, not_before: at(0), stale_after: at(60), waits_for: null };
 
   it("takes the newest payload and reason, the earlier start and the newer staleness", () => {
-    expect(coalesceQueued(base, { payload_json: '{"slot":"b"}', reason: "second", enqueued_by: "scheduler", priority: 40, not_before: at(60), stale_after: at(120) })).toEqual({
+    expect(
+      coalesceQueued(base, { payload_json: '{"slot":"b"}', reason: "second", enqueued_by: "scheduler", priority: 40, not_before: at(60), stale_after: at(120), waits_for: 9 })
+    ).toEqual({
       payload_json: '{"slot":"b"}',
       reason: "second",
       enqueued_by: "scheduler",
       priority: 40,
       not_before: at(0),
       stale_after: at(120),
+      waits_for: 9,
     });
   });
 

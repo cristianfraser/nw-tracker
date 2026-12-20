@@ -190,7 +190,7 @@ export function settleJobQueueConditions(now: Date): void {
   const running = listJobsByStatus("running");
   const queued = listJobsByStatus("queued");
   const decision = pickNextJobs(queuedForPolicy(queued), runningForPolicy(running), now);
-  const superseded = new Set(decision.superseded.map((j) => j.id));
+  const superseded = new Set([...decision.superseded.map((j) => j.id), ...decision.orphaned.map((o) => o.job.id)]);
   const stuck = findStuckJobs({
     now,
     running,

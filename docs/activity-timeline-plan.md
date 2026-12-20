@@ -36,7 +36,7 @@ From the top:
 ### 3. The linked rail (R2)
 
 - A queued job that waits for another listed job is linked to it. The jobs that wait name the one they wait for, in `JobView.waiting`: `held_by` for `resource`, `exclusive` and `busy`, `for_job` for `draining`.
-- A deploy is also linked to the test gate of the same commit (`payload.sha`), in any state: the deploy agent queues the deploy only once its gate passed, so the two are rarely live together, and a finished pair stays joined.
+- A deploy is also linked to the test gate it waits for (`jobs.waits_for`, migration 461), in any state: the deploy agent queues the deploy as soon as its gate is granted, so the pair shows queued behind running tests («after Tests»), and a finished pair stays joined.
 - Time waits (`not_before`) never link. «Latest» draws its rail within each day (`recent_rail`); the page's two parts share one lane count, so their dots line up.
 - Linked jobs form components. A component with two or more listed lines is drawn as a bracket in a lane to the left of the status dots:
   - `start` on its first line and `end` on its last.

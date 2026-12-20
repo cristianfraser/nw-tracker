@@ -83,6 +83,14 @@ job. Initial set:
 - `db-maintenance` — a repair script that rewrites history; conflicts with ingest jobs and
   deploys, not with reads.
 
+### Waiting on another job
+
+`jobs.waits_for` (migration 461) names a job this one waits for: the deploy agent queues a commit's
+deploy as soon as its test gate is granted, waiting for that gate. While the gate is queued or
+running the deploy is not due (`after`: it drains nothing and does not go stale); once the gate is
+done it is an ordinary deploy; a gate that ends otherwise supersedes it (`orphaned` in the policy's
+decision). docs/deploy-gate-job-plan.md «The deploy queued behind its tests».
+
 ### Coalescing
 
 Enqueuing a job whose `dedupe_key` is already queued updates that row instead of adding one: a

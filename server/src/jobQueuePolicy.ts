@@ -14,6 +14,10 @@
  * - A job that `starts_when_idle` (the test gate) starts only when no other job runs, and holds
  *   nothing once running: other jobs start beside it. It still counts as running for
  *   `server-restart`, which waits for it.
+ * - A job that waits for another (`waits_for`: a deploy, its commit's test gate) is not due while
+ *   that one is queued or running: it waits `after` it, drains nothing and does not go stale. Once
+ *   that one is done it is an ordinary job; if that one ended any other way (failed, lost,
+ *   cancelled, superseded) it is `orphaned`, never started (the executor supersedes it).
  */
 
 export const JOB_STATUSES = ["queued", "running", "done", "failed", "cancelled", "superseded", "lost"] as const;
@@ -37,6 +41,8 @@ export type QueuedJob = {
   resources: readonly string[];
   /** Starts only when no other job runs (the kind's `starts_when_idle`). */
   starts_when_idle: boolean;
+  /** The job it waits for, and that job's state; null for none. */
+  waits_for: { id: number; kind: string; status: JobStatus } | null;
   created_at: string;
 };
 
@@ -55,13 +61,16 @@ export type JobWaitReason =
   | { code: "resource"; resource: string; held_by: { id: number; kind: string } }
   | { code: "exclusive"; held_by: { id: number; kind: string } }
   | { code: "draining"; for_job: { id: number; kind: string } }
-  | { code: "busy"; held_by: { id: number; kind: string } };
+  | { code: "busy"; held_by: { id: number; kind: string } }
+  | { code: "after"; job: { id: number; kind: string } };
 
 export type JobQueueDecision = {
   /** Queued jobs that may start now, in start order. */
   start: QueuedJob[];
   waiting: { job: QueuedJob; reason: JobWaitReason }[];
   superseded: QueuedJob[];
+  /** Queued jobs whose job they waited for ended other than done: never started. */
+  orphaned: { job: QueuedJob; after: { id: number; kind: string; status: JobStatus } }[];
   /** Running jobs whose lease ran out. */
   lost: RunningJob[];
 };
@@ -110,9 +119,23 @@ export function pickNextJobs(queue: readonly QueuedJob[], running: readonly Runn
   };
   for (const j of live) hold(j);
 
-  const decision: JobQueueDecision = { start: [], waiting: [], superseded: [], lost };
+  const decision: JobQueueDecision = { start: [], waiting: [], superseded: [], orphaned: [], lost };
+  const lostIds = new Set(lost.map((j) => j.id));
 
   for (const job of [...queue].sort(compareQueued)) {
+    // First, before staleness and draining: a job whose job is still to finish is not due at all.
+    const dep = job.waits_for;
+    if (dep) {
+      const status: JobStatus = dep.status === "running" && lostIds.has(dep.id) ? "lost" : dep.status;
+      if (status === "queued" || status === "running") {
+        decision.waiting.push({ job, reason: { code: "after", job: { id: dep.id, kind: dep.kind } } });
+        continue;
+      }
+      if (status !== "done") {
+        decision.orphaned.push({ job, after: { id: dep.id, kind: dep.kind, status } });
+        continue;
+      }
+    }
     if (job.stale_after != null && ms(job.stale_after) <= t) {
       decision.superseded.push(job);
       continue;
@@ -158,7 +181,7 @@ export function pickNextJobs(queue: readonly QueuedJob[], running: readonly Runn
 /**
  * Enqueuing a job whose dedupe key is already queued updates that row instead (`jobQueue.ts`):
  * the newest payload and reason win, it may start as early as either asked, at the higher of the
- * two priorities, and goes stale when the newer one says.
+ * two priorities, goes stale when the newer one says and waits for the job the newer one names.
  */
 export type CoalescedFields = {
   payload_json: string;
@@ -167,6 +190,7 @@ export type CoalescedFields = {
   priority: number;
   not_before: string | null;
   stale_after: string | null;
+  waits_for: number | null;
 };
 
 export function coalesceQueued(existing: CoalescedFields, incoming: CoalescedFields): CoalescedFields {
@@ -183,6 +207,7 @@ export function coalesceQueued(existing: CoalescedFields, incoming: CoalescedFie
     priority: Math.max(existing.priority, incoming.priority),
     not_before: notBefore,
     stale_after: incoming.stale_after,
+    waits_for: incoming.waits_for,
   };
 }
 
@@ -199,5 +224,7 @@ export function describeJobWait(reason: JobWaitReason): string {
       return `the queue is draining for ${reason.for_job.kind} job ${reason.for_job.id}`;
     case "busy":
       return `waiting for no job to run (${reason.held_by.kind} job ${reason.held_by.id} runs)`;
+    case "after":
+      return `waiting for ${reason.job.kind} job ${reason.job.id} to finish`;
   }
 }

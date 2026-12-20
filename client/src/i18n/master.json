@@ -4727,6 +4727,10 @@
         "busy": {
           "en": "Starts once no job runs ({{kind}} #{{id}} is running).",
           "es": "Parte cuando no corra ningún trabajo ({{kind}} #{{id}} está corriendo)."
+        },
+        "after": {
+          "en": "Starts once {{kind}} #{{id}} passes; dropped if it fails.",
+          "es": "Parte cuando {{kind}} #{{id}} pase; se descarta si falla."
         }
       },
       "waitingShort": {

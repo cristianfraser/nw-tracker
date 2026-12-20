@@ -101,6 +101,8 @@ export type JobRow = {
   /** What the worker last said it is doing (heartbeat), while running. */
   progress: string | null;
   steps_json: string | null;
+  /** The job this one waits for (migration 461): a deploy, its commit's test gate. */
+  waits_for: number | null;
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
@@ -114,6 +116,8 @@ export type EnqueueJob = {
   reason: string;
   not_before?: Date | null;
   stale_after?: Date | null;
+  /** The job it waits for: not due while that one is queued or running, superseded if it ends other than done. */
+  waits_for?: number | null;
 };
 
 function resources(row: JobRow): string[] {
@@ -151,22 +155,32 @@ export function enqueueJob(input: EnqueueJob, now: Date): { job: JobRow; coalesc
     priority: def.priority,
     not_before: input.not_before ? input.not_before.toISOString() : null,
     stale_after: input.stale_after ? input.stale_after.toISOString() : null,
+    waits_for: input.waits_for ?? null,
   };
   return db.transaction(() => {
     const existing = input.dedupe_key ? queuedByDedupeKey(input.dedupe_key) : null;
     if (existing) {
       const merged = coalesceQueued(existing, incoming);
       db.prepare(
-        `UPDATE jobs SET payload_json = ?, reason = ?, enqueued_by = ?, priority = ?, not_before = ?, stale_after = ?
+        `UPDATE jobs SET payload_json = ?, reason = ?, enqueued_by = ?, priority = ?, not_before = ?, stale_after = ?, waits_for = ?
          WHERE id = ? AND status = 'queued'`
-      ).run(merged.payload_json, merged.reason, merged.enqueued_by, merged.priority, merged.not_before, merged.stale_after, existing.id);
+      ).run(
+        merged.payload_json,
+        merged.reason,
+        merged.enqueued_by,
+        merged.priority,
+        merged.not_before,
+        merged.stale_after,
+        merged.waits_for,
+        existing.id
+      );
       return { job: jobById(existing.id)!, coalesced: true };
     }
     const row = db
       .prepare(
         `INSERT INTO jobs (kind, dedupe_key, payload_json, status, priority, not_before, stale_after, resources_json,
-           lease_ms, enqueued_by, reason, created_at)
-         VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+           lease_ms, enqueued_by, reason, waits_for, created_at)
+         VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
       )
       .get(
         input.kind,
@@ -179,6 +193,7 @@ export function enqueueJob(input: EnqueueJob, now: Date): { job: JobRow; coalesc
         def.lease_ms,
         incoming.enqueued_by,
         incoming.reason,
+        incoming.waits_for,
         now.toISOString()
       ) as { id: number };
     return { job: jobById(row.id)!, coalesced: false };
@@ -194,16 +209,42 @@ function startsWhenIdle(def: JobKindDefinition): boolean {
 }
 
 export function queuedForPolicy(rows: readonly JobRow[]): QueuedJob[] {
-  return rows.map((r) => ({
-    id: r.id,
-    kind: r.kind,
-    priority: r.priority,
-    not_before: r.not_before,
-    stale_after: r.stale_after,
-    resources: resources(r),
-    starts_when_idle: isJobKind(r.kind) && startsWhenIdle(JOB_KINDS[r.kind]),
-    created_at: r.created_at,
-  }));
+  return rows.map((r) => {
+    const dep = r.waits_for == null ? null : jobById(r.waits_for);
+    return {
+      id: r.id,
+      kind: r.kind,
+      priority: r.priority,
+      not_before: r.not_before,
+      stale_after: r.stale_after,
+      resources: resources(r),
+      starts_when_idle: isJobKind(r.kind) && startsWhenIdle(JOB_KINDS[r.kind]),
+      // A job it waited for that is gone (deleted: ON DELETE SET NULL) leaves it waiting for nothing.
+      waits_for: dep ? { id: dep.id, kind: dep.kind, status: dep.status } : null,
+      created_at: r.created_at,
+    };
+  });
+}
+
+/** The newest job of `kind` whose payload names commit `sha` (the deploy agent's gate of a commit). */
+export function newestJobForSha(kind: JobKind, sha: string): JobRow | null {
+  return (
+    (db
+      .prepare(`SELECT * FROM jobs WHERE kind = ? AND json_extract(payload_json, '$.sha') = ? ORDER BY id DESC LIMIT 1`)
+      .get(kind, sha) as JobRow | undefined) ?? null
+  );
+}
+
+/**
+ * The queued jobs waiting for job `id` go stale `staleAfter` from now on, not from when they were
+ * queued: the job they waited for (a test gate) has just passed, and the wait was not theirs to keep
+ * fresh.
+ */
+export function restartStaleClockOfDependents(id: number, staleAfter: Date): void {
+  db.prepare(`UPDATE jobs SET stale_after = ? WHERE status = 'queued' AND waits_for = ? AND stale_after IS NOT NULL`).run(
+    staleAfter.toISOString(),
+    id
+  );
 }
 
 export function runningForPolicy(rows: readonly JobRow[]): RunningJob[] {

@@ -57,12 +57,17 @@ describe("linked rail and the activity feed", () => {
     expect(feed).toMatchObject({ lanes: 1, running: 2, queued: 1 });
   });
 
-  it("keeps a deploy and the test gate it came from joined once both finished, on the feed and in «Latest»", () => {
-    // The deploy agent queues the deploy only once its gate passed: the two are never both live.
+  it("joins a deploy to the test gate it waits for: queued behind it, then running, then both finished", () => {
+    // The deploy agent queues the deploy as soon as its gate is granted.
     const gate = enqueueClaimedJob({ kind: "deploy.gate", sha: SHA, reason: "main moved" }, T0).job;
     claimJob(gate.id, "deploy-agent", at(1));
+    const deploy = enqueueClaimedJob({ kind: "deploy", sha: SHA, reason: "main moved" }, at(1)).job;
+    const waiting = buildActivityFeed(at(2));
+    expect(waiting.lines.map((l) => (l.kind === "job" ? [l.job_id, l.rail[0] ?? null] : null))).toEqual([
+      [deploy.id, { shape: "start", tone: "run" }],
+      [gate.id, { shape: "end", tone: "run" }],
+    ]);
     completeJob(gate.id, { ok: true }, at(20));
-    const deploy = enqueueClaimedJob({ kind: "deploy", sha: SHA, reason: "main moved" }, at(21)).job;
     claimJob(deploy.id, "deploy-agent", at(21));
     const running = buildActivityFeed(at(22));
     expect(running.lines.map((l) => (l.kind === "job" ? [l.job_id, l.rail[0] ?? null] : null))).toEqual([

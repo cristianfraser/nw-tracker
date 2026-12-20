@@ -13,8 +13,10 @@
 # when no other job runs (ingest runs may start beside it), heartbeated with the step it is on, and
 # completed with its outcome, so the Activity page's queue shows it. A queued gate job naming a
 # commit whose tests failed (the queue's Retry) tests it again. A commit that fails is never
-# deployed: it raises a notification and waits for the next push. Once it passed, enqueue a deploy job in the server's job queue
-# (docs/job-queue-plan.md) and claim it — the queue grants it only when nothing else runs (the
+# deployed: it raises a notification and waits for the next push. The commit's deploy job is queued as soon as its
+# gate is granted, waiting for the gate (the server links the two: not due, so it holds the queue for nothing, until the
+# gate passes; superseded if it fails). Once it passed, enqueue the deploy again (docs/job-queue-plan.md) and claim it —
+# the queue grants it only when nothing else runs (the
 # `server-restart` resource: an ingest run in flight finishes first, and nothing new starts while
 # the deploy waits or runs). Once granted: snapshot the database, fast-forward, `npm ci` only when
 # a package file changed, build the client into client/builds/<sha> (what the running server serves
@@ -442,6 +444,12 @@ if [[ "$gate" != "passed" ]]; then
       exit 1
     fi
     log "Test job $JOB_ID granted"
+    # The deploy is queued now, behind its tests: the server makes it wait for this gate job (not due,
+    # so nothing waits on it), the Activity page shows it there, and a failed gate supersedes it. Not
+    # queued here is no harm: it is queued once the tests pass, as before.
+    if ! answer="$(jobs_api /api/jobs "{\"kind\":\"deploy\",\"sha\":\"$new\",\"reason\":\"deploy-agent: origin/main $short\"}")"; then
+      log "Deploy of $short not queued behind its tests ($answer); it is queued once they pass."
+    fi
   fi
   log "Testing $short (scripts/deploy-gate.sh; output in cfraser/deploy-gate.log)"
   run_gate

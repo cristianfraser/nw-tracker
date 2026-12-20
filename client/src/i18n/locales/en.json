@@ -1550,7 +1550,8 @@
         "resource": "Waiting for {{resource}}, held by {{kind}} #{{id}}.",
         "exclusive": "{{kind}} #{{id}} is restarting the server.",
         "draining": "The queue is clearing for {{kind}} #{{id}}.",
-        "busy": "Starts once no job runs ({{kind}} #{{id}} is running)."
+        "busy": "Starts once no job runs ({{kind}} #{{id}} is running).",
+        "after": "Starts once {{kind}} #{{id}} passes; dropped if it fails."
       },
       "waitingShort": {
         "next": "next",
