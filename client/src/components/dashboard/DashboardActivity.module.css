@@ -94,17 +94,17 @@
   flex-direction: column;
   flex: 1 1 auto;
   min-width: 0;
-  padding-block: 0.2rem;
+  padding-block: 0.08rem;
 }
 
-/* When the line happened, small, in the figures' face. */
+/* When the line happened, small and dim, in the figures' face. */
 .time {
   font-family: var(--font-mono);
-  font-size: 0.65em;
+  font-size: 0.75em;
   line-height: 1;
   margin-bottom: -0.1em; /* the name's line box starts above its capitals */
   font-variant-numeric: tabular-nums;
-  color: var(--muted);
+  color: color-mix(in srgb, var(--muted) 60%, transparent);
 }
 
 .main {
