@@ -16,7 +16,7 @@
   min-height: 5rem;
 }
 
-/* The line's names start under the heading's: the rail's lanes and the dot (ActivityRail.module.css
+/* The heading and the lines start at the rail: the rail's lanes and the dot (ActivityRail.module.css
    `.lanes` 5px each, `.dotCell` 0.9em + 0.35em, in the rows' caption size) hang into the gutter
    beside the periods, 0.75rem clear of them: where the gutter is narrower than that, the tile moves in
    by the rest. */
@@ -25,7 +25,8 @@
   padding-inline-start: max(0px, calc(var(--feed-hang) + 0.75rem - var(--gutter)));
 }
 
-.rows {
+.rows,
+.head {
   margin-inline-start: calc(-1 * var(--feed-hang));
 }
 
@@ -44,6 +45,14 @@
   flex: none;
   font-size: var(--font-size-card-meta);
   color: var(--negative);
+}
+
+/* A feed too narrow for the heading and the count: the condition line under it says the same (the
+   newest open one and «+N»). */
+@container activity-feed (max-width: 17rem) {
+  .openCount {
+    display: none;
+  }
 }
 
 .rows {
