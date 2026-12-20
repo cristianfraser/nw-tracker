@@ -11,7 +11,7 @@ import styles from "./DashboardClocks.module.css";
 
 /**
  * The dashboard's world clocks (docs/dashboard-mobile-redesign-plan.md phase 4): each shown clock's
- * city, UTC offset and time (24 h or AM/PM, the viewer's setting) on a shared minute tick, dimmed while its market is closed, its
+ * city and time (24 h or AM/PM, the viewer's setting; its UTC offset in the tooltip) on a shared minute tick, dimmed while its market is closed, its
  * market and the next open or close in a tooltip. `row` is the desktop's (beside the summary cards,
  * gap ①), `line` the phone's one line above the activity banner. Nothing while no clock is shown
  * (or before the list arrives: the clocks are an extra, nothing waits for them).
@@ -37,14 +37,14 @@ function DashboardClock({ clock, now }: { clock: DashboardClockDto; now: Date })
   const { clockFormat } = useDisplayPreferences();
   const face = clockFace(clock, now, clockFormat);
   const lines = clockTooltipLines(clock, now, clockFormat, t);
-  // A clock's reading for a screen reader: the city, its time and offset, then (described) the tooltip.
+  // A clock's reading for a screen reader: the city, its offset and time, then (described) the tooltip.
   const body = (
     <span className={styles.face}>
       <AnalogFace hands={face.hands} />
       <span className={styles.reading}>
         <span className={styles.head}>
           <span className={styles.city}>{face.label}</span>
-          <span className={styles.offset}>{face.offset}</span>
+          <span className="visually-hidden">{face.offset}</span>
         </span>
         <span className={cn("mono", styles.time)}>
           <BlinkingTime time={face.time} />
@@ -57,15 +57,14 @@ function DashboardClock({ clock, now }: { clock: DashboardClockDto; now: Date })
     <li className={cn(styles.clock, face.dimmed && styles.dimmed)}>
       <Tooltip
         content={
-          lines.length > 0 ? (
-            <span className={styles.tip}>
-              {lines.map((l, i) => (
-                <span key={i} className={i === 0 ? undefined : "muted"}>
-                  {l}
-                </span>
-              ))}
-            </span>
-          ) : null
+          <span className={styles.tip}>
+            {lines.map((l, i) => (
+              <span key={i} className={i === 0 ? undefined : "muted"}>
+                {l}
+              </span>
+            ))}
+            <span className="muted">{face.offset}</span>
+          </span>
         }
       >
         {body}
