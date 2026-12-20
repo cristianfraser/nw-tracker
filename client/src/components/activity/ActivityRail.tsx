@@ -20,7 +20,7 @@ export function jobRailDot(status: JobStatus, failedSteps: number | null): RailD
  * rail, then the status dot. Each lane is 5px: a bracket's stroke, and on its start, end and members
  * an arm out to the dot. The server decides every cell (`ActivityRail`); this only draws them.
  */
-export function ActivityRailCells({ rail, lanes, dot }: { rail: Rail; lanes: number; dot: RailDot }) {
+export function ActivityRailCells({ rail, lanes, dot, dotClassName }: { rail: Rail; lanes: number; dot: RailDot; dotClassName?: string }) {
   return (
     <span className={styles.edge} aria-hidden="true">
       {lanes > 0 ? (
@@ -38,7 +38,7 @@ export function ActivityRailCells({ rail, lanes, dot }: { rail: Rail; lanes: num
           })}
         </span>
       ) : null}
-      <span className={styles.dotCell}>
+      <span className={cn(styles.dotCell, dotClassName)}>
         <span className={cn(styles.dot, styles[dot])} />
       </span>
     </span>

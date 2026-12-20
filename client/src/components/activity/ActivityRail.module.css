@@ -28,6 +28,11 @@
   --rail: color-mix(in srgb, var(--warning) 55%, var(--border));
 }
 
+/* Every member finished (a deploy and the gate it came from): neutral. */
+.done {
+  --rail: color-mix(in srgb, var(--muted) 55%, var(--border));
+}
+
 /* Start: down from the middle, an arm to the dot, a rounded corner. */
 .start::after,
 .end::after {

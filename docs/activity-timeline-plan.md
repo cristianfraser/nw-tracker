@@ -36,34 +36,33 @@ From the top:
 ### 3. The linked rail (R2)
 
 - A queued job that waits for another listed job is linked to it. The jobs that wait name the one they wait for, in `JobView.waiting`: `held_by` for `resource`, `exclusive` and `busy`, `for_job` for `draining`.
-- A queued deploy is also linked to the running or queued test gate of the same commit (`payload.sha`).
-- Finished jobs and time waits (`not_before`) never link.
+- A deploy is also linked to the test gate of the same commit (`payload.sha`), in any state: the deploy agent queues the deploy only once its gate passed, so the two are rarely live together, and a finished pair stays joined.
+- Time waits (`not_before`) never link. «Latest» draws its rail within each day (`recent_rail`); the page's two parts share one lane count, so their dots line up.
 - Linked jobs form components. A component with two or more listed lines is drawn as a bracket in a lane to the left of the status dots:
   - `start` on its first line and `end` on its last.
   - `tap` on a member between them.
   - `pass` on an unlinked line it spans.
 - Lines keep their natural order. Two components whose spans overlap take two lanes, assigned greedily by start.
-- A lane is 5 px: a 1.5 px stroke and an arm to the dot.
-- The bracket is the accent colour while a member runs, else the queued (warning) colour.
+- A lane is 3 px: a 1.5 px stroke and an arm to the dot.
+- The bracket is the accent colour while a member runs, the queued (warning) colour while one waits, else a neutral grey (`done`).
 - The server computes the lanes (`activityRail.ts`, pure) and sends them per line. The client only draws them.
 
 ### 4. The dashboard feed: «Now + latest»
 
-- A new `GET /api/activity/feed` (`activityFeed.ts`) builds the panel's lines, at most 5, in this order:
-  1. One condition line: the newest open condition, plus the count of the others.
-  2. Running jobs.
-  3. Queued jobs.
-  4. The latest finished jobs.
+- A new `GET /api/activity/feed` (`activityFeed.ts`) builds the panel's lines, at most 10:
+  1. One condition line on top: the newest open condition, plus the count of the others.
+  2. Then the jobs, newest first by the time each line shows (`at`): every running and queued job, then the latest finished ones, up to the cap.
+- The panel takes the «Flujos» periods' height and shows as many whole lines as it holds (a line that would be cut wraps into a clipped second column); under the periods it is about five lines high. A finished job's dot and words are dimmed until the panel is hovered.
 - The rail is computed on the cut list: a link whose other end was cut is dropped.
 - Each job line carries:
   - `job_id`, `kind_slug` and `status`
   - `subject`: the commit's 7 characters for a gate or deploy, the unit's label for a unit run
   - `progress`: the gate's step
   - `waiting`
-  - `at`: when it started, finished or was queued
+  - `at`: when it finished, started or was queued (the panel shows it, small, over the name)
   - `failed_steps`
   - its rail cells
-- With nothing open, running or queued, the feed is the latest five.
+- With nothing open, running or queued, the feed is the latest finished jobs.
 - The panel words its lines in short forms («after Tests», «07:40», the end time) and draws the rail. A line links to `/panel/activity?job=<id>`, and the condition line to the page's top.
 - On the phone the banner stays, and it also names running work («Tests running · 1 open»).
 - The feed polls every 5 s while anything runs or waits, else every 30 s, like the queue.

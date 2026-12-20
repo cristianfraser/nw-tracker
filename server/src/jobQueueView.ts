@@ -79,6 +79,8 @@ export type JobQueuePayload = {
   now_rail: { lanes: number; rails: Record<number, ActivityRail> };
   /** The page's «Latest»: the finished jobs of `recent` by Chile day, newest first. */
   recent_days: { day: string; ids: number[] }[];
+  /** «Latest»'s linked rail, drawn within each day; `lanes` the same as `now_rail.lanes`. */
+  recent_rail: { lanes: number; rails: Record<number, ActivityRail> };
 };
 
 /** Finished jobs the page shows before «Show more…»; running and waiting jobs always show. */
@@ -138,16 +140,16 @@ export function jobSubject(j: JobRow): string | null {
 }
 
 /**
- * Which listed jobs wait for which (docs/activity-timeline-plan.md §3): a queued job whose wait
- * names another job (`held_by`, `for_job`) waits for it, and a queued deploy waits for the running or
- * queued test gate of its commit. Time waits name no job; finished jobs wait for nothing.
+ * Which listed jobs are linked (docs/activity-timeline-plan.md §3): a queued job whose wait names
+ * another job (`held_by`, `for_job`) waits for it, and a deploy comes from the test gate of its
+ * commit, whatever either's state (the deploy agent queues the deploy only once the gate passed, so
+ * the two are rarely both live). Time waits name no job.
  */
-export function jobLinks(live: readonly JobRow[], waiting: ReadonlyMap<number, JobWaitReason>): [number, number][] {
+export function jobLinks(jobs: readonly JobRow[], waiting: ReadonlyMap<number, JobWaitReason>): [number, number][] {
   const links: [number, number][] = [];
-  const gates = live.filter((j) => j.kind === "deploy.gate");
-  for (const j of live) {
-    if (j.status !== "queued") continue;
-    const w = waiting.get(j.id);
+  const gates = jobs.filter((j) => j.kind === "deploy.gate");
+  for (const j of jobs) {
+    const w = j.status === "queued" ? waiting.get(j.id) : undefined;
     if (w && w.code !== "not_before") links.push([w.code === "draining" ? w.for_job.id : w.held_by.id, j.id]);
     if (j.kind === "deploy") {
       const sha = jobPayload<ClaimedJobPayload>(j).sha;
@@ -253,7 +255,9 @@ export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePaylo
   };
   const live = [...running, ...queued];
   const nowIds = live.map((j) => j.id);
-  const rail = activityRails(nowIds, jobLinks(live, waiting), new Set(running.map((j) => j.id)));
+  const runningIds = new Set(running.map((j) => j.id));
+  const queuedIds = new Set(queued.map((j) => j.id));
+  const rail = activityRails(nowIds, jobLinks(live, waiting), runningIds, queuedIds);
   const recentDays: { day: string; ids: number[] }[] = [];
   for (const j of recent) {
     const day = chileDayOfInstant(j.finished_at ?? j.created_at);
@@ -261,11 +265,19 @@ export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePaylo
     if (last?.day === day) last.ids.push(j.id);
     else recentDays.push({ day, ids: [j.id] });
   }
+  // «Latest» links a deploy to the test gate it came from, within its day.
+  const recentById = new Map(recent.map((j) => [j.id, j]));
+  const dayRails = recentDays.map((d) => {
+    const rows = d.ids.flatMap((id) => recentById.get(id) ?? []);
+    return { ids: d.ids, ...activityRails(d.ids, jobLinks(rows, waiting), runningIds, queuedIds) };
+  });
+  const lanes = Math.max(rail.lanes, ...dayRails.map((d) => d.lanes));
   return {
     scheduler_enabled: schedulerOn,
     now: nowIds,
-    now_rail: { lanes: rail.lanes, rails: Object.fromEntries(nowIds.map((id, i) => [id, rail.rails[i] ?? []])) },
+    now_rail: { lanes, rails: Object.fromEntries(nowIds.map((id, i) => [id, rail.rails[i] ?? []])) },
     recent_days: recentDays,
+    recent_rail: { lanes, rails: Object.fromEntries(dayRails.flatMap((d) => d.ids.map((id, i) => [id, d.rails[i] ?? []]))) },
     running: running.map(view),
     queued: queued.map(view),
     recent: recent.map(view),

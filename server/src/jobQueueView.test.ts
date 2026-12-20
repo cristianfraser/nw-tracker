@@ -48,12 +48,40 @@ describe("linked rail and the activity feed", () => {
     expect(p.running.find((j) => j.id === gate.id)?.subject).toBe("3f9a2c1");
 
     const feed = buildActivityFeed(at(4));
+    // Newest first by the time each line shows: the deploy arrived last, the tests started first.
     expect(feed.lines.map((l) => (l.kind === "job" ? [l.job_id, l.rail[0]?.shape ?? null] : null))).toEqual([
-      [gate.id, "start"],
+      [deploy.id, "start"],
       [hourly.id, "pass"],
-      [deploy.id, "end"],
+      [gate.id, "end"],
     ]);
     expect(feed).toMatchObject({ lanes: 1, running: 2, queued: 1 });
+  });
+
+  it("keeps a deploy and the test gate it came from joined once both finished, on the feed and in «Latest»", () => {
+    // The deploy agent queues the deploy only once its gate passed: the two are never both live.
+    const gate = enqueueClaimedJob({ kind: "deploy.gate", sha: SHA, reason: "main moved" }, T0).job;
+    claimJob(gate.id, "deploy-agent", at(1));
+    completeJob(gate.id, { ok: true }, at(20));
+    const deploy = enqueueClaimedJob({ kind: "deploy", sha: SHA, reason: "main moved" }, at(21)).job;
+    claimJob(deploy.id, "deploy-agent", at(21));
+    const running = buildActivityFeed(at(22));
+    expect(running.lines.map((l) => (l.kind === "job" ? [l.job_id, l.rail[0] ?? null] : null))).toEqual([
+      [deploy.id, { shape: "start", tone: "run" }],
+      [gate.id, { shape: "end", tone: "run" }],
+    ]);
+    completeJob(deploy.id, { ok: true }, at(25));
+    const feed = buildActivityFeed(at(26));
+    expect(feed.lines.map((l) => (l.kind === "job" ? [l.job_id, l.rail[0] ?? null] : null))).toEqual([
+      [deploy.id, { shape: "start", tone: "done" }],
+      [gate.id, { shape: "end", tone: "done" }],
+    ]);
+    const p = buildJobQueuePayload(at(26));
+    expect(p.recent_rail.lanes).toBe(1);
+    expect(p.now_rail.lanes).toBe(1);
+    expect([deploy.id, gate.id].map((id) => p.recent_rail.rails[id]?.[0])).toEqual([
+      { shape: "start", tone: "done" },
+      { shape: "end", tone: "done" },
+    ]);
   });
 
   it("serves the steps a worker heartbeats, counted, and a step still running when the job ended as stopped", () => {

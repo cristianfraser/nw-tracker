@@ -40,9 +40,9 @@ function jobLineRight(t: TFunction, line: JobLine): { text: string; tone: "run" 
  * ended, started or arrived, or since when the condition is open (`HH:MM` today, else the weekday or
  * the day) —, then its name and right text.
  */
-function LineBody({ at, children }: { at: string; children: ReactNode }) {
+function LineBody({ at, className, children }: { at: string; className?: string; children: ReactNode }) {
   return (
-    <span className={styles.body}>
+    <span className={cn(styles.body, className)}>
       <span className={styles.time}>{formatWhenShort(at)}</span>
       <span className={styles.main}>{children}</span>
     </span>
@@ -131,11 +131,19 @@ function ActivityFeedLineRow({ line, lanes }: { line: ActivityFeedLine; lanes: n
   }
   const right = jobLineRight(t, line);
   const label = jobLineLabel(t, line);
+  // A finished job's dot and words are dimmed until the feed is hovered; its rail stays (a bracket
+  // joining it to a running job keeps one colour).
+  const finished = line.status !== "running" && line.status !== "queued";
   return (
     <li className={styles.row} data-arrival-key={feedLineKey(line)}>
       <Link to={activityJobHref(line.job_id)} className={styles.link}>
-        <ActivityRailCells rail={line.rail} lanes={lanes} dot={jobRailDot(line.status, line.failed_steps)} />
-        <LineBody at={line.at}>
+        <ActivityRailCells
+          rail={line.rail}
+          lanes={lanes}
+          dot={jobRailDot(line.status, line.failed_steps)}
+          dotClassName={finished ? styles.finished : undefined}
+        />
+        <LineBody at={line.at} className={finished ? styles.finished : undefined}>
           <Tooltip content={[`${label} #${line.job_id}`, right?.text, formatWhen(line.at)].filter(Boolean).join(" · ")}>
             <span className={cn(styles.text, line.status === "queued" && styles.queued)}>
               {label}

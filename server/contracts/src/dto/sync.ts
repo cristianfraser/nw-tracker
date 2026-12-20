@@ -366,8 +366,8 @@ export type JobWaitView =
 /** One lane of a line's linked rail (docs/activity-timeline-plan.md §3): where a bracket starts, holds a member, ends, or passes a line it spans. */
 export interface ActivityRailCell {
   shape: "start" | "tap" | "end" | "pass";
-  /** `run` while a member of the bracket runs, else `wait`. */
-  tone: "run" | "wait";
+  /** `run` while a member of the bracket runs, `wait` while one is queued, `done` once all finished. */
+  tone: "run" | "wait" | "done";
 }
 
 /** A line's lanes, left to right; null where no bracket spans the line. Empty when the list has no link. */
@@ -439,6 +439,12 @@ export interface JobQueueResponse {
   now_rail: { lanes: number; rails: Record<number, ActivityRail> };
   /** The page's «Latest»: the finished jobs of `recent` by Chile day, newest first. */
   recent_days: { day: string; ids: number[] }[];
+  /**
+   * «Latest»'s linked rail, drawn within each day (a deploy and the test gate it came from): each
+   * line's cells by job id (every id of `recent_days`). `lanes` is the page's, the same as
+   * `now_rail.lanes`, so the dots of both parts line up.
+   */
+  recent_rail: { lanes: number; rails: Record<number, ActivityRail> };
 }
 
 /** One line of the dashboard's activity feed (`GET /api/activity/feed`). */

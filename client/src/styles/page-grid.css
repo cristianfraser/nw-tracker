@@ -243,6 +243,8 @@
 
   .dashboard-flows-feed-row>:last-child {
     flex: 1 1 0;
+    /* The activity feed takes the periods' height and fills it with as many lines as fit. */
+    align-self: stretch;
   }
 }
 

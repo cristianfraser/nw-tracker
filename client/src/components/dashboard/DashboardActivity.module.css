@@ -1,19 +1,43 @@
 /* A desktop's activity feed beside the «Flujos» periods (page-grid.css
-   `.dashboard-flows-feed-row`): a heading like the periods' and at most five one-line rows
-   (the server's `ACTIVITY_FEED_LINES`), about the periods' own height. */
+   `.dashboard-flows-feed-row`): a heading like the periods' and up to the server's
+   `ACTIVITY_FEED_LINES` lines, as many as the periods' height holds. */
 .feed {
   min-width: 0;
   container: activity-feed / inline-size;
 }
 
-/* One row height, a «Flujos» line's 1rem; the first row is centred on the period titles' line
-   (DashboardFlowsSummary.module.css `.periodTitle`, one line of the card label's size), the rest
-   follow at that pitch. Their room is held from the first frame, so the rows arriving, or a
-   condition opening later, never push «Upcoming» down. All five always show: a cut list could end
-   a linked bracket in the middle. */
+/* The lines fill the room the «Flujos» periods beside them give (the row stretches the feed to their
+   height; the list adds none of its own: `contain: size`), showing as many whole lines as fit, newest
+   first: a line that would be cut wraps into a second column, which the list clips. Under the periods
+   (a narrow pair) the list is about five lines high. */
+.feed {
+  display: flex;
+  flex-direction: column;
+}
+
 .rows {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  overflow: hidden;
+  height: 8.5rem;
+  /* The first line's name sits about on the period titles' line. */
   margin-top: calc((var(--font-size-card-label) - 1rem) / 2);
-  min-height: 5rem;
+}
+
+.rows > li {
+  flex: none;
+  width: 100%;
+}
+
+@container flows-pair (min-width: 24rem) {
+  .rows {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+    contain: size;
+  }
 }
 
 /* The heading and the lines start at the rail: the rail's lanes and the dot (ActivityRail.module.css
@@ -126,6 +150,16 @@
 
 .queued {
   color: var(--muted);
+}
+
+/* A finished job: dimmed until the feed is hovered. */
+.finished {
+  opacity: 0.5;
+  transition: opacity 150ms ease;
+}
+
+.feed:hover .finished {
+  opacity: 1;
 }
 
 .subject {

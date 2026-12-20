@@ -132,7 +132,7 @@ export function ActivityTimeline({
                 <TimelineLine
                   key={job.id}
                   job={job}
-                  rail={[]}
+                  rail={queue?.recent_rail.rails[job.id] ?? []}
                   lanes={lanes}
                   time={formatWhenTime(lineAt(job))}
                   selected={sameTarget(target, { kind: "job", id: job.id })}

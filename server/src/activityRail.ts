@@ -10,12 +10,14 @@ import type { ActivityRail, ActivityRailCell } from "nw-tracker-contracts/dto/sy
  * gets a lane for its span: `start` on its first line, `end` on its last, `tap` on a member in
  * between and `pass` on a line it spans without holding. Components whose spans overlap take
  * separate lanes, assigned greedily by start (the first lane free by then); spans that do not
- * overlap share a lane. A bracket is `run` while a member runs, else `wait`.
+ * overlap share a lane. A bracket is `run` while a member runs, `wait` while one is queued, else
+ * `done` (a finished deploy and the test gate it came from).
  */
 export function activityRails(
   ids: readonly number[],
   links: readonly (readonly [upstream: number, downstream: number])[],
-  running: ReadonlySet<number>
+  running: ReadonlySet<number>,
+  queued: ReadonlySet<number>
 ): { lanes: number; rails: ActivityRail[] } {
   const index = new Map(ids.map((id, i) => [id, i]));
   const parent = ids.map((_, i) => i);
@@ -44,7 +46,11 @@ export function activityRails(
       start: m[0] as number,
       end: m[m.length - 1] as number,
       held: new Set(m),
-      tone: (m.some((i) => running.has(ids[i] as number)) ? "run" : "wait") as ActivityRailCell["tone"],
+      tone: (m.some((i) => running.has(ids[i] as number))
+        ? "run"
+        : m.some((i) => queued.has(ids[i] as number))
+          ? "wait"
+          : "done") as ActivityRailCell["tone"],
       lane: 0,
     }))
     .sort((x, y) => x.start - y.start);
