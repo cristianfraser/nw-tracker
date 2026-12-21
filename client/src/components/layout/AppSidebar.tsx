@@ -36,6 +36,19 @@ import { NARROW_VIEWPORT_MEDIA_QUERY } from "../../useIsNarrowViewport";
 import styles from "./AppSidebar.module.css";
 import type { DisplayUnit } from "../../queries/keys";
 
+/** How long the viewer does nothing, pointer outside the sidebar, before its controls hide again. */
+const SIDEBAR_CONTROLS_IDLE_MS = 60_000;
+
+/** The sidebar's scroll position that puts the display controls just behind the sticky brand. */
+function controlsHiddenScrollTop(
+  nav: HTMLElement,
+  brand: HTMLElement | null,
+  hideout: HTMLElement | null,
+): number | null {
+  if (brand == null || hideout == null) return null;
+  return nav.scrollTop + hideout.getBoundingClientRect().bottom - brand.getBoundingClientRect().bottom;
+}
+
 /**
  * The viewer's explicit open / closed choices by node id; a group without one follows
  * `openByDefault`. v2: the default became «every group open but leaf groups» — the v1 key (a
@@ -360,11 +373,52 @@ export function AppSidebar() {
   const hideoutRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const nav = navRef.current;
-    const brand = brandRef.current;
-    const hideout = hideoutRef.current;
-    if (nav == null || brand == null || hideout == null || nav.scrollTop > 0) return;
+    if (nav == null || nav.scrollTop > 0) return;
     if (window.matchMedia(NARROW_VIEWPORT_MEDIA_QUERY).matches) return;
-    nav.scrollTop = hideout.getBoundingClientRect().bottom - brand.getBoundingClientRect().bottom;
+    const top = controlsHiddenScrollTop(nav, brandRef.current, hideoutRef.current);
+    if (top != null) nav.scrollTop = top;
+  }, []);
+
+  // Once revealed, the controls hide again by themselves: when the viewer has done nothing for a
+  // minute and the pointer is outside the sidebar, it scrolls (smoothly) back to where it started.
+  // Activity anywhere restarts the minute; the check runs when it ends. Never while focus is in the
+  // sidebar or the currency menu is open, and only while the controls show (scrolled further down
+  // they are hidden already).
+  useEffect(() => {
+    const nav = navRef.current;
+    if (nav == null) return;
+    let pointerInside = nav.matches(":hover");
+    let timer = 0;
+    const onIdle = () => {
+      if (pointerInside || window.matchMedia(NARROW_VIEWPORT_MEDIA_QUERY).matches) return;
+      if (nav.contains(document.activeElement)) return;
+      if (hideoutRef.current?.querySelector('[aria-expanded="true"]') != null) return;
+      const top = controlsHiddenScrollTop(nav, brandRef.current, hideoutRef.current);
+      if (top == null || nav.scrollTop >= top) return;
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      nav.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
+    };
+    const restart = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(onIdle, SIDEBAR_CONTROLS_IDLE_MS);
+    };
+    const onEnter = () => {
+      pointerInside = true;
+    };
+    const onLeave = () => {
+      pointerInside = false;
+    };
+    const activity = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"] as const;
+    for (const type of activity) window.addEventListener(type, restart, { passive: true });
+    nav.addEventListener("pointerenter", onEnter);
+    nav.addEventListener("pointerleave", onLeave);
+    restart();
+    return () => {
+      window.clearTimeout(timer);
+      for (const type of activity) window.removeEventListener(type, restart);
+      nav.removeEventListener("pointerenter", onEnter);
+      nav.removeEventListener("pointerleave", onLeave);
+    };
   }, []);
 
   return (
