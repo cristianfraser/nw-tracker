@@ -1,8 +1,8 @@
 # Condition triage on the hosted demo
 
-Status: phase 1 built: S2 and S6 (a387daa40), S1 on IBKR (f8e3f0821), S5 on IBKR (d11091585), S4 (2026-12-21, not committed). Phase 2 not started.
+Status: phase 1 built: S2 and S6 (a387daa40), S1 on IBKR (f8e3f0821), S5 on IBKR (d11091585), S4 (eaeffab3a). Phase 2 built 2026-12-21, not committed.
 
-What a visitor sees: S1 is the one open condition with a finding — «Broker cash differs from the app» on IBKR USD, its finding the coded rule's fix (book the listed interest), proved to close the difference. Its buttons stay hidden until phase 2. S2's finding sits on a resolved condition; the triage jobs show in the job list with the conditions they took up.
+What a visitor sees: S1 is the one open condition with a finding — «Broker cash differs from the app» on IBKR USD, its finding the coded rule's fix (book the listed interest), proved to close the difference. Preview, Apply, Undo and «Not right» are live (phase 2), with a fix review generated for it. S2's finding sits on a resolved condition; the triage jobs show in the job list with the conditions they took up.
 
 ## Goal
 
@@ -156,8 +156,16 @@ the stored answer (one of its choices), the follow-up finding and the condition 
 1. **Findings on file, read-only.** S1, S2, S4, S5, S6 planted and written by the real rules and
    writers; the invariants. The Activity page shows them with every button still hidden. Proves the
    generator path and the pieces fit.
-2. **Live approval.** The allowlist, `canApply`, the fix review route and its generated review row,
-   the demo copy, the server tests.
+2. **Live approval** (built 2026-12-21). The allowlist (apply, undo, dismiss), the client's
+   `mayApply` beside `canWrite` (Preview, Apply, Undo, «Not right» shown; note, investigate again,
+   answers, disclosure and the fix-kind switch still hidden), the fix review route on the demo build
+   (build, investigate again, acknowledge and take hidden there), the generated review row
+   (`demoData/fixReviews.ts`: the worker's data review — the payloads measured before and after the
+   option, applied inside a rolled-back transaction — for every open proved fix with no review; `measure.ts`
+   moved to `src/conditionTriage/` so the generator can import it), the demo copy line, the server
+   tests. Answers stay read-only (§7.1). A visitor's Undo demotes the automatic kind until the reset.
+   The review lists every moved field as «not predicted»: the worker's own data reviews carry no
+   prediction either (`predicted: []`), so the demo shows what the app shows.
 3. **The model scenario.** The `--record-demo` entry, the S3 fixtures (open and answered), the shadow
    record and its link, the fixture tests.
 4. **Telling it.** The tour step, the About paragraph, a short write-up in `docs/` the About page links

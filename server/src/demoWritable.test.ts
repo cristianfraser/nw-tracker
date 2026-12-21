@@ -30,6 +30,9 @@ describe("demo write policy", () => {
     expect(demoWriteAllowedByPolicy("POST", "/api/flows/expenses/manual")).toBe(true);
     expect(demoWriteAllowedByPolicy("PATCH", "/api/flows/expenses/manual/5")).toBe(true);
     expect(demoWriteAllowedByPolicy("DELETE", "/api/flows/expenses/manual/5")).toBe(true);
+    expect(demoWriteAllowedByPolicy("POST", "/api/conditions/findings/9/apply")).toBe(true);
+    expect(demoWriteAllowedByPolicy("POST", "/api/conditions/findings/9/undo")).toBe(true);
+    expect(demoWriteAllowedByPolicy("POST", "/api/conditions/findings/9/dismiss")).toBe(true);
   });
 
   it("keeps free text, creation and deletes of imported data closed", () => {
@@ -39,6 +42,12 @@ describe("demo write policy", () => {
     expect(demoWriteAllowedByPolicy("POST", "/api/movements")).toBe(false);
     expect(demoWriteAllowedByPolicy("GET", "/api/flows/expenses/manual")).toBe(false);
     expect(demoWriteAllowedByPolicy("PATCH", "/api/income/movements/12")).toBe(false);
+    // The triage's free-text and switches: answers, investigating, the disclosure, the fix-kind mode, builds.
+    expect(demoWriteAllowedByPolicy("POST", "/api/conditions/answers")).toBe(false);
+    expect(demoWriteAllowedByPolicy("POST", "/api/conditions/triage")).toBe(false);
+    expect(demoWriteAllowedByPolicy("POST", "/api/conditions/findings/9/disclosure")).toBe(false);
+    expect(demoWriteAllowedByPolicy("PATCH", "/api/conditions/fix-patterns/broker.listed_missing")).toBe(false);
+    expect(demoWriteAllowedByPolicy("POST", "/api/conditions/findings/9/review")).toBe(false);
   });
 
   it("checks a manual expense's description only in demo mode", () => {

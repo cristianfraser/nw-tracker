@@ -8,6 +8,13 @@ import { DEMO_BUILD } from "./dashboardPath";
  */
 export const DEMO_EDITS_LIMITED = DEMO_BUILD;
 
+/**
+ * The triage's fixes are open on the demo (docs/demo-triage-plan.md §2): Preview, Apply, Undo and
+ * «Not right». Answers, the note box, investigating again, the disclosure and the fix-kind switch stay
+ * closed, as everything else that writes `canWrite` guards.
+ */
+export const DEMO_TRIAGE_FIXES_OPEN = true;
+
 /** Mirror of the server's `DEMO_MANUAL_EXPENSE_DESCRIPTIONS` (stored as written, not translated). */
 export const DEMO_MANUAL_EXPENSE_DESCRIPTIONS = [
   "Coffee",

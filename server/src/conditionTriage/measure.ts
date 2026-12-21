@@ -37,11 +37,11 @@ function accountsOf(option: TriageOption): number[] {
 export async function buildMeasuredPayloads(option: TriageOption, apply: boolean): Promise<MeasuredPayloads> {
   if (option.actions.length > 0 && option.actions.every(isFactAction)) return buildFactPayloads(option, apply);
   const { HOME_CURRENCY } = await import("nw-tracker-contracts/dto/apiConstants");
-  const { createMovementForAccount } = await import("../../src/movementCreate.js");
-  const { clearAggregationCache } = await import("../../src/cacheRegistry.js");
-  const { buildAccountDetailBundle } = await import("../../src/accountDetailBundle.js");
-  const { buildDashboardPageBundle } = await import("../../src/dashboardPageBundle.js");
-  const { getDashboardOverviewDaily } = await import("../../src/dashboardOverviewDaily.js");
+  const { createMovementForAccount } = await import("../movementCreate.js");
+  const { clearAggregationCache } = await import("../cacheRegistry.js");
+  const { buildAccountDetailBundle } = await import("../accountDetailBundle.js");
+  const { buildDashboardPageBundle } = await import("../dashboardPageBundle.js");
+  const { getDashboardOverviewDaily } = await import("../dashboardOverviewDaily.js");
   if (apply) {
     for (const a of option.actions) {
       if (isFactAction(a)) throw new Error("a movement option holds a fact action");
@@ -63,11 +63,11 @@ export async function buildMeasuredPayloads(option: TriageOption, apply: boolean
 
 /** An option of facts: the DJ 1929 payload of each año tributario its actions name, as the page requests it. */
 async function buildFactPayloads(option: TriageOption, apply: boolean): Promise<MeasuredPayloads> {
-  const { writeFactAction } = await import("../../src/conditionTriage/factActions.js");
-  const { clearAggregationCache } = await import("../../src/cacheRegistry.js");
-  const { buildDj1929 } = await import("../../src/dj1929/build.js");
-  const { buildF22Draft } = await import("../../src/f22/draft.js");
-  const { chileWallClockNow } = await import("../../src/chileDate.js");
+  const { writeFactAction } = await import("./factActions.js");
+  const { clearAggregationCache } = await import("../cacheRegistry.js");
+  const { buildDj1929 } = await import("../dj1929/build.js");
+  const { buildF22Draft } = await import("../f22/draft.js");
+  const { chileWallClockNow } = await import("../chileDate.js");
   const years = new Set<number>();
   for (const a of option.actions) {
     if (!isFactAction(a)) throw new Error("an option of facts holds a movement action");

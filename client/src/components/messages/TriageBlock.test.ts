@@ -63,15 +63,32 @@ function condition(options: ConditionFindingDto["options"]): AppMessageOpenCondi
   };
 }
 
-function render(c: AppMessageOpenCondition): string {
+function render(c: AppMessageOpenCondition, rights: { canWrite: boolean; mayApply?: boolean } = { canWrite: true }): string {
   return renderToStaticMarkup(
     createElement(
       QueryClientProvider,
       { client: new QueryClient() },
-      createElement(MemoryRouter, null, createElement(TriageBlock, { condition: c, canWrite: true }))
+      createElement(MemoryRouter, null, createElement(TriageBlock, { condition: c, ...rights }))
     )
   );
 }
+
+const MOVEMENT_OPTION: ConditionFindingDto["options"][number] = {
+  id: "a",
+  label: "Book the listed interest",
+  why: "Synthetic why",
+  actions: [
+    {
+      kind: "movement_create",
+      account_id: 7,
+      body: { amount: 1, currency: "usd" },
+      expect_absent: { occurred_on: "2031-02-01", flow_kind: "savings_earnings", amount: 1 },
+    },
+  ],
+  code_pointers: [],
+  pattern: null,
+  proof: { before_diff: -1, after_diff: 0, within_tolerance: true },
+};
 
 describe("TriageBlock", () => {
   it("labels a data fix with no action «By hand» and offers no Preview or Apply", () => {
@@ -83,5 +100,19 @@ describe("TriageBlock", () => {
     expect(html).toContain("Correct the printed date");
     expect(html).not.toContain("Previsualizar");
     expect(html).not.toContain("Aplicar");
+  });
+
+  it("on the demo shows the fix's own buttons and leaves out the reply box", () => {
+    const html = render(condition([MOVEMENT_OPTION]), { canWrite: false, mayApply: true });
+    expect(html).toContain("Previsualizar");
+    expect(html).toContain("Aplicar");
+    expect(html).toContain("No es correcto");
+    expect(html).not.toContain("<textarea");
+  });
+
+  it("with neither right shows no button", () => {
+    const html = render(condition([MOVEMENT_OPTION]), { canWrite: false });
+    expect(html).not.toContain("Previsualizar");
+    expect(html).not.toContain("No es correcto");
   });
 });

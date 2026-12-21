@@ -590,7 +590,7 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
         }
         writeRun(hourlyPlan(r, slot, true, liderStream(`hourly|${hour}`)), r, () => {});
         // A route failing one afternoon (its own stream): the next morning's pick answers it with its stack.
-        if (hour === 15 && ymd === demoErrorDay(today)) writeDemoServerError(today, stream(person.seed, `server-error|${today}`));
+        if (person.serverErrorStory && hour === 15 && ymd === demoErrorDay(today)) writeDemoServerError(today, stream(person.seed, `server-error|${today}`));
         // The triage's 07:40 pick, after the 07:30 hourly: its own stream, so the day's draws stay put.
         if (hour === TRIAGE_PICK_AFTER_HOUR) {
           writeTriagePick(ymd, triageStream(ymd));

@@ -119,7 +119,7 @@ export function writeTriagePick(ymd: Ymd, r: Rng): void {
  * finding on its unit, and last night's run passed it, resolving the condition by the day the
  * finding expected. Throws with what is off.
  */
-export function assertDemoTriageStory(today: Ymd, historyDays: number): void {
+export function assertDemoTriageStory(today: Ymd, historyDays: number, serverErrorStory: boolean): void {
   if (historyDays < 2) return;
   const morning = chileCalendarAddDays(today, -1);
   const rows = db
@@ -137,7 +137,7 @@ export function assertDemoTriageStory(today: Ymd, historyDays: number): void {
   const resolvedDay = chileWallClockAt(new Date(`${f.resolved_at.replace(" ", "T")}Z`)).ymd;
   if (f.expect_by == null || resolvedDay > f.expect_by) throw problem(`${f.condition_key} resolved on ${resolvedDay}, after the finding's expect_by ${f.expect_by}`);
   assertIbkrFixWaits(morning, problem);
-  assertServerErrorAnswered(today, problem);
+  if (serverErrorStory) assertServerErrorAnswered(today, problem);
 }
 
 /**

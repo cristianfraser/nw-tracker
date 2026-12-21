@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DEMO_BUILD } from "../../dashboardPath";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@crfrsr/ui";
@@ -59,9 +60,9 @@ export function FixReviewPage() {
         <h2 className="flow-section-title">{t("activity.triage.review.title")}</h2>
         {back}
         <p className="muted">{t("activity.triage.review.notFound")}</p>
-        <Button size="sm" disabled={build.isPending} onClick={() => build.mutate({ id: findingId, option }, { onSuccess: () => void query.refetch() })}>
+        {DEMO_BUILD ? null : <Button size="sm" disabled={build.isPending} onClick={() => build.mutate({ id: findingId, option }, { onSuccess: () => void query.refetch() })}>
           {t("activity.triage.review.build")}
-        </Button>
+        </Button>}
         {build.error ? <p className="error">{build.error.message}</p> : null}
       </PageGridTile>
     );
@@ -88,9 +89,9 @@ export function FixReviewPage() {
           {review?.status === "failed" ? (
             <>
               <p className="error">{review.error ?? t("activity.triage.review.failed")}</p>
-              <Button size="sm" disabled={build.isPending} onClick={() => build.mutate({ id: findingId, option })}>
+              {DEMO_BUILD ? null : <Button size="sm" disabled={build.isPending} onClick={() => build.mutate({ id: findingId, option })}>
                 {t("activity.triage.review.build")}
-              </Button>
+              </Button>}
             </>
           ) : null}
           {review?.branch ? <p className="muted">{t("activity.triage.review.branch", { branch: review.branch })}</p> : null}
@@ -131,7 +132,7 @@ export function FixReviewPage() {
             })}{" "}
             {judgeBad ? t("activity.triage.review.checkBad") : t("activity.triage.review.checkOk")}
           </p>
-          {judgeBad && key != null ? (
+          {judgeBad && key != null && !DEMO_BUILD ? (
             <Button variant="secondary" size="sm" disabled={again.isPending} onClick={() => again.mutate(key)}>
               {t("activity.triage.investigateAgain")}
             </Button>

@@ -165,7 +165,7 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
       return { verification, leaks, bundle, answers: scrubAnswers(request.answers, request.real, synthesis.shift_days) };
     }
     case "payloads": {
-      const { buildMeasuredPayloads } = await import("./measure.js");
+      const { buildMeasuredPayloads } = await import("../../src/conditionTriage/measure.js");
       return { payloads: await buildMeasuredPayloads(request.option, request.apply) };
     }
     case "privacy_terms": {

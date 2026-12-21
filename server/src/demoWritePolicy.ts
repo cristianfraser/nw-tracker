@@ -24,6 +24,11 @@ const DEMO_WRITE_ALLOWLIST: readonly { method: string; path: RegExp }[] = [
   { method: "POST", path: /^\/api\/flows\/expenses\/manual$/ },
   { method: "PATCH", path: /^\/api\/flows\/expenses\/manual\/\d+$/ },
   { method: "DELETE", path: /^\/api\/flows\/expenses\/manual\/\d+$/ },
+  // The triage's fixes (docs/demo-triage-plan.md §2): Preview and Apply (one route, `dry_run`), Undo,
+  // and «Not right». Answers, investigating again, the disclosure and the fix-kind switch stay closed.
+  { method: "POST", path: /^\/api\/conditions\/findings\/\d+\/apply$/ },
+  { method: "POST", path: /^\/api\/conditions\/findings\/\d+\/undo$/ },
+  { method: "POST", path: /^\/api\/conditions\/findings\/\d+\/dismiss$/ },
 ];
 
 export function demoWriteAllowedByPolicy(method: string, path: string): boolean {

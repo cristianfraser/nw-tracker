@@ -21,6 +21,7 @@
  * vitest.globalSetup when the test DB is missing.
  */
 import { loadDemoMarketFromAsset, loadDemoRealMarket, type DemoSantiagoSource } from "../src/demoData/demoRealMarket.js";
+import { writeDemoFixReviews } from "../src/demoData/fixReviews.js";
 import { generateDemoDb } from "../src/demoData/generate.js";
 import { demoMarketSpec } from "../src/demoData/market.js";
 import { DEMO_PERSON, testPerson } from "../src/demoData/person.js";
@@ -58,6 +59,8 @@ if (fetchMarket) {
 }
 const person = test ? testPerson(chileCalendarTodayYmd()) : DEMO_PERSON;
 const r = generateDemoDb({ person, market: real ? "real" : "synthetic" });
+// The fix reviews the triage worker would have built for the open fixes (async: the payload builders).
+console.log(`fix reviews: ${await writeDemoFixReviews()}`);
 const { byAccount, ...summary } = r;
 console.log(`synthetic data (${test ? "test" : "demo"}): ${JSON.stringify(summary)}`);
 for (const a of byAccount) console.log(`  ${a.name.padEnd(24)} ${a.clp}`);

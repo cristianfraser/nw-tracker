@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Button } from "@crfrsr/ui";
 import type { AppMessageDto, AppMessageOpenCondition, AppMessagesAttentionResponse } from "../../types";
+import { DEMO_TRIAGE_FIXES_OPEN } from "../../demoEdits";
 import { DEMO_BUILD } from "../../dashboardPath";
 import { useMarkMessageReadMutation, useMarkMessagesReadMutation, useResolveMessageConditionMutation } from "../../queries/hooks";
 import { formatWhen } from "../../storedInstant";
@@ -36,6 +37,8 @@ export function AttentionPanel({
   const rows = attention ? [...attention.open.map((c) => c.message), ...attention.unread] : [];
   // The demo's messages are shared by every visitor and its database is read-only: nothing to mark or resolve.
   const canWrite = !DEMO_BUILD;
+  // A fix may be previewed, applied, undone or set aside there too (the demo restores itself afterwards).
+  const mayApply = canWrite || DEMO_TRIAGE_FIXES_OPEN;
   const extra = (row: AppMessageDto) => {
     const condition = conditions.get(row.id);
     const jobLink =
@@ -68,7 +71,7 @@ export function AttentionPanel({
           </p>
         ) : null}
         {jobLink}
-        <TriageBlock condition={condition} canWrite={canWrite} />
+        <TriageBlock condition={condition} canWrite={canWrite} mayApply={mayApply} />
         {canWrite && key != null ? (
           <div className={styles.actions}>
             <Button
@@ -91,6 +94,7 @@ export function AttentionPanel({
   const canMarkRead = canWrite && attention != null && attention.has_unread;
   return (
     <>
+      {DEMO_BUILD ? <p className="muted">{t("activity.attention.demoTriageNote")}</p> : null}
       <MessageList rows={rows} showAll extra={extra} statusExtra={statusExtra} emptyLabel={t("activity.attention.allClear")} loading={loading} />
       {canMarkRead ? (
         <div className={styles.actions}>

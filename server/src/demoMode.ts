@@ -1,3 +1,4 @@
+import { writeDemoFixReviews } from "./demoData/fixReviews.js";
 import { db } from "./db.js";
 import { loadDemoRealMarket } from "./demoData/demoRealMarket.js";
 import { generateDemoDb } from "./demoData/generate.js";
@@ -46,6 +47,7 @@ export async function bootstrapDemoModeIfEnabled(): Promise<void> {
       `; fx ${market.fx}; BCentral usd ${market.bcentral.usd} uf ${market.bcentral.uf}; AFP official values ${market.afp_official}`
   );
   const r = generateDemoDb({ person: DEMO_PERSON, market: "real" });
+  await writeDemoFixReviews();
   console.log(
     `demo mode: generated the demo DB — ${r.movements} movements, ${r.cartolas} cartolas, ` +
       `${r.statements} card statements, net worth US$${r.netWorthUsd}`

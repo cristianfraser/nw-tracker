@@ -3307,6 +3307,10 @@
         "en": "Needs attention",
         "es": "Requiere atención"
       },
+      "demoTriageNote": {
+        "en": "On the demo the triage ran when this history was generated. Preview, Apply, Undo and «Not right» are live: a fix you apply shows for everyone until the demo restores itself (30 idle minutes, or after 04:00).",
+        "es": "En la demo el triage corrió cuando se generó este historial. Previsualizar, Aplicar, Deshacer y «No es correcto» funcionan: un arreglo que apliques se ve para todos hasta que la demo se restaure (30 minutos sin uso, o después de las 04:00)."
+      },
       "allClear": {
         "en": "All clear: nothing needs attention.",
         "es": "Todo en orden: nada requiere atención."

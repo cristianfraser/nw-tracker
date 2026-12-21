@@ -108,12 +108,14 @@ function OptionCard({
   finding,
   option,
   canWrite,
+  mayApply,
   preview,
   onPreview,
 }: {
   finding: ConditionFindingDto;
   option: TriageOption;
   canWrite: boolean;
+  mayApply: boolean;
   preview: ConditionFindingApplyResponse | undefined;
   onPreview: (id: TriageOptionId, r: ConditionFindingApplyResponse) => void;
 }) {
@@ -185,7 +187,7 @@ function OptionCard({
         </>
       ) : null}
       {mine ? <AppliedLine finding={finding} /> : null}
-      {canWrite ? (
+      {mayApply ? (
         <div className={styles.buttons}>
           {finding.verdict === "data_fix" && !settled && !byHand ? (
             <>
@@ -322,10 +324,20 @@ function Questions({
 
 /**
  * The «Triage» block of an opened condition (docs/condition-triage-plan.md §3.5, §3.6): what the
- * investigation found, its questions, its options, and the reply box. Every button is left out on
- * the demo (`canWrite` false), as «Resolve» is.
+ * investigation found, its questions, its options, and the reply box. On the demo (`canWrite` false)
+ * only the fix's own buttons show (`mayApply`): the reply box, answers and the disclosure are left out,
+ * as «Resolve» is.
  */
-export function TriageBlock({ condition, canWrite }: { condition: AppMessageOpenCondition; canWrite: boolean }) {
+export function TriageBlock({
+  condition,
+  canWrite,
+  mayApply = canWrite,
+}: {
+  condition: AppMessageOpenCondition;
+  canWrite: boolean;
+  /** Preview, Apply, Undo and «Not right»: open on the demo, where `canWrite` is not. */
+  mayApply?: boolean;
+}) {
   const { t } = useTranslation();
   const finding = condition.finding;
   const key = condition.message.condition_key;
@@ -426,6 +438,7 @@ export function TriageBlock({ condition, canWrite }: { condition: AppMessageOpen
                     finding={finding}
                     option={o}
                     canWrite={canWrite}
+                    mayApply={mayApply}
                     preview={previews[o.id]}
                     onPreview={(id, r) => setPreviews((s) => ({ ...s, [id]: r }))}
                   />
@@ -469,6 +482,15 @@ export function TriageBlock({ condition, canWrite }: { condition: AppMessageOpen
           </div>
           <ErrorLine error={answers.error} />
           <ErrorLine error={again.error} />
+          <ErrorLine error={dismiss.error} />
+        </div>
+      ) : mayApply && finding && finding.dismissed_at == null ? (
+        <div className={styles.section}>
+          <div className={styles.buttons}>
+            <Button variant="secondary" size="sm" disabled={dismiss.isPending} onClick={() => dismiss.mutate(finding.id)}>
+              {dismiss.isPending ? t("activity.triage.notRightPending") : t("activity.triage.notRight")}
+            </Button>
+          </div>
           <ErrorLine error={dismiss.error} />
         </div>
       ) : null}

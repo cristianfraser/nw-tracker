@@ -42,7 +42,7 @@ import { assertNoPersonalFiles, assertWorkDatabase } from "./guards.js";
 import type { ChildRequest } from "./child.js";
 import { CALL_LIMITS_MS, type CallRequest } from "./claudeCall.js";
 import { codeAnswerSchema, parseNumstat, patchSizeProblems, privacyHits } from "./codeReview.js";
-import { payloadDifferences } from "./measure.js";
+import { payloadDifferences } from "../../src/conditionTriage/measure.js";
 import { shadowFolder, type ShadowOutcome } from "../../src/conditionTriage/shadowBundles.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));

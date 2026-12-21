@@ -862,6 +862,11 @@ export type Person = {
   /** Days of generated ingest history (scheduler runs, run messages, bank checks) before today. */
   ingestHistoryDays: number;
   /**
+   * Whether the history carries the server error the triage answers (S4, `serverErrorStory.ts`): an
+   * open `error:` condition, which the suite's activity-feed fixtures must not find.
+   */
+  serverErrorStory: boolean;
+  /**
    * The months whose supermarket card charges (Lider, Jumbo) left a receipt on file: Lider's mailed
    * boleta, a photo of Jumbo's paper one (`groceryReceipts.ts`); null: none.
    */
@@ -924,6 +929,7 @@ export const DEMO_PERSON: Person = {
   // (US$345k–575k) leaves room on both sides.
   netWorthTargetUsd: 460_000,
   ingestHistoryDays: 45,
+  serverErrorStory: true,
   // His last year in Santiago, before the move.
   groceryReceipts: { from: "2023-04", to: "2024-03" },
   // Born in Chile; the move to Austin is the declared change (the first US stub is 2024-04-19). The
@@ -1014,6 +1020,7 @@ export function testPerson(today: Ymd): Person {
     netWorthTargetUsd: null,
     // A few nights only: the suite exercises the writer without paying for weeks of runs.
     ingestHistoryDays: 3,
+    serverErrorStory: false,
     // Two months, so the suite exercises the receipt writer.
     groceryReceipts: { from: back(3), to: back(2) },
     // Undeclared: a Chilean tax resident, as every F22 fixture of the suite assumes.

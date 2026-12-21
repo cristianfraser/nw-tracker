@@ -14,7 +14,7 @@ import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { claudeArgs, cliEnvironment, denySettings } from "../../../scripts/conditionTriage/claudeCall.js";
 import { assertNoPersonalFiles, assertWorkDatabase, unrecordedMigrations } from "../../../scripts/conditionTriage/guards.js";
 import { parseNumstat, patchSizeProblems, privacyHits, type PrivacyTerms } from "../../../scripts/conditionTriage/codeReview.js";
-import { payloadDifferences } from "../../../scripts/conditionTriage/measure.js";
+import { payloadDifferences } from "../measure.js";
 import { cliModelRunner, readCliAnswer } from "../../../scripts/conditionTriage/modelRunner.js";
 import { handleMessage, runTool } from "../../../scripts/conditionTriage/sqlMcp.js";
 

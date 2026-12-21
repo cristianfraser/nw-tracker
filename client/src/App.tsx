@@ -189,7 +189,7 @@ function AppTree() {
                   element={PANEL_SUBROUTE_ELEMENTS[route.slug]}
                 />
               ))}
-              {DEMO_BUILD ? null : <Route path="activity/fixes/:findingId" element={<FixReviewPage />} />}
+              <Route path="activity/fixes/:findingId" element={<FixReviewPage />} />
             </Route>
             <Route path="/account/:id" element={<AccountDetailPage />} />
             {DEMO_TOUR_ENABLED ? <Route path="/privacy" element={<PrivacyPage />} /> : null}

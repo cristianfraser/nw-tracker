@@ -17,7 +17,7 @@ import { applyFindingOption, undoFinding } from "./apply.js";
 import { writeFactAction } from "./factActions.js";
 import { findingById, insertFinding } from "./findings.js";
 import { mayAutoApply, settleFixOutcomes } from "./ladder.js";
-import { buildMeasuredPayloads, payloadDifferences } from "../../scripts/conditionTriage/measure.js";
+import { buildMeasuredPayloads, payloadDifferences } from "./measure.js";
 
 const KEY = "reminder:vitest-fact-actions";
 const PAYER = "broker:vitestfacta";
