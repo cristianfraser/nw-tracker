@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { Request, RequestHandler } from "express";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { liveEnvText } from "./config.js";
+import { API_VERSION_HEADER } from "nw-tracker-contracts/dto/apiConstants";
 
 /**
  * Anonymous visitor analytics for the open (login-free) hosted demo. Page views and endpoint
@@ -197,6 +198,17 @@ function isCountableRequest(req: Request): boolean {
   return (req.headers.accept ?? "").includes("text/html");
 }
 
+/**
+ * Requests that wake the demo's market syncs: only those the running app makes, which carry its
+ * API version header (`request()` in the client's api.ts). The document itself and the fetches
+ * `index.html` preloads carry none, so a link preview or scanner that loads the page (about 60 %
+ * of the demo's visitor-days from 2026-11-20 to 12-20 made at most three requests) is counted as
+ * a visit but wakes nothing; a real visitor wakes it with the app's first request.
+ */
+export function wakesDemoMarket(req: Request): boolean {
+  return req.get(API_VERSION_HEADER) != null;
+}
+
 // --- The owner's own browsers ------------------------------------------------------------
 //
 // The author browses the demo too, and can't be told apart by address (none is stored, and a
@@ -268,7 +280,7 @@ export function demoVisitLogMiddleware(): RequestHandler {
       const day = chileCalendarTodayYmd();
       const identity = demoVisitorForRequest(req, day);
       if (identity) {
-        noteDemoMarketActivity();
+        if (wakesDemoMarket(req)) noteDemoMarketActivity();
         recordDemoVisit({
           day,
           visitor: identity.visitor,

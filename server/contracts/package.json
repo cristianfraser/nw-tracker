@@ -7,34 +7,42 @@
   "exports": {
     ".": {
       "types": "./src/index.ts",
+      "nw-compiled": "./src/index.js",
       "default": "./src/index.ts"
     },
     "./dto": {
       "types": "./src/dto/index.ts",
+      "nw-compiled": "./src/dto/index.js",
       "default": "./src/dto/index.ts"
     },
     "./dto/*": {
       "types": "./src/dto/*.ts",
+      "nw-compiled": "./src/dto/*.js",
       "default": "./src/dto/*.ts"
     },
     "./requests/*": {
       "types": "./src/requests/*.ts",
+      "nw-compiled": "./src/requests/*.js",
       "default": "./src/requests/*.ts"
     },
     "./formats/*": {
       "types": "./src/formats/*.ts",
+      "nw-compiled": "./src/formats/*.js",
       "default": "./src/formats/*.ts"
     },
     "./liveInputs": {
       "types": "./src/liveInputs.ts",
+      "nw-compiled": "./src/liveInputs.js",
       "default": "./src/liveInputs.ts"
     },
     "./groceryReceiptUploads": {
       "types": "./src/groceryReceiptUploads.ts",
+      "nw-compiled": "./src/groceryReceiptUploads.js",
       "default": "./src/groceryReceiptUploads.ts"
     },
     "./triageActions": {
       "types": "./src/triageActions.ts",
+      "nw-compiled": "./src/triageActions.js",
       "default": "./src/triageActions.ts"
     }
   },

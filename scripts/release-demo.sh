@@ -148,6 +148,7 @@ if ((!ROLLBACK)); then
       echo "Note: $og was rendered at $(git rev-parse --short=8 "$og_sha") ($(git log -1 --format=%cs "$og_sha")); $ui_changes commit(s) since changed the dashboard."
       echo "Once this release is live, re-render it against the demo and commit it to main:"
       echo "  node scripts/render-og-image.mjs --url=https://nw-demo.crfrsr.io"
+      echo "It ships with the next release: releasing that commit alone redeploys the demo (~40 s down) for one image."
     fi
   fi
 fi
@@ -162,4 +163,4 @@ if ((ROLLBACK)); then
 else
   git push "$PUSH_REMOTE" "$sha:refs/heads/demo"
 fi
-echo "demo is at $short; Render deploys it. Check https://nw-demo.crfrsr.io/api/health once the build is done."
+echo "demo is at $short; Render deploys it unless every change is on render.yaml's buildFilter.ignoredPaths. Check https://nw-demo.crfrsr.io/api/health once the build is done."
