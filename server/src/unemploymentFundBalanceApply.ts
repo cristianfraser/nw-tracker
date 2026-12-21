@@ -15,11 +15,13 @@ import { priorChileBusinessDayYmd } from "./marketHolidays.js";
 /**
  * S2 band: the ledger's cuotas may sit this share away from the stated balance's cuotas without a
  * verdict: the AFC deducts its commission in cuotas between cartolas, which only the next cartola's
- * true-up books. PROVISIONAL (docs/invariant-checks-plan.md Q6): to be sized from the stored reads
- * (about two months of that drift) before the check goes live; a missed contribution is a whole
- * month's cuotas, far outside it either way.
+ * true-up books. Sized from the true-ups on file (2025-04-30 → 2026-04-30: 0,133–0,137 % of the
+ * cuotas per four-month period, about 0,034 % a month): the longest normal stretch without a true-up
+ * is a period plus the cartola's mail lag (saldo 30 April, mail about 10 June), about 5,5 months or
+ * 0,19 %; 0,25 % leaves room for a cartola a month late. A missed contribution is a whole month's
+ * cuotas (2 % of the 2026-04 balance, far more of a small one), well outside it.
  */
-export const AFC_CUOTAS_BAND_REL = 0.0005;
+export const AFC_CUOTAS_BAND_REL = 0.0025;
 /**
  * The AFC's home page prices its saldo at the valor cuota of the second Chile business day before
  * the day it is read (read on a Monday: the previous Thursday's; on a Saturday or Sunday: Thursday's),

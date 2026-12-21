@@ -735,6 +735,9 @@ Each question is followed by the recommendation (2026-12-15); the user's answers
    **Recommended: cuotas, with the band sized from data.** First confirm which day's valor cuota the AFC's
    saldo uses; then set the band at about two months of the commission drift measured in the stored reads,
    so a missed contribution (a whole month's cuotas) stays far outside it. A fixed 0,05 % chosen now is a guess.
+   **Decided 2026-12-20:** the saldo is priced at the valor cuota of the second Chile business day before
+   the read (`afcSaldoPriceDay`); the band is 0,25 % — the true-ups on file are 0,133–0,137 % per
+   four-month period, and the longest normal stretch without one is a period plus the mail lag (~0,19 %).
 7. **S6 cadence:** two reads on different Chile days, or a minimum gap of hours?
    **Recommended: different Chile days.** The poll runs often; two reads minutes apart prove nothing (the
    mail-lag argument). At most one alarm a day; the in-transit exemption stays.
