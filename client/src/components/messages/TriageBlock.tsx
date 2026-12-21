@@ -459,9 +459,10 @@ export function TriageBlock({
           {finding.shadow ? (
             <p className={styles.hint}>
               <a href={apiHref(`/api/conditions/triage/shadow/${finding.shadow.job_id}/${encodeURIComponent(finding.shadow.name)}/prompt.md`)} target="_blank" rel="noreferrer">
-                {t("activity.triage.shadow.link")}
+                {finding.model === "rules" ? t("activity.triage.shadow.templateLink") : t("activity.triage.shadow.link")}
               </a>{" "}
-              {t("activity.triage.shadow.note", { model: finding.model })}
+              {/* A rules finding's only shadow record is a broker mail's template fix (its prompt, never a model's answer). */}
+              {finding.model === "rules" ? t("activity.triage.shadow.templateNote") : t("activity.triage.shadow.note", { model: finding.model })}
             </p>
           ) : null}
         </>

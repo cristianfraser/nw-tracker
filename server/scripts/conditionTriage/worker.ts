@@ -219,7 +219,7 @@ const reproduceSchema = z
   .strict();
 const mapSchema = z.object({ draft: draftSchema.nullable(), refused: z.string().nullable() }).strict();
 const judgeSchema = z.object({ before_diff: z.number(), after_diff: z.number(), within_tolerance: z.boolean() }).strict();
-const reviewSchema = z.object({ verdict: z.string(), option: triageOptionSchema, judge: judgeSchema.nullable(), error: z.string().nullable() }).strict();
+const reviewSchema = z.object({ condition_key: z.string().min(1), verdict: z.string(), option: triageOptionSchema, judge: judgeSchema.nullable(), error: z.string().nullable() }).strict();
 const payloadsSchema = z.object({ payloads: z.record(z.string(), z.unknown()) }).strict();
 const privacyTermsSchema = z
   .object({ figures: z.array(z.string()), days: z.array(z.string()), ids: z.array(z.string()), texts: z.array(z.string()), symbols: z.array(z.string()) })
@@ -231,6 +231,16 @@ const codeContextSchema = z
     privacy_terms: privacyTermsSchema,
   })
   .strict();
+const mailFixContextSchema = z
+  .object({
+    broker: z.string().min(1),
+    scrubbed: z.object({ subject: z.string(), snippet: z.string().nullable() }).strict(),
+    leaks: z.array(z.string()),
+    privacy_terms: privacyTermsSchema,
+  })
+  .strict();
+/** The seed a broker mail's synthetic copy is drawn with; the copy is the same on every run. */
+const MAIL_SCRUB_SEED = 1;
 /** What a code fix is prepared from: the finding's fields it reads, the real slice's terms, and the reproduction when still at hand. */
 type CodeSource = {
   finding: Pick<ConditionFindingSubmit, "verdict" | "disclosure" | "options" | "reproduction">;
@@ -382,6 +392,8 @@ async function triageByRules(opts: WorkerOptions, jobId: number, snap: Condition
   // A rules fix with one proved option and nothing to answer gets its review at once (§4.7).
   const only = draft.options.length === 1 ? draft.options[0] : undefined;
   if (only?.proof != null && draft.questions.length === 0) await putDataReview(opts, workCopy, id, only, only.proof);
+  // A sure template bug of a broker mail is prepared at once on the mail's synthetic copy (§4.5).
+  if (isMailTemplateFix(target.key, draft) && only != null) await buildMailTemplateReview(opts, workCopy, jobId, target.key, id, only.id);
   return outcome(target, "finding", r.draft == null ? "rules: no coded rule fits" : `rules: ${r.draft.verdict}`);
 }
 
@@ -786,6 +798,9 @@ async function buildReview(opts: WorkerOptions, workCopy: string, findingId: num
     await putReview(opts, findingId, failedReview(optionId, "data", (err as Error).message));
     return;
   }
+  if (r.verdict === "code_bug" && r.condition_key.startsWith(BROKER_MAIL_PREFIX)) {
+    return buildMailTemplateReview(opts, workCopy, null, r.condition_key, findingId, optionId);
+  }
   if (r.verdict === "code_bug") {
     if (!opts.send) return putReview(opts, findingId, failedReview(optionId, "code", "code fixes are prepared only with sending on (CONDITION_TRIAGE_SEND)"));
     const ctx = codeContextSchema.parse(await runChild(opts, workCopy, { mode: "code_context", finding_id: findingId }));
@@ -834,7 +849,6 @@ async function buildCodeReview(opts: WorkerOptions, findingId: number, optionId:
     repro = { file, bundle: result.bundle };
   }
 
-  const branch = `triage/${findingId}`;
   const dir = callFolder(opts, `code-${findingId}`, optionId);
   const copy = path.join(dir, path.basename(repro.file));
   fs.copyFileSync(repro.file, copy);
@@ -849,7 +863,24 @@ async function buildCodeReview(opts: WorkerOptions, findingId: number, optionId:
   fs.writeFileSync(path.join(dir, "prompt.md"), prompt);
   fs.writeFileSync(path.join(dir, "schema.json"), JSON.stringify(jsonSchemaOf("code")));
   fs.writeFileSync(path.join(dir, "deny.json"), JSON.stringify(opts.denyPaths));
+  await preparePatch(opts, findingId, optionId, dir, source.terms, () => null);
+}
 
+/**
+ * The preparing call on `triage/<finding id>` over a call folder holding its prompt (§4.5), then
+ * the worker's checks — size, the privacy scan against `terms`, `check(diff)` — and the gate; the
+ * review is stored ready, or failed with the branch dropped.
+ */
+async function preparePatch(
+  opts: WorkerOptions,
+  findingId: number,
+  optionId: TriageOption["id"],
+  dir: string,
+  terms: z.infer<typeof privacyTermsSchema>,
+  check: (diff: string) => string | null
+): Promise<void> {
+  const fail = (why: string) => putReview(opts, findingId, failedReview(optionId, "code", why));
+  const branch = `triage/${findingId}`;
   const drop = async (why: string) => {
     await cloneCall(opts, dir, { mode: "drop", branch, commit: opts.commit }).catch((err: unknown) => opts.log(`${branch}: not removed (${String(err)})`));
     await fail(why);
@@ -868,8 +899,10 @@ async function buildCodeReview(opts: WorkerOptions, findingId: number, optionId:
   const size = patchSizeProblems(parseNumstat(read("numstat.txt")));
   if (size.length > 0) return drop(`the patch is refused: ${size.join("; ")}`);
   const { commit_message: _message, predicted, ...explanation } = answer;
-  const hits = privacyHits(diff, [read("message.txt"), ...Object.values(explanation)], source.terms);
+  const hits = privacyHits(diff, [read("message.txt"), ...Object.values(explanation)], terms);
   if (hits.length > 0) return drop(`the privacy scan refused the patch: it carries ${hits.join(", ")}`);
+  const refused = check(diff);
+  if (refused != null) return drop(refused);
 
   let gate: unknown;
   try {
@@ -897,4 +930,97 @@ async function buildCodeReview(opts: WorkerOptions, findingId: number, optionId:
     diff_text: diff.slice(0, 200_000),
     error: null,
   });
+}
+
+// ---------------------------------------------------------------- broker mail templates (§4.5, §2.6)
+
+const BROKER_MAIL_PREFIX = "broker-mail:";
+const CLASSIFIER_FILE = "ingest/src/brokers/brokerEmail.ts";
+
+/** A sure template bug of a broker mail: one option, pointing at the classifier. */
+function isMailTemplateFix(key: string, draft: FindingDraft): boolean {
+  return (
+    key.startsWith(BROKER_MAIL_PREFIX) &&
+    draft.verdict === "code_bug" &&
+    draft.confidence === "high" &&
+    draft.options.length === 1 &&
+    draft.options[0]?.code_pointers.some((p) => p.file === CLASSIFIER_FILE) === true
+  );
+}
+
+/**
+ * A broker mail no template reads, prepared as a template fix (§4.5) on the mail's synthetic copy
+ * (`mailScrub.ts`, built by the child on the work copy: the real text never leaves it). The copy
+ * must leak nothing of the real mail; the patch must carry its test on the copy's subject, and the
+ * privacy scan holds it to the real mail's values. Whether the real mail then classifies is proved
+ * by the condition itself: a send that no longer lists the mail resolves its key. In the shadow
+ * period (sending off) the prompt is kept as a shadow record of job `jobId` and nothing is called.
+ */
+async function buildMailTemplateReview(
+  opts: WorkerOptions,
+  workCopy: string,
+  jobId: number | null,
+  key: string,
+  findingId: number,
+  optionId: TriageOption["id"]
+): Promise<void> {
+  const fail = (why: string) => putReview(opts, findingId, failedReview(optionId, "code", why));
+  const ctx = mailFixContextSchema.parse(await runChild(opts, workCopy, { mode: "mail_fix_context", key, seed: MAIL_SCRUB_SEED }));
+  if (ctx.leaks.length > 0) return fail(`the mail's synthetic copy still holds ${ctx.leaks.join(", ")}; no fix is prepared from it`);
+  const prompt = fs
+    .readFileSync(path.join(here, "prompts", "mailTemplate.md"), "utf8")
+    .replaceAll("{{BROKER}}", ctx.broker)
+    .replace("{{MAIL}}", JSON.stringify(ctx.scrubbed, null, 2));
+  const leaked = promptPrivacyHits(prompt, ctx.privacy_terms);
+  if (leaked.length > 0) return fail(`the template prompt holds ${leaked.join(", ")}; no fix is prepared from it`);
+  if (!opts.send) {
+    if (jobId == null) return fail("code fixes are prepared only with sending on (CONDITION_TRIAGE_SEND)");
+    saveMailShadowRecord(opts, jobId, key, findingId, prompt);
+    opts.log(`${key}: shadow: would prepare a template fix (kept as shadow ${jobId}/mail-${findingId})`);
+    return;
+  }
+  const dir = callFolder(opts, `code-${findingId}`, optionId);
+  fs.writeFileSync(path.join(dir, "prompt.md"), prompt);
+  fs.writeFileSync(path.join(dir, "schema.json"), JSON.stringify(jsonSchemaOf("code")));
+  fs.writeFileSync(path.join(dir, "deny.json"), JSON.stringify(opts.denyPaths));
+  await preparePatch(opts, findingId, optionId, dir, ctx.privacy_terms, (diff) => mailPatchProblem(diff, ctx.scrubbed.subject));
+}
+
+/** Why a template patch is refused: it must change the classifier and test it on the copy's subject. */
+function mailPatchProblem(diff: string, subject: string): string | null {
+  const files = [...diff.matchAll(/^\+\+\+ b\/(\S+)$/gm)].map((m) => m[1]);
+  if (!files.includes(CLASSIFIER_FILE)) return `the patch does not change ${CLASSIFIER_FILE}`;
+  const test = CLASSIFIER_FILE.replace(/\.ts$/, ".test.ts");
+  if (!files.includes(test)) return `the patch adds no test to ${test}`;
+  const added = diff
+    .split("\n")
+    .filter((l) => l.startsWith("+") && !l.startsWith("+++"))
+    .join("\n");
+  if (!added.includes(JSON.stringify(subject).slice(1, -1)) && !added.includes(subject)) return "the patch's test does not read the mail's synthetic copy";
+  return null;
+}
+
+/** The shadow record of a template fix that would have been prepared: its prompt and outcome. */
+function saveMailShadowRecord(opts: WorkerOptions, jobId: number, key: string, findingId: number, prompt: string): void {
+  const name = `mail-${findingId}`;
+  const dir = shadowFolder(opts.triageDir, jobId, name);
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "prompt.md"), prompt);
+  fs.writeFileSync(path.join(dir, "schema.json"), JSON.stringify(jsonSchemaOf("code")));
+  fs.writeFileSync(path.join(dir, "deny.json"), JSON.stringify(opts.denyPaths));
+  const record: ShadowOutcome = {
+    key,
+    family: BROKER_MAIL_PREFIX,
+    job_id: jobId,
+    name,
+    written_at: new Date().toISOString(),
+    seed: MAIL_SCRUB_SEED,
+    widened: false,
+    privacy_hits: [],
+    reproduction: null,
+    real_signature: null,
+    synthetic_signature: null,
+  };
+  fs.writeFileSync(path.join(dir, "outcome.json"), JSON.stringify(record, null, 2));
 }

@@ -1342,7 +1342,9 @@
       },
       "shadow": {
         "link": "Lo que se le mostró al modelo",
-        "note": "({{model}}, sobre una reproducción sintética: nombres y montos inventados con la misma forma)"
+        "note": "({{model}}, sobre una reproducción sintética: nombres y montos inventados con la misma forma)",
+        "templateLink": "Desde qué se prepararía el arreglo de plantilla",
+        "templateNote": "(una copia sintética del correo: sus palabras se mantienen, nombres y cifras inventados; se prepara al activar el envío)"
       }
     }
   },

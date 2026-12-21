@@ -222,7 +222,8 @@ function toDto(r: FindingRow): ConditionFindingDto {
     can_undo: r.applied_at != null && r.undone_at == null && fixWritesIntact(r),
     reviews,
     accounts: accountsOfOptions(options),
-    shadow: r.job_id == null || r.model === "rules" ? null : shadowOf(r.condition_key, r.job_id),
+    // A rules finding keeps a shadow record only for a template fix it would have prepared (a broker mail's).
+    shadow: r.job_id == null ? null : shadowOf(r.condition_key, r.job_id),
   };
 }
 

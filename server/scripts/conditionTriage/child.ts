@@ -57,6 +57,7 @@ const childRequestSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("code_context"), finding_id: z.number().int().positive() }).strict(),
   // The real slice's values a prepared fix must not carry (§4.5), for a finding posted in this job (not in the copy yet).
   z.object({ mode: z.literal("privacy_terms"), real: sliceSchema }).strict(),
+  z.object({ mode: z.literal("mail_fix_context"), key: z.string().min(1), seed: z.number().int() }).strict(),
 ]);
 export type ChildRequest = z.infer<typeof childRequestSchema>;
 
@@ -120,10 +121,11 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
       const finding = findingById(request.finding_id);
       const option = finding.options.find((o) => o.id === request.option_id);
       if (option == null) throw new Error(`finding ${request.finding_id} has no option ${request.option_id}`);
-      if (finding.verdict === "code_bug") return { verdict: finding.verdict, option, judge: null, error: null };
-      if (option.actions.length === 0) return { verdict: finding.verdict, option, judge: null, error: `option ${request.option_id} writes nothing to review` };
-      const r = proveOption(finding.condition_key, option);
-      return { verdict: finding.verdict, option, judge: r.proof, error: r.refusal == null ? null : r.refusal.message };
+      const key = finding.condition_key;
+      if (finding.verdict === "code_bug") return { condition_key: key, verdict: finding.verdict, option, judge: null, error: null };
+      if (option.actions.length === 0) return { condition_key: key, verdict: finding.verdict, option, judge: null, error: `option ${request.option_id} writes nothing to review` };
+      const r = proveOption(key, option);
+      return { condition_key: key, verdict: finding.verdict, option, judge: r.proof, error: r.refusal == null ? null : r.refusal.message };
     }
     case "map": {
       const { modelFindingSchema } = await import("../../src/conditionTriage/investigate/modelAnswer.js");
@@ -171,6 +173,10 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
     case "privacy_terms": {
       const { privacyTerms } = await import("../../src/conditionTriage/investigate/leakCheck.js");
       return privacyTerms(request.real);
+    }
+    case "mail_fix_context": {
+      const { brokerMailFixContext } = await import("../../src/conditionTriage/families/brokerMail.js");
+      return brokerMailFixContext(request.key, request.seed);
     }
     case "code_context": {
       const { findingById } = await import("../../src/conditionTriage/findings.js");

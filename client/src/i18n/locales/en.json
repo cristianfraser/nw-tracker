@@ -1342,7 +1342,9 @@
       },
       "shadow": {
         "link": "What the model was shown",
-        "note": "({{model}}, on a synthetic reproduction: invented names and amounts with the same shape)"
+        "note": "({{model}}, on a synthetic reproduction: invented names and amounts with the same shape)",
+        "templateLink": "What a template fix would be prepared from",
+        "templateNote": "(a synthetic copy of the mail: its words kept, names and figures invented; prepared once sending is on)"
       }
     }
   },

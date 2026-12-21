@@ -3973,6 +3973,14 @@
         "note": {
           "en": "({{model}}, on a synthetic reproduction: invented names and amounts with the same shape)",
           "es": "({{model}}, sobre una reproducción sintética: nombres y montos inventados con la misma forma)"
+        },
+        "templateLink": {
+          "en": "What a template fix would be prepared from",
+          "es": "Desde qué se prepararía el arreglo de plantilla"
+        },
+        "templateNote": {
+          "en": "(a synthetic copy of the mail: its words kept, names and figures invented; prepared once sending is on)",
+          "es": "(una copia sintética del correo: sus palabras se mantienen, nombres y cifras inventados; se prepara al activar el envío)"
         }
       }
     }

@@ -31,6 +31,7 @@ import { NO_RULE_FITS_SUMMARY } from "./noRuleFits.js";
 import { recordBrokerListCompare } from "../brokerListCompares.js";
 import { enqueueConditionTriage } from "../triageQueue.js";
 import type { ModelFinding } from "./modelAnswer.js";
+import { scrubBrokerMail } from "./mailScrub.js";
 
 const PREFIX = "vitest triage worker";
 const READ_DAY = "2025-05-29";
@@ -45,6 +46,9 @@ const CODE_TICKER = "ZZWC";
 const RULELESS_KEY = "late-document:vitest-triage-worker:cartola:clp:2096-01";
 const ERROR_HASH = "0f1e2d3c4b5a6978";
 const ERROR_KEY = `error:${ERROR_HASH}`;
+/** A broker mail no template reads (invented sale): its figure is a booked movement's, so rule R1 calls it a template bug. */
+const MAIL_KEY = "broker-mail:fintual:vitest0000000c1";
+const MAIL = { subject: "Vendiste 3,5 acciones de Zzmail Holdings", snippet: "Hola Ofelia, vendiste 3,5 acciones de Zzmail Holdings. Precio por acción US $ 222,22 Total US $ 777,77 Comisión US $ 0,00 Recibiste US $ 777,77" };
 const serverDir = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..", "..");
 const repoRoot = path.resolve(serverDir, "..");
 
@@ -259,7 +263,8 @@ afterAll(async () => {
   await new Promise<void>((r) => server.close(() => r()));
   const ids = (db.prepare(`SELECT id FROM accounts WHERE name LIKE ?`).all(`${PREFIX}%`) as { id: number }[]).map((r) => r.id);
   const ph = ids.map(() => "?").join(", ");
-  for (const key of [RULELESS_KEY, ERROR_KEY]) {
+  db.prepare(`DELETE FROM broker_mail_unclassified WHERE condition_key = ?`).run(MAIL_KEY);
+  for (const key of [RULELESS_KEY, ERROR_KEY, MAIL_KEY]) {
     db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key);
     db.prepare(`DELETE FROM condition_triage_attempts WHERE condition_key = ?`).run(key);
   }
@@ -710,5 +715,57 @@ describe("the triage worker", () => {
     expect(error).toHaveLength(1);
     expect(error[0]).toMatchObject({ verdict: "code_bug", model: "rules", disclosure: "none" });
     expect(error[0]?.options_json).toContain('"file":"server/src/routes/conditions.ts"');
+  });
+
+  it("prepares a broker mail's template fix on its synthetic copy: kept as shadow while sending is off, a branch once on", { timeout: 240_000 }, async () => {
+    db.prepare(`INSERT INTO broker_mail_unclassified (condition_key, broker, message_id, subject, snippet, occurred_at) VALUES (?, 'fintual', ?, ?, ?, ?)`).run(
+      MAIL_KEY,
+      "<vitest-triage-worker-mail>",
+      MAIL.subject,
+      MAIL.snippet,
+      "2025-05-20T15:00:00.000Z"
+    );
+    insertMovement({ accountId: wallet, amount: 777.77, currency: "usd", occurredOn: "2025-05-20", flowKind: "withdrawal" });
+    insertAppMessage("notification", "Broker mail not classified", "x", { conditionKey: MAIL_KEY });
+    const copy = scrubBrokerMail(MAIL, 1);
+    const code = {
+      answer: {
+        what_went_wrong: "A sale mail matched no template.",
+        why: "ingest/src/brokers/brokerEmail.ts has no matcher for it.",
+        the_fix: "A sale matcher.",
+        what_else: "No other matcher reads «acciones de».",
+        the_test: "The copy reads as a sale.",
+        predicted: [{ endpoint: "/api/dashboard/page-bundle", path: "rows[].value" }],
+        commit_message: "Broker mail: read the share sale template",
+      },
+      files: {
+        "ingest/src/brokers/brokerEmail.ts": "export const SALE = /^Vendiste ([\\d.,]+) acciones de (.+)$/;\n",
+        "ingest/src/brokers/brokerEmail.test.ts": `import { SALE } from "./brokerEmail";\nif (!SALE.test(${JSON.stringify(copy.subject)})) throw new Error("not read");\n`,
+      },
+    };
+    const noAnswer: ModelFinding = { verdict: "unknown", confidence: "low", summary: "unused", evidence: [], options: [], questions: [], missing_evidence: "unused", expect_by_days: null };
+
+    // Sending off: the template prompt is kept as a shadow record, with the copy and none of the mail.
+    const shadow = stubRunner("mail-shadow", noAnswer, code);
+    expect((await call("POST", "/api/conditions/triage", { condition_key: MAIL_KEY })).status).toBe(200);
+    const shadowJob = await runTriageWorker(options(shadow.runner, false));
+    const [first] = findingsOf(MAIL_KEY);
+    expect(first).toMatchObject({ verdict: "code_bug", model: "rules" });
+    expect(reviewOf(first?.id)).toBeUndefined();
+    expect(fs.existsSync(shadow.recordCode)).toBe(false);
+    const prompt = fs.readFileSync(path.join(triageDir, "shadow", String(shadowJob), `mail-${first?.id}`, "prompt.md"), "utf8");
+    expect(prompt).toContain(copy.subject);
+    for (const real of ["777,77", "222,22", "Zzmail", "Ofelia"]) expect(prompt).not.toContain(real);
+
+    // Sending on: the stub writes the matcher and its test on the copy; the branch passes the checks and the gate.
+    const sent = stubRunner("mail-send", noAnswer, code);
+    expect((await call("POST", "/api/conditions/triage", { condition_key: MAIL_KEY })).status).toBe(200);
+    await runTriageWorker(options(sent.runner, true));
+    const second = findingsOf(MAIL_KEY).at(-1);
+    const review = reviewOf(second?.id);
+    expect(review).toMatchObject({ status: "ready", kind: "code", branch: `triage/${second?.id}`, error: null });
+    expect(review?.diff_text).toContain(copy.subject);
+    expect(review?.diff_text).not.toContain("Zzmail");
+    expect(fs.existsSync(sent.record)).toBe(false);
   });
 });

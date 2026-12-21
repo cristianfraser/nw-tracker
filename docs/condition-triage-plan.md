@@ -942,7 +942,12 @@ Code never deploys on its own. The loop goes as far as a branch that passed the 
    accounts, created and removed by the test, the repo's test rules), so the failing-first test is the
    very case the investigation ran on. For an ingest failure the fixture is the scrubbed document
    (§2.6), next to the replay fixtures. Only a finding at disclosure `synthetic` gets a prepared fix:
-   a model that saw real figures could carry them into the patch.
+   a model that saw real figures could carry them into the patch. **A broker mail no template reads**
+   (`broker-mail:` R1 / R2, a `rules` finding the model never investigated) is prepared on the
+   mail's synthetic copy instead (`mailScrub.ts`: the template's words kept, names and figures
+   drawn fresh), which is all the preparing call sees; its test must read that copy, and whether the
+   real mail reads is proved after the deploy by the condition itself (the next send no longer
+   lists the mail). AGENTS.md «`broker-mail:` rules».
 2. **Check.** The worker then runs, in the triage clone, as the triage user:
    - `scripts/gate.sh`, the same gate as a deploy, on the branch;
    - **a privacy scan.** Every amount, symbol, account name and id of the **real slice** is searched
@@ -1261,6 +1266,11 @@ The user took every recommendation. Where a decision changed the plan, the secti
    merge key may come once a few prepared fixes were taken unchanged.
 8. **No mail evidence in the first slices.** Revisit when findings often end «the mail would
    decide»; then a scrubber table per sender, run by the ingest service (§2.2, §2.6).
+   *Changed 2026-12-21 for the `broker-mail:` family only:* the server stores an unclassified broker
+   mail's subject and preview (migration 466), and a template fix is prepared on the mail's synthetic
+   copy (`mailScrub.ts`, a vocabulary allowlist rather than a table per sender, run by the triage
+   child on the work copy, since the triage reads only the stored text). Other families still carry
+   no mail.
 9. **A separate macOS user runs the CLI** (§1.7).
 10. **One scheduled job a day at 07:40 Chile,** plus «Investigate now», answers and transients past
     their day (§1.2, §1.5).

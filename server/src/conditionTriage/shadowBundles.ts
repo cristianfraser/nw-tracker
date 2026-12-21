@@ -31,8 +31,8 @@ export const shadowOutcomeSchema = z
     widened: z.boolean(),
     /** The leak check of the prompt against the real slice's terms: empty, or the record is not kept. */
     privacy_hits: z.array(z.string()),
-    /** The reproduction the SQL tool would have opened (the file itself is not kept). */
-    reproduction: z.object({ file: z.string().min(1), bytes: z.number().int().nonnegative(), sha256: z.string().min(1) }).strict(),
+    /** The reproduction the SQL tool would have opened (the file itself is not kept); null for a broker mail's template fix, prepared on the mail's synthetic copy. */
+    reproduction: z.object({ file: z.string().min(1), bytes: z.number().int().nonnegative(), sha256: z.string().min(1) }).strict().nullable(),
     real_signature: z.unknown(),
     synthetic_signature: z.unknown(),
   })

@@ -27,6 +27,7 @@ import { openAppMessageKeys } from "../../appMessages.js";
 import { chileWallClockAt } from "../../chileDate.js";
 import { db } from "../../db.js";
 import { sameQuestion, type FindingDraft, type KeyAnswer, type RulesFinding } from "../investigate/explain.js";
+import { mailLeaks, mailPrivacyTerms, scrubBrokerMail, type MailText } from "../investigate/mailScrub.js";
 import { ROW_SQL, type Row } from "../investigate/slice.js";
 import type { RulesContext, TriageFamilyModule } from "./types.js";
 
@@ -156,6 +157,27 @@ export function cutBrokerMailSlice(key: string): BrokerMailSlice {
     movements: sliceMovements(cash, day),
     differences: openDifferences(row.broker, cash),
   };
+}
+
+/**
+ * What a prepared template fix is given (docs/condition-triage-plan.md §4.5, §2.6 for mail): the
+ * mail's synthetic copy under `seed`, what of the real mail it still holds (empty, or no fix is
+ * prepared from it) and the real mail's values the patch must not carry. The real text stays here.
+ */
+export function brokerMailFixContext(key: string, seed: number): {
+  broker: Broker;
+  scrubbed: MailText;
+  leaks: string[];
+  privacy_terms: ReturnType<typeof mailPrivacyTerms>;
+} {
+  const row = mailRow(key);
+  const real: MailText = { subject: row.subject, snippet: row.snippet };
+  const names = [
+    ...(db.prepare(`SELECT name FROM accounts`).all() as { name: string }[]).map((r) => r.name),
+    ...(db.prepare(`SELECT name FROM broker_instruments WHERE broker = ?`).all(row.broker) as { name: string }[]).map((r) => r.name),
+  ];
+  const scrubbed = scrubBrokerMail(real, seed);
+  return { broker: row.broker, scrubbed, leaks: mailLeaks(real, scrubbed, names), privacy_terms: mailPrivacyTerms(real, names) };
 }
 
 /* ------------------------------------- rules ------------------------------------- */
