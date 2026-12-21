@@ -44,11 +44,14 @@ export function settleUnclassifiedBrokerMail(broker: Broker, mails: readonly Unc
   const listed = new Map(mails.map((m) => [brokerMailConditionKey(broker, m.message_id), m]));
   const notified: string[] = [];
   for (const [key, m] of listed) {
-    if (stored.has(key)) continue;
+    if (stored.has(key)) {
+      db.prepare(`UPDATE broker_mail_unclassified SET snippet = ? WHERE condition_key = ? AND snippet IS NOT ?`).run(m.snippet, key, m.snippet);
+      continue;
+    }
     insertAppMessage("notification", BROKER_MAIL_UNCLASSIFIED_TITLE, notificationBody(broker, m), { conditionKey: key });
     db.prepare(
-      `INSERT INTO broker_mail_unclassified (condition_key, broker, message_id, subject, occurred_at) VALUES (?, ?, ?, ?, ?)`
-    ).run(key, broker, m.message_id, m.subject, m.occurred_at);
+      `INSERT INTO broker_mail_unclassified (condition_key, broker, message_id, subject, snippet, occurred_at) VALUES (?, ?, ?, ?, ?, ?)`
+    ).run(key, broker, m.message_id, m.subject, m.snippet, m.occurred_at);
     notified.push(key);
   }
   const resolved: string[] = [];

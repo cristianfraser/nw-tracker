@@ -10,12 +10,14 @@ const sale: UnclassifiedBrokerMail = {
   message_id: "<vitest-unclassified-sale>",
   occurred_at: "2037-01-20T14:35:00.000Z",
   subject: "Vendiste 3,5 acciones de Vitest Corp",
+  snippet: "Cantidad de acciones 3,5 Precio por acción US $ 20,00 Total US $ 70,00 Recibiste US $ 70,00",
   money_words: true,
 };
 const news: UnclassifiedBrokerMail = {
   message_id: "<vitest-unclassified-news>",
   occurred_at: "2037-01-19T10:00:00.000Z",
   subject: "Una novedad para ti",
+  snippet: null,
   money_words: false,
 };
 const keyOf = (m: UnclassifiedBrokerMail) => brokerMailConditionKey("fintual", m.message_id);

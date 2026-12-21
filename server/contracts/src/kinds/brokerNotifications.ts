@@ -88,11 +88,16 @@ export type BrokerNotification = z.infer<typeof brokerNotificationSchema>;
  * until a later send no longer lists it (a template now reads it) or a person resolves it by hand
  * (`brokerMailUnclassified.ts`).
  */
+/** The longest preview an unclassified mail carries. */
+export const UNCLASSIFIED_SNIPPET_MAX = 2000;
+
 export const unclassifiedBrokerMailSchema = z
   .object({
     message_id: z.string().min(1).max(512),
     occurred_at: z.iso.datetime({ offset: true }),
     subject: z.string().min(1).max(512),
+    /** The mail's preview as the feeder read it (null: none): the triage's rules read its amounts and shares. */
+    snippet: z.string().min(1).max(UNCLASSIFIED_SNIPPET_MAX).nullable(),
     /** The subject names money or a trade (an amount, «vendiste», «acciones», …): a missed movement is likely. */
     money_words: z.boolean(),
   })

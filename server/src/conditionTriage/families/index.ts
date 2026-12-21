@@ -18,6 +18,7 @@ import { bankBalanceFamily } from "./bankBalance.js";
 import { bankCupoFamily } from "./bankCupo.js";
 import { brokerBalanceFamily } from "./brokerBalance.js";
 import { brokerHoldingFamily } from "./brokerHolding.js";
+import { brokerMailFamily } from "./brokerMail.js";
 import { cardHistoryFamily } from "./cardHistory.js";
 import { cacheWarmFamily } from "./cacheWarm.js";
 import { checkFailedFamily } from "./checkFailed.js";
@@ -61,6 +62,7 @@ const MODULES: Partial<Record<TriageFamily, FamilyEntry>> = {
   "grocery-receipt:": entry(groceryReceiptFamily),
   "ingest-unit:": entry(ingestUnitFamily),
   "reminder:": entry(reminderFamily),
+  "broker-mail:": entry(brokerMailFamily),
 };
 
 /** The module of a family that has none of its own: no rule, so the «no coded rule fits» finding. */

@@ -8,6 +8,8 @@ CREATE TABLE broker_mail_unclassified (
   broker TEXT NOT NULL CHECK (broker IN ('fintual', 'racional')),
   message_id TEXT NOT NULL,
   subject TEXT NOT NULL,
+  -- The mail's preview (null: none), read by the triage's rules (families/brokerMail.ts).
+  snippet TEXT,
   occurred_at TEXT NOT NULL,
   notified_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (broker, message_id)

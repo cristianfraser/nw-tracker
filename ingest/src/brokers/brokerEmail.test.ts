@@ -506,13 +506,14 @@ describe("brokerEmail — mail no template reads", () => {
     const sale = { message_id: "<s>", sender: FINTUAL, subject: "Te devolvimos US $ 12,30 de comisión", date: "2026-12-21T14:35:00Z" };
     const scan = scanBrokerEmails([
       sale,
-      { ...sale },
+      { ...sale, snippet: "Te devolvimos la comisión de tu compra" },
       { message_id: "<m>", sender: FINTUAL, subject: "Una novedad para ti", date: "2026-12-20T10:00:00Z" },
       { message_id: "<r>", sender: RACIONAL, subject: "Otra novedad", date: "2026-12-20T10:00:00Z" },
     ]);
     expect(unclassifiedFromScan(scan, "fintual")).toEqual([
-      { message_id: "<m>", occurred_at: "2026-12-20T10:00:00.000Z", subject: "Una novedad para ti", money_words: false },
-      { message_id: "<s>", occurred_at: "2026-12-21T14:35:00.000Z", subject: sale.subject, money_words: true },
+      { message_id: "<m>", occurred_at: "2026-12-20T10:00:00.000Z", subject: "Una novedad para ti", snippet: null, money_words: false },
+      // Its copies collapse to one, keeping the longer preview.
+      { message_id: "<s>", occurred_at: "2026-12-21T14:35:00.000Z", subject: sale.subject, snippet: "Te devolvimos la comisión de tu compra", money_words: true },
     ]);
     expect(unclassifiedFromScan(scan, "racional").map((u) => u.message_id)).toEqual(["<r>"]);
   });

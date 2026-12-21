@@ -5,6 +5,7 @@ import {
   parseUsNumber,
   type BrokerNotification,
   type UnclassifiedBrokerMail,
+  UNCLASSIFIED_SNIPPET_MAX,
 } from "nw-tracker-contracts";
 
 /**
@@ -938,9 +939,10 @@ export type BrokerEmailScan = {
   /**
    * Mail from a broker whose subject matched nothing. Almost always marketing — but a NEW
    * transactional template would land here too, and silently ignoring it is how a movement
-   * goes missing. Reported so a changed template is noticed rather than assumed benign.
+   * goes missing. Reported so a changed template is noticed rather than assumed benign. Each
+   * carries its preview, which the triage's rules read for amounts and shares.
    */
-  unrecognised: BrokerEmailEvent[];
+  unrecognised: (BrokerEmailEvent & { snippet: string })[];
 };
 
 /** Fields whose presence makes one parse of the same mail richer than another. */
@@ -991,7 +993,9 @@ export function scanBrokerEmails(inputs: readonly BrokerEmailInput[]): BrokerEma
   return {
     events,
     transactions: collapseBrokerEmailEventsByMessageId(events.filter((e) => e.is_transaction)),
-    unrecognised: events.filter((e) => e.broker != null && e.kind === "other"),
+    unrecognised: events.flatMap((e, i) =>
+      e.broker != null && e.kind === "other" ? [{ ...e, snippet: normalizeSubject(String(inputs[i]?.snippet ?? "")) }] : []
+    ),
   };
 }
 
@@ -1054,6 +1058,9 @@ export function toBrokerNotification(e: BrokerEmailEvent): BrokerNotification {
 export function unclassifiedFromScan(scan: BrokerEmailScan, broker: BrokerName): UnclassifiedBrokerMail[] {
   const byId = new Map<string, UnclassifiedBrokerMail>();
   for (const e of scan.unrecognised) {
+    // Copies of one mail across scans: the longest preview wins (the snippet cap changed over time).
+    const prev = byId.get(e.message_id ?? "");
+    if (prev != null && (prev.snippet ?? "").length >= e.snippet.length) continue;
     if (e.broker !== broker) continue;
     if (!e.message_id) throw new Error(`Broker e-mail «${e.subject}» has no Message-ID`);
     const occurred = new Date(e.occurred_at);
@@ -1062,6 +1069,7 @@ export function unclassifiedFromScan(scan: BrokerEmailScan, broker: BrokerName):
       message_id: e.message_id,
       occurred_at: occurred.toISOString(),
       subject: e.subject.slice(0, 512),
+      snippet: e.snippet === "" ? null : e.snippet.slice(0, UNCLASSIFIED_SNIPPET_MAX),
       money_words: subjectNamesMoney(e.subject),
     });
   }
