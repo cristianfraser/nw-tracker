@@ -147,7 +147,13 @@
   white-space: nowrap;
 }
 
+/* The city runs right from the time's left edge, which sits about half the part from its right
+   edge: capped there with «…», so a long label never runs into the next clock. */
 .row .city {
+  flex: none;
+  max-width: 50cqi;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: clamp(var(--font-size-card-label), 7cqi, 0.85rem);
 }
 
@@ -192,11 +198,12 @@
   padding-right: 1.5rem;
 }
 
-/* The clocks at their widest, unseen, for the fit test. */
+/* The clocks at their widest, unseen, for the fit test. Anchored right: when they do not fit they
+   spill past the left edge, which never widens the page (past the right edge it scrolls sideways). */
 .measure {
   position: absolute;
   top: 0;
-  left: 0;
+  right: 0;
   display: flex;
   visibility: hidden;
   pointer-events: none;
@@ -219,6 +226,11 @@
   height: 1em;
 }
 
+/* Capped with «…» (the fit test measures the same cap), so one long label cannot alone push the
+   line into its marquee. */
 .line .city {
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text);
 }
