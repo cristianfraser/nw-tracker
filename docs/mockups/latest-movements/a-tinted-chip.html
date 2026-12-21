@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A · Tinted amount chip</title>
+<style>
+/* base.css, inlined so the file renders alone */
+/* Shared base for the «Últimos movimientos» mockups: the app's own tokens (client/src/styles/tokens.css)
+   and the row's current grid (CreditCardExpenseLinesTable.module.css). Each mockup links this file
+   and adds its own <style>. The app is dark only. */
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
+
+:root {
+  color-scheme: dark;
+  --bg: #0c0f14;
+  --surface: #141a22;
+  --surface2: #1c2430;
+  --border: #2a3544;
+  --text: #e8edf4;
+  --muted: #8b98a8;
+  --accent: #3d9cf9;
+  --accent-dim: #2563a8;
+  --positive: #34d399;
+  --negative: #f87171;
+  --estimate: #f59e0b;
+  --font-size-card-label: 0.75rem;
+  --font-size-card-meta: 0.72rem;
+  --font-size-caption: 0.78rem;
+  --font-size-prose-sm: 0.8rem;
+  --font-size-table: 0.82rem;
+  --font-size-ui: 0.9rem;
+  --font-size-section-title: 1.05rem;
+  --card-radius: 5px;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 1.5rem 1rem 3rem;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: var(--font-size-ui);
+  line-height: 1.4;
+}
+
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+
+/* Page scaffold: a title, a one-line idea, then the tile at each width side by side. */
+.mock-title { font-size: 1.15rem; font-weight: 600; margin: 0 0 0.25rem; }
+.mock-idea { color: var(--muted); font-size: var(--font-size-prose-sm); margin: 0 0 1.25rem; max-width: 60rem; }
+.mock-stage { display: flex; flex-wrap: wrap; gap: 2rem; align-items: flex-start; }
+.mock-frame-label { color: var(--muted); font-size: var(--font-size-card-meta); margin: 0 0 0.4rem; }
+
+/* The tile as the dashboard draws it: no card chrome, a heading and the list. `container-type`
+   so a mockup can use the app's own breakpoints (34rem: tighter rows; 450px: display unit only). */
+.tile { container-type: inline-size; }
+.tile--rail { width: 26rem; }      /* the big-desktop rail */
+.tile--wide { width: 44rem; }      /* the Expenses page list */
+.tile--phone { width: 21.5rem; }   /* a phone, inside the page margins */
+.tile h2 { font-size: var(--font-size-section-title); font-weight: 600; margin: 0 0 0.5rem; }
+
+/* The row today (keep, change or replace). */
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto 1.75rem;
+  grid-template-areas:
+    "origin date   pills  more"
+    "origin vendor amount more"
+    "panel  panel  panel  panel";
+  align-items: center;
+  column-gap: 0.6rem;
+  row-gap: 0.25rem;
+  padding: 0.35rem 0;
+}
+.row + .row { border-top: 1px solid var(--border); }
+.origin { grid-area: origin; align-self: start; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.date { grid-area: date; font-size: var(--font-size-card-meta); white-space: nowrap; }
+.pills { grid-area: pills; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.35rem 0.6rem; min-width: 0; }
+.vendor { grid-area: vendor; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.amountCell { grid-area: amount; justify-self: end; text-align: right; }
+.amount { white-space: nowrap; font-size: var(--font-size-card-label); }
+.more { grid-area: more; display: flex; justify-content: center; color: var(--muted); }
+.panel { grid-area: panel; display: flex; flex-direction: column; gap: 0.45rem; margin-left: calc(1.5rem + 0.6rem); padding-top: 0.4rem; }
+
+/* A category / big-group pill: small, solid colour, white text (the colour is the category's own). */
+.pill { display: inline-flex; align-items: center; padding: 0.05rem 0.45rem; border-radius: 999px; font-size: 0.68rem; font-weight: 500; color: #fff; white-space: nowrap; }
+
+/* Quiet controls, as the app's ghost buttons and inputs. */
+.btn { font: inherit; font-size: var(--font-size-prose-sm); color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: var(--card-radius); padding: 0.2rem 0.55rem; cursor: pointer; }
+.btn:hover { background: var(--surface2); }
+.btn--danger { color: var(--negative); }
+.input { font: inherit; font-size: var(--font-size-prose-sm); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-radius); padding: 0.3rem 0.5rem; width: 100%; }
+</style>
+<style>
+  /* ---------- Row: same grid as base.css, the amount cell is what changes ---------- */
+  .row { padding: 0.45rem 0; }
+  .row.is-open { background: linear-gradient(to right, transparent, color-mix(in srgb, var(--surface) 70%, transparent) 2rem); }
+  .vendor { font-size: var(--font-size-table); }
+  .pills { gap: 0.3rem 0.4rem; }
+
+  .amountCell { display: inline-flex; align-items: baseline; gap: 0.35rem; justify-content: flex-end; }
+  .amount { font-size: var(--font-size-table); font-weight: 500; }
+  .amount-sub { font-size: var(--font-size-card-meta); color: var(--muted); white-space: nowrap; }
+  .cuotas { font-size: 0.62rem; color: var(--muted); vertical-align: super; margin-left: 0.2rem; font-family: "DM Sans", system-ui, sans-serif; font-weight: 500; }
+
+  /* Money in: a quiet chip tinted with --positive, a leading «+». */
+  .chip {
+    display: inline-flex; align-items: center; gap: 0.18rem;
+    padding: 0.06rem 0.45rem 0.06rem 0.38rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--positive) 13%, transparent);
+    border: 1px solid color-mix(in srgb, var(--positive) 22%, transparent);
+    color: var(--positive);
+  }
+  .chip .sign { font-weight: 600; opacity: 0.9; }
+  /* Money back (refund, credit note, annulment): same family, dashed outline, a ↩ instead of «+».
+     The chip says "money came in", the dash + glyph say "but it only undoes a purchase". */
+  .chip--back {
+    background: color-mix(in srgb, var(--positive) 7%, transparent);
+    border: 1px dashed color-mix(in srgb, var(--positive) 60%, transparent);
+  }
+  .chip--back svg { width: 0.72rem; height: 0.72rem; flex: none; }
+
+  /* Neutral: card payment, own transfer. Muted, ⇄ before the amount. */
+  .neutral { color: var(--muted); display: inline-flex; align-items: center; gap: 0.3rem; }
+  .neutral svg { width: 0.8rem; height: 0.8rem; flex: none; opacity: 0.85; }
+
+  /* The annulled purchase: still out, dimmed and struck, the «Anulada» pill says why. */
+  .annulled { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 70%, transparent); }
+
+  /* Under 450px only the display-unit value shows. */
+  .unit-only { display: none; }
+  @container (max-width: 450px) {
+    .native, .amount-sub { display: none; }
+    .unit-only { display: inline; }
+  }
+
+  /* ⋯ button with its "needs action" badge */
+  .moreBtn {
+    position: relative; display: grid; place-items: center; width: 1.6rem; height: 1.6rem;
+    border: 1px solid transparent; border-radius: var(--card-radius); background: transparent; color: var(--muted); cursor: pointer; padding: 0;
+  }
+  .moreBtn:hover, .row.is-open .moreBtn { background: var(--surface2); border-color: var(--border); color: var(--text); }
+  .moreBtn svg { width: 1rem; height: 1rem; }
+  .badge {
+    position: absolute; top: 0.1rem; right: 0.1rem; width: 0.45rem; height: 0.45rem; border-radius: 50%;
+    background: var(--negative); box-shadow: 0 0 0 2px var(--bg);
+  }
+  .row.is-open .badge { box-shadow: 0 0 0 2px var(--surface2); }
+
+  /* ---------- Expanded panel: a definition grid ---------- */
+  .panel { display: none; }
+  .row.is-open .panel { display: block; }
+  .sheet {
+    border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--surface);
+    margin: 0.25rem 0 0.3rem;
+  }
+  .suggest {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.3rem 0.6rem; align-items: center;
+    padding: 0.6rem 0.75rem;
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+    border-left: 3px solid var(--accent);
+    border-radius: var(--card-radius) var(--card-radius) 0 0;
+  }
+  .suggest-ico { color: var(--accent); display: grid; place-items: center; }
+  .suggest-ico svg { width: 1rem; height: 1rem; }
+  .suggest-kicker { font-size: var(--font-size-card-meta); color: var(--accent); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  .suggest-text { font-size: var(--font-size-prose-sm); }
+  .suggest-text .mono { font-size: var(--font-size-card-label); }
+  .suggest-actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .btn--primary { background: var(--accent-dim); border-color: var(--accent-dim); color: #fff; }
+  .btn--primary:hover { background: var(--accent); border-color: var(--accent); }
+
+  .dl { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); margin: 0; }
+  .dl > dt, .dl > dd { padding: 0.42rem 0.75rem; margin: 0; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+  .dl > dt:first-of-type, .dl > dt:first-of-type + dd { border-top: 0; }
+  .dl > dt { font-size: var(--font-size-card-meta); color: var(--muted); padding-top: 0.55rem; }
+  .dl > dd { font-size: var(--font-size-prose-sm); display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; min-width: 0; }
+  .dl .fact { color: var(--text); }
+  .dl .fact.mono { font-size: var(--font-size-card-label); }
+  .dl .yes { display: inline-flex; align-items: center; gap: 0.25rem; }
+  .dl .yes svg { width: 0.8rem; height: 0.8rem; color: var(--muted); }
+  .section-head {
+    grid-column: 1 / -1; font-size: 0.66rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em;
+    padding: 0.5rem 0.75rem 0.15rem; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--surface2) 45%, transparent);
+  }
+  .section-head:first-child { border-top: 0; border-radius: var(--card-radius) var(--card-radius) 0 0; }
+  .input--sm { width: 3.6rem; text-align: right; }
+  .input--date { width: 8.2rem; }
+  .input--grow { flex: 1 1 10rem; }
+  .addPill {
+    font: inherit; font-size: 0.68rem; font-weight: 500; color: var(--muted); background: transparent;
+    border: 1px dashed var(--border); border-radius: 999px; padding: 0.05rem 0.5rem; cursor: pointer;
+  }
+  .addPill:hover { color: var(--text); border-color: var(--muted); }
+  .hint { font-size: var(--font-size-card-meta); color: var(--muted); }
+  .danger-zone {
+    display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem;
+    padding: 0.5rem 0.75rem; border-top: 1px solid var(--border);
+  }
+  .danger-zone .hint { margin-right: auto; }
+  .btn--danger { border-color: color-mix(in srgb, var(--negative) 40%, var(--border)); display: inline-flex; align-items: center; gap: 0.3rem; }
+  .btn--danger svg { width: 0.8rem; height: 0.8rem; }
+
+  /* Narrow: label above its control, same order. */
+  @container (max-width: 450px) {
+    .panel { margin-left: 0; }
+    .dl { grid-template-columns: minmax(0, 1fr); }
+    .dl > dt { padding: 0.45rem 0.65rem 0; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+    .dl > dd { padding: 0.25rem 0.65rem 0.45rem; border-top: 0; }
+    .dl > dt:first-of-type { border-top: 0; }
+    .suggest { padding: 0.55rem 0.65rem; }
+    .suggest-actions { grid-column: 1 / -1; }
+    .suggest-actions .btn { flex: 1; }
+    .danger-zone { padding: 0.45rem 0.65rem; }
+    .danger-zone .hint { display: none; }
+  }
+
+  /* Legend + notes */
+  .legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 0 0 1.25rem; font-size: var(--font-size-card-meta); color: var(--muted); align-items: center; }
+  .legend .amount { font-size: var(--font-size-card-label); }
+  .notes { margin-top: 2rem; max-width: 60rem; font-size: var(--font-size-prose-sm); padding-left: 1.1rem; }
+  .notes li + li { margin-top: 0.35rem; }
+  .notes code { font-family: var(--font-mono); font-size: 0.75rem; color: var(--text); }
+</style>
+</head>
+<body>
+
+<h1 class="mock-title">A · Tinted amount chip</h1>
+<p class="mock-idea">Money in sits in a soft green chip with a leading «+»; refunds and annulments share the chip but with a dashed outline and a ↩, so «came back» never reads as «earned». Expenses stay plain text and neutral moves go muted with ⇄. Trade-off: the chip is the loudest thing in the row, so a list of mostly income would look busy (in this feed income is rare, so it stands out the way it should).</p>
+
+<div class="legend">
+  <span><span class="amount mono">$48.990</span> gasto</span>
+  <span><span class="amount mono chip"><span class="sign">+</span>$2.350.000</span> ingreso</span>
+  <span><span class="amount mono chip chip--back" data-back></span> reembolso / anulación</span>
+  <span><span class="amount mono neutral" data-neutral></span> neutro (pago de tarjeta, entre cuentas propias)</span>
+  <span class="muted">· <code class="mono">direction</code> y monto absoluto vienen del servidor</span>
+</div>
+
+<div class="mock-stage">
+  <div><p class="mock-frame-label">Lista ancha (≈700 px)</p><div class="tile tile--wide"><h2>Últimos movimientos</h2><div class="list" data-open="1,3"></div></div></div>
+  <div><p class="mock-frame-label">Teléfono (≈345 px)</p><div class="tile tile--phone"><h2>Últimos movimientos</h2><div class="list" data-open="1,3"></div></div></div>
+  <div><p class="mock-frame-label">Rail de escritorio grande (≈415 px)</p><div class="tile tile--rail"><h2>Últimos movimientos</h2><div class="list" data-open=""></div></div></div>
+</div>
+
+<ul class="notes muted">
+  <li><strong>Shared row change.</strong> The amount cell renders from the server's <code>direction</code> (<code>in</code> / <code>out</code> / <code>neutral</code>) plus a <code>kind</code> for money back (<code>refund</code> / <code>credit_note</code> / <code>annulment</code>); every expense list using the row gets the chip, ⇄ and absolute amounts. No minus, no parentheses anywhere.</li>
+  <li><strong>Why a dashed chip, not a «Reembolso» tag.</strong> The tag would be a third pill competing with category and big group, wrap first on a phone, and sit far from the number it qualifies. The dash + ↩ stay on the amount itself at every width, cost no space, and survive colour-blindness (shape and glyph, not hue). Rows 3 and 8 already name the event in their text/pill; the chip only has to say «not income». The ↩ also carries <code>aria-label="Reembolso"</code> / «Anulación».</li>
+  <li><strong>Panel.</strong> A two-column definition grid (label → control or fact), grouped «Detalle» (read-only) then «Editar»; a pending suggestion is the highlighted first line with the primary action; destructive actions sit alone in the last strip. Under 450 px the grid stacks label over control in the same order.</li>
+  <li><strong>Annulled purchase (row 9)</strong> stays out, dimmed and struck through; its «Anulada 2026-11-22» pill pairs it with row 8's dashed chip. Open question: drop the strike and rely on the pill?</li>
+  <li><strong>Open questions.</strong> Should the display-unit value of a foreign income (row 10) go inside the chip? Here it sits outside, muted, so the chip holds one number. Does the red ⋯ dot also deserve a short «Revisar» text on wide lists?</li>
+</ul>
+
+<script>
+const ICON = {
+  card: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg>',
+  bank: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M2 6 8 2.5 14 6H2Z"/><path d="M3.5 6.5v5M6.5 6.5v5M9.5 6.5v5M12.5 6.5v5M2 13.5h12"/></svg>',
+  more: '<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>',
+  back: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5 2 5l2.5 2.5"/><path d="M2 5h5a3 3 0 0 1 0 6H5.5"/></svg>',
+  swap: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h9M8.5 2l2.5 2.5L8.5 7"/><path d="M12 9.5H3M5.5 7 3 9.5 5.5 12"/></svg>',
+  spark: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M3.4 3.4l2 2M10.6 10.6l2 2M3.4 12.6l2-2M10.6 5.4l2-2"/></svg>',
+  trash: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2 3.5h10M5.5 3.5V2h3v1.5M3.5 3.5l.6 8.5h5.8l.6-8.5"/></svg>',
+  check: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5 5 9l4.5-6"/></svg>',
+};
+
+// direction: in | out | neutral. kind: income | refund | annulment | annulled (server-sent; client only picks).
+const ROWS = [
+  { n:1,  date:"2026-11-27", origin:"card",  name:"Supermercado Los Robles", pills:[["Supermercado","#15803d"]], native:"$48.990", dir:"out" },
+  { n:2,  date:"2026-11-27", origin:"bank",  name:"Transf. de Constructora Andina SpA", pills:[["Sueldo","#0e7490"]], native:"$2.350.000", dir:"in", kind:"income" },
+  { n:3,  date:"2026-11-26", origin:"card",  name:"Reembolso de Tienda Aurora", pills:[["Compras","#7c3aed"]], native:"$84.800", dir:"in", kind:"refund", needs:true },
+  { n:4,  date:"2026-11-25", origin:"card",  name:"Musicbox", pills:[["Suscripciones","#be185d"]], native:"US$7,99", unit:"$7.530", dir:"out" },
+  { n:5,  date:"2026-11-24", origin:"bank",  name:"Pago Santander ·0000 · desde Cuenta corriente", pills:[["Pago de tarjeta","#475569"]], native:"$612.300", dir:"neutral" },
+  { n:6,  date:"2026-11-23", origin:"bank",  name:"Transf. a Cuenta de ahorro", pills:[["No cuenta","#475569"]], native:"$300.000", dir:"neutral" },
+  { n:7,  date:"2026-11-22", origin:"card",  name:"Electro Sur", pills:[["Hogar","#b45309"],["Mudanza","#1d4ed8"]], native:"$540.000", cuotas:"6 cuotas", dir:"out" },
+  { n:8,  date:"2026-11-22", origin:"card",  name:"Librería Pampa", pills:[["Anulación","#6b7280"]], native:"$19.990", dir:"in", kind:"annulment" },
+  { n:9,  date:"2026-11-20", origin:"card",  name:"Librería Pampa", pills:[["Anulada 2026-11-22","#6b7280"],["Libros","#4d7c0f"]], native:"$19.990", dir:"out", kind:"annulled" },
+  { n:10, date:"2026-11-19", origin:"bank",  name:"Transf. de Northwind LLC", pills:[["Sueldo","#0e7490"]], native:"US$1.200,00", unit:"$1.129.000", dir:"in", kind:"income" },
+];
+
+function value(r) {
+  // Wide: own currency first, display unit muted beside it. <450px: display unit only.
+  if (!r.unit) return `<span>${r.native}</span>`;
+  return `<span class="native">${r.native}</span><span class="unit-only">${r.unit}</span>`;
+}
+function amountCell(r) {
+  const sub = r.unit ? `<span class="amount-sub mono">(${r.unit})</span>` : "";
+  const cuotas = r.cuotas ? `<sup class="cuotas">${r.cuotas}</sup>` : "";
+  let main;
+  if (r.dir === "in" && r.kind === "income") {
+    main = `<span class="amount mono chip"><span class="sign" aria-hidden="true">+</span>${value(r)}</span>`;
+  } else if (r.dir === "in") {
+    const label = r.kind === "annulment" ? "Anulación" : "Reembolso";
+    main = `<span class="amount mono chip chip--back"><span role="img" aria-label="${label}" title="${label}" style="display:contents">${ICON.back}</span>${value(r)}</span>`;
+  } else if (r.dir === "neutral") {
+    main = `<span class="amount mono neutral"><span role="img" aria-label="Neutro" title="Entre cuentas propias" style="display:contents">${ICON.swap}</span>${value(r)}</span>`;
+  } else {
+    main = `<span class="amount mono${r.kind === "annulled" ? " annulled" : ""}">${value(r)}${cuotas}</span>`;
+  }
+  // Display-unit value sits outside the chip so the chip holds one number.
+  return `<div class="amountCell">${main}${sub}</div>`;
+}
+
+function panelPurchase() {
+  return `<div class="sheet">
+    <dl class="dl">
+      <div class="section-head">Detalle</div>
+      <dt>Tarjeta</dt><dd><span class="fact">Santander ·0000</span></dd>
+      <dt>Texto del banco</dt><dd><span class="fact mono">SUPERM LOS ROBLES STGO</span></dd>
+      <dt>Llegó</dt><dd><span class="fact mono">2026-11-27 21:14</span></dd>
+      <dt>Cuenta en gastos</dt><dd><span class="yes">${ICON.check}Sí</span></dd>
+      <div class="section-head">Editar</div>
+      <dt>Nota</dt><dd><input class="input input--grow" placeholder="Agregar nota"></dd>
+      <dt>Grupo</dt><dd><button class="addPill">+ Agregar</button></dd>
+      <dt>Pasar a cuotas</dt><dd><input class="input input--sm mono" inputmode="numeric" placeholder="6"><span class="hint">cuotas</span><button class="btn">Confirmar</button></dd>
+      <dt>Dividir</dt><dd><button class="btn">Dividir en partes</button></dd>
+      <dt>Marcar anulada</dt><dd><input class="input input--date mono" placeholder="AAAA-MM-DD"><button class="btn">Confirmar</button></dd>
+    </dl>
+    <div class="danger-zone"><span class="hint">Borra la línea del gasto y de la tarjeta.</span><button class="btn btn--danger">${ICON.trash}Eliminar línea</button></div>
+  </div>`;
+}
+function panelRefund() {
+  return `<div class="sheet">
+    <div class="suggest">
+      <span class="suggest-ico">${ICON.spark}</span>
+      <span class="suggest-kicker">¿Reembolsa esta compra?</span>
+      <span></span>
+      <span class="suggest-text">Reembolso de Tienda Aurora, <span class="mono">2026-11-18</span>, <span class="mono">$84.800</span></span>
+      <div class="suggest-actions"><button class="btn btn--primary">Confirmar</button><button class="btn">Otra compra…</button></div>
+    </div>
+    <dl class="dl">
+      <dt>Nota</dt><dd><input class="input input--grow" placeholder="Agregar nota"></dd>
+    </dl>
+    <div class="danger-zone"><span class="hint">Borra la línea del gasto y de la tarjeta.</span><button class="btn btn--danger">${ICON.trash}Eliminar línea</button></div>
+  </div>`;
+}
+
+function rowHtml(r, open) {
+  const pills = r.pills.map(([t, c]) => `<span class="pill" style="background:${c}">${t}</span>`).join("");
+  const panel = r.n === 3 ? panelRefund() : panelPurchase();
+  return `<div class="row${open ? " is-open" : ""}" data-n="${r.n}">
+    <span class="origin" title="${r.origin === "card" ? "Tarjeta" : "Cuenta corriente"}">${ICON[r.origin]}</span>
+    <span class="date mono muted">${r.date}</span>
+    <span class="pills">${pills}</span>
+    <span class="vendor" title="${r.name}">${r.name}</span>
+    ${amountCell(r)}
+    <span class="more"><button class="moreBtn" aria-label="Más acciones" aria-expanded="${open}">${ICON.more}${r.needs ? '<span class="badge" aria-label="Requiere acción"></span>' : ""}</button></span>
+    <div class="panel">${panel}</div>
+  </div>`;
+}
+
+document.querySelectorAll(".list").forEach(list => {
+  const open = new Set(list.dataset.open.split(",").filter(Boolean).map(Number));
+  list.innerHTML = ROWS.map(r => rowHtml(r, open.has(r.n))).join("");
+});
+document.addEventListener("click", e => {
+  const b = e.target.closest(".moreBtn");
+  if (!b) return;
+  const row = b.closest(".row");
+  row.classList.toggle("is-open");
+  b.setAttribute("aria-expanded", row.classList.contains("is-open"));
+});
+// Legend samples
+document.querySelector("[data-back]").innerHTML = ICON.back + "$84.800";
+document.querySelector("[data-neutral]").innerHTML = ICON.swap + "$612.300";
+</script>
+</body>
+</html>

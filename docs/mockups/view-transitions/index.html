@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>nw-tracker — page-to-page View Transition candidates</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  color-scheme: dark;
+  --bg:#0c0f14; --surface:#141a22; --surface2:#1c2430; --sidebar-bg:color-mix(in srgb,var(--surface) 30%,var(--bg));
+  --border:#2a3544; --text:#e8edf4; --muted:#8b98a8; --accent:#3d9cf9; --positive:#34d399; --negative:#f87171;
+  --font-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --ease:cubic-bezier(0.2,0,0,1);
+  --dur:240ms;
+  --slow:1;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 0.9rem/1.4 "DM Sans",system-ui,sans-serif;padding:1.5rem 1.5rem 6rem}
+h1{font-size:1.3rem;margin:0 0 .3rem}
+.lead{color:var(--muted);max-width:60rem;margin:0 0 1rem}
+.global{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);padding:.6rem 0;margin-bottom:1rem;border-bottom:1px solid var(--border);display:flex;gap:1.2rem;flex-wrap:wrap;align-items:center;color:var(--muted);font-size:.82rem}
+label{display:inline-flex;gap:.35rem;align-items:center;cursor:pointer}
+section.cand{margin:0 0 2.5rem;max-width:62rem}
+section.cand h2{font-size:1.05rem;margin:0 0 .15rem}
+.cap{color:var(--muted);margin:0 0 .6rem;font-size:.85rem}
+.note{margin:.55rem 0 0;font-size:.8rem;color:var(--muted);border-left:2px solid var(--accent);padding-left:.6rem}
+.ctl{display:flex;gap:.6rem;align-items:center;margin-bottom:.6rem;font-size:.82rem;color:var(--muted);flex-wrap:wrap}
+button{font:inherit;font-size:.82rem;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:.3rem .8rem;cursor:pointer}
+button:hover{border-color:var(--accent)}
+
+/* --- stage: sidebar strip + content --- */
+.stage{display:grid;grid-template-columns:7.5rem 1fr;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg);min-height:21rem}
+.side{background:var(--sidebar-bg);border-right:1px solid var(--border);padding:.8rem .6rem;display:flex;flex-direction:column;gap:.15rem;font-size:.8rem;color:var(--muted)}
+.side b{color:var(--text);font-size:.9rem;letter-spacing:-.02em;margin-bottom:.6rem}
+.side span{padding:.2rem .4rem;border-radius:4px}
+.side span.on{color:var(--text);background:var(--surface2)}
+.main{padding:1rem 1.1rem;position:relative;min-width:0}
+.view[hidden]{display:none}
+
+/* --- app look: no-chrome cards, pills, mono figures --- */
+.pill{display:inline-block;padding:.35rem .75rem;background:var(--surface2);border-radius:999px;font-size:.8rem;color:var(--muted);white-space:nowrap}
+.mono{font-family:var(--font-mono)}
+.row4{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}
+.card{display:flex;flex-direction:column;gap:.45rem;min-width:0;padding:.15rem .35rem}
+.card[data-go]{cursor:pointer}
+.card[data-go]:hover .pill{color:var(--text)}
+.card .bal{font:600 1.2rem var(--font-mono);letter-spacing:-.02em;margin-top:.15rem;width:max-content}
+.metrics{display:flex;flex-direction:column;gap:.15rem;font-size:.72rem;width:100%}
+.metrics div{display:flex;justify-content:space-between;gap:.5rem;border-top:1px solid color-mix(in srgb,var(--border) 60%,transparent);padding-top:.15rem}
+.metrics span:first-child{color:var(--muted)}
+.metrics span:last-child{font-family:var(--font-mono)}
+.pos{color:var(--positive)} .neg{color:var(--negative)}
+.page-title{font-size:1.45rem;font-weight:600;letter-spacing:-.02em;margin:0 0 .8rem;width:max-content;max-width:100%}
+.hero{display:flex;flex-direction:column;gap:.5rem;max-width:21rem;padding:.15rem .35rem}
+.hero .bal{font:600 2.1rem var(--font-mono);letter-spacing:-.03em;width:max-content}
+.hero .metrics{font-size:.8rem}
+.hero .sub{color:var(--muted);font-size:.8rem}
+.herorow{display:grid;grid-template-columns:21rem 1fr;gap:1.5rem;align-items:start}
+.spark{height:70px;border-radius:4px;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 22%,transparent),transparent);position:relative;overflow:hidden}
+.spark::after{content:"";position:absolute;inset:0;background:linear-gradient(170deg,transparent 40%,var(--accent) 40.6%,transparent 42%,transparent 100%);opacity:.6}
+.sec{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:1.2rem 0 .5rem}
+
+/* tables / rows */
+table.t{width:100%;border-collapse:collapse;font-size:.82rem}
+.t th{font-weight:500;color:var(--muted);text-align:left;font-size:.72rem;padding:.25rem .4rem;border-bottom:1px solid var(--border)}
+.t td{padding:.38rem .4rem;border-bottom:1px solid color-mix(in srgb,var(--border) 55%,transparent)}
+.t td.r,.t th.r{text-align:right;font-family:var(--font-mono)}
+.t tr[data-go]{cursor:pointer}
+.t tr[data-go]:hover td{background:var(--surface)}
+.t .nm{display:inline-block;width:max-content}
+
+/* treemap */
+.tm{display:grid;grid-template-columns:1.6fr 1fr 1fr;grid-template-rows:repeat(3,4.2rem);gap:3px;height:calc(3*4.2rem + 6px)}
+.tile{position:relative;padding:.4rem .5rem;border-radius:3px;cursor:pointer;overflow:hidden;font-size:.78rem}
+.tile .lbl{display:inline-block;font-weight:600;width:max-content}
+.tile .v{font:.7rem var(--font-mono);opacity:.8;display:block}
+.tile:hover{filter:brightness(1.15)}
+.tile.inv{grid-row:1/4;background:color-mix(in srgb,#3d9cf9 38%,var(--bg))}
+.tile.jub{grid-row:1/3;grid-column:2/4;background:color-mix(in srgb,#a78bfa 34%,var(--bg))}
+.tile.inm{background:color-mix(in srgb,#34d399 30%,var(--bg))}
+.tile.caj{background:color-mix(in srgb,#f59e0b 30%,var(--bg))}
+.tile.cri{grid-column:3;grid-row:3;display:none}
+
+/* upcoming rows */
+.up{display:flex;flex-direction:column}
+.up .r{display:grid;grid-template-columns:5.5rem 1fr auto;gap:.8rem;align-items:center;padding:.45rem .35rem;border-bottom:1px solid color-mix(in srgb,var(--border) 55%,transparent);cursor:pointer;font-size:.82rem}
+.up .r:hover{background:var(--surface)}
+.up .r .d{font-family:var(--font-mono);color:var(--muted);font-size:.76rem}
+.up .r .a{font-family:var(--font-mono)}
+.up .nm{display:inline-block;width:max-content}
+
+/* page-enter section */
+.ticker{height:26px;background:var(--surface);border-bottom:1px solid var(--border);font:.7rem/26px var(--font-mono);color:var(--muted);white-space:nowrap;overflow:hidden;padding-left:.6rem}
+.ticker i{font-style:normal;margin-right:1.2rem}
+.pg{padding:0}
+.pgwrap{display:grid;grid-template-rows:auto 1fr;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg);min-height:22rem}
+.pgwrap .stage{border:0;border-radius:0;min-height:0}
+.side span[data-pg]{cursor:pointer}
+.side span[data-pg]:hover{color:var(--text)}
+.content{min-height:15rem}
+
+/* --- View Transition rules --- */
+::view-transition-old(root),::view-transition-new(root){animation:none}
+::view-transition-group(root){animation:none}
+::view-transition-group(*){animation-duration:calc(var(--dur) * var(--slow));animation-timing-function:var(--ease)}
+::view-transition-old(*),::view-transition-new(*){animation-duration:calc(var(--dur) * var(--slow));animation-timing-function:var(--ease)}
+/* named-pair text: keep glyph height, only the width follows the group */
+html.vt-crisp::view-transition-old(*.hero),html.vt-crisp::view-transition-new(*.hero){height:100%;width:100%;object-fit:none;object-position:top left}
+html.vt-cover::view-transition-old(*.hero),html.vt-cover::view-transition-new(*.hero){height:100%;width:100%;object-fit:cover;object-position:top left}
+/* reduced motion: only a short cross-fade of the whole page */
+html.vt-reduce::view-transition-old(root){animation:vt-out calc(120ms * var(--slow)) linear both}
+html.vt-reduce::view-transition-new(root){animation:vt-in calc(120ms * var(--slow)) linear both}
+@keyframes vt-out{to{opacity:0}} @keyframes vt-in{from{opacity:0}}
+/* page content cross-fade (variant c): the group does not move, 150 ms opacity only */
+::view-transition-group(pagecontent){animation:none}
+::view-transition-old(pagecontent){animation:vt-out calc(150ms * var(--slow)) linear both;mix-blend-mode:normal}
+::view-transition-new(pagecontent){animation:vt-in calc(150ms * var(--slow)) linear both;mix-blend-mode:normal}
+</style>
+</head>
+<body>
+<h1>Page-to-page View Transition candidates</h1>
+<p class="lead">Invented data, simplified shell (sidebar strip + target and neighbours). Every candidate: <b>Play</b> runs the forward navigation, <b>Back</b> the reverse, and "No transition" swaps instantly. You can also click the highlighted element itself. Needs Chrome/Edge 111+ (same-document view transitions). Only the named shared elements animate; the root cross-fade is off, so everything else swaps instantly.</p>
+<div class="global">
+  <label><input type="checkbox" id="slow"> Slow motion (x4)</label>
+  <span id="reducedState"></span>
+  <label><input type="checkbox" id="forceReduce"> Simulate reduced motion</label>
+</div>
+<div id="app"></div>
+
+<script>
+/* ---------- helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const rows = r => `<div class="metrics">${r.map(([a, b, c]) => `<div><span>${a}</span><span class="${c || ""}">${b}</span></div>`).join("")}</div>`;
+const M = [["Hoy", "+0,4 %", "pos"], ["Mes", "+2,1 %", "pos"], ["Año", "+9,8 %", "pos"]];
+const stripCard = (o) => `<div class="card" ${o.go ? 'data-go' : ''} data-id="${o.id || ''}">
+  <div data-m="title"><span class="pill">${o.name}</span></div>
+  <div class="bal" data-m="bal">${o.bal}</div>
+  <div data-m="rows">${rows(o.rows || M)}</div></div>`;
+const side = (on) => `<div class="side"><b>nw·tracker</b>${["Inicio", "Inversiones", "Inmuebles", "Pasivos", "Flujos", "Ajustes"].map(n => `<span class="${n === on ? "on" : ""}">${n}</span>`).join("")}</div>`;
+const heroCard = (bal, r, sub) => `<div class="hero" data-m="hero"><div class="bal" data-m="bal">${bal}</div>${sub ? `<div class="sub">${sub}</div>` : ""}<div data-m="rows">${rows(r || M)}</div><div class="spark"></div></div>`;
+const title = t => `<h1 class="page-title" data-m="title">${t}</h1>`;
+
+/* ---------- candidates ---------- */
+const C = [];
+
+C.push({
+  id: "c1", h: "1. Home strip bucket card → group page hero",
+  cap: "Click \"Inversiones\" in the 4-up strip. Pill becomes the page title, balance becomes the hero balance, the metric rows become the hero rows.",
+  note: "Looks good: the balance and rows travel a short distance and the eye follows them. Awkward: a small pill (0.8rem, with background) becoming a 1.45rem title scales its snapshot up, so the text is briefly soft and the pill's background cross-fades away; the hero balance grows 1.2 → 2.1rem, same softness.",
+  sideOn: "Inicio", crisp: false,
+  src: `<div class="row4">${stripCard({ go: 1, name: "Inversiones", bal: "$ 84.210.500" })}${stripCard({ name: "Inmuebles", bal: "$ 61.800.000", rows: [["Hoy", "0,0 %"], ["Mes", "+0,3 %", "pos"], ["Año", "+3,1 %", "pos"]] })}${stripCard({ name: "Caja", bal: "$ 7.355.120", rows: [["Hoy", "0,0 %"], ["Mes", "−0,2 %", "neg"], ["Año", "+1,0 %", "pos"]] })}${stripCard({ name: "Pasivos", bal: "−$ 38.940.000", rows: [["Cuota", "$ 412.300"], ["Resta", "212 m"], ["Tasa", "4,1 %"]] })}</div>
+  <div class="sec">Flujos del mes</div><div class="spark" style="height:90px"></div>`,
+  dst: `${title("Inversiones")}<div class="herorow">${heroCard("$ 84.210.500", M, "Acciones, fondos y cripto")}<div class="spark" style="height:150px"></div></div>
+  <div class="sec">Cuentas</div><table class="t"><tr><th>Cuenta</th><th class="r">Valor</th></tr><tr><td>Broker USA</td><td class="r">$ 41.200.000</td></tr><tr><td>Fondos mutuos</td><td class="r">$ 28.010.500</td></tr><tr><td>Cripto</td><td class="r">$ 15.000.000</td></tr></table>`
+});
+
+C.push({
+  id: "c2", h: "2. Group page child card → child group page hero",
+  cap: "Same mechanics one level down: the hero stays in place while the page below is a child bucket (\"Broker USA\"). Click the first child card.",
+  note: "Looks good, and a bit better than 1: the title is already a title-sized element above, so the title-to-title morph is a small slide + cross-fade rather than a pill growing. Awkward: the parent hero disappears instantly (root fade off), which reads as a pop next to the moving figures.",
+  sideOn: "Inversiones", crisp: false,
+  src: `<h1 class="page-title" style="opacity:1">Inversiones</h1><div class="herorow">${heroCard("$ 84.210.500", M)}<div class="spark" style="height:150px"></div></div>
+  <div class="sec">Grupos</div><div class="row3">${stripCard({ go: 1, name: "Broker USA", bal: "$ 41.200.000" })}${stripCard({ name: "Fondos mutuos", bal: "$ 28.010.500" })}${stripCard({ name: "Cripto", bal: "$ 15.000.000" })}</div>`,
+  dst: `${title("Broker USA")}<div class="herorow">${heroCard("$ 41.200.000", [["Hoy", "+0,6 %", "pos"], ["Mes", "+2,8 %", "pos"], ["Año", "+12,4 %", "pos"]], "Acciones y ETF")}<div class="spark" style="height:150px"></div></div>
+  <div class="sec">Posiciones</div><table class="t"><tr><th>Ticker</th><th class="r">Valor</th></tr><tr><td>VTI</td><td class="r">$ 19.800.000</td></tr><tr><td>QQQ</td><td class="r">$ 12.400.000</td></tr><tr><td>AAPL</td><td class="r">$ 9.000.000</td></tr></table>`
+});
+
+C.push({
+  id: "c3", h: "3. Summary-hub card next to the hero → the hub's own page",
+  cap: "On the Inicio page the hero (Patrimonio) has a hub card beside it (\"Flujos\"). Click the hub card; it becomes the hero of its page.",
+  note: "Looks good: card → hero is the clearest \"this became that\" case, and both are title-less cards so little text reflows. Awkward: the old hero on the left vanishes with no animation, and the right-hand card jumps to the left column, which is a longer travel.",
+  sideOn: "Inicio", crisp: false,
+  src: `<div class="herorow" style="grid-template-columns:19rem 14rem;gap:2rem"><div class="hero" style="max-width:none"><div class="bal" style="font-size:2.1rem">$ 153.4 M</div><div class="sub">Patrimonio neto</div>${rows(M)}</div>
+  <div class="card" data-go><div data-m="title"><span class="pill">Flujos</span></div><div class="bal" data-m="bal">+$ 1.284.000</div><div data-m="rows">${rows([["Ingresos", "$ 3.900.000", "pos"], ["Gastos", "$ 2.616.000", "neg"], ["Ahorro", "32 %"]])}</div></div></div><div class="sec">Últimos movimientos</div><div class="spark" style="height:80px"></div>`,
+  dst: `${title("Flujos")}<div class="herorow">${heroCard("+$ 1.284.000", [["Ingresos", "$ 3.900.000", "pos"], ["Gastos", "$ 2.616.000", "neg"], ["Ahorro", "32 %"]], "Neto del mes")}<div class="spark" style="height:150px"></div></div><div class="sec">Por categoría</div><table class="t"><tr><th>Categoría</th><th class="r">Monto</th></tr><tr><td>Supermercado</td><td class="r">$ 612.000</td></tr><tr><td>Arriendo</td><td class="r">$ 900.000</td></tr></table>`
+});
+
+const acct = (name, bal, a) => `<tr data-go="${a}"><td><span class="nm" data-m="title">${name}</span></td><td class="r"><span data-m="bal" style="display:inline-block">${bal}</span></td><td class="r pos">+2,3 %</td></tr>`;
+C.push({
+  id: "c4", h: "4. Strip accounts summary table row → account page",
+  cap: "Click a row (e.g. \"Broker USA\"). The account name morphs into the page title; the value into the hero balance.",
+  note: "Looks good for the name: a 0.82rem table cell label growing into a title is the same size jump as 1 but with no pill background, so it reads cleaner. Awkward: right-aligned table figures fly across to a left-aligned hero, so the balance crosses the page diagonally; only worthwhile if the name alone is named.",
+  sideOn: "Inicio", crisp: false,
+  src: `<div class="sec" style="margin-top:0">Cuentas</div><table class="t"><tr><th>Cuenta</th><th class="r">Valor</th><th class="r">Mes</th></tr>${acct("Broker USA", "$ 41.200.000")}${acct("Fondos mutuos", "$ 28.010.500")}${acct("Cripto", "$ 15.000.000")}${acct("Cuenta corriente", "$ 4.120.300")}${acct("Ahorro", "$ 3.234.820")}</table>`,
+  dst: `${title("Broker USA")}<div class="herorow">${heroCard("$ 41.200.000", [["Hoy", "+0,6 %", "pos"], ["Mes", "+2,3 %", "pos"], ["Año", "+12,4 %", "pos"]], "Cuenta · USD")}<div class="spark" style="height:150px"></div></div><div class="sec">Movimientos</div><table class="t"><tr><th>Fecha</th><th>Detalle</th><th class="r">Monto</th></tr><tr><td>2026-12-02</td><td>Compra VTI</td><td class="r">−$ 1.200.000</td></tr><tr><td>2026-11-18</td><td>Dividendo</td><td class="r pos">$ 84.000</td></tr></table>`
+});
+
+C.push({
+  id: "c5", h: "5. Value-map treemap tile → group page",
+  cap: "Click the big \"Inversiones\" tile. The tile rectangle grows into the hero area. Choose how the snapshot is treated while it resizes.",
+  note: "Awkward by nature: the tile is wide (about 15 x 13 rem) and the hero narrow (21 x 12 rem), so a stretched snapshot visibly squashes the label; \"crisp\" (object-fit none) keeps the text unstretched but crops the colour block. The colour fade into a chrome-less hero is the best part, and it is the most dramatic of the six. Only the rectangle and label are named, so the label is the thing to watch.",
+  sideOn: "Inicio", crisp: true, extra: `<span>Tile snapshot:</span><label><input type="radio" name="tm" value="" checked> stretch (default)</label><label><input type="radio" name="tm" value="vt-crisp"> crisp (object-fit: none)</label><label><input type="radio" name="tm" value="vt-cover"> cover</label>`,
+  src: `<div class="sec" style="margin-top:0">Mapa de valor</div><div class="tm">
+  <div class="tile inv" data-go data-m="hero" data-cls="hero"><span class="lbl" data-m="title">Inversiones</span><span class="v">$ 84,2 M</span></div>
+  <div class="tile jub"><span class="lbl">Jubilación</span><span class="v">$ 38,9 M</span></div>
+  <div class="tile inm"><span class="lbl">Inmuebles</span><span class="v">$ 21,3 M</span></div>
+  <div class="tile caj"><span class="lbl">Caja</span><span class="v">$ 7,3 M</span></div></div>`,
+  dst: `${title("Inversiones")}<div class="herorow">${heroCard("$ 84.210.500", M, "Acciones, fondos y cripto")}<div class="spark" style="height:150px"></div></div><div class="sec">Cuentas</div><table class="t"><tr><td>Broker USA</td><td class="r">$ 41.200.000</td></tr><tr><td>Fondos mutuos</td><td class="r">$ 28.010.500</td></tr></table>`
+});
+
+const up = (d, n, a, go) => `<div class="r" ${go ? 'data-go' : ''}><span class="d">${d}</span><span><span class="nm" data-m="title">${n}</span></span><span class="a" data-m="bal">${a}</span></div>`;
+C.push({
+  id: "c6", h: "6. Upcoming-payments row → card / mortgage page",
+  cap: "Click the first row (\"Tarjeta Visa ·1234\"). The row name morphs into the page title, the amount into the page's main figure.",
+  note: "Looks good if only the name and amount are named: short text, short distance, clear continuity. Awkward: the row is a thin, wide list item, so unlike 1–3 there is no card shape to grow; the rest of the list vanishing instantly is more noticeable here because the surrounding rows are visually identical.",
+  sideOn: "Inicio", crisp: false,
+  src: `<div class="sec" style="margin-top:0">Próximos pagos</div><div class="up">${up("2026-12-18", "Tarjeta Visa ·1234", "$ 842.300", 1)}${up("2026-12-20", "Hipoteca depto", "UF 14,82")}${up("2026-12-26", "Tarjeta Lider ·5678", "$ 213.900")}${up("2027-01-05", "Seguro auto", "$ 48.700")}</div>`,
+  dst: `${title("Tarjeta Visa ·1234")}<div class="herorow"><div class="hero" data-m="hero"><div class="sub">Próximo pago · 2026-12-18</div><div class="bal" data-m="bal">$ 842.300</div><div>${rows([["Facturado", "$ 842.300"], ["Cupo", "$ 6.000.000"], ["Cuotas activas", "4"]])}</div></div><div class="spark" style="height:130px"></div></div><div class="sec">Movimientos del ciclo</div><table class="t"><tr><td>Supermercado</td><td class="r">$ 62.400</td></tr><tr><td>Farmacia</td><td class="r">$ 18.200</td></tr></table>`
+});
+
+/* ---------- engine ---------- */
+const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches || $("#forceReduce").checked;
+const supports = !!document.startViewTransition;
+$("#reducedState").textContent = (supports ? "" : "This browser has no document.startViewTransition: swaps will be instant. ") + (matchMedia("(prefers-reduced-motion: reduce)").matches ? "OS reduced motion is ON (fallback fade)." : "");
+$("#slow").onchange = e => document.documentElement.style.setProperty("--slow", e.target.checked ? 4 : 1);
+
+const app = $("#app");
+for (const c of C) {
+  const s = document.createElement("section"); s.className = "cand"; s.id = c.id;
+  s.innerHTML = `<h2>${c.h}</h2><p class="cap">${c.cap}</p>
+  <div class="ctl"><button data-a="play">Play</button><button data-a="back">Back</button><label><input type="checkbox" data-a="none"> No transition</label>${c.extra || ""}</div>
+  <div class="stage">${side(c.sideOn)}<div class="main"><div class="view v-src">${c.src}</div><div class="view v-dst" hidden>${c.dst}</div></div></div>
+  <p class="note"><b>Honest note:</b> ${c.note}</p>`;
+  app.appendChild(s);
+  const st = { el: s, c, trigger: null, busy: false };
+  s.addEventListener("click", e => {
+    const b = e.target.closest("button[data-a]");
+    if (b?.dataset.a === "play") go(st, $(".v-src [data-go]", s));
+    else if (b?.dataset.a === "back") back(st);
+    else { const t = e.target.closest(".v-src [data-go]"); if (t && !e.target.closest("button")) go(st, t); }
+  });
+}
+
+function pairsFor(st, trig) {
+  const dst = $(".v-dst", st.el), out = [];
+  const els = [...(trig.matches("[data-m]") ? [trig] : []), ...$$("[data-m]", trig)];
+  els.forEach(a => { const b = $(`[data-m="${a.dataset.m}"]`, dst); if (b) out.push([a, b, a.dataset.m]); });
+  return out;
+}
+function setNames(pairs, which, on, n) {
+  pairs.forEach(([a, b, k]) => { const el = which === 0 ? a : b; el.style.viewTransitionName = on ? `${n}-${k}` : ""; el.style.viewTransitionClass = on && k === "hero" ? "hero" : ""; });
+}
+function swap(st, toDst) { $(".v-src", st.el).hidden = toDst; $(".v-dst", st.el).hidden = !toDst; }
+
+async function run(st, forward) {
+  if (st.busy) return; st.busy = true;
+  const trig = st.trigger, pairs = pairsFor(st, trig), n = st.c.id;
+  const none = $('[data-a="none"]', st.el).checked;
+  const html = document.documentElement;
+  const mode = $('input[name="tm"]:checked', st.el)?.value || "";
+  html.classList.remove("vt-crisp", "vt-cover"); if (mode) html.classList.add(mode);
+  const isReduced = reduced();
+  html.classList.toggle("vt-reduce", isReduced);
+  if (none || !supports) { swap(st, forward); st.busy = false; return; }
+  const named = !isReduced;
+  if (named) setNames(pairs, forward ? 0 : 1, true, n);
+  const vt = document.startViewTransition(() => {
+    setNames(pairs, forward ? 0 : 1, false, n);
+    swap(st, forward);
+    if (named) setNames(pairs, forward ? 1 : 0, true, n);
+  });
+  try { await vt.finished; } catch {}
+  setNames(pairs, 0, false, n); setNames(pairs, 1, false, n);
+  html.classList.remove("vt-reduce"); st.busy = false;
+}
+function go(st, trig) { if (!trig || !$(".v-dst", st.el).hidden) return; st.trigger = trig; run(st, true); }
+function back(st) { if ($(".v-dst", st.el).hidden || !st.trigger) return; run(st, false); }
+
+/* ---------- page enter / exit without a shared element ---------- */
+const pages = {
+  Inicio: `<h1 class="page-title">Inicio</h1><div class="row3">${stripCard({ name: "Inversiones", bal: "$ 84.210.500" })}${stripCard({ name: "Inmuebles", bal: "$ 61.800.000" })}${stripCard({ name: "Caja", bal: "$ 7.355.120" })}</div><div class="sec">Flujos del mes</div><div class="spark" style="height:90px"></div>`,
+  Inversiones: `<h1 class="page-title">Inversiones</h1><div class="herorow">${heroCard("$ 84.210.500", M)}<div class="spark" style="height:150px"></div></div><div class="sec">Cuentas</div><table class="t"><tr><td>Broker USA</td><td class="r">$ 41.200.000</td></tr><tr><td>Fondos mutuos</td><td class="r">$ 28.010.500</td></tr></table>`,
+  Flujos: `<h1 class="page-title">Flujos</h1><div class="herorow">${heroCard("+$ 1.284.000", [["Ingresos", "$ 3.900.000", "pos"], ["Gastos", "$ 2.616.000", "neg"], ["Ahorro", "32 %"]])}<div class="spark" style="height:150px"></div></div><div class="sec">Por categoría</div><table class="t"><tr><td>Supermercado</td><td class="r">$ 612.000</td></tr><tr><td>Arriendo</td><td class="r">$ 900.000</td></tr></table>`
+};
+const pe = document.createElement("section"); pe.className = "cand"; pe.id = "pe";
+pe.innerHTML = `<h2>Page enter/exit without a shared element</h2>
+<p class="cap">Click the sidebar links (or Next). The fixed ticker and sidebar never animate; only the content area changes. Pick a variant.</p>
+<div class="ctl"><button id="peNext">Next page</button>
+<label><input type="radio" name="pe" value="a" checked> (a) instant (today)</label>
+<label><input type="radio" name="pe" value="b"> (b) 120 ms out / 160 ms in + 4px rise</label>
+<label><input type="radio" name="pe" value="c"> (c) 150 ms opacity cross-fade</label></div>
+<div class="pgwrap"><div class="ticker"><i>SPY 612,40 <b class="pos">+0,3%</b></i><i>QQQ 541,10 <b class="pos">+0,5%</b></i><i>USD/CLP 931,20</i><i>UF 39.310,55</i><i>BTC 98.420 <b class="neg">−0,8%</b></i></div>
+<div class="stage">${side("Inicio").replace(/<span class="[^"]*">(Inicio|Inversiones|Flujos)<\/span>/g, (m, n) => `<span data-pg="${n}" class="${n === "Inicio" ? "on" : ""}">${n}</span>`)}<div class="main"><div class="content" id="peContent">${pages.Inicio}</div></div></div></div>
+<p class="note"><b>Honest note:</b> (a) is crisp and never in the way, but pages pop. (b) feels the most deliberate; the 4px rise is subtle and gets noticeable on repeated clicks, and the 120 ms out-phase adds latency before the new page appears (about 280 ms total) which fast navigators may find slow. (c) is the smoothest on the eye and keeps the content area one layer, but two overlapping pages briefly ghost (titles at different positions show through each other) and it is a real snapshot, so it costs a frame on heavy pages.</p>`;
+app.appendChild(pe);
+let cur = "Inicio", peBusy = false;
+async function showPage(name) {
+  if (name === cur || peBusy) return;
+  const v = $('input[name="pe"]:checked', pe).value, box = $("#peContent");
+  const set = () => { cur = name; box.innerHTML = pages[name]; $$("[data-pg]", pe).forEach(x => x.classList.toggle("on", x.dataset.pg === name)); };
+  const slow = +getComputedStyle(document.documentElement).getPropertyValue("--slow") || 1;
+  peBusy = true;
+  if (v === "a" || reduced() && v === "b") { set(); }
+  else if (v === "b") {
+    await box.animate({ opacity: [1, 0] }, { duration: 120 * slow, easing: "linear", fill: "forwards" }).finished;
+    set();
+    await box.animate({ opacity: [0, 1], transform: ["translateY(4px)", "translateY(0)"] }, { duration: 160 * slow, easing: "cubic-bezier(0.2,0,0,1)" }).finished;
+    box.getAnimations().forEach(a => a.cancel());
+  } else if (supports) {
+    box.style.viewTransitionName = "pagecontent";
+    document.documentElement.classList.toggle("vt-reduce", false);
+    try { await document.startViewTransition(set).finished; } catch {}
+    box.style.viewTransitionName = "";
+  } else set();
+  peBusy = false;
+}
+pe.addEventListener("click", e => { const p = e.target.closest("[data-pg]"); if (p) showPage(p.dataset.pg); });
+$("#peNext").onclick = () => { const k = Object.keys(pages); showPage(k[(k.indexOf(cur) + 1) % k.length]); };
+</script>
+</body>
+</html>

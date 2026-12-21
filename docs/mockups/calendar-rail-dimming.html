@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calendar rail — lane dimming and holiday styles (mockup)</title>
+<style>
+  :root {
+    --bg: #0c0f14; --surface: #141a22; --border: #2a3544; --text: #e8edf4;
+    --muted: #8b98a8; --accent: #3d9cf9; --negative: #f87171;
+  }
+  body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; margin: 24px; }
+  h2 { font-size: 15px; margin: 28px 0 4px; }
+  p.note { color: var(--muted); margin: 0 0 8px; max-width: 760px; }
+  .rail { position: relative; width: 720px; }
+  .months, .axis { position: relative; height: 16px; font-size: 11px; color: var(--muted); }
+  .months span { position: absolute; font-weight: 600; color: var(--text); }
+  .axis span { position: absolute; transform: translateX(-50%); font-family: ui-monospace, monospace; font-size: 10px; }
+  .body { position: relative; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .pay { position: relative; height: 56px; }
+  .lanes { position: relative; height: 22px; border-top: 1px solid var(--border); }
+  .col { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+  .weekend { background: color-mix(in srgb, var(--muted) 12%, transparent); }
+  .hol-cl { background: color-mix(in srgb, var(--negative) 28%, transparent); z-index: 2; }
+  .today { position: absolute; top: -1px; bottom: -1px; border-left: 1px solid var(--accent); z-index: 3; }
+  .tick { position: absolute; bottom: 8px; width: 6px; margin-left: -3px; border-radius: 1px; background: var(--text); z-index: 4; }
+  .bar { position: absolute; height: 15px; border: 1px solid var(--accent); border-radius: 4px; z-index: 4;
+         background: color-mix(in srgb, var(--accent) 22%, var(--bg)); font-size: 11px; line-height: 15px;
+         padding: 0 6px; white-space: nowrap; overflow: hidden; color: var(--text); }
+  .bar.future { border-style: dashed; color: var(--muted); }
+
+  /* Option (a): only the column bands get fainter in the lanes area. */
+  .optA .lanes .weekend { background: color-mix(in srgb, var(--muted) 5%, transparent); }
+  .optA .lanes .hol-cl, .optA .lanes .hol-us, .optA .lanes .hol-both { opacity: 0.4; }
+
+  /* Option (b): a flat darker tint over the lanes area, behind the bars. */
+  .optB .lanes::before { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / 0.35); z-index: 3; }
+
+  /* Holiday style 1: three reds. */
+  .reds .hol-cl   { background: color-mix(in srgb, var(--negative) 28%, transparent); z-index: 2; }
+  .reds .hol-us   { background: color-mix(in srgb, #fb7185 16%, transparent); z-index: 2; }
+  .reds .hol-both { background: color-mix(in srgb, #dc2626 48%, transparent); z-index: 2; }
+
+  /* Holiday style 2: Chile solid, US hatched, both = solid + hatch. */
+  .hatch .hol-cl   { background: color-mix(in srgb, var(--negative) 28%, transparent); z-index: 2; }
+  .hatch .hol-us   { z-index: 2; background: repeating-linear-gradient(135deg,
+                       color-mix(in srgb, var(--negative) 45%, transparent) 0 2px, transparent 2px 5px); }
+  .hatch .hol-both { z-index: 2; background:
+                       repeating-linear-gradient(135deg, color-mix(in srgb, var(--negative) 55%, transparent) 0 2px, transparent 2px 5px),
+                       color-mix(in srgb, var(--negative) 28%, transparent); }
+
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; vertical-align: -2px; margin-right: 4px; position: relative; }
+</style>
+</head>
+<body>
+<h1 style="font-size:17px">Calendar rail: mockup (dark theme, Dec 2026 → Jan 2027)</h1>
+<p class="note">Same rail drawn four ways. Only the lanes area (below the divider) and the holiday columns change. In real use, Chile holidays come from the Chile table and US holidays from the NYSE closures.</p>
+
+<h2>Current</h2>
+<p class="note">Weekend and holiday columns run the full height, through the lanes too.</p>
+<div id="cur"></div>
+
+<h2>Option (a): fainter columns below the divider</h2>
+<p class="note">Below the divider, weekends drop from 12 % to 5 % and holidays to 40 % opacity. The range bars keep their full colour.</p>
+<div id="a" class="optA"></div>
+
+<h2>Option (b): darker tint over the lanes area</h2>
+<p class="note">A 35 % black wash over the whole lanes strip, columns included, drawn under the bars, so the bars stay bright.</p>
+<div id="b" class="optB"></div>
+
+<h2>Holidays, style 1: three reds (with option b)</h2>
+<p class="note">Chile = the current red, US = a lighter rose, both countries = a deep, stronger red.</p>
+<div id="r" class="optB reds"></div>
+<div class="legend reds">
+  <span><i class="hol-cl"></i>Chile</span><span><i class="hol-us"></i>US (NYSE)</span><span><i class="hol-both"></i>Both</span>
+</div>
+
+<h2>Holidays, style 2: solid vs hatched (with option b)</h2>
+<p class="note">Chile = solid red, US = red diagonal hatching, both countries = solid with hatching on top. This one still reads in a screenshot and for colour-blind viewers.</p>
+<div id="h" class="optB hatch"></div>
+<div class="legend hatch">
+  <span><i class="hol-cl"></i>Chile</span><span><i class="hol-us"></i>US (NYSE)</span><span><i class="hol-both"></i>Both</span>
+</div>
+
+<h2>Style 2, refined: each calendar has its own angle and stripe thickness (option b)</h2>
+<p class="note">Chile = solid. US NYSE = thin stripes at 135°. US bank = thicker, sparser stripes at 60°. A day on several calendars stacks their layers, so every overlap reads as its own mix.</p>
+<p class="note" style="margin-top:10px"><b style="color:var(--text)">You</b> (Chile + NYSE), Dec 2026 → Jan 2027:</p>
+<div id="v1" class="optB"></div>
+<p class="note" style="margin-top:14px"><b style="color:var(--text)">Demo person</b> (Chile + NYSE + US bank), Oct → Nov 2026. Oct 12 is Chile + bank (Columbus Day), Oct 31 and Nov 1 are Chile only, Nov 11 is bank only (Veterans Day), Nov 26 is NYSE + bank (Thanksgiving):</p>
+<div id="v2" class="optB"></div>
+<div class="legend" id="v-legend"></div>
+
+<script>
+  const start = Date.UTC(2026, 11, 1), days = 62, today = 3;
+  const ymd = (i) => new Date(start + i * 864e5).toISOString().slice(0, 10);
+  const CL = new Set(["2026-12-08", "2026-12-25", "2027-01-01"]);
+  const US = new Set(["2026-12-25", "2027-01-01", "2027-01-18"]);
+  const pct = (i) => (100 * i / days) + "%";
+  const ticks = [[10, 34], [19, 14], [21, 10], [25, 12], [29, 40], [41, 34], [50, 8], [53, 12], [57, 10]];
+  function rail(host, withUs) {
+    let cols = "", hol = "";
+    for (let i = 0; i < days; i++) {
+      const dow = new Date(start + i * 864e5).getUTCDay();
+      if (dow === 0 || dow === 6) cols += `<div class="col weekend" style="left:${pct(i)};width:${pct(1)}"></div>`;
+      const d = ymd(i), cl = CL.has(d), us = withUs && US.has(d);
+      const cls = cl && us ? "hol-both" : cl ? "hol-cl" : us ? "hol-us" : null;
+      if (cls) hol += `<div class="col ${cls}" style="left:${pct(i)};width:${pct(1)}" title="${d}"></div>`;
+    }
+    const axis = [7, 14, 21, 31, 38, 45, 52, 59].map((i) => `<span style="left:${pct(i + 0.5)}">${Number(ymd(i).slice(8))}</span>`).join("");
+    const tk = ticks.map(([i, h]) => `<div class="tick" style="left:${pct(i + 0.5)};height:${h}px"></div>`).join("");
+    host.innerHTML = `<div class="rail">
+      <div class="months"><span style="left:0">dic 2026</span><span style="left:${pct(31)}">ene 2027</span></div>
+      <div class="axis">${axis}</div>
+      <div class="body">
+        <div class="pay">${cols}${hol}<div class="today" style="left:${pct(today + 0.5)}"></div>${tk}</div>
+        <div class="lanes">${cols}${hol}<div class="today" style="left:${pct(today + 0.5)}"></div>
+          <div class="bar" style="top:3px;left:0;width:calc(${pct(17)} - 14px)">‹ 3 cuotas sin interés en todo</div>
+          <div class="bar future" style="top:3px;left:${pct(33)};width:calc(${pct(14)} - 14px)">6 cuotas · tienda</div>
+        </div>
+      </div></div>`;
+  }
+  rail(document.getElementById("cur"), false);
+  rail(document.getElementById("a"), false);
+  rail(document.getElementById("b"), false);
+  rail(document.getElementById("r"), true);
+  rail(document.getElementById("h"), true);
+
+  // Refined style 2: one layer per calendar, stacked on a shared day.
+  const RED = (a) => `color-mix(in srgb, var(--negative) ${a}%, transparent)`;
+  const LAYER = {
+    cl: `linear-gradient(${RED(28)}, ${RED(28)})`,
+    nyse: `repeating-linear-gradient(135deg, ${RED(60)} 0 1.5px, transparent 1.5px 4.5px)`,
+    bank: `repeating-linear-gradient(60deg, ${RED(55)} 0 3px, transparent 3px 8px)`,
+  };
+  const ORDER = ["nyse", "bank", "cl"]; // first listed is drawn on top
+  function rail2(host, cfg) {
+    const s = Date.UTC(...cfg.start), n = cfg.days;
+    const p = (i) => (100 * i / n) + "%";
+    const day = (i) => new Date(s + i * 864e5).toISOString().slice(0, 10);
+    let cols = "", hol = "";
+    for (let i = 0; i < n; i++) {
+      const dow = new Date(s + i * 864e5).getUTCDay();
+      if (dow === 0 || dow === 6) cols += `<div class="col weekend" style="left:${p(i)};width:${p(1)}"></div>`;
+      const d = day(i);
+      const on = ORDER.filter((k) => cfg.cals[k]?.has(d));
+      if (on.length) hol += `<div class="col" style="z-index:2;left:${p(i)};width:${p(1)};background:${on.map((k) => LAYER[k]).join(",")}" title="${d} · ${on.join(" + ")}"></div>`;
+    }
+    const axis = [];
+    for (let i = 0; i < n; i++) { const dd = Number(day(i).slice(8)); if ([1, 8, 15, 22].includes(dd)) axis.push(`<span style="left:${p(i + 0.5)}">${dd}</span>`); }
+    const second = cfg.months[1][1];
+    host.innerHTML = `<div class="rail">
+      <div class="months"><span style="left:0">${cfg.months[0][0]}</span><span style="left:${p(second)}">${cfg.months[1][0]}</span></div>
+      <div class="axis">${axis.join("")}</div>
+      <div class="body">
+        <div class="pay">${cols}${hol}${cfg.ticks.map(([i, h]) => `<div class="tick" style="left:${p(i + 0.5)};height:${h}px"></div>`).join("")}</div>
+        <div class="lanes">${cols}${hol}
+          <div class="bar" style="top:3px;left:${p(cfg.bar[0])};width:calc(${p(cfg.bar[1])} - 14px)">3 cuotas sin interés en todo</div>
+          <div class="bar future" style="top:3px;left:${p(cfg.bar2[0])};width:calc(${p(cfg.bar2[1])} - 14px)">6 cuotas · tienda</div>
+        </div>
+      </div></div>`;
+  }
+  rail2(document.getElementById("v1"), {
+    start: [2026, 11, 1], days: 62, months: [["dic 2026", 0], ["ene 2027", 31]],
+    cals: { cl: CL, nyse: US },
+    ticks, bar: [0, 17], bar2: [33, 14],
+  });
+  rail2(document.getElementById("v2"), {
+    start: [2026, 9, 1], days: 61, months: [["oct 2026", 0], ["nov 2026", 31]],
+    cals: {
+      cl: new Set(["2026-10-12", "2026-10-31", "2026-11-01"]),
+      nyse: new Set(["2026-11-26"]),
+      bank: new Set(["2026-10-12", "2026-11-11", "2026-11-26"]),
+    },
+    ticks: [[4, 30], [14, 12], [20, 18], [29, 40], [35, 10], [44, 26], [52, 14]],
+    bar: [3, 20], bar2: [36, 16],
+  });
+  const sw = (ks) => `<i style="background:${ks.map((k) => LAYER[k]).join(",")}"></i>`;
+  document.getElementById("v-legend").innerHTML = [
+    [["cl"], "Chile"], [["nyse"], "US NYSE"], [["bank"], "US bank"],
+    [["nyse", "cl"], "Chile + NYSE"], [["bank", "cl"], "Chile + bank"], [["nyse", "bank"], "NYSE + bank"],
+  ].map(([ks, l]) => `<span>${sw(ks)}${l}</span>`).join("");
+</script>
+</body>
+</html>

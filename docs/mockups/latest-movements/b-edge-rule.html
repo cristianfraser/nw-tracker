@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B · Left edge rule</title>
+<style>
+/* base.css, inlined so the file renders alone */
+/* Shared base for the «Últimos movimientos» mockups: the app's own tokens (client/src/styles/tokens.css)
+   and the row's current grid (CreditCardExpenseLinesTable.module.css). Each mockup links this file
+   and adds its own <style>. The app is dark only. */
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
+
+:root {
+  color-scheme: dark;
+  --bg: #0c0f14;
+  --surface: #141a22;
+  --surface2: #1c2430;
+  --border: #2a3544;
+  --text: #e8edf4;
+  --muted: #8b98a8;
+  --accent: #3d9cf9;
+  --accent-dim: #2563a8;
+  --positive: #34d399;
+  --negative: #f87171;
+  --estimate: #f59e0b;
+  --font-size-card-label: 0.75rem;
+  --font-size-card-meta: 0.72rem;
+  --font-size-caption: 0.78rem;
+  --font-size-prose-sm: 0.8rem;
+  --font-size-table: 0.82rem;
+  --font-size-ui: 0.9rem;
+  --font-size-section-title: 1.05rem;
+  --card-radius: 5px;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 1.5rem 1rem 3rem;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: var(--font-size-ui);
+  line-height: 1.4;
+}
+
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+
+/* Page scaffold: a title, a one-line idea, then the tile at each width side by side. */
+.mock-title { font-size: 1.15rem; font-weight: 600; margin: 0 0 0.25rem; }
+.mock-idea { color: var(--muted); font-size: var(--font-size-prose-sm); margin: 0 0 1.25rem; max-width: 60rem; }
+.mock-stage { display: flex; flex-wrap: wrap; gap: 2rem; align-items: flex-start; }
+.mock-frame-label { color: var(--muted); font-size: var(--font-size-card-meta); margin: 0 0 0.4rem; }
+
+/* The tile as the dashboard draws it: no card chrome, a heading and the list. `container-type`
+   so a mockup can use the app's own breakpoints (34rem: tighter rows; 450px: display unit only). */
+.tile { container-type: inline-size; }
+.tile--rail { width: 26rem; }      /* the big-desktop rail */
+.tile--wide { width: 44rem; }      /* the Expenses page list */
+.tile--phone { width: 21.5rem; }   /* a phone, inside the page margins */
+.tile h2 { font-size: var(--font-size-section-title); font-weight: 600; margin: 0 0 0.5rem; }
+
+/* The row today (keep, change or replace). */
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto 1.75rem;
+  grid-template-areas:
+    "origin date   pills  more"
+    "origin vendor amount more"
+    "panel  panel  panel  panel";
+  align-items: center;
+  column-gap: 0.6rem;
+  row-gap: 0.25rem;
+  padding: 0.35rem 0;
+}
+.row + .row { border-top: 1px solid var(--border); }
+.origin { grid-area: origin; align-self: start; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.date { grid-area: date; font-size: var(--font-size-card-meta); white-space: nowrap; }
+.pills { grid-area: pills; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.35rem 0.6rem; min-width: 0; }
+.vendor { grid-area: vendor; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.amountCell { grid-area: amount; justify-self: end; text-align: right; }
+.amount { white-space: nowrap; font-size: var(--font-size-card-label); }
+.more { grid-area: more; display: flex; justify-content: center; color: var(--muted); }
+.panel { grid-area: panel; display: flex; flex-direction: column; gap: 0.45rem; margin-left: calc(1.5rem + 0.6rem); padding-top: 0.4rem; }
+
+/* A category / big-group pill: small, solid colour, white text (the colour is the category's own). */
+.pill { display: inline-flex; align-items: center; padding: 0.05rem 0.45rem; border-radius: 999px; font-size: 0.68rem; font-weight: 500; color: #fff; white-space: nowrap; }
+
+/* Quiet controls, as the app's ghost buttons and inputs. */
+.btn { font: inherit; font-size: var(--font-size-prose-sm); color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: var(--card-radius); padding: 0.2rem 0.55rem; cursor: pointer; }
+.btn:hover { background: var(--surface2); }
+.btn--danger { color: var(--negative); }
+.input { font: inherit; font-size: var(--font-size-prose-sm); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-radius); padding: 0.3rem 0.5rem; width: 100%; }
+</style>
+<style>
+  /* Row: the base grid, plus a gutter for the edge rule. */
+  .entry { position: relative; }
+  .entry + .entry { border-top: 1px solid var(--border); }
+  .row { padding: 0.4rem 0 0.4rem 0.75rem; grid-template-columns: 1.5rem minmax(0, 1fr) auto 1.75rem; }
+  .row + .row { border-top: 0; }
+  .entry::before { content: ""; position: absolute; left: 0; top: 0.45rem; width: 0; height: 2.35rem; border-left: 2px solid transparent; }
+  .entry.in::before { border-left-color: var(--positive); }
+  .entry.neutral::before { border-left: 2px dashed color-mix(in srgb, var(--muted) 70%, transparent); }
+  .entry.open::before { height: calc(100% - 0.9rem); }
+  .vendor { font-size: var(--font-size-table); }
+  .row.annulled .vendor { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+  .date { color: var(--muted); }
+
+  .amount { font-size: var(--font-size-table); color: var(--text); }
+  .amount .conv { color: var(--muted); }
+  .amount .nat + .conv::before { content: "("; }
+  .amount .nat + .conv::after { content: ")"; }
+  .amount .sign { display: inline-block; width: 0.75em; text-align: right; color: var(--muted); }
+  .amount sup { color: var(--muted); font-family: "DM Sans", system-ui, sans-serif; font-size: 0.62rem; margin-left: 0.25rem; }
+  .row.annulled .amount { color: var(--muted); }
+  @container (max-width: 450px) {
+    .amount .nat { display: none; }
+    .amount .nat + .conv::before, .amount .nat + .conv::after { content: none; }
+    .amount .conv { color: var(--text); }
+  }
+
+  .tag { display: inline-flex; align-items: center; gap: 0.2rem; font-size: 0.66rem; font-weight: 500; padding: 0 0.4rem; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--positive) 45%, var(--border)); color: color-mix(in srgb, var(--positive) 70%, var(--text)); white-space: nowrap; }
+  .tag svg { width: 9px; height: 9px; }
+
+  .moreBtn { position: relative; width: 1.5rem; height: 1.5rem; display: grid; place-items: center; background: none; border: 0; border-radius: var(--card-radius); color: var(--muted); cursor: pointer; font: inherit; }
+  .moreBtn:hover, .entry.open .moreBtn { background: var(--surface2); color: var(--text); }
+  .badge { position: absolute; top: 1px; right: 1px; width: 7px; height: 7px; border-radius: 50%; background: var(--negative); border: 1.5px solid var(--bg); }
+
+  /* Expanded panel, in the style of OpenRows' body: on --surface, labelled facts. */
+  .panelWrap { display: none; margin: 0.1rem 0 0.6rem 0.75rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-radius); padding: 0.7rem 0.85rem 0.85rem; }
+  .entry.open .panelWrap { display: block; }
+  .sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.9rem 1.25rem; }
+  .sections.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @container (max-width: 34rem) { .sections, .sections.two { grid-template-columns: minmax(0, 1fr); } }
+  .sec { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+  .sec h4 { margin: 0; font-size: var(--font-size-card-meta); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); padding-bottom: 0.3rem; border-bottom: 1px solid var(--border); }
+  .sec.danger h4 { color: color-mix(in srgb, var(--negative) 75%, var(--muted)); }
+  .field { display: flex; flex-direction: column; gap: 0.2rem; }
+  .field > label, .lbl { font-size: var(--font-size-card-meta); color: var(--muted); }
+  .inline { display: flex; gap: 0.35rem; align-items: center; }
+  .inline .input { flex: 1; min-width: 0; }
+  .input.narrow { width: 5rem; flex: none; }
+  .btnrow { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .btn.primary { border-color: var(--accent-dim); color: var(--accent); }
+  .btn--danger { border-color: color-mix(in srgb, var(--negative) 40%, var(--border)); }
+  .btn--danger:hover { background: color-mix(in srgb, var(--negative) 12%, transparent); }
+  .hint { font-size: var(--font-size-card-meta); color: var(--muted); margin: 0; }
+
+  dl.facts { margin: 0; display: grid; gap: 0.3rem; }
+  dl.facts .f { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr); gap: 0.5rem; font-size: var(--font-size-prose-sm); }
+  dl.facts dt { color: var(--muted); }
+  dl.facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+  .suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.5rem 0.65rem; margin-bottom: 0.85rem; background: var(--surface2); border-radius: var(--card-radius); border-left: 2px solid var(--accent-dim); }
+  .suggest .txt { flex: 1 1 14rem; min-width: 0; font-size: var(--font-size-prose-sm); }
+  .suggest .txt .lbl { display: block; margin-bottom: 0.1rem; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 1rem; margin: 0 0 1rem; font-size: var(--font-size-card-meta); color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+  .legend i { display: inline-block; width: 0; height: 0.9rem; border-left: 2px solid transparent; }
+  .legend i.in { border-left-color: var(--positive); }
+  .legend i.neu { border-left: 2px dashed var(--muted); }
+  .notes { margin: 1.5rem 0 0; padding-left: 1.1rem; font-size: var(--font-size-card-meta); max-width: 60rem; }
+  .notes li { margin-bottom: 0.25rem; }
+  .mock-caption { font-size: var(--font-size-card-meta); color: var(--muted); margin: 0.5rem 0 0; max-width: 44rem; }
+</style>
+</head>
+<body>
+<h1 class="mock-title">B · Left edge rule</h1>
+<p class="mock-idea">A 2px rule on each row's left edge carries direction: green for money in, none for money out, dashed grey for neutral. Amounts are plain, absolute and uncoloured; money in also gets a leading «+». Refunds and annulments add a small tag so they differ from income. Trade-off: direction is read from the margin, not from the number, so the eye scans the edge, then the amount.</p>
+
+<p class="legend">
+  <span><i class="in"></i>Dinero que entra (+)</span>
+  <span><i style="border-left-color:transparent"></i>Dinero que sale (sin regla)</span>
+  <span><i class="neu"></i>Neutral: pago de tarjeta, traspaso propio</span>
+</p>
+
+<div class="mock-stage">
+  <div>
+    <p class="mock-frame-label">Lista ancha (≈700 px)</p>
+    <div class="tile tile--wide"><h2>Últimos movimientos</h2><div class="list" data-frame="wide"></div></div>
+  </div>
+  <div>
+    <p class="mock-frame-label">Teléfono (≈345 px)</p>
+    <div class="tile tile--phone"><h2>Últimos movimientos</h2><div class="list" data-frame="phone"></div></div>
+  </div>
+</div>
+<p class="mock-caption">Each row arrives from the server with <span class="mono">direction</span> (in / out / neutral), an absolute amount and its tag; the client only draws the rule.</p>
+
+<ul class="notes muted">
+  <li>Shared row: the rule, the «+», the absolute amount and the Reembolso / Anulación tag change the shared expense row, so every expense list gets them. The panel is the shared ⋯ panel.</li>
+  <li>The rule is drawn by the row, not a pill, so «Sueldo» and «Compras» keep their category colours; green stays quiet (2px) and never colours the amount.</li>
+  <li>Neutral rows use a dashed rule, so a dim grey stripe is not mistaken for a missing one; the dash is the signal, not the shade.</li>
+  <li>Under 450px only the display-unit value shows («$7.530»); the panel's three sections stack under 34rem of the tile.</li>
+  <li>Open question: should «Peligro» collapse behind a disclosure so delete is never one tap from classify?</li>
+</ul>
+
+<script>
+const ICON_CARD = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13"/></svg>';
+const ICON_BANK = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Banco"><path d="M2 6.5 8 3l6 3.5M3.5 7v5M6.5 7v5M9.5 7v5M12.5 7v5M2 13h12"/></svg>';
+const ICON_UNDO = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 2 1.5 4.5 4 7M1.5 4.5H7a3 3 0 0 1 0 6H4"/></svg>';
+const MORE = '<svg width="14" height="4" viewBox="0 0 14 4" fill="currentColor"><circle cx="2" cy="2" r="1.4"/><circle cx="7" cy="2" r="1.4"/><circle cx="12" cy="2" r="1.4"/></svg>';
+
+const pill = (t, c) => `<span class="pill" style="background:${c}">${t}</span>`;
+const tag = (t) => `<span class="tag">${ICON_UNDO}${t}</span>`;
+
+const ROWS = [
+  { d:'2026-11-27', o:'card', n:'Supermercado Los Robles', p:[pill('Supermercado','#15803d')], conv:'$48.990', dir:'out', open:true, panel:'purchase' },
+  { d:'2026-11-27', o:'bank', n:'Transf. de Constructora Andina SpA', p:[pill('Sueldo','#0e7490')], conv:'$2.350.000', dir:'in' },
+  { d:'2026-11-26', o:'card', n:'Reembolso de Tienda Aurora', p:[tag('Reembolso'), pill('Compras','#7c3aed')], conv:'$84.800', dir:'in', badge:true, open:true, panel:'refund' },
+  { d:'2026-11-25', o:'card', n:'Musicbox', p:[pill('Suscripciones','#be185d')], nat:'US$7,99', conv:'$7.530', dir:'out' },
+  { d:'2026-11-24', o:'bank', n:'Pago Santander ·0000 · desde Cuenta corriente', p:[pill('Pago de tarjeta','#475569')], conv:'$612.300', dir:'neutral' },
+  { d:'2026-11-23', o:'bank', n:'Transf. a Cuenta de ahorro', p:[pill('No cuenta','#475569')], conv:'$300.000', dir:'neutral' },
+  { d:'2026-11-22', o:'card', n:'Electro Sur', p:[pill('Hogar','#b45309'), pill('Mudanza','#1d4ed8')], conv:'$540.000', sup:'6 cuotas', dir:'out' },
+  { d:'2026-11-22', o:'card', n:'Librería Pampa', p:[tag('Anulación')], conv:'$19.990', dir:'in' },
+  { d:'2026-11-20', o:'card', n:'Librería Pampa', p:[pill('Anulada 2026-11-22','#6b7280'), pill('Libros','#4d7c0f')], conv:'$19.990', dir:'out', annulled:true },
+  { d:'2026-11-19', o:'bank', n:'Transf. de Northwind LLC', p:[pill('Sueldo','#0e7490')], nat:'US$1.200,00', conv:'$1.129.000', dir:'in' },
+];
+
+const fact = (k, v) => `<div class="f"><dt>${k}</dt><dd>${v}</dd></div>`;
+const noteField = `<div class="field"><label>Nota</label><input class="input" placeholder="Agregar nota"></div>`;
+const danger = (btns, hint) => `<div class="sec danger"><h4>Peligro</h4><div class="btnrow">${btns}</div>${hint ? `<p class="hint">${hint}</p>` : ''}</div>`;
+
+const PANELS = {
+  purchase: () => `<div class="sections">
+    <div class="sec"><h4>Clasificar</h4>
+      <div class="field"><label>Grupo</label><div class="btnrow"><button class="btn">+ Agregar</button></div></div>
+      <div class="field"><label>Pasar a cuotas</label><div class="inline"><input class="input narrow" placeholder="N.º"><button class="btn primary">Confirmar</button></div></div>
+      <div class="btnrow"><button class="btn">Dividir en partes</button></div>
+    </div>
+    <div class="sec"><h4>Detalle</h4>
+      <dl class="facts">${fact('Tarjeta','Santander ·0000')}${fact('Texto del banco','SUPERM LOS ROBLES STGO')}${fact('Llegó','2026-11-27 21:14')}${fact('Cuenta en gastos','sí')}</dl>
+      ${noteField}
+    </div>
+    ${danger('<button class="btn btn--danger">Marcar anulada…</button><button class="btn btn--danger">Eliminar línea</button>','Anular pide la fecha de la anulación.')}
+  </div>`,
+  refund: () => `<div class="suggest"><div class="txt"><span class="lbl">Compra que podría reembolsar</span><b style="font-weight:500">Reembolso de Tienda Aurora</b>, <span class="mono">2026-11-18</span>, <span class="mono">$84.800</span></div><div class="btnrow"><button class="btn primary">Confirmar</button><button class="btn">Otra compra…</button></div></div>
+  <div class="sections two">
+    <div class="sec"><h4>Detalle</h4>${noteField}</div>
+    ${danger('<button class="btn btn--danger">Eliminar línea</button>')}
+  </div>`,
+};
+
+function rowHtml(r) {
+  const sign = r.dir === 'in' ? '+' : '';
+  const nat = r.nat ? `<span class="nat">${r.nat}</span> ` : '';
+  const sup = r.sup ? `<sup>${r.sup}</sup>` : '';
+  return `<div class="entry ${r.dir}${r.open ? ' open' : ''}">
+    <div class="row${r.annulled ? ' annulled' : ''}">
+      <span class="origin">${r.o === 'card' ? ICON_CARD : ICON_BANK}</span>
+      <span class="date mono">${r.d}</span>
+      <span class="pills">${r.p.join('')}</span>
+      <span class="vendor">${r.n}</span>
+      <span class="amountCell"><span class="amount mono"><span class="sign">${sign}</span>${nat}<span class="conv">${r.conv}</span>${sup}</span></span>
+      <span class="more"><button class="moreBtn" aria-label="Más" aria-expanded="${!!r.open}">${MORE}${r.badge ? '<span class="badge" title="Espera tu respuesta"></span>' : ''}</button></span>
+    </div>
+    ${r.panel ? `<div class="panelWrap">${PANELS[r.panel]()}</div>` : ''}
+  </div>`;
+}
+document.querySelectorAll('.list').forEach(el => { el.innerHTML = ROWS.map(rowHtml).join(''); });
+document.addEventListener('click', e => {
+  const b = e.target.closest('.moreBtn'); if (!b) return;
+  const entry = b.closest('.entry');
+  if (!entry.querySelector('.panelWrap')) return;
+  b.setAttribute('aria-expanded', entry.classList.toggle('open'));
+});
+</script>
+</body>
+</html>

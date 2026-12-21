@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>D · Two amount columns</title>
+<style>
+/* Shared base for the «Últimos movimientos» mockups: the app's own tokens (client/src/styles/tokens.css)
+   and the row's current grid (CreditCardExpenseLinesTable.module.css). Each mockup links this file
+   and adds its own <style>. The app is dark only. */
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
+
+:root {
+  color-scheme: dark;
+  --bg: #0c0f14;
+  --surface: #141a22;
+  --surface2: #1c2430;
+  --border: #2a3544;
+  --text: #e8edf4;
+  --muted: #8b98a8;
+  --accent: #3d9cf9;
+  --accent-dim: #2563a8;
+  --positive: #34d399;
+  --negative: #f87171;
+  --estimate: #f59e0b;
+  --font-size-card-label: 0.75rem;
+  --font-size-card-meta: 0.72rem;
+  --font-size-caption: 0.78rem;
+  --font-size-prose-sm: 0.8rem;
+  --font-size-table: 0.82rem;
+  --font-size-ui: 0.9rem;
+  --font-size-section-title: 1.05rem;
+  --card-radius: 5px;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 1.5rem 1rem 3rem;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: var(--font-size-ui);
+  line-height: 1.4;
+}
+
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+
+/* Page scaffold: a title, a one-line idea, then the tile at each width side by side. */
+.mock-title { font-size: 1.15rem; font-weight: 600; margin: 0 0 0.25rem; }
+.mock-idea { color: var(--muted); font-size: var(--font-size-prose-sm); margin: 0 0 1.25rem; max-width: 60rem; }
+.mock-stage { display: flex; flex-wrap: wrap; gap: 2rem; align-items: flex-start; }
+.mock-frame-label { color: var(--muted); font-size: var(--font-size-card-meta); margin: 0 0 0.4rem; }
+
+/* The tile as the dashboard draws it: no card chrome, a heading and the list. `container-type`
+   so a mockup can use the app's own breakpoints (34rem: tighter rows; 450px: display unit only). */
+.tile { container-type: inline-size; }
+.tile--rail { width: 26rem; }      /* the big-desktop rail */
+.tile--wide { width: 44rem; }      /* the Expenses page list */
+.tile--phone { width: 21.5rem; }   /* a phone, inside the page margins */
+.tile h2 { font-size: var(--font-size-section-title); font-weight: 600; margin: 0 0 0.5rem; }
+
+/* The row today (keep, change or replace). */
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto 1.75rem;
+  grid-template-areas:
+    "origin date   pills  more"
+    "origin vendor amount more"
+    "panel  panel  panel  panel";
+  align-items: center;
+  column-gap: 0.6rem;
+  row-gap: 0.25rem;
+  padding: 0.35rem 0;
+}
+.row + .row { border-top: 1px solid var(--border); }
+.origin { grid-area: origin; align-self: start; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.date { grid-area: date; font-size: var(--font-size-card-meta); white-space: nowrap; }
+.pills { grid-area: pills; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.35rem 0.6rem; min-width: 0; }
+.vendor { grid-area: vendor; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.amountCell { grid-area: amount; justify-self: end; text-align: right; }
+.amount { white-space: nowrap; font-size: var(--font-size-card-label); }
+.more { grid-area: more; display: flex; justify-content: center; color: var(--muted); }
+.panel { grid-area: panel; display: flex; flex-direction: column; gap: 0.45rem; margin-left: calc(1.5rem + 0.6rem); padding-top: 0.4rem; }
+
+/* A category / big-group pill: small, solid colour, white text (the colour is the category's own). */
+.pill { display: inline-flex; align-items: center; padding: 0.05rem 0.45rem; border-radius: 999px; font-size: 0.68rem; font-weight: 500; color: #fff; white-space: nowrap; }
+
+/* Quiet controls, as the app's ghost buttons and inputs. */
+.btn { font: inherit; font-size: var(--font-size-prose-sm); color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: var(--card-radius); padding: 0.2rem 0.55rem; cursor: pointer; }
+.btn:hover { background: var(--surface2); }
+.btn--danger { color: var(--negative); }
+.input { font: inherit; font-size: var(--font-size-prose-sm); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-radius); padding: 0.3rem 0.5rem; width: 100%; }
+
+</style>
+<style>
+.tile { --col: 5.9rem; }
+.row { grid-template-areas:none; }
+.row > *, .panel { grid-area:auto; }
+.head, .row { display:grid; grid-template-columns: minmax(0,1fr) var(--col) var(--col) 1.75rem; column-gap:.4rem; align-items:start; }
+.head { padding:.2rem 0 .3rem; border-bottom:1px solid var(--border); font-size:.64rem; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); }
+.h-c { text-align:right; padding-right:.1rem; }
+.row { padding:.5rem 0; row-gap:.2rem; }
+.row + .row { border-top:1px solid var(--border); }
+.row.open { background:color-mix(in srgb,var(--surface) 70%,transparent); }
+.main { min-width:0; display:flex; flex-direction:column; gap:.12rem; }
+.dl { display:flex; flex-wrap:wrap; align-items:center; gap:.2rem .6rem; }
+.origin { display:inline-grid; place-items:center; color:color-mix(in srgb,var(--muted) 60%,transparent); }
+.date { font-size:var(--font-size-card-meta); }
+.vendor { font-size:var(--font-size-ui); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pills { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.25rem .4rem; margin-left:auto; min-width:0; }
+.c { text-align:right; padding-top:.1rem; }
+.neu { grid-column:2 / 4; text-align:center; padding-top:.1rem; }
+.head + .row .c, .c { min-height:0; }
+.amt { font-family:var(--font-mono); font-variant-numeric:tabular-nums; font-size:var(--font-size-card-label); display:flex; flex-direction:column; align-items:flex-end; gap:.2rem; }
+.amt .v { display:inline-flex; flex-direction:column; align-items:flex-end; white-space:nowrap; line-height:1.25; }
+.amt .alt { color:var(--muted); font-size:.68rem; }
+.amt--in { color:var(--positive); }
+.amt--in .alt { color:color-mix(in srgb,var(--positive) 60%,var(--muted)); }
+.amt--in .v { position:relative; }
+.amt--in .sign { position:absolute; right:100%; margin-right:.15rem; }
+.amt--out { color:var(--text); }
+.amt--annulled { color:var(--muted); }
+.amt--annulled .solo { text-decoration:line-through; }
+.amt--neutral { color:var(--muted); flex-direction:row; justify-content:center; align-items:flex-start; gap:.4rem; }
+.amt--neutral .v { align-items:center; }
+.swap { font-size:.85rem; line-height:1.1; }
+.tag { font-family:"DM Sans",system-ui,sans-serif; font-size:.62rem; color:var(--muted); border:1px solid var(--border); border-radius:999px; padding:0 .4rem; white-space:nowrap; }
+.cuotas { position:static; font-family:"DM Sans",system-ui,sans-serif; font-size:.62rem; color:var(--muted); margin-top:.1rem; vertical-align:baseline; }
+.more { position:relative; justify-self:center; width:1.75rem; height:1.75rem; display:grid; place-items:center; background:none; border:0; color:var(--muted); cursor:pointer; border-radius:var(--card-radius); }
+.more:hover { background:var(--surface2); color:var(--text); }
+.badge { position:absolute; top:.2rem; right:.2rem; width:.5rem; height:.5rem; border-radius:50%; background:var(--negative); box-shadow:0 0 0 2px var(--bg); }
+.row.open .more { color:var(--text); }
+/* panel */
+.panel { grid-column:1 / -1; margin:.55rem 0 .1rem 0; padding:.6rem .7rem .7rem; background:var(--surface); border:1px solid var(--border); border-radius:var(--card-radius); gap:.6rem; }
+.tabbar { display:flex; gap:.2rem; border-bottom:1px solid var(--border); }
+.tab { font:inherit; font-size:var(--font-size-prose-sm); color:var(--muted); background:none; border:0; border-bottom:2px solid transparent; padding:.25rem .6rem; margin-bottom:-1px; cursor:pointer; }
+.tab.on { color:var(--text); border-bottom-color:var(--accent); }
+.tab:disabled { opacity:.4; cursor:default; }
+.tabbody { display:flex; flex-direction:column; gap:.55rem; }
+.tabbody[hidden] { display:none; }
+.facts { display:grid; grid-template-columns:auto 1fr; gap:.2rem .9rem; margin:0; font-size:var(--font-size-prose-sm); }
+.facts dt { color:var(--muted); } .facts dd { margin:0; min-width:0; overflow-wrap:anywhere; }
+.fld { display:grid; grid-template-columns:5.2rem 1fr; align-items:center; gap:.6rem; font-size:var(--font-size-prose-sm); }
+.fld > span { color:var(--muted); }
+.grp { display:flex; }
+.addpill { font-size:.68rem; border:1px dashed var(--muted); color:var(--muted); border-radius:999px; padding:.05rem .55rem; cursor:pointer; }
+.inline { display:flex; gap:.5rem; } .narrow { width:8.5rem; }
+.small { font-size:var(--font-size-prose-sm); margin:0; }
+.annul { display:flex; gap:.4rem; margin-right:auto; }
+.foot { display:flex; align-items:center; justify-content:flex-end; gap:.5rem; padding-top:.5rem; border-top:1px solid var(--border); }
+.btn--primary { background:var(--accent-dim); border-color:var(--accent-dim); }
+.suggest { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem .8rem; padding:.45rem .6rem; border:1px solid color-mix(in srgb,var(--estimate) 55%,var(--border)); border-radius:var(--card-radius); background:color-mix(in srgb,var(--estimate) 8%,var(--surface)); font-size:var(--font-size-prose-sm); }
+.sg-t { flex:1 1 12rem; } .sg-b { display:flex; gap:.4rem; }
+.notes { margin:1.5rem 0 0; padding-left:1.1rem; font-size:var(--font-size-caption); max-width:60rem; }
+.notes li + li { margin-top:.3rem; }
+.cap { font-size:var(--font-size-card-meta); margin:.6rem 0 0; }
+/* tighter rows (app breakpoint 34rem): narrower amount columns */
+@container (max-width: 34rem) {
+  .tile { --col: 4.1rem; }
+  .vendor { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .fld { grid-template-columns:1fr; gap:.25rem; }
+  .foot { flex-wrap:wrap; }
+}
+/* under 450px only the display-unit value shows */
+@container (max-width: 450px) {
+  .amt .nat { display:none; }
+  .amt .pr { display:none; }
+  .amt .alt { color:inherit; font-size:inherit; }
+  .amt--in .alt { color:inherit; }
+  .amt .alt:only-child { display:inline; }
+}
+</style></head><body>
+<h1 class="mock-title">D · Two amount columns</h1>
+<p class="mock-idea">Like a bank statement: every amount is absolute and sits in «Entra» or «Sale»; position carries the direction, so no sign is needed on money out and the eye can run down either column. Neutral rows (card payments, own transfers) span both columns with a ⇄. Trade-off: two reserved columns cost width, so on the phone each column shrinks to the display-unit value only.</p>
+<div class="mock-stage">
+<div><p class="mock-frame-label">Lista ancha (≈700 px)</p><div class="tile tile--wide"><h2>Últimos movimientos</h2><div class="head"><span class="h-main"></span><span class="h-c">Entra</span><span class="h-c">Sale</span><span class="h-more"></span></div><div class="row open"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-27</span><span class="pills"><span class="pill" style="background:#15803d">Supermercado</span></span></div><div class="vendor">Supermercado Los Robles</div></div><div class="c c-in"></div><div class="c c-out"><div class="amt amt--out"><span class="v"><span class="solo">$48.990</span></span></div></div><button class="more" aria-expanded="true" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button><div class="panel tabs">
+<div class="tabbar" role="tablist"><button class="tab on" data-t="d">Detalle</button><button class="tab" data-t="c">Cuotas</button><button class="tab" data-t="p">Partes</button></div>
+<div class="tabbody" data-b="d">
+<dl class="facts"><dt>Tarjeta</dt><dd>Santander ·0000</dd><dt>Texto del banco</dt><dd class="mono">SUPERM LOS ROBLES STGO</dd><dt>Llegó</dt><dd class="mono">2026-11-27 21:14</dd><dt>Cuenta en gastos</dt><dd>Sí</dd></dl>
+<label class="fld"><span>Nota</span><input class="input" placeholder="Agregar nota"></label>
+<div class="fld"><span>Grupo</span><div class="grp"><span class="addpill">+ Agregar</span></div></div>
+</div>
+<div class="tabbody" data-b="c" hidden><p class="muted small">Pasar la compra a cuotas.</p><div class="inline"><input class="input narrow mono" placeholder="N.º de cuotas"><button class="btn">Confirmar</button></div></div>
+<div class="tabbody" data-b="p" hidden><p class="muted small">Repartir el monto entre categorías o grupos.</p><button class="btn">Dividir en partes</button></div>
+<div class="foot"><span class="annul"><input class="input narrow mono" placeholder="AAAA-MM-DD" aria-label="Fecha de anulación"><button class="btn">Marcar anulada</button></span><button class="btn btn--danger">Eliminar línea</button></div>
+</div></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Banco"><path d="M2 6.2 8 2.5l6 3.7M3.5 7v5M6.5 7v5M9.5 7v5M12.5 7v5M2 13.5h12"/></svg></span><span class="date mono muted">2026-11-27</span><span class="pills"><span class="pill" style="background:#0e7490">Sueldo</span></span></div><div class="vendor">Transf. de Constructora Andina SpA</div></div><div class="c c-in"><div class="amt amt--in"><span class="v"><span class="sign">+</span><span class="solo">$2.350.000</span></span></div></div><div class="c c-out"></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row open"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-26</span><span class="pills"><span class="pill" style="background:#7c3aed">Compras</span></span></div><div class="vendor">Reembolso de Tienda Aurora</div></div><div class="c c-in"><div class="amt amt--in"><span class="v"><span class="sign">+</span><span class="solo">$84.800</span></span><span class="tag">↩ Reembolso</span></div></div><div class="c c-out"></div><button class="more" aria-expanded="true" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg><span class="badge" title="Espera una acción" aria-label="Espera una acción"></span></button><div class="panel tabs">
+<div class="suggest"><span class="sg-l"><b>Sugerencia</b> · devuelve la compra</span><span class="sg-t">Reembolso de Tienda Aurora, <span class="mono">2026-11-18</span>, <span class="mono">$84.800</span></span><span class="sg-b"><button class="btn btn--primary">Confirmar</button><button class="btn">Otra compra…</button></span></div>
+<div class="tabbar" role="tablist"><button class="tab on" data-t="d">Detalle</button><button class="tab" data-t="c" disabled>Cuotas</button><button class="tab" data-t="p" disabled>Partes</button></div>
+<div class="tabbody" data-b="d">
+<dl class="facts"><dt>Tarjeta</dt><dd>Santander ·0000</dd><dt>Llegó</dt><dd class="mono">2026-11-26 09:02</dd><dt>Cuenta en gastos</dt><dd>Sí</dd></dl>
+<label class="fld"><span>Nota</span><input class="input" placeholder="Agregar nota"></label>
+</div>
+<div class="foot"><button class="btn btn--danger">Eliminar línea</button></div>
+</div></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-25</span><span class="pills"><span class="pill" style="background:#be185d">Suscripciones</span></span></div><div class="vendor">Musicbox</div></div><div class="c c-in"></div><div class="c c-out"><div class="amt amt--out"><span class="v"><span class="nat">US$7,99</span><span class="alt"><span class="pr">(</span>$7.530<span class="pr">)</span></span></span></div></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row neutral"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Banco"><path d="M2 6.2 8 2.5l6 3.7M3.5 7v5M6.5 7v5M9.5 7v5M12.5 7v5M2 13.5h12"/></svg></span><span class="date mono muted">2026-11-24</span><span class="pills"><span class="pill" style="background:#475569">Pago de tarjeta</span></span></div><div class="vendor">Pago Santander ·0000 · desde Cuenta corriente</div></div><div class="neu"><div class="amt amt--neutral"><span class="swap" aria-hidden="true">⇄</span><span class="v"><span class="solo">$612.300</span></span></div></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row neutral"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Banco"><path d="M2 6.2 8 2.5l6 3.7M3.5 7v5M6.5 7v5M9.5 7v5M12.5 7v5M2 13.5h12"/></svg></span><span class="date mono muted">2026-11-23</span><span class="pills"><span class="pill" style="background:#475569">No cuenta</span></span></div><div class="vendor">Transf. a Cuenta de ahorro</div></div><div class="neu"><div class="amt amt--neutral"><span class="swap" aria-hidden="true">⇄</span><span class="v"><span class="solo">$300.000</span></span></div></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-22</span><span class="pills"><span class="pill" style="background:#b45309">Hogar</span><span class="pill" style="background:#1d4ed8">Mudanza</span></span></div><div class="vendor">Electro Sur</div></div><div class="c c-in"></div><div class="c c-out"><div class="amt amt--out"><span class="v"><span class="solo">$540.000</span><sup class="cuotas">6 cuotas</sup></span></div></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-22</span><span class="pills"><span class="pill" style="background:#6b7280">Anulación</span></span></div><div class="vendor">Librería Pampa</div></div><div class="c c-in"><div class="amt amt--in"><span class="v"><span class="sign">+</span><span class="solo">$19.990</span></span><span class="tag">↩ Anulación</span></div></div><div class="c c-out"></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-20</span><span class="pills"><span class="pill" style="background:#6b7280">Anulada 2026-11-22</span><span class="pill" style="background:#4d7c0f">Libros</span></span></div><div class="vendor">Librería Pampa</div></div><div class="c c-in"></div><div class="c c-out"><div class="amt amt--out amt--annulled"><span class="v"><span class="solo">$19.990</span></span></div></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Banco"><path d="M2 6.2 8 2.5l6 3.7M3.5 7v5M6.5 7v5M9.5 7v5M12.5 7v5M2 13.5h12"/></svg></span><span class="date mono muted">2026-11-19</span><span class="pills"><span class="pill" style="background:#0e7490">Sueldo</span></span></div><div class="vendor">Transf. de Northwind LLC</div></div><div class="c c-in"><div class="amt amt--in"><span class="v"><span class="sign">+</span><span class="nat">US$1.200,00</span><span class="alt"><span class="pr">(</span>$1.129.000<span class="pr">)</span></span></span></div></div><div class="c c-out"></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div></div></div>
+<div><p class="mock-frame-label">Teléfono (≈345 px)</p><div class="tile tile--phone"><h2>Últimos movimientos</h2><div class="head"><span class="h-main"></span><span class="h-c">Entra</span><span class="h-c">Sale</span><span class="h-more"></span></div><div class="row open"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-27</span><span class="pills"><span class="pill" style="background:#15803d">Supermercado</span></span></div><div class="vendor">Supermercado Los Robles</div></div><div class="c c-in"></div><div class="c c-out"><div class="amt amt--out"><span class="v"><span class="solo">$48.990</span></span></div></div><button class="more" aria-expanded="true" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button><div class="panel tabs">
+<div class="tabbar" role="tablist"><button class="tab on" data-t="d">Detalle</button><button class="tab" data-t="c">Cuotas</button><button class="tab" data-t="p">Partes</button></div>
+<div class="tabbody" data-b="d">
+<dl class="facts"><dt>Tarjeta</dt><dd>Santander ·0000</dd><dt>Texto del banco</dt><dd class="mono">SUPERM LOS ROBLES STGO</dd><dt>Llegó</dt><dd class="mono">2026-11-27 21:14</dd><dt>Cuenta en gastos</dt><dd>Sí</dd></dl>
+<label class="fld"><span>Nota</span><input class="input" placeholder="Agregar nota"></label>
+<div class="fld"><span>Grupo</span><div class="grp"><span class="addpill">+ Agregar</span></div></div>
+</div>
+<div class="tabbody" data-b="c" hidden><p class="muted small">Pasar la compra a cuotas.</p><div class="inline"><input class="input narrow mono" placeholder="N.º de cuotas"><button class="btn">Confirmar</button></div></div>
+<div class="tabbody" data-b="p" hidden><p class="muted small">Repartir el monto entre categorías o grupos.</p><button class="btn">Dividir en partes</button></div>
+<div class="foot"><span class="annul"><input class="input narrow mono" placeholder="AAAA-MM-DD" aria-label="Fecha de anulación"><button class="btn">Marcar anulada</button></span><button class="btn btn--danger">Eliminar línea</button></div>
+</div></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Banco"><path d="M2 6.2 8 2.5l6 3.7M3.5 7v5M6.5 7v5M9.5 7v5M12.5 7v5M2 13.5h12"/></svg></span><span class="date mono muted">2026-11-27</span><span class="pills"><span class="pill" style="background:#0e7490">Sueldo</span></span></div><div class="vendor">Transf. de Constructora Andina SpA</div></div><div class="c c-in"><div class="amt amt--in"><span class="v"><span class="sign">+</span><span class="solo">$2.350.000</span></span></div></div><div class="c c-out"></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row open"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-26</span><span class="pills"><span class="pill" style="background:#7c3aed">Compras</span></span></div><div class="vendor">Reembolso de Tienda Aurora</div></div><div class="c c-in"><div class="amt amt--in"><span class="v"><span class="sign">+</span><span class="solo">$84.800</span></span><span class="tag">↩ Reembolso</span></div></div><div class="c c-out"></div><button class="more" aria-expanded="true" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg><span class="badge" title="Espera una acción" aria-label="Espera una acción"></span></button><div class="panel tabs">
+<div class="suggest"><span class="sg-l"><b>Sugerencia</b> · devuelve la compra</span><span class="sg-t">Reembolso de Tienda Aurora, <span class="mono">2026-11-18</span>, <span class="mono">$84.800</span></span><span class="sg-b"><button class="btn btn--primary">Confirmar</button><button class="btn">Otra compra…</button></span></div>
+<div class="tabbar" role="tablist"><button class="tab on" data-t="d">Detalle</button><button class="tab" data-t="c" disabled>Cuotas</button><button class="tab" data-t="p" disabled>Partes</button></div>
+<div class="tabbody" data-b="d">
+<dl class="facts"><dt>Tarjeta</dt><dd>Santander ·0000</dd><dt>Llegó</dt><dd class="mono">2026-11-26 09:02</dd><dt>Cuenta en gastos</dt><dd>Sí</dd></dl>
+<label class="fld"><span>Nota</span><input class="input" placeholder="Agregar nota"></label>
+</div>
+<div class="foot"><button class="btn btn--danger">Eliminar línea</button></div>
+</div></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-25</span><span class="pills"><span class="pill" style="background:#be185d">Suscripciones</span></span></div><div class="vendor">Musicbox</div></div><div class="c c-in"></div><div class="c c-out"><div class="amt amt--out"><span class="v"><span class="nat">US$7,99</span><span class="alt"><span class="pr">(</span>$7.530<span class="pr">)</span></span></span></div></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row neutral"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Banco"><path d="M2 6.2 8 2.5l6 3.7M3.5 7v5M6.5 7v5M9.5 7v5M12.5 7v5M2 13.5h12"/></svg></span><span class="date mono muted">2026-11-24</span><span class="pills"><span class="pill" style="background:#475569">Pago de tarjeta</span></span></div><div class="vendor">Pago Santander ·0000 · desde Cuenta corriente</div></div><div class="neu"><div class="amt amt--neutral"><span class="swap" aria-hidden="true">⇄</span><span class="v"><span class="solo">$612.300</span></span></div></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row neutral"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Banco"><path d="M2 6.2 8 2.5l6 3.7M3.5 7v5M6.5 7v5M9.5 7v5M12.5 7v5M2 13.5h12"/></svg></span><span class="date mono muted">2026-11-23</span><span class="pills"><span class="pill" style="background:#475569">No cuenta</span></span></div><div class="vendor">Transf. a Cuenta de ahorro</div></div><div class="neu"><div class="amt amt--neutral"><span class="swap" aria-hidden="true">⇄</span><span class="v"><span class="solo">$300.000</span></span></div></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-22</span><span class="pills"><span class="pill" style="background:#b45309">Hogar</span><span class="pill" style="background:#1d4ed8">Mudanza</span></span></div><div class="vendor">Electro Sur</div></div><div class="c c-in"></div><div class="c c-out"><div class="amt amt--out"><span class="v"><span class="solo">$540.000</span><sup class="cuotas">6 cuotas</sup></span></div></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-22</span><span class="pills"><span class="pill" style="background:#6b7280">Anulación</span></span></div><div class="vendor">Librería Pampa</div></div><div class="c c-in"><div class="amt amt--in"><span class="v"><span class="sign">+</span><span class="solo">$19.990</span></span><span class="tag">↩ Anulación</span></div></div><div class="c c-out"></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-20</span><span class="pills"><span class="pill" style="background:#6b7280">Anulada 2026-11-22</span><span class="pill" style="background:#4d7c0f">Libros</span></span></div><div class="vendor">Librería Pampa</div></div><div class="c c-in"></div><div class="c c-out"><div class="amt amt--out amt--annulled"><span class="v"><span class="solo">$19.990</span></span></div></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Banco"><path d="M2 6.2 8 2.5l6 3.7M3.5 7v5M6.5 7v5M9.5 7v5M12.5 7v5M2 13.5h12"/></svg></span><span class="date mono muted">2026-11-19</span><span class="pills"><span class="pill" style="background:#0e7490">Sueldo</span></span></div><div class="vendor">Transf. de Northwind LLC</div></div><div class="c c-in"><div class="amt amt--in"><span class="v"><span class="sign">+</span><span class="nat">US$1.200,00</span><span class="alt"><span class="pr">(</span>$1.129.000<span class="pr">)</span></span></span></div></div><div class="c c-out"></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div></div></div>
+<div><p class="mock-frame-label">Riel (≈416 px)</p><div class="tile tile--rail"><h2>Últimos movimientos</h2><div class="head"><span class="h-main"></span><span class="h-c">Entra</span><span class="h-c">Sale</span><span class="h-more"></span></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-27</span><span class="pills"><span class="pill" style="background:#15803d">Supermercado</span></span></div><div class="vendor">Supermercado Los Robles</div></div><div class="c c-in"></div><div class="c c-out"><div class="amt amt--out"><span class="v"><span class="solo">$48.990</span></span></div></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Banco"><path d="M2 6.2 8 2.5l6 3.7M3.5 7v5M6.5 7v5M9.5 7v5M12.5 7v5M2 13.5h12"/></svg></span><span class="date mono muted">2026-11-27</span><span class="pills"><span class="pill" style="background:#0e7490">Sueldo</span></span></div><div class="vendor">Transf. de Constructora Andina SpA</div></div><div class="c c-in"><div class="amt amt--in"><span class="v"><span class="sign">+</span><span class="solo">$2.350.000</span></span></div></div><div class="c c-out"></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-26</span><span class="pills"><span class="pill" style="background:#7c3aed">Compras</span></span></div><div class="vendor">Reembolso de Tienda Aurora</div></div><div class="c c-in"><div class="amt amt--in"><span class="v"><span class="sign">+</span><span class="solo">$84.800</span></span><span class="tag">↩ Reembolso</span></div></div><div class="c c-out"></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg><span class="badge" title="Espera una acción" aria-label="Espera una acción"></span></button></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-25</span><span class="pills"><span class="pill" style="background:#be185d">Suscripciones</span></span></div><div class="vendor">Musicbox</div></div><div class="c c-in"></div><div class="c c-out"><div class="amt amt--out"><span class="v"><span class="nat">US$7,99</span><span class="alt"><span class="pr">(</span>$7.530<span class="pr">)</span></span></span></div></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row neutral"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Banco"><path d="M2 6.2 8 2.5l6 3.7M3.5 7v5M6.5 7v5M9.5 7v5M12.5 7v5M2 13.5h12"/></svg></span><span class="date mono muted">2026-11-24</span><span class="pills"><span class="pill" style="background:#475569">Pago de tarjeta</span></span></div><div class="vendor">Pago Santander ·0000 · desde Cuenta corriente</div></div><div class="neu"><div class="amt amt--neutral"><span class="swap" aria-hidden="true">⇄</span><span class="v"><span class="solo">$612.300</span></span></div></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row neutral"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Banco"><path d="M2 6.2 8 2.5l6 3.7M3.5 7v5M6.5 7v5M9.5 7v5M12.5 7v5M2 13.5h12"/></svg></span><span class="date mono muted">2026-11-23</span><span class="pills"><span class="pill" style="background:#475569">No cuenta</span></span></div><div class="vendor">Transf. a Cuenta de ahorro</div></div><div class="neu"><div class="amt amt--neutral"><span class="swap" aria-hidden="true">⇄</span><span class="v"><span class="solo">$300.000</span></span></div></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-22</span><span class="pills"><span class="pill" style="background:#b45309">Hogar</span><span class="pill" style="background:#1d4ed8">Mudanza</span></span></div><div class="vendor">Electro Sur</div></div><div class="c c-in"></div><div class="c c-out"><div class="amt amt--out"><span class="v"><span class="solo">$540.000</span><sup class="cuotas">6 cuotas</sup></span></div></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-22</span><span class="pills"><span class="pill" style="background:#6b7280">Anulación</span></span></div><div class="vendor">Librería Pampa</div></div><div class="c c-in"><div class="amt amt--in"><span class="v"><span class="sign">+</span><span class="solo">$19.990</span></span><span class="tag">↩ Anulación</span></div></div><div class="c c-out"></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Tarjeta"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></svg></span><span class="date mono muted">2026-11-20</span><span class="pills"><span class="pill" style="background:#6b7280">Anulada 2026-11-22</span><span class="pill" style="background:#4d7c0f">Libros</span></span></div><div class="vendor">Librería Pampa</div></div><div class="c c-in"></div><div class="c c-out"><div class="amt amt--out amt--annulled"><span class="v"><span class="solo">$19.990</span></span></div></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div><div class="row"><div class="main"><div class="dl"><span class="origin"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Banco"><path d="M2 6.2 8 2.5l6 3.7M3.5 7v5M6.5 7v5M9.5 7v5M12.5 7v5M2 13.5h12"/></svg></span><span class="date mono muted">2026-11-19</span><span class="pills"><span class="pill" style="background:#0e7490">Sueldo</span></span></div><div class="vendor">Transf. de Northwind LLC</div></div><div class="c c-in"><div class="amt amt--in"><span class="v"><span class="sign">+</span><span class="nat">US$1.200,00</span><span class="alt"><span class="pr">(</span>$1.129.000<span class="pr">)</span></span></span></div></div><div class="c c-out"></div><button class="more" aria-expanded="false" aria-label="Más"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></div></div></div>
+</div>
+<p class="muted cap">El servidor envía <code>direction</code> (in / out / neutral) y el monto absoluto por fila; el cliente solo elige la columna.</p>
+<ul class="notes muted">
+<li>The two columns DO fit on the phone (345 px): each shrinks to 4,7 rem and shows only the display-unit value (the dual-currency rule under 450 px); the merchant wraps to two lines. No fallback to one column was needed, but at 320 px or with 8-digit amounts it would be tight.</li>
+<li>Dual-currency in the wide frame stacks the native amount over the display value inside the column, so the column stays 8,75 rem instead of fitting «US$1.200,00 ($1.129.000)» on one line.</li>
+<li>The origin icon moves inline before the date, freeing the left column for the merchant. «+» stays on money in (colour is never the only signal); money out has no sign, its column is the signal. Refund and annulment keep a «↩ Reembolso» / «↩ Anulación» tag under the amount, so they differ from income.</li>
+<li>Shared-row change: it would apply to every expense list in the app (header row + column slots), not a dashboard-only wrapper. Open question: lists with a Cuenta/Total column of their own would need the header dropped.</li>
+<li>Panel: refund suggestion above the tabs, «Detalle» open, «Marcar anulada» / «Eliminar línea» at the bottom right; Cuotas and Partes tabs are disabled on a refund.</li>
+</ul>
+<script>
+document.addEventListener('click',e=>{
+  const t=e.target.closest('.tab'); if(t&&!t.disabled){const p=t.closest('.panel');
+    p.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===t));
+    p.querySelectorAll('.tabbody').forEach(b=>b.hidden=b.dataset.b!==t.dataset.t);return;}
+  const m=e.target.closest('.more'); if(m){const r=m.closest('.row'),p=r.querySelector('.panel');
+    if(p){p.hidden=!p.hidden;m.setAttribute('aria-expanded',String(!p.hidden));}}
+});
+</script>
+</body></html>

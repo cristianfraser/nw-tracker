@@ -328,3 +328,9 @@ model by one keyed by currency; parity for CLP / USD as above, and a synthetic E
    unit. The Santander pipelines keep their peso/dollar sides by source.
 
 Order: A (the guard first), then B, then C1 → C7; C3 is the largest and can split by table.
+
+### Phase D — flows convert through one path (planned 2026-12-01)
+
+The flows pipelines still build a peso leg and a dollar leg by hand (`FlowLegs`, `FlowEvent`'s
+`amt_usd`, the lines' `amount_usd` / `amount_usd_at_expense`) and pick one per unit. Plan, stages
+and open decisions: `docs/flow-conversion-plan.md`.

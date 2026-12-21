@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E · Type pill carries the meaning</title>
+<style>
+/* base.css, inlined so the file renders alone */
+/* Shared base for the «Últimos movimientos» mockups: the app's own tokens (client/src/styles/tokens.css)
+   and the row's current grid (CreditCardExpenseLinesTable.module.css). Each mockup links this file
+   and adds its own <style>. The app is dark only. */
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
+
+:root {
+  color-scheme: dark;
+  --bg: #0c0f14;
+  --surface: #141a22;
+  --surface2: #1c2430;
+  --border: #2a3544;
+  --text: #e8edf4;
+  --muted: #8b98a8;
+  --accent: #3d9cf9;
+  --accent-dim: #2563a8;
+  --positive: #34d399;
+  --negative: #f87171;
+  --estimate: #f59e0b;
+  --font-size-card-label: 0.75rem;
+  --font-size-card-meta: 0.72rem;
+  --font-size-caption: 0.78rem;
+  --font-size-prose-sm: 0.8rem;
+  --font-size-table: 0.82rem;
+  --font-size-ui: 0.9rem;
+  --font-size-section-title: 1.05rem;
+  --card-radius: 5px;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 1.5rem 1rem 3rem;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-size: var(--font-size-ui);
+  line-height: 1.4;
+}
+
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+
+/* Page scaffold: a title, a one-line idea, then the tile at each width side by side. */
+.mock-title { font-size: 1.15rem; font-weight: 600; margin: 0 0 0.25rem; }
+.mock-idea { color: var(--muted); font-size: var(--font-size-prose-sm); margin: 0 0 1.25rem; max-width: 60rem; }
+.mock-stage { display: flex; flex-wrap: wrap; gap: 2rem; align-items: flex-start; }
+.mock-frame-label { color: var(--muted); font-size: var(--font-size-card-meta); margin: 0 0 0.4rem; }
+
+/* The tile as the dashboard draws it: no card chrome, a heading and the list. `container-type`
+   so a mockup can use the app's own breakpoints (34rem: tighter rows; 450px: display unit only). */
+.tile { container-type: inline-size; }
+.tile--rail { width: 26rem; }      /* the big-desktop rail */
+.tile--wide { width: 44rem; }      /* the Expenses page list */
+.tile--phone { width: 21.5rem; }   /* a phone, inside the page margins */
+.tile h2 { font-size: var(--font-size-section-title); font-weight: 600; margin: 0 0 0.5rem; }
+
+/* The row today (keep, change or replace). */
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto 1.75rem;
+  grid-template-areas:
+    "origin date   pills  more"
+    "origin vendor amount more"
+    "panel  panel  panel  panel";
+  align-items: center;
+  column-gap: 0.6rem;
+  row-gap: 0.25rem;
+  padding: 0.35rem 0;
+}
+.row + .row { border-top: 1px solid var(--border); }
+.origin { grid-area: origin; align-self: start; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.date { grid-area: date; font-size: var(--font-size-card-meta); white-space: nowrap; }
+.pills { grid-area: pills; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.35rem 0.6rem; min-width: 0; }
+.vendor { grid-area: vendor; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.amountCell { grid-area: amount; justify-self: end; text-align: right; }
+.amount { white-space: nowrap; font-size: var(--font-size-card-label); }
+.more { grid-area: more; display: flex; justify-content: center; color: var(--muted); }
+.panel { grid-area: panel; display: flex; flex-direction: column; gap: 0.45rem; margin-left: calc(1.5rem + 0.6rem); padding-top: 0.4rem; }
+
+/* A category / big-group pill: small, solid colour, white text (the colour is the category's own). */
+.pill { display: inline-flex; align-items: center; padding: 0.05rem 0.45rem; border-radius: 999px; font-size: 0.68rem; font-weight: 500; color: #fff; white-space: nowrap; }
+
+/* Quiet controls, as the app's ghost buttons and inputs. */
+.btn { font: inherit; font-size: var(--font-size-prose-sm); color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: var(--card-radius); padding: 0.2rem 0.55rem; cursor: pointer; }
+.btn:hover { background: var(--surface2); }
+.btn--danger { color: var(--negative); }
+.input { font: inherit; font-size: var(--font-size-prose-sm); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-radius); padding: 0.3rem 0.5rem; width: 100%; }
+</style>
+<style>
+  /* ---- Row: line 1 = what and how much (type pill, name, amount); line 2 = when and filed under
+     (date, category pills). The type pill leads line 1, so the meaning sits next to the name and
+     the amount; line 2 has the full width for the category pills, so the row stays two lines on a
+     phone. */
+  .lm-list { display: flex; flex-direction: column; }
+  .lm-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1.25rem minmax(0, 1fr) auto 1.75rem;
+    grid-template-areas:
+      "origin lead   amount more"
+      "origin meta   meta   more"
+      "panel  panel  panel  panel";
+    align-items: center;
+    column-gap: 0.6rem;
+    row-gap: 0.22rem;
+    padding: 0.5rem 0;
+  }
+  .lm-row + .lm-row { border-top: 1px solid var(--border); }
+  .lm-row .origin { width: 1.25rem; height: 1.25rem; }
+  .lm-row .origin svg { width: 0.95rem; height: 0.95rem; fill: none; stroke: currentColor; stroke-width: 1.3; }
+
+  .lead { grid-area: lead; display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+  .name { min-width: 0; flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.4rem; min-width: 0; }
+  .meta .date { color: var(--muted); margin-right: 0.15rem; }
+
+  .amt { grid-area: amount; justify-self: end; text-align: right; white-space: nowrap; font-size: var(--font-size-table); }
+  .amt .unit-sec { color: var(--muted); font-size: var(--font-size-card-meta); margin-left: 0.3rem; }
+  .amt sup { color: var(--muted); font-family: "DM Sans", system-ui, sans-serif; font-size: 0.62rem; margin-left: 0.25rem; vertical-align: 0.45em; line-height: 0; }
+  /* Under 450px only the display-unit value shows (the secondary becomes the amount). */
+  .amt .unit-only { display: none; }
+  @container (max-width: 449px) {
+    .amt .nat, .amt .unit-sec { display: none; }
+    .amt .unit-only { display: inline; }
+  }
+
+  /* An annulled purchase: name and amount fall back, the «Anulada» pill says why. */
+  .lm-row.is-annulled .name, .lm-row.is-annulled .amt { color: var(--muted); }
+
+  /* ---- The type pill: outlined, squarer, a direction glyph. Category pills stay solid and round,
+     so the two kinds never read alike. Only money in that is not a transfer (Ingreso, Reembolso,
+     Anulación) takes --positive; everything else is muted. */
+  .typ {
+    flex: none;
+    display: inline-flex; align-items: center; gap: 0.28rem;
+    height: 1.15rem; padding: 0 0.42rem 0 0.32rem;
+    border: 1px solid color-mix(in srgb, var(--muted) 42%, transparent);
+    border-radius: 3px;
+    color: var(--muted);
+    font-size: 0.66rem; font-weight: 600; letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .typ svg { width: 0.58rem; height: 0.58rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .typ--in {
+    color: var(--positive);
+    border-color: color-mix(in srgb, var(--positive) 55%, transparent);
+    background: color-mix(in srgb, var(--positive) 7%, transparent);
+  }
+  /* Wide lists: every type pill one width, so the names line up in a column. */
+  @container (min-width: 34rem) { .lead .typ { min-width: 6.4rem; } }
+
+  /* ---- The ⋯ button and its «needs action» badge. */
+  .moreBtn {
+    position: relative; display: grid; place-items: center;
+    width: 1.6rem; height: 1.6rem; padding: 0;
+    color: var(--muted); background: transparent; border: 0; border-radius: var(--card-radius); cursor: pointer;
+  }
+  .moreBtn:hover, .lm-row.open .moreBtn { background: var(--surface2); color: var(--text); }
+  .moreBtn svg { width: 0.95rem; height: 0.95rem; fill: currentColor; }
+  .badge { position: absolute; top: 0.12rem; right: 0.12rem; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--negative); box-shadow: 0 0 0 2px var(--bg); }
+  .lm-row.open .badge { box-shadow: 0 0 0 2px var(--surface); }
+
+  /* ---- Open row. */
+  .lm-row.open {
+    background: var(--surface);
+    margin: 0 -0.6rem; padding: 0.5rem 0.6rem 0.8rem;
+    border-radius: var(--card-radius);
+    border-top-color: transparent;
+  }
+  .lm-row.open + .lm-row { border-top-color: transparent; }
+  .lm-row .panel { display: none; }
+  .lm-row.open .panel { display: flex; flex-direction: column; gap: 0.7rem; margin-left: calc(1.25rem + 0.6rem); padding-top: 0.55rem; }
+
+  /* Read-only facts: flat grey chips — no colour, no outline: a third kind, clearly not a pill. */
+  .facts { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+  .fact { display: inline-flex; gap: 0.3rem; align-items: baseline; padding: 0.12rem 0.45rem; border-radius: 3px; background: var(--surface2); color: var(--muted); font-size: var(--font-size-card-meta); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .fact b { font-weight: 500; color: var(--text); }
+  .fact .mono { font-size: 0.68rem; }
+
+  /* Editable controls: one block, a label column and the control. */
+  .edit { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.6rem 0.7rem; border: 1px solid var(--border); border-radius: var(--card-radius); background: color-mix(in srgb, var(--bg) 55%, var(--surface)); }
+  .field { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; column-gap: 0.75rem; row-gap: 0.2rem; }
+  .field > .k { color: var(--muted); font-size: var(--font-size-card-label); }
+  .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; min-width: 0; }
+  .ctl .hint { color: var(--muted); font-size: var(--font-size-card-meta); }
+  .input--n { width: 4.2rem; text-align: right; }
+  .input--date { width: 8.4rem; }
+  .addPill { font: inherit; font-size: 0.68rem; font-weight: 500; color: var(--muted); background: transparent; border: 1px dashed var(--border); border-radius: 999px; padding: 0.05rem 0.55rem; cursor: pointer; }
+  .addPill:hover { color: var(--text); border-color: var(--muted); }
+  @container (max-width: 34rem) {
+    .field { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  /* Destructive actions: their own strip, bottom right. */
+  .danger { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.5rem 0.9rem; padding-top: 0.6rem; border-top: 1px solid var(--border); }
+  .danger .grp { display: flex; align-items: center; gap: 0.35rem; }
+  .btn svg { width: 0.75rem; height: 0.75rem; fill: none; stroke: currentColor; stroke-width: 1.4; vertical-align: -0.1em; margin-right: 0.25rem; }
+  .btn--danger { border-color: color-mix(in srgb, var(--negative) 40%, var(--border)); }
+  .btn--primary { background: var(--accent-dim); border-color: var(--accent-dim); color: #fff; }
+  .btn--primary:hover { background: var(--accent); }
+
+  /* Refund suggestion: first in the panel, the one thing the badge asks for. */
+  .suggest { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.45rem 0.8rem; padding: 0.55rem 0.7rem; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--card-radius); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  .suggest .t { display: flex; align-items: center; gap: 0.35rem; color: var(--accent); font-size: var(--font-size-card-label); font-weight: 600; margin-bottom: 0.15rem; }
+  .suggest .t i { width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--negative); }
+  .suggest .what { font-size: var(--font-size-prose-sm); min-width: 0; }
+  .suggest .what .mono { color: var(--muted); font-size: var(--font-size-card-meta); }
+  .suggest .acts { display: flex; gap: 0.4rem; flex-wrap: wrap; justify-content: flex-end; }
+  @container (max-width: 34rem) {
+    .suggest { grid-template-columns: minmax(0, 1fr); }
+    .suggest .acts { justify-content: flex-start; }
+  }
+
+  .caption { color: var(--muted); font-size: var(--font-size-card-meta); margin: 0.6rem 0 0; }
+  .notes { margin: 2rem 0 0; padding-left: 1.1rem; max-width: 60rem; font-size: var(--font-size-prose-sm); }
+  .notes li + li { margin-top: 0.3rem; }
+  .legend { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; vertical-align: middle; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-card" viewBox="0 0 16 16"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5h13M4 10h3"/></symbol>
+  <symbol id="i-bank" viewBox="0 0 16 16"><path d="M2 6 8 2.5 14 6M3 6.5h10M4 7v5M8 7v5M12 7v5M2.5 13.5h11"/></symbol>
+  <symbol id="g-in" viewBox="0 0 10 10"><path d="M5 1.5v7M2 5.5l3 3 3-3"/></symbol>
+  <symbol id="g-out" viewBox="0 0 10 10"><path d="M5 8.5v-7M2 4.5l3-3 3 3"/></symbol>
+  <symbol id="g-neutral" viewBox="0 0 10 10"><path d="M1.5 3.2h7M6.6 1.3l1.9 1.9-1.9 1.9M8.5 6.8h-7M3.4 4.9 1.5 6.8l1.9 1.9"/></symbol>
+  <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 16 16"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9"/></symbol>
+  <symbol id="i-annul" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/></symbol>
+</svg>
+
+<h1 class="mock-title">E · Type pill carries the meaning</h1>
+<p class="mock-idea">Each row opens with an outlined type pill — «Ingreso», «Gasto», «Reembolso», «Anulación», «Pago tarjeta», «Traspaso» — carrying a direction glyph (↓ entra, ↑ sale, ⇄ neutro); only money that comes in and is not a transfer is green. Amounts are plain absolute numbers. Trade-off: the pill costs the name some width on a phone, but in exchange the meaning is a word, not a colour or a sign.</p>
+
+<div class="mock-stage">
+
+  <!-- ================= WIDE ================= -->
+  <div>
+    <p class="mock-frame-label">Lista ancha (≈700 px)</p>
+    <div class="tile tile--wide">
+      <h2>Últimos movimientos</h2>
+      <div class="lm-list">
+
+        <div class="lm-row open">
+          <span class="origin" title="Tarjeta"><svg><use href="#i-card"/></svg></span>
+          <div class="lead"><span class="typ"><svg><use href="#g-out"/></svg>Gasto</span><span class="name">Supermercado Los Robles</span></div>
+          <div class="amt mono">$48.990</div>
+          <div class="meta"><span class="date mono">2026-11-27</span><span class="pill" style="background:#15803d">Supermercado</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones" aria-expanded="true"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel">
+            <div class="facts">
+              <span class="fact">Tarjeta <b>Santander ·0000</b></span>
+              <span class="fact">Texto del banco <b class="mono">SUPERM LOS ROBLES STGO</b></span>
+              <span class="fact">Llegó <b class="mono">2026-11-27 21:14</b></span>
+              <span class="fact">Cuenta en gastos <b>sí</b></span>
+            </div>
+            <div class="edit">
+              <div class="field"><span class="k">Nota</span><div class="ctl"><input class="input" placeholder="Agregar nota"></div></div>
+              <div class="field"><span class="k">Grupo</span><div class="ctl"><button class="addPill">+ Agregar</button></div></div>
+              <div class="field"><span class="k">Pasar a cuotas</span><div class="ctl"><input class="input input--n mono" placeholder="N.º"><button class="btn">Confirmar</button></div></div>
+              <div class="field"><span class="k">Dividir</span><div class="ctl"><button class="btn">Dividir en partes</button><span class="hint">reparte el monto entre categorías</span></div></div>
+            </div>
+            <div class="danger">
+              <div class="grp"><input class="input input--date mono" value="2026-11-28"><button class="btn"><svg><use href="#i-annul"/></svg>Marcar anulada</button></div>
+              <button class="btn btn--danger"><svg><use href="#i-trash"/></svg>Eliminar línea</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="lm-row">
+          <span class="origin" title="Cuenta"><svg><use href="#i-bank"/></svg></span>
+          <div class="lead"><span class="typ typ--in"><svg><use href="#g-in"/></svg>Ingreso</span><span class="name">Transf. de Constructora Andina SpA</span></div>
+          <div class="amt mono">$2.350.000</div>
+          <div class="meta"><span class="date mono">2026-11-27</span><span class="pill" style="background:#0e7490">Sueldo</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel"></div>
+        </div>
+
+        <div class="lm-row open">
+          <span class="origin" title="Tarjeta"><svg><use href="#i-card"/></svg></span>
+          <div class="lead"><span class="typ typ--in"><svg><use href="#g-in"/></svg>Reembolso</span><span class="name">Reembolso de Tienda Aurora</span></div>
+          <div class="amt mono">$84.800</div>
+          <div class="meta"><span class="date mono">2026-11-26</span><span class="pill" style="background:#7c3aed">Compras</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones · requiere acción" aria-expanded="true"><svg><use href="#i-more"/></svg><span class="badge"></span></button></div>
+          <div class="panel">
+            <div class="suggest">
+              <div class="what">
+                <div class="t"><i></i>¿Es el reembolso de esta compra?</div>
+                Reembolso de Tienda Aurora · <span class="mono">2026-11-18</span> · <span class="mono" style="color:var(--text)">$84.800</span>
+              </div>
+              <div class="acts"><button class="btn btn--primary">Confirmar</button><button class="btn">Otra compra…</button></div>
+            </div>
+            <div class="facts">
+              <span class="fact">Tarjeta <b>Santander ·0000</b></span>
+              <span class="fact">Llegó <b class="mono">2026-11-26 09:02</b></span>
+              <span class="fact">Cuenta en gastos <b>resta del gasto</b></span>
+            </div>
+            <div class="edit">
+              <div class="field"><span class="k">Nota</span><div class="ctl"><input class="input" placeholder="Agregar nota"></div></div>
+            </div>
+            <div class="danger">
+              <button class="btn btn--danger"><svg><use href="#i-trash"/></svg>Eliminar línea</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="lm-row">
+          <span class="origin" title="Tarjeta"><svg><use href="#i-card"/></svg></span>
+          <div class="lead"><span class="typ"><svg><use href="#g-out"/></svg>Gasto</span><span class="name">Musicbox</span></div>
+          <div class="amt mono"><span class="nat">US$7,99</span><span class="unit-sec">($7.530)</span><span class="unit-only">$7.530</span></div>
+          <div class="meta"><span class="date mono">2026-11-25</span><span class="pill" style="background:#be185d">Suscripciones</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel"></div>
+        </div>
+
+        <div class="lm-row">
+          <span class="origin" title="Cuenta"><svg><use href="#i-bank"/></svg></span>
+          <div class="lead"><span class="typ"><svg><use href="#g-neutral"/></svg>Pago tarjeta</span><span class="name">Pago Santander ·0000 · desde Cuenta corriente</span></div>
+          <div class="amt mono">$612.300</div>
+          <div class="meta"><span class="date mono">2026-11-24</span><span class="pill" style="background:#475569">Pago de tarjeta</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel"></div>
+        </div>
+
+        <div class="lm-row">
+          <span class="origin" title="Cuenta"><svg><use href="#i-bank"/></svg></span>
+          <div class="lead"><span class="typ"><svg><use href="#g-neutral"/></svg>Traspaso</span><span class="name">Transf. a Cuenta de ahorro</span></div>
+          <div class="amt mono">$300.000</div>
+          <div class="meta"><span class="date mono">2026-11-23</span><span class="pill" style="background:#475569">No cuenta</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel"></div>
+        </div>
+
+        <div class="lm-row">
+          <span class="origin" title="Tarjeta"><svg><use href="#i-card"/></svg></span>
+          <div class="lead"><span class="typ"><svg><use href="#g-out"/></svg>Gasto</span><span class="name">Electro Sur</span></div>
+          <div class="amt mono">$540.000<sup>6 cuotas</sup></div>
+          <div class="meta"><span class="date mono">2026-11-22</span><span class="pill" style="background:#b45309">Hogar</span><span class="pill" style="background:#1d4ed8">Mudanza</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel"></div>
+        </div>
+
+        <div class="lm-row">
+          <span class="origin" title="Tarjeta"><svg><use href="#i-card"/></svg></span>
+          <div class="lead"><span class="typ typ--in"><svg><use href="#g-in"/></svg>Anulación</span><span class="name">Librería Pampa</span></div>
+          <div class="amt mono">$19.990</div>
+          <div class="meta"><span class="date mono">2026-11-22</span><span class="pill" style="background:#6b7280">Anulación</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel"></div>
+        </div>
+
+        <div class="lm-row is-annulled">
+          <span class="origin" title="Tarjeta"><svg><use href="#i-card"/></svg></span>
+          <div class="lead"><span class="typ"><svg><use href="#g-out"/></svg>Gasto</span><span class="name">Librería Pampa</span></div>
+          <div class="amt mono">$19.990</div>
+          <div class="meta"><span class="date mono">2026-11-20</span><span class="pill" style="background:#6b7280">Anulada 2026-11-22</span><span class="pill" style="background:#4d7c0f">Libros</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel"></div>
+        </div>
+
+        <div class="lm-row">
+          <span class="origin" title="Cuenta"><svg><use href="#i-bank"/></svg></span>
+          <div class="lead"><span class="typ typ--in"><svg><use href="#g-in"/></svg>Ingreso</span><span class="name">Transf. de Northwind LLC</span></div>
+          <div class="amt mono"><span class="nat">US$1.200,00</span><span class="unit-sec">($1.129.000)</span><span class="unit-only">$1.129.000</span></div>
+          <div class="meta"><span class="date mono">2026-11-19</span><span class="pill" style="background:#0e7490">Sueldo</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel"></div>
+        </div>
+
+      </div>
+      <p class="caption">El tipo, su dirección (<span class="mono">in</span> / <span class="mono">out</span> / <span class="mono">neutral</span>) y el monto absoluto vienen del servidor; el cliente solo los pinta.</p>
+    </div>
+  </div>
+
+  <!-- ================= PHONE ================= -->
+  <div>
+    <p class="mock-frame-label">Teléfono (≈345 px)</p>
+    <div class="tile tile--phone">
+      <h2>Últimos movimientos</h2>
+      <div class="lm-list">
+
+        <div class="lm-row open">
+          <span class="origin" title="Tarjeta"><svg><use href="#i-card"/></svg></span>
+          <div class="lead"><span class="typ"><svg><use href="#g-out"/></svg>Gasto</span><span class="name">Supermercado Los Robles</span></div>
+          <div class="amt mono">$48.990</div>
+          <div class="meta"><span class="date mono">2026-11-27</span><span class="pill" style="background:#15803d">Supermercado</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones" aria-expanded="true"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel">
+            <div class="facts">
+              <span class="fact">Tarjeta <b>Santander ·0000</b></span>
+              <span class="fact">Texto del banco <b class="mono">SUPERM LOS ROBLES STGO</b></span>
+              <span class="fact">Llegó <b class="mono">2026-11-27 21:14</b></span>
+              <span class="fact">Cuenta en gastos <b>sí</b></span>
+            </div>
+            <div class="edit">
+              <div class="field"><span class="k">Nota</span><div class="ctl"><input class="input" placeholder="Agregar nota"></div></div>
+              <div class="field"><span class="k">Grupo</span><div class="ctl"><button class="addPill">+ Agregar</button></div></div>
+              <div class="field"><span class="k">Pasar a cuotas</span><div class="ctl"><input class="input input--n mono" placeholder="N.º"><button class="btn">Confirmar</button></div></div>
+              <div class="field"><span class="k">Dividir</span><div class="ctl"><button class="btn">Dividir en partes</button></div></div>
+            </div>
+            <div class="danger">
+              <div class="grp"><input class="input input--date mono" value="2026-11-28"><button class="btn"><svg><use href="#i-annul"/></svg>Marcar anulada</button></div>
+              <button class="btn btn--danger"><svg><use href="#i-trash"/></svg>Eliminar línea</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="lm-row">
+          <span class="origin" title="Cuenta"><svg><use href="#i-bank"/></svg></span>
+          <div class="lead"><span class="typ typ--in"><svg><use href="#g-in"/></svg>Ingreso</span><span class="name">Transf. de Constructora Andina SpA</span></div>
+          <div class="amt mono">$2.350.000</div>
+          <div class="meta"><span class="date mono">2026-11-27</span><span class="pill" style="background:#0e7490">Sueldo</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel"></div>
+        </div>
+
+        <div class="lm-row open">
+          <span class="origin" title="Tarjeta"><svg><use href="#i-card"/></svg></span>
+          <div class="lead"><span class="typ typ--in"><svg><use href="#g-in"/></svg>Reembolso</span><span class="name">Reembolso de Tienda Aurora</span></div>
+          <div class="amt mono">$84.800</div>
+          <div class="meta"><span class="date mono">2026-11-26</span><span class="pill" style="background:#7c3aed">Compras</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones · requiere acción" aria-expanded="true"><svg><use href="#i-more"/></svg><span class="badge"></span></button></div>
+          <div class="panel">
+            <div class="suggest">
+              <div class="what">
+                <div class="t"><i></i>¿Es el reembolso de esta compra?</div>
+                Reembolso de Tienda Aurora · <span class="mono">2026-11-18</span> · <span class="mono" style="color:var(--text)">$84.800</span>
+              </div>
+              <div class="acts"><button class="btn btn--primary">Confirmar</button><button class="btn">Otra compra…</button></div>
+            </div>
+            <div class="facts">
+              <span class="fact">Tarjeta <b>Santander ·0000</b></span>
+              <span class="fact">Llegó <b class="mono">2026-11-26 09:02</b></span>
+              <span class="fact">Cuenta en gastos <b>resta del gasto</b></span>
+            </div>
+            <div class="edit">
+              <div class="field"><span class="k">Nota</span><div class="ctl"><input class="input" placeholder="Agregar nota"></div></div>
+            </div>
+            <div class="danger">
+              <button class="btn btn--danger"><svg><use href="#i-trash"/></svg>Eliminar línea</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="lm-row">
+          <span class="origin" title="Tarjeta"><svg><use href="#i-card"/></svg></span>
+          <div class="lead"><span class="typ"><svg><use href="#g-out"/></svg>Gasto</span><span class="name">Musicbox</span></div>
+          <div class="amt mono"><span class="nat">US$7,99</span><span class="unit-sec">($7.530)</span><span class="unit-only">$7.530</span></div>
+          <div class="meta"><span class="date mono">2026-11-25</span><span class="pill" style="background:#be185d">Suscripciones</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel"></div>
+        </div>
+
+        <div class="lm-row">
+          <span class="origin" title="Cuenta"><svg><use href="#i-bank"/></svg></span>
+          <div class="lead"><span class="typ"><svg><use href="#g-neutral"/></svg>Pago tarjeta</span><span class="name">Pago Santander ·0000 · desde Cuenta corriente</span></div>
+          <div class="amt mono">$612.300</div>
+          <div class="meta"><span class="date mono">2026-11-24</span><span class="pill" style="background:#475569">Pago de tarjeta</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel"></div>
+        </div>
+
+        <div class="lm-row">
+          <span class="origin" title="Cuenta"><svg><use href="#i-bank"/></svg></span>
+          <div class="lead"><span class="typ"><svg><use href="#g-neutral"/></svg>Traspaso</span><span class="name">Transf. a Cuenta de ahorro</span></div>
+          <div class="amt mono">$300.000</div>
+          <div class="meta"><span class="date mono">2026-11-23</span><span class="pill" style="background:#475569">No cuenta</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel"></div>
+        </div>
+
+        <div class="lm-row">
+          <span class="origin" title="Tarjeta"><svg><use href="#i-card"/></svg></span>
+          <div class="lead"><span class="typ"><svg><use href="#g-out"/></svg>Gasto</span><span class="name">Electro Sur</span></div>
+          <div class="amt mono">$540.000<sup>6 cuotas</sup></div>
+          <div class="meta"><span class="date mono">2026-11-22</span><span class="pill" style="background:#b45309">Hogar</span><span class="pill" style="background:#1d4ed8">Mudanza</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel"></div>
+        </div>
+
+        <div class="lm-row">
+          <span class="origin" title="Tarjeta"><svg><use href="#i-card"/></svg></span>
+          <div class="lead"><span class="typ typ--in"><svg><use href="#g-in"/></svg>Anulación</span><span class="name">Librería Pampa</span></div>
+          <div class="amt mono">$19.990</div>
+          <div class="meta"><span class="date mono">2026-11-22</span><span class="pill" style="background:#6b7280">Anulación</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel"></div>
+        </div>
+
+        <div class="lm-row is-annulled">
+          <span class="origin" title="Tarjeta"><svg><use href="#i-card"/></svg></span>
+          <div class="lead"><span class="typ"><svg><use href="#g-out"/></svg>Gasto</span><span class="name">Librería Pampa</span></div>
+          <div class="amt mono">$19.990</div>
+          <div class="meta"><span class="date mono">2026-11-20</span><span class="pill" style="background:#6b7280">Anulada 2026-11-22</span><span class="pill" style="background:#4d7c0f">Libros</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel"></div>
+        </div>
+
+        <div class="lm-row">
+          <span class="origin" title="Cuenta"><svg><use href="#i-bank"/></svg></span>
+          <div class="lead"><span class="typ typ--in"><svg><use href="#g-in"/></svg>Ingreso</span><span class="name">Transf. de Northwind LLC</span></div>
+          <div class="amt mono"><span class="nat">US$1.200,00</span><span class="unit-sec">($1.129.000)</span><span class="unit-only">$1.129.000</span></div>
+          <div class="meta"><span class="date mono">2026-11-19</span><span class="pill" style="background:#0e7490">Sueldo</span></div>
+          <div class="more"><button class="moreBtn" aria-label="Más acciones"><svg><use href="#i-more"/></svg></button></div>
+          <div class="panel"></div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<ul class="notes muted">
+  <li>Tipos: <span class="legend">
+    <span class="typ typ--in"><svg><use href="#g-in"/></svg>Ingreso</span>
+    <span class="typ typ--in"><svg><use href="#g-in"/></svg>Reembolso</span>
+    <span class="typ typ--in"><svg><use href="#g-in"/></svg>Anulación</span>
+    <span class="typ"><svg><use href="#g-out"/></svg>Gasto</span>
+    <span class="typ"><svg><use href="#g-neutral"/></svg>Pago tarjeta</span>
+    <span class="typ"><svg><use href="#g-neutral"/></svg>Traspaso</span></span>
+    — the word and the glyph carry the meaning; green only adds to it. Reembolso and Anulación come in like Ingreso, but each has its own word, so they never read as income.</li>
+  <li>Shared row change: the row is regrouped. Line 1 is what and how much (type pill, name, amount); line 2 is when and where it is filed (date, category pills), across the full width. Every list that uses the expense row gets it. An expense-only list could hide the pill when every row is «Gasto».</li>
+  <li>Three chip kinds that must never look alike: the type pill (outline, square corners, glyph), the category pill (solid colour, round) and the panel's fact chip (flat grey, no outline).</li>
+  <li>Panel, top to bottom: the action the badge asks for (refund suggestion), the read-only facts, one block of editable fields with a label column (labels go above the fields on a phone), then annul and delete apart at the bottom right.</li>
+  <li>Open question: on a phone the pill takes 55–100 px from the name, so long names («Transf. de Constructora Andina SpA») cut early. Option: shorter phone labels («Pago TC»), but every label would then need a second i18n key.</li>
+</ul>
+
+<script>
+  document.querySelectorAll(".moreBtn").forEach((b) => b.addEventListener("click", () => {
+    const row = b.closest(".lm-row");
+    if (!row.querySelector(".panel").children.length) return;
+    b.setAttribute("aria-expanded", String(row.classList.toggle("open")));
+  }));
+</script>
+</body>
+</html>

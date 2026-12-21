@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parcel row — every state («Calendario» tile)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0c0f14; --surface: #141a22; --border: #2a3544; --text: #e8edf4; --muted: #8b98a8;
+    --accent: #3d9cf9; --positive: #34d399; --negative: #f87171; --amber: #f59e0b;
+    --blue: oklch(0.6 0.15 255);
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 "DM Sans", system-ui, sans-serif; }
+  main { max-width: 74rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
+  h1 { font-size: 1.3rem; margin: 0 0 .3rem; }
+  h2 { font-size: 1.05rem; color: var(--muted); margin: 2.4rem 0 .8rem; font-weight: 600; }
+  p, li { color: #c3ccd8; max-width: 60rem; }
+  .muted { color: var(--muted); }
+  code { font-family: var(--mono); font-size: .85em; color: #cbd5e1; }
+
+  /* ---------- the tile's grid, as UpcomingPaymentsPanel draws it ---------- */
+  .tile { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: .55rem .7rem; width: 27rem; max-width: 100%; font-size: .78rem; }
+  .list { display: grid; grid-template-columns: minmax(0, 1fr) auto 1.1rem auto; column-gap: .35rem; row-gap: .05rem; }
+  .month { grid-column: 1 / -1; font-size: .74rem; margin-top: .3rem; }
+  .row { display: contents; }
+  .row > * { align-self: baseline; }
+  .name { display: flex; gap: .25rem; align-items: baseline; min-width: 0; color: var(--muted); }
+  .name span.n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name::after { content: ""; flex: 1 1 1rem; min-width: 1rem; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); transform: translateY(-.3em); }
+  .pkg { width: 11px; height: 11px; flex: none; transform: translateY(1px); opacity: .9; }
+  .date { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .date .w { opacity: .4; }
+  .date .d { font-family: var(--mono); display: inline-block; min-width: 2ch; text-align: right; }
+  .date .t { font-family: var(--mono); }
+  .dot { text-align: center; }
+  .val { text-align: right; color: var(--muted); white-space: nowrap; max-width: 8.5rem; overflow: hidden; text-overflow: ellipsis; }
+  .val.money { font-family: var(--mono); color: var(--text); }
+  /* The end slot holds the value and the ⋯ in one cell: the ⋯ takes no room of its own. While
+     the row is hovered or focused (on touch: once tapped, one row at a time) the value hides and
+     the ⋯ takes its place; the cell is as wide as the wider of the two, so nothing moves. */
+  .end { display: grid; justify-items: end; align-items: baseline; }
+  .end > * { grid-area: 1 / 1; }
+  .more { color: var(--muted); visibility: hidden; letter-spacing: 1px; padding: 0 .15rem; border-radius: 4px; }
+  @media (hover: hover) and (pointer: fine) {
+    .row:hover .more { visibility: visible; }
+    .row:hover .end > .val { visibility: hidden; }
+    .more:hover { color: var(--text); background: color-mix(in srgb, var(--muted) 18%, transparent); }
+  }
+  .row:focus-within .more { visibility: visible; }
+  .row:focus-within .end > .val { visibility: hidden; }
+  /* Touch has no ⋯ at all: the whole row is the button, and its value stays. */
+  @media not ((hover: hover) and (pointer: fine)) {
+    .more { display: none; }
+    .row > * { cursor: pointer; }
+  }
+  .row.open > * { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  /* The actions open in place under the row (like an expense row's extras), one row at a time. */
+  .actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .3rem; padding: .35rem 0 .45rem; }
+  .actions[hidden] { display: none; }
+  .actions button { font: inherit; font-size: .74rem; color: var(--text); background: color-mix(in srgb, var(--muted) 14%, transparent); border: 1px solid var(--border); border-radius: 4px; padding: .15rem .5rem; cursor: pointer; }
+  button.more { font: inherit; background: none; border: 0; cursor: pointer; }
+  .late { color: var(--negative) !important; }
+  .stale { color: var(--amber) !important; }
+  .dim { opacity: .55; }
+  .done .name, .done .date, .done .val { opacity: .6; }
+  .done .name .n { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+
+  /* the dot slot's glyphs */
+  .g { display: inline-block; width: .42rem; height: .42rem; border-radius: 50%; vertical-align: calc(.36em - .21rem); }
+  .g-ring { border: 1.5px solid var(--blue); }
+  .g-today { background: var(--blue); }
+  .g-tomorrow { background: color-mix(in oklch, var(--blue) 72%, black); opacity: .7; }
+  .g-square { background: var(--blue); border-radius: 1px; }
+  .g-amber { background: var(--amber); }
+  .g-amber-ring { border: 1.5px solid var(--amber); }
+  .g-red { background: var(--negative); }
+  .g-grey-ring { border: 1.5px dashed var(--muted); }
+  .g-check { width: auto; height: auto; border-radius: 0; color: var(--positive); font-size: .7rem; vertical-align: 0; }
+
+  /* ---------- the catalogue ---------- */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(34rem, 100%), 1fr)); gap: 1.1rem 1.6rem; }
+  .case { display: grid; grid-template-columns: 1fr; gap: .45rem; }
+  .case h3 { margin: 0; font-size: .9rem; font-weight: 600; display: flex; gap: .5rem; align-items: baseline; }
+  .case h3 .id { font-family: var(--mono); color: var(--muted); font-size: .78rem; }
+  .case h3 .tag { font-size: .7rem; padding: 0 .4rem; border-radius: 99px; border: 1px solid var(--border); color: var(--muted); font-weight: 400; }
+  .case h3 .tag.now { border-color: var(--accent); color: var(--accent); }
+  .case .when { font-size: .8rem; color: var(--muted); margin: 0; }
+  .case .hover { font-size: .74rem; color: var(--muted); margin: 0; font-family: var(--mono); }
+  .case .hover::before { content: "hover: "; font-family: "DM Sans"; opacity: .7; }
+
+  table.rules { border-collapse: collapse; font-size: .84rem; width: 100%; max-width: 64rem; }
+  table.rules th, table.rules td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  table.rules th { color: var(--muted); font-weight: 600; }
+  .legend { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; font-size: .82rem; color: #c3ccd8; }
+  .legend span { display: inline-flex; gap: .45rem; align-items: baseline; }
+  svg text { font-family: "DM Sans", sans-serif; }
+</style>
+</head>
+<body>
+<main>
+<h1>Parcel row: every state</h1>
+<p class="muted">Hover a row and its value turns into ⋯; on a phone there is no ⋯, a tap on the row opens its actions. The «Calendario» tile on the home dashboard (and the same row on <code>/calendar</code>). Spanish, as the app runs. The row keeps the payment rows' four slots: <b>name</b> · <b>date</b> · <b>dot</b> · <b>value</b>, the ⋯ sharing the value's. A parcel has no money, so its value slot says <i>where it is</i> or <i>what is happening</i>.</p>
+
+<h2>Reference: a payment row, and the EDEN row as it is today</h2>
+<div class="tile"><div class="list">
+  <div class="month">Sin fecha</div>
+  <div class="row"><div class="name"><svg class="pkg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 5l6-3 6 3v6l-6 3-6-3z"/><path d="M2 5l6 3 6-3M8 8v6"/></svg><span class="n">EDEN</span></div><div class="date"></div><div class="dot"></div><div class="end"><span class="val"></span><button class="more" aria-label="Acciones">···</button></div></div>
+  <div class="month">dic 2026</div>
+  <div class="row"><div class="name"><span class="n">GG. CC. · Suecia</span></div><div class="date"><span class="w">hasta el</span> <span class="d">20</span></div><div class="dot"></div><div class="val money">$77.880</div></div>
+</div></div>
+
+<h2>States (what the shipment is) and the conditions laid over them</h2>
+<svg viewBox="0 0 1060 300" width="100%" style="max-width:66rem" role="img" aria-label="Shipment state machine">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8b98a8"/></marker></defs>
+  <g font-size="13" fill="#e8edf4">
+    <rect x="10" y="100" width="130" height="48" rx="8" fill="#141a22" stroke="#2a3544"/><text x="75" y="121" text-anchor="middle">Pedido</text><text x="75" y="138" text-anchor="middle" fill="#8b98a8" font-size="11">expected</text>
+    <rect x="190" y="100" width="150" height="48" rx="8" fill="#141a22" stroke="#2a3544"/><text x="265" y="121" text-anchor="middle">Etiqueta creada</text><text x="265" y="138" text-anchor="middle" fill="#8b98a8" font-size="11">carrier: info received</text>
+    <rect x="390" y="100" width="140" height="48" rx="8" fill="#141a22" stroke="#3d9cf9"/><text x="460" y="121" text-anchor="middle">En camino</text><text x="460" y="138" text-anchor="middle" fill="#8b98a8" font-size="11">in_transit</text>
+    <rect x="590" y="30" width="150" height="48" rx="8" fill="#141a22" stroke="#3d9cf9"/><text x="665" y="51" text-anchor="middle">En reparto</text><text x="665" y="68" text-anchor="middle" fill="#8b98a8" font-size="11">out for delivery</text>
+    <rect x="590" y="170" width="150" height="48" rx="8" fill="#141a22" stroke="#3d9cf9"/><text x="665" y="191" text-anchor="middle">Para retiro</text><text x="665" y="208" text-anchor="middle" fill="#8b98a8" font-size="11">available for pickup</text>
+    <rect x="800" y="100" width="130" height="48" rx="8" fill="#141a22" stroke="#34d399"/><text x="865" y="121" text-anchor="middle">Entregado</text><text x="865" y="138" text-anchor="middle" fill="#8b98a8" font-size="11">delivered (closes)</text>
+    <rect x="590" y="240" width="150" height="48" rx="8" fill="#141a22" stroke="#f59e0b"/><text x="665" y="261" text-anchor="middle">Intento fallido</text><text x="665" y="278" text-anchor="middle" fill="#8b98a8" font-size="11">delivery failure</text>
+    <rect x="390" y="230" width="140" height="48" rx="8" fill="#141a22" stroke="#f87171"/><text x="460" y="251" text-anchor="middle">Retenido</text><text x="460" y="268" text-anchor="middle" fill="#8b98a8" font-size="11">exception / customs</text>
+    <rect x="10" y="230" width="130" height="48" rx="8" fill="#141a22" stroke="#2a3544" stroke-dasharray="4 3"/><text x="75" y="251" text-anchor="middle">Cancelado</text><text x="75" y="268" text-anchor="middle" fill="#8b98a8" font-size="11">hidden (closes)</text>
+  </g>
+  <g stroke="#8b98a8" stroke-width="1.3" fill="none" marker-end="url(#a)">
+    <path d="M140 124H188"/><path d="M340 124H388"/><path d="M110 148Q260 200 400 148"/>
+    <path d="M530 112L588 62"/><path d="M530 136L588 186"/><path d="M740 54L800 112"/><path d="M740 194L800 140"/><path d="M530 124H798"/>
+    <path d="M665 78V96Q665 100 660 100"/><path d="M640 240Q600 220 600 218"/><path d="M590 262Q520 140 530 140"/>
+    <path d="M460 148V228"/><path d="M440 230V150"/><path d="M75 148V228"/>
+  </g>
+  <g font-size="11" fill="#8b98a8">
+    <text x="140" y="192">shipped mail, no carrier read</text>
+    <text x="560" y="92" text-anchor="end">attempt failed</text>
+    <text x="468" y="192">problem</text><text x="434" y="192" text-anchor="end">moves again</text>
+  </g>
+  <g font-size="12" fill="#c3ccd8">
+    <text x="800" y="200">Conditions on any open state:</text>
+    <text x="800" y="220" fill="#f87171">• Atrasado: past its date, still moving</text>
+    <text x="800" y="238" fill="#8b98a8">• Sin confirmar: 2 days past, no word</text>
+    <text x="800" y="256" fill="#f59e0b">• Sin noticias: no carrier event in 4 days</text>
+    <text x="800" y="274" fill="#3d9cf9">• Hoy / mañana: due soon</text>
+  </g>
+</svg>
+
+<h2>What each slot shows</h2>
+<table class="rules">
+  <tr><th>Slot</th><th>With a date (ETA)</th><th>Without a date</th></tr>
+  <tr><td><b>Section</b></td><td>its month, by the date (as today)</td><td>«Sin fecha», above the months (as today)</td></tr>
+  <tr><td><b>Date</b></td><td><b>The ETA</b>: «el 18», a range «16–20», «hoy», «mañana». Red when it passed and the parcel is still moving. Hover adds the latest update.</td><td><b>The latest update</b>, relative: «act. hace 3 h», «act. ayer», «act. hace 6 d» (amber from 4 days). Empty when no carrier has said anything.</td></tr>
+  <tr><td><b>Dot</b></td><td colspan="2">The status, one glyph (legend below). The existing blue «today / tomorrow» dot stays as is.</td></tr>
+  <tr><td><b>Value · ⋯</b></td><td colspan="2">Where it is (the city of the latest carrier event: «Miami») while it moves normally; otherwise the status in a word: «pedido», «enviado», «en reparto», «para retiro», «intento fallido», «retenido», «¿llegó?», «entregado».</td></tr>
+  <tr><td><b>⋯</b></td><td colspan="2">No slot of its own: it sits in the value's place and shows <i>instead of</i> the value while the row is hovered or focused, and opens the actions under the row. <b>On a phone there is no ⋯</b>: the value stays, and a tap anywhere on the row opens the same actions under it (a tap on another row moves them there, a tap outside closes them; the store name is not a link there, the actions carry «Ver compra» when it has one). The freed column goes to the name and the leader. Same actions: «Llegó hoy», «No llegará», set a date, carrier and number.</td></tr>
+</table>
+<div class="legend" style="margin-top:.9rem">
+  <span><i class="g g-ring"></i> moving</span>
+  <span><i class="g g-tomorrow"></i> due tomorrow</span>
+  <span><i class="g g-today"></i> today / out for delivery</span>
+  <span><i class="g g-square"></i> waiting for pickup</span>
+  <span><i class="g g-amber"></i> failed attempt</span>
+  <span><i class="g g-amber-ring"></i> no news in 4+ days</span>
+  <span><i class="g g-red"></i> held / late</span>
+  <span><i class="g g-grey-ring"></i> unconfirmed</span>
+  <span><i class="g g-check">✓</i> delivered</span>
+</div>
+
+<h2>Every case</h2>
+<div class="grid" id="cases"></div>
+
+<h2>What it needs</h2>
+<ul>
+  <li><b>From the carrier read</b> (17TRACK already returns it; the reader drops it today): the latest event's time and city (<code>latest_event.time_iso</code>, <code>address.city</code>; no street, no text), and its finer status (<code>sub_status</code>: out for delivery, pickup, failed attempt, exception) instead of the four states only.</li>
+  <li><b>Stored on the shipment</b>: <code>carrier_status</code> (one of the diagram's boxes), <code>last_event_at</code>, <code>last_event_place</code>. Written by each read; the state machine itself (expected → in_transit → delivered / cancelled) is unchanged.</li>
+  <li><b>On the calendar DTO</b> (<code>detail.kind = "delivery"</code>): <code>carrier_status</code>, <code>last_event</code> {at, place} | null, <code>stale</code>. The server decides «stale» and «late»; the client only picks.</li>
+  <li><b>GlobalPost</b>: its page is behind Cloudflare's bot check (a plain request gets 403), so no reader of its own. The EDEN number already reads through 17TRACK as Asendia USA (carrier 100016), which is where these updates would come from.</li>
+</ul>
+</main>
+
+<script>
+const PKG = '<svg class="pkg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 5l6-3 6 3v6l-6 3-6-3z"/><path d="M2 5l6 3 6-3M8 8v6"/></svg>';
+const g = (k) => k === "check" ? '<i class="g g-check">✓</i>' : k ? `<i class="g g-${k}"></i>` : "";
+const day = (w, d, cls = "") => `<span class="${cls}"><span class="w">${w}</span> <span class="d">${d}</span></span>`;
+const upd = (t, cls = "") => `<span class="${cls}"><span class="w">act.</span> <span class="t">${t}</span></span>`;
+
+// section, date html, dot, value, row class, title, when, hover, tag
+const cases = [
+  ["A", "Pedido, sin fecha", "Store mail only: ordered, no date, no tracking number.", "Sin fecha", "", "", "pedido", "", "EDEN · 11 Year Anniversary LP · ordered 2026-12-08"],
+  ["B", "Pedido, con fecha de la tienda", "The store's mail states the day.", "dic 2026", day("el", "18"), "", "pedido", "", "≈ 2026-12-18 (store mail)"],
+  ["C", "Pedido, rango de la tienda", "«Llega entre el 16 y el 20».", "dic 2026", `<span><span class="d" style="min-width:0">16–20</span></span>`, "", "pedido", "", "2026-12-16 → 2026-12-20 (store mail)"],
+  ["D", "Etiqueta creada, sin fecha", "Carrier knows the label, nothing moved yet.", "Sin fecha", upd("hace 2 d"), "", "etiqueta", "", "Label created · 2026-12-12 09:14 · McDonough"],
+  ["E", "Enviado, sin seguimiento, con fecha", "Shipped mail with a day, no number to read.", "dic 2026", day("el", "18"), "ring", "enviado", "", "shipped 2026-12-09 · no tracking number"],
+  ["F", "Enviado, sin seguimiento, sin fecha", "Shipped mail, no day, no number.", "Sin fecha", "", "ring", "enviado", "", "shipped 2026-12-09 · no tracking number"],
+  ["G", "En camino, con fecha del transportista", "Carrier read with its own ETA.", "dic 2026", day("el", "18"), "ring", "Miami", "", "En camino · act. 2026-12-14 02:30 · Miami · ETA from Asendia"],
+  ["H", "En camino, sin fecha, actualizado", "Carrier read, no ETA, a recent event. EDEN right now.", "Sin fecha", upd("hace 3 h"), "ring", "Miami", "", "En camino · 2026-12-14 02:30 · Miami", "now"],
+  ["I", "En camino, sin fecha, sin noticias", "No ETA and no event in 4+ days.", "Sin fecha", upd("hace 6 d", "stale"), "amber-ring", "Miami", "", "Sin noticias desde 2026-12-08 · Miami"],
+  ["J", "En camino, fecha movida", "The carrier moved its ETA from the 16th to the 18th.", "dic 2026", day("el", "18"), "ring", "Santiago", "", "antes el 16 · act. hace 5 h · Santiago"],
+  ["K", "Llega mañana", "ETA tomorrow, moving.", "dic 2026", day("", "mañana"), "tomorrow", "Santiago", "", "2026-12-15 · act. hace 1 h · Santiago"],
+  ["L", "En reparto", "Out for delivery today.", "dic 2026", day("", "hoy"), "today", "en reparto", "", "En reparto · 2026-12-14 08:12 · Vitacura"],
+  ["M", "Para retiro", "Waiting at a pickup point.", "dic 2026", day("desde el", "14"), "square", "para retiro", "", "Disponible para retiro · 2026-12-14 10:03 · Providencia"],
+  ["N", "Intento fallido", "A delivery attempt missed; the carrier tries again.", "dic 2026", upd("hoy 11:40"), "amber", "intento fallido", "", "Intento de entrega fallido · 2026-12-14 11:40 · Vitacura"],
+  ["O", "Retenido (aduana / excepción)", "The carrier reports a problem.", "dic 2026", upd("hace 1 d", "late"), "red", "retenido", "", "Retenido en aduana · 2026-12-13 16:20 · Santiago"],
+  ["P", "Atrasado", "Past its ETA, still moving. Listed in the current month.", "dic 2026", day("el", "10", "late"), "red", "Miami", "", "debía llegar el 10 · act. hace 2 h · Miami"],
+  ["Q", "Sin confirmar", "Two days past its date, nobody says it arrived.", "dic 2026", day("el", "10", "dim"), "grey-ring", "¿llegó?", "", "sin señal de entrega · ⋯ «Llegó» / «No llegará»"],
+  ["R", "Entregado hoy", "Delivered: shown on its day, done.", "dic 2026", day("", "hoy"), "check", "entregado", "done", "Entregado · 2026-12-14 13:05 · Vitacura"],
+];
+
+const html = cases.map(([id, title, when, section, date, dot, val, cls, hover, tag]) => `
+  <div class="case">
+    <h3><span class="id">${id}</span>${title}${tag === "now" ? ' <span class="tag now">EDEN hoy</span>' : ""}</h3>
+    <p class="when">${when}</p>
+    <div class="tile"><div class="list">
+      <div class="month">${section}</div>
+      <div class="row ${cls}">
+        <div class="name">${PKG}<span class="n">EDEN</span></div>
+        <div class="date">${date}</div>
+        <div class="dot">${g(dot)}</div>
+        <div class="end"><span class="val">${val}</span><button class="more" aria-label="Acciones">···</button></div>
+      </div>
+      <div class="actions" hidden><button>Llegó hoy</button><button>No llegará</button><button>Fijar fecha</button><button>Transportista y número</button></div>
+    </div></div>
+    <p class="hover">${hover}</p>
+  </div>`).join("");
+document.getElementById("cases").innerHTML = html;
+// Desktop: the ⋯ opens the actions. Touch: a tap anywhere on the row opens them (there is no ⋯).
+// One row open at a time; a tap outside closes it.
+const touch = () => !matchMedia("(hover: hover) and (pointer: fine)").matches;
+document.addEventListener("click", (e) => {
+  if (e.target.closest(".actions")) return;
+  const cell = e.target.closest(".row > *");
+  const row = cell && (touch() || e.target.closest(".more")) ? cell.parentElement : null;
+  document.querySelectorAll(".row.open").forEach((r) => {
+    if (r === row) return;
+    r.classList.remove("open");
+    r.nextElementSibling.hidden = true;
+  });
+  if (row) {
+    const open = row.classList.toggle("open");
+    row.nextElementSibling.hidden = !open;
+  }
+});
+</script>
+</body>
+</html>
