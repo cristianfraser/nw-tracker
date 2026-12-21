@@ -237,49 +237,48 @@ export async function syncEquityEodFromYahoo(
 ): Promise<EquityEodSyncResult[]> {
   const now = opts?.now ?? new Date();
   const dryRun = opts?.dryRun ?? false;
-  const out: EquityEodSyncResult[] = [];
+  const slots: EodSlot[] = [];
 
+  // Every ticker is fetched first and written after (`writeEodSlots`): one write, one cache drop.
   for (const ticker of tickers) {
     const kind = equityMarketKind(ticker);
     if (kind === NYSE) {
       const dueSessionYmd = equityEodNyseDueSessionYmd(now);
+      const failed = (e: unknown): EquityEodSyncResult => ({
+        ticker,
+        rows: 0,
+        skipped: errorText(e).slice(0, 120),
+        dueSessionYmd,
+        dueSessionSettled: false,
+        dbLatestDate: latestEquityEodTradeDate(ticker),
+      });
       try {
         const fetch = await fetchYahooNyseEodForSync(ticker, { dueSessionYmd, now, days: 21 });
-        // A split first: the bars below are post-split, and the stored ones must be too.
-        if (!dryRun) recordYahooSplits(ticker, fetch.splits, now);
         // Before the close (a carry-over run) Yahoo's series ends on today's in-progress bar.
         const series = capEodSeriesToMaxTradeDate(fetch.series, dueSessionYmd);
-        const rows = dryRun ? series.dates.length : upsertEquityDailySeries(ticker, series);
-        let dividendError: string | undefined;
-        if (!dryRun) {
-          try {
-            insertEquityDividendsIfMissing(ticker, fetch.dividends);
-          } catch (e) {
-            dividendError = (e instanceof Error ? e.message : String(e)).slice(0, 160);
-          }
-        }
-        const dbLatestDate = latestEquityEodTradeDate(ticker);
-        out.push({
-          ticker,
-          rows,
-          ...(dividendError ? { dividendError } : {}),
-          yahooLatestDate: series.dates[series.dates.length - 1] ?? null,
-          dueSessionYmd,
-          usedMetaClose: fetch.usedMetaClose,
-          dueSessionSettled: fetch.dueSessionBarClosed,
-          dbLatestDate,
-          stillMissingDueSession: dbLatestDate == null || dbLatestDate < dueSessionYmd,
+        slots.push({
+          failed,
+          // A split first: the bars below are post-split, and the stored ones must be too.
+          splits: () => recordYahooSplits(ticker, fetch.splits, now),
+          write: () => {
+            const rows = dryRun ? series.dates.length : upsertEquityDailySeries(ticker, series);
+            const dividendError = dryRun ? undefined : insertDividendsNoted(ticker, fetch.dividends);
+            const dbLatestDate = latestEquityEodTradeDate(ticker);
+            return {
+              ticker,
+              rows,
+              ...(dividendError ? { dividendError } : {}),
+              yahooLatestDate: series.dates[series.dates.length - 1] ?? null,
+              dueSessionYmd,
+              usedMetaClose: fetch.usedMetaClose,
+              dueSessionSettled: fetch.dueSessionBarClosed,
+              dbLatestDate,
+              stillMissingDueSession: dbLatestDate == null || dbLatestDate < dueSessionYmd,
+            };
+          },
         });
       } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        out.push({
-          ticker,
-          rows: 0,
-          skipped: msg.slice(0, 120),
-          dueSessionYmd,
-          dueSessionSettled: false,
-          dbLatestDate: latestEquityEodTradeDate(ticker),
-        });
+        slots.push({ result: failed(e) });
       }
       continue;
     }
@@ -287,10 +286,17 @@ export async function syncEquityEodFromYahoo(
     if (marketEodSourceOf(kind) != null) {
       const dueSessionYmd = equityEodMarketSyncDue(kind, now);
       if (dueSessionYmd == null) {
-        out.push({ ticker, rows: 0, skipped: `${kind}_session_not_due` });
+        slots.push({ result: { ticker, rows: 0, skipped: `${kind}_session_not_due` } });
         continue;
       }
       const flags = requireMarket(kind);
+      const failed = (e: unknown): EquityEodSyncResult => ({
+        ticker,
+        rows: 0,
+        skipped: errorText(e).slice(0, 120),
+        dueSessionYmd,
+        dbLatestDate: latestEquityEodTradeDate(ticker),
+      });
       try {
         // Dividends are read where the market declares them (London); the fetch then also asks
         // Yahoo for its splits and dividend events.
@@ -298,59 +304,102 @@ export async function syncEquityEodFromYahoo(
           ? await fetchYahooRecentDailyClosesWithDividends(ticker, 21)
           : { ...(await fetchYahooRecentDailyClosesWithMeta(ticker, 21)), dividends: null };
         if (flags.eod_currency_check) checkYahooSeriesCurrency(ticker, fetched.meta);
-        if (!dryRun) recordYahooSplits(ticker, fetched.splits, now);
-        // Where the market's bar stays null for hours after the close (`eod_meta_close`), the
-        // closing print stands in until it fills; a later run's bar replaces it.
-        const enriched = flags.eod_meta_close
-          ? enrichEodSeriesFromMeta(kind, ticker, fetched.series, fetched.meta, dueSessionYmd)
-          : { series: fetched.series, usedMetaClose: false };
-        const series = capEodSeriesToMaxTradeDate(enriched.series, dueSessionYmd);
-        const rows = dryRun ? series.dates.length : upsertEquityDailySeries(ticker, series);
-        let dividendError: string | undefined;
-        if (!dryRun && fetched.dividends != null) {
-          try {
-            insertEquityDividendsIfMissing(ticker, fetched.dividends);
-          } catch (e) {
-            dividendError = (e instanceof Error ? e.message : String(e)).slice(0, 160);
-          }
-        }
-        const dbLatestDate = latestEquityEodTradeDate(ticker);
-        out.push({
-          ticker,
-          rows,
-          ...(dividendError ? { dividendError } : {}),
-          yahooLatestDate: series.dates[series.dates.length - 1] ?? null,
-          dueSessionYmd,
-          usedMetaClose: enriched.usedMetaClose,
-          dbLatestDate,
-          stillMissingDueSession: dbLatestDate == null || dbLatestDate < dueSessionYmd,
+        slots.push({
+          failed,
+          splits: () => recordYahooSplits(ticker, fetched.splits, now),
+          write: () => {
+            // Where the market's bar stays null for hours after the close (`eod_meta_close`), the
+            // closing print stands in until it fills; a later run's bar replaces it.
+            const enriched = flags.eod_meta_close
+              ? enrichEodSeriesFromMeta(kind, ticker, fetched.series, fetched.meta, dueSessionYmd)
+              : { series: fetched.series, usedMetaClose: false };
+            const series = capEodSeriesToMaxTradeDate(enriched.series, dueSessionYmd);
+            const rows = dryRun ? series.dates.length : upsertEquityDailySeries(ticker, series);
+            const dividendError =
+              dryRun || fetched.dividends == null ? undefined : insertDividendsNoted(ticker, fetched.dividends);
+            const dbLatestDate = latestEquityEodTradeDate(ticker);
+            return {
+              ticker,
+              rows,
+              ...(dividendError ? { dividendError } : {}),
+              yahooLatestDate: series.dates[series.dates.length - 1] ?? null,
+              dueSessionYmd,
+              usedMetaClose: enriched.usedMetaClose,
+              dbLatestDate,
+              stillMissingDueSession: dbLatestDate == null || dbLatestDate < dueSessionYmd,
+            };
+          },
         });
       } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        out.push({
-          ticker,
-          rows: 0,
-          skipped: msg.slice(0, 120),
-          dueSessionYmd,
-          dbLatestDate: latestEquityEodTradeDate(ticker),
-        });
+        slots.push({ result: failed(e) });
       }
       continue;
     }
 
     if (!isAroundTheClockMarket(kind)) throw new Error(`no end-of-day route for the market ${kind}`);
+    const failed = (e: unknown): EquityEodSyncResult => ({ ticker, rows: 0, skipped: errorText(e).slice(0, 120) });
     try {
       const series = capCryptoEodSeriesToCompletedUtcDay(await fetchYahooRecentDailyCloses(ticker, 21), now);
-      const rows = dryRun ? series.dates.length : upsertEquityDailySeries(ticker, series);
-      out.push({ ticker, rows });
+      slots.push({
+        failed,
+        write: () => ({ ticker, rows: dryRun ? series.dates.length : upsertEquityDailySeries(ticker, series) }),
+      });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      out.push({ ticker, rows: 0, skipped: msg.slice(0, 120) });
+      slots.push({ result: failed(e) });
     }
   }
 
+  const out = writeEodSlots(slots, dryRun);
   if (!dryRun) clearEquityLiveQuoteCache();
   return out;
+}
+
+/** One ticker of an EOD run: its result already (a skip, a failed fetch), or the write still to do. */
+type EodSlot =
+  | { result: EquityEodSyncResult; write?: undefined; failed?: undefined; splits?: undefined }
+  | {
+      result?: undefined;
+      /** Yahoo's splits, recorded before the closes and kept even when the closes are refused. */
+      splits?: () => void;
+      write: () => EquityEodSyncResult;
+      failed: (e: unknown) => EquityEodSyncResult;
+    };
+
+/**
+ * The run's writes in one transaction, each ticker's splits and then its closes in savepoints of
+ * their own: a ticker whose closes throw (an unrecorded split) is rolled back and skipped alone, its
+ * recorded splits kept, as before. Written row by row between
+ * fetches, every row's reads applied the change log and dropped the caches again (a demo wake
+ * dropped them ~25 times in one sync, under a visitor's cold requests); now the run's rows reach
+ * the caches once, when the transaction ends.
+ */
+function writeEodSlots(slots: readonly EodSlot[], dryRun: boolean): EquityEodSyncResult[] {
+  const writeOne = (slot: EodSlot): EquityEodSyncResult => {
+    if (slot.result) return slot.result;
+    try {
+      if (dryRun) return slot.write();
+      if (slot.splits) db.transaction(slot.splits)();
+      return db.transaction(slot.write)();
+    } catch (e) {
+      return slot.failed(e);
+    }
+  };
+  if (dryRun || !slots.some((s) => s.write)) return slots.map(writeOne);
+  return db.transaction(() => slots.map(writeOne))();
+}
+
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** Store the dividends Yahoo listed; a failure is the result's note, never the ticker's failure. */
+function insertDividendsNoted(ticker: string, dividends: Parameters<typeof insertEquityDividendsIfMissing>[1]): string | undefined {
+  try {
+    insertEquityDividendsIfMissing(ticker, dividends);
+    return undefined;
+  } catch (e) {
+    return errorText(e).slice(0, 160);
+  }
 }
 
 /** `stocks_nyse` source: NYSE-listed account tickers only (`.SN` has its own source below). */
@@ -374,20 +423,21 @@ export async function syncCryptoEodFromCoinGecko(
 ): Promise<EquityEodSyncResult[]> {
   const now = opts?.now ?? new Date();
   const dryRun = opts?.dryRun ?? false;
-  const out: EquityEodSyncResult[] = [];
-
+  const slots: EodSlot[] = [];
   for (const ticker of listWatchlistCryptoTickersForEodSync()) {
+    const failed = (e: unknown): EquityEodSyncResult => ({ ticker, rows: 0, skipped: errorText(e).slice(0, 120) });
     try {
-      let series = await fetchCoinGeckoRecentDailyCloses(ticker, 30);
-      series = capCryptoEodSeriesToCompletedUtcDay(series, now);
-      const rows = dryRun ? series.dates.length : upsertEquityDailySeries(ticker, series);
-      out.push({ ticker, rows });
+      const series = capCryptoEodSeriesToCompletedUtcDay(await fetchCoinGeckoRecentDailyCloses(ticker, 30), now);
+      slots.push({
+        failed,
+        write: () => ({ ticker, rows: dryRun ? series.dates.length : upsertEquityDailySeries(ticker, series) }),
+      });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      out.push({ ticker, rows: 0, skipped: msg.slice(0, 120) });
+      slots.push({ result: failed(e) });
     }
   }
 
+  const out = writeEodSlots(slots, dryRun);
   if (!dryRun) clearEquityLiveQuoteCache();
   return out;
 }

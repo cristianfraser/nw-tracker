@@ -36,16 +36,6 @@ export function beginWork(what: string): (endedAs?: string) => void {
   };
 }
 
-/** Runs `fn` synchronously and records it as one piece of work. */
-export function timedWork<T>(what: string, fn: () => T): T {
-  const startedAt = performance.now();
-  try {
-    return fn();
-  } finally {
-    noteWorkEnded(what, startedAt);
-  }
-}
-
 export function recentWork(): readonly EndedWork[] {
   return recent;
 }
