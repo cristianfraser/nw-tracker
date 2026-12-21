@@ -39,7 +39,7 @@ export function SidebarDisplayControls() {
   const offHoursOn = setOffHours.isPending ? setOffHours.variables === true : offHours.data?.enabled === true;
 
   return (
-    <div className={styles.row} role="toolbar" aria-label={t("app.displayPreferences.toolbarAria")}>
+    <div className={styles.row} role="toolbar" data-tour="display-controls" aria-label={t("app.displayPreferences.toolbarAria")}>
       <CurrencyPicker value={displayUnit} options={options} onChange={setDisplayUnit} />
       {offHours.data?.available ? (
         <Tooltip content={t("app.displayPreferences.offHoursPricesHint")}>

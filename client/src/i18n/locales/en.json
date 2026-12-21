@@ -142,8 +142,8 @@
           "link": "Projections"
         },
         "checks": {
-          "name": "Checks against the source",
-          "desc": "Each import must match the bank's own totals, balances and credit limits; a mismatch notifies.",
+          "name": "Checks that investigate",
+          "desc": "Imports must match the source's own totals; each morning a triage looks into a mismatch, by rules or a model on synthetic data.",
           "link": "Activity"
         }
       },
@@ -318,6 +318,7 @@
       },
       "pipelineNote": "On the demo the ingest service and bank sessions do not run: the run history is generated from the same fictional documents. Market prices are real.",
       "source": "Source on GitHub",
+      "triageDoc": "How the triage works",
       "contact": "Questions: <mail>{{email}}</mail>"
     },
     "readOnly": "This is a read-only demo — changes can't be saved.",
@@ -341,7 +342,11 @@
         },
         "chart": {
           "title": "Every chart has its own controls",
-          "body": "Pick the period and range per chart. Daily values every calendar day at that day's prices and exchange rate; switch the currency at the bottom."
+          "body": "Pick the period and range per chart. Daily values every calendar day at that day's prices and exchange rate."
+        },
+        "currency": {
+          "title": "Pesos, dollars or euros",
+          "body": "Every page is built in the currency picked here. Each account is converted at its own day's rate, so a past month in dollars is that month's dollars, not today's total divided by today's rate."
         },
         "sidebar": {
           "title": "A page for every group and account",
@@ -358,6 +363,10 @@
         "taxes": {
           "title": "Two returns each April",
           "body": "Two returns each year, in order: the Chile tab's F22 first (the Impuesto Adicional on the rents since the move), then the US tab's 1040, whose Form 1116 credits that Chilean tax beside Schedule E, Form 8621 and the options."
+        },
+        "triage": {
+          "title": "When a check fails, it investigates",
+          "body": "A difference with a bank or broker opens a condition here. Each morning a triage looks at the open ones: coded rules first, and for some families a model shown a synthetic copy with invented names and amounts, never the real figures. A proved fix can be previewed and applied; a kind of fix confirmed five times in a row can be switched to automatic."
         },
         "end": {
           "title": "Tour complete",
