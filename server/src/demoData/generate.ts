@@ -375,9 +375,11 @@ function writeAfpDisplaySeries(person: Person, today: Ymd): void {
 }
 
 /**
- * The official monthly IPC (the SII's one-decimal variation) as the UF implies it: each month's
- * variation is the UF's growth over the window the UF applies it (`ufWindowForIpcMonth`) — the
- * identity `writeOfficialIpcMonths` verifies. One base, so the printed index chains from 100.
+ * The synthetic market's official monthly IPC (the SII's one-decimal variation) as the UF implies
+ * it: each month's variation is the UF's growth over the window the UF applies it
+ * (`ufWindowForIpcMonth`) — the identity `writeOfficialIpcMonths` verifies. One base, so the printed
+ * index chains from 100: never the SII's own index, so the real market reads the SII's pages
+ * instead (`loadDemoRealMarket`).
  */
 function writeOfficialIpcFromUf(fromMonth: Month): void {
   const ufOn = loadUfLookup();
@@ -927,6 +929,11 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
 
   if (opts.market === "synthetic") {
     writeSyntheticMarket(person, person.marketFromMonth(today), addDays(today, -1), parseDemoAfpModeloCsv(readFileSync(DEMO_AFP_MODELO_CSV_PATH, "utf8")));
+    writeOfficialIpcFromUf(person.marketFromMonth(today));
+  } else if (!db.prepare(`SELECT 1 FROM ipc_official_monthly LIMIT 1`).get()) {
+    // The real market carries the SII's own figures (the loader reads its pages), which the
+    // `sbif_ipc` sync compares the page against: an index made up here would fail it on every wake.
+    throw new Error("demo: the real market carries no official IPC (ipc_official_monthly) — republish the market asset");
   }
   writeAfpDisplaySeries(person, today);
   const prices = dbMarketReader();
@@ -949,7 +956,6 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
     const first = person.usJobs.map((j) => j.firstPayDate).sort()[0]!;
     writeUsRetirementFundSeries(prices, addDays(first, -60), today);
   }
-  writeOfficialIpcFromUf(person.marketFromMonth(today));
   const market = dbMarketReader();
 
   // Steps 3–6b run from this checkpoint until the April settlements agree with the tax module.

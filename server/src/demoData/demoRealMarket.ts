@@ -12,6 +12,9 @@
  * - `fx_daily_bcentral` / `eur_daily` / `uf_daily` / `utm_daily` / `ipc_daily` / `ipc_division_monthly`
  *   (the food IPC, from its series' first month, 2023-01): Banco Central
  *   (`BCENTRAL_EMAIL` / `BCENTRAL_PASSWORD` are required — a Render secret on the demo);
+ * - `ipc_official_monthly`: the SII's official IPC (`siiOfficialIpc.ts`, its yearly pages), from the
+ *   window's first month, each month checked against the UF just loaded — the table the `sbif_ipc`
+ *   sync compares the SII's page against on every wake;
  * - `pension_fund_unit_official` UNO fund A and the UNO display series: AFP UNO's own API
  *   (`afpUnoApi.ts`; the Superintendencia de Pensiones refuses connections from Render's
  *   servers); Modelo fund A, which the demo holds until 2020, from the committed snapshot of
@@ -44,6 +47,7 @@ import {
 } from "../bcentralApi.js";
 import { BCENTRAL_IPC_FOOD_FIRST_MONTH, IPC_FOOD_DIVISION } from "../bcentralSeries.js";
 import { upsertEquityDailySeries } from "../brokerageEquityMtm.js";
+import { fetchSiiOfficialIpcYear, writeOfficialIpcMonths, type OfficialIpcMonth } from "../siiOfficialIpc.js";
 import { chileCalendarAddDays, chileWallClockAt } from "../chileDate.js";
 import { db } from "../db.js";
 import { cryptoCompletedUtcYmd } from "../equityEodSync.js";
@@ -310,6 +314,8 @@ export type DemoRealMarketSummary = {
   dividends: Record<string, number>;
   fx: number;
   bcentral: { usd: number; eur: number; uf: number; utm: number; ipc: number; ipc_food: number };
+  /** The SII's official IPC months stored (`ipc_official_monthly`). */
+  sii_ipc: number;
   afp_official: number;
 };
 
@@ -481,6 +487,14 @@ export async function loadDemoRealMarket(
   upsertUtmRows(utm, false);
   writeVerifiedIpcRows(ipc, { replace: false, dryRun: false });
   writeVerifiedIpcDivisionRows(IPC_FOOD_DIVISION, ipcFood, { dryRun: false });
+  // The SII's official IPC, as the sync reads it, from the window's first month (an earlier month
+  // of that year's page has no UF on file to check it against).
+  const siiIpc: OfficialIpcMonth[] = [];
+  for (let y = Number(fxFrom.slice(0, 4)); y <= cl.year; y++) {
+    const months = await withDemoMarketRetries(`SII IPC ${y}`, () => fetchSiiOfficialIpcYear(y));
+    siiIpc.push(...months.filter((m) => m.month >= `${fxFrom.slice(0, 7)}-01`));
+  }
+  writeOfficialIpcMonths(siiIpc, false);
 
   const pension = spec.withAfp ? await loadDemoPensionMarket(cl.ymd) : null;
 
@@ -491,6 +505,7 @@ export async function loadDemoRealMarket(
     dividends,
     fx,
     bcentral: { usd: usd.length, eur: eur.length, uf: uf.length, utm: utm.length, ipc: ipc.length, ipc_food: ipcFood.length },
+    sii_ipc: siiIpc.length,
     afp_official: pension ? pension.modelo + pension.uno : 0,
   };
 }

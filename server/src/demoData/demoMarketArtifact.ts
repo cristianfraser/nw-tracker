@@ -16,7 +16,7 @@ import type Database from "better-sqlite3";
 import { chileCalendarAddDays } from "../chileDate.js";
 
 /** Bumped when the file's shape changes (not when a table gains a column: that fails the column check). */
-export const DEMO_MARKET_ARTIFACT_SCHEMA_VERSION = 3; // 2: fx_rates (EUR/USD); 3: ipc_division_monthly (food IPC)
+export const DEMO_MARKET_ARTIFACT_SCHEMA_VERSION = 4; // 2: fx_rates (EUR/USD); 3: ipc_division_monthly (food IPC); 4: ipc_official_monthly (the SII's official IPC)
 
 /**
  * Every table `loadDemoRealMarket` writes. The publish script checks that nothing else changed
@@ -34,6 +34,7 @@ export const DEMO_MARKET_TABLES = [
   "utm_daily",
   "ipc_daily",
   "ipc_division_monthly",
+  "ipc_official_monthly",
   "pension_fund_unit_official",
   "fund_unit_daily",
 ] as const;
