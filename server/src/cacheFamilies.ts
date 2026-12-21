@@ -90,7 +90,7 @@ export const EXPENSE_METADATA_TABLES: ReadonlySet<string> = new Set([
  */
 export const MARKET_DATA_TABLES: ReadonlySet<string> = new Set([
   "equity_daily", "equity_splits", "eur_daily", "fund_unit_daily", "fx_daily", "fx_daily_bcentral", "fx_daily_bid_ask",
-  "fx_rates", "ipc_daily", "ipc_division_monthly", "ipc_official_monthly", "market_symbols", "pension_fund_unit_official", "uf_daily", "utm_daily",
+  "fx_rates", "ipc_daily", "ipc_division_monthly", "ipc_official_monthly", "market_symbols", "uf_daily", "utm_daily",
   "watchlist_composite_holdings", "watchlist_composite_meta", "watchlist_composite_position_holdings",
   "watchlist_composite_positions",
 ]);

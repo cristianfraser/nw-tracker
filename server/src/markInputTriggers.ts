@@ -380,13 +380,15 @@ export function markInputRuleForSource(source: string): MarkInputRule {
  * «Últimos movimientos» order snapshots (migration 428), written by every served response and warm
  * step: logging them would drop the caches and rewarm, which records again. And the broker balance
  * reads and their verdicts (migration 431), the bank check log's broker twin, and the other
- * source-vs-app check logs (migrations 432, 433). Every other table carries write triggers; a test fails on a table that is in
+ * source-vs-app check logs (migrations 432, 433). And the SP's official AFP valor cuota (migration
+ * 464), read only by the AFP sync and its stale rule: the accounts read the display rows it derives
+ * into `fund_unit_daily`, which log their own dated rows. Every other table carries write triggers; a test fails on a table that is in
  * neither list.
  */
 export const UNLOGGED_TABLES: readonly string[] = [
   "app_messages", "bank_account_balance_checks", "broker_list_compares", "condition_answers", "condition_findings", "condition_fix_facts", "condition_fix_movements", "condition_fix_reviews", "condition_triage_attempts", "triage_fix_patterns", "bank_account_balance_snapshots", "broker_balance_reads", "broker_holding_reads",
   "cc_bank_cupo_captures", "cc_bank_cupo_checks", "cc_bank_cupo_snapshots", "app_notifications", "display_settings", "flow_contribuciones_marks", "fintual_goal_reads", "fx_daily_yahoo_rejected", "ingest_documents", "ingest_runs",
-  "dashboard_clocks", "jobs", "late_document_notifications", "reminders", "store_receipt_backlog_findings", "runtime_error_signatures", "mortgage_lender_balance_reads", "latest_movement_order_snapshot_rows", "latest_movement_order_snapshots", "live_market_quotes", "mark_input_changes", "market_symbol_fetch_errors", "scheduled_job_last_runs",
+  "dashboard_clocks", "jobs", "late_document_notifications", "reminders", "store_receipt_backlog_findings", "runtime_error_signatures", "mortgage_lender_balance_reads", "pension_fund_unit_official", "latest_movement_order_snapshot_rows", "latest_movement_order_snapshots", "live_market_quotes", "mark_input_changes", "market_symbol_fetch_errors", "scheduled_job_last_runs",
   "schema_migrations", "sqlite_sequence", "sync_log_entries", "sync_source_failure_streaks", "track17_printed_carriers", "unemployment_fund_verdicts", "usage_endpoint_hourly", "usage_page_views",
 ];
 
@@ -413,7 +415,7 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "movement_event_times", "movement_mirror_merges", "movement_mirror_pair_rejections",
   "movement_transfer_notices", "movements", "payment_processor_receipts", "payment_receipt_charges",
   "payroll_afp_rates", "payroll_parameters", "payroll_work_earnings", "payslip_advances", "payslip_lines",
-  "pension_account_reads", "pension_contribution_periods", "pension_fund_unit_official",
+  "pension_account_reads", "pension_contribution_periods",
   "portfolio_group_items", "portfolio_groups", "recurring_payment_patterns", "recurring_payments",
   "santander_synthetic_cc_payment_transfers", "sii_f22_filed", "sii_informed_dj",
   "transfer_counterparty_accounts", "transfer_notice_movements", "uf_daily", "unemployment_fund_reads",
