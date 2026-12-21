@@ -1,7 +1,7 @@
 import { storeConditionError } from "./runtimeErrors.js";
 import { getHeapStatistics } from "node:v8";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
-import { noteWorkEnded } from "./eventLoopStallLog.js";
+import { noteWorkEnded } from "./stallWork.js";
 import { checkSeriesIdentity } from "./seriesIdentity.js";
 import { checkPlIdentityOncePerDay } from "./plIdentity.js";
 import { ensureCacheFresh, setAggregationInvalidationListener, type CacheDropReport } from "./cacheRegistry.js";

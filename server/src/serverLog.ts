@@ -19,12 +19,37 @@ function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
+/**
+ * One formatter per time zone and kind, built once: every console line formats a timestamp, and
+ * building an `Intl.DateTimeFormat` costs ~10× formatting with one (a sync burst logs hundreds).
+ */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function formatterFor(kind: "offset" | "wallClock", timeZone: string): Intl.DateTimeFormat {
+  const key = `${kind}|${timeZone}`;
+  let f = formatters.get(key);
+  if (!f) {
+    f =
+      kind === "offset"
+        ? new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "shortOffset" })
+        : new Intl.DateTimeFormat("en-CA", {
+            timeZone,
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: false,
+          });
+    formatters.set(key, f);
+  }
+  return f;
+}
+
 /** UTC offset in whole hours for `timeZone` at instant `d` (e.g. -4 for Chile winter). */
 export function utcOffsetHoursForTimeZone(timeZone: string, d: Date): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    timeZoneName: "shortOffset",
-  }).formatToParts(d);
+  const parts = formatterFor("offset", timeZone).formatToParts(d);
   const tz = parts.find((p) => p.type === "timeZoneName")?.value ?? "";
   const m = tz.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/);
   if (!m) {
@@ -46,16 +71,7 @@ function formatOffsetSuffix(offsetHours: number): string {
 
 /** Bracketed wall-clock prefix for stderr/stdout server lines. */
 export function serverLogTimestamp(d = new Date(), timeZone = logTimeZone()): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).formatToParts(d);
+  const parts = formatterFor("wallClock", timeZone).formatToParts(d);
   const g = (t: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === t)?.value;
   const y = g("year");
   const mo = g("month");

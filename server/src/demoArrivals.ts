@@ -28,7 +28,7 @@ import { markDemoWritten } from "./demoWritable.js";
 import { stream, type Rng } from "./demoData/rng.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { WARM_SLICE_MS, warmSlicer, whenNoApiRequestsInFlight } from "./apiRequestsInFlight.js";
-import { noteWorkEnded } from "./eventLoopStallLog.js";
+import { noteWorkEnded } from "./stallWork.js";
 import { withExpenseLinkSyncInPieces } from "./expenseLinkSync.js";
 import { getGlobalSyncSchedulerSnapshot } from "./globalSyncScheduler.js";
 import { noteLiveQuotesChanged } from "./liveQuotesStamp.js";

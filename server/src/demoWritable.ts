@@ -4,10 +4,12 @@ import type { RequestHandler } from "express";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
+import { dbWriteCount } from "./dbWriteCounter.js";
 import { demoVisitorForRequest } from "./demoAnalytics.js";
 import { demoMarketAwake } from "./demoMarketActivity.js";
 import { demoModeEnabled } from "./demoModeFlag.js";
 import { demoWriteAllowedByPolicy } from "./demoWritePolicy.js";
+import { noteWorkEnded } from "./stallWork.js";
 import { requestContext } from "./requestContext.js";
 
 /**
@@ -118,97 +120,238 @@ export function demoWriteQuotaMiddleware(): RequestHandler {
 
 // --- Reset to the generated state ----------------------------------------------------------
 
+const quoteIdent = (name: string): string => `"${name.replace(/"/g, '""')}"`;
+
+/** What the reset needs to know about the two schemas, read once per reset. */
+type ResetSchema = {
+  /** The pristine copy's tables, by name. */
+  tables: string[];
+  /** Each table's stored columns, quoted and joined (generated columns left out). */
+  columns: Map<string, string>;
+  /** Tables without a rowid to diff on (copied whole; the schema has none today). */
+  withoutRowid: Set<string>;
+  hasSequence: boolean;
+};
+
+function readResetSchema(database: SqliteHandle): ResetSchema {
+  const tables = (
+    // sql-rows-ok: the attached pristine copy
+    database
+      .prepare(`SELECT name FROM pristine.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+      .all() as { name: string }[]
+  ).map((r) => r.name);
+  const mainTables = database
+    .prepare(`SELECT name, sql FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
+    .all() as { name: string; sql: string }[];
+  for (const t of mainTables) {
+    if (!tables.includes(t.name)) throw new Error(`demo reset: table ${t.name} is not in the pristine copy`);
+  }
+  const columns = new Map<string, string>();
+  for (const name of tables) {
+    // The stored columns by name: a generated column (`cc_statements.source_kind`) is read by
+    // `SELECT *` but may not be written, so a bare `INSERT … SELECT *` counts one value too many.
+    const cols = database.prepare(`SELECT name FROM pragma_table_xinfo(?) WHERE hidden = 0`).all(name) as { name: string }[];
+    columns.set(name, cols.map((c) => quoteIdent(c.name)).join(", "));
+  }
+  const hasSequence =
+    // sql-rows-ok: the attached pristine copy
+    (database.prepare(`SELECT COUNT(*) AS c FROM pristine.sqlite_master WHERE name = 'sqlite_sequence'`).get() as {
+      c: number;
+    }).c > 0;
+  return {
+    tables,
+    columns,
+    withoutRowid: new Set(mainTables.filter((t) => /WITHOUT\s+ROWID/i.test(t.sql)).map((t) => t.name)),
+    hasSequence,
+  };
+}
+
 /**
- * Restore every table from the pristine copy in one transaction (foreign keys off, as the
- * FK-off migrations run), then drop the mark-input log the restore itself wrote and every cache.
- * Returns false (and does nothing) when nothing was written since the last reset, unless `force`.
+ * One table's rows to restore: the rowids of main whose row (rowid and every stored column, NULLs
+ * equal as EXCEPT compares them) is not in the copy, to delete, and the copy's rowids whose row is
+ * not in main, to insert. Deleting first leaves main a subset of the copy, so the inserts meet no
+ * unique conflict. `all` for a table copied whole. Read-only.
  */
-export function resetDemoDatabaseToPristine(
-  opts: { force?: boolean; pristinePath?: string; database?: SqliteHandle } = {}
-): boolean {
-  if (!opts.force && !writtenSinceReset) return false;
-  const pristine = opts.pristinePath ?? demoPristineDbPath();
-  const database = opts.database ?? (db as unknown as SqliteHandle);
+type TableRestore = { table: string; deleteRowids: number[]; insertRowids: number[] } | { table: string; all: true };
+
+/** The change log is emptied, never copied (see {@link applyRestore}). */
+const CHANGE_LOG_TABLE = "mark_input_changes";
+
+function diffTable(database: SqliteHandle, schema: ResetSchema, table: string): TableRestore | null {
+  if (table === CHANGE_LOG_TABLE) return null;
+  if (schema.withoutRowid.has(table)) return { table, all: true };
+  const q = quoteIdent(table);
+  const cols = schema.columns.get(table);
+  if (cols == null) throw new Error(`demo reset: no columns read for ${table}`);
+  const differing = (from: string, other: string) =>
+    database
+      .prepare(`SELECT r FROM (SELECT rowid AS r, ${cols} FROM ${from}.${q} EXCEPT SELECT rowid, ${cols} FROM ${other}.${q})`)
+      .pluck()
+      .all() as number[];
+  const deleteRowids = differing("main", "pristine");
+  const insertRowids = differing("pristine", "main");
+  return deleteRowids.length === 0 && insertRowids.length === 0 ? null : { table, deleteRowids, insertRowids };
+}
+
+/**
+ * Writes the restore in one transaction (foreign keys off, as the FK-off migrations run) and
+ * returns the rows it deleted or inserted. Only the rows that differ are written: a wake and a few
+ * edits change some hundred rows of ~150 000, and rewriting every table held the hosted demo's
+ * event loop 5–12 s on its disk.
+ */
+function applyRestore(database: SqliteHandle, schema: ResetSchema, restores: readonly TableRestore[]): number {
+  // The change log's ids must keep climbing across the reset: this process remembers the last
+  // id it applied (markInputChanges.ts), so a row numbered below it would never reach the caches.
+  const changeLogSeq = schema.hasSequence
+    ? ((database.prepare(`SELECT seq FROM main.sqlite_sequence WHERE name = ?`).get(CHANGE_LOG_TABLE) as
+        | { seq: number }
+        | undefined)?.seq ?? null)
+    : null;
+  // The refill is a copy, not a write: no trigger may fire on it. A delete trigger (a movement's
+  // `flow_movements_ad`) would otherwise remove rows of a table refilled before it — every
+  // movement's evidence and the flows it held — and an insert trigger would add rows the copy
+  // already has. The triggers are dropped for the refill and recreated as stored.
+  const triggers = database
+    .prepare(`SELECT name, sql FROM main.sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL ORDER BY rowid`)
+    .all() as { name: string; sql: string }[];
+  let rowsWritten = 0;
+  database.pragma("foreign_keys = OFF");
+  try {
+    database.transaction(() => {
+      for (const t of triggers) database.exec(`DROP TRIGGER main.${quoteIdent(t.name)}`);
+      for (const r of restores) {
+        const q = quoteIdent(r.table);
+        const cols = schema.columns.get(r.table);
+        if (cols == null) throw new Error(`demo reset: no columns read for ${r.table}`);
+        if ("all" in r) {
+          rowsWritten += database.prepare(`DELETE FROM main.${q}`).run().changes;
+          rowsWritten += database.prepare(`INSERT INTO main.${q} (${cols}) SELECT ${cols} FROM pristine.${q}`).run().changes;
+          continue;
+        }
+        if (r.deleteRowids.length > 0) {
+          rowsWritten += database
+            .prepare(`DELETE FROM main.${q} WHERE rowid IN (SELECT value FROM json_each(?))`)
+            .run(JSON.stringify(r.deleteRowids)).changes;
+        }
+        if (r.insertRowids.length > 0) {
+          rowsWritten += database
+            .prepare(
+              `INSERT INTO main.${q} (rowid, ${cols}) SELECT rowid, ${cols} FROM pristine.${q}
+                WHERE rowid IN (SELECT value FROM json_each(?))`
+            )
+            .run(JSON.stringify(r.insertRowids)).changes;
+        }
+      }
+      if (schema.hasSequence) {
+        database.exec(`DELETE FROM main.sqlite_sequence`);
+        database.exec(`INSERT INTO main.sqlite_sequence SELECT * FROM pristine.sqlite_sequence`);
+        if (changeLogSeq != null) {
+          database.prepare(`DELETE FROM main.sqlite_sequence WHERE name = ?`).run(CHANGE_LOG_TABLE);
+          database.prepare(`INSERT INTO main.sqlite_sequence (name, seq) VALUES (?, ?)`).run(CHANGE_LOG_TABLE, changeLogSeq);
+        }
+      }
+      // The change log describes writes since the copy; every cache is dropped after the reset, so
+      // it describes nothing worth trimming.
+      if (schema.columns.has(CHANGE_LOG_TABLE)) database.exec(`DELETE FROM main.${CHANGE_LOG_TABLE}`);
+      for (const t of triggers) database.exec(t.sql);
+    })();
+  } finally {
+    database.pragma("foreign_keys = ON");
+  }
+  return rowsWritten;
+}
+
+type ResetResult = { rowsWritten: number; ms: number };
+
+function withPristineAttached<T>(database: SqliteHandle, pristine: string, fn: () => T): T {
   if (!fs.existsSync(pristine)) throw new Error(`demo reset: no pristine copy at ${pristine}`);
   database.prepare(`ATTACH DATABASE ? AS pristine`).run(pristine);
   try {
-    database.pragma("foreign_keys = OFF");
-    try {
-      const tables = (
-        // sql-rows-ok: the attached pristine copy
-        database
-          .prepare(
-            `SELECT name FROM pristine.sqlite_master
-              WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-              ORDER BY name`
-          )
-          .all() as { name: string }[]
-      ).map((r) => r.name);
-      const mainTables = new Set(
-        (
-          database
-            .prepare(`SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
-            .all() as { name: string }[]
-        ).map((r) => r.name)
-      );
-      const hasSequence =
-        // sql-rows-ok: the attached pristine copy
-        (database.prepare(`SELECT COUNT(*) AS c FROM pristine.sqlite_master WHERE name = 'sqlite_sequence'`).get() as {
-          c: number;
-        }).c > 0;
-      // The change log's ids must keep climbing across the reset: this process remembers the last
-      // id it applied (markInputChanges.ts), so a row numbered below it would never reach the caches.
-      const changeLogSeq = hasSequence
-        ? ((database.prepare(`SELECT seq FROM main.sqlite_sequence WHERE name = 'mark_input_changes'`).get() as
-            | { seq: number }
-            | undefined)?.seq ?? null)
-        : null;
-      // The refill is a copy, not a write: no trigger may fire on it. A delete trigger (a movement's
-      // `flow_movements_ad`) would otherwise remove rows of a table refilled before it — every
-      // movement's evidence and the flows it held — and an insert trigger would add rows the copy
-      // already has. The triggers are dropped for the refill and recreated as stored.
-      const triggers = database
-        .prepare(`SELECT name, sql FROM main.sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL ORDER BY rowid`)
-        .all() as { name: string; sql: string }[];
-      database.transaction(() => {
-        for (const name of mainTables) {
-          if (!tables.includes(name)) throw new Error(`demo reset: table ${name} is not in the pristine copy`);
-        }
-        for (const t of triggers) database.exec(`DROP TRIGGER main."${t.name.replace(/"/g, '""')}"`);
-        for (const name of tables) {
-          const q = `"${name.replace(/"/g, '""')}"`;
-          // The stored columns by name: a generated column (`cc_statements.source_kind`) is read by
-          // `SELECT *` but may not be written, so a bare `INSERT … SELECT *` counts one value too many.
-          const cols = (
-            database.prepare(`SELECT name FROM pragma_table_xinfo(?) WHERE hidden = 0`).all(name) as { name: string }[]
-          )
-            .map((c) => `"${c.name.replace(/"/g, '""')}"`)
-            .join(", ");
-          database.exec(`DELETE FROM main.${q}`);
-          database.exec(`INSERT INTO main.${q} (${cols}) SELECT ${cols} FROM pristine.${q}`);
-        }
-        if (hasSequence) {
-          database.exec(`DELETE FROM main.sqlite_sequence`);
-          database.exec(`INSERT INTO main.sqlite_sequence SELECT * FROM pristine.sqlite_sequence`);
-          if (changeLogSeq != null) {
-            database.prepare(`DELETE FROM main.sqlite_sequence WHERE name = 'mark_input_changes'`).run();
-            database.prepare(`INSERT INTO main.sqlite_sequence (name, seq) VALUES ('mark_input_changes', ?)`).run(changeLogSeq);
-          }
-        }
-        // The copied change log describes the pristine writes; every cache is dropped below, so it
-        // describes nothing worth trimming.
-        if (mainTables.has("mark_input_changes")) database.exec(`DELETE FROM main.mark_input_changes`);
-        for (const t of triggers) database.exec(t.sql);
-      })();
-    } finally {
-      database.pragma("foreign_keys = ON");
-    }
+    return fn();
   } finally {
     database.prepare(`DETACH DATABASE pristine`).run();
   }
+}
+
+function finishReset(startedAt: number, rowsWritten: number): ResetResult {
   writtenSinceReset = false;
   clearAggregationCache();
-  return true;
+  return { rowsWritten, ms: performance.now() - startedAt };
+}
+
+/**
+ * Restore every table from the pristine copy in one synchronous transaction, then drop the change
+ * log and every cache. Returns null (and does nothing) when nothing was written since the last
+ * reset, unless `force`; else the rows it deleted or inserted and its duration. The generator uses
+ * it; the server's scheduler uses {@link resetDemoDatabaseToPristineInPieces}.
+ */
+export function resetDemoDatabaseToPristine(
+  opts: { force?: boolean; pristinePath?: string; database?: SqliteHandle } = {}
+): ResetResult | null {
+  if (!opts.force && !writtenSinceReset) return null;
+  const database = opts.database ?? (db as unknown as SqliteHandle);
+  const startedAt = performance.now();
+  const rows = withPristineAttached(database, opts.pristinePath ?? demoPristineDbPath(), () => {
+    const schema = readResetSchema(database);
+    const restores = schema.tables.map((t) => diffTable(database, schema, t)).filter((r) => r != null);
+    return applyRestore(database, schema, restores);
+  });
+  noteWorkEnded("demo reset", startedAt);
+  return finishReset(startedAt, rows);
+}
+
+/** How many times the read-only diff is redone when a write lands in its gaps, before one go. */
+const RESET_DIFF_TRIES = 3;
+
+const yieldToLoop = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+/**
+ * The same restore without holding the event loop: the rows that differ are found table by table,
+ * read-only, giving the loop back after each table (the largest, ~36 000 rows, is ~50 ms on a
+ * laptop); then only those rows are written in one short transaction, so no request ever reads a
+ * half-restored database. A write in the gaps (this connection's write count moved; every demo
+ * write is this process's) finds the diff again, after {@link RESET_DIFF_TRIES} tries in one go.
+ */
+export async function resetDemoDatabaseToPristineInPieces(
+  opts: { force?: boolean; pristinePath?: string; database?: SqliteHandle; writeCount?: () => number } = {}
+): Promise<ResetResult | null> {
+  if (!opts.force && !writtenSinceReset) return null;
+  const database = opts.database ?? (db as unknown as SqliteHandle);
+  const writeCount = opts.writeCount ?? dbWriteCount;
+  const pristine = opts.pristinePath ?? demoPristineDbPath();
+  const startedAt = performance.now();
+  if (!fs.existsSync(pristine)) throw new Error(`demo reset: no pristine copy at ${pristine}`);
+  database.prepare(`ATTACH DATABASE ? AS pristine`).run(pristine);
+  let rows: number;
+  try {
+    rows = await (async () => {
+      for (let attempt = 0; attempt < RESET_DIFF_TRIES; attempt++) {
+        const writesBefore = writeCount();
+        const schema = readResetSchema(database);
+        const restores: TableRestore[] = [];
+        for (const table of schema.tables) {
+          await yieldToLoop();
+          const stepAt = performance.now();
+          const r = diffTable(database, schema, table);
+          if (performance.now() - stepAt >= 20) noteWorkEnded(`demo reset diff ${table}`, stepAt);
+          if (r) restores.push(r);
+        }
+        await yieldToLoop();
+        if (writeCount() === writesBefore) {
+          const writeAt = performance.now();
+          const written = applyRestore(database, schema, restores);
+          noteWorkEnded("demo reset write", writeAt);
+          return written;
+        }
+      }
+      const schema = readResetSchema(database);
+      const restores = schema.tables.map((t) => diffTable(database, schema, t)).filter((r) => r != null);
+      return applyRestore(database, schema, restores);
+    })();
+  } finally {
+    database.prepare(`DETACH DATABASE pristine`).run();
+  }
+  return finishReset(startedAt, rows);
 }
 
 /** Nightly-reset bookkeeping: the Chile day whose 04:00 reset already ran (or was skipped). */
@@ -232,7 +375,9 @@ export function startDemoResetScheduler(): void {
   if (!demoModeEnabled()) return;
   // Today's 04:00 counts as done at boot: a fresh deploy is already the generated state.
   nightlyResetDoneFor = chileWallClockAt(new Date()).ymd;
+  let resetRunning = false;
   const tick = () => {
+    if (resetRunning) return;
     const clock = chileWallClockAt(new Date());
     const due = demoResetDue({
       written: writtenSinceReset,
@@ -243,12 +388,20 @@ export function startDemoResetScheduler(): void {
     });
     if (due.nightly) nightlyResetDoneFor = clock.ymd;
     if (!due.reset) return;
-    try {
-      resetDemoDatabaseToPristine();
-      console.log(`demo: database reset to the generated state (${due.nightly ? "nightly" : "idle"})`);
-    } catch (e) {
-      console.error(`demo: reset failed: ${e instanceof Error ? e.message : e}`);
-    }
+    resetRunning = true;
+    resetDemoDatabaseToPristineInPieces()
+      .then((done) => {
+        console.log(
+          `demo: database reset to the generated state (${due.nightly ? "nightly" : "idle"}; ` +
+            `${done ? `${done.rowsWritten} rows in ${done.ms.toFixed(0)} ms` : "nothing to do"})`
+        );
+      })
+      .catch((e: unknown) => {
+        console.error(`demo: reset failed: ${e instanceof Error ? e.message : e}`);
+      })
+      .finally(() => {
+        resetRunning = false;
+      });
   };
   setInterval(tick, RESET_CHECK_INTERVAL_MS).unref();
 }

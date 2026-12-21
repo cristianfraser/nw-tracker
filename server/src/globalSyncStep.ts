@@ -16,6 +16,7 @@ import { clearUserForcedStale, keepUserForcedStaleAfterSuccess, SYNC_SOURCES, ty
 import type { GlobalSyncStateFile } from "./globalSyncState.js";
 import type { SyncStepError } from "./syncRunLog.js";
 import type { SyncSourceOutcome } from "./syncSourceFailures.js";
+import { beginWork } from "./stallWork.js";
 
 const outcomesByRun = new WeakMap<SyncStepError[], SyncSourceOutcome[]>();
 
@@ -85,6 +86,8 @@ export async function runSyncStepIfStale(
   const errorsBefore = errors.length;
   let thrown: unknown = undefined;
   let failed = false;
+  // Named by the event-loop stall log while it runs (its fetches and its writes in one span).
+  const endWork = beginWork(`sync ${step}`);
   await runSyncStep(step, errors, async () => {
     try {
       await fn();
@@ -94,6 +97,7 @@ export async function runSyncStepIfStale(
       throw e;
     }
   });
+  endWork();
   const outcomes = outcomesByRun.get(errors) ?? [];
   outcomesByRun.set(errors, outcomes);
   outcomes.push(

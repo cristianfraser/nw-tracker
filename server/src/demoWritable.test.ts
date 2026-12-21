@@ -9,6 +9,7 @@ import {
   demoWriteQuotaMiddleware,
   markDemoWritten,
   resetDemoDatabaseToPristine,
+  resetDemoDatabaseToPristineInPieces,
   resetDemoWritableStateForTest,
   saveDemoPristineCopy,
   takeDemoWrite,
@@ -139,7 +140,7 @@ describe("resetDemoDatabaseToPristine", () => {
       `);
       saveDemoPristineCopy(pristine, scratch);
       const count = (t: string) => (scratch.prepare(`SELECT COUNT(*) AS c FROM ${t}`).get() as { c: number }).c;
-      expect(resetDemoDatabaseToPristine({ pristinePath: pristine, database: scratch })).toBe(false);
+      expect(resetDemoDatabaseToPristine({ pristinePath: pristine, database: scratch })).toBeNull();
 
       scratch.exec(`
         INSERT INTO parent (name) VALUES ('visitor');
@@ -148,7 +149,7 @@ describe("resetDemoDatabaseToPristine", () => {
       `);
       expect(count("child")).toBe(1);
       markDemoWritten();
-      expect(resetDemoDatabaseToPristine({ pristinePath: pristine, database: scratch })).toBe(true);
+      expect(resetDemoDatabaseToPristine({ pristinePath: pristine, database: scratch })).not.toBeNull();
       expect(scratch.prepare(`SELECT name FROM parent ORDER BY id`).pluck().all()).toEqual(["a", "b"]);
       expect(count("child")).toBe(2);
       expect(count("mark_input_changes")).toBe(0);
@@ -156,7 +157,7 @@ describe("resetDemoDatabaseToPristine", () => {
       // The change log's sequence is not rewound: the next row's id is above every id this process applied.
       expect(scratch.prepare(`SELECT seq FROM sqlite_sequence WHERE name = 'mark_input_changes'`).pluck().get()).toBe(1);
       expect(scratch.pragma("foreign_keys", { simple: true })).toBe(1);
-      expect(resetDemoDatabaseToPristine({ pristinePath: pristine, database: scratch })).toBe(false);
+      expect(resetDemoDatabaseToPristine({ pristinePath: pristine, database: scratch })).toBeNull();
     } finally {
       scratch.close();
       fs.rmSync(dir, { recursive: true, force: true });
@@ -184,10 +185,75 @@ describe("resetDemoDatabaseToPristine", () => {
       saveDemoPristineCopy(pristine, scratch);
       scratch.exec(`INSERT INTO movements (id, amount) VALUES (3, 300)`);
       markDemoWritten();
-      expect(resetDemoDatabaseToPristine({ pristinePath: pristine, database: scratch })).toBe(true);
+      expect(resetDemoDatabaseToPristine({ pristinePath: pristine, database: scratch })).not.toBeNull();
       expect(scratch.prepare(`SELECT movement_id FROM evidence ORDER BY movement_id`).pluck().all()).toEqual([1, 2]);
       scratch.exec(`DELETE FROM movements WHERE id = 2`);
       expect(scratch.prepare(`SELECT movement_id FROM evidence ORDER BY movement_id`).pluck().all()).toEqual([1]);
+    } finally {
+      scratch.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("writes only the rows that differ, a row changed in place included", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "demo-pristine-"));
+    const scratch = new Database(path.join(dir, "demo.db"));
+    const pristine = path.join(dir, "demo.db.pristine");
+    try {
+      scratch.exec(`
+        CREATE TABLE prices (ticker TEXT NOT NULL, day TEXT NOT NULL, close REAL, PRIMARY KEY (ticker, day));
+        INSERT INTO prices VALUES ('A', '2026-01-01', 1), ('A', '2026-01-02', NULL), ('B', '2026-01-01', 3);
+      `);
+      for (let i = 0; i < 200; i++) scratch.prepare(`INSERT INTO prices VALUES ('C', ?, ?)`).run(`d${i}`, i);
+      saveDemoPristineCopy(pristine, scratch);
+      scratch.exec(`
+        UPDATE prices SET close = 9 WHERE ticker = 'A' AND day = '2026-01-01';
+        DELETE FROM prices WHERE ticker = 'B';
+        INSERT INTO prices VALUES ('Z', '2026-01-03', 5);
+      `);
+      const result = resetDemoDatabaseToPristine({ force: true, pristinePath: pristine, database: scratch });
+      // The changed row out and back, B back, Z out; the NULL row and the 200 others untouched.
+      expect(result?.rowsWritten).toBe(4);
+      expect(scratch.prepare(`SELECT ticker || ':' || day || ':' || ifnull(close, 'null') FROM prices WHERE ticker <> 'C' ORDER BY 1`).pluck().all()).toEqual([
+        "A:2026-01-01:1.0",
+        "A:2026-01-02:null",
+        "B:2026-01-01:3.0",
+      ]);
+      expect(resetDemoDatabaseToPristine({ force: true, pristinePath: pristine, database: scratch })?.rowsWritten).toBe(0);
+    } finally {
+      scratch.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("in pieces: finds the diff again when a write lands between its steps", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "demo-pristine-"));
+    const scratch = new Database(path.join(dir, "demo.db"));
+    const pristine = path.join(dir, "demo.db.pristine");
+    try {
+      scratch.exec(`
+        CREATE TABLE a (id INTEGER PRIMARY KEY, v TEXT);
+        CREATE TABLE b (id INTEGER PRIMARY KEY, v TEXT);
+        INSERT INTO a VALUES (1, 'x'); INSERT INTO b VALUES (1, 'y');
+      `);
+      saveDemoPristineCopy(pristine, scratch);
+      scratch.exec(`UPDATE a SET v = 'visitor'`);
+      markDemoWritten();
+      let writes = 0;
+      let wroteInGap = false;
+      // The first diff pass sees one write land after it read `b`'s diff (a visitor's edit).
+      const writeCount = () => {
+        if (!wroteInGap && writes === 1) {
+          scratch.exec(`UPDATE b SET v = 'late'`);
+          wroteInGap = true;
+          writes += 1;
+        } else if (!wroteInGap) writes += 1;
+        return writes;
+      };
+      const result = await resetDemoDatabaseToPristineInPieces({ pristinePath: pristine, database: scratch, writeCount });
+      expect(result?.rowsWritten).toBe(4);
+      expect(scratch.prepare(`SELECT v FROM a UNION ALL SELECT v FROM b`).pluck().all()).toEqual(["x", "y"]);
+      expect(await resetDemoDatabaseToPristineInPieces({ pristinePath: pristine, database: scratch, writeCount })).toBeNull();
     } finally {
       scratch.close();
       fs.rmSync(dir, { recursive: true, force: true });
