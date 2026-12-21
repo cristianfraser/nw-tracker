@@ -41,13 +41,13 @@ CREATE TABLE ingest_runs_new (
 );
 
 INSERT INTO ingest_runs_new (
-  id, kind, slot_at, status, reason, requested_at, started_at, finished_at, exit_code, failed_steps, steps_json, error,
+  id, kind, poll, unit, slot_at, status, reason, requested_at, started_at, finished_at, exit_code, failed_steps, steps_json, error,
   santander_request, santander_request_reason, santander_outcome, santander_note, santander_state_json, activity, dry_run, job_id,
   metlife_request, metlife_request_reason, lider_request, lider_request_reason, lider_outcome, lider_note, lider_state_json,
   recorded_at, units_json, planned_units_json, progress_json
 )
 SELECT
-  id, kind, slot_at, status, reason, requested_at, started_at, finished_at, exit_code, failed_steps, steps_json, error,
+  id, kind, poll, unit, slot_at, status, reason, requested_at, started_at, finished_at, exit_code, failed_steps, steps_json, error,
   santander_request, santander_request_reason, santander_outcome, santander_note, santander_state_json, activity, dry_run, job_id,
   metlife_request, metlife_request_reason, lider_request, lider_request_reason, lider_outcome, lider_note, lider_state_json,
   recorded_at, units_json, planned_units_json, progress_json
