@@ -234,6 +234,15 @@ describe("flows routes", () => {
       status: 400,
       json: { error: "dfl2_built_m2 must be a number" },
     });
+    // A GET of the bare path (no query: a crawler sweeping the bundle's URLs) is the caller's error.
+    expect(await call("GET", "/api/flows/expenses/line-pieces")).toEqual({
+      status: 400,
+      json: { error: "source must be cc or checking, got «»" },
+    });
+    expect(await call("GET", "/api/flows/expenses/line-pieces?source=cc&line_id=x")).toEqual({
+      status: 400,
+      json: { error: "line_id must be a positive integer, got x" },
+    });
     const rule = await call("PATCH", "/api/flows/expenses/lines/1/category", { unique: true, rule_link: { kind: "store", key: "x" } });
     expect(rule.status).toBe(400);
     expect(rule.json.error).toMatch(/^rule_link\.kind: /);

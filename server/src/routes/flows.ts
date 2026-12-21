@@ -394,16 +394,14 @@ app.get("/api/flows/expenses/spent/lines", (req, res) => {
 
 function piecesLineRef(source: unknown, lineId: unknown): { source: ExpenseLinePieceSource; lineId: number } {
   const src = String(source ?? "");
-  if (src !== "cc" && src !== "checking") throw new Error(`source must be cc or checking, got ${src}`);
-  const id = Number(lineId);
-  if (!Number.isInteger(id) || id <= 0) throw new Error(`invalid line_id ${String(lineId)}`);
-  return { source: src, lineId: id };
+  if (src !== "cc" && src !== "checking") throw new InputError(`source must be cc or checking, got «${src}»`);
+  return { source: src, lineId: positiveIntParam("line_id", lineId) };
 }
 
-app.get("/api/flows/expenses/line-pieces", (req, res) => {
+app.get("/api/flows/expenses/line-pieces", writeHandler((req, res) => {
   const ref = piecesLineRef(req.query.source, req.query.line_id);
   res.json(getExpenseLinePieces(ref.source, ref.lineId));
-});
+}));
 
 app.put("/api/flows/expenses/line-pieces", linkSyncingWrite((req, res) => {
   const body = parseBody(expenseLinePiecesPutSchema, req);
