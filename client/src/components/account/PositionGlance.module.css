@@ -311,7 +311,7 @@
   color: var(--muted);
 }
 
-.highTip .mono:first-of-type {
+.highTip :global(.mono):first-of-type {
   color: var(--text);
 }
 
@@ -472,7 +472,7 @@
   color: var(--muted);
 }
 
-.basketHead > .mono {
+.basketHead > :global(.mono) {
   font-size: var(--font-size-card-meta-sm);
 }
 

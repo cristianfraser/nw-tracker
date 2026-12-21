@@ -81,7 +81,7 @@
   overflow-wrap: anywhere;
 }
 
-.part .mono {
+.part :global(.mono) {
   color: var(--text);
   white-space: nowrap;
 }
