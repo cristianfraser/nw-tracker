@@ -21,13 +21,20 @@ import { DTO_SCHEMA_VERSIONS } from "nw-tracker-contracts/dto/schemaVersions";
 import type {
   LatestCardPayment,
   LatestIncomeMovement,
+  LatestLedgerAccount,
+  LatestLedgerMovement,
   LatestMovementCreditKind,
   LatestMovementDirection,
   LatestMovementRow,
   LatestMovementsResponse,
+  LineConverted,
   LineUnitValue,
   Money,
 } from "nw-tracker-contracts/dto/flows";
+import { db } from "./db.js";
+import { allAccountsFlowRows, type FlowsApiRow } from "./flowsApi.js";
+import { isLedgerAnchorRow } from "./bankRowFacts.js";
+import { convertFlow } from "./rates.js";
 import { listForeignCheckingAccountIds } from "./checkingCartolaLoaders.js";
 import { lineAmount, lineConvertedForWire } from "./lineMoney.js";
 import { movementOn } from "./expenseLineDay.js";
@@ -231,7 +238,13 @@ export function latestMovementRowsKeyed(
   /** Each checking credit's payer and shown name; none = the bank's description alone. */
   incomeNames?: IncomeCreditNames,
   /** The rows' write stamps and flows (`latestMovementOrder.ts`); none = by day, then id. */
-  sources?: LatestRowSources
+  sources?: LatestRowSources,
+  /**
+   * Every ledger movement as the flows table draws it (`allAccountsFlowRows`, `listedLedgerMovements`):
+   * each one whose flow no expense line, income credit or card payment owns becomes a `movement` row.
+   * Needs `sources` (a movement row is told apart by its flow).
+   */
+  ledgerRows: readonly FlowsApiRow[] = []
 ): LatestKeyedRow[] {
   type Ranked = { row: LatestMovementRow; ref: LatestRowRef; tie: number };
   const ranked: Ranked[] = [];
@@ -248,6 +261,7 @@ export function latestMovementRowsKeyed(
         on: t.occurred_on,
         payment,
         ...cardPaymentDirection(payment.from),
+        neutral_tone: null,
         credit_kind: null,
         arrival_key: payment.key,
       },
@@ -262,7 +276,7 @@ export function latestMovementRowsKeyed(
     const on = movementOn(line, todayYmd);
     if (on > todayYmd) continue;
     ranked.push({
-      row: { kind: "expense", on, line: toWireExpenseLine(line, unit), ...expenseLineDirection(line), pays_debt: false, arrival_key: `line:${line.source}-${line.statement_line_id}-${line.purchase_key}` },
+      row: { kind: "expense", on, line: toWireExpenseLine(line, unit), ...expenseLineDirection(line), neutral_tone: null, pays_debt: false, arrival_key: `line:${line.source}-${line.statement_line_id}-${line.purchase_key}` },
       ref: { kind: "line", line },
       tie: line.statement_line_id * 1000 + (line.piece_seq ?? 0),
     });
@@ -270,10 +284,30 @@ export function latestMovementRowsKeyed(
   for (const m of incomeMovements(income, foreignAccountIds, unit, incomeNames)) {
     if (m.on > todayYmd) continue;
     ranked.push({
-      row: { kind: "income", on: m.on, income: m.income, direction: "in", credit_kind: null, pays_debt: false, arrival_key: m.income.key },
+      row: { kind: "income", on: m.on, income: m.income, direction: "in", neutral_tone: null, credit_kind: null, pays_debt: false, arrival_key: m.income.key },
       ref: m.accountId != null ? { kind: "movement", movementId: m.id, accountId: m.accountId } : { kind: "none" },
       tie: m.id * 1000,
     });
+  }
+  if (ledgerRows.length > 0) {
+    if (!sources) throw new Error("latest movements: ledger movements need the rows' flows");
+    // A flow another row already shows (any expense line, listed or not: a cuota's plan, a checking
+    // debit; an income credit; a card payment) is never a movement row too.
+    const owned = new Set<number>();
+    const ownedRefs: LatestRowRef[] = [...lines.map((line): LatestRowRef => ({ kind: "line", line })), ...ranked.map((r) => r.ref)];
+    for (const f of sources.flows(ownedRefs)) if (f != null) owned.add(f);
+    const refs = ledgerRows.map((r): LatestRowRef => ({ kind: "movement", movementId: r.id, accountId: r.account_id }));
+    const flows = sources.flows(refs);
+    for (const [i, r] of ledgerRows.entries()) {
+      const flowId = flows[i];
+      if (flowId == null) throw new Error(`latest movements: movement ${r.id} has no flow`);
+      if (owned.has(flowId) || r.occurred_on > todayYmd) continue;
+      ranked.push({
+        row: { kind: "movement", on: r.occurred_on, movement: ledgerMovement(r, unit), ...ledgerMovementDirection(r), credit_kind: null, pays_debt: false, arrival_key: `movement:${r.id}` },
+        ref: refs[i]!,
+        tie: r.id * 1000,
+      });
+    }
   }
   // Newest first seen on top (`latestMovementOrder.ts`); rows with no write stamp follow, by day.
   const stamps = sources ? sources.stamps(ranked.map((r) => r.ref)) : ranked.map(() => null);
@@ -303,6 +337,84 @@ export function latestMovementRowsKeyed(
     }
   }
   return rows;
+}
+
+/**
+ * The ledger movements «Últimos movimientos» may list: every movement of every account, a transfer
+ * once from its origin (`allAccountsFlowRows`), less the rows that are no money moving — a cash
+ * ledger's opening anchor, and a mortgage cuota's or prepago's ledger legs (`loan_payments`: the
+ * loan's balance and the property's equity mark; the cash left as the card or checking line that
+ * paid it, listed as an expense).
+ */
+export function listedLedgerMovements(): FlowsApiRow[] {
+  const loanLegs = new Set(
+    (db.prepare(`SELECT movement_id FROM loan_payments`).all() as { movement_id: number }[]).map((r) => r.movement_id)
+  );
+  return allAccountsFlowRows().filter((r) => !loanLegs.has(r.id) && !isLedgerAnchorRow(r.id));
+}
+
+/** The kinds where money came back to an own account from something sold: a neutral row drawn green. */
+const SALE_FLOW_KINDS: ReadonlySet<string> = new Set(["stock_sell", "option_sell_open", "option_sell_close"]);
+/** Single-leg kinds that move no money in or out of what the user holds. */
+const NEUTRAL_SINGLE_LEG_KINDS: ReadonlySet<string> = new Set(["stock_split", "fx_purchase", "fx_exchange", "afp_fund_switch"]);
+
+/**
+ * Which way a ledger movement's money went. Between two own accounts nothing came or went: neutral,
+ * except a dividend (money in from a holding) and a sale (neutral, drawn green: cash back from
+ * something sold). A single-leg movement is in or out by its own direction (a pension credit, an
+ * outside deposit, interest, a fee), a split or a conversion neutral.
+ */
+export function ledgerMovementDirection(
+  r: Pick<FlowsApiRow, "id" | "internal" | "flow_kind" | "money_direction">
+): { direction: LatestMovementDirection; neutral_tone: "in" | null } {
+  const kind = r.flow_kind ?? "";
+  if (r.internal) {
+    if (kind === "dividend_payout") return { direction: "in", neutral_tone: null };
+    return { direction: "neutral", neutral_tone: SALE_FLOW_KINDS.has(kind) ? "in" : null };
+  }
+  if (NEUTRAL_SINGLE_LEG_KINDS.has(kind) || r.money_direction == null) return { direction: "neutral", neutral_tone: null };
+  return { direction: r.money_direction, neutral_tone: null };
+}
+
+function ledgerAccount(id: number, name: string, bucket: string | null): LatestLedgerAccount {
+  return { id, name, bucket_slug: bucket };
+}
+
+/** A ledger movement's money in the display unit: none when already in it, its own other leg when that is, else at its day's rate. */
+function ledgerMovementConverted(r: FlowsApiRow, unit: string): LineConverted | null {
+  if (r.currency === unit) return null;
+  if (r.counter_currency === unit && r.counter_amount != null) {
+    return { value: Math.abs(r.counter_amount), currency: unit, rate_source: "native" };
+  }
+  return { value: convertFlow(Math.abs(r.amount), r.currency, unit, r.occurred_on), currency: unit, rate_source: "day" };
+}
+
+function ledgerMovement(r: FlowsApiRow, unit: string): LatestLedgerMovement {
+  const self = ledgerAccount(r.account_id, r.account_name, r.bucket_slug);
+  let from: LatestLedgerAccount | null = null;
+  let to = self;
+  if (r.internal) {
+    if (r.counterpart_account_id == null || r.counterpart_account_name == null) {
+      throw new Error(`latest movements: transfer ${r.id} without its target`);
+    }
+    from = self;
+    to = ledgerAccount(r.counterpart_account_id, r.counterpart_account_name, r.counterpart_bucket_slug);
+  }
+  return {
+    key: `movement:${r.id}`,
+    movement_id: r.id,
+    flow_type: r.flow_type,
+    flow_type_label: r.flow_type_label,
+    flow_kind: r.flow_kind,
+    from,
+    to,
+    amount: { value: Math.abs(r.amount), currency: r.currency },
+    counter_amount: r.counter_amount != null && r.counter_currency != null ? { value: Math.abs(r.counter_amount), currency: r.counter_currency } : null,
+    converted: ledgerMovementConverted(r, unit),
+    units_delta: r.units_delta != null && r.units_delta !== 0 ? Math.abs(r.units_delta) : null,
+    name: r.name,
+    ...(r.name_detail ? { name_detail: r.name_detail } : {}),
+  };
 }
 
 /** The live names of checking credits: their mail's counterparty, through the vendor catalog. */
@@ -342,7 +454,8 @@ function keyedLatestRows(limit: number, unit: string): { keyed: LatestKeyedRow[]
     loadCardPaymentTransfers(),
     unit,
     checkingCreditNames(),
-    latestRowSources()
+    latestRowSources(),
+    listedLedgerMovements()
   );
   return { keyed, categories };
 }

@@ -82,6 +82,8 @@ function rowLabel(row: LatestMovementRow): string {
       return `income ${row.on} ${shownNameText(row.income.name)}`;
     case "card_payment":
       return `card payment ${row.on} ${row.payment.key}`;
+    case "movement":
+      return `movement ${row.on} ${row.movement.flow_type} ${row.movement.key}`;
   }
 }
 

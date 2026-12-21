@@ -60,7 +60,9 @@ function ids(rows: ReturnType<typeof latestMovementRows>): string[] {
       ? `${r.line.source}:${r.line.statement_line_id}@${r.on}`
       : r.kind === "income"
         ? `${r.income.key}@${r.on}`
-        : `${r.payment.key}@${r.on}`
+        : r.kind === "card_payment"
+          ? `${r.payment.key}@${r.on}`
+          : `${r.movement.key}@${r.on}`
   );
 }
 

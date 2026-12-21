@@ -1486,6 +1486,12 @@ export type LatestMovementRow = (
       on: string;
       payment: LatestCardPayment;
     }
+  | {
+      kind: "movement";
+      /** The movement's own day (`occurred_on`); the list's order is its flow's first-seen stamp. */
+      on: string;
+      movement: LatestLedgerMovement;
+    }
 ) & {
   /**
    * Which way the money went, for the row's direction icon and its unsigned amount: `in` (income, and
@@ -1494,6 +1500,11 @@ export type LatestMovementRow = (
    * account: nothing left the user's accounts).
    */
   direction: LatestMovementDirection;
+  /**
+   * A `neutral` row where cash came back into an own account from something else the user owns (a
+   * share, coin or fund sold): its neutral icon is drawn green. Null on every other row.
+   */
+  neutral_tone: "in" | null;
   /**
    * Money out that is no new expense: a card paid from a bank account. The cash left, the purchases
    * it pays are rows of their own. The row draws an out arrow; any other `out` row draws none.
@@ -1528,6 +1539,45 @@ export interface LatestCardPayment {
   /** Its value in the requested display unit (null with no rate on file). */
   converted: LineConverted | null;
   lines: FlowCcExpenseLineRow[];
+}
+
+/** One side of a ledger movement: the account, and the net-worth bucket it files under (null: none). */
+export interface LatestLedgerAccount {
+  id: number;
+  name: string;
+  bucket_slug: string | null;
+}
+
+/**
+ * A ledger movement no other row of «Últimos movimientos» lists (a trade, a dividend, a pension or
+ * unemployment-fund credit, a transfer between own accounts, an fx exchange), drawn like a row of
+ * the flows table: a transfer once, from its origin to its target; a single-leg movement on its
+ * account.
+ */
+export interface LatestLedgerMovement {
+  /** `movement:<id>`. */
+  key: string;
+  movement_id: number;
+  /** The flows table's type (`movementFlowTypeFromRow`, `internalTransferFlowType` for a transfer) and its label. */
+  flow_type: string;
+  flow_type_label: string;
+  /** The stored kind (`movements.flow_kind`); null on a plain movement. */
+  flow_kind: string | null;
+  /** A transfer's origin; null on a single-leg movement. */
+  from: LatestLedgerAccount | null;
+  /** A transfer's target, or the single-leg movement's account. */
+  to: LatestLedgerAccount;
+  /** Unsigned, in the movement's currency (a transfer: its from-leg). */
+  amount: Money;
+  /** A cross-currency transfer's to-leg (an fx exchange's dollars); null otherwise. */
+  counter_amount: Money | null;
+  /** Its value in the requested display unit: null when already in it; its other leg when that is in it, else at its day's rate. */
+  converted: LineConverted | null;
+  /** Units the movement moves (shares bought or sold, cuotas); null when none. */
+  units_delta: number | null;
+  /** The name the row shows (the flows table's), null when the movement has no note. */
+  name: ShownName | null;
+  name_detail?: ShownNameDetail;
 }
 
 /** An income credit (checking) or a hand-entered income, as the income page counts it. */

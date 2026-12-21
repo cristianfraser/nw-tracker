@@ -229,13 +229,16 @@ export const LatestMovementsTable = memo(function LatestMovementsTable({
   // The rows are built once per shown snapshot (and display preferences, below): the store update that delivers a new window
   // re-renders this tile before the deferred render does, and that pass must not rebuild the rows
   // on screen (it is the part of a window landing that a scroll cannot get past).
-  const items = useMemo((): ExpenseListItem[] => rows.map((r) => {
+  const items = useMemo((): ExpenseListItem[] => rows.flatMap((r): ExpenseListItem[] => {
+    // Ledger movement rows (trades, dividends, pension credits, own transfers) are drawn from
+    // phase F2 of docs/latest-movements-flow-first-plan.md; until then the list leaves them out.
+    if (r.kind === "movement") return [];
     const flow: ExpenseRowFlow = { direction: r.direction, credit_kind: r.credit_kind, pays_debt: r.pays_debt };
-    if (r.kind === "expense") return { kind: "expense", on: r.on, line: r.line, flow, arrivalKey: r.arrival_key };
+    if (r.kind === "expense") return [{ kind: "expense", on: r.on, line: r.line, flow, arrivalKey: r.arrival_key }];
     if (r.kind === "income") {
-      return { kind: "custom", key: r.income.key, arrivalKey: r.arrival_key, node: <IncomeMovementRow on={r.on} income={r.income} flow={flow} /> };
+      return [{ kind: "custom", key: r.income.key, arrivalKey: r.arrival_key, node: <IncomeMovementRow on={r.on} income={r.income} flow={flow} /> }];
     }
-    return {
+    return [{
       kind: "custom",
       key: r.payment.key,
       arrivalKey: r.arrival_key,
@@ -249,7 +252,7 @@ export const LatestMovementsTable = memo(function LatestMovementsTable({
           unit={unit}
         />
       ),
-    };
+    }];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- preferences: the income and payment rows built here format at render.
   }), [rows, data, unit, preferences]);
   // `preferences` stands for what the rows format with (language, number format, chart style): a

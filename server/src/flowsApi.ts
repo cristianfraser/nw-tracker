@@ -367,6 +367,19 @@ export function buildGroupFlows(
   return { ...paginate(filtered, page, pageSize), filter_options };
 }
 
+/**
+ * Every movement of every account, one row each, as the flows table draws them: a transfer once,
+ * from its origin, with its target beside it (every account is on this «page»), a single-leg
+ * movement on its account. Read by «Últimos movimientos» (`latestMovements.ts`).
+ */
+export function allAccountsFlowRows(): FlowsApiRow[] {
+  const accounts = db.prepare(`SELECT id, name FROM accounts ORDER BY id`).all() as { id: number; name: string }[];
+  const ids = accounts.map((a) => a.id);
+  const bucketByAccount = bucketSlugByAccountIds(ids);
+  const entries = accounts.map((a) => ({ account_id: a.id, name: a.name, bucket_slug: bucketByAccount.get(a.id) ?? null }));
+  return assembleFlowRows(entries, listAccountMovementsForApiBulk(ids));
+}
+
 function lookupAccountName(accountId: number): string | null {
   const row = db.prepare(`SELECT name FROM accounts WHERE id = ?`).get(accountId) as
     | { name: string }

@@ -84,6 +84,11 @@ export function movementDescription(movementId: number): string {
   return movementRowFacts(movementId).description;
 }
 
+/** Whether a movement is a cash ledger's opening anchor (it carries a balance, not money that moved). */
+export function isLedgerAnchorRow(movementId: number): boolean {
+  return movementRowFacts(movementId).kind === "cartola_anchor";
+}
+
 /** The kinds a checking account's gastos lists: a bank listing's rows and rows written from a mail. */
 const GASTOS_KINDS = new Set(["cartola", "daily_listing", "mail_notice", "mail_rebuilt"]);
 
