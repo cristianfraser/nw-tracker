@@ -34,6 +34,19 @@ export function useDashboardAboutPreview(): boolean {
 }
 
 /**
+ * True while the dashboard is drawn as the About page's preview (the demo's `/`, DemoHomePage):
+ * the dashboard-only chrome stays out of it — the phone's top strip (clocks, activity banner) and
+ * hero sparkline, the desktop clocks and activity feed. It turns false when the move to /dashboard
+ * starts, not when it ends, so the dashboard lands where it then stays (the move is measured on
+ * the final layout).
+ */
+export const DashboardChromeHeldContext = createContext(false);
+
+export function useDashboardChromeHeld(): boolean {
+  return useContext(DashboardChromeHeldContext);
+}
+
+/**
  * The demo's About page shows its preview only once the dashboard's cards carry real numbers (no
  * placeholder card ever reaches the screen, and the preview's height is measured once, at its
  * loaded size). The dashboard calls this when its strip first shows real data; null elsewhere.

@@ -1,4 +1,6 @@
-import { startTransition, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type RefObject } from "react";
+import { Component, startTransition, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type RefObject } from "react";
+import { flushSync } from "react-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { ChartEntranceGateContext } from "../components/charts/chartEntrance";
 import { Link, useLocation } from "react-router-dom";
 import { Trans } from "react-i18next";
@@ -8,6 +10,7 @@ import { whenBrowserIdle } from "../browserIdle";
 import { DashboardPage } from "./DashboardPage";
 import {
   DashboardAboutPreviewContext,
+  DashboardChromeHeldContext,
   DashboardFoldContext,
   DashboardStripReadyContext,
   type DashboardFold,
@@ -21,7 +24,7 @@ import { AboutArchitecture } from "../components/demo/AboutArchitecture";
 import { AboutFeatures } from "../components/demo/AboutFeatures";
 import { setDemoDashboardMovingIn } from "../demoTickerGate";
 import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
-import { useMarketTicker } from "../queries/hooks";
+import { prefetchDashboardTopStrip, useMarketTicker } from "../queries/hooks";
 import styles from "./DemoHomePage.module.css";
 
 const CONTACT_EMAIL = "cristian.fraser@gmail.com";
@@ -132,6 +135,43 @@ function usePreviewHeight(frameRef: RefObject<HTMLDivElement | null>, tier: Layo
   return height;
 }
 
+/**
+ * Where the preview stood on screen when the page switched mode, the transform it wore, and how
+ * far its cards strip sat below its top (layout pixels).
+ */
+type FrameMoveStart = { left: number; top: number; transform: string; stripOffset: number };
+
+/** How far the dashboard's cards strip sits below the preview's top, untransformed (0 without it). */
+function stripOffsetIn(frame: HTMLElement): number {
+  const strip = frame.querySelector<HTMLElement>('[data-tile="strip"]');
+  return strip ? layoutTop(strip) - layoutTop(frame) : 0;
+}
+
+/**
+ * Reads where the preview stands just before a commit that switches the page between About and
+ * the dashboard (`getSnapshotBeforeUpdate`, so before React changes the DOM) and hands it on once
+ * the commit is done. The switch moves the preview's box (on a phone the About text above it goes
+ * away, and the page returns to the top), so the move must start from here, not from the box's new
+ * place.
+ */
+class FrameMoveSnapshot extends Component<{
+  mode: boolean;
+  read: () => FrameMoveStart | null;
+  onSwitch: (start: FrameMoveStart) => void;
+}> {
+  override getSnapshotBeforeUpdate(prev: Readonly<{ mode: boolean }>): FrameMoveStart | null {
+    return prev.mode === this.props.mode ? null : this.props.read();
+  }
+
+  override componentDidUpdate(_prev: unknown, _state: unknown, start: FrameMoveStart | null): void {
+    if (start) this.props.onSwitch(start);
+  }
+
+  override render(): null {
+    return null;
+  }
+}
+
 /** The side that is out of view takes no focus, clicks or reading. */
 function inertWhen(off: boolean): HTMLAttributes<HTMLElement> {
   return off ? { inert: true, "aria-hidden": true } : {};
@@ -172,6 +212,12 @@ export function DemoHomePage() {
   // moment it mounts.
   const { displayUnit } = useDisplayPreferences();
   useMarketTicker(displayUnit);
+  // The dashboard's own chrome (the phone's clock line and activity banner, the desktop clocks)
+  // mounts when the move in starts; its data is loaded on About, so its height is known then.
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (about && belowFoldRendered) prefetchDashboardTopStrip(queryClient);
+  }, [about, belowFoldRendered, queryClient]);
 
   // While the dashboard moves in from About the app shell keeps the ticker unmounted. A layout
   // effect, so the ticker never paints for a frame on the way in.
@@ -261,8 +307,8 @@ export function DemoHomePage() {
 
   // Into the dashboard: it opens at the top. The scroll memory leaves this arrival alone (it would
   // restore an earlier /dashboard position mid-move). From a scrolled About the text fades out,
-  // the page returns to the top behind it (the pinned preview stays where it is), and only then
-  // does the preview leave its pin and move in.
+  // then the page switches to the dashboard, returns to the top and the preview moves in from
+  // where it stood (the move's layout effect below).
   const wasAbout = useRef(about);
   useLayoutEffect(() => {
     const leftAbout = wasAbout.current && !about;
@@ -275,14 +321,57 @@ export function DemoHomePage() {
       window.scrollTo({ top: 0 });
       return;
     }
-    const toTop = window.setTimeout(() => {
-      window.scrollTo({ top: 0 });
-      setLeaving(false);
-    }, INTRO_FADE_OUT_MS);
+    // Synchronous, so the switch, the return to the top and the move's start land in one frame.
+    const toTop = window.setTimeout(() => flushSync(() => setLeaving(false)), INTRO_FADE_OUT_MS);
     return () => window.clearTimeout(toTop);
     // `leaving` is read once, on the commit that left About.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [about, pathname]);
+
+  // The move between About and the dashboard starts where the preview stood (FLIP): the switch
+  // moves its box (on a phone the text above it goes, and the page returns to the top), so the
+  // preview is put back where it was seen, wearing the transform it wore, and the transition takes
+  // it from there to its new place. On desktop the box does not move and this does nothing.
+  const pinRef = useRef<HTMLDivElement>(null);
+  const moveStart = useRef<FrameMoveStart | null>(null);
+  const readMoveStart = useCallback((): FrameMoveStart | null => {
+    const pin = pinRef.current;
+    const frame = frameRef.current;
+    if (!pin || !frame) return null;
+    // The pin is never transformed: its box is where the preview's untransformed box stands.
+    const box = pin.getBoundingClientRect();
+    return { left: box.left, top: box.top, transform: getComputedStyle(frame).transform, stripOffset: stripOffsetIn(frame) };
+  }, []);
+  const noteMoveStart = useCallback((start: FrameMoveStart) => {
+    moveStart.current = start;
+  }, []);
+  useLayoutEffect(() => {
+    const start = moveStart.current;
+    moveStart.current = null;
+    const pin = pinRef.current;
+    const frame = frameRef.current;
+    if (!start || !pin || !frame || prefersReducedMotion()) return;
+    // Both pages open at the top for the move: the dashboard always did, and back on About the
+    // preview lands at its place under the text (the scroll memory would move it after the start).
+    if (shownAbout) skipNextScrollRestore(pathname);
+    if (window.scrollY !== 0) window.scrollTo({ top: 0 });
+    const end = pin.getBoundingClientRect();
+    const dx = start.left - end.left;
+    // The cards strip stays where it was seen: the switch adds or removes the phone's top strip
+    // above it (clocks, activity banner), which would otherwise shift it inside the moving preview.
+    // That shift is drawn at the old transform's vertical scale.
+    const scaleY = start.transform === "none" ? 1 : new DOMMatrix(start.transform).m22;
+    const dy = start.top - end.top - (stripOffsetIn(frame) - start.stripOffset) * scaleY;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+    frame.style.transition = "none";
+    frame.style.transform = `translate(${dx}px, ${dy}px)${start.transform === "none" ? "" : ` ${start.transform}`}`;
+    // Read once, so the start is the style the transition leaves from.
+    void getComputedStyle(frame).transform;
+    frame.style.removeProperty("transition");
+    frame.style.removeProperty("transform");
+    // `pathname` is read on the commit that switched the mode.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownAbout]);
 
   useEffect(() => {
     if (shownAbout || full) return;
@@ -362,7 +451,8 @@ export function DemoHomePage() {
       </section>
 
       {/* The pin holds the preview in place while About scrolls (sticky, zero height). */}
-      <div className={cn("page-grid", styles.pin)}>
+      <FrameMoveSnapshot mode={shownAbout} read={readMoveStart} onSwitch={noteMoveStart} />
+      <div ref={pinRef} className={cn("page-grid", styles.pin)}>
         <div
           ref={frameRef}
           className={cn("page-grid page-root", styles.frame, !previewShown && styles.framePending, revealRises && "reveal-in")}
@@ -373,7 +463,9 @@ export function DemoHomePage() {
               <ChartEntranceGateContext.Provider value={previewRevealed}>
                 {/* Still a preview while it moves in: the flag only matters on the first draw, and
                     flipping it at the click would re-render the dashboard while the move starts. */}
-                <DashboardAboutPreviewContext.Provider value={about || !full}>{dashboard}</DashboardAboutPreviewContext.Provider>
+                <DashboardAboutPreviewContext.Provider value={about || !full}>
+                  <DashboardChromeHeldContext.Provider value={shownAbout}>{dashboard}</DashboardChromeHeldContext.Provider>
+                </DashboardAboutPreviewContext.Provider>
               </ChartEntranceGateContext.Provider>
             </DashboardStripReadyContext.Provider>
           </DashboardFoldContext.Provider>

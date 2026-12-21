@@ -54,6 +54,7 @@ import { PageGridTile } from "../components/layout/PageGridTile";
 import {
   DashboardStripReadyContext,
   useDashboardAboutPreview,
+  useDashboardChromeHeld,
   useDashboardFold,
 } from "../dashboardFold";
 import {
@@ -131,6 +132,7 @@ const MONTH_YEAR_PERIOD_OPTIONS = ["month", "year"] as const;
 
 export function DashboardPage() {
   const inAboutPreview = useDashboardAboutPreview();
+  const chromeHeld = useDashboardChromeHeld();
   const fold = useDashboardFold();
   // The tiles below the fold fetch nothing of their own until they are shown (dashboardFold.ts).
   const belowFoldShown = fold === "full";
@@ -551,15 +553,15 @@ export function DashboardPage() {
 
   // The strip's dashboard-only slots, kept across renders (the strip is memoized): the hero's
   // sparkline on the phone, the clocks right of the summary cards on desktop. Neither in the
-  // demo's About preview, whose height is measured once.
-  const heroSparkShown = tier === "m" && !inAboutPreview;
+  // demo's About preview; both from the start of its move in, so it lands where it stays.
+  const heroSparkShown = tier === "m" && !chromeHeld;
   const heroSlot = useMemo(() => (heroSparkShown ? <HeroSparkline /> : undefined), [heroSparkShown]);
   const heroFrame = useMemo(() => (heroSparkShown ? <HeroSparklineFrame /> : undefined), [heroSparkShown]);
-  const clocksAsideShown = tier !== "m" && !inAboutPreview;
+  const clocksAsideShown = tier !== "m" && !chromeHeld;
   const summaryAside = useMemo(() => (clocksAsideShown ? <DashboardClocks variant="row" /> : undefined), [clocksAsideShown]);
   // One element across the page's renders, like the aside: the clock line and the activity banner
   // re-render on their own minute tick and queries, not on every dashboard render.
-  const topStripShown = tier === "m" && !inAboutPreview;
+  const topStripShown = tier === "m" && !chromeHeld;
   const topStrip = useMemo(() => (topStripShown ? <DashboardTopStrip /> : undefined), [topStripShown]);
 
   if (err) {
@@ -728,7 +730,7 @@ export function DashboardPage() {
         // Activity: a feed beside the flow periods on every desktop (under them where their pair is
         // too narrow), a banner atop the phone's page; neither in the demo's About preview, whose
         // height is measured once.
-        flowsFeed: tier !== "m" && !inAboutPreview ? <DashboardActivityFeed /> : undefined,
+        flowsFeed: tier !== "m" && !chromeHeld ? <DashboardActivityFeed /> : undefined,
         topStrip,
         heroSlot,
         heroFrame,

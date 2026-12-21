@@ -687,6 +687,17 @@ export function useActivityFeed() {
   });
 }
 
+/**
+ * What the phone's top strip reads (`DashboardTopStrip`: the clocks, the activity banner), loaded
+ * ahead of it: the demo's About page asks for it while idle, so the strip mounts at the start of
+ * the move in with its height known and the dashboard lands where it stays.
+ */
+export function prefetchDashboardTopStrip(queryClient: QueryClient): void {
+  void queryClient.prefetchQuery({ queryKey: queryKeys.dashboardClocks(), queryFn: () => api.dashboardClocks() });
+  void queryClient.prefetchQuery({ queryKey: queryKeys.messagesAttention(), queryFn: () => api.messagesAttention() });
+  void queryClient.prefetchQuery({ queryKey: queryKeys.activityFeed(), queryFn: () => api.activityFeed() });
+}
+
 export function useJobActionMutation() {
   const queryClient = useQueryClient();
   return useMutation({
