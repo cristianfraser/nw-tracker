@@ -915,7 +915,7 @@
       "carrierNeedsRef": "Un transportista necesita su número de seguimiento.",
       "mailNames": "El correo dice «{{carrier}}».",
       "word": {
-        "ordered": "pedido",
+        "ordered": "en proceso",
         "labelCreated": "etiqueta",
         "sent": "enviado",
         "outForDelivery": "en reparto",

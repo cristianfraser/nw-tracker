@@ -915,7 +915,7 @@
       "carrierNeedsRef": "A carrier needs its tracking number.",
       "mailNames": "The mail names «{{carrier}}».",
       "word": {
-        "ordered": "ordered",
+        "ordered": "processing",
         "labelCreated": "label",
         "sent": "shipped",
         "outForDelivery": "out for delivery",
