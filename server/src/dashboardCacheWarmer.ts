@@ -23,9 +23,7 @@ import { rentabilidadGroupSlugs, warmRentabilidadDailySeries } from "./rentabili
 import { groupDailyPctPoints } from "./dailyPctSeries.js";
 import { warmVisitedPages, type VisitedWarmPlan } from "./visitedPagesWarm.js";
 import { warmedDisplayUnits } from "./displayUnits.js";
-import { cachedSidebarNavPayload } from "./sidebarNavChartBuckets.js";
-import { supersededOneShotLineIds } from "./cards/purchases.js";
-import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
+import { warmSidebarNavPayload } from "./sidebarNavChartBuckets.js";
 import { deploymentProfile } from "./config.js";
 import { outsideOffHoursMode, runInOffHoursMode, storedOffHoursPricesSetting } from "./offHoursPrices.js";
 import { setSessionEdgeListener } from "./marketSessionEdges.js";
@@ -264,16 +262,14 @@ async function warmStepsInOrder(
   const t0 = performance.now();
   const units = warmedDisplayUnits();
   // The sidebar first: every page's frame waits on it, and it reads no price, so a tick never
-  // drops it — only a data change does, and then it must not wait behind the bundles.
-  await piece("sidebar", () => cachedSidebarNavPayload());
+  // drops it — only a data change does, and then it must not wait behind the bundles. Its
+  // inputs account by account, then the payload (`warmSidebarNavPayload`).
+  await warmSidebarNavPayload(steps.slicer("sidebar"));
   // The expense lines in pieces, before anything that reads them whole: the home bundle's
-  // «Upcoming», the property page's bills, the flows section below.
+  // «Upcoming», the property page's bills, the flows section below. Each card's inputs come first,
+  // card by card (its billing detail, statements and superseded one-shot lines, which the card
+  // pages, the card ledger and «Upcoming» read too), then the lines source by source.
   await warmFlowsExpenseLines(steps.slicer("flows_lines"));
-  // Each card's superseded one-shot lines, one card per piece: the card pages, the card ledger and
-  // «Upcoming» all read them, and a cold scan is the largest part of a card's build.
-  for (const cardId of listCreditCardMasterAccountIds()) {
-    await piece("card_superseded_lines", () => supersededOneShotLineIds(cardId));
-  }
   for (const unit of units) {
     // The bundle's inputs first, each its own entry, so its build finds them cached: the account
     // rows step by step, the groups' daily returns the nav cards compound their period % from,

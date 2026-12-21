@@ -283,6 +283,22 @@ export function buildCcExpenseLines(
   accountIds: number[],
   opts?: { dedupeDisplay?: boolean }
 ): FlowCcExpenseLineRowDraft[] {
+  return runToEnd(ccExpenseLinesInPhases(accountIds, opts));
+}
+
+/** Rows of the card lines' loop between two of its pauses (`ccExpenseLinesInPhases`). */
+const CC_EXPENSE_LINE_ROWS_PER_PHASE = 100;
+
+/**
+ * {@link buildCcExpenseLines}, pausing (`yield`) between its phases and every
+ * {@link CC_EXPENSE_LINE_ROWS_PER_PHASE} rows of its loop over the card lines: the cache warmer gives
+ * the event loop back at a pause (`runExpenseLinePipelineInPieces`), the synchronous build runs on
+ * through them (`runToEnd`), so both build the same lines in the same order.
+ */
+function* ccExpenseLinesInPhases(
+  accountIds: number[],
+  opts?: { dedupeDisplay?: boolean }
+): Generator<void, FlowCcExpenseLineRowDraft[], void> {
   const dedupeDisplay = opts?.dedupeDisplay !== false;
 
   const { lineOverrides, merchantRules, uniquePurchases, uniquePurchaseModeKeys } =
@@ -293,7 +309,9 @@ export function buildCcExpenseLines(
 
   const userClearedUniqueAtLoad = new Set(uniquePurchaseModeKeys);
 
+  yield;
   const dbLines = expenseEvidenceLines(accountIds);
+  yield;
   const firstSeenByLineId = cardLineFirstSeenByLineId();
 
 
@@ -315,6 +333,7 @@ export function buildCcExpenseLines(
 
 
 
+  yield;
   const redundantSummaryIds = redundantInstallmentSummaryLineIds(
 
     dbLines.map((r) => {
@@ -353,6 +372,7 @@ export function buildCcExpenseLines(
 
 
 
+  yield;
   const lines: FlowCcExpenseLineRowDraft[] = [];
 
   const facturacionMonthsByAccount = new Map<number, Map<string, string>>();
@@ -394,7 +414,12 @@ export function buildCcExpenseLines(
 
 
 
+  let rowsSincePause = 0;
   for (const row of dbLines) {
+    if (++rowsSincePause === CC_EXPENSE_LINE_ROWS_PER_PHASE) {
+      rowsSincePause = 0;
+      yield;
+    }
 
     if (redundantSummaryIds.has(row.statement_line_id)) continue;
 
@@ -625,12 +650,17 @@ export function buildCcExpenseLines(
 
   }
 
+  yield;
   const statementLines = dedupeDisplay ? dedupeFlowCcExpenseLines(lines) : lines;
+  yield;
   const paymentGastosLines = buildInstallmentPaymentGastosLines(accountIds, statementLines);
   const withPaymentCuotas = [...statementLines, ...paymentGastosLines];
+  yield;
   const planGastosLines = buildInstallmentPlanGastosLines(accountIds, withPaymentCuotas);
   const withLedgerCuotas = [...withPaymentCuotas, ...planGastosLines];
+  yield;
   const cuotaLines = dedupeDisplay ? dedupeFlowCcExpenseLines(withLedgerCuotas) : withLedgerCuotas;
+  yield;
   const merged = withPlanLinesInFrame(
     mergeInstallmentPurchaseTotalsIntoLines(cuotaLines, accountIds, {
       lineOverrides,
@@ -639,6 +669,7 @@ export function buildCcExpenseLines(
       uniquePurchaseModeKeys,
     })
   );
+  yield;
   return [
     ...merged,
     ...annulledPurchaseLineDrafts(accountIds, { lineOverrides, merchantRules, uniquePurchases, uniquePurchaseModeKeys }),
@@ -1168,19 +1199,40 @@ function runExpenseLineStep(lines: readonly unknown[], step: ExpenseLineStep): u
   return out;
 }
 
-/** The expense-line drafts by source, in order: card lines (none without cards), checking, manual, payslip. */
-function expenseLineDraftSources(accountIds: readonly number[]): (() => FlowCcExpenseLineRowDraft[])[] {
+/** A build that pauses (`yield`) between its pieces, run through to its result. */
+function runToEnd<R>(build: Generator<void, R, void>): R {
+  for (;;) {
+    const step = build.next();
+    if (step.done) return step.value;
+  }
+}
+
+type ExpenseLineDraftSource = () => Generator<void, FlowCcExpenseLineRowDraft[], void>;
+
+/**
+ * The expense-line drafts by source, in order: card lines (none without cards; pausing between
+ * its phases), checking, manual, payslip.
+ */
+function expenseLineDraftSources(accountIds: readonly number[]): ExpenseLineDraftSource[] {
   return [
-    () => (accountIds.length > 0 ? buildCcExpenseLines([...accountIds]) : []),
-    () => loadCheckingGastosLinesForExpenses(),
-    () => loadManualExpenseGastosLineDrafts(),
-    () => loadPayslipExpenseLineDrafts(),
+    function* () {
+      return accountIds.length > 0 ? yield* ccExpenseLinesInPhases([...accountIds]) : [];
+    },
+    function* () {
+      return loadCheckingGastosLinesForExpenses();
+    },
+    function* () {
+      return loadManualExpenseGastosLineDrafts();
+    },
+    function* () {
+      return loadPayslipExpenseLineDrafts();
+    },
   ];
 }
 
 /** Every expense-line draft: card lines (none without cards), checking, manual, payslip. */
 function expenseLineDrafts(accountIds: readonly number[]): FlowCcExpenseLineRowDraft[] {
-  return expenseLineDraftSources(accountIds).flatMap((source) => source());
+  return expenseLineDraftSources(accountIds).flatMap((source) => runToEnd(source()));
 }
 
 /**
@@ -1199,7 +1251,10 @@ export function expenseLinesForDepositLinkSyncInPieces(between: () => Promise<vo
   return runExpenseLinePipelineInPieces(listCreditCardMasterAccountIds(), STEPS_THROUGH_PURCHASE_NOTES.steps, between);
 }
 
-/** The drafts source by source, then the steps one by one, awaiting `between()` after each piece. */
+/**
+ * The drafts source by source (the card lines at each of their pauses too), then the steps one by
+ * one, awaiting `between()` after each piece.
+ */
 async function runExpenseLinePipelineInPieces<Out>(
   accountIds: readonly number[],
   steps: ExpenseLineSteps<FlowCcExpenseLineRowDraft, Out>,
@@ -1207,7 +1262,15 @@ async function runExpenseLinePipelineInPieces<Out>(
 ): Promise<Out[]> {
   const drafts: FlowCcExpenseLineRowDraft[] = [];
   for (const source of expenseLineDraftSources(accountIds)) {
-    drafts.push(...source());
+    const build = source();
+    for (;;) {
+      const step = build.next();
+      if (step.done) {
+        drafts.push(...step.value);
+        break;
+      }
+      await between();
+    }
     await between();
   }
   let lines: readonly unknown[] = drafts;

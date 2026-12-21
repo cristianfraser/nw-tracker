@@ -12,7 +12,9 @@
  */
 import { cacheKeyFlowsInputs } from "./cacheFamilies.js";
 import { dropFamiliesWhenInputChanged, getAggregationCached, WARM_IN_PIECES_ATTEMPTS, warmAggregationInPieces } from "./cacheRegistry.js";
-import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
+import { billingDetailBaseForAccount, billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
+import { supersededOneShotLineIds } from "./cards/purchases.js";
+import { facturacionMonthByStatementDate } from "./cards/facturacionByStatementDate.js";
 import {
   buildFlowsExpenseLines,
   buildFlowsExpenseLinesInPieces,
@@ -110,6 +112,18 @@ export function cachedFlowsExpenseLines(): FlowCcExpenseLineRow[] {
  * builds the lines in one go.
  */
 export async function warmFlowsExpenseLines(between: () => Promise<void>): Promise<void> {
+  // Each card's inputs first, one card at a time: the live-rate check before the build reads
+  // every card's billing detail, and the card lines read it, the card's statements and its
+  // superseded lines for every card at once — cold, together, one long hold of the loop.
+  for (const cardId of listCreditCardMasterAccountIds()) {
+    billingDetailBaseForAccount(cardId);
+    await between();
+    billingDetailCacheForAccount(cardId);
+    facturacionMonthByStatementDate(cardId);
+    await between();
+    supersededOneShotLineIds(cardId);
+    await between();
+  }
   for (let attempt = 0; attempt < WARM_IN_PIECES_ATTEMPTS; attempt += 1) {
     const kept = await warmAggregationInPieces(
       cacheKeyFlowsInputs("lines"),

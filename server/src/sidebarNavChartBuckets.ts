@@ -1,7 +1,11 @@
 import { CACHE_KEY_SIDEBAR_NAV } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
+import { accountChartInactive } from "./accountChartInactive.js";
+import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
+import { db } from "./db.js";
+import { linkedCardsOwedInUnit } from "./nodeValue.js";
 import { DTO_SCHEMA_VERSIONS } from "nw-tracker-contracts/dto/schemaVersions";
-import { chartBucketsDtoForNavNode } from "./groupChartBuckets.js";
+import { chartBucketsDtoForNavNode, peakGridYmds } from "./groupChartBuckets.js";
 import { getNavChartGroupNodeBySlug, getSidebarNavPayload, type NavTreeNodeDto } from "./navTree.js";
 import { cardOrderValue, glanceRowsForNode } from "./navGlanceOrder.js";
 import { orderingCloseYmd } from "./periodAnchorDates.js";
@@ -81,4 +85,34 @@ export function cachedSidebarNavPayload() {
       main: annotateSidebarNavChartBuckets(built.main),
     };
   });
+}
+
+/**
+ * The sidebar payload built in pieces, for the cache warmer. Its build reads, per account of the
+ * net-worth tree, whether the account is chart-inactive (its month series and today's holding) and,
+ * for a page past the band budget, its month-end marks (each band's peak, `navNodePeakClp`), plus
+ * the linked cards' owed for the cash card's order. What those read is cached (the account's
+ * monthly perf rows, the history tier's marks and card walk) and the same month-end marks are what
+ * the home overview sums, so they are read here one account at a time with the loop given back
+ * between, and the payload's own build finds them in memory. Cold on the demo person the payload
+ * alone held the loop about 200 ms on the laptop.
+ */
+export async function warmSidebarNavPayload(between: () => Promise<void>): Promise<void> {
+  const accountIds = (
+    db.prepare(`SELECT DISTINCT account_id FROM portfolio_group_items WHERE account_id IS NOT NULL`).all() as {
+      account_id: number;
+    }[]
+  ).map((r) => r.account_id);
+  const grid = peakGridYmds();
+  for (const id of accountIds) {
+    accountChartInactive(id);
+    await between();
+    for (const ymd of grid) {
+      accountMarkClpAtYmd(id, ymd);
+      await between();
+    }
+  }
+  linkedCardsOwedInUnit(orderingCloseYmd(), "clp");
+  await between();
+  cachedSidebarNavPayload();
 }
