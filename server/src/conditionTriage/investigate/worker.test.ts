@@ -473,6 +473,9 @@ describe("the triage worker", () => {
     expect(text).toContain(`repro-${jobId}`);
     expect(text).not.toContain(SHADOW_TICKER);
     expect(text).not.toContain("2025-05-12");
+    // The answer schema a send hands the CLI's --json-schema, in the draft its validator reads (draft 2020-12 is refused).
+    const schema = (await (await fetch(`${base}/api/conditions/triage/shadow/${jobId}/${record.name}/schema.json`)).json()) as { $schema?: string };
+    expect(schema.$schema).toBe("http://json-schema.org/draft-07/schema#");
     expect((await fetch(`${base}/api/conditions/triage/shadow/${jobId}/${record.name}/..%2F..%2Fwork`)).status).toBe(404);
     expect((await fetch(`${base}/api/conditions/triage/shadow/${jobId}/${record.name}/notes.txt`)).status).toBe(404);
     // The job's databases left the work folder with the job (the snapshot of the live database first).

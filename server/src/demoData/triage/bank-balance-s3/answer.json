@@ -1,0 +1,80 @@
+{
+  "recorded_on": "2026-12-21",
+  "model": "opus",
+  "how": "The real worker sent this condition's reproduction to the model once (CONDITION_TRIAGE_SEND on), on a copy of the generated demo cut to the morning of its first pick; shadow/ is that call's folder as the worker keeps it, the deny list's machine paths made neutral.",
+  "roles": {
+    "A1": "account",
+    "M5": "dropped",
+    "M11": "latest_movement",
+    "R11": "dropped_read",
+    "R19": "last_ok",
+    "R20": "night_read"
+  },
+  "answer": {
+    "verdict": "unknown",
+    "confidence": "medium",
+    "summary": "The ledger and the bank agreed on every read up to {R19}. Between {R19} and {R20} the balance the bank states went up by exactly {diff}, but no movement was booked. {diff} is exactly the charge {M5}, which the bank had already counted at {R11}. So {M5} was real when it posted, and the bank most likely reversed or refunded it on the day of {R20}. That credit has not reached the ledger. The data cannot tell whether a reversal row is still to come from the cartola or listing, or whether it needs to be booked by hand.",
+    "evidence": [
+      {
+        "kind": "read",
+        "ref": "R19",
+        "note": "Last read where stated and app agree. Nothing posted to the ledger after {M11}."
+      },
+      {
+        "kind": "read",
+        "ref": "R20",
+        "note": "The stated balance rose by {diff} with no ledger movement in between. The app balance is unchanged."
+      },
+      {
+        "kind": "row",
+        "ref": "M5",
+        "note": "A peso charge of exactly the size of {diff}, with no counterpart and no flow kind."
+      },
+      {
+        "kind": "read",
+        "ref": "R11",
+        "note": "The bank's stated balance at {R11} matches the ledger with {M5} included, so the bank did count the charge then."
+      },
+      {
+        "kind": "row",
+        "ref": "diff",
+        "note": "Ledger minus stated equals the negative of {M5}'s charge, matching a reversal that is missing from the ledger."
+      },
+      {
+        "kind": "file",
+        "ref": "server/src/bankAccountBalances.ts",
+        "note": "The check compares the ledger balance on the read's day with the bank's stated balance at login."
+      }
+    ],
+    "options": [
+      {
+        "id": "a",
+        "label": "Book a reversal credit of {M5} on the day of {R20}",
+        "why": "The bank returned the charge in {M5}. A matching credit on {A1} dated the day of {R20} would close {diff}. Leave {M5} in place, because the bank counted it at {R11}.",
+        "book_listed": null,
+        "code_pointers": []
+      },
+      {
+        "id": "b",
+        "label": "Wait for the bank listing or cartola to bring the credit",
+        "why": "If the credit shows in the next listing or cartola import, the ledger will match again without a manual change.",
+        "book_listed": null,
+        "code_pointers": []
+      }
+    ],
+    "questions": [
+      {
+        "id": "q1",
+        "text": "Did the bank reverse or refund the charge in {M5} around the day of {R20}?",
+        "choices": [
+          "Yes, reversal or refund",
+          "No, an unrelated deposit",
+          "Not sure"
+        ],
+        "blocks": true
+      }
+    ],
+    "missing_evidence": "The bank's movement listing or cartola for the days between {R19} and {R20}. It would show whether the credit is a reversal of {M5} or some other deposit, and on which day it posted.",
+    "expect_by_days": null
+  }
+}

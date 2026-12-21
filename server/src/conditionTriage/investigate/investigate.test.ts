@@ -18,7 +18,7 @@ import { buildTriageBundle, sliceRefs } from "./bundle.js";
 import { explainSlice, rulesFinding } from "./explain.js";
 import { rulesTriage } from "./rulesTriage.js";
 import { plantedLeaks } from "./leakCheck.js";
-import { mapFinding, ModelAnswerRefused, resolveText } from "./mapBack.js";
+import { clipText, mapFinding, ModelAnswerRefused, resolveText } from "./mapBack.js";
 import type { ModelFinding } from "./modelAnswer.js";
 import { verdictSignature } from "./signature.js";
 import { cutSlice, synthesizeSlice } from "../families/index.js";
@@ -319,6 +319,33 @@ describe("the synthetic reproduction", () => {
       answers_seen: [],
     });
     expect(parsed.success).toBe(true);
+
+    // A question the model asked is stored written out on the real rows; its answer reaches the next
+    // prompt with the question back in the model's references, ids and amounts included.
+    const modelQuestion = { id: "q1" as const, text: "Was {M3} the same purchase as the {M2}, on {A1}?", choices: ["Once", "Twice"], blocks: true };
+    const stored = mapFinding({ ...answer, questions: [modelQuestion] }, {
+      real,
+      fintual: { broker: "fintual", wallet, pesoBalance: null },
+      reproduction: null,
+      model: "opus",
+    }).questions[0];
+    if (stored == null) throw new Error("no mapped question");
+    expect(stored.text).toMatch(/movement \d+/);
+    expect(scrubAnswers([{ id: 3, finding_id: 9, question_id: "q1", answer: "Once", question: stored.text }], real, -14)).toEqual([
+      { id: 3, question: "Was {M3} the same purchase as {M2}, on {A1}?", answer: "Once" },
+    ]);
+    // A question opening with a reference is stored capitalised, and still scrubs back.
+    const opening = mapFinding({ ...answer, questions: [{ ...modelQuestion, text: "{M3} and {M2}: one purchase?" }] }, {
+      real,
+      fintual: { broker: "fintual", wallet, pesoBalance: null },
+      reproduction: null,
+      model: "opus",
+    }).questions[0];
+    if (opening == null) throw new Error("no mapped question");
+    expect(opening.text).toMatch(/^[A-Z]/);
+    expect(scrubAnswers([{ id: 4, finding_id: 9, question_id: "q1", answer: "Once", question: opening.text }], real, -14)).toEqual([
+      { id: 4, question: "{M3} and {M2}: one purchase?", answer: "Once" },
+    ]);
   });
 });
 
@@ -331,5 +358,19 @@ describe("the model's texts", () => {
     const run = () => resolveText(text, (ref) => `<${ref}>`, "summary");
     if (ok) expect(run()).toBe("<M1> was booked twice");
     else expect(run).toThrow(ModelAnswerRefused);
+  });
+});
+
+describe("the finding's texts read as sentences", () => {
+  it("keeps one «the» before a description that opens with its own", () => {
+    const describe = (ref: string) => (ref === "M1" ? "the movement of the day" : "«Checking»");
+    expect(resolveText("The {M1} and the {A1}, then {M1}", describe, "summary")).toBe("The movement of the day and the «Checking», then the movement of the day");
+    expect(resolveText("{M1} came first. {M1} again", describe, "summary")).toBe("The movement of the day came first. The movement of the day again");
+  });
+
+  it("clips at a word and says so", () => {
+    expect(clipText("short", 10)).toBe("short");
+    expect(clipText("one two three four", 12)).toBe("one two…");
+    expect(clipText("one two three four", 12).length).toBeLessThanOrEqual(12);
   });
 });

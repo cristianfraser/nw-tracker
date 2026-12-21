@@ -867,6 +867,11 @@ export type Person = {
    */
   serverErrorStory: boolean;
   /**
+   * Whether the peso checking account's stated balance leaves one debit out from a quiet night 3–20 back
+   * (S3, `bankBalanceStory.ts`): an open `bank-balance:` condition the model answers.
+   */
+  bankBalanceStory: boolean;
+  /**
    * The months whose supermarket card charges (Lider, Jumbo) left a receipt on file: Lider's mailed
    * boleta, a photo of Jumbo's paper one (`groceryReceipts.ts`); null: none.
    */
@@ -930,6 +935,7 @@ export const DEMO_PERSON: Person = {
   netWorthTargetUsd: 460_000,
   ingestHistoryDays: 45,
   serverErrorStory: true,
+  bankBalanceStory: true,
   // His last year in Santiago, before the move.
   groceryReceipts: { from: "2023-04", to: "2024-03" },
   // Born in Chile; the move to Austin is the declared change (the first US stub is 2024-04-19). The
@@ -1021,6 +1027,7 @@ export function testPerson(today: Ymd): Person {
     // A few nights only: the suite exercises the writer without paying for weeks of runs.
     ingestHistoryDays: 3,
     serverErrorStory: false,
+    bankBalanceStory: false,
     // Two months, so the suite exercises the receipt writer.
     groceryReceipts: { from: back(3), to: back(2) },
     // Undeclared: a Chilean tax resident, as every F22 fixture of the suite assumes.

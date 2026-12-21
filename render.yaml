@@ -98,7 +98,7 @@ services:
     # changed patch only from a fresh copy — the builds of 432b0ea5 (2026-11-25, recharts) and
     # 09f8c790 (2026-12-21, @number-flow/react) failed in postinstall because the patch had changed
     # since the cached copy was patched.
-    buildCommand: node scripts/version-info.mjs --write version.json && rm -rf node_modules/recharts node_modules/@number-flow/react && npm install --include=dev -w nw-tracker-server -w nw-tracker-contracts -w nw-tracker-client --include-workspace-root && npm run build -w nw-tracker-client && rm -f server/data/nw-tracker.demo.db* && npm run demo:generate -w nw-tracker-server && npm run build:in-place -w nw-tracker-server -- --throwaway
+    buildCommand: node scripts/version-info.mjs --write version.json && rm -rf node_modules/recharts node_modules/@number-flow/react && npm install --include=dev -w nw-tracker-server -w nw-tracker-contracts -w nw-tracker-client --include-workspace-root && npm run build -w nw-tracker-client && rm -rf server/data/nw-tracker.demo.db* && npm run demo:generate -w nw-tracker-server && npm run build:in-place -w nw-tracker-server -- --throwaway
     # The heap flag is on the start command, NOT an env var: a service env var applies to the
     # build too, and the client's Vite build aborted at 320 MB (deploy of e3e8a113, 2026-11-09).
     # V8 sizes its heap from the machine's memory — on the Starter (512 MB) a ~256 MB limit —

@@ -21,6 +21,7 @@ import {
   useConditionUndoMutation,
 } from "../../queries/hooks";
 import i18n from "../../i18n";
+import { apiHref } from "../../api";
 import { StatusWord } from "../ui/OpenRows";
 import {
   actionSentence,
@@ -314,6 +315,9 @@ function Questions({
                   ) : null}
                 </>
               ) : null}
+              {!done && !canWrite && q.choices.length > 0 ? (
+                <p className={styles.hint}>{t("activity.triage.questions.choicesReadOnly", { choices: q.choices.join(" · ") })}</p>
+              ) : null}
             </li>
           );
         })}
@@ -451,6 +455,14 @@ export function TriageBlock({
           ) : null}
           {finding.verdict === "unknown" && finding.missing_evidence ? (
             <p>{t("activity.triage.missingEvidence", { what: finding.missing_evidence })}</p>
+          ) : null}
+          {finding.shadow ? (
+            <p className={styles.hint}>
+              <a href={apiHref(`/api/conditions/triage/shadow/${finding.shadow.job_id}/${encodeURIComponent(finding.shadow.name)}/prompt.md`)} target="_blank" rel="noreferrer">
+                {t("activity.triage.shadow.link")}
+              </a>{" "}
+              {t("activity.triage.shadow.note", { model: finding.model })}
+            </p>
           ) : null}
         </>
       ) : null}

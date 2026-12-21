@@ -12,7 +12,10 @@ export type VerdictSignature = {
   within_tolerance: boolean;
   /** The sign of app − broker: -1, 0, 1. */
   diff_sign: number;
-  /** Every read's status and streak, oldest first. */
+  /**
+   * Every read's status and streak, oldest first; a read that differs also says whether its
+   * difference is the newest's (`=`) or another (`~`), so a gap that steps is not one that stands.
+   */
   reads: string[];
   /** Whether the newest read was compared against the broker's list. */
   list_compared: boolean;
@@ -33,7 +36,10 @@ export function verdictSignature(slice: ConditionSlice, explanation: Explanation
     family: slice.family,
     within_tolerance: slice.within_tolerance,
     diff_sign: slice.within_tolerance ? 0 : Math.sign(slice.diff),
-    reads: slice.reads.map((r) => `${r.status}/${r.streak}`),
+    reads: slice.reads.map((r) => {
+      const shape = r.status === "ok" ? "" : newest != null && Math.abs(r.diff - newest.diff) <= slice.tolerance ? "=" : "~";
+      return `${r.status}/${r.streak}${shape}`;
+    }),
     list_compared: newest?.list_compared_at != null,
     explanation: explanation.class,
     explaining_listed: explanation.missing.length,

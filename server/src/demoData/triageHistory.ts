@@ -10,7 +10,8 @@
  * stored finding (`insertFinding`, after the contract's schema). A `rules`-tier condition no rule
  * decides gets the «no coded rule fits» finding, as the worker writes it. A `synthetic`-tier one no
  * rule decides would go on to a reproduction and the model, which the demo does not run: its outcome
- * says so, and no finding is stored.
+ * says so, and no finding is stored — except the one condition whose model answer was recorded
+ * (S3, `modelTriageStory.ts`), which the caller hands in as a {@link TriageModelAnswer}.
  *
  * The job is completed with `completeJob` and its non-finding outcomes recorded as attempts — what
  * `completeClaimedJob` does for a triage job — without that path's sweep of the triage work folder,
@@ -29,6 +30,10 @@ import { toMinorIn } from "../displayUnits.js";
 import { IBKR_STORY_PATTERN } from "./ibkrCashStory.js";
 import { DEMO_ERROR_SITE, demoErrorDay } from "./serverErrorStory.js";
 import { runtimeErrorConditionKey } from "../runtimeErrors.js";
+import type { FindingDraft } from "../conditionTriage/investigate/explain.js";
+import { listShadowRecords } from "../conditionTriage/shadowBundles.js";
+import { demoTriageDir } from "./demoTriageDir.js";
+import { loadS3Fixture } from "./modelTriageStory.js";
 import { noRuleFitsDraft } from "../conditionTriage/investigate/noRuleFits.js";
 import { rulesTriage } from "../conditionTriage/investigate/rulesTriage.js";
 import { CONDITION_TRIAGE_KIND, runConditionTriagePick, triageTargetsOfJob } from "../conditionTriage/triageQueue.js";
@@ -54,11 +59,17 @@ function sqliteUtc(d: Date): string {
 type Outcome = ConditionTriageJobResult["conditions"][number];
 
 /**
+ * A recorded model answer for a synthetic-tier condition: the finding the worker would post for
+ * `key` in job `jobId` at `at`, or null when this pick is not the one that answered it.
+ */
+export type TriageModelAnswer = (key: string, jobId: number, at: Date) => FindingDraft | null;
+
+/**
  * The 07:40 pick of `ymd` and, when it queued a job, the worker's run of it. `r` is the day's own
  * stream for the triage (the worker's claim delay and each condition's seconds), so the ingest
  * history's draws never move.
  */
-export function writeTriagePick(ymd: Ymd, r: Rng): void {
+export function writeTriagePick(ymd: Ymd, r: Rng, modelAnswer: TriageModelAnswer | null = null): void {
   const pickAt = dateAtTimeZoneWallClock(ymd, 7, 40, "America/Santiago");
   if (runConditionTriagePick(pickAt) === "nothing to triage") return;
   const job = queuedByDedupeKey(CONDITION_TRIAGE_KIND);
@@ -77,11 +88,12 @@ export function writeTriagePick(ymd: Ymd, r: Rng): void {
     at = new Date(at.getTime() + r.int(1, 4) * 1000);
     const tier = triageFamilySpecOf(t.key)?.tier;
     const ruled = rulesTriage(t.key, WINDOW_DAYS, at);
-    if (ruled.draft == null && tier !== "rules") {
+    const modeled = ruled.draft == null && tier !== "rules" ? (modelAnswer?.(t.key, job.id, at) ?? null) : null;
+    if (ruled.draft == null && tier !== "rules" && modeled == null) {
       conditions.push({ key: t.key, episode_message_id: t.episode_message_id, outcome: "skipped", detail: NOT_SIMULATED });
       continue;
     }
-    const draft = ruled.draft ?? noRuleFitsDraft(ruled.missing_evidence);
+    const draft = ruled.draft ?? modeled ?? noRuleFitsDraft(ruled.missing_evidence);
     const id = insertFinding(
       conditionFindingSubmitSchema.parse({
         ...draft,
@@ -99,7 +111,7 @@ export function writeTriagePick(ymd: Ymd, r: Rng): void {
     const auto = maybeAutoApply(id, at, { enabled: true });
     db.prepare(`UPDATE condition_findings SET applied_at = ? WHERE id = ? AND applied_by = 'auto'`).run(sqliteUtc(at), id);
     db.prepare(`UPDATE app_messages SET created_at = ? WHERE id > ?`).run(sqliteUtc(at), beforeAuto);
-    const detail = ruled.draft == null ? "rules: no coded rule fits" : `rules: ${draft.verdict}`;
+    const detail = modeled != null ? `model: ${draft.verdict}` : ruled.draft == null ? "rules: no coded rule fits" : `rules: ${draft.verdict}`;
     conditions.push({ key: t.key, episode_message_id: t.episode_message_id, outcome: "finding", detail: auto.startsWith("applied") ? `${detail}; ${auto}` : detail });
   }
 
@@ -119,7 +131,7 @@ export function writeTriagePick(ymd: Ymd, r: Rng): void {
  * finding on its unit, and last night's run passed it, resolving the condition by the day the
  * finding expected. Throws with what is off.
  */
-export function assertDemoTriageStory(today: Ymd, historyDays: number, serverErrorStory: boolean): void {
+export function assertDemoTriageStory(today: Ymd, historyDays: number, serverErrorStory: boolean, bankBalanceStory: boolean): void {
   if (historyDays < 2) return;
   const morning = chileCalendarAddDays(today, -1);
   const rows = db
@@ -138,6 +150,33 @@ export function assertDemoTriageStory(today: Ymd, historyDays: number, serverErr
   if (f.expect_by == null || resolvedDay > f.expect_by) throw problem(`${f.condition_key} resolved on ${resolvedDay}, after the finding's expect_by ${f.expect_by}`);
   assertIbkrFixWaits(morning, problem);
   if (serverErrorStory) assertServerErrorAnswered(today, problem);
+  if (bankBalanceStory) assertModelAnswerWaits(problem);
+}
+
+/**
+ * S3 (`bankBalanceStory.ts`, `modelTriageStory.ts`): the bank-balance condition is open with one
+ * finding, the recorded model answer made by the pick of the morning after the condition opened, on
+ * a reproduction, with its blocking question unanswered; and the call's shadow record is listed for
+ * that finding's job.
+ */
+function assertModelAnswerWaits(problem: (why: string) => Error): void {
+  const keys = (db.prepare(`SELECT DISTINCT condition_key AS k FROM app_messages WHERE condition_key LIKE 'bank-balance:%'`).all() as { k: string }[]).map((r) => r.k);
+  const [key, ...others] = keys;
+  if (key == null || others.length > 0) throw problem(`expected one bank-balance condition, found ${keys.join(", ") || "none"}`);
+  const episode = openEpisode(key);
+  if (episode == null) throw problem(`${key} is not open`);
+  const ids = db.prepare(`SELECT id FROM condition_findings WHERE condition_key = ?`).all(key) as { id: number }[];
+  const [only, ...more] = ids;
+  if (only == null || more.length > 0) throw problem(`expected one finding on ${key}, found ${ids.length}`);
+  const f = findingById(only.id);
+  const opened = db.prepare(`SELECT created_at FROM app_messages WHERE id = ?`).get(episode.episode_message_id) as { created_at: string };
+  const day = (sqlite: string) => chileWallClockAt(new Date(`${sqlite.replace(" ", "T")}Z`)).ymd;
+  if (day(f.created_at) !== chileCalendarAddDays(day(opened.created_at), 1)) throw problem(`${key}'s finding was not made the morning after it opened`);
+  if (f.model === "rules" || f.disclosure !== "synthetic" || f.reproduced !== true || f.verdict !== loadS3Fixture().answer.verdict) {
+    throw problem(`${key}'s finding is ${f.verdict} by ${f.model} (${f.disclosure}): the recorded model answer on a reproduction was expected`);
+  }
+  if (!f.questions.some((q) => q.blocks && !f.answered_question_ids.includes(q.id))) throw problem(`${key}'s finding has no unanswered blocking question`);
+  if (!listShadowRecords(demoTriageDir()).some((r) => r.key === key && r.job_id === f.job_id)) throw problem(`no shadow record of ${key} for job ${f.job_id}`);
 }
 
 /**

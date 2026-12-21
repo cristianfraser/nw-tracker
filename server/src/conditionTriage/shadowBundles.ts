@@ -60,16 +60,24 @@ export function listShadowRecords(triageDir: string = conditionTriageDir()): Sha
   if (!fs.existsSync(root)) return [];
   const out: ShadowRecord[] = [];
   for (const job of fs.readdirSync(root)) {
-    if (!/^\d+$/.test(job)) continue;
-    for (const name of fs.readdirSync(path.join(root, job))) {
-      const dir = path.join(root, job, name);
-      const outcomeFile = path.join(dir, "outcome.json");
-      if (!fs.existsSync(outcomeFile)) continue; // still being written
-      const outcome = parseJsonWith(shadowOutcomeSchema, fs.readFileSync(outcomeFile, "utf8"), `shadow record ${job}/${name}`);
-      out.push({ ...outcome, files: SHADOW_FILES.filter((f) => fs.existsSync(path.join(dir, f))) });
-    }
+    if (/^\d+$/.test(job)) out.push(...shadowRecordsOfJob(Number(job), triageDir));
   }
   return out.sort((a, b) => b.written_at.localeCompare(a.written_at) || b.job_id - a.job_id);
+}
+
+/** The records one job kept (none when it kept none, or they were pruned). */
+export function shadowRecordsOfJob(jobId: number, triageDir: string = conditionTriageDir()): ShadowRecord[] {
+  const jobDir = path.join(shadowRoot(triageDir), String(jobId));
+  if (!fs.existsSync(jobDir)) return [];
+  const out: ShadowRecord[] = [];
+  for (const name of fs.readdirSync(jobDir)) {
+    const dir = path.join(jobDir, name);
+    const outcomeFile = path.join(dir, "outcome.json");
+    if (!fs.existsSync(outcomeFile)) continue; // still being written
+    const outcome = parseJsonWith(shadowOutcomeSchema, fs.readFileSync(outcomeFile, "utf8"), `shadow record ${jobId}/${name}`);
+    out.push({ ...outcome, files: SHADOW_FILES.filter((f) => fs.existsSync(path.join(dir, f))) });
+  }
+  return out;
 }
 
 /** The path of one listed file of one record, for `GET …/shadow/:job/:name/:file` (never a client path). */

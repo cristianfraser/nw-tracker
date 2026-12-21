@@ -1,3 +1,4 @@
+import { demoTriageDir } from "./demoData/demoTriageDir.js";
 import { writeDemoFixReviews } from "./demoData/fixReviews.js";
 import { db } from "./db.js";
 import { loadDemoRealMarket } from "./demoData/demoRealMarket.js";
@@ -34,6 +35,8 @@ export async function bootstrapDemoModeIfEnabled(): Promise<void> {
         "(refusing to run demo mode against the real nw-tracker.db)."
     );
   }
+  // The demo's triage folder is its own, beside its database: its shadow record is served from there.
+  process.env.NW_CONDITION_TRIAGE_DIR ??= demoTriageDir();
   const accounts = (db.prepare(`SELECT COUNT(*) AS c FROM accounts`).get() as { c: number }).c;
   if (accounts > 0) {
     console.log(`demo mode: DB already populated (${accounts} accounts) — skipping generation`);

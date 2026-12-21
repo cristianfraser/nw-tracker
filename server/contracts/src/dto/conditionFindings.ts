@@ -63,6 +63,8 @@ export interface ConditionFindingDto {
   reviews: { option_id: TriageOptionId; kind: "code" | "data"; status: "building" | "ready" | "failed" }[];
   /** Every account an option's action names (its own and the counterpart), for the action's sentence. */
   accounts: { id: number; name: string; ticker: string | null }[];
+  /** The kept shadow record of the call that made this finding (what the model was shown), served by `GET /api/conditions/triage/shadow/:job/:name/:file`. */
+  shadow: { job_id: number; name: string } | null;
 }
 
 /** The triage state of an open condition on the attention list. */

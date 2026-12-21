@@ -42,6 +42,7 @@ function condition(options: ConditionFindingDto["options"]): AppMessageOpenCondi
     can_undo: false,
     reviews: [],
     accounts: [],
+    shadow: null,
   };
   return {
     message: {

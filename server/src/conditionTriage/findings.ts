@@ -7,6 +7,7 @@
  * stays while the condition is open. A finding names its episode and the newest notification it
  * investigated (`basis_message_id`); it is **stale** once a newer notification of the key exists.
  */
+import { shadowRecordsOfJob } from "./shadowBundles.js";
 import { z } from "zod";
 import { isFactAction } from "nw-tracker-contracts/triageActions";
 import {
@@ -221,7 +222,14 @@ function toDto(r: FindingRow): ConditionFindingDto {
     can_undo: r.applied_at != null && r.undone_at == null && fixWritesIntact(r),
     reviews,
     accounts: accountsOfOptions(options),
+    shadow: r.job_id == null || r.model === "rules" ? null : shadowOf(r.condition_key, r.job_id),
   };
+}
+
+/** The shadow record a job kept for a key, or null (none kept, or pruned). */
+function shadowOf(key: string, jobId: number): ConditionFindingDto["shadow"] {
+  const record = shadowRecordsOfJob(jobId).find((s) => s.key === key && s.files.includes("prompt.md"));
+  return record == null ? null : { job_id: record.job_id, name: record.name };
 }
 
 /** The accounts the options' actions name: each action's own and its counterpart. */

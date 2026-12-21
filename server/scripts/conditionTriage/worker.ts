@@ -699,11 +699,14 @@ function jsonSchemaOf(kind: "answer" | "code"): unknown {
   return schema;
 }
 
-/** Loads the answers' JSON Schemas (the model's module is free of the database). */
+/**
+ * Loads the answers' JSON Schemas (the model's module is free of the database), as draft-07: the
+ * CLI's `--json-schema` validator does not know zod's default draft 2020-12 and refuses the call.
+ */
 export async function loadAnswerSchema(): Promise<void> {
   const { modelFindingSchema } = await import("../../src/conditionTriage/investigate/modelAnswer.js");
-  jsonSchemas.answer = z.toJSONSchema(modelFindingSchema);
-  jsonSchemas.code = z.toJSONSchema(codeAnswerSchema);
+  jsonSchemas.answer = z.toJSONSchema(modelFindingSchema, { target: "draft-7" });
+  jsonSchemas.code = z.toJSONSchema(codeAnswerSchema, { target: "draft-7" });
 }
 
 // ---------------------------------------------------------------- reviews (§4.6, §4.7)

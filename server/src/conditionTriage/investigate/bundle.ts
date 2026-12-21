@@ -12,6 +12,11 @@ import type { ConditionSlice } from "./slice.js";
 
 export type SliceRef = { ref: string; table: string; id: number; describe: string };
 
+/** How a finding about the real slice writes `{diff}`. */
+export function diffDescription(slice: ConditionSlice): string {
+  return `the difference (${slice.diff})`;
+}
+
 /** Every reference of a slice, in the bundle's order. Built the same way from the real slice and its reproduction. */
 export function sliceRefs(slice: ConditionSlice): SliceRef[] {
   const reads = readTable(slice);
@@ -21,9 +26,9 @@ export function sliceRefs(slice: ConditionSlice): SliceRef[] {
       ref: `M${i + 1}`,
       table: "movements",
       id: m.id,
-      describe: `the ${m.flow_kind ?? "movement"} of ${m.occurred_on} (movement ${m.id}, ${m.effect} on the judged figure)`,
+      describe: `the ${m.flow_kind ?? "movement"} of ${m.occurred_on} (movement ${m.id}, ${m.effect})`,
     })),
-    ...slice.reads.map((r, i) => ({ ref: `R${i + 1}`, table: reads, id: r.id, describe: `the read of ${r.read_at} (${r.status}, stated ${r.stated}, app ${r.app})` })),
+    ...slice.reads.map((r, i) => ({ ref: `R${i + 1}`, table: reads, id: r.id, describe: `the read of ${r.day}` })),
     ...slice.list_problems.map((p, i) => ({
       ref: `L${i + 1}`,
       table: "broker_list_compares",

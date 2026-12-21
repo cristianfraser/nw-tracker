@@ -217,9 +217,10 @@ function synthesizeBankBalance(real: BankBalanceSlice, seed: number): Synthesis 
           ? (explaining[0] ?? draw(real.diff))
           : draw(real.diff);
     const newest = real.reads.at(-1);
-    const drawn = new Map<number, number>();
+    // Equal real differences stay equal: an earlier read showing the newest's difference shows the newest's synthetic one.
+    const drawn = new Map<number, number>(newest == null ? [] : [[newest.diff, newestDiff]]);
     for (const r of real.reads) {
-      const diff = r.status === "ok" ? 0 : r === newest ? newestDiff : (drawn.get(r.diff) ?? draw(r.diff));
+      const diff = r.status === "ok" ? 0 : (drawn.get(r.diff) ?? draw(r.diff));
       drawn.set(r.diff, diff);
       const observedAt = shiftInstant(r.read_at, shift);
       const ledger = ledgerBalanceInOwnCurrency(account, real.currency, chileDay(observedAt));

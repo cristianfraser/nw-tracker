@@ -61,6 +61,7 @@ function finding(over: Partial<ConditionFindingDto> = {}): ConditionFindingDto {
     can_undo: false,
     reviews: [],
     accounts: [],
+    shadow: null,
     ...over,
   };
 }

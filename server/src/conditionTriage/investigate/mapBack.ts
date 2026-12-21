@@ -12,7 +12,7 @@ import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import type { TriageEvidence, TriageOption, TriageReproduction } from "nw-tracker-contracts/requests/conditionFindings";
 import type { ListedAccounts } from "../../fintualWalletListApply.js";
 import { listedMissingAction, type FindingDraft } from "./explain.js";
-import { sliceRefs } from "./bundle.js";
+import { diffDescription, sliceRefs } from "./bundle.js";
 import { MODEL_REF, type ModelFinding } from "./modelAnswer.js";
 import { readTable, sliceBroker } from "./sliceShape.js";
 import type { ConditionSlice } from "./slice.js";
@@ -20,11 +20,27 @@ import type { ConditionSlice } from "./slice.js";
 /** An answer that breaks a rule the schema cannot state. */
 export class ModelAnswerRefused extends Error {}
 
-/** Replaces each `{ref}` of `text` by the real row's description; a digit outside braces is refused. */
+/**
+ * Replaces each `{ref}` of `text` by the real row's description; a digit outside braces is refused.
+ * A description opens with its own «the», so the model's «the {M1}» keeps one.
+ */
 export function resolveText(text: string, describe: (ref: string) => string, what: string): string {
   const outside = text.replace(/\{[^{}]*\}/g, "");
   if (/\d/.test(outside)) throw new ModelAnswerRefused(`${what} states a figure outside a reference: «${text.slice(0, 80)}»`);
-  return text.replace(/\{([^{}]*)\}/g, (_m, ref: string) => describe(ref.trim()));
+  return text.replace(/(\b[Tt]he\s+)?\{([^{}]*)\}/g, (_m, article: string | undefined, ref: string, at: number, whole: string) => {
+    const d = describe(ref.trim());
+    if (article != null) return /^the\s/.test(d) ? `${article}${d.slice(4)}` : `${article}${d}`;
+    // A description opening a sentence opens with a capital.
+    return /^\s*$|[.!?]\s+$/.test(whole.slice(0, at)) ? d.charAt(0).toUpperCase() + d.slice(1) : d;
+  });
+}
+
+/** `t` within `max` characters: cut at the last word that fits, closed by «…». */
+export function clipText(t: string, max: number): string {
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
 export type MapContext = {
@@ -41,14 +57,14 @@ export function mapFinding(answer: ModelFinding, ctx: MapContext): FindingDraft 
   const { real } = ctx;
   const refs = new Map(sliceRefs(real).map((r) => [r.ref, r]));
   const describe = (ref: string): string => {
-    if (ref === "diff") return `the difference (${real.diff})`;
+    if (ref === "diff") return diffDescription(real);
     const r = refs.get(ref);
     if (r == null) throw new ModelAnswerRefused(`unknown reference {${ref}}`);
     return r.describe;
   };
   const text = (t: string, what: string) => resolveText(t, describe, what);
   // Expanded references lengthen a text: each is clipped to its field's limit in the finding.
-  const note = (t: string, what: string) => text(t, what).slice(0, 300);
+  const note = (t: string, what: string) => clipText(text(t, what), 300);
 
   const evidence: TriageEvidence[] = answer.evidence.map((e, i) => {
     if (e.kind === "file") {
@@ -75,11 +91,11 @@ export function mapFinding(answer: ModelFinding, ctx: MapContext): FindingDraft 
     }
     return {
       id: o.id,
-      label: text(o.label, `option ${o.id} label`).slice(0, 120),
-      why: text(o.why, `option ${o.id} why`).slice(0, 400),
+      label: clipText(text(o.label, `option ${o.id} label`), 120),
+      why: clipText(text(o.why, `option ${o.id} why`), 400),
       actions,
       code_pointers:
-        answer.verdict === "code_bug" ? o.code_pointers.map((p) => ({ file: p.file, ...(p.line == null ? {} : { line: p.line }), change: p.change.slice(0, 400) })) : [],
+        answer.verdict === "code_bug" ? o.code_pointers.map((p) => ({ file: p.file, ...(p.line == null ? {} : { line: p.line }), change: clipText(p.change, 400) })) : [],
       pattern: null,
       proof: null,
     };
@@ -92,16 +108,16 @@ export function mapFinding(answer: ModelFinding, ctx: MapContext): FindingDraft 
   return {
     verdict: answer.verdict,
     confidence: answer.confidence,
-    summary: text(answer.summary, "summary").slice(0, 800),
+    summary: clipText(text(answer.summary, "summary"), 800),
     evidence,
     options: answer.verdict === "transient" || answer.verdict === "unknown" ? [] : options,
     questions: answer.questions.map((q) => ({
       id: q.id,
-      text: text(q.text, `question ${q.id}`).slice(0, 300),
-      choices: q.choices.map((c) => text(c, `question ${q.id} choice`).slice(0, 80)),
+      text: clipText(text(q.text, `question ${q.id}`), 300),
+      choices: q.choices.map((c) => clipText(text(c, `question ${q.id} choice`), 80)),
       blocks: q.blocks,
     })),
-    missing_evidence: answer.missing_evidence == null ? null : text(answer.missing_evidence, "missing evidence").slice(0, 400),
+    missing_evidence: answer.missing_evidence == null ? null : clipText(text(answer.missing_evidence, "missing evidence"), 400),
     expect_by: answer.verdict === "transient" && newestDay != null && answer.expect_by_days != null ? addDaysIso(newestDay, answer.expect_by_days) : null,
     disclosure: ctx.reproduction == null ? "real" : "synthetic",
     reproduced: ctx.reproduction == null ? null : true,

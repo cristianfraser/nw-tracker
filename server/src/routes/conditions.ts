@@ -144,7 +144,11 @@ export function registerConditionRoutes(app: express.Express, options: { auth?: 
     writeHandler((req, res) => {
       const job = Number(req.params.job);
       if (!Number.isInteger(job) || job <= 0) throw new InputError("job must be a positive integer");
-      res.sendFile(shadowRecordFile(job, String(req.params.name), String(req.params.file)), { headers: { "cache-control": "private, no-store" } });
+      const file = String(req.params.file);
+      // The prompt opens as text in the browser (a `text/markdown` answer is downloaded by some).
+      const headers: Record<string, string> = { "cache-control": "private, no-store" };
+      if (file.endsWith(".md")) headers["content-type"] = "text/plain; charset=utf-8";
+      res.sendFile(shadowRecordFile(job, String(req.params.name), file), { headers });
     })
   );
   app.get("/api/conditions/auto-fixes", (_req, res) => {

@@ -7,6 +7,7 @@
  * be scrubbed and is left out, with a note. Pure over its inputs.
  */
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
+import { diffDescription, sliceRefs } from "./bundle.js";
 import { sliceTexts } from "./leakCheck.js";
 import { sameQuestion, type KeyAnswer } from "./explain.js";
 import type { ConditionSlice } from "./slice.js";
@@ -58,9 +59,17 @@ function figureRefs(real: ConditionSlice): { value: number; ref: string }[] {
   return out;
 }
 
-/** The slice's texts and symbol, each with the reference that names it. */
+/**
+ * The slice's texts and symbol, each with the reference that names it. A finding's question is the
+ * model's text with each `{ref}` written out as the real row's description (`mapFinding`), so those
+ * descriptions come first: the question goes back to the references it was asked in.
+ */
 function textRefs(real: ConditionSlice): { text: string; ref: string }[] {
-  const out: { text: string; ref: string }[] = real.accounts.map((a, i) => ({ text: a.name, ref: `A${i + 1}` }));
+  const out: { text: string; ref: string }[] = [
+    ...sliceRefs(real).map((r) => ({ text: r.describe, ref: r.ref })),
+    { text: diffDescription(real), ref: "diff" },
+    ...real.accounts.map((a, i) => ({ text: a.name, ref: `A${i + 1}` })),
+  ];
   if (real.family === "broker-holding:") {
     const holder = real.accounts.findIndex((a) => a.id === real.holder);
     out.push({ text: real.symbol, ref: holder >= 0 ? `A${holder + 1}` : "diff" });

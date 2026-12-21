@@ -1017,7 +1017,7 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   // Last: the history reads the finished ledger (the bank checks state what it holds).
   writeIngestHistory(ledger, ids, person, today);
   // The triage's mornings inside that history tell their story (a transient failure, found and passed).
-  assertDemoTriageStory(today, person.ingestHistoryDays, person.serverErrorStory);
+  assertDemoTriageStory(today, person.ingestHistoryDays, person.serverErrorStory, person.bankBalanceStory);
   return report;
 }
 

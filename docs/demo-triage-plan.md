@@ -104,34 +104,49 @@ applies shows applied to the next until the reset; the same holds for every demo
 ## 4. The model-tier scenario (S3) and the shadow record
 
 S3 is the one scenario whose finding the coded rules cannot write: it is the synthetic tier's model
-answer. It is recorded once, not generated:
+answer. It is recorded once, not generated. **As built** (phase 3; the steps below replace the first
+draft's placeholders and `--record-demo` entry):
 
-1. Generate a demo database on the laptop (never the live one).
-2. Run the worker's investigation for S3's key against it from the triage worktree (the worker
-   refuses to run beside `cfraser/`), with `CONDITION_TRIAGE_SEND` on for this one call. This needs a
-   small script entry, `server/scripts/condition-triage.ts --record-demo <key>`, that runs one
-   condition and prints the model's structured answer and the shadow bundle instead of posting them.
-3. Read the answer by hand and commit it as `server/src/demoData/triage/<scenario>.json`. The data is
-   the synthetic person's, but the repo is public: nothing in it may name a real account, a real
-   person or a real merchant, and the leak check (`investigate/leakCheck.ts`) runs on it in a test.
-4. The generator rebuilds the finding from the fixture: the model's text (summary, evidence notes,
-   questions and choices) from the file; every id, date and amount filled in from the generated
-   scenario, never from the file. So the fixture is written with placeholders (`{account}`,
-   `{day}`, `{amount}`) that the generator replaces, and a test fails on any digit run in the text
-   outside a placeholder.
+1. **The condition** (`demoData/bankBalanceStory.ts`, `DEMO_PERSON.bankBalanceStory`): the demo's
+   Santander peso checking account; the first night 3–20 days back with no movement on it and a single-leg debit (no counterpart, no flow kind)
+   2–18 days before it, which the bank, from that night on, states the balance without (a
+   reversal the ledger never books). The nightly balance check reads the account the night before and
+   that night, so the condition opens on the night's read and the first morning's slice is fixed in
+   shape: every read before it agrees, the newest differs once, no movement is booked on or after it.
+2. **The recording** (2026-12-21, on the home server, where the triage user and its token live): a
+   demo generated on the laptop, cut to the first pick's instant (snapshots after that night's read and
+   the key's findings removed), served by a throwaway server on the home server; the real worker ran
+   the one condition with `CONDITION_TRIAGE_SEND` on through `triage-claude`. Its call folder is the
+   shadow record, and it matched the laptop's send-off run of the same database byte for byte (prompt
+   and schema). Seven calls in all (about US$3,6): the first runs found three send-path bugs —
+   the CLI refusing zod's 2020-12 schema (now draft-7), the synthesizer stepping a standing gap so the
+   model saw two credits (equal real differences now draw one synthetic one; the verdict signature
+   marks each read `=` or `~` against the newest), and an answer to a model question dropped as
+   «holds a figure» (the mapped question is scrubbed back to references first).
+3. **The fixture** (`demoData/triage/bank-balance-s3/`): `answer.json` is the model's raw answer
+   (references only, no digits outside them) with a role for each reference it uses (`account`,
+   `dropped`, `latest_movement`, `dropped_read`, `last_ok`, `night_read`); `shadow/` is the call's
+   folder, the deny list's machine paths made neutral. The model answered `unknown`, medium, with one
+   blocking question (did the bank reverse the charge?) and two options it was not allowed to offer as
+   fixes (an `unknown` keeps none). That shape is kept as recorded, not coerced into a fix.
+4. **The generator** (`demoData/modelTriageStory.ts`): the first pick that takes the key up gets the
+   fixture through `writeTriagePick`'s `modelAnswer` hook: each reference moved to its role's
+   reference on the slice as it stands (a slice not in the story's shape, or a reference with no role,
+   throws), then the real map back (`mapFinding`), stored by `insertFinding` with the recorded
+   reproduction; the shadow record is written to the demo's triage folder (`<demo db>.triage`,
+   `demoTriageDir.ts`; demo mode points `NW_CONDITION_TRIAGE_DIR` there at boot). The finding DTO
+   carries `shadow` (the record of its key and job, when kept), and the client links «What the model
+   was shown» to its prompt; on the demo the question's choices show read-only.
 
-The same recording gives the **shadow record**: the prompt, schema, slice and outcome the model saw.
-The generator writes it to the demo's triage folder (`triageDir.ts`) so that
-`GET /api/conditions/triage/shadow` and its file route serve it. A link from S3's finding, «What the
-model was shown», opens it. This is the evaluation story made visible: what goes to the model is a
-synthetic reproduction, checked for leaks, and shadow mode records what would have been sent.
+When the prompt, the schema or the bank-balance slice changes, the fixture is recorded again: the
+fixture test holds it to the model's schema, the digit rule and the findings contract, and the
+generator throws when the roles no longer fit.
 
-When the prompt or the schema changes, the fixture is recorded again; a test holds the fixture to the
-current `conditionFindingSubmitSchema` (with `checkFindingShape`), so a schema change that breaks it
-fails the gate, not the demo build.
-
-For an answered thread (S3 again, 20 days back), the fixture holds a second model answer: the question,
-the stored answer (one of its choices), the follow-up finding and the condition resolved.
+**Not built: the answered thread 20 days back.** A second, answered episode would need the ledger to
+gain the reversal (a credit outside the story's money, which the story invariants refuse) or the bank
+to agree again with nothing booked (which the model's own follow-up says is not what a reversal
+looks like). The follow-up answer to «Yes, reversal or refund» was recorded (a `data_fix`, high: book
+the reversal of the charge on the night's day) and kept out of the repo; it can seed a later scenario.
 
 ## 5. Checks
 
@@ -166,8 +181,8 @@ the stored answer (one of its choices), the follow-up finding and the condition 
    tests. Answers stay read-only (§7.1). A visitor's Undo demotes the automatic kind until the reset.
    The review lists every moved field as «not predicted»: the worker's own data reviews carry no
    prediction either (`predicted: []`), so the demo shows what the app shows.
-3. **The model scenario.** The `--record-demo` entry, the S3 fixtures (open and answered), the shadow
-   record and its link, the fixture tests.
+3. **The model scenario.** Built (§4): the S3 condition, the recorded fixture, the shadow record and
+   its link, the fixture tests; no answered thread.
 4. **Telling it.** The tour step, the About paragraph, a short write-up in `docs/` the About page links
    to (the ladder, the privacy boundary, shadow mode).
 5. **Release**, when the user runs `npm run release:demo`. The build regenerates the database, so no

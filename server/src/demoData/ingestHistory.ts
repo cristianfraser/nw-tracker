@@ -26,6 +26,7 @@
  *
  * Deterministic: each month draws from its own stream (`stream(seed, "<month>|ingest")`).
  */
+import fs from "node:fs";
 import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, MAIL_POLL_UNITS, ingestRunShapeProblem, type IngestPollKind, type IngestRunUnit, type IngestRunUnitSkip, type RunUnitDescription } from "nw-tracker-contracts";
 import { loadCreditCardCupos } from "../cards/config.js";
 import { applyBankAccountBalances, ledgerBalanceInOwnCurrency } from "../bankAccountBalances.js";
@@ -43,8 +44,12 @@ import { isChileBusinessDay } from "../marketHolidays.js";
 import { recordBankCupoCapture } from "../santanderBankCupo.js";
 import { addMonths, monthOf, type Person, type Ymd } from "./person.js";
 import { demoErrorDay, writeDemoServerError } from "./serverErrorStory.js";
+import { bankBalanceOffset, bankBalanceStoryReadNights, planBankBalanceStory, type BankBalanceStory } from "./bankBalanceStory.js";
 import { ibkrStoryDays, planIbkrCashStory, writeIbkrMorning, writeIbkrNight } from "./ibkrCashStory.js";
-import { writeTriagePick } from "./triageHistory.js";
+import { writeTriagePick, type TriageModelAnswer } from "./triageHistory.js";
+import { demoTriageDir } from "./demoTriageDir.js";
+import { s3FindingDraft, writeS3ShadowRecord } from "./modelTriageStory.js";
+import { bankBalanceConditionKey } from "../ingestTasks.js";
 import { stream, type Rng } from "./rng.js";
 import type { Acct, Ledger } from "./simulate.js";
 
@@ -128,7 +133,7 @@ function maxMessageId(): number {
  * the Santander card's cupo per currency and the declared deposit accounts' balances, each stated
  * as what the ledger holds that night (they agree; a mismatch would be a fiction nobody can fix).
  */
-function nightlyBankChecks(ids: Map<Acct, number>, person: Person, ymd: Ymd, observedAt: Date): void {
+function nightlyBankChecks(ids: Map<Acct, number>, person: Person, ymd: Ymd, observedAt: Date, bankStory: BankBalanceStory | null): void {
   const card = person.cards.find((c) => c.issuer === "santander");
   const cardId = card ? ids.get(`card:${card.key}` as Acct) : undefined;
   const source = `demo-card-movements-${observedAt.toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`;
@@ -171,8 +176,11 @@ function nightlyBankChecks(ids: Map<Acct, number>, person: Person, ymd: Ymd, obs
           number: d.number,
           product: "checking" as const,
           currency: d.currency,
-          // The reader the check uses, so the stated balance is the ledger's to the cent.
-          balance: ledgerBalanceInOwnCurrency(d.account_id, d.currency, ymd),
+          // The reader the check uses, so the stated balance is the ledger's to the cent (S3's peso
+          // account aside: from its night the bank leaves one debit out, bankBalanceStory.ts).
+          balance:
+            ledgerBalanceInOwnCurrency(d.account_id, d.currency, ymd) +
+            (bankStory == null ? 0 : bankBalanceOffset(bankStory, d.account_id, ymd)),
           label: d.currency === "usd" ? "Cuenta Corriente USD" : "Cuenta Corriente", // convention-ok: the demo replays Santander's peso and dollar products
           status: "active",
         })),
@@ -528,6 +536,22 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
 
   // IBKR's cash story (its own stream): the days before the history are driven here, the rest inside it.
   const ibkr = planIbkrCashStory(today, stream(person.seed, `ibkr-cash|${today}`));
+  const bankStory = person.bankBalanceStory ? planBankBalanceStory(today, stream(person.seed, `bank-balance|${today}`)) : null;
+  const bankStoryReads = bankStory == null ? [] : bankBalanceStoryReadNights(bankStory);
+  // S3's model answer: stored by the first pick that takes the condition up, its shadow record beside the demo DB.
+  let modelAnswer: TriageModelAnswer | null = null;
+  if (bankStory != null) {
+    const key = bankBalanceConditionKey(bankStory.account_id, "clp"); // convention-ok: the demo replays Santander's peso product
+    const triageDir = demoTriageDir();
+    fs.rmSync(triageDir, { recursive: true, force: true });
+    let answered = false;
+    modelAnswer = (k, jobId, at) => {
+      if (k !== key || answered) return null;
+      answered = true;
+      writeS3ShadowRecord(triageDir, jobId, k, at);
+      return s3FindingDraft(k, bankStory);
+    };
+  }
   const triageStream = (ymd: Ymd): Rng => stream(person.seed, `${monthOf(ymd)}|triage|${ymd}`);
   const seenSlots = new Set<number>();
   // A mail command that failed: the next hour's mail run reads its mail again.
@@ -535,7 +559,7 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
   db.transaction(() => {
     if (ibkr != null) {
       for (const ymd of ibkrStoryDays(ibkr).filter((d) => d < firstDay)) {
-        if (ibkr.picks.has(ymd)) writeTriagePick(ymd, triageStream(ymd));
+        if (ibkr.picks.has(ymd)) writeTriagePick(ymd, triageStream(ymd), modelAnswer);
         writeIbkrMorning(ibkr, ymd);
         writeIbkrNight(ibkr, ymd);
       }
@@ -544,7 +568,8 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
       // One stream per day, drawn in a fixed order: a day's runs never depend on another day's.
       const r = stream(person.seed, `${monthOf(ymd)}|ingest|${ymd}`);
       // The night before last the bank session always fails, so the morning's triage pick finds it (transient) and last night's run passes it.
-      const bankFails = r.chance(1 / 28) || ymd === triageStoryNight;
+      // S3's night and the one before always run their checks (bankBalanceStory.ts); the draw is still made, so the stream stays put.
+      const bankFails = (r.chance(1 / 28) && !bankStoryReads.includes(ymd)) || ymd === triageStoryNight;
       // Lider BCI's steps draw from streams of their own, so the day's draws above and below stay put.
       const hasLider = person.cards.some((c) => c.issuer === "bci" && c.from <= monthOf(ymd));
       const liderStream = (label: string): Rng | null => (hasLider ? stream(person.seed, `${monthOf(ymd)}|ingest|${ymd}|lider|${label}`) : null);
@@ -557,7 +582,7 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
           // The checks run once the session's movements are in, about two minutes in.
           const at = new Date(start.getTime() + 2 * 60_000);
           // The checks run in the nightly's «CC bank cupo check» step: their messages are the run's job's.
-          withAppMessageJob(jobId, () => nightlyBankChecks(ids, person, checksYmd, at));
+          withAppMessageJob(jobId, () => nightlyBankChecks(ids, person, checksYmd, at, bankStory));
           redateChecks(at, before);
         });
       };
@@ -593,7 +618,7 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
         if (person.serverErrorStory && hour === 15 && ymd === demoErrorDay(today)) writeDemoServerError(today, stream(person.seed, `server-error|${today}`));
         // The triage's 07:40 pick, after the 07:30 hourly: its own stream, so the day's draws stay put.
         if (hour === TRIAGE_PICK_AFTER_HOUR) {
-          writeTriagePick(ymd, triageStream(ymd));
+          writeTriagePick(ymd, triageStream(ymd), modelAnswer);
           if (ibkr != null) writeIbkrMorning(ibkr, ymd);
         }
       }
