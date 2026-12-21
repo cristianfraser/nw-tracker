@@ -822,14 +822,6 @@ function checkCardPlans(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, prob
       }
     }
   }
-  // The list's ledger movements (a trade, a dividend, a pension credit, a conversion: no expense, income
-  // credit or card payment owns their flow) reach its first screen (`recentArrivals.ts`).
-  try {
-    const rows = buildLatestMovements(LATEST_MOVEMENTS_LIMIT, HOME_CURRENCY).rows;
-    if (!rows.some((r) => r.kind === "movement")) problems.push(`latest movements: no ledger movement among the first ${rows.length} rows`);
-  } catch (e) {
-    problems.push(`latest movements (kinds): ${e instanceof Error ? e.message : String(e)}`);
-  }
   return checked;
 
   function cardOf(p: Ledger["plans"][number]) {
@@ -858,4 +850,16 @@ function checkCashExplained(problems: string[]): number {
   }
   if (off.length > 0) problems.push(`flows overview «sin explicar» beyond ${UNEXPLAINED_FLOWS_TOLERANCE_CLP} after the story's conversion costs: ${off.slice(0, 8).join("; ")}${off.length > 8 ? ` … ${off.length} months` : ""}`);
   return Math.round(worst);
+}
+
+/**
+ * «Últimos movimientos» once the rows arrived on their days (`arrivalStamps.ts`): newest day first,
+ * and its ledger movements (a trade, a dividend, a pension credit, a conversion: no expense, income
+ * credit or card payment owns their flow) among the rows the list holds.
+ */
+export function assertDemoLatestMovements(): void {
+  const rows = buildLatestMovements(LATEST_MOVEMENTS_LIMIT, HOME_CURRENCY).rows;
+  const late = rows.findIndex((r, i) => i > 0 && r.on > rows[i - 1]!.on);
+  if (late > 0) throw new Error(`demo: latest movements: a row of ${rows[late]!.on} below one of ${rows[late - 1]!.on}`);
+  if (!rows.some((r) => r.kind === "movement")) throw new Error(`demo: latest movements: no ledger movement among the first ${rows.length} rows`);
 }
