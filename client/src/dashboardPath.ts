@@ -15,3 +15,8 @@ export function isDashboardPathname(pathname: string): boolean {
   const p = pathname.replace(/\/+$/, "") || "/";
   return p === DASHBOARD_ALIAS_PATH || (!DEMO_BUILD && p === "/");
 }
+
+/** Whether a pathname shows the hosted demo's About page (its `/`); a personal instance has none. */
+export function isAboutPathname(pathname: string): boolean {
+  return DEMO_BUILD && pathname === "/";
+}

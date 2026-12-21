@@ -28,7 +28,7 @@ import { ControlPanelLayout } from "./pages/panel/ControlPanelLayout";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { DemoHomePage } from "./pages/DemoHomePage";
-import { DASHBOARD_ALIAS_PATH, DEMO_BUILD } from "./dashboardPath";
+import { DASHBOARD_ALIAS_PATH, DEMO_BUILD, isAboutPathname } from "./dashboardPath";
 import { useDemoDashboardMovingIn } from "./demoTickerGate";
 import { DemoTour, DEMO_TOUR_ENABLED } from "./components/layout/DemoTour";
 import { lazyChunk, lazyComponent, useIdleChunkPrefetch } from "./lazyChunks";
@@ -136,7 +136,7 @@ function AppTree() {
   // once the dashboard has moved into place (demoTickerGate.ts). Its strip stays reserved.
   const { pathname } = useLocation();
   const demoDashboardMovingIn = useDemoDashboardMovingIn();
-  const showTicker = !DEMO_BUILD || (pathname !== "/" && !demoDashboardMovingIn);
+  const showTicker = !isAboutPathname(pathname) && !demoDashboardMovingIn;
 
   return (
     <div className="layout layout--with-sidebar">
