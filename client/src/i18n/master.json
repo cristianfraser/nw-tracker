@@ -3264,6 +3264,38 @@
       "noMessages": {
         "en": "No messages from this job.",
         "es": "Este trabajo no dejó mensajes."
+      },
+      "triage": {
+        "title": {
+          "en": "Conditions",
+          "es": "Condiciones"
+        },
+        "outcome": {
+          "finding": {
+            "en": "finding stored",
+            "es": "hallazgo guardado"
+          },
+          "no_answer": {
+            "en": "no answer",
+            "es": "sin respuesta"
+          },
+          "not_reached": {
+            "en": "not reached",
+            "es": "no alcanzada"
+          },
+          "yielded": {
+            "en": "gave way to a deploy",
+            "es": "cedió a un despliegue"
+          },
+          "skipped": {
+            "en": "skipped",
+            "es": "omitida"
+          },
+          "failed": {
+            "en": "failed",
+            "es": "falló"
+          }
+        }
       }
     },
     "unreadBadge": {

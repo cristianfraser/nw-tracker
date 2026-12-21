@@ -1134,7 +1134,18 @@
       "run": "Run #{{id}}",
       "job": "Job #{{id}}",
       "jobNotListed": "This job is older than the queue's recent list.",
-      "noMessages": "No messages from this job."
+      "noMessages": "No messages from this job.",
+      "triage": {
+        "title": "Conditions",
+        "outcome": {
+          "finding": "finding stored",
+          "no_answer": "no answer",
+          "not_reached": "not reached",
+          "yielded": "gave way to a deploy",
+          "skipped": "skipped",
+          "failed": "failed"
+        }
+      }
     },
     "unreadBadge": "{{count}} unread",
     "attention": {

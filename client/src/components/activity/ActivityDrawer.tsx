@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import type { JobQueueResponse, JobView } from "../../types";
 import { cn } from "../../cn";
 import { MessageList } from "../messages/MessageList";
+import { verdictStatus } from "../messages/conditionTriage";
+import { StatusWord } from "../ui/OpenRows";
 import { IngestRunPipelinePane } from "../sync/IngestRunPipelinePane";
 import { CloseButton } from "../ui/CloseButton";
 import type { ActivityTarget } from "./activityTarget";
@@ -13,6 +15,35 @@ import styles from "./ActivityDrawer.module.css";
 function findJob(queue: JobQueueResponse | undefined, id: number): JobView | undefined {
   if (!queue) return undefined;
   return [...queue.running, ...queue.queued, ...queue.recent].find((j) => j.id === id);
+}
+
+/**
+ * What a triage job did with each condition it took up: the finding's verdict and summary when it
+ * stored one (a triage reports through findings, which its messages never show), else its outcome.
+ */
+function TriageConditions({ conditions }: { conditions: NonNullable<JobView["triage"]> }) {
+  const { t } = useTranslation();
+  return (
+    <section className={styles.messages}>
+      <h3>{t("activity.drawer.triage.title")}</h3>
+      <ul className={styles.triage}>
+        {conditions.map((c) => {
+          const status = c.finding ? verdictStatus(c.finding.verdict) : null;
+          return (
+            <li key={c.key}>
+              <code className={styles.triageKey}>{c.key}</code>{" "}
+              {status ? (
+                <StatusWord tone={status.tone}>{t(status.key)}</StatusWord>
+              ) : (
+                <StatusWord tone={c.outcome === "failed" ? "bad" : "muted"}>{t(`activity.drawer.triage.outcome.${c.outcome}`)}</StatusWord>
+              )}
+              {c.finding ? <p className={styles.triageSummary}>{c.finding.summary}</p> : c.detail ? <p className={styles.triageSummary}>{c.detail}</p> : null}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 /**
@@ -116,6 +147,7 @@ export function ActivityDrawer({
             <JobSteps job={job} />
             <JobFacts job={job} />
             {job.ingest_run ? <IngestRunPipelinePane key={job.ingest_run.id} runId={job.ingest_run.id} runStatus={job.ingest_run.status} /> : null}
+            {job.triage && job.triage.length > 0 ? <TriageConditions conditions={job.triage} /> : null}
             <section className={styles.messages}>
               <h3>{t("importSync.jobs.messagesTitle")}</h3>
               <MessageList rows={job.messages} emptyLabel={t("activity.drawer.noMessages")} />

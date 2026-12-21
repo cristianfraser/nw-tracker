@@ -1,5 +1,6 @@
 import type { IngestRunStage } from "../runs.js";
 import type { ConditionFindingDto, ConditionTriageState } from "./conditionFindings.js";
+import type { CONDITION_TRIAGE_OUTCOMES, TriageVerdict } from "../requests/conditionFindings.js";
 
 export type SyncSourceId =
   | "afp_uno"
@@ -384,6 +385,16 @@ export type JobStepView = {
   seconds: number | null;
 };
 
+/** One condition a finished `condition.triage` job took up: what became of it, and the finding it stored. */
+export interface JobTriageConditionView {
+  key: string;
+  outcome: (typeof CONDITION_TRIAGE_OUTCOMES)[number];
+  /** The worker's one line on it (`rules: no coded rule fits`). */
+  detail: string | null;
+  /** The finding this job stored for the condition; null when it stored none. */
+  finding: { id: number; verdict: TriageVerdict; summary: string } | null;
+}
+
 export interface JobView {
   id: number;
   kind_slug: string;
@@ -417,6 +428,8 @@ export interface JobView {
   ingest_run: { id: number; status: string; failed_steps: number | null } | null;
   /** The messages this job caused (`AppMessageDto.job_id`), oldest first. */
   messages: AppMessageDto[];
+  /** A finished condition triage job's conditions, in the order it took them up; null for other kinds and before it reported. */
+  triage: JobTriageConditionView[] | null;
   /** How many of `messages` are notifications, and how many of those report a condition still open. */
   notification_count: number;
   open_notification_count: number;

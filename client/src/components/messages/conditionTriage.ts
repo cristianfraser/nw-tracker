@@ -40,6 +40,11 @@ const VERDICT_STATUS: Record<TriageVerdict, { tone: StatusTone; key: string }> =
   unknown: { tone: "muted", key: "activity.triage.status.unknown" },
 };
 
+/** A verdict's word and tone, as beside a condition's title. */
+export function verdictStatus(verdict: TriageVerdict): { tone: StatusTone; key: string } {
+  return VERDICT_STATUS[verdict];
+}
+
 /** The questions of a finding the user has not answered yet. */
 export function unansweredQuestions(finding: ConditionFindingDto): TriageQuestion[] {
   return finding.questions.filter((q) => !finding.answered_question_ids.includes(q.id));

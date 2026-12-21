@@ -8,7 +8,8 @@ import { appMessagesByJob, type AppMessageRow } from "./appMessages.js";
 import { db } from "./db.js";
 import { notifyJobQueue } from "./jobQueueSignal.js";
 import { HOURLY_UNITS_MOVED_TO_MAIL, MAIL_POLL_UNITS, POLL_UNITS, ingestRunPlannedUnitSchema, ingestRunProgressSchema, jobStepsSchema } from "nw-tracker-contracts";
-import type { ActivityRail, JobStepView } from "nw-tracker-contracts/dto/sync";
+import type { ActivityRail, JobStepView, JobTriageConditionView } from "nw-tracker-contracts/dto/sync";
+import { conditionTriageJobResultSchema, type TriageVerdict } from "nw-tracker-contracts/requests/conditionFindings";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { activityRails } from "./activityRail.js";
 import { chileWallClockAt } from "./chileDate.js";
@@ -58,6 +59,8 @@ export type JobView = {
   ingest_run: { id: number; status: string; failed_steps: number | null } | null;
   /** The messages this job caused (`app_messages.job_id`), oldest first. */
   messages: AppMessageRow[];
+  /** A finished condition triage job's conditions and the findings it stored; null for other kinds and before it reported. */
+  triage: JobTriageConditionView[] | null;
   /** How many of `messages` are notifications, and how many of those report a condition still open. */
   notification_count: number;
   open_notification_count: number;
@@ -214,6 +217,35 @@ function canRetry(j: JobRow, schedulerOn: boolean): boolean {
   return schedulerOn && ingestRunKindOfJob(j.kind) != null;
 }
 
+/**
+ * What each finished `condition.triage` job did with the conditions it took up (its stored
+ * result), with the finding it stored for each: a triage reports through findings, not messages.
+ */
+function triageConditionsByJob(jobs: readonly JobRow[]): Map<number, JobTriageConditionView[]> {
+  const out = new Map<number, JobTriageConditionView[]>();
+  const reported = jobs.flatMap((j) => (j.kind === "condition.triage" && j.result_json != null ? [{ id: j.id, result_json: j.result_json }] : []));
+  if (reported.length === 0) return out;
+  const findings = db
+    .prepare(
+      `SELECT id, job_id, condition_key, verdict, summary FROM condition_findings
+       WHERE job_id IN (${reported.map(() => "?").join(",")}) ORDER BY id`
+    )
+    .all(...reported.map((j) => j.id)) as { id: number; job_id: number; condition_key: string; verdict: TriageVerdict; summary: string }[];
+  // One finding per condition and job; were there two, the newer one is what the job left.
+  const byJobKey = new Map(findings.map((f) => [`${f.job_id}\u0000${f.condition_key}`, f]));
+  for (const j of reported) {
+    const result = parseJsonWith(conditionTriageJobResultSchema, j.result_json, `jobs.result_json of triage job ${j.id}`);
+    out.set(
+      j.id,
+      result.conditions.map((c) => {
+        const f = byJobKey.get(`${j.id}\u0000${c.key}`);
+        return { key: c.key, outcome: c.outcome, detail: c.detail, finding: f ? { id: f.id, verdict: f.verdict, summary: f.summary } : null };
+      })
+    );
+  }
+  return out;
+}
+
 export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePayload {
   const decision = currentJobQueueDecision(now);
   const waiting = new Map(decision.waiting.map((w) => [w.job.id, w.reason]));
@@ -223,6 +255,7 @@ export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePaylo
   const ids = [...running, ...queued, ...recent].map((j) => j.id);
   const runs = ingestRunsByJob(ids);
   const messages = appMessagesByJob(ids);
+  const triage = triageConditionsByJob([...running, ...queued, ...recent]);
   const schedulerOn = ingestSchedulerEnabled();
   const view = (j: JobRow): JobView => {
     const own = messages.get(j.id)!;
@@ -252,6 +285,7 @@ export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePaylo
       ...withRunUnitCount(jobStepsView(j), runs.get(j.id)),
       ingest_run: ingestRunView(runs.get(j.id)),
       messages: own,
+      triage: triage.get(j.id) ?? null,
       notification_count: notifications.length,
       open_notification_count: notifications.filter((m) => m.condition_key != null && m.resolved_at == null).length,
       can_cancel: j.status === "queued",

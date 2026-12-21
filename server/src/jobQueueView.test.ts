@@ -8,6 +8,7 @@ import { claimJob, completeJob, heartbeatJob, jobById, markJobLost } from "./job
 import { buildJobQueuePayload, cancelQueuedJob, retryJob } from "./jobQueueView.js";
 import { buildActivityFeed } from "./activityFeed.js";
 import { enqueueClaimedJob } from "./jobClaims.js";
+import { enqueueConditionTriage } from "./conditionTriage/triageQueue.js";
 import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js";
 
 // This file empties the queue and the run table around every test.
@@ -306,5 +307,56 @@ describe("a job's messages", () => {
       { id: none, job_id: null },
       { id: after, job_id: null },
     ]);
+  });
+});
+
+describe("a condition triage job's conditions", () => {
+  const KEY = "ingest-unit:hourly:vitest-job-view";
+
+  it("lists each condition the job took up with the finding it stored, or its outcome when it stored none", () => {
+    const job = enqueueConditionTriage({ keys: [KEY, `${KEY}-2`], manual: true, reason: "vitest" }, T0);
+    claimJob(job.id, "condition-triage@vitest", at(1));
+    const episode = Number(
+      db.prepare(`INSERT INTO app_messages (kind, title, body, condition_key) VALUES ('notification', 'vitest triage view', 'x', ?)`).run(KEY).lastInsertRowid
+    );
+    const finding = Number(
+      db
+        .prepare(
+          `INSERT INTO condition_findings (condition_key, episode_message_id, basis_message_id, job_id, verdict, confidence, summary, evidence_json, options_json, model, disclosure, snapshot_at)
+           VALUES (?, ?, ?, ?, 'unknown', 'low', 'No coded rule fits', '[]', '[]', 'rules', 'none', '2099-06-11T02:01:00Z')`
+        )
+        .run(KEY, episode, episode, job.id).lastInsertRowid
+    );
+    try {
+      completeJob(
+        job.id,
+        {
+          ok: true,
+          result: {
+            conditions: [
+              { key: KEY, episode_message_id: episode, outcome: "finding", detail: "rules: no coded rule fits" },
+              { key: `${KEY}-2`, episode_message_id: episode, outcome: "not_reached", detail: null },
+            ],
+            yielded: false,
+            failure: null,
+          },
+        },
+        at(2)
+      );
+      const view = buildJobQueuePayload(at(3)).recent.find((j) => j.id === job.id);
+      expect(view?.messages).toEqual([]);
+      expect(view?.triage).toEqual([
+        { key: KEY, outcome: "finding", detail: "rules: no coded rule fits", finding: { id: finding, verdict: "unknown", summary: "No coded rule fits" } },
+        { key: `${KEY}-2`, outcome: "not_reached", detail: null, finding: null },
+      ]);
+    } finally {
+      db.prepare(`DELETE FROM condition_findings WHERE id = ?`).run(finding);
+      db.prepare(`DELETE FROM app_messages WHERE id = ?`).run(episode);
+    }
+  });
+
+  it("is null for a job of another kind", () => {
+    const hourly = enqueueIngestRun("hourly", T0, ":30 slot", SCHEDULER_ENQUEUED_BY, T0).job;
+    expect(buildJobQueuePayload(at(1)).queued.find((j) => j.id === hourly.id)?.triage).toBeNull();
   });
 });

@@ -155,3 +155,21 @@
   margin: 0 0 var(--space-xs);
   font-size: var(--font-size-ui);
 }
+
+.triage {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.triageKey {
+  overflow-wrap: anywhere;
+}
+
+.triageSummary {
+  margin: var(--space-2xs) 0 0;
+  color: var(--color-text-muted);
+}

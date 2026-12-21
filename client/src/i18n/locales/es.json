@@ -1134,7 +1134,18 @@
       "run": "Corrida #{{id}}",
       "job": "Trabajo #{{id}}",
       "jobNotListed": "Este trabajo es anterior a la lista reciente de la cola.",
-      "noMessages": "Este trabajo no dejó mensajes."
+      "noMessages": "Este trabajo no dejó mensajes.",
+      "triage": {
+        "title": "Condiciones",
+        "outcome": {
+          "finding": "hallazgo guardado",
+          "no_answer": "sin respuesta",
+          "not_reached": "no alcanzada",
+          "yielded": "cedió a un despliegue",
+          "skipped": "omitida",
+          "failed": "falló"
+        }
+      }
     },
     "unreadBadge": "{{count}} sin leer",
     "attention": {
