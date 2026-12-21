@@ -6,8 +6,8 @@
  *   tsx scripts/conditionTriage/child.ts <request.json> <response.json>
  *
  * Modes: `investigate` (the slice, its explanation and the rules' proved finding), `rules` (a
- * `rules`-tier family: its coded rules' proved finding, or null, and what a rule would need), `prove` (each
- * option written and judged, rolled back), `review` (a data-fix review's judge), `reproduce` (plant
+ * `rules`-tier family: its coded rules' proved finding, or null, and what a rule would need),
+ * `review` (a data-fix review's judge), `reproduce` (plant
  * the real slice's shape, verify it, check for leaks, build the bundle), `map` (the model's answer
  * checked, mapped onto the real rows and its fixes proved; a broken rule comes back as `refused`). The response is
  * `{ok: true, result}` or `{ok: false, error}`.
@@ -36,7 +36,6 @@ const childRequestSchema = z.discriminatedUnion("mode", [
     .object({ mode: z.literal("investigate"), key: z.string().min(1), window_days: z.number().int().positive(), with_bundle: z.boolean().optional() })
     .strict(),
   z.object({ mode: z.literal("rules"), key: z.string().min(1), window_days: z.number().int().positive() }).strict(),
-  z.object({ mode: z.literal("prove"), key: z.string().min(1), options: z.array(triageOptionSchema) }).strict(),
   z.object({ mode: z.literal("review"), finding_id: z.number().int().positive(), option_id: z.string().min(1) }).strict(),
   z
     .object({ mode: z.literal("reproduce"), real: sliceSchema, seed: z.number().int(), base: z.string().min(1), answers: z.array(keyAnswerSchema) })
@@ -94,7 +93,6 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
   const { cutSlice } = await import("../../src/conditionTriage/families/index.js");
   const { explainSlice } = await import("../../src/conditionTriage/investigate/explain.js");
   const { proveOptions, rulesTriage } = await import("../../src/conditionTriage/investigate/rulesTriage.js");
-  const prove = proveOptions;
   const rulesOf = (key: string, windowDays: number) => rulesTriage(key, windowDays, new Date());
 
   switch (request.mode) {
@@ -114,8 +112,6 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
       }
       return { slice, explanation_class: explanation.class, draft, answers_seen, answers, bundle };
     }
-    case "prove":
-      return prove(request.key, request.options);
     case "review": {
       const { findingById } = await import("../../src/conditionTriage/findings.js");
       const finding = findingById(request.finding_id);
@@ -141,7 +137,7 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
           reproduction: request.reproduction,
           model: request.model,
         });
-        const proved = prove(request.real.key, draft.options);
+        const proved = proveOptions(request.real.key, draft.options);
         // A question the user already answered is not asked again (§3.6).
         return { draft: { ...draft, options: proved.options, questions: withoutAnswered(draft.questions, request.answers) }, refused: null };
       } catch (err) {

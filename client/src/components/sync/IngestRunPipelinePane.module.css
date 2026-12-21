@@ -84,7 +84,7 @@
   color: #c9d1db;
 }
 
-/* The bar: counts, why and when the run was asked for, close. */
+/* The bar: counts, why and when the run was asked for. */
 .bar {
   display: flex;
   flex-wrap: wrap;
@@ -105,25 +105,6 @@
 .k {
   color: #6b7686;
 }
-.close {
-  display: inline-grid;
-  place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  margin-left: auto;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-.close:hover {
-  color: var(--text);
-  border-color: var(--border);
-}
-.close:focus-visible {
-  outline: 2px solid var(--accent);
-}
 @media (max-width: 600px) {
   .bar {
     display: grid;
@@ -131,10 +112,6 @@
   }
   .counts {
     grid-column: 1;
-  }
-  .close {
-    grid-column: 2;
-    grid-row: 1;
   }
   .why {
     grid-column: 1 / -1;

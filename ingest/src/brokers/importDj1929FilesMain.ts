@@ -6,9 +6,9 @@
  *   npm run import:dj1929-broker-files              # report only
  *   npm run import:dj1929-broker-files -- --apply   # write
  *
- * The server stores the file's rows as the broker's reading and fills an issuer address the
- * registry lacks, and the payer of the broker's interest (an interest row) when none is on file;
- * it writes no movement. A resend of the same file is `unchanged`.
+ * The server stores the file's rows as the broker's reading and compares the issuer addresses and
+ * the interest payer it prints with the ones on file. It writes neither, nor any movement: what is
+ * missing is reported, for you to approve. A resend of the same file is `unchanged`.
  *
  * Exit status: non-zero when a file does not parse, the server refuses a file or is not reachable,
  * an issuer's address on file differs from the one the broker prints (a finding: reconcile by hand,

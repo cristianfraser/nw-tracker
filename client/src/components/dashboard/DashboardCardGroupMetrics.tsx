@@ -21,7 +21,6 @@ import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 import { ChangeFigure } from "./ChangeFigure";
 import { AnimatedNumberFlow } from "./AnimatedNumberFlow";
 import { DashboardCardsValueGroup } from "./DashboardCardValue";
-import type { OffHoursPrice } from "../offHours/OffHoursMark";
 import { formatSignedMoney } from "../account/positionGlanceLayout";
 import { Tooltip } from "../ui/Tooltip";
 import styles from "./CardGroupMetrics.module.css";
@@ -88,10 +87,7 @@ export function CardValueDayPl({
   pct,
   unit,
   animated = true,
-}: Props & {
-  /** Unused here: the card draws its off-hours session icon after its title. */
-  offHours?: OffHoursPrice | null;
-}) {
+}: Props) {
   const { t } = useTranslation();
   // On a phone the day is a line of its own under the balance (`DashboardCardGroupMetrics`).
   const narrow = useIsNarrowViewport();

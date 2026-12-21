@@ -88,10 +88,6 @@
   overflow: visible;
 }
 
-.monthBand {
-  fill: var(--chart-band-fill);
-}
-
 .monthBandOn {
   fill: color-mix(in srgb, var(--accent) 10%, transparent);
 }

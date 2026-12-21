@@ -104,13 +104,11 @@
   visibility: hidden;
 }
 
-.deltaUp,
-.amountUp {
+.deltaUp {
   color: var(--positive);
 }
 
-.deltaDown,
-.amountDown {
+.deltaDown {
   color: var(--negative);
 }
 

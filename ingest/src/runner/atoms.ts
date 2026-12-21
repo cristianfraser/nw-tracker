@@ -379,12 +379,12 @@ export function atomCommand<F extends Record<string, AtomForm>, K extends keyof 
   };
 }
 
-/** Run one atom as a step under its form's label. */
 /** Leave an atom's step out on purpose (`StepRunner.skip`), under the label its form records. */
 export function skipAtom<F extends Record<string, AtomForm>, K extends keyof F & string>(x: StepRunner, atom: Atom<F>, formName: K, reason: string): void {
   x.skip(atom.forms[formName]!.label, reason);
 }
 
+/** Run one atom as a step under its form's label. */
 export function runAtom<F extends Record<string, AtomForm>, K extends keyof F & string>(
   x: StepRunner,
   atom: Atom<F>,

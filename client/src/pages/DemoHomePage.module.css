@@ -96,13 +96,6 @@
   color: var(--about-text-2);
 }
 
-.note {
-  margin: 0;
-  font-size: var(--font-size-prose);
-  line-height: 1.45;
-  color: var(--muted);
-}
-
 .ctaRow {
   display: flex;
   flex-wrap: wrap;

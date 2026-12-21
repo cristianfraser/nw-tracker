@@ -408,7 +408,8 @@ rows, `loan_payments` peso parts, old scanned payslips. Each row off the coin is
 (repair it, or the column is not stated money), per the fail-fast rule — never a tolerance in the
 migration.
 
-**Phase 0 — built:** `server/scripts/audit-money-precision.ts --db=<absolute path> [--json]` (read-only
+**Phase 0 — built** (the script was deleted on 2026-12-21, once the migrations were live; it is in git):
+`server/scripts/audit-money-precision.ts --db=<absolute path> [--json]` (read-only
 open, never imports `db.ts`; whole-coin test = the money module's `isWholeCoin`). On the synthetic test
 database every audited column is whole coins. **Still to run on a snapshot copy on the home server** —
 the result decides decision 1 per column before any step 1.

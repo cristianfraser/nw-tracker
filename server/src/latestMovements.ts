@@ -10,12 +10,7 @@
  * (the plan's total line — also a purchase that pays another card's facturado); its cuota lines
  * and the «Por cuota» split lines never show. Payroll deductions are left out.
  *
- * Dates (`movementOn`): a card credit is dated by the day it reached the ledger, never by its
- * printed transaction date, which a bank often sets to the original purchase's day. In order: the
- * day its flow was first seen, else the printed posting date when later than the transaction date,
- * else the statement close (or the transaction date while the close is still ahead: an open
- * facturación's close is a future date). Any other line keeps its purchase day (the movement's day
- * for checking). Nothing after Chile today is listed.
+ * Dates: `movementOn` (`expenseLineDay.ts`). Nothing after Chile today is listed.
  */
 import { conversionRate } from "./conversionRate.js";
 import { DTO_SCHEMA_VERSIONS } from "nw-tracker-contracts/dto/schemaVersions";

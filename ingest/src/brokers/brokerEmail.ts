@@ -1049,7 +1049,6 @@ export function toBrokerNotification(e: BrokerEmailEvent): BrokerNotification {
   };
 }
 
-/** Every money mail one broker has sent, oldest first. */
 /**
  * The broker's staged mails no template reads, once each (a mail sits in several scan files), as the
  * payload's `unclassified` list: the whole set every send, so a mail a template now reads leaves it.
@@ -1075,6 +1074,7 @@ export function unclassifiedFromScan(scan: BrokerEmailScan, broker: BrokerName):
   return [...byId.values()].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
 }
 
+/** Every money mail one broker has sent, oldest first. */
 export function brokerNotificationsFromScan(scan: BrokerEmailScan, broker: BrokerName): BrokerNotification[] {
   return scan.transactions
     .filter((e) => e.broker === broker)

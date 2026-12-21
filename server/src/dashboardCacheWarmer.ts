@@ -29,8 +29,6 @@ import { outsideOffHoursMode, runInOffHoursMode, storedOffHoursPricesSetting } f
 import { setSessionEdgeListener } from "./marketSessionEdges.js";
 import { NYSE, isMarketSessionOpen } from "./marketSession.js";
 
-/** The home net-worth chart's default Rango (3y) in days, as the client asks for it (timeRange.ts). */
-
 /**
  * Proactive dashboard cache warmer: rebuilds the page-bundle aggregation caches, the pages the
  * usage log says are opened, most visited first (`visitedPagesWarm.ts`), then the full-history

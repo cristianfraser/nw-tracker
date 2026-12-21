@@ -108,7 +108,6 @@ function NavSummaryCard({
           pct={pct}
           unit={unit}
           animated={animated}
-          offHours={offHours}
         />
       }
       metrics={

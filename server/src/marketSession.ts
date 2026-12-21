@@ -429,7 +429,6 @@ export function marketPriceDayYmd(id: MarketId, now: Date = new Date()): string 
   }
 }
 
-/** The instant the market's local wall clock reads `ymd` at `minutes` past midnight. */
 /** "HH:MM" as minutes after local midnight. */
 function minutesOfHhmm(hhmm: string, what: string): number {
   const m = /^(\d{2}):(\d{2})$/.exec(hhmm);
@@ -450,6 +449,7 @@ export function marketEodDueMinutes(id: MarketId, ymd: string): number | null {
   return times.close + minutesOfHhmm(row.eod_due_local, `${id}.eod_due_local`) - minutesOfHhmm(row.close_local, `${id}.close_local`);
 }
 
+/** The instant the market's local wall clock reads `ymd` at `minutes` past midnight. */
 export function marketLocalInstant(id: MarketId, ymd: string, minutes: number): Date {
   const tz = market(id).row.time_zone;
   let ms = Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10)), Math.floor(minutes / 60), minutes % 60);
