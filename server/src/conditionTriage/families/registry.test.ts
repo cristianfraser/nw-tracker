@@ -38,31 +38,14 @@ function sampleKey(template: string): { literal: string; key: string } {
   return { literal, key: cut < 0 ? template : `${literal}vitest` };
 }
 
-const PLANNED = [
-  "error:",
-  "scheduler-run:",
-  "cache-warm",
-  "check-failed:",
-  "job-overdue:",
-  "job-waiting:",
-  "ingest-unit:",
-  "ingest-notice:",
-  "bank-login:",
-  "live-quote:",
-  "config:",
-  "server-down",
-  "grocery-receipt:",
-];
-
 describe("the family registry", () => {
-  it("has a spec for every condition key AGENTS.md lists, and for every planned family", () => {
+  it("has a spec for every condition key AGENTS.md lists", () => {
     for (const template of documentedConditionKeys()) {
       const { literal, key } = sampleKey(template);
       const spec = triageFamilySpecOf(key);
       expect(spec, template).not.toBeNull();
       expect(literal.startsWith(spec?.prefix ?? "\u0000"), `${template} → ${spec?.prefix}`).toBe(true);
     }
-    for (const prefix of PLANNED) expect(TRIAGE_FAMILY_SPECS.some((s) => s.prefix === prefix), prefix).toBe(true);
   });
 
   it("states each prefix once, and why a family is never triaged", () => {

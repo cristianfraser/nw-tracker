@@ -13,7 +13,7 @@ import { annulledOwedAtYmd } from "./ccAnnulledPurchasesRead.js";
 import { importStatementOnFile } from "./test/statementOnFile.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
 import { webPasteLineDedupeKey, type CcListingLine } from "./ccWebPasteParse.js";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { applyLinePlan } from "./cards/lineWrites.js";
 import { settleRelistedAnnulments } from "./ccAnnulmentWriters.js";
 import { getFlowCategory } from "./flows/flowCategories.js";
@@ -22,7 +22,7 @@ import { foldRetiredFlowOfDocumentInto } from "./flows/flowAdoption.js";
 import { ensureFlowForKey, flowIdForKey } from "./flows/flowIdentity.js";
 import { planExpenseKey } from "./ccCrossImportDedupe.js";
 
-const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerivedCardState = snapshotCardDerivedTables();
 
 const LAST4 = "9966";
 const BANK_ACCOUNT = "800099990066";

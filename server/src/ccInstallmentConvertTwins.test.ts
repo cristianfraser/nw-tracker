@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { openWebPasteSourcePdf } from "./ccOpenWebPasteRepair.js";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
 import { convertStatementLineToInstallmentPurchase, deleteManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
@@ -31,7 +31,7 @@ import { parsedStatements, type ParsedRecord } from "./test/parsedStatementRecor
 import { setFlowNote } from "./flows/flowNotes.js";
 
 const MERCHANT = "VITEST TWINCONV STORE";
-const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerivedCardState = snapshotCardDerivedTables();
 afterAll(() => restoreDerivedCardState());
 
 let accountId = 0;

@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { db } from "../db.js";
 import { toMinorIn } from "../displayUnits.js";
-import { snapshotTables } from "../test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "../test/snapshotTables.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { openWebPasteSourcePdf } from "../ccOpenWebPasteRepair.js";
 import { clearAggregationCache } from "../cacheRegistry.js";
@@ -22,7 +22,7 @@ import { copiesFoldedReport, FOLDED_APART_TITLE } from "./foldedCardLines.js";
  * document's line, the listing it came from stays on its flow as history; what the plan inserts,
  * folds, removes, annuls and moves is what the ledger ends with.
  */
-const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerivedCardState = snapshotCardDerivedTables();
 afterAll(() => restoreDerivedCardState());
 
 const LAST4 = "4949";

@@ -64,6 +64,8 @@ describe("options of facts", () => {
     expect(isFactAction(payer)).toBe(true);
     expect(isFactAction(movement)).toBe(false);
     expect(optionProofCloses(facts, { before_diff: 3, after_diff: 2, within_tolerance: false })).toBe(true);
+    expect(optionProofCloses(facts, { before_diff: 2, after_diff: 2, within_tolerance: false })).toBe(false);
+    expect(optionProofCloses(facts, null)).toBe(false);
     const moves: TriageOption = { ...byHand, actions: [movement] };
     expect(optionProofCloses(moves, { before_diff: 3, after_diff: 2, within_tolerance: false })).toBe(false);
     expect(optionProofCloses(moves, { before_diff: 3, after_diff: 0, within_tolerance: true })).toBe(true);

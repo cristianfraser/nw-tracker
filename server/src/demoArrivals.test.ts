@@ -21,7 +21,7 @@ import {
 } from "./demoArrivals.js";
 import { demoWrittenSinceReset, resetDemoWritableStateForTest } from "./demoWritable.js";
 import { liveQuoteMovesSince, resetLiveQuotesStampForTest } from "./liveQuotesStamp.js";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 
 describe("demo arrival schedule", () => {
   it("one batch at a time, at most the daily cap per Chile day", () => {
@@ -143,7 +143,7 @@ describe("demo arrival draw", () => {
 
 describe("runDemoArrival on the Vitest person", () => {
   // The write and the cleanup's delete recompute the card's marks, anchors and billing snapshot.
-  const restoreDerived = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+  const restoreDerived = snapshotCardDerivedTables();
   let inserted: { cardId: number; lineId: number } | null = null;
   const batchesBefore = (db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM import_batches`).get() as { id: number }).id;
   const statementsBefore = (db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM cc_statements`).get() as { id: number }).id;

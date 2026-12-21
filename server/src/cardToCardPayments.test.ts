@@ -2,7 +2,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { syncCardToCardPaymentTransfers } from "./cardToCardPayments.js";
 import { flowArrival } from "./flows/flowFirstSeen.js";
 import {
@@ -28,7 +28,7 @@ import { ddMmYyyyFromIso } from "nw-tracker-contracts";
  * in the last days so the daily series reach them.
  */
 const TAG = "vitest-c2c";
-const restore = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restore = snapshotCardDerivedTables();
 
 let paid = 0; // BCI master: the facturado paid
 let paying = 0; // Santander master: the purchases that paid it

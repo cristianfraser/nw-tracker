@@ -49,3 +49,8 @@ export function snapshotTables(tables: readonly string[]): () => void {
     })();
   };
 }
+
+/** {@link snapshotTables} of what writing card lines rebuilds: the cards' value cache, owed anchors and billing-month figures. */
+export function snapshotCardDerivedTables(): () => void {
+  return snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+}

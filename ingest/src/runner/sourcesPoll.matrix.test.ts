@@ -9,8 +9,10 @@ import { fakeRunner } from "./testRunner.js";
  * The sources poll's behaviour matrix: for each profile (the full run of the daily slot, the
  * regular one of every other hour), a set of scenarios — server requests, step results, vetoes,
  * dry and manual runs, lanes off and on, each unit alone — and what the poll did: every command in
- * order, its notes and skips, the step labels, the units report and the outcome it returns. The
- * file snapshot is the poll's contract; a change to it is a change of behaviour, read in review.
+ * order, its notes, the step labels, the units that did not simply run (another outcome, or steps
+ * left out) and the outcome it returns. A scenario that does exactly what an earlier one did records
+ * that one's name. The file snapshot is the poll's contract; a change to it is a change of
+ * behaviour, read in review.
  */
 
 const OFF: LaneOptions = { parallel: false, parallelBankSessions: false };
@@ -26,11 +28,12 @@ type Outcome = {
   calls: string[];
   notes: string[];
   labels: string[];
-  units: IngestRunUnit[];
+  /** Unit id → what became of it; its skips' reasons are in the notes. A unit that ran whole is left out. */
+  units: Record<string, string>;
   result: unknown;
 };
 
-async function play<O extends { lanes: LaneOptions; units?: IngestRunUnit[] | null }>(
+async function play<O extends SourcesPollOptions>(
   run: (x: ReturnType<typeof fakeRunner>["x"], o: O) => Promise<unknown>,
   s: Scenario<O>
 ): Promise<Outcome> {
@@ -42,6 +45,12 @@ async function play<O extends { lanes: LaneOptions; units?: IngestRunUnit[] | nu
   } catch (err) {
     result = { threw: err instanceof Error ? err.message : String(err) };
   }
+  // Every run reports its profile's units (one alone: that one, waiting for none), in declared order and as declared.
+  expect(units.map(({ id, label, stage, after }) => ({ id, label, stage, after })), s.name).toEqual(
+    Object.entries(s.options.profile === "full" ? DAILY_POLL_UNITS : HOURLY_POLL_UNITS)
+      .filter(([id]) => s.options.solo == null || id === s.options.solo)
+      .map(([id, u]) => ({ id, ...u, after: s.options.solo == null ? u.after : [] }))
+  );
   // With lanes on, steps of independent units interleave as their promises settle: the commands
   // and notes are compared as sets (the step labels and the units come back in declared order).
   const parallel = s.options.lanes.parallel;
@@ -49,9 +58,30 @@ async function play<O extends { lanes: LaneOptions; units?: IngestRunUnit[] | nu
     calls: parallel ? [...calls].sort() : calls,
     notes: parallel ? [...notes].sort() : notes,
     labels: x.steps.map((st) => (st.unit ? `${st.unit}: ${st.label}${st.ok ? "" : " (failed)"}` : `${st.label}${st.ok ? "" : " (failed)"}`)),
-    units,
+    units: Object.fromEntries(
+      units
+        .filter((u) => u.outcome !== "ran" || u.skipped != null)
+        .map((u) => [u.id, [u.outcome, ...(u.skipped ?? []).map((k) => `skipped ${k.label}`)].join("; ")])
+    ),
     result,
   };
+}
+
+/** Every scenario's outcome by name, a repeat as the name of the scenario it repeats. */
+async function matrix<O extends SourcesPollOptions>(
+  run: (x: ReturnType<typeof fakeRunner>["x"], o: O) => Promise<unknown>,
+  scenarios: Scenario<O>[]
+): Promise<string> {
+  const out: Record<string, Outcome | string> = {};
+  const firstWith = new Map<string, string>();
+  for (const s of scenarios) {
+    const outcome = await play(run, s);
+    const text = JSON.stringify(outcome);
+    const first = firstWith.get(text);
+    out[s.name] = first == null ? outcome : `same as «${first}»`;
+    if (first == null) firstWith.set(text, s.name);
+  }
+  return JSON.stringify(out, null, 2) + "\n";
 }
 
 // ── The regular profile (every :30 slot but the daily's) ─────────────────────────────────────────
@@ -157,14 +187,10 @@ const FULL: Scenario<DailyPollOptions>[] = [
 
 describe("the sources poll's behaviour matrix", () => {
   it("regular profile", async () => {
-    const out: Record<string, Outcome> = {};
-    for (const s of REGULAR) out[s.name] = await play(runSourcesPoll, s);
-    await expect(JSON.stringify(out, null, 2) + "\n").toMatchFileSnapshot("./__matrix__/regular.json");
+    await expect(await matrix(runSourcesPoll, REGULAR)).toMatchFileSnapshot("./__matrix__/regular.json");
   });
 
   it("full profile", async () => {
-    const out: Record<string, Outcome> = {};
-    for (const s of FULL) out[s.name] = await play(runSourcesPoll, s);
-    await expect(JSON.stringify(out, null, 2) + "\n").toMatchFileSnapshot("./__matrix__/full.json");
+    await expect(await matrix(runSourcesPoll, FULL)).toMatchFileSnapshot("./__matrix__/full.json");
   });
 });

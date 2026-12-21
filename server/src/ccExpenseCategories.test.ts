@@ -4,7 +4,7 @@ import { assignFlowExpenseLineCategory } from "./expenseAssignmentWrites.js";
 import { clearExpenseCategoryRule } from "./expenseCategoryRules.js";
 import { rulesFor } from "./test/expenseCategoryRulesFixture.js";
 import { afterAll, describe, expect, it } from "vitest";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { isAdditionalCardExpenseLine } from "./ccAdditionalCardExpenseMatch.js";
 import {
   BILLS_CC_EXPENSE_SLUG,
@@ -35,7 +35,7 @@ import {
 } from "./ccInstallmentManual.js";
 
 // Card writes here re-stamp the owed walk; put every card's marks, anchors and billing snapshots back.
-const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerivedCardState = snapshotCardDerivedTables();
 afterAll(() => restoreDerivedCardState());
 
 describe("ccExpenseCategories", () => {

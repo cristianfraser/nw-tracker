@@ -1,6 +1,6 @@
 /**
  * A triage fix that sets facts (docs/condition-triage-plan.md §4.1): Preview and Apply through the
- * fact's setter under its `expect_current` guard, the progress rule (`optionProofCloses`), Undo
+ * fact's setter under its `expect_current` guard, Undo
  * putting the old value back only while the fact is what the fix wrote, the week that confirms it
  * and the ladder's automatic rule for an option of facts. The family's judge is stubbed to count
  * the fixture subjects without a fact. Synthetic fixtures only (`vitest-` keys, `ZZFA` tickers).
@@ -8,7 +8,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { TriageFixPatternDto } from "nw-tracker-contracts/dto";
 import { triageOptionSchema, type ConditionFindingSubmit, type TriageOption } from "nw-tracker-contracts/requests/conditionFindings";
-import { optionProofCloses } from "nw-tracker-contracts/triageActions";
 import { insertAppMessage } from "../appMessages.js";
 import { db } from "../db.js";
 import { dj1929InterestPayer, setDj1929InterestPayer } from "../dj1929InterestPayers.js";
@@ -120,13 +119,6 @@ describe("a fact action", () => {
     expect(instrumentIssuer(TICKER)).toMatchObject({ domicile: "1 Example Plaza", city: "Springfield" });
     expect(writeFactAction({ ...issuer, value: { domicile: "a;b", city: "x" }, expect_current: issuer.value })).toMatchObject({ ok: false, refusal: { code: "refused_write" } });
     clearFacts();
-  });
-
-  it("an option of facts closes on progress; a movement option only within tolerance", () => {
-    const facts = option([payerAction(PAYER, "ZZ")]);
-    expect(optionProofCloses(facts, { before_diff: 2, after_diff: 1, within_tolerance: false })).toBe(true);
-    expect(optionProofCloses(facts, { before_diff: 2, after_diff: 2, within_tolerance: false })).toBe(false);
-    expect(optionProofCloses(facts, null)).toBe(false);
   });
 });
 

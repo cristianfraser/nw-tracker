@@ -5,7 +5,7 @@ const plantFinancingPayment = (accountId: number, parsed: CcListingParseResult) 
   insertLines(accountId, parsed, "cc_financing_payment");
 };
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
 import {
@@ -26,7 +26,7 @@ import { ensureFlowForKey } from "./flows/flowIdentity.js";
 import { foldLineFlowOntoPlan } from "./ccCrossImportDedupe.js";
 
 // Card writes here re-stamp the owed walk; put every card's marks, anchors and billing snapshots back.
-const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerivedCardState = snapshotCardDerivedTables();
 afterAll(() => restoreDerivedCardState());
 
 const TAG = "vitest-fin-auto";

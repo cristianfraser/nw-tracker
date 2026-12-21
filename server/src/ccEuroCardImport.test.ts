@@ -1,5 +1,6 @@
 import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { billingDetailCacheForAccount } from "./ccBillingDetailCache.js";
@@ -28,11 +29,10 @@ import { wipeVitestCcFixtureData } from "./test/vitestDbSeed.js";
 const IMPORT_KEY = "credit_card_master|euronova|vitest-euro-import";
 const LAST4 = "4404";
 const TODAY = chileCalendarTodayYmd();
-const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 /** The last day of the day's calendar month. */
-const monthEndOf = (ymd: string) => addDays(`${monthAfter(ymd)}-01`, -1);
+const monthEndOf = (ymd: string) => addDaysIso(`${monthAfter(ymd)}-01`, -1);
 const monthAfter = (ymd: string) => {
   const [y, m] = ymd.split("-").map(Number) as [number, number];
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
@@ -49,9 +49,9 @@ const monthBefore = (ymd: string) => {
 // apart. The later close is last month's last day: a month-end anchor on or after it, before today,
 // and its next cycle still open (a fixed day count back from today misses one or the other on some
 // days of the month).
-const CLOSE_2 = addDays(`${TODAY.slice(0, 7)}-01`, -1);
+const CLOSE_2 = addDaysIso(`${TODAY.slice(0, 7)}-01`, -1);
 const CLOSE_1 = monthBefore(CLOSE_2);
-const PAYMENT_DAY = addDays(CLOSE_1, 10);
+const PAYMENT_DAY = addDaysIso(CLOSE_1, 10);
 
 function line(day: string, merchant: string, amount: number, kind: CardCanonicalLine["kind"], id: string): CardCanonicalLine {
   return {
@@ -94,7 +94,7 @@ function statement(opts: {
     close: ddmm(opts.close),
     period_from: ddmm(opts.from),
     period_to: ddmm(opts.close),
-    pay_by: ddmm(addDays(opts.close, 25)),
+    pay_by: ddmm(addDaysIso(opts.close, 25)),
     card_last4: LAST4,
     card_product: "Euronova Classic",
     currency: "eur",
@@ -106,8 +106,8 @@ function statement(opts: {
       compras_cargos: opts.facturado,
       monto_facturado: opts.facturado,
       deuda_total: opts.saldoAnterior - opts.paid + opts.facturado,
-      next_period_from: ddmm(addDays(opts.close, 1)),
-      next_period_to: ddmm(monthEndOf(addDays(opts.close, 1))),
+      next_period_from: ddmm(addDaysIso(opts.close, 1)),
+      next_period_to: ddmm(monthEndOf(addDaysIso(opts.close, 1))),
     },
     lines: opts.lines,
   };
@@ -133,24 +133,24 @@ beforeAll(() => {
     [
       statement({
         close: CLOSE_1,
-        from: addDays(CLOSE_1, -29),
+        from: addDaysIso(CLOSE_1, -29),
         saldoAnterior: 0,
         paid: 0,
         facturado: 300,
         lines: [
-          line(addDays(CLOSE_1, -12), "BOULANGERIE VITEST", 120, "card_purchase", "vitest-euronova|1|0"),
-          line(addDays(CLOSE_1, -5), "LIBRAIRIE VITEST", 180, "card_purchase", "vitest-euronova|1|1"),
+          line(addDaysIso(CLOSE_1, -12), "BOULANGERIE VITEST", 120, "card_purchase", "vitest-euronova|1|0"),
+          line(addDaysIso(CLOSE_1, -5), "LIBRAIRIE VITEST", 180, "card_purchase", "vitest-euronova|1|1"),
         ],
       }),
       statement({
         close: CLOSE_2,
-        from: addDays(CLOSE_1, 1),
+        from: addDaysIso(CLOSE_1, 1),
         saldoAnterior: 300,
         paid: 300,
         facturado: 100,
         lines: [
           line(PAYMENT_DAY, "PAGO", -300, "card_payment", "vitest-euronova|2|0"),
-          line(addDays(CLOSE_2, -8), "MARCHE VITEST", 100, "card_purchase", "vitest-euronova|2|1"),
+          line(addDaysIso(CLOSE_2, -8), "MARCHE VITEST", 100, "card_purchase", "vitest-euronova|2|1"),
         ],
       }),
     ],
@@ -184,7 +184,7 @@ describe("a euro card imported through the card statement import", () => {
 
   it("refuses a currency the card's issuer does not bill in", () => {
     // A dry run: nothing is written either way.
-    const base = statement({ close: CLOSE_2, from: addDays(CLOSE_1, 1), saldoAnterior: 0, paid: 0, facturado: 1, lines: [line(CLOSE_2, "X", 1, "card_purchase", "x")] });
+    const base = statement({ close: CLOSE_2, from: addDaysIso(CLOSE_1, 1), saldoAnterior: 0, paid: 0, facturado: 1, lines: [line(CLOSE_2, "X", 1, "card_purchase", "x")] });
     const uf = { ...base, lines: [{ ...base.lines[0]!, currency: "uf" }] };
     expect(() => applyCanonicalCardStatements([uf], { dryRun: true })).toThrow(
       /UF is not a currency the card's issuer \(euronova\) bills in/
@@ -194,7 +194,7 @@ describe("a euro card imported through the card statement import", () => {
   });
 
   it("anchors its month-ends in euros: the walk owes the open balance", () => {
-    const owed = ccOwedByCurrencyAtYmd(cardId, addDays(TODAY, -1));
+    const owed = ccOwedByCurrencyAtYmd(cardId, addDaysIso(TODAY, -1));
     expect(owed).not.toBeNull();
     // Its frame is euros: one sub-balance and one anchor row per date, no peso side.
     expect(owed!.owed).toEqual({ eur: expect.closeTo(100, 2) });
@@ -281,8 +281,8 @@ describe("the open cycle of a euro card", () => {
       `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key)
        VALUES (?, ?, ?, ?, 'eur', 0, ?)`
     );
-    ins.run(bucketId, ddmm(addDays(CLOSE_2, 1)), "CAFE VITEST", 4000, "vitest-euronova|open|0");
-    ins.run(bucketId, ddmm(addDays(CLOSE_2, 1)), "NOTA DE CREDITO", -1000, "vitest-euronova|open|1");
+    ins.run(bucketId, ddmm(addDaysIso(CLOSE_2, 1)), "CAFE VITEST", 4000, "vitest-euronova|open|0");
+    ins.run(bucketId, ddmm(addDaysIso(CLOSE_2, 1)), "NOTA DE CREDITO", -1000, "vitest-euronova|open|1");
     clearAggregationCache();
   });
 

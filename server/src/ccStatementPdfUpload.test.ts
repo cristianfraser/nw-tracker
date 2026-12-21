@@ -15,10 +15,10 @@ import { cardStatementPdfIssuerOfAccount, importCcStatementPdfsForAccount } from
 import { accountImportSpecs } from "./accountImports.js";
 import { InputError } from "./inputError.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 
 const LAST4 = "9944";
-const restoreDerived = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerived = snapshotCardDerivedTables();
 
 function purchase(iso: string, merchant: string, amount: number, id: string): CardCanonicalLine {
   return {

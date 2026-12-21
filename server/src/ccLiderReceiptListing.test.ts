@@ -16,11 +16,11 @@ import { flowArrival, recordCardLineFlowFirstSeen } from "./flows/flowFirstSeen.
 import { listAnnulledPurchases } from "./ccAnnulledPurchases.js";
 import { applyListing, balanceRow, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { createManualCcInstallmentPurchase } from "./ccInstallmentManual.js";
 import { ccOwedByCurrency, owedStreamIn } from "./ccOwedByCurrency.js";
 
-const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerivedCardState = snapshotCardDerivedTables();
 
 const LAST4 = "9853";
 const REF = "vitest-lider-receipt";

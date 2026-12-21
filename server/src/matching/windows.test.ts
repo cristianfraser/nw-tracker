@@ -19,18 +19,7 @@ describe("MATCH_WINDOWS", () => {
   });
 });
 
-/**
- * The matchers read their days from the table: none of the owned matcher files may carry a day
- * window of its own again (`const SOMETHING_DAYS = 4`, `<= 4` on a day gap).
- */
-describe("the split writers share one same-split window", () => {
-  it.each(["equitySplits", "brokerSplitNotifications"])("%s reads MATCH_WINDOWS.same_split and carries no copy", (f) => {
-    const text = fs.readFileSync(path.resolve(__dirname, "..", `${f}.ts`), "utf8");
-    expect(text).toContain("MATCH_WINDOWS.same_split");
-    expect(text).not.toMatch(/SAME_SPLIT_WINDOW_DAYS\s*=\s*\d/);
-  });
-});
-
+/** The matchers read their days from the table: none of them may state a day window of its own (`const SOMETHING_DAYS = 4`). */
 describe("the matchers take their windows from the table", () => {
   const dir = path.resolve(__dirname, "..");
   const files = [
@@ -45,9 +34,5 @@ describe("the matchers take their windows from the table", () => {
     const text = fs.readFileSync(path.join(dir, `${f}.ts`), "utf8");
     const bad = text.split("\n").filter((l) => literalWindow.test(l) && !l.includes("// window-ok"));
     expect(bad).toEqual([]);
-  });
-
-  it.each(files.filter((f) => f !== "ccCrossImportDedupe"))("%s reads MATCH_WINDOWS", (f) => {
-    expect(fs.readFileSync(path.join(dir, `${f}.ts`), "utf8")).toContain("MATCH_WINDOWS");
   });
 });

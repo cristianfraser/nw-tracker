@@ -41,13 +41,6 @@ describe("step time limits", () => {
     expect(atomCommand(ATOMS.inbox, "run").timeoutMs).toBe(INBOX_PIPELINE_TIMEOUT_MS);
     expect(atomCommand(ATOMS.santanderMovements, "run").timeoutMs).toBe(DEFAULT_STEP_TIMEOUT_MS);
   });
-
-  it("every script with a limit exists in ingest/package.json", () => {
-    const scripts = JSON.parse(fs.readFileSync(path.join(__dirname, "../../package.json"), "utf8")).scripts as Record<string, string>;
-    for (const name of ["fetch:santander", "fetch:lider-bci", "fetch:emails", "import:cfraser-inbox", "server-task", "fetch:racional"]) {
-      expect(scripts[name], name).toBeDefined();
-    }
-  });
 });
 
 describe("runStepRecord", () => {

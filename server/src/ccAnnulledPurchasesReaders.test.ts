@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { insertLines } from "./cards/lineWrites.js";
 import { annulOpenBucketLines } from "./ccAnnulledPurchases.js";
@@ -23,7 +23,7 @@ import { listCcExpenseCategories } from "./ccExpenseCategories.js";
 import { toMinorIn } from "./displayUnits.js";
 import type { FlowsOverviewIncome } from "./flowsOverview.js";
 
-const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerivedCardState = snapshotCardDerivedTables();
 afterAll(() => restoreDerivedCardState());
 
 const PURCHASE = "2026-11-02";

@@ -5,7 +5,7 @@ import { openWebPasteSourcePdf } from "../ccOpenWebPasteRepair.js";
 import { replaceStatementLines } from "../cards/lineWrites.js";
 import { statementKeysOf } from "../ccInstallmentLedgerMerge.js";
 import { parsedStatements, type ParsedRecord } from "../test/parsedStatementRecords.js";
-import { snapshotTables } from "../test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "../test/snapshotTables.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { copyFlowFirstSeen, flowArrival, olderArrival, type FlowArrival } from "./flowFirstSeen.js";
 import { convertStatementLineToInstallmentPurchase } from "../ccInstallmentManual.js";
@@ -40,7 +40,7 @@ describe("olderArrival (the carry rule)", () => {
 });
 
 const PREFIX = "VITEST ARRIVAL";
-const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerivedCardState = snapshotCardDerivedTables();
 
 function stampOf(flowId: number | null): { on: string; at: string | null; seq: number | null } | null {
   if (flowId == null) return null;

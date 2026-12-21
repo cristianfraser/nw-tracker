@@ -6,7 +6,7 @@ import {
 } from "nw-tracker-contracts";
 import { db } from "../db.js";
 import { toMinorIn } from "../displayUnits.js";
-import { snapshotTables } from "../test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "../test/snapshotTables.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { openWebPasteSourcePdf } from "../ccOpenWebPasteRepair.js";
 import { loadCardStatementLinePlanInput } from "./statementLinePlanLoad.js";
@@ -15,7 +15,7 @@ import type { FlowArrival } from "../flows/flowFirstSeen.js";
 import { replaceStatementLines } from "./lineWrites.js";
 import { statementKeysOf } from "../ccInstallmentLedgerMerge.js";
 
-const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerivedCardState = snapshotCardDerivedTables();
 afterAll(() => restoreDerivedCardState());
 
 const LAST4 = "4848";

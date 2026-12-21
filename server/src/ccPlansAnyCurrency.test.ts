@@ -1,5 +1,6 @@
 import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { EMPTY_CARD_STATEMENT_HEADER, cardStatementLineSchema, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { accountValueAt } from "./accountValue.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -66,7 +67,6 @@ const USD_PER_EUR = 1.1;
 const RATES_FROM = "2026-03-01";
 const RATES_TO = "2026-08-31";
 const UNITS = ["clp", "usd", "eur"] as const;
-const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const ym = (iso: string) => iso.slice(0, 7);
 const monthBefore = (ymd: string) => {
@@ -79,14 +79,14 @@ const monthAdd = (month: string, n: number) => {
   const t = y * 12 + (m - 1) + n;
   return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
 };
-const monthEndOf = (month: string) => addDays(`${monthAdd(month, 1)}-01`, -1);
+const monthEndOf = (month: string) => addDaysIso(`${monthAdd(month, 1)}-01`, -1);
 
 // Three closes one calendar month apart, the last on June's last day; the open cycle is July.
 const C3 = "2026-06-30";
 const C2 = monthBefore(C3);
 const C1 = monthBefore(C2);
-const P1 = addDays(C1, 10);
-const P2 = addDays(C2, 10);
+const P1 = addDaysIso(C1, 10);
+const P2 = addDaysIso(C2, 10);
 const M0 = ym(TODAY);
 
 function line(o: { currency: string; card: string; day: string; merchant: string; amount: number; kind: CardCanonicalLine["kind"]; id: string }): CardCanonicalLine {
@@ -157,7 +157,7 @@ function statement(o: {
     close: ddmm(o.close),
     period_from: ddmm(o.from),
     period_to: ddmm(o.close),
-    pay_by: ddmm(addDays(o.close, 25)),
+    pay_by: ddmm(addDaysIso(o.close, 25)),
     card_last4: o.last4,
     card_product: "Vitest",
     currency: o.currency,
@@ -169,8 +169,8 @@ function statement(o: {
       compras_cargos: null,
       monto_facturado: null,
       deuda_total: roundToCurrency(o.saldoAnterior - o.paid + o.facturado, o.currency),
-      next_period_from: ddmm(addDays(o.close, 1)),
-      next_period_to: ddmm(monthEndOf(ym(addDays(o.close, 1)))),
+      next_period_from: ddmm(addDaysIso(o.close, 1)),
+      next_period_to: ddmm(monthEndOf(ym(addDaysIso(o.close, 1)))),
     },
     lines: o.lines,
   };
@@ -190,7 +190,7 @@ const setClock = (ymd: string) => {
 /** Every stored rate the fixture's window reads set to the fixture's own (the rows found restored at the end). */
 function pinRates(): () => void {
   const days: string[] = [];
-  for (let d = RATES_FROM; d <= RATES_TO; d = addDays(d, 1)) days.push(d);
+  for (let d = RATES_FROM; d <= RATES_TO; d = addDaysIso(d, 1)) days.push(d);
   const fx = db.prepare(`SELECT date, clp_per_usd FROM fx_daily WHERE date BETWEEN ? AND ?`).all(RATES_FROM, RATES_TO) as { date: string; clp_per_usd: number }[];
   const eur = db
     .prepare(`SELECT date, mid, source FROM fx_rates WHERE base = 'eur' AND quote = 'usd' AND date BETWEEN ? AND ?`)
@@ -226,9 +226,9 @@ let restoreRates: (() => void) | null = null;
 // interest, 2,25 + 2,25 + 2,24 + 2,25 billed cuota by cuota) and dollar plan E (150,05 in 3: 50,02 +
 // 50,02 + 50,01); peso plan P (400.000 in 4). Each facturación is paid in its own currency on the
 // next statement: pesos by PAGO, dollars by ABONO DE DIVISAS; the third is still unpaid.
-const PD = addDays(C1, -15);
-const PE = addDays(C1, 15);
-const PP = addDays(C1, -12);
+const PD = addDaysIso(C1, -15);
+const PE = addDaysIso(C1, 15);
+const PP = addDaysIso(C1, -12);
 const D = (n: number) =>
   cuota({ currency: "usd", card: "bci", day: PD, merchant: "TV STORE VITEST", principal: 301.13, n, count: 4, cuota: 77.53, total: 310.12, rate: "1,50 %" });
 const E = (n: number) =>
@@ -241,7 +241,7 @@ const bciStatement = (currency: string, close: string, from: string, saldo: numb
   statement({ card: "bci", group: "BCI", last4: "7731", currency, close, from, saldoAnterior: saldo, paid, facturado, lines });
 
 // (B) The atlantic card: euro plan F (240,36 in 3 × 80,12) bought in the second cycle.
-const PF = addDays(C1, 12);
+const PF = addDaysIso(C1, 12);
 const F = (n: number) =>
   cuota({ currency: "eur", card: "atlantic", day: PF, merchant: "BIKE EURO VITEST", principal: 240.36, n, count: 3, cuota: 80.12, total: 240.36, rate: "0,00 %" });
 const atlLine = (currency: string, day: string, merchant: string, amount: number, kind: CardCanonicalLine["kind"], id: string) =>
@@ -257,16 +257,16 @@ beforeAll(() => {
   peso = createTempCardMaster({ issuer: "bci", last4: "7731", key: `${NOTE}-bci` });
   db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount_minor) VALUES (?, 'clp', ?), (?, 'usd', ?)`).run(peso, toMinorIn(3_000_000, "clp"), peso, toMinorIn(2000, "usd"));
   importStatements([
-    bciStatement("clp", C1, addDays(C1, -29), 0, 0, 125_000, [P(1), bciLine("clp", addDays(C1, -5), "SUPER VITEST", 25_000, "card_purchase", "clp|1|1")]),
-    bciStatement("usd", C1, addDays(C1, -29), 0, 0, 127.27, [D(1), bciLine("usd", addDays(C1, -8), "DINER USD VITEST", 49.74, "card_purchase", "usd|1|1")]),
-    bciStatement("clp", C2, addDays(C1, 1), 125_000, 125_000, 100_000, [bciLine("clp", P1, "PAGO", -125_000, "card_payment", "clp|2|0"), P(2)]),
-    bciStatement("usd", C2, addDays(C1, 1), 127.27, 127.27, 127.55, [
+    bciStatement("clp", C1, addDaysIso(C1, -29), 0, 0, 125_000, [P(1), bciLine("clp", addDaysIso(C1, -5), "SUPER VITEST", 25_000, "card_purchase", "clp|1|1")]),
+    bciStatement("usd", C1, addDaysIso(C1, -29), 0, 0, 127.27, [D(1), bciLine("usd", addDaysIso(C1, -8), "DINER USD VITEST", 49.74, "card_purchase", "usd|1|1")]),
+    bciStatement("clp", C2, addDaysIso(C1, 1), 125_000, 125_000, 100_000, [bciLine("clp", P1, "PAGO", -125_000, "card_payment", "clp|2|0"), P(2)]),
+    bciStatement("usd", C2, addDaysIso(C1, 1), 127.27, 127.27, 127.55, [
       bciLine("usd", P1, "ABONO DE DIVISAS", -127.27, "card_payment", "usd|2|0"),
       D(2),
       E(1),
     ]),
-    bciStatement("clp", C3, addDays(C2, 1), 100_000, 100_000, 100_000, [bciLine("clp", P2, "PAGO", -100_000, "card_payment", "clp|3|0"), P(3)]),
-    bciStatement("usd", C3, addDays(C2, 1), 127.55, 127.55, 127.55, [
+    bciStatement("clp", C3, addDaysIso(C2, 1), 100_000, 100_000, 100_000, [bciLine("clp", P2, "PAGO", -100_000, "card_payment", "clp|3|0"), P(3)]),
+    bciStatement("usd", C3, addDaysIso(C2, 1), 127.55, 127.55, 127.55, [
       bciLine("usd", P2, "ABONO DE DIVISAS", -127.55, "card_payment", "usd|3|0"),
       D(3),
       E(2),
@@ -275,18 +275,18 @@ beforeAll(() => {
 
   atlantic = createTempCardMaster({ issuer: "atlantic", last4: "7732", key: `${NOTE}-atlantic` });
   importStatements([
-    atlStatement("usd", C1, addDays(C1, -29), 0, 0, 50, [atlLine("usd", addDays(C1, -10), "DINER VITEST", 50, "card_purchase", "usd|1|1")]),
-    atlStatement("eur", C1, addDays(C1, -29), 0, 0, 33.33, [atlLine("eur", addDays(C1, -9), "HOTEL VITEST", 33.33, "card_purchase", "eur|1|1")]),
-    atlStatement("usd", C2, addDays(C1, 1), 50, 50, 20.4, [
+    atlStatement("usd", C1, addDaysIso(C1, -29), 0, 0, 50, [atlLine("usd", addDaysIso(C1, -10), "DINER VITEST", 50, "card_purchase", "usd|1|1")]),
+    atlStatement("eur", C1, addDaysIso(C1, -29), 0, 0, 33.33, [atlLine("eur", addDaysIso(C1, -9), "HOTEL VITEST", 33.33, "card_purchase", "eur|1|1")]),
+    atlStatement("usd", C2, addDaysIso(C1, 1), 50, 50, 20.4, [
       atlLine("usd", P1, "PAGO", -50, "card_payment", "usd|2|0"),
-      atlLine("usd", addDays(C2, -6), "TAXI VITEST", 20.4, "card_purchase", "usd|2|1"),
+      atlLine("usd", addDaysIso(C2, -6), "TAXI VITEST", 20.4, "card_purchase", "usd|2|1"),
     ]),
-    atlStatement("eur", C2, addDays(C1, 1), 33.33, 33.33, 80.12, [atlLine("eur", P1, "PAGO", -33.33, "card_payment", "eur|2|0"), F(1)]),
-    atlStatement("usd", C3, addDays(C2, 1), 20.4, 20.4, 15.15, [
+    atlStatement("eur", C2, addDaysIso(C1, 1), 33.33, 33.33, 80.12, [atlLine("eur", P1, "PAGO", -33.33, "card_payment", "eur|2|0"), F(1)]),
+    atlStatement("usd", C3, addDaysIso(C2, 1), 20.4, 20.4, 15.15, [
       atlLine("usd", P2, "PAGO", -20.4, "card_payment", "usd|3|0"),
-      atlLine("usd", addDays(C3, -4), "BOOKS VITEST", 15.15, "card_purchase", "usd|3|1"),
+      atlLine("usd", addDaysIso(C3, -4), "BOOKS VITEST", 15.15, "card_purchase", "usd|3|1"),
     ]),
-    atlStatement("eur", C3, addDays(C2, 1), 80.12, 80.12, 80.12, [atlLine("eur", P2, "PAGO", -80.12, "card_payment", "eur|3|0"), F(2)]),
+    atlStatement("eur", C3, addDaysIso(C2, 1), 80.12, 80.12, 80.12, [atlLine("eur", P2, "PAGO", -80.12, "card_payment", "eur|3|0"), F(2)]),
   ]);
   clearAggregationCache();
 });
@@ -413,9 +413,9 @@ describe("(A) a peso card with dollar cuota plans on its dollar statements", () 
     const [atC3] = ccInstallmentDebtDailyFrame(peso, [C3])!;
     expect(atC3).toBe(roundToCurrency(200_000 + convertCurrency(252.84, "usd", "clp", C3, { side: "debt" })!, "clp"));
     // Before any plan: no plan debt; with D alone (bought before P): its dollars at that day's rate.
-    const [beforeD, dAlone] = ccInstallmentDebtDailyFrame(peso, [addDays(PD, -1), addDays(PD, 1)])!;
+    const [beforeD, dAlone] = ccInstallmentDebtDailyFrame(peso, [addDaysIso(PD, -1), addDaysIso(PD, 1)])!;
     expect(beforeD).toBeNull();
-    expect(dAlone).toBe(roundToCurrency(convertCurrency(301.13, "usd", "clp", addDays(PD, 1), { side: "debt" })!, "clp"));
+    expect(dAlone).toBe(roundToCurrency(convertCurrency(301.13, "usd", "clp", addDaysIso(PD, 1), { side: "debt" })!, "clp"));
   });
 
   it("owes the dollar plans in its dollar sub-balance and is worth both at each date's rate", () => {
@@ -690,7 +690,7 @@ describe("(C) the writers", () => {
     const twin = (currency: string) =>
       cuota({ currency, card: "chain", day: PP, merchant: "TWIN CURRENCY VITEST", principal: 150, n: 1, count: 3, cuota: 50, total: 150, rate: "0,00 %" });
     const st = (currency: string) =>
-      statement({ card: "chain", group: "BCI", last4: "7733", currency, close: C1, from: addDays(C1, -29), saldoAnterior: 0, paid: 0, facturado: 50, lines: [twin(currency)] });
+      statement({ card: "chain", group: "BCI", last4: "7733", currency, close: C1, from: addDaysIso(C1, -29), saldoAnterior: 0, paid: 0, facturado: 50, lines: [twin(currency)] });
     expect(() => applyCanonicalCardStatements([st("clp"), st("usd")], { dryRun: false })).toThrow(
       /its cuota lines are in clp, usd — one plan is one currency/
     );
@@ -706,7 +706,7 @@ describe("(C) the writers", () => {
       return { ...l, installment: { ...l.installment!, plan_id: `${NOTE}|key|${currency}` }, document: { ...l.document, line_id: `${l.document.line_id}|${currency}`, dedupe_key: `${l.document.dedupe_key}|${currency}` } };
     };
     const st = (currency: string, l: CardCanonicalLine, facturado: number) =>
-      statement({ card: "key", group: "BCI", last4: "7734", currency, close: C1, from: addDays(C1, -29), saldoAnterior: 0, paid: 0, facturado, lines: [l] });
+      statement({ card: "key", group: "BCI", last4: "7734", currency, close: C1, from: addDaysIso(C1, -29), saldoAnterior: 0, paid: 0, facturado, lines: [l] });
     expect(() =>
       applyCanonicalCardStatements([st("clp", plan("clp", 15_000, 5_000), 5_000), st("usd", plan("usd", 150, 50), 50)], { dryRun: false })
     ).toThrow(/cuota plans \d+ \(CLP\) and \d+ \(USD\) produce one expense key installment-h:/);
@@ -770,8 +770,8 @@ describe("(D) the Santander international statement JSON", () => {
         mainCurrency: "clp",
         statementDate: ddmm(C3),
         cardGroup: "santander",
-        periodFrom: ddmm(addDays(C2, 1)),
-        payBy: ddmm(addDays(C3, 25)),
+        periodFrom: ddmm(addDaysIso(C2, 1)),
+        payBy: ddmm(addDaysIso(C3, 25)),
         cardLast4: "7731",
         nextClose: null,
       } as Parameters<typeof buildSantanderStatement>[3])

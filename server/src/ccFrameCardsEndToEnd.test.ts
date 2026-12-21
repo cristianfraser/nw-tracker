@@ -1,5 +1,6 @@
 import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { accountValueAt } from "./accountValue.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -48,23 +49,22 @@ import { getVitestSantanderCcMasterAccountId } from "./test/vitestDbSeed.js";
 
 const TODAY = chileCalendarTodayYmd();
 const UNITS = ["clp", "usd", "eur"] as const;
-const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const monthAfter = (ymd: string) => {
   const [y, m] = ymd.split("-").map(Number) as [number, number];
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
 };
-const monthEndOf = (ymd: string) => addDays(`${monthAfter(ymd)}-01`, -1);
+const monthEndOf = (ymd: string) => addDaysIso(`${monthAfter(ymd)}-01`, -1);
 
 // Two closes on consecutive month-ends, the later on last month's last day, before today, and the
 // open cycle this month. Each close is a month-end anchor day on every day of the year (the owed
 // walk has no value on a day before its first anchor, so a close on e.g. the 30th of a 31-day month
 // reads null; the same day a month earlier clamps 30 November to 30 October).
-const CLOSE_2 = addDays(`${TODAY.slice(0, 7)}-01`, -1);
-const CLOSE_1 = addDays(`${CLOSE_2.slice(0, 7)}-01`, -1);
-const PAYMENT_DAY = addDays(CLOSE_1, 10);
+const CLOSE_2 = addDaysIso(`${TODAY.slice(0, 7)}-01`, -1);
+const CLOSE_1 = addDaysIso(`${CLOSE_2.slice(0, 7)}-01`, -1);
+const PAYMENT_DAY = addDaysIso(CLOSE_1, 10);
 /** The first facturación is paid in two parts: the rest the next day. */
-const PAYMENT_DAY_2 = addDays(PAYMENT_DAY, 1);
+const PAYMENT_DAY_2 = addDaysIso(PAYMENT_DAY, 1);
 const OPEN_DAY = `${TODAY.slice(0, 7)}-01`;
 const CUPO = 5000;
 
@@ -133,7 +133,7 @@ function statement(opts: {
     close: ddmm(opts.close),
     period_from: ddmm(opts.from),
     period_to: ddmm(opts.close),
-    pay_by: ddmm(addDays(opts.close, 25)),
+    pay_by: ddmm(addDaysIso(opts.close, 25)),
     card_last4: opts.last4,
     card_product: "Vitest",
     currency: opts.currency,
@@ -145,8 +145,8 @@ function statement(opts: {
       compras_cargos: opts.facturado - (opts.interest ?? 0),
       monto_facturado: opts.facturado,
       deuda_total: opts.saldoAnterior - opts.paid + opts.facturado,
-      next_period_from: ddmm(addDays(opts.close, 1)),
-      next_period_to: ddmm(monthEndOf(addDays(opts.close, 1))),
+      next_period_from: ddmm(addDaysIso(opts.close, 1)),
+      next_period_to: ddmm(monthEndOf(addDaysIso(opts.close, 1))),
     },
     lines: opts.lines,
   };
@@ -174,7 +174,7 @@ function cashAccount(currency: string, slug: string, deposit: number): number {
     cash.account_id,
     toMinorIn(deposit, currency),
     currency,
-    addDays(CLOSE_1, -60),
+    addDaysIso(CLOSE_1, -60),
     NOTE
   );
   return cash.account_id;
@@ -234,13 +234,13 @@ beforeAll(() => {
         last4: c.last4,
         currency: c.currency,
         close: CLOSE_1,
-        from: addDays(CLOSE_1, -29),
+        from: addDaysIso(CLOSE_1, -29),
         saldoAnterior: 0,
         paid: 0,
         facturado: F1,
         lines: [
-          line(c.currency, addDays(CLOSE_1, -12), "BAKERY VITEST", BAKERY, "card_purchase", `${k}|1|0`),
-          line(c.currency, addDays(CLOSE_1, -5), "BOOKSHOP VITEST", BOOKSHOP, "card_purchase", `${k}|1|1`),
+          line(c.currency, addDaysIso(CLOSE_1, -12), "BAKERY VITEST", BAKERY, "card_purchase", `${k}|1|0`),
+          line(c.currency, addDaysIso(CLOSE_1, -5), "BOOKSHOP VITEST", BOOKSHOP, "card_purchase", `${k}|1|1`),
         ],
       }),
       statement({
@@ -249,7 +249,7 @@ beforeAll(() => {
         last4: c.last4,
         currency: c.currency,
         close: CLOSE_2,
-        from: addDays(CLOSE_1, 1),
+        from: addDaysIso(CLOSE_1, 1),
         saldoAnterior: F1,
         paid: F1,
         facturado: F2,
@@ -257,8 +257,8 @@ beforeAll(() => {
         lines: [
           line(c.currency, PAYMENT_DAY, "PAGO", -PAID_1, "card_payment", `${k}|2|0`),
           line(c.currency, PAYMENT_DAY_2, "PAGO", -PAID_2, "card_payment", `${k}|2|3`),
-          line(c.currency, addDays(CLOSE_2, -8), "MARKET VITEST", MARKET, "card_purchase", `${k}|2|1`),
-          line(c.currency, addDays(CLOSE_2, -1), "INTERESES", INTEREST, "financing_charge", `${k}|2|2`),
+          line(c.currency, addDaysIso(CLOSE_2, -8), "MARKET VITEST", MARKET, "card_purchase", `${k}|2|1`),
+          line(c.currency, addDaysIso(CLOSE_2, -1), "INTERESES", INTEREST, "financing_charge", `${k}|2|2`),
         ],
       }),
     ]);
@@ -281,15 +281,15 @@ beforeAll(() => {
   const atl = (currency: string, close: string, from: string, saldoAnterior: number, paid: number, facturado: number, lines: CardCanonicalLine[]) =>
     statement({ key: k, cardGroup: "ATLANTIC", last4: "7703", currency, close, from, saldoAnterior, paid, facturado, lines });
   importStatements([
-    atl("usd", CLOSE_1, addDays(CLOSE_1, -29), 0, 0, 50, [line("usd", addDays(CLOSE_1, -10), "DINER VITEST", 50, "card_purchase", `${k}|usd|1|0`)]),
-    atl("eur", CLOSE_1, addDays(CLOSE_1, -29), 0, 0, 100, [line("eur", addDays(CLOSE_1, -9), "HOTEL VITEST", 100, "card_purchase", `${k}|eur|1|0`)]),
-    atl("usd", CLOSE_2, addDays(CLOSE_1, 1), 50, 50, 20, [
+    atl("usd", CLOSE_1, addDaysIso(CLOSE_1, -29), 0, 0, 50, [line("usd", addDaysIso(CLOSE_1, -10), "DINER VITEST", 50, "card_purchase", `${k}|usd|1|0`)]),
+    atl("eur", CLOSE_1, addDaysIso(CLOSE_1, -29), 0, 0, 100, [line("eur", addDaysIso(CLOSE_1, -9), "HOTEL VITEST", 100, "card_purchase", `${k}|eur|1|0`)]),
+    atl("usd", CLOSE_2, addDaysIso(CLOSE_1, 1), 50, 50, 20, [
       line("usd", PAYMENT_DAY, "PAGO", -50, "card_payment", `${k}|usd|2|0`),
-      line("usd", addDays(CLOSE_2, -6), "TAXI VITEST", 20, "card_purchase", `${k}|usd|2|1`),
+      line("usd", addDaysIso(CLOSE_2, -6), "TAXI VITEST", 20, "card_purchase", `${k}|usd|2|1`),
     ]),
-    atl("eur", CLOSE_2, addDays(CLOSE_1, 1), 100, 100, 40, [
+    atl("eur", CLOSE_2, addDaysIso(CLOSE_1, 1), 100, 100, 40, [
       line("eur", PAYMENT_DAY, "PAGO", -100, "card_payment", `${k}|eur|2|0`),
-      line("eur", addDays(CLOSE_2, -4), "MUSEUM VITEST", 40, "card_purchase", `${k}|eur|2|1`),
+      line("eur", addDaysIso(CLOSE_2, -4), "MUSEUM VITEST", 40, "card_purchase", `${k}|eur|2|1`),
     ]),
   ]);
   // (i) The euro facturación of the first close paid from the dollar account buying the euros:
@@ -534,7 +534,7 @@ describe("a dollar card with a euro side (atlantic)", () => {
     expect(eur.rate_source).not.toBe("paid");
     const payByPassed = row.pay_by_iso! < TODAY;
     expect(eur.rate_source).toBe(payByPassed ? "pay_by" : "live");
-    const day = payByPassed ? addDays(row.pay_by_iso!, -1) : TODAY;
+    const day = payByPassed ? addDaysIso(row.pay_by_iso!, -1) : TODAY;
     expect(eur.rate).toBeCloseTo(convertCurrency(1, "eur", "usd", day, { side: "mid" })!, 6);
     expect(eur.billing_amount).toBe(roundToCurrency(40 * eur.rate!, "usd"));
   });
@@ -542,13 +542,13 @@ describe("a dollar card with a euro side (atlantic)", () => {
   it("books the euro side's fx move as the card's P/L in dollars", () => {
     // A card off a peso frame has a billing ledger (`hasBillingLedger`): the import wrote its
     // first close's anchor, as the statement frame splits it.
-    expect(ccOwedByCurrencyAtYmd(atlantic, addDays(CLOSE_1, 3))!.owed).toEqual({ usd: 50, eur: 100 });
+    expect(ccOwedByCurrencyAtYmd(atlantic, addDaysIso(CLOSE_1, 3))!.owed).toEqual({ usd: 50, eur: 100 });
     const cost = ccRevaluationCostByDate(atlantic, "usd");
     // Between the first close and the payment, 100 euros owed and nothing else moving them; the
     // dollars, the unit, have no fx move.
     let moved = 0;
-    for (let d = addDays(CLOSE_1, 2); d < PAYMENT_DAY; d = addDays(d, 1)) {
-      const expected = 100 * (convertValue(1, "eur", "usd", d, "debt")! - convertValue(1, "eur", "usd", addDays(d, -1), "debt")!);
+    for (let d = addDaysIso(CLOSE_1, 2); d < PAYMENT_DAY; d = addDaysIso(d, 1)) {
+      const expected = 100 * (convertValue(1, "eur", "usd", d, "debt")! - convertValue(1, "eur", "usd", addDaysIso(d, -1), "debt")!);
       expect(cost.get(d) ?? 0).toBeCloseTo(expected, 6);
       moved += Math.abs(expected);
     }
@@ -558,8 +558,8 @@ describe("a dollar card with a euro side (atlantic)", () => {
   it("gives each line its own money, its pesos at the day's mid and its frame value as the facturación counts it", () => {
     const res = (unit: string) => cachedFlowsExpenseLinesList(unit, { kind: "facturacion", account_id: atlantic, billing_month: monthOf(atlantic, CLOSE_1) });
     const named = (unit: string, text: string) => res(unit).lines.find((l) => l.name.kind === "text" && l.name.text === text)!;
-    const dinerDay = addDays(CLOSE_1, -10);
-    const hotelDay = addDays(CLOSE_1, -9);
+    const dinerDay = addDaysIso(CLOSE_1, -10);
+    const hotelDay = addDaysIso(CLOSE_1, -9);
     const mid = (amount: number, from: string, to: string, day: string) => convertCurrency(amount, from, to, day, { side: "mid" })!;
 
     // The dollar line: in the frame, its own dollars everywhere the frame counts.
@@ -600,11 +600,11 @@ describe("a dollar card with a euro side (atlantic)", () => {
   it("writes a cuota plan in its statement's currency at every plan writer, and refuses one the issuer does not bill in", () => {
     const k = `${NOTE}|atlantic-plan`;
     const cuota = (currency: string, n: number): CardCanonicalLine => ({
-      ...line(currency, addDays(CLOSE_2, -3), "PLAN STORE VITEST", 100.01, "card_purchase", `${k}|${currency}|${n}`),
+      ...line(currency, addDaysIso(CLOSE_2, -3), "PLAN STORE VITEST", 100.01, "card_purchase", `${k}|${currency}|${n}`),
       installment: { number: n, count: 3, cuota_amount: 100.01, total_amount: 300.03, interest_rate_text: null, cuota_type: null, plan_id: `${k}|${currency}|plan` },
     });
     const stmt = (currency: string) =>
-      statement({ key: k, cardGroup: "ATLANTIC", last4: "7703", currency, close: CLOSE_2, from: addDays(CLOSE_1, 1), saldoAnterior: 0, paid: 0, facturado: 100.01, lines: [cuota(currency, 1)] });
+      statement({ key: k, cardGroup: "ATLANTIC", last4: "7703", currency, close: CLOSE_2, from: addDaysIso(CLOSE_1, 1), saldoAnterior: 0, paid: 0, facturado: 100.01, lines: [cuota(currency, 1)] });
     // A plan's currency is its statement's (docs/history/card-statement-streams-plan.md §C): the euro side's
     // cuota line is a euro plan of the card (S3b), removed again before the dollar one is written.
     const euro = mergeInstallmentLedgerFromStatements(atlantic, [stmt("eur")], { keepManualPlanLines: false });

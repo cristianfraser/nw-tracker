@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addCalendarMonths } from "nw-tracker-contracts";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { getVitestSantanderCcMasterAccountId } from "./test/vitestDbSeed.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { deleteCcWebPasteStatementLine } from "./ccStatementLineDelete.js";
 
 // Card writes here re-stamp the owed walk; put every card's marks, anchors and billing snapshots back.
-const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerivedCardState = snapshotCardDerivedTables();
 
 /**
  * On the isolated fixture card, its own open listing and its own printed statement (the generated

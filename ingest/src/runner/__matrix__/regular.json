@@ -21,137 +21,15 @@
       "shipments: Track shipments",
       "fintual-wallet: Fintual wallet interest (apply)"
     ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Santander balance poll",
-            "reason": "balances agree as of the last read"
-          }
-        ]
-      },
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "fetch Lider BCI (hourly)",
-            "reason": "read 20 min ago"
-          }
-        ]
-      },
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [
-          "lider-fetch",
-          "santander"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Lider BCI movements (hourly)",
-            "reason": "no Lider BCI listing was read this hour"
-          }
-        ]
-      },
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [
-          "santander",
-          "lider-import"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "inbox pipeline",
-            "reason": "nothing new staged"
-          }
-        ]
-      },
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [
-          "transfers"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Follow utility bills",
-            "reason": "no bank lines landed this hour"
-          }
-        ]
-      },
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "MetLife read",
-            "reason": "the server did not ask for it"
-          }
-        ]
-      },
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [
-          "santander",
-          "lider-fetch"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Santander promotions",
-            "reason": "read today"
-          }
-        ]
-      }
-    ],
+    "units": {
+      "santander": "ran; skipped Santander balance poll",
+      "lider-fetch": "ran; skipped fetch Lider BCI (hourly)",
+      "lider-import": "ran; skipped Lider BCI movements (hourly)",
+      "imports": "ran; skipped inbox pipeline",
+      "utility-bills": "ran; skipped Follow utility bills",
+      "metlife-read": "ran; skipped MetLife read",
+      "santander-promos": "ran; skipped Santander promotions"
+    },
     "result": {
       "santander": null,
       "lider": null,
@@ -191,107 +69,10 @@
       "fintual-wallet: Fintual wallet interest (apply)",
       "santander-promos: Santander promotions"
     ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [
-          "lider-fetch",
-          "santander"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [
-          "santander",
-          "lider-import"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "inbox pipeline",
-            "reason": "nothing new staged"
-          }
-        ]
-      },
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [
-          "transfers"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Follow utility bills",
-            "reason": "no bank lines landed this hour"
-          }
-        ]
-      },
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [
-          "santander",
-          "lider-fetch"
-        ],
-        "outcome": "ran"
-      }
-    ],
+    "units": {
+      "imports": "ran; skipped inbox pipeline",
+      "utility-bills": "ran; skipped Follow utility bills"
+    },
     "result": {
       "santander": {
         "mode": "balance-poll",
@@ -347,101 +128,9 @@
       "fintual-wallet: Fintual wallet interest (apply)",
       "santander-promos: Santander promotions"
     ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [
-          "lider-fetch",
-          "santander"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [
-          "santander",
-          "lider-import"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "inbox pipeline",
-            "reason": "nothing new staged"
-          }
-        ]
-      },
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [
-          "transfers"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [
-          "santander",
-          "lider-fetch"
-        ],
-        "outcome": "ran"
-      }
-    ],
+    "units": {
+      "imports": "ran; skipped inbox pipeline"
+    },
     "result": {
       "santander": {
         "mode": "balance-poll",
@@ -492,95 +181,7 @@
       "fintual-wallet: Fintual wallet interest (apply)",
       "santander-promos: Santander promotions"
     ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [
-          "lider-fetch",
-          "santander"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [
-          "santander",
-          "lider-import"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [
-          "transfers"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [
-          "santander",
-          "lider-fetch"
-        ],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": {
         "mode": "balance-poll",
@@ -632,101 +233,9 @@
       "fintual-wallet: Fintual wallet interest (apply)",
       "santander-promos: Santander promotions"
     ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [
-          "lider-fetch",
-          "santander"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [
-          "santander",
-          "lider-import"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "inbox pipeline",
-            "reason": "nothing new staged"
-          }
-        ]
-      },
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [
-          "transfers"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [
-          "santander",
-          "lider-fetch"
-        ],
-        "outcome": "ran"
-      }
-    ],
+    "units": {
+      "imports": "ran; skipped inbox pipeline"
+    },
     "result": {
       "santander": {
         "mode": "balance-poll",
@@ -787,95 +296,7 @@
       "fintual-wallet: Fintual wallet interest (apply)",
       "santander-promos: Santander promotions"
     ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [
-          "lider-fetch",
-          "santander"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [
-          "santander",
-          "lider-import"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [
-          "transfers"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [
-          "santander",
-          "lider-fetch"
-        ],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": {
         "mode": "balance-poll",
@@ -923,107 +344,10 @@
       "fintual-wallet: Fintual wallet interest (apply)",
       "santander-promos: Santander promotions"
     ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [
-          "lider-fetch",
-          "santander"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [
-          "santander",
-          "lider-import"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "inbox pipeline",
-            "reason": "nothing new staged"
-          }
-        ]
-      },
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [
-          "transfers"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Follow utility bills",
-            "reason": "no bank lines landed this hour"
-          }
-        ]
-      },
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [
-          "santander",
-          "lider-fetch"
-        ],
-        "outcome": "ran"
-      }
-    ],
+    "units": {
+      "imports": "ran; skipped inbox pipeline",
+      "utility-bills": "ran; skipped Follow utility bills"
+    },
     "result": {
       "santander": {
         "mode": "balance-poll",
@@ -1069,113 +393,11 @@
       "fintual-wallet: Fintual wallet interest (apply)",
       "santander-promos: Santander promotions"
     ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Santander balance poll",
-            "reason": "declined — login latched"
-          }
-        ]
-      },
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [
-          "lider-fetch",
-          "santander"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [
-          "santander",
-          "lider-import"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "inbox pipeline",
-            "reason": "nothing new staged"
-          }
-        ]
-      },
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [
-          "transfers"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Follow utility bills",
-            "reason": "no bank lines landed this hour"
-          }
-        ]
-      },
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [
-          "santander",
-          "lider-fetch"
-        ],
-        "outcome": "ran"
-      }
-    ],
+    "units": {
+      "santander": "ran; skipped Santander balance poll",
+      "imports": "ran; skipped inbox pipeline",
+      "utility-bills": "ran; skipped Follow utility bills"
+    },
     "result": {
       "santander": {
         "mode": "balance-poll",
@@ -1218,119 +440,12 @@
       "fintual-wallet: Fintual wallet interest (apply)",
       "santander-promos: Santander promotions"
     ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "fetch Lider BCI (hourly)",
-            "reason": "declined — tried 5 min ago"
-          }
-        ]
-      },
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [
-          "lider-fetch",
-          "santander"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Lider BCI movements (hourly)",
-            "reason": "no Lider BCI listing was read this hour"
-          }
-        ]
-      },
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [
-          "santander",
-          "lider-import"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "inbox pipeline",
-            "reason": "nothing new staged"
-          }
-        ]
-      },
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [
-          "transfers"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Follow utility bills",
-            "reason": "no bank lines landed this hour"
-          }
-        ]
-      },
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [
-          "santander",
-          "lider-fetch"
-        ],
-        "outcome": "ran"
-      }
-    ],
+    "units": {
+      "lider-fetch": "ran; skipped fetch Lider BCI (hourly)",
+      "lider-import": "ran; skipped Lider BCI movements (hourly)",
+      "imports": "ran; skipped inbox pipeline",
+      "utility-bills": "ran; skipped Follow utility bills"
+    },
     "result": {
       "santander": {
         "mode": "balance-poll",
@@ -1378,107 +493,10 @@
       "fintual-wallet: Fintual wallet interest (apply)",
       "santander-promos: Santander promotions"
     ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [
-          "lider-fetch",
-          "santander"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [
-          "santander",
-          "lider-import"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "inbox pipeline",
-            "reason": "nothing new staged"
-          }
-        ]
-      },
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [
-          "transfers"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Follow utility bills",
-            "reason": "no bank lines landed this hour"
-          }
-        ]
-      },
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [
-          "santander",
-          "lider-fetch"
-        ],
-        "outcome": "ran"
-      }
-    ],
+    "units": {
+      "imports": "ran; skipped inbox pipeline",
+      "utility-bills": "ran; skipped Follow utility bills"
+    },
     "result": {
       "santander": {
         "mode": "balance-poll",
@@ -1524,119 +542,12 @@
       "shipments: Track shipments",
       "fintual-wallet: Fintual wallet interest (apply)"
     ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Santander balance poll",
-            "reason": "balances agree as of the last read"
-          }
-        ]
-      },
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [
-          "lider-fetch",
-          "santander"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [
-          "santander",
-          "lider-import"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "inbox pipeline",
-            "reason": "nothing new staged"
-          }
-        ]
-      },
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [
-          "transfers"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "MetLife read",
-            "reason": "the server did not ask for it"
-          }
-        ]
-      },
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [
-          "santander",
-          "lider-fetch"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Santander promotions",
-            "reason": "read today"
-          }
-        ]
-      }
-    ],
+    "units": {
+      "santander": "ran; skipped Santander balance poll",
+      "imports": "ran; skipped inbox pipeline",
+      "metlife-read": "ran; skipped MetLife read",
+      "santander-promos": "ran; skipped Santander promotions"
+    },
     "result": {
       "santander": null,
       "lider": {
@@ -1671,125 +582,13 @@
       "shipments: Track shipments",
       "fintual-wallet: Fintual wallet interest (apply)"
     ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Santander balance poll",
-            "reason": "balances agree as of the last read"
-          }
-        ]
-      },
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "fetch Lider BCI (hourly)",
-            "reason": "read 20 min ago"
-          }
-        ]
-      },
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [
-          "lider-fetch",
-          "santander"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Lider BCI movements (hourly)",
-            "reason": "no Lider BCI listing was read this hour"
-          }
-        ]
-      },
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [
-          "santander",
-          "lider-import"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [
-          "transfers"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "MetLife read",
-            "reason": "the server did not ask for it"
-          }
-        ]
-      },
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [
-          "santander",
-          "lider-fetch"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Santander promotions",
-            "reason": "read today"
-          }
-        ]
-      }
-    ],
+    "units": {
+      "santander": "ran; skipped Santander balance poll",
+      "lider-fetch": "ran; skipped fetch Lider BCI (hourly)",
+      "lider-import": "ran; skipped Lider BCI movements (hourly)",
+      "metlife-read": "ran; skipped MetLife read",
+      "santander-promos": "ran; skipped Santander promotions"
+    },
     "result": {
       "santander": null,
       "lider": null,
@@ -1823,119 +622,12 @@
       "fintual-wallet: Fintual wallet interest (dry run)",
       "santander-promos: Santander promotions (dry run)"
     ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Santander balance poll",
-            "reason": "dry run"
-          }
-        ]
-      },
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "fetch Lider BCI (hourly)",
-            "reason": "dry run"
-          }
-        ]
-      },
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [
-          "lider-fetch",
-          "santander"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Lider BCI movements (hourly)",
-            "reason": "no Lider BCI listing was read this hour"
-          }
-        ]
-      },
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [
-          "santander",
-          "lider-import"
-        ],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "inbox pipeline",
-            "reason": "dry run"
-          }
-        ]
-      },
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [
-          "transfers"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [
-          "santander",
-          "lider-fetch"
-        ],
-        "outcome": "ran"
-      }
-    ],
+    "units": {
+      "santander": "ran; skipped Santander balance poll",
+      "lider-fetch": "ran; skipped fetch Lider BCI (hourly)",
+      "lider-import": "ran; skipped Lider BCI movements (hourly)",
+      "imports": "ran; skipped inbox pipeline"
+    },
     "result": {
       "santander": null,
       "lider": null,
@@ -1988,95 +680,7 @@
       "fintual-wallet: Fintual wallet interest (apply)",
       "santander-promos: Santander promotions"
     ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [
-          "lider-fetch",
-          "santander"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [
-          "santander",
-          "lider-import"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [
-          "transfers"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [
-          "santander",
-          "lider-fetch"
-        ],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": {
         "mode": "balance-poll",
@@ -2137,95 +741,7 @@
       "fintual-wallet: Fintual wallet interest (apply)",
       "santander-promos: Santander promotions"
     ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [
-          "lider-fetch",
-          "santander"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [
-          "santander",
-          "lider-import"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [
-          "transfers"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [
-          "santander",
-          "lider-fetch"
-        ],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": {
         "mode": "balance-poll",
@@ -2240,155 +756,7 @@
       "activity": true
     }
   },
-  "lanes on, parallel bank sessions": {
-    "calls": [
-      "fetch:lider-bci",
-      "fetch:metlife --read",
-      "fetch:santander --balance-poll",
-      "fetch:santander-promos",
-      "import:cfraser-inbox",
-      "import:checking-usd-movements",
-      "import:fintual-wallet --apply",
-      "import:lider-movements",
-      "import:santander-movements",
-      "server-task cc_bank_cupo_check --recheck=santander",
-      "server-task cc_payment_mirrors",
-      "server-task contribuciones_bills",
-      "server-task contribuciones_bills",
-      "server-task incoming_wires_settle",
-      "server-task transfer_notices_settle",
-      "server-task utility_bills_settle --no-alarms",
-      "track:shipments"
-    ],
-    "notes": [
-      "Lider BCI — the hour's read",
-      "MetLife read: the 11th",
-      "Santander promotions — the day's read",
-      "activity this hour: santander listings read=3, lider rows=1, movements from transfer notices=1, bills filed=1, carrier date readings=0, metlife portal writes=0, fintual wallet interest=0, santander promotions stored=0",
-      "balance-poll — the hour's poll"
-    ],
-    "labels": [
-      "santander: Santander balance poll",
-      "santander: Santander movements (balance poll)",
-      "santander: Convert CC payment mirrors (balance poll)",
-      "santander: Contribuciones bills (balance poll)",
-      "santander: Santander USD movements (balance poll)",
-      "lider-fetch: fetch Lider BCI (hourly)",
-      "lider-import: Lider BCI movements (hourly)",
-      "lider-import: Contribuciones bills (Lider BCI)",
-      "imports: inbox pipeline",
-      "imports: CC bank cupo check (balance poll)",
-      "transfers: Pair transfer notices",
-      "transfers: Book incoming wires",
-      "utility-bills: Follow utility bills",
-      "shipments: Track shipments",
-      "metlife-read: MetLife read (quote)",
-      "fintual-wallet: Fintual wallet interest (apply)",
-      "santander-promos: Santander promotions"
-    ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [
-          "lider-fetch",
-          "santander"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [
-          "santander",
-          "lider-import"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [
-          "transfers"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      },
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [
-          "imports"
-        ],
-        "outcome": "ran"
-      },
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [
-          "santander",
-          "lider-fetch"
-        ],
-        "outcome": "ran"
-      }
-    ],
-    "result": {
-      "santander": {
-        "mode": "balance-poll",
-        "outcome": "ok",
-        "note": "read card-movements, checking-movements, checking-usd-movements"
-      },
-      "lider": {
-        "mode": "poll",
-        "outcome": "ok",
-        "note": null
-      },
-      "activity": true
-    }
-  },
+  "lanes on, parallel bank sessions": "same as «lanes on»",
   "solo santander": {
     "calls": [
       "fetch:santander --balance-poll",
@@ -2408,15 +776,7 @@
       "santander: Contribuciones bills (balance poll)",
       "santander: Santander USD movements (balance poll)"
     ],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": {
         "mode": "balance-poll",
@@ -2437,15 +797,7 @@
     "labels": [
       "lider-fetch: fetch Lider BCI (hourly)"
     ],
-    "units": [
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": null,
       "lider": {
@@ -2468,15 +820,7 @@
       "lider-import: Lider BCI movements (hourly)",
       "lider-import: Contribuciones bills (Lider BCI)"
     ],
-    "units": [
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": null,
       "lider": null,
@@ -2491,15 +835,7 @@
     "labels": [
       "imports: inbox pipeline"
     ],
-    "units": [
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": null,
       "lider": null,
@@ -2518,15 +854,7 @@
       "transfers: Pair transfer notices",
       "transfers: Book incoming wires"
     ],
-    "units": [
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": null,
       "lider": null,
@@ -2543,15 +871,7 @@
     "labels": [
       "utility-bills: Follow utility bills"
     ],
-    "units": [
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": null,
       "lider": null,
@@ -2566,15 +886,7 @@
     "labels": [
       "shipments: Track shipments"
     ],
-    "units": [
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": null,
       "lider": null,
@@ -2591,15 +903,7 @@
     "labels": [
       "metlife-read: MetLife read (quote)"
     ],
-    "units": [
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": null,
       "lider": null,
@@ -2614,15 +918,7 @@
     "labels": [
       "fintual-wallet: Fintual wallet interest (apply)"
     ],
-    "units": [
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": null,
       "lider": null,
@@ -2639,15 +935,7 @@
     "labels": [
       "santander-promos: Santander promotions"
     ],
-    "units": [
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": null,
       "lider": null,
@@ -2660,21 +948,9 @@
       "=== Santander balance poll (skipped — balances agree as of the last read)"
     ],
     "labels": [],
-    "units": [
-      {
-        "id": "santander",
-        "label": "Santander balance poll",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Santander balance poll",
-            "reason": "balances agree as of the last read"
-          }
-        ]
-      }
-    ],
+    "units": {
+      "santander": "ran; skipped Santander balance poll"
+    },
     "result": {
       "santander": null,
       "lider": null,
@@ -2687,21 +963,9 @@
       "=== fetch Lider BCI (hourly) (skipped — read 20 min ago)"
     ],
     "labels": [],
-    "units": [
-      {
-        "id": "lider-fetch",
-        "label": "Lider BCI session",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "fetch Lider BCI (hourly)",
-            "reason": "read 20 min ago"
-          }
-        ]
-      }
-    ],
+    "units": {
+      "lider-fetch": "ran; skipped fetch Lider BCI (hourly)"
+    },
     "result": {
       "santander": null,
       "lider": null,
@@ -2716,44 +980,14 @@
     "labels": [
       "lider-import: Lider BCI movements (hourly)"
     ],
-    "units": [
-      {
-        "id": "lider-import",
-        "label": "Lider BCI import",
-        "stage": "feeds",
-        "after": [],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": null,
       "lider": null,
       "activity": false
     }
   },
-  "solo imports, nothing asked": {
-    "calls": [
-      "import:cfraser-inbox"
-    ],
-    "notes": [],
-    "labels": [
-      "imports: inbox pipeline"
-    ],
-    "units": [
-      {
-        "id": "imports",
-        "label": "Imports",
-        "stage": "feeds",
-        "after": [],
-        "outcome": "ran"
-      }
-    ],
-    "result": {
-      "santander": null,
-      "lider": null,
-      "activity": false
-    }
-  },
+  "solo imports, nothing asked": "same as «solo imports»",
   "solo transfers, nothing asked": {
     "calls": [
       "server-task transfer_notices_settle",
@@ -2764,15 +998,7 @@
       "transfers: Pair transfer notices",
       "transfers: Book incoming wires"
     ],
-    "units": [
-      {
-        "id": "transfers",
-        "label": "Transfers",
-        "stage": "settle",
-        "after": [],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": null,
       "lider": null,
@@ -2787,115 +1013,39 @@
     "labels": [
       "utility-bills: Follow utility bills"
     ],
-    "units": [
-      {
-        "id": "utility-bills",
-        "label": "Utility bills",
-        "stage": "settle",
-        "after": [],
-        "outcome": "ran"
-      }
-    ],
+    "units": {},
     "result": {
       "santander": null,
       "lider": null,
       "activity": false
     }
   },
-  "solo shipments, nothing asked": {
-    "calls": [
-      "track:shipments"
-    ],
-    "notes": [],
-    "labels": [
-      "shipments: Track shipments"
-    ],
-    "units": [
-      {
-        "id": "shipments",
-        "label": "Shipments",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran"
-      }
-    ],
-    "result": {
-      "santander": null,
-      "lider": null,
-      "activity": false
-    }
-  },
+  "solo shipments, nothing asked": "same as «solo shipments»",
   "solo metlife-read, nothing asked": {
     "calls": [],
     "notes": [
       "=== MetLife read (skipped — the server did not ask for it)"
     ],
     "labels": [],
-    "units": [
-      {
-        "id": "metlife-read",
-        "label": "MetLife portal",
-        "stage": "settle",
-        "after": [],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "MetLife read",
-            "reason": "the server did not ask for it"
-          }
-        ]
-      }
-    ],
+    "units": {
+      "metlife-read": "ran; skipped MetLife read"
+    },
     "result": {
       "santander": null,
       "lider": null,
       "activity": false
     }
   },
-  "solo fintual-wallet, nothing asked": {
-    "calls": [
-      "import:fintual-wallet --apply"
-    ],
-    "notes": [],
-    "labels": [
-      "fintual-wallet: Fintual wallet interest (apply)"
-    ],
-    "units": [
-      {
-        "id": "fintual-wallet",
-        "label": "Fintual wallet",
-        "stage": "settle",
-        "after": [],
-        "outcome": "ran"
-      }
-    ],
-    "result": {
-      "santander": null,
-      "lider": null,
-      "activity": false
-    }
-  },
+  "solo fintual-wallet, nothing asked": "same as «solo fintual-wallet»",
   "solo santander-promos, nothing asked": {
     "calls": [],
     "notes": [
       "=== Santander promotions (skipped — read today)"
     ],
     "labels": [],
-    "units": [
-      {
-        "id": "santander-promos",
-        "label": "Santander promotions",
-        "stage": "start",
-        "after": [],
-        "outcome": "ran",
-        "skipped": [
-          {
-            "label": "Santander promotions",
-            "reason": "read today"
-          }
-        ]
-      }
-    ],
+    "units": {
+      "santander-promos": "ran; skipped Santander promotions"
+    },
     "result": {
       "santander": null,
       "lider": null,

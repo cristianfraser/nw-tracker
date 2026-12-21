@@ -1,6 +1,6 @@
 import { parsedStatements, type ParsedRecord } from "./test/parsedStatementRecords.js";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { jsonOwnedClosesForAccount, santanderJsonSourcePdf, statementSourceOwnerForClose } from "./ccStatementJsonSource.js";
 import { importStatementDocuments } from "./cards/statementLinePlanApply.js";
 import { db } from "./db.js";
@@ -9,7 +9,7 @@ import type { CardStatementCurrency, CardStatementLine } from "nw-tracker-contra
 import { VITEST_SANTANDER_CC_MASTER_NOTES } from "./test/vitestDbSeed.js";
 
 // Card writes here re-stamp the owed walk; put every card's marks, anchors and billing snapshots back.
-const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerivedCardState = snapshotCardDerivedTables();
 afterAll(() => restoreDerivedCardState());
 
 /**

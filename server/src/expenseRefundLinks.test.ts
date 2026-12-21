@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { applyListing, listingCard, listingLine } from "./test/cardListingPayloads.js";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { insertLines } from "./cards/lineWrites.js";
 import { annulOpenBucketLines } from "./ccAnnulledPurchases.js";
@@ -14,7 +14,7 @@ import { buildFlowsExpenseLines } from "./flowsExpenses.js";
 import { storePaymentProcessorReceipts } from "./paymentProcessorReceipts.js";
 import { toWireExpenseLine } from "./wireExpenseLine.js";
 
-const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerivedCardState = snapshotCardDerivedTables();
 afterAll(() => restoreDerivedCardState());
 
 const PRINCIPAL = 71_300;

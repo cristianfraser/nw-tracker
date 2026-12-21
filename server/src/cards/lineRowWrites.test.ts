@@ -8,10 +8,10 @@ import { minorAmountSql } from "../moneySql.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "../db.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
-import { snapshotTables } from "../test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "../test/snapshotTables.js";
 import { cardLineStatesRow, foldCardLineFlowInto, restateCardLineRow, type StoredCardLine } from "./lineRowWrites.js";
 
-const restoreDerived = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerived = snapshotCardDerivedTables();
 
 describe("restateCardLineRow / foldCardLineFlowInto", () => {
   let card = 0;

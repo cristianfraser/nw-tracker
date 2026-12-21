@@ -35,7 +35,7 @@ import { creditCardGroupLedgerResponse } from "./creditCardGroupLedger.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { buildAccountDetailBundle, cachedAccountDetailBundle } from "./accountDetailBundle.js";
 
 afterAll(() => clearAggregationCache());
@@ -288,7 +288,7 @@ function ccLedgerPayloadsUncached(): Map<string, string> {
 
 describe("card ledger caches", () => {
   it("serve the uncached build, before and after a card write", () => {
-    const restoreCardTables = snapshotTables(["valuations", "cc_billing_month_metrics", "cc_owed_anchors"]);
+    const restoreCardTables = snapshotCardDerivedTables();
     clearAggregationCache();
     const masterId = listCreditCardMasterAccountIds()[0];
     expect(masterId).toBeDefined();

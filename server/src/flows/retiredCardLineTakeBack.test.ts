@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "../db.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
-import { snapshotTables } from "../test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "../test/snapshotTables.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
 import { cardLineWrite, deleteLines, insertLines } from "../cards/lineWrites.js";
 import { resolveCcExpensePurchaseKey } from "../ccExpenseCategories.js";
@@ -17,7 +17,7 @@ import { expenseKeyParts } from "./flowKeyResolve.js";
  * A card line written as a new arrival under the document key of a line this card deleted takes the
  * deleted line's retired flow back (`takeBackRetiredCardLineFlow`): its note and arrival with it.
  */
-const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerivedCardState = snapshotCardDerivedTables();
 afterAll(() => restoreDerivedCardState());
 
 

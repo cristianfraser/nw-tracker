@@ -30,7 +30,7 @@ import { billingMonthForManualLedgerPurchase, lastPdfBillingMonthForAccount } fr
 import { ymCompare } from "./calendarMonth.js";
 import { listCcStatementsForAccount } from "./ccStatementsDb.js";
 import * as chileDate from "./chileDate.js";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
 import { facturadoOtherStreamIn } from "./ccBillingViews.js";
 import { importCcListingLines } from "./accountImports.js";
@@ -40,7 +40,7 @@ import { listingLineFromCardListingLine } from "./cardListingLines.js";
 // which upserts valuations (a today-dated row + restated month-ends) via
 // upsertCreditCardValuationsFromLedger. Deleting the purchase + recomputing balances doesn't
 // undo those valuation writes, so snapshot valuations and restore exact rows in afterAll.
-const restoreValuations = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreValuations = snapshotCardDerivedTables();
 afterAll(() => restoreValuations());
 
 

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { insertLines } from "./cards/lineWrites.js";
 import { resolveCcExpensePurchaseKey } from "./ccExpenseCategories.js";
@@ -13,7 +13,7 @@ import {
   undoManualAnnulledPurchase,
 } from "./ccAnnulledPurchaseManual.js";
 
-const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerivedCardState = snapshotCardDerivedTables();
 afterAll(() => restoreDerivedCardState());
 
 describe("manual annulled purchases", () => {

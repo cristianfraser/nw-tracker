@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { accountValueAt } from "./accountValue.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { writeCcOwedAnchor } from "./ccCreditCardValuations.js";
@@ -24,10 +25,9 @@ import { toMinorIn } from "./displayUnits.js";
  */
 
 const TODAY = chileCalendarTodayYmd();
-const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-const PURCHASE = addDays(TODAY, -3);
-const BETWEEN = addDays(TODAY, -2);
-const BEFORE = addDays(TODAY, -5);
+const PURCHASE = addDaysIso(TODAY, -3);
+const BETWEEN = addDaysIso(TODAY, -2);
+const BEFORE = addDaysIso(TODAY, -5);
 const UNITS = ["clp", "usd", "eur"] as const;
 const KEY = "vitest-walk-from-opening";
 

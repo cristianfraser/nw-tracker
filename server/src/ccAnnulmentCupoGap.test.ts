@@ -24,9 +24,9 @@ import { annulledOwedAtYmd } from "./ccAnnulledPurchasesRead.js";
 import { bucketLinePurchaseIso, listOpenBucketLines } from "./ccFeedCuotaPurchases.js";
 import { webPasteLineDedupeKey, type CcListingLine } from "./ccWebPasteParse.js";
 import { applyLinePlan } from "./cards/lineWrites.js";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 
-const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerivedCardState = snapshotCardDerivedTables();
 
 const LAST4 = "9977";
 const CARD_GROUP = "santander";

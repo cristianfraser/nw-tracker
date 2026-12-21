@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { accountTodayValue, todayValueInUnit } from "./accountTodayValue.js";
 import { accountValueAt } from "./accountValue.js";
@@ -26,16 +27,15 @@ import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaste
 
 const TODAY = chileCalendarTodayYmd();
 const UNITS = ["clp", "usd", "eur"] as const;
-const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const monthBefore = (ymd: string) => {
   const [y, m, d] = ymd.split("-").map(Number) as [number, number, number];
   const lastDay = new Date(Date.UTC(y, m - 1, 0)).getUTCDate();
   return new Date(Date.UTC(y, m - 2, Math.min(d, lastDay))).toISOString().slice(0, 10);
 };
-const CLOSE_2 = addDays(`${TODAY.slice(0, 7)}-01`, -1);
+const CLOSE_2 = addDaysIso(`${TODAY.slice(0, 7)}-01`, -1);
 const CLOSE_1 = monthBefore(CLOSE_2);
-const PAYMENT_DAY = addDays(CLOSE_1, 10);
+const PAYMENT_DAY = addDaysIso(CLOSE_1, 10);
 const KEY = "vitest-frame-edges";
 
 function line(currency: string, day: string, merchant: string, amount: number, kind: CardCanonicalLine["kind"], id: string): CardCanonicalLine {
@@ -82,7 +82,7 @@ function statement(o: {
     close: ddmm(o.close),
     period_from: ddmm(o.from),
     period_to: ddmm(o.close),
-    pay_by: ddmm(addDays(o.close, 25)),
+    pay_by: ddmm(addDaysIso(o.close, 25)),
     card_last4: o.last4,
     card_product: "Vitest",
     currency: o.currency,
@@ -137,15 +137,15 @@ beforeAll(() => {
   const atl = (currency: string, close: string, from: string, saldo: number, paid: number, facturado: number, lines: CardCanonicalLine[]) =>
     statement({ cardGroup: "ATLANTIC", last4: "7713", currency, close, from, saldoAnterior: saldo, paid, facturado, lines });
   importStatements([
-    atl("usd", CLOSE_1, addDays(CLOSE_1, -29), 0, 0, 50, [line("usd", addDays(CLOSE_1, -10), "DINER VITEST", 50, "card_purchase", `${k}|usd|1|0`)]),
-    atl("eur", CLOSE_1, addDays(CLOSE_1, -29), 0, 0, 100, [line("eur", addDays(CLOSE_1, -9), "HOTEL VITEST", 100, "card_purchase", `${k}|eur|1|0`)]),
-    atl("usd", CLOSE_2, addDays(CLOSE_1, 1), 50, 50, 20, [
+    atl("usd", CLOSE_1, addDaysIso(CLOSE_1, -29), 0, 0, 50, [line("usd", addDaysIso(CLOSE_1, -10), "DINER VITEST", 50, "card_purchase", `${k}|usd|1|0`)]),
+    atl("eur", CLOSE_1, addDaysIso(CLOSE_1, -29), 0, 0, 100, [line("eur", addDaysIso(CLOSE_1, -9), "HOTEL VITEST", 100, "card_purchase", `${k}|eur|1|0`)]),
+    atl("usd", CLOSE_2, addDaysIso(CLOSE_1, 1), 50, 50, 20, [
       line("usd", PAYMENT_DAY, "PAGO", -50, "card_payment", `${k}|usd|2|0`),
-      line("usd", addDays(CLOSE_2, -6), "TAXI VITEST", 20, "card_purchase", `${k}|usd|2|1`),
+      line("usd", addDaysIso(CLOSE_2, -6), "TAXI VITEST", 20, "card_purchase", `${k}|usd|2|1`),
     ]),
-    atl("eur", CLOSE_2, addDays(CLOSE_1, 1), 100, 100, 40, [
+    atl("eur", CLOSE_2, addDaysIso(CLOSE_1, 1), 100, 100, 40, [
       line("eur", PAYMENT_DAY, "PAGO", -100, "card_payment", `${k}|eur|2|0`),
-      line("eur", addDays(CLOSE_2, -4), "MUSEUM VITEST", 40, "card_purchase", `${k}|eur|2|1`),
+      line("eur", addDaysIso(CLOSE_2, -4), "MUSEUM VITEST", 40, "card_purchase", `${k}|eur|2|1`),
     ]),
   ]);
 
@@ -157,11 +157,11 @@ beforeAll(() => {
       last4: "7714",
       currency: "eur",
       close: CLOSE_2,
-      from: addDays(CLOSE_1, 1),
+      from: addDaysIso(CLOSE_1, 1),
       saldoAnterior: 0,
       paid: 0,
       facturado: 60,
-      lines: [line("eur", addDays(CLOSE_2, -3), "BAKERY VITEST", 60, "card_purchase", `${KEY}|euronova|1|0`)],
+      lines: [line("eur", addDaysIso(CLOSE_2, -3), "BAKERY VITEST", 60, "card_purchase", `${KEY}|euronova|1|0`)],
     }),
   ]);
   clearAggregationCache();

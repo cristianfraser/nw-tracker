@@ -1,5 +1,6 @@
 import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { accountValueAt } from "./accountValue.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -45,7 +46,6 @@ import { toMinorIn } from "./displayUnits.js";
 const NOTE = "vitest-atlantic-plans";
 const TODAY = chileCalendarTodayYmd();
 const UNITS = ["clp", "usd", "eur"] as const;
-const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const ym = (iso: string) => iso.slice(0, 7);
 const monthBefore = (ymd: string) => {
@@ -58,17 +58,17 @@ const monthAdd = (month: string, n: number) => {
   const t = y * 12 + (m - 1) + n;
   return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
 };
-const monthEndOf = (month: string) => addDays(`${monthAdd(month, 1)}-01`, -1);
+const monthEndOf = (month: string) => addDaysIso(`${monthAdd(month, 1)}-01`, -1);
 
 // Three closes one calendar month apart, the last on last month's last day; the open cycle is this month.
-const C3 = addDays(`${ym(TODAY)}-01`, -1);
+const C3 = addDaysIso(`${ym(TODAY)}-01`, -1);
 const C2 = monthBefore(C3);
 const C1 = monthBefore(C2);
 const OPEN_DAY = `${ym(TODAY)}-01`;
-const PA = addDays(C1, -15);
-const PB = addDays(C2, 5);
-const P1 = addDays(C1, 10);
-const P2 = addDays(C2, 10);
+const PA = addDaysIso(C1, -15);
+const PB = addDaysIso(C2, 5);
+const P1 = addDaysIso(C1, 10);
+const P2 = addDaysIso(C2, 10);
 const M0 = ym(TODAY);
 
 let card = 0;
@@ -110,7 +110,7 @@ function statement(close: string, from: string, saldoAnterior: number, paid: num
     close: ddmm(close),
     period_from: ddmm(from),
     period_to: ddmm(close),
-    pay_by: ddmm(addDays(close, 25)),
+    pay_by: ddmm(addDaysIso(close, 25)),
     card_last4: "7704",
     card_product: "Vitest",
     currency: "usd",
@@ -125,8 +125,8 @@ function statement(close: string, from: string, saldoAnterior: number, paid: num
       compras_cargos: null,
       monto_facturado: null,
       deuda_total: roundToCurrency(saldoAnterior - paid + facturado, "usd"),
-      next_period_from: ddmm(addDays(close, 1)),
-      next_period_to: ddmm(monthEndOf(ym(addDays(close, 1)))),
+      next_period_from: ddmm(addDaysIso(close, 1)),
+      next_period_to: ddmm(monthEndOf(ym(addDaysIso(close, 1)))),
     },
     lines,
   };
@@ -147,17 +147,17 @@ beforeAll(() => {
   card = createTempCardMaster({ issuer: "atlantic", last4: "7704", key: NOTE });
   db.prepare(`INSERT INTO credit_card_cupos (account_id, currency, amount_minor) VALUES (?, 'usd', ?)`).run(card, toMinorIn(5000, "usd"));
   importStatements([
-    statement(C1, addDays(C1, -29), 0, 0, 127.26, [A(1), line(addDays(C1, -10), "DINER VITEST", 50, "card_purchase", `${NOTE}|1|1`)]),
-    statement(C2, addDays(C1, 1), 127.26, 127.26, 97.26, [
+    statement(C1, addDaysIso(C1, -29), 0, 0, 127.26, [A(1), line(addDaysIso(C1, -10), "DINER VITEST", 50, "card_purchase", `${NOTE}|1|1`)]),
+    statement(C2, addDaysIso(C1, 1), 127.26, 127.26, 97.26, [
       line(P1, "PAGO", -127.26, "card_payment", `${NOTE}|2|0`),
       A(2),
-      line(addDays(C2, -6), "TAXI VITEST", 20, "card_purchase", `${NOTE}|2|1`),
+      line(addDaysIso(C2, -6), "TAXI VITEST", 20, "card_purchase", `${NOTE}|2|1`),
     ]),
   ]);
   // Plan B by hand, in the third cycle; the third statement prints its cuota 1 and takes it over.
   createManualCcInstallmentPurchase(card, { purchase_date: PB, total_amount: 150, cuotas_totales: 3, merchant: "ARMCHAIR VITEST", card_group: "ATLANTIC" });
   importStatements([
-    statement(C3, addDays(C2, 1), 97.26, 97.26, 127.26, [
+    statement(C3, addDaysIso(C2, 1), 97.26, 97.26, 127.26, [
       line(P2, "PAGO", -97.26, "card_payment", `${NOTE}|3|0`),
       A(3),
       cuotaLine(PB, "ARMCHAIR VITEST", 150, 1, 3, 50, 150, "0,00 %", `${NOTE}|B|1`),
@@ -247,11 +247,11 @@ describe("cuota plans on a dollar card", () => {
 
   it("walks the plan debt in dollars, retiring each billed cuota on the dollar payment of its facturación", () => {
     const [beforeClose, afterClose, beforePay, paid, midCycle, atC3] = ccInstallmentDebtDailyFrame(card, [
-      addDays(C1, -1),
+      addDaysIso(C1, -1),
       C1,
-      addDays(P1, -1),
+      addDaysIso(P1, -1),
       P1,
-      addDays(C2, 4),
+      addDaysIso(C2, 4),
       C3,
     ])!;
     expect(beforeClose).toBe(300);
@@ -276,7 +276,7 @@ describe("cuota plans on a dollar card", () => {
     // The owed walk holds a plan's whole total (interest included) from its purchase day: 309,04
     // + 50 + 20 + 150 − 127,26 − 97,26.
     expect(ccOwedByCurrencyAtYmd(card, C3)!.owed).toEqual({ usd: 304.52 });
-    expect(ccOwedByCurrencyAtYmd(card, addDays(C2, 4))!.owed).toEqual({ usd: 251.78 });
+    expect(ccOwedByCurrencyAtYmd(card, addDaysIso(C2, 4))!.owed).toEqual({ usd: 251.78 });
     for (const unit of UNITS) {
       const digits = unit === "clp" ? 0 : 6;
       const value = (owed: number, day: string) => (unit === "usd" ? owed : convertValue(owed, "usd", unit, day, "debt")!);

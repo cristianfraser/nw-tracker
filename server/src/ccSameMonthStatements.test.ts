@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonicalStatement } from "nw-tracker-contracts";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { applyCanonicalCardStatements } from "./ccParsedStatementsApply.js";
@@ -17,7 +18,6 @@ import { wipeVitestCcFixtureData } from "./test/vitestDbSeed.js";
 const IMPORT_KEY = "credit_card_master|euronova|vitest-same-month";
 const LAST4 = "4405";
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
-const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 // Both closes in March 2025: the 1st and the 31st.
 const CLOSE_EARLY = "2025-03-01";
@@ -27,9 +27,9 @@ const SAME_MONTH = /two different statements of one currency close in the same b
 function statement(close: string, amount: number): CardCanonicalStatement {
   const line = {
     kind: "card_purchase",
-    transaction_date: addDays(close, -5),
+    transaction_date: addDaysIso(close, -5),
     posting_date: null,
-    printed_transaction_date: ddmm(addDays(close, -5)),
+    printed_transaction_date: ddmm(addDaysIso(close, -5)),
     printed_posting_date: null,
     merchant: `VITEST SAME MONTH ${close}`,
     description: `VITEST SAME MONTH ${close}`,
@@ -45,7 +45,7 @@ function statement(close: string, amount: number): CardCanonicalStatement {
       line_id: `vitest-same-month|${close}`,
       dedupe_key: `vitest-same-month|${close}`,
       section: "international_usd",
-      raw_text: `${ddmm(addDays(close, -5))} VITEST`,
+      raw_text: `${ddmm(addDaysIso(close, -5))} VITEST`,
       duplicate_across_statements: false,
     },
   } as CardCanonicalLine;
@@ -53,9 +53,9 @@ function statement(close: string, amount: number): CardCanonicalStatement {
     document: `vitest-same-month-${close}.pdf`,
     card_group: "EURONOVA",
     close: ddmm(close),
-    period_from: ddmm(addDays(close, -29)),
+    period_from: ddmm(addDaysIso(close, -29)),
     period_to: ddmm(close),
-    pay_by: ddmm(addDays(close, 25)),
+    pay_by: ddmm(addDaysIso(close, 25)),
     card_last4: LAST4,
     card_product: "Euronova Classic",
     currency: "eur",
@@ -67,8 +67,8 @@ function statement(close: string, amount: number): CardCanonicalStatement {
       compras_cargos: amount,
       monto_facturado: amount,
       deuda_total: amount,
-      next_period_from: ddmm(addDays(close, 1)),
-      next_period_to: ddmm(addDays(close, 30)),
+      next_period_from: ddmm(addDaysIso(close, 1)),
+      next_period_to: ddmm(addDaysIso(close, 30)),
     },
     lines: [line],
   };

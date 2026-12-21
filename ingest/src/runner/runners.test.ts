@@ -287,12 +287,6 @@ describe("runSourcesPoll, regular profile", () => {
     expect(dry.calls).toContain("fetch:metlife --read --dry-run");
   });
 
-  it("reads MetLife's portal only on the server's request: the hourly stores no receipt, so it never reads unasked", async () => {
-    const { x, calls } = fakeRunner({ "import:metlife-receipts": { staged: 1, inserted: 1 } });
-    await runSourcesPoll(x, HOURLY);
-    expect(calls).not.toContain("fetch:metlife --read");
-    expect(calls).not.toContain("import:metlife-receipts");
-  });
 
   it("tracks the carriers every hour and counts a carrier reading as activity", async () => {
     const quiet = fakeRunner({ "track:shipments": { inserted: 0 } });

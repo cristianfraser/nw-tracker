@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { insertLines } from "./cards/lineWrites.js";
 import type { CcListingParseResult } from "./ccWebPasteParse.js";
-import { snapshotTables } from "./test/snapshotTables.js";
+import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
 import {
@@ -25,7 +25,7 @@ const plantFinancingPayment = (accountId: number, parsed: CcListingParseResult) 
   insertLines(accountId, parsed, "cc_financing_payment");
 };
 
-const restoreDerivedCardState = snapshotTables(["valuations", "cc_owed_anchors", "cc_billing_month_metrics"]);
+const restoreDerivedCardState = snapshotCardDerivedTables();
 afterAll(() => restoreDerivedCardState());
 
 const TAG = "vitest-fin-paidcard";
