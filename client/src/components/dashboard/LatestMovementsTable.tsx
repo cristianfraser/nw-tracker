@@ -1,7 +1,15 @@
 import { memo, startTransition, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from "react";
 import { HeadingLink } from "../ui/HeadingLink";
-import { useTranslation } from "../../i18n";
-import type { CcExpenseBigGroupDto, CcExpenseCategoryDto, LatestCardPayment, LatestIncomeMovement, LatestMovementsResponse } from "../../types";
+import { flowTypeNameText, shownNameText, useTranslation } from "../../i18n";
+import { formatInstrumentUnits } from "../../format";
+import type {
+  CcExpenseBigGroupDto,
+  CcExpenseCategoryDto,
+  LatestCardPayment,
+  LatestIncomeMovement,
+  LatestLedgerMovement,
+  LatestMovementsResponse,
+} from "../../types";
 import { PageGridTile } from "../layout/PageGridTile";
 import {
   CreditCardExpenseLinesTable,
@@ -65,6 +73,52 @@ function IncomeMovementRow({ on, income, flow }: { on: string; income: LatestInc
         />
       }
       amount={<MoneyAmount money={income} direction={flow.direction} />}
+      flow={flow}
+    />
+  );
+}
+
+/**
+ * A ledger movement no other row shows (a trade, a dividend, a pension credit, a transfer between
+ * own accounts, a conversion): the account it moved on, its type as a pill, «from → to» for a
+ * transfer and its note, the amount in its own currency with the units it moved.
+ */
+export function LedgerMovementRow({ on, movement, flow }: { on: string; movement: LatestLedgerMovement; flow: ExpenseRowFlow }) {
+  const accounts = movement.from ? `${movement.from.name} → ${movement.to.name}` : movement.to.name;
+  const units = movement.units_delta != null ? formatInstrumentUnits(movement.units_delta, "shares") : null;
+  return (
+    <ExpenseListStaticRow
+      origin={
+        <ExpenseOriginIcon
+          origin={{ kind: "checking", account_name: (movement.from ?? movement.to).name, card_last4: null, additional: false }}
+        />
+      }
+      date={on}
+      pills={
+        <PillPicker
+          readOnly
+          value={{ key: movement.flow_type, label: flowTypeNameText(movement.flow_type_name) }}
+          emptyLabel=""
+          options={[]}
+          onSelect={() => undefined}
+          onClear={() => undefined}
+          clearLabel=""
+          ariaLabel=""
+        />
+      }
+      vendor={
+        <ExpenseVendorLabel
+          source={{ name: { kind: "text", text: accounts } }}
+          note={movement.name ? shownNameText(movement.name) : null}
+          className={expenseListVendorClassName}
+        />
+      }
+      amount={
+        <>
+          <MoneyAmount money={movement} direction={flow.direction} />
+          {units ? <sup className={styles.units}>{units}</sup> : null}
+        </>
+      }
       flow={flow}
     />
   );
@@ -229,16 +283,16 @@ export const LatestMovementsTable = memo(function LatestMovementsTable({
   // The rows are built once per shown snapshot (and display preferences, below): the store update that delivers a new window
   // re-renders this tile before the deferred render does, and that pass must not rebuild the rows
   // on screen (it is the part of a window landing that a scroll cannot get past).
-  const items = useMemo((): ExpenseListItem[] => rows.flatMap((r): ExpenseListItem[] => {
-    // Ledger movement rows (trades, dividends, pension credits, own transfers) are drawn from
-    // phase F2 of docs/latest-movements-flow-first-plan.md; until then the list leaves them out.
-    if (r.kind === "movement") return [];
-    const flow: ExpenseRowFlow = { direction: r.direction, credit_kind: r.credit_kind, pays_debt: r.pays_debt };
-    if (r.kind === "expense") return [{ kind: "expense", on: r.on, line: r.line, flow, arrivalKey: r.arrival_key }];
-    if (r.kind === "income") {
-      return [{ kind: "custom", key: r.income.key, arrivalKey: r.arrival_key, node: <IncomeMovementRow on={r.on} income={r.income} flow={flow} /> }];
+  const items = useMemo((): ExpenseListItem[] => rows.map((r): ExpenseListItem => {
+    const flow: ExpenseRowFlow = { direction: r.direction, credit_kind: r.credit_kind, pays_debt: r.pays_debt, neutral_tone: r.neutral_tone };
+    if (r.kind === "movement") {
+      return { kind: "custom", key: r.movement.key, arrivalKey: r.arrival_key, node: <LedgerMovementRow on={r.on} movement={r.movement} flow={flow} /> };
     }
-    return [{
+    if (r.kind === "expense") return { kind: "expense", on: r.on, line: r.line, flow, arrivalKey: r.arrival_key };
+    if (r.kind === "income") {
+      return { kind: "custom", key: r.income.key, arrivalKey: r.arrival_key, node: <IncomeMovementRow on={r.on} income={r.income} flow={flow} /> };
+    }
+    return {
       kind: "custom",
       key: r.payment.key,
       arrivalKey: r.arrival_key,
@@ -252,7 +306,7 @@ export const LatestMovementsTable = memo(function LatestMovementsTable({
           unit={unit}
         />
       ),
-    }];
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- preferences: the income and payment rows built here format at render.
   }), [rows, data, unit, preferences]);
   // `preferences` stands for what the rows format with (language, number format, chart style): a

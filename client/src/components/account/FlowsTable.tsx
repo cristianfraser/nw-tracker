@@ -1,6 +1,6 @@
 import { Input } from "@crfrsr/ui";
 import { cn } from "../../cn";
-import { shownNameText, useTranslation } from "../../i18n";
+import { flowTypeNameText, shownNameText, useTranslation } from "../../i18n";
 import { resolveNavTreeLabel } from "../../sidebarNavFromApi";
 import type { FlowsApiRow, FlowsFilterOptions } from "../../types";
 import { formatInstrumentUnits, formatMoney } from "../../format";
@@ -168,11 +168,14 @@ export function FlowsTable(props: FlowsTableProps) {
             aria-label={t("flows.filters.type")}
           >
             <option value="">{t("flows.filters.allTypes")}</option>
-            {opts.types.map((tp) => (
-              <option key={tp.value} value={tp.value}>
-                {tp.label}
-              </option>
-            ))}
+            {opts.types
+              .map((tp) => ({ value: tp.value, label: flowTypeNameText(tp.name) }))
+              .sort((a, b) => a.label.localeCompare(b.label))
+              .map((tp) => (
+                <option key={tp.value} value={tp.value}>
+                  {tp.label}
+                </option>
+              ))}
           </select>
         ) : null}
 
@@ -297,7 +300,7 @@ export function FlowsTable(props: FlowsTableProps) {
   const items: FlowRowItem[] = rows.map((row) => ({
     key: row.key,
     date: row.occurred_on,
-    type: row.flow_type_label,
+    type: flowTypeNameText(row.flow_type_name),
     accounts: flowAccountsCell(showAccountColumn ? "group" : "account", row),
     amount: formatMovementAmount(row),
     units: showUnitsColumn ? formatFlowUnits(row, unitsKind) : null,

@@ -1,3 +1,4 @@
+import type { FlowTypeName } from "./flowTypeNames.js";
 import type { RegimeSimulationErrorCode, SimulatedPayslipSegmentDto } from "./incomeRegimes.js";
 import type { PaymentProcessorSlug } from "./paymentProcessors.js";
 import type { DTO_SCHEMA_VERSIONS } from "./schemaVersions.js";
@@ -1560,7 +1561,7 @@ export interface LatestLedgerMovement {
   movement_id: number;
   /** The flows table's type (`movementFlowTypeFromRow`, `internalTransferFlowType` for a transfer) and its label. */
   flow_type: string;
-  flow_type_label: string;
+  flow_type_name: FlowTypeName;
   /** The stored kind (`movements.flow_kind`); null on a plain movement. */
   flow_kind: string | null;
   /** A transfer's origin; null on a single-leg movement. */

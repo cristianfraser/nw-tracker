@@ -6,7 +6,8 @@ import {
   DEPOSIT_FLOW_KIND_TRASPASO,
 } from "./depositFlowKind.js";
 import { compareFlowRowsForDisplay } from "./brokerageFlowMovement.js";
-import { internalTransferFlowType, type MovementFlowType } from "./movementFlowType.js";
+import type { FlowTypeName } from "nw-tracker-contracts/dto/flowTypeNames";
+import { flowTypeSearchText, internalTransferFlowType, type MovementFlowType } from "./movementFlowType.js";
 import {
   listAccountMovementsForApi,
   listAccountMovementsForApiBulk,
@@ -66,7 +67,7 @@ export type FlowsBucketOption = {
 
 export type FlowsFilterOptions = {
   years: string[];
-  types: { value: string; label: string }[];
+  types: { value: string; name: FlowTypeName }[];
   /** Non-empty only for multi-account (group) flows. */
   accounts: { id: number; name: string }[];
   /** Portfolio buckets present in the rows; non-empty only for multi-account (group) flows. */
@@ -208,13 +209,19 @@ function withShownNames(rows: RawFlowsApiRow[]): FlowsApiRow[] {
 
 function buildFilterOptions(all: FlowsApiRow[], isMultiAccount: boolean): FlowsFilterOptions {
   const yearsSet = new Set<string>();
-  const typesMap = new Map<string, string>(); // flow_type → label
+  const typesMap = new Map<string, FlowTypeName>(); // flow_type → name
   const accountsMap = new Map<number, string>(); // id → name
   const bucketSlugsSet = new Set<string>();
 
   for (const r of all) {
     yearsSet.add(r.occurred_on.slice(0, 4));
-    typesMap.set(r.flow_type, r.flow_type_label);
+    // One option per type; rows of a type naming different currencies (deposits in pesos and in
+    // dollars) leave the option without them.
+    const seen = typesMap.get(r.flow_type);
+    if (seen == null) typesMap.set(r.flow_type, r.flow_type_name);
+    else if (seen.currency !== r.flow_type_name.currency || seen.counter_currency !== r.flow_type_name.counter_currency) {
+      typesMap.set(r.flow_type, { key: seen.key, currency: null, counter_currency: null });
+    }
     if (isMultiAccount) {
       accountsMap.set(r.account_id, r.account_name);
       if (r.bucket_slug != null) bucketSlugsSet.add(r.bucket_slug);
@@ -227,9 +234,8 @@ function buildFilterOptions(all: FlowsApiRow[], isMultiAccount: boolean): FlowsF
 
   return {
     years: [...yearsSet].sort((a, b) => b.localeCompare(a)), // newest year first
-    types: [...typesMap.entries()]
-      .map(([value, label]) => ({ value, label }))
-      .sort((a, b) => a.label.localeCompare(b.label)),
+    // Ordered by the client, once worded in the UI language.
+    types: [...typesMap.entries()].map(([value, name]) => ({ value, name })),
     accounts: isMultiAccount
       ? [...accountsMap.entries()]
           .map(([id, name]) => ({ id, name }))
@@ -260,7 +266,7 @@ export function applyFlowFilters(rows: FlowsApiRow[], filters: FlowsFilters): Fl
     }
     if (filters.q) {
       const q = filters.q.toLowerCase();
-      const haystack = [r.note, r.name ? shownNameSearchText(r.name) : null, r.account_name, r.counterpart_account_name, r.flow_type_label]
+      const haystack = [r.note, r.name ? shownNameSearchText(r.name) : null, r.account_name, r.counterpart_account_name, flowTypeSearchText(r.flow_type_name)]
         .filter(Boolean)
         .join("\n")
         .toLowerCase();

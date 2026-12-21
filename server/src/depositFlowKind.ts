@@ -25,17 +25,6 @@ export function isDepositFlowKind(flowKind: string | null | undefined): flowKind
   );
 }
 
-export function depositFlowKindLabel(kind: DepositFlowKind): string {
-  switch (kind) {
-    case DEPOSIT_FLOW_KIND_PERSONAL:
-      return "Depósito";
-    case DEPOSIT_FLOW_KIND_STATE:
-      return "Aporte estatal";
-    case DEPOSIT_FLOW_KIND_TRASPASO:
-      return "Traspaso bonificación (otra Institución)";
-  }
-}
-
 /** Normalize Fintual `Medio` for matching (lowercase, no accents, spaces → `_`). */
 export function normalizeFintualMedio(medio: string): string {
   return foldAccents(medio.trim().toLowerCase())

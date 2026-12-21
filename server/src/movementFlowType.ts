@@ -1,14 +1,10 @@
+import { flowTypeNameWords, type FlowTypeName } from "nw-tracker-contracts/dto/flowTypeNames";
 import {
   DEPOSIT_FLOW_KIND_PERSONAL,
-  DEPOSIT_FLOW_KIND_STATE,
-  DEPOSIT_FLOW_KIND_TRASPASO,
-  depositFlowKindLabel,
   isDepositFlowKind,
   type DepositFlowKind,
 } from "./depositFlowKind.js";
 import {
-  BROKERAGE_FLOW_KIND_LABELS,
-  type CurrencyNamedFlowKind,
   isBrokerageFlowKind,
   type BrokerageFlowKind,
 } from "./brokerageFlowMovement.js";
@@ -60,31 +56,29 @@ export function internalTransferFlowType(
   originLegType: MovementFlowType,
   currency: string,
   counterCurrency: string | null
-): { flow_type: string; flow_type_label: string } {
+): { flow_type: string; flow_type_name: FlowTypeName } {
   if (originLegType !== "withdrawal") {
     return {
       flow_type: originLegType,
-      flow_type_label: movementFlowTypeLabel(originLegType, { currency, counter_currency: counterCurrency }),
+      flow_type_name: movementFlowTypeName(originLegType, { currency, counter_currency: counterCurrency }),
     };
   }
   if (counterCurrency != null && counterCurrency !== currency) {
-    return { flow_type: "internal_fx_exchange", flow_type_label: "Cambio de divisas" };
+    return {
+      flow_type: "internal_fx_exchange",
+      flow_type_name: { key: "internal_fx_exchange", currency: null, counter_currency: null },
+    };
   }
-  return { flow_type: `internal_transfer_${currency}`, flow_type_label: `Traspaso ${currency.toUpperCase()}` };
+  return {
+    flow_type: `internal_transfer_${currency}`,
+    flow_type_name: { key: "internal_transfer", currency: currencyCode(currency), counter_currency: null },
+  };
 }
 
 function isMortgageFlowKind(flowKind: string | null | undefined): flowKind is MortgageFlowKind {
   return (
     flowKind === FLOW_KIND_PAGO_CUOTA_HIPOTECARIO ||
     flowKind === FLOW_KIND_PREPAGO_PARCIAL_HIPOTECARIO
-  );
-}
-
-function isDepositMovementFlowType(flowType: MovementFlowType): flowType is DepositFlowKind {
-  return (
-    flowType === DEPOSIT_FLOW_KIND_PERSONAL ||
-    flowType === DEPOSIT_FLOW_KIND_STATE ||
-    flowType === DEPOSIT_FLOW_KIND_TRASPASO
   );
 }
 
@@ -126,25 +120,27 @@ export type MovementCurrencies = { currency: string; counter_currency: string | 
 const currencyCode = (c: string): string => c.toUpperCase();
 
 /**
- * A flow type's label. A label that names a currency takes it from the movement, never from the
- * kind's name: «Depósito CLP», «Retiro USD», «Compra USD / Venta CLP» are the codes the row
- * carries, so another currency needs no new label.
+ * A flow type's name (`FlowTypeName`, worded by the client). A name that names a currency takes it
+ * from the movement, never from the kind's name: «Depósito CLP», «Retiro USD», «Compra USD / Venta
+ * CLP» are the codes the row carries, so another currency needs no new key.
  */
-export function movementFlowTypeLabel(flowType: MovementFlowType, currencies: MovementCurrencies): string {
+export function movementFlowTypeName(flowType: MovementFlowType, currencies: MovementCurrencies): FlowTypeName {
   const own = currencyCode(currencies.currency);
   switch (flowType) {
     case "deposit":
-      return `Depósito ${own}`;
     case "withdrawal":
-      return `Retiro ${own}`;
+      return { key: flowType, currency: own, counter_currency: null };
     case "fx_purchase":
-      return `Compra ${currencyCode(currencies.counter_currency ?? currencies.currency)}`;
-    case "fx_exchange": {
+      return {
+        key: "fx_purchase",
+        currency: currencyCode(currencies.counter_currency ?? currencies.currency),
+        counter_currency: null,
+      };
+    case "fx_exchange":
       if (currencies.counter_currency == null) {
         throw new Error(`A currency purchase without its other currency (${currencies.currency})`);
       }
-      return `Compra ${currencyCode(currencies.counter_currency)} / Venta ${own}`;
-    }
+      return { key: "fx_exchange", currency: currencyCode(currencies.counter_currency), counter_currency: own };
     case "other":
     case "stock_buy":
     case "stock_sell":
@@ -165,20 +161,11 @@ export function movementFlowTypeLabel(flowType: MovementFlowType, currencies: Mo
     case "pago_tarjeta":
     case "carga_tarjeta":
     case "afp_fund_switch":
-      break;
+      return { key: flowType, currency: null, counter_currency: null };
   }
-  if (isBrokerageFlowKind(flowType)) {
-    return BROKERAGE_FLOW_KIND_LABELS[flowType as Exclude<typeof flowType, CurrencyNamedFlowKind>];
-  }
-  const label = flowType as string;
-  if (label === FLOW_KIND_PAGO_CUOTA_HIPOTECARIO) return "Pago cuota hipotecario";
-  if (label === FLOW_KIND_PAGO_TARJETA) return "Pago tarjeta";
-  if (label === FLOW_KIND_CARGA_TARJETA) return "Carga desde tarjeta";
-  if (label === FLOW_KIND_AFP_FUND_SWITCH) return "Traspaso AFP";
-  if (label === FLOW_KIND_STOCK_SPLIT) return "División de acciones";
-  if (label === FLOW_KIND_PREPAGO_PARCIAL_HIPOTECARIO) return "Prepago parcial hipotecario";
-  if (isDepositMovementFlowType(flowType)) {
-    return depositFlowKindLabel(flowType);
-  }
-  return "Otro";
+}
+
+/** The words the flows search matches a type by: both languages, so `q` finds it in either. */
+export function flowTypeSearchText(name: FlowTypeName): string {
+  return `${flowTypeNameWords(name, "es")}\n${flowTypeNameWords(name, "en")}`;
 }

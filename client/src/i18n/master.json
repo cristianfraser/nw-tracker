@@ -2240,6 +2240,7 @@
       "direction": {
         "in": { "en": "Money in", "es": "Entra dinero" },
         "neutral": { "en": "Between your own accounts", "es": "Entre cuentas propias" },
+        "neutralIn": { "en": "Between your own accounts: cash back from a sale", "es": "Entre cuentas propias: vuelve caja de una venta" },
         "paysDebt": { "en": "Leaves your account: pays the card", "es": "Sale de tu cuenta: paga la tarjeta" },
         "refund": { "en": "Refund: money back", "es": "Reembolso: vuelve dinero" },
         "annulment": { "en": "Annulment: money back", "es": "Anulación: vuelve dinero" }
@@ -7129,6 +7130,43 @@
       "amountCurrency": {
         "en": "Amount currency",
         "es": "Moneda del monto"
+      }
+    },
+    "types": {
+      "plain": {
+        "deposit": { "en": "Deposit", "es": "Depósito" },
+        "withdrawal": { "en": "Withdrawal", "es": "Retiro" },
+        "fx_purchase": { "en": "Currency purchase", "es": "Compra de divisas" },
+        "fx_exchange": { "en": "Currency exchange", "es": "Compra / venta de divisas" },
+        "internal_transfer": { "en": "Transfer", "es": "Traspaso" },
+        "internal_fx_exchange": { "en": "Currency exchange", "es": "Cambio de divisas" },
+        "stock_buy": { "en": "Stock buy", "es": "Compra acciones" },
+        "stock_sell": { "en": "Stock sale", "es": "Venta acciones" },
+        "dividend_payout": { "en": "Dividend", "es": "Dividendo" },
+        "savings_earnings": { "en": "Interest / returns", "es": "Interés / rentabilidad" },
+        "cash_fee": { "en": "Fee", "es": "Comisión" },
+        "other": { "en": "Other", "es": "Otro" },
+        "option_sell_open": { "en": "Option sold to open", "es": "Venta de opción (apertura)" },
+        "option_buy_open": { "en": "Option bought to open", "es": "Compra de opción (apertura)" },
+        "option_buy_close": { "en": "Option bought to close", "es": "Compra de opción (cierre)" },
+        "option_sell_close": { "en": "Option sold to close", "es": "Venta de opción (cierre)" },
+        "option_expire": { "en": "Option expired", "es": "Vencimiento de opción" },
+        "option_assign": { "en": "Option assigned", "es": "Asignación de opción" },
+        "state_bonus": { "en": "State bonus", "es": "Aporte estatal" },
+        "state_bonus_transfer_in": { "en": "State bonus transferred in", "es": "Traspaso bonificación (otra Institución)" },
+        "pago_cuota_hipotecario": { "en": "Mortgage payment", "es": "Pago cuota hipotecario" },
+        "prepago_parcial_hipotecario": { "en": "Mortgage prepayment", "es": "Prepago parcial hipotecario" },
+        "pago_tarjeta": { "en": "Card payment", "es": "Pago tarjeta" },
+        "carga_tarjeta": { "en": "Top-up from card", "es": "Carga desde tarjeta" },
+        "afp_fund_switch": { "en": "Pension fund switch", "es": "Traspaso AFP" },
+        "stock_split": { "en": "Stock split", "es": "División de acciones" }
+      },
+      "named": {
+        "deposit": { "en": "Deposit {{currency}}", "es": "Depósito {{currency}}" },
+        "withdrawal": { "en": "Withdrawal {{currency}}", "es": "Retiro {{currency}}" },
+        "fx_purchase": { "en": "Buy {{currency}}", "es": "Compra {{currency}}" },
+        "fx_exchange": { "en": "Buy {{currency}} / Sell {{counter_currency}}", "es": "Compra {{currency}} / Venta {{counter_currency}}" },
+        "internal_transfer": { "en": "Transfer {{currency}}", "es": "Traspaso {{currency}}" }
       }
     }
   },

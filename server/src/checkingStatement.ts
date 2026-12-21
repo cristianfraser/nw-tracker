@@ -16,6 +16,7 @@
  * display-unit figure is the head's `display_value`, the account's value converted once
  * (`accountValueAt`).
  */
+import { flowTypeSearchText } from "./movementFlowType.js";
 import {
   addCalendarMonths,
   addDaysIso,
@@ -269,7 +270,7 @@ function loadLedger(accountId: number, withNames = true): Ledger {
         party?.label,
         r.note,
         r.counterpart_account_name,
-        r.flow_type_label,
+        flowTypeSearchText(r.flow_type_name),
       ]
         .filter(Boolean)
         .join("\n")
@@ -284,7 +285,7 @@ function loadLedger(accountId: number, withNames = true): Ledger {
         trade_side: kind === "trade" ? tradeSide(r.flow_kind) : null,
         vendor,
         party,
-        type_label: r.flow_type_label,
+        type_name: r.flow_type_name,
         counterpart: transfer
           ? {
               account_id: r.counterpart_account_id!,

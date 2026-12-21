@@ -34,7 +34,7 @@ function flowRow(over: Partial<FlowsApiRow>): FlowsApiRow {
     counter_units_delta: null,
     flow_kind: null,
     flow_type: "deposit",
-    flow_type_label: "Depósito CLP",
+    flow_type_name: { key: "deposit", currency: "CLP", counter_currency: null },
     counterpart_account_id: null,
     counterpart_account_name: null,
     transfer_direction: null,
@@ -233,8 +233,14 @@ describe("group flows show a transfer between two of their accounts once", () =>
         counterpart_account_id: target,
         amount: 77_123,
         flow_type: "internal_transfer_clp",
-        flow_type_label: "Traspaso CLP",
+        flow_type_name: { key: "internal_transfer", currency: "CLP", counter_currency: null },
       });
+
+      // The type is searched in both languages.
+      for (const q of ["traspaso clp", "transfer clp"]) {
+        const byType = buildGroupFlows("net_worth", { q, account_id: target }, 1, 500);
+        expect(byType.rows.map((x) => x.id)).toContain(id);
+      }
 
       const byTarget = buildGroupFlows("net_worth", { q: "VITEST FLOWS INTERNAL", account_id: target }, 1, 50);
       expect(byTarget.rows.map((x) => x.id)).toEqual([id]);
@@ -289,14 +295,14 @@ describe("the type of a transfer shown once", () => {
   it("names a kind-less transfer by its currency, a conversion «Cambio de divisas»", () => {
     expect(internalTransferFlowType("withdrawal", "clp", null)).toEqual({
       flow_type: "internal_transfer_clp",
-      flow_type_label: "Traspaso CLP",
+      flow_type_name: { key: "internal_transfer", currency: "CLP", counter_currency: null },
     });
-    expect(internalTransferFlowType("withdrawal", "usd", null).flow_type_label).toBe("Traspaso USD");
+    expect(internalTransferFlowType("withdrawal", "usd", null).flow_type_name.currency).toBe("USD");
     for (const [from, to] of [["usd", "clp"], ["clp", "usd"], ["usd", "eur"]] as const) {
       const leg = from === "clp" ? "withdrawal" : "withdrawal";
       expect(internalTransferFlowType(leg, from, to)).toEqual({
         flow_type: "internal_fx_exchange",
-        flow_type_label: "Cambio de divisas",
+        flow_type_name: { key: "internal_fx_exchange", currency: null, counter_currency: null },
       });
     }
   });
@@ -304,7 +310,7 @@ describe("the type of a transfer shown once", () => {
   it("keeps a kind that names no side", () => {
     expect(internalTransferFlowType("pago_tarjeta", "clp", null)).toEqual({
       flow_type: "pago_tarjeta",
-      flow_type_label: "Pago tarjeta",
+      flow_type_name: { key: "pago_tarjeta", currency: null, counter_currency: null },
     });
   });
 });

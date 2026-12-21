@@ -821,6 +821,14 @@ function checkCardPlans(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, prob
       }
     }
   }
+  // The list's ledger movements (a trade, a dividend, a pension credit, a conversion: no expense, income
+  // credit or card payment owns their flow) reach its first screen (`recentArrivals.ts`).
+  try {
+    const rows = buildLatestMovements(LATEST_MOVEMENTS_LIMIT, HOME_CURRENCY).rows;
+    if (!rows.some((r) => r.kind === "movement")) problems.push(`latest movements: no ledger movement among the first ${rows.length} rows`);
+  } catch (e) {
+    problems.push(`latest movements (kinds): ${e instanceof Error ? e.message : String(e)}`);
+  }
   return checked;
 
   function cardOf(p: Ledger["plans"][number]) {

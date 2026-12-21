@@ -256,6 +256,12 @@
   color: color-mix(in srgb, var(--muted) 50%, transparent);
 }
 
+/* Between own accounts, cash coming back from something sold (a share, a coin, a fund): the
+   neutral shape in money-in green. */
+.direction_neutral_in {
+  color: var(--positive);
+}
+
 /* Money in that is not income (a refund, an annulment): an outlined tag, apart from the category pills. */
 .creditTag {
   display: inline-flex;

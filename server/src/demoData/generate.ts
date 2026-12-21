@@ -113,6 +113,7 @@ import {
 import { DEMO_US_BANK_ISSUER } from "../taxFacts/payers.js";
 import { assertDemoInvariants, roundStoredUf, type DemoDbReport } from "./invariants.js";
 import { writeIngestHistory } from "./ingestHistory.js";
+import { stampDemoRecentArrivals } from "./recentArrivals.js";
 import { assertDemoTriageStory } from "./triageHistory.js";
 import { declareDemoInterestPayers, writeDemoDj1929BrokerFiles } from "./dj1929Files.js";
 import { demoAnnulmentLine, linkDemoCardRefunds, markDemoAnnulment } from "./cardStories.js";
@@ -1013,6 +1014,8 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   translateDemoGroupLabels(person);
   applyColors(person, ids);
 
+  // The list of latest movements opens on the newest trades, dividends and pension credits too.
+  stampDemoRecentArrivals(["afpUno", "afc"].flatMap((k) => ids.get(k as Acct) ?? []), today);
   const report = assertDemoInvariants(ledger, ids, market, today, { payslips: payslipResult });
   // Last: the history reads the finished ledger (the bank checks state what it holds).
   writeIngestHistory(ledger, ids, person, today);

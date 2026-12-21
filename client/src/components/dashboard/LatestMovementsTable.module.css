@@ -6,3 +6,10 @@
   height: 36rem;
 }
 
+
+/* The units a ledger movement moved (shares, cuotas), after its amount. */
+.units {
+  margin-left: 0.25em;
+  font-size: 0.75em;
+  color: var(--muted);
+}

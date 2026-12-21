@@ -38,24 +38,6 @@ import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
 
 export { BROKERAGE_SHARE_UNITS_FLOW_KINDS };
 
-/** Kinds whose label names a currency: built from the movement's own currencies (`movementFlowTypeLabel`). */
-export type CurrencyNamedFlowKind = "deposit" | "withdrawal" | "fx_purchase" | "fx_exchange";
-
-export const BROKERAGE_FLOW_KIND_LABELS: Record<Exclude<BrokerageFlowKind, CurrencyNamedFlowKind>, string> = {
-  stock_buy: "Compra acciones",
-  stock_sell: "Venta acciones",
-  dividend_payout: "Dividendo",
-  savings_earnings: "Interés / rentabilidad",
-  cash_fee: "Comisión",
-  other: "Otro",
-  option_sell_open: "Venta de opción (apertura)",
-  option_buy_open: "Compra de opción (apertura)",
-  option_buy_close: "Compra de opción (cierre)",
-  option_sell_close: "Venta de opción (cierre)",
-  option_expire: "Vencimiento de opción",
-  option_assign: "Asignación de opción",
-};
-
 export function isBrokerageFlowKind(flowKind: string | null | undefined): flowKind is BrokerageFlowKind {
   return flowKind != null && (BROKERAGE_FLOW_KINDS as readonly string[]).includes(flowKind);
 }

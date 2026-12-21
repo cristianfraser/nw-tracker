@@ -13,7 +13,7 @@ function row(overrides: Partial<FlowsApiRow>): FlowsApiRow {
     units_delta: null,
     flow_kind: null,
     flow_type: "deposit",
-    flow_type_label: "Depósito CLP",
+    flow_type_name: { key: "deposit", currency: "CLP", counter_currency: null },
     counterpart_account_id: null,
     counterpart_account_name: null,
     transfer_direction: null,

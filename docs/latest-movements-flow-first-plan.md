@@ -149,9 +149,25 @@ data should show at least one trade, dividend and pension credit near the top. T
   equity mark.
 - **Ledger anchors (`cartola_anchor`) are left out**: an opening balance is not a movement.
 - **A movement with no rate into the unit throws** (`convertFlow`), like every other flow read.
-- **The client leaves `movement` rows out until F2** (`LatestMovementsTable`), so the list does
-  not change on screen before they can be drawn. The order log labels them.
+- The order log labels `movement` rows.
 - Tests: `server/src/latestLedgerMovements.test.ts` (synthetic accounts: a pension credit, an own
   transfer, a sale, a dividend, a late-written fee and an anchor; the direction table).
   An fx exchange and a card payment are covered by the direction table and the owned-flow rule,
   not by fixtures of their own.
+
+## F2 as built (2026-12-21)
+
+- `LedgerMovementRow` (`client/src/components/dashboard/LatestMovementsTable.tsx`) draws the row in
+  the expense rows' grid, one rendering at every width (the list has no separate mobile table).
+  The origin is the account icon of the account it moved on (a transfer: its origin); the pill is
+  the flows table's `flow_type_name`; the vendor cell is «from → to» (or the account) with the
+  movement's name as its note; the amount is unsigned in its own currency (converted in the unit
+  beside it), «+» on money in, the units it moved as a superscript.
+- `neutral_tone: "in"` draws the neutral arrows in `--positive` with their own tooltip
+  (`dashboard.latestMovements.direction.neutralIn`).
+- **No ⋯ panel:** a ledger movement has no evidence lines of its own to open (a card payment's
+  panel lists its PAGO and paying lines). Revisit if a movement ever carries lines.
+- **Done (2026-12-21):** the type is no longer the server's Spanish text: rows carry
+  `flow_type_name` (key + currency codes) and both lists word it in the UI language
+  (`flowTypeNameText`; `latest_movements` v12, API version 14).
+- Test: `client/src/components/dashboard/LedgerMovementRow.test.ts`.

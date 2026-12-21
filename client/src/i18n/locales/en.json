@@ -800,6 +800,7 @@
       "direction": {
         "in": "Money in",
         "neutral": "Between your own accounts",
+        "neutralIn": "Between your own accounts: cash back from a sale",
         "paysDebt": "Leaves your account: pays the card",
         "refund": "Refund: money back",
         "annulment": "Annulment: money back"
@@ -2336,6 +2337,43 @@
       "amountMin": "Min amount",
       "amountMax": "Max amount",
       "amountCurrency": "Amount currency"
+    },
+    "types": {
+      "plain": {
+        "deposit": "Deposit",
+        "withdrawal": "Withdrawal",
+        "fx_purchase": "Currency purchase",
+        "fx_exchange": "Currency exchange",
+        "internal_transfer": "Transfer",
+        "internal_fx_exchange": "Currency exchange",
+        "stock_buy": "Stock buy",
+        "stock_sell": "Stock sale",
+        "dividend_payout": "Dividend",
+        "savings_earnings": "Interest / returns",
+        "cash_fee": "Fee",
+        "other": "Other",
+        "option_sell_open": "Option sold to open",
+        "option_buy_open": "Option bought to open",
+        "option_buy_close": "Option bought to close",
+        "option_sell_close": "Option sold to close",
+        "option_expire": "Option expired",
+        "option_assign": "Option assigned",
+        "state_bonus": "State bonus",
+        "state_bonus_transfer_in": "State bonus transferred in",
+        "pago_cuota_hipotecario": "Mortgage payment",
+        "prepago_parcial_hipotecario": "Mortgage prepayment",
+        "pago_tarjeta": "Card payment",
+        "carga_tarjeta": "Top-up from card",
+        "afp_fund_switch": "Pension fund switch",
+        "stock_split": "Stock split"
+      },
+      "named": {
+        "deposit": "Deposit {{currency}}",
+        "withdrawal": "Withdrawal {{currency}}",
+        "fx_purchase": "Buy {{currency}}",
+        "fx_exchange": "Buy {{currency}} / Sell {{counter_currency}}",
+        "internal_transfer": "Transfer {{currency}}"
+      }
     }
   },
   "incomeRegime": {

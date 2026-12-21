@@ -2,6 +2,7 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { readInitialLanguage } from "../languagePreference";
 import type { DepositFlowCategory, FlowsPlBucketSlug, ShownName, ShownNameBase } from "../types";
+import { isCurrencyNamedFlowTypeKey, type FlowTypeName } from "nw-tracker-contracts/dto/flowTypeNames";
 import en from "./locales/en.json";
 import es from "./locales/es.json";
 
@@ -44,6 +45,20 @@ function shownNameBaseText(name: ShownNameBase): string {
  * The words of the one name a row shows (the server's `name`): its text, a card payment's name
  * («Pago Lider ·0101»), or a refund under its purchase's name («Reembolso · …»). Read at render time.
  */
+/**
+ * A movement's type (flows table, «Últimos movimientos», the type filter) in the UI language: the
+ * server names it by key and the currency codes its wording takes (`FlowTypeName`).
+ */
+export function flowTypeNameText(name: FlowTypeName): string {
+  if (name.currency != null && isCurrencyNamedFlowTypeKey(name.key)) {
+    return i18n.t(`flows.types.named.${name.key}`, {
+      currency: name.currency,
+      counter_currency: name.counter_currency,
+    });
+  }
+  return i18n.t(`flows.types.plain.${name.key}`);
+}
+
 export function shownNameText(name: ShownName): string {
   if (name.kind === "refund_of") return i18n.t("expenses.creditCard.lineRow.refundOf", { name: shownNameBaseText(name.purchase) });
   return shownNameBaseText(name);

@@ -404,7 +404,7 @@ function ledgerMovement(r: FlowsApiRow, unit: string): LatestLedgerMovement {
     key: `movement:${r.id}`,
     movement_id: r.id,
     flow_type: r.flow_type,
-    flow_type_label: r.flow_type_label,
+    flow_type_name: r.flow_type_name,
     flow_kind: r.flow_kind,
     from,
     to,

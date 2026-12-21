@@ -1,3 +1,4 @@
+import type { FlowTypeName } from "./flowTypeNames.js";
 import type { AccountPositionSnapshot, UnitsKind, DisplayUnitCode } from "./core.js";
 import type { AccountCcInstallmentsResponse } from "./creditCard.js";
 import type { DashboardAccountRow, TimeseriesBlock } from "./dashboard.js";
@@ -558,8 +559,8 @@ export interface CheckingStatementRowDto {
    * Null on a transfer between own accounts, named by its account.
    */
   vendor: CheckingStatementVendorDto | null;
-  /** The movement type's label (`flow_type_label`), shown beside a transfer's account. */
-  type_label: string;
+  /** The movement type (`flow_type_name`), shown beside a transfer's account. */
+  type_name: FlowTypeName;
   /** The other account of a transfer between own accounts, and whether the money came from it or went to it. */
   counterpart: { account_id: number; name: string; direction: "in" | "out" } | null;
   /**

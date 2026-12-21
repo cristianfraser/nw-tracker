@@ -1,3 +1,4 @@
+import type { FlowTypeName } from "./flowTypeNames.js";
 import type { DTO_SCHEMA_VERSIONS } from "./schemaVersions.js";
 import type {
   AccountMonthlyPerformanceRow,
@@ -561,7 +562,8 @@ export type FlowsApiRow = {
   counter_units_delta: number | null;
   flow_kind: string | null;
   flow_type: string;
-  flow_type_label: string;
+  /** The type the row shows, worded by the client (`flowTypeNameText`). */
+  flow_type_name: FlowTypeName;
   counterpart_account_id: number | null;
   counterpart_account_name: string | null;
   transfer_direction: "out" | "in" | null;
@@ -582,7 +584,8 @@ export type FlowsApiRow = {
 
 export type FlowsFilterOptions = {
   years: string[];
-  types: { value: string; label: string }[];
+  /** Each `flow_type` on the rows, with its name (currencies null when its rows name several). */
+  types: { value: string; name: FlowTypeName }[];
   accounts: { id: number; name: string }[];
   /** Portfolio buckets present in the rows; labels resolve like sidebar nav nodes. */
   buckets: { slug: string; label: string; label_i18n_key: string | null }[];

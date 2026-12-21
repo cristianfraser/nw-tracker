@@ -800,6 +800,7 @@
       "direction": {
         "in": "Entra dinero",
         "neutral": "Entre cuentas propias",
+        "neutralIn": "Entre cuentas propias: vuelve caja de una venta",
         "paysDebt": "Sale de tu cuenta: paga la tarjeta",
         "refund": "Reembolso: vuelve dinero",
         "annulment": "Anulación: vuelve dinero"
@@ -2336,6 +2337,43 @@
       "amountMin": "Monto mín.",
       "amountMax": "Monto máx.",
       "amountCurrency": "Moneda del monto"
+    },
+    "types": {
+      "plain": {
+        "deposit": "Depósito",
+        "withdrawal": "Retiro",
+        "fx_purchase": "Compra de divisas",
+        "fx_exchange": "Compra / venta de divisas",
+        "internal_transfer": "Traspaso",
+        "internal_fx_exchange": "Cambio de divisas",
+        "stock_buy": "Compra acciones",
+        "stock_sell": "Venta acciones",
+        "dividend_payout": "Dividendo",
+        "savings_earnings": "Interés / rentabilidad",
+        "cash_fee": "Comisión",
+        "other": "Otro",
+        "option_sell_open": "Venta de opción (apertura)",
+        "option_buy_open": "Compra de opción (apertura)",
+        "option_buy_close": "Compra de opción (cierre)",
+        "option_sell_close": "Venta de opción (cierre)",
+        "option_expire": "Vencimiento de opción",
+        "option_assign": "Asignación de opción",
+        "state_bonus": "Aporte estatal",
+        "state_bonus_transfer_in": "Traspaso bonificación (otra Institución)",
+        "pago_cuota_hipotecario": "Pago cuota hipotecario",
+        "prepago_parcial_hipotecario": "Prepago parcial hipotecario",
+        "pago_tarjeta": "Pago tarjeta",
+        "carga_tarjeta": "Carga desde tarjeta",
+        "afp_fund_switch": "Traspaso AFP",
+        "stock_split": "División de acciones"
+      },
+      "named": {
+        "deposit": "Depósito {{currency}}",
+        "withdrawal": "Retiro {{currency}}",
+        "fx_purchase": "Compra {{currency}}",
+        "fx_exchange": "Compra {{currency}} / Venta {{counter_currency}}",
+        "internal_transfer": "Traspaso {{currency}}"
+      }
     }
   },
   "incomeRegime": {

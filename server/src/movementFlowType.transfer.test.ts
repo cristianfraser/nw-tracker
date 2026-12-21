@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { FLOW_KIND_AFP_FUND_SWITCH, movementFlowTypeFromRow, movementFlowTypeLabel } from "./movementFlowType.js";
+import { flowTypeNameWords } from "nw-tracker-contracts/dto/flowTypeNames";
+import { FLOW_KIND_AFP_FUND_SWITCH, movementFlowTypeFromRow, movementFlowTypeName, type MovementFlowType } from "./movementFlowType.js";
+
+/** The type's Spanish words, as the export writes them. */
+const movementFlowTypeLabel = (type: MovementFlowType, currencies: { currency: string; counter_currency: string | null }) =>
+  flowTypeNameWords(movementFlowTypeName(type, currencies), "es");
 
 describe("kind-less transfers are named in their own currency", () => {
   const typeOf = (currency: string, transfer_direction: "out" | "in") =>
@@ -50,6 +55,12 @@ describe("labels that name a currency take it from the movement", () => {
     expect(movementFlowTypeLabel("fx_exchange", { currency: "clp", counter_currency: "eur" })).toBe(
       "Compra EUR / Venta CLP"
     );
+  });
+
+  it("names the currencies as codes the client words in either language", () => {
+    const name = movementFlowTypeName("fx_exchange", { currency: "clp", counter_currency: "usd" });
+    expect(name).toEqual({ key: "fx_exchange", currency: "USD", counter_currency: "CLP" });
+    expect(flowTypeNameWords(name, "en")).toBe("Buy USD / Sell CLP");
   });
 
   it("refuses a currency purchase without its other currency", () => {

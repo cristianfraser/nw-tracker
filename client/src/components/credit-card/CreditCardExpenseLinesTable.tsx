@@ -303,6 +303,8 @@ export type ExpenseRowFlow = {
   credit_kind: LatestMovementCreditKind | null;
   /** Money out that is no new expense (a card paid from a bank account): the one `out` row with an arrow. */
   pays_debt: boolean;
+  /** A neutral row where cash came back from something sold: its neutral icon is drawn green. */
+  neutral_tone?: "in" | null;
 };
 
 /**
@@ -312,7 +314,8 @@ export type ExpenseRowFlow = {
 function MoneyDirectionIcon({ flow }: { flow: ExpenseRowFlow }) {
   const { t } = useTranslation();
   if (flow.direction === "out" && !flow.pays_debt) return null;
-  const kind = flow.pays_debt ? "paysDebt" : (flow.credit_kind ?? flow.direction);
+  const soldBack = flow.direction === "neutral" && flow.neutral_tone === "in";
+  const kind = flow.pays_debt ? "paysDebt" : soldBack ? "neutralIn" : (flow.credit_kind ?? flow.direction);
   const Icon = flow.pays_debt
     ? ArrowUpRightIcon
     : flow.credit_kind != null
@@ -323,7 +326,7 @@ function MoneyDirectionIcon({ flow }: { flow: ExpenseRowFlow }) {
   const label = t(`dashboard.latestMovements.direction.${kind}`);
   return (
     <Tooltip content={label} delay={0}>
-      <span role="img" aria-label={label} className={cn(styles.direction, styles[`direction_${flow.direction}`])}>
+      <span role="img" aria-label={label} className={cn(styles.direction, styles[`direction_${flow.direction}`], soldBack && styles.direction_neutral_in)}>
         <Icon size={14} />
       </span>
     </Tooltip>

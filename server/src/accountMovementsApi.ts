@@ -1,7 +1,8 @@
 import { minorAmountSql } from "./moneySql.js";
 import { deptoPieMovementIdSet } from "./deptoDividendosLedger.js";
 import { compareFlowRowsForDisplay } from "./brokerageFlowMovement.js";
-import { movementFlowTypeFromRow, movementFlowTypeLabel } from "./movementFlowType.js";
+import type { FlowTypeName } from "nw-tracker-contracts/dto/flowTypeNames";
+import { movementFlowTypeFromRow, movementFlowTypeName } from "./movementFlowType.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
@@ -35,7 +36,7 @@ export type AccountMovementApiRow = {
   counter_units_delta: number | null;
   flow_kind: string | null;
   flow_type: string;
-  flow_type_label: string;
+  flow_type_name: FlowTypeName;
   counterpart_account_id: number | null;
   counterpart_account_name: string | null;
   transfer_direction: "out" | "in" | null;
@@ -116,7 +117,7 @@ function mapMovementRows(accountId: number, rows: MovementTransferRow[]): Accoun
       counter_units_delta: r.counter_units_delta ?? null,
       flow_kind: r.flow_kind,
       flow_type,
-      flow_type_label: movementFlowTypeLabel(flow_type, { currency: r.currency, counter_currency: r.counter_currency }),
+      flow_type_name: movementFlowTypeName(flow_type, { currency: r.currency, counter_currency: r.counter_currency }),
       counterpart_account_id: counterpartId,
       counterpart_account_name: counterpartId != null ? nameOf(counterpartId) : null,
       transfer_direction: transferDirectionForAccount(r, accountId),

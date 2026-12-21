@@ -16,6 +16,7 @@
  *                  history, then range-filtered, so `acumulado` stays a true running total)
  * - movements    → listAccountMovementsForApi(Bulk)
  */
+import { flowTypeNameWords } from "nw-tracker-contracts/dto/flowTypeNames";
 import { foldAccents } from "nw-tracker-contracts";
 import { xlsx } from "./xlsxModule.js";
 import { monthlyPerfForAccountId } from "./groupMonthlyPerfConsolidation.js";
@@ -154,7 +155,7 @@ function movementRow(m: AccountMovementApiRow, accountName: string | null): Shee
   return {
     ...(accountName != null ? { cuenta: accountName } : {}),
     fecha: m.occurred_on,
-    tipo: m.flow_type_label,
+    tipo: flowTypeNameWords(m.flow_type_name, "es"),
     ...movementLegColumns(m),
     // The viewed account's own leg: a fund switch credits the to-leg its own count.
     unidades: m.transfer_direction === "in" ? transferToLegUnits(m) : m.units_delta,
