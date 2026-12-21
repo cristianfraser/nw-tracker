@@ -33,6 +33,7 @@ import {
 } from "nw-tracker-contracts/requests/conditionFindings";
 import type { ConditionFindingDto } from "nw-tracker-contracts/dto";
 import type { ConditionSlice } from "../../src/conditionTriage/investigate/slice.js";
+import { noRuleFitsDraft } from "../../src/conditionTriage/investigate/noRuleFits.js";
 import { readTable } from "../../src/conditionTriage/investigate/sliceShape.js";
 import type { FindingDraft } from "../../src/conditionTriage/investigate/explain.js";
 import type { TriageBundle } from "../../src/conditionTriage/investigate/bundle.js";
@@ -370,32 +371,12 @@ function complement(
 
 const EPISODE_CLOSED = "the episode closed before the finding was posted";
 
-/** The finding of a `rules`-tier condition no coded rule decides (docs/everything-attention-plan.md §4.2): the episode's, so it is not picked again until notified again or answered. */
-export const NO_RULE_FITS_SUMMARY = "No coded rule fits, and this family has no synthesizer.";
-
-function noRuleFits(missingEvidence: string): FindingDraft {
-  return {
-    verdict: "unknown",
-    confidence: "low",
-    summary: NO_RULE_FITS_SUMMARY,
-    evidence: [],
-    options: [],
-    questions: [],
-    missing_evidence: missingEvidence.slice(0, 400),
-    expect_by: null,
-    disclosure: "none",
-    reproduced: null,
-    reproduction: null,
-    model: "rules",
-  };
-}
-
 const rulesAnswerSchema = z.object({ draft: draftSchema.nullable(), answers_seen: z.array(z.number().int()), missing_evidence: z.string() }).strict();
 
 /** A `rules`-tier condition: its coded rules on the work copy, never a reproduction or the model. */
 async function triageByRules(opts: WorkerOptions, jobId: number, snap: ConditionTriageSnapshotResponse, target: Target, workCopy: string): Promise<ConditionOutcome> {
   const r = rulesAnswerSchema.parse(await runChild(opts, workCopy, { mode: "rules", key: target.key, window_days: WINDOW_DAYS }));
-  const draft = r.draft ?? noRuleFits(r.missing_evidence);
+  const draft = r.draft ?? noRuleFitsDraft(r.missing_evidence);
   const id = await postFinding(opts, complement(draft, target, jobId, snap, r.answers_seen));
   if (id == null) return outcome(target, "skipped", EPISODE_CLOSED);
   // A rules fix with one proved option and nothing to answer gets its review at once (§4.7).

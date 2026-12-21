@@ -73,7 +73,7 @@ function sliceStep(s: DailyRunStep): SliceStep {
   };
 }
 
-function cutIngestUnitSlice(key: string, now: Date = new Date()): IngestUnitSlice {
+function cutIngestUnitSlice(key: string, now: Date): IngestUnitSlice {
   const { poll, unit } = parseIngestUnitConditionKey(key);
   const label = pollUnitTable(poll)[unit]?.label;
   if (label == null) throw new Error(`ingest-unit family: ${unit} has no label in the ${poll} poll`);
@@ -229,7 +229,7 @@ export function explainIngestUnit(slice: IngestUnitSlice): RulesFinding | null {
 }
 
 export const ingestUnitFamily = {
-  cutSlice: (key: string) => cutIngestUnitSlice(key),
+  cutSlice: (key: string, _windowDays: number, now: Date) => cutIngestUnitSlice(key, now),
   explain: (slice: IngestUnitSlice) => explainIngestUnit(slice),
   missingEvidence:
     "The failed step's structured class (failure_class on the run report's step, stated where the error is known): this failure was unclassified, or a transient one repeated without one step failing in enough runs to call it a bug, or a transient one the unit has not run since (run the unit from the Activity page). Read the run's pipeline and the poll's log.",

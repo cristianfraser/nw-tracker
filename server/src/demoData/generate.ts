@@ -113,6 +113,7 @@ import {
 import { DEMO_US_BANK_ISSUER } from "../taxFacts/payers.js";
 import { assertDemoInvariants, roundStoredUf, type DemoDbReport } from "./invariants.js";
 import { writeIngestHistory } from "./ingestHistory.js";
+import { assertDemoTriageStory } from "./triageHistory.js";
 import { declareDemoInterestPayers, writeDemoDj1929BrokerFiles } from "./dj1929Files.js";
 import { demoAnnulmentLine, linkDemoCardRefunds, markDemoAnnulment } from "./cardStories.js";
 import { writeGroceryReceipts } from "./groceryReceipts.js";
@@ -1009,6 +1010,8 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   const report = assertDemoInvariants(ledger, ids, market, today, { payslips: payslipResult });
   // Last: the history reads the finished ledger (the bank checks state what it holds).
   writeIngestHistory(ledger, ids, person, today);
+  // The triage's mornings inside that history tell their story (a transient failure, found and passed).
+  assertDemoTriageStory(today, person.ingestHistoryDays);
   return report;
 }
 

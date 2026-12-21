@@ -18,7 +18,7 @@ import { conditionTriageTier, familyRules, triageFamilyRegistry } from "./index.
 import { inRepoStackFrames, stackErrorFinding, type StackErrorSlice, type StoredError } from "./stackError.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
-const NO_ANSWERS = { answers: [], fintual: null };
+const NO_ANSWERS = { now: new Date(), answers: [], fintual: null };
 
 /** The condition keys AGENTS.md lists (the documented source: «`app_messages.condition_key` names the condition (…)»). */
 function documentedConditionKeys(): string[] {

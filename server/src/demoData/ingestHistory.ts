@@ -42,10 +42,13 @@ import { claimJob, completeJob, enqueueJob, heartbeatJob } from "../jobQueue.js"
 import { isChileBusinessDay } from "../marketHolidays.js";
 import { recordBankCupoCapture } from "../santanderBankCupo.js";
 import { addMonths, monthOf, type Person, type Ymd } from "./person.js";
+import { writeTriagePick } from "./triageHistory.js";
 import { stream, type Rng } from "./rng.js";
 import type { Acct, Ledger } from "./simulate.js";
 
 const HOUR_MS = 3_600_000;
+/** The triage pick runs at 07:40 Chile: after this hour's :30 poll. */
+const TRIAGE_PICK_AFTER_HOUR = 7;
 
 /** `app_messages.created_at` / SQLite `datetime('now')` format, UTC. */
 function sqliteUtc(d: Date): string {
@@ -278,7 +281,8 @@ export type RunPlan = {
  */
 export function nightlyPlan(r: Rng, ymd: Ymd, payslipNight: boolean, hasMortgage: boolean, bankFails: boolean, lider: Rng | null): RunPlan {
   const steps: DailyRunStep[] = [
-    step(r, "fetch Santander", bankFails ? 92 : 64, bankFails ? 96 : 110, !bankFails),
+    // A failed bank session ends on the login page's wait running out: a transient failure, as the fetcher classifies it.
+    { ...step(r, "fetch Santander", bankFails ? 92 : 64, bankFails ? 96 : 110, !bankFails), ...(bankFails ? { failure_class: { class: "transient" as const, kind: "timeout" as const } } : {}) },
     step(r, "Santander e-mail documents", 3, 8),
     step(r, "BCI statement e-mail", 2, 6),
     step(r, "AFC cartolas e-mail", 2, 5),
@@ -376,21 +380,34 @@ export function hourlyPlan(r: Rng, slot: Date, balancePoll: boolean, lider: Rng 
 /** What the mail poll records for a command the probe did not find due (`runMailPoll`). */
 const MAIL_NOT_DUE = "no new mail from its senders";
 
+/** A mail command that can fail in the demo; the next hour's mail run takes it up again. */
+type MailRetry = "Santander e-mail documents" | "Transfer mails";
+
 /**
  * The mail poll minutes after a document's mail landed (`mailPoll.ts`): the fetchers the probe
- * found due, what they staged imported in the same run.
+ * found due, what they staged imported in the same run. `retry` is the command that failed in the
+ * previous mail run: its mail is still unread, so the probe finds it due again. `failed` is the
+ * command this run failed, if any.
  */
-export function mailPlan(r: Rng, slot: Date, docs: readonly MailDoc[], mailFails: boolean, oversizedMail: boolean): RunPlan {
+export function mailPlan(
+  r: Rng,
+  slot: Date,
+  docs: readonly MailDoc[],
+  mailFails: boolean,
+  oversizedMail: boolean,
+  retry: MailRetry | null = null
+): RunPlan & { failed: MailRetry | null } {
   const failing = mailFails ? r.pick(["Santander e-mail documents", "Transfer mails"] as const) : null;
   const has = (label: MailDoc["label"]) => docs.some((d) => d.label === label);
-  const santanderDue = has("Santander e-mail documents") || failing === "Santander e-mail documents" || oversizedMail;
+  const santanderDue = has("Santander e-mail documents") || failing === "Santander e-mail documents" || retry === "Santander e-mail documents" || oversizedMail;
+  const transfersDue = failing === "Transfer mails" || retry === "Transfer mails";
   const steps: DailyRunStep[] = [
     ...(santanderDue
       ? [{ ...step(r, "Santander e-mail documents", has("Santander e-mail documents") ? 5 : 2, has("Santander e-mail documents") ? 9 : 5, failing !== "Santander e-mail documents"), ...(oversizedMail ? { notices: [OVERSIZED_MAIL_NOTICE] } : {}) }]
       : []),
     ...(has("BCI statement e-mail") ? [step(r, "BCI statement e-mail", 4, 7)] : []),
     ...(docs.length > 0 ? [step(r, "inbox pipeline", 14, 38)] : []),
-    ...(failing === "Transfer mails" ? [step(r, "Transfer mails", 3, 7, false)] : []),
+    ...(transfersDue ? [step(r, "Transfer mails", 3, 7, failing !== "Transfer mails")] : []),
   ];
   const skipped: Record<string, IngestRunUnitSkip[]> = {
     mail: [
@@ -398,17 +415,18 @@ export function mailPlan(r: Rng, slot: Date, docs: readonly MailDoc[], mailFails
       ...(has("BCI statement e-mail") ? [] : [{ label: "BCI statement e-mail", reason: MAIL_NOT_DUE }]),
     ],
     imports: docs.length > 0 ? [] : [{ label: "inbox pipeline", reason: "nothing new staged" }],
-    ...(failing === "Transfer mails" ? {} : { transfers: [{ label: "Transfer mails", reason: MAIL_NOT_DUE }] }),
+    ...(transfersDue ? {} : { transfers: [{ label: "Transfer mails", reason: MAIL_NOT_DUE }] }),
   };
   for (const [k, v] of Object.entries(skipped)) if (v.length === 0) delete skipped[k];
   return {
     kind: "mail",
     slot,
-    reason: `mail due: ${santanderDue ? "santander-docs (new mail (1))" : "lider-statements (new mail (1))"}`,
+    reason: `mail due: ${santanderDue ? "santander-docs (new mail (1))" : transfersDue ? "transfer-mails (new mail (1))" : "lider-statements (new mail (1))"}`,
     steps,
     activity: docs.length > 0,
     santander: { request: null, reason: null, outcome: null },
     skipped,
+    failed: failing,
   };
 }
 
@@ -504,13 +522,17 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
   const arrivals = mailArrivals(ledger, person, firstDay, lastNight);
   const payslipNights = new Set(ledger.payslips.map((p) => p.payDate));
   const hasMortgage = ledger.mortgages.length > 0;
+  const triageStoryNight = chileCalendarAddDays(today, -2);
 
   const seenSlots = new Set<number>();
+  // A mail command that failed: the next hour's mail run reads its mail again.
+  let mailRetry: MailRetry | null = null;
   db.transaction(() => {
     for (let ymd = firstDay; ymd <= lastNight; ymd = chileCalendarAddDays(ymd, 1)) {
       // One stream per day, drawn in a fixed order: a day's runs never depend on another day's.
       const r = stream(person.seed, `${monthOf(ymd)}|ingest|${ymd}`);
-      const bankFails = r.chance(1 / 28);
+      // The night before last the bank session always fails, so the morning's triage pick finds it (transient) and last night's run passes it.
+      const bankFails = r.chance(1 / 28) || ymd === triageStoryNight;
       // Lider BCI's steps draw from streams of their own, so the day's draws above and below stay put.
       const hasLider = person.cards.some((c) => c.issuer === "bci" && c.from <= monthOf(ymd));
       const liderStream = (label: string): Rng | null => (hasLider ? stream(person.seed, `${monthOf(ymd)}|ingest|${ymd}|lider|${label}`) : null);
@@ -547,8 +569,14 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
         const oversizedMail = ymd === lastNight && hour === 9;
         const mailFails = r.chance(1 / 240);
         // The mail poll runs minutes after the hour's mail (the probe's two-minute grid), before the :30 poll.
-        if (docs.length > 0 || mailFails || oversizedMail) writeRun(mailPlan(r, new Date(slot.getTime() - 20 * 60_000), docs, mailFails, oversizedMail), r, () => {});
+        if (docs.length > 0 || mailFails || oversizedMail || mailRetry != null) {
+          const plan = mailPlan(r, new Date(slot.getTime() - 20 * 60_000), docs, mailFails, oversizedMail, mailRetry);
+          mailRetry = plan.failed;
+          writeRun(plan, r, () => {});
+        }
         writeRun(hourlyPlan(r, slot, true, liderStream(`hourly|${hour}`)), r, () => {});
+        // The triage's 07:40 pick, after the 07:30 hourly: its own stream, so the day's draws stay put.
+        if (hour === TRIAGE_PICK_AFTER_HOUR) writeTriagePick(ymd, stream(person.seed, `${monthOf(ymd)}|triage|${ymd}`));
       }
     }
     db.prepare(

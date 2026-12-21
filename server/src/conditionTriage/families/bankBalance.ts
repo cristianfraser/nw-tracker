@@ -21,7 +21,7 @@
  */
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { judgeLatestBankAccountBalances, ledgerBalanceInOwnCurrency } from "../../bankAccountBalances.js";
-import { chileCalendarTodayYmd } from "../../chileDate.js";
+import { chileWallClockAt } from "../../chileDate.js";
 import { db } from "../../db.js";
 import { stream } from "../../demoData/rng.js";
 import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "../../displayUnits.js";
@@ -127,11 +127,11 @@ function bankBalanceSlice(key: string, windowDays: number): BankBalanceSlice {
 }
 
 /** `read_day`: transient, the next login should agree. Anything else is not the rule's to decide. */
-function bankBalanceRules(slice: BankBalanceSlice, _ctx: RulesContext): RulesFinding | null {
+function bankBalanceRules(slice: BankBalanceSlice, ctx: RulesContext): RulesFinding | null {
   const explanation = explainSlice(slice);
   const newest = slice.reads.at(-1);
   if (explanation.class !== "read_day" || newest == null || slice.within_tolerance) return null;
-  const tomorrow = addDaysIso(chileCalendarTodayYmd(), 1);
+  const tomorrow = addDaysIso(chileWallClockAt(ctx.now).ymd, 1);
   const expectBy = [addDaysIso(newest.day, 2), tomorrow].sort().at(-1) ?? tomorrow;
   const draft: FindingDraft = {
     verdict: "transient",

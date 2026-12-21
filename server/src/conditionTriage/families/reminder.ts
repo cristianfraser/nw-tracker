@@ -22,7 +22,7 @@
 import type { Dj1929Payload } from "nw-tracker-contracts/dto";
 import type { TriageAction, TriageOption } from "nw-tracker-contracts/requests/conditionFindings";
 import { tickersByTaxId } from "../../brokerDj1929FileApply.js";
-import { chileCalendarTodayYmd } from "../../chileDate.js";
+import { chileCalendarTodayYmd, chileWallClockAt } from "../../chileDate.js";
 import { db } from "../../db.js";
 import { brokerOfInterestPayerKey, dj1929InterestPayer } from "../../dj1929InterestPayers.js";
 import { instrumentIssuer } from "../../instrumentIssuers.js";
@@ -61,11 +61,11 @@ function fileRows(taxYear: number): FileRow[] {
     .all(taxYear) as FileRow[];
 }
 
-function cutReminderSlice(key: string): Dj1929ReminderSlice {
+function cutReminderSlice(key: string, now: Date): Dj1929ReminderSlice {
   const reminder = reminderOfKey(key);
   if (reminder.check_kind == null || reminder.check_param == null) return { reminder, check: null };
   const taxYear = dj1929CheckTaxYear(reminder.check_param);
-  const { payload } = dj1929CheckReading(taxYear, chileCalendarTodayYmd());
+  const { payload } = dj1929CheckReading(taxYear, chileWallClockAt(now).ymd);
   const payerKeys = payload.problems.filter((p) => p.code === "interest_payer_missing").flatMap((p) => p.tickers);
   const issuerTickers = payload.problems.filter((p) => p.code === "issuer_missing").flatMap((p) => p.tickers);
   const payers_on_file = Object.fromEntries(
@@ -281,7 +281,7 @@ export function judgeReminder(key: string): JudgeReading {
 }
 
 export const reminderFamily = {
-  cutSlice: (key: string) => cutReminderSlice(key),
+  cutSlice: (key: string, _windowDays: number, now: Date) => cutReminderSlice(key, now),
   explain: (slice: Dj1929ReminderSlice) => explainReminder(slice),
   missingEvidence: "A check the reminder carries that a rule reads (reminderChecks.ts): this one has none the rules know.",
   judge: judgeReminder,

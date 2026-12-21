@@ -219,14 +219,14 @@ describe("the grocery receipt slice", () => {
   };
 
   it("cuts a failed receipt's row: its code decides, a null code fires no rule", () => {
-    expect(familyRules(`grocery-receipt:${DOCS.failed}`, 30, { ...NO_ANSWERS, fintual: null }).rules?.draft.verdict).toBe("data_fix");
-    expect(familyRules(`grocery-receipt:${DOCS.nullCode}`, 30, { ...NO_ANSWERS, fintual: null }).rules).toBeNull();
-    expect(() => familyRules("grocery-receipt:generic/vitest-grocery-none", 30, { ...NO_ANSWERS, fintual: null })).toThrow(/no row/);
+    expect(familyRules(`grocery-receipt:${DOCS.failed}`, 30, { ...NO_ANSWERS, now: new Date(), fintual: null }).rules?.draft.verdict).toBe("data_fix");
+    expect(familyRules(`grocery-receipt:${DOCS.nullCode}`, 30, { ...NO_ANSWERS, now: new Date(), fintual: null }).rules).toBeNull();
+    expect(() => familyRules("grocery-receipt:generic/vitest-grocery-none", 30, { ...NO_ANSWERS, now: new Date(), fintual: null })).toThrow(/no row/);
   });
 
   it("finds the chain's line on the card that bills its merchant, by its exact pesos", () => {
     listingRead("2037-03-20T15:00:00.000Z");
-    const r = familyRules(`grocery-receipt:${DOCS.waiting}`, 30, { ...NO_ANSWERS, fintual: null }).rules;
+    const r = familyRules(`grocery-receipt:${DOCS.waiting}`, 30, { ...NO_ANSWERS, now: new Date(), fintual: null }).rules;
     expect(r?.draft.verdict).toBe("data_fix");
     expect(r?.draft.summary).toContain("2037-03-13");
   });
@@ -234,19 +234,19 @@ describe("the grocery receipt slice", () => {
   it("reads the card's newest listing: before it caught up the receipt is transient, after it a question", () => {
     // The other merchant's line carries these pesos, so the chain has no line for them.
     listingRead("2037-03-11T15:00:00.000Z");
-    const early = familyRules(`grocery-receipt:${DOCS.other}`, 30, { ...NO_ANSWERS, fintual: null }).rules;
+    const early = familyRules(`grocery-receipt:${DOCS.other}`, 30, { ...NO_ANSWERS, now: new Date(), fintual: null }).rules;
     expect(early?.draft.verdict).toBe("transient");
     expect(early?.draft.expect_by).toBe("2037-03-14");
     expect(early?.draft.evidence.map((e) => e.ref)).toContain(`ingest_documents:card.unbilled_movements|${LISTING_REF}`);
     listingRead("2037-03-20T15:00:00.000Z");
-    expect(familyRules(`grocery-receipt:${DOCS.other}`, 30, { ...NO_ANSWERS, fintual: null }).rules?.draft.questions[0]?.text).toBe(PAID_WITH_THIS_CARD_QUESTION);
+    expect(familyRules(`grocery-receipt:${DOCS.other}`, 30, { ...NO_ANSWERS, now: new Date(), fintual: null }).rules?.draft.questions[0]?.text).toBe(PAID_WITH_THIS_CARD_QUESTION);
   });
 
   it("leaves a retired card out of a match rule's cards: no card, no rule", () => {
     listingRead("2037-03-11T15:00:00.000Z");
     db.prepare(`UPDATE credit_card_account_config SET nav_retired = 1 WHERE account_id = ?`).run(cardId);
     try {
-      expect(familyRules(`grocery-receipt:${DOCS.other}`, 30, { ...NO_ANSWERS, fintual: null }).rules).toBeNull();
+      expect(familyRules(`grocery-receipt:${DOCS.other}`, 30, { ...NO_ANSWERS, now: new Date(), fintual: null }).rules).toBeNull();
     } finally {
       db.prepare(`UPDATE credit_card_account_config SET nav_retired = 0 WHERE account_id = ?`).run(cardId);
     }

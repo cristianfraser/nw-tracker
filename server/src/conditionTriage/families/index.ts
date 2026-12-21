@@ -40,7 +40,7 @@ type FamilyEntry = {
 
 function entry<S>(m: TriageFamilyModule<S>): FamilyEntry {
   return {
-    rules: (key, windowDays, ctx) => m.explain(m.cutSlice(key, windowDays), ctx),
+    rules: (key, windowDays, ctx) => m.explain(m.cutSlice(key, windowDays, ctx.now), ctx),
     missingEvidence: m.missingEvidence,
     judge: m.judge ?? null,
     synthesizes: m.synthesize != null,
