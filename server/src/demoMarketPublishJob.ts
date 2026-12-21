@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { hasOpenAppMessage, insertAppMessage, resolveAppMessages } from "./appMessages.js";
+import { insertAppMessage, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { liveEnvText, serverConfig } from "./config.js";
 import { parseDemoMarketPublishOutcome, type DemoMarketPublishOutcome } from "./demoData/demoMarketArtifact.js";
 import { ScheduledJob, type KernelRunResult } from "./schedulerKernel.js";
@@ -141,16 +141,14 @@ async function publishOnce(): Promise<KernelRunResult> {
     writeState({ ...state, last_attempt_at: startedAt, last_error: error });
     console.error(`demo-market-publish: failed — ${error}`);
     // One notification per outage: a retry that fails again adds none while it is open.
-    if (!hasOpenAppMessage(DEMO_MARKET_PUBLISH_CONDITION_KEY)) {
-      insertAppMessage(
-        "notification",
-        FAILURE_TITLE,
-        `${error}\nLast published: ${state.last_success_at ?? "never"} (complete through ${state.last_complete_through ?? "—"}). ` +
-          `The Render build refuses an asset older than a few days.\n\n${tail(output, 40)}`,
-        // A scheduled job of its own (schedulerKernel), not a queue job: no job to attach to.
-        { conditionKey: DEMO_MARKET_PUBLISH_CONDITION_KEY, jobId: null }
-      );
-    }
+    raiseConditionOnce(
+      DEMO_MARKET_PUBLISH_CONDITION_KEY,
+      FAILURE_TITLE,
+      `${error}\nLast published: ${state.last_success_at ?? "never"} (complete through ${state.last_complete_through ?? "—"}). ` +
+        `The Render build refuses an asset older than a few days.\n\n${tail(output, 40)}`,
+      // A scheduled job of its own (schedulerKernel), not a queue job: no job to attach to.
+      { jobId: null }
+    );
     return "failed";
   }
   writeState({ last_success_at: new Date().toISOString(), last_complete_through: outcome.complete_through, last_attempt_at: startedAt, last_error: null });

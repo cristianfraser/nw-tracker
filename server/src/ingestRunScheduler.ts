@@ -11,7 +11,7 @@ import {
   type IngestRunKind,
   type IngestRunRequest,
 } from "nw-tracker-contracts";
-import { hasOpenAppMessage, insertAppMessage, resolveAppMessages } from "./appMessages.js";
+import { insertAppMessage, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { serverConfig } from "./config.js";
 import { InputError } from "./inputError.js";
@@ -511,16 +511,16 @@ export async function dispatchIngestJob(job: JobRow, now: Date, ctx: IngestDispa
     const nightlyRule = !firstUnreachable && kind === "nightly" && !ctx.notified.has(slotKey);
     if (nightlyRule) ctx.notified.add(slotKey);
     const streakRule = inARow === INGEST_UNREACHABLE_DISPATCHES;
-    if ((nightlyRule || streakRule) && !hasOpenAppMessage(INGEST_UNREACHABLE_CONDITION_KEY)) {
-      insertAppMessage(
-        "notification",
+    if (nightlyRule || streakRule) {
+      raiseConditionOnce(
+        INGEST_UNREACHABLE_CONDITION_KEY,
         INGEST_UNREACHABLE_TITLE,
         `The ${kind} run for ${slot.toISOString()} could not start: the ingest service at ${resolveIngestServiceUrl()} ` +
           `did not answer (${answer.detail}); ${inARow} dispatch${inARow === 1 ? "" : "es"} in a row went unanswered. ` +
           `It stays queued and is offered again every ${INGEST_DISPATCH_RETRY_MS / 1000} s; ` +
           `check the com.user.nw-tracker-ingest LaunchAgent.`,
         // The queued job it is about: it stays queued and is offered again.
-        { conditionKey: INGEST_UNREACHABLE_CONDITION_KEY, jobId: job.id }
+        { jobId: job.id }
       );
     }
   }

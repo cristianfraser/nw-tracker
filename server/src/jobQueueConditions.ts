@@ -16,7 +16,7 @@
  * resolved by hand stays resolved for those jobs (a restart forgets them and raises it once more
  * while they are still stuck); a new stuck job of the kind raises it again.
  */
-import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
+import { openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { JOB_KINDS, isJobKind, listJobsByStatus, queuedForPolicy, runningForPolicy, type JobKind, type JobRow } from "./jobQueue.js";
 import { describeJobWait, leaseExpiresAt, pickNextJobs, type JobWaitReason } from "./jobQueuePolicy.js";
 
@@ -166,10 +166,10 @@ function settleFamily<T extends { job: JobFacts }>(
     const k = key(kind);
     const seen = seenByKey.get(k) ?? new Set<number>();
     const fresh = list.some((s) => !seen.has(s.job.id));
-    if (fresh && !hasOpenAppMessage(k)) {
+    if (fresh) {
       const first = list[0];
       if (first == null) throw new Error(`settleFamily: no job for ${k}`);
-      insertAppMessage("notification", title(kind), body(first, list.length), { conditionKey: k, jobId: first.job.id });
+      raiseConditionOnce(k, title(kind), body(first, list.length), { jobId: first.job.id });
     }
     for (const s of list) seen.add(s.job.id);
     seenByKey.set(k, seen);

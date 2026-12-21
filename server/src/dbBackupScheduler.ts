@@ -6,7 +6,7 @@ import { planSnapshotRetention } from "nw-tracker-contracts/formats/snapshotRete
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { serverConfig } from "./config.js";
 import { ScheduledJob, atStartThen } from "./schedulerKernel.js";
-import { hasOpenAppMessage, insertAppMessage, pruneAppMessages, resolveAppMessages } from "./appMessages.js";
+import { pruneAppMessages, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 
 /**
  * Daily automatic DB snapshot while the server runs. The SQLite file is the only
@@ -97,12 +97,11 @@ export const DB_BACKUP_SECONDARY_CONDITION_KEY = "db-backup-secondary";
  */
 function reportBackupFailure(title: string, conditionKey: string, detail: string): void {
   console.error(`db-backup: ${title.toLowerCase()} — ${detail}`);
-  if (hasOpenAppMessage(conditionKey)) return;
-  insertAppMessage(
-    "notification",
+  raiseConditionOnce(
+    conditionKey,
     title,
     `${detail}\nThe check runs again every hour; this notification stays open until it succeeds.`,
-    { conditionKey, jobId: null }
+    { jobId: null }
   );
 }
 

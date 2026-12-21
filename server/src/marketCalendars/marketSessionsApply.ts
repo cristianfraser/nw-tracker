@@ -11,7 +11,7 @@
  */
 import type { MarketSessionsApplyDetails, MarketSessionsPayload } from "nw-tracker-contracts";
 import { db } from "../db.js";
-import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMessages } from "../appMessages.js";
+import { insertAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "../appMessages.js";
 import { chileCalendarAddDays, chileWallClockAt } from "../chileDate.js";
 import { IngestConflict } from "../ingestReceiver.js";
 import { expandMarketCalendar, replaceMarketSessions } from "./marketSessionsWrite.js";
@@ -90,12 +90,11 @@ export function applyMarketSessions(p: MarketSessionsPayload): MarketSessionsApp
     const key = marketSessionsCoverageConditionKey(m.id);
     keys.add(key);
     if (m.covered_through >= needed) resolveAppMessages(key);
-    else if (!hasOpenAppMessage(key)) {
-      insertAppMessage(
-        "notification",
+    else {
+      raiseConditionOnce(
+        key,
         MARKET_SESSIONS_COVERAGE_TITLE,
-        `${m.id}'s sessions are on file through ${m.covered_through}; past that day the app cannot tell when it trades. The calendar read of ${readDay} did not carry them past ${needed}.`,
-        { conditionKey: key }
+        `${m.id}'s sessions are on file through ${m.covered_through}; past that day the app cannot tell when it trades. The calendar read of ${readDay} did not carry them past ${needed}.`
       );
     }
   }

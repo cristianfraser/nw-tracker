@@ -18,7 +18,7 @@ import {
   type ConditionTriageTarget,
 } from "nw-tracker-contracts/requests/conditionFindings";
 import type { ConditionTriageState } from "nw-tracker-contracts/dto";
-import { hasOpenAppMessage, insertAppMessage, resolveAppMessages } from "../appMessages.js";
+import { raiseConditionOnce, resolveAppMessages } from "../appMessages.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd, chileWallClockAt } from "../chileDate.js";
 import { serverConfig } from "../config.js";
 import { db } from "../db.js";
@@ -214,18 +214,18 @@ export function onConditionTriageJobComplete(job: JobRow, request: { ok: boolean
   }
   if (!request.ok) {
     const why = result?.failure ?? request.error ?? "the worker gave no reason";
-    if (!hasOpenAppMessage(CONDITION_TRIAGE_CONDITION_KEY)) {
-      insertAppMessage("notification", "Condition triage failed", why, { conditionKey: CONDITION_TRIAGE_CONDITION_KEY, jobId: job.id });
-    }
+    raiseConditionOnce(CONDITION_TRIAGE_CONDITION_KEY, "Condition triage failed", why, { jobId: job.id });
     return;
   }
-  if (noFindingTwoDaysRunning(now) && !hasOpenAppMessage(CONDITION_TRIAGE_CONDITION_KEY)) {
-    insertAppMessage(
-      "notification",
+  if (
+    noFindingTwoDaysRunning(now) &&
+    raiseConditionOnce(
+      CONDITION_TRIAGE_CONDITION_KEY,
       "Condition triage failed",
       "No triage job has stored a finding for two Chile days in a row while conditions were waiting (usage limit, timeouts or answers that fail the schema).",
-      { conditionKey: CONDITION_TRIAGE_CONDITION_KEY, jobId: job.id }
-    );
+      { jobId: job.id }
+    )
+  ) {
     return;
   }
   // A skipped condition is no failure: its episode closed, or the shadow period sends nothing.

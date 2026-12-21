@@ -1,7 +1,7 @@
 import { nextDailyRunAtMs } from "./dailySlot.js";
 import { HOME_CURRENCY, isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 import { documentLateOn } from "./documentLateDays.js";
-import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
+import { insertAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { serverConfig } from "./config.js";
 import { db } from "./db.js";
@@ -172,15 +172,13 @@ export function runLateDocumentCheck(todayYmd = chileCalendarTodayYmd()): "ok" |
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error(`late-documents: the check failed — ${msg}`);
-    if (!hasOpenAppMessage(LATE_DOCUMENT_CHECK_CONDITION_KEY)) {
-      insertAppMessage(
-        "notification",
-        LATE_DOCUMENT_CHECK_FAILED_TITLE,
-        `The check for documents that did not arrive failed, so none was looked for: ${msg}\n` +
-          `The check runs again tomorrow at ${String(LATE_DOCUMENT_CHECK_HOUR).padStart(2, "0")}:00.`,
-        { conditionKey: LATE_DOCUMENT_CHECK_CONDITION_KEY, jobId: null }
-      );
-    }
+    raiseConditionOnce(
+      LATE_DOCUMENT_CHECK_CONDITION_KEY,
+      LATE_DOCUMENT_CHECK_FAILED_TITLE,
+      `The check for documents that did not arrive failed, so none was looked for: ${msg}\n` +
+        `The check runs again tomorrow at ${String(LATE_DOCUMENT_CHECK_HOUR).padStart(2, "0")}:00.`,
+      { jobId: null }
+    );
     return "failed";
   }
 }

@@ -15,7 +15,7 @@
  * - Raised once while open; a symbol the sync no longer fetches has its open key resolved (nothing
  *   would ever end it).
  */
-import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
+import { openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarAddDays, dateAtTimeZoneWallClock } from "./chileDate.js";
 import { deploymentProfile } from "./config.js";
 import { equityMarketKind } from "./equityQuote.js";
@@ -143,15 +143,13 @@ function raiseIfThroughSession(name: string, streak: Streak, now: Date): void {
   const sessions = streak.subject.kind === "equity" ? equitySessions(streak.subject.symbol, since, now) : fxSessions(since, now);
   const through = sessionFailedThrough(streak, sessions, now.getTime());
   if (through == null) return;
-  if (!hasOpenAppMessage(key)) {
-    insertAppMessage(
-      "notification",
-      liveQuoteTitle(name),
-      `Every live fetch of ${name} has failed since ${since.toISOString()}, through the whole ${through.label}, so its ` +
-        `value today stays on its stored close. Last error: ${streak.lastError}. This closes at the next fetch that works.`,
-      { conditionKey: key, jobId: null }
-    );
-  }
+  raiseConditionOnce(
+    key,
+    liveQuoteTitle(name),
+    `Every live fetch of ${name} has failed since ${since.toISOString()}, through the whole ${through.label}, so its ` +
+      `value today stays on its stored close. Last error: ${streak.lastError}. This closes at the next fetch that works.`,
+    { jobId: null }
+  );
   open().add(key);
 }
 

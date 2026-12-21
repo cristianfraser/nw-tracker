@@ -27,7 +27,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { insertAppMessage, resolveAppMessages, hasOpenAppMessage } from "./appMessages.js";
+import { insertAppMessage, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { peekAggregationCached } from "./cacheRegistry.js";
 import { cacheKeyDailyOverview, cacheKeyDashboardPageBundle } from "./cacheFamilies.js";
 import { HOME_OVERVIEW_DAILY_DAYS } from "./dashboardOverviewDaily.js";
@@ -263,8 +263,8 @@ export function settleCacheCanary(v: CanaryVerdict, notifies = CACHE_CANARY_NOTI
     `In ${v.unit.toUpperCase()}, ${v.differences.length} of ${v.compared} past figures the server holds cached differ ` +
     `from a build with nothing cached; first: ${v.differences.slice(0, 5).map(describe).join("; ")}. ` +
     `A cache missed an invalidation${state}.`;
-  if (notifies && !hasOpenAppMessage(key)) insertAppMessage("notification", "Cached figures differ from a fresh build", body, { conditionKey: key });
-  else insertAppMessage("log", "Cache canary: cached payloads differ", body);
+  const raised = notifies && raiseConditionOnce(key, "Cached figures differ from a fresh build", body);
+  if (!raised) insertAppMessage("log", "Cache canary: cached payloads differ", body);
 }
 
 /** The canary's Chile wall-clock slot: late, so the caches have lived the day, before the rollover. */

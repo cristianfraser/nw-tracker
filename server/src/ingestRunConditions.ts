@@ -35,7 +35,7 @@ import {
   type IngestRunCompletion,
   type IngestRunKind,
 } from "nw-tracker-contracts";
-import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
+import { hasOpenAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { formatRunStepLines, hourlyFailureBadges, isLoudFailure, type DailyRunStep, type PreviousRun, type RunFailureShape } from "./dailyRunLog.js";
 import { db } from "./db.js";
@@ -82,12 +82,10 @@ export function raiseIngestUnitFailures(
   const raised: string[] = [];
   for (const f of shape.unitFailures) {
     const key = ingestUnitConditionKey(poll, f.unit);
-    if (hasOpenAppMessage(key)) continue;
     const labels = [...new Set(f.steps.map((s) => s.label))];
     if (poll !== "nightly" && !hourlyFailureBadges(opts.previous ?? null, labels, opts.nowYmd ?? chileCalendarTodayYmd())) continue;
     const body = [...formatRunStepLines(f.steps), "", `Open until a later run of the unit passes (a poll or the unit run alone).`].join("\n");
-    insertAppMessage("notification", ingestUnitFailedTitle(poll, f.label), body, { conditionKey: key, jobId: opts.jobId ?? null });
-    raised.push(key);
+    if (raiseConditionOnce(key, ingestUnitFailedTitle(poll, f.label), body, { jobId: opts.jobId ?? null })) raised.push(key);
   }
   return raised;
 }
@@ -176,14 +174,10 @@ export function settleKeyedNotices(steps: readonly DailyRunStep[], opts: { jobId
   for (const s of steps) {
     for (const n of s.keyed_notices?.notices ?? []) {
       listed.add(n.key);
-      if (hasOpenAppMessage(n.key) || raised.includes(n.key)) continue;
       const family = ingestNoticeFamilyOfKey(n.key);
       if (family == null) throw new Error(`step «${s.label}» lists ${n.key}, not an ingest-notice key`);
-      insertAppMessage("notification", ingestNoticeTitle(family), `${n.text}\n\nStep: ${s.label}. Open until a run of the step no longer reports it.`, {
-        conditionKey: n.key,
-        jobId: opts.jobId ?? null,
-      });
-      raised.push(n.key);
+      const body = `${n.text}\n\nStep: ${s.label}. Open until a run of the step no longer reports it.`;
+      if (raiseConditionOnce(n.key, ingestNoticeTitle(family), body, { jobId: opts.jobId ?? null })) raised.push(n.key);
     }
   }
   const judgments = steps.filter((s) => s.ok).flatMap((s) => (s.keyed_notices ? [s.keyed_notices] : []));
@@ -213,10 +207,7 @@ export function bankLoginTitle(bank: BankLoginBank): string {
 }
 
 function raiseBankLogin(bank: BankLoginBank, body: string, jobId: number | null): boolean {
-  const key = bankLoginConditionKey(bank);
-  if (hasOpenAppMessage(key)) return false;
-  insertAppMessage("notification", bankLoginTitle(bank), body, { conditionKey: key, jobId });
-  return true;
+  return raiseConditionOnce(bankLoginConditionKey(bank), bankLoginTitle(bank), body, { jobId });
 }
 
 const SANTANDER_LATCH_BODY = {

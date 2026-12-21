@@ -41,8 +41,6 @@ import { chileWallClockAt } from "./chileDate.js";
 import { storeConditionError } from "./runtimeErrors.js";
 import { deploymentProfile } from "./config.js";
 import {
-  hasOpenAppMessage,
-  insertAppMessage,
   raiseConditionOnceLogged,
   resolveAppMessages,
   resolveAppMessagesLogged,
@@ -336,24 +334,16 @@ export class ScheduledJob {
     if (!this.nextFailing) {
       this.nextFailing = true;
       this.nextErrorMayBeOpen = true;
-      const key = nextErrorConditionKey(this.spec.name);
-      try {
-        if (!hasOpenAppMessage(key)) {
-          insertAppMessage(
-            "notification",
-            nextErrorNotificationTitle(this.spec.name),
-            `The ${this.spec.name} job could not work out when to run next: ${msg}. ` +
-              `It asks again every ${Math.round(NEXT_ERROR_RETRY_MS / 60_000)} minutes and runs once it gets an answer; ` +
-              `this notification stays open until it does.`,
-            // A scheduled job (sync, backup, publish…) is no queue job.
-            { conditionKey: key, jobId: null }
-          );
-        }
-      } catch (notifyErr) {
-        console.error(
-          `${this.spec.name} — could not raise the notification: ${notifyErr instanceof Error ? notifyErr.message : notifyErr}`
-        );
-      }
+      raiseConditionOnceLogged(
+        this.spec.name,
+        nextErrorConditionKey(this.spec.name),
+        nextErrorNotificationTitle(this.spec.name),
+        `The ${this.spec.name} job could not work out when to run next: ${msg}. ` +
+          `It asks again every ${Math.round(NEXT_ERROR_RETRY_MS / 60_000)} minutes and runs once it gets an answer; ` +
+          `this notification stays open until it does.`,
+        // A scheduled job (sync, backup, publish…) is no queue job.
+        { jobId: null }
+      );
     }
     this.timer = setTimeout(() => {
       this.timer = null;
