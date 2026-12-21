@@ -121,7 +121,7 @@ function ActivityFeedLineRow({ line, lanes }: { line: ActivityFeedLine; lanes: n
         <Link to={ACTIVITY_PATH} className={styles.link}>
           <ActivityRailCells rail={line.rail} lanes={lanes} dot="condition" />
           <LineBody at={line.since}>
-            <Tooltip content={t("dashboard.activity.since", { time: formatWhen(line.since) })}>
+            <Tooltip content={t("dashboard.activity.since", { time: formatWhen(line.since) })} focusable={false}>
               <span className={cn(styles.text, styles.condition)}>{line.title}</span>
             </Tooltip>
             {line.more > 0 ? <span className={cn(styles.right, styles.bad)}>{t("dashboard.activity.more", { count: line.more })}</span> : null}
@@ -145,7 +145,7 @@ function ActivityFeedLineRow({ line, lanes }: { line: ActivityFeedLine; lanes: n
           dotClassName={finished ? styles.finished : undefined}
         />
         <LineBody at={line.at} className={finished ? styles.finished : undefined}>
-          <Tooltip content={[`${label} #${line.job_id}`, right?.text, formatWhen(line.at)].filter(Boolean).join(" · ")}>
+          <Tooltip content={[`${label} #${line.job_id}`, right?.text, formatWhen(line.at)].filter(Boolean).join(" · ")} focusable={false}>
             <span className={cn(styles.text, line.status === "queued" && styles.queued)}>
               {label}
               {line.subject && line.kind_slug !== "ingest_unit" ? <span className={styles.subject}>{line.subject}</span> : null}

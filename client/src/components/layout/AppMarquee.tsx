@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { cn } from "../../cn";
 import { MARQUEE_SLOT_ATTRIBUTE, MarqueeConveyor } from "./marqueeConveyor";
 import styles from "./AppMarquee.module.css";
@@ -9,6 +9,17 @@ type Props = {
   speed?: number;
   className?: string;
 };
+
+/** True inside a copy of the content that is hidden from assistive tech. */
+const SpareCopyContext = createContext(false);
+
+/**
+ * Whether this is rendered in a marquee copy other than the one that speaks for them all: nothing
+ * in it may take keyboard focus (it still takes the pointer, so `inert` would be wrong).
+ */
+export function useInSpareMarqueeCopy(): boolean {
+  return useContext(SpareCopyContext);
+}
 
 /** How long the strip takes to slow to a stop under the pointer, and to pick up again. */
 const HOVER_RAMP_MS = 280;
@@ -332,7 +343,7 @@ export function AppMarquee({ children, speed = 45, className }: Props) {
           // One copy speaks for all of them.
           aria-hidden={i > 0 || undefined}
         >
-          {children}
+          <SpareCopyContext.Provider value={i > 0}>{children}</SpareCopyContext.Provider>
         </div>
       ))}
     </div>

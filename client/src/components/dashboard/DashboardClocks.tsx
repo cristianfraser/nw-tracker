@@ -7,7 +7,7 @@ import { useDashboardClocks } from "../../queries/hooks";
 import type { ClockFace, ClockHands } from "../../dashboardClocks";
 import type { DashboardClockDto } from "../../types";
 import { useMinuteNow } from "../../useMinuteNow";
-import { AppMarquee, MarqueeSlot } from "../layout/AppMarquee";
+import { AppMarquee, MarqueeSlot, useInSpareMarqueeCopy } from "../layout/AppMarquee";
 import { Tooltip } from "../ui/Tooltip";
 import styles from "./DashboardClocks.module.css";
 
@@ -125,6 +125,7 @@ function DashboardClock({ clock, now, as: Item = "li" }: { clock: DashboardClock
   const { clockFormat } = useDisplayPreferences();
   const face = clockFace(clock, now, clockFormat);
   const lines = clockTooltipLines(clock, now, clockFormat, t);
+  const spareCopy = useInSpareMarqueeCopy();
   // A clock's reading for a screen reader: the city, its offset and time, then (described) the tooltip.
   const body = (
     <ClockBody
@@ -134,7 +135,7 @@ function DashboardClock({ clock, now, as: Item = "li" }: { clock: DashboardClock
       hands={face.hands}
       offset={face.offset}
       slot={Item === "span"}
-      tabIndex={0}
+      tabIndex={spareCopy ? undefined : 0}
     />
   );
   return (
