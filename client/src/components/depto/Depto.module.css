@@ -48,40 +48,6 @@
 
 /* ---- header ---- */
 
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 6px 22px;
-  margin: 0 0 0.75rem;
-  min-width: 0;
-}
-
-.head h1 {
-  margin: 0 0 4px;
-  min-width: 0;
-  /* A name with no break point (an e-mail-like name) breaks anywhere rather than widen the page. */
-  overflow-wrap: anywhere;
-}
-
-.hero {
-  display: flex;
-  flex-direction: column;
-}
-
-.heroBig {
-  font-size: 1.6rem;
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
-}
-
-.heroSec {
-  margin-top: 2px;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-
 .strip {
   display: flex;
   margin-left: auto;
@@ -113,8 +79,9 @@
 }
 
 @media (max-width: 599px) {
-  .head {
-    position: relative;
+  /* «exportar» sits in the title's top-right corner: a long title and its figures wrap short of it. */
+  .headExport {
+    --page-title-corner: 3.5rem;
   }
 
   .strip {
@@ -135,22 +102,12 @@
     border-left: 0;
   }
 
-  /* «exportar» sits in the title's top-right corner: a long title wraps short of it. */
-  .head h1 {
-    max-width: calc(100% - 3.5rem);
-  }
-
   .strip > .exp {
     position: absolute;
     top: 6px;
     right: 0;
     padding: 0;
     border: 0;
-  }
-
-  /* A long hero leaves «exportar» its corner: beside the title only when both fit short of it. */
-  .heroWide {
-    margin-right: 3.5rem;
   }
 }
 

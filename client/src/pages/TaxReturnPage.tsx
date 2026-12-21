@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "@crfrsr/ui";
 import { useTranslation } from "react-i18next";
+import { PageTitleRow } from "../components/layout/PageTitleRow";
 import { Loadable } from "../components/ui/Loadable";
 import { useTaxReturn, useUsTaxReturn } from "../queries/hooks";
 import { F22ReturnSections } from "../components/tax/F22ReturnSections";
@@ -73,7 +74,7 @@ export function TaxReturnPage() {
   return (
     <main>
       {/* The tab's title follows the h1: each return names its own form. */}
-      <h1>{t(jurisdiction === "us" ? "taxReturn.us.pageTitle" : "taxReturn.title")}</h1>
+      <PageTitleRow title={t(jurisdiction === "us" ? "taxReturn.us.pageTitle" : "taxReturn.title")} />
       {queryLoadError(q) ? (
         <>
           <p className="error">{(q.error as Error).message}</p>

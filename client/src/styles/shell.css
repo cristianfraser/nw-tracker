@@ -179,8 +179,9 @@
 }
 
 /* Big desktop: the ticker covers the content's last 8 columns (its left edge on content column 5)
-   and the right padding, to the page's edge, and the content starts at the top:
-   no strip is reserved for it. Beyond the page cap it follows the layout, not the viewport. */
+   and the right padding, to the page's edge, and no strip is
+   reserved for it: a page's title clears it through `--margin-top` (tokens.css), the dashboard's
+   main stack starts beside it. Beyond the page cap it follows the layout, not the viewport. */
 @media (min-width: 1440px) {
   .layout-main {
     padding-top: 0;

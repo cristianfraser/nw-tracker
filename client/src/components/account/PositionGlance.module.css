@@ -10,48 +10,10 @@
   color: var(--negative);
 }
 
-/* ---- Title line ---- */
-
-.titleBlock {
-  margin: 0 0 0.75rem;
-  min-width: 0;
-}
-
-.titleLine {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 1.125rem;
-  row-gap: 2px;
-}
-
-.ticker {
-  margin: 0;
-  min-width: 0;
-  letter-spacing: 0.01em;
-  /* A name with no break point (an e-mail-like name) breaks anywhere rather than widen the page. */
-  overflow-wrap: anywhere;
-}
-
-.titleFigures {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 1.125rem;
-}
-
-.titleValue {
-  font-size: 1.1rem;
-  font-weight: 600;
-}
+/* ---- Title line (PageTitleRow.tsx) ---- */
 
 .titleDay {
   font-size: var(--font-size-ui);
-}
-
-.titleSecondary {
-  font-size: var(--font-size-ui);
-  color: var(--muted);
 }
 
 /* Instrument name · price · session; two rows on a phone (name / price and session). */
@@ -60,9 +22,6 @@
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: 0.35em;
-  margin-top: 3px;
-  font-size: var(--font-size-card-meta);
-  color: var(--muted);
 }
 
 @media (max-width: 879px) {

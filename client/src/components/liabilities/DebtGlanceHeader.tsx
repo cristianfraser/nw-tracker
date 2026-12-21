@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 import { cn } from "../../cn";
 import { useTranslation } from "../../i18n";
 import { formatMoney } from "../../format";
+import { PageTitleRow, PageTitleValue } from "../layout/PageTitleRow";
 import { loadableClass } from "../ui/Loadable";
 import { signedMoney, toneOf } from "../depto/deptoFormat";
 import depto from "../depto/Depto.module.css";
-import styles from "./MortgageGroup.module.css";
 
 const BLANK = "\u00a0";
 
@@ -35,30 +35,31 @@ export function DebtGlanceHeader({
     { key: "total", label: t("accountDetail.depto.total"), value: strip?.total },
   ];
   return (
-    <header className={cn(depto.scope, depto.head)}>
-      <h1>{title || BLANK}</h1>
-      <div className={loadableClass(loading, depto.hero)}>
-        <span className={cn("mono", depto.heroBig)}>
-          {figures ? formatMoney({ value: figures.value, currency: figures.unit }) : BLANK}
-        </span>
-        {sub != null ? <span className={cn("mono", depto.heroSec)}>{sub}</span> : null}
-      </div>
-      <div className={cn("mono", depto.strip, styles.headStrip)}>
-        {cells.map((c) => (
-          <div key={c.key} className={loadableClass(loading)}>
-            <em>{c.label}</em>
-            <span>
-              {figures == null ? (
-                BLANK
-              ) : c.value != null ? (
-                <span className={depto[toneOf(c.value) ?? "muted"]}>{signedMoney(c.value, figures.unit)}</span>
-              ) : (
-                <span className={depto.muted}>—</span>
-              )}
-            </span>
-          </div>
-        ))}
-      </div>
-    </header>
+    <PageTitleRow
+      title={title}
+      loading={loading}
+      figures={
+        <PageTitleValue>{figures ? formatMoney({ value: figures.value, currency: figures.unit }) : BLANK}</PageTitleValue>
+      }
+      sub={sub}
+      aside={
+        <div className={cn("mono", depto.strip)}>
+          {cells.map((c) => (
+            <div key={c.key} className={loadableClass(loading)}>
+              <em>{c.label}</em>
+              <span>
+                {figures == null ? (
+                  BLANK
+                ) : c.value != null ? (
+                  <span className={depto[toneOf(c.value) ?? "muted"]}>{signedMoney(c.value, figures.unit)}</span>
+                ) : (
+                  <span className={depto.muted}>—</span>
+                )}
+              </span>
+            </div>
+          ))}
+        </div>
+      }
+    />
   );
 }

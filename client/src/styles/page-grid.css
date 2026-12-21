@@ -24,6 +24,12 @@
   min-width: 0;
 }
 
+/* The dashboard (and the demo's About, which holds it) sets its first row itself, beside the ticker
+   on the big desktop (`.page-main` / `.page-rail` below): it takes back the content's top padding. */
+.layout-main>.content>:is(.page-dashboard, .page-flush) {
+  margin-top: calc(-1 * var(--margin-top));
+}
+
 /* A tile is one section of a page: its heading lives inside it, so the row gap is the only
    space between sections (no outside margins). Tiles are drawn in DOM order: nothing sets
    `order`, so focus and screen readers follow what is drawn. */

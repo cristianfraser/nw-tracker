@@ -1,3 +1,4 @@
+import { PageTitleRow } from "../components/layout/PageTitleRow";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { useTranslation } from "../i18n";
 
@@ -8,7 +9,7 @@ export function PrivacyPage() {
   const { t } = useTranslation();
   return (
     <main className="privacy-page">
-      <h1>{t("demo.privacy.title")}</h1>
+      <PageTitleRow title={t("demo.privacy.title")} />
       <p>{t("demo.privacy.intro")}</p>
       {SECTIONS.map((s) => (
         <PageGridTile key={s} id={`privacy-${s}`}>

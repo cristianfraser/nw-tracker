@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { addCalendarMonths } from "nw-tracker-contracts/formats/months";
 import { cn } from "../cn";
+import { PageTitleRow } from "../components/layout/PageTitleRow";
 import { ParcelIcon, ParcelSmallIcon } from "../components/icons/ParcelIcons";
 import { ArrowInPixelIcon, CardPixelIcon, CheckPixelIcon } from "../components/icons/pixelIcons";
 import { incomeKindColor } from "../components/income/incomeColors";
@@ -587,8 +588,8 @@ export function CalendarPage() {
   };
   return (
     <main>
+      <PageTitleRow title={t("calendar.title")} />
       <PageGridTile id="calendar-head">
-        <h1>{t("calendar.title")}</h1>
         <Loadable loading={loading || data == null} className={styles.head}>
           <span className="muted">{t("calendar.nextSevenDays")}</span>
           {/* Blank until the payload is in (never a zero placeholder). */}

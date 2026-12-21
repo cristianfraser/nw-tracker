@@ -8,6 +8,7 @@ import { findBestNavNodeForPathname } from "../portfolioNavFromApi";
 import { resolveNavTreeLabel } from "../sidebarNavFromApi";
 import { DASHBOARD_PATH } from "../dashboardPath";
 import { formatCurrency, formatMoney } from "../format";
+import { PageTitleRow } from "../components/layout/PageTitleRow";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { loadableClass } from "../components/ui/Loadable";
 import { ChartBox, CostChart } from "../components/depto/DeptoCharts";
@@ -21,7 +22,6 @@ import depto from "../components/depto/Depto.module.css";
 import styles from "../components/real-estate/RealEstateGroup.module.css";
 import type { RealEstateGroupGlanceDto, RealEstateGroupSummedDto } from "../types";
 
-const BLANK = " ";
 
 /**
  * Real estate (`/real_estate`): the property page for every property of the group (server
@@ -49,7 +49,7 @@ export function RealEstateGroupPage() {
   if (error) {
     return (
       <main>
-        <h1>{title || BLANK}</h1>
+        <PageTitleRow title={title} />
         <p className="error">{error instanceof Error ? error.message : t("common.loadFailed")}</p>
       </main>
     );
@@ -68,7 +68,7 @@ export function RealEstateGroupPage() {
       <DeptoHeaderView
         title={title}
         figures={headerFigures(glance, (count) => t("realEstate.group.propertyCount", { count }))}
-        wideHero={glance ? Boolean(glance.several) : pendingSeveral}
+        hasSub={glance ? Boolean(glance.several) : pendingSeveral}
         exportPath={node ? `/api/groups/${encodeURIComponent(node.slug)}/export.xlsx` : undefined}
         loading={loading}
       />
@@ -112,7 +112,7 @@ function headerFigures(glance: RealEstateGroupGlanceDto | undefined, countLabel:
     return {
       unit: g.unit,
       hero: formatCurrency(g.header.hero_loan, g.loan_currency),
-      sub: g.header.hero != null ? formatMoney({ value: g.header.hero, currency: g.unit }) : null,
+      secondary: g.header.hero != null ? formatMoney({ value: g.header.hero, currency: g.unit }) : null,
       strip: g.header.strip,
     };
   }

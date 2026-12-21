@@ -16,7 +16,7 @@ import type {
   PositionGlanceSparkRange,
 } from "../../types";
 import { queryKeys } from "../../queries/keys";
-import { loadableClass } from "../ui/Loadable";
+import { PageTitleRow, PageTitleSecondary, PageTitleValue } from "../layout/PageTitleRow";
 import { Tooltip, TooltipIconButton } from "../ui/Tooltip";
 import { SurfaceControls } from "../ui/SurfaceControls";
 import { useSurfacePrefs } from "../../surfaceDisplayPrefs";
@@ -212,7 +212,7 @@ export function PositionGlanceTitle({
       loading={loading}
     >
       {hasPricing ? (
-        <div className={loadableClass(loading, styles.sub)}>
+        <div className={styles.sub}>
           {hasName ? <span className={styles.subName}>{name ?? BLANK}</span> : null}
           {hasName ? (
             <span className={styles.subSep} aria-hidden="true">
@@ -234,7 +234,7 @@ export function PositionGlanceTitle({
         </div>
       ) : hasName ? (
         // No unit price: what the value is (an option's terms and how it is valued, a stored balance's day).
-        <div className={loadableClass(loading, styles.sub)}>
+        <div className={styles.sub}>
           <span className={styles.subName}>{name ?? BLANK}</span>
           {glance?.instrument.kind === "option" ? (
             <>
@@ -289,16 +289,15 @@ export function GlanceTitleLine({
 }) {
   const { t } = useTranslation();
   return (
-    <div className={styles.titleBlock}>
-      <div className={styles.titleLine}>
-        <h1 className={styles.ticker}>{title || BLANK}</h1>
-        <span className={loadableClass(loading, styles.titleFigures)}>
+    <PageTitleRow
+      title={title}
+      loading={loading}
+      figures={
+        <>
           <OffHoursMarked price={value ? offHours : null} placement="sup" size={10}>
-            <span className={cn("mono", styles.titleValue)}>{value ? formatMoney(value, valueFormat) : valueMissing ? "—" : BLANK}</span>
+            <PageTitleValue>{value ? formatMoney(value, valueFormat) : valueMissing ? "—" : BLANK}</PageTitleValue>
           </OffHoursMarked>
-          {secondary ? (
-            <span className={loadableClass(secondaryLoading, cn("mono", styles.titleSecondary))}>{formatMoney(secondary)}</span>
-          ) : null}
+          {secondary ? <PageTitleSecondary loading={secondaryLoading}>{formatMoney(secondary)}</PageTitleSecondary> : null}
           {day?.pl ? (
             <Tooltip content={dayLabel ?? t("accountDetail.positionGlance.dayPl")}>
               <span className={cn("mono", styles.titleDay, directionClass(day.direction))}>
@@ -308,10 +307,10 @@ export function GlanceTitleLine({
               </span>
             </Tooltip>
           ) : null}
-        </span>
-      </div>
-      {children}
-    </div>
+        </>
+      }
+      sub={children}
+    />
   );
 }
 

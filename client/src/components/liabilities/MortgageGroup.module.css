@@ -181,11 +181,3 @@
     grid-column: 1 / -1;
   }
 }
-
-/* Big desktop: the ticker covers the content's last 8 columns at the top and the content reserves
-   no strip for it, so the header's strip (right-aligned, under it) starts below the ticker. */
-@media (min-width: 1440px) {
-  .headStrip {
-    padding-top: calc(var(--market-ticker-height) + 6px);
-  }
-}

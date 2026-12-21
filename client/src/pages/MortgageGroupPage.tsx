@@ -8,6 +8,7 @@ import { findBestNavNodeForPathname } from "../portfolioNavFromApi";
 import { resolveNavTreeLabel } from "../sidebarNavFromApi";
 import { DASHBOARD_PATH } from "../dashboardPath";
 import { formatMoney } from "../format";
+import { PageTitleRow } from "../components/layout/PageTitleRow";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { loadableClass } from "../components/ui/Loadable";
 import { ChartBox } from "../components/depto/DeptoCharts";
@@ -49,7 +50,7 @@ export function MortgageGroupPage() {
   if (error) {
     return (
       <main>
-        <h1>{title || BLANK}</h1>
+        <PageTitleRow title={title} />
         <p className="error">{error instanceof Error ? error.message : t("common.loadFailed")}</p>
       </main>
     );

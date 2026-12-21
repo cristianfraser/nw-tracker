@@ -417,6 +417,7 @@ export function DemoHomePage() {
     <div
       ref={hostRef}
       className={cn(
+        "page-flush",
         styles.host,
         shownAbout ? styles.modeAbout : styles.modeDashboard,
         !full && styles.foldOnly,

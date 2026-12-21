@@ -40,7 +40,9 @@
   /** The content's side padding: narrowest on a phone, wider on each desktop tier. The bottom is a
       little air below the last row (and the phone's home indicator). */
   --margin-inline: 0.75rem;
-  --margin-top: 0px;
+  /** Above every page's title, below the ticker (the dashboard places its own first row and opts
+      out: page-grid.css). The big desktop reserves no strip for the ticker, so there it includes it. */
+  --margin-top: var(--space-md);
   --margin-bottom: calc(var(--space-2xl) + env(safe-area-inset-bottom, 0px));
   --page-max: 100vw;
   --page-w: min(100vw, var(--page-max));
@@ -140,6 +142,7 @@
   :root {
     --gutter: 1.5rem;
     --margin-inline: 1.5rem;
+    --margin-top: calc(var(--market-ticker-height) + var(--space-md));
     --page-max: 105rem;
   }
 }

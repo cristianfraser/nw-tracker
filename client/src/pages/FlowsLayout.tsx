@@ -4,6 +4,7 @@ import { cn } from "../cn";
 import { useTranslation } from "../i18n";
 import { useSidebarNav } from "../queries/hooks";
 import { resolveNavTreeLabel, visibleNavChildren } from "../sidebarNavFromApi";
+import { PageTitleRow } from "../components/layout/PageTitleRow";
 
 export function FlowsLayout() {
   const { t } = useTranslation();
@@ -14,7 +15,7 @@ export function FlowsLayout() {
 
   return (
     <main>
-      <h1>{t("flows.layoutTitle")}</h1>
+      <PageTitleRow title={t("flows.layoutTitle")} />
       <nav className="flow-subnav" aria-label={t("flows.subnavAria")}>
         <NavLink to="." end className={({ isActive }) => cn(isActive && "active")}>
           {t("flows.overview.title")}

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../cn";
+import { PageTitleRow, PageTitleSecondary, PageTitleValue } from "../components/layout/PageTitleRow";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { WealthPercentileChart } from "../components/charts/WealthPercentileChart";
 import { ChartEmptyState } from "../components/charts/ChartEmptyState";
@@ -170,41 +171,44 @@ export function WealthPercentilePage() {
 
   return (
     <main>
-      <div className={styles.titleBlock}>
-        <div className={styles.titleLine}>
-          <h1>{t("wealthPercentile.title")}</h1>
-          {/* The figures' frame stands while the payload is pending (blank, dimmed). */}
-          <Loadable loading={loading} className={styles.titleLine}>
-            <span className={styles.titleValue}>
-              <span className="mono">{today ? standing(today.percentile) : BLANK}</span>
+      {/* The figures' frame stands while the payload is pending (blank, dimmed). */}
+      <PageTitleRow
+        title={t("wealthPercentile.title")}
+        loading={loading}
+        figures={
+          <>
+            <span>
+              <PageTitleValue>{today ? standing(today.percentile) : BLANK}</PageTitleValue>
               <span className={styles.titleUnit}>{t("wealthPercentile.headline.inChile")}</span>
             </span>
             {today == null || today.top_percent != null ? (
-              <span className={cn("mono", styles.titleSecondary)}>
+              <PageTitleSecondary>
                 {today?.top_percent != null
                   ? t("wealthPercentile.headline.top", { percent: formatGroupedDecimal(today.top_percent, 1) })
                   : BLANK}
+              </PageTitleSecondary>
+            ) : null}
+          </>
+        }
+        sub={
+          <div className={styles.sub}>
+            <span>
+              {t("wealthPercentile.headline.financial")}{" "}
+              <strong className="mono">{today ? standing(today.financial_percentile) : BLANK}</strong>
+            </span>
+            <span aria-hidden>·</span>
+            <span>
+              {t("wealthPercentile.headline.netWorth")}{" "}
+              <strong className="mono">{today ? formatCurrency(today.net_worth, amountsUnit) : BLANK}</strong>
+            </span>
+            {today ? (
+              <span>
+                {t("wealthPercentile.headline.asOf", { date: today.as_of_date, year: today.distribution_year })}
               </span>
             ) : null}
-          </Loadable>
-        </div>
-        <p className={loadableClass(loading, styles.sub)}>
-          <span>
-            {t("wealthPercentile.headline.financial")}{" "}
-            <strong className="mono">{today ? standing(today.financial_percentile) : BLANK}</strong>
-          </span>
-          <span aria-hidden>·</span>
-          <span>
-            {t("wealthPercentile.headline.netWorth")}{" "}
-            <strong className="mono">{today ? formatCurrency(today.net_worth, amountsUnit) : BLANK}</strong>
-          </span>
-          {today ? (
-            <span>
-              {t("wealthPercentile.headline.asOf", { date: today.as_of_date, year: today.distribution_year })}
-            </span>
-          ) : null}
-        </p>
-      </div>
+          </div>
+        }
+      />
 
       <PageGridTile id="percentile-band" className={cn("page-grid", bandStyles.band)}>
         <div className={bandStyles.bandChart}>

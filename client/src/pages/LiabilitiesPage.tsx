@@ -19,6 +19,7 @@ import { formatMoney, formatPct } from "../format";
 import { formatYearMonthLabel } from "../formatDateLabel";
 import { timeRangeToDays } from "../timeRange";
 import { useSurfacePercentMode, useSurfacePrefs } from "../surfaceDisplayPrefs";
+import { PageTitleRow } from "../components/layout/PageTitleRow";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { loadableClass } from "../components/ui/Loadable";
 import { SurfaceControls } from "../components/ui/SurfaceControls";
@@ -77,7 +78,7 @@ export function LiabilitiesPage() {
   if (error) {
     return (
       <main>
-        <h1>{title || BLANK}</h1>
+        <PageTitleRow title={title} />
         <p className="error">{error instanceof Error ? error.message : t("common.loadFailed")}</p>
       </main>
     );
@@ -96,7 +97,7 @@ export function LiabilitiesPage() {
       <DebtGlanceHeader
         title={title}
         figures={glance ? { unit: glance.unit, value: glance.total, strip: glance.strip } : undefined}
-        sub={glance ? <CountsLine glance={glance} /> : null}
+        sub={glance ? <CountsLine glance={glance} /> : BLANK}
         loading={glanceLoading}
       />
       <div className={cn("page-grid", depto.scope)}>

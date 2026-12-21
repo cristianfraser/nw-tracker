@@ -1,38 +1,12 @@
 /* The wealth-percentile page (WealthPercentilePage.tsx): the position page's title line and band
    (chart | rail) over the year list, which takes the dashboard's full Returns list as its base. */
 
-/* ---- Title line (as PositionGlance's) ---- */
-
-.titleBlock {
-  min-width: 0;
-}
-
-.titleLine {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 1.125rem;
-  row-gap: 2px;
-}
-
-.titleLine > h1 {
-  margin: 0;
-}
-
-.titleValue {
-  font-size: 1.1rem;
-  font-weight: 600;
-}
+/* ---- Title line (PageTitleRow.tsx) ---- */
 
 .titleUnit {
   margin-left: 0.4em;
   font-size: var(--font-size-card-meta);
   font-weight: 400;
-  color: var(--muted);
-}
-
-.titleSecondary {
-  font-size: var(--font-size-ui);
   color: var(--muted);
 }
 
@@ -42,9 +16,6 @@
   align-items: baseline;
   column-gap: 0.35em;
   row-gap: 3px;
-  margin: 3px 0 0;
-  font-size: var(--font-size-card-meta);
-  color: var(--muted);
 }
 
 .sub strong {

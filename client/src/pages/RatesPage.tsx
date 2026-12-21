@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
+import { PageTitleRow } from "../components/layout/PageTitleRow";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { FxBidAskGapsList } from "../components/rates/FxBidAskGapsList";
 import { RatesChartTile, type RatesChartLine } from "../components/rates/RatesChartTile";
@@ -201,10 +202,10 @@ export function RatesPage() {
 
   return (
     <main>
+      <PageTitleRow title={t("rates.pageTitle")} />
       <p className="muted">
         <Link to={DASHBOARD_PATH}>{t("common.backToDashboard")}</Link>
       </p>
-      <h1>{t("rates.pageTitle")}</h1>
       <RatesCoverageNotices
         notices={payload?.coverage_notices ?? []}
         syncStale={syncStale}

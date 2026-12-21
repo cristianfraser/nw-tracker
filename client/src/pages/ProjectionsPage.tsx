@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../cn";
+import { PageTitleRow } from "../components/layout/PageTitleRow";
 import { GlanceTitleLine } from "../components/account/PositionGlance";
 import { ProjectionsChart } from "../components/charts/ProjectionsChart";
 import { PageGridTile } from "../components/layout/PageGridTile";
@@ -23,7 +24,6 @@ import {
   type ProjectionOverrides,
 } from "../projectionsOverrides";
 import { useCurrencies, useHeldProjections } from "../queries/hooks";
-import glance from "../components/account/PositionGlance.module.css";
 import band from "./accountDetail/PositionAccountDetailPage.module.css";
 import styles from "./ProjectionsPage.module.css";
 
@@ -100,7 +100,7 @@ export function ProjectionsPage() {
   if (error) {
     return (
       <main>
-        <h1>{t("projections.title")}</h1>
+        <PageTitleRow title={t("projections.title")} />
         <p className="error">{error instanceof Error ? error.message : t("common.loadFailed")}</p>
       </main>
     );
@@ -120,13 +120,9 @@ export function ProjectionsPage() {
         day={null}
         loading={resultsLoading}
       >
-        <div className={loadableClass(resultsLoading, glance.sub)}>
-          <span>
-            {data
-              ? t("projections.subline", { age: data.retire_age, month: formatYearMonthLabel(data.retire_month) })
-              : " "}
-          </span>
-        </div>
+        {data
+          ? t("projections.subline", { age: data.retire_age, month: formatYearMonthLabel(data.retire_month) })
+          : "\u00a0"}
       </GlanceTitleLine>
 
       {/* The chart beside the rail; on a phone the chart first, then the rail's groups. */}

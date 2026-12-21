@@ -1,9 +1,27 @@
-.row {
+/* The head of every page (PageTitleRow.tsx). No margin of its own: the content's top padding
+   (`--margin-top`) is above it and the page grid's row gap below. */
+
+.root {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0 0 0.75rem;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 22px;
   min-width: 0;
+}
+
+.block {
+  min-width: 0;
+  /* What a page draws in the title's top-right corner on a phone («exportar») keeps its room. */
+  padding-right: var(--page-title-corner, 0);
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 1.125rem;
+  row-gap: 2px;
 }
 
 .title {
@@ -11,4 +29,27 @@
   min-width: 0;
   /* A name with no break point (an e-mail-like name) breaks anywhere rather than widen the page. */
   overflow-wrap: anywhere;
+}
+
+.figures {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 1.125rem;
+}
+
+.value {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.secondary {
+  font-size: var(--font-size-ui);
+  color: var(--muted);
+}
+
+.sub {
+  margin-top: 3px;
+  font-size: var(--font-size-card-meta);
+  color: var(--muted);
 }

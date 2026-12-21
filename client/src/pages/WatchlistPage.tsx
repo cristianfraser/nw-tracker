@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { formatWhen } from "../storedInstant";
 import { Link } from "react-router-dom";
+import { PageTitleRow } from "../components/layout/PageTitleRow";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { loadableClass } from "../components/ui/Loadable";
 import { Table } from "../components/ui/Table";
@@ -286,10 +287,10 @@ export function WatchlistPage() {
   if (error) {
     return (
       <main>
+        <PageTitleRow title={t("watchlist.pageTitle")} />
         <p className="muted">
           <Link to={DASHBOARD_PATH}>{t("common.backToDashboard")}</Link>
         </p>
-        <h1>{t("watchlist.pageTitle")}</h1>
         <p className="error">{error instanceof Error ? error.message : String(error)}</p>
       </main>
     );
@@ -297,10 +298,10 @@ export function WatchlistPage() {
 
   return (
     <main>
+      <PageTitleRow title={t("watchlist.pageTitle")} />
       <p className="muted">
         <Link to={DASHBOARD_PATH}>{t("common.backToDashboard")}</Link>
       </p>
-      <h1>{t("watchlist.pageTitle")}</h1>
 
       <PageGridTile id="app">
         <h2>{t("watchlist.appSectionTitle")}</h2>
