@@ -5,7 +5,8 @@
  * - **A product's monthly price** is a unit value: Σ paid ÷ Σ quantity over its lines of the
  *   month (the spend-weighted harmonic mean of the line prices), unrounded. Paid = line total less
  *   the line's discount; list = line total. Receipt-level discounts (Mi Club, coupons) are no
- *   product's price and stay out.
+ *   product's price and stay out. A month a product was free has no price for it, as if it had not
+ *   been bought.
  * - **Its quantity basis is chosen per product, never per month**, so a month's relative never
  *   compares a price per kilo with a price per package: `normalized` when every line has a
  *   canonical quantity (a weighed line's kilos on a mass product, a package line's count × its
@@ -149,6 +150,8 @@ function priceProducts(
     }
     const months = new Map<string, { paid: number; list: number; spend: number }>();
     for (const [month, v] of byMonth) {
+      // Nothing paid for it that month (every line fully discounted): no price paid to compare.
+      if (v.paidSum <= 0) continue;
       months.set(month, { paid: v.paidSum / v.qtySum, list: v.listSum / v.qtySum, spend: v.paidSum });
     }
     priced.push({ product, basis, months });
@@ -253,11 +256,12 @@ function buildShrinkHints(items: readonly ItemRow[], products: ReadonlyMap<numbe
       const [fromContent, from] = requireAt(ordered, i - 1, "package sizes");
       const [toContent, to] = requireAt(ordered, i, "package sizes");
       if (!(toContent < fromContent) || to.firstMonth <= from.firstMonth) continue;
-      // The larger package's last month bought before (or as) the smaller one arrived.
-      const fromMonth = [...from.byMonth.keys()].filter((m) => m <= to.firstMonth).sort().pop();
-      const fromAgg = fromMonth == null ? undefined : from.byMonth.get(fromMonth);
+      // The larger package's last month paid for before (or as) the smaller one arrived.
+      const fromMonth = [...from.byMonth].filter(([m, v]) => m <= to.firstMonth && v.paid > 0).map(([m]) => m).sort().pop();
+      if (fromMonth == null) continue; // only ever free: no price to compare
+      const fromAgg = from.byMonth.get(fromMonth);
       const toAgg = to.byMonth.get(to.firstMonth);
-      if (fromMonth == null || !fromAgg || !toAgg) throw new Error(`shrink hint of ${product.name}: no month to compare`);
+      if (!fromAgg || !toAgg) throw new Error(`shrink hint of ${product.name}: no month to compare`);
       const fromPrice = fromAgg.paid / fromAgg.qty;
       const toPrice = toAgg.paid / toAgg.qty;
       if (toPrice < fromPrice * (1 - SHRINK_PRICE_TOLERANCE)) continue;

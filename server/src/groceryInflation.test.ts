@@ -120,6 +120,25 @@ describe("groceryInflation", () => {
     expect(res.points[1]!.list).toBeCloseTo(100, 10);
   });
 
+  it("leaves a product out of the months around one it was free in", () => {
+    const res = withOwnData(() => {
+      const ps = ["A", "B", "C", "D", "E"].map((n) => product(n));
+      const free = product("FREE", "l");
+      alias(free, "7800000000011", 1000);
+      alias(free, "7800000000012", 800);
+      const others = (total: number) => ps.map((p) => ({ product: p, total }));
+      buy("2037-01", [...others(100), { product: free, total: 100, barcode: "7800000000011" }]);
+      buy("2037-02", [...others(110), { product: free, total: 100, discount: 100, barcode: "7800000000011" }]);
+      buy("2037-03", [...others(121), { product: free, total: 120, barcode: "7800000000012" }]);
+      ipc(MONTHS.slice(0, 3), [100, 101, 102], [100, 101, 102]);
+    });
+    expect(res.points.map((p) => p.matched_products)).toEqual([null, 5, 5]);
+    expect(res.points[2]!.paid).toBeCloseTo(121, 10);
+    // Compared with the last month it was paid for.
+    expect(res.movers.find((m) => m.name === "vitest-infl FREE")).toMatchObject({ first_month: "2037-01", latest_month: "2037-03", previous_month: null });
+    expect(res.shrink_hints).toMatchObject([{ from_month: "2037-01", from_price: 100, to_price: 120 }]);
+  });
+
   it("prices a weighed product per kilo and a configured package per content", () => {
     const res = withOwnData(() => {
       const ps = ["A", "B", "C", "D"].map((n) => product(n));
