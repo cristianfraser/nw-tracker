@@ -27,6 +27,8 @@ import { findingById, insertFinding, openEpisode, recordTriageAttempt } from "..
 import { FIXES_TO_EARN_AUTO, listFixPatterns, mayAutoApply } from "../conditionTriage/ladder.js";
 import { toMinorIn } from "../displayUnits.js";
 import { IBKR_STORY_PATTERN } from "./ibkrCashStory.js";
+import { DEMO_ERROR_SITE, demoErrorDay } from "./serverErrorStory.js";
+import { runtimeErrorConditionKey } from "../runtimeErrors.js";
 import { noRuleFitsDraft } from "../conditionTriage/investigate/noRuleFits.js";
 import { rulesTriage } from "../conditionTriage/investigate/rulesTriage.js";
 import { CONDITION_TRIAGE_KIND, runConditionTriagePick, triageTargetsOfJob } from "../conditionTriage/triageQueue.js";
@@ -135,6 +137,30 @@ export function assertDemoTriageStory(today: Ymd, historyDays: number): void {
   const resolvedDay = chileWallClockAt(new Date(`${f.resolved_at.replace(" ", "T")}Z`)).ymd;
   if (f.expect_by == null || resolvedDay > f.expect_by) throw problem(`${f.condition_key} resolved on ${resolvedDay}, after the finding's expect_by ${f.expect_by}`);
   assertIbkrFixWaits(morning, problem);
+  assertServerErrorAnswered(today, problem);
+}
+
+/**
+ * S4 (`serverErrorStory.ts`): the error recorded at {@link DEMO_ERROR_SITE} is open, and the pick of
+ * the morning after it was seen stored a `code_bug` finding pointing at the app's frames of its stack.
+ */
+function assertServerErrorAnswered(today: Ymd, problem: (why: string) => Error): void {
+  const row = db.prepare(`SELECT hash FROM runtime_error_signatures WHERE site = ?`).get(DEMO_ERROR_SITE) as { hash: string } | undefined;
+  if (row == null) throw problem(`no error recorded at ${DEMO_ERROR_SITE}`);
+  const key = runtimeErrorConditionKey(row.hash);
+  const episode = openEpisode(key);
+  if (episode == null) throw problem(`${key} is not open`);
+  const ids = db.prepare(`SELECT id FROM condition_findings WHERE condition_key = ?`).all(key) as { id: number }[];
+  const [only, ...more] = ids;
+  if (only == null || more.length > 0) throw problem(`expected one finding on ${key}, found ${ids.length}`);
+  const f = findingById(only.id);
+  const morning = chileCalendarAddDays(demoErrorDay(today), 1);
+  const made = chileWallClockAt(new Date(`${f.created_at.replace(" ", "T")}Z`)).ymd;
+  if (made !== morning) throw problem(`${key}'s finding was made on ${made}, not the morning of ${morning}`);
+  const files = f.options.flatMap((o) => o.code_pointers ?? []).map((p) => p.file);
+  if (f.verdict !== "code_bug" || !files.includes("server/src/accountMarkDailyCache.ts") || !files.includes("server/src/nodeValue.ts")) {
+    throw problem(`${key}'s finding is ${f.verdict}, pointing at ${files.join(", ") || "nothing"}: a code bug at the series' frames was expected`);
+  }
 }
 
 /**

@@ -42,6 +42,7 @@ import { claimJob, completeJob, enqueueJob, heartbeatJob } from "../jobQueue.js"
 import { isChileBusinessDay } from "../marketHolidays.js";
 import { recordBankCupoCapture } from "../santanderBankCupo.js";
 import { addMonths, monthOf, type Person, type Ymd } from "./person.js";
+import { demoErrorDay, writeDemoServerError } from "./serverErrorStory.js";
 import { ibkrStoryDays, planIbkrCashStory, writeIbkrMorning, writeIbkrNight } from "./ibkrCashStory.js";
 import { writeTriagePick } from "./triageHistory.js";
 import { stream, type Rng } from "./rng.js";
@@ -588,6 +589,8 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
           writeRun(plan, r, () => {});
         }
         writeRun(hourlyPlan(r, slot, true, liderStream(`hourly|${hour}`)), r, () => {});
+        // A route failing one afternoon (its own stream): the next morning's pick answers it with its stack.
+        if (hour === 15 && ymd === demoErrorDay(today)) writeDemoServerError(today, stream(person.seed, `server-error|${today}`));
         // The triage's 07:40 pick, after the 07:30 hourly: its own stream, so the day's draws stay put.
         if (hour === TRIAGE_PICK_AFTER_HOUR) {
           writeTriagePick(ymd, triageStream(ymd));
