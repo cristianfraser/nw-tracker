@@ -15,11 +15,11 @@
  * receipt is sent, and each receipt failing for the first time is a notice of the step (the app's
  * receipt photos list shows them all until they are retried or removed). A machine that cannot
  * read receipts at all, or a staged dir that is no document, fails the step and sends nothing. An
- * unsupported file in the inbox aborts before anything moves. The first receipt the server refuses
- * (or a server that is down) stops the run; what was sent before it is stamped. Nothing pending:
- * the command only reports the backlog.
+ * unsupported file in the inbox aborts before anything moves. A receipt the server refuses fails
+ * only itself too (the step fails at the end); a server that does not answer stops the run, and no
+ * backlog is sent. What was sent is stamped. Nothing pending: the command only reports the backlog.
  *
- * Every run ends by sending the backlog (`store.receipt_backlog`): each staged document not done
+ * Every other run ends by sending the backlog (`store.receipt_backlog`): each staged document not done
  * and why, from which the server keeps one condition per stuck receipt (`grocery-receipt:<dir>`).
  */
 import { spawnSync } from "node:child_process";
@@ -31,16 +31,14 @@ import { resolveRepoRoot } from "../paths.js";
 import { ingestPython } from "../pythonEnv.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
+import { sendStagedReceipts } from "./sendReceipts.js";
 import { ingestGroceryReceiptInbox, listGroceryReceiptInboxFiles } from "./inbox.js";
 import {
-  clearDisplacedStamps,
   defaultStagingRoots,
   hasPendingGroceryReceipts,
   listStagedReceipts,
   receiptBacklog,
-  stampIsCurrent,
   storeReceiptPayload,
-  writeStamp,
 } from "./stagedReceipts.js";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -94,11 +92,9 @@ async function sendBacklog(roots: ReturnType<typeof defaultStagingRoots>, outcom
 
 async function main(): Promise<number> {
   const roots = defaultStagingRoots();
-  /** What the server answered this run, per staged dir, when it left the receipt waiting or refused it. */
-  const outcomes = new Map<string, string>();
   if (!full && !reparse && listGroceryReceiptInboxFiles().length === 0 && !hasPendingGroceryReceipts(roots)) {
     console.log("Grocery receipts: nothing pending.");
-    return (await sendBacklog(roots, outcomes)) ? 0 : 1;
+    return (await sendBacklog(roots, new Map())) ? 0 : 1;
   }
 
   const ingested = ingestGroceryReceiptInbox({ dryRun });
@@ -136,55 +132,26 @@ async function main(): Promise<number> {
   }
 
   const staged = listStagedReceipts(roots);
-  const counts = new Map<string, number>();
-  const bump = (k: string) => counts.set(k, (counts.get(k) ?? 0) + 1);
-  const sent = new Set<string>();
-  // A second pass sends the documents a higher-ranked one displaced in the first (their stamps
-  // are cleared), so they are reported and stamped `skipped_duplicate` in the same run.
-  for (let pass = 0; pass < 2; pass++) {
-    for (const receipt of staged) {
-      if (sent.has(receipt.path) || (!full && stampIsCurrent(receipt))) continue;
-      sent.add(receipt.path);
-      let details: StoreReceiptApplyDetails;
-      let retry: boolean;
-      try {
-        const result = await ingestClient().send(storeReceiptKind, storeReceiptPayload(receipt), {
-          channel: receipt.document === "email" ? "email" : "file",
-          ref: receipt.key,
-          label: receipt.dir,
-        }, { dryRun });
-        details = result.details as StoreReceiptApplyDetails;
-        retry = result.retry;
-      } catch (err) {
-        const why = describeIngestFailure(err);
-        console.error(`FAILED ${receipt.dir} — ${why}`);
-        outcomes.set(receipt.dir, `refused: ${why}`);
-        await sendBacklog(roots, outcomes);
-        return 1;
-      }
+  const { counts, outcomes, refused, unreachable } = await sendStagedReceipts(staged, {
+    full,
+    dryRun,
+    send: (receipt) =>
+      ingestClient().send(
+        storeReceiptKind,
+        storeReceiptPayload(receipt),
+        { channel: receipt.document === "email" ? "email" : "file", ref: receipt.key, label: receipt.dir },
+        { dryRun }
+      ),
+    report: (details, receipt) => {
       for (const line of describe(details, receipt.dir, receipt.document)) console.log(line);
-      bump(details.receipt_status);
-      // `retry`: the receipt waits for its card line; it is sent again next run.
-      if (retry) {
-        bump(`waiting (${details.movement.status})`);
-        outcomes.set(receipt.dir, details.movement.status);
-      }
-      if (dryRun || retry) continue;
-      writeStamp(receipt, details);
-      if (details.receipt_status === "replaced") {
-        for (const dir of clearDisplacedStamps(staged, receipt, details.receipt_key)) {
-          console.log(`      ${dir}: its document no longer owns the receipt — sent again`);
-          sent.delete(staged.find((s) => s.dir === dir)!.path);
-        }
-      }
-    }
-  }
-  const unchanged = staged.length - sent.size;
-  if (unchanged > 0) counts.set("unchanged", unchanged);
+    },
+  });
+  // No backlog without the server's answers: a receipt not sent would read as one with no outcome.
+  if (unreachable) return 1;
   console.log(
     `\n${staged.length} staged receipt(s): ${[...counts.entries()].map(([k, v]) => `${v} ${k}`).join(", ") || "none"}${dryRun ? " (dry run)" : ""}`
   );
-  return (await sendBacklog(roots, outcomes)) ? 0 : 1;
+  return (await sendBacklog(roots, outcomes)) && refused === 0 ? 0 : 1;
 }
 
 process.exitCode = await main();

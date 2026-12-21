@@ -2,7 +2,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { storeReceiptBacklogKind, storeReceiptKind, type StoreReceiptApplyDetails } from "nw-tracker-contracts";
+import {
+  IngestConnectionError,
+  IngestRequestError,
+  storeReceiptBacklogKind,
+  storeReceiptKind,
+  type IngestResult,
+  type StoreReceiptApplyDetails,
+} from "nw-tracker-contracts";
+import { sendStagedReceipts } from "./sendReceipts.js";
 import {
   clearDisplacedStamps,
   hasPendingGroceryReceipts,
@@ -245,5 +253,50 @@ describe("staged grocery receipts", () => {
     expect(fs.existsSync(path.join(photos.dir, "vitest-twin", "imported.json"))).toBe(false);
     expect(stampIsCurrent(other!)).toBe(true);
     expect(stampIsCurrent(mail!)).toBe(true);
+  });
+});
+
+describe("sending the staged receipts", () => {
+  /** Three receipts in order a, b, c; `answer` stands in for the server. */
+  async function sendThree(answer: (dir: string) => Partial<IngestResult>) {
+    const email = root("lider_email");
+    for (const key of ["vitest-a", "vitest-b", "vitest-c"]) stageEmail(email, key);
+    const staged = listStagedReceipts([email]);
+    const asked: string[] = [];
+    const out = await sendStagedReceipts(staged, {
+      full: false,
+      dryRun: false,
+      send: async (r) => {
+        asked.push(r.dir);
+        return { retry: false, details: details(), ...answer(r.dir) } as IngestResult;
+      },
+      report: () => {},
+    });
+    const current = listStagedReceipts([email]).filter(stampIsCurrent).map((r) => r.dir);
+    return { out, asked, current, backlog: receiptBacklog([email], out.outcomes) };
+  }
+
+  it("a refused receipt fails only itself: the ones after it are sent and keep their own outcome", async () => {
+    const { out, asked, current, backlog } = await sendThree((dir) => {
+      if (dir === "vitest-a") throw new IngestRequestError(400, null, "no such branch");
+      return dir === "vitest-b" ? { retry: true, details: details({ movement: { status: "awaiting_card_line" } }) } : {};
+    });
+    expect(asked).toEqual(["vitest-a", "vitest-b", "vitest-c"]);
+    expect(out).toMatchObject({ refused: 1, unreachable: false });
+    expect(current).toEqual(["vitest-c"]);
+    expect(backlog.map((d) => [d.dir, d.last_outcome])).toEqual([
+      ["vitest-a", "refused: ingest 400: no such branch"],
+      ["vitest-b", "awaiting_card_line"],
+    ]);
+  });
+
+  it("stops at a server that does not answer", async () => {
+    const { out, asked, current } = await sendThree((dir) => {
+      if (dir === "vitest-b") throw new IngestConnectionError("http://vitest", "ECONNREFUSED", 1, 0, null);
+      return {};
+    });
+    expect(asked).toEqual(["vitest-a", "vitest-b"]);
+    expect(out).toMatchObject({ refused: 0, unreachable: true });
+    expect(current).toEqual(["vitest-a"]);
   });
 });
