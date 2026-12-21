@@ -3299,10 +3299,6 @@
         "en": "{{done}}/{{total}}",
         "es": "{{done}}/{{total}}"
       },
-      "elapsedOfUsual": {
-        "en": "{{elapsed}} / ~{{usual}}",
-        "es": "{{elapsed}} / ~{{usual}}"
-      },
       "stepState": {
         "running": {
           "en": "running",

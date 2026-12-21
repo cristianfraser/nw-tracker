@@ -26,16 +26,14 @@ function useElapsedSeconds(served: number): number {
   return Math.max(0, (nowMs - startMs) / 1000);
 }
 
-/** The running step's time so far, of its usual time when known, and the bar along its row. */
+/** The running step's time so far and, when its usual time is known, the bar along its row. */
 function RunningTime({ elapsed, usual }: { elapsed: number; usual: number | null }) {
   const { t } = useTranslation();
   const seconds = useElapsedSeconds(elapsed);
-  const soFar = formatDuration(t, Math.floor(seconds));
-  if (usual == null) return <>{soFar}</>;
   return (
     <>
-      {t("activity.drawer.elapsedOfUsual", { elapsed: soFar, usual: formatDuration(t, usual) })}
-      <span className={styles.bar} style={{ width: `${stepProgressPercent(seconds, usual)}%` }} aria-hidden="true" />
+      {formatDuration(t, Math.floor(seconds))}
+      {usual != null ? <span className={styles.bar} style={{ width: `${stepProgressPercent(seconds, usual)}%` }} aria-hidden="true" /> : null}
     </>
   );
 }
