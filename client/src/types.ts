@@ -14,4 +14,5 @@ export * from "./types/projections";
 export * from "./types/wealthPercentile";
 export * from "./types/taxReturn";
 export * from "./types/usage";
+export * from "./types/brokerCatalogs";
 export * from "./types/calendar";

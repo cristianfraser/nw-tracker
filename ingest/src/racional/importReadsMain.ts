@@ -14,7 +14,11 @@
  * `broker.balances` and `broker.holdings` broker `racional`, after the movements so the ledger is as
  * current as the mails and the crawl make it; the server holds the cash to Racional USD and each
  * symbol to its units traded against it, and notifies a difference that stood for two reads. Older
- * staged reads are superseded (moved to `imported/` unsent). A difference never fails the step.
+ * staged reads are superseded (moved to `imported/` unsent).
+ *
+ * Then the newest staged catalog (`catalog-<stamp>.json`, `catalog.ts`) is sent as `broker.catalog`
+ * broker `racional`; once applied it is archived with any older one and the next read is due 28 days
+ * later (`.racional-catalog-state.json`). A difference never fails the step.
  *
  * Exit status: non-zero when a read cannot be decoded (an unmapped kind, a changed API shape) or
  * the server reports a problem (a blocked row, a ledger disagreement) — data errors that must reach the run's notification.
@@ -22,9 +26,12 @@
 import path from "node:path";
 import {
   brokerBalancesKind,
+  brokerCatalogKind,
   brokerHoldingsKind,
   brokerMovementsKind,
   type BrokerBalancesApplyDetails,
+  type BrokerCatalogApplyDetails,
+  type BrokerCatalogPayload,
   type BrokerHoldingsApplyDetails,
   type BrokerMovementsApplyDetails,
 } from "nw-tracker-contracts";
@@ -41,13 +48,21 @@ import {
 } from "./stagedReads.js";
 import type { RacionalHoldingsRead } from "./holdingsRead.js";
 import { reportStepResult } from "../stepResult.js";
+import {
+  archiveRacionalCatalog,
+  decodeStagedRacionalCatalog,
+  listStagedRacionalCatalogs,
+  writeRacionalCatalogState,
+  type StagedRacionalCatalog,
+} from "./catalog.js";
 
 const apply = process.argv.includes("--apply");
 
 async function main(): Promise<number> {
   const reads = listStagedRacionalReads();
   const holdingsReads = listStagedRacionalHoldings();
-  if (reads.length === 0 && holdingsReads.length === 0) {
+  const catalogs = listStagedRacionalCatalogs();
+  if (reads.length === 0 && holdingsReads.length === 0 && catalogs.length === 0) {
     console.log("No staged Racional reads. Run: npm run fetch:racional");
     reportStepResult({ nothing_to_do: "no staged reads" });
     return 0;
@@ -55,9 +70,56 @@ async function main(): Promise<number> {
   // Decoded before the movements are sent: a clean movements read archives every file of its
   // crawl, the holdings file included.
   const holdings = decodeNewestHoldings(holdingsReads);
+  const catalog = decodeNewestCatalog(catalogs);
   const movementsExit = await sendMovementReads(reads);
   const holdingsExit = await sendNewestHoldings(holdingsReads, holdings);
-  return Math.max(movementsExit, holdingsExit);
+  const catalogExit = await sendNewestCatalog(catalogs, catalog);
+  return Math.max(movementsExit, holdingsExit, catalogExit);
+}
+
+type DecodedCatalog = { read: StagedRacionalCatalog; payload: BrokerCatalogPayload } | { read: StagedRacionalCatalog; error: string } | null;
+
+function decodeNewestCatalog(catalogs: StagedRacionalCatalog[]): DecodedCatalog {
+  const newest = catalogs.at(-1);
+  if (newest == null) return null;
+  try {
+    return { read: newest, payload: decodeStagedRacionalCatalog(newest) };
+  } catch (err) {
+    return { read: newest, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Send the newest staged catalog; older ones are superseded. 1 when it cannot be read or sent. */
+async function sendNewestCatalog(catalogs: StagedRacionalCatalog[], decoded: DecodedCatalog): Promise<number> {
+  if (decoded == null) return 0;
+  const newest = decoded.read;
+  if ("error" in decoded) {
+    console.log(`\nRacional catalog ${newest.stamp}: NOT sent — ${decoded.error}`);
+    return 1;
+  }
+  const payload = decoded.payload;
+  try {
+    const result = await ingestClient().send(
+      brokerCatalogKind,
+      payload,
+      { channel: "web_session", ref: `racional-catalog|${payload.read_at}`, fetched_at: payload.read_at },
+      { dryRun: !apply }
+    );
+    const d = result.details as BrokerCatalogApplyDetails | undefined;
+    console.log(
+      `\nRacional catalog ${newest.stamp}: ${payload.assets.length} assets, server ${result.status}` +
+        (d ? `; ${d.new_symbols} new, ${d.renamed} renamed, ${d.not_listed} on file not listed this read` : "")
+    );
+    if (result.status === "conflict") return 1;
+    if (apply) {
+      writeRacionalCatalogState(payload.read_at);
+      for (const c of catalogs) archiveRacionalCatalog(c);
+    }
+    return 0;
+  } catch (err) {
+    console.log(`\nRacional catalog ${newest.stamp}: NOT sent — ${describeIngestFailure(err)}`);
+    return 1;
+  }
 }
 
 type DecodedHoldings = { read: StagedRacionalHoldings; holdings: RacionalHoldingsRead } | { read: StagedRacionalHoldings; error: string } | null;

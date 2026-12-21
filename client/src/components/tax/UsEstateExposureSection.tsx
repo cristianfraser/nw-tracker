@@ -27,6 +27,14 @@ const REASON_KEY: Record<UsEstateExposureReason, string> = {
   short_option: "taxReturn.estate.reasons.short_option",
 };
 
+/** The reason in words; a foreign issuer behind a US ISIN names its country when the SEC states one. */
+function reasonText(t: TFunction, r: UsEstateExposureRow): string {
+  if (r.reason === "foreign_issuer_us_isin" && r.issuer_country != null) {
+    return t("taxReturn.estate.reasons.foreign_issuer_us_isin_in", { country: r.issuer_country });
+  }
+  return t(REASON_KEY[r.reason]);
+}
+
 const CLASS_TITLE_KEY: Record<UsEstateExposureClass, string> = {
   counted: "taxReturn.estate.classes.counted",
   ambiguous: "taxReturn.estate.classes.ambiguous",
@@ -58,7 +66,7 @@ function ExposureRows({ rows }: { rows: readonly UsEstateExposureRow[] }) {
       lead={{ header: t("taxReturn.estate.table.symbol"), cell: (r) => r.symbol ?? t("taxReturn.estate.cash") }}
       name={{ header: t("taxReturn.estate.table.account"), cell: (r) => r.account_name }}
       columns={[
-        { key: "reason", header: t("taxReturn.estate.table.reason"), text: true, wrap: true, cell: (r) => t(REASON_KEY[r.reason]) },
+        { key: "reason", header: t("taxReturn.estate.table.reason"), text: true, wrap: true, cell: (r) => reasonText(t, r) },
         { key: "isin", header: t("taxReturn.estate.table.isin"), text: true, cell: (r) => r.isin ?? "—" },
       ]}
       headline={{ key: "value", header: t("taxReturn.estate.table.value"), cell: (r) => formatUsEstateDollars(r.value) }}

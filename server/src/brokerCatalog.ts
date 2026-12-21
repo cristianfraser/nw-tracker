@@ -1,5 +1,5 @@
 /**
- * Every asset a broker offers (`broker_catalog_assets`, migration 465), from its catalog read
+ * Every asset a broker offers (`broker_catalog_assets`, migrations 465 and 466), from its catalog read
  * (`broker.catalog`). Kept so a notification naming a line the account does not hold — one already
  * sold, or a buy whose positions read failed — still resolves to the symbol the broker itself uses
  * (`brokerSymbolForFundName` in `brokerInstruments.ts`, after the positions read's own names).
@@ -23,11 +23,11 @@ export function applyBrokerCatalog(payload: BrokerCatalogPayload): BrokerCatalog
     )
   );
   const upsert = db.prepare(
-    `INSERT INTO broker_catalog_assets (broker, symbol, name, name_key, broker_asset_id, buyable, first_seen_at, last_seen_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO broker_catalog_assets (broker, symbol, name, name_key, broker_asset_id, buyable, asset_type, market, first_seen_at, last_seen_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (broker, symbol) DO UPDATE SET
        name = excluded.name, name_key = excluded.name_key, broker_asset_id = excluded.broker_asset_id,
-       buyable = excluded.buyable, last_seen_at = excluded.last_seen_at`
+       buyable = excluded.buyable, asset_type = excluded.asset_type, market = excluded.market, last_seen_at = excluded.last_seen_at`
   );
   let newSymbols = 0;
   let renamed = 0;
@@ -36,7 +36,18 @@ export function applyBrokerCatalog(payload: BrokerCatalogPayload): BrokerCatalog
     const before = stored.get(a.symbol);
     if (before === undefined) newSymbols += 1;
     else if (before !== name) renamed += 1;
-    upsert.run(payload.broker, a.symbol, name, brokerInstrumentNameKey(name), a.broker_id, a.buyable ? 1 : 0, payload.read_at, payload.read_at);
+    upsert.run(
+      payload.broker,
+      a.symbol,
+      name,
+      brokerInstrumentNameKey(name),
+      a.broker_id,
+      a.buyable ? 1 : 0,
+      a.asset_type ?? null,
+      a.market ?? null,
+      payload.read_at,
+      payload.read_at
+    );
   }
   const listed = new Set(payload.assets.map((a) => a.symbol));
   const notListed = [...stored.keys()].filter((s) => !listed.has(s)).length;

@@ -988,7 +988,8 @@
     "documentsTitle": "Documents",
     "settingsTitle": "Settings",
     "mirrorPairsTitle": "Historical mirrors",
-    "usageTitle": "Usage"
+    "usageTitle": "Usage",
+    "catalogsTitle": "Catalogs"
   },
   "chartStylesLab": {
     "title": "Chart styles",
@@ -3476,6 +3477,7 @@
         "cash_holder_unknown": "Dollars with no bank or broker on file",
         "foreign_issuer": "Shares of an issuer outside the US (its ISIN names another country)",
         "foreign_issuer_us_isin": "A depositary receipt of a foreign company, under a US ISIN",
+        "foreign_issuer_us_isin_in": "A depositary receipt of a company incorporated in {{country}}, under a US ISIN",
         "us_bank_deposit": "A deposit in a US bank: not US-situs for a nonresident",
         "foreign_bank_deposit": "Dollars in a bank outside the US",
         "short_option": "A written option: a liability, not an asset of the estate"
@@ -3491,7 +3493,8 @@
       "foreignIssuers": "Where the issuer is comes from the ISIN's country. A foreign company listed in the US under a US ISIN (an ADR) is set apart only when the app lists it; any other is counted as US.",
       "notModelled": "Not modelled: debts and expenses that reduce the estate, gifts, deductions, and US real estate or other property. Values are today's, in dollars.",
       "notAdvice": "An estimate to watch the exposure, not tax advice.",
-      "isinMissing": "No ISIN on file for {{tickers}}: the meter cannot tell where the issuer is. Set each one with npm run instrument:set-isin."
+      "isinMissing": "No ISIN on file for {{tickers}}: the meter cannot tell where the issuer is. Set each one with npm run instrument:set-isin.",
+      "secFactsMissing": "No SEC facts on file for the issuer of {{tickers}}: the meter cannot tell whether it is a US company. Read them with npm run fetch:sec-issuers -- --force, or set it with npm run instrument:set-situs."
     },
     "list": {
       "f22Title": "Formulario 22 · AT{{year}}",
@@ -4326,6 +4329,49 @@
     "otherSleeve": "Other",
     "empty": "No holdings to map.",
     "ariaLabel": "Value map. Size is current value, colour is return."
+  },
+  "catalogs": {
+    "intro": "What each broker sells, by where its issuer is incorporated, as the SEC states it. Stock of a US corporation counts toward the US estate tax of a non-resident; a foreign one's does not.",
+    "reads": "Catalogs read: {{reads}}. SEC facts read {{sec}}.",
+    "readOne": "{{broker}} {{date}} ({{count}} assets)",
+    "neverRead": "never",
+    "brokers": {
+      "fintual": "Fintual",
+      "racional": "Racional"
+    },
+    "marketLabel": "Market",
+    "markets": {
+      "all": "All",
+      "US": "US",
+      "CL": "Santiago"
+    },
+    "buyableLabel": "Show",
+    "buyable": {
+      "all": "Everything listed",
+      "buyable": "Only what can be bought"
+    },
+    "situsLabel": "Situs",
+    "situs": {
+      "all": "All",
+      "us": "US company (counts)",
+      "foreign": "Foreign company (does not count)",
+      "unknown": "No incorporation stated",
+      "no_facts": "No SEC facts"
+    },
+    "usListedByCount": "Listed by count only: most of each catalog.",
+    "noCountry": "No country stated",
+    "countLine": "{{broker}}: {{count}}",
+    "empty": "Nothing listed. Catalogs come from the monthly reads (Fintual's catalog, Racional's crawl).",
+    "via": "via {{symbol}}",
+    "basis": {
+      "override": "hand correction",
+      "fund_list": "SEC fund list",
+      "us_incorporation": "US incorporation",
+      "foreign_incorporation": "foreign incorporation",
+      "foreign_private_issuer": "foreign private issuer",
+      "no_incorporation_on_file": "no incorporation on file",
+      "chile_listing": "Bolsa de Santiago listing"
+    }
   },
   "usage": {
     "notFoundPathTitle": "Last viewed {{last}}",

@@ -2782,6 +2782,10 @@
     "usageTitle": {
       "en": "Usage",
       "es": "Uso"
+    },
+    "catalogsTitle": {
+      "en": "Catalogs",
+      "es": "Catálogos"
     }
   },
   "chartStylesLab": {
@@ -10662,6 +10666,10 @@
           "en": "A depositary receipt of a foreign company, under a US ISIN",
           "es": "Un certificado de depósito de una empresa extranjera, con ISIN de EE. UU."
         },
+        "foreign_issuer_us_isin_in": {
+          "en": "A depositary receipt of a company incorporated in {{country}}, under a US ISIN",
+          "es": "Un certificado de depósito de una empresa constituida en {{country}}, con ISIN de EE. UU."
+        },
         "us_bank_deposit": {
           "en": "A deposit in a US bank: not US-situs for a nonresident",
           "es": "Un depósito en un banco de EE. UU.: no se sitúa en EE. UU. para un no residente"
@@ -10716,6 +10724,10 @@
       "isinMissing": {
         "en": "No ISIN on file for {{tickers}}: the meter cannot tell where the issuer is. Set each one with npm run instrument:set-isin.",
         "es": "No hay ISIN registrado para {{tickers}}: el medidor no puede saber dónde está el emisor. Regístralo con npm run instrument:set-isin."
+      },
+      "secFactsMissing": {
+        "en": "No SEC facts on file for the issuer of {{tickers}}: the meter cannot tell whether it is a US company. Read them with npm run fetch:sec-issuers -- --force, or set it with npm run instrument:set-situs.",
+        "es": "No hay datos de la SEC sobre el emisor de {{tickers}}: el medidor no puede saber si es una empresa de EE. UU. Léelos con npm run fetch:sec-issuers -- --force, o regístralo con npm run instrument:set-situs."
       }
     },
     "list": {
@@ -13266,6 +13278,142 @@
     "ariaLabel": {
       "en": "Value map. Size is current value, colour is return.",
       "es": "Mapa de valor. El tamaño es el valor actual y el color el retorno."
+    }
+  },
+  "catalogs": {
+    "intro": {
+      "en": "What each broker sells, by where its issuer is incorporated, as the SEC states it. Stock of a US corporation counts toward the US estate tax of a non-resident; a foreign one's does not.",
+      "es": "Lo que vende cada corredora, según dónde está constituido el emisor, como lo informa la SEC. Las acciones de una sociedad de EE. UU. cuentan para el impuesto a la herencia de EE. UU. de un no residente; las de una extranjera no."
+    },
+    "reads": {
+      "en": "Catalogs read: {{reads}}. SEC facts read {{sec}}.",
+      "es": "Catálogos leídos: {{reads}}. Datos de la SEC leídos el {{sec}}."
+    },
+    "readOne": {
+      "en": "{{broker}} {{date}} ({{count}} assets)",
+      "es": "{{broker}} el {{date}} ({{count}} activos)"
+    },
+    "neverRead": {
+      "en": "never",
+      "es": "nunca"
+    },
+    "brokers": {
+      "fintual": {
+        "en": "Fintual",
+        "es": "Fintual"
+      },
+      "racional": {
+        "en": "Racional",
+        "es": "Racional"
+      }
+    },
+    "marketLabel": {
+      "en": "Market",
+      "es": "Mercado"
+    },
+    "markets": {
+      "all": {
+        "en": "All",
+        "es": "Todos"
+      },
+      "US": {
+        "en": "US",
+        "es": "EE. UU."
+      },
+      "CL": {
+        "en": "Santiago",
+        "es": "Santiago"
+      }
+    },
+    "buyableLabel": {
+      "en": "Show",
+      "es": "Mostrar"
+    },
+    "buyable": {
+      "all": {
+        "en": "Everything listed",
+        "es": "Todo lo listado"
+      },
+      "buyable": {
+        "en": "Only what can be bought",
+        "es": "Solo lo que se puede comprar"
+      }
+    },
+    "situsLabel": {
+      "en": "Situs",
+      "es": "Situs"
+    },
+    "situs": {
+      "all": {
+        "en": "All",
+        "es": "Todos"
+      },
+      "us": {
+        "en": "US company (counts)",
+        "es": "Empresa de EE. UU. (cuenta)"
+      },
+      "foreign": {
+        "en": "Foreign company (does not count)",
+        "es": "Empresa extranjera (no cuenta)"
+      },
+      "unknown": {
+        "en": "No incorporation stated",
+        "es": "Sin constitución informada"
+      },
+      "no_facts": {
+        "en": "No SEC facts",
+        "es": "Sin datos de la SEC"
+      }
+    },
+    "usListedByCount": {
+      "en": "Listed by count only: most of each catalog.",
+      "es": "Solo el recuento: es la mayor parte de cada catálogo."
+    },
+    "noCountry": {
+      "en": "No country stated",
+      "es": "Sin país informado"
+    },
+    "countLine": {
+      "en": "{{broker}}: {{count}}",
+      "es": "{{broker}}: {{count}}"
+    },
+    "empty": {
+      "en": "Nothing listed. Catalogs come from the monthly reads (Fintual's catalog, Racional's crawl).",
+      "es": "Nada listado. Los catálogos vienen de las lecturas mensuales (catálogo de Fintual, recorrido de Racional)."
+    },
+    "via": {
+      "en": "via {{symbol}}",
+      "es": "vía {{symbol}}"
+    },
+    "basis": {
+      "override": {
+        "en": "hand correction",
+        "es": "corrección manual"
+      },
+      "fund_list": {
+        "en": "SEC fund list",
+        "es": "lista de fondos de la SEC"
+      },
+      "us_incorporation": {
+        "en": "US incorporation",
+        "es": "constituida en EE. UU."
+      },
+      "foreign_incorporation": {
+        "en": "foreign incorporation",
+        "es": "constituida en el extranjero"
+      },
+      "foreign_private_issuer": {
+        "en": "foreign private issuer",
+        "es": "emisor privado extranjero"
+      },
+      "no_incorporation_on_file": {
+        "en": "no incorporation on file",
+        "es": "sin constitución registrada"
+      },
+      "chile_listing": {
+        "en": "Bolsa de Santiago listing",
+        "es": "listada en la Bolsa de Santiago"
+      }
     }
   },
   "usage": {

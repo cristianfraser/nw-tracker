@@ -725,7 +725,7 @@ export type UsEstateExposureReason =
   | "cash_holder_unknown"
   /** Stock of a foreign issuer: the ISIN names another country. */
   | "foreign_issuer"
-  /** A depositary receipt or other line with a US ISIN whose issuer is foreign. */
+  /** A depositary receipt or other line with a US ISIN whose issuer is foreign, by the SEC's facts (or a hand correction). */
   | "foreign_issuer_us_isin"
   /** A US bank deposit not effectively connected with a US business: not US-situs, §2105(b)(1). */
   | "us_bank_deposit"
@@ -742,6 +742,8 @@ export type UsEstateExposureRow = {
   isin: string | null;
   class: UsEstateExposureClass;
   reason: UsEstateExposureReason;
+  /** For `foreign_issuer_us_isin`: the issuer's country as the SEC (or the correction) names it; else null. */
+  issuer_country: string | null;
   /** Today's value in dollars (a short option's is negative). */
   value: number;
 };

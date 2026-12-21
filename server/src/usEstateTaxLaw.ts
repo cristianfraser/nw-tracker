@@ -72,17 +72,3 @@ export function usEstateTentativeTax(amount: number): number {
 export function usEstateNraTax(amount: number): number {
   return Math.max(0, usEstateTentativeTax(amount) - US_ESTATE_NRA_UNIFIED_CREDIT);
 }
-
-/**
- * Depositary receipts and other lines with a US ISIN whose issuer is a foreign corporation: their
- * stock is outside §2104(a), so the ISIN's country does not decide. Keyed by ISIN, never a ticker.
- * Each entry names the issuer and where its ISIN was confirmed.
- */
-export const FOREIGN_ISSUER_US_ISINS: ReadonlyMap<string, string> = new Map<string, string>([
-  // CUSIP 874039100: Taiwan Semiconductor Manufacturing Co., Ltd. (Taiwan) ADS, NYSE «TSM» (Form 20-F cover page).
-  ["US8740391003", "Taiwan Semiconductor Manufacturing Co., Ltd. ADS (Taiwan)"],
-  // CUSIP 01609W102: Alibaba Group Holding Limited (Cayman Islands) ADS, NYSE «BABA» (Form 20-F cover page).
-  ["US01609W1027", "Alibaba Group Holding Limited ADS (Cayman Islands)"],
-  // CUSIP N07059210: ASML Holding N.V. (Netherlands) New York registry shares, Nasdaq «ASML» (Form 20-F cover page).
-  ["USN070592100", "ASML Holding N.V. New York registry shares (Netherlands)"],
-]);

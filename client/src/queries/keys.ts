@@ -111,6 +111,7 @@ export const queryKeys = {
   conditionAutoFixes: () => ["messages", "conditionAutoFixes"] as const,
   conditionFixReview: (findingId: number, option: string) => ["messages", "conditionFixReview", findingId, option] as const,
   usageReport: (days: number) => ["usage", "report", days] as const,
+  brokerCatalogIssuers: (market: string, buyable: string) => ["broker-catalogs", "issuers", market, buyable] as const,
   usageEndpointTrend: (key: string, days: number) => ["usage", "trend", key, days] as const,
   syncStatus: () => ["syncStatus"] as const,
   ingestRunsStatus: () => ["ingestRunsStatus"] as const,

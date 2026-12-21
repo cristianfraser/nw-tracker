@@ -4,7 +4,7 @@ import { availableF22TaxYears, buildF22Payload, filedTaxYears } from "../f22/pay
 import { availableUsTaxYears } from "../us1040/draft.js";
 import { filedF1040TaxYears } from "../us1040/filed.js";
 import { buildF1040Payload } from "../us1040/payload.js";
-import { buildUsEstateExposure, UsEstateIsinMissingError } from "../usEstateExposure.js";
+import { buildUsEstateExposure, UsEstateIsinMissingError, UsEstateSecFactsMissingError } from "../usEstateExposure.js";
 import { chileWallClockNow } from "../chileDate.js";
 import { F1040_DEADLINE_MM_DD, F22_DEADLINE_MM_DD, openIncomeYear } from "../taxDefaultYear.js";
 import { formatDj1929Csv } from "nw-tracker-contracts/formats/dj1929Csv";
@@ -82,8 +82,15 @@ export function registerTaxReturnRoutes(app: express.Express): void {
     try {
       res.json(buildUsEstateExposure());
     } catch (err) {
-      if (!(err instanceof UsEstateIsinMissingError)) throw err;
-      res.status(409).json({ error: err.message, code: "isin_missing", tickers: err.tickers });
+      if (err instanceof UsEstateIsinMissingError) {
+        res.status(409).json({ error: err.message, code: "isin_missing", tickers: err.tickers });
+        return;
+      }
+      if (err instanceof UsEstateSecFactsMissingError) {
+        res.status(409).json({ error: err.message, code: "sec_facts_missing", tickers: err.tickers });
+        return;
+      }
+      throw err;
     }
   });
 }

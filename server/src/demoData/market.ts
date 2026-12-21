@@ -51,6 +51,13 @@ export type DemoInstrument = {
    * code corrected), not looked up one by one. Only the US payers carry one.
    */
   issuer?: { domicile: string; city: string };
+  /**
+   * What the SEC's EDGAR states about the issuer (`sec_issuers` / `sec_tickers`, read on the real
+   * server by `security.issuers`): the registrant's CIK and state of incorporation, or the fund
+   * list. Public facts read from EDGAR's files on 2026-12-21. The estate-tax meter needs them for
+   * every stock under a US ISIN, so the synthetic databases declare them.
+   */
+  sec?: { cik: number; registrant: string; incorporation: string } | { cik: number; registrant: string; fund: true };
 };
 
 const us = (
@@ -59,7 +66,8 @@ const us = (
   name: string,
   instrument_type: "EQUITY" | "ETF",
   isin: string,
-  issuer: { domicile: string; city: string }
+  issuer: { domicile: string; city: string },
+  sec: NonNullable<DemoInstrument["sec"]>
 ): DemoInstrument => ({
   ticker,
   firstUse,
@@ -70,20 +78,21 @@ const us = (
   instrument_type,
   isin,
   issuer,
+  sec,
 });
 
 /** Every ticker the person holds, with the first day the story needs its price and its declared facts. */
 export const DEMO_TICKERS: DemoInstrument[] = [
-  us("SPY", "2018-05-01", "SPDR S&P 500 ETF Trust", "ETF", "US78462F1030", { domicile: "State Street Bank and Trust Company One Lincoln Street Boston, MA 02111 USA", city: "Boston" }),
-  us("AAPL", "2019-03-01", "Apple Inc.", "EQUITY", "US0378331005", { domicile: "One Apple Park Way, Cupertino, CA 95014 USA", city: "Cupertino" }),
-  us("AMD", "2019-07-01", "Advanced Micro Devices, Inc.", "EQUITY", "US0079031078", { domicile: "2485 Augustine Drive, Santa Clara, CA 95054 USA", city: "Santa Clara" }),
-  us("MSFT", "2020-04-01", "Microsoft Corporation", "EQUITY", "US5949181045", { domicile: "One Microsoft Way, Redmond, WA 98052 USA", city: "Redmond" }),
-  us("ZM", "2020-10-01", "Zoom Communications, Inc.", "EQUITY", "US98980L1017", { domicile: "55 Almaden Boulevard, San Jose, CA 95113 USA", city: "San Jose" }),
-  us("NVDA", "2021-03-01", "NVIDIA Corporation", "EQUITY", "US67066G1040", { domicile: "2788 San Tomas Expressway, Santa Clara, CA 95051 USA", city: "Santa Clara" }),
-  us("INTC", "2021-04-01", "Intel Corporation", "EQUITY", "US4581401001", { domicile: "2200 Mission College Boulevard, Santa Clara, CA 95054 USA", city: "Santa Clara" }),
-  us("OILK", "2026-05-01", "ProShares K-1 Free Crude Oil ETF", "ETF", "US74347G8042", { domicile: "7272 Wisconsin Avenue, Bethesda, MD 20814 USA", city: "Bethesda" }),
-  us("LNG", "2026-05-01", "Cheniere Energy, Inc.", "EQUITY", "US16411R2085", { domicile: "845 Texas Avenue, Houston, TX 77002 USA", city: "Houston" }),
-  us("SGOV", "2024-05-01", "iShares 0-3 Month Treasury Bond ETF", "ETF", "US46436E7186", { domicile: "400 Howard Street, San Francisco, CA 94105 USA", city: "San Francisco" }),
+  us("SPY", "2018-05-01", "SPDR S&P 500 ETF Trust", "ETF", "US78462F1030", { domicile: "State Street Bank and Trust Company One Lincoln Street Boston, MA 02111 USA", city: "Boston" }, { cik: 884394, registrant: "SPDR S&P 500 ETF TRUST", incorporation: "NY" }),
+  us("AAPL", "2019-03-01", "Apple Inc.", "EQUITY", "US0378331005", { domicile: "One Apple Park Way, Cupertino, CA 95014 USA", city: "Cupertino" }, { cik: 320193, registrant: "Apple Inc.", incorporation: "CA" }),
+  us("AMD", "2019-07-01", "Advanced Micro Devices, Inc.", "EQUITY", "US0079031078", { domicile: "2485 Augustine Drive, Santa Clara, CA 95054 USA", city: "Santa Clara" }, { cik: 2488, registrant: "ADVANCED MICRO DEVICES INC", incorporation: "DE" }),
+  us("MSFT", "2020-04-01", "Microsoft Corporation", "EQUITY", "US5949181045", { domicile: "One Microsoft Way, Redmond, WA 98052 USA", city: "Redmond" }, { cik: 789019, registrant: "MICROSOFT CORP", incorporation: "WA" }),
+  us("ZM", "2020-10-01", "Zoom Communications, Inc.", "EQUITY", "US98980L1017", { domicile: "55 Almaden Boulevard, San Jose, CA 95113 USA", city: "San Jose" }, { cik: 1585521, registrant: "Zoom Communications, Inc.", incorporation: "DE" }),
+  us("NVDA", "2021-03-01", "NVIDIA Corporation", "EQUITY", "US67066G1040", { domicile: "2788 San Tomas Expressway, Santa Clara, CA 95051 USA", city: "Santa Clara" }, { cik: 1045810, registrant: "NVIDIA CORP", incorporation: "DE" }),
+  us("INTC", "2021-04-01", "Intel Corporation", "EQUITY", "US4581401001", { domicile: "2200 Mission College Boulevard, Santa Clara, CA 95054 USA", city: "Santa Clara" }, { cik: 50863, registrant: "INTEL CORP", incorporation: "DE" }),
+  us("OILK", "2026-05-01", "ProShares K-1 Free Crude Oil ETF", "ETF", "US74347G8042", { domicile: "7272 Wisconsin Avenue, Bethesda, MD 20814 USA", city: "Bethesda" }, { cik: 1174610, registrant: "ProShares Trust", fund: true }),
+  us("LNG", "2026-05-01", "Cheniere Energy, Inc.", "EQUITY", "US16411R2085", { domicile: "845 Texas Avenue, Houston, TX 77002 USA", city: "Houston" }, { cik: 3570, registrant: "Cheniere Energy, Inc.", incorporation: "DE" }),
+  us("SGOV", "2024-05-01", "iShares 0-3 Month Treasury Bond ETF", "ETF", "US46436E7186", { domicile: "400 Howard Street, San Francisco, CA 94105 USA", city: "San Francisco" }, { cik: 1100663, registrant: "iShares Trust", fund: true }),
   {
     ticker: "CFIETFIPSA.SN",
     firstUse: "2025-06-01",
@@ -137,11 +146,29 @@ export function declareDemoInstruments(tickers: readonly string[] = DEMO_TICKERS
  * generator step, never the market loader's (the market publish refuses a table outside its list).
  */
 export function declareDemoIssuers(tickers: readonly string[]): void {
+  const secIssuer = db.prepare(
+    `INSERT OR REPLACE INTO sec_issuers (cik, name, entity_type, sic_description, incorporation_code, incorporation_description, business_location, foreign_forms, fetched_at, read_at)
+     VALUES (?, ?, NULL, NULL, ?, ?, ?, 0, ?, ?)`
+  );
+  const secTicker = db.prepare(
+    `INSERT OR REPLACE INTO sec_tickers (symbol, cik, exchange, fund, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)`
+  );
   for (const ticker of tickers) {
-    const issuer = DEMO_TICKERS.find((t) => t.ticker === ticker)?.issuer;
-    if (issuer) setInstrumentIssuer(ticker, issuer.domicile, issuer.city);
+    const declared = DEMO_TICKERS.find((t) => t.ticker === ticker);
+    if (declared?.issuer) setInstrumentIssuer(ticker, declared.issuer.domicile, declared.issuer.city);
+    const sec = declared?.sec;
+    if (!sec) continue;
+    if ("fund" in sec) {
+      secTicker.run(ticker, sec.cik, null, 1, DEMO_SEC_READ_AT, DEMO_SEC_READ_AT);
+    } else {
+      secIssuer.run(sec.cik, sec.registrant, sec.incorporation, sec.incorporation, sec.incorporation, DEMO_SEC_READ_AT, DEMO_SEC_READ_AT);
+      secTicker.run(ticker, sec.cik, "NYSE", 0, DEMO_SEC_READ_AT, DEMO_SEC_READ_AT);
+    }
   }
 }
+
+/** When the declared SEC facts were read (a fixed instant: the synthetic databases are reproducible). */
+const DEMO_SEC_READ_AT = "2026-12-21T00:00:00.000Z";
 
 /* ------------------------------- synthetic -------------------------------------- */
 

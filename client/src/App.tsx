@@ -63,6 +63,7 @@ const ActivityPage = lazyPage(() => import("./pages/panel/ActivityPage"), "Activ
 const FixReviewPage = lazyPage(() => import("./pages/panel/FixReviewPage"), "FixReviewPage");
 const DocumentsPage = lazyPage(() => import("./pages/panel/DocumentsPage"), "DocumentsPage");
 const SettingsPage = lazyPage(() => import("./pages/panel/SettingsPage"), "SettingsPage");
+const BrokerCatalogsPage = lazyPage(() => import("./pages/panel/BrokerCatalogsPage"), "BrokerCatalogsPage");
 const MirrorPairsPanelPage = lazyPage(
   () => import("./pages/panel/MirrorPairsPanelPage"),
   "MirrorPairsPanelPage"
@@ -74,6 +75,7 @@ const PANEL_SUBROUTE_ELEMENTS: Record<PanelSubrouteSlug, ReactElement> = {
   accounts: <AccountsPanelPage />,
   documents: <DocumentsPage />,
   "mirror-pairs": <MirrorPairsPanelPage />,
+  catalogs: <BrokerCatalogsPage />,
   usage: <UsagePanelPage />,
   settings: <SettingsPage />,
 };

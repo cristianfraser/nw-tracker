@@ -5,14 +5,18 @@
  * gifts, no treaty (Chile has none with the US for estates).
  *
  * Stocks and options only, plus dollar cash so its treatment is visible:
- * - a stock (or a fund's shares) whose ISIN names the US is US-situs (§2104(a)), unless its issuer
- *   is foreign behind a US ISIN (`FOREIGN_ISSUER_US_ISINS`); a money-market fund is shown apart;
+ * - a stock (or a fund's shares) whose ISIN names the US is US-situs (§2104(a)), unless the SEC's
+ *   facts on its issuer say it is a foreign corporation behind a US ISIN (an ADR, New York registry
+ *   shares; `issuerSitus.ts`, read monthly by `security.issuers`, or a hand correction); a
+ *   money-market fund is shown apart;
  * - another country's ISIN is not US-situs;
  * - a long option's situs is unsettled; a written option is a liability, left out;
  * - dollars in a US bank are not US-situs (§2105(b)(1)); at a broker they may be a sweep into US
  *   shares, so they are shown apart.
  * A held stock without an ISIN on file throws (`UsEstateIsinMissingError`): the registry must say
- * where the issuer is, never the ticker.
+ * where the issuer is, never the ticker. A held stock with a US ISIN and no SEC facts on its issuer
+ * throws too (`UsEstateSecFactsMissingError`): an unsponsored OTC ADR has a US ISIN and files
+ * nothing with the SEC, so it must stop here, not count.
  *
  * A US residency period open today means a US domicile is plausible: the meter's rule is not the
  * one that applies, so the payload says so and lists nothing (no ISIN read either).
@@ -30,11 +34,11 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { roundToCurrency, sumInCurrency } from "./displayUnits.js";
 import { isinCountry } from "./isin.js";
+import { issuerSitusOfTicker } from "./issuerSitus.js";
 import { requireMarketSymbol } from "./marketSymbols.js";
 import { loadAccountPayers, type AccountPayer } from "./taxFacts/payers.js";
 import { taxResidencyOn } from "./taxResidency.js";
 import {
-  FOREIGN_ISSUER_US_ISINS,
   US_ESTATE_NRA_FILING_THRESHOLD,
   US_ESTATE_NRA_UNIFIED_CREDIT,
   usEstateNraTax,
@@ -55,17 +59,37 @@ export class UsEstateIsinMissingError extends Error {
   }
 }
 
+/** Held stocks with a US ISIN whose issuer the SEC facts do not cover. */
+export class UsEstateSecFactsMissingError extends Error {
+  readonly tickers: readonly string[];
+  constructor(tickers: readonly string[]) {
+    super(
+      `US estate exposure: no SEC issuer facts for ${tickers.join(", ")}; ` +
+        `read them with npm run fetch:sec-issuers -w nw-tracker-ingest -- --force, or set the issuer's situs with ` +
+        `npm run instrument:set-situs -w nw-tracker-server -- --ticker=<ticker> --situs=us|foreign --note=<why> --apply`
+    );
+    this.tickers = tickers;
+  }
+}
+
 const CLASS_ORDER: Record<UsEstateExposureClass, number> = { counted: 0, ambiguous: 1, excluded: 2 };
 
 /** A held quantity, read as zero below this (float dust from summed movements). */
 const HELD_EPS = 1e-9;
 
-function stockClass(isin: string, instrumentType: string | null): { cls: UsEstateExposureClass; reason: UsEstateExposureReason } {
-  if (isinCountry(isin) !== "US") return { cls: "excluded", reason: "foreign_issuer" };
-  if (FOREIGN_ISSUER_US_ISINS.has(isin)) return { cls: "excluded", reason: "foreign_issuer_us_isin" };
+type StockClass = { cls: UsEstateExposureClass; reason: UsEstateExposureReason; issuer_country: string | null };
+
+/** A held stock's class; null when its ISIN names the US and the SEC facts do not cover its issuer. */
+function stockClass(ticker: string, isin: string, instrumentType: string | null): StockClass | null {
+  if (isinCountry(isin) !== "US") return { cls: "excluded", reason: "foreign_issuer", issuer_country: null };
   // Yahoo's quote type for a money-market fund: US shares, but held like a deposit; shown apart.
-  if (instrumentType === "MONEYMARKET") return { cls: "ambiguous", reason: "money_market_fund" };
-  return { cls: "counted", reason: "us_issuer" };
+  if (instrumentType === "MONEYMARKET") return { cls: "ambiguous", reason: "money_market_fund", issuer_country: null };
+  const situs = issuerSitusOfTicker(ticker);
+  if (situs == null) return null;
+  if (situs.situs === "foreign") return { cls: "excluded", reason: "foreign_issuer_us_isin", issuer_country: situs.country };
+  // A US ISIN and no foreign fact (a US incorporation, a fund-list ticker, or a record that states
+  // no incorporation and files no foreign-issuer report): US stock.
+  return { cls: "counted", reason: "us_issuer", issuer_country: null };
 }
 
 function cashClass(payers: readonly AccountPayer[]): { cls: UsEstateExposureClass; reason: UsEstateExposureReason } {
@@ -90,6 +114,7 @@ function exposureRows(today: string, accountIds?: readonly number[]): UsEstateEx
   const payers = loadAccountPayers();
   const rows: UsEstateExposureRow[] = [];
   const missing = new Set<string>();
+  const noSecFacts = new Set<string>();
   for (const a of accounts) {
     if (only && !only.has(a.id)) continue;
     const profile = accountProfileOptional(a.id);
@@ -106,8 +131,20 @@ function exposureRows(today: string, accountIds?: readonly number[]): UsEstateEx
         missing.add(sym.ticker);
         continue;
       }
-      const { cls, reason } = stockClass(sym.isin, sym.instrument_type);
-      rows.push({ ...base, symbol: sym.display_symbol, isin: sym.isin, class: cls, reason, value: usdValueToday(a.id) });
+      const sc = stockClass(sym.ticker, sym.isin, sym.instrument_type);
+      if (sc == null) {
+        noSecFacts.add(sym.ticker);
+        continue;
+      }
+      rows.push({
+        ...base,
+        symbol: sym.display_symbol,
+        isin: sym.isin,
+        class: sc.cls,
+        reason: sc.reason,
+        issuer_country: sc.issuer_country,
+        value: usdValueToday(a.id),
+      });
     } else if (h.kind === "option") {
       const short = held.qty < 0;
       rows.push({
@@ -116,14 +153,16 @@ function exposureRows(today: string, accountIds?: readonly number[]): UsEstateEx
         isin: null,
         class: short ? "excluded" : "ambiguous",
         reason: short ? "short_option" : "option_contract",
+        issuer_country: null,
         value: usdValueToday(a.id),
       });
     } else {
       const { cls, reason } = cashClass(payers.get(a.id) ?? []);
-      rows.push({ ...base, symbol: null, isin: null, class: cls, reason, value: usdValueToday(a.id) });
+      rows.push({ ...base, symbol: null, isin: null, class: cls, reason, issuer_country: null, value: usdValueToday(a.id) });
     }
   }
   if (missing.size > 0) throw new UsEstateIsinMissingError([...missing].sort());
+  if (noSecFacts.size > 0) throw new UsEstateSecFactsMissingError([...noSecFacts].sort());
   return rows.sort((x, y) => CLASS_ORDER[x.class] - CLASS_ORDER[y.class] || y.value - x.value || x.account_id - y.account_id);
 }
 

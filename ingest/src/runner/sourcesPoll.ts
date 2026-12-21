@@ -545,6 +545,12 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
       await runAtom(y, A.fintualCatalog, dry ? "dry" : "run");
     });
 
+    // Who issues each US-listed security, from the SEC (read at most every 28 days; no browser, no
+    // dependency): the estate-tax meter's situs facts and the catalog page's issuer countries.
+    unit("sec-issuers", [], async (y) => {
+      await runAtom(y, A.secIssuers, dry ? "dry" : "run");
+    });
+
     // The database copy that leaves the machine: the newest snapshot, encrypted, into a Gmail label
     // (no dependency: it reads the server's snapshot folder).
     unit("db-backup-mail", [], async (y) => {

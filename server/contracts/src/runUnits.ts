@@ -41,6 +41,7 @@ const FULL_BEFORE_CLOSE = [
   "payslips",
   "holiday-calendars",
   "fintual-catalog",
+  "sec-issuers",
   "db-backup-mail",
 ] as const;
 
@@ -78,6 +79,7 @@ export const SOURCES_POLL_UNITS = {
   payslips: { label: "Payslips", stage: "brokers", full: ["mail", "afc"] },
   "holiday-calendars": { label: "Holiday calendars", stage: "close", full: [] },
   "fintual-catalog": { label: "Fintual catalog", stage: "close", full: [] },
+  "sec-issuers": { label: "SEC issuers", stage: "close", full: [] },
   "db-backup-mail": { label: "Database backup mail", stage: "close", full: [] },
   // After both bank sessions: its own Chrome never launches beside theirs, whatever the browser locks.
   "santander-promos": { label: "Santander promotions", stage: "start", regular: ["santander", "lider-fetch"] },

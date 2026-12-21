@@ -49,6 +49,7 @@ import { applyCardPromotions } from "./cardPromotions/cardPromotionsApply.js";
 import { applyHolidayCalendars } from "./holidayCalendars/holidayCalendarsApply.js";
 import { applyMarketSessions } from "./marketCalendars/marketSessionsApply.js";
 import { applyBrokerCatalog, registerNotifiedFundSymbols } from "./brokerCatalog.js";
+import { applySecurityIssuers } from "./secIssuers.js";
 import { applyUtilityBills, settleUtilityBills } from "./utilityBillsApply.js";
 import {
   applyCardUnbilledMovements,
@@ -202,6 +203,7 @@ const HANDLERS: IngestHandlerMap = {
     apply: ({ payload }) => ({ details: applyBrokerNotifications(payload) }),
   },
   "broker.catalog": { apply: ({ payload }) => ({ details: applyBrokerCatalog(payload) }) },
+  "security.issuers": { apply: ({ payload }) => ({ details: applySecurityIssuers(payload) }) },
   "card.payment_receipt": {
     apply({ payload, envelope }) {
       const details = applyCardPaymentReceipt(payload, envelope.source.ref);

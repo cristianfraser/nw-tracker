@@ -20,6 +20,7 @@ import {
   type RacionalApiListPage,
 } from "./appData.js";
 import { gotoOnceMore } from "../navigation.js";
+import { RACIONAL_SEARCH_PAGE, RACIONAL_SEARCH_TYPE_ALL, walkRacionalCatalog, type RacionalCatalogWalk } from "./catalog.js";
 
 /**
  * The crawl reads Racional's own data, not the page (since the 2026-11 rebuild, `appData.ts`):
@@ -301,4 +302,100 @@ let lastHoldingsRead: RacionalHoldingsRead | null = null;
 
 export function takeHoldingsRead(): RacionalHoldingsRead | null {
   return lastHoldingsRead;
+}
+
+/** How long the app takes to send its first search after the box is typed in. */
+const CATALOG_FIRST_SEARCH_WAIT_MS = 30_000;
+/** Searches in flight during the walk. */
+const CATALOG_CONCURRENCY = 4;
+
+/**
+ * Reads the whole catalog through the app's own search (`catalog.ts`). Types into the search box so
+ * the app sends one search; the page keeps that call's URL and headers (the session token is in its
+ * query string), and the walk asks the page for each query and offset, getting back only the
+ * answer's text. Nothing the page holds is returned to the crawl, and the recorder skips every
+ * server-function call while the walk runs (they all carry the token). Unverified against the live
+ * app until the first supervised run: the search box is found by its role and placeholder.
+ */
+export async function openCatalog(page: Page, recorder: Recorder): Promise<RacionalCatalogWalk> {
+  logStep("racional — catalog");
+  await page.evaluate(() => {
+    const w = window as unknown as { __nwCatalogCall?: { url: string; headers: Record<string, string> } };
+    if ((w as { __nwCatalogHooked?: boolean }).__nwCatalogHooked) return;
+    (w as { __nwCatalogHooked?: boolean }).__nwCatalogHooked = true;
+    const original = window.fetch.bind(window);
+    window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+      try {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (w.__nwCatalogCall == null && url.includes("/_serverFn/") && decodeURIComponent(url).includes('"q"')) {
+          const headers: Record<string, string> = {};
+          new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).forEach((v, k) => {
+            headers[k] = v;
+          });
+          w.__nwCatalogCall = { url: new URL(url, location.href).href, headers };
+        }
+      } catch {
+        // Observation only: the app's own call goes on whatever happens here.
+      }
+      return original(input, init);
+    };
+  });
+  recorder.muteUrls((url) => url.includes("/_serverFn/"));
+  try {
+    const box = page.getByRole("searchbox").or(page.locator(SELECTOR.searchBox)).first();
+    await box.click();
+    await box.fill("ap");
+    await page.waitForFunction(() => (window as unknown as { __nwCatalogCall?: unknown }).__nwCatalogCall != null, undefined, {
+      timeout: CATALOG_FIRST_SEARCH_WAIT_MS,
+    });
+    const search = async (q: string, offset: number): Promise<string> => {
+      const answer = await page.evaluate(
+        async ([query, off, limit, type]) => {
+          const call = (window as unknown as { __nwCatalogCall: { url: string; headers: Record<string, string> } }).__nwCatalogCall;
+          const url = new URL(call.url);
+          // json-ok: runs in the page on the app's own payload, walked by shape below (no schema reaches the page)
+          const payload = JSON.parse(url.searchParams.get("payload") ?? "null") as unknown;
+          type Node = { p?: { k?: unknown[]; v?: Array<{ s?: unknown }> } };
+          const find = (x: unknown): Node | null => {
+            if (x == null || typeof x !== "object") return null;
+            const n = x as Node;
+            if (Array.isArray(n.p?.k) && n.p.k[0] === "q") return n;
+            for (const v of Object.values(x)) {
+              const f = find(v);
+              if (f) return f;
+            }
+            return null;
+          };
+          const keys = find(payload)?.p?.k;
+          const values = find(payload)?.p?.v;
+          if (!keys || !values) return { status: -1, text: "the search call names no query" };
+          const set = (k: string, s: string | number): boolean => {
+            const i = keys.indexOf(k);
+            const node = values[i];
+            if (i < 0 || node == null) return false;
+            node.s = s;
+            return true;
+          };
+          if (!set("q", query) || !set("offset", off) || !set("limit", limit) || !set("type", type)) {
+            return { status: -1, text: "the search call lost a field (q, offset, limit, type)" };
+          }
+          url.searchParams.set("payload", JSON.stringify(payload));
+          const response = await fetch(url.href, { headers: call.headers });
+          return { status: response.status, text: await response.text() };
+        },
+        [q, offset, RACIONAL_SEARCH_PAGE, RACIONAL_SEARCH_TYPE_ALL] as const
+      );
+      // Never the URL or the text of a refused answer: both may carry the token.
+      if (answer.status === -1) throw new Error(`racional catalog: ${answer.text}`);
+      if (answer.status !== 200) throw new Error(`racional catalog: the search answered ${answer.status} for «${q}» at ${offset}`);
+      return answer.text;
+    };
+    const started = Date.now();
+    const walk = await walkRacionalCatalog(search, { concurrency: CATALOG_CONCURRENCY });
+    log(`racional catalog: ${walk.items.length} assets in ${walk.calls} searches, ${Math.round((Date.now() - started) / 1000)} s`);
+    return walk;
+  } finally {
+    recorder.muteUrls(null);
+    await page.keyboard.press("Escape").catch(() => undefined);
+  }
 }

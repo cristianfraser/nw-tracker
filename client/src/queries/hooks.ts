@@ -576,6 +576,17 @@ export function useUnattachedMessages() {
   });
 }
 
+export function useBrokerCatalogIssuers(
+  market: import("../types").CatalogMarketFilter,
+  buyable: import("../types").CatalogBuyableFilter
+) {
+  return useQuery({
+    queryKey: queryKeys.brokerCatalogIssuers(market, buyable),
+    queryFn: () => api.brokerCatalogIssuers(market, buyable),
+    placeholderData: keepPreviousData,
+  });
+}
+
 export function useUsageReport(days: import("../types").UsageReportWindow) {
   return useQuery({
     queryKey: queryKeys.usageReport(days),

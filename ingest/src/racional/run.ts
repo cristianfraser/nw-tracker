@@ -12,7 +12,8 @@ import { assertRunAllowed } from "../runGuard.js";
 import { assertValidSteps, shouldRunStep } from "../steps.js";
 import { setForceRefetch } from "../documentLedger.js";
 import { login } from "./login.js";
-import { openHoldings, openHome, openMovements, takeHoldingsRead, takeScrapedMovements } from "./steps.js";
+import { openCatalog, openHoldings, openHome, openMovements, takeHoldingsRead, takeScrapedMovements } from "./steps.js";
+import { listStagedRacionalCatalogs, racionalCatalogAssets, racionalCatalogDue, readRacionalCatalogState } from "./catalog.js";
 import { readRacionalCrawlCursor } from "./crawlCursor.js";
 import type { RunOptions, StepResult } from "../runTypes.js";
 import { noteStepFailure } from "../stepFailure.js";
@@ -40,6 +41,7 @@ export async function runRacional(opts: RunOptions): Promise<number> {
   recorder.redactSecrets([password]);
 
   const results: StepResult[] = [];
+  let catalog: Awaited<ReturnType<typeof openCatalog>> | null = null;
   let traceFinished = false;
   /** The run's trace is closed once, on whichever path the run ends (observation: finish never throws). */
   const finishTrace = (summary: { ok: boolean } & Record<string, unknown>): void => {
@@ -64,6 +66,7 @@ export async function runRacional(opts: RunOptions): Promise<number> {
         openMovements(page, recorder, readRacionalCrawlCursor()?.last_row_key ?? null),
       );
       await step(recorder, page, results, "positions", opts.only, "positions", () => openHoldings(page, recorder));
+      catalog = await readCatalogWhenDue(recorder, page, opts);
     } finally {
       await context.close();
     }
@@ -92,6 +95,14 @@ export async function runRacional(opts: RunOptions): Promise<number> {
       log(`cash and ${holdingsRead.holdings.length} position(s) → ${holdingsFile}`);
     }
 
+    // The whole catalog, about monthly (`catalog.ts`); `import:racional-movements` sends it.
+    if (catalog != null) {
+      const catalogFile = path.join(outDir, `catalog-${stamp}.json`);
+      const readAt = new Date().toISOString();
+      fs.writeFileSync(catalogFile, JSON.stringify({ broker: "racional", read_at: readAt, assets: racionalCatalogAssets(catalog.items) }, null, 2));
+      log(`${catalog.items.length} catalog asset(s) → ${catalogFile}`);
+    }
+
     // No `dividends-<stamp>.json` any more: the rebuilt app has no dividends list call, and each
     // new dividend row carries its own breakdown from its detail answer.
 
@@ -112,6 +123,27 @@ export async function runRacional(opts: RunOptions): Promise<number> {
     finishTrace({ ok: false, error: message, results: results.map((r) => ({ name: r.name, ok: r.ok, detail: r.detail })) });
     if (err instanceof Error && recorder.trace) err.message = `${message}${traceNote()}`;
     throw err;
+  }
+}
+
+/**
+ * The catalog read, when due (`racionalCatalogDue`) or asked for (`--only=catalog`, `--force`). Its
+ * failure is logged and never fails the run: the catalog is a lookup aid, and the next night
+ * tries again (nothing was sent, so it is still due).
+ */
+async function readCatalogWhenDue(recorder: Recorder, page: Page, opts: RunOptions): Promise<Awaited<ReturnType<typeof openCatalog>> | null> {
+  const asked = opts.only.includes("catalog") || opts.force;
+  if (!shouldRunStep(opts.only, "catalog")) return null;
+  if (!asked && !racionalCatalogDue(new Date(), readRacionalCatalogState(), listStagedRacionalCatalogs().length)) return null;
+  recorder.currentStep = "catalog";
+  try {
+    const walk = await openCatalog(page, recorder);
+    if (!page.isClosed()) await recorder.trace?.writeStepEnd(page, "catalog", true);
+    return walk;
+  } catch (err) {
+    log(`✗ catalog (logged, not a failure of the run): ${withErrorContext(err instanceof Error ? err.message : String(err), err)}`);
+    if (!page.isClosed()) await recorder.trace?.writeStepEnd(page, "catalog", false);
+    return null;
   }
 }
 

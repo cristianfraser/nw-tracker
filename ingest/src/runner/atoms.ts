@@ -306,7 +306,8 @@ export const ATOMS = {
   fintualAcciones: defineAtom({ id: "fintual-acciones", script: "import:fintual-acciones", resource: "server", needs: ["fintual-docs", "broker-movements"] }, applyDry(MAILED, "Fintual Acciones dividend breakdowns")),
   /** The Fintual dollar wallet's cash interest, which no mail announces (one /gql request). */
   fintualWallet: defineAtom({ id: "fintual-wallet", script: "import:fintual-wallet", resource: "http", needs: ["broker-movements"] }, applyDry(BOTH, "Fintual wallet interest", HOURLY)),
-  racionalFetch: defineAtom({ id: "racional-fetch", script: "fetch:racional", resource: "portal:racional", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["broker-mail"], provides: ["racional-read"] }, {
+  // Twice a portal step's bound: about monthly the crawl also walks the whole catalog (~2 000 searches).
+  racionalFetch: defineAtom({ id: "racional-fetch", script: "fetch:racional", resource: "portal:racional", timeoutMs: 2 * PORTAL_STEP_TIMEOUT_MS, needs: ["broker-mail"], provides: ["racional-read"] }, {
     run: form(MAILED, "fetch Racional"),
   }),
   racionalMovements: defineAtom({ id: "racional-movements", script: "import:racional-movements", resource: "server", needs: ["racional-read", "broker-movements"] }, applyDry(MAILED, "Racional movements", DAILY)),
@@ -329,6 +330,8 @@ export const ATOMS = {
   holidayCalendars: defineAtom({ id: "holiday-calendars", script: "fetch:holiday-calendars", resource: "server" }, runDry(DAILY, "Holiday calendars")),
   /** Fintual's whole asset catalog, read at most every 28 days: the names a broker mail resolves by when no positions read has them (`fintual/catalogMain.ts`). */
   fintualCatalog: defineAtom({ id: "fintual-catalog", script: "fetch:fintual-catalog", resource: "http" }, runDry(DAILY, "Fintual catalog")),
+  /** Who issues each US-listed security, from the SEC's EDGAR (at most 3 000 records a run, ~7 min). */
+  secIssuers: defineAtom({ id: "sec-issuers", script: "fetch:sec-issuers", resource: "http" }, runDry(DAILY, "SEC issuers")),
   /**
    * The newest database snapshot, encrypted, kept in a Gmail label (docs/verification-layers-plan.md,
    * wave 7): xz -9e of ~100 MB takes minutes on the home server, so the default limit.

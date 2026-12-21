@@ -75,6 +75,10 @@ function codedErrorMessage(body: Record<string, unknown>): string | null {
   if (body.code === "isin_missing" && Array.isArray(body.tickers)) {
     return i18n.t("taxReturn.estate.isinMissing", { tickers: body.tickers.join(", ") });
   }
+  // A held stock with a US ISIN whose issuer the SEC facts do not cover (server: `usEstateExposure.ts`).
+  if (body.code === "sec_facts_missing" && Array.isArray(body.tickers)) {
+    return i18n.t("taxReturn.estate.secFactsMissing", { tickers: body.tickers.join(", ") });
+  }
   return null;
 }
 
@@ -962,6 +966,9 @@ export const api = {
   /** Both kinds of message that no queue job caused (a job's are on its row of the job queue). */
   unattachedMessages: () => j<import("./types").AppMessagesResponse>("/api/messages?job=none"),
   messagesAttention: () => j<import("./types").AppMessagesAttentionResponse>("/api/messages/attention"),
+  /** What each broker sells, by issuer country and estate-tax situs (server `brokerCatalogIssuers.ts`). */
+  brokerCatalogIssuers: (market: import("./types").CatalogMarketFilter, buyable: import("./types").CatalogBuyableFilter) =>
+    j<import("./types").BrokerCatalogIssuersResponse>(`/api/broker-catalogs/issuers?market=${market}&buyable=${buyable}`),
   usageReport: (days: import("./types").UsageReportWindow) =>
     j<import("./types").UsageReport>(`/api/usage/report?days=${days}`),
   usageEndpointTrend: (

@@ -988,7 +988,8 @@
     "documentsTitle": "Documentos",
     "settingsTitle": "Ajustes",
     "mirrorPairsTitle": "Mirrors históricos",
-    "usageTitle": "Uso"
+    "usageTitle": "Uso",
+    "catalogsTitle": "Catálogos"
   },
   "chartStylesLab": {
     "title": "Estilos de gráficos",
@@ -3476,6 +3477,7 @@
         "cash_holder_unknown": "Dólares sin banco ni bróker registrado",
         "foreign_issuer": "Acciones de un emisor fuera de EE. UU. (su ISIN nombra otro país)",
         "foreign_issuer_us_isin": "Un certificado de depósito de una empresa extranjera, con ISIN de EE. UU.",
+        "foreign_issuer_us_isin_in": "Un certificado de depósito de una empresa constituida en {{country}}, con ISIN de EE. UU.",
         "us_bank_deposit": "Un depósito en un banco de EE. UU.: no se sitúa en EE. UU. para un no residente",
         "foreign_bank_deposit": "Dólares en un banco fuera de EE. UU.",
         "short_option": "Una opción vendida: una deuda, no un bien de la herencia"
@@ -3491,7 +3493,8 @@
       "foreignIssuers": "Dónde está el emisor sale del país del ISIN. Una empresa extranjera listada en EE. UU. con un ISIN de EE. UU. (un ADR) se aparta solo si la app la lista; cualquier otra se cuenta como de EE. UU.",
       "notModelled": "No se modela: deudas y gastos que reducen la herencia, donaciones, deducciones, ni inmuebles u otros bienes en EE. UU. Los valores son los de hoy, en dólares.",
       "notAdvice": "Una estimación para vigilar la exposición, no asesoría tributaria.",
-      "isinMissing": "No hay ISIN registrado para {{tickers}}: el medidor no puede saber dónde está el emisor. Regístralo con npm run instrument:set-isin."
+      "isinMissing": "No hay ISIN registrado para {{tickers}}: el medidor no puede saber dónde está el emisor. Regístralo con npm run instrument:set-isin.",
+      "secFactsMissing": "No hay datos de la SEC sobre el emisor de {{tickers}}: el medidor no puede saber si es una empresa de EE. UU. Léelos con npm run fetch:sec-issuers -- --force, o regístralo con npm run instrument:set-situs."
     },
     "list": {
       "f22Title": "Formulario 22 · AT{{year}}",
@@ -4326,6 +4329,49 @@
     "otherSleeve": "Otros",
     "empty": "No hay posiciones para mostrar.",
     "ariaLabel": "Mapa de valor. El tamaño es el valor actual y el color el retorno."
+  },
+  "catalogs": {
+    "intro": "Lo que vende cada corredora, según dónde está constituido el emisor, como lo informa la SEC. Las acciones de una sociedad de EE. UU. cuentan para el impuesto a la herencia de EE. UU. de un no residente; las de una extranjera no.",
+    "reads": "Catálogos leídos: {{reads}}. Datos de la SEC leídos el {{sec}}.",
+    "readOne": "{{broker}} el {{date}} ({{count}} activos)",
+    "neverRead": "nunca",
+    "brokers": {
+      "fintual": "Fintual",
+      "racional": "Racional"
+    },
+    "marketLabel": "Mercado",
+    "markets": {
+      "all": "Todos",
+      "US": "EE. UU.",
+      "CL": "Santiago"
+    },
+    "buyableLabel": "Mostrar",
+    "buyable": {
+      "all": "Todo lo listado",
+      "buyable": "Solo lo que se puede comprar"
+    },
+    "situsLabel": "Situs",
+    "situs": {
+      "all": "Todos",
+      "us": "Empresa de EE. UU. (cuenta)",
+      "foreign": "Empresa extranjera (no cuenta)",
+      "unknown": "Sin constitución informada",
+      "no_facts": "Sin datos de la SEC"
+    },
+    "usListedByCount": "Solo el recuento: es la mayor parte de cada catálogo.",
+    "noCountry": "Sin país informado",
+    "countLine": "{{broker}}: {{count}}",
+    "empty": "Nada listado. Los catálogos vienen de las lecturas mensuales (catálogo de Fintual, recorrido de Racional).",
+    "via": "vía {{symbol}}",
+    "basis": {
+      "override": "corrección manual",
+      "fund_list": "lista de fondos de la SEC",
+      "us_incorporation": "constituida en EE. UU.",
+      "foreign_incorporation": "constituida en el extranjero",
+      "foreign_private_issuer": "emisor privado extranjero",
+      "no_incorporation_on_file": "sin constitución registrada",
+      "chile_listing": "listada en la Bolsa de Santiago"
+    }
   },
   "usage": {
     "notFoundPathTitle": "Última visita {{last}}",

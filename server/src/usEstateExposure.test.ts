@@ -1,5 +1,6 @@
 /**
- * The US estate-exposure meter: its classes, its refusal of a stock without an ISIN, the residency
+ * The US estate-exposure meter: its classes, its refusal of a stock without an ISIN or (under a US
+ * ISIN) without SEC facts on its issuer, the residency
  * that turns it off, and the §2001(c) table it taxes with. Synthetic far-future fixture (no
  * collision with the seeded history): a stored close on 2099-01-06, Chile today 2099-01-07.
  */
@@ -10,7 +11,8 @@ import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
 import { declareTestInstrument } from "./test/instrumentFixtures.js";
 import { DEMO_US_BANK_ISSUER } from "./taxFacts/payers.js";
-import { buildUsEstateExposure, UsEstateIsinMissingError } from "./usEstateExposure.js";
+import { setIssuerSitusOverride } from "./issuerSitus.js";
+import { buildUsEstateExposure, UsEstateIsinMissingError, UsEstateSecFactsMissingError } from "./usEstateExposure.js";
 import {
   US_ESTATE_NRA_FILING_THRESHOLD,
   US_ESTATE_NRA_UNIFIED_CREDIT,
@@ -28,7 +30,26 @@ const T = {
   adr: "VTESTATEADR",
   mmf: "VTESTATEMMF",
   none: "VTESTATENONE",
+  otc: "VTESTATEOTC",
 };
+/** Synthetic SEC registrants for the fixture's tickers. */
+const CIK_US = 9_900_000_101;
+const CIK_ADR = 9_900_000_102;
+
+function seedSecFacts() {
+  const issuer = db.prepare(
+    `INSERT OR REPLACE INTO sec_issuers (cik, name, entity_type, sic_description, incorporation_code, incorporation_description, business_location, foreign_forms, fetched_at, read_at)
+     VALUES (?, ?, 'operating', NULL, ?, ?, ?, ?, '2098-12-01T00:00:00.000Z', '2098-12-01T00:00:00.000Z')`
+  );
+  issuer.run(CIK_US, "Vitest Domestic Corp", "DE", "DE", "NY", 0);
+  // A foreign private issuer with no incorporation on file (TSM's shape).
+  issuer.run(CIK_ADR, "Vitest Foreign Ltd", null, null, "Taiwan", 1);
+  const ticker = db.prepare(
+    `INSERT OR REPLACE INTO sec_tickers (symbol, cik, exchange, fund, first_seen_at, last_seen_at) VALUES (?, ?, 'NYSE', 0, '2098-12-01T00:00:00.000Z', '2098-12-01T00:00:00.000Z')`
+  );
+  ticker.run(T.us, CIK_US);
+  ticker.run(T.adr, CIK_ADR);
+}
 const CLOSE = 50;
 
 const created = { accounts: [] as number[], groups: [] as number[], residency: [] as number[] };
@@ -86,7 +107,9 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   declareTestInstrument(T.us, { isin: "US00000002Z0" });
   declareTestInstrument(T.ie, { isin: "IE00000000Z9", market_kind: "london" });
-  declareTestInstrument(T.adr, { isin: "US8740391003" });
+  declareTestInstrument(T.adr, { isin: "US00000004Z6" });
+  declareTestInstrument(T.otc, { isin: "US00000005Z3" });
+  seedSecFacts();
   declareTestInstrument(T.mmf, { isin: "US00000003Z8", instrument_type: "MONEYMARKET" });
   declareTestInstrument(T.none);
   db.prepare(`INSERT OR REPLACE INTO fx_daily (date, clp_per_usd) VALUES (?, 900)`).run(PAST);
@@ -112,6 +135,8 @@ afterEach(() => {
 
 afterAll(() => {
   for (const t of Object.values(T)) db.prepare(`DELETE FROM market_symbols WHERE ticker = ?`).run(t);
+  for (const t of Object.values(T)) db.prepare(`DELETE FROM sec_tickers WHERE symbol = ?`).run(t);
+  db.prepare(`DELETE FROM sec_issuers WHERE cik IN (?, ?)`).run(CIK_US, CIK_ADR);
 });
 
 describe("buildUsEstateExposure", () => {
@@ -131,7 +156,7 @@ describe("buildUsEstateExposure", () => {
     const byAccount = new Map(out.rows.map((r) => [r.account_id, r]));
     expect(byAccount.get(us)).toMatchObject({ class: "counted", reason: "us_issuer", value: 50_000, isin: "US00000002Z0" });
     expect(byAccount.get(ie)).toMatchObject({ class: "excluded", reason: "foreign_issuer", value: 5_000 });
-    expect(byAccount.get(adr)).toMatchObject({ class: "excluded", reason: "foreign_issuer_us_isin", value: 500 });
+    expect(byAccount.get(adr)).toMatchObject({ class: "excluded", reason: "foreign_issuer_us_isin", issuer_country: "Taiwan", value: 500 });
     expect(byAccount.get(mmf)).toMatchObject({ class: "ambiguous", reason: "money_market_fund", value: 1_000 });
     expect(byAccount.has(sold)).toBe(false);
     expect(byAccount.get(longCall)).toMatchObject({ class: "ambiguous", reason: "option_contract", value: 1_000 });
@@ -186,6 +211,25 @@ describe("buildUsEstateExposure", () => {
       buildUsEstateExposure({ accountIds: [none, us] });
     } catch (e) {
       expect((e as UsEstateIsinMissingError).tickers).toEqual([T.none]);
+    }
+  });
+
+  it("refuses a held stock under a US ISIN with no SEC facts on its issuer, until a correction says where it is", () => {
+    const otc = stockAccount("otc", T.otc, 2);
+    const us = stockAccount("us", T.us, 1);
+    try {
+      buildUsEstateExposure({ accountIds: [otc, us] });
+      expect.unreachable("the meter must refuse");
+    } catch (e) {
+      expect(e).toBeInstanceOf(UsEstateSecFactsMissingError);
+      expect((e as UsEstateSecFactsMissingError).tickers).toEqual([T.otc]);
+    }
+    setIssuerSitusOverride({ ticker: T.otc, situs: "foreign", country: "Switzerland", note: "unsponsored OTC ADR", recordedAt: "2099-01-07T00:00:00.000Z" });
+    try {
+      const row = buildUsEstateExposure({ accountIds: [otc] }).rows[0];
+      expect(row).toMatchObject({ class: "excluded", reason: "foreign_issuer_us_isin", issuer_country: "Switzerland", value: 100 });
+    } finally {
+      db.prepare(`DELETE FROM issuer_situs_overrides WHERE ticker = ?`).run(T.otc);
     }
   });
 

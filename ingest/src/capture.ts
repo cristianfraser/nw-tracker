@@ -50,6 +50,8 @@ export class Recorder {
   private readonly dir: string | null;
   private seq = 0;
   private secrets: string[] = [];
+  /** URLs not recorded while set (calls that carry a session token in their query string). */
+  private muted: ((url: string) => boolean) | null = null;
 
   private readonly hostFragments: readonly string[] | null;
   /** What each scraper loop is doing now; read by the step boundary for errors and by the trace. */
@@ -94,6 +96,15 @@ export class Recorder {
     this.secrets = secrets.filter((s) => s.length > 0);
   }
 
+  /**
+   * Stop recording the responses whose URL `skip` matches, until called again with null: for calls
+   * that carry a secret the recorder cannot know (a session token in a query string). The page log
+   * never writes a query string, so it needs no muting.
+   */
+  muteUrls(skip: ((url: string) => boolean) | null): void {
+    this.muted = skip;
+  }
+
   private redact<T>(value: T): T {
     if (this.secrets.length === 0 || value == null) return value;
     let text = JSON.stringify(value);
@@ -121,6 +132,7 @@ export class Recorder {
 
   private async record(response: Response): Promise<void> {
     const url = response.url();
+    if (this.muted?.(url)) return;
     if (this.hostFragments !== null) {
       if (!this.recordsUrl(url)) return;
     } else {

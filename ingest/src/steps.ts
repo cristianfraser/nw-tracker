@@ -11,7 +11,7 @@ export const STEP_NAMES: Record<BankName, readonly string[]> = {
   // the web session reads the daily movements and the facturación JSON (`card-statements`).
   // `checking-usd-movements` reads the dollar account's transactions call.
   santander: ["card-movements", "checking-movements", "checking-usd-movements", "card-statements"],
-  racional: ["movements", "positions"],
+  racional: ["movements", "positions", "catalog"],
   // Supervised capture only, until the fetcher is built from what it records.
   "afp-uno": ["capture"],
   afc: ["capture"],

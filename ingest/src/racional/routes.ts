@@ -31,6 +31,12 @@ export const SELECTOR = {
   movementRow: "div.cursor-pointer",
   movementLabel: "p.truncate",
   movementAmount: "span.text-right p",
+  /**
+   * The header's search of companies and ETFs (2026-12-21: an input at the top of every page),
+   * when it is not exposed as a searchbox role. Unverified by a selector until the first supervised
+   * catalog read.
+   */
+  searchBox: 'input[type="search"], input[placeholder*="usca" i], input[placeholder*="search" i]',
 } as const;
 
 export const TEXT = {
