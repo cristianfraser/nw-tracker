@@ -120,12 +120,17 @@ export async function walkRacionalCatalog(
       throw new Error(`racional catalog: ${item.id} is listed as two different assets`);
     }
   };
+  // One failure stops every worker before its next search, and the walk returns only once all
+  // have settled: a search still in flight after the walk would land after the caller unmutes.
+  let failure: unknown = null;
   const worker = async (): Promise<void> => {
     for (;;) {
+      if (failure != null) return;
       const i = next++;
       const q = queries[i];
       if (q === undefined) return;
       for (let page = 0; ; page++) {
+        if (failure != null) return;
         if (page >= maxPages) throw new Error(`racional catalog: «${q}» still listed full pages after ${maxPages}`);
         const items = racionalSearchItems(await search(q, page * RACIONAL_SEARCH_PAGE));
         calls += 1;
@@ -134,7 +139,16 @@ export async function walkRacionalCatalog(
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.max(1, opts.concurrency ?? 1) }, () => worker()));
+  const settled = await Promise.allSettled(
+    Array.from({ length: Math.max(1, opts.concurrency ?? 1) }, () =>
+      worker().catch((err: unknown) => {
+        failure ??= err;
+        throw err;
+      })
+    )
+  );
+  if (failure != null) throw failure;
+  for (const r of settled) if (r.status === "rejected") throw r.reason;
   return { items: [...byId.values()].sort((a, b) => a.id.localeCompare(b.id)), calls };
 }
 

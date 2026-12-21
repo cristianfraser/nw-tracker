@@ -189,8 +189,8 @@ the phase that changes a figure.
 ## Built (2026-12-21), and where it departs from the plan
 
 - **C1.** Migration 466, kind `security.issuers` v1, unit `sec-issuers`. No server task picks the
-  CIKs: ingest reads every registrant of the exchange file (7 938 on 2026-12-21), at most 3 000
-  fetched a run and each again after 180 days, so the first reads take three nights.
+  CIKs: ingest reads every registrant of the exchange file (7 938 on 2026-12-21), at most 2 000
+  fetched a run and each again after 180 days, so the first reads take four nights (largest registrants first), or one run by hand with `--limit`.
 - **C2.** The meter reads `issuerSitusOfTicker`; `FOREIGN_ISSUER_US_ISINS` is gone. No `etn_issuer_debt`
   reason: a foreign bank's ETN is foreign by its SEC facts, and a US bank's counts as US, which is
   what the meter already did for any US stock. `instrument:set-situs` writes corrections. The

@@ -82,6 +82,22 @@ describe("walkRacionalCatalog", () => {
     await expect(walkRacionalCatalog(full, { queries: ["f"], maxPagesPerQuery: 3 })).rejects.toThrow(/still listed full pages/);
   });
 
+  it("stops every search once one fails, and returns only after all have settled", async () => {
+    let inFlight = 0;
+    let started = 0;
+    const search = async (q: string) => {
+      started += 1;
+      inFlight += 1;
+      await new Promise((r) => setTimeout(r, q === "bb" ? 1 : 10));
+      inFlight -= 1;
+      if (q === "bb") throw new Error("racional catalog: the search answered 401");
+      return answer([]);
+    };
+    await expect(walkRacionalCatalog(search, { queries: ["aa", "bb", "cc", "dd", "ee", "ff"], concurrency: 3 })).rejects.toThrow(/401/);
+    expect(inFlight).toBe(0);
+    expect(started).toBe(3);
+  });
+
   it("walks every two-character prefix", () => {
     const qs = racionalCatalogQueries();
     expect(qs).toHaveLength(36 * 36);

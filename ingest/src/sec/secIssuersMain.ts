@@ -41,7 +41,8 @@ const force = args.includes("--force");
 
 const READ_EVERY_DAYS = 28;
 const REFETCH_AFTER_DAYS = 180;
-const FETCHES_PER_RUN = 3000;
+// ~280 ms a record with the pace and the round trip: about 9 minutes, inside the default step bound (15).
+const FETCHES_PER_RUN = 2000;
 const limitArg = args.find((a) => a.startsWith("--limit="));
 const fetchesPerRun = limitArg ? Number(limitArg.slice("--limit=".length)) : FETCHES_PER_RUN;
 if (!Number.isInteger(fetchesPerRun) || fetchesPerRun < 1) throw new Error(`--limit must be a positive whole number, not ${limitArg ?? ""}`);

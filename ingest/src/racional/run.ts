@@ -13,6 +13,7 @@ import { assertValidSteps, shouldRunStep } from "../steps.js";
 import { setForceRefetch } from "../documentLedger.js";
 import { login } from "./login.js";
 import { openCatalog, openHoldings, openHome, openMovements, takeHoldingsRead, takeScrapedMovements } from "./steps.js";
+import { brokerCatalogKind } from "nw-tracker-contracts";
 import { listStagedRacionalCatalogs, racionalCatalogAssets, racionalCatalogDue, readRacionalCatalogState } from "./catalog.js";
 import { readRacionalCrawlCursor } from "./crawlCursor.js";
 import type { RunOptions, StepResult } from "../runTypes.js";
@@ -96,11 +97,22 @@ export async function runRacional(opts: RunOptions): Promise<number> {
     }
 
     // The whole catalog, about monthly (`catalog.ts`); `import:racional-movements` sends it.
+    // Checked as the payload it is sent as before it is staged: a read the server would refuse is
+    // logged and dropped (still due the next night), never left to fail the import every night.
     if (catalog != null) {
-      const catalogFile = path.join(outDir, `catalog-${stamp}.json`);
-      const readAt = new Date().toISOString();
-      fs.writeFileSync(catalogFile, JSON.stringify({ broker: "racional", read_at: readAt, assets: racionalCatalogAssets(catalog.items) }, null, 2));
-      log(`${catalog.items.length} catalog asset(s) → ${catalogFile}`);
+      const checked = brokerCatalogKind.payload.safeParse({
+        broker: "racional",
+        read_at: new Date().toISOString(),
+        assets: racionalCatalogAssets(catalog.items),
+      });
+      if (checked.success) {
+        const catalogFile = path.join(outDir, `catalog-${stamp}.json`);
+        fs.writeFileSync(catalogFile, JSON.stringify(checked.data, null, 2));
+        log(`${catalog.items.length} catalog asset(s) → ${catalogFile}`);
+      } else {
+        const issue = checked.error.issues[0];
+        log(`✗ catalog not staged (logged, not a failure of the run): ${issue ? `${issue.path.join(".")}: ${issue.message}` : "refused"}`);
+      }
     }
 
     // No `dividends-<stamp>.json` any more: the rebuilt app has no dividends list call, and each

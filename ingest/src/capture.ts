@@ -98,16 +98,23 @@ export class Recorder {
 
   /**
    * Stop recording the responses whose URL `skip` matches, until called again with null: for calls
-   * that carry a secret the recorder cannot know (a session token in a query string). The page log
-   * never writes a query string, so it needs no muting.
+   * that carry a secret the recorder cannot know (a session token in a query string). Meanwhile
+   * every line the page log writes (a console message names a failed request's URL) has such a URL
+   * cut at its query string.
    */
   muteUrls(skip: ((url: string) => boolean) | null): void {
     this.muted = skip;
   }
 
   private redact<T>(value: T): T {
-    if (this.secrets.length === 0 || value == null) return value;
+    if (value == null) return value;
+    const muted = this.muted;
+    if (this.secrets.length === 0 && muted == null) return value;
     let text = JSON.stringify(value);
+    if (muted != null) {
+      // Inside the JSON text a URL runs to the string's closing quote or a space (escapes included).
+      text = text.replace(/https?:\/\/(?:[^\s"\\]|\\.)+/g, (url) => (muted(url) ? `${url.split("?")[0] ?? ""}?«redacted»` : url));
+    }
     // As JSON-escaped, and as URL-encoded (a form-encoded login body; `+` for spaces too).
     for (const s of this.secrets) {
       for (const form of [s, encodeURIComponent(s), encodeURIComponent(s).replace(/%20/g, "+")]) {
