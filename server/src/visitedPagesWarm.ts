@@ -1,4 +1,5 @@
 import { cachedAccountDetailBundle } from "./accountDetailBundle.js";
+import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
 import { whenNoApiRequestsInFlight } from "./apiRequestsInFlight.js";
 import { creditCardGroupLedgerResponse, resolveCcMasterAccountIds } from "./creditCardGroupLedger.js";
 import { buildDashboardNavContext } from "./dashboardAccounts.js";
@@ -12,7 +13,7 @@ import {
 import { getLiabilitiesNavRootNode, getNetWorthNavGroupNode, type NavTreeNodeDto } from "./navTree.js";
 import { cachedSidebarNavPayload } from "./sidebarNavChartBuckets.js";
 import { usageDb } from "./usageDb.js";
-import type { TsUnit } from "./valuationTimeseries.js";
+import { chartReferenceSourceSlugs, warmReferenceSourceTotals, type TsUnit } from "./valuationTimeseries.js";
 import { warmedDisplayUnits } from "./displayUnits.js";
 
 /**
@@ -221,11 +222,19 @@ export async function warmVisitedPages(
   }
   for (const g of plan.groups) {
     for (const unit of g.units) {
+      // The groups the page's chart overlays as reference lines (Pasivos: «Disponible»), each its
+      // own piece: built inside the page's valuation they were most of its hold.
+      for (const source of chartReferenceSourceSlugs(g.slug)) {
+        await run.piece(`visited:ref_source:${source}:${unit}`, () => warmReferenceSourceTotals(source, unit));
+      }
       await run.piece(`visited:valuation:${g.slug}:${unit}`, () => groupValuationTsResponse(g.slug, unit));
       await run.piece(`visited:tables:${g.slug}:${unit}`, () => groupConsolidatedTablesResponse(g.slug, unit));
       await run.piece(`visited:monthly_pl:${g.slug}:${unit}`, () => groupMonthlyPlSeriesResponse(g.slug, unit));
     }
-    if (resolveCcMasterAccountIds(g.slug).length > 0) {
+    const cardIds = resolveCcMasterAccountIds(g.slug);
+    if (cardIds.length > 0) {
+      // Each card's own ledger first, card by card (the group ledger merges them; the card pages read them too).
+      for (const id of cardIds) await run.piece(`visited:card_ledger:${id}`, () => creditCardInstallmentsResponse(id));
       for (const unit of g.units) {
         await run.piece(`visited:cc_ledger:${g.slug}:${unit}`, () => creditCardGroupLedgerResponse(g.slug, unit));
       }

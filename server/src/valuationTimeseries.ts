@@ -738,6 +738,22 @@ function groupTabValuationTotalByDate(
 }
 
 /**
+ * The groups whose totals a group page's chart overlays as reference lines (its chart host's
+ * links; none when the page hosts none), for the warm: each source's totals are a cached part
+ * (`groupTabValuationTotalByDate`), so the warm builds them one at a time before the page.
+ */
+export function chartReferenceSourceSlugs(groupSlug: string): string[] {
+  const host = chartHostSlugForValuationGroup(groupSlug);
+  if (!host) return [];
+  return [...new Set(listReferenceGroupsForChartHost(host).flatMap((d) => d.links.map((l) => l.source_slug)))];
+}
+
+/** One reference source's totals in `unit`, cached as the page's build reads them (the warm's piece). */
+export function warmReferenceSourceTotals(sourceSlug: string, unit: TsUnit): void {
+  groupTabValuationTotalByDate(sourceSlug, unit);
+}
+
+/**
  * A reference link's source totals: the source's chart Total, or for a gross link
  * (`link_gross`) of a source that nets the linked cards, that Total with the cards put back on
  * each of its dates (the daily path reads the same members' sum, `dailyReferenceLines.ts`).
