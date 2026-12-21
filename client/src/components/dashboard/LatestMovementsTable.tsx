@@ -83,7 +83,7 @@ function IncomeMovementRow({ on, income, flow }: { on: string; income: LatestInc
 /**
  * A ledger movement no other row shows (a trade, a dividend, a pension credit, a transfer between
  * own accounts, a conversion): the account it moved on, its type as a pill, «from → to» for a
- * transfer and its note, the amount in its own currency with the units it moved.
+ * transfer, the amount in its own currency with the units it moved; its note is in the ⋯ panel.
  */
 export function LedgerMovementRow({ on, movement, flow }: { on: string; movement: LatestLedgerMovement; flow: ExpenseRowFlow }) {
   const { t } = useTranslation();
@@ -112,7 +112,7 @@ export function LedgerMovementRow({ on, movement, flow }: { on: string; movement
       vendor={
         <ExpenseVendorLabel
           source={{ name: { kind: "text", text: accounts } }}
-          note={movement.name ? shownNameText(movement.name) : null}
+          note={null}
           className={expenseListVendorClassName}
         />
       }
@@ -131,8 +131,8 @@ export function LedgerMovementRow({ on, movement, flow }: { on: string; movement
 
 /**
  * A ledger movement's details, as the server states them: each account (a link to its page) with
- * the leg it moved, a conversion's rate, the units in full and the price per unit, the bank's own
- * text behind the name, and the movement's id.
+ * the leg it moved, a conversion's rate, the units in full and the price per unit, its note, the
+ * bank's own text behind it, and the movement's id.
  */
 export function LedgerMovementPanel({ movement }: { movement: LatestLedgerMovement }) {
   const { t } = useTranslation();
@@ -170,6 +170,9 @@ export function LedgerMovementPanel({ movement }: { movement: LatestLedgerMoveme
   }
   if (movement.unit_price) {
     facts.push([t("dashboard.latestMovements.movementPanel.unitPrice"), formatMoney(movement.unit_price, { digits: 2 })]);
+  }
+  if (movement.name) {
+    facts.push([t("dashboard.latestMovements.movementPanel.note"), shownNameText(movement.name)]);
   }
   if (movement.name_detail?.bank_text) {
     facts.push([t("dashboard.latestMovements.movementPanel.bankText"), movement.name_detail.bank_text]);

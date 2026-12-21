@@ -66,14 +66,17 @@ describe("LedgerMovementRow", () => {
     expect(buy).not.toContain(styles.direction_neutral_in);
   });
 
-  it("has a ⋯ that opens a details panel", () => {
-    expect(render(movement({}), { direction: "neutral", neutral_tone: "in", credit_kind: null, pays_debt: false })).toContain('aria-expanded="false"');
+  it("has a ⋯ that opens a details panel, and keeps its note there, not on the row", () => {
+    const row = render(movement({ name: { kind: "text", text: "Synthetic sale note" } }), { direction: "neutral", neutral_tone: "in", credit_kind: null, pays_debt: false });
+    expect(row).toContain('aria-expanded="false"');
+    expect(row).not.toContain("Synthetic sale note");
   });
 
   it("the panel links each account, shows the units in full, the price per unit and a conversion's rate", () => {
     const panel = (m: LatestLedgerMovement) =>
       renderToStaticMarkup(createElement(MemoryRouter, null, createElement(LedgerMovementPanel, { movement: m })));
-    const sale = panel(movement({ units_delta: 2.123456 }));
+    const sale = panel(movement({ units_delta: 2.123456, name: { kind: "text", text: "Synthetic sale note" } }));
+    expect(sale).toContain("Synthetic sale note");
     expect(sale).toContain('href="/account/1"');
     expect(sale).toContain('href="/account/2"');
     expect(sale).toContain("2,123456");

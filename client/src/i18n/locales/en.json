@@ -48,6 +48,8 @@
       "lead": "An automated net-worth and expense tracker, connected to its sources.",
       "why": "For years I kept my net worth and expenses in a personal spreadsheet, and I had wanted to automate it for a while. This project does that: it signs in to my banks, cards, brokers and pension funds, reads the statements that arrive by mail, and values each account daily at market prices. I no longer type anything in.",
       "openDashboard": "Open the dashboard",
+      "responsiveOnDesktop": "The app is responsive: every page has its own phone layout. Open it on your phone too.",
+      "responsiveOnMobile": "The app is responsive: every page has its own desktop layout too. Remember to open it on a computer as well.",
       "storyTitle": "The demo user's story",
       "storyTag": "(fictional data)",
       "story": {
@@ -806,6 +808,7 @@
         "units": "Units",
         "unitsReceived": "Units received",
         "unitPrice": "Price per unit",
+        "note": "Note",
         "bankText": "Bank text",
         "movement": "Movement"
       },

@@ -114,6 +114,14 @@
         "en": "Open the dashboard",
         "es": "Abrir el dashboard"
       },
+      "responsiveOnDesktop": {
+        "en": "The app is responsive: every page has its own phone layout. Open it on your phone too.",
+        "es": "La app es responsive: cada página tiene su propio diseño para el teléfono. Ábrela también en tu celular."
+      },
+      "responsiveOnMobile": {
+        "en": "The app is responsive: every page has its own desktop layout too. Remember to open it on a computer as well.",
+        "es": "La app es responsive: cada página tiene también su propio diseño de escritorio. Recuerda abrirla también en un computador."
+      },
       "storyTitle": {
         "en": "The demo user's story",
         "es": "La historia del usuario de la demo"
@@ -2246,6 +2254,7 @@
         "units": { "en": "Units", "es": "Unidades" },
         "unitsReceived": { "en": "Units received", "es": "Unidades recibidas" },
         "unitPrice": { "en": "Price per unit", "es": "Precio por unidad" },
+        "note": { "en": "Note", "es": "Nota" },
         "bankText": { "en": "Bank text", "es": "Texto del banco" },
         "movement": { "en": "Movement", "es": "Movimiento" }
       },
