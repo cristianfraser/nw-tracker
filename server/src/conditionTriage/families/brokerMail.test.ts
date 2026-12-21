@@ -7,7 +7,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { conditionFindingSubmitSchema } from "nw-tracker-contracts/requests/conditionFindings";
 import { db } from "../../db.js";
-import type { RulesFinding } from "../investigate/explain.js";
+import type { RulesFinding } from "../investigate/rulesDraft.js";
 import { MOVED_MONEY_QUESTION, explainBrokerMail, mailFigures, type BrokerMailSlice } from "./brokerMail.js";
 import { familyRules } from "./index.js";
 

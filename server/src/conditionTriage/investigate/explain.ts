@@ -6,20 +6,18 @@
  * it (`listedMovementInsert`): that finding is the rules' (`model: "rules"`,
  * `disclosure: "none"`) and carries the `broker.listed_missing` pattern (§4.4).
  */
-import type { ConditionFindingSubmit, TriageAction, TriageOption } from "nw-tracker-contracts/requests/conditionFindings";
+import type { TriageAction, TriageOption } from "nw-tracker-contracts/requests/conditionFindings";
 import { listedMovementInsert, type ListedAccounts } from "../../fintualWalletListApply.js";
 import type { MovementInsert } from "../../movementWrites.js";
 import type { CashCheckedBroker } from "nw-tracker-contracts";
 import type { BrokerListedMovement } from "../brokerListCompares.js";
 import { readTable, sliceBroker } from "./sliceShape.js";
+import { ruleDecides, rulesDraft, type FindingDraft, type RulesFinding } from "./rulesDraft.js";
 import type { ConditionSlice, SliceListProblem, SliceMovement } from "./slice.js";
 
 /** Why the ledger and the broker part, as far as the coded hypotheses see. */
 export const EXPLANATION_CLASSES = ["listed_missing", "ledger_movement", "split", "units_gap", "read_day", "indeterminate", "open_line", "none"] as const;
 export type ExplanationClass = (typeof EXPLANATION_CLASSES)[number];
-
-/** A finding without the fields the worker adds (the condition's episode, the job, the snapshot). */
-export type FindingDraft = Omit<ConditionFindingSubmit, "condition_key" | "episode_message_id" | "basis_message_id" | "job_id" | "snapshot_at" | "answers_seen">;
 
 export type Explanation = {
   class: ExplanationClass;
@@ -155,9 +153,6 @@ function choiceOf(l: BrokerListedMovement): string {
 /** Per broker, the accounts a listed movement books on (the stock account is the slice's). */
 export type ListedAccountsByBroker = Partial<Record<CashCheckedBroker, Omit<ListedAccounts, "stock">>>;
 
-/** The rules' finding and the answers it took into account (`answers_seen`). */
-export type RulesFinding = { draft: FindingDraft; answers_seen: number[] };
-
 /**
  * The rules' finding, when the broker's list explains the whole difference; else null (the worker
  * reproduces and may ask the model). One listed movement that closes it is the fix. Two to four are
@@ -191,33 +186,23 @@ export function rulesFinding(
     const chosen = candidates.find((p) => p.problem.listed != null && sameQuestion(choiceOf(p.problem.listed), newest.answer));
     return chosen == null ? null : { draft: listedFix(slice, chosen, { ...accounts, stock }, newest.answer), answers_seen: [newest.id] };
   }
-  return {
-    draft: {
-      verdict: "unknown",
-      confidence: "medium",
-      summary: `${name}'s list has ${candidates.length} movements the ledger lacks, and booking any one of them closes the difference.`,
-      evidence: [
-        ...candidates.map((p) => ({ kind: "row" as const, ref: `broker_list_compares:${p.compare_id}`, note: `listed_missing: ${p.problem.why}`.slice(0, 300) })),
-        ...newestReadEvidence(slice),
-      ],
-      options: [],
-      questions: [
-        {
-          id: "q1",
-          text: question,
-          choices: candidates.flatMap((p) => (p.problem.listed == null ? [] : [choiceOf(p.problem.listed)])),
-          blocks: true,
-        },
-      ],
-      missing_evidence: null,
-      expect_by: null,
-      disclosure: "none",
-      reproduced: null,
-      reproduction: null,
-      model: "rules",
-    },
-    answers_seen: [],
-  };
+  return ruleDecides({
+    verdict: "unknown",
+    confidence: "medium",
+    summary: `${name}'s list has ${candidates.length} movements the ledger lacks, and booking any one of them closes the difference.`,
+    evidence: [
+      ...candidates.map((p) => ({ kind: "row" as const, ref: `broker_list_compares:${p.compare_id}`, note: `listed_missing: ${p.problem.why}`.slice(0, 300) })),
+      ...newestReadEvidence(slice),
+    ],
+    questions: [
+      {
+        id: "q1",
+        text: question,
+        choices: candidates.flatMap((p) => (p.problem.listed == null ? [] : [choiceOf(p.problem.listed)])),
+        blocks: true,
+      },
+    ],
+  });
 }
 
 function newestReadEvidence(slice: ConditionSlice): FindingDraft["evidence"] {
@@ -241,7 +226,7 @@ function listedFix(slice: ConditionSlice, missing: SliceListProblem, accounts: L
     pattern: "broker.listed_missing",
     proof: null,
   };
-  return {
+  return rulesDraft({
     verdict: "data_fix",
     confidence: "high",
     summary: `${name}'s list has ${/^[aeiou]/.test(listed.kind) ? "an" : "a"} ${listed.kind} on ${listed.occurred_on} that the ledger does not; it accounts for the whole difference.`,
@@ -250,14 +235,7 @@ function listedFix(slice: ConditionSlice, missing: SliceListProblem, accounts: L
       ...newestReadEvidence(slice),
     ],
     options: [option],
-    questions: [],
-    missing_evidence: null,
-    expect_by: null,
-    disclosure: "none",
-    reproduced: null,
-    reproduction: null,
-    model: "rules",
-  };
+  });
 }
 
 /**

@@ -19,6 +19,7 @@
  *   the check itself (`judgeLatestBankCupoCapture`). A real card's closed bills and plans are not
  *   planted, so the terms are context in the bundle and no part of the signature.
  */
+import { ruleDecides, type RulesFinding } from "../investigate/rulesDraft.js";
 import { cardUnbilledMovementsKind } from "nw-tracker-contracts";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { ymCompare } from "../../calendarMonth.js";
@@ -34,7 +35,7 @@ import { chileWallClockAt } from "../../chileDate.js";
 import { db } from "../../db.js";
 import { stream } from "../../demoData/rng.js";
 import { currencyMinorDigits, roundToCurrency } from "../../displayUnits.js";
-import { sameQuestion, type FindingDraft, type RulesFinding } from "../investigate/explain.js";
+import { sameQuestion } from "../investigate/explain.js";
 import { explainSlice } from "../investigate/explain.js";
 import { chileDay, sliceAccount, type BankCupoSlice, type SliceMovement, type SliceRead } from "../investigate/slice.js";
 import { drawInCoin, plantAccount, shiftInstant, sliceNumbers, type Synthesis } from "../investigate/synthesize.js";
@@ -168,35 +169,26 @@ function bankCupoRules(slice: BankCupoSlice, ctx: RulesContext): RulesFinding | 
   const newest = slice.reads.at(-1);
   if (newest == null) return null;
   const readEvidence = { kind: "read" as const, ref: `cc_bank_cupo_snapshots:${newest.id}`, note: `status ${newest.status}, streak ${newest.streak}` };
-  const base = { missing_evidence: null, disclosure: "none" as const, reproduced: null, reproduction: null, model: "rules" };
   if (explanation.class === "indeterminate") {
-    const draft: FindingDraft = {
-      ...base,
+    return ruleDecides({
       verdict: "transient",
       confidence: "medium",
       summary: "The bank's feed states another close than the app's latest, so the two figures frame the debt across different bills. The close's statement or feed brings them into one frame.",
       evidence: [readEvidence],
-      options: [],
-      questions: [],
       expect_by: laterDay(addDaysIso(newest.day, 3), addDaysIso(chileWallClockAt(ctx.now).ymd, 1)),
-    };
-    return { draft, answers_seen: [] };
+    });
   }
   const line = explanation.matching_movements[0];
   if (explanation.class !== "open_line" || line == null || slice.diff <= 0) return null;
   // Asked once: an answer leaves the case to the reproduction.
   if (ctx.answers.some((a) => a.question != null && sameQuestion(a.question, ANNULLED_QUESTION))) return null;
-  const draft: FindingDraft = {
-    ...base,
+  return ruleDecides({
     verdict: "unknown",
     confidence: "medium",
-    summary: `The app counts the open purchase «${line.note ?? line.flow_kind ?? "line"}» of ${line.occurred_on}, and the bank's cupo is exactly that much lower: the bank may have annulled it without a credit.`.slice(0, 800),
+    summary: `The app counts the open purchase «${line.note ?? line.flow_kind ?? "line"}» of ${line.occurred_on}, and the bank's cupo is exactly that much lower: the bank may have annulled it without a credit.`,
     evidence: [{ kind: "row", ref: `cc_statement_lines:${line.id}`, note: "Its amount is the whole difference." }, readEvidence],
-    options: [],
     questions: [{ id: "q1", text: ANNULLED_QUESTION, choices: ["Yes, annulled", "No, it stands"], blocks: false }],
-    expect_by: null,
-  };
-  return { draft, answers_seen: [] };
+  });
 }
 
 /** An invented plastic: four digits no card master holds. */

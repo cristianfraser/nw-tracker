@@ -11,7 +11,7 @@ import { insertLines } from "../../cards/lineWrites.js";
 import { db } from "../../db.js";
 import { clearAggregationCache } from "../../cacheRegistry.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../../test/tempCardMaster.js";
-import type { RulesFinding } from "../investigate/explain.js";
+import type { RulesFinding } from "../investigate/rulesDraft.js";
 import {
   PAID_ANOTHER_WAY_QUESTION,
   PAID_WITH_THIS_CARD_QUESTION,

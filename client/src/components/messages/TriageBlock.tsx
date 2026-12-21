@@ -7,7 +7,7 @@ import type {
   ConditionFindingDto,
 } from "nw-tracker-contracts/dto/conditionFindings";
 import type { TriageOption, TriageOptionId, TriageQuestion } from "nw-tracker-contracts/requests/conditionFindings";
-import { isFactAction, optionProofCloses } from "nw-tracker-contracts/triageActions";
+import { optionProofCloses, isFactOption } from "nw-tracker-contracts/triageActions";
 import type { AppMessageOpenCondition } from "../../types";
 import { formatGroupedDecimal } from "../../format";
 import { formatWhen } from "../../storedInstant";
@@ -132,7 +132,7 @@ function OptionCard({
   const enabled = canApply(finding, option.id, preview);
   const byHand = isByHandOption(finding, option);
   // An option of facts clears problems one by one: its proof is progress, not a closed difference.
-  const facts = option.actions.length > 0 && option.actions.every(isFactAction);
+  const facts = isFactOption(option);
   const busy = apply.isPending || undo.isPending;
   const copyBrief = () => {
     navigator.clipboard.writeText(codeFixBrief(finding, option)).then(

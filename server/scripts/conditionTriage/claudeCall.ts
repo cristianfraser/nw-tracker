@@ -22,6 +22,7 @@
  * Each leaves the checkout detached at `commit` again. The checkout is this one; a test names
  * another with `CONDITION_TRIAGE_CLONE` (sudo keeps no such variable, so production is the clone).
  */
+import { tsxBinary } from "../../src/tsxBinary.js";
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -88,13 +89,6 @@ export function cliEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const { ANTHROPIC_API_KEY: _key, ANTHROPIC_AUTH_TOKEN: _token, ...rest } = env;
   if (!rest.CLAUDE_CODE_OAUTH_TOKEN) throw new Error("claudeCall: CLAUDE_CODE_OAUTH_TOKEN is not set");
   return rest;
-}
-
-function tsxBinary(): string {
-  const candidates = [path.join(repoRoot, "node_modules", ".bin", "tsx"), path.join(serverDir, "node_modules", ".bin", "tsx")];
-  const found = candidates.find((p) => fs.existsSync(p));
-  if (!found) throw new Error(`claudeCall: tsx not found (looked in ${candidates.join(", ")})`);
-  return found;
 }
 
 /** What a call folder asks for. */

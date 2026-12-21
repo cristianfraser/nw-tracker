@@ -7,7 +7,7 @@
  * in the database child (`child.ts`, mode `payloads`); `payloadDifferences` is pure.
  */
 import type { TriageOption } from "nw-tracker-contracts/requests/conditionFindings";
-import { isFactAction } from "nw-tracker-contracts/triageActions";
+import { isFactAction, isFactOption } from "nw-tracker-contracts/triageActions";
 
 /** One endpoint's payload, keyed by the request a client would make. */
 export type MeasuredPayloads = Record<string, unknown>;
@@ -35,7 +35,7 @@ function accountsOf(option: TriageOption): number[] {
  * (the copy is thrown away afterwards). Runs only in the child: it imports the database.
  */
 export async function buildMeasuredPayloads(option: TriageOption, apply: boolean): Promise<MeasuredPayloads> {
-  if (option.actions.length > 0 && option.actions.every(isFactAction)) return buildFactPayloads(option, apply);
+  if (isFactOption(option)) return buildFactPayloads(option, apply);
   const { HOME_CURRENCY } = await import("nw-tracker-contracts/dto/apiConstants");
   const { createMovementForAccount } = await import("../movementCreate.js");
   const { clearAggregationCache } = await import("../cacheRegistry.js");

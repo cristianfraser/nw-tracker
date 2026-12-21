@@ -11,7 +11,8 @@
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import type { TriageEvidence, TriageOption, TriageReproduction } from "nw-tracker-contracts/requests/conditionFindings";
 import type { ListedAccounts } from "../../fintualWalletListApply.js";
-import { listedMissingAction, type FindingDraft } from "./explain.js";
+import { listedMissingAction } from "./explain.js";
+import type { FindingDraft } from "./rulesDraft.js";
 import { diffDescription, sliceRefs } from "./bundle.js";
 import { MODEL_REF, type ModelFinding } from "./modelAnswer.js";
 import { readTable, sliceBroker } from "./sliceShape.js";

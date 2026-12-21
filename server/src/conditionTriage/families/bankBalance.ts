@@ -19,6 +19,7 @@
  *   difference set from what they planted; each snapshot written at the shifted instant and judged by
  *   the check itself (`judgeLatestBankAccountBalances`), oldest first.
  */
+import { ruleDecides, type RulesFinding } from "../investigate/rulesDraft.js";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { judgeLatestBankAccountBalances, ledgerBalanceInOwnCurrency } from "../../bankAccountBalances.js";
 import { chileWallClockAt } from "../../chileDate.js";
@@ -27,7 +28,7 @@ import { stream } from "../../demoData/rng.js";
 import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "../../displayUnits.js";
 import { insertMovement } from "../../movementWrites.js";
 import { signedClpDeltaForAccountMovement, signedNativeDeltaForAccountMovement } from "../../movementTransfer.js";
-import { explainSlice, type FindingDraft, type RulesFinding } from "../investigate/explain.js";
+import { explainSlice } from "../investigate/explain.js";
 import { ROW_SQL, chileDay, roleOf, sliceAccount, type BankBalanceSlice, type Row, type SliceAccountRole, type SliceRead } from "../investigate/slice.js";
 import { SYNTH, drawInCoin, plantAccount, shiftInstant, sliceNumbers, type Synthesis } from "../investigate/synthesize.js";
 import type { JudgeReading, RulesContext, TriageFamilyModule } from "./types.js";
@@ -133,7 +134,7 @@ function bankBalanceRules(slice: BankBalanceSlice, ctx: RulesContext): RulesFind
   if (explanation.class !== "read_day" || newest == null || slice.within_tolerance) return null;
   const tomorrow = addDaysIso(chileWallClockAt(ctx.now).ymd, 1);
   const expectBy = [addDaysIso(newest.day, 2), tomorrow].sort().at(-1) ?? tomorrow;
-  const draft: FindingDraft = {
+  return ruleDecides({
     verdict: "transient",
     confidence: "medium",
     summary:
@@ -142,16 +143,8 @@ function bankBalanceRules(slice: BankBalanceSlice, ctx: RulesContext): RulesFind
       ...explanation.matching_movements.map((m) => ({ kind: "row" as const, ref: `movements:${m.id}`, note: "Dated the reading's own day." })),
       { kind: "read", ref: `bank_account_balance_snapshots:${newest.id}`, note: `status ${newest.status}, streak ${newest.streak}` },
     ],
-    options: [],
-    questions: [],
-    missing_evidence: null,
     expect_by: expectBy,
-    disclosure: "none",
-    reproduced: null,
-    reproduction: null,
-    model: "rules",
-  };
-  return { draft, answers_seen: [] };
+  });
 }
 
 /** Plants the slice's shape in the open (synthetic) database, judged by the check itself. */

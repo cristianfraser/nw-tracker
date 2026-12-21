@@ -13,12 +13,17 @@ export function isFactAction<A extends { kind: string }>(a: A): a is Exclude<A, 
   return a.kind !== "movement_create";
 }
 
+/** Whether an option sets facts (all its actions do: an option never mixes facts and movements). */
+export function isFactOption(option: { actions: readonly { kind: string }[] }): boolean {
+  return option.actions.length > 0 && option.actions.every(isFactAction);
+}
+
 /** Whether a proof says the option does what it is for (see the module header). */
 export function optionProofCloses(
   option: { actions: readonly { kind: string }[] },
   proof: { before_diff: number; after_diff: number; within_tolerance: boolean } | null
 ): boolean {
   if (proof == null) return false;
-  if (option.actions.length > 0 && option.actions.every(isFactAction)) return proof.after_diff < proof.before_diff;
+  if (isFactOption(option)) return proof.after_diff < proof.before_diff;
   return proof.within_tolerance;
 }

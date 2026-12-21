@@ -22,6 +22,7 @@
  * {@link CACHE_CANARY_NOTIFIES} is on (key `cache-canary:<unit>`, one read decides, an agreeing
  * night resolves it), which waits for clean nights on the home server.
  */
+import { tsxBinary } from "./tsxBinary.js";
 import { nextDailySlotAfterMs } from "./dailySlot.js";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -162,13 +163,6 @@ let child: ReturnType<typeof spawn> | null = null;
 /** Kills a running child (shutdown). */
 export function stopCacheCanaryChild(): void {
   child?.kill("SIGTERM");
-}
-
-function tsxBinary(): string {
-  const candidates = [path.join(serverDir, "..", "node_modules", ".bin", "tsx"), path.join(serverDir, "node_modules", ".bin", "tsx")];
-  const found = candidates.find((p) => fs.existsSync(p));
-  if (!found) throw new Error(`cache canary: tsx not found (looked in ${candidates.join(", ")})`);
-  return found;
 }
 
 function runChild(dbPath: string, unit: TsUnit, today: string, outPath: string): Promise<void> {

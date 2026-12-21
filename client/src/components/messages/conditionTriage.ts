@@ -4,7 +4,7 @@ import type {
   ConditionFindingDto,
   ConditionTriageState,
 } from "nw-tracker-contracts/dto/conditionFindings";
-import { isFactAction, optionProofCloses } from "nw-tracker-contracts/triageActions";
+import { isFactAction, optionProofCloses, isFactOption } from "nw-tracker-contracts/triageActions";
 import type {
   TriageAction,
   TriageFactAction,
@@ -183,7 +183,7 @@ export function isByHandOption(finding: Pick<ConditionFindingDto, "verdict">, op
 /** The proof of an option in words: it closes the difference, or what it leaves (an option of facts: the problems it clears). */
 export function proofLine(option: TriageOption, t: Translate): string {
   if (option.proof == null) return t("activity.triage.option.noProof");
-  if (option.actions.length > 0 && option.actions.every(isFactAction)) {
+  if (isFactOption(option)) {
     return t("activity.triage.option.proofFacts", {
       before: formatGroupedDecimal(option.proof.before_diff, 0, 0),
       after: formatGroupedDecimal(option.proof.after_diff, 0, 0),

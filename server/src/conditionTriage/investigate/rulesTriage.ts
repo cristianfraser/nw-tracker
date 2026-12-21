@@ -10,7 +10,8 @@ import { accountOrNull, brokerCashAccountIdIn, fintualClpBalanceAccountId, fintu
 import { proveOption } from "../apply.js";
 import { familyRules } from "../families/index.js";
 import { answersOfKey, findingById } from "../findings.js";
-import type { FindingDraft, KeyAnswer, ListedAccountsByBroker } from "./explain.js";
+import type { KeyAnswer, ListedAccountsByBroker } from "./explain.js";
+import type { FindingDraft } from "./rulesDraft.js";
 
 /** The user's answers on a key, each with the text of the question it answers (§3.6). */
 export function keyAnswers(key: string): KeyAnswer[] {

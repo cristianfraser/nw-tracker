@@ -35,7 +35,7 @@ import type { ConditionFindingDto } from "nw-tracker-contracts/dto";
 import type { ConditionSlice } from "../../src/conditionTriage/investigate/slice.js";
 import { noRuleFitsDraft } from "../../src/conditionTriage/investigate/noRuleFits.js";
 import { readTable } from "../../src/conditionTriage/investigate/sliceShape.js";
-import type { FindingDraft } from "../../src/conditionTriage/investigate/explain.js";
+import type { FindingDraft } from "../../src/conditionTriage/investigate/rulesDraft.js";
 import type { TriageBundle } from "../../src/conditionTriage/investigate/bundle.js";
 import type { VerdictSignature } from "../../src/conditionTriage/investigate/signature.js";
 import { assertNoPersonalFiles, assertWorkDatabase } from "./guards.js";

@@ -11,7 +11,7 @@ import {
   type TriageFamily,
   type TriageTier,
 } from "nw-tracker-contracts/requests/conditionFindings";
-import type { RulesFinding } from "../investigate/explain.js";
+import type { RulesFinding } from "../investigate/rulesDraft.js";
 import type { ConditionSlice } from "../investigate/slice.js";
 import type { Synthesis } from "../investigate/synthesize.js";
 import { bankBalanceFamily } from "./bankBalance.js";

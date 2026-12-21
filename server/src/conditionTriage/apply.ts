@@ -9,7 +9,7 @@
  */
 import type { ConditionFactWrite, ConditionFindingApplyResponse, ConditionFindingDto, ConditionFixWrite } from "nw-tracker-contracts/dto";
 import type { TriageOption, TriageOptionId } from "nw-tracker-contracts/requests/conditionFindings";
-import { isFactAction, optionProofCloses } from "nw-tracker-contracts/triageActions";
+import { isFactAction, optionProofCloses, isFactOption } from "nw-tracker-contracts/triageActions";
 import { z } from "zod";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { insertAppMessage } from "../appMessages.js";
@@ -49,18 +49,22 @@ function movementExists(accountId: number, guard: { occurred_on: string; flow_ki
   );
 }
 
-/** Writes the option's actions and judges before and after; throws `RefusedApply` to roll back. */
+/** Thrown to roll back a write; `left` when the actions went in and were judged, but do not close the difference. */
 class RefusedApply extends Error {
-  constructor(readonly refusal: ApplyRefusal) {
+  constructor(
+    readonly refusal: ApplyRefusal,
+    readonly left: { before: JudgeReading; after: JudgeReading } | null = null
+  ) {
     super(refusal.message);
   }
 }
 
+/** Writes the option's actions and judges before and after; throws `RefusedApply` to roll back. */
 function writeOption(conditionKey: string, option: TriageOption): Applied {
   const before = judgeCondition(conditionKey);
   if (before.within_tolerance) throw new RefusedApply({ code: "already_agrees", message: "the check already agrees: nothing to fix" });
   // An option of facts guards each fact itself (`expect_current`): another fact set meanwhile moves the count, not this fix.
-  const factsOnly = option.actions.length > 0 && option.actions.every(isFactAction);
+  const factsOnly = isFactOption(option);
   if (option.proof && !factsOnly && !sameDiff(before.diff, option.proof.before_diff)) {
     throw new RefusedApply({
       code: "changed_since",
@@ -90,7 +94,7 @@ function writeOption(conditionKey: string, option: TriageOption): Applied {
   }
   const after = judgeCondition(conditionKey);
   if (!optionProofCloses(option, { before_diff: before.diff, after_diff: after.diff, within_tolerance: after.within_tolerance })) {
-    throw new RefusedApply({ code: "does_not_close", message: `the fix leaves a difference of ${after.diff}` });
+    throw new RefusedApply({ code: "does_not_close", message: `the fix leaves a difference of ${after.diff}` }, { before, after });
   }
   return { writes, facts, before, after };
 }
@@ -326,31 +330,15 @@ export function proveOption(
   conditionKey: string,
   option: TriageOption
 ): { proof: { before_diff: number; after_diff: number; within_tolerance: boolean } | null; refusal: ApplyRefusal | null } {
-  const unproven: TriageOption = { ...option, proof: null };
-  let before: JudgeReading | null = null;
+  const proofOf = (r: { before: JudgeReading; after: JudgeReading }) => ({
+    before_diff: r.before.diff,
+    after_diff: r.after.diff,
+    within_tolerance: r.after.within_tolerance,
+  });
   try {
-    const r = rolledBack(() => {
-      before = judgeCondition(conditionKey);
-      return writeOption(conditionKey, unproven);
-    });
-    return { proof: { before_diff: r.before.diff, after_diff: r.after.diff, within_tolerance: r.after.within_tolerance }, refusal: null };
+    return { proof: proofOf(rolledBack(() => writeOption(conditionKey, { ...option, proof: null }))), refusal: null };
   } catch (err) {
     if (!(err instanceof RefusedApply)) throw err;
-    if (err.refusal.code === "does_not_close" && before != null) {
-      const after = rolledBack(() => {
-        for (const a of option.actions) {
-          if (isFactAction(a)) {
-            const out = writeFactAction(a);
-            if (!out.ok) throw new Error(out.refusal.message);
-            continue;
-          }
-          const out = createMovementForAccount(a.account_id, a.body);
-          if (!out.ok) throw new Error(out.error);
-        }
-        return judgeCondition(conditionKey);
-      });
-      return { proof: { before_diff: (before as JudgeReading).diff, after_diff: after.diff, within_tolerance: false }, refusal: null };
-    }
-    return { proof: null, refusal: err.refusal };
+    return err.left != null ? { proof: proofOf(err.left), refusal: null } : { proof: null, refusal: err.refusal };
   }
 }

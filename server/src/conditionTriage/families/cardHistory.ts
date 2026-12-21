@@ -15,6 +15,7 @@
  * Both are verdicts only (`unknown`, the rows as evidence): the plan ledger is rebuilt from the
  * statements, so the fix is the merge's, never a row written from here.
  */
+import { ruleDecides, type FindingDraft, type RulesFinding } from "../investigate/rulesDraft.js";
 import { ccBilledCuotasIdentity, type CcBilledCuotasMonth } from "../../ccBilledCuotasIdentity.js";
 import { isStatementSourceKind } from "../../ccStatementSourceKind.js";
 import { listCcStatementsForAccount } from "../../ccStatementsDb.js";
@@ -22,7 +23,6 @@ import { db } from "../../db.js";
 import { currencyMinorDigits, fromMinorIn } from "../../displayUnits.js";
 import { cardBillingCurrency } from "../../cards/cardCurrencies.js";
 import { findLines, planRows } from "../../cards/purchases.js";
-import type { FindingDraft, RulesFinding } from "../investigate/explain.js";
 import type { TriageFamilyModule } from "./types.js";
 
 const PREFIX = "card-history:";
@@ -93,24 +93,8 @@ function sameCoin(a: number, b: number, currency: string): boolean {
   return Math.abs(a - b) < 10 ** -currencyMinorDigits(currency) / 2;
 }
 
-function draft(summary: string, evidence: FindingDraft["evidence"]): RulesFinding {
-  return {
-    draft: {
-      verdict: "unknown",
-      confidence: "medium",
-      summary: summary.slice(0, 800),
-      evidence: evidence.slice(0, 20),
-      options: [],
-      questions: [],
-      missing_evidence: null,
-      expect_by: null,
-      disclosure: "none",
-      reproduced: null,
-      reproduction: null,
-      model: "rules",
-    },
-    answers_seen: [],
-  };
+function undecided(summary: string, evidence: FindingDraft["evidence"]): RulesFinding {
+  return ruleDecides({ verdict: "unknown", confidence: "medium", summary, evidence });
 }
 
 function cardHistoryRules(slice: CardHistorySlice): RulesFinding | null {
@@ -121,7 +105,7 @@ function cardHistoryRules(slice: CardHistorySlice): RulesFinding | null {
     const fits = slice.printed.filter((l) => l.plan_id == null && sameCoin(l.cuota, residual, slice.currency));
     const line = fits[0];
     if (fits.length !== 1 || line == null) return null;
-    return draft(
+    return undecided(
       `The ${slice.billing_month} statement prints a cuota ${line.cuota_current ?? "?"}/${line.cuota_total ?? "?"} of ${amount} that no plan is paid against, and the facturación bills exactly that much more than its plans: the plan ledger lacks this purchase's plan (or holds one plan for two identical purchases).`,
       [
         { kind: "row", ref: `cc_statement_lines:${line.line_id}`, note: "The printed cuota no plan is paid against." },
@@ -132,7 +116,7 @@ function cardHistoryRules(slice: CardHistorySlice): RulesFinding | null {
   const fits = slice.unprinted_payments.filter((p) => sameCoin(p.amount, -residual, slice.currency));
   const payment = fits[0];
   if (fits.length !== 1 || payment == null) return null;
-  return draft(
+  return undecided(
     `Plan ${payment.plan_id} bills a cuota ${payment.cuota_current ?? "?"}/${payment.cuota_total ?? "?"} of ${-residual} ${slice.currency} in ${slice.billing_month} that no printed line of the month stands for, and the plans bill exactly that much more than the statement: the plan's schedule is a month off, or the plan is a copy of another.`,
     [
       { kind: "row", ref: `cc_installment_payments:${payment.payment_id}`, note: "The plan's cuota with no printed line." },

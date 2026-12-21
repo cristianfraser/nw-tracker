@@ -7,6 +7,7 @@
  * refusal, a timeout or an answer without structured output is a failure (no answer), never a
  * verdict; no token or no CLI is fatal (the job fails, §1.6).
  */
+import { tsxBinary } from "../../src/tsxBinary.js";
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -45,13 +46,6 @@ export function keychainToken(): string {
   const out = execFileSync("security", ["find-generic-password", "-s", "nw-tracker-claude", "-w"], { encoding: "utf8" }).trim();
   if (out === "") throw new Error("condition triage: the keychain item nw-tracker-claude is empty");
   return out;
-}
-
-function tsxBinary(): string {
-  const candidates = [path.join(serverDir, "..", "node_modules", ".bin", "tsx"), path.join(serverDir, "node_modules", ".bin", "tsx")];
-  const found = candidates.find((p) => fs.existsSync(p));
-  if (!found) throw new Error(`condition triage: tsx not found (looked in ${candidates.join(", ")})`);
-  return found;
 }
 
 /** Reads the CLI's answer file into a model answer. Pure over the text. */

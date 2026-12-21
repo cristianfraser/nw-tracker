@@ -19,6 +19,7 @@
  * compares none (`within_tolerance` at zero). A fact option closes by making progress
  * (`optionProofCloses`): one payer rarely clears a whole year.
  */
+import { ruleDecides, type FindingDraft, type RulesFinding } from "../investigate/rulesDraft.js";
 import type { Dj1929Payload } from "nw-tracker-contracts/dto";
 import type { TriageAction, TriageOption } from "nw-tracker-contracts/requests/conditionFindings";
 import { tickersByTaxId } from "../../brokerDj1929FileApply.js";
@@ -28,7 +29,6 @@ import { brokerOfInterestPayerKey, dj1929InterestPayer } from "../../dj1929Inter
 import { instrumentIssuer } from "../../instrumentIssuers.js";
 import { dj1929CheckReading, dj1929CheckTaxYear, dj1929ReadingClear } from "../../reminderChecks.js";
 import { reminderOfKey, type ReminderRow } from "../../reminders.js";
-import type { FindingDraft, RulesFinding } from "../investigate/explain.js";
 import type { JudgeReading, TriageFamilyModule } from "./types.js";
 
 /** Most actions one option carries (the finding contract's cap). */
@@ -93,25 +93,6 @@ function cutReminderSlice(key: string, now: Date): Dj1929ReminderSlice {
   };
 }
 
-function draft(fields: Pick<FindingDraft, "verdict" | "confidence" | "summary" | "evidence"> & Partial<FindingDraft>): RulesFinding {
-  return {
-    draft: {
-      options: [],
-      questions: [],
-      missing_evidence: null,
-      expect_by: null,
-      disclosure: "none",
-      reproduced: null,
-      reproduction: null,
-      model: "rules",
-      ...fields,
-      summary: fields.summary.slice(0, 800),
-      evidence: fields.evidence.slice(0, 20),
-    },
-    answers_seen: [],
-  };
-}
-
 const BY_HAND: Record<string, string> = {
   isin_missing: "npm run instrument:set-isin -w nw-tracker-server",
   issuer_missing: "npm run instrument:set-issuer -w nw-tracker-server",
@@ -166,7 +147,7 @@ export function explainReminder(slice: Dj1929ReminderSlice): RulesFinding {
   const r = slice.reminder;
   const c = slice.check;
   if (c == null) {
-    return draft({
+    return ruleDecides({
       verdict: "unknown",
       confidence: "high",
       summary: `Reminder «${r.title}» (due ${r.due_on}) carries no check: it is yours to act on.`,
@@ -187,7 +168,7 @@ export function explainReminder(slice: Dj1929ReminderSlice): RulesFinding {
   }
 
   if (dj1929ReadingClear(p)) {
-    return draft({
+    return ruleDecides({
       verdict: "unknown",
       confidence: "high",
       summary: `${year}'s DJ 1929 is built and no broker file on file differs from it: nothing to fix. What is left is the review the reminder asks for.`,
@@ -196,7 +177,7 @@ export function explainReminder(slice: Dj1929ReminderSlice): RulesFinding {
     });
   }
   if (p.status !== "built" && p.status !== "blocked") {
-    return draft({
+    return ruleDecides({
       verdict: "unknown",
       confidence: "high",
       summary: `${year}'s DJ 1929 is ${p.status}${p.reason ? ` (${p.reason})` : ""}: the app builds no file for it.`,
@@ -205,7 +186,7 @@ export function explainReminder(slice: Dj1929ReminderSlice): RulesFinding {
     });
   }
   if (p.status === "built" && p.provisional) {
-    return draft({
+    return ruleDecides({
       verdict: "unknown",
       confidence: "high",
       summary: `${year}'s income year is still open: its DJ 1929 is provisional until 31 December closes it.`,
@@ -256,7 +237,7 @@ export function explainReminder(slice: Dj1929ReminderSlice): RulesFinding {
     });
   }
   const blocking = p.problems.reduce((n, pr) => n + pr.tickers.length, 0);
-  return draft({
+  return ruleDecides({
     verdict: "data_fix",
     confidence: "high",
     summary: `${year}'s DJ 1929 is ${p.status === "blocked" ? `blocked by ${blocking} missing fact(s)` : "built"}${differs.length ? `, ${differs.length} broker file(s) differ` : ""}. ${blocking === 0 ? "" : payers.length + issuers.length > 0 ? `The brokers' files state ${payers.length + issuers.length} of them.` : "No broker file states the missing facts."}`.trim(),

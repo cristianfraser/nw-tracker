@@ -1,3 +1,4 @@
+import { tsxBinary } from "./tsxBinary.js";
 import { nextDailySlotAfterMs } from "./dailySlot.js";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -70,13 +71,6 @@ export function firstDemoMarketPublishMs(nowMs: number, lastSuccessAt: string | 
   const last = lastSuccessAt == null ? NaN : Date.parse(lastSuccessAt);
   if (Number.isNaN(last) || nowMs - last >= DEMO_MARKET_PUBLISH_STALE_MS) return nowMs;
   return nextNightlyDemoMarketPublishMs(nowMs);
-}
-
-function tsxBinary(): string {
-  const candidates = [path.join(serverDir, "..", "node_modules", ".bin", "tsx"), path.join(serverDir, "node_modules", ".bin", "tsx")];
-  const found = candidates.find((p) => fs.existsSync(p));
-  if (!found) throw new Error(`demo market publish: tsx not found (looked in ${candidates.join(", ")})`);
-  return found;
 }
 
 /** Runs the publish script in a child process bound to a fresh scratch DB; resolves with its whole output. */

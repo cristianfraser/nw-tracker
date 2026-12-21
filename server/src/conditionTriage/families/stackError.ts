@@ -6,13 +6,14 @@
  * when it was last seen. A failure with no stored error, or whose stack has no frame here, is left to
  * the «no coded rule fits» finding.
  */
+import { latestStoredErrorAtSite } from "../../runtimeErrors.js";
+import { ruleDecides, type FindingDraft, type RulesFinding } from "../investigate/rulesDraft.js";
 import { dateFromSqliteUtc } from "../../sqliteUtc.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CodePointer } from "nw-tracker-contracts/requests/conditionFindings";
 import { db } from "../../db.js";
-import type { FindingDraft, RulesFinding } from "../investigate/explain.js";
 import type { TriageFamilyModule } from "./types.js";
 
 /** A failure's error as stored: one row of the family's own table (`ref` names it, `<table>:<id>`). */
@@ -115,34 +116,32 @@ export function stackErrorFinding(slice: StackErrorSlice, exists?: (repoPath: st
       ref: `jobs:${j.id}`,
       note: `The queue job ${j.kind} was running when the error was last seen (started ${j.started_at}): it may have held the write lock.`.slice(0, 300),
     })),
-  ].slice(0, 20);
-  return {
-    draft: {
-      verdict: "code_bug",
-      confidence: "low",
-      summary: `${e.error_class} at ${e.site}, seen ${e.count} time${e.count === 1 ? "" : "s"} from ${e.first_seen} to ${e.last_seen} UTC: ${e.message_norm}`.slice(0, 800),
-      evidence,
-      options: [
-        {
-          id: "a",
-          label: "Fix the code the error passed through",
-          why: "The stack's frames in this repository, innermost first. Coded rules read only the stack: what the failing call was given is not on file, so the fix may be elsewhere.",
-          actions: [],
-          code_pointers: pointers,
-          pattern: null,
-          proof: null,
-        },
-      ],
-      questions: [],
-      missing_evidence: null,
-      expect_by: null,
-      disclosure: "none",
-      reproduced: null,
-      reproduction: null,
-      model: "rules",
-    },
-    answers_seen: [],
-  };
+  ];
+  return ruleDecides({
+    verdict: "code_bug",
+    confidence: "low",
+    summary: `${e.error_class} at ${e.site}, seen ${e.count} time${e.count === 1 ? "" : "s"} from ${e.first_seen} to ${e.last_seen} UTC: ${e.message_norm}`,
+    evidence,
+    options: [
+      {
+        id: "a",
+        label: "Fix the code the error passed through",
+        why: "The stack's frames in this repository, innermost first. Coded rules read only the stack: what the failing call was given is not on file, so the fix may be elsewhere.",
+        actions: [],
+        code_pointers: pointers,
+        pattern: null,
+        proof: null,
+      },
+    ],
+  });
+}
+
+/** The error a condition stored for itself, under its own key as the site (`storeConditionError`). */
+export function errorStoredUnderKey(key: string): StoredError | null {
+  const row = latestStoredErrorAtSite(key);
+  if (row == null) return null;
+  const { hash, sample_stack, ...rest } = row;
+  return { ...rest, ref: `runtime_error_signatures:${hash}`, stack: sample_stack };
 }
 
 /** A family whose rule is the stored error's stack; `storedError` reads the key's error (null: none is stored for this family). */

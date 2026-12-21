@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { cutSlice } from "../conditionTriage/families/index.js";
-import type { FindingDraft } from "../conditionTriage/investigate/explain.js";
+import type { FindingDraft } from "../conditionTriage/investigate/rulesDraft.js";
 import { mapFinding } from "../conditionTriage/investigate/mapBack.js";
 import { modelFindingSchema, type ModelFinding } from "../conditionTriage/investigate/modelAnswer.js";
 import type { ConditionSlice } from "../conditionTriage/investigate/slice.js";

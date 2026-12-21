@@ -33,6 +33,7 @@
  * A question is asked once: once answered, the rule decides nothing (the «no coded rule fits»
  * finding follows).
  */
+import { ruleDecides, type FindingDraft, type RulesFinding } from "../investigate/rulesDraft.js";
 import { cardUnbilledMovementsKind, type GroceryReceiptFailureCode, type GroceryReceiptPaidWith } from "nw-tracker-contracts";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
@@ -43,7 +44,7 @@ import { db } from "../../db.js";
 import { fromMinorIn, toMinorIn } from "../../displayUnits.js";
 import { receiptCardScope, type ReceiptCardScope } from "../../storeReceiptApply.js";
 import { stagedReceiptDir, type ReceiptMovementStatus } from "../../storeReceiptBacklog.js";
-import { sameQuestion, type FindingDraft, type KeyAnswer, type RulesFinding } from "../investigate/explain.js";
+import { sameQuestion, type KeyAnswer } from "../investigate/explain.js";
 import type { RulesContext, TriageFamilyModule } from "./types.js";
 
 const PREFIX = "grocery-receipt:";
@@ -209,25 +210,6 @@ function readEvidence(c: SliceCardRead): FindingDraft["evidence"] {
 
 const pesos = (minor: number, currency: string): string => `${fromMinorIn(minor, currency)} ${currency}`;
 
-function draft(fields: Pick<FindingDraft, "verdict" | "confidence" | "summary" | "evidence"> & Partial<FindingDraft>): RulesFinding {
-  return {
-    draft: {
-      options: [],
-      questions: [],
-      missing_evidence: null,
-      expect_by: null,
-      disclosure: "none",
-      reproduced: null,
-      reproduction: null,
-      model: "rules",
-      ...fields,
-      summary: fields.summary.slice(0, 800),
-      evidence: fields.evidence.slice(0, 20),
-    },
-    answers_seen: [],
-  };
-}
-
 function question(id: "q1", text: string, choices: string[]): FindingDraft["questions"][number] {
   return { id, text, choices, blocks: true };
 }
@@ -237,7 +219,7 @@ function explainFailed(slice: GroceryReceiptSlice): RulesFinding | null {
   const dir = stagedReceiptDir(row.document);
   if (row.failure_code == null) return null;
   if (row.failure_code === "impossible_date") {
-    return draft({
+    return ruleDecides({
       verdict: "data_fix",
       confidence: "high",
       summary: `The receipt in ${dir} prints a purchase date that names no real day or time: an OCR misread.`,
@@ -255,7 +237,7 @@ function explainFailed(slice: GroceryReceiptSlice): RulesFinding | null {
       ],
     });
   }
-  return draft({
+  return ruleDecides({
     verdict: "unknown",
     confidence: "medium",
     summary: `The receipt in ${dir} could not be read (failure code ${row.failure_code}).`,
@@ -274,7 +256,7 @@ function explainCardLine(slice: GroceryReceiptSlice, card: CardSide, answers: re
   const receiptEvidence = rowEvidence(row, `waiting for its card line: purchased ${card.purchase_day}, ${paid} paid with the chain's card`);
   if (otherDay.length > 0) {
     const days = [...new Set(otherDay.map((l) => l.day))].join(", ");
-    return draft({
+    return ruleDecides({
       verdict: "data_fix",
       confidence: otherDay.length === 1 ? "high" : "medium",
       summary: `The printed date is likely misread: the card line of ${days} carries the same amount (${paid}) as the receipt printed for ${card.purchase_day}.`,
@@ -294,7 +276,7 @@ function explainCardLine(slice: GroceryReceiptSlice, card: CardSide, answers: re
   }
   if (sameDay.length > 0) {
     if (answered(answers, PAID_ANOTHER_WAY_QUESTION)) return null;
-    return draft({
+    return ruleDecides({
       verdict: "unknown",
       confidence: "medium",
       summary: `The chain's card has ${sameDay.length === 1 ? "a line" : `${sameDay.length} lines`} on ${card.purchase_day}, but none for the receipt's ${paid}.`,
@@ -313,7 +295,7 @@ function explainCardLine(slice: GroceryReceiptSlice, card: CardSide, answers: re
   if (oldest?.read != null) {
     const nextListing = addDaysIso(oldest.read.day, NEXT_LISTING_DAYS);
     const tomorrow = addDaysIso(slice.today, 1);
-    return draft({
+    return ruleDecides({
       verdict: "transient",
       confidence: "medium",
       summary: `The card's newest listing was read on ${oldest.read.day}, before it would list a purchase of ${card.purchase_day}: the line has not been listed yet.`,
@@ -322,7 +304,7 @@ function explainCardLine(slice: GroceryReceiptSlice, card: CardSide, answers: re
     });
   }
   if (answered(answers, PAID_WITH_THIS_CARD_QUESTION)) return null;
-  return draft({
+  return ruleDecides({
     verdict: "unknown",
     confidence: "medium",
     summary: `No card line carries the receipt's ${paid} within ${LINE_WINDOW_DAYS} days of ${card.purchase_day}, though the card's listings were read after the purchase.`,
@@ -336,7 +318,7 @@ export function explainGroceryReceipt(slice: GroceryReceiptSlice, ctx: Pick<Rule
   if (row.state === "failed") return explainFailed(slice);
   if (row.last_movement_status === "pending_branch") {
     if (answered(ctx.answers, WHICH_BRANCH_QUESTION)) return null;
-    return draft({
+    return ruleDecides({
       verdict: "unknown",
       confidence: "medium",
       summary: `The receipt in ${stagedReceiptDir(row.document)} names a branch the card's merchant map does not know: its card line waits for the bank's own line to teach it.`,

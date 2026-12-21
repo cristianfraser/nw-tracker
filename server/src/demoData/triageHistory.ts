@@ -31,7 +31,7 @@ import { toMinorIn } from "../displayUnits.js";
 import { IBKR_STORY_PATTERN } from "./ibkrCashStory.js";
 import { DEMO_ERROR_SITE, demoErrorDay } from "./serverErrorStory.js";
 import { runtimeErrorConditionKey } from "../runtimeErrors.js";
-import type { FindingDraft } from "../conditionTriage/investigate/explain.js";
+import type { FindingDraft } from "../conditionTriage/investigate/rulesDraft.js";
 import { listShadowRecords } from "../conditionTriage/shadowBundles.js";
 import { demoTriageDir } from "./demoTriageDir.js";
 import { loadS3Fixture } from "./modelTriageStory.js";

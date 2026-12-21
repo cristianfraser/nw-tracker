@@ -10,7 +10,7 @@
  */
 import { sqliteUtcText, dateFromSqliteUtc, chileDayOfSqliteUtc } from "../sqliteUtc.js";
 import { TRIAGE_FIX_PATTERNS, type TriageFixPattern, type TriageFixPatternPatchInput, type TriageOption } from "nw-tracker-contracts/requests/conditionFindings";
-import { isFactAction, optionProofCloses } from "nw-tracker-contracts/triageActions";
+import { isFactAction, optionProofCloses, isFactOption } from "nw-tracker-contracts/triageActions";
 import type { ConditionAutoFixesResponse, ConditionFindingDto, TriageFixPatternDto } from "nw-tracker-contracts/dto";
 import { insertAppMessage } from "../appMessages.js";
 import { chileWallClockAt } from "../chileDate.js";
@@ -275,7 +275,7 @@ export function mayAutoApply(
   if (input.autoFixesToday >= MAX_AUTO_FIXES_PER_DAY) return { apply: false, why: `${MAX_AUTO_FIXES_PER_DAY} automatic fixes already today` };
   if (option.actions.length === 0) return { apply: false, why: "no action" };
   // A fact carries no amount or share count: the caps measure movements only.
-  if (option.actions.every(isFactAction)) return { apply: true, option };
+  if (isFactOption(option)) return { apply: true, option };
   for (const a of option.actions) {
     if (isFactAction(a)) return { apply: false, why: "an option mixes facts and movements" };
     const cap = pattern.max_amount;

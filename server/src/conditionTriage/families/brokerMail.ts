@@ -19,6 +19,7 @@
  * Both `code_bug` findings point at the classifier's matcher lists: a template there books the mail
  * (or files it as a known non-movement).
  */
+import { ruleDecides, type FindingDraft, type RulesFinding } from "../investigate/rulesDraft.js";
 import { foldAccents, parseChileanNumber, parseUsNumber } from "nw-tracker-contracts";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { accountOrNull, brokerAdapter } from "../../brokerAdapter.js";
@@ -26,7 +27,7 @@ import { HOLDING_SHARES_EPS } from "../../brokerHoldings.js";
 import { openAppMessageKeys } from "../../appMessages.js";
 import { chileWallClockAt } from "../../chileDate.js";
 import { db } from "../../db.js";
-import { sameQuestion, type FindingDraft, type KeyAnswer, type RulesFinding } from "../investigate/explain.js";
+import { sameQuestion, type KeyAnswer } from "../investigate/explain.js";
 import { mailLeaks, mailPrivacyTerms, scrubBrokerMail, type MailText } from "../investigate/mailScrub.js";
 import { ROW_SQL, type Row } from "../investigate/slice.js";
 import type { RulesContext, TriageFamilyModule } from "./types.js";
@@ -188,25 +189,6 @@ function mailEvidence(slice: BrokerMailSlice, note: string): FindingDraft["evide
   return { kind: "row", ref: `broker_mail_unclassified:${slice.key}`.slice(0, 200), note: note.slice(0, 300) };
 }
 
-function draft(fields: Pick<FindingDraft, "verdict" | "confidence" | "summary" | "evidence"> & Partial<FindingDraft>): RulesFinding {
-  return {
-    draft: {
-      options: [],
-      questions: [],
-      missing_evidence: null,
-      expect_by: null,
-      disclosure: "none",
-      reproduced: null,
-      reproduction: null,
-      model: "rules",
-      ...fields,
-      summary: fields.summary.slice(0, 800),
-      evidence: fields.evidence.slice(0, 20),
-    },
-    answers_seen: [],
-  };
-}
-
 function templateOption(slice: BrokerMailSlice, why: string): FindingDraft["options"][number] {
   const list = slice.mail.broker === "fintual" ? "FINTUAL_MATCHERS" : "RACIONAL_MATCHERS";
   return {
@@ -236,7 +218,7 @@ function explainBooked(slice: BrokerMailSlice): RulesFinding | null {
       m.units.some((u) => figures.shares.some((s) => sameShares(s, u)))
   );
   if (hits.length === 0) return null;
-  return draft({
+  return ruleDecides({
     verdict: "code_bug",
     confidence: "high",
     summary: `The money this ${slice.mail.broker} mail of ${slice.mail.day} states is already in the ledger (${hits
@@ -262,7 +244,7 @@ function explainDifference(slice: BrokerMailSlice): RulesFinding | null {
       : figures.amounts.some((a) => a.currency === d.currency && sameMoney(a.value, Math.abs(d.diff)))
   );
   if (hits.length === 0) return null;
-  return draft({
+  return ruleDecides({
     verdict: "code_bug",
     confidence: "high",
     summary: `This ${slice.mail.broker} mail of ${slice.mail.day} states the movement the open ${hits
@@ -296,7 +278,7 @@ export function explainBrokerMail(slice: BrokerMailSlice, ctx: Pick<RulesContext
   if (difference != null) return difference;
   const { figures } = slice;
   if (figures.amounts.length === 0 && figures.shares.length === 0) {
-    return draft({
+    return ruleDecides({
       verdict: "data_fix",
       confidence: slice.mail.snippet == null ? "low" : "medium",
       summary: `Neither the subject nor the preview of this ${slice.mail.broker} mail of ${slice.mail.day} prints an amount or a share count: it likely moves nothing.`,
@@ -315,7 +297,7 @@ export function explainBrokerMail(slice: BrokerMailSlice, ctx: Pick<RulesContext
     });
   }
   if (answered(ctx.answers, MOVED_MONEY_QUESTION)) return null;
-  return draft({
+  return ruleDecides({
     verdict: "unknown",
     confidence: "medium",
     summary: `This ${slice.mail.broker} mail of ${slice.mail.day} prints ${[

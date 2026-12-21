@@ -24,12 +24,12 @@
  * - Anything else (an unclassified failure, a transient one past the cap that is not repeated per
  *   step, a transient one the unit has not run since) fires no rule: the «no coded rule fits» finding names what is missing.
  */
+import { ruleDecides, type FindingDraft, type RulesFinding } from "../investigate/rulesDraft.js";
 import type { IngestPollKind, IngestRunKind, IngestStepFailureClass } from "nw-tracker-contracts";
 import { chileWallClockAt } from "../../chileDate.js";
 import { isLoudFailure, type DailyRunStep } from "../../dailyRunLog.js";
 import { parseIngestUnitConditionKey, pollUnitTable, unitRunHistory } from "../../ingestRunConditions.js";
 import { nextIngestSlotsAfter } from "../../ingestRunPolicy.js";
-import type { FindingDraft, RulesFinding } from "../investigate/explain.js";
 import type { TriageFamilyModule } from "./types.js";
 
 /** How many of the unit's runs with steps the slice keeps, newest first. */
@@ -124,25 +124,6 @@ function runEvidence(run: SliceRun, steps: SliceStep[]): FindingDraft["evidence"
   return { kind: "row", ref: `ingest_runs:${run.run_id}`, note: `${run.kind} run recorded ${run.recorded_at}; failed ${what}`.slice(0, 300) };
 }
 
-function draft(fields: Pick<FindingDraft, "verdict" | "confidence" | "summary" | "evidence"> & Partial<FindingDraft>): RulesFinding {
-  return {
-    draft: {
-      options: [],
-      questions: [],
-      missing_evidence: null,
-      expect_by: null,
-      disclosure: "none",
-      reproduced: null,
-      reproduction: null,
-      model: "rules",
-      ...fields,
-      summary: fields.summary.slice(0, 800),
-      evidence: fields.evidence.slice(0, 20),
-    },
-    answers_seen: [],
-  };
-}
-
 /** The runs, newest first, in which the label has a record, up to its first pass: the label's current failure streak. */
 function labelStreak(runs: readonly SliceRun[], label: string): SliceRun[] {
   const streak: SliceRun[] = [];
@@ -178,7 +159,7 @@ export function explainIngestUnit(slice: IngestUnitSlice): RulesFinding | null {
   const owner = failed.find((s) => s.failure_class?.class === "needs_owner");
   if (owner?.failure_class?.class === "needs_owner") {
     const fix = NEEDS_OWNER_FIX[owner.failure_class.kind];
-    return draft({
+    return ruleDecides({
       verdict: "data_fix",
       confidence: "high",
       summary: `Step «${owner.label}» of ${unit} failed because the site needs its owner (${owner.failure_class.kind}): no later run passes it on its own.`,
@@ -191,7 +172,7 @@ export function explainIngestUnit(slice: IngestUnitSlice): RulesFinding | null {
   for (const step of failed) {
     const streak = labelStreak(slice.runs, step.label);
     if (streak.length >= REPEATED_RUNS && spanMs(streak) >= REPEATED_MIN_SPAN_MS) {
-      return draft({
+      return ruleDecides({
         verdict: "code_bug",
         confidence: "medium",
         summary: `Step «${step.label}» of ${unit} failed in each of its last ${streak.length} runs (from ${streak[streak.length - 1]?.recorded_at} to ${streak[0]?.recorded_at}): a failure that repeats is no passing hiccup; the site or the fetcher changed.`,
@@ -217,7 +198,7 @@ export function explainIngestUnit(slice: IngestUnitSlice): RulesFinding | null {
   if (failed.every((s) => s.failure_class?.class === "transient") && streak < TRANSIENT_STREAK_CAP && recent) {
     const by = chileWallClockAt(new Date(Date.parse(slice.next_slot) + NEXT_RUN_MARGIN_MS)).ymd;
     const kinds = [...new Set(failed.map((s) => s.failure_class?.kind))].join(", ");
-    return draft({
+    return ruleDecides({
       verdict: "transient",
       confidence: "medium",
       summary: `${unit.charAt(0).toUpperCase()}${unit.slice(1)} failed with a passing cause (${kinds}) in ${streak === 1 ? "its latest run" : `its last ${streak} runs`}; the next run (slot ${slice.next_slot}) is expected to pass it.`,

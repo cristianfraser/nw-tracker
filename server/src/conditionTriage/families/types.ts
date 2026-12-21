@@ -5,7 +5,8 @@
  * far each is triaged is the contracts' `TRIAGE_FAMILY_SPECS`; `families/index.ts` maps a family to
  * its module.
  */
-import type { KeyAnswer, ListedAccountsByBroker, RulesFinding } from "../investigate/explain.js";
+import type { KeyAnswer, ListedAccountsByBroker } from "../investigate/explain.js";
+import type { RulesFinding } from "../investigate/rulesDraft.js";
 import type { Synthesis } from "../investigate/synthesize.js";
 
 export type JudgeReading = {
