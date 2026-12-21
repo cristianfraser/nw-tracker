@@ -65,43 +65,47 @@ async function buildDashboardPageBundleInner(unit: TsUnit) {
     timeHeavy(HeavyWork.groupMonthlyPerformance, () => buildInversionesPerfMonthly(unit))
   );
   await nextMacrotask();
-  return withPortfolioGroupIndex(() => {
-    const today = chileCalendarTodayYmd();
-    // Read inside the incoming part's build too, so that entry links this one's inputs and drops
-    // with it.
-    const cachedUpcoming = () =>
-      cachedWithFxWarnings(cacheKeyDashboardBundlePart("upcoming", unit, today), () => buildUpcomingPayments(today, unit));
-    cachedUpcoming();
-    // Every rate pair a conversion into the unit walks (`rates.ts`), from each held currency. Read
-    // before the money coming in is added: that reads the flows overview (the expected salary), a
-    // cached payload whose conversions would otherwise reach this bundle's warnings only when it is
-    // built fresh.
-    const fxCoverage = {
-      ...getAggregationCached(cacheKeyDashboardBundlePart("fx_coverage", unit, today), () => buildFxCoverage(unit)),
-      conversion_warnings: takeFxConversionWarnings(),
-    };
-    const upcomingWithIncoming = cachedWithFxWarnings(
-      cacheKeyDashboardBundlePart("upcoming", unit, `${today}|incoming`),
-      () => withUpcomingIncoming(cachedUpcoming(), today, unit)
-    );
-    // «Últimos movimientos», the whole window the tile scrolls through: in this bundle, so the
-    // list, «Upcoming» and the strip always show one state of the data (a payment, the bill it
-    // settles and the balance it moves change on the page together). Its own entry: it reads no
-    // live price, so a price tick that rebuilds the bundle serves it as it is.
-    const latestMovements = getAggregationCached(cacheKeyDashboardBundlePart("latest_movements", unit, today), () => {
+  const today = chileCalendarTodayYmd();
+  // Read inside the incoming part's build too, so that entry links this one's inputs and drops
+  // with it.
+  const cachedUpcoming = () =>
+    cachedWithFxWarnings(cacheKeyDashboardBundlePart("upcoming", unit, today), () => buildUpcomingPayments(today, unit));
+  withPortfolioGroupIndex(() => cachedUpcoming());
+  await nextMacrotask();
+  // Every rate pair a conversion into the unit walks (`rates.ts`), from each held currency. Read
+  // before the money coming in is added: that reads the flows overview (the expected salary), a
+  // cached payload whose conversions would otherwise reach this bundle's warnings only when it is
+  // built fresh.
+  const fxCoverage = withPortfolioGroupIndex(() => ({
+    ...getAggregationCached(cacheKeyDashboardBundlePart("fx_coverage", unit, today), () => buildFxCoverage(unit)),
+    conversion_warnings: takeFxConversionWarnings(),
+  }));
+  await nextMacrotask();
+  const upcomingWithIncoming = withPortfolioGroupIndex(() =>
+    cachedWithFxWarnings(cacheKeyDashboardBundlePart("upcoming", unit, `${today}|incoming`), () =>
+      withUpcomingIncoming(cachedUpcoming(), today, unit)
+    )
+  );
+  await nextMacrotask();
+  // «Últimos movimientos», the whole window the tile scrolls through: in this bundle, so the
+  // list, «Upcoming» and the strip always show one state of the data (a payment, the bill it
+  // settles and the balance it moves change on the page together). Its own entry: it reads no
+  // live price, so a price tick that rebuilds the bundle serves it as it is.
+  const latestMovements = withPortfolioGroupIndex(() =>
+    getAggregationCached(cacheKeyDashboardBundlePart("latest_movements", unit, today), () => {
       const { response, keyed } = buildLatestMovementsWithOrder(LATEST_MOVEMENTS_MAX_LIMIT, unit);
       recordLatestMovementOrder("request", keyed);
       return response;
-    });
-    return {
-      dash,
-      ts: tsRaw,
-      fx_coverage: fxCoverage,
-      inversionesPerf,
-      upcoming_payments: upcomingWithIncoming,
-      latest_movements: latestMovements,
-    };
-  });
+    })
+  );
+  return {
+    dash,
+    ts: tsRaw,
+    fx_coverage: fxCoverage,
+    inversionesPerf,
+    upcoming_payments: upcomingWithIncoming,
+    latest_movements: latestMovements,
+  };
 }
 
 /**

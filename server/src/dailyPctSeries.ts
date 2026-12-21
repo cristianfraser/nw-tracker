@@ -2,8 +2,11 @@ import { addDaysIso, isoDayNumber } from "nw-tracker-contracts";
 import { cacheKeyDailySeries } from "./cacheFamilies.js";
 import { getAggregationCached, historyTierMemo, type HistoryTierPolicy } from "./cacheRegistry.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { getBucketDailySeries } from "./dailySeries.js";
-import type { ShortHorizonAccountRef } from "./periodReturnsShortHorizon.js";
+import { warmAccountValueSeries } from "./accountMarkDailyCache.js";
+import type { WarmSlicer } from "./apiRequestsInFlight.js";
+import { isHomeCurrency } from "./displayUnits.js";
+import { chileCalendarDaysListEndingAt, getBucketDailySeries, totalRangeDays } from "./dailySeries.js";
+import { includeShortHorizonAccount, type ShortHorizonAccountRef } from "./periodReturnsShortHorizon.js";
 import { listAccountsForGroupTab, type TsUnit } from "./valuationTimeseries.js";
 
 /**
@@ -163,6 +166,36 @@ export function groupDailyPctPacked(groupSlug: string, unit: TsUnit): PackedDail
 export function groupDailyPctPoints(groupSlug: string, unit: TsUnit): readonly DailyPctPoint[] | null {
   const packed = groupDailyPctPacked(groupSlug, unit);
   return packed ? unpackDailyPct(packed) : null;
+}
+
+/**
+ * The cache warm's first half of {@link groupDailyPctPoints} for `groupSlugs` in `unit`: every
+ * member's daily values on the full-history grid's past days, account by account and a chunk of
+ * days at a time (`warmAccountValueSeries`: its pesos, and its values in `unit`), giving the loop
+ * back between pieces. The account rows' chained % and each group's chain then find them cached.
+ */
+export async function warmGroupMemberDailyValues(groupSlugs: readonly string[], unit: TsUnit, slicer: WarmSlicer): Promise<void> {
+  const today = chileCalendarTodayYmd();
+  const grid = chileCalendarDaysListEndingAt(today, totalRangeDays(today) + 1);
+  const pastGrid = grid.slice(0, grid.length - 1);
+  const accountIds = new Set<number>();
+  for (const slug of groupSlugs) {
+    for (const row of listAccountsForGroupTab(slug)) {
+      if (row.account_id > 0 && includeShortHorizonAccount(row)) accountIds.add(row.account_id);
+    }
+  }
+  for (const accountId of accountIds) {
+    await warmAccountValueSeries({ account_id: accountId }, pastGrid, "clp", slicer);
+    if (!isHomeCurrency(unit)) await warmAccountValueSeries({ account_id: accountId }, pastGrid, unit, slicer);
+  }
+}
+
+/** The cache warm's second half: each group's chain over the values warmed first, one at a time. */
+export async function warmGroupDailyPct(groupSlugs: readonly string[], unit: TsUnit, slicer: WarmSlicer): Promise<void> {
+  for (const slug of groupSlugs) {
+    groupDailyPctPoints(slug, unit);
+    if (slicer.due()) await slicer();
+  }
 }
 
 type AccountPctRef = { account_id: number; name: string | null; bucket_slug: string; import_key: string | null };

@@ -111,7 +111,7 @@ import {
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
 import { buildCheckingGastosLinesForAccounts, foreignCheckingLineMoney } from "./flowsCheckingGastos.js";
-import { listForeignCheckingAccountIds } from "./checkingCartolaLoaders.js";
+import { listForeignCheckingAccountIds, loadDepositMatchCandidates, loadMovementBalanceCashCredits } from "./checkingCartolaLoaders.js";
 
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import {
@@ -861,21 +861,34 @@ function annulledPurchaseLineDrafts(
 }
 
 function loadCheckingGastosLinesForExpenses(): FlowCcExpenseLineRowDraft[] {
+  return runToEnd(checkingGastosLinesForExpenses());
+}
+
+/**
+ * The checking accounts' expense lines, pausing between its inputs (the deposits a debit can fund,
+ * the credits, the category maps), the lines and the refunds: one matching pass over every account
+ * with one shared set of deposits, so it is never split by account.
+ */
+function* checkingGastosLinesForExpenses(): Generator<void, FlowCcExpenseLineRowDraft[], void> {
   // The peso checking members and the dollar checking accounts (a US bank account's debits).
   const accountIds = [...listMovementBalanceCashAccountIds(), ...listForeignCheckingAccountIds()];
   if (accountIds.length === 0) return [];
 
+  const depositCandidates = loadDepositMatchCandidates();
+  yield;
+  const checkingCredits = loadMovementBalanceCashCredits();
   const { merchantRules, uniquePurchases, uniquePurchaseModeKeys } =
     loadCcExpenseCategoryMaps(accountIds);
-
-  return [
-    ...buildCheckingGastosLinesForAccounts(accountIds, {
-      merchantRules,
-      uniquePurchases,
-      uniquePurchaseModeKeys,
-    }),
-    ...checkingExpenseRefundLineDrafts(),
-  ];
+  yield;
+  const lines = buildCheckingGastosLinesForAccounts(accountIds, {
+    merchantRules,
+    uniquePurchases,
+    uniquePurchaseModeKeys,
+    depositCandidates,
+    checkingCredits,
+  });
+  yield;
+  return [...lines, ...checkingExpenseRefundLineDrafts()];
 }
 
 /**
@@ -1218,9 +1231,7 @@ function expenseLineDraftSources(accountIds: readonly number[]): ExpenseLineDraf
     function* () {
       return accountIds.length > 0 ? yield* ccExpenseLinesInPhases([...accountIds]) : [];
     },
-    function* () {
-      return loadCheckingGastosLinesForExpenses();
-    },
+    checkingGastosLinesForExpenses,
     function* () {
       return loadManualExpenseGastosLineDrafts();
     },

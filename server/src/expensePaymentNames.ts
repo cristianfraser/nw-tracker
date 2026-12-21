@@ -17,6 +17,7 @@
  *   bank account, by the payment identity of `ccPaymentMirrorEvidence.ts` (card, currency, day,
  *   pesos — dollars for a dollar payment). Two transfers with one identity name nothing.
  */
+import { dbStateMemo } from "./dbStateMemo.js";
 import { minorAmountSql } from "./moneySql.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { isCcPaymentMerchant, isCcUsdDebtAbonoMerchant, parseDdMmYyToIso } from "nw-tracker-contracts";
@@ -243,6 +244,11 @@ const selStatementPlastics = db.prepare(
  * master whose identity is the replaced ·0901), else the config's card identity.
  */
 export function currentPlasticLast4(accountId: number): string | null {
+  // Memoized on the database state: «Últimos movimientos» asks it for every card payment row.
+  return dbStateMemo("current_plastic_last4", accountId, () => currentPlasticLast4Uncached(accountId));
+}
+
+function currentPlasticLast4Uncached(accountId: number): string | null {
   let best: { iso: string; last4: string } | null = null;
   for (const r of selStatementPlastics.all(accountId) as { card_last4: string; statement_date: string; source_kind: string }[]) {
     if (!isStatementSourceKind(r.source_kind)) continue;

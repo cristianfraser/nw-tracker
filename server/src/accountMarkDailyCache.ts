@@ -16,6 +16,7 @@ import {
 } from "./markSeriesStore.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { instrumentNativeValue, instrumentPriceKey, pastHoldingPriceLookup, type HoldingPrice } from "./holdingPrices.js";
+import type { WarmSlicer } from "./apiRequestsInFlight.js";
 import type { CurrencyCode } from "./rates.js";
 import { pastValueRateLookup } from "./valueConvert.js";
 
@@ -374,6 +375,42 @@ export function accountValueSeriesOnGrid(
     out[i] = liveValueAt(account, grid[i]!, unit);
   }
   return out;
+}
+
+/** Whether the account's kept values in `unit` already run from `first` through `last` (past days). */
+function pastValuesCover(account: MarkSeriesAccountRef, first: string, last: string, unit: CurrencyCode): boolean {
+  ensureCacheFresh();
+  const series = historyTierMemo<string, PastUnitSeries>("account_unit_series", PAST_UNIT_SERIES_RULE).get(`${account.account_id}|${unit}`);
+  return series != null && series.start <= first && dayOffset(series.start, last) < series.values.length;
+}
+
+/** Days the warm folds into an account's series between two looks at its slicer. */
+const WARM_SERIES_CHUNK_DAYS = 64;
+
+/**
+ * The cache warm's way to {@link accountValueSeriesOnGrid} over `grid` (contiguous days, all before
+ * Chile today): the series is grown from the grid's first day a chunk of days at a time, giving the
+ * loop back when `slicer` says the stretch is spent, so a long history (a card's owed walk, one day
+ * at a time) never holds the loop in one piece. Each chunk extends the cached series at its end
+ * (`cachedSeriesCovering`, `pastValuesInUnit`), the way a wider read grows it, so the series ends
+ * as one read of the whole grid would build it.
+ */
+export async function warmAccountValueSeries(
+  account: MarkSeriesAccountRef,
+  grid: readonly string[],
+  unit: CurrencyCode,
+  slicer: WarmSlicer
+): Promise<void> {
+  if (grid.length === 0) return;
+  if (grid[grid.length - 1]! >= chileCalendarTodayYmd()) {
+    throw new Error(`warmAccountValueSeries: the grid must end before today (${grid[grid.length - 1]})`);
+  }
+  if (pastValuesCover(account, grid[0]!, grid[grid.length - 1]!, unit)) return;
+  for (let end = Math.min(WARM_SERIES_CHUNK_DAYS, grid.length); ; end = Math.min(end + WARM_SERIES_CHUNK_DAYS, grid.length)) {
+    accountValueSeriesOnGrid(account, grid.slice(0, end), unit);
+    if (end === grid.length) return;
+    if (slicer.due()) await slicer();
+  }
 }
 
 /** {@link accountValueSeriesOnGrid} in pesos. */

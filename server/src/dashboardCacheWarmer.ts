@@ -20,9 +20,9 @@ import { warmFlowsExpenseLines } from "./flowsMortgageCarrying.js";
 import { warmNetWorthAllTimeHigh } from "./netWorthAllTimeHigh.js";
 import { getDashboardOverviewDaily, HOME_OVERVIEW_DAILY_DAYS } from "./dashboardOverviewDaily.js";
 import { rentabilidadGroupSlugs, warmRentabilidadDailySeries } from "./rentabilidadDailyWarm.js";
-import { groupDailyPctPoints } from "./dailyPctSeries.js";
+import { warmGroupDailyPct, warmGroupMemberDailyValues } from "./dailyPctSeries.js";
 import { warmVisitedPages, type VisitedWarmPlan } from "./visitedPagesWarm.js";
-import { warmedDisplayUnits } from "./displayUnits.js";
+import { HOME_CURRENCY, warmedDisplayUnits } from "./displayUnits.js";
 import { warmSidebarNavPayload } from "./sidebarNavChartBuckets.js";
 import { deploymentProfile } from "./config.js";
 import { outsideOffHoursMode, runInOffHoursMode, storedOffHoursPricesSetting } from "./offHoursPrices.js";
@@ -270,23 +270,30 @@ async function warmStepsInOrder(
   // card by card (its billing detail, statements and superseded one-shot lines, which the card
   // pages, the card ledger and «Upcoming» read too), then the lines source by source.
   await warmFlowsExpenseLines(steps.slicer("flows_lines"));
+  // The flows section's inputs (the income lines), on the lines warmed above.
+  await piece("flows_income", () => cachedFlowsIncome());
   for (const unit of units) {
-    // The bundle's inputs first, each its own entry, so its build finds them cached: the account
-    // rows step by step, the groups' daily returns the nav cards compound their period % from,
-    // and the net worth's all-time high.
+    // The bundle's inputs first, each its own entry, so its build finds them cached: every
+    // member's daily values (account by account, a chunk of days at a time), the account rows step
+    // by step, the groups' daily returns the nav cards compound their period % from, and the net
+    // worth's all-time high.
+    await whenNoApiRequestsInFlight();
+    await warmGroupMemberDailyValues(rentabilidadGroupSlugs(), unit, steps.slicer(`daily_values:${unit}`));
     await whenNoApiRequestsInFlight();
     await warmDashboardAccountRows(unit, steps.slicer(`account_rows:${unit}`));
-    for (const slug of rentabilidadGroupSlugs()) await piece(`group_pct:${unit}`, () => groupDailyPctPoints(slug, unit));
+    await whenNoApiRequestsInFlight();
+    await warmGroupDailyPct(rentabilidadGroupSlugs(), unit, steps.slicer(`group_pct:${unit}`));
     await whenNoApiRequestsInFlight();
     await warmNetWorthAllTimeHigh(unit, steps.slicer(`ath:${unit}`));
+    // The home currency's flows overview, on the inputs warmed above: the bundle's «Upcoming»
+    // reads it (the salary expected this month), and building it there would hold the loop in one go.
+    if (unit === HOME_CURRENCY) await piece(`flows_overview:${unit}`, () => buildFlowsOverviewPayload(unit, "split", null));
     await piece(`bundle:${unit}`, () => buildDashboardPageBundle(unit));
   }
   // The net-worth chart's default view (Diario, Rango 3y = 1096 days): a first visit's chart
   // waits on it, and its first build takes seconds.
   for (const unit of units) await piece(`overview_daily:${unit}`, () => getDashboardOverviewDaily(unit, HOME_OVERVIEW_DAILY_DAYS));
   const tBundles = performance.now();
-  // The home dashboard's flows section (Por cuota, month rows), on the lines warmed above.
-  await piece("flows_income", () => cachedFlowsIncome());
   // The order the home «Últimos movimientos» is served in, recorded for the order log.
   await piece("latest_movements_order", () => recordLatestMovementOrder("warm", buildLatestMovementsOrder(LATEST_MOVEMENTS_ORDER_LOG_LIMIT)));
   for (const unit of units) await piece(`flows_overview:${unit}`, () => buildFlowsOverviewPayload(unit, "split", null));

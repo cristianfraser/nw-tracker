@@ -25,7 +25,8 @@
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { normalizedPostCloseLines } from "./ccBillingBalances.js";
 import { ccInstallmentInterestWithCurrency } from "./ccInstallmentInterest.js";
-import { chileCalendarTodayYmd } from "./chileDate.js";
+import { historyTierMemo } from "./cacheRegistry.js";
+import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { ccPastRevaluationCostByDate, ccRevaluationCostByDate } from "./ccOwedWalk.js";
 import type { CurrencyCode } from "./rates.js";
@@ -154,12 +155,23 @@ export function ccFinancingCostByDateInUnit(accountId: number, unit: CurrencyCod
   return byDate;
 }
 
-/** {@link ccFinancingCostByDateInUnit} through `throughYmd`, a day before Chile today. */
-function ccPastFinancingCostByDateInUnit(accountId: number, unit: CurrencyCode, throughYmd: string): Map<string, number> {
+/**
+ * {@link ccFinancingCostByDateInUnit} through yesterday (Chile), kept in the history tier: every
+ * closed month's window reads the same map, so a card's month rows fold its evidence once, not once
+ * per month. A window ending on `toYmd` sums only the days up to it, which are the same entries, in
+ * the same order, as a map cut at `toYmd`.
+ */
+function ccPastFinancingCostByDateInUnit(accountId: number, unit: CurrencyCode): ReadonlyMap<string, number> {
+  const throughYmd = chileCalendarAddDays(chileCalendarTodayYmd(), -1);
+  const memo = historyTierMemo<string, ReadonlyMap<string, number>>("cc_past_financing_cost");
+  const key = `${accountId}|${unit}|${throughYmd}`;
+  const hit = memo.get(key);
+  if (hit) return hit;
   const byDate = new Map(ccChargesByDateInUnit(accountId, unit, throughYmd));
   for (const [iso, cost] of ccPastRevaluationCostByDate(accountId, unit)) {
     byDate.set(iso, (byDate.get(iso) ?? 0) + cost);
   }
+  memo.set(key, byDate);
   return byDate;
 }
 
@@ -175,12 +187,12 @@ export function ccFinancingCostBetweenInUnit(
   toYmd: string,
   unit: CurrencyCode
 ): number {
-  // A window that ends before today reads evidence only — the charges through its end at their
+  // A window that ends before today reads evidence only — the charges through yesterday at their
   // own day's rate and the revaluation of past days, never today's live term —, so a closed
   // month's row can sit in the history tier. Same entries, same order, as the whole map.
   const byDate =
     toYmd < chileCalendarTodayYmd()
-      ? ccPastFinancingCostByDateInUnit(accountId, unit, toYmd)
+      ? ccPastFinancingCostByDateInUnit(accountId, unit)
       : ccFinancingCostByDateInUnit(accountId, unit);
   let sum = 0;
   for (const [iso, v] of byDate) {
