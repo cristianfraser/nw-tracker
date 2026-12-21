@@ -54,7 +54,7 @@ describe("card-history triage", () => {
     const slice = cardHistoryFamily.cutSlice(key);
     expect(slice.identity).toMatchObject({ billed: 33_333, cuota_a_pagar: 0, unexplained: 33_333 });
     expect(slice.printed).toEqual([expect.objectContaining({ line_id: lineId, cuota: 33_333, plan_id: null })]);
-    const { rules } = familyRules(key, 30, { now: new Date(), answers: [], fintual: null });
+    const { rules } = familyRules(key, 30, { now: new Date(), answers: [], listed: {} });
     expect(rules?.draft).toMatchObject({ verdict: "unknown", options: [], model: "rules" });
     expect(rules?.draft.evidence.map((e) => e.ref)).toContain(`cc_statement_lines:${lineId}`);
   });

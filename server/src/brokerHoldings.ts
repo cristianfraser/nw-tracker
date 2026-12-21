@@ -25,9 +25,9 @@
  * since the difference appeared (`list_compared`), stamped by {@link stampBrokerListCompared}.
  */
 import { settleFixOutcomes } from "./conditionTriage/ladder.js";
-import type { BrokerHoldingsApplyDetails, BrokerHoldingsPayload, BrokerHoldingVerdict } from "nw-tracker-contracts";
+import type { BrokerHoldingsApplyDetails, BrokerHoldingsPayload, BrokerHoldingVerdict, CashCheckedBroker } from "nw-tracker-contracts";
 import { accountsWithEquityTickerAtBroker, equityTickerForAccount } from "./accountEquityTicker.js";
-import { brokerAdapter } from "./brokerAdapter.js";
+import { brokerAdapter, brokerCashAccountIdIn } from "./brokerAdapter.js";
 import { DIFFERENCE_NOTIFY_STREAK, nextMismatchStreak, settleDifference } from "./differenceStreak.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
@@ -214,8 +214,8 @@ export function applyBrokerHoldings(payload: BrokerHoldingsPayload, sourceRef: s
  * The broker's movement list was compared with the ledger at `at`: the latest read of each of its
  * dollar-cash and holdings differences is stamped, and later reads of the same difference carry it.
  */
-export function stampBrokerListCompared(broker: "fintual" | "racional", at: string): void {
-  const cash = brokerAdapter(broker).cashAccountId("usd");
+export function stampBrokerListCompared(broker: CashCheckedBroker, at: string): void {
+  const cash = brokerCashAccountIdIn(broker, "usd");
   db.prepare(
     `UPDATE broker_balance_reads SET list_compared_at = ?
      WHERE id = (SELECT MAX(id) FROM broker_balance_reads WHERE account_id = ? AND currency = 'usd')

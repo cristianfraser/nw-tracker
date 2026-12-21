@@ -92,11 +92,11 @@ describe("bank-cupo triage", () => {
   });
 
   it("asks once whether the bank annulled that purchase, and writes nothing", () => {
-    const { rules } = familyRules(key, 30, { now: new Date(), answers: [], fintual: null });
+    const { rules } = familyRules(key, 30, { now: new Date(), answers: [], listed: {} });
     expect(rules?.draft).toMatchObject({ verdict: "unknown", options: [], disclosure: "none", model: "rules" });
     expect(rules?.draft.questions).toHaveLength(1);
     const asked = rules?.draft.questions[0]?.text ?? "";
-    const answered = familyRules(key, 30, { now: new Date(), answers: [{ id: 1, finding_id: null, question_id: "q1", answer: "No, it stands", question: asked }], fintual: null });
+    const answered = familyRules(key, 30, { now: new Date(), answers: [{ id: 1, finding_id: null, question_id: "q1", answer: "No, it stands", question: asked }], listed: {} });
     expect(answered.rules).toBeNull();
   });
 

@@ -37,7 +37,7 @@
 import { minorAmountSql } from "./moneySql.js";
 import { roundToMinorIn } from "./displayUnits.js";
 import type { BrokerMovement, BrokerMovementsApplyDetails, BrokerMovementsPayload } from "nw-tracker-contracts";
-import { daysBetweenIso } from "nw-tracker-contracts";
+import { daysBetweenIso, type CashCheckedBroker } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { insertMovement, type MovementInsert } from "./movementWrites.js";
 import { BROKER_SETTLEMENT_WINDOW_DAYS, fintualClpBalanceAccountId, fintualUsdAccountId } from "./brokerAdapter.js";
@@ -81,41 +81,52 @@ function withinDays(listDay: string, ledgerDay: string, before: number, after: n
   return d >= -before && d <= after ? Math.abs(d) : null;
 }
 
-/** The accounts a listed movement is booked between: the dollar wallet, Fintual's peso balance, the symbol's stock account. */
-export type FintualListedAccounts = { wallet: number; pesoBalance: number | null; stock: number | null };
+/**
+ * The accounts a listed movement is booked between: the broker's dollar wallet, its peso balance
+ * (Fintual's; null for a broker with none), the symbol's stock account. `broker` names the list in
+ * the row's note.
+ */
+export type ListedAccounts = { broker: CashCheckedBroker; wallet: number; pesoBalance: number | null; stock: number | null };
+
+/** The provenance tag a row booked from a broker's movement list carries in its note. */
+const LIST_NOTE_SOURCE: Record<CashCheckedBroker, string> = {
+  fintual: "fintual-wallet",
+  racional: "racional-list",
+  ibkr: "ibkr-list",
+};
 
 /**
- * The ledger row a movement of Fintual's dollar list is booked as, in the shapes the mail planner
- * writes (pure): interest a single-leg `savings_earnings` on the wallet; a dollar purchase the pesos
- * → dollars `fx_exchange`; a dividend, buy or sell a transfer between the wallet and the stock
- * account, with the fill's shares on a trade. The note carries the list's title and id. The wallet
- * list's own writes and the condition triage's `broker.listed_missing` rule build the row here, so a
- * fix is the row the list would have written.
+ * The ledger row a movement of a broker's dollar list is booked as, in the shapes Fintual's mail
+ * planner writes (pure): interest a single-leg `savings_earnings` on the wallet; a dollar purchase
+ * the pesos → dollars `fx_exchange`; a dividend, buy or sell a transfer between the wallet and the
+ * stock account, with the fill's shares on a trade. The note carries the list's title and id.
+ * Fintual's wallet list writes and the condition triage's `broker.listed_missing` rule build the row
+ * here, so a fix is the row the list would have written.
  */
-export function fintualListedMovementInsert(
+export function listedMovementInsert(
   m: Pick<BrokerMovement, "movement_id" | "ticker" | "occurred_on" | "amount" | "title"> & {
     /** A list kind (`BrokerMovement["kind"]`, or the same text as a compare stored it). */
     kind: string;
     units: string | number | null;
     counter?: { amount: number; currency: string } | null;
   },
-  accounts: FintualListedAccounts
+  accounts: ListedAccounts
 ): MovementInsert {
-  const { wallet, pesoBalance, stock } = accounts;
-  const note = `${m.title} — import:fintual-wallet|${m.movement_id}`.slice(0, 300);
+  const { broker, wallet, pesoBalance, stock } = accounts;
+  const note = `${m.title} — import:${LIST_NOTE_SOURCE[broker]}|${m.movement_id}`.slice(0, 300);
   switch (m.kind) {
     case "interest":
-      return { accountId: wallet, amount: m.amount, currency: "usd", occurredOn: m.occurred_on, note, flowKind: SAVINGS_EARNINGS_FLOW_KIND }; // convention-ok: the Fintual wallet is the broker's dollar account
+      return { accountId: wallet, amount: m.amount, currency: "usd", occurredOn: m.occurred_on, note, flowKind: SAVINGS_EARNINGS_FLOW_KIND }; // convention-ok: the wallet is the broker's dollar account
     case "deposit": {
-      if (m.counter == null) throw new Error(`Fintual wallet movement ${m.movement_id}: a dollar purchase without its pesos`);
-      if (pesoBalance == null) throw new Error(`Fintual wallet movement ${m.movement_id}: a dollar purchase with no peso balance account`);
+      if (m.counter == null) throw new Error(`${broker} list movement ${m.movement_id}: a dollar purchase without its pesos`);
+      if (pesoBalance == null) throw new Error(`${broker} list movement ${m.movement_id}: a dollar purchase with no peso balance account`);
       return {
         fromAccountId: pesoBalance,
         toAccountId: wallet,
         amount: m.counter.amount,
         currency: m.counter.currency,
         counterAmount: m.amount,
-        counterCurrency: "usd", // convention-ok: the Fintual wallet is the broker's dollar account
+        counterCurrency: "usd", // convention-ok: the wallet is the broker's dollar account
         occurredOn: m.occurred_on,
         note,
         flowKind: "fx_exchange",
@@ -124,13 +135,13 @@ export function fintualListedMovementInsert(
     case "dividend":
     case "buy":
     case "sell": {
-      if (stock == null) throw new Error(`Fintual wallet movement ${m.movement_id}: ${m.kind} of ${m.ticker} with no stock account`);
+      if (stock == null) throw new Error(`${broker} list movement ${m.movement_id}: ${m.kind} of ${m.ticker} with no stock account`);
       const into = m.kind === "buy";
       return {
         fromAccountId: into ? wallet : stock,
         toAccountId: into ? stock : wallet,
         amount: m.amount,
-        currency: "usd", // convention-ok: the Fintual wallet is the broker's dollar account
+        currency: "usd", // convention-ok: the wallet is the broker's dollar account
         occurredOn: m.occurred_on,
         note,
         unitsDelta: m.kind === "dividend" ? null : m.units,
@@ -138,7 +149,7 @@ export function fintualListedMovementInsert(
       };
     }
     default:
-      throw new Error(`Fintual wallet movement ${m.movement_id}: kind ${m.kind} is not booked from the list`);
+      throw new Error(`${broker} list movement ${m.movement_id}: kind ${m.kind} is not booked from the list`);
   }
 }
 
@@ -361,7 +372,7 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
         return { ...base, state: "manual", detail };
       }
     }
-    const insert = fintualListedMovementInsert(m, { wallet, pesoBalance, stock });
+    const insert = listedMovementInsert(m, { broker: "fintual", wallet, pesoBalance, stock });
     const legs = "accountId" in insert ? `→ ${insert.accountId}` : `${insert.fromAccountId} → ${insert.toAccountId}`;
     writes.push({
       index: i,

@@ -135,7 +135,7 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
         const { withoutAnswered } = await import("../../src/conditionTriage/investigate/answers.js");
         const draft = mapFinding(parsed.data, {
           real: request.real,
-          fintual: wallet == null ? null : { wallet, pesoBalance: accountOrNull(fintualClpBalanceAccountId) },
+          fintual: wallet == null ? null : { broker: "fintual", wallet, pesoBalance: accountOrNull(fintualClpBalanceAccountId) },
           reproduction: request.reproduction,
           model: request.model,
         });

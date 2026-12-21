@@ -42,6 +42,7 @@ import { claimJob, completeJob, enqueueJob, heartbeatJob } from "../jobQueue.js"
 import { isChileBusinessDay } from "../marketHolidays.js";
 import { recordBankCupoCapture } from "../santanderBankCupo.js";
 import { addMonths, monthOf, type Person, type Ymd } from "./person.js";
+import { writeIbkrCashRead } from "./ibkrCashStory.js";
 import { writeTriagePick } from "./triageHistory.js";
 import { stream, type Rng } from "./rng.js";
 import type { Acct, Ledger } from "./simulate.js";
@@ -560,6 +561,8 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
         // The daily slot runs the nightly instead of that hour's poll; the mail that hour waits for the next hour's mail run.
         if (hour === DAILY_SLOT_HOUR_CHILE) {
           writeNightly();
+          // IBKR's cash, read after the nightly on the missed-interest story's nights (its own stream).
+          writeIbkrCashRead(ymd, today, stream(person.seed, `ibkr-cash|${today}`));
           carried = arrived;
           continue;
         }

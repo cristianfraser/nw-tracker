@@ -19,8 +19,10 @@
  */
 import { conditionFindingSubmitSchema, triageFamilySpecOf, type ConditionTriageJobResult } from "nw-tracker-contracts/requests/conditionFindings";
 import { chileCalendarAddDays, chileWallClockAt, dateAtTimeZoneWallClock } from "../chileDate.js";
+import { accountOrNull, brokerCashAccountIdIn } from "../brokerAdapter.js";
+import { brokerBalanceConditionKey } from "../brokerBalances.js";
 import { db } from "../db.js";
-import { insertFinding, recordTriageAttempt } from "../conditionTriage/findings.js";
+import { findingById, insertFinding, openEpisode, recordTriageAttempt } from "../conditionTriage/findings.js";
 import { noRuleFitsDraft } from "../conditionTriage/investigate/noRuleFits.js";
 import { rulesTriage } from "../conditionTriage/investigate/rulesTriage.js";
 import { CONDITION_TRIAGE_KIND, runConditionTriagePick, triageTargetsOfJob } from "../conditionTriage/triageQueue.js";
@@ -118,4 +120,28 @@ export function assertDemoTriageStory(today: Ymd, historyDays: number): void {
   if (f.resolved_at == null) throw problem(`${f.condition_key} is still open: last night's run did not pass it`);
   const resolvedDay = chileWallClockAt(new Date(`${f.resolved_at.replace(" ", "T")}Z`)).ymd;
   if (f.expect_by == null || resolvedDay > f.expect_by) throw problem(`${f.condition_key} resolved on ${resolvedDay}, after the finding's expect_by ${f.expect_by}`);
+  assertIbkrFixWaits(morning, problem);
+}
+
+/**
+ * S1 (`ibkrCashStory.ts`), when the person holds an IBKR account: the morning's pick stored the
+ * coded rule's data fix for IBKR's cash, its one option proved to close the difference, and the
+ * condition is still open, the fix waiting.
+ */
+function assertIbkrFixWaits(morning: Ymd, problem: (why: string) => Error): void {
+  const cash = accountOrNull(() => brokerCashAccountIdIn("ibkr", "usd"));
+  if (cash == null) return;
+  const key = brokerBalanceConditionKey(cash, "usd");
+  const ids = db.prepare(`SELECT id FROM condition_findings WHERE condition_key = ? ORDER BY id`).all(key) as { id: number }[];
+  const [only, ...more] = ids;
+  if (only == null || more.length > 0) throw problem(`expected one finding on ${key}, found ${ids.length}`);
+  const f = findingById(only.id);
+  const made = chileWallClockAt(new Date(`${f.created_at.replace(" ", "T")}Z`)).ymd;
+  if (made !== morning) throw problem(`${key}'s finding was made on ${made}, not the morning of ${morning}`);
+  if (f.verdict !== "data_fix") throw problem(`${key}'s finding is ${f.verdict}, not data_fix`);
+  const [option, ...others] = f.options;
+  if (option == null || others.length > 0 || option.actions.length !== 1 || option.proof?.within_tolerance !== true) {
+    throw problem(`${key}'s finding does not carry one proved option that closes the difference`);
+  }
+  if (openEpisode(key)?.episode_message_id !== f.episode_message_id) throw problem(`${key} is no longer open: its fix should be waiting`);
 }

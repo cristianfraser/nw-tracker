@@ -4,6 +4,7 @@
  * differences as structured problems beside the text the step prints.
  */
 import { z } from "zod";
+import type { CashCheckedBroker } from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { db } from "../db.js";
 import { currentAppMessageJobId } from "../appMessages.js";
@@ -49,7 +50,7 @@ const problemsSchema = z.array(brokerListProblemSchema);
 
 /** Records one applied list. Runs inside the receiver's transaction, so a dry run stores nothing. */
 export function recordBrokerListCompare(row: {
-  broker: "fintual" | "racional";
+  broker: CashCheckedBroker;
   readAt: string;
   list: unknown;
   problems: BrokerListProblem[];
@@ -69,7 +70,7 @@ export function recordBrokerListCompare(row: {
 
 export type BrokerListCompareRow = {
   id: number;
-  broker: "fintual" | "racional";
+  broker: CashCheckedBroker;
   read_at: string;
   job_id: number | null;
   list_json: string | null;
@@ -80,7 +81,7 @@ export type BrokerListCompareRow = {
 };
 
 /** The newest compares of a broker, newest first. */
-export function latestBrokerListCompares(broker: "fintual" | "racional", limit: number): BrokerListCompareRow[] {
+export function latestBrokerListCompares(broker: CashCheckedBroker, limit: number): BrokerListCompareRow[] {
   const rows = db
     .prepare(
       `SELECT id, broker, read_at, job_id, list_json, problems_json, written, clean, created_at

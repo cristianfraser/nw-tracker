@@ -8,7 +8,7 @@
  * {@link pairDividendPayout}. A new broker is a new adapter.
  */
 import { minorAmountSql } from "./moneySql.js";
-import { daysBetweenIso, type BrokerNotificationPlanRow } from "nw-tracker-contracts";
+import { daysBetweenIso, type BrokerNotificationPlanRow, type CashCheckedBroker } from "nw-tracker-contracts";
 import { accountIdForEquityTicker, accountsWithEquityTicker } from "./accountEquityTicker.js";
 import { chileCalendarAddDays } from "./chileDate.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
@@ -40,7 +40,7 @@ function brokerCashAccountId(broker: BrokerSlug, currency: BrokerCurrency): numb
  * A broker's cash account in any currency, by its declared role (`broker_cash`
  * `<broker>|<currency>`); throws when the broker holds no cash account in it.
  */
-export function brokerCashAccountIdIn(broker: BrokerSlug, currency: string): number {
+export function brokerCashAccountIdIn(broker: CashCheckedBroker, currency: string): number {
   return accountWithRole("broker_cash", `${broker}|${currency}`);
 }
 

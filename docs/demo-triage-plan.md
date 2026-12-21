@@ -1,8 +1,8 @@
 # Condition triage on the hosted demo
 
-Status: phase 1 in progress (2026-12-20): S2 and S6 built, nothing committed. S1 and S5 are not buildable as planned: `rulesFinding` decides only for broker `fintual`, the demo holds `broker_cash` `racional|usd` and `ibkr|usd` only, and the demo gets no Fintual account (decided 2026-12-20, §7.2). They need another scenario whose rule proposes a fix with actions on accounts the demo has. S4 not built.
+Status: phase 1 in progress (2026-12-20): S2 and S6 committed (a387daa40); S1 built on IBKR, not committed. S5 (the ladder) and S4 not built.
 
-What a visitor sees after S2 and S6: every finding sits on a resolved condition (a transient finding is short-lived by nature), so «Needs attention» lists none; the triage jobs show in the job list with the conditions they took up, the last one near the end of the 20 most recent jobs, where a day with more mail runs can push it out. The open, actionable finding comes with S1.
+What a visitor sees: S1 is the one open condition with a finding — «Broker cash differs from the app» on IBKR USD, its finding the coded rule's fix (book the listed interest), proved to close the difference. Its buttons stay hidden until phase 2. S2's finding sits on a resolved condition; the triage jobs show in the job list with the conditions they took up.
 
 ## Goal
 
@@ -173,6 +173,6 @@ the stored answer (one of its choices), the follow-up finding and the condition 
    answered thread (read-only), or insert a canned follow-up from the fixture? The last means a
    demo-only branch in the answers route; recommendation: read-only thread first, decide after
    phase 3.
-2. **S1's account**: decided 2026-12-20, no Fintual account in the demo. S1 and S5 need a fix-proposing rule on the demo's own accounts (a Racional or IBKR listed-movement rule, or another family's data fix), or are dropped.
+2. **S1's account**: decided 2026-12-20: no Fintual account in the demo; S1 is on IBKR. IBKR joined the brokers the cash check and the list compare name (`CASH_CHECKED_BROKERS` in the contracts, migration 463 rebuilding `broker_balance_reads` and `broker_list_compares` for their CHECKs), and the `broker.listed_missing` rule books from any broker the rules know a wallet of (`listedAccountsByBroker`: Fintual, IBKR; Racional's list is booked by its crawl). IBKR has no feeder: the demo writes its reads and its list compare (`demoData/ibkrCashStory.ts`): an agreeing read four nights back, a credit-interest adjustment IBKR states three nights back that the ledger lacks, the same difference a second read two nights back (the condition raised, the list compared), and the next morning's pick stores the proved fix; `assertDemoTriageStory` fails the build unless it is there and the condition still open. The credit is not in the story, so no invariant or tax pass moves. Applying the fix confirms on IBKR's next read (no unit to re-run).
 3. **A code-fix review** (kind `code`, a branch and a diff) for S4: showable from a committed diff, but
    the diff would go stale as the code moves. Recommendation: code pointers only.

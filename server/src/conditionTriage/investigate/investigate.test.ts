@@ -16,6 +16,7 @@ import { recordBrokerListCompare, type BrokerListProblem } from "../brokerListCo
 import { scrubAnswers, scrubText, withoutAnswered } from "./answers.js";
 import { buildTriageBundle, sliceRefs } from "./bundle.js";
 import { explainSlice, rulesFinding } from "./explain.js";
+import { rulesTriage } from "./rulesTriage.js";
 import { plantedLeaks } from "./leakCheck.js";
 import { mapFinding, ModelAnswerRefused, resolveText } from "./mapBack.js";
 import type { ModelFinding } from "./modelAnswer.js";
@@ -138,10 +139,13 @@ describe("the broker.listed_missing rule on the wallet's balance", () => {
     expect(slice.family).toBe("broker-balance:");
     const explanation = explainSlice(slice);
     expect(explanation.class).toBe("listed_missing");
-    const draft = rulesFinding(slice, explanation, { wallet, pesoBalance: null })?.draft;
+    const draft = rulesFinding(slice, explanation, { fintual: { broker: "fintual", wallet, pesoBalance: null } })?.draft;
     const option = draft?.options[0];
     if (option == null) throw new Error("no option");
-    expect(option.actions[0]).toMatchObject({ account_id: wallet, body: { flow_kind: "savings_earnings" } });
+    expect(option.actions[0]).toMatchObject({ account_id: wallet, body: { flow_kind: "savings_earnings", note: expect.stringContaining("import:fintual-wallet|") } });
+    expect(draft?.summary).toMatch(/^Fintual's list has an interest on 2097-03-25/);
+    // A broker whose list the rules do not book from (none named for it) gets no rule.
+    expect(rulesFinding(slice, explanation, {})).toBeNull();
     const proved = proveOption(key, option);
     expect(proved.refusal).toBeNull();
     expect(proved.proof?.within_tolerance).toBe(true);
@@ -150,7 +154,40 @@ describe("the broker.listed_missing rule on the wallet's balance", () => {
     const withdrawn = { ...slice, list_problems: slice.list_problems.map((p) => ({ ...p, problem: listedCash("withdrawal", 1.83, "2097-03-25") })) };
     const flipped = { ...withdrawn, diff: 1.83 };
     expect(explainSlice(flipped).class).toBe("listed_missing");
-    expect(rulesFinding(flipped, explainSlice(flipped), { wallet, pesoBalance: null })).toBeNull();
+    expect(rulesFinding(flipped, explainSlice(flipped), { fintual: { broker: "fintual", wallet, pesoBalance: null } })).toBeNull();
+  });
+});
+
+describe("the listed_missing rule on IBKR", () => {
+  it("books IBKR's listed interest on its own cash account, under its own list's note", () => {
+    const ibkr = account("cash_eqs__cash_savings__broker_usd__usd", "IBKR USD");
+    db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'ibkr|usd')`).run(ibkr);
+    insertMovement({ accountId: ibkr, amount: 200, currency: "usd", occurredOn: "2097-03-01", flowKind: "deposit" }); // convention-ok: IBKR's cash account is in dollars
+    const stated = brokerCashLedgerBalance(ibkr, "usd", READ_DAY) + 4.12; // convention-ok: IBKR's cash account is in dollars
+    for (let i = 0; i < 2; i++) {
+      minute += 1;
+      const at = `${READ_DAY}T12:${String(minute).padStart(2, "0")}:00-03:00`;
+      applyBrokerBalances(
+        brokerBalancesKind.payload.parse({ broker: "ibkr", read_at: at, balances: [{ currency: "usd", cash: stated, stated: {}, stated_at: null }] }), // convention-ok: IBKR's cash account is in dollars
+        "vitest-triage-investigate"
+      );
+    }
+    const base = listedCash("interest", 4.12, "2097-03-26");
+    if (base.listed == null) throw new Error("listedCash lists a movement");
+    const problem: BrokerListProblem = { ...base, listed: { ...base.listed, list_id: "vitest-ibkr-interest" } };
+    recordBrokerListCompare({ broker: "ibkr", readAt: `${READ_DAY}T12:59:00-03:00`, list: null, problems: [problem], written: 0 });
+    const key = brokerBalanceConditionKey(ibkr, "usd"); // convention-ok: IBKR's cash account is in dollars
+
+    const r = rulesTriage(key, 30, new Date(`${READ_DAY}T15:00:00-03:00`));
+    db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key);
+    expect(r.draft?.verdict).toBe("data_fix");
+    expect(r.draft?.summary).toMatch(/^IBKR's list has an interest on 2097-03-26/);
+    const option = r.draft?.options[0];
+    expect(option?.actions[0]).toMatchObject({
+      account_id: ibkr,
+      body: { flow_kind: "savings_earnings", note: expect.stringContaining("import:ibkr-list|vitest-ibkr-interest") },
+    });
+    expect(option?.proof?.within_tolerance).toBe(true);
   });
 });
 
@@ -175,7 +212,7 @@ describe("the broker.listed_missing rule", () => {
 
     const explanation = explainSlice(slice);
     expect(explanation.class).toBe("listed_missing");
-    const draft = rulesFinding(slice, explanation, { wallet, pesoBalance: null })?.draft;
+    const draft = rulesFinding(slice, explanation, { fintual: { broker: "fintual", wallet, pesoBalance: null } })?.draft;
     expect(draft?.model).toBe("rules");
     expect(draft?.disclosure).toBe("none");
     const option = draft?.options[0];
@@ -265,7 +302,7 @@ describe("the synthetic reproduction", () => {
     };
     const draft = mapFinding(answer, {
       real,
-      fintual: { wallet, pesoBalance: null },
+      fintual: { broker: "fintual", wallet, pesoBalance: null },
       reproduction: { seed: 1, real_signature: verified.real_signature, synthetic_signature: verified.synthetic_signature, differs_in: [], widened: false },
       model: "opus",
     });

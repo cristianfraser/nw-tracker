@@ -2,6 +2,7 @@
  * `broker-balance:<account>:<currency>` (docs/condition-triage-plan.md §2.3): a broker's stated cash
  * against the ledger's. Tier `rules`: no synthesizer yet (docs/everything-attention-plan.md §4.4).
  */
+import { CASH_CHECKED_BROKERS } from "nw-tracker-contracts";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { brokerCashLedgerBalance } from "../../brokerBalances.js";
 import { chileWallClockAt } from "../../chileDate.js";
@@ -32,12 +33,12 @@ function judgeBrokerBalance(key: string): JudgeReading {
 /** The broker whose cash account in `currency` is `accountId`. */
 function brokerOfCashAccount(accountId: number, currency: string): Broker {
   const rows = db
-    .prepare(`SELECT param FROM account_roles WHERE role = 'broker_cash' AND account_id = ? AND param IN (?, ?)`)
-    .all(accountId, `fintual|${currency}`, `racional|${currency}`) as { param: string }[];
+    .prepare(`SELECT param FROM account_roles WHERE role = 'broker_cash' AND account_id = ? AND param LIKE ?`)
+    .all(accountId, `%|${currency}`) as { param: string }[];
   const only = rows.length === 1 ? rows[0] : undefined;
   if (!only) throw new Error(`slice: account ${accountId} is the ${currency} cash of ${rows.length} brokers`);
-  const broker = only.param.split("|")[0];
-  if (broker !== "fintual" && broker !== "racional") throw new Error(`slice: unknown broker ${only.param}`);
+  const broker = CASH_CHECKED_BROKERS.find((b) => `${b}|${currency}` === only.param);
+  if (broker == null) throw new Error(`slice: unknown broker ${only.param}`);
   return broker;
 }
 
@@ -128,7 +129,7 @@ function balanceSlice(key: string, windowDays: number): BalanceSlice {
 
 export const brokerBalanceFamily = {
   cutSlice: balanceSlice,
-  explain: (slice: BalanceSlice, ctx: RulesContext) => (ctx.fintual == null ? null : rulesFinding(slice, explainSlice(slice), ctx.fintual, ctx.answers)),
+  explain: (slice: BalanceSlice, ctx: RulesContext) => rulesFinding(slice, explainSlice(slice), ctx.listed, ctx.answers),
   missingEvidence: "Deciding it needs a coded rule for this case: the family has no synthesizer yet, so nothing is sent to the model.",
   judge: judgeBrokerBalance,
 } satisfies TriageFamilyModule<BalanceSlice>;

@@ -4,7 +4,7 @@
  * mail the importers never booked (or booked twice) leaves the ledger off the broker's own figure.
  *
  * Each read is recorded with its verdict (`broker_balance_reads`): the ledger of the broker's cash
- * account (`brokerAdapter(broker).cashAccountId`) at the Chile day of the read, through the display
+ * account (`brokerCashAccountIdIn`: its `broker_cash` role) at the Chile day of the read, through the display
  * readers (every row known by today counts), equal to the broker's figure to the currency's coin.
  * Mails trail the broker by minutes to hours, so one differing read proves nothing: a difference
  * notifies once it stood for two reads in a row unchanged (under {@link brokerBalanceConditionKey},
@@ -17,7 +17,7 @@
  */
 import { settleFixOutcomes } from "./conditionTriage/ladder.js";
 import type { BrokerBalancesApplyDetails, BrokerBalancesPayload, BrokerBalanceVerdict } from "nw-tracker-contracts";
-import { brokerAdapter } from "./brokerAdapter.js";
+import { brokerCashAccountIdIn } from "./brokerAdapter.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { clpCashBalanceClpAt } from "./clpCashAccounts.js";
 import { db } from "./db.js";
@@ -85,7 +85,6 @@ function openWithdrawals(broker: string, currency: string): BrokerBalanceVerdict
  * rolls back the rows and the notifications with it.
  */
 export function applyBrokerBalances(payload: BrokerBalancesPayload, sourceRef: string): BrokerBalancesApplyDetails {
-  const adapter = brokerAdapter(payload.broker);
   const ymd = chileWallClockAt(new Date(payload.read_at)).ymd;
   const previousOf = db.prepare(
     `SELECT status, diff, streak, list_compared_at FROM broker_balance_reads
@@ -99,7 +98,7 @@ export function applyBrokerBalances(payload: BrokerBalancesPayload, sourceRef: s
   const verdicts: BrokerBalanceVerdict[] = [];
   for (const b of payload.balances) {
     const currency = pesosOrDollars(b.currency, `broker.balances (${payload.broker})`);
-    const accountId = adapter.cashAccountId(currency);
+    const accountId = brokerCashAccountIdIn(payload.broker, currency);
     const name = (db.prepare(`SELECT name FROM accounts WHERE id = ?`).get(accountId) as { name: string }).name;
     const brokerCash = roundToCurrency(b.cash, currency);
     const ledger = brokerCashLedgerBalance(accountId, currency, ymd);

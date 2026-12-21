@@ -5,8 +5,7 @@
  * far each is triaged is the contracts' `TRIAGE_FAMILY_SPECS`; `families/index.ts` maps a family to
  * its module.
  */
-import type { FintualListedAccounts } from "../../fintualWalletListApply.js";
-import type { KeyAnswer, RulesFinding } from "../investigate/explain.js";
+import type { KeyAnswer, ListedAccountsByBroker, RulesFinding } from "../investigate/explain.js";
 import type { Synthesis } from "../investigate/synthesize.js";
 
 export type JudgeReading = {
@@ -18,15 +17,15 @@ export type JudgeReading = {
 };
 
 /**
- * What the rules may read besides the slice: the user's answers on the key, the Fintual accounts a
- * listed movement books on, and the instant the triage looks (its «today»: never the wall clock, so
+ * What the rules may read besides the slice: the user's answers on the key, per broker the accounts
+ * a listed movement books on, and the instant the triage looks (its «today»: never the wall clock, so
  * a run replayed as of another day — the demo's generated history — reads that day).
  */
 export type RulesContext = {
   now: Date;
   answers: readonly KeyAnswer[];
-  /** Null when the database has no Fintual wallet. */
-  fintual: Omit<FintualListedAccounts, "stock"> | null;
+  /** A broker is absent when the database has no wallet of it, or its list books nothing by rule. */
+  listed: ListedAccountsByBroker;
 };
 
 export type TriageFamilyModule<S> = {

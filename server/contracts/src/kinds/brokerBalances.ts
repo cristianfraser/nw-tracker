@@ -23,6 +23,14 @@ export const brokerBalanceSchema = z
 export type BrokerBalance = z.infer<typeof brokerBalanceSchema>;
 
 /**
+ * The brokers whose stated cash is held to a cash ledger: each has a `broker_cash`
+ * `<broker>|<currency>` account. IBKR has no feeder in the app yet; its reads and list compares are
+ * the demo's (docs/demo-triage-plan.md §3).
+ */
+export const CASH_CHECKED_BROKERS = ["fintual", "racional", "ibkr"] as const;
+export type CashCheckedBroker = (typeof CASH_CHECKED_BROKERS)[number];
+
+/**
  * The cash a broker states the account holds right now, per currency (Fintual's dollar wallet and
  * peso balance, Racional's dollar cash). A statement of fact read after the broker's movements were
  * imported in the same run: the server records it and checks it against the broker's cash ledger.
@@ -35,7 +43,7 @@ export const brokerBalancesKind = defineIngestKind({
   ref: "read",
   payload: z
     .object({
-      broker: z.enum(["fintual", "racional"]),
+      broker: z.enum(CASH_CHECKED_BROKERS),
       read_at: z.iso.datetime({ offset: true }),
       balances: z
         .array(brokerBalanceSchema)
@@ -80,6 +88,6 @@ export type BrokerBalanceVerdict = {
 
 /** `details` of an applied `broker.balances`. */
 export type BrokerBalancesApplyDetails = {
-  broker: "fintual" | "racional";
+  broker: CashCheckedBroker;
   verdicts: BrokerBalanceVerdict[];
 };

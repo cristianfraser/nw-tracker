@@ -10,7 +10,7 @@
  */
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import type { TriageEvidence, TriageOption, TriageReproduction } from "nw-tracker-contracts/requests/conditionFindings";
-import type { FintualListedAccounts } from "../../fintualWalletListApply.js";
+import type { ListedAccounts } from "../../fintualWalletListApply.js";
 import { listedMissingAction, type FindingDraft } from "./explain.js";
 import { sliceRefs } from "./bundle.js";
 import { MODEL_REF, type ModelFinding } from "./modelAnswer.js";
@@ -30,7 +30,7 @@ export function resolveText(text: string, describe: (ref: string) => string, wha
 export type MapContext = {
   real: ConditionSlice;
   /** The Fintual wallet and peso balance (a listed booking's legs); null on a broker with no list import. */
-  fintual: Omit<FintualListedAccounts, "stock"> | null;
+  fintual: Omit<ListedAccounts, "stock"> | null;
   /** The verified reproduction the model saw; null when it saw the real slice (`disclosure: "real"`, §2.5). */
   reproduction: TriageReproduction | null;
   model: string;

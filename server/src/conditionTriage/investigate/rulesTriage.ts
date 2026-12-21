@@ -6,11 +6,11 @@
  */
 import { optionProofCloses } from "nw-tracker-contracts/triageActions";
 import type { TriageOption } from "nw-tracker-contracts/requests/conditionFindings";
-import { accountOrNull, fintualClpBalanceAccountId, fintualUsdAccountId } from "../../brokerAdapter.js";
+import { accountOrNull, brokerCashAccountIdIn, fintualClpBalanceAccountId, fintualUsdAccountId } from "../../brokerAdapter.js";
 import { proveOption } from "../apply.js";
 import { familyRules } from "../families/index.js";
 import { answersOfKey, findingById } from "../findings.js";
-import type { FindingDraft, KeyAnswer } from "./explain.js";
+import type { FindingDraft, KeyAnswer, ListedAccountsByBroker } from "./explain.js";
 
 /** The user's answers on a key, each with the text of the question it answers (§3.6). */
 export function keyAnswers(key: string): KeyAnswer[] {
@@ -33,6 +33,20 @@ export function proveOptions(key: string, options: readonly TriageOption[]): { o
   return { options: proved, refusals };
 }
 
+/**
+ * The brokers whose movement list the rules book from, with the accounts it books on: Fintual's
+ * dollar wallet and peso balance, IBKR's dollar cash. Racional is left out: its list is booked by
+ * its own crawl import. A broker the database has no wallet of is absent.
+ */
+export function listedAccountsByBroker(): ListedAccountsByBroker {
+  const out: ListedAccountsByBroker = {};
+  const fintual = accountOrNull(fintualUsdAccountId);
+  if (fintual != null) out.fintual = { broker: "fintual", wallet: fintual, pesoBalance: accountOrNull(fintualClpBalanceAccountId) };
+  const ibkr = accountOrNull(() => brokerCashAccountIdIn("ibkr", "usd"));
+  if (ibkr != null) out.ibkr = { broker: "ibkr", wallet: ibkr, pesoBalance: null };
+  return out;
+}
+
 export type RulesTriage = {
   /** The rules' finding, its fixes proved; null when no rule decides or a fix's proof does not close. */
   draft: FindingDraft | null;
@@ -45,8 +59,7 @@ export type RulesTriage = {
 /** The family's coded rules on the key as of `now`. The rules post only a fix their proof closes; anything less goes on (to the reproduction, or no finding). */
 export function rulesTriage(key: string, windowDays: number, now: Date): RulesTriage {
   const answers = keyAnswers(key);
-  const wallet = accountOrNull(fintualUsdAccountId);
-  const r = familyRules(key, windowDays, { now, answers, fintual: wallet == null ? null : { wallet, pesoBalance: accountOrNull(fintualClpBalanceAccountId) } });
+  const r = familyRules(key, windowDays, { now, answers, listed: listedAccountsByBroker() });
   let draft = r.rules?.draft ?? null;
   if (draft != null) {
     const proved = proveOptions(key, draft.options);
