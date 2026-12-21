@@ -2,7 +2,8 @@
 .root {
   display: flex;
   flex-direction: column;
-  font-size: var(--font-size-card-meta);
+  /* Well below the card's meta text, so the balance above stays the figure that reads first. */
+  font-size: 0.56rem;
 }
 
 .row {
@@ -12,6 +13,8 @@
   gap: 0.5rem;
   /* A whole pixel, past its numbers' 15.5 (see base.css `h2`). */
   min-height: 1rem;
+  /* The figures are smaller than the row: a line box as tall as it centres them in it. */
+  line-height: 1rem;
 }
 
 /* Lifetime total row: present but visually secondary to the period rows above it. */
@@ -71,7 +74,7 @@
 }
 
 .amountEmpty {
-  font-size: var(--font-size-card-meta);
+  font-size: inherit;
 }
 
 .delta {
@@ -143,6 +146,18 @@
   font-size: 0.8em;
 }
 
+/* In the metric rows the chip is sized from the card's meta text, not the row (which is smaller),
+   a little under the balance row's day chip. */
+.root .chip {
+  font-size: calc(var(--font-size-card-meta) * 0.81);
+  /* Its own line, not the row's tall one: the pill hugs its text. */
+  line-height: 1.15;
+}
+
+.root .both > .chip {
+  font-size: calc(var(--font-size-card-meta) * 0.68);
+}
+
 /* The % chip (B2): unsigned, its text and pill coloured by direction (the `--chip-*` tokens). */
 .chip {
   display: inline-flex;
@@ -186,6 +201,7 @@
   gap: 0.4rem;
   /* The desktop metric row's height (`.row`): a re-layout, not a restyle. */
   min-height: 1rem;
+  line-height: 1rem;
 }
 
 /* The change at the card's right edge, like desktop's P/L column. */
@@ -198,5 +214,5 @@
 .phoneKey {
   min-width: 2.6rem;
   color: var(--muted);
-  font-size: var(--font-size-card-meta);
+  font-size: inherit;
 }
