@@ -35,6 +35,7 @@
       "import:fintual-wallet --apply",
       "import:racional-emails --apply",
       "fetch:holiday-calendars",
+      "fetch:fintual-catalog",
       "backup:db-mail",
       "import:santander-statements --apply",
       "server-task ledger_integrity_check",
@@ -82,6 +83,7 @@
       "broker-imports: Fintual wallet interest (apply)",
       "broker-imports: Racional e-mail movements (apply)",
       "holiday-calendars: Holiday calendars",
+      "fintual-catalog: Fintual catalog",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
       "ledger-integrity: Ledger integrity check",
@@ -290,6 +292,13 @@
         "outcome": "ran"
       },
       {
+        "id": "fintual-catalog",
+        "label": "Fintual catalog",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
         "id": "db-backup-mail",
         "label": "Database backup mail",
         "stage": "close",
@@ -321,6 +330,7 @@
           "afc",
           "payslips",
           "holiday-calendars",
+          "fintual-catalog",
           "db-backup-mail"
         ],
         "outcome": "ran"
@@ -401,6 +411,7 @@
       "import:previred-indicators",
       "import:payroll-liquidaciones --no-strict",
       "fetch:holiday-calendars",
+      "fetch:fintual-catalog",
       "backup:db-mail",
       "import:santander-statements --apply",
       "server-task ledger_integrity_check",
@@ -455,6 +466,7 @@
       "payslips: payroll parameters",
       "payslips: import payslips",
       "holiday-calendars: Holiday calendars",
+      "fintual-catalog: Fintual catalog",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
       "ledger-integrity: Ledger integrity check",
@@ -639,6 +651,13 @@
         "outcome": "ran"
       },
       {
+        "id": "fintual-catalog",
+        "label": "Fintual catalog",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
         "id": "db-backup-mail",
         "label": "Database backup mail",
         "stage": "close",
@@ -670,6 +689,7 @@
           "afc",
           "payslips",
           "holiday-calendars",
+          "fintual-catalog",
           "db-backup-mail"
         ],
         "outcome": "ran"
@@ -750,6 +770,7 @@
       "import:previred-indicators",
       "import:payroll-liquidaciones --no-strict",
       "fetch:holiday-calendars",
+      "fetch:fintual-catalog",
       "backup:db-mail",
       "import:santander-statements --apply",
       "server-task ledger_integrity_check",
@@ -804,6 +825,7 @@
       "payslips: payroll parameters",
       "payslips: import payslips",
       "holiday-calendars: Holiday calendars",
+      "fintual-catalog: Fintual catalog",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
       "ledger-integrity: Ledger integrity check",
@@ -988,6 +1010,13 @@
         "outcome": "ran"
       },
       {
+        "id": "fintual-catalog",
+        "label": "Fintual catalog",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
         "id": "db-backup-mail",
         "label": "Database backup mail",
         "stage": "close",
@@ -1019,6 +1048,7 @@
           "afc",
           "payslips",
           "holiday-calendars",
+          "fintual-catalog",
           "db-backup-mail"
         ],
         "outcome": "ran"
@@ -1101,6 +1131,7 @@
       "import:previred-indicators",
       "import:payroll-liquidaciones --no-strict",
       "fetch:holiday-calendars",
+      "fetch:fintual-catalog",
       "backup:db-mail",
       "import:santander-statements --apply",
       "server-task ledger_integrity_check",
@@ -1157,6 +1188,7 @@
       "payslips: payroll parameters",
       "payslips: import payslips",
       "holiday-calendars: Holiday calendars",
+      "fintual-catalog: Fintual catalog",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
       "ledger-integrity: Ledger integrity check",
@@ -1335,6 +1367,13 @@
         "outcome": "ran"
       },
       {
+        "id": "fintual-catalog",
+        "label": "Fintual catalog",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
         "id": "db-backup-mail",
         "label": "Database backup mail",
         "stage": "close",
@@ -1366,6 +1405,7 @@
           "afc",
           "payslips",
           "holiday-calendars",
+          "fintual-catalog",
           "db-backup-mail"
         ],
         "outcome": "ran"
@@ -1446,6 +1486,7 @@
       "import:previred-indicators",
       "import:payroll-liquidaciones --no-strict",
       "fetch:holiday-calendars",
+      "fetch:fintual-catalog",
       "backup:db-mail",
       "import:santander-statements --apply",
       "server-task ledger_integrity_check",
@@ -1500,6 +1541,7 @@
       "payslips: payroll parameters",
       "payslips: import payslips",
       "holiday-calendars: Holiday calendars",
+      "fintual-catalog: Fintual catalog",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
       "ledger-integrity: Ledger integrity check",
@@ -1684,6 +1726,13 @@
         "outcome": "ran"
       },
       {
+        "id": "fintual-catalog",
+        "label": "Fintual catalog",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
         "id": "db-backup-mail",
         "label": "Database backup mail",
         "stage": "close",
@@ -1715,6 +1764,7 @@
           "afc",
           "payslips",
           "holiday-calendars",
+          "fintual-catalog",
           "db-backup-mail"
         ],
         "outcome": "ran"
@@ -1791,6 +1841,7 @@
       "import:previred-indicators",
       "import:payroll-liquidaciones --no-strict",
       "fetch:holiday-calendars",
+      "fetch:fintual-catalog",
       "backup:db-mail",
       "import:santander-statements --apply",
       "server-task ledger_integrity_check",
@@ -1841,6 +1892,7 @@
       "payslips: payroll parameters",
       "payslips: import payslips",
       "holiday-calendars: Holiday calendars",
+      "fintual-catalog: Fintual catalog",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
       "ledger-integrity: Ledger integrity check",
@@ -2043,6 +2095,13 @@
         "outcome": "ran"
       },
       {
+        "id": "fintual-catalog",
+        "label": "Fintual catalog",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
         "id": "db-backup-mail",
         "label": "Database backup mail",
         "stage": "close",
@@ -2074,6 +2133,7 @@
           "afc",
           "payslips",
           "holiday-calendars",
+          "fintual-catalog",
           "db-backup-mail"
         ],
         "outcome": "ran"
@@ -2154,6 +2214,7 @@
       "import:previred-indicators",
       "import:payroll-liquidaciones --no-strict",
       "fetch:holiday-calendars",
+      "fetch:fintual-catalog",
       "backup:db-mail",
       "import:santander-statements --apply",
       "server-task ledger_integrity_check",
@@ -2208,6 +2269,7 @@
       "payslips: payroll parameters",
       "payslips: import payslips",
       "holiday-calendars: Holiday calendars",
+      "fintual-catalog: Fintual catalog",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
       "ledger-integrity: Ledger integrity check",
@@ -2392,6 +2454,13 @@
         "outcome": "ran"
       },
       {
+        "id": "fintual-catalog",
+        "label": "Fintual catalog",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
         "id": "db-backup-mail",
         "label": "Database backup mail",
         "stage": "close",
@@ -2423,6 +2492,7 @@
           "afc",
           "payslips",
           "holiday-calendars",
+          "fintual-catalog",
           "db-backup-mail"
         ],
         "outcome": "ran"
@@ -2503,6 +2573,7 @@
       "import:previred-indicators",
       "import:payroll-liquidaciones --no-strict",
       "fetch:holiday-calendars",
+      "fetch:fintual-catalog",
       "backup:db-mail",
       "import:santander-statements --apply",
       "server-task ledger_integrity_check",
@@ -2557,6 +2628,7 @@
       "payslips: payroll parameters",
       "payslips: import payslips",
       "holiday-calendars: Holiday calendars",
+      "fintual-catalog: Fintual catalog",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
       "ledger-integrity: Ledger integrity check",
@@ -2741,6 +2813,13 @@
         "outcome": "ran"
       },
       {
+        "id": "fintual-catalog",
+        "label": "Fintual catalog",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
         "id": "db-backup-mail",
         "label": "Database backup mail",
         "stage": "close",
@@ -2772,6 +2851,7 @@
           "afc",
           "payslips",
           "holiday-calendars",
+          "fintual-catalog",
           "db-backup-mail"
         ],
         "outcome": "ran"
@@ -2844,6 +2924,7 @@
       "import:fintual-wallet --apply",
       "import:racional-emails --apply",
       "fetch:holiday-calendars",
+      "fetch:fintual-catalog",
       "backup:db-mail",
       "import:santander-statements --apply",
       "server-task ledger_integrity_check",
@@ -2891,6 +2972,7 @@
       "broker-imports: Fintual wallet interest (apply)",
       "broker-imports: Racional e-mail movements (apply)",
       "holiday-calendars: Holiday calendars",
+      "fintual-catalog: Fintual catalog",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
       "ledger-integrity: Ledger integrity check",
@@ -3105,6 +3187,13 @@
         "outcome": "ran"
       },
       {
+        "id": "fintual-catalog",
+        "label": "Fintual catalog",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
         "id": "db-backup-mail",
         "label": "Database backup mail",
         "stage": "close",
@@ -3136,6 +3225,7 @@
           "afc",
           "payslips",
           "holiday-calendars",
+          "fintual-catalog",
           "db-backup-mail"
         ],
         "outcome": "ran"
@@ -3204,6 +3294,7 @@
       "import:racional-emails",
       "import:racional-movements",
       "fetch:holiday-calendars --dry-run",
+      "fetch:fintual-catalog --dry-run",
       "backup:db-mail --dry-run",
       "import:santander-statements",
       "server-task ledger_integrity_check --dry-run",
@@ -3247,6 +3338,7 @@
       "broker-imports: Racional e-mail movements (dry run)",
       "racional: Racional movements (dry run)",
       "holiday-calendars: Holiday calendars (dry run)",
+      "fintual-catalog: Fintual catalog (dry run)",
       "db-backup-mail: Database backup mail (dry run)",
       "statement-json: Santander statements (report only)",
       "ledger-integrity: Ledger integrity check (dry run)",
@@ -3455,6 +3547,13 @@
         "outcome": "ran"
       },
       {
+        "id": "fintual-catalog",
+        "label": "Fintual catalog",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
         "id": "db-backup-mail",
         "label": "Database backup mail",
         "stage": "close",
@@ -3486,6 +3585,7 @@
           "afc",
           "payslips",
           "holiday-calendars",
+          "fintual-catalog",
           "db-backup-mail"
         ],
         "outcome": "ran"
@@ -3560,6 +3660,7 @@
       "import:previred-indicators",
       "import:payroll-liquidaciones --no-strict",
       "fetch:holiday-calendars",
+      "fetch:fintual-catalog",
       "backup:db-mail",
       "import:santander-statements --apply",
       "server-task ledger_integrity_check",
@@ -3616,6 +3717,7 @@
       "payslips: payroll parameters",
       "payslips: import payslips",
       "holiday-calendars: Holiday calendars",
+      "fintual-catalog: Fintual catalog",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
       "ledger-integrity: Ledger integrity check",
@@ -3794,6 +3896,13 @@
         "outcome": "ran"
       },
       {
+        "id": "fintual-catalog",
+        "label": "Fintual catalog",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
         "id": "db-backup-mail",
         "label": "Database backup mail",
         "stage": "close",
@@ -3825,6 +3934,7 @@
           "afc",
           "payslips",
           "holiday-calendars",
+          "fintual-catalog",
           "db-backup-mail"
         ],
         "outcome": "ran"
@@ -3874,6 +3984,7 @@
       "fetch:buk-payslip-mails",
       "fetch:buk-payslips --unless-read=2030-09",
       "fetch:emails",
+      "fetch:fintual-catalog",
       "fetch:fintual-docs",
       "fetch:holiday-calendars",
       "fetch:lider-bci --retry-turnstile",
@@ -3963,6 +4074,7 @@
       "payslips: payroll parameters",
       "payslips: import payslips",
       "holiday-calendars: Holiday calendars",
+      "fintual-catalog: Fintual catalog",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
       "ledger-integrity: Ledger integrity check",
@@ -4141,6 +4253,13 @@
         "outcome": "ran"
       },
       {
+        "id": "fintual-catalog",
+        "label": "Fintual catalog",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
         "id": "db-backup-mail",
         "label": "Database backup mail",
         "stage": "close",
@@ -4172,6 +4291,7 @@
           "afc",
           "payslips",
           "holiday-calendars",
+          "fintual-catalog",
           "db-backup-mail"
         ],
         "outcome": "ran"
@@ -4221,6 +4341,7 @@
       "fetch:buk-payslip-mails",
       "fetch:buk-payslips --unless-read=2030-09",
       "fetch:emails",
+      "fetch:fintual-catalog",
       "fetch:fintual-docs",
       "fetch:holiday-calendars",
       "fetch:lider-bci --retry-turnstile",
@@ -4310,6 +4431,7 @@
       "payslips: payroll parameters",
       "payslips: import payslips",
       "holiday-calendars: Holiday calendars",
+      "fintual-catalog: Fintual catalog",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
       "ledger-integrity: Ledger integrity check",
@@ -4488,6 +4610,13 @@
         "outcome": "ran"
       },
       {
+        "id": "fintual-catalog",
+        "label": "Fintual catalog",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      },
+      {
         "id": "db-backup-mail",
         "label": "Database backup mail",
         "stage": "close",
@@ -4519,6 +4648,7 @@
           "afc",
           "payslips",
           "holiday-calendars",
+          "fintual-catalog",
           "db-backup-mail"
         ],
         "outcome": "ran"
@@ -5069,6 +5199,29 @@
       {
         "id": "holiday-calendars",
         "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo fintual-catalog": {
+    "calls": [
+      "fetch:fintual-catalog"
+    ],
+    "notes": [],
+    "labels": [
+      "fintual-catalog: Fintual catalog"
+    ],
+    "units": [
+      {
+        "id": "fintual-catalog",
+        "label": "Fintual catalog",
         "stage": "close",
         "after": [],
         "outcome": "ran"
@@ -5689,6 +5842,29 @@
       {
         "id": "holiday-calendars",
         "label": "Holiday calendars",
+        "stage": "close",
+        "after": [],
+        "outcome": "ran"
+      }
+    ],
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
+  "solo fintual-catalog, nothing asked": {
+    "calls": [
+      "fetch:fintual-catalog"
+    ],
+    "notes": [],
+    "labels": [
+      "fintual-catalog: Fintual catalog"
+    ],
+    "units": [
+      {
+        "id": "fintual-catalog",
+        "label": "Fintual catalog",
         "stage": "close",
         "after": [],
         "outcome": "ran"

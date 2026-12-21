@@ -29,6 +29,7 @@
     "track:shipments": "tsx src/carriers/trackShipmentsMain.ts",
     "fetch:santander-promos": "tsx src/santanderPromos/fetchMain.ts",
     "fetch:holiday-calendars": "tsx src/holidays/fetchMain.ts",
+    "fetch:fintual-catalog": "tsx src/fintual/catalogMain.ts",
     "backup:db-mail": "tsx src/backup/dbMailBackupMain.ts",
     "backup:cfraser": "tsx src/backup/cfraserBackupMain.ts",
     "backup:drive-auth": "tsx src/backup/googleDriveAuthMain.ts",

@@ -327,6 +327,8 @@ export const ATOMS = {
   santanderPromos: defineAtom({ id: "santander-promos", script: "fetch:santander-promos", resource: "portal:santander-promos", timeoutMs: PORTAL_STEP_TIMEOUT_MS, failure: "log" }, runDry(HOURLY, SANTANDER_PROMOS_STEP_LABEL)),
   /** The holiday calendars: the libraries read at most weekly, feriados.cl checked monthly (docs/holiday-calendars-plan.md). */
   holidayCalendars: defineAtom({ id: "holiday-calendars", script: "fetch:holiday-calendars", resource: "server" }, runDry(DAILY, "Holiday calendars")),
+  /** Fintual's whole asset catalog, read at most every 28 days: the names a broker mail resolves by when no positions read has them (`fintual/catalogMain.ts`). */
+  fintualCatalog: defineAtom({ id: "fintual-catalog", script: "fetch:fintual-catalog", resource: "http" }, runDry(DAILY, "Fintual catalog")),
   /**
    * The newest database snapshot, encrypted, kept in a Gmail label (docs/verification-layers-plan.md,
    * wave 7): xz -9e of ~100 MB takes minutes on the home server, so the default limit.

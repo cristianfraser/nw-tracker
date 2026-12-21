@@ -56,9 +56,10 @@ const EMAIL_MATCH_WINDOW_DAYS = BROKER_SETTLEMENT_WINDOW_DAYS;
  * are resolved by pairing with their
  * dividend (below), which needs no table at all; this map covers the names known before
  * Fintual's positions were read. Any other name resolves to the symbol Fintual prints beside it in
- * its positions read (`broker_instruments`, `brokerInstruments.ts`) — the read runs before the mail
- * import — and a name neither knows is reported rather than guessed: booking shares against the
- * wrong holding is not a recoverable mistake.
+ * its positions read (`broker_instruments`, `brokerInstruments.ts`; the read runs before the mail
+ * import), else in its catalog (`broker_catalog_assets`, read monthly) when exactly one asset carries
+ * it; a name none of them knows is reported rather than guessed: booking shares against the wrong
+ * holding is not a recoverable mistake.
  */
 const FUND_NAME_TICKERS: [RegExp, string][] = [
   [/State Street SPDR S&P 500 ETF Trust/i, "SPY"],
@@ -72,7 +73,7 @@ export function tickerFromFundName(fundName: string): string | null {
   for (const [re, ticker] of FUND_NAME_TICKERS) {
     if (re.test(fundName)) return ticker;
   }
-  // The symbol Fintual itself prints beside that name in its positions read (`broker.positions`).
+  // The symbol Fintual itself prints beside that name: its positions read, else its catalog.
   return brokerSymbolForFundName("fintual", fundName);
 }
 
@@ -212,7 +213,7 @@ export function planFintualEmailMovement(
       if (!ticker) {
         return {
           ...base,
-          requires_manual: `cannot tell which holding "${event.subject}" is — no Fintual positions read names "${event.fund_name ?? "none stated"}" (the feeder reads them before the mail; else add it to FUND_NAME_TICKERS)`,
+          requires_manual: `cannot tell which holding "${event.subject}" is — neither Fintual's positions read nor its catalog names "${event.fund_name ?? "none stated"}" as one symbol (else add it to FUND_NAME_TICKERS)`,
           unknown_fund: event.fund_name ? { name: event.fund_name, price: event.price ?? null } : null,
         };
       }
@@ -253,7 +254,7 @@ export function planFintualEmailMovement(
       if (!ticker) {
         return {
           ...base,
-          requires_manual: `cannot tell which holding "${event.subject}" sold — no Fintual positions read names "${event.fund_name ?? "none stated"}" (else add it to FUND_NAME_TICKERS)`,
+          requires_manual: `cannot tell which holding "${event.subject}" sold — neither Fintual's positions read nor its catalog names "${event.fund_name ?? "none stated"}" as one symbol (else add it to FUND_NAME_TICKERS)`,
           unknown_fund: event.fund_name ? { name: event.fund_name, price: event.price ?? null } : null,
         };
       }

@@ -126,7 +126,7 @@ describe("fintualEmailImport", () => {
       currency: "usd",
     });
     const [buy] = planFintualEmailBatch([unknown]);
-    expect(buy!.requires_manual).toMatch(/no Fintual positions read names "Some Brand New Fund"/);
+    expect(buy!.requires_manual).toMatch(/neither Fintual.s positions read nor its catalog names "Some Brand New Fund"/);
     expect(buy!.unknown_fund).toEqual({ name: "Some Brand New Fund", price: 100 });
     const row = brokerPlanRow(buy!);
     expect(row.state).toBe("manual");

@@ -1,0 +1,78 @@
+/**
+ * Every asset a broker offers (`broker_catalog_assets`, migration 465), from its catalog read
+ * (`broker.catalog`). Kept so a notification naming a line the account does not hold — one already
+ * sold, or a buy whose positions read failed — still resolves to the symbol the broker itself uses
+ * (`brokerSymbolForFundName` in `brokerInstruments.ts`, after the positions read's own names).
+ *
+ * A read upserts every listed asset (the name follows the latest read) and keeps the rows it does
+ * not list: a name the broker once gave a symbol is still evidence of that symbol.
+ */
+import type { BrokerCatalogApplyDetails, BrokerCatalogPayload, BrokerNotificationsPayload } from "nw-tracker-contracts";
+import { brokerInstrumentNameKey } from "./brokerInstruments.js";
+import { db } from "./db.js";
+import { tickerFromFundName } from "./fintualEmailImport.js";
+import { marketSymbol } from "./marketSymbols.js";
+import { ensureRegisteredInstrument } from "./priceProviders/index.js";
+
+type CatalogRow = { symbol: string; name: string };
+
+export function applyBrokerCatalog(payload: BrokerCatalogPayload): BrokerCatalogApplyDetails {
+  const stored = new Map(
+    (db.prepare(`SELECT symbol, name FROM broker_catalog_assets WHERE broker = ?`).all(payload.broker) as CatalogRow[]).map(
+      (r) => [r.symbol, r.name] as const
+    )
+  );
+  const upsert = db.prepare(
+    `INSERT INTO broker_catalog_assets (broker, symbol, name, name_key, broker_asset_id, buyable, first_seen_at, last_seen_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (broker, symbol) DO UPDATE SET
+       name = excluded.name, name_key = excluded.name_key, broker_asset_id = excluded.broker_asset_id,
+       buyable = excluded.buyable, last_seen_at = excluded.last_seen_at`
+  );
+  let newSymbols = 0;
+  let renamed = 0;
+  for (const a of payload.assets) {
+    const name = a.name.trim();
+    const before = stored.get(a.symbol);
+    if (before === undefined) newSymbols += 1;
+    else if (before !== name) renamed += 1;
+    upsert.run(payload.broker, a.symbol, name, brokerInstrumentNameKey(name), a.broker_id, a.buyable ? 1 : 0, payload.read_at, payload.read_at);
+  }
+  const listed = new Set(payload.assets.map((a) => a.symbol));
+  const notListed = [...stored.keys()].filter((s) => !listed.has(s)).length;
+  return { broker: payload.broker, assets: payload.assets.length, new_symbols: newSymbols, renamed, not_listed: notListed };
+}
+
+/**
+ * Before a `broker.notifications` apply: registers, from Yahoo, the symbol a Fintual buy's fund
+ * name resolves to when the instrument registry lacks it, so a first buy of a line the account
+ * never held (resolved from the catalog, not from a positions read, whose `prepare` registers its
+ * own) books on its own. Nothing is written on a dry run. A symbol Yahoo cannot describe stays
+ * unregistered: the planner then reports the buy as «not registered», for a person.
+ */
+export async function registerNotifiedFundSymbols(
+  payload: BrokerNotificationsPayload,
+  opts: { dryRun: boolean }
+): Promise<{ registered: string[]; unregistered: { symbol: string; error: string }[] }> {
+  const out: { registered: string[]; unregistered: { symbol: string; error: string }[] } = { registered: [], unregistered: [] };
+  if (payload.broker !== "fintual") return out;
+  const wanted = new Set<string>();
+  for (const n of payload.notifications) {
+    if (n.kind !== "buy" || n.ticker != null || n.fund_name == null) continue;
+    const symbol = tickerFromFundName(n.fund_name);
+    if (symbol != null && marketSymbol(symbol) == null) wanted.add(symbol);
+  }
+  for (const symbol of wanted) {
+    if (opts.dryRun) {
+      out.registered.push(symbol);
+      continue;
+    }
+    try {
+      await ensureRegisteredInstrument(symbol, "yahoo");
+      out.registered.push(symbol);
+    } catch (err) {
+      out.unregistered.push({ symbol, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  return out;
+}

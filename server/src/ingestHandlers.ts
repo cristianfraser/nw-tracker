@@ -48,6 +48,7 @@ import { applyPurchaseShipments, applyShipmentTracking } from "./shipments.js";
 import { applyCardPromotions } from "./cardPromotions/cardPromotionsApply.js";
 import { applyHolidayCalendars } from "./holidayCalendars/holidayCalendarsApply.js";
 import { applyMarketSessions } from "./marketCalendars/marketSessionsApply.js";
+import { applyBrokerCatalog, registerNotifiedFundSymbols } from "./brokerCatalog.js";
 import { applyUtilityBills, settleUtilityBills } from "./utilityBillsApply.js";
 import {
   applyCardUnbilledMovements,
@@ -195,7 +196,12 @@ const HANDLERS: IngestHandlerMap = {
   "broker.holdings": {
     apply: ({ payload, envelope }) => ({ details: applyBrokerHoldings(payload, envelope.source.ref) }),
   },
-  "broker.notifications": { apply: ({ payload }) => ({ details: applyBrokerNotifications(payload) }) },
+  "broker.notifications": {
+    // A buy named only by a fund the catalog resolves: its symbol registered before the plan.
+    prepare: (payload, { dryRun }) => registerNotifiedFundSymbols(payload, { dryRun }),
+    apply: ({ payload }) => ({ details: applyBrokerNotifications(payload) }),
+  },
+  "broker.catalog": { apply: ({ payload }) => ({ details: applyBrokerCatalog(payload) }) },
   "card.payment_receipt": {
     apply({ payload, envelope }) {
       const details = applyCardPaymentReceipt(payload, envelope.source.ref);

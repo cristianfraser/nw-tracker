@@ -16,6 +16,7 @@ import type { BrokerPositionsApplyDetails, BrokerPositionsPayload } from "nw-tra
 import { db } from "./db.js";
 import { marketSymbol } from "./marketSymbols.js";
 import { ensureRegisteredInstrument } from "./priceProviders/index.js";
+import { requireAt } from "./requireAt.js";
 
 export type BrokerSlugWithPositions = BrokerPositionsPayload["broker"];
 
@@ -86,16 +87,22 @@ export function applyBrokerPositions(
 }
 
 /**
- * The symbol `broker` prints beside `fundName`: exactly one stored line with that name, else null
- * (none, or two symbols sharing a name — a person decides).
+ * The symbol `broker` prints beside `fundName`: exactly one line of its positions reads with that
+ * name; with none, exactly one asset of its catalog (`broker_catalog_assets`, `brokerCatalog.ts`:
+ * a line the account does not hold). Else null — none anywhere, or two symbols sharing the name
+ * (a share class, a unit and its warrant): a person decides.
  */
 export function brokerSymbolForFundName(broker: BrokerSlugWithPositions, fundName: string): string | null {
   const key = brokerInstrumentNameKey(fundName);
-  const hits = (db.prepare(`SELECT symbol, name FROM broker_instruments WHERE broker = ?`).all(broker) as {
+  const held = (db.prepare(`SELECT symbol, name FROM broker_instruments WHERE broker = ?`).all(broker) as {
     symbol: string;
     name: string;
   }[]).filter((r) => brokerInstrumentNameKey(r.name) === key);
-  return hits.length === 1 ? hits[0]!.symbol : null;
+  if (held.length > 0) return held.length === 1 ? requireAt(held, 0, "held line").symbol : null;
+  const listed = db
+    .prepare(`SELECT symbol FROM broker_catalog_assets WHERE broker = ? AND name_key = ?`)
+    .all(broker, key) as { symbol: string }[];
+  return listed.length === 1 ? requireAt(listed, 0, "catalog asset").symbol : null;
 }
 
 /**

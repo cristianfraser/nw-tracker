@@ -539,6 +539,12 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
       await runAtom(y, A.holidayCalendars, dry ? "dry" : "run");
     });
 
+    // Fintual's asset catalog (read at most every 28 days; no browser, no dependency): the names
+    // the broker mail planner resolves a fund by when the positions read lacks it.
+    unit("fintual-catalog", [], async (y) => {
+      await runAtom(y, A.fintualCatalog, dry ? "dry" : "run");
+    });
+
     // The database copy that leaves the machine: the newest snapshot, encrypted, into a Gmail label
     // (no dependency: it reads the server's snapshot folder).
     unit("db-backup-mail", [], async (y) => {
