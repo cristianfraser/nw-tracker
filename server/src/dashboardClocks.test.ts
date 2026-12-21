@@ -40,20 +40,19 @@ const TUESDAY = "2026-12-22";
 const HOLIDAY = "2026-12-25";
 
 describe("dashboardClockSession", () => {
-  it("is open during the NYSE session and names the close (the grace is after it)", () => {
+  it("is open during the NYSE session and names the exchange's own close", () => {
     const at = marketLocalInstant("nyse", TUESDAY, 11 * 60);
     const s = dashboardClockSession("nyse", at);
     expect(s.state).toBe("open");
     expect(s.next_edge).toBe("close");
     expect(s.closes_local).toBe("16:00");
-    expect(s.next_edge_at).toBe(marketLocalInstant("nyse", TUESDAY, 16 * 60 + requireMarket("nyse").close_grace_minutes).toISOString());
+    expect(s.next_edge_at).toBe(marketLocalInstant("nyse", TUESDAY, 16 * 60).toISOString());
   });
 
-  it("stays open through the close grace and closes at close + grace", () => {
-    const grace = requireMarket("nyse").close_grace_minutes;
-    expect(grace).toBeGreaterThan(0);
-    expect(dashboardClockSession("nyse", marketLocalInstant("nyse", TUESDAY, 16 * 60 + grace - 1)).state).toBe("open");
-    const after = dashboardClockSession("nyse", marketLocalInstant("nyse", TUESDAY, 16 * 60 + grace));
+  it("closes at the exchange's close, not after the price grace", () => {
+    expect(requireMarket("nyse").close_grace_minutes).toBeGreaterThan(0);
+    expect(dashboardClockSession("nyse", marketLocalInstant("nyse", TUESDAY, 16 * 60 - 1)).state).toBe("open");
+    const after = dashboardClockSession("nyse", marketLocalInstant("nyse", TUESDAY, 16 * 60));
     expect(after.state).toBe("closed");
     expect(after.next_edge).toBe("open");
     expect(after.opens_local).toBe("09:30");

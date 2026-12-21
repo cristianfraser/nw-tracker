@@ -1,7 +1,8 @@
 /**
  * The home dashboard's world clocks (docs/dashboard-mobile-redesign-plan.md phase 4): the person's
  * ordered list in `dashboard_clocks`, each with the session state of its market now, from
- * `marketSession.ts` (holidays and the close grace included). The client ticks the time itself and
+ * `marketSession.ts` (holidays included). A clock closes at the exchange's own close: the close grace
+ * is for prices (`marketPhase`), not for a clock. The client ticks the time itself and
  * re-reads at `next_edge_at`; it does no market arithmetic.
  */
 import type { DashboardClockDto, DashboardClockSession, DashboardClocksPayload, MarketOptionDto } from "nw-tracker-contracts/dto";
@@ -72,18 +73,26 @@ function nextEdge(row: MarketRow, now: Date): Edge | null {
     if (!dayHasSessionData(row, ymd)) return null;
     const times = marketSessionTimes(row.id, ymd);
     if (times == null) continue;
-    const edges: { minutes: number; kind: "open" | "close"; shown: number }[] = [{ minutes: times.open, kind: "open", shown: times.open }];
+    const edges: { minutes: number; kind: "open" | "close" }[] = [{ minutes: times.open, kind: "open" }];
     if (times.breakStart != null && times.breakEnd != null) {
-      edges.push({ minutes: times.breakStart, kind: "close", shown: times.breakStart }, { minutes: times.breakEnd, kind: "open", shown: times.breakEnd });
+      edges.push({ minutes: times.breakStart, kind: "close" }, { minutes: times.breakEnd, kind: "open" });
     }
-    // The close counts from close + grace, like `marketPhase`; the label is the session's own close.
-    edges.push({ minutes: times.close + row.close_grace_minutes, kind: "close", shown: times.close });
+    edges.push({ minutes: times.close, kind: "close" });
     for (const e of edges) {
       const at = marketLocalInstant(row.id, ymd, e.minutes);
-      if (at.getTime() > now.getTime()) return { at, kind: e.kind, local: hhmmOf(e.shown) };
+      if (at.getTime() > now.getTime()) return { at, kind: e.kind, local: hhmmOf(e.minutes) };
     }
   }
   return null;
+}
+
+/** Trading at `now` by the exchange's own hours: `marketPhase` without the close grace. */
+function tradingNow(row: MarketRow, now: Date): boolean {
+  if (marketPhase(row.id, now) !== "open") return false;
+  const clock = wallClockIn(row.time_zone, now);
+  const times = marketSessionTimes(row.id, clock.ymd);
+  if (times == null) throw new Error(`market ${row.id}: open on ${clock.ymd} with no session times`);
+  return clock.hour * 60 + clock.minute < times.close;
 }
 
 /** The market's session state at `now`. */
@@ -91,7 +100,7 @@ export function dashboardClockSession(marketId: string, now: Date = new Date()):
   const row = requireMarket(marketId);
   if (row.session_source === "always") return { state: "open", next_edge_at: null, next_edge: null };
   if (!dayHasSessionData(row, wallClockIn(row.time_zone, now).ymd)) return { state: "unknown", next_edge_at: null, next_edge: null };
-  const state = marketPhase(marketId, now) === "open" ? "open" : "closed";
+  const state = tradingNow(row, now) ? "open" : "closed";
   const edge = nextEdge(row, now);
   if (edge == null) return { state, next_edge_at: null, next_edge: null };
   return {
