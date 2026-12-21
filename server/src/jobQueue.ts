@@ -1,4 +1,5 @@
-import type { IngestRunKind, JobStep } from "nw-tracker-contracts";
+import { storedJobStepsSchema, type IngestRunKind, type JobStep, type StoredJobStep } from "nw-tracker-contracts";
+import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { db } from "./db.js";
 import { EXCLUSIVE_RESOURCE, coalesceQueued, leaseExpiresAt, type JobStatus, type QueuedJob, type RunningJob } from "./jobQueuePolicy.js";
 
@@ -280,6 +281,20 @@ export function claimJob(id: number, worker: string, now: Date): boolean {
   );
 }
 
+/** A job's stored step list; null when it reports none. */
+export function storedJobSteps(j: Pick<JobRow, "id" | "steps_json">): StoredJobStep[] | null {
+  return j.steps_json == null ? null : parseJsonWith(storedJobStepsSchema, j.steps_json, `jobs.steps_json of job ${j.id}`);
+}
+
+/** The steps a heartbeat reports, each keeping the start on file; one first seen running starts now. */
+function stampStepStarts(steps: readonly JobStep[], before: readonly StoredJobStep[], now: Date): StoredJobStep[] {
+  const startedAt = new Map(before.map((st) => [st.name, st.started_at]));
+  return steps.map((st) => {
+    const started = startedAt.get(st.name) ?? (st.state === "running" ? now.toISOString() : undefined);
+    return started === undefined ? { ...st } : { ...st, started_at: started };
+  });
+}
+
 /**
  * A running job's worker is alive. False when the job is not running (finished, written off as
  * lost) or its lease has already run out: the policy counts that job as lost from that instant
@@ -299,7 +314,7 @@ export function heartbeatJob(id: number, now: Date, progress?: string, steps?: r
         `UPDATE jobs SET heartbeat_at = ?, progress = COALESCE(?, progress), steps_json = COALESCE(?, steps_json)
          WHERE id = ? AND status = 'running'`
       )
-      .run(now.toISOString(), progress ?? null, steps ? JSON.stringify(steps) : null, id).changes === 1
+      .run(now.toISOString(), progress ?? null, steps ? JSON.stringify(stampStepStarts(steps, storedJobSteps(job) ?? [], now)) : null, id).changes === 1
   );
 }
 

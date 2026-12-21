@@ -110,6 +110,43 @@ describe("linked rail and the activity feed", () => {
     expect(done?.steps?.map((st) => st.state)).toEqual(["passed", "stopped", "pending"]);
   });
 
+  it("times the running step from the first heartbeat that names it, against what it usually takes", () => {
+    const steps = (lint: number | null, tests: "pending" | "running" | "passed", testSeconds: number | null = null) => [
+      { name: "server lint", state: lint == null ? ("running" as const) : ("passed" as const), seconds: lint },
+      { name: "server tests", state: tests, seconds: testSeconds },
+    ];
+    const finished = (start: number, ok: boolean, lint: number, tests: number) => {
+      const j = enqueueClaimedJob({ kind: "deploy.gate", sha: SHA, reason: "main moved" }, at(start)).job;
+      claimJob(j.id, "deploy-agent", at(start));
+      heartbeatJob(j.id, at(start + 1), undefined, steps(lint, "passed", tests));
+      completeJob(j.id, { ok }, at(start + 2));
+    };
+    const running = (minute: number) => buildJobQueuePayload(at(minute)).running[0]?.steps?.map((s) => [s.elapsed_seconds, s.usual_seconds]);
+
+    finished(0, true, 60, 200);
+    finished(3, true, 70, 240);
+    finished(6, false, 1, 1);
+    const gate = enqueueClaimedJob({ kind: "deploy.gate", sha: SHA, reason: "main moved" }, at(9)).job;
+    claimJob(gate.id, "deploy-agent", at(9));
+    heartbeatJob(gate.id, at(10), "server lint", steps(null, "pending"));
+    // Two good jobs say too little; the failed one does not count.
+    expect(running(11)).toEqual([[60, null], [null, null]]);
+    // A later heartbeat keeps the start, and the next step gets its own.
+    heartbeatJob(gate.id, at(11), "server lint", steps(null, "pending"));
+    expect(running(12)).toEqual([[120, null], [null, null]]);
+    heartbeatJob(gate.id, at(12), "server tests", steps(120, "running"));
+    expect(running(13)).toEqual([[null, null], [60, null]]);
+    completeJob(gate.id, { ok: false, error: "stopped" }, at(13));
+    expect(buildJobQueuePayload(at(14)).recent.find((j) => j.id === gate.id)?.steps?.[1]).toMatchObject({ state: "stopped", elapsed_seconds: null, usual_seconds: null });
+
+    // One slow run does not move the usual time.
+    finished(15, true, 65, 900);
+    const next = enqueueClaimedJob({ kind: "deploy.gate", sha: SHA, reason: "main moved" }, at(18)).job;
+    claimJob(next.id, "deploy-agent", at(18));
+    heartbeatJob(next.id, at(19), "server tests", steps(66, "running"));
+    expect(running(20)).toEqual([[null, null], [60, 240]]);
+  });
+
   it("counts a poll's units settled of those planned while it runs, on its job and its feed line", () => {
     const job = enqueueIngestRun("hourly", T0, "slot", SCHEDULER_ENQUEUED_BY, T0).job;
     claimJob(job.id, "ingest-service", at(1));

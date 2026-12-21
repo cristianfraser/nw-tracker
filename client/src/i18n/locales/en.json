@@ -1157,6 +1157,7 @@
     "drawer": {
       "steps": "Steps",
       "stepCount": "{{done}}/{{total}}",
+      "elapsedOfUsual": "{{elapsed}} / ~{{usual}}",
       "stepState": {
         "running": "running",
         "failed": "failed",

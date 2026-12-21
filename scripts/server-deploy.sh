@@ -236,24 +236,29 @@ gate_progress() {
 
 # Run the test gate for $new: sets gate_rc and gate_out (scripts/deploy-gate.sh's exit status and
 # line). Holding a gate job, it runs in the background and the job is heartbeated each minute with
-# the step it is on (its lease is 5 minutes).
+# the step it is on (its lease is 5 minutes), and within 5 s of a new step starting: the server
+# times the running step from the first heartbeat that names it.
 run_gate() {
   gate_rc=0
   if [[ -z "$JOB_ID" ]]; then
     gate_out="$("$REPO/scripts/deploy-gate.sh" "$new")" || gate_rc=$?
     return 0
   fi
-  local out_file pid last
+  local out_file pid last step reported
   out_file="$(mktemp "${TMPDIR:-/tmp}/deploy-gate-out.XXXXXX")"
   "$REPO/scripts/deploy-gate.sh" "$new" >"$out_file" &
   pid=$!
   GATE_PID=$pid
-  # The first word a few seconds in, once the gate has started its log; then every minute.
+  # The first word a few seconds in, once the gate has started its log; then every minute and
+  # whenever the step changes.
   last=$((SECONDS - 55))
+  reported=""
   while kill -0 "$pid" 2>/dev/null; do
-    if (( SECONDS - last >= 60 )); then
-      job_heartbeat "$(gate_progress)" "$(gate_steps)"
+    step="$(gate_progress)"
+    if (( SECONDS - last >= 60 )) || [[ -n "$reported" && "$step" != "$reported" ]]; then
+      job_heartbeat "$step" "$(gate_steps)"
       last=$SECONDS
+      reported="$step"
     fi
     sleep 5
   done

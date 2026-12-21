@@ -383,6 +383,10 @@ export type JobStepView = {
   state: "pending" | "running" | "passed" | "failed" | "stopped";
   /** A passed step's duration. */
   seconds: number | null;
+  /** How long the running step has run at the time of the answer; null for any other, or when its start is not on file. */
+  elapsed_seconds: number | null;
+  /** What the running step usually takes (the median of the kind's latest good jobs); null for any other, or with too few of them. */
+  usual_seconds: number | null;
 };
 
 /** One condition a finished `condition.triage` job took up: what became of it, and the finding it stored. */

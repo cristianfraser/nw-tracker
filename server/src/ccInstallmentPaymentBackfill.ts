@@ -1,3 +1,4 @@
+import { median } from "./median.js";
 import { minorAmountSql } from "./moneySql.js";
 import { requireCardCurrency } from "./cards/cardCurrencies.js";
 import { roundToCurrency, toMinorIn } from "./displayUnits.js";
@@ -46,10 +47,10 @@ function interpolatePayBy(aIso: string, bIso: string, frac: number): string {
 }
 
 function medianPositive(nums: number[], currency: string): number {
-  const a = nums.filter((n) => n > 0).sort((x, y) => x - y);
-  if (a.length === 0) return 0;
-  const mid = Math.floor(a.length / 2);
-  return a.length % 2 === 1 ? a[mid]! : roundToCurrency((a[mid - 1]! + a[mid]!) / 2, currency);
+  const positive = nums.filter((n) => n > 0);
+  if (positive.length === 0) return 0;
+  const middle = median(positive);
+  return positive.length % 2 === 1 ? middle : roundToCurrency(middle, currency);
 }
 
 /**

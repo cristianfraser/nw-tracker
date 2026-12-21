@@ -12,6 +12,7 @@
  */
 import type { DeptoMortgageSheetRow as MortgageLedgerRowDto } from "nw-tracker-contracts/dto";
 import { isDeptoPieCuota, isDeptoPrepagoCuota } from "./deptoDividendosLedger.js";
+import { median } from "./median.js";
 import { loanMonthlyRate } from "./mortgageLoanRate.js";
 
 /** How many regular cuotas the usual pace looks back over (odd: the median is a cuota paid). */
@@ -28,13 +29,6 @@ export type MortgageUsualPace = {
   /** The last regular cuota. */
   last_cuota: MortgageLedgerRowDto;
 };
-
-function median(values: readonly number[]): number {
-  if (values.length === 0) throw new Error("median of nothing");
-  const s = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(s.length / 2);
-  return s.length % 2 === 1 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
-}
 
 function requireNumber(v: number | null | undefined, what: string): number {
   if (v == null || !Number.isFinite(v)) throw new Error(`mortgage usual pace: ${what} is missing`);

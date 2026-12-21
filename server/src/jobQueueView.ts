@@ -1,13 +1,14 @@
 import { ingestJobSlot, ingestSchedulerEnabled, ingestUnitOfJob, MANUAL_ENQUEUED_BY, enqueueIngestRun, enqueueIngestUnitRun } from "./ingestRunScheduler.js";
 import { markIngestRunSkipped, type IngestRunRow } from "./ingestRuns.js";
 import { currentJobQueueDecision } from "./jobQueueExecutor.js";
-import { cancelJob, ingestRunKindOfJob, jobById, jobPayload, listJobsByStatus, listRecentFinishedJobs, type JobRow } from "./jobQueue.js";
+import { cancelJob, ingestRunKindOfJob, jobById, jobPayload, listJobsByStatus, listRecentFinishedJobs, storedJobSteps, type JobRow } from "./jobQueue.js";
 import { enqueueClaimedJob, type ClaimedJobPayload } from "./jobClaims.js";
 import { leaseExpiresAt, type JobWaitReason } from "./jobQueuePolicy.js";
 import { appMessagesByJob, type AppMessageRow } from "./appMessages.js";
 import { db } from "./db.js";
 import { notifyJobQueue } from "./jobQueueSignal.js";
-import { HOURLY_UNITS_MOVED_TO_MAIL, MAIL_POLL_UNITS, POLL_UNITS, ingestRunPlannedUnitSchema, ingestRunProgressSchema, jobStepsSchema } from "nw-tracker-contracts";
+import { median } from "./median.js";
+import { HOURLY_UNITS_MOVED_TO_MAIL, MAIL_POLL_UNITS, POLL_UNITS, ingestRunPlannedUnitSchema, ingestRunProgressSchema } from "nw-tracker-contracts";
 import type { ActivityRail, JobStepView, JobTriageConditionView } from "nw-tracker-contracts/dto/sync";
 import { conditionTriageJobResultSchema, type TriageVerdict } from "nw-tracker-contracts/requests/conditionFindings";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
@@ -110,17 +111,54 @@ export function jobWaitView(r: JobWaitReason): JobWaitView {
 /**
  * A job's steps as its worker last heartbeated them (the gate's checks), with the count of those
  * done (passed or failed); a step still running once the job ended (failed elsewhere, lost, cancelled) is `stopped`.
+ * The running step says how long it has run and what it usually takes.
  */
-function jobStepsView(j: Pick<JobRow, "id" | "status" | "steps_json">): Pick<JobView, "steps" | "step_count"> {
-  if (j.steps_json == null) return { steps: null, step_count: null };
-  const stored = parseJsonWith(jobStepsSchema, j.steps_json, `jobs.steps_json of job ${j.id}`);
-  const steps: JobStepView[] = stored.map((st) => ({ ...st, state: st.state === "running" && j.status !== "running" ? "stopped" : st.state }));
-  return { steps, step_count: { done: steps.filter((st) => st.state === "passed" || st.state === "failed").length, total: steps.length } };
+function jobStepsView(j: Pick<JobRow, "id" | "kind" | "status" | "steps_json">, now: Date): Pick<JobView, "steps" | "step_count"> {
+  const stored = storedJobSteps(j);
+  if (stored == null) return { steps: null, step_count: null };
+  const usual = stored.some((st) => st.state === "running") && j.status === "running" ? usualStepSeconds(j.kind) : null;
+  const steps = stored.map((st): JobStepView => {
+    const running = st.state === "running" && j.status === "running";
+    return {
+      name: st.name,
+      state: st.state === "running" && !running ? "stopped" : st.state,
+      seconds: st.seconds,
+      elapsed_seconds: running && st.started_at !== undefined ? Math.max(0, (now.getTime() - Date.parse(st.started_at)) / 1000) : null,
+      usual_seconds: running ? (usual?.get(st.name) ?? null) : null,
+    };
+  });
+  return { steps, step_count: stepCount(stored) };
+}
+
+function stepCount(steps: readonly { state: string }[]): { done: number; total: number } {
+  return { done: steps.filter((st) => st.state === "passed" || st.state === "failed").length, total: steps.length };
+}
+
+/** A step's usual time is read off this many of its kind's latest good jobs, and only with at least so many. */
+const USUAL_STEP_JOBS = 20;
+const USUAL_STEP_MIN_JOBS = 3;
+
+/** What each step of a job kind usually takes, by name: the median, which one slow run does not move. */
+function usualStepSeconds(kind: string): Map<string, number> {
+  const rows = db
+    .prepare(`SELECT id, steps_json FROM jobs WHERE kind = ? AND status = 'done' AND steps_json IS NOT NULL ORDER BY id DESC LIMIT ?`)
+    .all(kind, USUAL_STEP_JOBS) as Pick<JobRow, "id" | "steps_json">[];
+  const taken = new Map<string, number[]>();
+  for (const st of rows.flatMap((r) => storedJobSteps(r) ?? [])) {
+    if (st.state === "passed" && st.seconds != null) taken.set(st.name, [...(taken.get(st.name) ?? []), st.seconds]);
+  }
+  const usual = new Map<string, number>();
+  for (const [name, seconds] of taken) {
+    if (seconds.length < USUAL_STEP_MIN_JOBS) continue;
+    usual.set(name, median(seconds));
+  }
+  return usual;
 }
 
 /** How far a job got (`JobView.step_count`): its own steps, else its ingest run's units in flight. */
-export function jobStepCount(j: Pick<JobRow, "id" | "status" | "steps_json">, run: JobIngestRun | undefined): JobView["step_count"] {
-  return withRunUnitCount(jobStepsView(j), run).step_count;
+export function jobStepCount(j: Pick<JobRow, "id" | "steps_json">, run: JobIngestRun | undefined): JobView["step_count"] {
+  const steps = storedJobSteps(j);
+  return withRunUnitCount({ steps: null, step_count: steps && stepCount(steps) }, run).step_count;
 }
 
 /** An ingest job in flight counts its run's units where it has no steps of its own. */
@@ -282,7 +320,7 @@ export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePaylo
       error: j.error,
       waiting: j.status === "queued" && waiting.has(j.id) ? jobWaitView(waiting.get(j.id)!) : null,
       subject: jobSubject(j),
-      ...withRunUnitCount(jobStepsView(j), runs.get(j.id)),
+      ...withRunUnitCount(jobStepsView(j, now), runs.get(j.id)),
       ingest_run: ingestRunView(runs.get(j.id)),
       messages: own,
       triage: triage.get(j.id) ?? null,

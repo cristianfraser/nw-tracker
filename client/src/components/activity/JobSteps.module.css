@@ -21,6 +21,7 @@
 }
 
 .steps li {
+  position: relative;
   display: grid;
   grid-template-columns: 1rem minmax(0, 1fr) auto;
   align-items: center;
@@ -44,6 +45,17 @@
   font-size: var(--font-size-card-meta);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* How far the running step is through its usual time, along the row's bottom edge. */
+.bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  transition: width 1s linear;
 }
 
 /* The marks: a check, a spinning ring, a cross, a dash, an empty ring. */
@@ -112,5 +124,9 @@
   .running .mark {
     animation: none;
     border-color: var(--accent);
+  }
+
+  .bar {
+    transition: none;
   }
 }

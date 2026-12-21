@@ -58,6 +58,14 @@ export type JobStep = z.infer<typeof jobStepSchema>;
 export const jobStepsSchema = z.array(jobStepSchema).min(1).max(40);
 
 /**
+ * The step list as the server keeps it (`jobs.steps_json`): `started_at` is when a heartbeat first
+ * named the step running, stamped by the server; absent on a step never seen running and on rows
+ * stored before it was kept.
+ */
+export const storedJobStepsSchema = z.array(jobStepSchema.extend({ started_at: z.string().optional() })).min(1).max(40);
+export type StoredJobStep = z.infer<typeof storedJobStepsSchema>[number];
+
+/**
  * A heartbeat may say what the worker is doing now (the test gate's step), shown on the job's row,
  * and its whole step list, each step's state (the gate's checklist in the Activity drawer).
  */
