@@ -1,5 +1,5 @@
 /**
- * Off-hours trades on the Risky Norris / APV proxy (docs/off-hours-proxy-plan.md).
+ * Off-hours trades on the Risky Norris / APV proxy (docs/history/off-hours-proxy-plan.md).
  *
  * With the off-hours variant active (`offHoursVariantActive`: the setting on, NYSE outside its
  * regular session), today's cuota of a Risky Norris or APV series moves with the basket's

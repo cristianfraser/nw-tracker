@@ -11,7 +11,7 @@ import { ScheduledJob, type KernelRunResult } from "./schedulerKernel.js";
 
 /**
  * The home server publishes the hosted demo's market data (2026-11-09,
- * docs/demo-market-publish-plan.md). Every night at {@link DEMO_MARKET_PUBLISH_HOUR}:00 Chile —
+ * docs/history/demo-market-publish-plan.md). Every night at {@link DEMO_MARKET_PUBLISH_HOUR}:00 Chile —
  * after the evening EOD syncs — it runs `scripts/publish-demo-market.ts --upload` in a child
  * process: the real-market loader against a scratch SQLite file (never this server's DB: the
  * loader writes through the process's one `db`), exported as one artifact and uploaded as the

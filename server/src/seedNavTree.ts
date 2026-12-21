@@ -283,7 +283,7 @@ const RETIREMENT_COUNTRY_GROUPS: readonly (GroupUpsert & { parent_slug: string }
 ];
 
 /**
- * Splits Retirement by country (docs/demo-us-chapter-plan.md, phase 3) — the demo generator calls
+ * Splits Retirement by country (docs/history/demo-us-chapter-plan.md, phase 3) — the demo generator calls
  * it; the personal instance never does, so its tree stays as it is. Creates the Chile and US
  * portfolio groups and the US leaves (their asset groups are seeded by `db.ts` on every
  * database), moves the Chilean sub-buckets under Chile — their asset groups too (leaf slugs, and so

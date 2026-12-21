@@ -1,7 +1,7 @@
 /**
  * The group page's «at a glance» block (`group_glance` on the nav-context payload of a node with
  * `investment_glance` — a group at or under «Inversiones» that is not a basket;
- * `docs/investment-group-pages-plan.md` — or with `cash_glance`, a group of the cash bucket).
+ * `docs/history/investment-group-pages-plan.md` — or with `cash_glance`, a group of the cash bucket).
  * Every figure, share and order is decided here; the client only picks and formats.
  *
  * A cash group (`kind: "cash"`) keeps the rows, their order and their sparklines, and reads no

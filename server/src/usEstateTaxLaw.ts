@@ -4,7 +4,7 @@
  * module (no imports), the sibling of `usLegalParameters.ts`. Amounts are dollars, rates fractions.
  * None is indexed for inflation, so there is no table by year.
  *
- * Sources, read 2026-12-18 (docs/us-estate-tax-plan.md, E0):
+ * Sources, read 2026-12-18 (docs/history/us-estate-tax-plan.md, E0):
  *
  * - The rate table: 26 U.S.C. §2001(c), law.cornell.edu/uscode/text/26/2001, read row by row
  *   («Not over $10,000 | 18 percent of such amount» … «Over $1,000,000 | $345,800, plus 40 percent

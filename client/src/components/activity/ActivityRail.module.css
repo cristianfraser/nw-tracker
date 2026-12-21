@@ -1,5 +1,5 @@
 /* The left edge of an activity line: the linked rail's lanes, then the status dot
-   (docs/activity-timeline-plan.md §3). A lane is as narrow as a bracket can be: 3px. */
+   (docs/history/activity-timeline-plan.md §3). A lane is as narrow as a bracket can be: 3px. */
 .edge {
   display: inline-flex;
   align-self: stretch;

@@ -7,7 +7,7 @@ checked 2026-11-10 on the merged tree (`main` 37a30948) by three read-only passe
 stated as readings to VERIFY in each wave's research step, each wave quoting its sources in the
 module header, as wave C of `docs/history/demo-next-steps-plan.md` did.
 
-This plan supersedes two lines of `docs/demo-us-chapter-plan.md`: «Chilean tax resident
+This plan supersedes two lines of `docs/history/demo-us-chapter-plan.md`: «Chilean tax resident
 throughout» (line 36) and the deferral of a non-resident F22 mode (line 214). It replaces the
 «dollar spending abroad as lot disposals» decision: once the person is not a Chilean resident,
 Chile sees no dollar lots at all, so the posture only matters for the resident years, where the
@@ -164,7 +164,7 @@ US resident — is the wrong behaviour and is not told.
   jurisdiction IE` in `movement_dividend_details`.
 - **Demo:** `DEMO_TICKERS` + `CSPX.L` / `VWRA.L` from 2023-05 (check Yahoo's history reaches
   it; the market asset's spec grows, so the home server publishes the new asset BEFORE the demo
-  release, as `docs/demo-market-publish-plan.md` requires — a build refuses an asset built for
+  release, as `docs/history/demo-market-publish-plan.md` requires — a build refuses an asset built for
   less than its spec), `EQUITY_ANCHORS` for the synthetic market, the London trading-day skip in
   the synthetic writer, `IBKR.from` 2023-05 with a `ucits` phase (monthly buys, the 2024-03
   sell-all) before the SGOV / SPY phase, `generate.ts` stripping `.L` from the leaf name as it

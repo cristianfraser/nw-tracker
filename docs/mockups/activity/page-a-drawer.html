@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Activity · A · one timeline + drawer</title>
+<link rel="stylesheet" href="base.css"><link rel="stylesheet" href="act-common.css"><script src="data.js"></script><script src="act-common.js"></script>
+<style>
+  .drawer { position: absolute; top: 0; right: 0; bottom: 0; width: 520px; background: var(--surface); border-left: 1px solid var(--border); box-shadow: -18px 0 40px rgba(0,0,0,.55); padding: 1rem 1.1rem; overflow: auto; z-index: 3; }
+  .drawer .top { display: flex; margin-bottom: .6rem; }
+  .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.28); z-index: 2; }
+  .drawer .rg-cols { grid-auto-columns: minmax(135px, 1fr); }
+  .desk.open .desk-body { padding-right: 545px; }
+  .desk.open .arow { grid-template-columns: 1rem 4.7rem minmax(0,1fr) minmax(0,1.2fr); } .desk.open .arow .tail { display: none; }
+  .desk.open .cat { grid-template-columns: minmax(0,1fr) 7rem 4rem 3rem; }
+  .scrim { display: none; }
+</style></head><body>
+<h1 class="mock-title">Activity · A · one timeline, one drawer</h1>
+<p class="mock-idea">The page is a single list: needs attention, then Now (running with progress, queued with the reason), then Latest by day. Any row, condition or catalog unit opens the same right drawer; only one graph exists on the page. Click rows to swap the drawer; × closes it.</p>
+<div class="frames">
+<div>
+  <p class="mock-frame-label"><b>A1 · Tests #1131 running</b> — the gate shows its step list (new server work: a step log).</p>
+  <div class="desk" id="d1"><div class="desk-body"><h2 class="pg-title">Control panel</h2></div></div>
+</div>
+<div>
+  <p class="mock-frame-label"><b>A2 · Hourly poll #1133 live</b> — the graph updates while it runs (the unit «Lider BCI session» spins, the rest wait).</p>
+  <div class="desk" id="d2"><div class="desk-body"><h2 class="pg-title">Control panel</h2></div></div>
+</div>
+</div>
+<ul class="note">
+  <li><b>Pros</b>: one place for everything; the same list is what the dashboard panel shows; the graph is one component, opened from conditions, queue rows and catalog units alike; the list stays visible beside the drawer for scanning.</li>
+  <li><b>Cons</b>: at 1180px the drawer takes 520px and the list reflows narrower (it drops its duration column; nothing is dimmed); a narrow phone needs the drawer to be a full-screen sheet.</li>
+  <li><b>Existing payloads</b>: <code>/api/import-sync/jobs</code> (running, queued, recent with waiting reason), run graph by <code>ingest_run.id</code>, conditions' <code>job_id</code>, catalog unit → last run id.</li>
+  <li><b>Server work</b>: the Tests gate's step list needs a step log (today only the current step in <code>progress</code>); a graph for a catalog unit shows its last run's poll, with that unit highlighted.</li>
+</ul>
+<script>
+function build(deskId, selId) {
+  const body = document.querySelector("#" + deskId + " .desk-body");
+  body.insertAdjacentHTML("afterbegin", TABS);
+  body.insertAdjacentHTML("beforeend", `<div class="sec2" style="margin-top:0">Needs attention <small>${CONDITIONS.length} open</small><span class="sp"><button class="btn">Mark all read</button></span></div>
+    <div class="attn">${conditionRows()}</div>
+    <div class="pollstrip" style="margin-top:.8rem"><div class="p"><b>Hourly poll</b><span class="st idle">next ${NEXT.hourly}</span><span class="when"><button class="btn">Run now</button></span></div><div class="p"><b>Daily poll</b><span class="st idle">next ${NEXT.daily}</span><span class="when"><button class="btn">Run now</button></span></div></div>
+    <div class="list">${unifiedList(selId)}</div>
+    <div class="sec2" style="margin-top:1.4rem">What the polls run <small>click a unit to see its last run</small></div><div class="catalog">${catalogRows()}</div>`);
+  const desk = document.getElementById(deskId);
+  const drawer = document.createElement("div"); drawer.className = "drawer";
+  const scrim = document.createElement("div"); scrim.className = "scrim";
+  desk.append(scrim, drawer);
+  const show = (j) => {
+    desk.querySelectorAll(".arow.sel,.cat.sel").forEach((e) => e.classList.remove("sel"));
+    desk.querySelectorAll(`.arow[data-job="${j.id}"]`).forEach((e) => e.classList.add("sel"));
+    if (j.unitName) desk.querySelectorAll(`.cat[data-unit="${j.unitName}"]`).forEach((e) => e.classList.add("sel"));
+    drawer.hidden = scrim.hidden = false; desk.classList.add("open");
+    drawer.innerHTML = `<div class="top"><span class="x" title="Close">×</span></div>${unitNote(j)}${detailHtml(j)}`;
+  };
+  wire(body, show);
+  drawer.addEventListener("click", (e) => { if (e.target.classList.contains("x")) { drawer.hidden = scrim.hidden = true; desk.classList.remove("open"); } });
+  scrim.addEventListener("click", () => drawer.hidden = scrim.hidden = true);
+  show(jobById(selId));
+}
+build("d1", 1131); build("d2", 1133);
+</script></body></html>

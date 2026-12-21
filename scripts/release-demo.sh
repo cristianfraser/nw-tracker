@@ -107,7 +107,7 @@ else
 fi
 
 # The Render build reads the demo's market from the asset the home server publishes every night
-# (docs/demo-market-publish-plan.md) and refuses one complete through more than three days before
+# (docs/history/demo-market-publish-plan.md) and refuses one complete through more than three days before
 # its yesterday: refuse the release first, with the fix. The header is a small public asset.
 meta_url="https://github.com/cristianfraser/nw-tracker/releases/download/demo-market/demo-market.meta.json"
 if ! meta="$(curl -fsSL -m 30 "$meta_url")"; then

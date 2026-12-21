@@ -8,7 +8,7 @@ a new market asset (the spec grew by five tickers and their pairs). The rule set
 `.claude/rules/instruments.md` («Asian markets») and `market-data.md`; the rest of this file is the plan
 as written.
 
-Originally: **plan, nothing built; unblocked.** It waited for `docs/money-integers-plan.md` (the user's
+Originally: **plan, nothing built; unblocked.** It waited for `docs/history/money-integers-plan.md` (the user's
 instruction, 2026-12-15), which is on `main` since 2026-12-16 (migrations 434–441). §8 lists where the
 two plans meet. Survey of the code at `c47d7ebef`, rechecked 2026-12-16 at `73edfa7e4`: of the files
 this plan touches only `holidayCalendarsApply.ts` changed (the feriados.cl check is now one condition
@@ -182,7 +182,7 @@ Every market today trades inside one Chile day. Asian sessions do not:
 | Tokyo | 09:00–15:30, break 11:30–12:30 | 21:00 (day − 1) – 03:30 | 20:00 (day − 1) – 02:30 |
 | Hong Kong | 09:30–16:00, break 12:00–13:00 | 22:30 (day − 1) – 05:00 | 21:30 (day − 1) – 04:00 |
 
-What the app already decided (docs/live-day-anchor-plan.md, docs/off-hours-prices-plan.md, AGENTS
+What the app already decided (docs/history/live-day-anchor-plan.md, docs/off-hours-prices-plan.md, AGENTS
 «An account's value»):
 
 - **Today's value** reads the live quote while the market is in session (no off-hours setting
@@ -284,7 +284,7 @@ rule of §3 in place. Demo: `DEMO_TICKERS` + `000660.KS` and `005930.KS` (`marke
 (skipping non-XKRX days), a story beat at IBKR (dollar cash buys a memory position, whole shares, no
 dividend until decision E), `invariants.ts`'s net-worth band rechecked. The market asset's spec grows:
 **publish a new asset from the home server before the next demo release**
-(docs/demo-market-publish-plan.md). Rehearse the evening window (21:00–00:30 Chile) on a demo
+(docs/history/demo-market-publish-plan.md). Rehearse the evening window (21:00–00:30 Chile) on a demo
 database before release.
 
 **Phase 6 — Japan and Hong Kong**, each a row plus demo tickers (`8035.T` Tokyo Electron, `6857.T`
@@ -335,7 +335,7 @@ again).
 - **Demo asset ordering:** a release before the new asset is published fails the Render build (by
   design).
 
-## 8. Interaction with `docs/money-integers-plan.md`
+## 8. Interaction with `docs/history/money-integers-plan.md`
 
 - **Order:** that plan is on `main` (2026-12-16); nothing here waits on it any more.
 - **The scale of a stored amount (decision A, moot).** The money rebuilds 434–439 carried a frozen scale list (`MINOR_SCALES_V1`, `moneyMinorRebuild.ts`:

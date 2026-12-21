@@ -23,7 +23,7 @@ import {
 import { queryLoadError } from "../../queries/pageShapeReady";
 
 /**
- * Activity (docs/activity-timeline-plan.md): what needs attention (open conditions, unread
+ * Activity (docs/history/activity-timeline-plan.md): what needs attention (open conditions, unread
  * findings), the polls, the timeline of jobs («Now» with the linked rail, «Latest» by day), what the
  * polls run, then everything no job caused (the market sources and the messages of the sync,
  * backups, late documents…). Every line opens one drawer (`?job=` / `?run=`), the only place a run

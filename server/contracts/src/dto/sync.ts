@@ -365,7 +365,7 @@ export type JobWaitView =
   | { code: "busy"; held_by: { id: number; kind_slug: string } }
   | { code: "after"; job: { id: number; kind_slug: string } };
 
-/** One lane of a line's linked rail (docs/activity-timeline-plan.md §3): where a bracket starts, holds a member, ends, or passes a line it spans. */
+/** One lane of a line's linked rail (docs/history/activity-timeline-plan.md §3): where a bracket starts, holds a member, ends, or passes a line it spans. */
 export interface ActivityRailCell {
   shape: "start" | "tap" | "end" | "pass";
   /** `run` while a member of the bracket runs, `wait` while one is queued, `done` once all finished. */
@@ -493,7 +493,7 @@ export type ActivityFeedLine =
 /**
  * `GET /api/activity/feed`: the dashboard's activity lines, at most five — the newest open condition
  * (with how many others are open), then the running jobs, the queued ones and the latest finished —
- * with the linked rail drawn on the lines it shows (docs/activity-timeline-plan.md §4).
+ * with the linked rail drawn on the lines it shows (docs/history/activity-timeline-plan.md §4).
  */
 export interface ActivityFeedResponse {
   lines: ActivityFeedLine[];

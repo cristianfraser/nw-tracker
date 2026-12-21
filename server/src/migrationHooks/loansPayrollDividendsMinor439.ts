@@ -4,7 +4,7 @@ import { logMinorRebuild, MINOR_SCALES_V1, minorAmountColumnsSql, rebuildWithMin
 
 /**
  * Migration 439: loan payments, payslips, payslip lines and dividend details store their amounts in
- * minor units (docs/money-integers-plan.md §5.1, phase 4 group). A loan payment states two currencies:
+ * minor units (docs/history/money-integers-plan.md §5.1, phase 4 group). A loan payment states two currencies:
  * the balance and the minimum and maximum payments in the loan's (UF, ten-thousandths), the parts in
  * the payment's (pesos). A payslip line has no currency of its own (its payslip's `liquido_currency`),
  * which a generated column cannot read: like `flow_parts` in 438 it keeps `amount_minor` only, and its

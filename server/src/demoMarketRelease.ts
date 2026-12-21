@@ -1,5 +1,5 @@
 /**
- * The demo market asset on GitHub (2026-11-09, docs/demo-market-publish-plan.md): the home server
+ * The demo market asset on GitHub (2026-11-09, docs/history/demo-market-publish-plan.md): the home server
  * uploads it to one fixed release of the public repo every night, the Render build downloads it.
  *
  * - **One release, fixed tag** (`DEMO_MARKET_RELEASE_TAG`), created on first publish and never
@@ -112,7 +112,7 @@ async function ensureRelease(token: string, repo: string, fetchImpl?: Fetch): Pr
       name: DEMO_MARKET_RELEASE_NAME,
       body:
         "The hosted demo's market history (Yahoo, Banco Central, AFP UNO, Bolsa de Santiago), rebuilt every night by the home " +
-        "server and read by the Render build. See docs/demo-market-publish-plan.md. Not a software release.",
+        "server and read by the Render build. See docs/history/demo-market-publish-plan.md. Not a software release.",
       make_latest: "false",
     }),
     fetchImpl,

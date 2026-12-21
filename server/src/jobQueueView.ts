@@ -148,7 +148,7 @@ export function jobSubject(j: JobRow): string | null {
 }
 
 /**
- * Which listed jobs are linked (docs/activity-timeline-plan.md §3): a job joined to the job it
+ * Which listed jobs are linked (docs/history/activity-timeline-plan.md §3): a job joined to the job it
  * waits for (`waits_for`: a deploy, its commit's test gate), whatever either's state, so a finished
  * pair stays joined; and a queued job whose wait names a running or due job (`held_by`, `for_job`).
  * Time waits name no job.
@@ -347,7 +347,7 @@ const MANUAL_GATE_ENQUEUED_BY = "manual";
 /**
  * Queue a failed or lost ingest run again, as a manual run (it starts as soon as the service is
  * free); or a failed or lost test gate, for the same commit: the deploy agent tests a commit whose
- * tests failed again when a queued gate job names it (docs/deploy-gate-job-plan.md).
+ * tests failed again when a queued gate job names it (docs/history/deploy-gate-job-plan.md).
  */
 export function retryJob(id: number, now: Date): JobActionOutcome {
   const job = jobById(id);

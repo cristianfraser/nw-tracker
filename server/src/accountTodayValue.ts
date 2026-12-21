@@ -46,7 +46,7 @@ import {
  *   everything else). Information only: no conversion reads it.
  * - `price_session` / `price_traded_at`: a NYSE stock priced at today's off-hours trade, or a
  *   Risky Norris / APV fund overlaid by its basket's off-hours trades (the setting,
- *   docs/off-hours-prices-plan.md, docs/off-hours-proxy-plan.md): the latest trade's session and
+ *   docs/off-hours-prices-plan.md, docs/history/off-hours-proxy-plan.md): the latest trade's session and
  *   time; null otherwise.
  */
 export type AccountTodayValue = {

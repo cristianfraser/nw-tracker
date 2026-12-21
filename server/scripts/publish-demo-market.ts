@@ -1,6 +1,6 @@
 /**
  * Build the hosted demo's market artifact from the real sources and (with `--upload`) publish it
- * as the GitHub Release asset the Render build reads (docs/demo-market-publish-plan.md). The home
+ * as the GitHub Release asset the Render build reads (docs/history/demo-market-publish-plan.md). The home
  * server's nightly job (`src/demoMarketPublishJob.ts`) runs this in a child process; by hand:
  *
  *   npm run demo:publish-market -w nw-tracker-server                 # build into server/data/demo-market/

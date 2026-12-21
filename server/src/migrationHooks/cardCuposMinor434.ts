@@ -1,7 +1,7 @@
 import type { Database as DatabaseType } from "better-sqlite3";
 import { logMinorRebuild, MINOR_SCALES_V1, minorAmountColumnsSql, rebuildWithMinorColumns } from "./moneyMinorRebuild.js";
 
-/** Migration 434: `credit_card_cupos.amount` stored as `amount_minor` (docs/money-integers-plan.md §5.1). */
+/** Migration 434: `credit_card_cupos.amount` stored as `amount_minor` (docs/history/money-integers-plan.md §5.1). */
 export function runCardCuposMinor434(dbi: DatabaseType): void {
   const currency = { column: "currency" };
   const report = rebuildWithMinorColumns(dbi, {

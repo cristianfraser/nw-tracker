@@ -12,7 +12,7 @@ import { Tooltip } from "../ui/Tooltip";
 import styles from "./DashboardClocks.module.css";
 
 /**
- * The dashboard's world clocks (docs/dashboard-mobile-redesign-plan.md phase 4): each shown clock's
+ * The dashboard's world clocks (docs/history/dashboard-mobile-redesign-plan.md phase 4): each shown clock's
  * city and time (24 h or AM/PM, the viewer's setting; its UTC offset in the tooltip) on a shared minute tick, dimmed while its market is closed, its
  * market and the next open or close in a tooltip. `row` is the desktop's (beside the summary cards,
  * gap ①), `line` the phone's one line above the activity banner (`ClockLine`). Nothing while no

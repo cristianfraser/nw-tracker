@@ -12,7 +12,7 @@ import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js
 /**
  * A model-based test of the job queue and the deploy claim: random sequences of queue operations
  * run against the real queue (the `jobs` table through its public functions) and against a small
- * model written from the documented rules (ingest-protocol.md «The job queue», AGENTS.md «The
+ * model written from the documented rules (ingest-protocol.md «The job queue», server-ops.md «The
  * primary is a home server deploying from GitHub main»), and the two must agree after every step.
  *
  * Time enters only as the `now` every queue function takes: the model holds the clock.
@@ -27,7 +27,7 @@ import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js
  *   not_before, then age);
  * - a deploy starts only when nothing runs, nothing starts while it runs, and once one is due
  *   nothing else starts; it is claimed by the agent, never dispatched by the executor;
- * - the test gate (docs/deploy-gate-job-plan.md) is claimed by the agent only when no other job
+ * - the test gate (docs/history/deploy-gate-job-plan.md) is claimed by the agent only when no other job
  *   runs and nothing better is due; once running it holds nothing (an ingest run starts beside it)
  *   but a deploy waits for it; its heartbeat's progress shows on its row until it ends; a failed or
  *   lost one is retried as a new gate job while no later gate or deploy arrived (the deploy that

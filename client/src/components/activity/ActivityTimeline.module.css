@@ -1,4 +1,4 @@
-/* The Activity page's timeline (docs/activity-timeline-plan.md §2): «Now» with the linked rail, then
+/* The Activity page's timeline (docs/history/activity-timeline-plan.md §2): «Now» with the linked rail, then
    «Latest» by day. One line per job; the whole line opens the drawer. */
 .timeline {
   font-size: var(--font-size-table);

@@ -1,6 +1,6 @@
 /**
  * The owner's grocery inflation: a monthly index of the products the receipts price, against the
- * total IPC and the food IPC (docs/grocery-inflation-plan.md, wave G).
+ * total IPC and the food IPC (docs/history/grocery-inflation-plan.md, wave G).
  *
  * - **A product's monthly price** is a unit value: Σ paid ÷ Σ quantity over its lines of the
  *   month (the spend-weighted harmonic mean of the line prices), unrounded. Paid = line total less

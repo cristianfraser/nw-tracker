@@ -16,7 +16,7 @@ import styles from "./InvestmentGroupPage.module.css";
 
 /**
  * The page of a group at or under «Inversiones» (`NavTreeNodeDto.investment_glance`;
- * docs/investment-group-pages-plan.md) and, in its cash form (`cash`: `NavTreeNodeDto.cash_glance`;
+ * docs/history/investment-group-pages-plan.md) and, in its cash form (`cash`: `NavTreeNodeDto.cash_glance`;
  * docs/remaining-pages-redesign-plan.md item C), of a group of the cash bucket: a title line
  * (value, day P/L, positions · aportes · total), the band [valuation chart | value map, the sold children under it], the strip
  * [composition of today's value | día / mes / año], the children table (server `group_glance` on

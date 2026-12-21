@@ -18,7 +18,7 @@ import { snapshotTables } from "./test/snapshotTables.js";
 import { basketReturnForHoldings, RISKY_NORRIS_PROXY_BUCKET } from "./watchlistComposite.js";
 
 /**
- * Off-hours trades on the Risky Norris / APV proxy (docs/off-hours-proxy-plan.md): the basket's
+ * Off-hours trades on the Risky Norris / APV proxy (docs/history/off-hours-proxy-plan.md): the basket's
  * off-hours legs, the ratio an official cuota is moved by, and the two today readers.
  */
 const A = "VTRNOHA";

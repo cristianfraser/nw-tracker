@@ -22,7 +22,7 @@ import styles from "./ClocksSettingsSection.module.css";
 const CITY_RESULTS = 8;
 
 /**
- * Settings «Clocks» (docs/dashboard-mobile-redesign-plan.md phase 4): the dashboard's world clocks
+ * Settings «Clocks» (docs/history/dashboard-mobile-redesign-plan.md phase 4): the dashboard's world clocks
  * as rows — order (up / down), name, UTC offset now, the market it follows (dims while closed) and
  * whether it shows, or removed — and «Add a city» from a fixed list (`CLOCK_CITIES`). Every change
  * is saved at once (`PUT /api/dashboard/clocks`, the whole list), one request at a time: a change

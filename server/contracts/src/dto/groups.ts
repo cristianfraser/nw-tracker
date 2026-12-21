@@ -136,7 +136,7 @@ export interface DashboardNavContextResponse {
 export const GLANCE_OTHERS_LABEL_KEY = "groupPage.accountsTable.others";
 
 /**
- * One row of an investment group page's children table (`docs/investment-group-pages-plan.md`).
+ * One row of an investment group page's children table (`docs/history/investment-group-pages-plan.md`).
  * Every money figure is in the display unit, from the card metrics (a group) or the dashboard
  * row (an account), so the table equals the cards and «Detalle».
  */

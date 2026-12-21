@@ -1,5 +1,5 @@
 /**
- * The dashboard hero's net-worth sparkline (docs/dashboard-mobile-redesign-plan.md phase 1.3,
+ * The dashboard hero's net-worth sparkline (docs/history/dashboard-mobile-redesign-plan.md phase 1.3,
  * «Decided» 5): its windows, cycled by a tap on its label and remembered like a surface control
  * (`home.hero`), and the drawing of the server's points in a small box (no axes).
  */

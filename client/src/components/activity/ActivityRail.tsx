@@ -16,7 +16,7 @@ export function jobRailDot(status: JobStatus, failedSteps: number | null): RailD
 }
 
 /**
- * The left edge of an activity line (docs/activity-timeline-plan.md §3): the lanes of the linked
+ * The left edge of an activity line (docs/history/activity-timeline-plan.md §3): the lanes of the linked
  * rail, then the status dot. Each lane is 5px: a bracket's stroke, and on its start, end and members
  * an arm out to the dot. The server decides every cell (`ActivityRail`); this only draws them.
  */

@@ -1,6 +1,6 @@
 # Next wave: rounding, tidy-up, push alerts, estate tax, grocery inflation
 
-Plan of 2026-12-18, from a read-only brainstorm of the same day. Nothing built.
+Plan of 2026-12-18, from a read-only brainstorm of the same day. All five waves are built (2026-12-18; each plan is in `docs/history/` but `push-alerts-plan.md`, whose P4 is the owner's). What stays live here is §3 and §4, the backlog.
 
 Five pieces, each its own wave; one wave at a time, a pause for a «go» between them.
 
@@ -9,8 +9,8 @@ Five pieces, each its own wave; one wave at a time, a pause for a «go» between
 | R | Money rounding through `roundToCurrency` / `sumStoredIn` | S | §1 below |
 | T | Tidy-up: stale plan headers, seven built plans to `docs/history/`, a doubled notification | S–M | §2 below |
 | P | Push alerts on the phone and an external heartbeat | S–M | `docs/push-alerts-plan.md` |
-| E | US estate-tax exposure on the tax page | M | `docs/us-estate-tax-plan.md` |
-| G | Personal grocery inflation index against total and food IPC | M–L | `docs/grocery-inflation-plan.md` |
+| E | US estate-tax exposure on the tax page | M | `docs/history/us-estate-tax-plan.md` |
+| G | Personal grocery inflation index against total and food IPC | M–L | `docs/history/grocery-inflation-plan.md` |
 
 Order: R and T first (small, no decisions left), then P (needs the owner's one-time setup: a healthchecks.io check and the ntfy app), then E, then G.
 

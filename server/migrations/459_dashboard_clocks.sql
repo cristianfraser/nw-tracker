@@ -1,4 +1,4 @@
--- The home dashboard's world clocks (docs/dashboard-mobile-redesign-plan.md phase 4): the person's
+-- The home dashboard's world clocks (docs/history/dashboard-mobile-redesign-plan.md phase 4): the person's
 -- own list, in order, each a city label in a time zone, optionally tied to a market whose session
 -- state dims the clock while it is closed. The owner is seeded with Santiago and New York; the
 -- demo person's generator adds Seoul. Display preference, never an input of any mark: unlogged.

@@ -44,7 +44,7 @@ export type CardSheetContent = {
 type Row = { period: NavCardPeriod; label: string; deposits: number | null; delta: number | null };
 
 /**
- * A strip card's sheet (docs/dashboard-mobile-redesign-plan.md, phase 3): a bottom sheet on a
+ * A strip card's sheet (docs/history/dashboard-mobile-redesign-plan.md, phase 3): a bottom sheet on a
  * phone and a centred dialog from 880 (a responsive `ModalDrawer`, so focus stays inside, Escape and
  * a backdrop tap close it). Every period × deposits and change in the chosen display (amounts in full: there is
  * room), the groups (every one open, folding only in the sheet), and its page through the title.

@@ -9,7 +9,7 @@ import { db } from "./db.js";
 import { latestCreditCardValuationRowAsOf } from "./valuationLatest.js";
 
 /**
- * A card owes a peso and a dollar sub-balance (docs/holdings-cards-plan.md): the walk keeps each in
+ * A card owes a peso and a dollar sub-balance (docs/history/holdings-cards-plan.md): the walk keeps each in
  * its own currency, the value converts the dollars at the date's rate, and the day-to-day move of
  * that rate on the dollars carried over is the card's fx P/L.
  */

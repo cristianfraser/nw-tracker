@@ -1,5 +1,5 @@
 /**
- * The demo's market data as one file (2026-11-09, docs/demo-market-publish-plan.md). The home
+ * The demo's market data as one file (2026-11-09, docs/history/demo-market-publish-plan.md). The home
  * server builds it every night from the real sources (`loadDemoRealMarket` against a scratch DB,
  * `scripts/publish-demo-market.ts`) and uploads it as a GitHub Release asset; the Render build
  * downloads it and loads the rows into the fresh demo DB instead of fetching from Yahoo, the

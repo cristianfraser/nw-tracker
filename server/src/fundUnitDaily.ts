@@ -2,7 +2,7 @@
  * `fund_unit_daily` helpers — one row per calendar day for rates charts (no forward-fill gaps in DB).
  *
  * A row's `unit_value` is a quantity of its `currency` (migration 257): every series the app
- * syncs is quoted in pesos; a dollar fund (a 401(k)'s target-date fund, docs/demo-us-chapter-plan.md)
+ * syncs is quoted in pesos; a dollar fund (a 401(k)'s target-date fund, docs/history/demo-us-chapter-plan.md)
  * is quoted in dollars. A series is one currency: a write in another one throws, and so does a read
  * of a series that holds two. Readers built for peso series ({@link assertFundSeriesClp}) refuse a
  * series in another currency; the holding price (`holdingPrices.ts`) prices a fund in its own.

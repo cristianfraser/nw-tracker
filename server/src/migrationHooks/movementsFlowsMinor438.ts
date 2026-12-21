@@ -6,7 +6,7 @@ import { reinstallTableTriggersInOrder } from "./tableTriggerReinstall.js";
 
 /**
  * Migration 438: movements, flows, flow evidence and flow parts store their amounts in minor units
- * (docs/money-integers-plan.md §5.1). They move together because the flow triggers of every source
+ * (docs/history/money-integers-plan.md §5.1). They move together because the flow triggers of every source
  * table (`flows/flowTriggerSpecs.ts`) write `flows` and `flow_evidence`: once those two hold integers
  * the triggers write `_minor`, read from each source's own integer (a card line, a plan, a manual
  * expense or income entry moved in 435–437), and all five are reinstalled here in their places.

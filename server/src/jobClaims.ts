@@ -20,7 +20,7 @@ import { InputError } from "./inputError.js";
 
 /**
  * Jobs an outside worker runs (docs/job-queue-plan.md): the deploy agent
- * (`scripts/server-deploy.sh`), which tests a commit (`deploy.gate`, docs/deploy-gate-job-plan.md)
+ * (`scripts/server-deploy.sh`), which tests a commit (`deploy.gate`, docs/history/deploy-gate-job-plan.md)
  * and then deploys it (`deploy`). It enqueues, then claims; the claim is granted only when
  * `pickNextJobs` would start the job — for a deploy, when nothing else runs (`server-restart`); for
  * the test gate, when no other job runs. The agent queues a commit's deploy as soon as its gate is

@@ -53,7 +53,7 @@ planner, which this file had said to keep: they lost their last callers.
 **New in the listing waves, same pattern as this audit:** `plansOnLineFlow` /
 `nudges_skipped` (`cards/listingLinePlanApply.ts` ~144-155, `cards/lineWrites.ts` ~286)
 tolerate «a flow holding several plans (legacy data)». The Dec 1 copy has 0 such flows,
-but the pending data repair in `docs/listing-restate-plan.md` («Data repair of the
+but the pending data repair in `docs/history/listing-restate-plan.md` («Data repair of the
 2026-12-01 state») gives four plans their own flows back, so this is the damaged state
 it reports. After that repair runs, re-check on the live database and turn it into a
 throw or delete it.

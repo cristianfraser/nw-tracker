@@ -11,7 +11,7 @@
  * - {@link fromMinor} divides back (`minor / 10 ** digits`), the same double an integer column's
  *   generated decimal column computes.
  *
- * Plan: docs/money-integers-plan.md. Cases: `server/contracts/data/moneyMinorCases.json`.
+ * Plan: docs/history/money-integers-plan.md. Cases: `server/contracts/data/moneyMinorCases.json`.
  */
 
 function scale(minorDigits: number): number {

@@ -3,7 +3,7 @@
  * anchor plus the signed evidence dated after it (charges +, PAGOs −, installment contracts at
  * full value on their purchase date).
  *
- * Per currency (docs/holdings-cards-plan.md, docs/any-currency-plan.md C3): the anchors
+ * Per currency (docs/history/holdings-cards-plan.md, docs/any-currency-plan.md C3): the anchors
  * (`cc_owed_anchors`) and the evidence are kept in the currency the bank states them in — pesos,
  * dollars to the cent, any other currency to its smallest coin — and the value in pesos is each
  * sub-balance converted on its own at the date's rate (`convertCurrency`, debt side: a non-frame debt

@@ -3,7 +3,7 @@ import { clockTimeParts, type ClockFormat } from "./clockFormatPreference";
 import { formatUtcOffset, zonedWallClock } from "./formatDateLabel";
 
 /**
- * The dashboard's world clocks (docs/dashboard-mobile-redesign-plan.md phase 4, market-data.md
+ * The dashboard's world clocks (docs/history/dashboard-mobile-redesign-plan.md phase 4, market-data.md
  * «Dashboard clocks»): what a clock shows and its tooltip, from the server's rows and the time now.
  * The client ticks the time and formats it in the row's zone; it does no market arithmetic (the
  * session state and the next edge are the server's).

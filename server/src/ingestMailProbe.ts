@@ -5,7 +5,7 @@ import { listJobsByStatus, queuedByDedupeKey } from "./jobQueue.js";
 import { atStartThen, nextAlignedMs, ScheduledJob } from "./schedulerKernel.js";
 
 /**
- * The mail poll's producer (docs/ingest-schedule-plan.md, wave 1): every two minutes it asks the
+ * The mail poll's producer (docs/history/ingest-schedule-plan.md, wave 1): every two minutes it asks the
  * ingest service's probe which mail commands are due (`POST /mail/due`: one Gmail connection reads
  * what arrived since the last probe; a command is also due an hour after its last good run) and
  * queues a `mail` run when any is. Outside the job queue: the probe holds no resource, so it runs

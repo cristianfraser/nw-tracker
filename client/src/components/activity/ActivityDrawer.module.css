@@ -1,4 +1,4 @@
-/* The Activity page's drawer (docs/activity-timeline-plan.md §1), on the right under the ticker.
+/* The Activity page's drawer (docs/history/activity-timeline-plan.md §1), on the right under the ticker.
    A wide screen (≥ 1100px) makes room for it: the page's column narrows by the drawer's width, in
    step with its slide, so nothing is covered. Narrower, it lies over the page's right part; on a
    phone it is the whole screen. It slides in and out on the transform only (no layout in the

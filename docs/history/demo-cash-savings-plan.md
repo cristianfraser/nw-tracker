@@ -1,7 +1,7 @@
 # Demo person: cash lives in savings, and two card fixes
 
 Plan (2026-11-09). Three things the demo's Cash and Brokerage cards showed after the US chapter
-(`docs/demo-us-chapter-plan.md`): the cash bucket keeps every peso and dollar in checking, the
+(`docs/history/demo-us-chapter-plan.md`): the cash bucket keeps every peso and dollar in checking, the
 real-estate card nests both properties under a fake «centro» head line, and the strip cards read
 «spy» where every other surface reads «SPY». Two are client/server fixes of a few lines; the
 first is a generator change with a small story decision in it. Options trading is not in the
@@ -144,7 +144,7 @@ come after, in their own plan.
 - Each wave is merged to `main` on the user's word (the home server deploys from it); the demo
   release (`npm run release:demo`) once both are on `main`, on the user's word.
 
-## Circle back afterwards (from `docs/demo-us-chapter-plan.md`, not scheduled here)
+## Circle back afterwards (from `docs/history/demo-us-chapter-plan.md`, not scheduled here)
 
 Phase 8 (optional, app features first): a non-resident F22 mode, UCITS ETFs at IBKR (a London
 calendar and pricing), options as an instrument kind, a return to Chile. And the «Open after the

@@ -32,7 +32,7 @@ export function readActivityTarget(params: URLSearchParams): ActivityTarget | nu
 }
 
 /**
- * The drawer's state, in the URL (docs/activity-timeline-plan.md §1): opening pushes an entry, so
+ * The drawer's state, in the URL (docs/history/activity-timeline-plan.md §1): opening pushes an entry, so
  * Back closes the drawer or goes to the thing shown before; a link names what it opens.
  */
 export function useActivityTarget(): {

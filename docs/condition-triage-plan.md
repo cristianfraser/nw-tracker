@@ -5,7 +5,7 @@ Plan of 2026-12-16; decisions taken the same day (§8). **Built** (2026-12-16 �
 2a0886b96 (then the bank-balance, bank-cupo and card-history families). Open: the shadow period
 (`CONDITION_TRIAGE_SEND` off: nothing reaches the model yet, reproductions are only recorded) and
 the families still on coded rules only (every family but `broker-holding:`, `bank-balance:` and
-`bank-cupo:`). The current rules are AGENTS.md «Condition triage»; the rest of this file is the plan
+`bank-cupo:`). The current rules are `.claude/rules/condition-triage.md`; the rest of this file is the plan
 as written.
 
 Today a check that finds a difference raises a keyed notification (`app_messages.condition_key`,
@@ -64,7 +64,7 @@ question does not arise. §1.4 has the flags and how the token is set up.
 
 ### 1.2 Where it runs: a claimed queue job with an outside worker
 
-The template is the deploy test gate (`deploy.gate`, docs/deploy-gate-job-plan.md). The flow:
+The template is the deploy test gate (`deploy.gate`, docs/history/deploy-gate-job-plan.md). The flow:
 
 1. A server scheduled job (`schedulerKernel.ts`, flag `CONDITION_TRIAGE_ENABLED`) runs at **07:40
    Chile**. That is after the nightly (22:00), the daily snapshot (soon after midnight) and the 07:30
@@ -96,7 +96,7 @@ The `JOB_KINDS` row:
 
 - `resources: []`: the job reads a copy, so it can run beside any ingest run.
 - **It gives way to a deploy, between conditions.** A running job makes `server-restart` wait, and
-  it also holds a `starts_when_idle` test gate as `busy` (docs/deploy-gate-job-plan.md). So before
+  it also holds a `starts_when_idle` test gate as `busy` (docs/history/deploy-gate-job-plan.md). So before
   each condition the worker asks the server (`GET /api/conditions/triage/should-yield`, which is true
   while a `deploy` or `deploy.gate` job is queued). When the answer is yes, the worker completes the
   job right away, with the conditions it has not reached marked «yielded». The server queues a new
@@ -948,7 +948,7 @@ Code never deploys on its own. The loop goes as far as a branch that passed the 
    mail's synthetic copy instead (`mailScrub.ts`: the template's words kept, names and figures
    drawn fresh), which is all the preparing call sees; its test must read that copy, and whether the
    real mail reads is proved after the deploy by the condition itself (the next send no longer
-   lists the mail). AGENTS.md «`broker-mail:` rules».
+   lists the mail). `.claude/rules/condition-triage.md` «`broker-mail:` rules».
 2. **Check.** The worker then runs, in the triage clone, as the triage user:
    - `scripts/gate.sh`, the same gate as a deploy, on the branch;
    - **a privacy scan.** Every amount, symbol, account name and id of the **real slice** is searched

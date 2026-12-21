@@ -1,4 +1,4 @@
--- The mail poll (docs/ingest-schedule-plan.md, wave 1): the mail commands run minutes after their
+-- The mail poll (docs/history/ingest-schedule-plan.md, wave 1): the mail commands run minutes after their
 -- mail arrives, as runs of kind 'mail' (and unit runs of its units name poll 'mail'). The kind and
 -- poll CHECKs cannot be altered, so the table is rebuilt, every column listed as in 416.
 CREATE TABLE ingest_runs_new (

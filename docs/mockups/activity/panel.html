@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Dashboard activity panel: variants</title>
+<link rel="stylesheet" href="base.css"><script src="data.js"></script>
+<style>
+  h2.part { font-size: 1.02rem; margin: 2.4rem 0 .3rem; }
+  .frames { display: flex; flex-wrap: wrap; gap: 1.6rem 2rem; align-items: flex-start; }
+  .fr { min-width: 0; }
+  .fr .mock-frame-label { max-width: none; }
+  .note { max-width: 46rem; }
+  .note ul { margin: .2rem 0 0; padding-left: 1.1rem; }
+
+  /* The panel: a container like the app's .feed, a heading and at most five 1.6em rows at caption size. */
+  .feed { container: activity-feed / inline-size; font-size: .82rem; }
+  .feed h2 { margin: 0 0 .15rem; font-size: var(--font-size-section-title); font-weight: 600; display: flex; justify-content: space-between; align-items: baseline; gap: .3rem; }
+  .feed h2 small { font-size: var(--font-size-card-meta); font-weight: 400; color: var(--muted); }
+  .feed h2 small.red { color: var(--negative); }
+  .rows { list-style: none; margin: 0; padding: 0; font-size: var(--font-size-caption); }
+  .l { position: relative; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: baseline; gap: .4rem; line-height: 1.6; cursor: pointer; }
+  .l:hover .t { text-decoration: underline; text-underline-offset: 3px; }
+  .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: baseline; gap: .3rem; }
+  .t > .tx { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .r { font-family: var(--font-mono); font-size: .7rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .l.cond .t { color: var(--negative); }
+  .l.cond .r { color: var(--negative); }
+  .l.queue .t, .l.queue .r { color: var(--muted); }
+  .l.run .r { color: var(--accent); }
+  .l.fail .t > .tx { color: #fecaca; }
+  .g { flex: none; width: .8rem; text-align: center; font-size: .72rem; line-height: 1; }
+  .l.queue .g { font-size: .8rem; }
+  .l .pb { position: absolute; left: 0; right: 0; bottom: 1px; height: 2px; background: var(--surface2); border-radius: 1px; overflow: hidden; }
+  .l .pb i { display: block; height: 100%; background: var(--accent); }
+  .w-s, .w-t { display: none; }
+  @container activity-feed (max-width: 175px) { .w-l { display: none; } .w-s { display: inline; } }
+  @container activity-feed (max-width: 150px) { .w-s { display: none; } .w-t { display: inline; } }
+  .quiet { color: var(--muted); font-size: var(--font-size-caption); line-height: 1.6; }
+  .quiet b { font-weight: 400; color: var(--positive); }
+  /* P2 */
+  .dt { flex: none; width: .45rem; height: .45rem; border-radius: 50%; align-self: center; }
+  .dt.run { background: var(--accent); animation: pulse 1.3s ease-in-out infinite; }
+  .dt.queue { background: var(--warning); } .dt.ok { background: var(--positive); } .dt.fail { background: var(--negative); }
+  @keyframes pulse { 50% { opacity: .35; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); } }
+  .p2 .l.queue .t, .p2 .l.queue .r { color: var(--text); }
+  .p2 .l.queue .r { color: var(--muted); }
+  /* P3 */
+  .sub { font-size: .6rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); line-height: 1.5; margin-top: .1rem; }
+  /* P4 */
+  .cnt { display: flex; gap: .35rem; align-items: baseline; line-height: 1.6; font-size: .72rem; color: var(--muted); border-bottom: 1px solid var(--border); margin-bottom: .1rem; white-space: nowrap; overflow: hidden; }
+  .cnt b { color: var(--accent); font-weight: 600; } .cnt b.q { color: var(--warning); }
+  /* Phone */
+  .tile { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: .5rem .7rem .55rem; }
+  .tile .feed { font-size: .9rem; }
+  .tile .l { line-height: 1.9; font-size: .84rem; }
+  .tile .rows { font-size: .84rem; }
+  .tile .r { font-size: .74rem; }
+  .ban { display: flex; gap: .5rem; align-items: center; min-height: 44px; padding: 0 .75rem; font-size: .78rem; border-bottom: 1px solid var(--border); }
+  .ban.warn { background: color-mix(in srgb, var(--negative) 11%, var(--bg)); border-bottom-color: color-mix(in srgb, var(--negative) 35%, transparent); }
+  .ban.run { background: color-mix(in srgb, var(--accent) 10%, var(--bg)); border-bottom-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+  .ban .sp { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ban .dim { color: var(--muted); }
+  .ban .go { color: var(--muted); }
+  .pbody .chart { height: 90px; margin-bottom: .6rem; }
+  .ghost { border: 1px dashed var(--border); border-radius: 6px; display: grid; place-items: center; color: var(--muted); font-size: .72rem; height: 70px; margin-bottom: .6rem; }
+  .tipbox { margin-top: .5rem; display: inline-block; background: #000; border-radius: 5px; padding: .4rem .6rem; font-size: .72rem; line-height: 1.5; box-shadow: 0 0 0 1px rgba(255,255,255,.04), 0 4px 14px rgba(255,255,255,.08); }
+</style></head>
+<body>
+<h1 class="mock-title">Dashboard activity panel: latest activity of anything</h1>
+<p class="mock-idea">Today the panel is a fixed list (open conditions, last daily run, last hourly run, last deploy). Here it is a live list: open conditions on top, then what runs now (the test gate with its step, a poll in flight), then what is queued with a terse wait, then the latest finished runs, five lines at most. A click opens that job on the Activity page (<code>/panel/activity?job=1131</code>). Each desktop variant is drawn at 130, 200 and 250 px; below 175 px the wait shortens, below 150 px it is one word. Synthetic data from <code>data.js</code>, 2026-12-19 14:22.</p>
+
+<div id="root"></div>
+
+<script>
+const CAP = 5;
+const J = Object.fromEntries(JOBS.map((j) => [j.id, j]));
+const short = (s) => (/^[A-Z][a-z]{2} /.test(s) ? s.slice(0, 3) : s.replace(/^.* /, ""));
+const fin = (j) => short(j.finished);
+const WAIT = { 1134: ["after Tests", "after Tests", "Tests"], 1135: ["tomorrow 07:40", "Sun 07:40", "Sun"] };
+const TIP = { 1131: "Tests · Client vitest, step 7 of 10 · started 14:18, 4 min", 1133: "Hourly poll · Lider BCI session, 2 of 6 units · started 14:21", 1134: "Deploy 3f9a2c1 · waits for Tests #1131", 1135: "Triage · not before 2026-12-20 07:40", 1130: "Hourly poll · ok · 52s", 1129: "AFC · 1 step failed · 1m 01s", 1128: "Deploy a81e04d · live · 1m 48s" };
+
+// What decides the lines: conditions, then running (oldest start first), then queued (next to start first), then the latest finished.
+function build(state) {
+  const conds = state.conds ? CONDITIONS.map((c) => ({ k: "cond", id: c.job || 1129, label: c.title.replace("Daily poll unit failed: ", "") + " failed", n: CONDITIONS.length })) : [];
+  const first = conds.slice(0, 1);
+  if (first[0] && CONDITIONS.length > 1) { first[0].more = CONDITIONS.length - 1; }
+  const run = (state.run || []).map((id) => ({ k: "run", id, label: J[id].label, pct: J[id].done / J[id].total, frac: J[id].done + "/" + J[id].total, tip: true }));
+  const queue = (state.queue || []).map((id) => ({ k: "queue", id, label: J[id].label, wait: WAIT[id] }));
+  const latest = (state.latest || []).map((id) => ({ k: J[id].status === "failed" ? "fail" : "ok", id, label: J[id].label + (J[id].detail && J[id].kind !== "deploy.gate" ? " " + J[id].detail : ""), t: fin(J[id]) }));
+  const all = [...first, ...run, ...queue, ...latest];
+  return { lines: all.slice(0, CAP), hidden: all.length - Math.min(all.length, CAP), run: run.length, queue: queue.length, latest: latest.slice(0, 3), first, runs: run, queues: queue };
+}
+const S_DEFAULT = { conds: true, run: [1131, 1133], queue: [1134], latest: [1130, 1129, 1128] };
+const S_BUSY = { conds: true, run: [1131, 1133], queue: [1134, 1135], latest: [1130, 1129] };
+const S_CALM = { conds: false, run: [], queue: [1135], latest: [1130, 1129, 1128, 1126] };
+const S_QUIET = { conds: false, run: [], queue: [], latest: [1130, 1129, 1128, 1126, 1125] };
+const S_EMPTY = { conds: false, run: [], queue: [], latest: [] };
+const S_P1_DEF = { conds: false, run: [1131, 1133], queue: [1134, 1135], latest: [1130, 1129] };
+
+const waitHtml = (w) => `<span class="w-l">${w[0]}</span><span class="w-s">${w[1]}</span><span class="w-t">${w[2]}</span>`;
+const ok = (id) => `data-job="${id}" title="${(TIP[id] || "").replace(/"/g, "&quot;")}"`;
+
+function line(x, v) {
+  if (x.k === "cond") {
+    const more = x.more ? ` +${x.more}` : "";
+    return `<li class="l cond" ${ok(x.id)}><span class="t"><span class="g">!</span><span class="tx">${x.label}</span></span><span class="r">${more.trim()}</span></li>`;
+  }
+  if (v === "p2") {
+    const right = x.k === "run" ? x.frac : x.k === "queue" ? `${waitHtml(x.wait)}` : x.t;
+    return `<li class="l ${x.k}" ${ok(x.id)}><span class="t"><span class="dt ${x.k}"></span><span class="tx">${x.label}</span></span><span class="r">${right}</span></li>`;
+  }
+  if (x.k === "run") return `<li class="l run" ${ok(x.id)}><span class="t"><span class="g"><span class="spin"></span></span><span class="tx">${x.label}</span></span><span class="r">${x.frac}</span><span class="pb"><i style="width:${Math.round(x.pct * 100)}%"></i></span></li>`;
+  if (x.k === "queue") return `<li class="l queue" ${ok(x.id)}><span class="t"><span class="g">◷</span><span class="tx">${x.label}</span></span><span class="r">${waitHtml(x.wait)}</span></li>`;
+  const g = x.k === "fail" ? "×" : "✓";
+  return `<li class="l ${x.k}" ${ok(x.id)}><span class="t"><span class="g ${x.k === "fail" ? "neg" : "pos"}">${g}</span><span class="tx">${x.label}</span></span><span class="r">${x.t}</span></li>`;
+}
+const quiet = (extra) => `<div class="quiet"><b>✓</b> All quiet${extra ? " · " + extra : ""}</div>`;
+const head = (b) => `<h2>Activity${b ? `<small class="red">${b}</small>` : ""}</h2>`;
+const openCount = (s) => (s.conds ? CONDITIONS.length + " open" : "");
+
+function p1(state) { const b = build(state); const rows = b.lines.length ? `<ul class="rows">${b.lines.map((x) => line(x, "p1")).join("")}</ul>` : quiet("next Hourly poll 15:20"); return `<div class="feed">${head(openCount(state))}${rows}</div>`; }
+function p2(state) { const b = build(state); const rows = b.lines.length ? `<ul class="rows p2">${b.lines.map((x) => line(x, "p2")).join("")}</ul>` : quiet(); return `<div class="feed p2">${head(openCount(state))}${rows}</div>`; }
+function p3(state) {
+  const b = build(state);
+  const now = [...b.runs, ...b.queues].slice(0, 3 - (b.first.length ? 0 : 0));
+  const lat = b.latest.slice(0, Math.max(0, CAP - b.first.length - now.length - (now.length ? 1 : 0)));
+  const body = (b.first.map((x) => line(x)).join("")) +
+    (now.length ? `<li class="sub">Now</li>` + now.map((x) => line(x)).join("") : "") +
+    (lat.length ? `<li class="sub">Earlier</li>` + lat.map((x) => line(x)).join("") : "");
+  return `<div class="feed">${head(openCount(state))}${body ? `<ul class="rows">${body}</ul>` : quiet()}</div>`;
+}
+function p4(state) {
+  const b = build(state);
+  const parts = [];
+  if (b.run) parts.push(`<b>${b.run}</b> running`); if (b.queue) parts.push(`<b class="q">${b.queue}</b> queued`);
+  const cnt = parts.length ? `<div class="cnt">${parts.join(" · ")}</div>` : "";
+  const lat = b.latest.slice(0, 3).map((x) => line(x)).join("");
+  const body = b.first.map((x) => line(x)).join("") + lat;
+  return `<div class="feed">${head(openCount(state))}${cnt}${body || cnt ? `<ul class="rows">${body}</ul>` : quiet()}</div>`;
+}
+const tileP1 = (state) => `<div class="tile">${p1(state)}</div>`;
+
+const frame = (label, html, w) => `<div class="fr"><p class="mock-frame-label">${label}</p><div style="width:${w}px;border:1px dashed var(--border);border-radius:4px;padding:.4rem .45rem .5rem">${html}</div></div>`;
+const trio = (fn, st) => [130, 200, 250].map((w) => frame(`<b>${w} px</b>`, fn(st), w)).join("");
+
+const sec = (title, idea, frames, note) => `<h2 class="part">${title}</h2><p class="mock-idea">${idea}</p><div class="frames">${frames}</div><div class="note">${note}</div>`;
+
+const R = document.getElementById("root");
+R.innerHTML =
+sec("P1 · Now + latest", "Running lines carry a spinner and a 2 px progress bar under the label with the step count on the right (Tests 7/10); queued lines are muted with a ◷ and the short wait; finished lines show the time they ended («13:21», «Fri»), failed ones a red ×.",
+  trio(p1, S_DEFAULT), `<ul><li><b>Pros:</b> reads like the queue itself; the bar answers «is it stuck?» without a click; the muted queued lines say what is coming without competing with running work.</li><li><b>Cons:</b> three kinds of right-hand text (count, wait, time); at 130 px the wait is one word.</li><li><b>The five lines:</b> conditions first (one line, «+1» for more), then running, then queued, then the latest finished fills what is left. This sample: 1 condition, 2 running, 1 queued, so one finished line fits; the heading counts the open conditions («2 open»).</li><li><b>Data:</b> <code>GET /api/import-sync/jobs</code> (running, queued, recent, with <code>progress</code> and <code>waiting</code>), <code>GET /api/messages/attention</code> for the conditions. New server work: only the gate's step count for «7/10» (<code>progress</code> is the step name today).</li></ul>`)
++ sec("P1 states: all quiet, calm afternoon, busy", "The same panel with nothing queued or running, with one queued job and recent runs, and the busy state. A condition and the rest of the list share the five lines; with nothing at all the panel says so and names the next poll.",
+  [["All quiet", S_EMPTY], ["Calm (1 queued, latest below)", S_CALM], ["Busy (condition + 2 running + 2 queued)", S_BUSY], ["Quiet, no queue (latest five)", S_QUIET]].map(([l, s]) => frame(`<b>${l}</b>`, p1(s), 200)).join(""),
+  `<ul><li><b>All quiet:</b> one line, plus the next slot from <code>NEXT</code> (Hourly poll 15:20); the panel keeps its three-row min-height so nothing below it moves.</li><li><b>Busy:</b> finished runs disappear first; the Activity page has them.</li></ul>`)
++ sec("P2 · Status-dot list", "One dot per line (blue pulsing = running, amber = queued, green = ok, red = failed). The label and a right-aligned time; running shows its step count, queued its wait. No progress bar: the dot carries the state.",
+  trio(p2, S_DEFAULT), `<ul><li><b>Pros:</b> the quietest of the four; dots align the labels in a clean column; the same dot can colour the heading when something fails.</li><li><b>Cons:</b> no progress bar, so a long gate is just «7/10»; a pulsing dot in a rail can read as a notification.</li><li><b>Hover shows</b> the line's detail (native title): <div class="tipbox">Tests · Client vitest, step 7 of 10<br>started 14:18, 4 min · main moved to 3f9a2c1</div></li><li><b>The five lines and data:</b> as P1.</li></ul>`)
++ sec("P3 · Grouped «Now» / «Earlier»", "A red condition line on top, then tiny «Now» and «Earlier» sub-labels (0.6 rem, uppercase). «Now» holds running and queued, «Earlier» the latest finished.",
+  trio(p3, { conds: true, run: [1131], queue: [1134], latest: [1130, 1129, 1128] }), `<ul><li><b>Pros:</b> the split between «happening» and «happened» is explicit, so queued lines need no glyph; scans well on the phone tile.</li><li><b>Cons:</b> the two sub-labels cost about a line of height, so the cap is 4 rows plus labels; with nothing running the «Now» label is dropped.</li><li><b>The lines:</b> condition, running, queued under «Now» (at most 3), then latest under «Earlier» for the rest. Data as P1.</li></ul>`)
++ sec("P4 · Counters header + latest 3", "A header line «2 running · 2 queued» replaces the live rows; below it the condition (if any) and the latest three finished runs. Running work is not named: one click to the Activity page.",
+  trio(p4, S_DEFAULT), `<ul><li><b>Pros:</b> the most compact and the steadiest; no motion in the rail; always five lines.</li><li><b>Cons:</b> hides what is running (the test gate by name is the thing you glance for), the counters need a click to mean anything.</li><li><b>The lines:</b> condition, counters (running, queued), then the 3 latest finished. Counts come from the same jobs list.</li></ul>`);
+
+// Phone
+const phoneTop = `<div class="ticker"><span>USD/CLP <b>931,40</b></span><span>UF <b>40.012</b></span></div>`;
+const phoneBody = `<div class="phone-body"><div class="ghost">hero · net worth</div>`;
+const phone = (inner, banner) => `<div class="phone">${phoneTop}${banner || ""}${phoneBody}${inner}<div class="ghost" style="margin-top:.6rem">cards strip</div></div></div>`;
+R.innerHTML += `<h2 class="part">Phone · P1 as a full-width tile, and a banner that mentions running work</h2>
+<p class="mock-idea">At 390 px the tile gets taller rows (1.9em) and a 0.84 rem font. Today the phone shows a one-line banner only while a condition is open; the banner variant also speaks for running work.</p>
+<div class="frames">
+ <div class="fr"><p class="mock-frame-label"><b>P1 tile</b> · condition, 2 running, 2 queued</p>${phone(tileP1(S_BUSY))}</div>
+ <div class="fr"><p class="mock-frame-label"><b>P1 tile</b> · all quiet</p>${phone(tileP1(S_EMPTY))}</div>
+ <div class="fr"><p class="mock-frame-label"><b>Banner</b> · work running, one issue open</p>${phone(`<div class="ghost">cards strip</div>`, `<div class="ban warn"><span class="spin"></span><span class="sp"><b>Tests running</b> <span class="dim">7/10</span> · <span style="color:var(--negative)">1 issue</span></span><span class="go">›</span></div>`)}</div>
+ <div class="fr"><p class="mock-frame-label"><b>Banner</b> · running only, no issue</p>${phone(`<div class="ghost">cards strip</div>`, `<div class="ban run"><span class="spin"></span><span class="sp"><b>Tests running</b> <span class="dim">7/10 · Hourly poll · 1 queued</span></span><span class="go">›</span></div>`)}</div>
+</div>
+<div class="note"><ul><li><b>Tile pros:</b> the same component as the desktop; shows the queue. <b>Cons:</b> five lines of height on a screen already full; could stay collapsed to the banner and open the tile on tap.</li><li><b>Banner pros:</b> one line, zero height when nothing happens (hidden when quiet, as today); <b>cons:</b> only the most important item is named, the rest is «+N», and a running gate every deploy means it shows often (it could appear only while a condition is open or the gate runs over 5 min).</li><li><b>Banner text priority:</b> the condition count (red) if any, else the longest-running job, then «N running · M queued». A tap goes to the Activity page, or to the job when one thing is named.</li></ul></div>`;
+document.querySelectorAll("[data-job]").forEach((el) => el.addEventListener("click", () => console.log("open /panel/activity?job=" + el.dataset.job)));
+</script>
+</body></html>

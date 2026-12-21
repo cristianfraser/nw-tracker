@@ -26,7 +26,7 @@ export type TriageTier = (typeof TRIAGE_TIERS)[number];
 export type TriageFamilySpec = { prefix: string; tier: "synthetic" | "rules" } | { prefix: string; tier: "none"; reason: string };
 
 /**
- * Every condition family the server raises or will raise (AGENTS.md's condition-key list and the
+ * Every condition family the server raises or will raise (the condition-key list of .claude/rules/conditions.md and the
  * planned families of docs/everything-attention-plan.md §2), each with its tier. A key belongs to the
  * spec with the longest prefix it starts with (`scheduler-run:condition-triage-pick` before
  * `scheduler-run:`). A family the server raises without a spec here is a failing test.

@@ -1,5 +1,5 @@
 /**
- * Demo arrivals (docs/demo-arrivals-plan.md): when a visitor wakes the hosted demo, one to three
+ * Demo arrivals (docs/history/demo-arrivals-plan.md): when a visitor wakes the hosted demo, one to three
  * new card expenses land in a card's open facturación over the next couple of minutes, so an open
  * tab shows what a bank listing delivering movements looks like. Demo only: nothing here runs
  * unless `demoModeEnabled()`.

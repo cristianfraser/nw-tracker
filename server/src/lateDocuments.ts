@@ -14,7 +14,7 @@ import { ScheduledJob } from "./schedulerKernel.js";
 import type { ImportSyncDocumentAccount, ImportSyncDocumentKind } from "./importSyncDocumentTypes.js";
 
 /**
- * An expected bank document that did not arrive (docs/document-intake-plan.md, step A). The
+ * An expected bank document that did not arrive (docs/history/document-intake-plan.md, step A). The
  * import-sync matrix knows each column's months and their state; a `missing` month becomes LATE on
  * a fixed day of the following month, and once a Chile day the server raises one notification per
  * newly late (column, month), keyed by {@link lateDocumentConditionKey}; the same check resolves the

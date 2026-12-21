@@ -51,7 +51,7 @@ function LineBody({ at, className, children }: { at: string; className?: string;
 
 /**
  * The desktop's activity feed (both tiers), beside the «Flujos» periods in the rail
- * (docs/activity-timeline-plan.md §4): the newest open condition, then what runs, what waits and the
+ * (docs/history/activity-timeline-plan.md §4): the newest open condition, then what runs, what waits and the
  * latest finished jobs, as many lines as the server builds (`GET /api/activity/feed`) with the
  * linked rail joining jobs that wait for one another. A line opens its job on the Activity page.
  */

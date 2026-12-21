@@ -160,7 +160,7 @@ export function kindIsDebt(kind: string | null | undefined): boolean {
 
 /**
  * Kinds valued from a cuota ledger (with a series): the AFP and the AFC, and the US accounts that
- * hold a fund (a 401(k), an HSA; docs/demo-us-chapter-plan.md phase 3), priced in their series'
+ * hold a fund (a 401(k), an HSA; docs/history/demo-us-chapter-plan.md phase 3), priced in their series'
  * currency.
  */
 export const CUOTA_LEDGER_KINDS: ReadonlySet<string> = new Set(["afp", "afc", "us_401k", "hsa"]);

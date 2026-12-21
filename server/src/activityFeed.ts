@@ -9,7 +9,7 @@ import { ingestRunsByJob, jobLinks, jobStepCount, jobSubject, jobWaitView } from
 export const ACTIVITY_FEED_LINES = 10;
 
 /**
- * The dashboard's activity lines (docs/activity-timeline-plan.md §4): the newest open condition with
+ * The dashboard's activity lines (docs/history/activity-timeline-plan.md §4): the newest open condition with
  * how many others are open, then the jobs, newest first by the time each line shows (when it ended,
  * started or arrived): every running and queued job, then the latest finished ones, cut to `cap`
  * lines. The rail is drawn on the lines sent: a link whose other end was cut draws nothing.

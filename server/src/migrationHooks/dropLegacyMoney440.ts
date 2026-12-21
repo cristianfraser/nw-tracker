@@ -5,7 +5,7 @@ import { reinstallMovementFlowInsertTrigger } from "./movementFlowTrigger.js";
 import { reinstallTableTriggersInOrder } from "./tableTriggerReinstall.js";
 
 /**
- * Migration 440: money in minor units, step 3 (docs/money-integers-plan.md). Every reader reads the
+ * Migration 440: money in minor units, step 3 (docs/history/money-integers-plan.md). Every reader reads the
  * stored `<column>_minor` (step 2), so the generated decimal columns of migrations 434–439 go. First
  * what the schema still reads through them moves to the coins — the card line kind triggers and the
  * card line and movement flow insert triggers (their current builders), the F22 settlement identity

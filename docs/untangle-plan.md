@@ -2203,7 +2203,7 @@ Left by wave 8b:
   `now`, month-end mark arguments, `primary_portfolio_group_id` set by `placeAccount`,
   `linkBucketSubtree`, the legacy `?group=` line); AGENTS.md (flag rule in contracts);
   `.claude/rules/ingest-protocol.md` and `ingest/README.md` (gates read at service start);
-  `docs/history/afp-fund-accounts-plan.md`, `docs/demo-us-chapter-plan.md`, `docs/holdings-currency-plan.md`
+  `docs/history/afp-fund-accounts-plan.md`, `docs/history/demo-us-chapter-plan.md`, `docs/holdings-currency-plan.md`
   (names of deleted seed functions, «UNO Fondo A when undeclared»).
 
 ### Wave 8c — the last node-value decisions (one stream; before wave 9)

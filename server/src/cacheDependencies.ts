@@ -33,7 +33,7 @@ export type { SessionMarket };
  * off-hours price (the regular session closed) the cache keys carry a variant suffix
  * (`cacheKeyVariantSuffix`), so the two modes are two entries and a switch drops nothing.
  *
- * A market's live day anchor (docs/live-day-anchor-plan.md) is an input too: the start of an
+ * A market's live day anchor (docs/history/live-day-anchor-plan.md) is an input too: the start of an
  * account's live day rolls at its market's regular open, so a reader of the anchor reports
  * `noteDayAnchorRead(market)` (the `$anchor:<market>` token) and the open's move drops it.
  *

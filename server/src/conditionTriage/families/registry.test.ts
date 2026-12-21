@@ -20,14 +20,14 @@ import { inRepoStackFrames, stackErrorFinding, type StackErrorSlice, type Stored
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const NO_ANSWERS = { now: new Date(), answers: [], listed: {} };
 
-/** The condition keys AGENTS.md lists (the documented source: «`app_messages.condition_key` names the condition (…)»). */
+/** The condition keys conditions.md lists (the documented source: «`app_messages.condition_key` names the condition (…)»). */
 function documentedConditionKeys(): string[] {
-  const text = fs.readFileSync(path.join(repoRoot, "AGENTS.md"), "utf8");
+  const text = fs.readFileSync(path.join(repoRoot, ".claude", "rules", "conditions.md"), "utf8");
   const start = text.indexOf("`app_messages.condition_key` names the condition (");
-  if (start < 0) throw new Error("AGENTS.md no longer lists the condition keys where this test reads them");
+  if (start < 0) throw new Error("conditions.md no longer lists the condition keys where this test reads them");
   const list = text.slice(start, text.indexOf("; each builder is exported beside its title", start));
   const keys = [...list.matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? "").filter((k) => k !== "app_messages.condition_key");
-  if (keys.length < 20) throw new Error(`AGENTS.md's condition-key list reads as ${keys.length} keys`);
+  if (keys.length < 20) throw new Error(`conditions.md's condition-key list reads as ${keys.length} keys`);
   return keys;
 }
 
@@ -39,7 +39,7 @@ function sampleKey(template: string): { literal: string; key: string } {
 }
 
 describe("the family registry", () => {
-  it("has a spec for every condition key AGENTS.md lists", () => {
+  it("has a spec for every condition key conditions.md lists", () => {
     for (const template of documentedConditionKeys()) {
       const { literal, key } = sampleKey(template);
       const spec = triageFamilySpecOf(key);

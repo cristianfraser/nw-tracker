@@ -1,5 +1,5 @@
 /**
- * Retirement by country (docs/demo-us-chapter-plan.md, phase 3): the split is created on demand
+ * Retirement by country (docs/history/demo-us-chapter-plan.md, phase 3): the split is created on demand
  * (`ensureRetirementCountrySplit`, the demo generator's call), the tree links by what exists, and a
  * 401(k) is a cuota ledger on a dollar fund series (`fund_unit_daily.currency`). Synthetic
  * fixtures only (`vitest_us_` series, «Vitest US» account), removed afterwards along with the split.

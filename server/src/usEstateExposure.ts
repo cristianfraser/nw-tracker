@@ -1,5 +1,5 @@
 /**
- * The US estate-tax exposure meter (docs/us-estate-tax-plan.md, `GET /api/tax/us-estate-exposure`):
+ * The US estate-tax exposure meter (docs/history/us-estate-tax-plan.md, `GET /api/tax/us-estate-exposure`):
  * what a US estate tax would reach if the person died today as a nonresident not a US citizen, and
  * the tax on it (law in `usEstateTaxLaw.ts`). A meter, not a return: no debts, no deductions, no
  * gifts, no treaty (Chile has none with the US for estates).

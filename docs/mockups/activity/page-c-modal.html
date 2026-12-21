@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Activity · C · same sections, one modal</title>
+<link rel="stylesheet" href="base.css"><link rel="stylesheet" href="act-common.css"><script src="data.js"></script><script src="act-common.js"></script>
+<style>
+  .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.62); z-index: 2; }
+  .modal { position: absolute; z-index: 3; left: 90px; top: 70px; width: 1000px; max-height: 660px; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 24px 60px rgba(0,0,0,.7); padding: 1.1rem 1.3rem; }
+  .modal .top { display: flex; }
+  .desk { min-height: 1000px; }
+  .arow { grid-template-columns: 1rem 4.4rem minmax(0,1fr) minmax(0,1.3fr) 5rem; }
+</style></head><body>
+<h1 class="mock-title">Activity · C · today's sections, one modal</h1>
+<p class="mock-idea">The page keeps every section as it is today: Needs attention, polls, Queue, What the polls run, Other activity. The difference: no row expands in place. Every row in every section opens the same centered modal holding the graph (or the gate's steps). Esc or × closes it.</p>
+<div class="mock-frame-label"><b>C1 · Queue row «Tests #1131» opened</b> over the dimmed page.</div>
+<div class="desk" id="d1"><div class="desk-body"><h2 class="pg-title">Control panel</h2></div></div>
+<ul class="note">
+  <li><b>This is the smallest change</b>: sections and routes stay, only the expand-in-place is replaced by one shared modal component; the expanded graphs inside poll rows go away.</li>
+  <li><b>Pros</b>: least rework and least risk; the graph gets the full width (1000px, five phase columns without scrolling); one graph at a time by construction.</li>
+  <li><b>Cons</b>: the page is still four lists that show the same jobs in different places (a job can appear in Polls, Queue and Needs attention); no single «latest» feed on the page (the dashboard panel still needs its own payload); the modal hides the list, so comparing two runs means closing and opening.</li>
+  <li><b>Existing payloads</b>: as A. <b>Server work</b>: the gate's step log for the Tests modal.</li>
+</ul>
+<script>
+const body = document.querySelector(".desk-body");
+body.insertAdjacentHTML("afterbegin", TABS);
+const pollRows = [["Hourly poll", "13:20", "ok", `next ${NEXT.hourly}`, 1130], ["Daily poll", "Fri 22:03", "ok", `next ${NEXT.daily}`, 1123]];
+body.insertAdjacentHTML("beforeend", `
+ <div class="sec2" style="margin-top:0">Needs attention <small>${CONDITIONS.length} open</small><span class="sp"><button class="btn">Mark all read</button></span></div><div class="attn">${conditionRows()}</div>
+ <div class="sec2">Daily and hourly polls</div>
+ <div class="list">${pollRows.map(([n, t, s, nx, id]) => `<div class="arow" data-job="${id}"><span class="rs">✓</span><span class="when">${t}</span><span class="lab"><span class="kind">${n}</span><span class="id">#${id}</span></span><span class="mid"><span class="st ok">${s}</span> <span class="muted" style="font-size:.74rem">${nx}</span></span><span class="tail"><button class="btn">Run now</button></span></div>`).join("")}</div>
+ <div class="sec2">Queue <small>2 running · 2 waiting</small></div>
+ <div class="list">${JOBS.filter((j) => isNow(j) || isQueued(j)).map((j) => jobRow(j)).join("")}${JOBS.filter(isDone).slice(0, 4).map((j) => jobRow(j)).join("")}<div class="arow" style="grid-template-columns:1fr;color:var(--muted);font-size:.74rem"><span>Show more…</span></div></div>
+ <div class="sec2">What the polls run</div><div class="catalog">${catalogRows()}</div>
+ <div class="sec2">Other activity <small>market sources, messages no job caused</small><span class="sp muted">▸ collapsed</span></div>`);
+const desk = document.getElementById("d1");
+const scrim = document.createElement("div"); scrim.className = "scrim";
+const modal = document.createElement("div"); modal.className = "modal";
+desk.append(scrim, modal);
+const show = (j) => { scrim.hidden = modal.hidden = false; modal.innerHTML = `<div class="top"><span class="x" title="Close">×</span></div>${unitNote(j)}${detailHtml(j)}`; };
+const close = () => scrim.hidden = modal.hidden = true;
+wire(body, show);
+modal.addEventListener("click", (e) => { if (e.target.classList.contains("x")) close(); });
+scrim.addEventListener("click", close); document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+show(jobById(1131));
+</script></body></html>

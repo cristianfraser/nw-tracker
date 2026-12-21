@@ -2,7 +2,7 @@ import type { LayoutTier } from "./useIsNarrowViewport";
 
 /**
  * The dashboard's tiles on the page grid (docs/layout-grid-plan.md §C and §E,
- * docs/dashboard-mobile-redesign-plan.md phase 0).
+ * docs/history/dashboard-mobile-redesign-plan.md phase 0).
  *
  * Every section of the home page is a tile with a stable id and, per tier, a rectangle in
  * grid units: `x` / `w` in columns of the content region (12 on both desktop tiers, 4 on a

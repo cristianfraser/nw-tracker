@@ -1,0 +1,129 @@
+/* Shared base for the dashboard mobile-redesign mockups: the app's tokens (client/src/styles/tokens.css)
+   and the strip card's look (cards.css, CardGroupMetrics.module.css). Synthetic figures only. Dark only. */
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap");
+
+:root {
+  color-scheme: dark;
+  --bg: #0c0f14;
+  --surface: #141a22;
+  --surface2: #1c2430;
+  --border: #2a3544;
+  --text: #e8edf4;
+  --muted: #8b98a8;
+  --accent: #3d9cf9;
+  --positive: #34d399;
+  --negative: #f87171;
+  --warning: #f59e0b;
+  --font-size-card-label: 0.75rem;
+  --font-size-card-meta: 0.72rem;
+  --font-size-caption: 0.78rem;
+  --font-size-table: 0.82rem;
+  --font-size-ui: 0.9rem;
+  --font-size-section-title: 1.05rem;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --c-nw: #cbd5e1; --c-inv: #d97706; --c-re: #7c3aed; --c-ret: #16a34a; --c-brk: #2563eb; --c-cash: #8b5cf6; --c-cc: #64748b;
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 1.5rem 1rem 3rem; background: var(--bg); color: var(--text);
+  font-family: "DM Sans", system-ui, sans-serif; font-size: var(--font-size-ui); line-height: 1.4; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.pos { color: var(--positive); } .neg { color: var(--negative); }
+
+/* Scaffold */
+.mock-title { font-size: 1.15rem; font-weight: 600; margin: 0 0 .25rem; }
+.mock-idea { color: var(--muted); font-size: .82rem; margin: 0 0 1.25rem; max-width: 62rem; }
+.mock-stage { display: flex; flex-wrap: wrap; gap: 2.25rem; align-items: flex-start; }
+.mock-frame-label { color: var(--muted); font-size: var(--font-size-card-meta); margin: 0 0 .4rem; max-width: 24.5rem; }
+.mock-frame-label b { color: var(--text); font-weight: 600; }
+.note { color: var(--muted); font-size: .74rem; max-width: 24.5rem; margin: .6rem 0 0; }
+.note li { margin: .15rem 0; }
+
+/* A phone: 390 CSS px (iPhone 15/16), the app's 0.75rem margins. */
+.phone { width: 390px; background: var(--bg); border: 1px solid var(--border); border-radius: 28px; overflow: hidden;
+  padding: 0 0 1rem; position: relative; }
+.phone--375 { width: 375px; } .phone--360 { width: 360px; }
+.phone-body { padding: .6rem .75rem 0; }
+.ticker { display: flex; gap: .9rem; white-space: nowrap; overflow: hidden; font-family: var(--font-mono); font-size: .72rem;
+  padding: .35rem .75rem; border-bottom: 1px solid var(--border); color: var(--warning); }
+.ticker span b { color: var(--text); font-weight: 400; }
+
+/* Card pill (the strip's coloured title) */
+.pill { display: inline-block; font-size: .74rem; font-weight: 600; padding: .05rem .35rem; border-radius: 3px; line-height: 1.25;
+  background: color-mix(in srgb, var(--pc) 32%, transparent); color: color-mix(in srgb, var(--pc) 55%, white); letter-spacing: .02em; }
+.pill.nw { --pc: var(--c-nw); } .pill.inv { --pc: var(--c-inv); } .pill.re { --pc: var(--c-re); } .pill.ret { --pc: var(--c-ret); }
+.pill.brk { --pc: var(--c-brk); } .pill.cash { --pc: var(--c-cash); } .pill.cc { --pc: var(--c-cc); }
+
+.val { font-family: var(--font-mono); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.d { font-family: var(--font-mono); font-size: var(--font-size-card-meta); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lbl { color: var(--muted); font-size: .66rem; letter-spacing: .04em; text-transform: uppercase; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: .4rem; }
+.hair { border-top: 1px solid var(--border); }
+.chip { font-family: var(--font-mono); font-size: .7rem; padding: .05rem .3rem; border-radius: 3px; white-space: nowrap; }
+.chip.pos { background: color-mix(in srgb, var(--positive) 16%, transparent); }
+.chip.neg { background: color-mix(in srgb, var(--negative) 16%, transparent); }
+.chip.flat { background: var(--surface2); color: var(--muted); }
+
+/* A section heading, as the tiles draw it */
+.sec { font-size: var(--font-size-section-title); font-weight: 600; margin: 1.1rem 0 .45rem; display: flex; align-items: baseline; gap: .4rem; }
+.sec small { color: var(--muted); font-weight: 400; font-size: .72rem; }
+
+/* Bottom dock (prefs bar) */
+.dock { position: sticky; bottom: 0; margin: 1rem auto 0; width: fit-content; display: flex; gap: .5rem; align-items: center;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: .35rem .6rem; font-size: .8rem; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; font-size: .72rem; }
+.seg span { padding: .12rem .45rem; color: var(--muted); }
+.seg span.on { background: var(--surface2); color: var(--text); }
+
+/* Lists (movements, upcoming, activity) */
+.li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: .6rem; padding: .32rem 0; font-size: var(--font-size-table); }
+.li + .li { border-top: 1px solid var(--border); }
+.li .sub { color: var(--muted); font-size: .7rem; }
+.li .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { display: inline-block; width: .45rem; height: .45rem; border-radius: 50%; margin-right: .35rem; vertical-align: .05rem; }
+
+/* Mini upcoming ruler */
+.ruler { position: relative; height: 34px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  background: repeating-linear-gradient(90deg, transparent 0 calc(100%/14 - 1px), color-mix(in srgb, var(--border) 60%, transparent) calc(100%/14 - 1px) calc(100%/14)); }
+.ruler i { position: absolute; bottom: 4px; width: 4px; border-radius: 1px; background: var(--text); opacity: .8; }
+.ruler i.cc { background: transparent; border: 1px solid var(--muted); width: 6px; }
+.ruler .today { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--accent); }
+.ruler-scale { display: flex; justify-content: space-between; font-size: .66rem; color: var(--muted); font-family: var(--font-mono); margin-bottom: .15rem; }
+
+/* Placeholder chart */
+.chart { height: 150px; border: 1px dashed var(--border); border-radius: 6px; display: grid; place-items: center; color: var(--muted); font-size: .75rem;
+  background: linear-gradient(180deg, transparent 60%, color-mix(in srgb, var(--accent) 7%, transparent)); }
+.chart svg { width: 100%; height: 100%; }
+
+/* ---- Activity mockups (docs/mockups/activity) ---- */
+.desk { width: 1180px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; position: relative; }
+.desk-body { padding: 1rem 1.25rem 1.5rem; }
+.tabs { display: flex; gap: 1.2rem; font-size: .9rem; color: var(--muted); margin: 0 0 1rem; }
+.tabs span.on { color: var(--text); background: var(--accent); color: white; padding: .1rem .5rem; border-radius: 3px; }
+.st { font-family: var(--font-mono); font-size: .72rem; white-space: nowrap; }
+.st.ok { color: var(--positive); } .st.fail { color: var(--negative); } .st.run { color: var(--accent); } .st.wait { color: var(--warning); } .st.idle { color: var(--muted); }
+.kind { font-weight: 600; white-space: nowrap; }
+.when { font-family: var(--font-mono); font-size: .74rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.spin { display: inline-block; width: .6rem; height: .6rem; border: 1.5px solid color-mix(in srgb, var(--accent) 35%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; vertical-align: -.05rem; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.bar { height: 3px; border-radius: 2px; background: var(--surface2); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); }
+
+/* Run graph (a replica of IngestRunPipelinePane: phases as columns, units as cards) */
+.rg { border: 1px solid var(--border); border-radius: 6px; padding: .7rem; overflow-x: auto; }
+.rg-cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); gap: .7rem; }
+.rg-col h4 { margin: 0 0 .45rem; font-size: .72rem; font-weight: 500; color: var(--muted); display: flex; justify-content: space-between; }
+.rg-unit { border: 1px solid var(--border); border-radius: 4px; padding: .35rem .45rem; margin-bottom: .4rem; font-size: .76rem; background: var(--surface); }
+.rg-unit .n { font-weight: 600; display: flex; gap: .3rem; align-items: center; }
+.rg-unit .m { display: flex; justify-content: space-between; color: var(--muted); font-family: var(--font-mono); font-size: .68rem; margin-top: .15rem; }
+.rg-unit.skipped { border-style: dashed; background: transparent; color: var(--muted); }
+.rg-unit.skipped .n { font-weight: 400; }
+.rg-unit.failed { border-color: color-mix(in srgb, var(--negative) 60%, var(--border)); }
+.rg-unit.running { border-color: var(--accent); }
+.rg-unit.pending { opacity: .55; }
+.ico { width: .8rem; height: .8rem; border-radius: 50%; border: 1.3px solid currentColor; display: inline-grid; place-items: center; font-size: .5rem; flex: none; }
+.ico.ok { color: var(--positive); } .ico.failed { color: var(--negative); } .ico.skipped { color: var(--muted); } .ico.running { color: var(--accent); border-top-color: transparent; animation: spin .9s linear infinite; } .ico.pending { color: var(--muted); border-style: dotted; }
+/* Gate steps (the test gate as a vertical step list) */
+.steps { list-style: none; margin: 0; padding: 0; font-size: .78rem; }
+.steps li { display: flex; gap: .45rem; align-items: center; padding: .18rem 0; }
+.steps li .t { margin-left: auto; color: var(--muted); font-family: var(--font-mono); font-size: .7rem; }

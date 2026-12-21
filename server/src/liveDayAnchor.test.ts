@@ -18,7 +18,7 @@ import type { TsUnit } from "./rates.js";
 import { NYSE, nextMarketSessionYmd, priorMarketSessionYmd } from "./marketSession.js";
 
 /**
- * The live «Día» of a market account is its regular session's change (docs/live-day-anchor-plan.md):
+ * The live «Día» of a market account is its regular session's change (docs/history/live-day-anchor-plan.md):
  * before the open it is the last session's P/L — exactly the daily series' P/L of that session, in
  * every unit — and from the open on, today's session against the close before it.
  */

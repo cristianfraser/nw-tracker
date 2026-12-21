@@ -62,7 +62,7 @@ function TimelineLine({
 }
 
 /**
- * The Activity page's timeline (docs/activity-timeline-plan.md §2): «Now» — what runs, then what
+ * The Activity page's timeline (docs/history/activity-timeline-plan.md §2): «Now» — what runs, then what
  * waits and why, dependent jobs joined on the linked rail — and «Latest», the finished jobs by day.
  * Every line opens its job in the page's drawer. The server orders, groups and links the lines; the
  * timeline only draws them.

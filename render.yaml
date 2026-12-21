@@ -32,7 +32,7 @@
 #   NODE_ENV=production by default): tsx and esbuild run the generator and that compile.
 # - The demo runs on real market data: the build downloads the market the home server publishes
 #   every night as a GitHub Release asset (tag demo-market; Yahoo, Banco Central, AFP UNO and the
-#   Bolsa de Santiago, fetched where every source answers — docs/demo-market-publish-plan.md) before
+#   Bolsa de Santiago, fetched where every source answers — docs/history/demo-market-publish-plan.md) before
 #   generating the DB, and its market syncs + live quotes run while someone browses it, sleeping
 #   30 min after the last request (server/src/demoMode.ts, demoData/demoRealMarket.ts,
 #   demoMarketActivity.ts).

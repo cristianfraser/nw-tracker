@@ -1,7 +1,7 @@
 import type { Database as DatabaseType } from "better-sqlite3";
 
 /**
- * Step 1 of a table's move to money in minor units (docs/money-integers-plan.md §5.1): the table is
+ * Step 1 of a table's move to money in minor units (docs/history/money-integers-plan.md §5.1): the table is
  * rebuilt with `<column>_minor INTEGER` (the amount as a count of its currency's smallest coin) and the
  * old name as a VIRTUAL generated column (`<column>_minor` ÷ the currency's scale), so every reader,
  * trigger and SQL helper reading the old name reads exactly what it read before, while writers write

@@ -170,3 +170,5 @@ Steps 1 to 5 are done; `AGENTS.md` is 38 KB and ten topic files hold the rest (1
   new session that a topic is absent until a matching file is read (the pilot's agents
   inherited the old `AGENTS.md`); `ingest-sources.md` at 115 KB could split into bank / cards /
   brokers-and-pensions if it proves heavy.
+- **Second split, 2026-12-21.** `AGENTS.md` had grown back to 120 KB, most of it under «Server runtime modes». Four more
+  topic files took it down to 61 KB: `server-ops.md`, `conditions.md`, `condition-triage.md`, `cache-warm.md`.

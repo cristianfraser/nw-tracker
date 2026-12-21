@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Activity panel · Now + latest with a linked rail</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .stage { display: flex; flex-wrap: wrap; gap: 1.6rem 2rem; align-items: flex-start; margin-bottom: 1.6rem; }
+  .frame { flex: none; }
+  .frame .mock-frame-label { max-width: 15.5rem; }
+  .panel { background: var(--bg); border: 1px dashed var(--border); border-radius: 4px; padding: .45rem .55rem .5rem; font-size: .82rem; }
+  .panel h3 { margin: 0 0 .3rem; font-size: 1.1rem; font-weight: 600; display: flex; justify-content: space-between; align-items: baseline; }
+  .panel h3 small { font-size: .7rem; font-weight: 400; color: var(--negative); }
+  .w130 { width: 130px; } .w200 { width: 200px; } .w250 { width: 250px; }
+  .phone .panel { border-style: solid; background: var(--surface); font-size: .86rem; }
+  .phone .line { height: 1.95em; }
+
+  /* One line: [lane] [rail dot] [label] [right text]. The rail is the dot column; the lane (variant R2)
+     is a thin column to its left where a bracket joins linked lines that are not next to each other. */
+  .feed { list-style: none; margin: 0; padding: 0; }
+  .line { display: grid; grid-template-columns: var(--lane, 0px) 14px minmax(0, 1fr) auto; column-gap: .35rem; align-items: center; height: 1.6em; position: relative; }
+  .line .lbl2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .line .lbl2 b { font-weight: 500; }
+  .line .lbl2 .sha { color: var(--muted); font-family: var(--font-mono); font-size: .68rem; margin-left: .25rem; }
+  .line .r { font-family: var(--font-mono); font-size: .7rem; color: var(--muted); white-space: nowrap; }
+  .line .r.run { color: var(--accent); } .line .r.fail { color: var(--negative); } .line .r.wait { color: var(--warning); }
+  .line.queued .lbl2 { color: var(--muted); }
+  .line.done .lbl2 { color: color-mix(in srgb, var(--text) 82%, var(--muted)); }
+  .line.cond .lbl2 { color: var(--negative); }
+  .line .barwrap { position: absolute; left: calc(var(--lane, 0px) + 14px + .7rem); right: 3.2em; bottom: -1px; height: 2px; background: var(--surface2); border-radius: 1px; overflow: hidden; }
+  .line .barwrap i { display: block; height: 100%; background: var(--accent); }
+
+  /* The rail dot */
+  .rail { position: relative; height: 100%; display: grid; place-items: center; grid-column: 2; }
+  .dot2 { width: 9px; height: 9px; border-radius: 50%; position: relative; z-index: 1; box-sizing: border-box; }
+  .dot2.running { border: 1.6px solid color-mix(in srgb, var(--accent) 30%, transparent); border-top-color: var(--accent); animation: spin .9s linear infinite; background: var(--bg); }
+  .dot2.queued { border: 1.5px solid var(--warning); background: var(--bg); }
+  .dot2.ok { background: var(--positive); width: 7px; height: 7px; }
+  .dot2.failed { background: var(--negative); width: 8px; height: 8px; border-radius: 2px; }
+  .dot2.never { border: 1.5px dashed var(--muted); background: var(--bg); }
+  .dot2.cond { width: 8px; height: 8px; background: var(--negative); transform: rotate(45deg); border-radius: 1px; }
+  /* Link segments on the rail (R1: linked lines kept next to each other) */
+  .rail.up::before, .rail.down::after { content: ""; position: absolute; left: calc(50% - 1px); width: 2px; background: var(--lc, var(--muted)); }
+  .rail.up::before { top: 0; height: 50%; }
+  .rail.down::after { bottom: 0; height: 50%; }
+  .rail.lk-run { --lc: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+  .rail.lk-ok { --lc: color-mix(in srgb, var(--positive) 45%, var(--border)); }
+  .rail.lk-fail { --lc: color-mix(in srgb, var(--negative) 50%, var(--border)); }
+  .rail.lk-dash::before, .rail.lk-dash::after { background: repeating-linear-gradient(to bottom, var(--lc) 0 2px, transparent 2px 4px); }
+
+  /* R2: a bracket in the lane, for links across lines between them */
+  .lane { grid-column: 1; height: 100%; position: relative; }
+  .lane.start::after { content: ""; position: absolute; left: 2px; right: -.35rem; top: 50%; bottom: 0; border-left: 1.5px solid var(--lc); border-top: 1.5px solid var(--lc); border-top-left-radius: 4px; }
+  .lane.mid::after { content: ""; position: absolute; left: 2px; top: 0; bottom: 0; border-left: 1.5px solid var(--lc); }
+  .lane.end::after { content: ""; position: absolute; left: 2px; right: -.35rem; top: 0; height: 50%; border-left: 1.5px solid var(--lc); border-bottom: 1.5px solid var(--lc); border-bottom-left-radius: 4px; }
+  .lane { --lc: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+
+  .sub2 { font-size: .58rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: .15rem 0 0; height: 1.2em; }
+  .legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .74rem; color: var(--muted); margin: 0 0 1.2rem; align-items: center; }
+  .legend span { display: inline-flex; gap: .35rem; align-items: center; }
+  h2.sec2 { font-size: 1rem; margin: 1.6rem 0 .3rem; }
+  p.why { color: var(--muted); font-size: .8rem; max-width: 60rem; margin: 0 0 .8rem; }
+</style></head>
+<body>
+<h1 class="mock-title">Panel · Now + latest, with a rail that links dependent jobs</h1>
+<p class="mock-idea">Each line's status is a dot on a rail. Jobs that wait for one another are joined on the rail: the deploy waits for the tests, and an ingest run queued behind a restart waits for the deploy. Jobs that are independent stay loose dots. The line carries the wait, so a linked queued line drops «after Tests» and just says «next». The link comes from the queue's own wait reason (<code>JobView.waiting.held_by</code> / <code>for_job</code>, and the deploy's <code>sha</code> = the gate's), never guessed. Synthetic data; 2026-12-19, 14:22.</p>
+<div class="legend">
+  <span><i class="dot2 running"></i>running</span><span><i class="dot2 queued"></i>queued</span><span><i class="dot2 ok"></i>ok</span>
+  <span><i class="dot2 failed"></i>failed</span><span><i class="dot2 never"></i>won't run</span><span><i class="dot2 cond"></i>needs attention</span>
+  <span><svg width="10" height="18"><line x1="5" y1="0" x2="5" y2="18" stroke="#3d9cf9" stroke-opacity=".7" stroke-width="2"/></svg>linked (colour = the upstream job's state)</span>
+</div>
+
+<div id="root"></div>
+
+<script>
+// A line: [state, label, sha|null, right text, rightTone, link]
+//   state: cond | running | queued | ok | failed | never
+//   link:  { up, down, tone } on the rail (R1), or { lane: start|mid|end } (R2)
+//   bar:   0..1 progress for running lines
+const L = (state, label, right, o = {}) => ({ state, label, right, ...o });
+
+const SCENARIOS = [
+  { group: "R1 · linked lines kept together (recommended)", why: "A chain is drawn as consecutive lines, upstream first, so the link is a plain stroke on the rail. A chain sits where its first job would (running before queued before finished); the lines inside it keep their own state.", items: [
+    { title: "Tests running → deploy waits", note: "The usual afternoon after a push. The hourly poll runs beside the tests, unlinked.", lines: [
+      L("running", "Tests", "7/10", { sha: "3f9a2c1", bar: .7, down: "run" }),
+      L("queued", "Deploy", "next", { sha: "3f9a2c1", up: "run" }),
+      L("running", "Hourly poll", "2/6", { bar: .33 }),
+      L("queued", "Triage", "07:40"),
+      L("ok", "Hourly poll", "13:21") ] },
+    { title: "Tests passed → deploying → poll held for the restart", note: "Three in a chain: the deploy waits for nothing now (tests passed, a green link above it) and the hourly slot waits for the restart (draining).", lines: [
+      L("ok", "Tests", "14:28", { sha: "3f9a2c1", down: "ok" }),
+      L("running", "Deploy", "restart", { sha: "3f9a2c1", bar: .8, up: "ok", down: "run" }),
+      L("queued", "Hourly poll", "next", { up: "run" }),
+      L("ok", "Hourly poll", "13:21"),
+      L("failed", "AFC", "12:51") ] },
+    { title: "Tests failed → deploy won't run", note: "The chain closes on a dashed red link and a «won't run» dot: «not deployed» is said once, on the deploy. The failure also opens a condition (top line).", lines: [
+      L("cond", "Tests failed: 3f9a2c1", "+1"),
+      L("failed", "Tests", "Server vitest", { sha: "3f9a2c1", down: "fail dash" }),
+      L("never", "Deploy", "not deployed", { sha: "3f9a2c1", up: "fail dash" }),
+      L("ok", "Hourly poll", "14:21"),
+      L("ok", "Deploy", "11:05", { sha: "a81e04d" }) ] },
+    { title: "Daily poll running → unit run queued behind it", note: "A unit run asked by hand waits for the nightly (exclusive). The backup and triage are their own jobs, unlinked.", lines: [
+      L("running", "Daily poll", "12/24", { bar: .5, down: "run" }),
+      L("queued", "AFC unit", "next", { up: "run" }),
+      L("queued", "Triage", "07:40"),
+      L("ok", "Hourly poll", "21:21"),
+      L("ok", "Deploy", "18:02", { sha: "a81e04d" }) ] },
+    { title: "Two pushes: the second waits its turn", note: "A push while tests run queues a second gate. Only the deploy is linked to its gate; the second gate waits for the first (busy), a link too, so one rail carries four.", lines: [
+      L("running", "Tests", "4/10", { sha: "3f9a2c1", bar: .4, down: "run" }),
+      L("queued", "Deploy", "next", { sha: "3f9a2c1", up: "run", down: "run" }),
+      L("queued", "Tests", "then", { sha: "9be0d47", up: "run", down: "run" }),
+      L("queued", "Deploy", "then", { sha: "9be0d47", up: "run" }),
+      L("running", "Hourly poll", "1/6", { bar: .15 }) ] },
+    { title: "Just deployed, all quiet", note: "Nothing runs or waits: the latest five. Finished jobs unlink: once nothing waits, the link has nothing to say, and the latest list stays in time order.", lines: [
+      L("ok", "Deploy", "14:31", { sha: "3f9a2c1" }),
+      L("ok", "Hourly poll", "14:21"),
+      L("ok", "Tests", "14:28", { sha: "3f9a2c1" }),
+      L("ok", "Hourly poll", "13:21"),
+      L("failed", "AFC", "12:51") ] },
+  ] },
+  { group: "R2 · the list keeps time order, a bracket in a side lane joins the chain", why: "Lines stay in their natural order (running, queued, latest, each newest first); a linked pair that is not next to each other is joined by a bracket in a thin lane left of the rail. Lines between them pass under the bracket.", items: [
+    { title: "Tests running, hourly between, deploy queued", note: "Honest about order, but a bracket costs ~6 px of width and reads as a group of three at a glance.", lines: [
+      L("running", "Tests", "7/10", { sha: "3f9a2c1", bar: .7, lane: "start" }),
+      L("running", "Hourly poll", "2/6", { bar: .33, lane: "mid" }),
+      L("queued", "Deploy", "after Tests", { sha: "3f9a2c1", lane: "end" }),
+      L("queued", "Triage", "07:40"),
+      L("ok", "Hourly poll", "13:21") ] },
+    { title: "Deploy running, poll held", note: "Adjacent anyway: the bracket is just a short hook.", lines: [
+      L("running", "Deploy", "restart", { sha: "3f9a2c1", bar: .8, lane: "start" }),
+      L("queued", "Hourly poll", "after deploy", { lane: "end" }),
+      L("ok", "Tests", "14:28", { sha: "3f9a2c1" }),
+      L("ok", "Hourly poll", "13:21"),
+      L("failed", "AFC", "12:51") ] },
+  ] },
+];
+
+function railClass(l) {
+  const parts = ["rail"];
+  const tone = (l.up || l.down || "").split(" ");
+  if (l.up) parts.push("up");
+  if (l.down) parts.push("down");
+  if (l.up || l.down) { parts.push("lk-" + tone[0]); if (tone[1] === "dash") parts.push("lk-dash"); }
+  return parts.join(" ");
+}
+
+function lineHtml(l, narrow) {
+  const stateClass = l.state === "queued" || l.state === "never" ? "queued" : l.state === "cond" ? "cond" : l.state === "running" ? "running" : "done";
+  const rTone = l.state === "running" ? "run" : l.state === "failed" || l.state === "cond" ? "fail" : l.state === "queued" ? "wait" : "";
+  let right = l.right;
+  if (narrow && right.length > 7) right = right.split(" ")[0];
+  const sha = l.sha && !narrow ? `<span class="sha">${l.sha.slice(0, narrow ? 4 : 7)}</span>` : "";
+  return `<li class="line ${stateClass}" ${l.lane ? 'style="--lane:8px"' : ""}>
+    ${l.lane ? `<span class="lane ${l.lane}"></span>` : `<span class="lane"></span>`}
+    <span class="${railClass(l)}"><i class="dot2 ${l.state}"></i></span>
+    <span class="lbl2"><b>${l.label}</b>${sha}</span>
+    <span class="r ${rTone}">${right}</span>
+    ${l.bar != null ? `<span class="barwrap"><i style="width:${Math.round(l.bar * 100)}%"></i></span>` : ""}
+  </li>`;
+}
+
+function panelHtml(lines, w, opts = {}) {
+  const narrow = w === 130;
+  const anyLane = lines.some((l) => l.lane);
+  const cond = lines.filter((l) => l.state === "cond").length;
+  return `<div class="panel w${w}" ${anyLane ? 'style=""' : ""}>
+    <h3>Activity ${cond ? `<small>${cond + 1} open</small>` : ""}</h3>
+    <ul class="feed" ${anyLane ? 'style="--lane:8px"' : ""}>${lines.map((l) => lineHtml(l, narrow)).join("")}</ul></div>`;
+}
+
+const root = document.getElementById("root");
+for (const g of SCENARIOS) {
+  let html = `<h2 class="sec2">${g.group}</h2><p class="why">${g.why}</p>`;
+  for (const s of g.items) {
+    html += `<div class="mock-frame-label" style="max-width:60rem"><b>${s.title}</b> — ${s.note}</div><div class="stage">`;
+    for (const w of [130, 200, 250]) html += `<div class="frame"><div class="mock-frame-label">${w} px</div>${panelHtml(s.lines, w)}</div>`;
+    html += `</div>`;
+  }
+  root.insertAdjacentHTML("beforeend", html);
+}
+
+// Phone: the R1 first scenario as the full-width tile, and the banner.
+root.insertAdjacentHTML("beforeend", `
+  <h2 class="sec2">Phone · the tile and the banner</h2>
+  <p class="why">The tile is the same component at 390 px with taller lines. The banner names the head of the running chain and counts what hangs off it.</p>
+  <div class="stage">
+    <div class="frame"><div class="mock-frame-label"><b>Tile</b> · tests running, deploy linked</div>
+      <div class="phone"><div class="ticker"><span>USD/CLP <b>931,40</b></span><span>UF <b>40.012</b></span></div>
+        <div class="phone-body"><div class="chart" style="height:70px">hero · net worth</div><div style="height:.6rem"></div>
+        ${panelHtml(SCENARIOS[0].items[0].lines, 250).replace("w250", "")}
+        <div style="height:.6rem"></div><div class="chart" style="height:60px">cards strip</div></div></div></div>
+    <div class="frame"><div class="mock-frame-label"><b>Tile</b> · tests failed, deploy won't run</div>
+      <div class="phone"><div class="ticker"><span>USD/CLP <b>931,40</b></span><span>UF <b>40.012</b></span></div>
+        <div class="phone-body"><div class="chart" style="height:70px">hero · net worth</div><div style="height:.6rem"></div>
+        ${panelHtml(SCENARIOS[0].items[2].lines, 250).replace("w250", "")}
+        <div style="height:.6rem"></div><div class="chart" style="height:60px">cards strip</div></div></div></div>
+    <div class="frame"><div class="mock-frame-label"><b>Banner</b> · a chain running</div>
+      <div class="phone"><div class="ticker"><span>USD/CLP <b>931,40</b></span><span>UF <b>40.012</b></span></div>
+        <div style="display:flex;align-items:center;gap:.5rem;padding:.7rem .75rem;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--accent) 8%,transparent);font-size:.84rem">
+          <span style="display:inline-flex;flex-direction:column;align-items:center;gap:0"><i class="dot2 running"></i><i style="width:2px;height:6px;background:color-mix(in srgb,var(--accent) 55%,var(--border))"></i><i class="dot2 queued" style="width:7px;height:7px"></i></span>
+          <span><b>Tests</b> <span class="mono" style="color:var(--accent);font-size:.74rem">7/10</span> <span class="muted">→ deploy</span> · <span class="muted">hourly poll 2/6</span></span><span class="muted" style="margin-left:auto">›</span></div>
+        <div class="phone-body"><div class="chart" style="height:70px">hero · net worth</div><div style="height:.6rem"></div><div class="chart" style="height:60px">cards strip</div></div></div></div>
+  </div>
+  <ul class="note" style="max-width:60rem">
+    <li><b>What links:</b> a queued job whose wait names another job (<code>resource</code>, <code>exclusive</code>, <code>busy</code>, <code>draining</code>), and a deploy with its gate (same sha). Time waits (<code>not_before</code>: triage at 07:40) and finished jobs from different pushes never link.</li>
+    <li><b>Five lines:</b> conditions (one line, «+N»), then chains and loose running jobs, then loose queued, then the latest finished. A chain is never cut in half: when it does not fit it shows its head with «+1» in the right text.</li>
+    <li><b>Server:</b> the link is in the payload already (<code>waiting.held_by</code>); a chain order is a display shape, so the server sends the panel's lines in order with a <code>link_up</code> per line (GUIDELINES: the client only picks). The gate's «7/10» needs its step log.</li>
+    <li><b>R1 vs R2:</b> R1 is cleaner at 130 px and says «these go together» without a second visual element; R2 keeps strict time order but its bracket competes with the dots in a column this narrow.</li>
+  </ul>`);
+</script>
+</body></html>

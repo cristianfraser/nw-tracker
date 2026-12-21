@@ -2,7 +2,7 @@
  * What the facturado matcher (`src/ccFacturadoFinancingAuto.ts`) would write, without writing it:
  * matches (with their proof), ambiguous facturados, near misses, stale records and charges that
  * became plans, as JSON on stdout. Run it on a copy of the database at two commits and diff the
- * outputs to see what a matcher change does to real data (docs/card-pays-card-plan.md, check C2).
+ * outputs to see what a matcher change does to real data (docs/history/card-pays-card-plan.md, check C2).
  *
  *   NW_TRACKER_TEST_DB=<absolute path of a copy> npx tsx scripts/report-facturado-financing.ts
  *

@@ -89,7 +89,7 @@ job. Initial set:
 deploy as soon as its test gate is granted, waiting for that gate. While the gate is queued or
 running the deploy is not due (`after`: it drains nothing and does not go stale); once the gate is
 done it is an ordinary deploy; a gate that ends otherwise supersedes it (`orphaned` in the policy's
-decision). docs/deploy-gate-job-plan.md «The deploy queued behind its tests».
+decision). docs/history/deploy-gate-job-plan.md «The deploy queued behind its tests».
 
 ### Coalescing
 

@@ -7,7 +7,7 @@
  * (2026-11-12). `$mode`: the response read the off-hours setting (a NYSE stock's today price;
  * docs/off-hours-prices-plan.md), and an off-hours price is announced under `<TICKER>@OH`, a
  * ticker token of its own. `$anchor:<market>` (a `markets` id: `nyse`, `santiago`, `london`, …): the response read that market's live day anchor
- * (docs/live-day-anchor-plan.md), which rolls at the market's regular open. The server writes it (`server/src/liveInputsHeader.ts`), the client reads it to
+ * (docs/history/live-day-anchor-plan.md), which rolls at the market's regular open. The server writes it (`server/src/liveInputsHeader.ts`), the client reads it to
  * refetch a query only when one of its inputs moved (`client/src/liveInputs.ts`).
  */
 

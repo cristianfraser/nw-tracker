@@ -47,7 +47,7 @@ function TriageConditions({ conditions }: { conditions: NonNullable<JobView["tri
 }
 
 /**
- * The Activity page's one drawer (docs/activity-timeline-plan.md §1): a job (its facts, Cancel or
+ * The Activity page's one drawer (docs/history/activity-timeline-plan.md §1): a job (its facts, Cancel or
  * Retry, the run graph of an ingest job, its messages) or an ingest run (its graph, a unit selected).
  * Every line of the page opens it; only one thing shows at a time. Escape or × closes it.
  */

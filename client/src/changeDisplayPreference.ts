@@ -1,5 +1,5 @@
 /**
- * How a card shows a change (docs/dashboard-mobile-redesign-plan.md, phase 2): three per-device
+ * How a card shows a change (docs/history/dashboard-mobile-redesign-plan.md, phase 2): three per-device
  * preferences, kept in localStorage like the decimal separator and read through
  * `DisplayPreferencesContext`.
  *

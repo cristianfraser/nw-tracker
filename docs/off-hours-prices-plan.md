@@ -42,7 +42,7 @@ the clock was widened, see «Verdict» below.)
   Rentabilidad table.
 - **The Risky Norris / APV proxy itself stays on official closes** (`riskyNorrisProxyMtm.ts`),
   because it estimates a cuota that Fintual values at the 16:00 closes. Today's figure is then
-  overlaid with the basket's off-hours trades (built later: docs/off-hours-proxy-plan.md,
+  overlaid with the basket's off-hours trades (built later: docs/history/off-hours-proxy-plan.md,
   `rnProxyOffHours.ts`), and those accounts show the moon while it applies.
 - **Santiago, London and crypto are unchanged.** Santiago and London have no off-hours session
   in this plan, and crypto already trades around the clock.
@@ -502,7 +502,7 @@ stock, so only some entries need two variants.
   print. While the variant is active it also notes the regular ticker, so a regular tick still
   drops it.
 - **Official on purpose:** the benchmark (`benchmarkLevels`) and options. The Risky Norris proxy
-  reads official closes and is overlaid today by docs/off-hours-proxy-plan.md.
+  reads official closes and is overlaid today by docs/history/off-hours-proxy-plan.md.
 - **Variant edges** (b6c8efb0, `offHoursSessionEdges.ts`): a job at 09:30 and 16:05 New York drops
   the `|oh:1` variant whatever the setting (not gated on the cache warmer, off on the demo); with
   the setting on it also publishes a mode move and asks the warmer for a rewarm.

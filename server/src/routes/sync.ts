@@ -176,7 +176,7 @@ app.get("/api/import-sync/jobs", (_req, res) => {
   res.json(buildJobQueuePayload(new Date()));
 });
 
-// The dashboard's activity feed (docs/activity-timeline-plan.md §4): at most five lines, the newest open
+// The dashboard's activity feed (docs/history/activity-timeline-plan.md §4): at most five lines, the newest open
 // condition first, then running, queued and the latest finished jobs, with the linked rail.
 app.get("/api/activity/feed", (_req, res) => {
   res.json(buildActivityFeed(new Date()));

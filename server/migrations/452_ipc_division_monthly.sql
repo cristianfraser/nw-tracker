@@ -1,4 +1,4 @@
--- The IPC by division (docs/grocery-inflation-plan.md G0): one row per division and month, the
+-- The IPC by division (docs/history/grocery-inflation-plan.md G0): one row per division and month, the
 -- index level the Banco Central publishes (base 2023 = 100), dated the first of the IPC month like
 -- `ipc_daily`. A division is the INE's COICOP code ('01' = alimentos y bebidas no alcohólicas), so
 -- another division is rows, not a table. Written by the `sbif_ipc_food` sync; the write-log

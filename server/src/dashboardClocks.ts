@@ -1,5 +1,5 @@
 /**
- * The home dashboard's world clocks (docs/dashboard-mobile-redesign-plan.md phase 4): the person's
+ * The home dashboard's world clocks (docs/history/dashboard-mobile-redesign-plan.md phase 4): the person's
  * ordered list in `dashboard_clocks`, each with the session state of its market now, from
  * `marketSession.ts` (holidays included). A clock closes at the exchange's own close: the close grace
  * is for prices (`marketPhase`), not for a clock. The client ticks the time itself and

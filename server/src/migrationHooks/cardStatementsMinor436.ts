@@ -3,7 +3,7 @@ import { logMinorRebuild, MINOR_SCALES_V1, minorAmountColumnsSql, rebuildWithMin
 
 /**
  * Migration 436: the card statements' header amounts and their lines' amounts stored in minor units
- * (docs/money-integers-plan.md §5.1). Each table keeps its columns in their order, the amount's
+ * (docs/history/money-integers-plan.md §5.1). Each table keeps its columns in their order, the amount's
  * integer twin where the amount was, and its other generated column (`source_kind`). The lines' kind
  * trigger, keyed on `UPDATE OF … amount …`, follows the integer (`rebuildWithMinorColumns`).
  */

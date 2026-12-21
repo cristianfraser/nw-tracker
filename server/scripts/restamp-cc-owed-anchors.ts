@@ -1,6 +1,6 @@
 /**
  * One-off: write every card's per-currency walk anchors (`cc_owed_anchors`, migration 259,
- * docs/holdings-cards-plan.md) and re-value its `valuations` rows at their own date's rate.
+ * docs/history/holdings-cards-plan.md) and re-value its `valuations` rows at their own date's rate.
  *
  * Month-end anchors come from the statement frame split by currency
  * (`ccLedgerStatementClosingPointsNative`). Each stored daily stamp (a non-month-end row) froze the

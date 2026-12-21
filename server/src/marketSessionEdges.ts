@@ -16,7 +16,7 @@ import {
 } from "./marketSession.js";
 
 /**
- * The regular sessions' edges (docs/off-hours-prices-plan.md Phase 4, docs/live-day-anchor-plan.md).
+ * The regular sessions' edges (docs/off-hours-prices-plan.md Phase 4, docs/history/live-day-anchor-plan.md).
  *
  * **Opens** (each market's open on its trading days, `marketSession.ts`: NYSE 09:30 New York,
  * London 08:00 London, Santiago 09:30 Chile): the market's live day anchor rolls, so an `anchors` move is published for it

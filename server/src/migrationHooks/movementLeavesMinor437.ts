@@ -4,7 +4,7 @@ import { logMinorRebuild, MINOR_SCALES_V1, minorAmountColumnsSql, rebuildWithMin
 
 /**
  * Migration 437: the movements family's leaf tables store their amounts in minor units
- * (docs/money-integers-plan.md §5.1): the tax settlements (an F22 one in pesos by law, a 1040 one in
+ * (docs/history/money-integers-plan.md §5.1): the tax settlements (an F22 one in pesos by law, a 1040 one in
  * dollars), the synthetic transfers (pesos by source), pending arrivals, the manual expense and income
  * entries and the mirror merges. No other table's trigger writes into them; their own flow triggers
  * read the amount, which the generated column still serves. Each table keeps its columns in order.

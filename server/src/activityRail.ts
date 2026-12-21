@@ -1,7 +1,7 @@
 import type { ActivityRail, ActivityRailCell } from "nw-tracker-contracts/dto/sync";
 
 /**
- * The linked rail of an activity list (docs/activity-timeline-plan.md §3): jobs that wait for one
+ * The linked rail of an activity list (docs/history/activity-timeline-plan.md §3): jobs that wait for one
  * another are joined by a bracket in a lane left of their status dots, the lines keeping their own
  * order. Pure: the caller names the lines (in display order), which line waits for which, and which
  * lines run.

@@ -8,7 +8,7 @@ import { heldProxyValuationDayYmd } from "./rnProxyValuationDay.js";
 import { NYSE, marketDisplaySessionYmd, requireMarket, type MarketId } from "./marketSession.js";
 
 /**
- * The live «Día» (docs/live-day-anchor-plan.md): the change of the market's regular session,
+ * The live «Día» (docs/history/live-day-anchor-plan.md): the change of the market's regular session,
  * rolling at the market's open. One seam for every reader of a live day (the dashboard rows and
  * bucket totals, the 1D cells, the proxy basket's day tile).
  *

@@ -10,7 +10,7 @@
  *
  * Default: the hosted demo's person (2016 → today) on a synthetic market (offline). Real market:
  * - `--market-asset`: the market the home server publishes every night as a GitHub Release asset
- *   (docs/demo-market-publish-plan.md) — what the Render build runs (`npm run demo:generate`);
+ *   (docs/history/demo-market-publish-plan.md) — what the Render build runs (`npm run demo:generate`);
  * - `--market-asset-file=<path>`: the same from a local artifact file (a rehearsal; the publish
  *   script writes one with `--out`);
  * - `--real-market`: fetched from the sources directly (Yahoo, Banco Central — needs

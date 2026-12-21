@@ -69,7 +69,7 @@ const SEED_ASSET_GROUPS: SeedAssetGroupRow[] = [
 ];
 
 /**
- * Retirement by country (docs/demo-us-chapter-plan.md, phase 3): the asset groups of the Chile and
+ * Retirement by country (docs/history/demo-us-chapter-plan.md, phase 3): the asset groups of the Chile and
  * US sub-buckets and the US accounts' leaves, created on every database when missing (by slug).
  * Harmless without accounts: only the portfolio groups (`ensureRetirementCountrySplit` in
  * `seedNavTree.ts`, called by the demo generator) put them in the nav tree, and only that call

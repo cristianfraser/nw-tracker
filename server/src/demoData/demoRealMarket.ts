@@ -28,7 +28,7 @@
  *
  * Since 2026-11-09 Render's build does not call this: the home server runs it nightly against a
  * scratch DB and publishes the result as a GitHub Release asset, which the build loads with
- * {@link loadDemoMarketFromAsset} (docs/demo-market-publish-plan.md).
+ * {@link loadDemoMarketFromAsset} (docs/history/demo-market-publish-plan.md).
  */
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -519,7 +519,7 @@ export type DemoMarketFromAssetSummary = {
 
 /**
  * Fills the market tables of a fresh demo DB from the published artifact (the Render build,
- * docs/demo-market-publish-plan.md) instead of fetching: the release asset by default, or a local
+ * docs/history/demo-market-publish-plan.md) instead of fetching: the release asset by default, or a local
  * file (`file`, a rehearsal). Throws when the artifact is of another version, older than
  * `DEMO_MARKET_ASSET_MAX_AGE_DAYS` before the build's yesterday, built for less than `spec`, or of
  * other columns than this schema — naming the home-server job that publishes it.

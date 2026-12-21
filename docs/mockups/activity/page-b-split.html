@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Activity · B · master / detail</title>
+<link rel="stylesheet" href="base.css"><link rel="stylesheet" href="act-common.css"><script src="data.js"></script><script src="act-common.js"></script>
+<style>
+  .split { display: grid; grid-template-columns: 420px minmax(0,1fr); gap: 1.2rem; align-items: start; }
+  .pane { position: sticky; top: .5rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 1rem 1.1rem; min-height: 560px; }
+  .left .sec2:first-child { margin-top: 0; }
+  .left .arow { grid-template-columns: 1rem 4.7rem minmax(0,1fr) minmax(0,1fr); gap: .45rem; font-size: .8rem; }
+  .left .arow .tail { display: none; }
+  .left .arow .lab .dt { display: none; }
+  .pane .rg-cols { grid-auto-columns: minmax(118px, 1fr); }
+</style></head><body>
+<h1 class="mock-title">Activity · B · list on the left, a pinned detail on the right</h1>
+<p class="mock-idea">Master/detail: the unified list scrolls on the left, the selected job stays pinned on the right (sticky). Nothing opens or closes; selecting is the only interaction, so the graph is always there. Click any row.</p>
+<div class="mock-frame-label"><b>B1 · Daily poll #1123 selected</b> (a finished run with a full graph). Rows from the catalog and conditions select into the same pane.</div>
+<div class="desk" id="d1"><div class="desk-body"><h2 class="pg-title">Control panel</h2></div></div>
+<div class="mock-frame-label" style="margin-top:2rem"><b>B2 · Tests #1131 selected</b> (running; step list).</div>
+<div class="desk" id="d2"><div class="desk-body"><h2 class="pg-title">Control panel</h2></div></div>
+<ul class="note">
+  <li><b>Pros</b>: the graph is always visible, no open/close; compare runs by arrowing through the list; the pane has room for a wide graph (≈ 700px) that the drawer cannot give.</li>
+  <li><b>Cons</b>: the list is cut to 420px (the row's reason and duration are dropped); needs a stacked layout below ~1000px (list, then pane under it, or a full-screen detail on a phone); a wide graph still scrolls sideways.</li>
+  <li><b>Needs attention and the catalog</b> sit under the list in the left column (collapsed here) and select into the pane like any row.</li>
+  <li><b>Existing payloads</b>: the jobs list and run graphs as in A. <b>Server work</b>: the gate's step log; nothing else.</li>
+</ul>
+<script>
+function build(deskId, selId) {
+  const body = document.querySelector("#" + deskId + " .desk-body");
+  body.insertAdjacentHTML("afterbegin", TABS);
+  body.insertAdjacentHTML("beforeend", `<div class="pollstrip"><div class="p"><b>Hourly poll</b><span class="st idle">next ${NEXT.hourly}</span><span class="when"><button class="btn">Run now</button></span></div><div class="p"><b>Daily poll</b><span class="st idle">next ${NEXT.daily}</span><span class="when"><button class="btn">Run now</button></span></div></div>
+   <div class="split"><div class="left">
+     <div class="sec2">Needs attention <small>${CONDITIONS.length} open</small><span class="sp"><button class="btn">Mark all read</button></span></div>
+     <div class="attn">${CONDITIONS.map((c) => `<div class="cond" style="grid-template-columns:3.5rem minmax(0,1fr) auto" data-job="${c.job || ""}"><span class="when">${c.since}</span><span style="font-size:.8rem"><b>${c.title}</b></span><span class="tag ${c.job ? "" : "n"}">${c.job ? "Failure" : "Notice"}</span></div>`).join("")}</div>
+     <div class="list">${unifiedList(selId, true)}</div>
+     <div class="sec2" style="margin-top:1.2rem">What the polls run <small>9 units · expand</small><span class="sp muted">▸</span></div>
+     <div class="sec2" style="margin-top:.4rem">Other activity <small>market sources, messages no job caused</small><span class="sp muted">▸</span></div>
+   </div><div class="pane"></div></div>`);
+  const pane = body.querySelector(".pane");
+  const show = (j) => {
+    body.querySelectorAll(".arow.sel").forEach((e) => e.classList.remove("sel"));
+    body.querySelectorAll(`.arow[data-job="${j.id}"]`).forEach((e) => e.classList.add("sel"));
+    pane.innerHTML = detailHtml(j);
+  };
+  wire(body, show); show(jobById(selId));
+}
+build("d1", 1123); build("d2", 1131);
+</script></body></html>

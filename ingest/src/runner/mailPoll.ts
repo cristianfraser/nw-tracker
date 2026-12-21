@@ -6,7 +6,7 @@ import { manualGapArgs, runMetlifeRead, settleStep } from "./molecules.js";
 import type { StepOutcome, StepRunner } from "./steps.js";
 
 /**
- * The mail poll (docs/ingest-schedule-plan.md, wave 1): the mail commands, run minutes after their
+ * The mail poll (docs/history/ingest-schedule-plan.md, wave 1): the mail commands, run minutes after their
  * mail arrives. The server queues it when the ingest service's probe of Gmail finds a command due
  * (new mail from its senders, or an hour since its last good run); each command runs only when it
  * is due (`due`), and what its mail brings in is imported in the same run. A run started by hand,

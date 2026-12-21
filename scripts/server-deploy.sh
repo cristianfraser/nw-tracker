@@ -9,7 +9,7 @@
 # Each run: fetch origin/main; when it moved, run the test gate for the new commit in a second
 # worktree (scripts/deploy-gate.sh → scripts/gate.sh: typechecks, conventions, lint, every test
 # suite), which touches nothing the server runs from. The gate is a job of its own in the queue
-# (`deploy.gate`, docs/deploy-gate-job-plan.md): enqueued and claimed like the deploy, granted only
+# (`deploy.gate`, docs/history/deploy-gate-job-plan.md): enqueued and claimed like the deploy, granted only
 # when no other job runs (ingest runs may start beside it), heartbeated with the step it is on, and
 # completed with its outcome, so the Activity page's queue shows it. A queued gate job naming a
 # commit whose tests failed (the queue's Retry) tests it again. A commit that fails is never
@@ -717,7 +717,7 @@ healthy_at() { # sha → 0 when /api/health reports it, within 4 minutes
 # Optional, off by default (releasing the demo is the user's call): with NW_DEPLOY_RELEASE_DEMO=1 in
 # the installed agent's environment, a healthy deploy of main is also released to the hosted demo
 # (scripts/release-demo.sh --yes), pushing `demo` through RELEASE_DEMO_PUSH_REMOTE — a remote with a
-# write credential, since the deploy key is read-only (docs/demo-market-publish-plan.md, «Releasing
+# write credential, since the deploy key is read-only (docs/history/demo-market-publish-plan.md, «Releasing
 # from the home server»). A refused or failed release never undoes the deploy: it is logged and
 # raised as a notification.
 release_demo_after_deploy() {

@@ -12,7 +12,7 @@
  * exist yet (`cuota_purchase_kind`) and a one-shot purchase — dated after the facturado's close and
  * up to ten days past its pay-by. Each purchase counts once (statement copies of one purchase share
  * its flow). What proves purchases are a payment, any card paying any card (2026-12-16,
- * docs/card-pays-card-plan.md): first, their merchant opens like a place the paid card's issuer is
+ * docs/history/card-pays-card-plan.md): first, their merchant opens like a place the paid card's issuer is
  * paid at (`facturado_paid_at_merchant_prefixes` on `CC_ISSUERS`: a Lider store for the BCI Lider
  * card); else, when that finds no combination, the paid card shows ONE payment line of the whole
  * facturado that no account is on file as having paid (`cardPaymentLinesNoAccountPaid`: no checking

@@ -2,7 +2,7 @@ import type { Database as DatabaseType } from "better-sqlite3";
 import { logMinorRebuild, MINOR_SCALES_V1, minorAmountColumnsSql, rebuildWithMinorColumns } from "./moneyMinorRebuild.js";
 
 /**
- * Migration 435: the card ledger's stated amounts stored in minor units (docs/money-integers-plan.md
+ * Migration 435: the card ledger's stated amounts stored in minor units (docs/history/money-integers-plan.md
  * §5.1). Each table keeps its columns in their order, the amount's integer twin where the amount was,
  * so the write-log builder gives the trigger text the rebuild re-creates.
  */

@@ -204,7 +204,7 @@ Each phase lands on its own, with the app working and the parity check below gre
   pricing). `priced_on` stays on `accountTodayValue` for the row's informational `fx_*` fields.
   The remaining `isUsdCashAccount` call sites say how an account records its value (a dollar
   ledger), validate movements or pick flow accounts, not a currency branch for a value.
-- A card's P/L in any unit (`docs/holdings-cards-plan.md`), with dollar payments at the pesos
+- A card's P/L in any unit (`docs/history/holdings-cards-plan.md`), with dollar payments at the pesos
   actually paid.
 
 ## Verification
