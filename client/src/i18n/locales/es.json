@@ -48,8 +48,8 @@
       "lead": "Un tracker automatizado de patrimonio y gastos, conectado a sus fuentes.",
       "why": "Durante años llevé mi patrimonio y mis gastos en una planilla personal, y hace tiempo quería automatizarla. Este proyecto hace eso: inicia sesión en mis bancos, tarjetas, corredoras y fondos de pensiones, lee los documentos que llegan por correo y valoriza cada cuenta a diario a precios de mercado. Ya no escribo nada a mano.",
       "openDashboard": "Abrir el dashboard",
-      "responsiveOnDesktop": "La app es responsive: cada página tiene su propio diseño para el teléfono. Ábrela también en tu celular.",
-      "responsiveOnMobile": "La app es responsive: cada página tiene también su propio diseño de escritorio. Recuerda abrirla también en un computador.",
+      "responsiveOnDesktop": "La app es responsive: cada página tiene su propio diseño para el teléfono. Mírala también en tu celular.",
+      "responsiveOnMobile": "La app es responsive: cada página tiene también su propio diseño de escritorio. Mírala también en tu computador.",
       "storyTitle": "La historia del usuario de la demo",
       "storyTag": "(datos ficticios)",
       "story": {

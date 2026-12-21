@@ -339,6 +339,9 @@ export function DemoHomePage() {
             <i aria-hidden="true">↗</i>
           </a>
         </div>
+        <p className={styles.responsive}>
+          {t(tier === "m" ? "demo.about.responsiveOnMobile" : "demo.about.responsiveOnDesktop")}
+        </p>
 
         <h2 className={styles.storyTitle}>
           {t("demo.about.storyTitle")} <span className={styles.storyTag}>{t("demo.about.storyTag")}</span>

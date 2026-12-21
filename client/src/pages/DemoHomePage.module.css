@@ -154,6 +154,13 @@
 }
 
 /* The author's own paragraph, signed with a name. */
+.responsive {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+  color: var(--muted);
+}
+
 .why {
   margin: 0;
 }
