@@ -126,11 +126,11 @@ if [[ "$market_through" < "$market_min" ]]; then
 fi
 echo "Demo market asset: complete through $market_through."
 
-# The link-preview image (client/public/og-image.png) is a screenshot of the dashboard. Say so when
+# The link-preview image (client/public/og-image.jpg) is a screenshot of the dashboard. Say so when
 # a file the dashboard is drawn from (scripts/og-image-inputs.mjs) changed after it was last
 # rendered; never block the release over it.
 if ((!ROLLBACK)); then
-  og=client/public/og-image.png
+  og=client/public/og-image.jpg
   og_sha="$(git log -1 --format=%H "$sha" -- "$og" || true)"
   if [[ -z "$og_sha" ]]; then
     echo

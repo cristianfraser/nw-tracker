@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The client files the link-preview image (client/public/og-image.png) is drawn from: what the
+ * The client files the link-preview image (client/public/og-image.jpg) is drawn from: what the
  * demo's `/dashboard` renders, as `scripts/render-og-image.mjs` shoots it (the sidebar hidden).
  * That is the import closure — static and dynamic imports, CSS `@import`s and CSS modules — of
  * the dashboard page (`DemoHomePage`) and the ticker above it, plus the shell
