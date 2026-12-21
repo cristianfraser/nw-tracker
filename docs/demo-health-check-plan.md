@@ -1,6 +1,8 @@
 # Demo health-check stalls — plan
 
-Status: plan, 2026-11-09. Nothing built yet.
+Status: superseded. What was built is in `.claude/rules/cache-warm.md` (the warm and the cold
+home-page requests in pieces) and `.claude/rules/demo-ops.md` (arrivals wait for the warm).
+The text below is the plan of 2026-11-09.
 
 ## What Render reports
 

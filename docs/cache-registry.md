@@ -29,7 +29,8 @@ savepoint rolled back when the rows come out the same, so it logs nothing.
 ## Builds that span a gap
 
 A synchronous build is atomic: no write or invalidation can run inside it. Only work that gives the
-event loop back (the cache warmer, `dashboardCacheWarmer.ts`) can see one land between its pieces:
+event loop back (the cache warmer, `dashboardCacheWarmer.ts`; the inputs of a cold home-page request,
+`requestInputs.ts`) can see one land between its pieces:
 
 - An async build cached as a promise (the page bundle) is in the store from its start, so a drop in a
   gap takes it whole; the pieces it caches on the way are their own entries, each built atomically.

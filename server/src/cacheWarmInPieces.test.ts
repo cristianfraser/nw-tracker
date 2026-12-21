@@ -219,17 +219,10 @@ describe("warm pieces serve what a build in one go serves", () => {
     warmDone = true;
     await writer;
     expect(wroteMidWarm).toBe(true);
-    // The bundle's fx conversion warnings are what its build recomputed (`fxConversionWarnings.ts`:
-    // a cached piece, a history-tier memo included, records none), so they follow the build order,
-    // not the data; the rest of each payload must match to the byte.
-    const bundle = async (unit: "clp" | "usd") => {
-      const b = await buildDashboardPageBundle(unit);
-      return { ...b, fx_coverage: { ...b.fx_coverage, conversion_warnings: [] } };
-    };
     const served = async () =>
       JSON.stringify({
-        clp: await bundle("clp"),
-        usd: await bundle("usd"),
+        clp: await buildDashboardPageBundle("clp"),
+        usd: await buildDashboardPageBundle("usd"),
         flows: buildFlowsOverviewPayload("clp", "split", null),
       });
     const warmed = await served();

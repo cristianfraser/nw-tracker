@@ -7,12 +7,7 @@ import { withPortfolioGroupIndex } from "./portfolioGroupTree.js";
 import { getDashboardValuationTimeseries, type TsUnit } from "./valuationTimeseries.js";
 import { attachNetWorthAth } from "./netWorthAllTimeHigh.js";
 import { buildFxCoverage } from "./fxCoverage.js";
-import {
-  clearFxConversionWarnings,
-  recordFxConversionWarning,
-  takeFxConversionWarnings,
-  type FxConversionWarning,
-} from "./fxConversionWarnings.js";
+import { buildRequestInputs, HOME_BUNDLE_INPUTS } from "./requestInputs.js";
 import { timeHeavy, timeHeavyAsync, HeavyWork } from "./heavyWork.js";
 import { buildUpcomingPayments } from "./upcomingPayments.js";
 import { withUpcomingIncoming } from "./calendar/upcomingIncoming.js";
@@ -51,7 +46,8 @@ const nextMacrotask = (): Promise<void> => new Promise((resolve) => setImmediate
  * start, so a drop in a gap takes it whole.
  */
 async function buildDashboardPageBundleInner(unit: TsUnit) {
-  clearFxConversionWarnings();
+  // The inputs first, in pieces: the account rows and the series below then find them cached.
+  await buildRequestInputs(HOME_BUNDLE_INPUTS, unit);
   const dash = await timeHeavyAsync(HeavyWork.dashboardPayload, () => buildDashboardPagePayload(unit));
   await nextMacrotask();
   const tsRaw = withPortfolioGroupIndex(() =>
@@ -69,20 +65,18 @@ async function buildDashboardPageBundleInner(unit: TsUnit) {
   // Read inside the incoming part's build too, so that entry links this one's inputs and drops
   // with it.
   const cachedUpcoming = () =>
-    cachedWithFxWarnings(cacheKeyDashboardBundlePart("upcoming", unit, today), () => buildUpcomingPayments(today, unit));
+    getAggregationCached(cacheKeyDashboardBundlePart("upcoming", unit, today), () => buildUpcomingPayments(today, unit));
   withPortfolioGroupIndex(() => cachedUpcoming());
   await nextMacrotask();
-  // Every rate pair a conversion into the unit walks (`rates.ts`), from each held currency. Read
-  // before the money coming in is added: that reads the flows overview (the expected salary), a
-  // cached payload whose conversions would otherwise reach this bundle's warnings only when it is
-  // built fresh.
-  const fxCoverage = withPortfolioGroupIndex(() => ({
-    ...getAggregationCached(cacheKeyDashboardBundlePart("fx_coverage", unit, today), () => buildFxCoverage(unit)),
-    conversion_warnings: takeFxConversionWarnings(),
-  }));
+  // Every rate pair a conversion into the unit walks (`rates.ts`), from each held currency. Without
+  // the conversion warnings: a build raises them only for what it converts itself, so on cached
+  // inputs the list would say which entries happened to be missing, not what the rates lack.
+  const fxCoverage = withPortfolioGroupIndex(() =>
+    getAggregationCached(cacheKeyDashboardBundlePart("fx_coverage", unit, today), () => buildFxCoverage(unit))
+  );
   await nextMacrotask();
   const upcomingWithIncoming = withPortfolioGroupIndex(() =>
-    cachedWithFxWarnings(cacheKeyDashboardBundlePart("upcoming", unit, `${today}|incoming`), () =>
+    getAggregationCached(cacheKeyDashboardBundlePart("upcoming", unit, `${today}|incoming`), () =>
       withUpcomingIncoming(cachedUpcoming(), today, unit)
     )
   );
@@ -106,23 +100,4 @@ async function buildDashboardPageBundleInner(unit: TsUnit) {
     upcoming_payments: upcomingWithIncoming,
     latest_movements: latestMovements,
   };
-}
-
-/**
- * A cached bundle piece that keeps the fx conversion warnings its build raised: a read replays
- * them into this bundle's warnings, as a fresh build would have raised them.
- */
-function cachedWithFxWarnings<T>(key: string, build: () => T): T {
-  const entry = getAggregationCached(key, () => {
-    const before = new Set(takeFxConversionWarnings().map(warningKey));
-    const value = build();
-    const raised = takeFxConversionWarnings().filter((w) => !before.has(warningKey(w)));
-    return { value, raised };
-  });
-  for (const w of entry.raised) recordFxConversionWarning(w);
-  return entry.value;
-}
-
-function warningKey(w: FxConversionWarning): string {
-  return `${w.code}|${w.date}|${w.context ?? ""}`;
 }

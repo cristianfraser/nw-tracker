@@ -22,12 +22,14 @@ import { requestContext, type RequestKind } from "./requestContext.js";
  */
 export const API_IN_FLIGHT_SETTLE_MS = 250;
 /**
- * A request in flight longer than this stops counting. Cold builds are synchronous and hold the
- * event loop (and the warmer) anyway, so only a request awaiting something counts for long: a
- * statement handed to the ingest service to parse, a Yahoo symbol search — seconds. Past 20 s it is
- * hung or a client that never reads its answer, and the warmer goes on.
+ * A request in flight longer than this stops counting. Only a request
+ * awaiting something counts for long: a statement handed to the ingest service to parse, a Yahoo
+ * symbol search — seconds —, or a cold home-page payload built in pieces (`requestInputs.ts`),
+ * which on the hosted demo's half CPU takes up to a minute and a half while its prices catch up,
+ * longer still with the warmer building beside it. Past that it is hung or a client that never
+ * reads its answer, and the warmer goes on.
  */
-export const API_IN_FLIGHT_STALE_MS = 20_000;
+export const API_IN_FLIGHT_STALE_MS = 90_000;
 /**
  * One wait never lasts longer than this: requests arriving back to back (each fresh, each followed
  * by another within the settle window) would otherwise hold the warmer for as long as they keep

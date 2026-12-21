@@ -1,4 +1,6 @@
 /** Benchmarks and the Rentabilidad comparison row (shadow portfolio). */
+import { cacheKeyBenchmarkComparison } from "../cacheFamilies.js";
+import { buildRequestInputsUnlessCached, HOME_GROUP_SLUG } from "../requestInputs.js";
 import express from "express";
 import { benchmarkComparisonForAccount, benchmarkComparisonForGroup } from "../benchmarkComparison.js";
 import { benchmarkFundSeriesHasData, getBenchmark, listBenchmarks } from "../benchmarkLevels.js";
@@ -50,7 +52,7 @@ export function registerBenchmarkRoutes(app: express.Express): void {
    * (same slug resolution as `/api/groups/:slug/consolidated-tables`). `null` body: the page
    * has no Rentabilidad table.
    */
-  app.get("/api/benchmark-comparison", (req, res) => {
+  app.get("/api/benchmark-comparison", async (req, res) => {
     const slug = typeof req.query.benchmark === "string" ? req.query.benchmark : "";
     const benchmark = getBenchmark(slug);
     if (!benchmark) {
@@ -82,6 +84,10 @@ export function registerBenchmarkRoutes(app: express.Express): void {
     if (!groupHasPeriodReturns(tabSlug)) {
       res.json(null);
       return;
+    }
+    if (tabSlug === HOME_GROUP_SLUG) {
+      const key = cacheKeyBenchmarkComparison(`pg:${tabSlug}`, benchmark.slug, unit);
+      await buildRequestInputsUnlessCached(key, ["daily", "rows", "pct"], unit);
     }
     res.json(benchmarkComparisonForGroup(tabSlug, benchmark, unit));
   });

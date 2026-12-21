@@ -1,5 +1,8 @@
 /** Home dashboard bundles, valuation timeseries, group tables/flows/performance. Split verbatim from index.ts; paths unchanged. */
 import express from "express";
+import { cacheKeyDailyOverview, cacheKeyDashboardAccountRows, cacheKeyGroupResponse } from "../cacheFamilies.js";
+import { cacheKeyFlowsOverview } from "../flowsOverview.js";
+import { buildRequestInputsUnlessCached, HOME_GROUP_SLUG } from "../requestInputs.js";
 import { isResolvablePortfolioGroupSlug } from "../portfolioGroupTree.js";
 import { attachColorsToValuationPayload } from "../chartColorRgb.js";
 import {
@@ -129,6 +132,7 @@ app.get("/api/dashboard/overview-daily", async (req, res) => {
     res.status(400).json({ error: `days must be 0..${DAILY_SERIES_MAX_DAYS}` });
     return;
   }
+  await buildRequestInputsUnlessCached(cacheKeyDailyOverview(unit, days), ["daily"], unit);
   res.json(getDashboardOverviewDaily(unit, days));
 });
 
@@ -136,13 +140,14 @@ app.get("/api/dashboard/overview-daily", async (req, res) => {
  * The home hero's sparkline: net worth per calendar day in the unit, read from the cached
  * overview-daily payload (`days` 1..365, default 30), so a window change refetches nothing else.
  */
-app.get("/api/dashboard/hero-series", (req, res) => {
+app.get("/api/dashboard/hero-series", async (req, res) => {
   const unit = requestDisplayUnit(req.query, { surface: "/api/dashboard/hero-series" });
   const days = req.query.days != null ? Number(req.query.days) : HERO_SERIES_DEFAULT_DAYS;
   if (!Number.isInteger(days) || days < 1 || days > HERO_SERIES_MAX_DAYS) {
     res.status(400).json({ error: `days must be 1..${HERO_SERIES_MAX_DAYS}` });
     return;
   }
+  await buildRequestInputsUnlessCached(cacheKeyDailyOverview(unit, days), ["daily"], unit);
   res.json(buildHeroSeries(unit, days));
 });
 
@@ -199,13 +204,16 @@ app.get("/api/groups/:slug/consolidated-tables", (req, res) => {
  * The Rentabilidad table alone (`{unit, group_slug, period_returns}`; null period_returns for a
  * group without one) — the home dashboard, which does not load the consolidated-tables payload.
  */
-app.get("/api/groups/:slug/period-returns", (req, res) => {
+app.get("/api/groups/:slug/period-returns", async (req, res) => {
   const slug = typeof req.params.slug === "string" ? req.params.slug.trim() : "";
   if (!isKnownClassTabGroup(slug) || !isResolvablePortfolioGroupSlug(slug)) {
     res.status(400).json({ error: "unknown group slug" });
     return;
   }
   const unit = requestDisplayUnit(req.query, { surface: "/api/groups/:slug/period-returns" });
+  if (slug === HOME_GROUP_SLUG) {
+    await buildRequestInputsUnlessCached(cacheKeyGroupResponse("period_returns", slug, unit), ["daily", "rows", "pct"], unit);
+  }
   res.json(groupPeriodReturnsResponse(slug, unit));
 });
 
@@ -242,7 +250,7 @@ app.delete("/api/upcoming-payments/recurring/:id", (req, res) => {
 });
 
 /** Server-paginated consolidated detalle-por-mes rows (dashboard net_worth table). */
-app.get("/api/groups/:slug/consolidated-monthly", (req, res) => {
+app.get("/api/groups/:slug/consolidated-monthly", async (req, res) => {
   const slug = typeof req.params.slug === "string" ? req.params.slug.trim() : "";
   if (!isResolvablePortfolioGroupSlug(slug)) {
     res.status(400).json({ error: "unknown group slug" });
@@ -261,6 +269,13 @@ app.get("/api/groups/:slug/consolidated-monthly", (req, res) => {
     return;
   }
   const { page, pageSize } = parsePageParams(req.query as Record<string, unknown>, 12);
+  if (tabSlug === HOME_GROUP_SLUG) {
+    // The page is not cached itself: what it reads most of, the account rows and the flows, are.
+    await buildRequestInputsUnlessCached(cacheKeyDashboardAccountRows(`account_rows|${unit}`), ["daily", "rows"], unit);
+    if (modeRaw != null) {
+      await buildRequestInputsUnlessCached(cacheKeyFlowsOverview(unit, modeRaw, null), ["flows"], unit);
+    }
+  }
   res.json(getGroupConsolidatedMonthlyPage(tabSlug, unit, periodRaw, page, pageSize, undefined, modeRaw ?? undefined));
 });
 

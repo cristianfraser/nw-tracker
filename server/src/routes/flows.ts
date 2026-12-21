@@ -10,6 +10,7 @@ import {
 } from "../flowsExpensesSpent.js";
 import { assertDemoManualExpenseDescription } from "../demoWritePolicy.js";
 import express from "express";
+import { buildRequestInputsUnlessCached } from "../requestInputs.js";
 import { InputError, writeHandler } from "../inputError.js";
 import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "../expenseLinkSync.js";
 import { buildPayrollBreakdown } from "../payrollBreakdown.js";
@@ -49,7 +50,7 @@ import {
   parseExpenseLinesSelector,
 } from "../flowsExpenseLineLists.js";
 import { buildFlowsPlPayload } from "../flowsPl.js";
-import { buildFlowsIncomeAggregates, buildFlowsOverviewPayload } from "../flowsOverview.js";
+import { buildFlowsIncomeAggregates, buildFlowsOverviewPayload, cacheKeyFlowsOverview } from "../flowsOverview.js";
 import { DAILY_SERIES_MAX_DAYS } from "../dailySeries.js";
 import { listPropertyAccounts } from "../accountRoles.js";
 import { assignFlowExpenseLineCategory } from "../expenseAssignmentWrites.js";
@@ -132,7 +133,7 @@ app.get("/api/flows/pl", (req, res) => {
   res.json(buildFlowsPlPayload(unit, days != null ? { days } : undefined));
 });
 
-app.get("/api/flows/overview", (req, res) => {
+app.get("/api/flows/overview", async (req, res) => {
   const unit = requestDisplayUnit(req.query, { surface: "/api/flows/overview" });
   const mode = String(req.query.installment_mode ?? "split");
   if (mode !== "split" && mode !== "total") {
@@ -145,6 +146,7 @@ app.get("/api/flows/overview", (req, res) => {
     res.status(400).json({ error: `days must be 0..${DAILY_SERIES_MAX_DAYS}` });
     return;
   }
+  await buildRequestInputsUnlessCached(cacheKeyFlowsOverview(unit, mode, days), ["flows", "rows"], unit);
   res.json(buildFlowsOverviewPayload(unit, mode, days));
 });
 

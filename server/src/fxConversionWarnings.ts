@@ -9,18 +9,18 @@ export type FxConversionWarning = {
   context?: string;
 };
 
-const active: FxConversionWarning[] = [];
+/** By code, date and context: a warning is kept once, however often a build raises it. */
+const active = new Map<string, FxConversionWarning>();
 
 export function clearFxConversionWarnings(): void {
-  active.length = 0;
+  active.clear();
 }
 
 export function recordFxConversionWarning(w: FxConversionWarning): void {
   const key = `${w.code}|${w.date}|${w.context ?? ""}`;
-  if (active.some((x) => `${x.code}|${x.date}|${x.context ?? ""}` === key)) return;
-  active.push(w);
+  if (!active.has(key)) active.set(key, w);
 }
 
 export function takeFxConversionWarnings(): FxConversionWarning[] {
-  return [...active];
+  return [...active.values()];
 }

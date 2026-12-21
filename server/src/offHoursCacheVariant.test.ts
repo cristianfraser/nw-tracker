@@ -56,12 +56,8 @@ function seedOffHours(value: number, session: "pre" | "post", tradedAt: Date): v
   publishLiveInputChange(tradedAt.toISOString(), { tickers: [offHoursLiveInputKey(ticker)], fx: [] });
 }
 
-/**
- * The bundle without `fx_coverage.conversion_warnings`: a rebuild on cached inputs loses them
- * after any tick (an existing gap, not the mode's), so they are no figure to compare.
- */
 function bundleFigures(b: unknown): string {
-  return JSON.stringify(b, (k, v) => (k === "conversion_warnings" ? undefined : v));
+  return JSON.stringify(b);
 }
 
 function rowCold(): string {

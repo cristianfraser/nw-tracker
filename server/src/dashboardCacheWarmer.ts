@@ -440,6 +440,22 @@ async function runWarm(reason: string, delayMs = INVALIDATION_DEBOUNCE_MS): Prom
   }
 }
 
+/** How often {@link whenCacheWarmIdle} looks (ms). */
+const WARM_IDLE_POLL_MS = 1_000;
+
+/**
+ * Resolves once no warm runs or is scheduled, or after `maxWaitMs`: a write that can choose its
+ * moment (a demo arrival) then does not drop the payloads a warm is still building.
+ */
+export async function whenCacheWarmIdle(maxWaitMs: number): Promise<void> {
+  const until = performance.now() + maxWaitMs;
+  while ((warming || debounceTimer != null) && performance.now() < until) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, WARM_IDLE_POLL_MS).unref?.();
+    });
+  }
+}
+
 /** Debounced: repeated invalidations (e.g. a merge import) coalesce into one rebuild. */
 function scheduleWarm(reason: string, delayMs = INVALIDATION_DEBOUNCE_MS): void {
   if (debounceTimer != null) {

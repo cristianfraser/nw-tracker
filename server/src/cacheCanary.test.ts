@@ -70,8 +70,10 @@ describe("cache canary: cached against cold", () => {
   });
 
   it("finds nothing while the cache followed every write, and catches a write the change log never saw", async () => {
-    clearAggregationCache();
     const today = chileCalendarTodayYmd();
+    // A new database seeds its market display series on their first read: that write is not this test's.
+    await servedCanarySnapshot("clp", today);
+    clearAggregationCache();
     const first = await servedCanarySnapshot("clp", today);
     expect(first.cached).toEqual({ bundle: false, daily: false });
     const warm = await servedCanarySnapshot("clp", today);

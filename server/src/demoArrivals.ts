@@ -22,6 +22,7 @@ import { findLines, purchaseDateIsoFromLine, supersededOneShotLineIds } from "./
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { db } from "./db.js";
+import { whenCacheWarmIdle } from "./dashboardCacheWarmer.js";
 import { onDemoMarketWake } from "./demoMarketActivity.js";
 import { demoModeEnabled } from "./demoModeFlag.js";
 import { markDemoWritten } from "./demoWritable.js";
@@ -244,7 +245,8 @@ export type DemoArrivalResult =
   | { status: "skipped"; reason: "no_card" | "no_candidate" | "duplicate"; card_id: number | null; arrival: DemoArrivalDraw | null };
 
 /**
- * One arrival: waits for the wake's market sync to end and the API to go quiet (requests go first),
+ * One arrival: waits for the wake's market sync to end, the cache warm that follows it (or follows
+ * the previous arrival) to finish and the API to go quiet (requests go first),
  * then draws and writes the line into the card's open bucket — one short synchronous write — and
  * marks the database written. The expense-link sync the write asks for is built afterwards in
  * pieces, giving the event loop back every {@link WARM_SLICE_MS} (the demo's health check must keep
@@ -252,6 +254,7 @@ export type DemoArrivalResult =
  */
 export async function runDemoArrival(rng: Rng): Promise<DemoArrivalResult> {
   await whenGlobalSyncIdle();
+  await whenCacheWarmIdle(CACHE_WARM_IDLE_MAX_WAIT_MS);
   await whenNoApiRequestsInFlight();
   // Measures from here: reading the candidates and the write are one synchronous stretch.
   const between = timedSlicer();
@@ -301,6 +304,8 @@ export async function runDemoArrival(rng: Rng): Promise<DemoArrivalResult> {
 /** How often {@link whenGlobalSyncIdle} looks, and how long it waits at most (ms). */
 const GLOBAL_SYNC_IDLE_POLL_MS = 1_000;
 const GLOBAL_SYNC_IDLE_MAX_WAIT_MS = 3 * 60_000;
+/** How long an arrival waits at most for the cache warm (ms): its write drops what the warm builds. */
+const CACHE_WARM_IDLE_MAX_WAIT_MS = 3 * 60_000;
 
 /**
  * Resolves once the global sync is not running (a wake's market sync writes rates and closes,
