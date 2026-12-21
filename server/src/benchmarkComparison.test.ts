@@ -51,6 +51,54 @@ describe("shadowOverWindow", () => {
     expect(r.shadow_pl).toBeCloseTo(-100);
   });
 
+  it("ends when the real scope empties: the leftover is set aside and stops moving", () => {
+    // 100 units at 1, + 50 at 2 = 150; withdrawing 200 at 3 leaves 83,33 units, worth 250 that
+    // day: set aside as 250, not carried to 333,33 at 4.
+    const empty = (ymd: string) => ymd === "2026-02-20";
+    const r = shadowOverWindow(
+      100,
+      "2026-01-31",
+      "2026-02-28",
+      [
+        { ymd: "2026-02-15", amount: 100 },
+        { ymd: "2026-02-20", amount: -200 },
+      ],
+      level,
+      empty
+    )!;
+    // Set aside 150 × 3 − 200 = 250; P/L = 250 − 100 − (100 − 200) = 250.
+    expect(r.shadow_pl).toBeCloseTo(250);
+  });
+
+  it("a shortfall is set aside too, and a later deposit starts a fresh position", () => {
+    // 100 units at 1; withdrawing 400 at 3 leaves −33,33 units → −100 set aside. 100 at 2
+    // buys 50 fresh units.
+    const lv: Record<string, number> = { "2026-01-31": 1, "2026-02-10": 1, "2026-02-20": 3, "2026-02-25": 2, "2026-02-28": 4 };
+    const r = shadowOverWindow(
+      0,
+      "2026-01-31",
+      "2026-02-28",
+      [
+        { ymd: "2026-02-10", amount: 100 },
+        { ymd: "2026-02-20", amount: -400 },
+        { ymd: "2026-02-25", amount: 100 },
+      ],
+      (d) => lv[d] ?? null,
+      (d) => d === "2026-02-20"
+    )!;
+    // −100 set aside; 50 fresh units at 4 = 200. P/L = 200 − 100 − 0 − (100 − 400 + 100) = 300.
+    expect(r.shadow_pl).toBeCloseTo(300);
+  });
+
+  it("asks about emptiness only on net-withdrawal days", () => {
+    const asked: string[] = [];
+    shadowOverWindow(100, "2026-01-31", "2026-02-28", [{ ymd: "2026-02-15", amount: 100 }], level, (d) => {
+      asked.push(d);
+      return true;
+    });
+    expect(asked).toEqual([]);
+  });
+
   it("ignores flows outside (start, end]", () => {
     const r = shadowOverWindow(
       100,

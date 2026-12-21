@@ -25,6 +25,7 @@ import {
   type ShortHorizonAccountRef,
 } from "./periodReturnsShortHorizon.js";
 import { windowIrr } from "./irr.js";
+import { zeroCloseEps } from "./perfKernel.js";
 import { accountPeriodReturns } from "./accountPeriodReturns.js";
 import { isInvestmentPerformanceAccount } from "./portfolioGroupTree.js";
 import { listAccountsForGroupTab, type TsUnit } from "./valuationTimeseries.js";
@@ -39,6 +40,12 @@ import { convertCurrency, isCurrencyCode } from "./rates.js";
  * Shadow units: u = V_start ÷ L(start), + flow ÷ L(day) per flow; end value u × L(end); P/L =
  * end − V_start − Σ flows. A withdrawal larger than the shadow holds leaves it short (negative
  * units, i.e. borrowing at the benchmark's return) — the identity still holds.
+ *
+ * The shadow ends when the real scope does: on a day whose flows leave the real account (or
+ * group) at zero, the shadow's units are sold at that day's level and the result — a leftover
+ * gain, or a shortfall when it was short — is set aside as a fixed amount. It stays in the
+ * P/L of every window that spans that day but never moves again; money deposited later buys a
+ * fresh position.
  *
  * `benchmark_pct` is the benchmark's own return over the window, L(end) ÷ L(start) − 1: the
  * return a flow-adjusted (time-weighted) chain of the shadow gives back, so it compares with
@@ -102,7 +109,9 @@ export function shadowOverWindow(
   startYmd: string,
   endYmd: string,
   flows: readonly ShadowFlow[],
-  level: (ymd: string) => number | null
+  level: (ymd: string) => number | null,
+  /** Whether the real scope is at zero after a day's flows (asked only on net-withdrawal days). */
+  emptyAfter: (ymd: string) => boolean = () => false
 ): ShadowResult | null {
   const inWindow = flows
     .filter((f) => f.ymd > startYmd && f.ymd <= endYmd && f.amount !== 0)
@@ -113,15 +122,23 @@ export function shadowOverWindow(
   if (lBase == null || lEnd == null || !(lBase > 0) || !(lEnd > 0)) return null;
   let units = vStart / lBase;
   let flowSum = 0;
-  for (const f of inWindow) {
-    const l = level(f.ymd);
+  let setAside = 0;
+  for (let i = 0; i < inWindow.length; ) {
+    const ymd = inWindow[i]!.ymd;
+    const l = level(ymd);
     if (l == null || !(l > 0)) return null;
-    units += f.amount / l;
-    flowSum += f.amount;
+    let dayFlow = 0;
+    for (; i < inWindow.length && inWindow[i]!.ymd === ymd; i++) dayFlow += inWindow[i]!.amount;
+    units += dayFlow / l;
+    flowSum += dayFlow;
+    if (dayFlow < 0 && units !== 0 && emptyAfter(ymd)) {
+      setAside += units * l;
+      units = 0;
+    }
   }
   return {
     benchmark_pct: lEnd / lBase - 1,
-    shadow_pl: units * lEnd - vStart - flowSum,
+    shadow_pl: units * lEnd + setAside - vStart - flowSum,
     base_ymd: baseYmd,
   };
 }
@@ -193,6 +210,19 @@ export function computeBenchmarkComparison(input: {
     }
   }
 
+  // The real scope at zero after a day's flows (each member's value on that day, the book
+  // carry included): the day the shadow ends.
+  const emptyMemo = new Map<string, boolean>();
+  const emptyAfter = (ymd: string): boolean => {
+    let out = emptyMemo.get(ymd);
+    if (out == null) {
+      const v = bucketValueInUnitAt(accounts, ymd, unit);
+      out = v == null || v <= zeroCloseEps(unit);
+      emptyMemo.set(ymd, out);
+    }
+    return out;
+  };
+
   const priorByMonth = new Map<string, number | null>();
   for (const r of input.monthly) priorByMonth.set(r.as_of_date.slice(0, 7), r.prior_closing);
 
@@ -235,7 +265,7 @@ export function computeBenchmarkComparison(input: {
     const irrFor = (pl: number | null) =>
       pl == null ? null : windowIrr(vStart, startYmd, todayYmd, windowFlows, vStart + flowSum + pl);
     const realIrr = irrFor(cell.nominal_pl);
-    const s = shadowOverWindow(vStart, startYmd, todayYmd, windowFlows, level);
+    const s = shadowOverWindow(vStart, startYmd, todayYmd, windowFlows, level, emptyAfter);
     if (s == null) {
       return {
         ...empty,
