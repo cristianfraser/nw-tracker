@@ -1,5 +1,5 @@
 /**
- * Stores what the SEC's EDGAR states (`security.issuers`, migration 466): each US-listed ticker's
+ * Stores what the SEC's EDGAR states (`security.issuers`, migration 467): each US-listed ticker's
  * registrant and fund-list flag (`sec_tickers`) and each registrant's incorporation
  * (`sec_issuers`). A read upserts what it lists and keeps the rest: a ticker since delisted may
  * still be held, and its issuer is still its issuer. The situs is derived when read

@@ -383,7 +383,7 @@ export function markInputRuleForSource(source: string): MarkInputRule {
  * source-vs-app check logs (migrations 432, 433). And the SP's official AFP valor cuota (migration
  * 464), read only by the AFP sync and its stale rule: the accounts read the display rows it derives
  * into `fund_unit_daily`, which log their own dated rows. And the SEC's issuer facts and the hand
- * corrections of them (migration 466), read only by the estate-tax meter and the catalog page, both
+ * corrections of them (migration 467), read only by the estate-tax meter and the catalog page, both
  * built on each request and cached nowhere: a cache that showed them must log them first. Every other table carries write triggers; a test fails on a table that is in
  * neither list.
  */

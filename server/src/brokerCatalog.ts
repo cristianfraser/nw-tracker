@@ -1,5 +1,5 @@
 /**
- * Every asset a broker offers (`broker_catalog_assets`, migrations 465 and 466), from its catalog read
+ * Every asset a broker offers (`broker_catalog_assets`, migrations 465 and 467), from its catalog read
  * (`broker.catalog`). Kept so a notification naming a line the account does not hold — one already
  * sold, or a buy whose positions read failed — still resolves to the symbol the broker itself uses
  * (`brokerSymbolForFundName` in `brokerInstruments.ts`, after the positions read's own names).
