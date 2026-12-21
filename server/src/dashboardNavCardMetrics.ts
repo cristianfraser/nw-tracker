@@ -232,16 +232,17 @@ function periodDeposits(r: CardMetricsAccountRow, period: CardMetricsPeriod): nu
   return period === "month" ? r.deposits_month : period === "day" ? r.deposits_day : r.deposits_year;
 }
 
-/**
- * A row's change over the period. The card's day is one figure: the regular session's change plus
- * what off-hours trades add (`off_hours_delta`, kept beside it as the breakdown).
- */
+/** A row's change over the period. */
 function periodDelta(r: CardMetricsAccountRow, period: CardMetricsPeriod): number | null | undefined {
   if (period === "day") return dayDeltaWithOffHours(r);
   return period === "month" ? r.delta_month : r.delta_year;
 }
 
-function dayDeltaWithOffHours(r: Pick<CardMetricsAccountRow, "delta_day" | "off_hours_delta">): number | null | undefined {
+/**
+ * The card's day is one figure: the regular session's change plus what off-hours trades add
+ * (`off_hours_delta`, kept beside it as the breakdown). The one place the two are added.
+ */
+export function dayDeltaWithOffHours(r: Pick<CardMetricsAccountRow, "delta_day" | "off_hours_delta">): number | null | undefined {
   return r.delta_day == null || r.off_hours_delta === undefined ? r.delta_day : r.delta_day + r.off_hours_delta;
 }
 

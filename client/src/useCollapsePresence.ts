@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from "./reducedMotion";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { nextPresence, settlePresence, type PresenceEntry } from "./collapsePresence";
 import { EASE_OUT } from "./motion";
@@ -8,10 +9,6 @@ const COLLAPSE_MS = 180;
 
 type Drawn<T> = { entries: PresenceEntry<T>[] | null; animate: boolean };
 type Running = { leaving: boolean; animation: Animation };
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
 
 /**
  * The block-size properties a collapse takes to zero, read from the element as it stands (its

@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from "../../reducedMotion";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronIcon } from "../ui/ChevronIcon";
 import { ColorMarker } from "../ui/ColorMarker";
@@ -395,7 +396,7 @@ export function AppSidebar() {
       if (hideoutRef.current?.querySelector('[aria-expanded="true"]') != null) return;
       const top = controlsHiddenScrollTop(nav, brandRef.current, hideoutRef.current);
       if (top == null || nav.scrollTop >= top) return;
-      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const reduce = prefersReducedMotion();
       nav.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
     };
     const restart = () => {

@@ -1,3 +1,4 @@
+import { usePrefersReducedMotion } from "../../reducedMotion";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { cn } from "../../cn";
 import { MARQUEE_SLOT_ATTRIBUTE, MarqueeConveyor } from "./marqueeConveyor";
@@ -23,8 +24,6 @@ export function useInSpareMarqueeCopy(): boolean {
 
 /** How long the strip takes to slow to a stop under the pointer, and to pick up again. */
 const HOVER_RAMP_MS = 280;
-
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 /** How far a pointer moves before it drags the strip (a shorter move is a tap). */
 const DRAG_THRESHOLD_PX = 5;
@@ -206,17 +205,6 @@ function useMarqueeDrag(handlers: DragHandlers, mouseOnly: boolean) {
       e.stopPropagation();
     },
   };
-}
-
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(() => window.matchMedia(REDUCED_MOTION_QUERY).matches);
-  useEffect(() => {
-    const query = window.matchMedia(REDUCED_MOTION_QUERY);
-    const onChange = () => setReduced(query.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
-  return reduced;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from "../reducedMotion";
 import { Component, startTransition, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -66,10 +67,6 @@ function useIdleAfterMount(wanted: boolean): boolean {
     return whenBrowserIdle(() => startTransition(() => setIdle(true)), { timeoutMs: 2000, fallbackDelayMs: 300 });
   }, [idle]);
   return idle;
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /** Longest the move into place may take before the rest of the dashboard renders anyway. */
@@ -398,7 +395,7 @@ export function DemoHomePage() {
   useEffect(() => {
     if (shownAbout || full) return;
     const frame = frameRef.current;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = prefersReducedMotion();
     if (!frame || reduced) {
       setFull(true);
       return;

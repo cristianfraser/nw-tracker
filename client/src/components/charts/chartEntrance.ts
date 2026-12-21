@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from "../../reducedMotion";
 import { createContext, useContext, useEffect, useState } from "react";
 
 /**
@@ -49,14 +50,6 @@ export function entranceJoinDelayMs(startedAt: number | null, now: number): numb
  * plays; `done`: drawn (and from then on a change of shape tweens).
  */
 export type EntrancePhase = "pending" | "running" | "done";
-
-export function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
 
 /** The phase a chart starts in: with reduced motion it is drawn at once. */
 export function initialEntrancePhase(reducedMotion: boolean): EntrancePhase {

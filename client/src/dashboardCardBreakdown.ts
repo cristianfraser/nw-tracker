@@ -170,7 +170,7 @@ export function nestCardBreakdownLines(lines: CardBreakdownLine[]): CardBreakdow
   return forest;
 }
 
-function accountDetailPath(accountId: number): string {
+export function accountDetailPath(accountId: number): string {
   return `/account/${accountId}`;
 }
 
@@ -208,9 +208,8 @@ function cardMetricsForAccountRow(
     deposits_period: finiteOr(dep, missing),
     ...(period === "day" && r.off_hours_delta != null && r.delta_day != null
       ? {
-          // The day is one figure (the server's card rule, `dashboardNavCardMetrics.ts`); the row's
-          // `delta_day` is its regular-session part.
-          delta_period: r.delta_day + r.off_hours_delta,
+          // The day is one figure, the server's (`day_change`); `delta_day` is its regular-session part.
+          delta_period: finiteOr(r.day_change?.delta, null),
           regular_session_delta: r.delta_day,
           off_hours_delta: r.off_hours_delta,
         }
@@ -230,22 +229,18 @@ export function cardMetricsByPeriodForAccountRow(
   };
 }
 
-/** Breakdown lines / visible position list (counted, chart-active, non-zero balance). */
 /**
- * Rows a breakdown lists: counted, chart-active, with a balance. `pending` (the strip's frame
- * before the bundle, rows made from the nav tree): every listed leaf, its balance not known yet.
+ * Rows a breakdown lists: counted, chart-active, with a balance (visibility, not a figure).
+ * `pending` (the strip's frame before the bundle, rows made from the nav tree): every listed leaf,
+ * its balance not known yet.
  */
-function valueRows(accounts: DashboardAccountRow[], pending = false): DashboardAccountRow[] {
+export function valueRows(accounts: DashboardAccountRow[], pending = false): DashboardAccountRow[] {
   return accounts.filter(
     (a) =>
       accountCountsTowardGroupTotals(a) &&
       isChartActiveAccount(a) &&
       (pending || hasMaterialDashboardBalance(a))
   );
-}
-
-function sortGroupsDesc<T extends { value: number | null }>(items: T[]): T[] {
-  return [...items].sort((a, b) => dashboardCardMainSortKey(b.value) - dashboardCardMainSortKey(a.value));
 }
 
 export type DashboardGroupSlug = "net_worth" | "real_estate" | "retirement" | "brokerage" | "cash_eqs";
@@ -258,6 +253,11 @@ export function dashboardCardMainSortKey(value: number | null | undefined): numb
 /** Descending order for detail-row cards by primary balance. */
 export function compareDashboardCardMainDesc(a: number | null | undefined, b: number | null | undefined): number {
   return dashboardCardMainSortKey(b) - dashboardCardMainSortKey(a);
+}
+
+/** Items by primary balance, largest first (a missing value last). */
+export function sortByValueDesc<T extends { value: number | null }>(items: T[]): T[] {
+  return [...items].sort((a, b) => compareDashboardCardMainDesc(a.value, b.value));
 }
 
 /**
@@ -354,7 +354,7 @@ export function buildLiabilitiesCardBreakdown(breakdown: {
   const rows = (["mortgage", "credit_card"] as const)
     .map((key) => ({ key, value: breakdown[key] }))
     .filter((r) => r.value != null && r.value > 0);
-  return sortGroupsDesc(
+  return sortByValueDesc(
     rows.map((r) => ({
       label: i18n.t(LIABILITY_KEYS[r.key]),
       value: r.value,

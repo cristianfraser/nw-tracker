@@ -1,15 +1,13 @@
 import type { CardBreakdownLine } from "./dashboardCardBreakdown";
 import {
+  accountDetailPath,
   accountLineMeta,
-  compareDashboardCardMainDesc,
   dashboardAccountRowsById,
   groupLineMeta,
+  sortByValueDesc,
+  valueRows,
 } from "./dashboardCardBreakdown";
-import {
-  accountCountsTowardGroupTotals,
-  hasMaterialDashboardBalance,
-  isChartActiveAccount,
-} from "./accountGroupTotals";
+import { isChartActiveAccount } from "./accountGroupTotals";
 import { navAccountIdSet, requireNavCardMetrics } from "./navCardMetrics";
 import { accountBreakdownBlockKey, breakdownBlockKey, capBreakdownBlocks, type BreakdownBlock } from "./stripBreakdownCap";
 import { mixedNavChildren, stripChartBucketNavNodes } from "./navChartBuckets";
@@ -24,27 +22,6 @@ type BreakdownDash = Pick<DashboardResponse, "accounts" | "card_metrics_by_slug"
   /** The strip's frame before the bundle: rows from the nav tree, every listed leaf a line. */
   pending?: boolean;
 };
-
-function accountDetailPath(accountId: number): string {
-  return `/account/${accountId}`;
-}
-
-/**
- * Rows a breakdown lists: counted, chart-active, with a balance (visibility, not a figure); in a
- * pending dash every nav leaf, its balance not known yet.
- */
-function valueRows(rows: DashboardAccountRow[], pending = false): DashboardAccountRow[] {
-  return rows.filter(
-    (a) =>
-      accountCountsTowardGroupTotals(a) &&
-      isChartActiveAccount(a) &&
-      (pending || hasMaterialDashboardBalance(a))
-  );
-}
-
-function sortByValueDesc<T extends { value: number | null }>(items: T[]): T[] {
-  return [...items].sort((a, b) => compareDashboardCardMainDesc(a.value, b.value));
-}
 
 function accountLines(
   rows: DashboardAccountRow[],

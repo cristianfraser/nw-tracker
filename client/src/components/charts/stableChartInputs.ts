@@ -1,8 +1,9 @@
+import { prefersReducedMotion } from "../../reducedMotion";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import { Children, Fragment, cloneElement, isValidElement, useRef, type ReactElement, type ReactNode } from "react";
 import { Area, Bar, Legend, Line, Scatter, XAxis, YAxis } from "recharts";
 import { useStructuralValue } from "../../useStructuralValue";
-import { CHART_TWEEN_MS, prefersReducedMotion, type EntrancePhase } from "./chartEntrance";
+import { CHART_TWEEN_MS, type EntrancePhase } from "./chartEntrance";
 
 /**
  * How long after a change of shape the series may animate (ms): longer than any series' animation

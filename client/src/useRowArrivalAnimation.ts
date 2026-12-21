@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from "./reducedMotion";
 import { useLayoutEffect, useRef } from "react";
 import { NARROW_VIEWPORT_MEDIA_QUERY } from "./useIsNarrowViewport";
 import { EASE_OUT } from "./motion";
@@ -7,10 +8,6 @@ import { ARRIVAL_MS, ARRIVAL_TINT_MS, arrivalShifts } from "./rowArrivalAnimatio
 const ROW_ARRIVAL_KEY_ATTR = "data-arrival-key";
 
 const EMPTY: ReadonlySet<string> = new Set();
-
-function matches(query: string): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(query).matches;
-}
 
 /**
  * Animates the rows of `listRef` (direct children carrying `data-arrival-key`) right after the
@@ -35,8 +32,8 @@ export function useRowArrivalAnimation(arrived: ReadonlySet<string> | null) {
       if (key != null && el instanceof HTMLElement) rows.push({ key, el });
     }
     if (rows.length === 0 || typeof rows[0]?.el.animate !== "function") return;
-    const reducedMotion = matches("(prefers-reduced-motion: reduce)");
-    const slide = !reducedMotion && !matches(NARROW_VIEWPORT_MEDIA_QUERY);
+    const reducedMotion = prefersReducedMotion();
+    const slide = !reducedMotion && !window.matchMedia(NARROW_VIEWPORT_MEDIA_QUERY).matches;
     const shifts = slide ? arrivalShifts(rows.map((r) => ({ key: r.key, height: r.el.offsetHeight })), arrived) : new Map<string, number>();
     for (const { key, el } of rows) {
       if (arrived.has(key)) {

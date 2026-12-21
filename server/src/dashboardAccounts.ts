@@ -51,7 +51,7 @@ import { currencySmallestCoin } from "./displayUnits.js";
 import { cashSavingsLinkedBalances } from "./cashEqsBucketNet.js";
 import { nodeNetsLinkedCards, nodeValue } from "./nodeValue.js";
 import { buildDashboardNwBucketTotals } from "./dashboardNwBucketTotals.js";
-import { buildNavCardMetricsBySlug } from "./dashboardNavCardMetrics.js";
+import { buildNavCardMetricsBySlug, dayDeltaWithOffHours } from "./dashboardNavCardMetrics.js";
 import { buildNavValueMapForRoot, buildNavValueMapPayload, isValueMapRootNode, type NavValueMapNodeDto } from "./navValueMap.js";
 import type { NavTreeNodeDto } from "./navTreeTypes.js";
 import { getLiabilitiesNavRootNode, getNavChartGroupNodeBySlug, getNetWorthNavGroupNode } from "./navTree.js";
@@ -203,17 +203,12 @@ function dashboardRowPeriodPcts(frame: RowFrame, unit: TsUnit): Partial<Dashboar
     flow: number | null | undefined,
     close: number | null = frame.current_value
   ) => flowAdjustedPct(delta ?? null, prior ?? null, flow ?? 0, close ?? null, unit);
-  const pctDay = pct(frame.delta_day, frame.prior_day_close, frame.deposits_day, regularCloseOf(frame));
-  const foldedDay =
-    frame.delta_day != null && frame.off_hours_delta !== undefined ? frame.delta_day + frame.off_hours_delta : null;
+  const foldedDay = dayDeltaWithOffHours(frame) ?? null;
   return {
     // The live day closes at the regular session's value (off-hours trades are their own figure).
-    pct_day: pctDay,
+    pct_day: pct(frame.delta_day, frame.prior_day_close, frame.deposits_day, regularCloseOf(frame)),
     // The card's day: off-hours trades folded in, closing at the shown value.
-    day_change:
-      foldedDay == null
-        ? { delta: frame.delta_day ?? null, pct: pctDay }
-        : { delta: foldedDay, pct: pct(foldedDay, frame.prior_day_close, frame.deposits_day) },
+    day_change: { delta: foldedDay, pct: pct(foldedDay, frame.prior_day_close, frame.deposits_day) },
     pct_month: pct(frame.delta_month, frame.prior_month_close, frame.deposits_month),
     pct_year: pct(frame.delta_year, frame.prior_year_close, frame.deposits_year),
     pct_total: pct(frame.delta_total, null, frame.deposits),
