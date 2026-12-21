@@ -9,7 +9,8 @@ import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import { nextMismatchStreak, settleDifference } from "./differenceStreak.js";
-import { fundUnitClpOnOrBefore } from "./fundUnitDaily.js";
+import { assertFundSeriesClp } from "./fundUnitDaily.js";
+import { priorChileBusinessDayYmd } from "./marketHolidays.js";
 
 /**
  * S2 band: the ledger's cuotas may sit this share away from the stated balance's cuotas without a
@@ -19,6 +20,13 @@ import { fundUnitClpOnOrBefore } from "./fundUnitDaily.js";
  * month's cuotas, far outside it either way.
  */
 export const AFC_CUOTAS_BAND_REL = 0.0005;
+/**
+ * The AFC's home page prices its saldo at the valor cuota of the second Chile business day before
+ * the day it is read (read on a Monday: the previous Thursday's; on a Saturday or Sunday: Thursday's),
+ * found from the stored reads of 2026-11 and 2026-12, whose stated pesos give one cuota count only at
+ * that day's value. The page states no date of its own.
+ */
+const AFC_SALDO_PRICE_LAG_BUSINESS_DAYS = 2;
 /** Two reads' cuota differences are the same difference within this share of the earlier one. */
 const AFC_SAME_DIFFERENCE_REL = 0.01;
 
@@ -30,7 +38,7 @@ const AFC_SAME_DIFFERENCE_REL = 0.01;
  *
  * Two verdicts on each read, in `unemployment_fund_verdicts` (docs/invariant-checks-plan.md S2, S9):
  * - `cuotas`: the ledger's cuotas on the read's Chile day minus the stated pesos / the AFC valor cuota
- *   on or before that day. Compared in cuotas because a peso difference moves with the valor cuota
+ *   of the day the AFC priced its saldo (`afcSaldoPriceDay`). Compared in cuotas because a peso difference moves with the valor cuota
  *   every day; `ok` within `AFC_CUOTAS_BAND_REL` of the ledger's cuotas.
  * - `contribution_month`: months from the ledger's newest contribution period to the AFC's last
  *   credited month; `ok` when equal.
@@ -82,9 +90,27 @@ export function unemploymentFundConditionKey(check: UnemploymentFundVerdict["che
   return check === "cuotas" ? `unemployment-fund:${accountId}` : `unemployment-fund-month:${accountId}`;
 }
 
+/** The day whose valor cuota the AFC's saldo read on `readYmd` is priced at. */
+export function afcSaldoPriceDay(readYmd: string): string {
+  let day = readYmd;
+  for (let i = 0; i < AFC_SALDO_PRICE_LAG_BUSINESS_DAYS; i++) {
+    const prior = priorChileBusinessDayYmd(day);
+    if (prior == null) throw new Error(`unemployment fund: no Chile business day before ${day}`);
+    day = prior;
+  }
+  return day;
+}
+
+function afcValorCuotaOn(day: string): number {
+  assertFundSeriesClp(AFC_CIC_SERIES_KEY, "afcValorCuotaOn");
+  const row = db.prepare(`SELECT unit_value FROM fund_unit_daily WHERE series_key = ? AND day = ?`).get(AFC_CIC_SERIES_KEY, day) as { unit_value: number } | undefined;
+  if (row == null || !(row.unit_value > 0)) throw new Error(`unemployment fund: no ${AFC_CIC_SERIES_KEY} valor cuota on ${day}`);
+  return row.unit_value;
+}
+
 function judgeCuotas(accountId: number, readId: number, readYmd: string, statedPesos: number): UnemploymentFundVerdict {
-  const unitValue = fundUnitClpOnOrBefore(AFC_CIC_SERIES_KEY, readYmd);
-  if (unitValue == null) throw new Error(`unemployment fund: no ${AFC_CIC_SERIES_KEY} valor cuota on or before ${readYmd}`);
+  const priceDay = afcSaldoPriceDay(readYmd);
+  const unitValue = afcValorCuotaOn(priceDay);
   const statedCuotas = statedPesos / unitValue;
   const ledgerCuotas = afpCuotasCumulativeThroughDate(accountId, readYmd);
   const raw = ledgerCuotas - statedCuotas;
@@ -95,7 +121,7 @@ function judgeCuotas(accountId: number, readId: number, readYmd: string, statedP
   return settle(verdict, () => ({
     title: "AFC balance differs from the app",
     body:
-      `The AFC states $${statedPesos} on ${readYmd}, ${statedCuotas.toFixed(4)} cuotas at ${unitValue}; the ledger holds ` +
+      `The AFC states $${statedPesos} on ${readYmd}, ${statedCuotas.toFixed(4)} cuotas at ${unitValue} (the valor cuota of ${priceDay}); the ledger holds ` +
       `${ledgerCuotas.toFixed(4)} (ledger minus AFC = ${verdict.diff.toFixed(4)} cuotas), about the same over ${verdict.streak} reads ` +
       `(a contribution or withdrawal missing from the ledger, or commission beyond the next cartola's true-up).`,
   }));

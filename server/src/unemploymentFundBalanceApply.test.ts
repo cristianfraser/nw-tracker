@@ -3,16 +3,25 @@ import { unemploymentFundBalanceKind } from "nw-tracker-contracts";
 import { AFC_CIC_SERIES_KEY } from "./afcCicSeries.js";
 import { leafAssetGroupIdForKindSlug } from "./assetGroupTree.js";
 import { db } from "./db.js";
-import { AFC_CUOTAS_BAND_REL, applyUnemploymentFundBalance, unemploymentFundConditionKey } from "./unemploymentFundBalanceApply.js";
+import {
+  AFC_CUOTAS_BAND_REL,
+  afcSaldoPriceDay,
+  applyUnemploymentFundBalance,
+  unemploymentFundConditionKey,
+} from "./unemploymentFundBalanceApply.js";
 
 /**
  * A synthetic AFC account on the `afc_cic` series (the test person has none): 500 cuotas since
- * 1990, valor cuota 4000 on the far-future read days, so the stated pesos read back in cuotas.
+ * 1990, valor cuota 4000 on every far-future day the reads are priced at, so the stated pesos read
+ * back in cuotas — except Thursday 2097-05-30, which the lag test prices apart.
  */
 const PX = 4000;
 const CUOTAS = 500;
 const OLD_DAY = "1990-01-02";
-const PRICE_DAY = "2097-05-31";
+/** Wednesday 2097-05-29 through Tuesday 2097-06-04 (the reads fall on Sat 06-01 … Tue 06-04). */
+const PRICE_DAYS = ["2097-05-29", "2097-05-31", "2097-06-01", "2097-06-02", "2097-06-03", "2097-06-04"];
+const THURSDAY = "2097-05-30";
+const THURSDAY_PX = 4100;
 const NOTE = "vitest:afc-balance";
 
 let accountId = 0;
@@ -47,7 +56,8 @@ beforeAll(() => {
   );
   const px = db.prepare(`INSERT INTO fund_unit_daily (series_key, day, unit_value, note) VALUES (?, ?, ?, ?)`);
   px.run(AFC_CIC_SERIES_KEY, OLD_DAY, PX, NOTE);
-  px.run(AFC_CIC_SERIES_KEY, PRICE_DAY, PX, NOTE);
+  for (const day of PRICE_DAYS) px.run(AFC_CIC_SERIES_KEY, day, PX, NOTE);
+  px.run(AFC_CIC_SERIES_KEY, THURSDAY, THURSDAY_PX, NOTE);
   const mv = db
     .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, units_delta) VALUES (?, ?, 'clp', ?, ?, ?)`)
     .run(accountId, CUOTAS * PX, OLD_DAY, "AFC cotizacion vitest", CUOTAS);
@@ -70,18 +80,26 @@ afterAll(() => {
 });
 
 describe("applyUnemploymentFundBalance verdicts", () => {
+  it("prices the AFC's saldo at the valor cuota of the second business day before the read", () => {
+    expect(afcSaldoPriceDay("2097-06-01")).toBe(THURSDAY); // Saturday
+    expect(afcSaldoPriceDay("2097-06-03")).toBe(THURSDAY); // Monday
+    expect(afcSaldoPriceDay("2097-06-04")).toBe("2097-05-31"); // Tuesday → Friday
+    const d = read("2097-06-03", CUOTAS * THURSDAY_PX);
+    expect(verdict(d, "cuotas")).toMatchObject({ status: "ok", stated: CUOTAS });
+  });
+
   it("compares in cuotas: a commission drift inside the band is ok, whatever the pesos", () => {
     const inside = Math.round(CUOTAS * (1 - AFC_CUOTAS_BAND_REL / 2) * PX);
-    const d = read("2097-06-01", inside);
+    const d = read("2097-06-04", inside);
     expect(verdict(d, "cuotas")).toMatchObject({ status: "ok", diff: 0, streak: 0, app: CUOTAS });
     expect(verdict(d, "contribution_month")).toMatchObject({ status: "ok", diff: 0 });
   });
 
   it("a cuota difference standing two reads notifies once; one that agrees resolves it", () => {
     const missing = (CUOTAS - 10) * PX; // a month's contribution the ledger counts and the AFC does not
-    expect(verdict(read("2097-06-01", missing), "cuotas")).toMatchObject({ status: "mismatch", streak: 1, notified: false });
-    expect(verdict(read("2097-06-02", missing), "cuotas")).toMatchObject({ diff: 10, streak: 2, notified: true });
-    expect(verdict(read("2097-06-03", missing + 1), "cuotas")).toMatchObject({ streak: 3, notified: false });
+    expect(verdict(read("2097-06-04", missing), "cuotas")).toMatchObject({ status: "mismatch", streak: 1, notified: false });
+    expect(verdict(read("2097-06-04", missing), "cuotas")).toMatchObject({ diff: 10, streak: 2, notified: true });
+    expect(verdict(read("2097-06-04", missing + 1), "cuotas")).toMatchObject({ streak: 3, notified: false });
     expect(openCount("cuotas")).toBe(1);
     expect(verdict(read("2097-06-04", CUOTAS * PX), "cuotas")).toMatchObject({ status: "ok", resolved: 1 });
     expect(openCount("cuotas")).toBe(0);
