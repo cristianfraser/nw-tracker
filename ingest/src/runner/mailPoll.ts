@@ -18,7 +18,8 @@ import type { StepOutcome, StepRunner } from "./steps.js";
  *       │   imports: inbox pipeline (a document staged) → broker imports → Acciones → Apple
  *       │                                                  ▼
  *       │   transfers → utility bills;  MetLife receipts → MetLife read (a receipt stored);
- *       │   payment receipts;  Racional crawl (when the Racional mail import asked for one)
+ *       │   payment receipts;  Racional crawl (when the Racional mail import asked for one);
+ *       │   Fintual wallet (when Fintual mail was imported)
  *       └─ shipments: the store and courier mails
  * ```
  */
@@ -76,15 +77,17 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
     const fd = staged(await mailCommand(y, "fintual-docs", A.fintualDocs, run));
     const am = staged(await mailCommand(y, "apple-mail-fetch", A.appleMailFetch, run));
     // fetch:emails has no dry mode; --no-mark leaves the watermark alone (a safe re-read).
-    const be = staged(await mailCommand(y, "broker-fetch", A.brokerFetch, o.dryRun ? "hourlyDry" : "run"));
-    return { sdSaved: sd, lsSaved: ls, lbSaved: lb, fdSaved: fd, amSaved: am, beMsgs: be };
-  }, { sdSaved: 0, lsSaved: 0, lbSaved: 0, fdSaved: 0, amSaved: 0, beMsgs: 0 });
+    const brokerMail = await mailCommand(y, "broker-fetch", A.brokerFetch, o.dryRun ? "hourlyDry" : "run");
+    const be = staged(brokerMail);
+    const fintualMail = brokerMail?.result.mail_brokers?.includes("fintual") ?? false;
+    return { sdSaved: sd, lsSaved: ls, lbSaved: lb, fdSaved: fd, amSaved: am, beMsgs: be, fintualMail };
+  }, { sdSaved: 0, lsSaved: 0, lbSaved: 0, fdSaved: 0, amSaved: 0, beMsgs: 0, fintualMail: false });
 
   // What the fetchers staged this run, imported now (a solo run imports whatever is staged).
   const imports = plan.unit("imports", [mail], async (y) => {
     if (o.dryRun) {
       skipAtom(y, A.inbox, "run", "dry run");
-      return { inboxRan: false, racionalRead: false };
+      return { inboxRan: false, racionalRead: false, fintualMailImported: false };
     }
     const m = await mail.done;
     const solo = o.solo === "imports";
@@ -96,7 +99,9 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
       skipAtom(y, A.inbox, "run", "nothing new staged");
     }
     let racionalRead = false;
+    let fintualMailImported = false;
     if (solo || m.beMsgs > 0) {
+      fintualMailImported = m.fintualMail;
       await runAtom(y, A.fintualEmails, "apply");
       const racionalMail = await runAtom(y, A.racionalEmails, "apply");
       racionalRead = racionalMail.result.read_brokers?.includes("racional") ?? false;
@@ -108,8 +113,8 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
     else skipAtom(y, A.fintualAcciones, "apply", "no new document");
     if (solo || m.amSaved > 0) await runAtom(y, A.appleMailImport, "run");
     else skipAtom(y, A.appleMailImport, "run", "no new mail");
-    return { inboxRan, racionalRead };
-  }, { inboxRan: false, racionalRead: false });
+    return { inboxRan, racionalRead, fintualMailImported };
+  }, { inboxRan: false, racionalRead: false, fintualMailImported: false });
 
   // A transfer to or from the checking account is mailed the moment it is made; its movement is
   // written from the mail (the settles) until the bank's feed lists it.
@@ -169,6 +174,23 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
     return r.result.inserted ?? 0;
   }, 0);
 
+  // After a Fintual mail's import: Fintual's cash and shares held to the ledger (and the wallet list
+  // read when they differ), so a movement the mail did not book shows within minutes, not at the
+  // next sources poll. Only on Fintual's own mail: a read with no mail of its movement in yet would
+  // count toward the two-read rule a difference waiting for its mail must not meet.
+  const wallet = plan.unit("fintual-wallet", [imports], async (y) => {
+    if (o.dryRun) {
+      skipAtom(y, A.fintualWallet, "apply", "dry run");
+      return 0;
+    }
+    if (o.solo !== "fintual-wallet" && !(await imports.done).fintualMailImported) {
+      skipAtom(y, A.fintualWallet, "apply", "no Fintual mail imported");
+      return 0;
+    }
+    const r = await runAtom(y, A.fintualWallet, "apply");
+    return r.result.inserted ?? 0;
+  }, 0);
+
   await plan.finish();
   if (!o.dryRun) o.recordOutcomes(outcomes);
 
@@ -188,6 +210,7 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
     "payment receipts": await payments.done,
     "shipment mails": await shipments.done,
     "racional rows": await racional.done,
+    "fintual wallet rows": await wallet.done,
   };
   const activity = Object.values(counts).some((n) => n > 0);
   if (activity) x.note(`activity this run: ${Object.entries(counts).map(([k, n]) => `${k}=${n}`).join(", ")}`);

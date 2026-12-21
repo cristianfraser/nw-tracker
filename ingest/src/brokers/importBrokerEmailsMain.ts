@@ -25,6 +25,11 @@
  * line books on its own: the symbol comes from the name Fintual prints beside it, and the server
  * registers the symbol before the transaction.
  *
+ * Both: sends the broker's staged mails no template reads (`unclassified`); the server keeps each as
+ * a condition, «Broker mail not classified», until a template reads it or a person resolves it, and
+ * this command exits 1 while one whose subject names money or a trade is still open (a new movement
+ * template the classifier misses would otherwise be filed as «not a movement» without a word).
+ *
  * Racional: reports the server's crawl decision to the runner (`read_brokers`, `stepResult.ts`),
  * which opens the Racional browser only when it names Racional.
  */
@@ -32,7 +37,7 @@ import crypto from "node:crypto";
 import { brokerNotificationsKind, type BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
-import { brokerNotificationsFromScan } from "./brokerEmail.js";
+import { brokerNotificationsFromScan, unclassifiedFromScan } from "./brokerEmail.js";
 import { readStagedBrokerEmails } from "./stagedScans.js";
 import { logWireBookings } from "../wires/incomingWiresStep.js";
 import { describeTickerHint, lookUpTickerHint } from "./tickerLookup.js";
@@ -50,7 +55,8 @@ async function main(): Promise<number> {
 
   const { files, scan } = readStagedBrokerEmails();
   const notifications = brokerNotificationsFromScan(scan, broker);
-  const payload = brokerNotificationsKind.payload.parse({ broker, notifications });
+  const unclassified = unclassifiedFromScan(scan, broker);
+  const payload = brokerNotificationsKind.payload.parse({ broker, notifications, unclassified });
 
   let details: BrokerNotificationsApplyDetails;
   try {
@@ -117,6 +123,15 @@ async function main(): Promise<number> {
     }
     for (const r of arrivals.requires_manual) problems.push(`retiro request «${r.subject}»: ${r.reason}`);
     for (const u of arrivals.unmatched_cancellations) problems.push(`retiro cancellation «${u.subject}»: ${u.reason}`);
+  }
+  // Mails no template reads: each is a condition on the server; one naming money fails the step.
+  const open = details.unclassified?.open ?? [];
+  if (open.length > 0) {
+    console.log(`\nMail no template reads (${open.length}) — open until a template reads it or it is resolved by hand:`);
+    for (const u of open) console.log(`  ${u.money_words ? "⚠ " : "  "}${u.subject.slice(0, 100)}`);
+  }
+  for (const u of open) {
+    if (u.money_words) problems.push(`mail no template reads, naming money: «${u.subject.slice(0, 120)}» (resolve ${u.condition_key} if it moved nothing)`);
   }
   for (const r of details.planned) {
     if (r.state !== "conflict" && r.state !== "manual") continue;

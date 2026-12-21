@@ -9,6 +9,7 @@
  * puts metadata on disk.
  */
 import { fetchBrokerEmails } from "./fetch.js";
+import { brokerFromSender } from "../brokers/brokerEmail.js";
 import { log } from "../log.js";
 import { reportStepResult } from "../stepResult.js";
 
@@ -22,7 +23,8 @@ fetchBrokerEmails({
 })
   .then((r) => {
     if (r.emails.length === 0) log("no new broker e-mail");
-    reportStepResult({ staged: r.emails.length });
+    const brokers = new Set(r.emails.map((e) => brokerFromSender(e.sender)).filter((b) => b != null));
+    reportStepResult({ staged: r.emails.length, mail_brokers: [...brokers].sort() });
     process.exitCode = 0;
   })
   .catch((err: unknown) => {

@@ -304,8 +304,12 @@ export const ATOMS = {
   ),
   // Pairs each printed dividend with the dividend movement a Fintual mail booked.
   fintualAcciones: defineAtom({ id: "fintual-acciones", script: "import:fintual-acciones", resource: "server", needs: ["fintual-docs", "broker-movements"] }, applyDry(MAILED, "Fintual Acciones dividend breakdowns")),
-  /** The Fintual dollar wallet's cash interest, which no mail announces (one /gql request). */
-  fintualWallet: defineAtom({ id: "fintual-wallet", script: "import:fintual-wallet", resource: "http", needs: ["broker-movements"] }, applyDry(BOTH, "Fintual wallet interest", HOURLY)),
+  /**
+   * The Fintual dollar wallet's cash interest, which no mail announces (one /gql request), then its
+   * balance and shares held to the ledger. The mail poll runs it after a broker mail's import, so a
+   * movement the mail did not book shows as a difference minutes after the mail.
+   */
+  fintualWallet: defineAtom({ id: "fintual-wallet", script: "import:fintual-wallet", resource: "http", needs: ["broker-movements"] }, applyDry(ALL, "Fintual wallet interest", HOURLY)),
   racionalFetch: defineAtom({ id: "racional-fetch", script: "fetch:racional", resource: "portal:racional", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["broker-mail"], provides: ["racional-read"] }, {
     run: form(MAILED, "fetch Racional"),
   }),

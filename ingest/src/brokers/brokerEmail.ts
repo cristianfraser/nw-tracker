@@ -1,4 +1,11 @@
-import { foldAccents, monthFromSpanishName, parseChileanNumber, parseUsNumber, type BrokerNotification } from "nw-tracker-contracts";
+import {
+  foldAccents,
+  monthFromSpanishName,
+  parseChileanNumber,
+  parseUsNumber,
+  type BrokerNotification,
+  type UnclassifiedBrokerMail,
+} from "nw-tracker-contracts";
 
 /**
  * Broker notification e-mails → typed events, and those events → the server's
@@ -14,9 +21,13 @@ import { foldAccents, monthFromSpanishName, parseChileanNumber, parseUsNumber, t
  * Everything here is parsed from the SUBJECT plus Gmail's short snippet. The HTML bodies are
  * ~30KB of table layout carrying no data the subject lacks, so they are deliberately not used.
  *
- * Patterns below were read off real messages (2026-03 … 2026-08); anything unrecognised is
- * classified `other` and simply does not trigger anything, so a new marketing template can
- * never be mistaken for a movement.
+ * Patterns below were read off real messages (2026-03 … 2026-12). Every mail ends as one of three:
+ * a money template (a notification for the server), a known template that moves no money
+ * (`notice`, `order_placed`, `statement`, `certificate`: listed below, so nothing lands there by
+ * default), or `other` — no template reads it. An `other` mail is never mistaken for a movement,
+ * and never filed silently either: it is sent as `unclassified` and is a condition until a
+ * template reads it or a person resolves it (`brokerMailUnclassified.ts` on the server); one whose
+ * subject names money or a trade (`subjectNamesMoney`) fails the import step while it is open.
  *
  * What the mail says is read here; what it means for the ledger (is it bookable, does the
  * Racional browser need to open) is the server's call — it holds the ledger and the crawl state.
@@ -39,6 +50,8 @@ export type BrokerEmailKind =
   | "stock_split"
   | "statement"
   | "certificate"
+  // A known template that moves no money (a login code, a prospectus, marketing, a monthly summary).
+  | "notice"
   | "other";
 
 export type BrokerEmailInput = {
@@ -424,6 +437,44 @@ function fintualTradeFromSubject(m: RegExpExecArray, snippet: string): Partial<B
 }
 
 /**
+ * A Fintual «Vendiste N acciones de <fund>» mail (first seen 2026-12-21): shares and fund from the
+ * subject, the rest from the body — «Cantidad de acciones N» (must be the subject's), «Precio por
+ * acción US $ P», «Total US $ T», «Comisión US $ C», «Recibiste US $ R». The amount is what reached
+ * the dollar wallet (R). A commission is not booked by the mail planner, so a non-zero one throws;
+ * a price that does not explain the total (more than 1 % off) is a misread and throws. A preview cut
+ * before «Recibiste» leaves the amount null: the mail is incomplete, for a person.
+ */
+function fintualSharesSaleFromSnippet(m: RegExpExecArray, snippet: string): Partial<BrokerEmailEvent> {
+  const units = decimalString(m[1]!);
+  const fund = m[2]!.trim();
+  const read = (re: RegExp) => {
+    const hit = re.exec(snippet);
+    return hit ? parseChileanNumber(hit[1]!) : null;
+  };
+  const stated = /Cantidad de acciones\s+([\d.,]+)/i.exec(snippet);
+  if (stated && decimalString(stated[1]!) !== units) {
+    throw new Error(`Fintual sale mail: the subject says ${units} shares, the body ${stated[1]} («${m[0]}»)`);
+  }
+  const price = read(/Precio por acci[óo]n US \$\s*([\d.,]+)/i);
+  const total = read(/Total US \$\s*([\d.,]+)/i);
+  const commission = read(/Comisi[óo]n US \$\s*([\d.,]+)/i);
+  const received = read(/Recibiste US \$\s*([\d.,]+)/i);
+  if (commission != null && commission !== 0) {
+    throw new Error(`Fintual sale mail: a commission of US$${commission} is not booked by the mail import («${m[0]}»)`);
+  }
+  if (price != null && total != null && Math.abs(Number(units) * price - total) > total * 0.01) {
+    throw new Error(`Fintual sale mail: ${units} shares × US$${price} does not make US$${total} («${m[0]}»)`);
+  }
+  return {
+    amount: received,
+    units,
+    fund_name: fund,
+    currency: "usd",
+    ...(price != null ? { price } : {}),
+  };
+}
+
+/**
  * Racional's snippet: "Acciones compradas 24.74186066 Precio promedio US$54.41 Monto comprado
  * US$1346.17". The Margin-era template renders BOTH table column headers before each value
  * ("Acciones compradas Acciones vendidas 8.45850913 … Monto comprado Monto vendido US$4345.96")
@@ -432,6 +483,25 @@ function fintualTradeFromSubject(m: RegExpExecArray, snippet: string): Partial<B
  */
 const RE_RACIONAL_BODY =
   /Acciones\s+compradas\s+(?:Acciones\s+vendidas\s+)?([\d.,]+)\s+Precio\s+promedio\s+US\$\s*([\d.,]+)\s+Monto\s+comprado\s+(?:Monto\s+vendido\s+)?US\$\s*([\d.,]+)/i;
+
+/** Templates that move no money, each its own `notice` matcher. */
+function notices(res: readonly RegExp[]): Matcher[] {
+  return res.map((re) => ({ kind: "notice", is_transaction: false, re }));
+}
+
+/**
+ * Whether a subject no template reads names money or a trade: an amount, a currency, or a verb a
+ * broker's movement mails use. Such a mail is likely a new movement template, and fails the import
+ * step until a template reads it or a person resolves its condition.
+ */
+export function subjectNamesMoney(subject: string): boolean {
+  const s = foldAccents(subject).toLowerCase();
+  return (
+    /(?:\$|\busd\b|\bclp\b|\bus\s?\$)/.test(s) ||
+    /\d[\d.,]*\s*(?:acciones|cuotas|dolares|pesos)\b/.test(s) ||
+    /\b(?:vendiste|invertiste|invertimos|compraste|recibiste|recibimos|retiraste|retiro|pagamos|depositaste|deposito|dividendo|dividendos|abono|transferencia|acciones|cuotas)\b/.test(s)
+  );
+}
 
 const FINTUAL_MATCHERS: Matcher[] = [
   {
@@ -471,6 +541,14 @@ const FINTUAL_MATCHERS: Matcher[] = [
     is_transaction: true,
     re: /^Vendiste US \$\s*([\d.,]+) d[óo]lares de ([\d.,]+) acciones de (.+)$/i,
     read: (m, snippet) => fintualTradeFromSubject(m, snippet),
+  },
+  {
+    // "Vendiste 12,345678901 acciones de <fund>" (2026-12-21) — a sale of a whole position, the
+    // amount only in the body (`fintualSharesSaleFromSnippet`).
+    kind: "sell",
+    is_transaction: true,
+    re: /^Vendiste ([\d.,]+) acciones de (.+)$/i,
+    read: (m, snippet) => fintualSharesSaleFromSnippet(m, snippet),
   },
   {
     // "Reinvertimos tu dividendo de LIN" — the DRIP fill since 2026-09-18 (was an «Invertiste …
@@ -631,6 +709,28 @@ const FINTUAL_MATCHERS: Matcher[] = [
   },
   { kind: "certificate", is_transaction: false, re: /^Certificado de Transacciones/i },
   { kind: "statement", is_transaction: false, re: /^(Cartola mensual|Confirmaci[óo]n de transacciones)/i },
+  // Known templates that move no money (2026-07 … 2026-12): each is read here so it is not left
+  // unclassified. Money a mail below speaks of is booked from another source, named beside it.
+  ...notices([
+    /^C[óo]digo para entrar$/i,
+    /^Nueva passkey agregada$/i,
+    /^Agregaste una nueva cuenta bancaria$/i,
+    /^[A-Z][A-Z&. -]+ Important Information$/,
+    /^Your Prospectus Documents Are Available Online$/i,
+    // A reminder that a deposit waits to be invested: «Recibimos tu depósito» booked it.
+    /^Tienes disponible para invertir$/i,
+    // The dollar retiro paid: the wire's own mails book it (`bank_account.incoming_wires`).
+    /^Pagamos tu retiro en d[óo]lares$/i,
+    // The boleta for a dollar retiro's commission: a tax document.
+    /^Emitimos tu boleta de retiro en d[óo]lares$/i,
+    // The wallet's cash interest: `import:fintual-wallet` books it from Fintual's own list.
+    /^Tus d[óo]lares generaron intereses$/i,
+    // An order cancelled before it filled moves nothing.
+    /^Cancelaste tu compra de [A-Z][A-Z0-9.]{0,9}$/,
+    /^Cancelaste tu inversi[óo]n en [^$]+$/i,
+  ]),
+  // «Pediste comprar ANT»: the order, not the fill (like «Invertiremos …»).
+  { kind: "order_placed", is_transaction: false, re: /^Pediste (?:comprar|vender) [A-Z][A-Z0-9.]{0,9}$/ },
 ];
 
 /** A Racional trade mail's fill from the body (US-formatted, unlike sibling subjects). */
@@ -741,6 +841,27 @@ const RACIONAL_MATCHERS: Matcher[] = [
     },
   },
   { kind: "statement", is_transaction: false, re: /^(Tus Inversiones por Racional|Transacciones Racional Stocks)/i },
+  // Known templates that move no money (2026-07 … 2026-12), read so none is left unclassified.
+  ...notices([
+    /^As[íi] se movi[óo] tu plata en [a-záéíóú]+$/i,
+    /^Cambia tu cuenta de Stocks a Margin y evita Alertas de Buena Fe$/i,
+    /^Confirmaci[óo]n recibida\. Tu cuenta Margin se activa el \d{1,2} de [a-z]+$/i,
+    /^Tu cuenta Margin se activar[áa] el \d{1,2} de [a-z]+$/i,
+    /^Este fin de semana migramos tu cuenta a Margin: qu[ée] tener en cuenta$/i,
+    /^Tu cuenta de Stocks ya es Margin$/i,
+    /^\S*\s*¿Fuiste t[úu]\? Detectamos un inicio de sesi[óo]n desde un nuevo dispositivo$/iu,
+    /^\d{4,8} Es tu c[óo]digo de seguridad para iniciar sesi[óo]n$/i,
+    /^Prospectus Available Online for Viewing$/i,
+    /^[A-Z][A-Z&. -]+ Important Information$/,
+    /^Racional Mind ya disponible en tu App$/i,
+    /^Te guardamos un lugar en Racional Money$/i,
+    /^\S+ revisa todos los IPO en tu App$/i,
+    /^Nueva Web de Racional ya disponible$/i,
+    /^Reinvierte tus dividendos autom[áa]ticamente$/i,
+    /^Actualizamos nuestros t[ée]rminos$/i,
+    /^The Monthly [a-záéíóú]+: [^$\d]+$/i,
+    /^Paga \d+% menos en la comisi[óo]n de Portafolios$/i,
+  ]),
 ];
 
 /**
@@ -926,6 +1047,27 @@ export function toBrokerNotification(e: BrokerEmailEvent): BrokerNotification {
 }
 
 /** Every money mail one broker has sent, oldest first. */
+/**
+ * The broker's staged mails no template reads, once each (a mail sits in several scan files), as the
+ * payload's `unclassified` list: the whole set every send, so a mail a template now reads leaves it.
+ */
+export function unclassifiedFromScan(scan: BrokerEmailScan, broker: BrokerName): UnclassifiedBrokerMail[] {
+  const byId = new Map<string, UnclassifiedBrokerMail>();
+  for (const e of scan.unrecognised) {
+    if (e.broker !== broker) continue;
+    if (!e.message_id) throw new Error(`Broker e-mail «${e.subject}» has no Message-ID`);
+    const occurred = new Date(e.occurred_at);
+    if (Number.isNaN(occurred.getTime())) throw new Error(`Broker e-mail «${e.subject}» has an unparseable date "${e.occurred_at}"`);
+    byId.set(e.message_id, {
+      message_id: e.message_id,
+      occurred_at: occurred.toISOString(),
+      subject: e.subject.slice(0, 512),
+      money_words: subjectNamesMoney(e.subject),
+    });
+  }
+  return [...byId.values()].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+}
+
 export function brokerNotificationsFromScan(scan: BrokerEmailScan, broker: BrokerName): BrokerNotification[] {
   return scan.transactions
     .filter((e) => e.broker === broker)

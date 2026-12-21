@@ -83,6 +83,24 @@ export const brokerNotificationSchema = z
 export type BrokerNotification = z.infer<typeof brokerNotificationSchema>;
 
 /**
+ * A mail from the broker that the feeder's classifier fits to no template, money or not: a new
+ * template, or a mail nobody has looked at yet. The server keeps each one as an open condition
+ * until a later send no longer lists it (a template now reads it) or a person resolves it by hand
+ * (`brokerMailUnclassified.ts`).
+ */
+export const unclassifiedBrokerMailSchema = z
+  .object({
+    message_id: z.string().min(1).max(512),
+    occurred_at: z.iso.datetime({ offset: true }),
+    subject: z.string().min(1).max(512),
+    /** The subject names money or a trade (an amount, «vendiste», «acciones», …): a missed movement is likely. */
+    money_words: z.boolean(),
+  })
+  .strict();
+
+export type UnclassifiedBrokerMail = z.infer<typeof unclassifiedBrokerMailSchema>;
+
+/**
  * Every money notification a broker has sent that the feeder still holds — the whole set each
  * time, not only new ones: the server books what is complete and not yet in the ledger, so a
  * notification that could not be booked yet (its bank leg not imported, an unknown fund) is
@@ -97,10 +115,19 @@ export const brokerNotificationsKind = defineIngestKind({
     .object({
       broker: z.enum(["fintual", "racional"]),
       notifications: z.array(brokerNotificationSchema),
+      /**
+       * Every staged mail of the broker the feeder could not classify (the whole set each send,
+       * like `notifications`). Optional: an older feeder sends none, and then the server judges
+       * nothing (an absent list resolves nothing).
+       */
+      unclassified: z.array(unclassifiedBrokerMailSchema).optional(),
     })
     .strict()
     .refine((p) => new Set(p.notifications.map((n) => n.message_id)).size === p.notifications.length, {
       message: "message_id must be unique within a payload",
+    })
+    .refine((p) => p.unclassified == null || new Set(p.unclassified.map((n) => n.message_id)).size === p.unclassified.length, {
+      message: "unclassified message_id must be unique within a payload",
     }),
 });
 
@@ -139,4 +166,16 @@ export type BrokerNotificationsApplyDetails = {
   event_times_stamped?: number;
   /** Fintual only: money requested and not landed yet (`pending_arrivals`). */
   pending_arrivals?: PendingArrivalsApplyReport | null;
+  /** The unclassified mails judged this send (absent when the payload carried no list). */
+  unclassified?: UnclassifiedBrokerMailReport;
+};
+
+/** What the server did with the payload's unclassified mails. */
+export type UnclassifiedBrokerMailReport = {
+  /** Mails listed whose condition is open (not resolved by hand): each still needs a person. */
+  open: { message_id: string; subject: string; condition_key: string; money_words: boolean }[];
+  /** Condition keys raised this send (a mail listed for the first time). */
+  notified: string[];
+  /** Condition keys resolved this send (a mail no longer listed: a template now reads it). */
+  resolved: string[];
 };
