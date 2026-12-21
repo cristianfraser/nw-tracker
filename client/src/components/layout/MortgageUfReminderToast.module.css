@@ -1,5 +1,5 @@
 /* Fixed, non-blocking reminder: bottom-centre on a phone, bottom-right from 880.
-   z-index 30: below the mobile nav drawer (48/50/52). */
+   z-index 30: above the phone's sidebar tab (29), below the demo tour (31). */
 .dock {
   position: fixed;
   left: 0;

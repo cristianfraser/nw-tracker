@@ -1,5 +1,5 @@
 /* Demo welcome / tour: a small card pinned bottom-left of the content, never blocking the page.
-   z-index 31: above the mortgage reminder (30), below the mobile drawer (48+). */
+   z-index 31: above the mortgage reminder (30) and the phone's sidebar tab (29). */
 .dock {
   position: fixed;
   left: 0;

@@ -104,8 +104,10 @@
     display: flex;
     position: fixed;
     left: 0;
-    top: calc(var(--market-ticker-height) + var(--nav-drawer-tab-gap));
-    z-index: 52;
+    /* Low on the edge, where either thumb reaches it without shifting the grip. */
+    bottom: calc(var(--nav-drawer-tab-bottom) + env(safe-area-inset-bottom, 0px));
+    /* Under the floating cards (the mortgage reminder 30, the demo tour 31), whose taps are theirs. */
+    z-index: 29;
     width: 0.9rem;
     height: 2.75rem;
     align-items: center;
@@ -119,6 +121,13 @@
     cursor: pointer;
     box-shadow: var(--overlay-shadow);
     transition: opacity 0.2s var(--ease-out);
+  }
+
+  /* The tap area: wider and taller than the tab it draws. */
+  .nav-drawer-tab::before {
+    content: "";
+    position: absolute;
+    inset: -0.5rem -2.1rem -0.5rem 0;
   }
 
   .nav-drawer-tab__glyph {
@@ -138,6 +147,8 @@
   }
 
   .nav-drawer .app-sidebar {
+    /* The drawer is a flex column: the desktop grid's `start` would shrink it to its longest row. */
+    align-self: stretch;
     height: 100%;
     max-height: none;
   }

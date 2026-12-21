@@ -18,7 +18,8 @@
   --space-2xl: 1.5rem;
   /** How far a fixed card (the mortgage UF reminder, the demo tour) sits from the screen's edges. */
   --floating-inset: var(--space-md);
-  --nav-drawer-tab-gap: var(--space-xs);
+  /** How far above the window's bottom the phone's sidebar tab sits. */
+  --nav-drawer-tab-bottom: 7rem;
   /**
    * Layout grid (docs/layout-grid-plan.md). The shell is two tracks: the sidebar, a fixed
    * `--sidebar-w`, and the content region, which alone carries the column grid —
