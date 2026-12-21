@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+import { db } from "./db.js";
 import { checkPlIdentity, comparePlGrains, dailyPlByMonth } from "./plIdentity.js";
 
 const days = (month: string, pls: (number | null)[]) =>
   pls.map((pl, i) => ({ as_of_date: `${month}-${String(i + 1).padStart(2, "0")}`, pl }));
+
+afterAll(() => {
+  db.prepare(`DELETE FROM identity_check_streaks WHERE condition_key LIKE 'pl-identity:%'`).run();
+});
 
 describe("P/L identity (I6)", () => {
   it("sums each month's days and marks a month with a day without P/L as partial", () => {

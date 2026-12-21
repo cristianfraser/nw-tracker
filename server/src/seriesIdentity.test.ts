@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
-import { checkSeriesIdentity, compareOverviewGrains, nextSeriesStreak } from "./seriesIdentity.js";
+import { checkSeriesIdentity, compareOverviewGrains } from "./seriesIdentity.js";
 
 const month = (as_of_date: string, total_nw: number | null, invested: number | null) => ({ as_of_date, total_nw, invested });
 const day = (as_of_date: string, net_worth: number | null, invested: number | null) => ({ as_of_date, net_worth, invested });
@@ -27,18 +27,10 @@ describe("compareOverviewGrains", () => {
   });
 });
 
-describe("nextSeriesStreak", () => {
-  it("counts warms with one unchanged difference, restarts on another, clears on agreement", () => {
-    expect(nextSeriesStreak("a", null)).toBe(1);
-    expect(nextSeriesStreak("a", { signature: "a", streak: 1 })).toBe(2);
-    expect(nextSeriesStreak("b", { signature: "a", streak: 2 })).toBe(1);
-    expect(nextSeriesStreak("", { signature: "a", streak: 2 })).toBe(0);
-  });
-});
-
 describe("checkSeriesIdentity on the Vitest person", () => {
   afterEach(() => {
     db.prepare(`DELETE FROM app_messages WHERE condition_key LIKE 'series-identity:%'`).run();
+    db.prepare(`DELETE FROM identity_check_streaks WHERE condition_key LIKE 'series-identity:%'`).run();
   });
 
   it("finds the monthly and daily net-worth charts equal at every shared past month-end", async () => {

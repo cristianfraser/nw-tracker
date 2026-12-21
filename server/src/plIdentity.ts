@@ -19,8 +19,8 @@
  * judged only when every one of its days has a P/L (a month a group starts in has days before its
  * first value); the current month never. Tolerance: two of the unit's coins (the sums are
  * unrounded; on the synthetic data they agree to 1e-9). A difference notifies once the same
- * difference stood for two days (`settleDifference`, key `pl-identity:<unit>`); the streak lives in
- * memory, so a restart starts it again. Never on the demo.
+ * difference stood for two days (`settleStoredStreak`, key `pl-identity:<unit>`; the streak is
+ * stored, so a restart continues it, and a check run again the same day counts once). Never on the demo.
  */
 import { expandYearMonthsInclusive } from "nw-tracker-contracts/formats/months";
 import { accountIsDebt } from "./accountProfile.js";
@@ -28,12 +28,11 @@ import { whenNoApiRequestsInFlight } from "./apiRequestsInFlight.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { getBucketDailySeries } from "./dailySeries.js";
 import { db } from "./db.js";
-import { settleDifference } from "./differenceStreak.js";
+import { settleStoredStreak } from "./differenceStreak.js";
 import { getGroupConsolidatedMonthlyRows } from "./groupConsolidatedTables.js";
 import { monthlyPerfForAccountId } from "./groupMonthlyPerfConsolidation.js";
 import { zeroCloseEps } from "./perfKernel.js";
 import { rentabilidadGroupSlugs } from "./rentabilidadDailyWarm.js";
-import { nextSeriesStreak } from "./seriesIdentity.js";
 import { listAccountsForGroupTab, type TsUnit } from "./valuationTimeseries.js";
 
 export type PlIdentityDifference = { scope: string; month: string; daily: number; monthly: number };
@@ -114,7 +113,6 @@ function plIdentityScopes(): string[] {
   return [...new Set([...rentabilidadGroupSlugs(), ...liabilityGroups])];
 }
 
-const previous = new Map<TsUnit, { signature: string; streak: number }>();
 const lastCheckedDay = new Map<TsUnit, string>();
 
 /** What a difference is across days: every differing scope and month with both figures, to the coin. */
@@ -132,10 +130,7 @@ export async function checkPlIdentity(unit: TsUnit, today: string = chileCalenda
     verdict.checked += r.checked;
     verdict.differences.push(...r.differences);
   }
-  const signature = differenceSignature(verdict);
-  const streak = nextSeriesStreak(signature, previous.get(unit) ?? null);
-  previous.set(unit, { signature, streak });
-  settleDifference(`pl-identity:${unit}`, { status: verdict.differences.length === 0 ? "ok" : "mismatch", streak }, () => ({
+  const message = () => ({
     title: "Daily and monthly P/L disagree",
     body:
       `In ${unit.toUpperCase()}, ${verdict.differences.length} closed month(s) of ${verdict.checked} have days whose P/L does ` +
@@ -145,7 +140,8 @@ export async function checkPlIdentity(unit: TsUnit, today: string = chileCalenda
         .map((x) => `${x.scope} ${x.month} days ${x.daily.toFixed(2)} vs month ${x.monthly.toFixed(2)}`)
         .join("; ") +
       ". A flow is counted on one grain and not the other.",
-  }));
+  });
+  settleStoredStreak(`pl-identity:${unit}`, differenceSignature(verdict), message, today);
   return verdict;
 }
 

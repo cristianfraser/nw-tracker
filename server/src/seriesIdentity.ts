@@ -9,12 +9,12 @@
  * overview, the overview-daily window), for every warmed unit. Only past month-ends are compared
  * (today moves with live quotes); net worth and the invested line, to two of the unit's coins (the
  * parity test's tolerance). A difference notifies once the same difference stood for two warms
- * (`settleDifference`, key `series-identity:<unit>`); the streak lives in memory, so a restart
- * starts it again. Never on the demo.
+ * (`settleStoredStreak`, key `series-identity:<unit>`; the streak is stored, so a restart
+ * continues it). Never on the demo.
  */
 import { buildDashboardPageBundle } from "./dashboardPageBundle.js";
 import { getDashboardOverviewDaily } from "./dashboardOverviewDaily.js";
-import { settleDifference } from "./differenceStreak.js";
+import { settleStoredStreak } from "./differenceStreak.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { zeroCloseEps } from "./perfKernel.js";
 import type { TsUnit } from "./valuationTimeseries.js";
@@ -69,14 +69,6 @@ function numberOrNull(v: unknown, what: string): number | null {
   return v;
 }
 
-const previous = new Map<TsUnit, { signature: string; streak: number }>();
-
-/** The streak a verdict continues: 0 when it agrees, +1 when the previous warm differed the same way, else 1. */
-export function nextSeriesStreak(signature: string, prior: { signature: string; streak: number } | null): number {
-  if (signature === "") return 0;
-  return prior != null && prior.signature === signature ? prior.streak + 1 : 1;
-}
-
 /** What a difference is across warms: every differing date and line with both figures, to the coin. */
 function differenceSignature(v: SeriesIdentityVerdict): string {
   const coin = zeroCloseEps(v.unit);
@@ -89,12 +81,7 @@ export async function checkSeriesIdentity(unit: TsUnit, overviewDays: number): P
   const bundle = await buildDashboardPageBundle(unit);
   const daily = getDashboardOverviewDaily(unit, overviewDays);
   const verdict = compareOverviewGrains(unit, bundle.ts.overview.points as MonthlyPoint[], daily.points, chileCalendarTodayYmd());
-  const status = verdict.differences.length === 0 ? "ok" : "mismatch";
-  const signature = differenceSignature(verdict);
-  const streak = nextSeriesStreak(signature, previous.get(unit) ?? null);
-  previous.set(unit, { signature, streak });
-  const key = `series-identity:${unit}`;
-  settleDifference(key, { status, streak }, () => ({
+  settleStoredStreak(`series-identity:${unit}`, differenceSignature(verdict), () => ({
     title: "Net-worth chart disagrees with itself",
     body:
       `In ${unit.toUpperCase()}, the monthly and the daily net-worth chart differ at ${verdict.differences.length} past ` +
