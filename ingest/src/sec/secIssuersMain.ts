@@ -7,6 +7,7 @@
  *   npm run fetch:sec-issuers -w nw-tracker-ingest       # nightly; reads at most once in READ_EVERY_DAYS
  *   … -- --force                                         # read now
  *   … -- --dry-run                                       # read, then the server applies and rolls back
+ *   … -- --force --limit=10000                           # a first read by hand: every record in one run (~20 min)
  *
  * At most {@link FETCHES_PER_RUN} records a run, {@link PACE_MS} apart (the SEC's limit is 10 a
  * second): a run that leaves records to fetch sends what it has and is due again the next night.
@@ -41,6 +42,9 @@ const force = args.includes("--force");
 const READ_EVERY_DAYS = 28;
 const REFETCH_AFTER_DAYS = 180;
 const FETCHES_PER_RUN = 3000;
+const limitArg = args.find((a) => a.startsWith("--limit="));
+const fetchesPerRun = limitArg ? Number(limitArg.slice("--limit=".length)) : FETCHES_PER_RUN;
+if (!Number.isInteger(fetchesPerRun) || fetchesPerRun < 1) throw new Error(`--limit must be a positive whole number, not ${limitArg ?? ""}`);
 const PACE_MS = 130;
 const DAY_MS = 86_400_000;
 
@@ -112,7 +116,7 @@ async function main(): Promise<number> {
     if (cached) issuers.push(cached);
     if (!cached || now.getTime() - new Date(cached.fetched_at).getTime() > REFETCH_AFTER_DAYS * DAY_MS) due.push(cik);
   }
-  const fetchNow = due.slice(0, FETCHES_PER_RUN);
+  const fetchNow = due.slice(0, fetchesPerRun);
   const failed: string[] = [];
   let fetched = 0;
   for (const cik of fetchNow) {

@@ -73,9 +73,13 @@ export function mergeSecTickerFiles(exchangeText: string, mfText: string): SecTi
   return [...out.values()];
 }
 
-/** The registrants the exchange file names (fund-only tickers need no record: the fund flag decides). */
+/**
+ * The registrants the exchange file names (fund-only tickers need no record: the fund flag
+ * decides), in the file's order: EDGAR lists them largest first, so a run cut short by the
+ * per-run cap has read the large caps a portfolio is likeliest to hold.
+ */
 export function exchangeTickerCiks(tickers: readonly SecTicker[]): number[] {
-  return [...new Set(tickers.filter((t) => !t.fund).map((t) => t.cik))].sort((a, b) => a - b);
+  return [...new Set(tickers.filter((t) => !t.fund).map((t) => t.cik))];
 }
 
 const submissionsSchema = z.object({
