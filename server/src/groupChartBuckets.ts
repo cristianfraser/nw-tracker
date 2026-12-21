@@ -184,8 +184,8 @@ export function navNodePeakClp(node: NavTreeNodeDto): number {
   return navNodePeakClpOn(node, peakGridYmds());
 }
 
-/** The dates a band's peak is read on (`navNodePeakClp`). */
-function peakGridYmds(): string[] {
+/** The dates a band's peak is read on (`navNodePeakClp`); the sidebar warm reads them ahead. */
+export function peakGridYmds(): string[] {
   return monthEndsThrough(portfolioStartYmd(), orderingCloseYmd());
 }
 

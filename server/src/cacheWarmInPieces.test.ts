@@ -17,6 +17,7 @@ import { buildDashboardPageBundle } from "./dashboardPageBundle.js";
 import { db } from "./db.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
 import { createManualExpense, deleteManualExpense } from "./flowsManualExpenses.js";
+import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { cachedFlowsExpenseLines, warmFlowsExpenseLines } from "./flowsMortgageCarrying.js";
 import { buildFlowsOverviewPayload } from "./flowsOverview.js";
 import { insertMovement } from "./movementWrites.js";
@@ -159,10 +160,11 @@ describe("warm pieces serve what a build in one go serves", () => {
 
   it("a manual expense written between two pieces of the lines is in the lines served", async () => {
     let gaps = 0;
+    // Past the cards' inputs (three gaps a card), inside the first attempt's card lines.
+    const writeAt = listCreditCardMasterAccountIds().length * 3 + 2;
     await warmFlowsExpenseLines(async () => {
       gaps += 1;
-      // After the manual source's piece of the first attempt.
-      if (gaps === 3) {
+      if (gaps === writeAt) {
         createManualExpense({ spent_on: "2026-01-05", amount: 1234, currency: "clp", category_slug: "unclassified", description: MANUAL });
       }
       await nextMacrotask();
