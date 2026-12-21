@@ -26,6 +26,7 @@ import { enqueueJob, jobById, jobPayload, listJobsByStatus, queuedByDedupeKey, t
 import { notifyJobQueue } from "../jobQueueSignal.js";
 import { changeLogHeadId } from "../markInputChanges.js";
 import { ScheduledJob } from "../schedulerKernel.js";
+import { recordScheduledJobRun, scheduledJobLastRunAt } from "../scheduledJobRuns.js";
 import { conditionTriageTier } from "./families/index.js";
 import { latestFindingOfEpisode, openEpisode, recordTriageAttempt } from "./findings.js";
 import { failReviewsLeftBuilding, reviewIsBuilding } from "./reviews.js";
@@ -257,19 +258,32 @@ export function runConditionTriagePick(now: Date): string {
   return `queued ${picked.length} condition(s)`;
 }
 
-let lastPickYmd: string | null = null;
+/**
+ * When the pick next runs: today's slot while ahead; past it, at once when today's pick has not
+ * run (a server down at 07:40 catches up on boot); else tomorrow's slot. `lastPickYmd` is the Chile
+ * day of the stored last pick, so a restart later in the day does not pick again.
+ */
+export function nextConditionTriagePickAtMs(input: { nowMs: number; todayYmd: string; lastPickYmd: string | null }): number {
+  const slot = (ymd: string) => dateAtTimeZoneWallClock(ymd, PICK_HOUR, PICK_MINUTE, "America/Santiago").getTime();
+  const todaySlot = slot(input.todayYmd);
+  if (input.nowMs < todaySlot) return todaySlot;
+  if (input.lastPickYmd !== input.todayYmd) return input.nowMs;
+  return slot(chileCalendarAddDays(input.todayYmd, 1));
+}
+
+/** The Chile day the pick last ran (`scheduled_job_last_runs`), or null when it never has. */
+function lastPickChileDay(): string | null {
+  const at = scheduledJobLastRunAt("condition_triage_pick");
+  return at == null ? null : chileWallClockAt(new Date(`${at.replace(" ", "T")}Z`)).ymd;
+}
 
 const pickJob = new ScheduledJob({
   name: "condition-triage-pick",
   enabled: () => serverConfig().conditionTriage,
-  next: (nowMs) => {
-    const today = chileCalendarTodayYmd();
-    const slot = (ymd: string) => dateAtTimeZoneWallClock(ymd, PICK_HOUR, PICK_MINUTE, "America/Santiago").getTime();
-    if (lastPickYmd !== today && nowMs >= slot(today)) return nowMs;
-    return nowMs < slot(today) ? slot(today) : slot(chileCalendarAddDays(today, 1));
-  },
+  next: (nowMs) => nextConditionTriagePickAtMs({ nowMs, todayYmd: chileCalendarTodayYmd(), lastPickYmd: lastPickChileDay() }),
   run: async () => {
-    lastPickYmd = chileCalendarTodayYmd();
+    // Recorded first: a pick that throws waits for tomorrow's slot (the kernel's streak reports it).
+    recordScheduledJobRun("condition_triage_pick");
     console.log(`condition-triage: ${runConditionTriagePick(new Date())}`);
     return "ok";
   },

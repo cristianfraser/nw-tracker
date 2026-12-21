@@ -5,7 +5,7 @@ import { db } from "./db.js";
  * `scheduled_job_last_runs`). Runtime state, never read from the job's log messages: those are
  * for people, and are pruned by age.
  */
-export type ScheduledJobName = "global_sync";
+export type ScheduledJobName = "global_sync" | "condition_triage_pick";
 
 /** Records a run of `job` now (`datetime('now')`, UTC, the format `app_messages.created_at` holds). */
 export function recordScheduledJobRun(job: ScheduledJobName): void {

@@ -5,7 +5,7 @@ import { db } from "../db.js";
 import { jobPayload } from "../jobQueue.js";
 import { mayAutoApply } from "./ladder.js";
 import { MAX_CONDITIONS_PER_JOB, MAX_FAILED_ATTEMPTS_PER_EPISODE, MAX_RULES_CONDITIONS_PER_JOB, pickConditionsToTriage, type PickCondition, type PickFinding, type PickInputs } from "./picker.js";
-import { enqueueConditionTriage } from "./triageQueue.js";
+import { enqueueConditionTriage, nextConditionTriagePickAtMs } from "./triageQueue.js";
 
 const TODAY = "2096-05-10";
 
@@ -175,5 +175,24 @@ describe("mayAutoApply", () => {
     ["a model's option", { ...f, options: [{ ...option, pattern: null }] }, [auto], ctx],
   ])("waits for the user when %s", (_name, finding, patterns, c) => {
     expect(mayAutoApply(finding, patterns, c).apply).toBe(false);
+  });
+});
+
+describe("when the 07:40 pick runs", () => {
+  // 2096-05-10 07:40 in Santiago (UTC−4 in May).
+  const slot = Date.parse("2096-05-10T11:40:00.000Z");
+  const tomorrowSlot = Date.parse("2096-05-11T11:40:00.000Z");
+
+  it("waits for today's slot while it is ahead", () => {
+    expect(nextConditionTriagePickAtMs({ nowMs: slot - 60_000, todayYmd: TODAY, lastPickYmd: "2096-05-09" })).toBe(slot);
+  });
+
+  it("catches up at once past the slot when today's pick has not run (a server down at 07:40)", () => {
+    expect(nextConditionTriagePickAtMs({ nowMs: slot + 3_600_000, todayYmd: TODAY, lastPickYmd: "2096-05-09" })).toBe(slot + 3_600_000);
+    expect(nextConditionTriagePickAtMs({ nowMs: slot + 3_600_000, todayYmd: TODAY, lastPickYmd: null })).toBe(slot + 3_600_000);
+  });
+
+  it("does not pick again after a restart later in the day once today's pick ran", () => {
+    expect(nextConditionTriagePickAtMs({ nowMs: slot + 13 * 3_600_000, todayYmd: TODAY, lastPickYmd: TODAY })).toBe(tomorrowSlot);
   });
 });
