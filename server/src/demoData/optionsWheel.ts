@@ -9,7 +9,8 @@
  * decided by the underlying's close on the expiry day — whatever the closes produce is the story
  * (no assignment is ever forced, none is ever prevented).
  */
-import { addDays, addMonths, monthOf, ymd, type Month, type OptionsWheel, type Ymd } from "./person.js";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
+import { addMonths, monthOf, ymd, type Month, type OptionsWheel, type Ymd } from "./person.js";
 
 export type WheelRight = "C" | "P";
 
@@ -29,12 +30,12 @@ const daysBetween = (a: Ymd, b: Ymd) => (Date.parse(`${b}T00:00:00Z`) - Date.par
  * that Friday is not a trading day (Good Friday). The Thursday must trade.
  */
 export function wheelExpiry(sellDay: Ymd, targetDays: number, isTradingDay: (d: Ymd) => boolean): Ymd {
-  const target = addDays(sellDay, targetDays);
+  const target = addDaysIso(sellDay, targetDays);
   const m = monthOf(target);
   const fridays = [addMonths(m, -1), m, addMonths(m, 1)].map(thirdFriday).filter((f) => f > sellDay);
   const best = fridays.reduce((a, b) => (Math.abs(daysBetween(target, b)) < Math.abs(daysBetween(target, a)) ? b : a));
   if (isTradingDay(best)) return best;
-  const thursday = addDays(best, -1);
+  const thursday = addDaysIso(best, -1);
   if (!isTradingDay(thursday)) throw new Error(`demo wheel: neither ${best} nor ${thursday} is a trading day`);
   return thursday;
 }
@@ -42,7 +43,7 @@ export function wheelExpiry(sellDay: Ymd, targetDays: number, isTradingDay: (d: 
 /** The sale day of a trade month: the configured day, or the next trading day. */
 export function wheelTradeDayOf(month: Month, tradeDay: number, isTradingDay: (d: Ymd) => boolean): Ymd {
   let d = ymd(month, tradeDay);
-  for (let i = 0; i < 10 && !isTradingDay(d); i++) d = addDays(d, 1);
+  for (let i = 0; i < 10 && !isTradingDay(d); i++) d = addDaysIso(d, 1);
   if (!isTradingDay(d)) throw new Error(`demo wheel: no trading day near ${month}-${tradeDay}`);
   return d;
 }

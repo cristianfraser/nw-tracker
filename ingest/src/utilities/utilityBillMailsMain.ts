@@ -30,6 +30,7 @@
  * What the send's settle finds (a bill overdue, a bill disagreeing with its page) is printed, never
  * this step's failure: the `utility_bills_settle` step after it reports and fails on it, once.
  */
+import { addDaysIso, chileDayOf } from "nw-tracker-contracts/formats/dates";
 import fs from "node:fs";
 import { utilityBillKind, type UtilityBillApplyDetails } from "nw-tracker-contracts";
 import { withMailSession, type MailSession } from "../email/imapSession.js";
@@ -48,10 +49,6 @@ const arg = (name: string) => argv.find((a) => a.startsWith(`--${name}=`))?.slic
 
 /** The default window: a stream's bootstrap and `--days`' default (two monthly bills). */
 const DEFAULT_DAYS = 70;
-
-function chileToday(): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" }).format(new Date());
-}
 
 /** The bill mailers: the utilities, then each configured building administration. */
 const PROVIDERS = utilityProviders();
@@ -106,7 +103,7 @@ async function streamMain(session: MailSession): Promise<number> {
       return items;
     },
     perItem: false,
-    send: dryRun ? null : (bills) => ingestClient().send(utilityBillKind, { bills }, { channel: "email", ref: `utility-bill-mails|pending-${chileToday()}` }),
+    send: dryRun ? null : (bills) => ingestClient().send(utilityBillKind, { bills }, { channel: "email", ref: `utility-bill-mails|pending-${chileDayOf(new Date())}` }),
   });
   log(`${mails.length} pending mail(s), ${fresh} new`);
   if (dryRun) for (const m of mails) log(`  pending: ${m.label} ${m.pending.mail.sent_at_chile} «${m.pending.mail.subject}» — dry run, not sent`);
@@ -134,13 +131,11 @@ async function windowMails(session: MailSession): Promise<{ mails: TaggedMail[];
     };
   }
   let fromYmd = arg("from");
-  const toYmd = arg("to") ?? chileToday();
+  const toYmd = arg("to") ?? chileDayOf(new Date());
   if (!fromYmd) {
     const days = Number(arg("days") ?? String(DEFAULT_DAYS));
     if (!Number.isInteger(days) || days < 1) throw new Error(`--days must be a positive integer`);
-    const from = new Date(`${toYmd}T00:00:00Z`);
-    from.setUTCDate(from.getUTCDate() - days);
-    fromYmd = from.toISOString().slice(0, 10);
+    fromYmd = addDaysIso(toYmd, -days);
   }
   const mails: TaggedMail[] = [];
   for (const p of PROVIDERS) {

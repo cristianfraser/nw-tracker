@@ -13,6 +13,7 @@
  *   needs is the only evidence the ledger holds. The value at conversion is the appraisal in force
  *   on the day of the first rent (the latest on or before it).
  */
+import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import { db } from "../db.js";
 import { loanAccountIdOfProperty, propertyAccountIds } from "../accountRoles.js";
 
@@ -46,10 +47,6 @@ export type PropertyFact = {
   conversion: { date: string; appraisal: PropertyAmountFact } | null;
 };
 
-function daysBetween(a: string, b: string): number {
-  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
-}
-
 /** Every property account with its purchase, places, first rent and conversion, by account id. */
 export function propertyFacts(): PropertyFact[] {
   const nameStmt = db.prepare(`SELECT name FROM accounts WHERE id = ?`);
@@ -81,7 +78,7 @@ export function propertyFacts(): PropertyFact[] {
     const rentDates = places.flatMap((p) => (p.firstRentDate ? [p.firstRentDate] : [])).sort();
     const placedInServiceDate = rentDates[0] ?? null;
     let conversion: PropertyFact["conversion"] = null;
-    if (purchase && placedInServiceDate && daysBetween(purchase.date, placedInServiceDate) > HOME_CONVERSION_MIN_GAP_DAYS) {
+    if (purchase && placedInServiceDate && daysBetweenIso(purchase.date, placedInServiceDate) > HOME_CONVERSION_MIN_GAP_DAYS) {
       const inForce = appraisalOnOrBefore.get(id, placedInServiceDate) as { as_of_date: string; value: number; currency: string } | undefined;
       if (!inForce) throw new Error(`property ${id}: no appraisal on or before its conversion day ${placedInServiceDate}`);
       conversion = { date: placedInServiceDate, appraisal: asFact(inForce) };

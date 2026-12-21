@@ -11,8 +11,9 @@
  * triage looks again; a check that throws still raises the reminder, with the error as a line. Never on the demo (`REMINDERS_ENABLED`).
  * Added and listed with `npm run reminder -w nw-tracker-server` (report-first).
  */
+import { nextDailyRunAtMs } from "./dailySlot.js";
 import { insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
-import { chileCalendarAddDays, chileCalendarTodayYmd, dateAtTimeZoneWallClock } from "./chileDate.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { serverConfig } from "./config.js";
 import { db } from "./db.js";
 import { assertReminderCheck, reminderCheckState, type ReminderCheckState } from "./reminderChecks.js";
@@ -165,11 +166,7 @@ export function runReminders(todayYmd = chileCalendarTodayYmd()): { raised: numb
 
 /** When the run next happens: today's slot while ahead; past it, at once (not before `earliestMs`) when today's run has not happened; else tomorrow's slot. */
 export function nextReminderRunAtMs(input: { nowMs: number; todayYmd: string; lastRunYmd: string | null; earliestMs: number }): number {
-  const slot = (ymd: string) => dateAtTimeZoneWallClock(ymd, REMINDER_HOUR, 0, "America/Santiago").getTime();
-  const todaySlot = slot(input.todayYmd);
-  if (input.nowMs < todaySlot) return todaySlot;
-  if (input.lastRunYmd !== input.todayYmd) return Math.max(input.nowMs, input.earliestMs);
-  return slot(chileCalendarAddDays(input.todayYmd, 1));
+  return nextDailyRunAtMs({ hour: REMINDER_HOUR, minute: 0 }, input);
 }
 
 let lastRunYmd: string | null = null;

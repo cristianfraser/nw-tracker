@@ -1,3 +1,4 @@
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { upsertCreditCardValuationsFromLedger } from "./ccCreditCardValuations.js";
@@ -14,10 +15,6 @@ import { db } from "./db.js";
  */
 
 const TODAY = chileCalendarTodayYmd();
-
-function addDaysIso(ymd: string, days: number): string {
-  return new Date(Date.parse(`${ymd}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-}
 
 /** Last day of the month two months back — a month-end anchor safely before any fixture stamp. */
 function monthEndTwoMonthsBack(): string {

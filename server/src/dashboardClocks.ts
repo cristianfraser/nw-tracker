@@ -5,6 +5,7 @@
  * is for prices (`marketPhase`), not for a clock. The client ticks the time itself and
  * re-reads at `next_edge_at`; it does no market arithmetic.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import type { DashboardClockDto, DashboardClockSession, DashboardClocksPayload, MarketOptionDto } from "nw-tracker-contracts/dto";
 import type { DashboardClocksPut } from "nw-tracker-contracts/requests/dashboardClocks";
 import { db } from "./db.js";
@@ -43,10 +44,6 @@ export function listMarketOptions(): MarketOptionDto[] {
 
 const LOOKAHEAD_DAYS = 10;
 
-function stepDays(ymd: string, n: number): string {
-  return new Date(Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10)) + n)).toISOString().slice(0, 10);
-}
-
 function hhmmOf(minutes: number): string {
   const m = ((minutes % 1440) + 1440) % 1440;
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -69,7 +66,7 @@ type Edge = { at: Date; kind: "open" | "close"; local: string };
 function nextEdge(row: MarketRow, now: Date): Edge | null {
   const today = wallClockIn(row.time_zone, now).ymd;
   for (let i = 0; i <= LOOKAHEAD_DAYS; i++) {
-    const ymd = stepDays(today, i);
+    const ymd = addDaysIso(today, i);
     if (!dayHasSessionData(row, ymd)) return null;
     const times = marketSessionTimes(row.id, ymd);
     if (times == null) continue;

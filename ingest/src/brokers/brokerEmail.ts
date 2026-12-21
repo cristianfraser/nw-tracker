@@ -1,3 +1,4 @@
+import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import {
   foldAccents,
   monthFromSpanishName,
@@ -218,8 +219,6 @@ export function parseFintualDollars(raw: string): number {
   return Number(`${m[1]!.replace(/[.,]/g, "")}.${m[2]}`);
 }
 
-const chileDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" });
-
 /** The first day on or after `fromYmd` whose day of the month is `day` («Se pagará el jueves 08»). */
 export function nextDayOfMonth(fromYmd: string, day: number): string {
   const d = new Date(`${fromYmd}T00:00:00Z`);
@@ -326,7 +325,7 @@ function fintualPesoRetiroRequest(goalRaw: string, snippet: string, date: string
   const goal = goalNameFromPrinted(goalRaw);
   if (goal) out.goal_name = goal;
   if (Number.isNaN(sent.getTime())) return out;
-  const mailDay = chileDay.format(sent);
+  const mailDay = chileDayOf(sent);
   const request =
     /El (\p{L}+) (\d{1,2}) de (\p{L}+) a las (\d{1,2}):(\d{2}) (?:nos )?pediste un retiro de \$\s*(\d{1,3}(?:\.\d{3})*) pesos chilenos/iu.exec(
       snippet
@@ -630,7 +629,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
         gross_amount,
         currency: "usd" as const,
         destination_account: account[1]!,
-        due_on: nextDayOfMonth(chileDay.format(sent), Number(payDay[1]!)),
+        due_on: nextDayOfMonth(chileDayOf(sent), Number(payDay[1]!)),
       };
     },
   },

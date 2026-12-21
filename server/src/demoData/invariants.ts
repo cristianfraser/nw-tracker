@@ -2,6 +2,7 @@
  * What must hold after a synthetic database is generated. A failure throws (the build fails; the live demo
  * keeps its previous version). The report is printed by the generate script.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { judgeDj1929Brokers } from "../dj1929/brokerCheck.js";
 import { minorAmountSql } from "../moneySql.js";
 import { checkDemoIncomeRegime } from "./incomeRegimes.js";
@@ -23,7 +24,7 @@ import { accountIdsInPortfolioGroup } from "../portfolioGroupTree.js";
 import { optionContractsThroughDate } from "../optionPosition.js";
 import { MONEY_MARKET_SERIES_KEY, cardClose, cardPayBy, mortgageBalanceUf } from "./simulate.js";
 import type { MarketReader } from "./market.js";
-import { addDays, addMonths, type Ymd } from "./person.js";
+import { addMonths, type Ymd } from "./person.js";
 import { cardBillingCurrency } from "../cards/cardCurrencies.js";
 import { cardStoppedBilling } from "../cards/lifecycle.js";
 import { cuotaSplitRuleOfIssuer } from "../ccIssuers.js";
@@ -374,7 +375,7 @@ function checkOptionsWheel(ledger: Ledger, ids: Map<Acct, number>, today: Ymd, p
     const heldToday = optionContractsThroughDate(id, today);
     const expected = c.outcome === "open" ? -1 : 0;
     if (heldToday !== expected) problems.push(`options: ${c.occ} holds ${heldToday} contracts today, the story ${expected}`);
-    const dayBefore = optionContractsThroughDate(id, addDays(c.soldOn, -1));
+    const dayBefore = optionContractsThroughDate(id, addDaysIso(c.soldOn, -1));
     if (dayBefore !== 0 || optionContractsThroughDate(id, c.soldOn) !== -1) problems.push(`options: ${c.occ} is not short one contract from its sale day ${c.soldOn}`);
   }
   const sum = (sql: string) => (db.prepare(sql).get() as { s: number | null }).s ?? 0;

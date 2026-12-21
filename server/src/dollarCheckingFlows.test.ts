@@ -4,6 +4,7 @@
  * rate; rows no bank document lists stay out; a dollar purchase of fund units (a 401(k)
  * contribution) is a deposit event at its dollars.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
 import { loadMergedDepositInflowEvents } from "./accountDeposits.js";
@@ -16,12 +17,8 @@ import { overrideFxDaily } from "./test/fxDailyFixture.js";
 
 const RATE = 950;
 
-function addDays(day: string, n: number): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-}
-
 describe("a dollar checking account in the flows", () => {
-  const day = addDays(chileCalendarTodayYmd(), -40);
+  const day = addDaysIso(chileCalendarTodayYmd(), -40);
   const month = day.slice(0, 7);
   const ids: number[] = [];
   let accountId = 0;
@@ -97,7 +94,7 @@ describe("a dollar checking account in the flows", () => {
 });
 
 describe("a dollar purchase of fund units", () => {
-  const day = addDays(chileCalendarTodayYmd(), -40);
+  const day = addDaysIso(chileCalendarTodayYmd(), -40);
   let accountId = 0;
   let restoreFx: () => void = () => {};
   beforeEach(() => {

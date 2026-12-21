@@ -3,6 +3,7 @@
  * day's rate, out of income and a negative gastos line in its category; and a note on one of its
  * debits, which the expense lines show.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { toMinorIn } from "./displayUnits.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
@@ -22,12 +23,8 @@ import { overrideFxDaily } from "./test/fxDailyFixture.js";
 
 const RATE = 950;
 
-function addDays(day: string, n: number): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-}
-
 describe("a dollar checking account's refunds and notes", () => {
-  const day = addDays(chileCalendarTodayYmd(), -40);
+  const day = addDaysIso(chileCalendarTodayYmd(), -40);
   const month = day.slice(0, 7);
   const ids: number[] = [];
   let accountId = 0;

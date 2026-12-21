@@ -25,11 +25,11 @@
  *   as printed), any other unit its stored CLP rate on or before the as-of day through
  *   `rates.ts` (EUR: Banco Central's `eur_daily`, the same official source as the observado).
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { isHomeCurrency } from "./displayUnits.js";
 import { buildDashboardBucketValueTotals } from "./portfolioGroupValueAtDate.js";
 import { portfolioStartYmd } from "./portfolioStart.js";
 import { fxBcentralRowOnOrBefore } from "./sbifSyncDb.js";
-import { ymdAddDays } from "./fundUnitDaily.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { convertCurrency, type DisplayUnitCode } from "./rates.js";
 import {
@@ -239,7 +239,7 @@ export function buildWealthPercentilePayload(unit: DisplayUnitCode = "clp"): Wea
         `wealthPercentile: no fx_daily_bcentral row on or before ${asOfYmd} — run the sbif_usd sync/backfill`
       );
     }
-    if (fxRow.date < ymdAddDays(asOfYmd, -FX_MAX_LOOKBACK_DAYS)) {
+    if (fxRow.date < addDaysIso(asOfYmd, -FX_MAX_LOOKBACK_DAYS)) {
       throw new Error(
         `wealthPercentile: fx_daily_bcentral row for ${asOfYmd} is stale (${fxRow.date}) — run the sbif_usd sync/backfill`
       );

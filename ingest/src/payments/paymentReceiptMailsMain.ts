@@ -21,6 +21,7 @@
  * processor's window is staged as `cfraser/payment-receipt-mails/<processor>-<from>_<to>.json` and
  * sent as before. A dry run writes neither.
  */
+import { addDaysIso, chileDayOf } from "nw-tracker-contracts/formats/dates";
 import fs from "node:fs";
 import {
   paymentProcessorReceiptsKind,
@@ -43,10 +44,6 @@ const arg = (name: string) => argv.find((a) => a.startsWith(`--${name}=`))?.slic
 
 /** The default window: the bootstrap of a stream, and `--days`' default. */
 const DEFAULT_DAYS = 45;
-
-function chileToday(): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" }).format(new Date());
-}
 
 type TaggedMail = { processor: PaymentProcessor; mail: ArchivedMail };
 
@@ -92,7 +89,7 @@ async function streamMain(session: MailSession): Promise<number> {
           ingestClient().send(
             paymentProcessorReceiptsKind,
             { receipts },
-            { channel: "email", ref: `payment-receipt-mails|pending-${chileToday()}` }
+            { channel: "email", ref: `payment-receipt-mails|pending-${chileDayOf(new Date())}` }
           ),
   });
   log(`${mails.length} pending mail(s), ${fresh} new`);
@@ -116,13 +113,11 @@ async function windowMails(session: MailSession): Promise<{ mails: TaggedMail[];
     };
   }
   let fromYmd = arg("from");
-  const toYmd = arg("to") ?? chileToday();
+  const toYmd = arg("to") ?? chileDayOf(new Date());
   if (!fromYmd) {
     const days = Number(arg("days") ?? String(DEFAULT_DAYS));
     if (!Number.isInteger(days) || days < 1) throw new Error(`--days must be a positive integer`);
-    const from = new Date(`${toYmd}T00:00:00Z`);
-    from.setUTCDate(from.getUTCDate() - days);
-    fromYmd = from.toISOString().slice(0, 10);
+    fromYmd = addDaysIso(toYmd, -days);
   }
   const mails: TaggedMail[] = [];
   for (const p of PAYMENT_PROCESSORS) {

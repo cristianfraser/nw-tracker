@@ -1,3 +1,4 @@
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -14,10 +15,6 @@ import { latestCreditCardDisplayedBalance } from "./valuationLatest.js";
  */
 
 const TODAY = chileCalendarTodayYmd();
-
-function addDaysIso(ymd: string, days: number): string {
-  return new Date(Date.parse(`${ymd}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-}
 
 const ANCHOR_DATE = addDaysIso(TODAY, -6);
 const ANCHOR_VALUE = 400_000;

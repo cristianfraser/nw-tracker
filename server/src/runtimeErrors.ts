@@ -19,6 +19,7 @@
  * The recorder never throws. When the database is the failure, or a transaction is open, it keeps
  * the occurrence in memory (capped) and writes one `[runtime-error]` line to stderr.
  */
+import { sqliteUtcText } from "./sqliteUtc.js";
 import { createHash } from "node:crypto";
 import { deploymentProfile } from "./config.js";
 import { db } from "./db.js";
@@ -100,11 +101,6 @@ export function errorSignature(site: string, err: unknown): RuntimeErrorSignatur
   return { hash, site, error_class, message_norm };
 }
 
-/** `datetime('now')` format, UTC. */
-function sqliteUtc(d: Date): string {
-  return d.toISOString().slice(0, 19).replace("T", " ");
-}
-
 type Pending = {
   sig: RuntimeErrorSignature;
   raises: boolean;
@@ -155,7 +151,7 @@ function notificationBody(p: Pending, count: number): string {
   return [
     `${p.sig.site}`,
     `${p.sig.error_class}: ${p.sig.message_norm}`,
-    `Seen ${count} time${count === 1 ? "" : "s"} since ${sqliteUtc(p.first)} UTC.`,
+    `Seen ${count} time${count === 1 ? "" : "s"} since ${sqliteUtcText(p.first)} UTC.`,
     `The raw message and stack of its first occurrence are kept in runtime_error_signatures (hash ${p.sig.hash}).`,
     `It closes once ${RUNTIME_ERROR_QUIET_DAYS} days pass without it.`,
   ].join("\n");
@@ -175,7 +171,7 @@ function writePending(p: Pending, now: Date): void {
        ON CONFLICT (hash) DO UPDATE SET
          last_seen = max(last_seen, excluded.last_seen),
          count = count + excluded.count`
-    ).run(p.sig.hash, p.sig.site, p.sig.error_class, p.sig.message_norm, p.sample_message, p.sample_stack, sqliteUtc(p.first), sqliteUtc(p.last), p.count, p.raises ? 1 : 0);
+    ).run(p.sig.hash, p.sig.site, p.sig.error_class, p.sig.message_norm, p.sample_message, p.sample_stack, sqliteUtcText(p.first), sqliteUtcText(p.last), p.count, p.raises ? 1 : 0);
     if (!p.raises) return;
     const key = runtimeErrorConditionKey(p.sig.hash);
     if (hasOpenAppMessage(key)) return;
@@ -196,7 +192,7 @@ function writePending(p: Pending, now: Date): void {
     }
     const { count } = db.prepare(`SELECT count FROM runtime_error_signatures WHERE hash = ?`).get(p.sig.hash) as { count: number };
     insertAppMessage("notification", runtimeErrorTitle(p.sig.site), notificationBody(p, count), { conditionKey: key, jobId: null });
-    db.prepare(`UPDATE runtime_error_signatures SET notified_at = ? WHERE hash = ?`).run(sqliteUtc(now), p.sig.hash);
+    db.prepare(`UPDATE runtime_error_signatures SET notified_at = ? WHERE hash = ?`).run(sqliteUtcText(now), p.sig.hash);
   })();
 }
 
@@ -310,7 +306,7 @@ export type RuntimeErrorSweep = { resolved: string[]; deleted: number; pending: 
  */
 export function sweepRuntimeErrors(now: Date = new Date()): RuntimeErrorSweep {
   const stillPending = flushPendingRuntimeErrors(now);
-  const quietCutoff = sqliteUtc(new Date(now.getTime() - RUNTIME_ERROR_QUIET_DAYS * DAY_MS));
+  const quietCutoff = sqliteUtcText(new Date(now.getTime() - RUNTIME_ERROR_QUIET_DAYS * DAY_MS));
   const resolved: string[] = [];
   const lastSeen = db.prepare(`SELECT last_seen FROM runtime_error_signatures WHERE hash = ?`);
   for (const key of openAppMessageKeys(KEY_PREFIX)) {
@@ -325,7 +321,7 @@ export function sweepRuntimeErrors(now: Date = new Date()): RuntimeErrorSweep {
       .get(quietCutoff);
     if (heldBack == null && resolveAppMessages(RUNTIME_ERROR_OVERFLOW_KEY) > 0) resolved.push(RUNTIME_ERROR_OVERFLOW_KEY);
   }
-  const retentionCutoff = sqliteUtc(new Date(now.getTime() - RUNTIME_ERROR_ROW_RETENTION_DAYS * DAY_MS));
+  const retentionCutoff = sqliteUtcText(new Date(now.getTime() - RUNTIME_ERROR_ROW_RETENTION_DAYS * DAY_MS));
   const open = new Set(openAppMessageKeys(KEY_PREFIX));
   let deleted = 0;
   const old = db.prepare(`SELECT hash FROM runtime_error_signatures WHERE last_seen < ?`).all(retentionCutoff) as { hash: string }[];

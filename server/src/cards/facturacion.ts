@@ -16,6 +16,7 @@
  * first-cuota timing `ccCuotaPurchaseKinds.ts` (by the issuer's data) — both data-driven.
  * The feed-close writer and the statement cross-check stay in `ccBillingCloses.ts`.
  */
+import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import { minorAmountSql } from "../moneySql.js";
 import { ccIssuerSlugForMasterAccount } from "../ccIssuerForAccount.js";
 import { ccIssuerBySlug } from "../ccIssuers.js";
@@ -84,16 +85,6 @@ function isoFromField(raw: string | null | undefined): string | null {
   if (!t) return null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
   return parseDdMmYyToIso(t);
-}
-
-function addDaysIso(iso: string, days: number): string {
-  const t = Date.parse(`${iso}T00:00:00Z`);
-  if (!Number.isFinite(t)) throw new Error(`addDaysIso: bad date "${iso}"`);
-  return new Date(t + days * 86_400_000).toISOString().slice(0, 10);
-}
-
-function daysBetweenIso(fromIso: string, toIso: string): number {
-  return Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / 86_400_000);
 }
 
 

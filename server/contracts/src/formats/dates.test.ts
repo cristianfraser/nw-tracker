@@ -5,6 +5,7 @@ import {
   addDaysIso,
   dayWithinWindow,
   cartolaMovementDateIso,
+  chileDayOf,
   daysBetweenIso,
   ddMmYyyyFromIso,
   isIsoDate,
@@ -78,6 +79,18 @@ describe("dayWithinWindow", () => {
   });
   it("throws on a malformed day", () => {
     expect(() => dayWithinWindow("2026-03-10", "10/03/2026", w)).toThrow();
+  });
+});
+
+describe("chileDayOf", () => {
+  it("reads the day on Chile's clock, in winter (UTC−4) and in summer (UTC−3)", () => {
+    expect(chileDayOf(new Date("2026-07-02T03:59:00Z"))).toBe("2026-07-01");
+    expect(chileDayOf(new Date("2026-07-02T04:00:00Z"))).toBe("2026-07-02");
+    expect(chileDayOf(new Date("2026-01-02T02:59:00Z"))).toBe("2026-01-01");
+    expect(chileDayOf(new Date("2026-01-02T03:00:00Z"))).toBe("2026-01-02");
+  });
+  it("throws on an invalid instant", () => {
+    expect(() => chileDayOf(new Date("not a date"))).toThrow();
   });
 });
 

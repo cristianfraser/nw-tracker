@@ -10,11 +10,12 @@
  *   (`markAnnulledPurchaseManually`, basis `manual`). It is not in the story's money: the owed walk
  *   counts it only from its purchase day to its annulment, as the app reads a real one.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import type { CcListingParseResult } from "../ccWebPasteParse.js";
 import { markAnnulledPurchaseManually } from "../ccAnnulledPurchaseManual.js";
 import { linkCardRefund } from "../cardRefundLinkWrites.js";
 import { findLines } from "../cards/purchases.js";
-import { addDays, type CardDef, type Ymd } from "./person.js";
+import { type CardDef, type Ymd } from "./person.js";
 import type { Acct, Ledger } from "./simulate.js";
 
 type ListingLine = CcListingParseResult["lines"][number];
@@ -41,8 +42,8 @@ export function demoAnnulmentLine(ledger: Ledger, today: Ymd): { card: CardDef; 
   if (!spec) return null;
   if (!card) throw new Error("demo: an annulled US-card purchase without a US card");
   const lastClose = ledger.statements.filter((s) => s.card === card.key).reduce<Ymd | null>((a, s) => (a == null || s.close > a ? s.close : a), null);
-  const opens = lastClose ? addDays(lastClose, 1) : `${card.from}-01`;
-  let day = addDays(today, -3);
+  const opens = lastClose ? addDaysIso(lastClose, 1) : `${card.from}-01`;
+  let day = addDaysIso(today, -3);
   if (day < opens) day = opens;
   if (day >= today) {
     console.log(`demo: no annulled purchase today: the ${card.displayName} cycle opened ${opens}`);

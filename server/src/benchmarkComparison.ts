@@ -1,3 +1,4 @@
+import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import { loadMergedDisplayDepositInflowEvents } from "./accountDeposits.js";
 import { monthlyPerfForAccountId } from "./groupMonthlyPerfConsolidation.js";
 import { monthEndUtcYmd } from "./calendarMonth.js";
@@ -174,10 +175,6 @@ export function levelInUnit(
 }
 
 
-function daysBetween(a: string, b: string): number {
-  return (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
-}
-
 export type ComparisonMonthlyRow = { as_of_date: string; prior_closing: number | null };
 
 export function computeBenchmarkComparison(input: {
@@ -277,7 +274,7 @@ export function computeBenchmarkComparison(input: {
     const shadowIrr = irrFor(s.shadow_pl);
     // Annualized on exactly the cells the real row annualizes, over the days the benchmark
     // return actually spans.
-    const days = daysBetween(s.base_ymd, todayYmd);
+    const days = daysBetweenIso(s.base_ymd, todayYmd);
     const annualized =
       cell.annualized_pct != null && days > 365 && s.benchmark_pct > -1
         ? Math.pow(1 + s.benchmark_pct, 365.25 / days) - 1

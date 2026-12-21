@@ -1,3 +1,5 @@
+import { addDaysIso, chileDayOf } from "nw-tracker-contracts/formats/dates";
+
 /** Chile wall clock (America/Santiago) for sync scheduling. */
 export type ChileWallClock = {
   ymd: string;
@@ -30,13 +32,6 @@ function wallClockFormatter(timeZone: string): Intl.DateTimeFormat {
   }
   return fmt;
 }
-
-const chileDateOnlyFormatter = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/Santiago",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
 
 /**
  * Wall clocks have minute resolution and both zones' offsets are whole hours, so every instant of
@@ -87,20 +82,8 @@ export function chileWallClockNow(): ChileWallClock {
   return chileWallClockAt(new Date());
 }
 
-/** Calendar `YYYY-MM-DD` in America/Santiago (DST-safe via Intl). */
-/** Calendar add in UTC (safe for `YYYY-MM-DD` portfolio dates; not wall-clock DST edges). */
-export function chileCalendarAddDays(ymd: string, deltaDays: number): string {
-  const parts = ymd.split("-").map((x) => parseInt(x, 10));
-  const y = parts[0];
-  const m = parts[1];
-  const d = parts[2];
-  if (!y || !m || !d || !Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) {
-    throw new Error(`Invalid YMD: ${ymd}`);
-  }
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  dt.setUTCDate(dt.getUTCDate() + deltaDays);
-  return dt.toISOString().slice(0, 10);
-}
+/** The contracts' `addDaysIso` under the server's older name (a malformed day or a part of a day throws). */
+export const chileCalendarAddDays = addDaysIso;
 
 /**
  * Instant when wall clock in `timeZone` reads `ymd` HH:mm (DST-safe via Intl refinement).
@@ -175,14 +158,7 @@ let todayYmdCache: { atSecond: number; ymd: string } | null = null;
 export function chileCalendarTodayYmd(): string {
   const atSecond = Math.floor(Date.now() / 1000);
   if (todayYmdCache?.atSecond === atSecond) return todayYmdCache.ymd;
-  const parts = chileDateOnlyFormatter.formatToParts(new Date());
-  const y = parts.find((p) => p.type === "year")?.value;
-  const m = parts.find((p) => p.type === "month")?.value;
-  const d = parts.find((p) => p.type === "day")?.value;
-  if (!y || !m || !d) {
-    throw new Error("Could not format Chile date");
-  }
-  const ymd = `${y}-${m}-${d}`;
+  const ymd = chileDayOf(new Date());
   todayYmdCache = { atSecond, ymd };
   return ymd;
 }

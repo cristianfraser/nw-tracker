@@ -27,6 +27,7 @@
  * share state, and nothing is a shared read-modify-write. The commands' manual modes (`--days=`,
  * `--from= --to=`, `--archive=`) are window reads that touch neither.
  */
+import { addDaysIso, chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -270,10 +271,8 @@ export async function readMailStream(
     cache.prune();
   }
   if (needsBootstrap) {
-    const today = opts.todayYmd ?? new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" }).format(now);
-    const from = new Date(`${today}T00:00:00Z`);
-    from.setUTCDate(from.getUTCDate() - spec.bootstrapDays);
-    const fromYmd = from.toISOString().slice(0, 10);
+    const today = opts.todayYmd ?? chileDayOf(now);
+    const fromYmd = addDaysIso(today, -spec.bootstrapDays);
     logStep(`e-mail — ${spec.label}: ${cursor ? "UIDVALIDITY changed" : "no cursor yet"}, reading ${fromYmd} → ${today} once`);
     bootstrapped = true;
     const read = await readMailWindow(session, spec, fromYmd, today, query, (box, uids) => {

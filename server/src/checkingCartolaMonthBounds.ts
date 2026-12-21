@@ -10,16 +10,11 @@
  * (`checkingCartolaLedgerGuard.ts`) and the second-document cross-check
  * (`checkingCartolaCrossCheck.ts`).
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { addCalendarMonths, monthEndUtcYmd } from "nw-tracker-contracts";
 import { isChileBankHoliday, isWeekendYmd } from "./marketHolidays.js";
 
 export type CartolaMonthPeriod = { period_month: string; period_from: string | null; period_to: string | null };
-
-function addDaysYmd(ymd: string, days: number): string {
-  const d = new Date(`${ymd}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 
 /** The day whose closing balance is the month's opening balance. */
 export function cartolaOpeningDay(p: CartolaMonthPeriod): string {
@@ -46,7 +41,7 @@ export function cartolaClosingDay(p: CartolaMonthPeriod): string {
 export function lastChileBankDayOfMonth(periodMonth: string): string {
   let day = monthEndUtcYmd(periodMonth);
   const isBankDay = (d: string) => !isWeekendYmd(d) && !isChileBankHoliday(d);
-  for (let i = 0; i < 14 && !isBankDay(day); i++) day = addDaysYmd(day, -1);
+  for (let i = 0; i < 14 && !isBankDay(day); i++) day = addDaysIso(day, -1);
   if (!isBankDay(day)) throw new Error(`no Chile bank day at the end of ${periodMonth}`);
   return day;
 }

@@ -22,6 +22,7 @@
  * {@link CACHE_CANARY_NOTIFIES} is on (key `cache-canary:<unit>`, one read decides, an agreeing
  * night resolves it), which waits for clean nights on the home server.
  */
+import { nextDailySlotAfterMs } from "./dailySlot.js";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -30,7 +31,7 @@ import { insertAppMessage, resolveAppMessages, hasOpenAppMessage } from "./appMe
 import { peekAggregationCached } from "./cacheRegistry.js";
 import { cacheKeyDailyOverview, cacheKeyDashboardPageBundle } from "./cacheFamilies.js";
 import { HOME_OVERVIEW_DAILY_DAYS } from "./dashboardOverviewDaily.js";
-import { chileCalendarAddDays, chileCalendarTodayYmd, chileWallClockAt, dateAtTimeZoneWallClock } from "./chileDate.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { deploymentProfile, serverConfig } from "./config.js";
 import { createDbSnapshot } from "./dbSnapshot.js";
 import { warmedDisplayUnits } from "./displayUnits.js";
@@ -272,12 +273,7 @@ export const CACHE_CANARY_MINUTE_CHILE = 20;
 
 /** The next canary slot strictly after `nowMs` (at least a minute ahead). */
 export function nextCacheCanaryMs(nowMs: number): number {
-  const today = chileWallClockAt(new Date(nowMs)).ymd;
-  for (const day of [today, chileCalendarAddDays(today, 1), chileCalendarAddDays(today, 2)]) {
-    const at = dateAtTimeZoneWallClock(day, CACHE_CANARY_HOUR_CHILE, CACHE_CANARY_MINUTE_CHILE, "America/Santiago").getTime();
-    if (at >= nowMs + 60_000) return at;
-  }
-  throw new Error("cache canary: no slot in the next two days");
+  return nextDailySlotAfterMs({ hour: CACHE_CANARY_HOUR_CHILE, minute: CACHE_CANARY_MINUTE_CHILE }, nowMs);
 }
 
 /**

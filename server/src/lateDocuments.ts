@@ -1,7 +1,8 @@
+import { nextDailyRunAtMs } from "./dailySlot.js";
 import { HOME_CURRENCY, isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 import { documentLateOn } from "./documentLateDays.js";
 import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
-import { chileCalendarAddDays, chileCalendarTodayYmd, dateAtTimeZoneWallClock } from "./chileDate.js";
+import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { serverConfig } from "./config.js";
 import { db } from "./db.js";
 import {
@@ -194,11 +195,7 @@ export function nextLateDocumentCheckAtMs(input: {
   lastRunYmd: string | null;
   earliestMs: number;
 }): number {
-  const slot = (ymd: string) => dateAtTimeZoneWallClock(ymd, LATE_DOCUMENT_CHECK_HOUR, 0, "America/Santiago").getTime();
-  const todaySlot = slot(input.todayYmd);
-  if (input.nowMs < todaySlot) return todaySlot;
-  if (input.lastRunYmd !== input.todayYmd) return Math.max(input.nowMs, input.earliestMs);
-  return slot(chileCalendarAddDays(input.todayYmd, 1));
+  return nextDailyRunAtMs({ hour: LATE_DOCUMENT_CHECK_HOUR, minute: 0 }, input);
 }
 
 /** The Chile day of the last check (in memory: a restart's catch-up re-runs it, the table keeps it quiet). */

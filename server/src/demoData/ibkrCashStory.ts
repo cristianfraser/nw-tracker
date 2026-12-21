@@ -24,6 +24,7 @@
  * applied fixes) and `recordBrokerListCompare` (the evidence the rule reads). Rows the writers stamp
  * with the wall clock are re-dated to the instant of the step that wrote them.
  */
+import { sqliteUtcText } from "../sqliteUtc.js";
 import type { BrokerBalancesPayload } from "nw-tracker-contracts";
 import { accountOrNull, brokerCashAccountIdIn } from "../brokerAdapter.js";
 import { applyBrokerBalances, brokerBalanceConditionKey, brokerCashLedgerBalance } from "../brokerBalances.js";
@@ -71,10 +72,6 @@ export type IbkrCashStory = {
   autoSettled: Set<number>;
   r: Rng;
 };
-
-function sqliteUtc(d: Date): string {
-  return d.toISOString().slice(0, 19).replace("T", " ");
-}
 
 function listedInterest(day: Ymd, amount: number, title: string, id: string): BrokerListedMovement {
   return {
@@ -154,7 +151,7 @@ export function ibkrStoryDays(story: IbkrCashStory): Ymd[] {
 
 /** Re-dates what the step at `at` stamped with the wall clock: messages after `firstMessage`, and the key's own state. */
 function redate(story: IbkrCashStory, at: Date, firstMessage: number): void {
-  const s = sqliteUtc(at);
+  const s = sqliteUtcText(at);
   db.prepare(`UPDATE app_messages SET created_at = ? WHERE id > ?`).run(s, firstMessage);
   db.prepare(`UPDATE app_messages SET resolved_at = ? WHERE condition_key = ? AND resolved_at > ?`).run(s, story.key, s);
   for (const col of ["applied_at", "confirmed_at", "unconfirmed_at", "undone_at"] as const) {
@@ -201,9 +198,9 @@ export function writeIbkrNight(story: IbkrCashStory, ymd: Ymd): void {
       written: 0,
     });
     stampBrokerListCompared("ibkr", at.toISOString());
-    db.prepare(`UPDATE broker_list_compares SET created_at = ? WHERE id > ?`).run(sqliteUtc(at), firstCompare);
+    db.prepare(`UPDATE broker_list_compares SET created_at = ? WHERE id > ?`).run(sqliteUtcText(at), firstCompare);
   }
-  db.prepare(`UPDATE broker_balance_reads SET created_at = ? WHERE id > ?`).run(sqliteUtc(at), firstRead);
+  db.prepare(`UPDATE broker_balance_reads SET created_at = ? WHERE id > ?`).run(sqliteUtcText(at), firstRead);
   redate(story, at, before);
 }
 

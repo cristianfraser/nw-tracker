@@ -21,6 +21,7 @@
  * earlier runs (the last successful nightly, the previous hourly poll) the caller reads from the
  * runs themselves (`ingest_runs`, `ingestRuns.ts`) and passes in.
  */
+import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import type { IngestKeyedNotices, IngestRunStepFailure, IngestRunUnit, IngestStepFailureClass } from "nw-tracker-contracts";
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
@@ -182,13 +183,6 @@ function chileYmd(at: Date): string {
   return chileWallClockAt(at).ymd;
 }
 
-function daysBetweenYmd(fromYmd: string, toYmd: string): number {
-  const a = Date.parse(`${fromYmd}T00:00:00Z`);
-  const b = Date.parse(`${toYmd}T00:00:00Z`);
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
-  return Math.round((b - a) / 86_400_000);
-}
-
 /**
  * Whole Chile days since the last SUCCESSFUL run (`lastSuccessAt`). Null when none was ever
  * recorded (nothing to be stale against yet). A value above 1 means at least one nightly run did
@@ -196,7 +190,7 @@ function daysBetweenYmd(fromYmd: string, toYmd: string): number {
  */
 export function staleDailyRunDays(lastSuccessAt: Date | null, nowYmd = chileCalendarTodayYmd()): number | null {
   if (!lastSuccessAt) return null;
-  return daysBetweenYmd(chileYmd(lastSuccessAt), nowYmd);
+  return daysBetweenIso(chileYmd(lastSuccessAt), nowYmd);
 }
 
 /**

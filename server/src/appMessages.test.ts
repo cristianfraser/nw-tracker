@@ -1,3 +1,4 @@
+import { sqliteUtcText } from "./sqliteUtc.js";
 import fs from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -28,7 +29,7 @@ const NOW = new Date("1990-09-01T12:00:00Z");
 const DAY = 24 * 60 * 60_000;
 
 function stamp(msBeforeNow: number): string {
-  return new Date(NOW.getTime() - msBeforeNow).toISOString().slice(0, 19).replace("T", " ");
+  return sqliteUtcText(new Date(NOW.getTime() - msBeforeNow));
 }
 
 function insert(

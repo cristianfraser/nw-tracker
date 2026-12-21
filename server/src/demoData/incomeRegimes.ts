@@ -10,10 +10,11 @@
  * write that day. A regime projects no bonus, so a pay carrying the story's bonus is compared without
  * it, and the pays after it in the month (whose year to date the bonus moves) are not compared.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { monthEndUtcYmd } from "nw-tracker-contracts";
 import { createIncomeRegime, listIncomeRegimes } from "../incomeRegimes.js";
 import { currentMonthIncomeProjection } from "../incomeProjection.js";
-import { addDays, monthOf, type Person, type UsW2Job, type Ymd } from "./person.js";
+import { monthOf, type Person, type UsW2Job, type Ymd } from "./person.js";
 import { newUsPayrollYtd, usAnnualSalary, usPayDates, usPayStub } from "./usPayroll.js";
 
 /** The US W-2 job held on `today` (null: none). */
@@ -31,7 +32,7 @@ export function declareDemoIncomeRegime(person: Person, today: Ymd): number | nu
     employer_name: job.employer,
     employer_rut: job.ein,
     // The first pay period's Monday: the story's stubs pay the two weeks ending five days before the pay date.
-    starts_on: addDays(job.firstPayDate, -18),
+    starts_on: addDaysIso(job.firstPayDate, -18),
     ends_on: job.to == null ? null : monthEndUtcYmd(job.to),
     pay_anchor_date: job.firstPayDate,
     base_salary: usAnnualSalary(job, today),

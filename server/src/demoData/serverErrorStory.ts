@@ -10,6 +10,7 @@
  * the app's frames down to the series' entry point, with the checkout's path replaced by a neutral root, so the pointers
  * are the lines of the commit that built the demo and no machine path is stored.
  */
+import { sqliteUtcText } from "../sqliteUtc.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chileCalendarAddDays, dateAtTimeZoneWallClock } from "../chileDate.js";
@@ -62,7 +63,7 @@ export function writeDemoServerError(today: Ymd, r: Rng): string {
   for (let i = 0; i < times; i++) {
     recordRuntimeError(DEMO_ERROR_SITE, err, { now: new Date(first.getTime() + i * r.int(2, 9) * 60_000), immediate: true });
   }
-  const at = first.toISOString().slice(0, 19).replace("T", " ");
+  const at = sqliteUtcText(first);
   db.prepare(`UPDATE app_messages SET created_at = ? WHERE id > ? AND condition_key = ?`).run(at, before, key);
   db.prepare(`UPDATE runtime_error_signatures SET notified_at = ? WHERE hash = ?`).run(at, key.slice("error:".length));
   return key;

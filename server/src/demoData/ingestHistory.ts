@@ -26,6 +26,8 @@
  *
  * Deterministic: each month draws from its own stream (`stream(seed, "<month>|ingest")`).
  */
+import { sqliteUtcText } from "../sqliteUtc.js";
+import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import fs from "node:fs";
 import { DAILY_POLL_UNITS, HOURLY_POLL_UNITS, MAIL_POLL_UNITS, ingestRunShapeProblem, type IngestPollKind, type IngestRunUnit, type IngestRunUnitSkip, type RunUnitDescription } from "nw-tracker-contracts";
 import { loadCreditCardCupos } from "../cards/config.js";
@@ -56,11 +58,6 @@ import type { Acct, Ledger } from "./simulate.js";
 const HOUR_MS = 3_600_000;
 /** The triage pick runs at 07:40 Chile: after this hour's :30 poll. */
 const TRIAGE_PICK_AFTER_HOUR = 7;
-
-/** `app_messages.created_at` / SQLite `datetime('now')` format, UTC. */
-function sqliteUtc(d: Date): string {
-  return d.toISOString().slice(0, 19).replace("T", " ");
-}
 
 function chileAt(ymd: Ymd, hour: number, minute = 0): Date {
   return dateAtTimeZoneWallClock(ymd, hour, minute, "America/Santiago");
@@ -109,7 +106,7 @@ function mailArrivals(ledger: Ledger, person: Person, fromYmd: Ymd, toYmd: Ymd):
 
 /** The checks' rows carry `datetime('now')`; give them the run's instant. */
 function redateChecks(at: Date, firstMessageId: number): void {
-  const stamp = sqliteUtc(at);
+  const stamp = sqliteUtcText(at);
   db.prepare(`UPDATE app_messages SET created_at = ? WHERE id > ?`).run(stamp, firstMessageId);
   redateResolutions(at);
   db.prepare(`UPDATE cc_bank_cupo_captures SET checked_at = ? WHERE checked_at IS NOT NULL AND observed_at = ?`).run(stamp, at.toISOString());
@@ -498,11 +495,11 @@ function writeRun(plan: RunPlan, r: Rng, onStarted: (start: Date, jobId: number)
     },
     finished
   );
-  const nowYmd = chileYmd(finished);
+  const nowYmd = chileDayOf(finished);
   const before = (db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM app_messages`).get() as { id: number }).id;
   recordIngestRunMessage(ingestRunById(runId)!, { nowYmd });
   // The run report and, on a poll with notices, its notification: both written at the run's end.
-  db.prepare(`UPDATE app_messages SET created_at = ? WHERE id > ?`).run(sqliteUtc(finished), before);
+  db.prepare(`UPDATE app_messages SET created_at = ? WHERE id > ?`).run(sqliteUtcText(finished), before);
   redateResolutions(finished);
 }
 
@@ -511,12 +508,8 @@ function writeRun(plan: RunPlan, r: Rng, onStarted: (start: Date, jobId: number)
  * oldest first, so every earlier resolution is at or before `at` and only this run's are later.
  */
 function redateResolutions(at: Date): void {
-  const stamp = sqliteUtc(at);
+  const stamp = sqliteUtcText(at);
   db.prepare(`UPDATE app_messages SET resolved_at = ? WHERE resolved_at > ?`).run(stamp, stamp);
-}
-
-function chileYmd(d: Date): Ymd {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
 /**
@@ -626,6 +619,6 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
     db.prepare(
       `UPDATE app_messages SET read_at = datetime(created_at, '+1 hour')
        WHERE kind = 'notification' AND read_at IS NULL AND created_at < ?`
-    ).run(sqliteUtc(chileAt(chileCalendarAddDays(today, -2), 0)));
+    ).run(sqliteUtcText(chileAt(chileCalendarAddDays(today, -2), 0)));
   })();
 }

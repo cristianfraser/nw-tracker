@@ -1,3 +1,4 @@
+import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { isChileanNumber, parseChileanNumber } from "nw-tracker-contracts";
 import type { RacionalLiquidationDetail, RacionalDetailFields, RacionalScrapedDividend, RacionalScrapedRow } from "./movements.js";
 
@@ -169,7 +170,7 @@ export function racionalPrintedAmount(listed: string): string {
 export function chileDayOfInstant(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) throw new Error(`racional: unreadable instant "${iso}"`);
-  return d.toLocaleDateString("en-CA", { timeZone: "America/Santiago" });
+  return chileDayOf(d);
 }
 
 /** A list row as the crawl stages it (details are added by the parsers below). */

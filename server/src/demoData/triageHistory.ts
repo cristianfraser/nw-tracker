@@ -18,8 +18,9 @@
  * which is the live worker's folder on a machine that runs one. Rows the writers stamp with the wall
  * clock are re-dated to the job's instants, as `ingestHistory.ts` does.
  */
+import { sqliteUtcText, chileDayOfSqliteUtc } from "../sqliteUtc.js";
 import { conditionFindingSubmitSchema, triageFamilySpecOf, type ConditionTriageJobResult } from "nw-tracker-contracts/requests/conditionFindings";
-import { chileCalendarAddDays, chileWallClockAt, dateAtTimeZoneWallClock } from "../chileDate.js";
+import { chileCalendarAddDays, dateAtTimeZoneWallClock } from "../chileDate.js";
 import { accountOrNull, brokerCashAccountIdIn } from "../brokerAdapter.js";
 import { brokerBalanceConditionKey } from "../brokerBalances.js";
 import { db } from "../db.js";
@@ -50,10 +51,6 @@ const NOT_SIMULATED = "not simulated on the demo: a rule did not decide it, and 
 
 function maxMessageId(): number {
   return (db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM app_messages`).get() as { id: number }).id;
-}
-
-function sqliteUtc(d: Date): string {
-  return d.toISOString().slice(0, 19).replace("T", " ");
 }
 
 type Outcome = ConditionTriageJobResult["conditions"][number];
@@ -105,12 +102,12 @@ export function writeTriagePick(ymd: Ymd, r: Rng, modelAnswer: TriageModelAnswer
         answers_seen: ruled.answers_seen,
       })
     );
-    db.prepare(`UPDATE condition_findings SET created_at = ? WHERE id = ?`).run(sqliteUtc(at), id);
+    db.prepare(`UPDATE condition_findings SET created_at = ? WHERE id = ?`).run(sqliteUtcText(at), id);
     // As the findings route does on receipt: a kind the user switched to automatic applies itself.
     const beforeAuto = maxMessageId();
     const auto = maybeAutoApply(id, at, { enabled: true });
-    db.prepare(`UPDATE condition_findings SET applied_at = ? WHERE id = ? AND applied_by = 'auto'`).run(sqliteUtc(at), id);
-    db.prepare(`UPDATE app_messages SET created_at = ? WHERE id > ?`).run(sqliteUtc(at), beforeAuto);
+    db.prepare(`UPDATE condition_findings SET applied_at = ? WHERE id = ? AND applied_by = 'auto'`).run(sqliteUtcText(at), id);
+    db.prepare(`UPDATE app_messages SET created_at = ? WHERE id > ?`).run(sqliteUtcText(at), beforeAuto);
     const detail = modeled != null ? `model: ${draft.verdict}` : ruled.draft == null ? "rules: no coded rule fits" : `rules: ${draft.verdict}`;
     conditions.push({ key: t.key, episode_message_id: t.episode_message_id, outcome: "finding", detail: auto.startsWith("applied") ? `${detail}; ${auto}` : detail });
   }
@@ -121,7 +118,7 @@ export function writeTriagePick(ymd: Ymd, r: Rng, modelAnswer: TriageModelAnswer
   for (const c of conditions) {
     if (c.outcome !== "finding") recordTriageAttempt({ key: c.key, episodeMessageId: c.episode_message_id, jobId: job.id, outcome: c.outcome, detail: c.detail });
   }
-  db.prepare(`UPDATE condition_triage_attempts SET created_at = ? WHERE id > ?`).run(sqliteUtc(finished), firstAttempt);
+  db.prepare(`UPDATE condition_triage_attempts SET created_at = ? WHERE id > ?`).run(sqliteUtcText(finished), firstAttempt);
   if (conditions.length !== targets.length) throw new Error(`demo triage: job ${job.id} lost a condition`);
 }
 
@@ -141,12 +138,12 @@ export function assertDemoTriageStory(today: Ymd, historyDays: number, serverErr
        WHERE f.verdict = 'transient' AND f.condition_key LIKE 'ingest-unit:nightly:%'`
     )
     .all() as { id: number; condition_key: string; expect_by: string | null; created_at: string; resolved_at: string | null }[];
-  const story = rows.filter((r) => chileWallClockAt(new Date(`${r.created_at.replace(" ", "T")}Z`)).ymd === morning);
+  const story = rows.filter((r) => chileDayOfSqliteUtc(r.created_at) === morning);
   const problem = (why: string) => new Error(`demo triage story: ${why}`);
   const [f, ...more] = story;
   if (f == null || more.length > 0) throw problem(`expected one transient finding on a nightly unit the morning of ${morning}, found ${story.length}`);
   if (f.resolved_at == null) throw problem(`${f.condition_key} is still open: last night's run did not pass it`);
-  const resolvedDay = chileWallClockAt(new Date(`${f.resolved_at.replace(" ", "T")}Z`)).ymd;
+  const resolvedDay = chileDayOfSqliteUtc(f.resolved_at);
   if (f.expect_by == null || resolvedDay > f.expect_by) throw problem(`${f.condition_key} resolved on ${resolvedDay}, after the finding's expect_by ${f.expect_by}`);
   assertIbkrFixWaits(morning, problem);
   if (serverErrorStory) assertServerErrorAnswered(today, problem);
@@ -170,8 +167,7 @@ function assertModelAnswerWaits(problem: (why: string) => Error): void {
   if (only == null || more.length > 0) throw problem(`expected one finding on ${key}, found ${ids.length}`);
   const f = findingById(only.id);
   const opened = db.prepare(`SELECT created_at FROM app_messages WHERE id = ?`).get(episode.episode_message_id) as { created_at: string };
-  const day = (sqlite: string) => chileWallClockAt(new Date(`${sqlite.replace(" ", "T")}Z`)).ymd;
-  if (day(f.created_at) !== chileCalendarAddDays(day(opened.created_at), 1)) throw problem(`${key}'s finding was not made the morning after it opened`);
+  if (chileDayOfSqliteUtc(f.created_at) !== chileCalendarAddDays(chileDayOfSqliteUtc(opened.created_at), 1)) throw problem(`${key}'s finding was not made the morning after it opened`);
   if (f.model === "rules" || f.disclosure !== "synthetic" || f.reproduced !== true || f.verdict !== loadS3Fixture().answer.verdict) {
     throw problem(`${key}'s finding is ${f.verdict} by ${f.model} (${f.disclosure}): the recorded model answer on a reproduction was expected`);
   }
@@ -194,7 +190,7 @@ function assertServerErrorAnswered(today: Ymd, problem: (why: string) => Error):
   if (only == null || more.length > 0) throw problem(`expected one finding on ${key}, found ${ids.length}`);
   const f = findingById(only.id);
   const morning = chileCalendarAddDays(demoErrorDay(today), 1);
-  const made = chileWallClockAt(new Date(`${f.created_at.replace(" ", "T")}Z`)).ymd;
+  const made = chileDayOfSqliteUtc(f.created_at);
   if (made !== morning) throw problem(`${key}'s finding was made on ${made}, not the morning of ${morning}`);
   const files = f.options.flatMap((o) => o.code_pointers ?? []).map((p) => p.file);
   if (f.verdict !== "code_bug" || !files.includes("server/src/accountMarkDailyCache.ts") || !files.includes("server/src/nodeValue.ts")) {
@@ -234,7 +230,7 @@ function assertIbkrFixWaits(morning: Ymd, problem: (why: string) => Error): void
   }
 
   const f = findingById(only.id);
-  const made = chileWallClockAt(new Date(`${f.created_at.replace(" ", "T")}Z`)).ymd;
+  const made = chileDayOfSqliteUtc(f.created_at);
   if (made !== morning) throw problem(`${key}'s finding was made on ${made}, not the morning of ${morning}`);
   if (f.verdict !== "data_fix" || f.applied_at != null) throw problem(`${key}'s open finding is ${f.verdict}${f.applied_at ? ", applied" : ""}: a data fix should be waiting`);
   const [option, ...others] = f.options;

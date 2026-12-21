@@ -19,6 +19,7 @@
  * `inserted`. A receipt mail that does not decode, a conflict, a failed send or a mail pending for
  * 45 days fails the step; the other receipts still go.
  */
+import { addDaysIso, chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { mortgagePaymentReceiptKind, type MortgagePaymentReceiptApplyDetails } from "nw-tracker-contracts";
 import fs from "node:fs";
 import { loadBankConfig, requireMetlifeCardLast4 } from "../config.js";
@@ -39,10 +40,6 @@ const arg = (name: string) => argv.find((a) => a.startsWith(`--${name}=`))?.slic
 const DEFAULT_DAYS = 45;
 
 const ARCHIVE = METLIFE_RECEIPT_ARCHIVE;
-
-function chileToday(): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" }).format(new Date());
-}
 
 type Receipt = { mail: ArchivedMail; payload: ReturnType<typeof mortgagePaymentReceiptKind.payload.parse> };
 
@@ -85,10 +82,8 @@ async function streamMain(session: MailSession, cardLast4: string): Promise<numb
 
 /** `--days=N`: a window read, sent mail by mail; no cursor or pending. */
 async function windowMain(session: MailSession, cardLast4: string, days: number): Promise<number> {
-  const toYmd = chileToday();
-  const from = new Date(`${toYmd}T00:00:00Z`);
-  from.setUTCDate(from.getUTCDate() - days);
-  const { file } = await archiveMails({ session, ...ARCHIVE, fromYmd: from.toISOString().slice(0, 10), toYmd, fileName: "receipts-window.json" });
+  const toYmd = chileDayOf(new Date());
+  const { file } = await archiveMails({ session, ...ARCHIVE, fromYmd: addDaysIso(toYmd, -days), toYmd, fileName: "receipts-window.json" });
   // json-ok: archiveMails wrote this file as ArchivedMail[] (mailFetcher.ts)
   const mails = JSON.parse(fs.readFileSync(file, "utf8")) as ArchivedMail[];
 

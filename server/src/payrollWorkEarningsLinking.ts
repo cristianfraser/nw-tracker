@@ -1,3 +1,4 @@
+import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import { minorAmountSql } from "./moneySql.js";
 import { monthEndUtcYmd } from "./calendarMonth.js";
 import { addCalendarMonths } from "./ccYearMonth.js";
@@ -20,24 +21,6 @@ export type PayrollLinkCandidate = FlowCheckingIncomeLine & {
 /** A US pay stub pairs with a dollar credit of its net pay landing this many days around the pay date. */
 export const US_PAYROLL_LINK_DAYS_BEFORE_PAY_DATE = 2;
 export const US_PAYROLL_LINK_DAYS_AFTER_PAY_DATE = 3;
-
-function addCalendarDaysYmd(ymd: string, deltaDays: number): string {
-  const [ys, ms, ds] = ymd.split("-");
-  const y = Number(ys);
-  const m = Number(ms);
-  const d = Number(ds);
-  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) {
-    throw new Error(`invalid ymd: ${ymd}`);
-  }
-  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
-  return dt.toISOString().slice(0, 10);
-}
-
-function signedDaysFromTo(fromYmd: string, toYmd: string): number {
-  const a = Date.parse(`${fromYmd}T12:00:00Z`);
-  const b = Date.parse(`${toYmd}T12:00:00Z`);
-  return Math.round((b - a) / 86_400_000);
-}
 
 export function employerMatchTokens(employerName: string): string[] {
   const words = employerName
@@ -85,7 +68,7 @@ function amountMatchesLiquido(
 
 function inLinkDateWindow(receivedOn: string, periodMonth: string): boolean {
   const windowStart = `${periodMonth}-01`;
-  const windowEnd = addCalendarDaysYmd(
+  const windowEnd = addDaysIso(
     monthEndUtcYmd(periodMonth),
     PAYROLL_LINK_WINDOW_DAYS_AFTER_MONTH_END
   );
@@ -157,7 +140,7 @@ export function findPayrollAutoLinkMovement(
     let monthPreference = 2;
     if (receivedYm === nextPeriodMonth) monthPreference = 0;
     else if (receivedYm === periodMonth) monthPreference = 1;
-    const dayGap = Math.abs(signedDaysFromTo(monthEndUtcYmd(periodMonth), c.received_on));
+    const dayGap = Math.abs(daysBetweenIso(monthEndUtcYmd(periodMonth), c.received_on));
     const amountGap = Math.abs(c.amount_clp - liquidoClp);
     return {
       c,
@@ -193,8 +176,8 @@ export function findUsPayrollAutoLinkMovement(
   candidates: readonly PayrollLinkCandidate[],
   takenMovementIds: ReadonlySet<number>
 ): PayrollAutoLinkResult {
-  const from = addCalendarDaysYmd(payDate, -US_PAYROLL_LINK_DAYS_BEFORE_PAY_DATE);
-  const to = addCalendarDaysYmd(payDate, US_PAYROLL_LINK_DAYS_AFTER_PAY_DATE);
+  const from = addDaysIso(payDate, -US_PAYROLL_LINK_DAYS_BEFORE_PAY_DATE);
+  const to = addDaysIso(payDate, US_PAYROLL_LINK_DAYS_AFTER_PAY_DATE);
   const eligible = candidates.filter(
     (c) =>
       !takenMovementIds.has(c.movement_id) &&
@@ -204,7 +187,7 @@ export function findUsPayrollAutoLinkMovement(
       c.received_on <= to
   );
   if (eligible.length === 0) return { kind: "unmatched" };
-  const gap = (c: PayrollLinkCandidate) => Math.abs(signedDaysFromTo(payDate, c.received_on));
+  const gap = (c: PayrollLinkCandidate) => Math.abs(daysBetweenIso(payDate, c.received_on));
   const best = Math.min(...eligible.map(gap));
   const nearest = eligible.filter((c) => gap(c) === best);
   if (nearest.length > 1) return { kind: "ambiguous", movement_ids: nearest.map((c) => c.movement_id) };

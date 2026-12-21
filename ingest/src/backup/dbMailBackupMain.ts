@@ -17,6 +17,7 @@
  * sent again. Then the label is pruned to one copy per day for 30 days and one per month before
  * (moved to Trash, which Gmail empties after 30 days), and listed again to see it holds what was kept.
  */
+import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -44,10 +45,6 @@ import {
 const dryRun = process.argv.slice(2).includes("--dry-run");
 
 const snapshotsDir = (): string => path.join(resolveRepoRoot(), "server", "data", "snapshots");
-
-function chileToday(now: Date): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" }).format(now);
-}
 
 const mb = (bytes: number): string => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
@@ -114,7 +111,7 @@ async function main(): Promise<void> {
     .map((name) => ({ name, mtimeMs: fs.statSync(path.join(dir, name)).mtimeMs }));
   const now = new Date();
   const snapshot = pickSnapshot(files, now.getTime());
-  const today = chileToday(now);
+  const today = chileDayOf(now);
 
   const outcome = await withMailSession(async (session) => {
     const labelExists = await session.run("list mailboxes", async (client) => (await client.list()).some((b) => b.path === DB_BACKUP_LABEL));

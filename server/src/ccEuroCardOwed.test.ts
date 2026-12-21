@@ -1,3 +1,4 @@
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { minorAmountSql } from "./moneySql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -19,9 +20,6 @@ import { snapshotTables } from "./test/snapshotTables.js";
 const restoreTables = snapshotTables(["eur_daily"]);
 
 const TODAY = chileCalendarTodayYmd();
-function addDaysIso(ymd: string, days: number): string {
-  return new Date(Date.parse(`${ymd}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-}
 function ddmmyyyy(iso: string): string {
   return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 }

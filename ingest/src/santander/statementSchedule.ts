@@ -9,6 +9,7 @@
  * longer makes the step due. With no national statement staged at all the step is always due —
  * nothing announces a close yet. `--force`, `--capture` and `--only=card-statements` fetch anyway.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { chileWallClock } from "./fetchHistory.js";
 import { listSantanderStatementFiles, parseSantanderStatementFile } from "./statementJson.js";
 
@@ -18,12 +19,6 @@ export const GIVE_UP_DAYS = 10;
 export type AnnouncedClose = { account: string; extracto: string; next_close: string | null };
 
 export type StatementsDue = { due: boolean; reason: string };
-
-function addDays(iso: string, days: number): string {
-  const d = new Date(`${iso}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 
 /** The latest national statement per account (highest extracto) and the close it announces. */
 export function announcedCloses(dir: string): AnnouncedClose[] {
@@ -52,7 +47,7 @@ export function statementsDue(closes: readonly AnnouncedClose[], todayIso: strin
       waiting.push(`${tail} closes ${c.next_close}`);
       continue;
     }
-    if (todayIso <= addDays(c.next_close, GIVE_UP_DAYS)) {
+    if (todayIso <= addDaysIso(c.next_close, GIVE_UP_DAYS)) {
       return { due: true, reason: `${tail} closed ${c.next_close} and its statement is not staged yet` };
     }
   }

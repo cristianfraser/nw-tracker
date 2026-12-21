@@ -1,3 +1,4 @@
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { foreignCashToClpAt } from "./foreignCashAccounts.js";
 /**
  * The dollar checking account in the deposits reconciliation and the mirror pairs: a dollar
@@ -17,14 +18,10 @@ import { overrideFxDaily } from "./test/fxDailyFixture.js";
 const RATE = 950;
 const PREFIX = "Vitest · dollar reconciliation";
 
-function addDays(day: string, n: number): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-}
-
 describe("a dollar checking account in the deposits reconciliation and the mirror pairs", () => {
-  const recent = addDays(chileCalendarTodayYmd(), -40);
+  const recent = addDaysIso(chileCalendarTodayYmd(), -40);
   // Before the Vitest person's history: no dollar checking listing in that month.
-  const ancient = addDays(chileCalendarTodayYmd(), -1500);
+  const ancient = addDaysIso(chileCalendarTodayYmd(), -1500);
   const created: { accounts: number[]; movements: number[] } = { accounts: [], movements: [] };
   let checkingUsd = 0;
   let restoreFx: () => void = () => {};

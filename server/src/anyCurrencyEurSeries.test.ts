@@ -1,3 +1,4 @@
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { snapshotTables } from "./test/snapshotTables.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -24,12 +25,6 @@ function eurRate(ymd: string): number {
   return 1000 + (n % 37) - 18;
 }
 
-function addDaysYmd(ymd: string, d: number): string {
-  const t = new Date(`${ymd}T00:00:00Z`);
-  t.setUTCDate(t.getUTCDate() + d);
-  return t.toISOString().slice(0, 10);
-}
-
 // The synthetic market writes EUR rates; this test states its own series, so it empties both
 // EUR tables first and puts them back after.
 const restoreEurTables = snapshotTables(["eur_daily", "fx_rates"]);
@@ -50,10 +45,10 @@ beforeAll(() => {
   account = row;
   const today = chileCalendarTodayYmd();
   const first = (db.prepare(`SELECT MIN(occurred_on) AS d FROM movements`).get() as { d: string | null }).d;
-  const start = addDaysYmd(first ?? addDaysYmd(today, -400), -40);
+  const start = addDaysIso(first ?? addDaysIso(today, -400), -40);
   const ins = db.prepare(`INSERT OR IGNORE INTO eur_daily (date, clp_per_eur) VALUES (?, ?)`);
   db.transaction(() => {
-    for (let d = start; d <= today; d = addDaysYmd(d, 1)) {
+    for (let d = start; d <= today; d = addDaysIso(d, 1)) {
       if (ins.run(d, eurRate(d)).changes > 0) insertedDates.push(d);
     }
   })();

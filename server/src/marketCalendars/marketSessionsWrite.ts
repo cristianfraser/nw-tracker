@@ -5,6 +5,7 @@
  * days are expanded to sessions at the exchange's local times, turned into UTC instants, and the
  * market's rows inside the window are replaced; rows outside it stay.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import fs from "node:fs";
 import type { Database as DatabaseType } from "better-sqlite3";
 import { z } from "zod";
@@ -14,11 +15,6 @@ import { dateAtTimeZoneWallClock } from "../chileDate.js";
 
 /** A session on its local day, at local `HH:MM` times. */
 export type LocalSession = { date: string; open: string; close: string; break_start: string | null; break_end: string | null };
-
-function addDays(ymd: string, n: number): string {
-  const [y, m, d] = ymd.split("-").map(Number);
-  return new Date(Date.UTC(y!, m! - 1, d! + n)).toISOString().slice(0, 10);
-}
 
 function isWeekend(ymd: string): boolean {
   const wd = new Date(`${ymd}T12:00:00Z`).getUTCDay();
@@ -37,7 +33,7 @@ export function expandMarketCalendar(c: MarketCalendar): LocalSession[] {
   for (const d of Object.keys(c.weekend)) if (!isWeekend(d)) throw new Error(`${c.calendar_code}: weekend session ${d} is a weekday`);
   const eras = [...c.eras].sort((a, b) => a.from.localeCompare(b.from));
   const out: LocalSession[] = [];
-  for (let d = c.from; d <= c.through; d = addDays(d, 1)) {
+  for (let d = c.from; d <= c.through; d = addDaysIso(d, 1)) {
     const listed = c.special[d] ?? c.weekend[d];
     if (listed != null) {
       out.push({ date: d, open: listed[0], close: listed[1], break_start: listed[2], break_end: listed[3] });
@@ -83,7 +79,7 @@ export function replaceMarketSessions(dbi: DatabaseType, market: string, c: Mark
     | undefined;
   if (row == null) throw new Error(`market ${market} is not in the markets table`);
   if (row.time_zone !== c.time_zone) throw new Error(`${c.calendar_code}: the calendar's time zone ${c.time_zone} is not ${market}'s ${row.time_zone}`);
-  if (row.covered_from != null && row.covered_through != null && (c.through < addDays(row.covered_from, -1) || c.from > addDays(row.covered_through, 1))) {
+  if (row.covered_from != null && row.covered_through != null && (c.through < addDaysIso(row.covered_from, -1) || c.from > addDaysIso(row.covered_through, 1))) {
     throw new Error(`${c.calendar_code}: ${c.from}..${c.through} leaves a gap beside ${market}'s sessions ${row.covered_from}..${row.covered_through}`);
   }
   const next = storedSessions(c, c.time_zone);

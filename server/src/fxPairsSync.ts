@@ -8,6 +8,7 @@
  * once that London day has ended (the bar of a day still trading is an unfinished close, and rows
  * are write-once). The sync wakes ten minutes after London midnight.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { db } from "./db.js";
 import { chileCalendarAddDays } from "./chileDate.js";
 import { fetchYahooDailyCloses } from "./equityYahooEod.js";
@@ -75,11 +76,7 @@ export function isFxPairsStale(opts?: { force?: boolean; now?: Date }): boolean 
 
 function nextWeekdayOnOrAfter(ymd: string): string {
   let d = ymd;
-  while (isWeekendYmd(d)) {
-    const t = new Date(`${d}T12:00:00Z`);
-    t.setUTCDate(t.getUTCDate() + 1);
-    d = t.toISOString().slice(0, 10);
-  }
+  while (isWeekendYmd(d)) d = addDaysIso(d, 1);
   return d;
 }
 

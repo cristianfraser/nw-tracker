@@ -13,6 +13,7 @@
  * server compares with Chile's stored days (a notification, never a change). The last read and the
  * last check are in `cfraser/.holiday-calendars-state.json`.
  */
+import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -57,7 +58,7 @@ function readState(): State {
 
 /** The Chile calendar month (`YYYY-MM`) of an instant. */
 function chileMonth(at: Date): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" }).format(at).slice(0, 7);
+  return chileDayOf(at).slice(0, 7);
 }
 
 type ScriptDay = { date: string; name?: string; key?: string; bank_only: boolean };

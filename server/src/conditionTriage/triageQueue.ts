@@ -4,6 +4,8 @@
  * worker agent, which asks for a snapshot (with the conditions to look at), reports each condition's
  * outcome on completion, and gives way to a deploy between conditions.
  */
+import { nextDailyRunAtMs } from "../dailySlot.js";
+import { chileDayOfSqliteUtc } from "../sqliteUtc.js";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -17,7 +19,7 @@ import {
 } from "nw-tracker-contracts/requests/conditionFindings";
 import type { ConditionTriageState } from "nw-tracker-contracts/dto";
 import { hasOpenAppMessage, insertAppMessage, resolveAppMessages } from "../appMessages.js";
-import { chileCalendarAddDays, chileCalendarTodayYmd, chileWallClockAt, dateAtTimeZoneWallClock } from "../chileDate.js";
+import { chileCalendarAddDays, chileCalendarTodayYmd, chileWallClockAt } from "../chileDate.js";
 import { serverConfig } from "../config.js";
 import { db } from "../db.js";
 import { createDbSnapshot } from "../dbSnapshot.js";
@@ -238,15 +240,14 @@ export function onConditionTriageJobComplete(job: JobRow, request: { ok: boolean
 function noFindingTwoDaysRunning(now: Date): boolean {
   const today = chileWallClockAt(now).ymd;
   const days = [chileCalendarAddDays(today, -1), today];
-  const chileDay = (at: string) => chileWallClockAt(new Date(`${at.replace(" ", "T")}Z`)).ymd;
   const since = `${chileCalendarAddDays(today, -3)} 00:00:00`;
   const tried = new Set(
     (db.prepare(`SELECT created_at FROM condition_triage_attempts WHERE outcome = 'no_answer' AND created_at >= ?`).all(since) as { created_at: string }[]).map(
-      (r) => chileDay(r.created_at)
+      (r) => chileDayOfSqliteUtc(r.created_at)
     )
   );
   const found = new Set(
-    (db.prepare(`SELECT created_at FROM condition_findings WHERE created_at >= ?`).all(since) as { created_at: string }[]).map((r) => chileDay(r.created_at))
+    (db.prepare(`SELECT created_at FROM condition_findings WHERE created_at >= ?`).all(since) as { created_at: string }[]).map((r) => chileDayOfSqliteUtc(r.created_at))
   );
   return days.every((d) => tried.has(d) && !found.has(d));
 }
@@ -265,17 +266,13 @@ export function runConditionTriagePick(now: Date): string {
  * day of the stored last pick, so a restart later in the day does not pick again.
  */
 export function nextConditionTriagePickAtMs(input: { nowMs: number; todayYmd: string; lastPickYmd: string | null }): number {
-  const slot = (ymd: string) => dateAtTimeZoneWallClock(ymd, PICK_HOUR, PICK_MINUTE, "America/Santiago").getTime();
-  const todaySlot = slot(input.todayYmd);
-  if (input.nowMs < todaySlot) return todaySlot;
-  if (input.lastPickYmd !== input.todayYmd) return input.nowMs;
-  return slot(chileCalendarAddDays(input.todayYmd, 1));
+  return nextDailyRunAtMs({ hour: PICK_HOUR, minute: PICK_MINUTE }, { nowMs: input.nowMs, todayYmd: input.todayYmd, lastRunYmd: input.lastPickYmd });
 }
 
 /** The Chile day the pick last ran (`scheduled_job_last_runs`), or null when it never has. */
 function lastPickChileDay(): string | null {
   const at = scheduledJobLastRunAt("condition_triage_pick");
-  return at == null ? null : chileWallClockAt(new Date(`${at.replace(" ", "T")}Z`)).ymd;
+  return at == null ? null : chileDayOfSqliteUtc(at);
 }
 
 const pickJob = new ScheduledJob({

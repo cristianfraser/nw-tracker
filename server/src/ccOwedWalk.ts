@@ -24,6 +24,7 @@
  * The live billing formula still drives the billing surfaces (Balance total, detalle por mes),
  * where the billing frame is the point.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import {
   addStoredToCcOwedMinor,
   addToCcOwed,
@@ -162,7 +163,7 @@ function cardOpeningEve(accountId: number): string | null {
   for (const e of [...normalizedPostCloseLines(accountId), ...normalizedInstallmentPurchaseEvents(accountId)]) {
     if (e.amount != null && (first == null || e.iso < first)) first = e.iso;
   }
-  return first == null ? null : isoAddDays(first, -1);
+  return first == null ? null : addDaysIso(first, -1);
 }
 
 /** {@link ccOwedByCurrencyAtYmd} with no anchor on file before the date: the walk from zero on the card's opening eve. */
@@ -235,12 +236,6 @@ export function ccOwedClpAtYmd(
  */
 export function ccOwedWalkClpAtYmd(accountId: number, asOfYmd: string): CcOwedWalkMark | null {
   return ccOwedClpAtYmd(accountId, asOfYmd, { strictlyBefore: true });
-}
-
-function isoAddDays(iso: string, days: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
 }
 
 /**
@@ -435,16 +430,16 @@ function buildRevaluation(accountId: number, unit: CurrencyCode, today: string):
   // evidence in (anchor, d] — the walk's own rule (`postCloseNativeAdjustment`), swept window by
   // window.
   const owedByDay: { day: string; owed: CcOwedNative }[] = [];
-  const yesterday = isoAddDays(today, -1);
+  const yesterday = addDaysIso(today, -1);
   let entryIdx = 0;
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i]!;
-    const end = i + 1 < anchors.length ? isoAddDays(anchors[i + 1]!.as_of_date, -1) : yesterday;
+    const end = i + 1 < anchors.length ? addDaysIso(anchors[i + 1]!.as_of_date, -1) : yesterday;
     while (entryIdx < entries.length && entries[entryIdx]!.iso <= a.as_of_date) entryIdx++;
     const seen = new Set<string>();
     const adj: CcOwedMinor = emptyCcOwed(frame);
     let j = entryIdx;
-    for (let d = a.as_of_date; d <= end; d = isoAddDays(d, 1)) {
+    for (let d = a.as_of_date; d <= end; d = addDaysIso(d, 1)) {
       if (d > a.as_of_date) {
         while (j < entries.length && entries[j]!.iso <= d) {
           const e = entries[j]!;

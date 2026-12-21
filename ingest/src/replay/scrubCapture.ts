@@ -1,5 +1,5 @@
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import {
-  addDays,
   amountShapeOf,
   assertNoLeak,
   dateFormatOf,
@@ -427,7 +427,7 @@ function redate(rng: Rng, holder: Record<string, unknown>, key: string, iso: str
 }
 
 /** A drawn day far enough into the window for a month of history before it. */
-const drawObservationDay = (rng: Rng) => addDays(WINDOW_START, drawInt(rng, 60, 330));
+const drawObservationDay = (rng: Rng) => addDaysIso(WINDOW_START, drawInt(rng, 60, 330));
 
 /** A drawn padded amount's width and sign character. */
 function paddedShape(v: unknown, where: string): { width: number; sign: "" | "+" | "-" } {
@@ -452,11 +452,11 @@ function consistentSantanderCardFeed(rng: Rng, out: unknown): unknown {
     const slide = rec(rawSlide, `$.slides[${i}]`);
     if (typeof slide.index === "number") slide.index = i;
     const account = str(slide.account, `$.slides[${i}].account`);
-    const close = closes.get(account) ?? addDays(fetchedDay, -drawInt(rng, 3, 25));
+    const close = closes.get(account) ?? addDaysIso(fetchedDay, -drawInt(rng, 3, 25));
     closes.set(account, close);
     for (const row of optionalList(slide.saldoInicial, "saldoInicial")) redate(rng, rec(row, "saldoInicial[]"), "Fecha", close, ["dmy"]);
     const rows = optionalList(slide.rows, "rows").map((r) => rec(r, "rows[]"));
-    for (const row of rows) redate(rng, row, "Fecha", addDays(close, drawInt(rng, 1, Math.max(1, dayDiff(close, fetchedDay)))), ["dmy"]);
+    for (const row of rows) redate(rng, row, "Fecha", addDaysIso(close, drawInt(rng, 1, Math.max(1, dayDiff(close, fetchedDay)))), ["dmy"]);
     if (slide.currency === "CLP") pairStampTaxes(rng, rows); // convention-ok: the feed's peso slide, where cuota purchases live
   });
   for (const key of ["cupos", "accounts"] as const) {
@@ -505,7 +505,7 @@ function consistentLiderCardFeed(rng: Rng, out: unknown): unknown {
     const block = file[side];
     if (!isRecord(block)) continue;
     for (const row of list(block.movimiento, `$.${side}.movimiento`)) {
-      redate(rng, rec(row, "movimiento[]"), "fecha", addDays(observedDay, -drawInt(rng, 0, 30)), ["dmy"]);
+      redate(rng, rec(row, "movimiento[]"), "fecha", addDaysIso(observedDay, -drawInt(rng, 0, 30)), ["dmy"]);
     }
   }
   if (isRecord(file.balances)) {
@@ -541,7 +541,7 @@ const NO_CUOTA_CODES = new Set(["067", "510", "204"]);
 
 function consistentStatement(rng: Rng, out: unknown): unknown {
   const pair = rec(out, "$");
-  const close = addDays(WINDOW_START, drawInt(rng, 60, 300));
+  const close = addDaysIso(WINDOW_START, drawInt(rng, 60, 300));
   const files: { name: string; body: unknown }[] = [];
   const extracto = String(drawInt(rng, 100, 999));
   let account: string | null = null;
@@ -555,15 +555,15 @@ function consistentStatement(rng: Rng, out: unknown): unknown {
     const dates: [string, number][] = national
       ? [["FechaFactAnt", -30], ["FechaFactActual", 0], ["FechaVenc", 15], ["FechaProxFact", 30]]
       : [["FechaFacAnt", -30], ["FechaFacAct", 0], ["FechaVencimiento", 15], ["FechaFacProx", 30]];
-    for (const [key, offset] of dates) redate(rng, header, key, addDays(close, offset), ["iso"]);
+    for (const [key, offset] of dates) redate(rng, header, key, addDaysIso(close, offset), ["iso"]);
     const cuenta = str(header.Cuenta, "Cuenta");
     if (account !== null && account !== cuenta) throw new Error("the national and international statements name two accounts");
     account = cuenta;
     for (const raw of optionalList(output[national ? "Matriz" : "MATRIZDATOS"], "rows")) {
       const row = rec(raw, "row");
-      const day = addDays(close, -drawInt(rng, 0, 29));
+      const day = addDaysIso(close, -drawInt(rng, 0, 29));
       redate(rng, row, "FechaTxs", day, ["iso"]);
-      if (!national) redate(rng, row, "FechaProceso", addDays(day, drawInt(rng, 0, 3)), ["iso"]);
+      if (!national) redate(rng, row, "FechaProceso", addDaysIso(day, drawInt(rng, 0, 3)), ["iso"]);
       if (national) consistentCuotas(rng, row);
     }
     files.push({ name: `${cuenta}-extracto-${extracto}-estadoCuenta${national ? "Nacional" : "Internacional"}.json`, body });
@@ -597,23 +597,23 @@ function consistentUsd(rng: Rng, out: unknown): unknown {
   if (isRecord(capture.meta)) redate(rng, capture.meta, "fetchedAt", fetchedDay, ["isoTimeZ", "isoTimeOffset"]);
   const body = rec(parseJsonQuietly(str(request.body, "$.request.body"), "$.request.body"), "$.request.body");
   redate(rng, body, "closingDate", fetchedDay, ["iso"]);
-  redate(rng, body, "openingDate", addDays(fetchedDay, -41), ["iso"]);
+  redate(rng, body, "openingDate", addDaysIso(fetchedDay, -41), ["iso"]);
   request.body = JSON.stringify(body);
   const response = rec(capture.response, "$.response");
   const rows = optionalList(response.movements, "$.response.movements").map((r) => rec(r, "movements[]"));
-  let day = addDays(fetchedDay, -drawInt(rng, 0, 3));
+  let day = addDaysIso(fetchedDay, -drawInt(rng, 0, 3));
   let number = drawInt(rng, 100_000_000, 900_000_000);
   const signed: number[] = [];
   for (const row of rows) {
     redate(rng, row, "accountingDate", day, ["iso"]);
-    redate(rng, row, "transactionDate", addDays(day, -drawInt(rng, 0, 1)), ["iso"]);
+    redate(rng, row, "transactionDate", addDaysIso(day, -drawInt(rng, 0, 1)), ["iso"]);
     const width = str(row.movementNumber, "movementNumber").length;
     row.movementNumber = String(number).padStart(width, "0");
     const magnitude = drawInt(rng, 1_000, 500_000);
     const debit = row.chargePaymentFlag === "D";
     row.movementAmount = renderPadded(magnitude, paddedShape(row.movementAmount, "movementAmount").width, debit ? "-" : "");
     signed.push(debit ? -magnitude : magnitude);
-    day = addDays(day, -drawInt(rng, 0, 5));
+    day = addDaysIso(day, -drawInt(rng, 0, 5));
     number -= drawInt(rng, 1, 5);
   }
   // Newest first: the oldest row's balance is drawn, each newer one adds its own amount.

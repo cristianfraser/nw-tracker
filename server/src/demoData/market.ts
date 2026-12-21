@@ -9,6 +9,7 @@
  * The simulation only ever reads prices back from the database (`MarketReader`), so a holding is
  * valued by the generator exactly as the app values it.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { db } from "../db.js";
 import { storedPairRate } from "../rates.js";
 import { isWeekendYmd } from "../marketHolidays.js";
@@ -19,7 +20,7 @@ import { upsertSpAfpFundUnits, type SpAfpFundUnitRow } from "../spAfpFundUnits.j
 import { stream } from "./rng.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { BCENTRAL_IPC_FOOD_FIRST_MONTH, IPC_FOOD_DIVISION } from "../bcentralSeries.js";
-import { addDays, addMonths, monthsBetween, BTC_TICKER, DEMO_PERSON, ETH_TICKER, type Month, type Person, type Ymd } from "./person.js";
+import { addMonths, monthsBetween, BTC_TICKER, DEMO_PERSON, ETH_TICKER, type Month, type Person, type Ymd } from "./person.js";
 import { isMarketTradingDay, requireMarket } from "../marketSession.js";
 
 /**
@@ -272,9 +273,9 @@ export function writeSyntheticMarket(person: Person, fromMonth: Month, lastDay: 
   const fxNoise = stream(seed, "market|fx");
   const eurNoise = stream(seed, "market|eurusd");
   const start: Ymd = `${fromMonth}-01`;
-  const ufEnd = addDays(lastDay, 40);
+  const ufEnd = addDaysIso(lastDay, 40);
   db.transaction(() => {
-    for (let d = start; d <= ufEnd; d = addDays(d, 1)) {
+    for (let d = start; d <= ufEnd; d = addDaysIso(d, 1)) {
       insUf.run(d, Math.round(anchorValue(UF_ANCHORS, d) * 100) / 100);
       if (d > lastDay || isWeekendYmd(d)) continue;
       const fx = Math.round(anchorValue(FX_ANCHORS, d) * (1 + fxNoise.gauss() * 0.004) * 100) / 100;
@@ -308,7 +309,7 @@ export function writeSyntheticMarket(person: Person, fromMonth: Month, lastDay: 
       const sd = TICKER_NOISE_SD[ticker] ?? (requireMarket(kind).session_source === "always" ? 0.02 : 0.008);
       // Each market's own trading days (a coin every day).
       const tradesOn = (d: Ymd): boolean => isMarketTradingDay(kind, d);
-      for (let d = start < anchors[0]![0] ? anchors[0]![0] : start; d <= lastDay; d = addDays(d, 1)) {
+      for (let d = start < anchors[0]![0] ? anchors[0]![0] : start; d <= lastDay; d = addDaysIso(d, 1)) {
         if (!tradesOn(d)) continue;
         insEq.run(ticker, d, Math.round(anchorValue(anchors, d) * (1 + noise.gauss() * sd) * 100) / 100, currency);
       }
@@ -323,7 +324,7 @@ function syntheticUnoRows(lastDay: Ymd): SpAfpFundUnitRow[] {
   const rows: SpAfpFundUnitRow[] = [];
   const spy = EQUITY_ANCHORS.SPY!;
   const spy0 = anchorValue(spy, "2019-10-01");
-  for (let d: Ymd = "2019-10-01"; d <= lastDay; d = addDays(d, 1)) {
+  for (let d: Ymd = "2019-10-01"; d <= lastDay; d = addDaysIso(d, 1)) {
     const years = (daysSinceEpoch(d) - daysSinceEpoch("2019-10-01")) / 365.25;
     const v = 1_000 * Math.pow(1.035, years) * (0.55 + 0.45 * (anchorValue(spy, d) / spy0));
     rows.push({ afp: "uno", fund: "A", day: d, unit_value: Math.round(v * 100) / 100, provisional: false });

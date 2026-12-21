@@ -1,3 +1,4 @@
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
@@ -26,10 +27,6 @@ let srcAccountId: number | null = null;
 let priorHostDate: string | null = null;
 let midDate: string | null = null;
 let targetHostDate: string | null = null;
-
-function addDaysIso(ymd: string, days: number): string {
-  return new Date(Date.parse(`${ymd}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-}
 
 beforeAll(() => {
   const leaf = db

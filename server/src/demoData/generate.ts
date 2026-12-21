@@ -23,6 +23,7 @@
  *    invariants;
  * 8. the ingest history the scheduler would have recorded (`ingestHistory.ts`).
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { minorAmountSql } from "../moneySql.js";
 import { setExpenseCategoryRule } from "../expenseCategoryRules.js";
 import { readFileSync } from "node:fs";
@@ -83,7 +84,7 @@ import { buildPanelAccountNotes, buildPanelCashAccountNotes } from "../panelAcco
 import { DEMO_AFP_MODELO_CSV_PATH, parseDemoAfpModeloCsv } from "./demoRealMarket.js";
 import { dbMarketReader, declareDemoInstruments, declareDemoIssuers, DEMO_TICKERS, writeSyntheticMarket, type MarketReader } from "./market.js";
 import { requireMarketSymbol } from "../marketSymbols.js";
-import { addDays, addMonths, BTC_TICKER, ETH_TICKER, type Month, type Person, type Ymd } from "./person.js";
+import { addMonths, BTC_TICKER, ETH_TICKER, type Month, type Person, type Ymd } from "./person.js";
 import {
   renderCardStatements,
   renderCartolas,
@@ -322,7 +323,7 @@ function createAccounts(person: Person): Map<Acct, number> {
 function writeUsRetirementFundSeries(market: MarketReader, from: Ymd, today: Ymd): void {
   const spy0 = market.close("SPY", from);
   const rows: { day: string; unit_value: number; note: string }[] = [];
-  for (let d = from; d <= today; d = addDays(d, 1)) {
+  for (let d = from; d <= today; d = addDaysIso(d, 1)) {
     if (!isMarketTradingDay(NYSE, d)) continue;
     const years = (Date.parse(d) - Date.parse(from)) / (365.25 * 86_400_000);
     const v = 25 * (0.9 * (market.close("SPY", d) / spy0) + 0.1 * Math.pow(1.035, years));
@@ -347,7 +348,7 @@ function writeFundSeries(
   const spy0 = "equityShare" in mix ? market.close("SPY", from) * market.fx(from) : 0;
   let accrued = 1_000;
   db.transaction(() => {
-    for (let d = from; d <= today; d = addDays(d, 1)) {
+    for (let d = from; d <= today; d = addDaysIso(d, 1)) {
       // The money market accrues every calendar day; a value is written on business days only.
       if ("annualRatePct" in mix && d > from) accrued *= Math.pow(1 + mix.annualRatePct(d) / 100, 1 / 365);
       if (!isChileBusinessDay(d)) continue;
@@ -688,7 +689,7 @@ function writeTermDepositValuations(ledger: Ledger, dapId: number, today: Ymd): 
   db.transaction(() => {
     for (const [i, t] of deposits.entries()) {
       const days = (Date.parse(t.maturity) - Date.parse(t.open)) / 86_400_000;
-      for (let d = t.open; d < t.maturity && d <= today; d = addDays(d, 1)) {
+      for (let d = t.open; d < t.maturity && d <= today; d = addDaysIso(d, 1)) {
         if (!isChileBusinessDay(d)) continue;
         const elapsed = (Date.parse(d) - Date.parse(t.open)) / 86_400_000;
         insVal.run(dapId, d, Math.round(t.principal + ((t.payout - t.principal) * elapsed) / days));
@@ -929,7 +930,7 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   renameTreesCategoryToHobbies();
 
   if (opts.market === "synthetic") {
-    writeSyntheticMarket(person, person.marketFromMonth(today), addDays(today, -1), parseDemoAfpModeloCsv(readFileSync(DEMO_AFP_MODELO_CSV_PATH, "utf8")));
+    writeSyntheticMarket(person, person.marketFromMonth(today), addDaysIso(today, -1), parseDemoAfpModeloCsv(readFileSync(DEMO_AFP_MODELO_CSV_PATH, "utf8")));
     writeOfficialIpcFromUf(person.marketFromMonth(today));
   } else if (!db.prepare(`SELECT 1 FROM ipc_official_monthly LIMIT 1`).get()) {
     // The real market carries the SII's own figures (the loader reads its pages), which the
@@ -955,7 +956,7 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   writeFundSeries(DEMO_AFC_SERIES_KEY, { annualRatePct: () => 3.5 }, prices, `${person.firstMonth}-01`, today);
   if (person.usJobs.length > 0) {
     const first = person.usJobs.map((j) => j.firstPayDate).sort()[0]!;
-    writeUsRetirementFundSeries(prices, addDays(first, -60), today);
+    writeUsRetirementFundSeries(prices, addDaysIso(first, -60), today);
   }
   const market = dbMarketReader();
 
@@ -1030,7 +1031,7 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
  * calendar show a range.
  */
 function writeDemoCardPromotion(today: Ymd): void {
-  const from = addDays(today, -6);
+  const from = addDaysIso(today, -6);
   applyCardPromotions({
     issuer: "santander",
     // The morning of its first day (12:00 UTC is that Chile day in either offset).
@@ -1040,7 +1041,7 @@ function writeDemoCardPromotion(today: Ymd): void {
       title: "3 CUOTAS SIN INTERÉS EN TODO",
       installments: 3,
       valid_from: from,
-      valid_until: addDays(today, 25),
+      valid_until: addDaysIso(today, 25),
       raw_text: "Válido del día de inicio al término de la promoción (demo)",
     },
   });

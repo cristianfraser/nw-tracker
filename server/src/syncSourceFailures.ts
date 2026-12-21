@@ -21,6 +21,7 @@
  *
  * Retry cadence is untouched: this module only reads what the steps did.
  */
+import { sqliteUtcText, dateFromSqliteUtc } from "./sqliteUtc.js";
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { deploymentProfile } from "./config.js";
@@ -68,20 +69,9 @@ type StreakRow = {
   notified_at: string | null;
 };
 
-/** `datetime('now')` format, UTC — what `app_messages.created_at` holds. */
-function sqliteUtc(d: Date): string {
-  return d.toISOString().slice(0, 19).replace("T", " ");
-}
-
-function parseSqliteUtc(s: string): Date {
-  const d = new Date(`${s.replace(" ", "T")}Z`);
-  if (Number.isNaN(d.getTime())) throw new Error(`sync_source_failure_streaks: unreadable timestamp ${s}`);
-  return d;
-}
-
 /** `YYYY-MM-DD HH:MM` Chile wall clock of a stored UTC timestamp. */
 function chileStamp(stored: string): string {
-  const wc = chileWallClockAt(parseSqliteUtc(stored));
+  const wc = chileWallClockAt(dateFromSqliteUtc(stored));
   return `${wc.ymd} ${String(wc.hour).padStart(2, "0")}:${String(wc.minute).padStart(2, "0")}`;
 }
 
@@ -97,7 +87,7 @@ export function syncSourceFailureStreak(source: SyncStreakSource): StreakRow | n
 }
 
 function recordFailure(o: SyncSourceOutcome & { ok: false }): void {
-  const at = sqliteUtc(o.at);
+  const at = sqliteUtcText(o.at);
   db.prepare(
     `INSERT INTO sync_source_failure_streaks (source, failing_since, last_failure_at, failures, last_error)
      VALUES (?, ?, ?, 1, ?)
@@ -107,7 +97,7 @@ function recordFailure(o: SyncSourceOutcome & { ok: false }): void {
        last_error = excluded.last_error`
   ).run(o.source, at, at, o.message);
   const streak = syncSourceFailureStreak(o.source)!;
-  const failingForMs = o.at.getTime() - parseSqliteUtc(streak.failing_since).getTime();
+  const failingForMs = o.at.getTime() - dateFromSqliteUtc(streak.failing_since).getTime();
   if (failingForMs < SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS || streak.notified_at != null) return;
   insertAppMessage(
     "notification",
@@ -129,7 +119,7 @@ function recordSuccess(o: SyncSourceOutcome & { ok: true }): void {
   insertAppMessage(
     "log",
     `${SYNC_SOURCE_RECOVERED_TITLE_PREFIX}${o.label}`,
-    `${o.label} synced again at ${chileStamp(sqliteUtc(o.at))} after failing since ${chileStamp(streak.failing_since)} ` +
+    `${o.label} synced again at ${chileStamp(sqliteUtcText(o.at))} after failing since ${chileStamp(streak.failing_since)} ` +
       `(${streak.failures} attempts).\nLast error: ${streak.last_error}`,
     { jobId: null }
   );

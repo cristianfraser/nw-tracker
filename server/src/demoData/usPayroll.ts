@@ -5,11 +5,12 @@
  * regime projects with, so every generated stub checks clean and a projection equals the stub the
  * story writes next. Pure: dates and dollars in, stubs out.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { usBiweeklyPayDates, type UsPayDate } from "../usBankCalendar.js";
 import { payslipLineKind } from "../payslipLineKinds.js";
 import { emptyUsPayrollYtd, simulateUsPayStub, type UsPayrollYtd } from "../usSimulatedPayStub.js";
 import { usW2sFromStubLines, type UsW2, type UsW2Stub } from "../usW2.js";
-import { addDays, monthOf, monthsBetween, type UsW2Job, type Ymd } from "./person.js";
+import { monthOf, monthsBetween, type UsW2Job, type Ymd } from "./person.js";
 
 function cents(x: number): number {
   return Math.round(x * 100) / 100;
@@ -48,7 +49,7 @@ export type { UsPayDate };
  * on a Friday is paid Thursday, Good Friday is a bank day).
  */
 export function usPayDates(job: UsW2Job, through: Ymd): UsPayDate[] {
-  return usBiweeklyPayDates(job.firstPayDate, addDays(job.firstPayDate, -7), through, job.to == null ? null : `${job.to}-31`);
+  return usBiweeklyPayDates(job.firstPayDate, addDaysIso(job.firstPayDate, -7), through, job.to == null ? null : `${job.to}-31`);
 }
 
 /**
@@ -105,11 +106,11 @@ export function usPayStub(job: UsW2Job, date: UsPayDate, ytd: UsPayrollYtd): UsP
   });
   Object.assign(ytd, s.ytd);
   // The two weeks worked: Monday to the Sunday five days before the scheduled pay date.
-  const periodEnd = addDays(date.nominal, -5);
+  const periodEnd = addDaysIso(date.nominal, -5);
   return {
     job,
     payDate,
-    periodStart: addDays(periodEnd, -13),
+    periodStart: addDaysIso(periodEnd, -13),
     periodEnd,
     regular: s.regular,
     bonus: s.supplemental,

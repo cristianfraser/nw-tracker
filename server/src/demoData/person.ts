@@ -1057,10 +1057,6 @@ export function monthsBetween(a: Month, b: Month): number {
   return (yb - ya) * 12 + (mb - ma);
 }
 
-export function addDays(day: Ymd, n: number): Ymd {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-}
-
 export function monthOf(day: Ymd): Month {
   return day.slice(0, 7);
 }

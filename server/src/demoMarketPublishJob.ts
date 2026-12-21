@@ -1,9 +1,9 @@
+import { nextDailySlotAfterMs } from "./dailySlot.js";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasOpenAppMessage, insertAppMessage, resolveAppMessages } from "./appMessages.js";
-import { chileCalendarAddDays, chileWallClockAt, dateAtTimeZoneWallClock } from "./chileDate.js";
 import { liveEnvText, serverConfig } from "./config.js";
 import { parseDemoMarketPublishOutcome, type DemoMarketPublishOutcome } from "./demoData/demoMarketArtifact.js";
 import { ScheduledJob, type KernelRunResult } from "./schedulerKernel.js";
@@ -62,12 +62,7 @@ function writeState(s: DemoMarketPublishState): void {
 
 /** The next {@link DEMO_MARKET_PUBLISH_HOUR}:00 Chile strictly after `nowMs` (at least a minute ahead). */
 export function nextNightlyDemoMarketPublishMs(nowMs: number): number {
-  const today = chileWallClockAt(new Date(nowMs)).ymd;
-  for (const day of [today, chileCalendarAddDays(today, 1), chileCalendarAddDays(today, 2)]) {
-    const at = dateAtTimeZoneWallClock(day, DEMO_MARKET_PUBLISH_HOUR, 0, "America/Santiago").getTime();
-    if (at >= nowMs + 60_000) return at;
-  }
-  throw new Error("demo market publish: no nightly slot in the next two days");
+  return nextDailySlotAfterMs({ hour: DEMO_MARKET_PUBLISH_HOUR, minute: 0 }, nowMs);
 }
 
 /** At boot: now when the last success is missing or older than the stale window, else the nightly slot. */

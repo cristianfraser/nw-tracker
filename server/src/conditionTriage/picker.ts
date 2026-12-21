@@ -2,6 +2,7 @@
  * Which open conditions a triage job takes up (docs/condition-triage-plan.md §1.5). The rule is the
  * pure {@link pickConditionsToTriage}; {@link loadPickInputs} reads its inputs from the database.
  */
+import { chileDayOfSqliteUtc } from "../sqliteUtc.js";
 import type { TriageTier } from "nw-tracker-contracts/requests/conditionFindings";
 import { db } from "../db.js";
 import { chileWallClockAt } from "../chileDate.js";
@@ -98,11 +99,6 @@ export function pickConditionsToTriage(inputs: PickInputs): Picked[] {
   return [...manual, ...rules, ...synthetic];
 }
 
-/** SQLite's UTC `YYYY-MM-DD HH:MM:SS` as a Chile day. */
-function chileDayOfSqlUtc(at: string): string {
-  return chileWallClockAt(new Date(`${at.replace(" ", "T")}Z`)).ymd;
-}
-
 export function loadPickInputs(now: Date, manualKeys: readonly string[] = []): PickInputs {
   const open = openEpisodes()
     .map((e) => ({ key: e.key, episode_message_id: e.episode_message_id, newest_message_id: e.newest_message_id, tier: conditionTriageTier(e.key) }))
@@ -116,7 +112,7 @@ export function loadPickInputs(now: Date, manualKeys: readonly string[] = []): P
     if (f) {
       findings.set(c.episode_message_id, {
         basis_message_id: f.basis_message_id,
-        created_day: chileDayOfSqlUtc(f.created_at),
+        created_day: chileDayOfSqliteUtc(f.created_at),
         created_at: f.created_at,
         expect_by: f.expect_by,
         blocking_unanswered: blockingQuestionsUnanswered(f),

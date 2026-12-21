@@ -1,3 +1,4 @@
+import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import { monthEndsBetweenInclusive } from "./calendarMonth.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
@@ -78,9 +79,7 @@ export function fxCoveragePairsForUnit(unit: DisplayUnitCode): RatePair[] {
 }
 
 function isMonthEnd(ymd: string): boolean {
-  const d = new Date(`${ymd}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.getUTCDate() === 1;
+  return addDaysIso(ymd, 1).endsWith("-01");
 }
 
 function pairCoverage(p: RatePair, start: string, datesToCheck: readonly string[]): FxCoveragePair {
@@ -90,9 +89,7 @@ function pairCoverage(p: RatePair, start: string, datesToCheck: readonly string[
   for (let i = 0; i < dates.length; i++) {
     if (!isMonthEnd(dates[i]!)) daily++;
     if (i === 0) continue;
-    const prev = new Date(`${dates[i - 1]!}T12:00:00Z`).getTime();
-    const cur = new Date(`${dates[i]!}T12:00:00Z`).getTime();
-    const gap = Math.round((cur - prev) / 86_400_000);
+    const gap = daysBetweenIso(dates[i - 1]!, dates[i]!);
     if (gap > maxGap) maxGap = gap;
   }
   const stats = {

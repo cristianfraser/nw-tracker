@@ -3,6 +3,8 @@
  * additional cardholder's checking credits with the charges they pay back. Script only — nothing
  * on a request path reads it.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
+
 export type ReimbursementChargeInput = {
   id: number;
   /** ISO purchase date. */
@@ -42,12 +44,6 @@ export type ReimbursementMatchResult = {
   /** Charges still (partly) unpaid after every credit: id → remaining CLP. */
   unpaid: Map<number, number>;
 };
-
-function addDaysIso(iso: string, days: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 
 /** Indices (into `amounts`) of a subset summing exactly to `target`, or null. */
 function exactSubset(amounts: readonly number[], target: number): number[] | null {

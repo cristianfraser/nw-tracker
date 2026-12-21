@@ -27,6 +27,7 @@
  * shipping words in the subject from senders no source reads, each reported once as a notice of
  * the step (one per sender), never sent and never kept pending.
  */
+import { addDaysIso, chileDayOf } from "nw-tracker-contracts/formats/dates";
 import fs from "node:fs";
 import { purchaseShipmentsKind, type PurchaseShipmentsApplyDetails, type PurchaseShipmentsPayload } from "nw-tracker-contracts";
 import { withMailSession, type MailSession } from "../email/imapSession.js";
@@ -50,10 +51,6 @@ const UNREAD_BOOTSTRAP_DAYS = 30;
 
 type Source = (typeof SHIPMENT_MAIL_SOURCES)[number];
 type Decoded = { mail: ArchivedMail; payload: PurchaseShipmentsPayload };
-
-function chileToday(): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" }).format(new Date());
-}
 
 const describe = (p: PurchaseShipmentsPayload) =>
   `${p.sent_at_chile} ${p.store} ${p.order_key}${p.status ? ` ${p.status}` : ""}: ` +
@@ -138,10 +135,8 @@ async function streamMain(session: MailSession): Promise<number> {
 
 /** `--days=N`: a window read, sent mail by mail; no cursor or pending. */
 async function windowMain(session: MailSession, days: number): Promise<number> {
-  const toYmd = chileToday();
-  const from = new Date(`${toYmd}T00:00:00Z`);
-  from.setUTCDate(from.getUTCDate() - days);
-  const fromYmd = from.toISOString().slice(0, 10);
+  const toYmd = chileDayOf(new Date());
+  const fromYmd = addDaysIso(toYmd, -days);
 
   let failed = 0;
   const problems: string[] = [];

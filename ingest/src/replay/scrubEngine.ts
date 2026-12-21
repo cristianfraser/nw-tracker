@@ -9,6 +9,7 @@
  * family is read from a leaf (dot-grouped, decimal comma, padded width and sign character), the
  * number is drawn fresh; equal real identifiers map to equal synthetic ones by first-seen order.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 
 /** A seeded source of numbers in [0, 1). */
 export type Rng = () => number;
@@ -149,16 +150,8 @@ function drawDigits(rng: Rng, n: number): string {
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
-/** `YYYY-MM-DD` + `days`. */
-export function addDays(iso: string, days: number): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!m) throw new Error(`addDays: not an ISO day «${iso}»`);
-  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + days));
-  return d.toISOString().slice(0, 10);
-}
-
 export function drawDay(rng: Rng): string {
-  return addDays(WINDOW_START, drawInt(rng, 0, WINDOW_DAYS - 1));
+  return addDaysIso(WINDOW_START, drawInt(rng, 0, WINDOW_DAYS - 1));
 }
 
 /** An ISO day rendered in `format`; the time formats draw a time of day. */

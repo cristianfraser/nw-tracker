@@ -34,6 +34,7 @@
  * them with the broker's withdrawal request and books the transfer and its fee
  * (`--issuer=wires` runs only these).
  */
+import { addDaysIso, chileDayOf } from "nw-tracker-contracts/formats/dates";
 import fs from "node:fs";
 import {
   bankAccountTransferNoticesKind,
@@ -59,10 +60,6 @@ const arg = (name: string) => argv.find((a) => a.startsWith(`--${name}=`))?.slic
 
 /** The default window: a stream's bootstrap and `--days`' default. */
 const DEFAULT_DAYS = 21;
-
-function chileToday(): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" }).format(new Date());
-}
 
 /** Movements written from a mail this run (a transfer the bank feed has not listed, a booked wire). */
 let writtenFromMail = 0;
@@ -177,10 +174,8 @@ async function main(session: MailSession): Promise<number> {
 
   const days = Number(arg("days") ?? String(DEFAULT_DAYS));
   if (!Number.isInteger(days) || days < 1) throw new Error(`--days must be a positive integer`);
-  const to = chileToday();
-  const from = new Date(`${to}T00:00:00Z`);
-  from.setUTCDate(from.getUTCDate() - days);
-  const fromYmd = from.toISOString().slice(0, 10);
+  const to = chileDayOf(new Date());
+  const fromYmd = addDaysIso(to, -days);
   let failed = 0;
   for (const source of sources) {
     const file =

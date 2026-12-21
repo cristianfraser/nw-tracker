@@ -11,6 +11,7 @@
  * ({@link cardHasFacturacionProxy}); any other card has no proxy (its cells read «—»;
  * docs/history/card-billing-frame-plan.md decision 7 — a product rule, not a fallback).
  */
+import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { assertFundSeriesClp } from "./fundUnitDaily.js";
@@ -162,14 +163,9 @@ export function priceClpForTickerAt(
   };
 }
 
-function daysBetween(fromYmd: string, toYmd: string): number {
-  const ms = Date.parse(toYmd) - Date.parse(fromYmd);
-  return ms / 86_400_000;
-}
-
 function projectPrice(lastKnownClp: number, lastRealDate: string, targetYmd: string): number {
   const rate = ufYoyAnnualRate() ?? 0.04;
-  const days = daysBetween(lastRealDate, targetYmd);
+  const days = daysBetweenIso(lastRealDate, targetYmd);
   if (days <= 0) return lastKnownClp;
   return lastKnownClp * Math.pow(1 + rate, days / 365);
 }

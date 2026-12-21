@@ -30,6 +30,7 @@
  * start (`uber-trip:<YYYY-MM-DD HH:MM>`, the start of the ride for the 2020–2025 layout, the
  * request time the header prints for the 2025-on layout), which a summary and its receipt share.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { parseChileanNumber, parseUsNumber } from "nw-tracker-contracts";
 import type { ProcessorReceipt, ReceiptCharge, ReceiptTrip } from "nw-tracker-contracts";
 import type { ArchivedMail } from "../email/mailFetcher.js";
@@ -180,17 +181,11 @@ function slashStamp(date: string, time: string, mail: ArchivedMail): string {
   return `20${m[3]}-${pad(Number(m[1]))}-${pad(Number(m[2]))} ${clock(time, mail)}`;
 }
 
-function addDay(ymd: string): string {
-  const d = new Date(`${ymd}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
-}
-
 /** Start and end stamps of a ride printed as a date and two clock times; an end before the start is the next day. */
 function rideStamps(ymd: string, start: string, end: string | null): { started: string; ended: string | null } {
   const started = `${ymd} ${start}`;
   if (end == null) return { started, ended: null };
-  return { started, ended: end < start ? `${addDay(ymd)} ${end}` : `${ymd} ${end}` };
+  return { started, ended: end < start ? `${addDaysIso(ymd, 1)} ${end}` : `${ymd} ${end}` };
 }
 
 // ─── Shared reading ──────────────────────────────────────────────────────────
@@ -423,7 +418,7 @@ function readRide(t: string, mail: ArchivedMail): Ride & { layout: "receipt#" | 
     if (ride) {
       const start = clock(ride[3]!, mail);
       // The ride starts after the request: a start «before» it is past midnight.
-      return { layout: "header", ymd: start < requested ? addDay(ymd) : ymd, start, end: clock(ride[5]!, mail), from: ride[4]!, to: ride[6]!, km: Number(ride[2]), product: ride[1]! };
+      return { layout: "header", ymd: start < requested ? addDaysIso(ymd, 1) : ymd, start, end: clock(ride[5]!, mail), from: ride[4]!, to: ride[6]!, km: Number(ride[2]), product: ride[1]! };
     }
     return { layout: "header", ymd, start: requested, end: null, from: null, to: null, km: null, product: null };
   }

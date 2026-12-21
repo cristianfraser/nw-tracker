@@ -4,6 +4,7 @@
  *
  * Env: `BCENTRAL_EMAIL`, `BCENTRAL_PASSWORD` (repo-root `.env`).
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { BCENTRAL_IPC_FOOD_FIRST_MONTH, BCENTRAL_IPC_FOOD_SERIES, BCENTRAL_IPC_SERIES, BCENTRAL_SERIES } from "./bcentralSeries.js";
 import {
   nextIpcMonth,
@@ -88,14 +89,6 @@ export function bcentralIndexDateToYmd(indexDateString: string): string | null {
   const y = Number(m[3]);
   if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
   return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-}
-
-function addCalendarDaysIso(ymd: string, delta: number): string {
-  const p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
-  if (!p) return ymd;
-  const t = Date.UTC(Number(p[1]), Number(p[2]) - 1, Number(p[3]) + delta, 12, 0, 0, 0);
-  const d = new Date(t);
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 }
 
 function buildUrl(creds: BcentralCredentials, params: Record<string, string>): string {
@@ -185,7 +178,7 @@ async function fetchSeriesAfterYmd(
   lastYmd: string,
   lastdateYmd: string
 ): Promise<{ date: string; value: number }[]> {
-  const firstdate = addCalendarDaysIso(lastYmd, 1);
+  const firstdate = addDaysIso(lastYmd, 1);
   if (firstdate.localeCompare(lastdateYmd) > 0) return [];
   return fetchBcentralSeries(creds, timeseries, firstdate, lastdateYmd);
 }

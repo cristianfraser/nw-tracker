@@ -1,3 +1,4 @@
+import { sqliteUtcText } from "./sqliteUtc.js";
 import type {
   AppMessageDto,
   AppMessageKind,
@@ -313,11 +314,6 @@ export const APP_MESSAGE_LOG_RETENTION_DAYS = 30;
  */
 export const APP_MESSAGE_NOTIFICATION_RETENTION_DAYS = 180;
 
-/** `datetime('now')` format, UTC — what `created_at` holds. */
-function sqliteUtc(d: Date): string {
-  return d.toISOString().slice(0, 19).replace("T", " ");
-}
-
 /**
  * Deletes old messages: `log` rows older than {@link APP_MESSAGE_LOG_RETENTION_DAYS} and
  * notifications older than {@link APP_MESSAGE_NOTIFICATION_RETENTION_DAYS} (by `created_at`) that
@@ -331,8 +327,8 @@ function sqliteUtc(d: Date): string {
  */
 export function pruneAppMessages(now: Date = new Date()): { logs: number; notifications: number } {
   const day = 24 * 60 * 60_000;
-  const logCutoff = sqliteUtc(new Date(now.getTime() - APP_MESSAGE_LOG_RETENTION_DAYS * day));
-  const notificationCutoff = sqliteUtc(new Date(now.getTime() - APP_MESSAGE_NOTIFICATION_RETENTION_DAYS * day));
+  const logCutoff = sqliteUtcText(new Date(now.getTime() - APP_MESSAGE_LOG_RETENTION_DAYS * day));
+  const notificationCutoff = sqliteUtcText(new Date(now.getTime() - APP_MESSAGE_NOTIFICATION_RETENTION_DAYS * day));
   return db.transaction(() => {
     const logs = db
       .prepare(`DELETE FROM app_messages WHERE kind = 'log' AND created_at < ?`)

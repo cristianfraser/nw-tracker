@@ -24,6 +24,7 @@
  * Senders are personal data: they come from `cfraser/hoa-mail.json`
  * (`{ "senders": [{ "from": "<address>", "provider": "<slug>" }] }`), never from code.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import fs from "node:fs";
 import path from "node:path";
 import type { ArchivedMail } from "../email/mailFetcher.js";
@@ -63,12 +64,6 @@ export function subjectMonth(subject: string): { month: number; year: number | n
     return { month, year: m[2] ? Number(m[2]) : null };
   }
   return null;
-}
-
-function addDays(iso: string, n: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
 }
 
 function lastDayOfMonth(year: number, month0: number): string {
@@ -114,10 +109,10 @@ export function decodeHoaStatement(mail: ArchivedMail, provider: string): Decode
   const notes = (mail.attachments ?? []).filter((a) => HOA_NOTES_PDF.test(a.filename));
   if (notes.length > 1) throw new Error(`expected at most one COMENTARIOS PDF, found ${notes.length}`);
   const printed = notes[0]?.text.match(LAST_PAY_DAY);
-  let due = addDays(issued, Number(term[1]));
+  let due = addDaysIso(issued, Number(term[1]));
   if (printed) {
     due = `${printed[3]}-${printed[2]}-${printed[1]}`;
-    if (due < issued || due > addDays(issued, LAST_PAY_DAY_MAX_DAYS)) {
+    if (due < issued || due > addDaysIso(issued, LAST_PAY_DAY_MAX_DAYS)) {
       throw new Error(`COMENTARIOS.pdf: last day to pay ${due} is not within ${LAST_PAY_DAY_MAX_DAYS} days of the statement date ${issued}`);
     }
   }

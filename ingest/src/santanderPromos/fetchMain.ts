@@ -9,6 +9,7 @@
  * `promo: null` (nothing is stored). A bot wall or a promotion with no date the parser reads fails
  * the step, never retried; the atom declares that failure quiet (logged, no notification).
  */
+import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import path from "node:path";
 import { cardPromotionsKind, type CardPromotionsApplyDetails, type CardPromotionsPayload } from "nw-tracker-contracts";
 import { runStampNow } from "../capture.js";
@@ -25,11 +26,6 @@ import { readSantanderPromoPage, SANTANDER_PROMO_URL } from "./read.js";
 process.on("SIGTERM", () => process.exit(143));
 
 const dryRun = process.argv.slice(2).includes("--dry-run");
-
-/** The Chile day of an instant (`YYYY-MM-DD`). */
-function chileDay(at: Date): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Santiago" }).format(at);
-}
 
 /** Where a failed run's files are, for the failure message that reaches the step report. */
 function traceNote(trace: TraceWriter | null): string {
@@ -55,7 +51,7 @@ async function run(trace: TraceWriter | null): Promise<number> {
   const client = ingestClient();
   const readAt = new Date();
   const page = await readSantanderPromoPage(trace);
-  const readDay = chileDay(readAt);
+  const readDay = chileDayOf(readAt);
   let promo = page.html == null ? null : parsePromoPage(page.html, readDay);
   if (page.html == null) log("the promotion page is gone or sends the visitor elsewhere: no promotion");
   if (promo && promoEnded(promo, readDay)) {

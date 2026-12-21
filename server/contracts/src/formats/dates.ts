@@ -1,7 +1,7 @@
 /**
  * Calendar days as `YYYY-MM-DD` strings: validation, the printed dd/mm/yy forms, and day
  * arithmetic. Days are calendar days (UTC arithmetic on the date, no time zone): a Chile day is
- * already a calendar day once it is a string. Everything throws on a malformed day — a bad date is
+ * already a calendar day once it is a string, and `chileDayOf` is what makes it one. Everything throws on a malformed day — a bad date is
  * a parser or data problem, never a distance of «999 days».
  */
 
@@ -54,6 +54,14 @@ export function isoDayNumber(ymd: string): number {
 export function addDaysIso(ymd: string, days: number): string {
   if (!Number.isInteger(days)) throw new Error(`addDaysIso: ${days} is not a whole number of days`);
   return new Date((isoDayNumber(ymd) + days) * MS_PER_DAY).toISOString().slice(0, 10);
+}
+
+/** Built once: a formatter costs far more than a format. */
+const CHILE_DAY_FORMAT = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** The Chile calendar day (`YYYY-MM-DD`) of an instant; throws on an invalid `Date`. */
+export function chileDayOf(at: Date): string {
+  return requireIsoDate(CHILE_DAY_FORMAT.format(at), "Chile day");
 }
 
 /** Calendar days from `fromYmd` to `toYmd`: positive when `toYmd` is later. */

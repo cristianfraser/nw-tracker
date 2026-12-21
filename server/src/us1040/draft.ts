@@ -45,6 +45,7 @@
  * positions (flagged); the state return (no state withholding on the stubs: a job in a state
  * without income tax).
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { roundToCurrency, sumInCurrency } from "../displayUnits.js";
 import { chileWallClockNow } from "../chileDate.js";
 import { db } from "../db.js";
@@ -419,7 +420,7 @@ function composeDraft(taxYear: number, todayYmd: string, memo: Map<number, F1040
   const statement = dual
     ? dualStatusStatement(
         residency.from!,
-        usDualStatusDividendItems({ fromYmd: `${taxYear}-01-01`, throughYmd: addDays(residency.from!, -1) }),
+        usDualStatusDividendItems({ fromYmd: `${taxYear}-01-01`, throughYmd: addDaysIso(residency.from!, -1) }),
         usDividendWithholdingRateForChileanResident
       )
     : null;
@@ -590,12 +591,6 @@ function composeDraft(taxYear: number, todayYmd: string, memo: Map<number, F1040
 /** The last day the year's rates are read through: the year's end, or today in an open year. */
 function lastDayRead(todayYmd: string, yearEnd: string): string {
   return todayYmd < yearEnd ? todayYmd : yearEnd;
-}
-
-function addDays(ymd: string, n: number): string {
-  const d = new Date(`${ymd}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
 }
 
 /**

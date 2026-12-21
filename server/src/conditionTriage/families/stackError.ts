@@ -6,6 +6,7 @@
  * when it was last seen. A failure with no stored error, or whose stack has no frame here, is left to
  * the «no coded rule fits» finding.
  */
+import { dateFromSqliteUtc } from "../../sqliteUtc.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -87,15 +88,10 @@ export function inRepoStackFrames(stack: string, exists: (repoPath: string) => b
   return out;
 }
 
-/** `YYYY-MM-DD HH:MM:SS` (UTC, SQLite's) as an ISO instant, the jobs table's format. */
-function sqliteUtcToIso(at: string): string {
-  return new Date(`${at.replace(" ", "T")}Z`).toISOString();
-}
-
 /** The queue jobs running at `lastSeen` (UTC, SQLite's format), when the error is a `SQLITE_BUSY` (the write lock was held). */
 export function runningJobsAtBusyError(error: StoredError): RunningJob[] {
   if (!error.error_class.endsWith("[SQLITE_BUSY]")) return [];
-  const at = sqliteUtcToIso(error.last_seen);
+  const at = dateFromSqliteUtc(error.last_seen).toISOString();
   return db
     .prepare(
       `SELECT id, kind, started_at FROM jobs

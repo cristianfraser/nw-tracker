@@ -12,6 +12,7 @@
  * Inherently New York rules (off-hours trading, the forex day, the Risky Norris proxy) ask the
  * engine about {@link NYSE}; nothing else branches on a market id.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { db, dbTransactionEpoch } from "./db.js";
 import { dbWriteCount } from "./dbWriteCounter.js";
 import { isPublicHolidayIn, isWeekendYmd } from "./marketHolidays.js";
@@ -322,15 +323,11 @@ export function isMarketTradingDay(id: MarketId, ymd: string): boolean {
   return marketSessionTimes(id, ymd) != null;
 }
 
-function stepDays(ymd: string, n: number): string {
-  return new Date(Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10)) + n)).toISOString().slice(0, 10);
-}
-
 /** The market's trading day strictly before `ymd`, null when none within `maxSteps` days. */
 export function priorMarketSessionYmd(id: MarketId, ymd: string, maxSteps = 14): string | null {
   let cur = ymd;
   for (let i = 0; i < maxSteps; i++) {
-    cur = stepDays(cur, -1);
+    cur = addDaysIso(cur, -1);
     if (isMarketTradingDay(id, cur)) return cur;
   }
   return null;
@@ -340,7 +337,7 @@ export function priorMarketSessionYmd(id: MarketId, ymd: string, maxSteps = 14):
 export function nextMarketSessionYmd(id: MarketId, ymd: string, maxSteps = 14): string | null {
   let cur = ymd;
   for (let i = 0; i < maxSteps; i++) {
-    cur = stepDays(cur, 1);
+    cur = addDaysIso(cur, 1);
     if (isMarketTradingDay(id, cur)) return cur;
   }
   return null;

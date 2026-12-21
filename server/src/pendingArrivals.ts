@@ -29,6 +29,7 @@
  *   days past it one notification is raised (condition key `pending-arrival:<id>`), resolved when
  *   the arrival lands or is cancelled.
  */
+import { chileDayOfSqliteUtc } from "./sqliteUtc.js";
 import { minorAmountSql } from "./moneySql.js";
 import type { BrokerNotification, PendingArrivalsApplyReport } from "nw-tracker-contracts";
 import type { Money, PendingArrivalDto, PendingArrivalSource } from "nw-tracker-contracts/dto";
@@ -470,10 +471,7 @@ export function listLandedArrivals(from: string, to: string): { arrivals: Landed
     .prepare(`SELECT resolved_at FROM pending_arrivals WHERE state = 'landed' AND landed_movement_id IS NULL`)
     .all() as { resolved_at: string }[];
   const n = unmoored.filter((r) => {
-    // `datetime('now')`: UTC, «YYYY-MM-DD HH:MM:SS».
-    const at = new Date(`${r.resolved_at.replace(" ", "T")}Z`);
-    if (Number.isNaN(at.getTime())) throw new Error(`pending arrival: resolved_at «${r.resolved_at}» is not a UTC datetime`);
-    const day = chileWallClockAt(at).ymd;
+    const day = chileDayOfSqliteUtc(r.resolved_at);
     return day >= from && day <= to;
   }).length;
   return {

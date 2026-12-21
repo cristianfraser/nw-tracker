@@ -8,6 +8,7 @@
  * kind automatically, which only the user turns on; the first Undo, unconfirmed fix or failed live
  * proof sends it back to asking.
  */
+import { sqliteUtcText, dateFromSqliteUtc, chileDayOfSqliteUtc } from "../sqliteUtc.js";
 import { TRIAGE_FIX_PATTERNS, type TriageFixPattern, type TriageFixPatternPatchInput, type TriageOption } from "nw-tracker-contracts/requests/conditionFindings";
 import { isFactAction, optionProofCloses } from "nw-tracker-contracts/triageActions";
 import type { ConditionAutoFixesResponse, ConditionFindingDto, TriageFixPatternDto } from "nw-tracker-contracts/dto";
@@ -196,7 +197,7 @@ function readsAfter(key: string, since: string): { mismatch: boolean }[] {
 
 /** Applied `days` days or more before `now` (`applied_at` is SQLite UTC). */
 function appliedDaysAgo(appliedAt: string, now: Date, days: number): boolean {
-  return now.getTime() - new Date(`${appliedAt.replace(" ", "T")}Z`).getTime() >= days * 86_400_000;
+  return now.getTime() - dateFromSqliteUtc(appliedAt).getTime() >= days * 86_400_000;
 }
 
 /**
@@ -246,11 +247,11 @@ export function settleFixOutcomes(now: Date = new Date()): void {
 /** Automatic fixes applied this Chile day (`applied_at` is SQLite UTC). */
 function autoFixesToday(now: Date): number {
   const today = chileWallClockAt(now).ymd;
-  const since = new Date(now.getTime() - 36 * 3_600_000).toISOString().slice(0, 19).replace("T", " ");
+  const since = sqliteUtcText(new Date(now.getTime() - 36 * 3_600_000));
   const rows = db
     .prepare(`SELECT applied_at FROM condition_findings WHERE applied_by = 'auto' AND applied_at >= ?`)
     .all(since) as { applied_at: string }[];
-  return rows.filter((r) => chileWallClockAt(new Date(`${r.applied_at.replace(" ", "T")}Z`)).ymd === today).length;
+  return rows.filter((r) => chileDayOfSqliteUtc(r.applied_at) === today).length;
 }
 
 export type AutoApplyDecision = { apply: true; option: TriageOption } | { apply: false; why: string };

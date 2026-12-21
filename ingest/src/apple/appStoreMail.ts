@@ -12,6 +12,7 @@
  * Anything the decoder does not recognise throws: a template change must surface, never become
  * a guessed amount.
  */
+import { addDaysIso, chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { parseUsNumber } from "nw-tracker-contracts";
 import fs from "node:fs";
 import path from "node:path";
@@ -383,10 +384,6 @@ function firstDate(body: string, pattern: string, mailedOn: string): string | nu
   return m ? parseMailDate(m[1]!, mailedOn) : null;
 }
 
-function addDays(iso: string, days: number): string {
-  return new Date(Date.parse(iso) + days * 86_400_000).toISOString().slice(0, 10);
-}
-
 /** «Grindr LLC - XTRA (3 months) - $16.500/3 months starting 25 January 2021» (one line per plan). */
 const RENEWALS_LINE = new RegExp(String.raw`^(.+?) - (.+?) - (\$[\d.,]+)\s*/\s*([\w ]+?) starting ` + DATE_TEXT + "$");
 
@@ -452,7 +449,7 @@ export function decodeAppleSubscriptionNotice(html: string, subject: string, mai
     firstDate(body, String.raw`\$[\d.,]+\s*/\s*[\w ]+?, starting <DATE>`, mailedOn) ??
     firstDate(body, String.raw`[Ss]tarting (?:from |on )?<DATE>`, mailedOn) ??
     firstDate(body, String.raw`renews? (?:on )?<DATE>`, mailedOn) ??
-    (cancelBy ? addDays(cancelBy, 1) : null);
+    (cancelBy ? addDaysIso(cancelBy, 1) : null);
   const expiresOn =
     notice === "expiring"
       ? firstDate(body, String.raw`expires? on <DATE>`, mailedOn) ?? firstDate(body, String.raw` – <DATE>`, mailedOn)
@@ -477,17 +474,12 @@ export function decodeAppleSubscriptionNotice(html: string, subject: string, mai
 
 // ---------------------------------------------------------------------------------------------
 
-/** The Chile calendar day a mail was sent. */
-export function chileDay(dateIso: string): string {
-  return new Date(dateIso).toLocaleDateString("en-CA", { timeZone: "America/Santiago" });
-}
-
 export function appleMailPayload(mail: StagedAppleMail): MerchantPurchaseDocumentPayload {
   const kind = appleMailKind(mail.subject);
   if (kind == null) throw new Error(`Not a receipt or subscription mail: ${JSON.stringify(mail.subject)}`);
   const documents: MerchantPurchaseDocument[] =
     kind === "receipt"
       ? [decodeAppleReceipt(mail.html)]
-      : decodeAppleSubscriptionNotice(mail.html, mail.subject, chileDay(mail.date));
+      : decodeAppleSubscriptionNotice(mail.html, mail.subject, chileDayOf(new Date(mail.date)));
   return { merchant: APPLE_MERCHANT, documents };
 }

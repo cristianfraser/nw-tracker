@@ -7,6 +7,7 @@
  * of a series that holds two. Readers built for peso series ({@link assertFundSeriesClp}) refuse a
  * series in another currency; the holding price (`holdingPrices.ts`) prices a fund in its own.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { db } from "./db.js";
 import { dbStateMemo } from "./dbStateMemo.js";
 import { isLoadedCurrency } from "./displayUnits.js";
@@ -96,14 +97,6 @@ export function writeFundUnitSeriesRows(opts: {
   return n;
 }
 
-export function ymdAddDays(ymd: string, deltaDays: number): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
-  if (!m) throw new Error(`Invalid YYYY-MM-DD: ${ymd}`);
-  const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + deltaDays, 12, 0, 0, 0);
-  const d = new Date(t);
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
-}
-
 function latestFundUnitRowAnyCurrency(seriesKey: string): { day: string; unit_value: number } | null {
   const r = db
     .prepare(`SELECT day, unit_value FROM fund_unit_daily WHERE series_key = ? ORDER BY day DESC LIMIT 1`)
@@ -159,7 +152,7 @@ export function fillFundUnitDailyCalendarGap(opts: {
      ON CONFLICT(series_key, day) DO NOTHING`
   );
   let n = 0;
-  let d = ymdAddDays(opts.fromDayExclusive, 1);
+  let d = addDaysIso(opts.fromDayExclusive, 1);
   while (d < opts.toDayExclusive) {
     if (!opts.dryRun) {
       const r = ins.run(opts.seriesKey, d, opts.unitValueClp, currency, opts.note);
@@ -167,7 +160,7 @@ export function fillFundUnitDailyCalendarGap(opts: {
     } else {
       n += 1;
     }
-    d = ymdAddDays(d, 1);
+    d = addDaysIso(d, 1);
   }
   return n;
 }

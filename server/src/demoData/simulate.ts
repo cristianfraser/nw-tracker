@@ -4,6 +4,7 @@
  * documents are rendered from (`render.ts`) and the writers apply (`apply.ts`). It keeps every
  * balance itself and fails when one would go negative — a demo that overdraws is a story bug.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import {
   AFC_ACCOUNT_RATE_PCT,
   AFC_RATES_PCT,
@@ -35,7 +36,6 @@ import { isWheelSaleMonth, pickWheelUnderlying, planWheelTrade, wheelOutcome, wh
 import { isChileBusinessDay, nextChileBusinessDayYmd, priorChileBusinessDayYmd } from "../marketHolidays.js";
 import { demoBoardLot, demoTickerFirstUse, type MarketReader } from "./market.js";
 import {
-  addDays,
   addMonths,
   BTC_TICKER,
   daysInMonth,
@@ -1433,7 +1433,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
     const available = (day: Ymd) => onHand(day) + Math.max(0, book.lowestFrom("checkingUsd", day)) * market.fx(day) * 0.99 - upcomingCashNeeds(month);
     const halfMillions = (clp: number) => Math.floor(clp / 500_000) * 500_000;
     const place = (day: Ymd, wanted: number, note: string) => {
-      const maturity = firstBusinessDayOnOrAfter(addDays(day, cfg.termDays));
+      const maturity = firstBusinessDayOnOrAfter(addDaysIso(day, cfg.termDays));
       if (monthOf(maturity) > cfg.to || wanted < 1_000_000) return;
       // What checking keeps beside the deposit: its own band with the fund, the cushion without.
       const keep = savingsClpOn(month) ? CHECKING_BAND.low * trailingExpense() : cushion();
@@ -1825,7 +1825,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
         if (o.cuotas && o.cuotas > 1) cardPlan(key, day, o.label, o.category, o.clp, o.cuotas);
         else cardPurchase({ card: key, date: day, merchant: o.label, category: o.category, currency: "clp", amount: o.clp });
       }
-      if (o.usd) cardPurchase({ card: key, date: addDays(day, 1), merchant: o.label, category: o.category, currency: "usd", amount: o.usd });
+      if (o.usd) cardPurchase({ card: key, date: addDaysIso(day, 1), merchant: o.label, category: o.category, currency: "usd", amount: o.usd });
     }
 
     /* ---------- card closes and payments ---------- */
@@ -2085,7 +2085,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
           }
         }
         book.transfer({ from: "brokerUsd", to: "checkingUsd", date: day, usd, flowKind: null, note: "Broker|retiro a cuenta USD" });
-        sellUsd(addDays(day, 1), usdFree(addDays(day, 1)) - (f.mode === "free" ? 500 : 0));
+        sellUsd(addDaysIso(day, 1), usdFree(addDaysIso(day, 1)) - (f.mode === "free" ? 500 : 0));
       }
       // The cushion band. With the fund: next month's known needs leave it for checking, checking is
       // topped up to its target when below its low and trimmed to it when above its high (the excess
@@ -2282,7 +2282,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
       if (s.facturado <= 0) continue;
       if (card.issuer === "lonestar") {
         let payDay = s.payBy;
-        while (!isMarketTradingDay(NYSE, payDay)) payDay = addDays(payDay, -1);
+        while (!isMarketTradingDay(NYSE, payDay)) payDay = addDaysIso(payDay, -1);
         if (payDay > today) continue;
         book.transfer({ from: "usChecking", to: `card:${card.key}`, date: payDay, usd: s.facturado, flowKind: "pago_tarjeta", note: `Autopay ${card.displayName}` });
         st.paid.usd = { amount: s.facturado, date: payDay, viaDivisas: false };
@@ -2290,7 +2290,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
       }
       if (card.issuer === "euronova") {
         let payDay = s.payBy;
-        while (!isMarketTradingDay(NYSE, payDay)) payDay = addDays(payDay, -1);
+        while (!isMarketTradingDay(NYSE, payDay)) payDay = addDaysIso(payDay, -1);
         if (payDay > today) continue;
         const usd = cents(s.facturado * market.eurUsd(payDay) * (1 + US!.europe!.autopayMarkup));
         book.transfer({
@@ -2305,7 +2305,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
         st.paid[s.currency] = { amount: s.facturado, date: payDay, viaDivisas: false };
         continue;
       }
-      const payDay = businessDayOnOrBefore(addDays(s.payBy, -2));
+      const payDay = businessDayOnOrBefore(addDaysIso(s.payBy, -2));
       if (payDay > today) continue;
       if (s.currency === "clp") { // convention-ok: the demo story's money is in pesos and dollars
         ensureClp(payDay, s.facturado);
@@ -2331,7 +2331,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
     if (close > today) return;
     // The US card's yearly fee, billed in the cycle of the month it opened.
     if (card.annualFeeUsd && month > card.from && Number(month.slice(5, 7)) === Number(card.from.slice(5, 7))) {
-      const day = addDays(close, -1);
+      const day = addDaysIso(close, -1);
       catByMerchant.set(US_CARD_ANNUAL_FEE, "bills");
       const list = st.pendingByClose.get(close) ?? [];
       list.push({ card: card.key, date: day, merchant: US_CARD_ANNUAL_FEE, category: "bills", currency: "usd", amount: card.annualFeeUsd, fee: true });
@@ -2440,7 +2440,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
     };
     const usBusinessDayOnOrAfter = (d: Ymd) => {
       let x = d;
-      while (!isMarketTradingDay(NYSE, x)) x = addDays(x, 1);
+      while (!isMarketTradingDay(NYSE, x)) x = addDaysIso(x, 1);
       return x;
     };
     const grown = (usd: number, day: Ymd) => usd * austinIndex(day);
@@ -2470,7 +2470,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
       const result = usF1040Settlement(taxYear);
       if (result != null) {
         const filedOn = usBusinessDayOnOrAfter(ymd(month, 8));
-        const settledOn = result > 0 ? usBusinessDayOnOrAfter(ymd(month, 15)) : usBusinessDayOnOrAfter(addDays(filedOn, 21));
+        const settledOn = result > 0 ? usBusinessDayOnOrAfter(ymd(month, 15)) : usBusinessDayOnOrAfter(addDaysIso(filedOn, 21));
         usAprilSettlements.set(taxYear, { usd: result, filedOn, settledOn });
         if (result > 0) usBill(settledOn, US_IRS_PAYMENT, "taxes", result, true);
         else if (result < 0 && settledOn <= today) {
@@ -2592,7 +2592,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
       };
       if (month >= eu.subscription.from) euSpend(ymd(month, eu.subscription.day), eu.subscription.merchant, eu.subscription.category, eu.subscription.eur, false);
       for (const stay of eu.stays) {
-        for (let d = stay.from; d <= stay.to; d = addDays(d, 1)) {
+        for (let d = stay.from; d <= stay.to; d = addDaysIso(d, 1)) {
           if (monthOf(d) !== month) continue;
           for (const x of stay.merchants) if (rs.chance(x.perDay)) euSpend(d, x.name, x.category, x.ticket * rs.jitter(1, 0.35), true);
         }

@@ -16,6 +16,7 @@
  * starts the next calendar day (Sunday night into Monday, Thursday night into Friday); one into
  * a later day (Friday night, the night before a holiday) is not a session.
  */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { noteLiveTickerRead, setCacheKeyVariantPinner, setCacheKeyVariantProvider } from "./cacheDependencies.js";
 import { deploymentProfile } from "./config.js";
@@ -119,11 +120,6 @@ export const OFF_HOURS_KEY_SUFFIX = "|oh:1";
 setCacheKeyVariantProvider(() => (offHoursVariantActive() ? OFF_HOURS_KEY_SUFFIX : ""));
 setCacheKeyVariantPinner((suffix, fn) => variantPin.run(suffix === OFF_HOURS_KEY_SUFFIX, fn));
 
-function addDaysYmd(ymd: string, days: number): string {
-  const [y, m, d] = ymd.split("-").map(Number);
-  return new Date(Date.UTC(y!, m! - 1, d! + days)).toISOString().slice(0, 10);
-}
-
 /**
  * The NYSE off-hours session an instant falls in, with the trade date it counts toward, or null
  * (the regular session, the weekend, a holiday). Pre- and post-market belong to their
@@ -134,7 +130,7 @@ export function nyseOffHoursSessionAt(at: Date): { session: OffHoursSession; ses
   const minutes = ny.hour * 60 + ny.minute;
   if (minutes >= 20 * 60) {
     const next = nextMarketSessionYmd(NYSE, ny.ymd);
-    return next != null && next === addDaysYmd(ny.ymd, 1) ? { session: "overnight", sessionYmd: next } : null;
+    return next != null && next === addDaysIso(ny.ymd, 1) ? { session: "overnight", sessionYmd: next } : null;
   }
   const times = marketSessionTimes(NYSE, ny.ymd);
   if (times == null) return null;
