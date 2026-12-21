@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentPropsWithRef } from "react";
 import { cn } from "../../cn";
 import { clockFace, clockTooltipLines, shownClocks } from "../../dashboardClocks";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
@@ -127,7 +127,15 @@ function DashboardClock({ clock, now, as: Item = "li" }: { clock: DashboardClock
   const lines = clockTooltipLines(clock, now, clockFormat, t);
   // A clock's reading for a screen reader: the city, its offset and time, then (described) the tooltip.
   const body = (
-    <ClockBody label={face.label} time={face.time} half={face.half} hands={face.hands} offset={face.offset} slot={Item === "span"} />
+    <ClockBody
+      label={face.label}
+      time={face.time}
+      half={face.half}
+      hands={face.hands}
+      offset={face.offset}
+      slot={Item === "span"}
+      tabIndex={0}
+    />
   );
   return (
     <Item className={cn(styles.clock, face.dimmed && styles.dimmed)}>
@@ -149,7 +157,11 @@ function DashboardClock({ clock, now, as: Item = "li" }: { clock: DashboardClock
   );
 }
 
-/** A clock's face: the analog dial, then the city over the time (`slot`: in a marquee, its width held while it scrolls). */
+/**
+ * A clock's face: the analog dial, then the city over the time (`slot`: in a marquee, its width held
+ * while it scrolls). The rest of its props (a `Tooltip`'s ref, handlers, `tabIndex`, …) go on its
+ * root element, so it can be a tooltip's trigger.
+ */
 function ClockBody({
   label,
   time,
@@ -157,7 +169,8 @@ function ClockBody({
   hands,
   offset,
   slot = false,
-}: Pick<ClockFace, "label" | "time" | "half" | "hands" | "offset"> & { slot?: boolean }) {
+  ...trigger
+}: Pick<ClockFace, "label" | "time" | "half" | "hands" | "offset"> & { slot?: boolean } & Omit<ComponentPropsWithRef<"span">, "slot">) {
   const { t } = useTranslation();
   const reading = (
     <span className={cn("mono", styles.time)}>
@@ -166,7 +179,7 @@ function ClockBody({
     </span>
   );
   return (
-    <span className={styles.face}>
+    <span {...trigger} className={styles.face}>
       <AnalogFace hands={hands} />
       <span className={styles.reading}>
         <span className={styles.head}>
