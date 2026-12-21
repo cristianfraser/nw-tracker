@@ -6,7 +6,7 @@ import type { TriageTier } from "nw-tracker-contracts/requests/conditionFindings
 import { db } from "../db.js";
 import { chileWallClockAt } from "../chileDate.js";
 import { conditionTriageTier } from "./families/index.js";
-import { blockingQuestionsUnanswered, failedAttemptsOfEpisode, latestFindingOfEpisode, openEpisodes } from "./findings.js";
+import { blockingQuestionsUnanswered, failedAttemptsOfEpisode, lastSkippedAtOfEpisode, latestFindingOfEpisode, openEpisodes } from "./findings.js";
 
 /** At most this many conditions per job that may reach the model (tier `synthetic`), newest notification first. */
 export const MAX_CONDITIONS_PER_JOB = 5;
@@ -40,6 +40,8 @@ export type PickInputs = {
   /** The newest answer or note the user wrote on each key (`created_at`). */
   latestAnswerAt: ReadonlyMap<string, string>;
   failedAttempts: ReadonlyMap<number, number>;
+  /** When a job last took each open episode up and skipped it (the shadow period sends nothing and stores no finding). */
+  lastSkippedAt: ReadonlyMap<number, string>;
   todayYmd: string;
   /** Keys asked for by hand («Investigate now»): taken first, whatever their finding says. */
   manualKeys: readonly string[];
@@ -62,7 +64,8 @@ function dueAgain(c: PickCondition, f: PickFinding, latestAnswerAt: string | und
 /**
  * The conditions a job takes up: those asked for by hand first, then the `rules`-tier ones due
  * (at most {@link MAX_RULES_CONDITIONS_PER_JOB}), then the `synthetic` ones due (at most
- * {@link MAX_CONDITIONS_PER_JOB}), each newest notification first. A key asked for by hand is never
+ * {@link MAX_CONDITIONS_PER_JOB}), each newest notification first, those already skipped after the
+ * rest and longest ago first, so the cap never holds on to the same ones. A key asked for by hand is never
  * dropped, but counts toward its tier's cap. A `none`-tier condition is never taken.
  */
 export function pickConditionsToTriage(inputs: PickInputs): Picked[] {
@@ -70,17 +73,18 @@ export function pickConditionsToTriage(inputs: PickInputs): Picked[] {
   const rules: Picked[] = [];
   const synthetic: Picked[] = [];
   const taken = new Set<string>();
-  const byNewest = [...inputs.open].sort((a, b) => b.newest_message_id - a.newest_message_id);
+  const skippedAt = (c: PickCondition) => inputs.lastSkippedAt.get(c.episode_message_id) ?? "";
+  const inTurn = [...inputs.open].sort((a, b) => skippedAt(a).localeCompare(skippedAt(b)) || b.newest_message_id - a.newest_message_id);
   const bucket = (tier: Exclude<TriageTier, "none">) => (tier === "rules" ? rules : synthetic);
   const counted = (tier: Exclude<TriageTier, "none">) => bucket(tier).length + manual.filter((p) => p.tier === tier).length;
   const cap = (tier: Exclude<TriageTier, "none">) => (tier === "rules" ? MAX_RULES_CONDITIONS_PER_JOB : MAX_CONDITIONS_PER_JOB);
   for (const key of inputs.manualKeys) {
-    const c = byNewest.find((o) => o.key === key);
+    const c = inTurn.find((o) => o.key === key);
     if (!c || taken.has(key) || c.tier === "none") continue;
     manual.push({ ...c, reason: "manual" });
     taken.add(key);
   }
-  for (const c of byNewest) {
+  for (const c of inTurn) {
     const tier = c.tier;
     if (tier === "none" || taken.has(c.key)) continue;
     if ((inputs.failedAttempts.get(c.episode_message_id) ?? 0) >= MAX_FAILED_ATTEMPTS_PER_EPISODE) continue;
@@ -105,6 +109,7 @@ export function loadPickInputs(now: Date, manualKeys: readonly string[] = []): P
     .filter((c) => c.tier !== "none");
   const findings = new Map<number, PickFinding>();
   const failedAttempts = new Map<number, number>();
+  const lastSkippedAt = new Map<number, string>();
   const latestAnswerAt = new Map<string, string>();
   for (const c of open) {
     const f = latestFindingOfEpisode(c.episode_message_id);
@@ -120,8 +125,10 @@ export function loadPickInputs(now: Date, manualKeys: readonly string[] = []): P
       });
     }
     failedAttempts.set(c.episode_message_id, failedAttemptsOfEpisode(c.episode_message_id));
+    const skipped = lastSkippedAtOfEpisode(c.episode_message_id);
+    if (skipped != null) lastSkippedAt.set(c.episode_message_id, skipped);
     const a = db.prepare(`SELECT MAX(created_at) AS at FROM condition_answers WHERE condition_key = ?`).get(c.key) as { at: string | null };
     if (a.at != null) latestAnswerAt.set(c.key, a.at);
   }
-  return { open, findings, latestAnswerAt, failedAttempts, todayYmd: chileWallClockAt(now).ymd, manualKeys };
+  return { open, findings, latestAnswerAt, failedAttempts, lastSkippedAt, todayYmd: chileWallClockAt(now).ymd, manualKeys };
 }

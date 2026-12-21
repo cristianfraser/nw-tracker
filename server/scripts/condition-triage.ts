@@ -76,6 +76,7 @@ async function main(): Promise<void> {
     send: parseEnvFlag("CONDITION_TRIAGE_SEND", process.env.CONDITION_TRIAGE_SEND) ?? false,
     model,
     capMs: 30 * 60_000,
+    childLimitMs: 10 * 60_000,
     heartbeatMs: 60_000,
     log: (line) => console.log(`[condition-triage] ${line}`),
     onClaimed: (jobId) => {

@@ -338,3 +338,12 @@ export function failedAttemptsOfEpisode(episodeMessageId: number): number {
       .get(episodeMessageId) as { n: number }
   ).n;
 }
+
+/** When a job last took the episode up and skipped it, null when none did. */
+export function lastSkippedAtOfEpisode(episodeMessageId: number): string | null {
+  return (
+    db
+      .prepare(`SELECT MAX(created_at) AS at FROM condition_triage_attempts WHERE episode_message_id = ? AND outcome = 'skipped'`)
+      .get(episodeMessageId) as { at: string | null }
+  ).at;
+}

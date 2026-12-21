@@ -43,6 +43,7 @@ const ASK_TICKER = "ZZWQ";
 const REAL_TICKER = "ZZWX";
 const CODE_TICKER = "ZZWC";
 /** A rules-tier family with no coded rule, and an error signature whose stack points at this repository. */
+const HUNG_KEY = "late-document:vitest-triage-hung:cartola:clp:2096-01";
 const RULELESS_KEY = "late-document:vitest-triage-worker:cartola:clp:2096-01";
 const ERROR_HASH = "0f1e2d3c4b5a6978";
 const ERROR_KEY = `error:${ERROR_HASH}`;
@@ -109,6 +110,7 @@ function options(runModel: ModelRunner, send: boolean): WorkerOptions {
     send,
     model: "stub",
     capMs: 10 * 60_000,
+    childLimitMs: 5 * 60_000,
     heartbeatMs: 1_000,
     log: (line: string) => {
       if (process.env.TRIAGE_TEST_LOG === "1") console.log(`[worker] ${line}`);
@@ -264,7 +266,7 @@ afterAll(async () => {
   const ids = (db.prepare(`SELECT id FROM accounts WHERE name LIKE ?`).all(`${PREFIX}%`) as { id: number }[]).map((r) => r.id);
   const ph = ids.map(() => "?").join(", ");
   db.prepare(`DELETE FROM broker_mail_unclassified WHERE condition_key = ?`).run(MAIL_KEY);
-  for (const key of [RULELESS_KEY, ERROR_KEY, MAIL_KEY]) {
+  for (const key of [HUNG_KEY, RULELESS_KEY, ERROR_KEY, MAIL_KEY]) {
     db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key);
     db.prepare(`DELETE FROM condition_triage_attempts WHERE condition_key = ?`).run(key);
   }
@@ -503,6 +505,17 @@ describe("the triage worker", () => {
     expect(findingsOf(key)).toEqual([]);
   });
 
+  it("stops a child past its time limit: that condition's attempt fails and the job completes", { timeout: 60_000 }, async () => {
+    insertAppMessage("notification", "Synthetic document not received", "x", { conditionKey: HUNG_KEY });
+    enqueueConditionTriage({ keys: [HUNG_KEY], manual: true, reason: "vitest hung child" }, new Date());
+    const jobId = await runTriageWorker({ ...options(async () => ({ failure: "not expected" }), false), childLimitMs: 20 });
+    const done = jobResult(jobId ?? 0);
+    expect(done.status).toBe("done");
+    expect(done.result).toContain('"outcome":"failed"');
+    expect(done.result).toContain("was stopped by SIGKILL");
+    expect(findingsOf(HUNG_KEY)).toEqual([]);
+  });
+
   it("asks which listed movement it was, once; the answer makes that one the fix", { timeout: 180_000 }, async () => {
     const stock = account("brokerage_acciones__spy", ASK_TICKER, ASK_TICKER);
     insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 70, currency: "usd", occurredOn: "2025-05-04", unitsDelta: 2, flowKind: "stock_buy" });
@@ -586,6 +599,8 @@ describe("the triage worker", () => {
     );
     expect((await call("POST", `/api/conditions/findings/${local}/disclosure`, { level: "real" })).status).toBe(200);
 
+    // An earlier job failed: a job that only skips (the shadow period) still ends that condition.
+    const failedBefore = insertAppMessage("notification", "Condition triage failed", "x", { conditionKey: "condition-triage" });
     let modelCalls = 0;
     const shadowJob = await runTriageWorker(
       options(async () => {
@@ -597,6 +612,7 @@ describe("the triage worker", () => {
     const shadow = jobResult(shadowJob ?? 0);
     expect(shadow.result).toContain('"outcome":"skipped"');
     expect(shadow.result).toContain("shadow: would investigate with real figures");
+    expect(db.prepare(`SELECT resolved_at FROM app_messages WHERE id = ?`).get(failedBefore)).not.toEqual({ resolved_at: null });
 
     const answer: ModelFinding = {
       verdict: "code_bug",

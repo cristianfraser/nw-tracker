@@ -270,8 +270,9 @@ the others).
   is **not** an `unknown` verdict and stores nothing. It counts as an attempt (§1.5). It becomes a
   failure only when no job has stored a finding for **two Chile days in a row** while conditions
   were waiting. A usage limit on one morning is normal and stays quiet.
-- **Resolution:** the next job that completes with every picked condition answered or not reached
-  resolves the key.
+- **Resolution:** the next job that completes with no condition failed or left without an answer
+  resolves the key. A skipped condition (its episode closed, or the shadow period, which sends
+  nothing) is no failure.
 
 ### 1.7 Two macOS users: real data and the model never share one
 

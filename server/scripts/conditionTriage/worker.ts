@@ -94,6 +94,8 @@ export type WorkerOptions = {
   model: string;
   /** The job's time cap; conditions after it are `not_reached`. */
   capMs: number;
+  /** A child's time limit: one that hangs would hold the job while the worker keeps heartbeating. */
+  childLimitMs: number;
   heartbeatMs: number;
   log: (line: string) => void;
   /** Told the claimed job's id, and null once it is completed: the process's crash handler completes it as failed (`failClaimedJob`). */
@@ -132,13 +134,6 @@ const findingPostSchema = z.object({ id: z.number().int(), auto: z.unknown() }).
 
 // ---------------------------------------------------------------- children
 
-function tsxBinary(): string {
-  const candidates = [path.join(serverDir, "..", "node_modules", ".bin", "tsx"), path.join(serverDir, "node_modules", ".bin", "tsx")];
-  const found = candidates.find((p) => fs.existsSync(p));
-  if (!found) throw new Error(`condition triage: tsx not found (looked in ${candidates.join(", ")})`);
-  return found;
-}
-
 const childResponseSchema = z.union([z.object({ ok: z.literal(true), result: z.unknown() }), z.object({ ok: z.literal(false), error: z.string() })]);
 
 let childCount = 0;
@@ -151,9 +146,13 @@ async function runChild(opts: WorkerOptions, dbFile: string, request: ChildReque
   const res = path.join(work, `child-${process.pid}-${childCount}.res.json`);
   fs.writeFileSync(req, JSON.stringify(request));
   try {
-    const code = await new Promise<number>((resolve, reject) => {
-      const child = spawn(tsxBinary(), [path.join(here, "child.ts"), req, res], {
+    const { code, signal } = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
+      // Node itself with tsx as its loader, not the tsx command: that runs the script in a process
+      // of its own, which would outlive the kill at the limit.
+      const child = spawn(process.execPath, ["--import", "tsx", path.join(here, "child.ts"), req, res], {
         cwd: serverDir,
+        timeout: opts.childLimitMs,
+        killSignal: "SIGKILL",
         // An explicit environment: never the caller's (a test's VITEST, a shell's keys).
         env: {
           PATH: process.env.PATH ?? "/usr/bin:/bin",
@@ -167,8 +166,11 @@ async function runChild(opts: WorkerOptions, dbFile: string, request: ChildReque
         stdio: ["ignore", "inherit", "inherit"],
       });
       child.on("error", reject);
-      child.on("exit", (c) => resolve(c ?? 1));
+      child.on("exit", (c, sig) => resolve({ code: c, signal: sig }));
     });
+    if (signal != null) {
+      throw new Error(`condition triage child (${request.mode}) was stopped by ${signal} (its time limit is ${Math.round(opts.childLimitMs / 1000)} s)`);
+    }
     if (!fs.existsSync(res)) throw new Error(`condition triage child (${request.mode}) exited ${code} without an answer`);
     const out = parseJsonWith(childResponseSchema, fs.readFileSync(res, "utf8"), `child ${request.mode} answer`);
     if (!out.ok) throw new Error(`condition triage child (${request.mode}): ${out.error}`);

@@ -226,8 +226,9 @@ export function onConditionTriageJobComplete(job: JobRow, request: { ok: boolean
     );
     return;
   }
-  const answeredAll = (result?.conditions ?? []).every((c) => c.outcome === "finding" || c.outcome === "not_reached" || c.outcome === "yielded");
-  if (answeredAll) resolveAppMessages(CONDITION_TRIAGE_CONDITION_KEY);
+  // A skipped condition is no failure: its episode closed, or the shadow period sends nothing.
+  const failedSome = (result?.conditions ?? []).some((c) => c.outcome === "failed" || c.outcome === "no_answer");
+  if (!failedSome) resolveAppMessages(CONDITION_TRIAGE_CONDITION_KEY);
 }
 
 /**

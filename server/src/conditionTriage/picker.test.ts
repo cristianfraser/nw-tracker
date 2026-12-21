@@ -10,7 +10,7 @@ import { enqueueConditionTriage, nextConditionTriagePickAtMs } from "./triageQue
 const TODAY = "2096-05-10";
 
 function inputs(over: Partial<PickInputs>): PickInputs {
-  return { open: [], findings: new Map(), latestAnswerAt: new Map(), failedAttempts: new Map(), todayYmd: TODAY, manualKeys: [], ...over };
+  return { open: [], findings: new Map(), latestAnswerAt: new Map(), failedAttempts: new Map(), lastSkippedAt: new Map(), todayYmd: TODAY, manualKeys: [], ...over };
 }
 
 function finding(over: Partial<PickFinding> = {}): PickFinding {
@@ -70,6 +70,13 @@ describe("pickConditionsToTriage", () => {
     const picked = pickConditionsToTriage(inputs({ open }));
     expect(picked).toHaveLength(MAX_CONDITIONS_PER_JOB);
     expect(picked.map((p) => p.newest_message_id)).toEqual([206, 205, 204, 203, 202]);
+  });
+
+  it("reaches the conditions left out before those already skipped, the longest skipped first", () => {
+    const open = Array.from({ length: 7 }, (_, i) => ({ ...C, key: `broker-holding:fintual:Z${i}`, episode_message_id: 100 + i, newest_message_id: 200 + i }));
+    const lastSkippedAt = new Map([106, 105, 104, 103, 102].map((id) => [id, id === 102 ? "2096-05-08 11:40:00" : "2096-05-09 11:40:00"]));
+    const picked = pickConditionsToTriage(inputs({ open, lastSkippedAt }));
+    expect(picked.map((p) => p.newest_message_id)).toEqual([201, 200, 202, 206, 205]);
   });
 
   it("takes rules-tier conditions first, without counting them against the five that may reach the model", () => {
