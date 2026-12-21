@@ -40,6 +40,16 @@
   initial-value: 0px;
 }
 
+/* The two text sections' wrapper: no box on desktop, the phone's sheet below 880 (at the end). */
+.text {
+  display: contents;
+}
+
+/* Dims the pinned preview as the phone's text scrolls over it (DemoHomePage writes its opacity). */
+.scrim {
+  display: none;
+}
+
 .intro {
   position: relative;
   z-index: 1;
@@ -376,16 +386,13 @@
 }
 
 /* About: a "screen" of the dashboard down to the end of its net-worth chart
-   (`--about-preview-height`, measured by DemoHomePage), flat on a phone. */
+   (`--about-preview-height`, measured by DemoHomePage). Its pose is each tier's below: tilted
+   beside the text on desktop, flat behind it on a phone. */
 .modeAbout .frame {
   height: var(--about-preview-height, 80svh);
   overflow: clip;
   pointer-events: none;
   border-radius: 14px;
-  /* Flat on a phone, but for its float. */
-  transform: translateY(var(--about-float-lift)) perspective(1200px)
-    rotateY(calc(var(--about-float-y)))
-    rotateX(calc(var(--about-float-x))) scale(0.82);
   box-shadow: 0 18px 50px rgb(0 0 0 / 55%), 0 0 0 1px var(--border);
 }
 
@@ -442,10 +449,149 @@
 
 
 @media (max-width: 879px) {
-  /* The flat preview is scaled from its top, which leaves the scaled-away share of its height
-     empty under it: the diagram moves up by that much. */
+  /* The phone's About: the preview is pinned as the page's background and the text is one sheet
+     over it, its title a little below the middle of the first screen (58svh; the 4rem is the
+     sheet's faded top), scrolling up over the dimming preview. Both share one grid cell, so the pin holds to the end of the text. */
+  .modeAbout .text,
+  .modeDashboard.foldOnly .text {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    min-width: 0;
+    /* Out to the window's edges and the page's foot. */
+    margin: calc(58svh - var(--about-frame-top, 42px) - 4rem) calc(-1 * var(--margin-inline))
+      calc(-1 * var(--margin-bottom));
+    padding: 4rem calc(var(--margin-inline) + 0.5rem) calc(var(--margin-bottom) + 1rem);
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      color-mix(in srgb, var(--bg) 92%, transparent) 5rem
+    );
+  }
+
+  .modeAbout .text {
+    animation: demo-about-intro-in 0.35s ease;
+  }
+
+  .leaving .text {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+
+  /* While the dashboard moves in the text fades where it is, out of the page's flow. */
+  .modeDashboard.foldOnly .text {
+    position: absolute;
+    inset: 0 0 auto;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+
+  .modeDashboard:not(.foldOnly) .text {
+    display: none;
+  }
+
+  /* The intro's own box goes, so the button sticks to the end of the whole sheet. */
+  .modeAbout .intro,
+  .modeDashboard.foldOnly .intro,
+  .ctaRow {
+    display: contents;
+  }
+
+  .modeDashboard.foldOnly .how {
+    display: grid;
+  }
+
+  /* The dashboard button comes right after the subtitle, so it shows on the first screen (the
+     sheet is one flex column; on desktop it stays after the author's paragraph). */
+  .title,
+  .lead {
+    order: -2;
+  }
+
+  /* The dashboard button stays at the top of the window once the text scrolls past it; as wide as
+     the text, so nothing shows beside it. */
+  .cta {
+    order: -1;
+    position: sticky;
+    top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
+    z-index: 2;
+    flex: none;
+    justify-content: center;
+    height: 44px;
+    font-size: 0.95rem;
+    background: none;
+    box-shadow:
+      0 6px 20px rgb(0 0 0 / 55%),
+      inset 0 1px 0 rgb(255 255 255 / 60%);
+  }
+
+  /* The button's light face: iOS Safari paints its toolbar in the background colour of a wide
+     sticky element, so the link itself has none (the whole bar turned white). */
+  .cta::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--text);
+  }
+
+  .cta:hover {
+    background: none;
+  }
+
+  .ghost {
+    align-self: flex-start;
+  }
+
+  .how {
+    margin-top: 1rem;
+  }
+
+  .modeAbout .pin,
+  .modeDashboard.foldOnly .pin {
+    grid-row: 1;
+    align-self: start;
+  }
+
+  .modeAbout .pin {
+    position: sticky;
+    top: var(--about-frame-top, 0px);
+    height: 0;
+  }
+
+  .modeDashboard.foldOnly .pin {
+    position: relative;
+  }
+
   .modeAbout .frame {
-    margin-bottom: calc(var(--about-preview-height, 80svh) * -0.18);
+    transform: translateY(var(--about-float-lift)) perspective(1200px)
+      rotateY(calc(var(--about-float-y)))
+      rotateX(calc(var(--about-float-x))) scale(0.92);
+  }
+
+  /* Over the whole window, from the pin (never `position: fixed`: the content region is a size
+     container, which holds fixed boxes in some browsers). */
+  .modeAbout .scrim,
+  .modeDashboard.foldOnly .scrim {
+    display: block;
+    position: absolute;
+    top: calc(-1 * var(--about-frame-top, 0px));
+    inset-inline: calc(-1 * var(--margin-inline));
+    height: 100lvh;
+    background: var(--bg);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .modeDashboard .scrim {
+    transition: opacity var(--about-move-duration) var(--about-move-ease);
   }
 }
 
@@ -542,8 +688,14 @@
     animation: reveal-fade var(--reveal-fade-duration) ease backwards;
   }
 
+  .modeAbout .text,
   .modeAbout .intro,
   .modeAbout .how {
     animation: none;
+  }
+
+  .modeDashboard .text,
+  .modeDashboard .scrim {
+    transition: none;
   }
 }

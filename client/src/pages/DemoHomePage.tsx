@@ -81,6 +81,10 @@ const REVEAL_FADE_FALLBACK_MS = 700;
 /** Space kept below the net-worth chart's legend when the About preview is cut there (px). */
 const PREVIEW_BOTTOM_GAP_PX = 16;
 
+/** How dark the phone's pinned preview gets behind the About text, and after how much scroll. */
+const SCRIM_MAX_OPACITY = 0.5;
+const SCRIM_FULL_AT_SCREENS = 0.6;
+
 /** An element's offset from the document top in layout pixels (transforms do not count). */
 function layoutTop(el: HTMLElement): number {
   let top = 0;
@@ -150,9 +154,8 @@ function stripOffsetIn(frame: HTMLElement): number {
 /**
  * Reads where the preview stands just before a commit that switches the page between About and
  * the dashboard (`getSnapshotBeforeUpdate`, so before React changes the DOM) and hands it on once
- * the commit is done. The switch moves the preview's box (on a phone the About text above it goes
- * away, and the page returns to the top), so the move must start from here, not from the box's new
- * place.
+ * the commit is done. The switch can move what is seen (on a phone the dashboard's top strip appears
+ * above the cards), so the move must start from here, not from the new place.
  */
 class FrameMoveSnapshot extends Component<{
   mode: boolean;
@@ -292,18 +295,37 @@ export function DemoHomePage() {
 
   // The preview is pinned while About scrolls (sticky at its own resting offset, `--about-frame-top`),
   // so the page can return to the top behind it without the dashboard moving.
-  const introRef = useRef<HTMLElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
   const [frameTop, setFrameTop] = useState<number | null>(null);
   useLayoutEffect(() => {
-    const intro = introRef.current;
-    if (!about || !intro) return;
-    // The text column is never transformed: its on-screen top plus the scroll is its document offset.
-    const measure = () => setFrameTop(Math.round(intro.getBoundingClientRect().top + window.scrollY));
+    const host = hostRef.current;
+    if (!about || !host) return;
+    // The host is never transformed: its on-screen top plus the scroll is its document offset.
+    const measure = () => setFrameTop(Math.round(host.getBoundingClientRect().top + window.scrollY));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(document.documentElement);
     return () => ro.disconnect();
   }, [about]);
+
+  // On a phone the pinned preview dims as the text scrolls over it. Written straight to the scrim:
+  // a custom property on the host would restyle the whole dashboard on every scroll. Leaving About
+  // drops the inline value and the scrim fades out with the move (`.modeDashboard .scrim`).
+  const scrimRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const scrim = scrimRef.current;
+    if (!shownAbout || tier !== "m" || !scrim) return;
+    const dim = () => {
+      const covered = Math.min(1, Math.max(0, window.scrollY / (window.innerHeight * SCRIM_FULL_AT_SCREENS)));
+      scrim.style.opacity = String(covered * SCRIM_MAX_OPACITY);
+    };
+    dim();
+    window.addEventListener("scroll", dim, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", dim);
+      scrim.style.removeProperty("opacity");
+    };
+  }, [shownAbout, tier]);
 
   // Into the dashboard: it opens at the top. The scroll memory leaves this arrival alone (it would
   // restore an earlier /dashboard position mid-move). From a scrolled About the text fades out,
@@ -329,7 +351,7 @@ export function DemoHomePage() {
   }, [about, pathname]);
 
   // The move between About and the dashboard starts where the preview stood (FLIP): the switch
-  // moves its box (on a phone the text above it goes, and the page returns to the top), so the
+  // may move what is seen (on a phone the dashboard's top strip appears above the cards), so the
   // preview is put back where it was seen, wearing the transform it wore, and the transition takes
   // it from there to its new place. On desktop the box does not move and this does nothing.
   const pinRef = useRef<HTMLDivElement>(null);
@@ -396,6 +418,7 @@ export function DemoHomePage() {
 
   return (
     <div
+      ref={hostRef}
       className={cn(
         styles.host,
         shownAbout ? styles.modeAbout : styles.modeDashboard,
@@ -409,46 +432,72 @@ export function DemoHomePage() {
         } as CSSProperties
       }
     >
-      <section ref={introRef} className={styles.intro} aria-labelledby="demo-about-title" {...inertWhen(!about)}>
-        <h1 id="demo-about-title" className={styles.title}>
-          {t("demo.about.title")}
-        </h1>
-        <p className={styles.lead}>{t("demo.about.lead")}</p>
-        <blockquote className={styles.why}>
-          <p>{t("demo.about.why")}</p>
-          <footer>{AUTHOR_NAME}</footer>
-        </blockquote>
-        <div className={styles.ctaRow}>
-          <Link to={DASHBOARD_ALIAS_PATH} className={styles.cta}>
-            {t("demo.about.openDashboard")}
-            <i aria-hidden="true">→</i>
-          </Link>
-          <a href={DEMO_REPO_URL} target="_blank" rel="noreferrer" className={styles.ghost}>
-            {t("demo.about.source")}
-            <i aria-hidden="true">↗</i>
-          </a>
-        </div>
-        <p className={styles.responsive}>
-          {t(tier === "m" ? "demo.about.responsiveOnMobile" : "demo.about.responsiveOnDesktop")}
-        </p>
+      {/* One sheet of text on a phone, scrolling over the pinned preview; on desktop the wrapper has
+          no box and its two sections sit on the page's grid. */}
+      <div className={styles.text}>
+        <section className={styles.intro} aria-labelledby="demo-about-title" {...inertWhen(!about)}>
+          <h1 id="demo-about-title" className={styles.title}>
+            {t("demo.about.title")}
+          </h1>
+          <p className={styles.lead}>{t("demo.about.lead")}</p>
+          <blockquote className={styles.why}>
+            <p>{t("demo.about.why")}</p>
+            <footer>{AUTHOR_NAME}</footer>
+          </blockquote>
+          <div className={styles.ctaRow}>
+            <Link to={DASHBOARD_ALIAS_PATH} className={styles.cta}>
+              {t("demo.about.openDashboard")}
+              <i aria-hidden="true">→</i>
+            </Link>
+            <a href={DEMO_REPO_URL} target="_blank" rel="noreferrer" className={styles.ghost}>
+              {t("demo.about.source")}
+              <i aria-hidden="true">↗</i>
+            </a>
+          </div>
+          <p className={styles.responsive}>
+            {t(tier === "m" ? "demo.about.responsiveOnMobile" : "demo.about.responsiveOnDesktop")}
+          </p>
 
-        <h2 className={styles.storyTitle}>
-          {t("demo.about.storyTitle")} <span className={styles.storyTag}>{t("demo.about.storyTag")}</span>
-        </h2>
-        <ul className={styles.facts}>
-          {STORY_ROWS.map((id) => (
-            <FactRow key={id} k={`demo.about.story.${id}`} />
-          ))}
-        </ul>
-        <details className={styles.more}>
-          <summary>{t("demo.about.taxMore")}</summary>
+          <h2 className={styles.storyTitle}>
+            {t("demo.about.storyTitle")} <span className={styles.storyTag}>{t("demo.about.storyTag")}</span>
+          </h2>
           <ul className={styles.facts}>
-            {TAX_ROWS.map((id) => (
-              <FactRow key={id} k={`demo.about.tax.${id}`} />
+            {STORY_ROWS.map((id) => (
+              <FactRow key={id} k={`demo.about.story.${id}`} />
             ))}
           </ul>
-        </details>
-      </section>
+          <details className={styles.more}>
+            <summary>{t("demo.about.taxMore")}</summary>
+            <ul className={styles.facts}>
+              {TAX_ROWS.map((id) => (
+                <FactRow key={id} k={`demo.about.tax.${id}`} />
+              ))}
+            </ul>
+          </details>
+        </section>
+
+        {/* Under the hero, across the page: it scrolls over the pinned preview. */}
+        <section className={styles.how} aria-labelledby="demo-about-what" {...inertWhen(!about)}>
+          <AboutFeatures titleId="demo-about-what" />
+          <AboutArchitecture titleId="demo-about-how" />
+          <p className={styles.links}>
+            <a href={DEMO_REPO_URL} target="_blank" rel="noreferrer">
+              {t("demo.about.source")}
+            </a>
+            <a href={`${DEMO_REPO_URL}/blob/main/docs/triage.md`} target="_blank" rel="noreferrer">
+              {t("demo.about.triageDoc")}
+            </a>
+            <Link to="/privacy">{t("demo.tour.privacy")}</Link>
+            <span>
+              <Trans
+                i18nKey="demo.about.contact"
+                values={{ email: CONTACT_EMAIL }}
+                components={{ mail: <a href={`mailto:${CONTACT_EMAIL}`} /> }}
+              />
+            </span>
+          </p>
+        </section>
+      </div>
 
       {/* The pin holds the preview in place while About scrolls (sticky, zero height). */}
       <FrameMoveSnapshot mode={shownAbout} read={readMoveStart} onSwitch={noteMoveStart} />
@@ -470,29 +519,8 @@ export function DemoHomePage() {
             </DashboardStripReadyContext.Provider>
           </DashboardFoldContext.Provider>
         </div>
+        <div ref={scrimRef} className={styles.scrim} aria-hidden="true" />
       </div>
-
-      {/* Under the hero, across the page: it scrolls over the pinned preview. */}
-      <section className={styles.how} aria-labelledby="demo-about-what" {...inertWhen(!about)}>
-        <AboutFeatures titleId="demo-about-what" />
-        <AboutArchitecture titleId="demo-about-how" />
-        <p className={styles.links}>
-          <a href={DEMO_REPO_URL} target="_blank" rel="noreferrer">
-            {t("demo.about.source")}
-          </a>
-          <a href={`${DEMO_REPO_URL}/blob/main/docs/triage.md`} target="_blank" rel="noreferrer">
-            {t("demo.about.triageDoc")}
-          </a>
-          <Link to="/privacy">{t("demo.tour.privacy")}</Link>
-          <span>
-            <Trans
-              i18nKey="demo.about.contact"
-              values={{ email: CONTACT_EMAIL }}
-              components={{ mail: <a href={`mailto:${CONTACT_EMAIL}`} /> }}
-            />
-          </span>
-        </p>
-      </section>
     </div>
   );
 }
