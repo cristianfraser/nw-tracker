@@ -8,31 +8,7 @@ import { wrapDatabaseForVerboseLog } from "./dbVerbose.js";
 import { registerCardLineKindFunction } from "./cardLineKindFunction.js";
 import { assertMovementFlowTriggerCurrent } from "./flows/flowTriggerCheck.js";
 import { ensureRetirementCountryAssetGroups, seedAssetGroups } from "./assetGroupSeed.js";
-import { runUtilityBillNextPeriod408 } from "./migrationHooks/utilityBillNextPeriod408.js";
-import { runBudaWalletKinds410 } from "./migrationHooks/budaWalletKinds410.js";
-import { runFlowNotesDeclined411 } from "./migrationHooks/flowNotesDeclined411.js";
-import { runStampTaxLineKinds419 } from "./migrationHooks/stampTaxLineKinds419.js";
-import { runCardPromotions415 } from "./migrationHooks/cardPromotions415.js";
-import { runPurchaseStoresCarriers423 } from "./migrationHooks/purchaseStoresCarriers423.js";
-import { runShipmentTrackingStampsUnlogged424 } from "./migrationHooks/shipmentTrackingStampsUnlogged424.js";
-import { runShipmentCarrierStage430 } from "./migrationHooks/shipmentCarrierStage430.js";
-import { runCardCuposMinor434 } from "./migrationHooks/cardCuposMinor434.js";
-import { runCardLedgerMinor435 } from "./migrationHooks/cardLedgerMinor435.js";
-import { runCardStatementsMinor436 } from "./migrationHooks/cardStatementsMinor436.js";
-import { runMovementLeavesMinor437 } from "./migrationHooks/movementLeavesMinor437.js";
-import { runMovementsFlowsMinor438 } from "./migrationHooks/movementsFlowsMinor438.js";
-import { runLoansPayrollDividendsMinor439 } from "./migrationHooks/loansPayrollDividendsMinor439.js";
-import { runDropLegacyMoney440 } from "./migrationHooks/dropLegacyMoney440.js";
-import { runCurrencyMinorDigitsFixed441 } from "./migrationHooks/currencyMinorDigitsFixed441.js";
-import { runMarkets442 } from "./migrationHooks/markets442.js";
-import { runMarketSessions443 } from "./migrationHooks/marketSessions443.js";
-import { runAsianMarkets445 } from "./migrationHooks/asianMarkets445.js";
-import { runIpcDivisionMonthly452 } from "./migrationHooks/ipcDivisionMonthly452.js";
-import { runInstrumentIssuers454 } from "./migrationHooks/instrumentIssuers454.js";
-import { runBrokerDj1929Files455 } from "./migrationHooks/brokerDj1929Files455.js";
-import { runDj1929Interest456 } from "./migrationHooks/dj1929Interest456.js";
-import { runHolidays417 } from "./migrationHooks/holidays417.js";
-import { runPersonHolidayCalendars418 } from "./migrationHooks/personHolidayCalendars418.js";
+import { seedMarketSessions } from "./marketCalendars/marketSessionsWrite.js";
 import {
   SCHEMA_BASELINE_APPLIED_MIGRATIONS,
   SCHEMA_BASELINE_LAST_MIGRATION,
@@ -83,7 +59,7 @@ registerCardLineKindFunction(dbInternal);
 /**
  * A new database is built from the generated schema baseline (`schemaBaseline.ts`, as of
  * `SCHEMA_BASELINE_LAST_MIGRATION`) in one transaction: tables and indexes, the asset-group seeders,
- * the reference rows the squashed migrations seeded, the triggers in their creation order, and every
+ * the reference rows the squashed migrations seeded, the exchange sessions, the triggers in their creation order, and every
  * squashed migration recorded as applied — so a new database and one migrated up to the baseline
  * agree on what is pending. A database that has run migrations never reads the baseline (it would
  * bring back, empty, tables a migration dropped); it must have reached the baseline, since the
@@ -134,6 +110,7 @@ function buildFromBaseline(): void {
     ensureRetirementCountryAssetGroups(dbInternal);
     dbInternal.pragma("defer_foreign_keys = ON");
     for (const stmt of SCHEMA_BASELINE_SEED_STATEMENTS) dbInternal.exec(stmt);
+    seedMarketSessions(dbInternal);
     for (const stmt of SCHEMA_BASELINE_TRIGGERS) dbInternal.exec(stmt);
     const ins = dbInternal.prepare("INSERT INTO schema_migrations (id) VALUES (?)");
     for (const id of SCHEMA_BASELINE_APPLIED_MIGRATIONS) ins.run(id);
@@ -175,35 +152,9 @@ function execMigrationSql(dbi: DatabaseType, sql: string): void {
  * (no imports from modules that import `db` — the module graph here is still initializing). A hook
  * keeps producing what it produced when its migration was written: logic it needs from a module
  * that keeps changing is copied into the hook, not imported. The hooks of the migrations squashed
- * at 407 (2026-12) are gone with them.
+ * into the schema baseline are gone with them.
  */
-const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
-  "408_utility_bill_next_period.sql": runUtilityBillNextPeriod408,
-  "410_buda_wallet_movement_kinds.sql": runBudaWalletKinds410,
-  "411_flow_notes_declines_auto_category.sql": runFlowNotesDeclined411,
-  "415_card_promotions.sql": runCardPromotions415,
-  "417_holidays.sql": runHolidays417,
-  "418_person_holiday_calendars.sql": runPersonHolidayCalendars418,
-  "419_stamp_tax_lines_financing_charge.sql": runStampTaxLineKinds419,
-  "423_purchase_stores_carriers.sql": runPurchaseStoresCarriers423,
-  "424_shipment_tracking_stamps_unlogged.sql": runShipmentTrackingStampsUnlogged424,
-  "430_shipment_carrier_stage.sql": runShipmentCarrierStage430,
-  "434_card_cupos_minor.sql": runCardCuposMinor434,
-  "435_card_ledger_minor.sql": runCardLedgerMinor435,
-  "436_card_statements_minor.sql": runCardStatementsMinor436,
-  "437_movement_leaves_minor.sql": runMovementLeavesMinor437,
-  "438_movements_flows_minor.sql": runMovementsFlowsMinor438,
-  "439_loans_payroll_dividends_minor.sql": runLoansPayrollDividendsMinor439,
-  "440_drop_legacy_money_columns.sql": runDropLegacyMoney440,
-  "441_currency_minor_digits_fixed.sql": runCurrencyMinorDigitsFixed441,
-  "442_markets.sql": runMarkets442,
-  "443_market_sessions_from_exchange_calendars.sql": runMarketSessions443,
-  "445_asian_markets.sql": runAsianMarkets445,
-  "452_ipc_division_monthly.sql": runIpcDivisionMonthly452,
-  "454_instrument_issuers.sql": runInstrumentIssuers454,
-  "455_broker_dj1929_files.sql": runBrokerDj1929Files455,
-  "456_dj1929_interest.sql": runDj1929Interest456,
-};
+const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {};
 
 /**
  * Migrations that rebuild a table referenced by ON DELETE CASCADE children. With
@@ -212,9 +163,9 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
  * run with foreign keys off around the transaction. The runner itself runs
  * `PRAGMA foreign_key_check` after the SQL and the hook, inside the migration's transaction, and
  * throws (rolling the migration back) when a row points at nothing (`assertNoForeignKeyViolations`).
- * Empty since the 2026-12 squash.
+ * Empty since the last squash.
  */
-const FOREIGN_KEYS_OFF_MIGRATIONS = new Set<string>(["423_purchase_stores_carriers.sql", "435_card_ledger_minor.sql", "436_card_statements_minor.sql", "437_movement_leaves_minor.sql", "438_movements_flows_minor.sql", "439_loans_payroll_dividends_minor.sql"]);
+const FOREIGN_KEYS_OFF_MIGRATIONS = new Set<string>();
 
 type ForeignKeyViolation = { table: string; rowid: number | null; parent: string; fkid: number };
 

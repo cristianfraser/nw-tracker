@@ -1,7 +1,7 @@
 /**
  * Writing a market's sessions from an exchange calendar (`MarketCalendar`, the compact reading of
  * `ingest/python/market_sessions.py`; docs/history/market-data-model-plan.md phase 3). One writer for the
- * migration that seeds them (`sessionsSeed.json`) and the `calendar.sessions` ingest: the window's
+ * seed of a new database (`sessionsSeed.json`) and the `calendar.sessions` ingest: the window's
  * days are expanded to sessions at the exchange's local times, turned into UTC instants, and the
  * market's rows inside the window are replaced; rows outside it stay.
  */
@@ -129,4 +129,20 @@ export function seedCalendar(code: string): MarketCalendar {
   const c = readSessionsSeed().calendars.find((x) => x.calendar_code === code);
   if (c == null) throw new Error(`sessionsSeed.json has no ${code} calendar`);
   return c;
+}
+
+/**
+ * Writes the sessions a new database starts with: every session-sourced market of `markets`, from
+ * the seed's calendar of its code. `initSchema` (db.ts) runs it after the schema baseline's
+ * reference rows and before its triggers, so the change log stays empty.
+ */
+export function seedMarketSessions(dbi: DatabaseType): void {
+  const markets = dbi.prepare(`SELECT id, calendar_code FROM markets WHERE session_source = 'sessions' ORDER BY rowid`).all() as {
+    id: string;
+    calendar_code: string | null;
+  }[];
+  for (const m of markets) {
+    if (m.calendar_code == null) throw new Error(`market ${m.id} trades on sessions but names no calendar`);
+    replaceMarketSessions(dbi, m.id, seedCalendar(m.calendar_code));
+  }
 }
