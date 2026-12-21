@@ -181,11 +181,13 @@ function demoteOnFailedProof(findingId: number, optionId: TriageOptionId, refusa
 
 /**
  * On receipt of a finding (§4.4): applies it on its own when its kind is automatic and every rule
- * holds. Returns what happened, for the worker's log.
+ * holds. Returns what happened, for the worker's log. `enabled` overrides the
+ * `CONDITION_TRIAGE_AUTO_APPLY` flag: the demo's generated history replays a setup that has it on.
  */
-export function maybeAutoApply(findingId: number, now: Date): string {
+export function maybeAutoApply(findingId: number, now: Date, opts: { enabled?: boolean } = {}): string {
   const f = findingById(findingId);
-  const decision = mayAutoApply(f, listFixPatterns(), { ...autoApplyInputs(now), minorOf: toMinorIn });
+  const inputs = autoApplyInputs(now);
+  const decision = mayAutoApply(f, listFixPatterns(), { ...inputs, enabled: opts.enabled ?? inputs.enabled, minorOf: toMinorIn });
   if (!decision.apply) return `not applied automatically: ${decision.why}`;
   const out = applyFindingOption(findingId, decision.option.id, { dryRun: false, by: "auto" }, now);
   if (!out.ok) {

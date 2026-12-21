@@ -22,7 +22,11 @@ import { chileCalendarAddDays, chileWallClockAt, dateAtTimeZoneWallClock } from 
 import { accountOrNull, brokerCashAccountIdIn } from "../brokerAdapter.js";
 import { brokerBalanceConditionKey } from "../brokerBalances.js";
 import { db } from "../db.js";
+import { maybeAutoApply } from "../conditionTriage/apply.js";
 import { findingById, insertFinding, openEpisode, recordTriageAttempt } from "../conditionTriage/findings.js";
+import { FIXES_TO_EARN_AUTO, listFixPatterns, mayAutoApply } from "../conditionTriage/ladder.js";
+import { toMinorIn } from "../displayUnits.js";
+import { IBKR_STORY_PATTERN } from "./ibkrCashStory.js";
 import { noRuleFitsDraft } from "../conditionTriage/investigate/noRuleFits.js";
 import { rulesTriage } from "../conditionTriage/investigate/rulesTriage.js";
 import { CONDITION_TRIAGE_KIND, runConditionTriagePick, triageTargetsOfJob } from "../conditionTriage/triageQueue.js";
@@ -36,6 +40,10 @@ const WINDOW_DAYS = 30;
 const DEMO_TRIAGE_WORKER = "condition-triage@demo";
 /** What a synthetic-tier condition no rule decides records on the demo. */
 const NOT_SIMULATED = "not simulated on the demo: a rule did not decide it, and the reproduction and the model do not run here";
+
+function maxMessageId(): number {
+  return (db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM app_messages`).get() as { id: number }).id;
+}
 
 function sqliteUtc(d: Date): string {
   return d.toISOString().slice(0, 19).replace("T", " ");
@@ -84,7 +92,13 @@ export function writeTriagePick(ymd: Ymd, r: Rng): void {
       })
     );
     db.prepare(`UPDATE condition_findings SET created_at = ? WHERE id = ?`).run(sqliteUtc(at), id);
-    conditions.push({ key: t.key, episode_message_id: t.episode_message_id, outcome: "finding", detail: ruled.draft == null ? "rules: no coded rule fits" : `rules: ${draft.verdict}` });
+    // As the findings route does on receipt: a kind the user switched to automatic applies itself.
+    const beforeAuto = maxMessageId();
+    const auto = maybeAutoApply(id, at, { enabled: true });
+    db.prepare(`UPDATE condition_findings SET applied_at = ? WHERE id = ? AND applied_by = 'auto'`).run(sqliteUtc(at), id);
+    db.prepare(`UPDATE app_messages SET created_at = ? WHERE id > ?`).run(sqliteUtc(at), beforeAuto);
+    const detail = ruled.draft == null ? "rules: no coded rule fits" : `rules: ${draft.verdict}`;
+    conditions.push({ key: t.key, episode_message_id: t.episode_message_id, outcome: "finding", detail: auto.startsWith("applied") ? `${detail}; ${auto}` : detail });
   }
 
   const finished = new Date(at.getTime() + r.int(1, 3) * 1000);
@@ -124,24 +138,46 @@ export function assertDemoTriageStory(today: Ymd, historyDays: number): void {
 }
 
 /**
- * S1 (`ibkrCashStory.ts`), when the person holds an IBKR account: the morning's pick stored the
- * coded rule's data fix for IBKR's cash, its one option proved to close the difference, and the
- * condition is still open, the fix waiting.
+ * S1 and S5 (`ibkrCashStory.ts`), when the person holds an IBKR account. S5: every earlier finding
+ * on IBKR's cash was applied and confirmed — the first ones by the user, the newest by the pick — and
+ * the kind is automatic with an amount cap, its confirmed fixes in a row counting them all. S1: the
+ * last morning's pick stored the coded rule's fix on the open episode, its one option proved to
+ * close the difference, and the automatic rule left it to the user because it is over the cap.
  */
 function assertIbkrFixWaits(morning: Ymd, problem: (why: string) => Error): void {
   const cash = accountOrNull(() => brokerCashAccountIdIn("ibkr", "usd"));
   if (cash == null) return;
   const key = brokerBalanceConditionKey(cash, "usd");
-  const ids = db.prepare(`SELECT id FROM condition_findings WHERE condition_key = ? ORDER BY id`).all(key) as { id: number }[];
-  const [only, ...more] = ids;
-  if (only == null || more.length > 0) throw problem(`expected one finding on ${key}, found ${ids.length}`);
+  const rows = db
+    .prepare(`SELECT id, episode_message_id FROM condition_findings WHERE condition_key = ? ORDER BY id`)
+    .all(key) as { id: number; episode_message_id: number }[];
+  const episode = openEpisode(key);
+  if (episode == null) throw problem(`${key} is no longer open: its fix should be waiting`);
+  const open = rows.filter((r) => r.episode_message_id === episode.episode_message_id);
+  const [only, ...more] = open;
+  if (only == null || more.length > 0) throw problem(`expected one finding on ${key}'s open episode, found ${open.length}`);
+  const earlier = rows.filter((r) => r.episode_message_id !== episode.episode_message_id).map((r) => findingById(r.id));
+  const byUser = earlier.filter((f) => f.applied_by === "user");
+  const byAuto = earlier.filter((f) => f.applied_by === "auto");
+  if (earlier.some((f) => f.confirmed_at == null)) throw problem(`a fix on ${key} before the open one is not confirmed`);
+  if (byUser.length < FIXES_TO_EARN_AUTO || byAuto.length !== 1) {
+    throw problem(`expected ${FIXES_TO_EARN_AUTO} fixes by the user and one automatic on ${key}, found ${byUser.length} and ${byAuto.length}`);
+  }
+  const pattern = listFixPatterns().find((p) => p.pattern === IBKR_STORY_PATTERN);
+  if (pattern?.mode !== "auto" || pattern.max_amount == null || pattern.confirmed_in_a_row !== earlier.length) {
+    throw problem(`${IBKR_STORY_PATTERN} should be automatic with a cap and ${earlier.length} confirmed in a row`);
+  }
+
   const f = findingById(only.id);
   const made = chileWallClockAt(new Date(`${f.created_at.replace(" ", "T")}Z`)).ymd;
   if (made !== morning) throw problem(`${key}'s finding was made on ${made}, not the morning of ${morning}`);
-  if (f.verdict !== "data_fix") throw problem(`${key}'s finding is ${f.verdict}, not data_fix`);
+  if (f.verdict !== "data_fix" || f.applied_at != null) throw problem(`${key}'s open finding is ${f.verdict}${f.applied_at ? ", applied" : ""}: a data fix should be waiting`);
   const [option, ...others] = f.options;
   if (option == null || others.length > 0 || option.actions.length !== 1 || option.proof?.within_tolerance !== true) {
     throw problem(`${key}'s finding does not carry one proved option that closes the difference`);
   }
-  if (openEpisode(key)?.episode_message_id !== f.episode_message_id) throw problem(`${key} is no longer open: its fix should be waiting`);
+  const decision = mayAutoApply(f, [pattern], { enabled: true, autoFixesToday: 0, minorOf: toMinorIn });
+  if (decision.apply || decision.why !== "an action is over the amount cap") {
+    throw problem(`${key}'s open fix should be over the automatic cap, the rule says ${decision.apply ? "apply" : decision.why}`);
+  }
 }

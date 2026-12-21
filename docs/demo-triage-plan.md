@@ -1,6 +1,6 @@
 # Condition triage on the hosted demo
 
-Status: phase 1 in progress (2026-12-20): S2 and S6 committed (a387daa40); S1 built on IBKR, not committed. S5 (the ladder) and S4 not built.
+Status: phase 1 in progress: S2 and S6 committed (a387daa40), S1 on IBKR committed (f8e3f0821), S5 built on IBKR (2026-12-21, not committed). S4 not built.
 
 What a visitor sees: S1 is the one open condition with a finding — «Broker cash differs from the app» on IBKR USD, its finding the coded rule's fix (book the listed interest), proved to close the difference. Its buttons stay hidden until phase 2. S2's finding sits on a resolved condition; the triage jobs show in the job list with the conditions they took up.
 
@@ -174,5 +174,6 @@ the stored answer (one of its choices), the follow-up finding and the condition 
    demo-only branch in the answers route; recommendation: read-only thread first, decide after
    phase 3.
 2. **S1's account**: decided 2026-12-20: no Fintual account in the demo; S1 is on IBKR. IBKR joined the brokers the cash check and the list compare name (`CASH_CHECKED_BROKERS` in the contracts, migration 463 rebuilding `broker_balance_reads` and `broker_list_compares` for their CHECKs), and the `broker.listed_missing` rule books from any broker the rules know a wallet of (`listedAccountsByBroker`: Fintual, IBKR; Racional's list is booked by its crawl). IBKR has no feeder: the demo writes its reads and its list compare (`demoData/ibkrCashStory.ts`): an agreeing read four nights back, a credit-interest adjustment IBKR states three nights back that the ledger lacks, the same difference a second read two nights back (the condition raised, the list compared), and the next morning's pick stores the proved fix; `assertDemoTriageStory` fails the build unless it is there and the condition still open. The credit is not in the story, so no invariant or tax pass moves. Applying the fix confirms on IBKR's next read (no unit to re-run).
+3. **S5 on IBKR** (built 2026-12-21): the story's last six month-end interest credits on IBKR USD go missing a few nights each and are booked back by the rule's fix (five by the user, then the switch to automatic with the proposed cap, the sixth by the pick), so the ledger keeps the story's amounts; S1's credit is drawn over the cap, so the automatic rule leaves it to the user. The «earlier demotion after an undo» is not planted: the Activity page shows a demotion only while the kind asks (`demoted_reason`), so once automatic it would show nowhere, and an undone fix cannot be applied again, so its episode would need a by-hand ending of its own.
 3. **A code-fix review** (kind `code`, a branch and a diff) for S4: showable from a committed diff, but
    the diff would go stale as the code moves. Recommendation: code pointers only.

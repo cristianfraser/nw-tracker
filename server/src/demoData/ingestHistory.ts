@@ -42,7 +42,7 @@ import { claimJob, completeJob, enqueueJob, heartbeatJob } from "../jobQueue.js"
 import { isChileBusinessDay } from "../marketHolidays.js";
 import { recordBankCupoCapture } from "../santanderBankCupo.js";
 import { addMonths, monthOf, type Person, type Ymd } from "./person.js";
-import { writeIbkrCashRead } from "./ibkrCashStory.js";
+import { ibkrStoryDays, planIbkrCashStory, writeIbkrMorning, writeIbkrNight } from "./ibkrCashStory.js";
 import { writeTriagePick } from "./triageHistory.js";
 import { stream, type Rng } from "./rng.js";
 import type { Acct, Ledger } from "./simulate.js";
@@ -525,10 +525,20 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
   const hasMortgage = ledger.mortgages.length > 0;
   const triageStoryNight = chileCalendarAddDays(today, -2);
 
+  // IBKR's cash story (its own stream): the days before the history are driven here, the rest inside it.
+  const ibkr = planIbkrCashStory(today, stream(person.seed, `ibkr-cash|${today}`));
+  const triageStream = (ymd: Ymd): Rng => stream(person.seed, `${monthOf(ymd)}|triage|${ymd}`);
   const seenSlots = new Set<number>();
   // A mail command that failed: the next hour's mail run reads its mail again.
   let mailRetry: MailRetry | null = null;
   db.transaction(() => {
+    if (ibkr != null) {
+      for (const ymd of ibkrStoryDays(ibkr).filter((d) => d < firstDay)) {
+        if (ibkr.picks.has(ymd)) writeTriagePick(ymd, triageStream(ymd));
+        writeIbkrMorning(ibkr, ymd);
+        writeIbkrNight(ibkr, ymd);
+      }
+    }
     for (let ymd = firstDay; ymd <= lastNight; ymd = chileCalendarAddDays(ymd, 1)) {
       // One stream per day, drawn in a fixed order: a day's runs never depend on another day's.
       const r = stream(person.seed, `${monthOf(ymd)}|ingest|${ymd}`);
@@ -561,8 +571,8 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
         // The daily slot runs the nightly instead of that hour's poll; the mail that hour waits for the next hour's mail run.
         if (hour === DAILY_SLOT_HOUR_CHILE) {
           writeNightly();
-          // IBKR's cash, read after the nightly on the missed-interest story's nights (its own stream).
-          writeIbkrCashRead(ymd, today, stream(person.seed, `ibkr-cash|${today}`));
+          // IBKR's cash, read after the nightly on the story's nights.
+          if (ibkr != null) writeIbkrNight(ibkr, ymd);
           carried = arrived;
           continue;
         }
@@ -579,7 +589,10 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
         }
         writeRun(hourlyPlan(r, slot, true, liderStream(`hourly|${hour}`)), r, () => {});
         // The triage's 07:40 pick, after the 07:30 hourly: its own stream, so the day's draws stay put.
-        if (hour === TRIAGE_PICK_AFTER_HOUR) writeTriagePick(ymd, stream(person.seed, `${monthOf(ymd)}|triage|${ymd}`));
+        if (hour === TRIAGE_PICK_AFTER_HOUR) {
+          writeTriagePick(ymd, triageStream(ymd));
+          if (ibkr != null) writeIbkrMorning(ibkr, ymd);
+        }
       }
     }
     db.prepare(
