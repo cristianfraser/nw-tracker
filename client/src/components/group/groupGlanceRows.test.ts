@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openByDefault, rowKey } from "./groupGlanceRows";
+import { moneyRoundsToZero, openByDefault, rowKey } from "./groupGlanceRows";
 
 const group = { kind: "group" } as const;
 const account = { kind: "account" } as const;
@@ -32,5 +32,19 @@ describe("rowKey", () => {
     expect(rowKey({ kind: "liquidated", slug: "acciones", account_id: null })).toBe("l:acciones");
     expect(rowKey({ kind: "others", slug: "acciones", account_id: null })).toBe("o:acciones");
     expect(rowKey({ kind: "account", slug: null, account_id: 7 })).toBe("a:7");
+  });
+});
+
+describe("moneyRoundsToZero", () => {
+  it("reads a sold position's day as a move only on the day of the sale", () => {
+    expect(moneyRoundsToZero({ value: -343203.8, currency: "clp" })).toBe(false);
+    expect(moneyRoundsToZero({ value: 0, currency: "clp" })).toBe(true);
+    expect(moneyRoundsToZero(null)).toBe(true);
+  });
+
+  it("counts a figure under half a coin of its currency as zero", () => {
+    expect(moneyRoundsToZero({ value: 0.4, currency: "clp" })).toBe(true);
+    expect(moneyRoundsToZero({ value: 0.4, currency: "usd" })).toBe(false);
+    expect(moneyRoundsToZero({ value: -0.004, currency: "usd" })).toBe(true);
   });
 });

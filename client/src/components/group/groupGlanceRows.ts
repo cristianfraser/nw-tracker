@@ -1,3 +1,4 @@
+import { currencyFormatInfo } from "../../format";
 import type { GroupGlanceRowDto } from "../../types";
 
 type RowShape = Pick<GroupGlanceRowDto, "kind"> & { members?: readonly RowShape[] };
@@ -28,4 +29,13 @@ export function rowKey(row: Pick<GroupGlanceRowDto, "kind" | "slug" | "account_i
   // A fold is keyed by the group whose list it folds.
   if (row.kind === "liquidated") return `l:${row.slug}`;
   return row.kind === "others" ? `o:${row.slug}` : `c:${row.slug}`;
+}
+
+/**
+ * A figure under half its currency's smallest coin: it prints as 0 (a residue of the sums, not a
+ * figure). A sold row's cells read empty on it: «hoy» shows the day only on the day of the sale,
+ * a period cell what that period did.
+ */
+export function moneyRoundsToZero(m: { value: number; currency: string } | null | undefined): boolean {
+  return m == null || Math.abs(m.value) < 0.5 * 10 ** -currencyFormatInfo(m.currency).minorDigits;
 }

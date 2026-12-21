@@ -7,7 +7,7 @@ import { ColorMarker } from "../ui/ColorMarker";
 import { Link } from "react-router-dom";
 import { cn } from "../../cn";
 import { useTranslation } from "../../i18n";
-import { currencyFormatInfo, formatMoney, formatPct } from "../../format";
+import { formatMoney, formatPct } from "../../format";
 import type {
   GroupGlanceCashDto,
   GroupGlanceDto,
@@ -25,7 +25,7 @@ import {
 } from "../account/PositionGlance";
 import { formatSignedMoney, formatSignedPct, pctOf } from "../account/positionGlanceLayout";
 import { loadableClass } from "../ui/Loadable";
-import { openByDefault, rowKey } from "./groupGlanceRows";
+import { moneyRoundsToZero, openByDefault, rowKey } from "./groupGlanceRows";
 import styles from "./GroupGlance.module.css";
 import { OffHoursMarked, offHoursPriceOf } from "../offHours/OffHoursMark";
 
@@ -337,7 +337,8 @@ function TodayCell({ row, sold }: { row: GroupGlanceRowDto; sold: boolean }) {
   const { t } = useTranslation();
   const pl = row.period_figures?.day.pl ?? null;
   const pct = row.day_pct;
-  const showChange = !sold && (pl != null || pct != null);
+  // A sold row shows its day only when it moved today: the day it was sold (or the fold holding it).
+  const showChange = sold ? !moneyRoundsToZero(pl) : pl != null || pct != null;
   const offHours = sold ? null : offHoursPriceOf(row);
   const offHoursPl = row.period_figures?.day.off_hours ?? null;
   return (
@@ -562,10 +563,7 @@ const GlanceRow = memo(function GlanceRow({ row, color, variant, depth = 1, spar
  * sold before the period reads empty, while one sold inside it shows what the period did.
  */
 function periodIsQuiet(figure: GroupGlancePeriodFigureDto | null): boolean {
-  // Under half the currency's smallest coin prints as 0 (a residue of the sums, not a figure).
-  const nil = (m: Money | null | undefined) =>
-    m == null || Math.abs(m.value) < 0.5 * 10 ** -currencyFormatInfo(m.currency).minorDigits;
-  return nil(figure?.pl) && nil(figure?.deposits);
+  return moneyRoundsToZero(figure?.pl) && moneyRoundsToZero(figure?.deposits);
 }
 
 /** A pending period cell: the loaded cell's lines (label, %, P/L, aportes rule), each blank. */
