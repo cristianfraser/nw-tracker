@@ -385,6 +385,9 @@ export function DemoHomePage() {
           <a href={DEMO_REPO_URL} target="_blank" rel="noreferrer">
             {t("demo.about.source")}
           </a>
+          <a href={`${DEMO_REPO_URL}/blob/main/docs/triage.md`} target="_blank" rel="noreferrer">
+            {t("demo.about.triageDoc")}
+          </a>
           <Link to="/privacy">{t("demo.tour.privacy")}</Link>
           <span>
             <Trans

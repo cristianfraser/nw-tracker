@@ -6,6 +6,8 @@ import {
   scanBrokerEmails,
   toBrokerNotification,
   brokerNotificationsFromScan,
+  subjectNamesMoney,
+  unclassifiedFromScan,
 } from "./brokerEmail.js";
 
 /**
@@ -417,9 +419,10 @@ describe("brokerEmail", () => {
       { message_id: "<b>", sender: RACIONAL, subject: "Recibiste dividendos de VEA 💸", date: "2026-09-22T10:40:49.000Z" },
       { message_id: "<a>", sender: RACIONAL, subject: "Tu depósito de CLP $1.000.000 está listo para invertir", date: "2026-09-01T12:00:00.000Z" },
       { message_id: "<n>", sender: RACIONAL, subject: "Así se movió tu plata en junio", date: "2026-07-01T12:00:00.000Z" },
+      { message_id: "<u>", sender: RACIONAL, subject: "Una plantilla que nadie lee", date: "2026-07-02T12:00:00.000Z" },
       { message_id: "<f>", sender: FINTUAL, subject: "Recibiste un dividendo de SPY por 1,67 dólares", date: "2026-08-05T06:07:41Z" },
     ]);
-    expect(scan.unrecognised.map((e) => e.message_id)).toEqual(["<n>"]);
+    expect(scan.unrecognised.map((e) => e.message_id)).toEqual(["<u>"]);
     const racional = brokerNotificationsFromScan(scan, "racional");
     expect(racional.map((n) => [n.message_id, n.kind, n.amount])).toEqual([
       ["<a>", "deposit", 1_000_000],
@@ -485,6 +488,54 @@ const BUY_SNIPPET_MARGIN_ERA =
   "*** Tu orden de compra de Vitest Semis ETF (VITSOX) *** Acciones compradas Acciones " +
   "vendidas 2.11462728 Precio promedio US$513.8 Monto comprado Monto vendido US$1086.49 " +
   "Comisión transacción US$0 Horario Extendido Mercado";
+
+describe("brokerEmail — mail no template reads", () => {
+  it("files known non-movement templates as notices, so only new templates stay unclassified", () => {
+    for (const [sender, subject] of [
+      [FINTUAL, "Tus dólares generaron intereses"],
+      [FINTUAL, "Pagamos tu retiro en dólares"],
+      [FINTUAL, "Cancelaste tu compra de ANT"],
+      [RACIONAL, "Tu cuenta de Stocks ya es Margin"],
+    ] as const) {
+      expect(classifyBrokerEmail({ sender, subject, date: "2026-12-01T12:00:00Z" }).kind, subject).toBe("notice");
+    }
+    expect(classifyBrokerEmail({ sender: FINTUAL, subject: "Pediste comprar ANT", date: "2026-12-01T12:00:00Z" }).kind).toBe("order_placed");
+  });
+
+  it("sends each unclassified mail once, oldest first, marking the ones whose subject names money", () => {
+    const sale = { message_id: "<s>", sender: FINTUAL, subject: "Te devolvimos US $ 12,30 de comisión", date: "2026-12-21T14:35:00Z" };
+    const scan = scanBrokerEmails([
+      sale,
+      { ...sale, snippet: "Te devolvimos la comisión de tu compra" },
+      { message_id: "<m>", sender: FINTUAL, subject: "Una novedad para ti", date: "2026-12-20T10:00:00Z" },
+      { message_id: "<r>", sender: RACIONAL, subject: "Otra novedad", date: "2026-12-20T10:00:00Z" },
+    ]);
+    expect(unclassifiedFromScan(scan, "fintual")).toEqual([
+      { message_id: "<m>", occurred_at: "2026-12-20T10:00:00.000Z", subject: "Una novedad para ti", snippet: null, money_words: false },
+      // Its copies collapse to one, keeping the longer preview.
+      { message_id: "<s>", occurred_at: "2026-12-21T14:35:00.000Z", subject: sale.subject, snippet: "Te devolvimos la comisión de tu compra", money_words: true },
+    ]);
+    expect(unclassifiedFromScan(scan, "racional").map((u) => u.message_id)).toEqual(["<r>"]);
+  });
+
+  it("reads the «Vendiste N acciones de <fund>» sale from its body, and refuses a commission it cannot book", () => {
+    const subject = "Vendiste 12,5 acciones de Vitest Corp";
+    const body = (commission: string) =>
+      `${subject} Hola Vendiste ${subject.slice(9)} Cantidad de acciones 12,5 Precio por acción US $ 80,00 ` +
+      `Total US $ 1.000,00 Comisión US $ ${commission} Recibiste US $ 1.000,00 Si tienes dudas responde este correo`;
+    const sale = classifyBrokerEmail({ message_id: "<s>", sender: FINTUAL, subject, snippet: body("0,00"), date: "2026-12-21T14:35:00Z" });
+    expect(sale).toMatchObject({ kind: "sell", units: "12.5", amount: 1000, price: 80, fund_name: "Vitest Corp", is_complete: true });
+    expect(() => classifyBrokerEmail({ sender: FINTUAL, subject, snippet: body("1,00"), date: "2026-12-21T14:35:00Z" })).toThrow(/commission/);
+    const cut = classifyBrokerEmail({ sender: FINTUAL, subject, snippet: subject, date: "2026-12-21T14:35:00Z" });
+    expect(cut).toMatchObject({ kind: "sell", amount: null, is_complete: false });
+  });
+
+  it("reads an amount, a currency or a trade verb as money in a subject", () => {
+    expect(subjectNamesMoney("Recibiste US $ 12,30")).toBe(true);
+    expect(subjectNamesMoney("Vendiste tus cuotas")).toBe(true);
+    expect(subjectNamesMoney("Nueva función en la app")).toBe(false);
+  });
+});
 
 describe("brokerEmail — 2026-08 Racional templates", () => {
   it("parses the Margin-era buy body with interleaved column headers", () => {

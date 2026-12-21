@@ -125,6 +125,8 @@ export const MAIL_POLL_UNITS = {
   shipments: { label: "Shipments", stage: "start", after: [] },
   // The crawl the Racional mail import asked for (a dividend or trade mail is a nudge).
   racional: { label: "Racional", stage: "settle", after: ["imports"] },
+  // Fintual's cash and shares held to the ledger right after a broker mail's import.
+  "fintual-wallet": { label: "Fintual wallet", stage: "settle", after: ["imports"] },
 } as const satisfies Record<string, RunUnitDescription>;
 
 /** Units the hourly poll ran before the mail poll took them (`MAIL_POLL_UNITS`): stored hourly rows and conditions may name them. */

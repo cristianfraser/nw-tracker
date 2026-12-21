@@ -183,8 +183,13 @@ the reversal of the charge on the night's day) and kept out of the repo; it can 
    prediction either (`predicted: []`), so the demo shows what the app shows.
 3. **The model scenario.** Built (§4): the S3 condition, the recorded fixture, the shadow record and
    its link, the fixture tests; no answered thread.
-4. **Telling it.** The tour step, the About paragraph, a short write-up in `docs/` the About page links
-   to (the ladder, the privacy boundary, shadow mode).
+4. **Telling it** (built 2026-12-21). Two tour steps: the display currency picker after the chart
+   step (the chart step no longer names it), and the Activity page's «Needs attention» before the
+   end, which goes back to the dashboard. About: the «Checks against the source» feature became
+   «Checks that investigate» (same cell, so the band stays three by three) and the page's links
+   gained «How the triage works», `docs/triage.md` on GitHub (the rules and the model, the synthetic
+   reproduction, shadow mode, proof and the ladder, the demo). The off-hours moon is not offered on
+   the demo, so the currency step names only the picker.
 5. **Release**, when the user runs `npm run release:demo`. The build regenerates the database, so no
    migration or asset step is needed unless the S1 check (§1) adds an account kind the market asset
    lacks.

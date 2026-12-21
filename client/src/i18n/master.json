@@ -359,12 +359,12 @@
         },
         "checks": {
           "name": {
-            "en": "Checks against the source",
-            "es": "Controles contra la fuente"
+            "en": "Checks that investigate",
+            "es": "Controles que investigan"
           },
           "desc": {
-            "en": "Each import must match the bank's own totals, balances and credit limits; a mismatch notifies.",
-            "es": "Cada importación debe calzar con los totales, saldos y cupos del propio banco; una diferencia genera un aviso."
+            "en": "Imports must match the source's own totals; each morning a triage looks into a mismatch, by rules or a model on synthetic data.",
+            "es": "Las importaciones deben calzar con los totales de la fuente; cada mañana un triage revisa las diferencias, con reglas o un modelo sobre datos sintéticos."
           },
           "link": {
             "en": "Activity",
@@ -798,6 +798,10 @@
         "en": "Source on GitHub",
         "es": "Código en GitHub"
       },
+      "triageDoc": {
+        "en": "How the triage works",
+        "es": "Cómo funciona el triage"
+      },
       "contact": {
         "en": "Questions: <mail>{{email}}</mail>",
         "es": "Preguntas: <mail>{{email}}</mail>"
@@ -867,8 +871,18 @@
             "es": "Cada gráfico tiene sus propios controles"
           },
           "body": {
-            "en": "Pick the period and range per chart. Daily values every calendar day at that day's prices and exchange rate; switch the currency at the bottom.",
-            "es": "Elige el período y el rango en cada gráfico. Diario valoriza cada día del calendario a los precios y al tipo de cambio de ese día; cambia la divisa abajo."
+            "en": "Pick the period and range per chart. Daily values every calendar day at that day's prices and exchange rate.",
+            "es": "Elige el período y el rango en cada gráfico. Diario valoriza cada día del calendario a los precios y al tipo de cambio de ese día."
+          }
+        },
+        "currency": {
+          "title": {
+            "en": "Pesos, dollars or euros",
+            "es": "Pesos, dólares o euros"
+          },
+          "body": {
+            "en": "Every page is built in the currency picked here. Each account is converted at its own day's rate, so a past month in dollars is that month's dollars, not today's total divided by today's rate.",
+            "es": "Cada página se arma en la divisa que elijas aquí. Cada cuenta se convierte al tipo de cambio de su propio día, así que un mes pasado en dólares son los dólares de ese mes, no el total de hoy dividido por el tipo de cambio de hoy."
           }
         },
         "sidebar": {
@@ -909,6 +923,16 @@
           "body": {
             "en": "Two returns each year, in order: the Chile tab's F22 first (the Impuesto Adicional on the rents since the move), then the US tab's 1040, whose Form 1116 credits that Chilean tax beside Schedule E, Form 8621 and the options.",
             "es": "Dos declaraciones cada año, en orden: primero el F22 de la pestaña Chile (el Impuesto Adicional sobre los arriendos desde la mudanza), luego el 1040 de la pestaña US, cuyo formulario 1116 acredita ese impuesto chileno junto al anexo E, el formulario 8621 y las opciones."
+          }
+        },
+        "triage": {
+          "title": {
+            "en": "When a check fails, it investigates",
+            "es": "Cuando un control falla, investiga"
+          },
+          "body": {
+            "en": "A difference with a bank or broker opens a condition here. Each morning a triage looks at the open ones: coded rules first, and for some families a model shown a synthetic copy with invented names and amounts, never the real figures. A proved fix can be previewed and applied; a kind of fix confirmed five times in a row can be switched to automatic.",
+            "es": "Una diferencia con un banco o una corredora abre una condición aquí. Cada mañana un triage revisa las abiertas: primero reglas programadas y, para algunas familias, un modelo que recibe una copia sintética con nombres y montos inventados, nunca las cifras reales. Un arreglo comprobado se puede previsualizar y aplicar; un tipo de arreglo confirmado cinco veces seguidas puede pasar a automático."
           }
         },
         "end": {

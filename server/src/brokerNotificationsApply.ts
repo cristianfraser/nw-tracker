@@ -22,6 +22,7 @@ import { racionalComisionCrawlDue } from "./racionalMovementsImport.js";
 import { recordMovementEventTime } from "./movementEventTimes.js";
 import { applyBrokerSplitNotifications } from "./brokerSplitNotifications.js";
 import { pesosOrDollars } from "./ingestCurrencies.js";
+import { settleUnclassifiedBrokerMail } from "./brokerMailUnclassified.js";
 
 /**
  * `broker.notifications`: every money notification a broker sent, planned against the ledger
@@ -133,5 +134,8 @@ export function applyBrokerNotifications(payload: BrokerNotificationsPayload): B
   for (const n of payload.notifications) {
     if (n.currency != null) pesosOrDollars(n.currency, `broker.notifications (${payload.broker})`);
   }
-  return NOTIFICATION_HANDLERS[payload.broker](payload);
+  const details = NOTIFICATION_HANDLERS[payload.broker](payload);
+  // Mails no template reads: each is a condition until a template reads it or a person resolves it.
+  if (payload.unclassified === undefined) return details;
+  return { ...details, unclassified: settleUnclassifiedBrokerMail(payload.broker, payload.unclassified) };
 }

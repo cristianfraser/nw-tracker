@@ -35,6 +35,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "broker-holding:", tier: "synthetic" },
   { prefix: "broker-balance:", tier: "rules" },
   { prefix: "grocery-receipt:", tier: "rules" },
+  { prefix: "broker-mail:", tier: "rules" },
   { prefix: "error:", tier: "rules" },
   { prefix: "error:overflow", tier: "none", reason: "a count of held-back signatures, not one error: each is in runtime_error_signatures" },
   { prefix: "scheduler-run:", tier: "rules" },

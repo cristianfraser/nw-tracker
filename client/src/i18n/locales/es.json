@@ -142,8 +142,8 @@
           "link": "Proyecciones"
         },
         "checks": {
-          "name": "Controles contra la fuente",
-          "desc": "Cada importación debe calzar con los totales, saldos y cupos del propio banco; una diferencia genera un aviso.",
+          "name": "Controles que investigan",
+          "desc": "Las importaciones deben calzar con los totales de la fuente; cada mañana un triage revisa las diferencias, con reglas o un modelo sobre datos sintéticos.",
           "link": "Actividad"
         }
       },
@@ -318,6 +318,7 @@
       },
       "pipelineNote": "En la demo no corren el servicio de ingesta ni las sesiones bancarias: el historial de corridas se genera a partir de los mismos documentos ficticios. Los precios de mercado son reales.",
       "source": "Código en GitHub",
+      "triageDoc": "Cómo funciona el triage",
       "contact": "Preguntas: <mail>{{email}}</mail>"
     },
     "readOnly": "Esta es una demo de solo lectura: los cambios no se pueden guardar.",
@@ -341,7 +342,11 @@
         },
         "chart": {
           "title": "Cada gráfico tiene sus propios controles",
-          "body": "Elige el período y el rango en cada gráfico. Diario valoriza cada día del calendario a los precios y al tipo de cambio de ese día; cambia la divisa abajo."
+          "body": "Elige el período y el rango en cada gráfico. Diario valoriza cada día del calendario a los precios y al tipo de cambio de ese día."
+        },
+        "currency": {
+          "title": "Pesos, dólares o euros",
+          "body": "Cada página se arma en la divisa que elijas aquí. Cada cuenta se convierte al tipo de cambio de su propio día, así que un mes pasado en dólares son los dólares de ese mes, no el total de hoy dividido por el tipo de cambio de hoy."
         },
         "sidebar": {
           "title": "Una página por grupo y por cuenta",
@@ -358,6 +363,10 @@
         "taxes": {
           "title": "Dos declaraciones cada abril",
           "body": "Dos declaraciones cada año, en orden: primero el F22 de la pestaña Chile (el Impuesto Adicional sobre los arriendos desde la mudanza), luego el 1040 de la pestaña US, cuyo formulario 1116 acredita ese impuesto chileno junto al anexo E, el formulario 8621 y las opciones."
+        },
+        "triage": {
+          "title": "Cuando un control falla, investiga",
+          "body": "Una diferencia con un banco o una corredora abre una condición aquí. Cada mañana un triage revisa las abiertas: primero reglas programadas y, para algunas familias, un modelo que recibe una copia sintética con nombres y montos inventados, nunca las cifras reales. Un arreglo comprobado se puede previsualizar y aplicar; un tipo de arreglo confirmado cinco veces seguidas puede pasar a automático."
         },
         "end": {
           "title": "Recorrido completo",
