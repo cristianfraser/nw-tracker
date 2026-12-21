@@ -744,7 +744,13 @@
       "expectedHint": "Includes the expected salary that has not arrived yet.",
       "expectedSr": "(expected)",
       "projectionError": "The expected salary could not be estimated; check the income regime.",
-      "last12Months": "Last 12 months"
+      "trailingWindow": {
+        "1": "Last month",
+        "3": "Last 3 months",
+        "6": "Last 6 months",
+        "12": "Last 12 months"
+      },
+      "trailingWindowLabel": "Period of the second column"
     },
     "allocation": {
       "title": "Allocation (latest valuations)"
@@ -1202,7 +1208,8 @@
         "other": "Other…",
         "placeholder": "Your answer",
         "answered": "Answered",
-        "blocking": "Blocks applying"
+        "blocking": "Blocks applying",
+        "choicesReadOnly": "Answers offered: {{choices}}"
       },
       "reply": {
         "label": "Tell the investigator something",
@@ -1322,6 +1329,10 @@
         "brokerListedMissing": "A movement the broker's list states is missing",
         "dj1929InterestPayerFromFile": "A DJ 1929 interest payer, as the broker's file names it",
         "dj1929IssuerFromFile": "An issuer address, as the broker's DJ 1929 file prints it"
+      },
+      "shadow": {
+        "link": "What the model was shown",
+        "note": "({{model}}, on a synthetic reproduction: invented names and amounts with the same shape)"
       }
     }
   },

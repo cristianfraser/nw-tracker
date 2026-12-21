@@ -2097,9 +2097,27 @@
         "en": "The expected salary could not be estimated; check the income regime.",
         "es": "No se pudo estimar el sueldo esperado; revisa el régimen de ingresos."
       },
-      "last12Months": {
-        "en": "Last 12 months",
-        "es": "Últimos 12 meses"
+      "trailingWindow": {
+        "1": {
+          "en": "Last month",
+          "es": "Mes anterior"
+        },
+        "3": {
+          "en": "Last 3 months",
+          "es": "Últimos 3 meses"
+        },
+        "6": {
+          "en": "Last 6 months",
+          "es": "Últimos 6 meses"
+        },
+        "12": {
+          "en": "Last 12 months",
+          "es": "Últimos 12 meses"
+        }
+      },
+      "trailingWindowLabel": {
+        "en": "Period of the second column",
+        "es": "Período de la segunda columna"
       }
     },
     "allocation": {
@@ -3479,6 +3497,10 @@
         "blocking": {
           "en": "Blocks applying",
           "es": "Impide aplicar"
+        },
+        "choicesReadOnly": {
+          "en": "Answers offered: {{choices}}",
+          "es": "Respuestas ofrecidas: {{choices}}"
         }
       },
       "reply": {
@@ -3913,6 +3935,16 @@
         "dj1929IssuerFromFile": {
           "en": "An issuer address, as the broker's DJ 1929 file prints it",
           "es": "La dirección de un emisor, como la imprime el archivo DJ 1929 del corredor"
+        }
+      },
+      "shadow": {
+        "link": {
+          "en": "What the model was shown",
+          "es": "Lo que se le mostró al modelo"
+        },
+        "note": {
+          "en": "({{model}}, on a synthetic reproduction: invented names and amounts with the same shape)",
+          "es": "({{model}}, sobre una reproducción sintética: nombres y montos inventados con la misma forma)"
         }
       }
     }

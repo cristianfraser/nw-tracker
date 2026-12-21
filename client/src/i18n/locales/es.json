@@ -744,7 +744,13 @@
       "expectedHint": "Incluye el sueldo esperado que aún no llega.",
       "expectedSr": "(esperado)",
       "projectionError": "No se pudo estimar el sueldo esperado; revisa el régimen de ingresos.",
-      "last12Months": "Últimos 12 meses"
+      "trailingWindow": {
+        "1": "Mes anterior",
+        "3": "Últimos 3 meses",
+        "6": "Últimos 6 meses",
+        "12": "Últimos 12 meses"
+      },
+      "trailingWindowLabel": "Período de la segunda columna"
     },
     "allocation": {
       "title": "Asignación (últimas valorizaciones)"
@@ -1202,7 +1208,8 @@
         "other": "Otra…",
         "placeholder": "Tu respuesta",
         "answered": "Respondida",
-        "blocking": "Impide aplicar"
+        "blocking": "Impide aplicar",
+        "choicesReadOnly": "Respuestas ofrecidas: {{choices}}"
       },
       "reply": {
         "label": "Cuéntale algo al investigador",
@@ -1322,6 +1329,10 @@
         "brokerListedMissing": "Falta un movimiento que la lista del corredor indica",
         "dj1929InterestPayerFromFile": "Un pagador de intereses de la DJ 1929, como lo nombra el archivo del corredor",
         "dj1929IssuerFromFile": "La dirección de un emisor, como la imprime el archivo DJ 1929 del corredor"
+      },
+      "shadow": {
+        "link": "Lo que se le mostró al modelo",
+        "note": "({{model}}, sobre una reproducción sintética: nombres y montos inventados con la misma forma)"
       }
     }
   },

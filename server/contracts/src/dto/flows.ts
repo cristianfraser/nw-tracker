@@ -213,6 +213,21 @@ export interface FlowsOverviewIncomeProjection {
 
 export type FlowsOverviewTotals = Omit<FlowsOverviewRow, "period_month" | "as_of_date">;
 
+/** The trailing windows (in months) the home «Flujos» summary offers beside the month in progress. */
+export const FLOWS_OVERVIEW_TRAILING_MONTHS = [1, 3, 6, 12] as const;
+
+export type FlowsOverviewTrailingMonths = (typeof FLOWS_OVERVIEW_TRAILING_MONTHS)[number];
+
+/**
+ * One trailing window's Σ: n > 1 months = the month in progress and the n − 1 whole months before
+ * it; 1 month = the last whole month (the month in progress is its own column). `row.period_month`
+ * is the window's last month.
+ */
+export interface FlowsOverviewTrailingWindow {
+  months: FlowsOverviewTrailingMonths;
+  row: FlowsOverviewRow;
+}
+
 /**
  * `GET /api/flows/overview?unit=&installment_mode=&days=` — the /flows overview and the home
  * dashboard's flows section, built on the server (`flowsOverview.ts`). Years roll up client-side
@@ -228,10 +243,10 @@ export interface FlowsOverviewResponse {
   /** Full history. */
   totals: FlowsOverviewTotals;
   /**
-   * The month in progress (Chile clock, through today) and the twelve months ending with it: the
-   * month in progress and the eleven whole months before it.
+   * The month in progress (Chile clock, through today) and each trailing window of
+   * `FLOWS_OVERVIEW_TRAILING_MONTHS`, in that order.
    */
-  recent: { current_month: FlowsOverviewRow; last_12_months: FlowsOverviewRow };
+  recent: { current_month: FlowsOverviewRow; trailing: FlowsOverviewTrailingWindow[] };
   /** The month in progress' expected salaries still projected; null when none. */
   income_projection: FlowsOverviewIncomeProjection | null;
   /** Day rows inside the requested `days` window (days that carry something); null when not asked. */

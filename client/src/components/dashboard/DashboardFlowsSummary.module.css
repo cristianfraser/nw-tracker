@@ -380,3 +380,21 @@
 .deliveryStale {
   color: var(--stale);
 }
+
+/* The trailing column's title is a select that reads as the title: same size and colour, no box,
+   a small chevron after the text; the focus ring is the global one. */
+.periodSelect {
+  appearance: none;
+  margin: 0;
+  border: 0;
+  border-radius: 4px;
+  padding: 0 1.1em 0 0;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 0.15em center / 0.65em;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.periodSelect:hover {
+  color: var(--text);
+}

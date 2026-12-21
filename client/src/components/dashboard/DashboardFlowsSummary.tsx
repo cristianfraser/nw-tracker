@@ -25,7 +25,8 @@ import {
   useSurfacePrefs,
 } from "../../surfaceDisplayPrefs";
 import { clipMonthsThenRollup } from "../../timeRange";
-import type { FlowsOverviewRow } from "../../types";
+import { FLOWS_OVERVIEW_TRAILING_MONTHS, type FlowsOverviewRow, type FlowsOverviewTrailingMonths } from "../../types";
+import { usePersistedPref } from "../../usePersistedPref";
 import { useCcInstallmentGastosMode } from "../../useCcInstallmentGastosMode";
 import { DeltaMetricFlow } from "./DeltaMetricFlow";
 import styles from "./DashboardFlowsSummary.module.css";
@@ -43,6 +44,14 @@ import { ShoppingBagIcon } from "../icons/ShoppingBagIcon";
 import { TrendingUpIcon } from "../icons/TrendingUpIcon";
 
 const ZERO_ROW: FlowsOverviewRow = { period_month: "", as_of_date: "", ...ZERO_FLOWS_OVERVIEW_TOTALS };
+
+/** The second column's window, remembered per browser; anything else stored reads as 12 months. */
+const TRAILING_WINDOW_PREF_KEY = "nw-tracker.home.flowsTrailingMonths";
+const DEFAULT_TRAILING_MONTHS: FlowsOverviewTrailingMonths = 12;
+
+function parseTrailingMonths(raw: string | null): FlowsOverviewTrailingMonths {
+  return FLOWS_OVERVIEW_TRAILING_MONTHS.find((n) => String(n) === raw) ?? DEFAULT_TRAILING_MONTHS;
+}
 
 type SummaryLine = {
   id: string;
@@ -93,11 +102,11 @@ const SUMMARY_LINES: readonly SummaryLine[] = [
 ];
 
 /**
- * Home dashboard «Flujos» summary: the month in progress and the twelve months ending with it, as
- * the server states them (`recent` of `GET /api/flows/overview`). Income, expenses, savings and
+ * Home dashboard «Flujos» summary: the month in progress and a trailing window the viewer picks
+ * (last month, 3, 6 or 12 months), as the server states them (`recent` of `GET /api/flows/overview`). Income, expenses, savings and
  * deposits read the expected figures (real plus what a declared income regime still has to pay);
  * only the month in progress marks them (italic with a hint while a projected part is in them) —
- * the twelve months hold the same figures as plain numbers; every other line is real. Two cards of a 4-up `.cards` block,
+ * the trailing window holds the same figures as plain numbers; every other line is real. Two cards of a 4-up `.cards` block,
  * so they take the same quarter width and dividers as the strip cards — a `cards--pair` block,
  * so on a phone they stay side by side instead of stacking; its own tile, so the
  * big-desktop rail can hold it apart from the chart (`DashboardFlowsChart`). Both halves read the
@@ -118,10 +127,27 @@ export const DashboardFlowsPeriods = memo(function DashboardFlowsPeriods({ displ
   const unit = overview.data?.unit ?? displayUnit;
   const loading = recent == null || overview.loading;
   const error = overview.error;
+  const [trailingMonths, setTrailingMonths] = usePersistedPref(TRAILING_WINDOW_PREF_KEY, parseTrailingMonths, String);
+  const trailingRow = recent?.trailing.find((w) => w.months === trailingMonths)?.row ?? ZERO_ROW;
+
+  const trailingSelect = (
+    <select
+      className={styles.periodSelect}
+      value={trailingMonths}
+      aria-label={t("dashboard.flows.trailingWindowLabel")}
+      onChange={(e) => setTrailingMonths(parseTrailingMonths(e.target.value))}
+    >
+      {FLOWS_OVERVIEW_TRAILING_MONTHS.map((n) => (
+        <option key={n} value={n}>
+          {t(`dashboard.flows.trailingWindow.${n}`)}
+        </option>
+      ))}
+    </select>
+  );
 
   const periods = [
-    { labelKey: "dashboard.flows.currentMonth", row: recent?.current_month ?? ZERO_ROW, marksEstimates: true },
-    { labelKey: "dashboard.flows.last12Months", row: recent?.last_12_months ?? ZERO_ROW, marksEstimates: false },
+    { key: "current", title: t("dashboard.flows.currentMonth"), row: recent?.current_month ?? ZERO_ROW, marksEstimates: true },
+    { key: "trailing", title: trailingSelect, row: trailingRow, marksEstimates: false },
   ] as const;
 
   return (
@@ -133,9 +159,9 @@ export const DashboardFlowsPeriods = memo(function DashboardFlowsPeriods({ displ
         <p className="error">{error instanceof Error ? error.message : t("common.loadFailed")}</p>
       ) : (
       <div className={loadableClass(loading, "cards cards--pair", styles.periods)}>
-        {periods.map(({ labelKey, row, marksEstimates }) => (
-          <div key={labelKey} className={`card ${styles.period}`}>
-            <div className={styles.periodTitle}>{t(labelKey)}</div>
+        {periods.map(({ key, title, row, marksEstimates }) => (
+          <div key={key} className={`card ${styles.period}`}>
+            <div className={styles.periodTitle}>{title}</div>
             <dl className={styles.lines}>
               {SUMMARY_LINES.map((line) => {
                 const value = line.value(row);

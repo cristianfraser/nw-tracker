@@ -22,6 +22,7 @@ import {
   type FlowsOverviewDepositRow,
   type FlowsOverviewIncome,
   type FlowsOverviewMonthInputs,
+  type FlowsOverviewPayload,
 } from "./flowsOverview.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
 import { lineMoneyFromBuilderFields, lineValueIn } from "./lineMoney.js";
@@ -168,6 +169,12 @@ function months(
 }
 
 const march = (rows: ReturnType<typeof months>) => rows.find((r) => r.period_month === "2024-03")!;
+
+function trailingRow(recent: FlowsOverviewPayload["recent"], months: number): FlowsOverviewPayload["recent"]["trailing"][number]["row"] {
+  const window = recent.trailing.find((w) => w.months === months);
+  if (!window) throw new Error(`no ${months}-month window`);
+  return window.row;
+}
 
 describe("aggregateFlowsOverviewMonths", () => {
   it("a payslip deduction counted as a gasto is added back to income: net does not move", () => {
@@ -398,15 +405,17 @@ describe("aggregateFlowsOverviewMonths", () => {
     // April (today's month) is in progress and counts: it is the current month.
     const recent = flowsOverviewRecent(rows, TODAY);
     expect(recent.current_month).toMatchObject({ period_month: "2024-04", pl: 25_000 });
-    expect(recent.last_12_months).toEqual({
+    expect(trailingRow(recent, 12)).toEqual({
       period_month: "2024-04",
       as_of_date: "2024-04-30",
       ...flowsOverviewTotals(rows.filter((r) => r.period_month <= "2024-04")),
     });
-    expect(recent.last_12_months.pl).toBe(25_000);
+    expect(trailingRow(recent, 12).pl).toBe(25_000);
     const empty = flowsOverviewRecent([], TODAY);
     expect(empty.current_month).toMatchObject({ period_month: "2024-04", as_of_date: "2024-04-30", savings: 0, cash_unexplained: 0, projected_income: 0, expected_income: 0 });
-    expect(empty.last_12_months).toMatchObject({ period_month: "2024-04", income: 0, expected_income: 0 });
+    expect(empty.trailing.map((w) => w.months)).toEqual([1, 3, 6, 12]);
+    expect(trailingRow(empty, 12)).toMatchObject({ period_month: "2024-04", income: 0, expected_income: 0 });
+    expect(trailingRow(empty, 1)).toMatchObject({ period_month: "2024-03", as_of_date: "2024-03-31", income: 0 });
   });
 
   describe("income projection", () => {
@@ -471,23 +480,28 @@ describe("aggregateFlowsOverviewMonths", () => {
       const rows = months({ income: aprilIncome(), gastosByMonth: aprilGastos, projection: PROJECTION });
       const recent = flowsOverviewRecent(rows, TODAY);
       expect(recent.current_month).toEqual(april(rows));
-      expect(recent.last_12_months.period_month).toBe("2024-04");
-      expect(recent.last_12_months).toMatchObject({
+      const year = trailingRow(recent, 12);
+      expect(year.period_month).toBe("2024-04");
+      expect(year).toMatchObject({
         projected_income: 2_400_000,
         projected_expenses: 300_000,
         projected_deposits: 250_000,
         income: 2_500_000,
         expected_income: 2_500_000 + 2_400_000,
       });
-      expect(recent.last_12_months.expected_savings).toBe(recent.last_12_months.expected_income - recent.last_12_months.expected_expenses);
-      expect(recent.last_12_months.expected_deposits).toBe(recent.last_12_months.deposits + 250_000);
+      expect(year.expected_savings).toBe(year.expected_income - year.expected_expenses);
+      expect(year.expected_deposits).toBe(year.deposits + 250_000);
     });
 
     it("recent windows: an older month and a month after today are excluded", () => {
       const row = (ym: string, income: number) => ({ period_month: ym, as_of_date: monthEndUtcYmd(ym), ...flowsOverviewTotals([]), income, expected_income: income });
-      const rows = [row("2023-04", 1), row("2023-05", 10), row("2024-04", 100), row("2024-05", 1000)];
+      const rows = [row("2023-04", 1), row("2023-05", 10), row("2024-01", 10_000), row("2024-02", 20_000), row("2024-03", 40_000), row("2024-04", 100), row("2024-05", 1000)];
       const recent = flowsOverviewRecent(rows, TODAY);
-      expect(recent.last_12_months.income).toBe(110);
+      expect(trailingRow(recent, 12).income).toBe(70_110);
+      expect(trailingRow(recent, 6).income).toBe(70_100);
+      expect(trailingRow(recent, 3).income).toBe(60_100);
+      // The 1-month window is the last whole month, not the month in progress.
+      expect(trailingRow(recent, 1)).toMatchObject({ period_month: "2024-03", income: 40_000 });
       expect(recent.current_month.income).toBe(100);
     });
 
@@ -948,7 +962,7 @@ describe("buildFlowsOverviewPayload", () => {
     expect(p.totals).toEqual(flowsOverviewTotals(p.months));
     const currentYm = today.slice(0, 7);
     expect(p.recent.current_month.period_month).toBe(currentYm);
-    expect(p.recent.last_12_months.period_month).toBe(currentYm);
+    expect(trailingRow(p.recent, 12).period_month).toBe(currentYm);
     // No income regime is declared in the test database.
     expect(p.income_projection).toBeNull();
     for (const r of [...p.months, ...p.days!]) {

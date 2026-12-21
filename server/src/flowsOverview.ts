@@ -50,6 +50,7 @@
  */
 import { lineAmount } from "./lineMoney.js";
 import { DTO_SCHEMA_VERSIONS } from "nw-tracker-contracts/dto/schemaVersions";
+import { FLOWS_OVERVIEW_TRAILING_MONTHS, type FlowsOverviewTrailingWindow } from "nw-tracker-contracts/dto/flows";
 import type { RegimeSimulationErrorCode } from "nw-tracker-contracts/dto/incomeRegimes";
 import { monthEndUtcYmd, ymCompare } from "./calendarMonth.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
@@ -156,11 +157,11 @@ export type FlowsOverviewPayload = {
   /** Full history (Σ of `months`). */
   totals: FlowsOverviewTotals;
   /**
-   * The month in progress (Chile clock, through today) and the twelve months ending with it (the
-   * month in progress and the eleven whole months before it); zeros when nothing moved. Until its
-   * salary lands the month in progress reads its income from the projection (`expected_*`).
+   * The month in progress (Chile clock, through today) and the trailing windows the home summary
+   * offers (`FLOWS_OVERVIEW_TRAILING_MONTHS`, `flowsOverviewRecent`); zeros when nothing moved.
+   * Until its salary lands the month in progress reads its income from the projection (`expected_*`).
    */
-  recent: { current_month: FlowsOverviewRow; last_12_months: FlowsOverviewRow };
+  recent: { current_month: FlowsOverviewRow; trailing: FlowsOverviewTrailingWindow[] };
   /** The month in progress' expected salaries still projected, in the unit; null when none. */
   income_projection: FlowsOverviewIncomeProjection | null;
   /**
@@ -988,28 +989,34 @@ export function flowsOverviewTotals(rows: readonly FlowsOverviewRow[]): FlowsOve
 }
 
 /**
- * The row of the month in progress and the Σ of the twelve months ending with it — the month in
- * progress and the eleven whole months before it (zeros when none).
+ * The row of the month in progress and the Σ of each trailing window (zeros when none). A window
+ * of n > 1 months is the month in progress and the n − 1 whole months before it; the 1-month
+ * window is the last whole month (the month before the one in progress), since the month in
+ * progress is already its own column. A window's `period_month` is its last month.
  */
 export function flowsOverviewRecent(
   months: readonly FlowsOverviewRow[],
   todayYmd: string
 ): FlowsOverviewPayload["recent"] {
   const currentYm = todayYmd.slice(0, 7);
-  const firstYm = addCalendarMonths(currentYm, -11);
   const currentMonth =
     months.find((r) => r.period_month === currentYm) ?? {
       period_month: currentYm,
       as_of_date: monthEndUtcYmd(currentYm),
       ...flowsOverviewTotals([]),
     };
-  const window = months.filter(
-    (r) => ymCompare(r.period_month, firstYm) >= 0 && ymCompare(r.period_month, currentYm) <= 0
-  );
-  return {
-    current_month: { ...currentMonth },
-    last_12_months: { period_month: currentYm, as_of_date: monthEndUtcYmd(currentYm), ...flowsOverviewTotals(window) },
-  };
+  const trailing = FLOWS_OVERVIEW_TRAILING_MONTHS.map((n): FlowsOverviewTrailingWindow => {
+    const lastYm = n === 1 ? addCalendarMonths(currentYm, -1) : currentYm;
+    const firstYm = addCalendarMonths(lastYm, -(n - 1));
+    const window = months.filter(
+      (r) => ymCompare(r.period_month, firstYm) >= 0 && ymCompare(r.period_month, lastYm) <= 0
+    );
+    return {
+      months: n,
+      row: { period_month: lastYm, as_of_date: monthEndUtcYmd(lastYm), ...flowsOverviewTotals(window) },
+    };
+  });
+  return { current_month: { ...currentMonth }, trailing };
 }
 
 /**
