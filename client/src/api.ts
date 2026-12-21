@@ -4,6 +4,7 @@ import {
   CLIENT_OUTDATED_ERROR,
   isHomeCurrency,
 } from "nw-tracker-contracts/dto/apiConstants";
+import { applyWorstCase, breakUiMode } from "./breakUiWorstCase";
 import type * as FlowsReq from "nw-tracker-contracts/requests/flows";
 import type * as AccountsReq from "nw-tracker-contracts/requests/accounts";
 import type * as GroceriesReq from "nw-tracker-contracts/requests/groceries";
@@ -207,6 +208,7 @@ async function j<T>(path: string, init?: RequestInit): Promise<T> {
       )
     );
   }
+  if (breakUiMode() === "worst") parsed = applyWorstCase(parsed);
   return attachLiveInputs(parsed, parseLiveInputs(res.headers.get(LIVE_INPUTS_HEADER)));
 }
 
