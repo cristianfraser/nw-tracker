@@ -1,7 +1,9 @@
-import { memo, startTransition, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, startTransition, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { HeadingLink } from "../ui/HeadingLink";
 import { flowTypeNameText, shownNameText, useTranslation } from "../../i18n";
-import { formatInstrumentUnits } from "../../format";
+import { Link } from "react-router-dom";
+import { formatGroupedDecimal, formatInstrumentUnits, formatMoney, formatUnitsShort } from "../../format";
+import { RowFacts } from "../ui/OpenRows";
 import type {
   CcExpenseBigGroupDto,
   CcExpenseCategoryDto,
@@ -84,8 +86,9 @@ function IncomeMovementRow({ on, income, flow }: { on: string; income: LatestInc
  * transfer and its note, the amount in its own currency with the units it moved.
  */
 export function LedgerMovementRow({ on, movement, flow }: { on: string; movement: LatestLedgerMovement; flow: ExpenseRowFlow }) {
+  const { t } = useTranslation();
   const accounts = movement.from ? `${movement.from.name} → ${movement.to.name}` : movement.to.name;
-  const units = movement.units_delta != null ? formatInstrumentUnits(movement.units_delta, "shares") : null;
+  const units = movement.units_delta != null ? formatUnitsShort(movement.units_delta) : null;
   return (
     <ExpenseListStaticRow
       origin={
@@ -120,8 +123,59 @@ export function LedgerMovementRow({ on, movement, flow }: { on: string; movement
         </>
       }
       flow={flow}
+      moreAriaLabel={t("expenses.creditCard.lineRow.moreAria", { merchant: accounts })}
+      panel={<LedgerMovementPanel movement={movement} />}
     />
   );
+}
+
+/**
+ * A ledger movement's details, as the server states them: each account (a link to its page) with
+ * the leg it moved, a conversion's rate, the units in full and the price per unit, the bank's own
+ * text behind the name, and the movement's id.
+ */
+export function LedgerMovementPanel({ movement }: { movement: LatestLedgerMovement }) {
+  const { t } = useTranslation();
+  const leg = (account: LatestLedgerMovement["to"], money: { value: number; currency: string }) => (
+    <>
+      <Link to={`/account/${account.id}`}>{account.name}</Link>
+      {" \u00b7 "}
+      <span className="mono">{formatMoney(money)}</span>
+    </>
+  );
+  const facts: [string, ReactNode][] = movement.from
+    ? [
+        [t("dashboard.latestMovements.movementPanel.from"), leg(movement.from, movement.amount)],
+        [t("dashboard.latestMovements.movementPanel.to"), leg(movement.to, movement.counter_amount ?? movement.amount)],
+      ]
+    : [[t("dashboard.latestMovements.movementPanel.account"), leg(movement.to, movement.amount)]];
+  if (movement.rate) {
+    facts.push([
+      t("dashboard.latestMovements.movementPanel.rate"),
+      t("dashboard.latestMovements.movementPanel.rateValue", {
+        base: movement.rate.base.toUpperCase(),
+        quote: movement.rate.quote.toUpperCase(),
+        rate: formatGroupedDecimal(movement.rate.rate, 2, 4),
+      }),
+    ]);
+  }
+  if (movement.units_delta != null) {
+    facts.push([t("dashboard.latestMovements.movementPanel.units"), formatInstrumentUnits(movement.units_delta, "coin")]);
+  }
+  if (movement.counter_units_delta != null) {
+    facts.push([
+      t("dashboard.latestMovements.movementPanel.unitsReceived"),
+      formatInstrumentUnits(movement.counter_units_delta, "coin"),
+    ]);
+  }
+  if (movement.unit_price) {
+    facts.push([t("dashboard.latestMovements.movementPanel.unitPrice"), formatMoney(movement.unit_price, { digits: 2 })]);
+  }
+  if (movement.name_detail?.bank_text) {
+    facts.push([t("dashboard.latestMovements.movementPanel.bankText"), movement.name_detail.bank_text]);
+  }
+  facts.push([t("dashboard.latestMovements.movementPanel.movement"), `#${movement.movement_id}`]);
+  return <RowFacts facts={facts} />;
 }
 
 /**

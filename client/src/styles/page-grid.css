@@ -82,6 +82,14 @@
 /* Below the big desktop «Últimos movimientos» is a tile among the others: its rows scroll in a
    box of their own, so the pages it loads as they scroll into view never push the tiles below it
    down the page. On the big desktop the rail's rule below takes over. */
+/* A category pill's clear «×» hangs past the pill's corner, and the pills end on the rows' right
+   edge: the box runs half a rem into the gutter, the rows keep their width, and the «×» has room
+   without making the rows scroll sideways. */
+.dashboard-rail-fill__scroll {
+  margin-right: -0.5rem;
+  padding-right: 0.5rem;
+}
+
 @media (max-width: 1439px) {
   .dashboard-rail-fill__scroll {
     max-height: 32rem;

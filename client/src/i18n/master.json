@@ -2237,6 +2237,18 @@
       "cardPayment": { "en": "Payment to {{brand}} ·{{last4}} · from {{from}}", "es": "Pago {{brand}} ·{{last4}} · desde {{from}}" },
       "fromCard": { "en": "{{brand}} ·{{last4}}", "es": "{{brand}} ·{{last4}}" },
       "cardPaymentPill": { "en": "Card payment", "es": "Pago de tarjeta" },
+      "movementPanel": {
+        "from": { "en": "From", "es": "Desde" },
+        "to": { "en": "To", "es": "Hacia" },
+        "account": { "en": "Account", "es": "Cuenta" },
+        "rate": { "en": "Rate", "es": "Tipo de cambio" },
+        "rateValue": { "en": "1 {{base}} = {{rate}} {{quote}}", "es": "1 {{base}} = {{rate}} {{quote}}" },
+        "units": { "en": "Units", "es": "Unidades" },
+        "unitsReceived": { "en": "Units received", "es": "Unidades recibidas" },
+        "unitPrice": { "en": "Price per unit", "es": "Precio por unidad" },
+        "bankText": { "en": "Bank text", "es": "Texto del banco" },
+        "movement": { "en": "Movement", "es": "Movimiento" }
+      },
       "direction": {
         "in": { "en": "Money in", "es": "Entra dinero" },
         "neutral": { "en": "Between your own accounts", "es": "Entre cuentas propias" },

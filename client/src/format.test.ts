@@ -26,6 +26,7 @@ import {
   parseNumberInputOrThrow,
   roundUsdAdaptive,
   setDecimalSeparatorForFormatting,
+  formatUnitsShort,
 } from "./format";
 import type { DecimalSeparator } from "./numberFormatPreference";
 
@@ -461,5 +462,14 @@ describe("amountFitsCoin", () => {
     expect(amountFitsCoin(19.991, 2)).toBe(false);
     expect(amountFitsCoin(1500.5, 0)).toBe(false);
     expect(amountFitsCoin(1500, 0)).toBe(true);
+  });
+});
+
+describe("formatUnitsShort", () => {
+  it("shows one decimal from one unit up, two significant digits below it", () => {
+    expect(formatUnitsShort(34.505972)).toBe("34,5");
+    expect(formatUnitsShort(-12)).toBe("-12");
+    expect(formatUnitsShort(0.070878)).toBe("0,071");
+    expect(formatUnitsShort(0.5)).toBe("0,5");
   });
 });

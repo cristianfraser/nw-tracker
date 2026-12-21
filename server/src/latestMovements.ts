@@ -17,6 +17,7 @@
  * facturación's close is a future date). Any other line keeps its purchase day (the movement's day
  * for checking). Nothing after Chile today is listed.
  */
+import { conversionRate } from "./conversionRate.js";
 import { DTO_SCHEMA_VERSIONS } from "nw-tracker-contracts/dto/schemaVersions";
 import type {
   LatestCardPayment,
@@ -400,6 +401,7 @@ function ledgerMovement(r: FlowsApiRow, unit: string): LatestLedgerMovement {
     from = self;
     to = ledgerAccount(r.counterpart_account_id, r.counterpart_account_name, r.counterpart_bucket_slug);
   }
+  const units = r.units_delta != null && r.units_delta !== 0 ? Math.abs(r.units_delta) : null;
   return {
     key: `movement:${r.id}`,
     movement_id: r.id,
@@ -411,7 +413,17 @@ function ledgerMovement(r: FlowsApiRow, unit: string): LatestLedgerMovement {
     amount: { value: Math.abs(r.amount), currency: r.currency },
     counter_amount: r.counter_amount != null && r.counter_currency != null ? { value: Math.abs(r.counter_amount), currency: r.counter_currency } : null,
     converted: ledgerMovementConverted(r, unit),
-    units_delta: r.units_delta != null && r.units_delta !== 0 ? Math.abs(r.units_delta) : null,
+    units_delta: units,
+    counter_units_delta: r.counter_units_delta != null && r.counter_units_delta !== 0 ? Math.abs(r.counter_units_delta) : null,
+    unit_price: units != null && r.amount !== 0 ? { value: Math.abs(r.amount) / units, currency: r.currency } : null,
+    rate:
+      r.counter_amount != null && r.counter_currency != null
+        ? conversionRate(
+            { amount: r.amount, currency: r.currency },
+            { amount: r.counter_amount, currency: r.counter_currency },
+            `latest movements: movement ${r.id}`
+          )
+        : null,
     name: r.name,
     ...(r.name_detail ? { name_detail: r.name_detail } : {}),
   };

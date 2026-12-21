@@ -797,6 +797,18 @@
       "cardPayment": "Pago {{brand}} ·{{last4}} · desde {{from}}",
       "fromCard": "{{brand}} ·{{last4}}",
       "cardPaymentPill": "Pago de tarjeta",
+      "movementPanel": {
+        "from": "Desde",
+        "to": "Hacia",
+        "account": "Cuenta",
+        "rate": "Tipo de cambio",
+        "rateValue": "1 {{base}} = {{rate}} {{quote}}",
+        "units": "Unidades",
+        "unitsReceived": "Unidades recibidas",
+        "unitPrice": "Precio por unidad",
+        "bankText": "Texto del banco",
+        "movement": "Movimiento"
+      },
       "direction": {
         "in": "Entra dinero",
         "neutral": "Entre cuentas propias",

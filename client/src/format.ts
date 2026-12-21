@@ -618,6 +618,16 @@ export function formatInstrumentUnits(n: number, kind: "shares" | "coin" | "cont
   return normalizeIntlNum(numFmt(0, max).format(n));
 }
 
+/**
+ * Units as a short mark beside an amount («34,5» shares): one decimal, or, below one unit, two
+ * significant digits (a coin's «0,071»), so a small count never reads as zero.
+ */
+export function formatUnitsShort(n: number): string {
+  if (Math.abs(n) >= 1) return normalizeIntlNum(numFmt(0, 1).format(n));
+  const digits = n === 0 ? 0 : Math.min(8, Math.max(1, 1 - Math.floor(Math.log10(Math.abs(n)))));
+  return normalizeIntlNum(numFmt(0, digits).format(n));
+}
+
 /** Returns `fmt(value)` when value is a finite number, otherwise `"—"`. */
 export function formatOrDash(value: number | null | undefined, fmt: (n: number) => string): string {
   return value != null && Number.isFinite(value) ? fmt(value) : "—";

@@ -16,6 +16,7 @@
  * display-unit figure is the head's `display_value`, the account's value converted once
  * (`accountValueAt`).
  */
+import { conversionRate } from "./conversionRate.js";
 import { flowTypeSearchText } from "./movementFlowType.js";
 import {
   addCalendarMonths,
@@ -144,9 +145,7 @@ function rowKind(r: FlowsApiRow, incomeIds: ReadonlySet<number>): CheckingStatem
 
 /**
  * A conversion's other side, seen from a ledger in `currency`: the stored leg in the other
- * currency and the operation's rate. The rate reads the same on both accounts: home currency per
- * unit of the foreign one; between two foreign currencies, the one whose code sorts later per unit
- * of the other (dollars per euro).
+ * currency and the operation's rate (`conversionRate`, the same on both accounts).
  */
 function conversionCounter(m: MovementTransferRow, currency: string): NonNullable<CheckingStatementRowDto["counter"]> {
   if (m.counter_amount == null || m.counter_currency == null) {
@@ -162,11 +161,8 @@ function conversionCounter(m: MovementTransferRow, currency: string): NonNullabl
   if (!(own.amount > 0) || !(other.amount > 0)) {
     throw new Error(`checking statement: conversion ${m.id} has an empty leg`);
   }
-  const ownIsQuote = isHomeCurrency(own.currency) || (!isHomeCurrency(other.currency) && own.currency > other.currency);
-  const raw = ownIsQuote ? own.amount / other.amount : other.amount / own.amount;
-  // Two decimals for a rate in the hundreds (pesos per dollar), four for one near 1 (dollars per euro).
-  const digits = raw >= 20 ? 2 : 4;
-  return { amount: other.amount, currency: other.currency, rate: Number(raw.toFixed(digits)) };
+  const { rate } = conversionRate(own, other, `checking statement: conversion ${m.id}`);
+  return { amount: other.amount, currency: other.currency, rate };
 }
 
 /** Which side of a trade the movement is, from its kind; null when it is not a trade. */

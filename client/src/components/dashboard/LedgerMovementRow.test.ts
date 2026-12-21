@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { LatestLedgerMovement } from "../../types";
 import { DisplayPreferencesProvider } from "../../context/DisplayPreferencesContext";
 import { ExpenseLinesUnitScope, type ExpenseRowFlow } from "../credit-card/CreditCardExpenseLinesTable";
-import { LedgerMovementRow } from "./LatestMovementsTable";
+import { LedgerMovementPanel, LedgerMovementRow } from "./LatestMovementsTable";
+import { MemoryRouter } from "react-router-dom";
 import styles from "../credit-card/CreditCardExpenseLinesTable.module.css";
 import rowStyles from "./LatestMovementsTable.module.css";
 
@@ -21,6 +22,9 @@ function movement(over: Partial<LatestLedgerMovement>): LatestLedgerMovement {
     counter_amount: null,
     converted: null,
     units_delta: 2,
+    counter_units_delta: null,
+    unit_price: { value: 10_000, currency: "clp" },
+    rate: null,
     name: null,
     ...over,
   };
@@ -60,5 +64,31 @@ describe("LedgerMovementRow", () => {
     const buy = render(movement({ flow_type: "stock_buy" }), { direction: "neutral", credit_kind: null, pays_debt: false, neutral_tone: null });
     expect(buy).toContain(styles.direction_neutral);
     expect(buy).not.toContain(styles.direction_neutral_in);
+  });
+
+  it("has a ⋯ that opens a details panel", () => {
+    expect(render(movement({}), { direction: "neutral", neutral_tone: "in", credit_kind: null, pays_debt: false })).toContain('aria-expanded="false"');
+  });
+
+  it("the panel links each account, shows the units in full, the price per unit and a conversion's rate", () => {
+    const panel = (m: LatestLedgerMovement) =>
+      renderToStaticMarkup(createElement(MemoryRouter, null, createElement(LedgerMovementPanel, { movement: m })));
+    const sale = panel(movement({ units_delta: 2.123456 }));
+    expect(sale).toContain('href="/account/1"');
+    expect(sale).toContain('href="/account/2"');
+    expect(sale).toContain("2,123456");
+    expect(sale).toContain("$10.000,00");
+    const fx = panel(
+      movement({
+        flow_type: "internal_fx_exchange",
+        units_delta: null,
+        unit_price: null,
+        amount: { value: 930_500, currency: "clp" },
+        counter_amount: { value: 1_000, currency: "usd" },
+        rate: { rate: 930.5, base: "usd", quote: "clp" },
+      })
+    );
+    expect(fx).toContain("1 USD = 930,50 CLP");
+    expect(fx).toContain("US$1.000,00");
   });
 });

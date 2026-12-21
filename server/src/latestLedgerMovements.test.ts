@@ -89,6 +89,14 @@ describe("ledger movements in «Últimos movimientos»", () => {
     expect(shape(ids.dividend)).toEqual(["in", null, fund, cash, 1_500, null]);
     expect(shape(ids.late)).toEqual(["out", null, null, cash, 4_000, null]);
     expect(rows.every((r) => r.kind !== "movement" || r.movement.converted === null)).toBe(true);
+    // The details panel's figures: a sale's price per share; no rate on a one-currency movement.
+    const sale = byId.get(ids.sale)!;
+    if (sale.kind !== "movement") throw new Error("not a movement row");
+    expect([sale.movement.unit_price, sale.movement.rate, sale.movement.counter_units_delta]).toEqual([
+      { value: 10_000, currency: "clp" },
+      null,
+      null,
+    ]);
   });
 
   it("never lists a movement whose flow another row already shows", () => {

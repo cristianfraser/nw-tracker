@@ -797,6 +797,18 @@
       "cardPayment": "Payment to {{brand}} ·{{last4}} · from {{from}}",
       "fromCard": "{{brand}} ·{{last4}}",
       "cardPaymentPill": "Card payment",
+      "movementPanel": {
+        "from": "From",
+        "to": "To",
+        "account": "Account",
+        "rate": "Rate",
+        "rateValue": "1 {{base}} = {{rate}} {{quote}}",
+        "units": "Units",
+        "unitsReceived": "Units received",
+        "unitPrice": "Price per unit",
+        "bankText": "Bank text",
+        "movement": "Movement"
+      },
       "direction": {
         "in": "Money in",
         "neutral": "Between your own accounts",

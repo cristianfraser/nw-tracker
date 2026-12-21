@@ -1576,6 +1576,12 @@ export interface LatestLedgerMovement {
   converted: LineConverted | null;
   /** Units the movement moves (shares bought or sold, cuotas); null when none. */
   units_delta: number | null;
+  /** A fund switch's to-leg units (the new fund's cuotas); null on every other row. */
+  counter_units_delta: number | null;
+  /** The money per unit moved (a share's price, a cuota's value), in `amount`'s currency; null without units or money. */
+  unit_price: Money | null;
+  /** A conversion's rate (`quote` per unit of `base`, the same from either side); null on a one-currency movement. */
+  rate: { rate: number; base: string; quote: string } | null;
   /** The name the row shows (the flows table's), null when the movement has no note. */
   name: ShownName | null;
   name_detail?: ShownNameDetail;
