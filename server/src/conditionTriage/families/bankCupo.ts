@@ -30,7 +30,7 @@ import { judgeBankCupo, judgeLatestBankCupoCapture, type BankCupoCheckStatus, ty
 import { statementLineDateIso } from "../../ccInstallmentPayBy.js";
 import { cardLineNativeAmount } from "../../ccLineFrameAmount.js";
 import { ccOwedByCurrency, ccOwedTotalIn, owedStreamIn, type CcOwedByCurrency } from "../../ccOwedByCurrency.js";
-import { chileCalendarTodayYmd } from "../../chileDate.js";
+import { chileWallClockAt } from "../../chileDate.js";
 import { db } from "../../db.js";
 import { stream } from "../../demoData/rng.js";
 import { currencyMinorDigits, roundToCurrency } from "../../displayUnits.js";
@@ -178,7 +178,7 @@ function bankCupoRules(slice: BankCupoSlice, ctx: RulesContext): RulesFinding | 
       evidence: [readEvidence],
       options: [],
       questions: [],
-      expect_by: laterDay(addDaysIso(newest.day, 3), addDaysIso(chileCalendarTodayYmd(), 1)),
+      expect_by: laterDay(addDaysIso(newest.day, 3), addDaysIso(chileWallClockAt(ctx.now).ymd, 1)),
     };
     return { draft, answers_seen: [] };
   }

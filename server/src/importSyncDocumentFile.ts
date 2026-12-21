@@ -5,7 +5,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import XLSX from "xlsx";
+import type * as XlsxModule from "xlsx";
+import { xlsx } from "./xlsxModule.js";
 import type {
   ImportSyncDocumentPreviewKind,
   ImportSyncDocumentRef,
@@ -166,7 +167,7 @@ const pad2 = (n: number) => String(n).padStart(2, "0");
  * through a `Date`, so no timezone moves a day), a boolean or an error as its displayed text, an
  * empty cell "".
  */
-function previewCell(cell: XLSX.CellObject, date1904: boolean, ctx: string): string | number {
+function previewCell(cell: XlsxModule.CellObject, date1904: boolean, ctx: string): string | number {
   switch (cell.t) {
     case "z":
       return "";
@@ -178,8 +179,8 @@ function previewCell(cell: XLSX.CellObject, date1904: boolean, ctx: string): str
       return cell.w;
     case "n": {
       const v = Number(cell.v);
-      if (!cell.z || !XLSX.SSF.is_date(cell.z)) return v;
-      const d = XLSX.SSF.parse_date_code(v, { date1904 });
+      if (!cell.z || !xlsx().SSF.is_date(cell.z)) return v;
+      const d = xlsx().SSF.parse_date_code(v, { date1904 });
       if (!d) throw new Error(`${ctx}: date serial ${v} out of range`);
       const time = `${pad2(d.H)}:${pad2(d.M)}`;
       if (v >= 0 && v < 1) return time;
@@ -209,7 +210,7 @@ export function readImportSyncSheetPreview(absPath: string): ImportSyncSheetPrev
   if (size > IMPORT_SYNC_SHEET_PREVIEW_MAX_BYTES) {
     throw tooLarge(fileName, `${(size / 1024 / 1024).toFixed(1)} MB (limit ${IMPORT_SYNC_SHEET_PREVIEW_MAX_BYTES / 1024 / 1024} MB)`);
   }
-  const wb = XLSX.read(fs.readFileSync(absPath), { cellNF: true });
+  const wb = xlsx().read(fs.readFileSync(absPath), { cellNF: true });
   if (wb.SheetNames.length === 0) throw new Error(`${fileName}: the workbook has no sheets`);
   const date1904 = Boolean(wb.Workbook?.WBProps?.date1904);
   let totalCells = 0;
@@ -221,9 +222,9 @@ export function readImportSyncSheetPreview(absPath: string): ImportSyncSheetPrev
     let lastCol = -1;
     for (const address of Object.keys(ws)) {
       if (address.startsWith("!")) continue;
-      const value = previewCell(ws[address] as XLSX.CellObject, date1904, `${fileName} ${name}!${address}`);
+      const value = previewCell(ws[address] as XlsxModule.CellObject, date1904, `${fileName} ${name}!${address}`);
       if (value === "") continue;
-      const { r, c } = XLSX.utils.decode_cell(address);
+      const { r, c } = xlsx().utils.decode_cell(address);
       cells.push({ r, c, value });
       lastRow = Math.max(lastRow, r);
       lastCol = Math.max(lastCol, c);

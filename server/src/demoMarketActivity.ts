@@ -4,7 +4,8 @@ import { deploymentProfile } from "./config.js";
  * The hosted demo's market syncs run only while someone is browsing it (2026-10-31): the global
  * sync and the live quotes skip their ticks while the demo is asleep, and the first request of
  * a visitor wakes them (each runs at once on wake, catching up whatever went stale meanwhile).
- * Any request a real visitor makes counts — the open tab's background polling included — so it
+ * Any request the running app makes counts (`wakesDemoMarket`, demoAnalytics.ts: the document
+ * and its preloads do not) — the open tab's background polling included — so it
  * stays awake while a tab is open and visible, and sleeps {@link DEMO_MARKET_IDLE_MS} after the
  * last request (the app polls only while its tab is visible). The personal instance is always
  * awake.

@@ -63,7 +63,7 @@ describe("bank-balance triage", () => {
   });
 
   it("finds it transient: the next login should agree", () => {
-    const { rules } = familyRules(key, 30, { answers: [], fintual: null });
+    const { rules } = familyRules(key, 30, { now: new Date(), answers: [], listed: {} });
     expect(rules?.draft).toMatchObject({ verdict: "transient", options: [], disclosure: "none", model: "rules" });
     expect(rules?.draft.expect_by).not.toBeNull();
     expect(rules?.draft.evidence.map((e) => e.ref)).toContain(`bank_account_balance_snapshots:${cutSlice(key, 30).reads.at(-1)?.id}`);

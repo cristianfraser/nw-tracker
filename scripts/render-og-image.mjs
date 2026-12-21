@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Renders the Open Graph image (client/public/og-image.png, 1200×630) for link previews of the
+ * Renders the Open Graph image (client/public/og-image.jpg, 1200×630) for link previews of the
  * hosted demo: a screenshot of the demo's dashboard (no sidebar), tilted in perspective,
  * reaching behind the app's name and a line of what it does.
  *
- *   node scripts/render-og-image.mjs [--url=http://localhost:5210] [--out=client/public/og-image.png]
+ *   node scripts/render-og-image.mjs [--url=http://localhost:5210] [--out=client/public/og-image.jpg]
  *
  * Point --url at a demo instance (the `client-demo` launch config, or the hosted demo). It runs
  * the user's installed Chrome through playwright-core; re-run it when the dashboard changes.
@@ -24,7 +24,7 @@ const args = Object.fromEntries(
   })
 );
 const url = args.url ?? "http://localhost:5210";
-const out = path.resolve(repoRoot, args.out ?? "client/public/og-image.png");
+const out = path.resolve(repoRoot, args.out ?? "client/public/og-image.jpg");
 
 const SHOT_W = 1600;
 const SHOT_H = 1000;
@@ -103,7 +103,8 @@ try {
   const card = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
   await card.goto(`file://${htmlPath}`, { waitUntil: "networkidle" });
   await card.evaluate(() => document.fonts.ready);
-  await card.screenshot({ path: out, type: "png" });
+  // JPEG at 82: about a quarter of the PNG (377 kB → ~100 kB), with no visible loss at preview size.
+  await card.screenshot({ path: out, type: "jpeg", quality: 82 });
   console.log(`wrote ${path.relative(repoRoot, out)}`);
 } finally {
   await browser.close();

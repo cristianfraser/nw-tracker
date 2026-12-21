@@ -8,6 +8,7 @@
     "serve": "tsx src/index.ts",
     "build": "node ../scripts/tsc.mjs -p tsconfig.build.json",
     "start": "node dist/src/index.js",
+    "build:in-place": "tsx scripts/compile-in-place.ts",
     "migrate": "tsx -e \"import './src/db.ts'\"",
     "backfill:generic-transfer-unique": "tsx -e \"import { backfillGenericTransferUniquePurchases } from './src/ccExpenseGenericTransferBackfill.ts'; console.log(backfillGenericTransferUniquePurchases())\"",
     "db:snapshot": "tsx scripts/db-snapshot.ts",

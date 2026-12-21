@@ -91,9 +91,19 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingDelayMs = 0;
 let pendingReason = "";
 
-/** The V8 heap in use, in MB — the figure to read when a small instance dies of «heap out of memory». */
-function heapMb(): number {
-  return Math.round(process.memoryUsage().heapUsed / 1_048_576);
+/**
+ * The process's memory, in MB: the V8 heap in use (the figure to read when a small instance dies
+ * of «heap out of memory»), then what counts against the instance's limit beside it — the resident
+ * total, and `external` (Buffers and other memory V8 tracks outside its heap; `arrayBuffers` is
+ * part of it, e.g. the compressed bodies jsonResponse.ts keeps beside cached payloads).
+ */
+function describeMemory(): string {
+  const m = process.memoryUsage();
+  const mb = (bytes: number) => Math.round(bytes / 1_048_576);
+  return (
+    `heap ${mb(m.heapUsed)} MB used of ${heapLimitMb()} MB, ` +
+    `rss ${mb(m.rss)} MB, external ${mb(m.external)} MB (array buffers ${mb(m.arrayBuffers)} MB)`
+  );
 }
 
 /** V8's heap limit for this process (`--max-old-space-size`, or what V8 chose from the machine's memory). */
@@ -405,7 +415,7 @@ async function runWarm(reason: string, delayMs = INVALIDATION_DEBOUNCE_MS): Prom
       `cache-warm: dashboard caches warmed (${reason}) in ${r.dashboardMs.toFixed(0)}ms; ` +
         `${r.visitedPages} visited page(s) in ${r.visitedMs.toFixed(0)}ms; ` +
         `${r.rentabilidadScopes} Rentabilidad daily series in ${r.rentabilidadMs.toFixed(0)}ms; ` +
-        `heap ${heapMb()} MB used of ${heapLimitMb()} MB; ` +
+        `${describeMemory()}; ` +
         `loop delay max ${r.loopDelayMaxMs.toFixed(0)}ms p99 ${r.loopDelayP99Ms.toFixed(0)}ms; ` +
         `longest holds (max/total ms): ${describeLongestSteps(r.stepSyncMs, 8)}; ` +
         `longest stalls: ${describeLongestStalls(r.stepStallMs, 5)}`

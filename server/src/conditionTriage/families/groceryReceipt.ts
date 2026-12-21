@@ -38,7 +38,7 @@ import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { findLines } from "../../cards/purchases.js";
 import { statementLineDateIso } from "../../ccInstallmentPayBy.js";
-import { chileCalendarTodayYmd, chileWallClockAt } from "../../chileDate.js";
+import { chileWallClockAt } from "../../chileDate.js";
 import { db } from "../../db.js";
 import { fromMinorIn, toMinorIn } from "../../displayUnits.js";
 import { receiptCardScope, type ReceiptCardScope } from "../../storeReceiptApply.js";
@@ -171,9 +171,9 @@ function cardSide(row: ReceiptRow): CardSide | null {
   };
 }
 
-function cutGroceryReceiptSlice(key: string): GroceryReceiptSlice {
+function cutGroceryReceiptSlice(key: string, now: Date): GroceryReceiptSlice {
   const row = receiptRow(key);
-  return { key, row, today: chileCalendarTodayYmd(), card: cardSide(row) };
+  return { key, row, today: chileWallClockAt(now).ymd, card: cardSide(row) };
 }
 
 // ── the rules ───────────────────────────────────────────────────────────────────────────────────
@@ -348,7 +348,7 @@ export function explainGroceryReceipt(slice: GroceryReceiptSlice, ctx: Pick<Rule
 }
 
 export const groceryReceiptFamily = {
-  cutSlice: (key: string) => cutGroceryReceiptSlice(key),
+  cutSlice: (key: string, _windowDays: number, now: Date) => cutGroceryReceiptSlice(key, now),
   explain: (slice: GroceryReceiptSlice, ctx: RulesContext) => explainGroceryReceipt(slice, ctx),
   missingEvidence:
     "A coded rule for this receipt's state: its failure code (none stored for a record from before the codes), or a waiting receipt's purchase day, amount and card-line outcome.",

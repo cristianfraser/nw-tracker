@@ -17,7 +17,7 @@
  * - movements    → listAccountMovementsForApi(Bulk)
  */
 import { foldAccents } from "nw-tracker-contracts";
-import XLSX from "xlsx";
+import { xlsx } from "./xlsxModule.js";
 import { monthlyPerfForAccountId } from "./groupMonthlyPerfConsolidation.js";
 import { monthlyPerfForAccountDisplay } from "./detalleDailyChainedPct.js";
 import { getMergedDisplayDepositInflowEventsForAccount } from "./accountDeposits.js";
@@ -187,7 +187,7 @@ function buildWorkbook(
   opts: ExportOptions,
   withAccountColumn: boolean
 ): Buffer {
-  const wb = XLSX.utils.book_new();
+  const wb = xlsx().utils.book_new();
   for (const section of opts.sections) {
     let rows: SheetRow[];
     switch (section) {
@@ -206,10 +206,10 @@ function buildWorkbook(
           : movementsRowsForAccount(accounts[0]!.account_id, opts);
         break;
     }
-    const sheet = XLSX.utils.json_to_sheet(rows);
-    XLSX.utils.book_append_sheet(wb, sheet, SHEET_TITLES[section]);
+    const sheet = xlsx().utils.json_to_sheet(rows);
+    xlsx().utils.book_append_sheet(wb, sheet, SHEET_TITLES[section]);
   }
-  return XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+  return xlsx().write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
 }
 
 function filenameFor(name: string, opts: ExportOptions): string {

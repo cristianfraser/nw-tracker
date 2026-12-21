@@ -13,7 +13,8 @@ import { isFactAction, optionProofCloses } from "nw-tracker-contracts/triageActi
 import { z } from "zod";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { insertAppMessage } from "../appMessages.js";
-import { accountOrNull, brokerCashAccountIdIn, type BrokerSlug } from "../brokerAdapter.js";
+import { CASH_CHECKED_BROKERS, type CashCheckedBroker } from "nw-tracker-contracts";
+import { accountOrNull, brokerCashAccountIdIn } from "../brokerAdapter.js";
 import { db } from "../db.js";
 import { toMinorIn } from "../displayUnits.js";
 import { InputError } from "../inputError.js";
@@ -284,14 +285,14 @@ export function undoFinding(findingId: number): ConditionFindingDto {
 }
 
 /** The broker a triaged key is about. */
-function brokerOfKey(key: string): BrokerSlug {
+function brokerOfKey(key: string): CashCheckedBroker {
   const parts = key.split(":");
   if (key.startsWith("broker-holding:")) {
     if (parts[1] === "fintual" || parts[1] === "racional") return parts[1];
   } else if (key.startsWith("broker-balance:")) {
     const accountId = Number(parts[1]);
     const currency = parts[2];
-    for (const b of ["fintual", "racional"] as const) {
+    for (const b of CASH_CHECKED_BROKERS) {
       if (currency && accountOrNull(() => brokerCashAccountIdIn(b, currency)) === accountId) return b;
     }
   }
@@ -300,11 +301,18 @@ function brokerOfKey(key: string): BrokerSlug {
 
 /**
  * The unit run that reads the broker again, so the check confirms the fix in minutes (§3.4); null
- * for a key no broker read confirms (a fact fix on a reminder's check).
+ * for a key no broker read confirms (a fact fix on a reminder's check) and for a broker no unit reads
+ * (IBKR: its next read confirms it).
  */
+const CONFIRMING_UNIT: Record<CashCheckedBroker, { poll: "hourly" | "nightly"; unit: string } | null> = {
+  fintual: { poll: "hourly", unit: "fintual-wallet" },
+  racional: { poll: "nightly", unit: "racional" },
+  ibkr: null,
+};
+
 function confirmingUnitOf(key: string): { poll: "hourly" | "nightly"; unit: string } | null {
   if (!key.startsWith("broker-holding:") && !key.startsWith("broker-balance:")) return null;
-  return brokerOfKey(key) === "fintual" ? { poll: "hourly", unit: "fintual-wallet" } : { poll: "nightly", unit: "racional" };
+  return CONFIRMING_UNIT[brokerOfKey(key)];
 }
 
 /**

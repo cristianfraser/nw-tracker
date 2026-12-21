@@ -12,7 +12,7 @@
  * cells with colspan / rowspan) over one data row (`table-agente-td`) — read into the same grid,
  * a spanning header filling every cell it covers.
  */
-import XLSX from "xlsx";
+import { xlsx } from "./xlsxModule.js";
 import { parseChileanNumber } from "./chileanNumber.js";
 
 export type InformedDjField = { field: string; value: string };
@@ -30,16 +30,16 @@ export function parseInformedDjSheet(rows: readonly (readonly unknown[])[]): Inf
   return values.map((v, c) => {
     const path = headers.map((h) => h[c]).filter(Boolean).join(" / ");
     const value = String(v ?? "").trim();
-    if (!path) throw new Error(`DJ summary: column ${XLSX.utils.encode_col(c)} has a value but no header`);
-    return { field: `${XLSX.utils.encode_col(c)}: ${path}`, value };
+    if (!path) throw new Error(`DJ summary: column ${xlsx().utils.encode_col(c)} has a value but no header`);
+    return { field: `${xlsx().utils.encode_col(c)}: ${path}`, value };
   });
 }
 
 export function parseInformedDjXlsx(buffer: Buffer): InformedDjField[] {
-  const wb = XLSX.read(buffer);
+  const wb = xlsx().read(buffer);
   if (wb.SheetNames.length !== 1) throw new Error(`DJ summary: ${wb.SheetNames.length} sheets, expected 1`);
   const ws = wb.Sheets[wb.SheetNames[0]!]!;
-  return parseInformedDjSheet(XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: "" }) as unknown[][]);
+  return parseInformedDjSheet(xlsx().utils.sheet_to_json(ws, { header: 1, raw: false, defval: "" }) as unknown[][]);
 }
 
 /** File name → DJ code and año tributario. */
@@ -137,7 +137,7 @@ export function parseInformedDjHtml(html: string): Map<number, InformedDjField[]
         if (h && path[path.length - 1] !== h) path.push(h);
       }
       if (path.length === 0) throw new Error(`DJ ${djCode}: column ${col + 1} of ${width} has a value but no header`);
-      fields.push({ field: `${XLSX.utils.encode_col(col)}: ${path.join(" / ")}`, value: v.text });
+      fields.push({ field: `${xlsx().utils.encode_col(col)}: ${path.join(" / ")}`, value: v.text });
       col += v.colspan;
     }
     if (out.has(djCode)) throw new Error(`DJ ${djCode} appears twice on the page`);

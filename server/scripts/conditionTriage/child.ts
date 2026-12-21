@@ -17,8 +17,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
-import { triageOptionSchema, triageReproductionSchema, type TriageOption } from "nw-tracker-contracts/requests/conditionFindings";
-import { optionProofCloses } from "nw-tracker-contracts/triageActions";
+import { triageOptionSchema, triageReproductionSchema } from "nw-tracker-contracts/requests/conditionFindings";
 import { assertWorkDatabase, unrecordedMigrations } from "./guards.js";
 
 const serverDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -86,60 +85,26 @@ async function main(): Promise<void> {
   fs.writeFileSync(responseFile, JSON.stringify(out));
 }
 
-/** The user's answers on a key, each with the text of the question it answers (§3.6). */
-async function keyAnswers(key: string): Promise<z.infer<typeof keyAnswerSchema>[]> {
-  const { answersOfKey, findingById } = await import("../../src/conditionTriage/findings.js");
-  return answersOfKey(key).map((a) => {
-    const question = a.finding_id == null || a.question_id == null ? null : (findingById(a.finding_id).questions.find((q) => q.id === a.question_id)?.text ?? null);
-    return { id: a.id, finding_id: a.finding_id, question_id: a.question_id, answer: a.answer, question };
-  });
-}
-
 async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
   // Imported only now: opening the database happens on import.
   const { db } = await import("../../src/db.js");
   const { accountOrNull, fintualClpBalanceAccountId, fintualUsdAccountId } = await import("../../src/brokerAdapter.js");
   const { proveOption } = await import("../../src/conditionTriage/apply.js");
-  const { cutSlice, familyRules } = await import("../../src/conditionTriage/families/index.js");
+  const { cutSlice } = await import("../../src/conditionTriage/families/index.js");
   const { explainSlice } = await import("../../src/conditionTriage/investigate/explain.js");
-
-  const prove = (key: string, options: TriageOption[]): { options: TriageOption[]; refusals: string[] } => {
-    const refusals: string[] = [];
-    const proved = options.map((o) => {
-      if (o.actions.length === 0) return o;
-      const r = proveOption(key, o);
-      if (r.proof != null) return { ...o, proof: r.proof };
-      refusals.push(`option ${o.id}: ${r.refusal?.message ?? "refused"}`);
-      // An action the app refuses is not offered: the option stays as text.
-      return { ...o, actions: [], pattern: null, proof: null };
-    });
-    return { options: proved, refusals };
-  };
-
-  /** The family's coded rules on the key (the registry's), their fixes proved. */
-  const rulesOf = async (key: string, windowDays: number) => {
-    const answers = await keyAnswers(key);
-    const wallet = accountOrNull(fintualUsdAccountId);
-    const r = familyRules(key, windowDays, { answers, fintual: wallet == null ? null : { wallet, pesoBalance: accountOrNull(fintualClpBalanceAccountId) } });
-    let draft = r.rules?.draft ?? null;
-    if (draft != null) {
-      const proved = prove(key, draft.options);
-      // The rules post only a fix their proof closes (an option that writes); anything less goes on to the reproduction.
-      const closes = draft.options.every((o, i) => o.actions.length === 0 || optionProofCloses(o, proved.options[i]?.proof ?? null));
-      draft = closes ? { ...draft, options: proved.options } : null;
-    }
-    return { draft, answers_seen: draft == null ? [] : (r.rules?.answers_seen ?? []), answers, missing_evidence: r.missing_evidence };
-  };
+  const { proveOptions, rulesTriage } = await import("../../src/conditionTriage/investigate/rulesTriage.js");
+  const prove = proveOptions;
+  const rulesOf = (key: string, windowDays: number) => rulesTriage(key, windowDays, new Date());
 
   switch (request.mode) {
     case "rules": {
-      const { draft, answers_seen, missing_evidence } = await rulesOf(request.key, request.window_days);
+      const { draft, answers_seen, missing_evidence } = rulesOf(request.key, request.window_days);
       return { draft, answers_seen, missing_evidence };
     }
     case "investigate": {
       const slice = cutSlice(request.key, request.window_days);
       const explanation = explainSlice(slice);
-      const { draft, answers_seen, answers } = await rulesOf(request.key, request.window_days);
+      const { draft, answers_seen, answers } = rulesOf(request.key, request.window_days);
       let bundle: unknown = null;
       if (request.with_bundle === true) {
         const { buildTriageBundle } = await import("../../src/conditionTriage/investigate/bundle.js");
@@ -170,7 +135,7 @@ async function run(request: ChildRequest, dbFile: string): Promise<unknown> {
         const { withoutAnswered } = await import("../../src/conditionTriage/investigate/answers.js");
         const draft = mapFinding(parsed.data, {
           real: request.real,
-          fintual: wallet == null ? null : { wallet, pesoBalance: accountOrNull(fintualClpBalanceAccountId) },
+          fintual: wallet == null ? null : { broker: "fintual", wallet, pesoBalance: accountOrNull(fintualClpBalanceAccountId) },
           reproduction: request.reproduction,
           model: request.model,
         });

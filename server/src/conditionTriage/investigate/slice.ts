@@ -8,12 +8,13 @@
  * The broker families cut their slices with the helpers here (`families/brokerHolding.ts`,
  * `families/brokerBalance.ts`); `cutSlice` in `families/index.ts` picks the key's family.
  */
+import type { CashCheckedBroker } from "nw-tracker-contracts";
 import { chileWallClockAt } from "../../chileDate.js";
 import { db } from "../../db.js";
 import { minorAmountSql } from "../../moneySql.js";
 import { latestBrokerListCompares, type BrokerListProblem } from "../brokerListCompares.js";
 
-export type Broker = "fintual" | "racional";
+export type Broker = CashCheckedBroker;
 
 /**
  * What an account is to the condition: the broker's cash, the stock judged, another cash account a

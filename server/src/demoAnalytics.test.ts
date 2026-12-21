@@ -21,6 +21,7 @@ const {
   referrerOrigin,
   srcTagFromQuery,
   visitorKey,
+  wakesDemoMarket,
 } = await import("./demoAnalytics.js");
 const { normalizeUsagePagePath } = await import("./usagePagePath.js");
 
@@ -116,6 +117,13 @@ describe("request classification", () => {
     expect(isBotUserAgent("curl/8.4.0")).toBe(true);
     expect(isBotUserAgent("")).toBe(true);
     expect(isBotUserAgent("Mozilla/5.0 (Macintosh) Safari/605.1")).toBe(false);
+  });
+
+  it("wakes the market only for the app's own requests, not the page or its preloads", () => {
+    const req = (headers: Record<string, string>) =>
+      ({ get: (name: string) => headers[name.toLowerCase()] }) as unknown as Parameters<typeof wakesDemoMarket>[0];
+    expect(wakesDemoMarket(req({ "x-nw-api-version": "7" }))).toBe(true);
+    expect(wakesDemoMarket(req({ accept: "text/html" }))).toBe(false);
   });
 
   it("keeps only the referrer origin", () => {

@@ -5,8 +5,7 @@
  * far each is triaged is the contracts' `TRIAGE_FAMILY_SPECS`; `families/index.ts` maps a family to
  * its module.
  */
-import type { FintualListedAccounts } from "../../fintualWalletListApply.js";
-import type { KeyAnswer, RulesFinding } from "../investigate/explain.js";
+import type { KeyAnswer, ListedAccountsByBroker, RulesFinding } from "../investigate/explain.js";
 import type { Synthesis } from "../investigate/synthesize.js";
 
 export type JudgeReading = {
@@ -17,16 +16,21 @@ export type JudgeReading = {
   read_id: number;
 };
 
-/** What the rules may read besides the slice: the user's answers on the key, and the Fintual accounts a listed movement books on. */
+/**
+ * What the rules may read besides the slice: the user's answers on the key, per broker the accounts
+ * a listed movement books on, and the instant the triage looks (its «today»: never the wall clock, so
+ * a run replayed as of another day — the demo's generated history — reads that day).
+ */
 export type RulesContext = {
+  now: Date;
   answers: readonly KeyAnswer[];
-  /** Null when the database has no Fintual wallet. */
-  fintual: Omit<FintualListedAccounts, "stock"> | null;
+  /** A broker is absent when the database has no wallet of it, or its list books nothing by rule. */
+  listed: ListedAccountsByBroker;
 };
 
 export type TriageFamilyModule<S> = {
-  /** The rows the family's check depends on, from `windowDays` back where the family has a window. Throws when the key's state is not on file. */
-  cutSlice: (key: string, windowDays: number) => S;
+  /** The rows the family's check depends on, from `windowDays` back where the family has a window, as of `now`. Throws when the key's state is not on file. */
+  cutSlice: (key: string, windowDays: number, now: Date) => S;
   /** The coded rules: a finding when one decides, else null. */
   explain: (slice: S, ctx: RulesContext) => RulesFinding | null;
   /** What a rule would need to decide this family, said by the «no coded rule fits» finding. */

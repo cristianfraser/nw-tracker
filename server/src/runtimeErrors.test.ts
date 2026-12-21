@@ -185,7 +185,7 @@ describe("recording and the end rule", () => {
     expect(openNotifications(runtimeErrorConditionKey(hash))).toBe(0);
     expect(latestStoredErrorAtSite(key)?.hash).toBe(hash);
     expect(latestStoredErrorAtSite("scheduler-run:vitest-other")).toBeNull();
-    const slice = schedulerRunFamily.cutSlice(key, 30);
+    const slice = schedulerRunFamily.cutSlice(key, 30, T0);
     expect(slice.error?.ref).toBe(`runtime_error_signatures:${hash}`);
   });
 });

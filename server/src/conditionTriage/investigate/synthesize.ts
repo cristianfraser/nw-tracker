@@ -9,6 +9,7 @@
  * `broker-holding:` is planted here (`families/brokerHolding.ts` names it); the bank families plant
  * with the helpers here in their own modules (`families/bankBalance.ts`).
  */
+import type { CashCheckedBroker } from "nw-tracker-contracts";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { brokerCashAccountIdIn } from "../../brokerAdapter.js";
 import { brokerHoldingConditionKey, stockUnitsAtBroker } from "../../brokerHoldings.js";
@@ -279,7 +280,7 @@ function brokerCashAccountIdInOrNull(broker: string): number | null {
     | { account_id: number }
     | undefined;
   if (row == null) return null;
-  if (row.account_id !== brokerCashAccountIdIn(broker as "fintual" | "racional", "usd")) throw new Error("synthesize: the broker's cash account is not the one its role names"); // convention-ok: a broker's shares are judged against its dollar cash
+  if (row.account_id !== brokerCashAccountIdIn(broker as CashCheckedBroker, "usd")) throw new Error("synthesize: the broker's cash account is not the one its role names"); // convention-ok: a broker's shares are judged against its dollar cash
   return row.account_id;
 }
 

@@ -132,7 +132,7 @@ function holdingSlice(key: string, windowDays: number): HoldingSlice {
 
 export const brokerHoldingFamily = {
   cutSlice: holdingSlice,
-  explain: (slice: HoldingSlice, ctx: RulesContext) => (ctx.fintual == null ? null : rulesFinding(slice, explainSlice(slice), ctx.fintual, ctx.answers)),
+  explain: (slice: HoldingSlice, ctx: RulesContext) => rulesFinding(slice, explainSlice(slice), ctx.listed, ctx.answers),
   missingEvidence: "Deciding it needs a reproduction the model can read, or a coded rule for this case.",
   judge: judgeBrokerHolding,
   synthesize: synthesizeHolding,

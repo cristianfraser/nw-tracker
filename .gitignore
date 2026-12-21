@@ -3,6 +3,9 @@ node_modules
 server/.stryker-tmp/
 dist/
 build/
+# The demo's compiled twins (server/scripts/compile-in-place.ts; Render's build only)
+server/src/**/*.js
+server/contracts/src/**/*.js
 *.log
 .env
 .env.local
