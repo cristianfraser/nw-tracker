@@ -36,7 +36,7 @@ export type TableColumn<R> = {
   sort?: { type: "string" | "number" | "date"; value: (row: R) => string | number | null };
 };
 
-export type ColumnTableProps<R> = Omit<TableProps, "header" | "children" | "cardsBelow"> & {
+export type ColumnTableProps<R> = Omit<TableProps, "header" | "children" | "cardsBelow" | "cardsColumns"> & {
   /**
    * Below this width of the table the cards show (`TableProps.cardsBelow`): the desktop
    * columns' narrowest width with realistic data, plus a margin.
@@ -132,7 +132,12 @@ export function ColumnTable<R>({
     </thead>
   );
   return (
-    <Table {...tableProps} tableClassName={cn("table--parallel-mobile", tableClassName)} header={header}>
+    <Table
+      {...tableProps}
+      cardsColumns={columns.length}
+      tableClassName={cn("table--parallel-mobile", tableClassName)}
+      header={header}
+    >
       {rows.length === 0 && !loading && emptyLabel != null ? (
         <tr>
           <td colSpan={columns.length + 1} className="muted">

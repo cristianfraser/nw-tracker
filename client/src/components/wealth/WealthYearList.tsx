@@ -171,10 +171,12 @@ export function WealthYearList({
   const notesShown = NOTE_ORDER.filter((n) => rows.some((r) => r.notes.includes(n)));
 
   const frameVars = {
-    // The width below which a row no longer fits on one line. Measured 2026-11-26 on the synthetic
+    // The width below which a row no longer fits on one line, at the default spacing. Measured 2026-11-26 on the synthetic
     // person in pesos: 39rem of fixed columns (nine-digit amounts, two notes) plus 3,4rem per
     // country; the margin is for longer amounts and the Spanish notes.
-    fontSize: `${43 + 3.5 * countries.length}rem`,
+    "--wealth-below": `${43 + 3.5 * countries.length}rem`,
+    // The gaps of the columns below: 8 fixed and one per country.
+    "--wealth-gaps": 7 + countries.length,
     "--wealth-wide-columns": [
       // The notes give way first: their words wrap before a row outgrows the frame.
       "max-content minmax(0, max-content) max-content max-content minmax(3rem, 1fr) max-content max-content",

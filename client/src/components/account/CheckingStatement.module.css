@@ -272,7 +272,8 @@
   position: absolute;
   top: 5px;
   bottom: 5px;
-  left: calc(4.5rem + 6px);
+  /* The date column, then half the row's column gap. */
+  left: calc(4.5rem + var(--space-6) / 2);
   width: 2px;
   border-radius: 1px;
   background: color-mix(in srgb, var(--muted) 45%, transparent);

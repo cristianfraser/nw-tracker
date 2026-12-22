@@ -113,7 +113,7 @@ describe("ColumnTable", () => {
     const html = renderToStaticMarkup(
       createElement(ColumnTable<Row>, { cardsBelow: "40rem", rows: [], columns, rowKey: (r) => r.id })
     );
-    expect(html).toContain('<div class="table-wrap table-wrap--fit" style="font-size:40rem">');
+    expect(html).toContain('<div class="table-wrap table-wrap--fit" style="--cards-below:40rem;--cards-cols:3">');
   });
 
   it("refuses a parallel table without a breakpoint", () => {

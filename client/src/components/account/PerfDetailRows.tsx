@@ -136,7 +136,11 @@ export function PerfDetailRows({ rows: builtRows, flowSlots }: { rows: readonly 
   const totalSlots = rows[0]?.totals.length ?? 0;
 
   return (
-    <div className={flowSlots >= 3 ? styles.frameWide : styles.frameNarrow}>
+    <div
+      className={flowSlots >= 3 ? styles.frameWide : styles.frameNarrow}
+      // The gaps between period, closing, the flow slots, result and the totals.
+      style={{ "--perf-gaps": 2 + flowSlots + totalSlots } as CSSProperties}
+    >
       <ul
         role="list"
         className={styles.list}

@@ -12,7 +12,10 @@
    (never a list of containers: Safari drops the whole rule). The breakpoint is the list's
    one-line width with the note at its 8rem minimum, plus a margin: a list with checkboxes
    (check, a two-date span, amount) 34rem; a list with actions (two-date span, amount, Approve
-   and Reject) 46rem. The block sets its children's font-size, so the frame's reaches no text. */
+   and Reject) 46rem. Both are widths at the default spacing, moved by the list's 3 column gaps
+   (`--space-7`) and the row's side padding (`--space-6`); the content term is kept apart so a
+   type-scale factor can multiply it alone. The block sets its children's font-size, so the
+   frame's reaches no text. */
 .route {
   container: mirror-rows / inline-size;
   border: 1px solid var(--border);
@@ -21,11 +24,11 @@
 }
 
 .routeChecks {
-  font-size: 34rem;
+  font-size: calc((34rem - 3 * 1rem - 1.5rem) + 3 * var(--space-7) + 2 * var(--space-6));
 }
 
 .routeActions {
-  font-size: 46rem;
+  font-size: calc((46rem - 3 * 1rem - 1.5rem) + 3 * var(--space-7) + 2 * var(--space-6));
 }
 
 .routeHead {

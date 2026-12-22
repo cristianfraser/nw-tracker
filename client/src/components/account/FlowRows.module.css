@@ -139,23 +139,32 @@
    query reads `1em`, which a container query resolves against the container. Never a list of
    containers (`@container a (…), b (…)`): Safari drops the whole rule, the rows stay on one line
    on a phone and widen the page. The list sets its own font-size, so the frame's reaches no text. */
+/* Each breakpoint is the width at the default spacing (58 / 44 / 50rem), moved by the column gaps
+   (`--space-8`, 1.25rem by default); the content term is kept apart so a type-scale factor can
+   multiply it alone. */
 .frameWide,
 .frameNarrow,
 .frameUnits {
   container: flow-rows / inline-size;
+  --flow-gaps: 4;
+}
+
+.frameWide:has(> .listUnits),
+.frameUnits {
+  --flow-gaps: 5;
 }
 
 .frameWide {
-  font-size: 58rem;
+  font-size: calc((58rem - var(--flow-gaps) * 1.25rem) + var(--flow-gaps) * var(--space-8));
 }
 
 .frameNarrow {
-  font-size: 44rem;
+  font-size: calc((44rem - var(--flow-gaps) * 1.25rem) + var(--flow-gaps) * var(--space-8));
 }
 
 /* An account page's list with the units column: the narrow list plus that column. */
 .frameUnits {
-  font-size: 50rem;
+  font-size: calc((50rem - var(--flow-gaps) * 1.25rem) + var(--flow-gaps) * var(--space-8));
 }
 
 /* Wrapped: three lines — the date and the type with the amount on the right; the accounts; the

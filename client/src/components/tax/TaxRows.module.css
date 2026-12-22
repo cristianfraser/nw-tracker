@@ -6,7 +6,9 @@
    One container name for every list: each frame states its breakpoint as its font-size and the
    query reads `1em`, which a container query resolves against the container (never a list of
    containers: Safari drops the whole rule). The list sets its own font-size, so the frame's
-   reaches no text. */
+   reaches no text. Each breakpoint is the width at the default spacing, moved by the column gaps
+   (`--space-7`) and the row's side padding; the content term is kept apart so a type-scale
+   factor can multiply it alone. */
 
 /* ---- header: the year and return controls, the result figures, the short facts ---- */
 .returnField {
@@ -205,12 +207,13 @@
 }
 
 /* ---- the code list: code, concept, filed, (informed,) draft, difference ---- */
+/* 52rem and 44rem at the default spacing: 5 or 4 gaps, a code row's padding. */
 .codeFrame {
-  font-size: 52rem;
+  font-size: calc((52rem - 5 * 1rem - 0.75rem) + 5 * var(--space-7) + var(--space-5) + var(--space-1));
 }
 
 .codeFrameTwo {
-  font-size: 44rem;
+  font-size: calc((44rem - 4 * 1rem - 0.75rem) + 4 * var(--space-7) + var(--space-5) + var(--space-1));
 }
 
 .codes {
@@ -386,16 +389,17 @@
 }
 
 /* ---- a detail list: (lead,) name, the other figures, the headline figure ---- */
+/* 32 / 54 / 72rem at the default spacing; `--detail-gaps` is the list's own (TaxSection). */
 .detailFrameFew {
-  font-size: 32rem;
+  font-size: calc((32rem - var(--detail-gaps) * 1rem - 0.25rem) + var(--detail-gaps) * var(--space-7) + 2 * var(--space-1));
 }
 
 .detailFrameSome {
-  font-size: 54rem;
+  font-size: calc((54rem - var(--detail-gaps) * 1rem - 0.25rem) + var(--detail-gaps) * var(--space-7) + 2 * var(--space-1));
 }
 
 .detailFrameMany {
-  font-size: 72rem;
+  font-size: calc((72rem - var(--detail-gaps) * 1rem - 0.25rem) + var(--detail-gaps) * var(--space-7) + 2 * var(--space-1));
 }
 
 .detail {

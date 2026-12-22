@@ -112,17 +112,20 @@
    query reads `1em`, which a container query resolves against the container. Never a list of
    containers (`@container a (…), b (…)`): Safari drops the whole rule, the rows stay on one line
    on a phone and widen the page. The list sets its own font-size, so the frame's reaches no text. */
+/* 62 and 50rem at the default spacing, moved by the column gaps (`--space-7`, 1rem by default;
+   `--perf-gaps` is the list's own count); the content term is kept apart so a type-scale factor
+   can multiply it alone. */
 .frameWide,
 .frameNarrow {
   container: perf-rows / inline-size;
 }
 
 .frameWide {
-  font-size: 62rem;
+  font-size: calc((62rem - var(--perf-gaps) * 1rem) + var(--perf-gaps) * var(--space-7));
 }
 
 .frameNarrow {
-  font-size: 50rem;
+  font-size: calc((50rem - var(--perf-gaps) * 1rem) + var(--perf-gaps) * var(--space-7));
 }
 
 /* Wrapped: three lines — the period; the closing with the result beside it and the year so far

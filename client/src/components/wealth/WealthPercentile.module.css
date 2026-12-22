@@ -130,8 +130,13 @@
    one-line row needs grows with the countries shown), queried as `1em`; the list sets its own
    font-size, so the frame's reaches no text. */
 
+/* The breakpoint at the default spacing, moved by the column gaps (`--space-7`, 1rem by default);
+   the content term is kept apart so a type-scale factor can multiply it alone. */
 .frame {
   container: wealth-years / inline-size;
+  font-size: calc(
+    (var(--wealth-below) - var(--wealth-gaps) * 1rem) + var(--wealth-gaps) * var(--space-7)
+  );
 }
 
 .years {

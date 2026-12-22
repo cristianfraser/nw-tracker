@@ -68,17 +68,17 @@ export function TaxDetailList<R>({
   const { t } = useTranslation();
   const [shown, setShown] = useState(PAGE);
   const visible = rows.slice(0, shown);
-  const template = [
+  const tracks = [
     ...(lead ? ["max-content"] : []),
     "minmax(6rem, 1fr)",
     ...columns.map((c) => (c.wrap ? "minmax(8rem, 2fr)" : "max-content")),
     "max-content",
-  ].join(" ");
+  ];
   const frame = columns.length <= 1 ? styles.detailFrameFew : columns.length <= 4 ? styles.detailFrameSome : styles.detailFrameMany;
   const cellClass = (c: TaxDetailColumn<R>) => (c.text ? styles.text : styles.num);
   return (
-    <div className={cn(styles.frame, frame)}>
-      <div className={cn(styles.list, styles.detail, !lead && styles.noLead)} style={{ "--detail-cols": template } as CSSProperties}>
+    <div className={cn(styles.frame, frame)} style={{ "--detail-gaps": tracks.length - 1 } as CSSProperties}>
+      <div className={cn(styles.list, styles.detail, !lead && styles.noLead)} style={{ "--detail-cols": tracks.join(" ") } as CSSProperties}>
         <div className={cn(styles.row, styles.head, styles.detailHead)}>
           {lead ? <span>{lead.header}</span> : null}
           <span>{name.header}</span>

@@ -85,7 +85,8 @@ tr:hover td {
    table is as wide as its data). The two rule sets below are the same; keep them together.
 
    The breakpoint is a container query on the wrap, which states it as its font-size and is
-   queried as `1em` (resolved against the container; the table sets its own font-size). It
+   queried as `1em` (resolved against the container; the table sets its own font-size): a
+   container query cannot read `var()`, a font-size can. It
    replaced measuring the table after every render (`useTableFit`), which switched it to its
    desktop columns and back each time and made Firefox flash the page scrollbar. */
 .mobile-only {
@@ -123,8 +124,23 @@ tr:hover td {
   }
 }
 
+/* `cardsBelow` is the breakpoint at the default spacing; it moves with the cells' side padding
+   (two per column). The content term is kept apart from the padding so a type-scale factor can
+   multiply it alone. `--cards-pad-default` is the padding token's default value. */
 .table-wrap--fit {
   container: table-fit / inline-size;
+  --cards-pad: var(--space-6);
+  --cards-pad-default: 0.75rem;
+  font-size: calc(
+    (var(--cards-below) - var(--cards-cols) * 2 * var(--cards-pad-default)) +
+      var(--cards-cols) * 2 * var(--cards-pad)
+  );
+}
+
+/* Its cells' side padding is its own (above). */
+.table-wrap--fit:has(> .table--accounts-summary) {
+  --cards-pad: var(--space-4);
+  --cards-pad-default: 0.5rem;
 }
 
 @container table-fit (max-width: 1em) {

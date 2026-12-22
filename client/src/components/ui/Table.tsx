@@ -222,9 +222,12 @@ export type TableProps = {
    * cards (a container query, `tables.css`), whatever the viewport. Set it to the desktop
    * rendering's narrowest width with realistic data, plus a margin. Never measured at runtime:
    * measuring switched the table to its desktop columns and back after every render, which made
-   * Firefox flash the page scrollbar.
+   * Firefox flash the page scrollbar. Stated at the default spacing; `tables.css` moves it with
+   * the spacing tokens.
    */
   cardsBelow?: TableCardsBreakpoint;
+  /** The desktop rendering's column count, required with `cardsBelow` (each column's padding). */
+  cardsColumns?: number;
 };
 
 /** A table's cards breakpoint, in rem so it follows the font size. */
@@ -248,11 +251,15 @@ export function Table({
   wrapClassName,
   wrapStyle,
   cardsBelow,
+  cardsColumns,
 }: TableProps) {
   // A parallel table without a breakpoint would keep its desktop columns at every width above
   // 880 and widen the page.
   if (!cardsBelow && tableClassName?.split(/\s+/).includes("table--parallel-mobile")) {
     throw new Error("Table: a table--parallel-mobile table needs cardsBelow");
+  }
+  if (cardsBelow && !cardsColumns) {
+    throw new Error("Table: cardsBelow needs cardsColumns");
   }
   const [expanded, setExpanded] = useState(false);
   const [sort, setSort] = useState<TableSortState>(null);
@@ -318,9 +325,13 @@ export function Table({
           cardsBelow && "table-wrap--fit",
           hasHiddenRows && !expanded && "table-wrap--collapsed"
         )}
-        // The breakpoint as the wrap's font-size: the container query reads it as `1em`. The
-        // table sets its own font-size, so nothing inside reads this one.
-        style={cardsBelow ? { fontSize: cardsBelow } : undefined}
+        // `tables.css` makes the wrap's font-size from these: the container query reads it as
+        // `1em`. The table sets its own font-size, so nothing inside reads that one.
+        style={
+          cardsBelow
+            ? ({ "--cards-below": cardsBelow, "--cards-cols": cardsColumns } as CSSProperties)
+            : undefined
+        }
       >
         <table className={tableClassName} style={tableStyle}>
           {renderedHeader}
