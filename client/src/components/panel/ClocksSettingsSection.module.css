@@ -152,6 +152,12 @@
   color: var(--selected-text, var(--text));
 }
 
+/* On a dark selection the zone and market turn with the name. */
+.result:hover :global(.muted),
+.result:focus-visible :global(.muted) {
+  color: var(--selected-text, var(--muted));
+}
+
 @container clocks-settings (max-width: 1em) {
   .rows {
     grid-template-columns: max-content minmax(0, 1fr) max-content max-content;
