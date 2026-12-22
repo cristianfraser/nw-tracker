@@ -145,8 +145,8 @@ export const DashboardFlowsPeriods = memo(function DashboardFlowsPeriods({ displ
     </select>
   );
 
-  // The first column has nothing to pick: plain text drawn as the other column's trigger, so the two
-  // headings line up (a theme may draw it greyed, `[data-fixed-choice]`).
+  // The first column has nothing to pick: plain text in the other column's trigger type, with no
+  // chevron, so the two headings line up (a theme may draw it as a drop-down, `[data-fixed-choice]`).
   const currentTitle = (
     <span className={cn(styles.periodSelect, styles.periodFixed)} data-fixed-choice="">
       {t("dashboard.flows.currentMonth")}
