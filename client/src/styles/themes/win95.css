@@ -650,6 +650,11 @@
   text-indent: inherit;
 }
 
+/* A text arrow or tick beside a label (`[data-arrow]`): a caption here is its words. */
+:root[data-theme="win95"] [data-arrow] {
+  display: none !important;
+}
+
 /* At the text's own size a raised figure runs into the line above. */
 :root[data-theme="win95"] sup {
   top: 0;

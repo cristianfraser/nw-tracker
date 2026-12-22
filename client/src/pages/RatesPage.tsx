@@ -205,7 +205,12 @@ export function RatesPage() {
     <main>
       <PageTitleRow title={t("rates.pageTitle")} />
       <p className="muted">
-        <Link to={DASHBOARD_PATH}>{t("common.backToDashboard")}</Link>
+        <Link to={DASHBOARD_PATH}>
+          <span aria-hidden="true" data-arrow="">
+            ←{" "}
+          </span>
+          {t("common.backToDashboard")}
+        </Link>
       </p>
       <RatesCoverageNotices
         notices={payload?.coverage_notices ?? []}

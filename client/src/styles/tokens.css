@@ -406,6 +406,8 @@
  *   [data-fill]          a pill filled with a colour of its own, `--fill`; a theme sets the text over it
  *                        (and --fill-hover-mix, how much of the colour a hovered one keeps: 78%)
  *   [data-face]          a plain button that draws a face of its own inside such a row
+ *   [data-arrow]         a decorative text arrow or tick beside a label, which a theme may hide; an
+ *                        arrow that is the whole caption, or part of a value (`from → to`), takes none
  * The library's skin hooks follow the app's (below); unset, they stay unset.
  */
 :root {

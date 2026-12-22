@@ -115,7 +115,11 @@ export function IncomeMonthList({
           })}
         </span>
         <button type="button" className={styles.linkButton} onClick={() => onOpenPayslip(payslipId)}>
-          {t("income.payslipOpen")} ›
+          {t("income.payslipOpen")}
+          <span aria-hidden="true" data-arrow="">
+            {" "}
+            ›
+          </span>
         </button>
       </>
     );
