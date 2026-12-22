@@ -1,7 +1,7 @@
 import { Area, Legend, Line, ReferenceLine, XAxis, YAxis } from "recharts";
 import { useMemo, type ReactNode } from "react";
 import i18n from "../../i18n";
-import { chartStrokeFromRgbTriplet, parseRgbTriplet } from "../../chartColors";
+import { chartStrokeFromRgbTriplet, darkenStroke } from "../../chartColors";
 import { formatPct } from "../../format";
 import { densifyRecordsByCalendarPeriod } from "../../chartDensifyTimeSeries";
 import { clipMonthsThenRollup, type TimeRange } from "../../timeRange";
@@ -43,19 +43,8 @@ import { CHART_TICK_LINE_STROKE, chartGridProps, chartLegendProps, useChartTheme
 export const COVERAGE_AXIS_CAP_PCT = 200;
 const drawnKey = (dataKey: string) => `${dataKey}|drawn`;
 const cappedKey = (dataKey: string) => `${dataKey}|capped`;
-/** The series colour mixed toward black, for the clamped run. */
-function cappedStroke(colorRgb: string | null | undefined, baseStroke: string, mixTowardBlack = 0.45): string {
-  const triplet = parseRgbTriplet(colorRgb) ?? parseHexTriplet(baseStroke);
-  if (!triplet) return baseStroke;
-  const k = 1 - mixTowardBlack;
-  return `rgb(${triplet.map((c) => Math.round(c * k)).join(",")})`;
-}
-function parseHexTriplet(stroke: string): [number, number, number] | null {
-  const m = /^#?([0-9a-f]{6})$/i.exec(stroke.trim());
-  if (!m) return null;
-  const h = m[1]!;
-  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
-}
+/** How far toward black the clamped run's colour goes. */
+const CAPPED_DARKEN = 0.45;
 type CoverageRow = Record<string, string | number | null>;
 const OWED_KEY = "coverage|owed";
 /** One shared empty list, so a missing block does not hand the memos a fresh array every render. */
@@ -360,7 +349,7 @@ function CoveragePercentView({
               key={cappedKey(s.dataKey)}
               type="linear"
               dataKey={cappedKey(s.dataKey)}
-              stroke={cappedStroke(s.color_rgb, chartStrokeFromRgbTriplet(s.color_rgb))}
+              stroke={darkenStroke(chartStrokeFromRgbTriplet(s.color_rgb), CAPPED_DARKEN)}
               strokeWidth={(i === 0 ? 2 : 1.5) + 0.5}
               dot={false}
               legendType="none"

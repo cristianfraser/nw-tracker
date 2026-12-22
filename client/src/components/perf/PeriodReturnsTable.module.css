@@ -177,11 +177,11 @@
 }
 
 .fillUp {
-  background: var(--positive);
+  background: var(--series-gain, var(--positive));
 }
 
 .fillDown {
-  background: var(--negative);
+  background: var(--series-loss, var(--negative));
 }
 
 .zero {

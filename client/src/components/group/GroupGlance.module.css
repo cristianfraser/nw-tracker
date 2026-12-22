@@ -50,19 +50,19 @@
 
 /* One tone per currency, largest first: steps of the accent, then the neutral. */
 .currency0 {
-  background: color-mix(in srgb, var(--series-primary, var(--accent)) 75%, var(--surface2));
+  background: var(--series-cat-1, color-mix(in srgb, var(--series-primary, var(--accent)) 75%, var(--surface2)));
 }
 
 .currency1 {
-  background: color-mix(in srgb, var(--series-primary, var(--accent)) 38%, var(--surface2));
+  background: var(--series-cat-7, color-mix(in srgb, var(--series-primary, var(--accent)) 38%, var(--surface2)));
 }
 
 .currency2 {
-  background: color-mix(in srgb, var(--muted) 60%, var(--surface2));
+  background: var(--series-cat-6, color-mix(in srgb, var(--muted) 60%, var(--surface2)));
 }
 
 .currency3 {
-  background: color-mix(in srgb, var(--muted) 30%, var(--surface2));
+  background: var(--series-cat-4, color-mix(in srgb, var(--muted) 30%, var(--surface2)));
 }
 
 .currencyLabels {
@@ -341,7 +341,7 @@ a.name:hover {
 
 .spark polyline {
   fill: none;
-  stroke: var(--positive);
+  stroke: var(--series-gain, var(--positive));
   stroke-width: var(--chart-line-width, 1.2);
 }
 

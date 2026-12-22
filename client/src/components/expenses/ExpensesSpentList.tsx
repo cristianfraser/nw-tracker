@@ -6,6 +6,7 @@ import { formatYearMonthLabel } from "../../formatDateLabel";
 import { CreditCardExpenseLinesTable, type ExpenseLinesSort } from "../credit-card/CreditCardExpenseLinesTable";
 import { loadableClass } from "../ui/Loadable";
 import styles from "./ExpensesSpent.module.css";
+import { categoryColorBySlug } from "../../dataColors";
 
 const NEWEST_FIRST: ExpenseLinesSort = { key: "date", direction: "desc" };
 
@@ -52,7 +53,7 @@ export function ExpensesSpentList({
   // The lines' own unit (held across a switch); the page's only for the frame before any lines.
   const unit = data?.unit ?? frameUnit;
   const at = months.indexOf(month);
-  const color = categories.find((c) => c.slug === category)?.chart_color;
+  const color = category == null ? undefined : categoryColorBySlug(categories).get(category);
 
   // Each line with the day it counts on (a cuota's statement day, not its purchase date): the
   // row shows it and the date sort reads it.

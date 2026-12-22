@@ -23,6 +23,7 @@ import { useCcExpenseExcludedBigGroups } from "../useCcExpenseExcludedBigGroups"
 import { loadableClass } from "../components/ui/Loadable";
 import { EXPENSES_SPENT_RANGES, type ExpensesSpentRange, type FlowCcExpenseLineRow } from "../types";
 import { Tooltip } from "../components/ui/Tooltip";
+import { categoryColorBySlug } from "../dataColors";
 
 function asSpentRange(r: string): ExpensesSpentRange {
   return (EXPENSES_SPENT_RANGES as readonly string[]).includes(r) ? (r as ExpensesSpentRange) : "1y";
@@ -93,6 +94,7 @@ export function ExpensesPage() {
   const spentLoading = spent.loading;
   const linesLoading = lines.loading;
   const categories = summary.data?.categories ?? [];
+  const colorBySlug = categoryColorBySlug(categories);
   const unit = data?.unit ?? displayUnit;
   const selectedMonth = data?.months.find((m) => m.month === month);
   // The calendar: always the newest four months, the current one included, two by two.
@@ -175,7 +177,7 @@ export function ExpensesPage() {
           {(data?.category_slugs ?? []).map((slug, k) => {
             const value = selectedMonth?.cells[k]?.value ?? 0;
             const on = slug === category;
-            const color = categories.find((c) => c.slug === slug)?.chart_color;
+            const color = colorBySlug.get(slug);
             return (
               <button
                 key={slug}

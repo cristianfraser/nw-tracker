@@ -6,8 +6,8 @@
 .scope {
   --depto-amber: var(--warning);
   --depto-extra: var(--series-prepaid, #7cbcff);
-  --depto-insurance: #a06a6a;
-  --depto-charge: #7a4a5a;
+  --depto-insurance: var(--series-cat-9, #a06a6a);
+  --depto-charge: var(--series-cat-3, #7a4a5a);
   --depto-prepaid: var(--series-prepaid, #7cbcff);
   --depto-invested: var(--series-invested, #cfd8e3);
   --depto-owed: var(--track-bg, #3a4a5e);
@@ -729,7 +729,7 @@
 }
 
 .part_interest {
-  background: var(--negative);
+  background: var(--series-loss, var(--negative));
 }
 
 .part_insurance {
@@ -741,7 +741,7 @@
 }
 
 .part_prepago {
-  background: var(--depto-amber);
+  background: var(--series-cat-4, var(--depto-amber));
 }
 
 /* The next cuota's range: up to the minimum, then on to the maximum. Both shrink, so the maximum's

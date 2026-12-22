@@ -21,6 +21,7 @@ import { RealEstatePropertyList, type PendingProperty } from "../components/real
 import depto from "../components/depto/Depto.module.css";
 import styles from "../components/real-estate/RealEstateGroup.module.css";
 import type { RealEstateGroupGlanceDto, RealEstateGroupSummedDto } from "../types";
+import { MARK_FILL } from "../chartTheme";
 
 
 /**
@@ -161,7 +162,7 @@ function SummedBands({
             <div className={depto.grp}>
               <div className={depto.own}>
                 <i style={{ width: `${value.ownership.owned_share * 100}%`, background: "var(--progress-fill, var(--accent))" }} />
-                <i style={{ flex: 1, background: "var(--negative)", opacity: 0.55 }} />
+                <i style={{ flex: 1, background: MARK_FILL.debt, opacity: "var(--chart-area-opacity, 0.55)" }} />
               </div>
               <div className={cn("mono", depto.ownl)}>
                 <span>

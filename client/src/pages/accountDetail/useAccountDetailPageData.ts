@@ -24,6 +24,7 @@ import type {
   PeriodReturnsPayload,
 } from "../../types";
 import type { DisplayUnit } from "../../queries/keys";
+import { PERIOD_AREA_FILL, PERIOD_AREA_STROKE } from "../../chartTheme";
 
 type DetailBundle = AccountDetailBundleResponse;
 
@@ -192,8 +193,8 @@ export function useAccountDetailPageData(): AccountDetailPageData {
   const accountChartTheme = useMemo(
     () => ({
       bar: chartStrokeFromRgbTriplet(accountColorRgb),
-      areaStroke: "#64748b",
-      areaFill: "rgba(148, 163, 184, 0.22)",
+      areaStroke: PERIOD_AREA_STROKE,
+      areaFill: PERIOD_AREA_FILL,
     }),
     [accountColorRgb]
   );

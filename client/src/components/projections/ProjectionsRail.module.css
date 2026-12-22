@@ -3,7 +3,7 @@
 
 /* The contributions to come: the bar's middle piece and its figure. */
 .segContributions {
-  background: color-mix(in srgb, var(--series-primary, var(--accent)) 55%, var(--surface2));
+  background: var(--series-invested, color-mix(in srgb, var(--series-primary, var(--accent)) 55%, var(--surface2)));
 }
 
 .contributions {
@@ -92,11 +92,11 @@
   left: 0;
   top: 0;
   height: 4px;
-  background: var(--muted);
+  background: var(--series-neutral, var(--muted));
 }
 
 .lastsBar i.depleted {
-  background: var(--negative);
+  background: var(--series-loss, var(--negative));
 }
 
 .amount,

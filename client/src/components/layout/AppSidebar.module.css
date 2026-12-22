@@ -215,7 +215,7 @@
   height: 1.15rem;
   padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
-  background: #c62828;
+  background: var(--series-expense, #c62828);
   color: #fff;
   font-size: var(--font-size-card-meta-sm);
   font-weight: 700;

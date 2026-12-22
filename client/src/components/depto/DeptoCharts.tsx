@@ -21,7 +21,7 @@ import {
 import { axisCompact, loanWholeBare, monthTickLabel, signOf, signedMoney } from "./deptoFormat";
 import styles from "./Depto.module.css";
 import { formatMoney, formatCurrency } from "../../format";
-import { HAND_AXIS_STROKE, HAND_GRID_STROKE, handGridDash } from "../../chartTheme";
+import { HAND_AXIS_STROKE, HAND_GRID_STROKE, handGridDash, seriesColor, MARK_FILL } from "../../chartTheme";
 import { PlotFrame } from "../charts/PlotFrame";
 
 /**
@@ -151,9 +151,9 @@ export function ValueChart({
           </text>
         </g>
       ))}
-      <polygon points={pointsAttr(band)} className="chart-mark" style={{ fill: TONE_FILL.neg }} opacity="var(--chart-area-opacity, 0.08)" />
-      <polyline points={pointsAttr(valueLine)} fill="none" style={{ stroke: TONE_FILL.muted }} strokeWidth="var(--chart-line-width, 1)" strokeDasharray="3 3" />
-      <polyline points={pointsAttr(line("deposited"))} fill="none" style={{ stroke: TONE_FILL.muted }} strokeWidth="var(--chart-line-width, 1)" strokeOpacity={0.7} />
+      <polygon points={pointsAttr(band)} className="chart-mark" style={{ fill: MARK_FILL.debt }} opacity="var(--chart-area-opacity, 0.08)" />
+      <polyline points={pointsAttr(valueLine)} fill="none" style={{ stroke: MARK_FILL.muted }} strokeWidth="var(--chart-line-width, 1)" strokeDasharray="3 3" />
+      <polyline points={pointsAttr(line("deposited"))} fill="none" style={{ stroke: MARK_FILL.muted }} strokeWidth="var(--chart-line-width, 1)" strokeOpacity={0.7} />
       <polyline points={pointsAttr(equityLine)} fill="none" style={{ stroke: TONE_FILL.acc }} strokeWidth="var(--chart-line-width, 1.7)" strokeLinejoin="round" />
       <circle cx={x(dayNumber(last.date))} cy={y(last.equity)} r={2.6} style={{ fill: TONE_FILL.acc }} />
       {labels.map((l) => (
@@ -168,7 +168,7 @@ export function ValueChart({
       ))}
       {prepagoMarks.map((p) => (
         <g key={p.date}>
-          <line x1={p.x} x2={p.x} y1={h - mb} y2={h - mb - 6} style={{ stroke: TONE_FILL.pos }} />
+          <line x1={p.x} x2={p.x} y1={h - mb} y2={h - mb - 6} style={{ stroke: MARK_FILL.gain }} />
           {p.text != null ? (
             <text x={p.x} y={h - mb - 10} textAnchor="middle" className={styles.small} style={{ fill: TONE_FILL.pos }}>
               {p.text}
@@ -334,13 +334,13 @@ export function PlChart({
             width={bw}
             height={Math.max(0.5, Math.abs(yBar(v) - zero))}
             className="chart-mark"
-            style={{ fill: toneFill(v) }}
+            style={{ fill: v > 0 ? MARK_FILL.gain : MARK_FILL.loss }}
             fillOpacity="var(--chart-area-opacity, 0.85)"
           />
         )
       )}
-      <polyline points={pointsAttr(linePts)} fill="none" style={{ stroke: TONE_FILL.muted }} strokeWidth="var(--chart-line-width, 1.2)" />
-      <circle cx={cx(points.length - 1)} cy={yLine(lastLine)} r={2.4} style={{ fill: TONE_FILL.muted }} />
+      <polyline points={pointsAttr(linePts)} fill="none" style={{ stroke: MARK_FILL.muted }} strokeWidth="var(--chart-line-width, 1.2)" />
+      <circle cx={cx(points.length - 1)} cy={yLine(lastLine)} r={2.4} style={{ fill: MARK_FILL.muted }} />
       {labels.map((l) => (
         <text key={l.key} x={w - mr + 8} y={l.at} style={{ fill: l.fill }}>
           {l.text}
@@ -362,17 +362,17 @@ export function PlChart({
  * equity green. A kind the server adds without a colour here throws.
  */
 export const COST_KIND_COLORS: Record<RealEstateChartSeriesDto["kind"], string> = {
-  mortgage_carrying: "#f87171",
-  gastos_comunes: "#d08a4a",
-  electricidad: "#f59e0b",
-  gas: "#fcd34d",
-  water: "#38bdf8",
-  internet: "#8b98a8",
-  contribuciones: "#5b6676",
-  management_fee: "#a78bfa",
-  rent: "#c084fc",
-  mortgage_amortization: "#34d399",
-  mortgage_extra_amortization: "#1f8a65",
+  mortgage_carrying: seriesColor("cat-9", "#f87171"),
+  gastos_comunes: seriesColor("cat-5", "#d08a4a"),
+  electricidad: seriesColor("cat-4", "#f59e0b"),
+  gas: seriesColor("cat-8", "#fcd34d"),
+  water: seriesColor("cat-7", "#38bdf8"),
+  internet: seriesColor("cat-2", "#8b98a8"),
+  contribuciones: seriesColor("cat-6", "#5b6676"),
+  management_fee: seriesColor("cat-11", "#a78bfa"),
+  rent: seriesColor("cat-3", "#c084fc"),
+  mortgage_amortization: seriesColor("cat-10", "#34d399"),
+  mortgage_extra_amortization: seriesColor("cat-1", "#1f8a65"),
 };
 
 export function costKindColor(kind: string): string {
@@ -475,7 +475,7 @@ export function CostChart({ cost, unit, w, h }: { cost: Omit<DeptoCostBandDto, "
           </g>
         );
       })}
-      <line x1={ml} x2={w - mr} y1={mid + 0.5} y2={mid + 0.5} style={{ stroke: TONE_FILL.muted }} strokeOpacity={0.6} />
+      <line x1={ml} x2={w - mr} y1={mid + 0.5} y2={mid + 0.5} style={{ stroke: MARK_FILL.muted }} strokeOpacity={0.6} />
       {ticks.map((t) => (
         <g key={t.month}>
           <text x={ml + slot * (t.index + 0.5)} y={h - mb + 25} textAnchor="middle">
@@ -550,7 +550,7 @@ export function BalanceChart({
       {years.map((yl) => (
         <line className="chart-grid-vertical" key={yl.year} x1={x(yl.day)} x2={x(yl.day)} y1={mt} y2={h - mb} stroke={HAND_GRID_STROKE} />
       ))}
-      <polygon points={pointsAttr(area)} className="chart-mark" style={{ fill: TONE_FILL.neg }} fillOpacity="var(--chart-area-opacity, 0.09)" />
+      <polygon points={pointsAttr(area)} className="chart-mark" style={{ fill: MARK_FILL.debt }} fillOpacity="var(--chart-area-opacity, 0.09)" />
       {midTicks.map((t) => (
         <g key={t}>
           <line x1={ml} x2={w - mr} y1={y(t)} y2={y(t)} stroke={HAND_GRID_STROKE} strokeDasharray={handGridDash("2 3")} />
@@ -584,7 +584,7 @@ export function BalanceChart({
           // A same-day prepago and cuota share the date, so the position disambiguates; the series is fixed per render.
           // react-doctor-disable-next-line react-doctor/no-array-index-as-key
           <g key={`${p.date}-${i}`}>
-            <line x1={px} x2={px} y1={yFrom} y2={yTo} style={{ stroke: TONE_FILL.amb }} strokeWidth={2.4} />
+            <line x1={px} x2={px} y1={yFrom} y2={yTo} style={{ stroke: seriesColor("cat-4", TONE_FILL.amb) }} strokeWidth={2.4} />
             <text x={px + 5} y={(yFrom + yTo) / 2 + 3} style={{ fill: TONE_FILL.amb }}>
               {`${signOf(p.step_loan)}${formatCurrency(Math.abs(p.step_loan), loanCurrency)}`}
             </text>
@@ -657,7 +657,7 @@ export function ProjectionChart({
         {loanWholeBare(0)}
       </text>
       <polyline points={pointsAttr(history)} fill="none" style={{ stroke: TONE_FILL.hi }} strokeWidth="var(--chart-line-width, 1.5)" />
-      <polyline points={pointsAttr(path(minimum.path))} fill="none" style={{ stroke: TONE_FILL.muted }} strokeWidth="var(--chart-line-width, 1.3)" strokeDasharray="4 3" />
+      <polyline points={pointsAttr(path(minimum.path))} fill="none" style={{ stroke: MARK_FILL.muted }} strokeWidth="var(--chart-line-width, 1.3)" strokeDasharray="4 3" />
       <polyline points={pointsAttr(path(usual.path))} fill="none" style={{ stroke: TONE_FILL.acc }} strokeWidth="var(--chart-line-width, 1.6)" strokeDasharray="4 3" />
       {ends.map((e) => (
         <g key={e.key}>

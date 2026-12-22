@@ -15,6 +15,7 @@ import { useTranslation } from "../i18n";
 import { useHeldMarketSeries, useHeldRatesGlance, useSyncStatus } from "../queries/hooks";
 import { useSurfaceTab } from "../surfaceDisplayPrefs";
 import type { MarketSeriesPoint, MarketSeriesResponse, RatesGlanceRow, RatesRecentEntry } from "../types";
+import { MARK_FILL, seriesColor } from "../chartTheme";
 
 const RATES_VIEWS = ["currencies", "instruments"] as const;
 type RatesView = (typeof RATES_VIEWS)[number];
@@ -69,7 +70,7 @@ function currencyLines(
         {
           dataKey: "observado",
           name: t("rates.fx.bcentralObservado"),
-          stroke: "var(--muted)",
+          stroke: MARK_FILL.muted,
           strokeWidth: 1.5,
           strokeDasharray: "4 3",
           points: payload.fx_usd_clp_bcentral,
@@ -77,7 +78,7 @@ function currencyLines(
         {
           dataKey: "buy",
           name: t("rates.fx.buy"),
-          stroke: "var(--positive)",
+          stroke: seriesColor("cat-2", "var(--positive)"),
           strokeWidth: 1,
           dot: { r: 2 },
           sparse: true,

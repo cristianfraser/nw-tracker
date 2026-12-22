@@ -19,6 +19,7 @@ import {
 } from "./wealthSeries";
 import styles from "./WealthPercentile.module.css";
 import { Tooltip } from "../ui/Tooltip";
+import { MARK_FILL } from "../../chartTheme";
 
 const NOTE_TAG_KEYS: Record<WealthDistributionNote, string> = {
   latest_distribution: "wealthPercentile.notes.latestDistribution.tag",
@@ -272,7 +273,7 @@ export function WealthYearList({
                   <span className={styles.track}>
                     <span
                       className={styles.fill}
-                      style={{ width: `${row.cl_financial.percentile ?? 0}%`, background: "var(--muted)" }}
+                      style={{ width: `${row.cl_financial.percentile ?? 0}%`, background: MARK_FILL.muted }}
                     />
                   </span>
                 </span>
@@ -289,7 +290,7 @@ export function WealthYearList({
                 {/* Narrow: the financial figures and the benchmarks on a line of their own. */}
                 <span className={styles.detail}>
                   <span>
-                    <span className={styles.swatch} style={{ background: "var(--muted)" }} aria-hidden />
+                    <span className={styles.swatch} style={{ background: MARK_FILL.muted }} aria-hidden />
                     {t("wealthPercentile.years.financialDetail", {
                       percentile: pct(row.cl_financial),
                       amount: money(row.fin_net_worth),

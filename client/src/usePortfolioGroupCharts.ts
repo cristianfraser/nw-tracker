@@ -13,6 +13,7 @@ import type {
   GroupMonthlyPerformanceResponse,
   TimeseriesBlock,
 } from "./types";
+import { seriesColor } from "./chartTheme";
 
 export type PortfolioGroupChartsColorSlug = AssetGroupSlug | "crypto" | "liabilities";
 
@@ -92,7 +93,7 @@ export function usePortfolioGroupCharts(opts: {
       color:
         groupColorMaps.byAccountId.get(a.account_id) ??
         maps.byDataKey.get(a.bar_data_key) ??
-        "#60a5fa",
+        seriesColor("cat-1", "#60a5fa"),
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language: bucket bar labels translate at render (no cached t()).
   }, [chartColorSlug, displayGroupPerf, groupColorMaps, groupColorRgb, i18n.language]);

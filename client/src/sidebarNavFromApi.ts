@@ -4,6 +4,7 @@ import { EXPENSES_FAVICON_SPEC, EXPENSES_ROUTE } from "./favicon";
 import { isFlattenedStripHub } from "./portfolioNavFromApi";
 import type { NavTreeNodeDto, SidebarNavResponse } from "./types";
 import { sortNavTreeLeavesFirst, type SidebarNavMarker, type SidebarNavNode } from "./sidebarNavTree";
+import { seriesColor } from "./chartTheme";
 
 /**
  * Label keys the SERVER emits via `label_i18n_key` (seedNavTree.ts and friends),
@@ -74,7 +75,7 @@ export function visibleNavChildren(dtos: NavTreeNodeDto[]): NavTreeNodeDto[] {
  * under it (`group`) its colour square, in its card pill's colour.
  */
 function navNodeMarker(dto: NavTreeNodeDto, group: boolean): SidebarNavMarker | undefined {
-  if (dto.route_path === EXPENSES_ROUTE) return { shape: "triangle-down", color: EXPENSES_FAVICON_SPEC.color };
+  if (dto.route_path === EXPENSES_ROUTE) return { shape: "triangle-down", color: seriesColor("expense", EXPENSES_FAVICON_SPEC.color) };
   if (!group || dto.account_id != null || dto.expense_account_id != null) return undefined;
   const rgb = parseRgbTriplet(dto.color_rgb);
   return rgb ? { shape: "square", color: mutedPillBackgroundRgb(rgb) } : undefined;
@@ -111,6 +112,22 @@ function mapNode(dto: NavTreeNodeDto, markers = false): SidebarNavNode {
     children,
     holdsAccounts: holdsAccounts || undefined,
   };
+}
+
+/**
+ * The nav tree's colours as the charts put them side by side: the dashboard's strip first (each
+ * section, and the children of a hub it spreads), then every group's children, from the top down.
+ */
+export function entityColorFamilies(payload: SidebarNavResponse): string[][] {
+  const colors = (nodes: readonly NavTreeNodeDto[]) =>
+    nodes.flatMap((n) => (n.color_rgb && n.color_rgb !== "255,255,255" ? [n.color_rgb] : []));
+  const spread = (nodes: readonly NavTreeNodeDto[]): NavTreeNodeDto[] =>
+    nodes.flatMap((n) => (isFlattenedStripHub(n) ? [n, ...spread(n.children)] : [n]));
+  const families = [colors(spread(payload.main))];
+  for (let level: readonly NavTreeNodeDto[] = payload.main; level.length > 0; level = level.flatMap((n) => n.children)) {
+    families.push(...level.map((n) => colors(n.children)).filter((f) => f.length > 0));
+  }
+  return families;
 }
 
 /** Build sidebar nodes from `GET /api/meta/sidebar-nav`. */

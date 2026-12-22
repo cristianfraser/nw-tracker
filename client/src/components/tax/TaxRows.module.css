@@ -280,7 +280,7 @@
 }
 
 .markInformed {
-  background: #22b8cf;
+  background: var(--series-cat-7, #22b8cf);
 }
 
 .markDraft {

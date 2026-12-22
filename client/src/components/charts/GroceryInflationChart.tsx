@@ -5,13 +5,13 @@ import { buildNiceYAxisPositiveBand, computeRegularMonthXAxisTicks, formatLineCh
 import { formatGroupedDecimal, formatPct } from "../../format";
 import { formatYearMonthLabel } from "../../formatDateLabel";
 import type { GroceryInflationPoint, GroceryInflationResponse } from "../../types/groceries";
-import { CHART_TICK_TEXT_FILL, chartGridProps, chartLegendProps } from "../../chartTheme";
+import { CHART_TICK_TEXT_FILL, chartGridProps, chartLegendProps, MARK_FILL, seriesColor } from "../../chartTheme";
 
 const SERIES = [
   { key: "paid", labelKey: "groceries.inflation.series.paid", color: "var(--series-primary, var(--accent))", width: 2.5, dash: undefined },
   { key: "list", labelKey: "groceries.inflation.series.list", color: "var(--series-primary, var(--accent))", width: 1.5, dash: "4 3" },
-  { key: "ipc_total", labelKey: "groceries.inflation.series.ipcTotal", color: "var(--muted)", width: 1.5, dash: undefined },
-  { key: "ipc_food", labelKey: "groceries.inflation.series.ipcFood", color: "var(--warning)", width: 1.5, dash: undefined },
+  { key: "ipc_total", labelKey: "groceries.inflation.series.ipcTotal", color: MARK_FILL.muted, width: 1.5, dash: undefined },
+  { key: "ipc_food", labelKey: "groceries.inflation.series.ipcFood", color: seriesColor("cat-4", "var(--warning)"), width: 1.5, dash: undefined },
 ] as const;
 
 /**

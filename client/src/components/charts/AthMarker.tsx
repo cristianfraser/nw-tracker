@@ -3,9 +3,10 @@ import { DefaultZIndexes, ReferenceDot } from "recharts";
 import type { ChartStyle } from "../../chartStylePreference";
 import { useChartStyle } from "./chartStyle";
 import { RoughPolylines, roughPenFor, type RoughPen } from "./roughShapes";
+import { seriesColor } from "../../chartTheme";
 
 /** The marker's tint: a deep gold, clearly apart from the white net-worth line it marks. */
-export const ATH_MARKER_STROKE = "#c9971c";
+export const ATH_MARKER_STROKE = seriesColor("ath", "#c9971c");
 /** Base opacity of the marker; the line's legend-focus dimming multiplies it. */
 const ATH_MARKER_OPACITY = 0.85;
 const ATH_MARKER_WIDTH = 2;

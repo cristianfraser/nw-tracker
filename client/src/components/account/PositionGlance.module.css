@@ -136,11 +136,11 @@
 }
 
 .sparkDot.positive {
-  background: var(--positive);
+  background: var(--series-gain, var(--positive));
 }
 
 .sparkDot.negative {
-  background: var(--negative);
+  background: var(--series-loss, var(--negative));
 }
 
 .sparkLabels {
@@ -177,11 +177,11 @@
 }
 
 .fillGain {
-  background: var(--positive);
+  background: var(--series-gain, var(--positive));
 }
 
 .fillLoss {
-  background: var(--negative);
+  background: var(--series-loss, var(--negative));
 }
 
 .tick {
@@ -206,11 +206,11 @@
 }
 
 .tickNow.positive {
-  background: var(--positive);
+  background: var(--series-gain, var(--positive));
 }
 
 .tickNow.negative {
-  background: var(--negative);
+  background: var(--series-loss, var(--negative));
 }
 
 .trackLabel {
@@ -332,23 +332,23 @@
 }
 
 .seg_deposited {
-  background: color-mix(in srgb, var(--muted) 38%, var(--surface2));
+  background: var(--series-neutral, color-mix(in srgb, var(--muted) 38%, var(--surface2)));
 }
 
 .seg_state_bonus {
   background: var(--state-bonus);
-  opacity: max(var(--dim-floor, 0), 0.75);
+  opacity: var(--chart-area-opacity, max(var(--dim-floor, 0), 0.75));
 }
 
 .seg_price {
-  background: var(--positive);
+  background: var(--series-gain, var(--positive));
 }
 
 /* A sliver at least: small next to the capital, still visible. */
 .compBar > .seg_dividends {
   flex-shrink: 0;
   min-width: 3px;
-  background: var(--dividends);
+  background: var(--series-cat-4, var(--dividends));
 }
 
 /* A price loss covers the end of the bar (deposited + dividends) down to today's value. */
@@ -356,8 +356,8 @@
   position: absolute;
   top: 0;
   margin-left: 0;
-  background: var(--negative);
-  opacity: max(var(--dim-floor, 0), 0.85);
+  background: var(--series-loss, var(--negative));
+  opacity: var(--chart-area-opacity, max(var(--dim-floor, 0), 0.85));
 }
 
 /* Net capital taken out (deposited < 0) covers the tail just before any loss: neutral, hatched — not a loss. */
@@ -367,7 +367,7 @@
   margin-left: 0;
   background: repeating-linear-gradient(
     -45deg,
-    color-mix(in srgb, var(--muted) 55%, var(--surface2)) 0 3px,
+    var(--series-neutral, color-mix(in srgb, var(--muted) 55%, var(--surface2))) 0 3px,
     var(--surface2) 3px 6px
   );
 }
@@ -574,11 +574,11 @@
 }
 
 .thin i.positive {
-  background: var(--positive);
+  background: var(--series-gain, var(--positive));
 }
 
 .thin i.negative {
-  background: var(--negative);
+  background: var(--series-loss, var(--negative));
 }
 
 .periodAmount,

@@ -4,6 +4,8 @@ import { formatCurrency } from "../../format";
 import { formatYearMonthLabel } from "../../formatDateLabel";
 import { loadableClass } from "../ui/Loadable";
 import styles from "./ExpensesSpent.module.css";
+import { categoryColorBySlug } from "../../dataColors";
+import { MARK_FILL } from "../../chartTheme";
 
 /**
  * The class that hides a month column on a narrow matrix, by its rank — the selected month first
@@ -51,7 +53,7 @@ export function ExpensesMonthMatrix({
   const unit = data?.unit ?? "clp";
   const months = data?.months ?? [];
   const slugs = data?.category_slugs ?? [];
-  const colorBySlug = new Map(categories.map((c) => [c.slug, c.chart_color]));
+  const colorBySlug = categoryColorBySlug(categories);
   const ranked = [selectedMonth, ...months.map((m) => m.month).reverse().filter((ym) => ym !== selectedMonth)];
   const colClass = (ym: string) =>
     ym === selectedMonth ? styles.colOn : narrowClass(ranked.indexOf(ym));
@@ -109,7 +111,7 @@ export function ExpensesMonthMatrix({
                 <td key={m.month} className={colClass(m.month)}>
                   <button type="button" className={styles.cellButton} onClick={() => onMonth(m.month)}>
                     <span className={styles.barSlot}>
-                      <span className={styles.barFill} style={{ width: `${m.total_bar * 100}%`, background: "var(--muted)" }} />
+                      <span className={styles.barFill} style={{ width: `${m.total_bar * 100}%`, background: MARK_FILL.muted }} />
                     </span>
                     {formatCurrency(m.total, unit)}
                   </button>

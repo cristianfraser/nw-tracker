@@ -312,11 +312,11 @@
 }
 
 .value-treemap__c--up {
-  background: color-mix(in srgb, var(--treemap-up) var(--treemap-mix), var(--treemap-neutral));
+  background: var(--heatmap-cell, color-mix(in srgb, var(--treemap-up) var(--treemap-mix), var(--treemap-neutral)));
 }
 
 .value-treemap__c--down {
-  background: color-mix(in srgb, var(--treemap-down) var(--treemap-mix), var(--treemap-neutral));
+  background: var(--heatmap-cell, color-mix(in srgb, var(--treemap-down) var(--treemap-mix), var(--treemap-neutral)));
 }
 
 .value-treemap__c--flat {
@@ -337,7 +337,7 @@
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-1);
-  color: var(--treemap-label);
+  color: var(--heatmap-cell-ink, var(--treemap-label));
   font-size: var(--font-size-caption);
   line-height: var(--line-height-115);
   text-align: center;
@@ -420,7 +420,7 @@
   gap: var(--space-3);
   padding: 0 var(--space-3);
   box-sizing: border-box;
-  color: var(--treemap-label);
+  color: var(--heatmap-cell-ink, var(--treemap-label));
   font-size: var(--font-size-card-meta);
   font-weight: 600;
   cursor: pointer;

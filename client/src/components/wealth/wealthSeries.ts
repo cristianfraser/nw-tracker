@@ -1,3 +1,4 @@
+import { seriesColor, seriesTotalColor } from "../../chartTheme";
 import { formatGroupedDecimal } from "../../format";
 import type { WealthBenchmarkCountry } from "../../types";
 
@@ -17,21 +18,21 @@ export const BENCHMARK_COUNTRIES: readonly WealthBenchmarkCountry[] = [
 
 /** Distinct hues from the app palette families; the Chile pair below is white / gray, so no grays here. */
 export const BENCHMARK_STROKE: Record<WealthBenchmarkCountry, string> = {
-  US: "#22c55e",
-  ES: "#eab308",
-  CH: "#ec4899",
-  UK: "#a78bfa",
-  AU: "#fb923c",
-  DE: "#38bdf8",
-  JP: "#f87171",
-  MX: "#2dd4bf",
-  BR: "#e879f9",
-  CN: "#fcd34d",
+  US: seriesColor("cat-2", "#22c55e"),
+  ES: seriesColor("cat-4", "#eab308"),
+  CH: seriesColor("cat-5", "#ec4899"),
+  UK: seriesColor("cat-3", "#a78bfa"),
+  AU: seriesColor("cat-8", "#fb923c"),
+  DE: seriesColor("cat-1", "#38bdf8"),
+  JP: seriesColor("cat-9", "#f87171"),
+  MX: seriesColor("cat-7", "#2dd4bf"),
+  BR: seriesColor("cat-10", "#e879f9"),
+  CN: seriesColor("cat-6", "#fcd34d"),
 };
 
 /** The two Chile lines share one neutral hue so the benchmarks carry the colour. */
-export const CL_TOTAL_STROKE = "var(--series-total, #ffffff)";
-export const CL_FINANCIAL_STROKE = "#94a3b8";
+export const CL_TOTAL_STROKE = seriesTotalColor("#ffffff");
+export const CL_FINANCIAL_STROKE = seriesColor("neutral", "#94a3b8");
 
 /** «p96,7»: a percentile at the one decimal the page shows. */
 export function percentileLabel(percentile: number): string {

@@ -112,7 +112,6 @@
 
 .dot {
   border-radius: 2px;
-  background: rgb(var(--node-rgb));
 }
 
 .groupLink,

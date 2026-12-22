@@ -6,6 +6,7 @@ import { formatCurrency } from "../../format";
 import { formatMonthShortLabel } from "../../formatDateLabel";
 import { loadableClass } from "../ui/Loadable";
 import styles from "./ExpensesSpent.module.css";
+import { categoryColorBySlug } from "../../dataColors";
 
 const W = 1000;
 const H = 210;
@@ -61,7 +62,7 @@ export function ExpensesSpentChart({
   const chart = useMemo(() => data?.chart ?? [], [data]);
   const slugs = useMemo(() => data?.category_slugs ?? [], [data]);
   const yearAverages = useMemo(() => data?.year_averages ?? [], [data]);
-  const colorBySlug = useMemo(() => new Map(categories.map((c) => [c.slug, c.chart_color])), [categories]);
+  const colorBySlug = useMemo(() => categoryColorBySlug(categories), [categories]);
 
   // Geometry (raw numbers only; every label is formatted at render).
   const geometry = useMemo(() => {

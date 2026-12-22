@@ -128,7 +128,7 @@ describe("buildSidebarNavFromApi", () => {
     // The expenses row shows its favicon's triangle, in the favicon's red.
     expect(flows.children!.map((c) => [c.id, c.marker ?? null])).toEqual([
       ["ingresos", null],
-      ["gastos", { shape: "triangle-down", color: "#ef4444" }],
+      ["gastos", { shape: "triangle-down", color: "var(--series-expense, #ef4444)" }],
     ]);
   });
 

@@ -1,10 +1,11 @@
-import { memo, useCallback, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useCallback, useId, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { NavTreeNodeDto } from "../../types";
 import { resolveNavTreeLabel } from "../../sidebarNavFromApi";
 import { useTranslation } from "../../i18n";
 import { readPref, writePref } from "../../usePersistedPref";
 import styles from "./NavAccountsTree.module.css";
+import { entityCss } from "../../chartTheme";
 
 /**
  * Stored per tree root. v2: the default became «groups of groups open» — choices stored under the
@@ -160,7 +161,7 @@ function NavAccountsTreeNode({
   const childrenId = `${ctx.idPrefix}-${node.node_id}`;
   const route = node.route_path?.trim();
   const dotStyle = node.color_rgb
-    ? ({ "--node-rgb": node.color_rgb } as CSSProperties)
+    ? { background: entityCss(node.color_rgb) }
     : undefined;
   const swatch = ctx.rowExtras?.groupSwatch?.(node);
   const end = ctx.rowExtras?.groupEnd?.(node);

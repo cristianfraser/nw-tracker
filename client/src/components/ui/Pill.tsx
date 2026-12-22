@@ -89,9 +89,10 @@ export function Pill({
   const showLabel = size !== "icon" && (children != null || label != null);
   const isUppercase = uppercase ?? size !== "icon";
 
+  const filled = Boolean(backgroundColor) && !sketched;
   const baseStyle: CSSProperties = {
     ...style,
-    ...(backgroundColor && !sketched ? { backgroundColor } : null),
+    ...(filled ? { backgroundColor, ["--fill" as string]: backgroundColor } : null),
     ...(textColor ? { color: textColor } : null),
   };
 
@@ -109,6 +110,7 @@ export function Pill({
         className
       )}
       style={baseStyle}
+      data-fill={filled && backgroundColor !== "transparent" ? "" : undefined}
       // Stays a <span> (pills render inside links/labels where <button> nesting is invalid),
       // so clickable pills need explicit button semantics for keyboard/screen-reader users.
       role={onClick ? (rest.role ?? "button") : rest.role}

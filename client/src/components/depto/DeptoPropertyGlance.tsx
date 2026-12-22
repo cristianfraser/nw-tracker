@@ -10,6 +10,7 @@ import type { DailySeriesScope } from "../../queries/hooks";
 import { pct0, pct1, pct1Signed, signedMoney, toneOf } from "./deptoFormat";
 import styles from "./Depto.module.css";
 import { formatMoney, formatCurrency } from "../../format";
+import { MARK_FILL } from "../../chartTheme";
 
 const BLANK = " ";
 
@@ -121,7 +122,7 @@ function ValueRail({ glance, unit, loanCurrency }: { glance: DeptoPropertyGlance
       <div className={styles.grp}>
         <div className={styles.own}>
           <i style={{ width: w(ownership.owned_share), background: "var(--progress-fill, var(--accent))" }} />
-          <i style={{ flex: 1, background: "var(--negative)", opacity: 0.55 }} />
+          <i style={{ flex: 1, background: MARK_FILL.debt, opacity: "var(--chart-area-opacity, 0.55)" }} />
         </div>
         <div className={cn("mono", styles.ownl)}>
           <span>
@@ -187,7 +188,7 @@ function MonthSplit({ month, unit, currencyLabel }: { month: DeptoMonthSplitDto;
       </div>
       <div className={styles.dv}>
         <div>
-          <i style={{ width: w(month.cuota_share), background: "var(--negative)", borderRadius: "3px 0 0 3px" }} />
+          <i style={{ width: w(month.cuota_share), background: MARK_FILL.loss, borderRadius: "3px 0 0 3px" }} />
         </div>
         <div>
           {month.currency_part != null ? (
@@ -241,8 +242,8 @@ export function CostRail({ cost, unit }: { cost: Pick<DeptoCostBandDto, "window"
         </div>
         <div className={cn("mono", styles.big)}>{formatMoney({ value: win.total, currency: unit })}</div>
         <div className={styles.split}>
-          <i style={{ width: w(win.cost_share), background: "var(--negative)" }} />
-          <i style={{ flex: 1, background: "var(--positive)" }} />
+          <i style={{ width: w(win.cost_share), background: MARK_FILL.loss }} />
+          <i style={{ flex: 1, background: MARK_FILL.gain }} />
         </div>
         <div className={cn("mono", styles.splitl)}>
           <span>

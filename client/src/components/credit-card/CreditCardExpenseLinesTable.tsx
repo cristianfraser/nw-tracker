@@ -55,6 +55,8 @@ import { Tooltip } from "../ui/Tooltip";
 import { nextSeenKeys } from "../../rowArrivalAnimation";
 import { useRowArrivalAnimation } from "../../useRowArrivalAnimation";
 import styles from "./CreditCardExpenseLinesTable.module.css";
+import { seriesColor } from "../../chartTheme";
+import { categoryColorBySlug } from "../../dataColors";
 
 function lineCategorySlug(line: FlowCcExpenseLineRow): string {
   return line.category_slug === "unclassified" ? "" : line.category_slug;
@@ -130,6 +132,7 @@ function ExpenseLineCategoryPicker({
   const { t } = useTranslation();
   const assign = useAssignCcExpenseLineCategory();
   const assignable = assignableCcExpenseCategories(categories);
+  const colorBySlug = categoryColorBySlug(categories);
   const activeSlug = lineCategorySlug(line);
   const active = assignable.find((c) => c.slug === activeSlug);
   const categoryLineId = expenseLineCategoryTargetId(line);
@@ -176,7 +179,7 @@ function ExpenseLineCategoryPicker({
 
   const unclassified = t("expenses.creditCard.categories.unclassified");
   const value = active
-    ? { key: active.slug, label: ccExpenseCategoryPathLabel(active), color: active.chart_color }
+    ? { key: active.slug, label: ccExpenseCategoryPathLabel(active), color: colorBySlug.get(active.slug) }
     : null;
   return (
     <PillPicker
@@ -185,7 +188,7 @@ function ExpenseLineCategoryPicker({
       options={assignable.map((c) => ({
         key: c.slug,
         label: ccExpenseCategoryPathLabel(c),
-        color: c.chart_color,
+        color: colorBySlug.get(c.slug),
       }))}
       onSelect={(slug) => persistCategory(slug)}
       onClear={() => persistCategory(null)}
@@ -229,8 +232,9 @@ function FixedCategoryPill({
 }) {
   const { t } = useTranslation();
   const c = categories.find((x) => x.slug === line.category_slug);
+  const colorBySlug = categoryColorBySlug(categories);
   const value = c
-    ? { key: c.slug, label: ccExpenseCategoryPathLabel(c), color: c.chart_color }
+    ? { key: c.slug, label: ccExpenseCategoryPathLabel(c), color: colorBySlug.get(c.slug) }
     : null;
   return (
     <PillPicker
@@ -1029,13 +1033,13 @@ function ExpenseLineRow({
           <Pill
             size="small"
             label={t("expenses.creditCard.lineRow.annulled.badge", { date: annulled.annulled_on })}
-            backgroundColor="#6b7280"
+            backgroundColor={seriesColor("neutral", "#6b7280")}
           />
         ) : null}
         {flow?.credit_kind ? (
           <CreditKindTag kind={flow.credit_kind} />
         ) : annulment ? (
-          <Pill size="small" label={t("expenses.creditCard.lineRow.annulled.annulmentBadge")} backgroundColor="#6b7280" />
+          <Pill size="small" label={t("expenses.creditCard.lineRow.annulled.annulmentBadge")} backgroundColor={seriesColor("neutral", "#6b7280")} />
         ) : null}
         {showCategoryControls && !fixedCategory && !annulment ? (
           <ExpenseLineCategoryPicker line={ln} categories={categories} />
@@ -1069,7 +1073,7 @@ function ExpenseLineRow({
           ) : null}
           {ln.cuota_purchase_kind && canMakeInstallment ? (
             <div className={cn(styles.panelAsk, styles.panelBadges)}>
-              <Pill size="small" label={t("expenses.creditCard.cuotaPurchasePendingBadge")} backgroundColor="#92400e" />
+              <Pill size="small" label={t("expenses.creditCard.cuotaPurchasePendingBadge")} backgroundColor={seriesColor("billed-installments", "#92400e")} />
               <span className="muted">{t(`expenses.creditCard.cuotaPurchasePendingHint.${ln.cuota_purchase_kind}`)}</span>
               <LineCuotasControl line={ln} />
             </div>

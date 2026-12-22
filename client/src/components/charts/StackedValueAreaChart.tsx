@@ -23,12 +23,12 @@ import { ChartPanelTitleRow } from "./ChartPanelTitleRow";
 import { ChartEmptyState } from "./ChartEmptyState";
 import { loadableClass } from "../ui/Loadable";
 import { othersBandFooter } from "./othersBandFooter";
-import { CHART_TICK_LINE_STROKE, chartFontSize, chartGridProps, useChartTheme } from "../../chartTheme";
+import { CHART_TICK_LINE_STROKE, chartFontSize, chartGridProps, seriesColor, useChartTheme } from "../../chartTheme";
 
 type Row = Record<string, string | number | null>;
 
 /** The aportes line's stroke (the valuation chart's deposit lines are muted too). */
-const DEPOSITS_STROKE = "#94a3b8";
+const DEPOSITS_STROKE = seriesColor("neutral", "#94a3b8");
 
 /** Room at the right of the plot for the end labels (a band's name, «aportes»). */
 const END_LABEL_MARGIN = 64;

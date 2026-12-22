@@ -12,18 +12,18 @@ import { loadableClass } from "../ui/Loadable";
 import type { ProjectionsChartLine } from "../../types";
 import legendStyles from "./ValuationLineCharts.module.css";
 import styles from "./ProjectionsChart.module.css";
-import { CHART_TICK_TEXT_FILL, chartGridProps, useChartTheme, useLegendPlacement } from "../../chartTheme";
+import { CHART_TICK_TEXT_FILL, chartGridProps, useChartTheme, useLegendPlacement, seriesColor } from "../../chartTheme";
 
 /** Each named line's colour and width; a strategy's rail row draws its swatch from here (`projectionLineStyle`). */
 const PROJECTION_LINE_STYLE: Record<string, { stroke: string; width: number }> = {
   total_nw: { stroke: "var(--series-primary, var(--accent))", width: 2 },
-  invested: { stroke: "#8b5cf6", width: 1.5 },
-  proj_nw: { stroke: "#22c55e", width: 2 },
-  proj_invested: { stroke: "#8b5cf6", width: 2 },
-  proj_nw_nominal: { stroke: "#166534", width: 1 },
-  proj_swr: { stroke: "#eab308", width: 1.5 },
-  proj_pct_balance: { stroke: "#f97316", width: 1.5 },
-  proj_fixed_income: { stroke: "#ec4899", width: 1.5 },
+  invested: { stroke: seriesColor("invested", "#8b5cf6"), width: 1.5 },
+  proj_nw: { stroke: seriesColor("projected", "#22c55e"), width: 2 },
+  proj_invested: { stroke: seriesColor("invested", "#8b5cf6"), width: 2 },
+  proj_nw_nominal: { stroke: seriesColor("projected-nominal", "#166534"), width: 1 },
+  proj_swr: { stroke: seriesColor("withdrawal", "#eab308"), width: 1.5 },
+  proj_pct_balance: { stroke: seriesColor("cat-8", "#f97316"), width: 1.5 },
+  proj_fixed_income: { stroke: seriesColor("cat-3", "#ec4899"), width: 1.5 },
 };
 
 const MILESTONE_STROKE = "var(--chart-ref-line, #64748b)";

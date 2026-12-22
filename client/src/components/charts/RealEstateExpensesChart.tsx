@@ -1,30 +1,31 @@
 import type { ReactNode } from "react";
 import { desaturateStroke } from "../../chartColors";
+import { seriesColor } from "../../chartTheme";
 import { expenseKindLabel, useTranslation } from "../../i18n";
 import type { FlowExpenseChartPoint, RealEstateChartSeriesDto } from "../../types";
 import { StackedExpensesChart } from "./StackedExpensesChart";
 
 /**
- * One hue per bill kind; the alternate scheme is the same hue, slightly desaturated. Order comes
+ * One hue per bill kind, the token the property page's cost chart gives it (`DeptoCharts.tsx`); the alternate scheme is the same hue, slightly desaturated. Order comes
  * from the server's series (stacking order), never from this map.
  */
 const KIND_COLORS: Record<RealEstateChartSeriesDto["kind"], string> = {
-  mortgage_carrying: "#a5b4fc",
-  mortgage_amortization: "#3730a3",
-  mortgage_extra_amortization: "#6366f1",
-  rent: "#8b5cf6",
-  gastos_comunes: "#ec4899",
-  electricidad: "#eab308",
-  water: "#06b6d4",
-  internet: "#22c55e",
-  gas: "#ef4444",
-  contribuciones: "#f97316",
-  management_fee: "#14b8a6",
+  mortgage_carrying: seriesColor("cat-9", "#a5b4fc"),
+  mortgage_amortization: seriesColor("cat-10", "#3730a3"),
+  mortgage_extra_amortization: seriesColor("cat-1", "#6366f1"),
+  rent: seriesColor("cat-3", "#8b5cf6"),
+  gastos_comunes: seriesColor("cat-5", "#ec4899"),
+  electricidad: seriesColor("cat-4", "#eab308"),
+  water: seriesColor("cat-7", "#06b6d4"),
+  internet: seriesColor("cat-2", "#22c55e"),
+  gas: seriesColor("cat-8", "#ef4444"),
+  contribuciones: seriesColor("cat-6", "#f97316"),
+  management_fee: seriesColor("cat-11", "#14b8a6"),
 };
 
 const ALTERNATE_SATURATION = 0.7;
 
-function seriesColor(s: RealEstateChartSeriesDto): string {
+function billColor(s: RealEstateChartSeriesDto): string {
   const base = KIND_COLORS[s.kind];
   return s.scheme === "base" ? base : desaturateStroke(base, ALTERNATE_SATURATION);
 }
@@ -60,7 +61,7 @@ export function RealEstateExpensesChart({
   const stacked = series.map((s) => ({
     dataKey: s.data_key,
     label: `${placeLabels.get(s.place_slug) ?? s.place_slug} · ${expenseKindLabel(s.kind)}`,
-    color: seriesColor(s),
+    color: billColor(s),
     legendKey: s.kind,
   }));
   const legend = kinds.map((k) => ({

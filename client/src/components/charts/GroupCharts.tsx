@@ -6,6 +6,7 @@ import type { PortfolioGroupChartsColorSlug } from "../../usePortfolioGroupChart
 import type { GroupPageChartContext } from "../../groupPageChartViews";
 import type { TimeRange } from "../../timeRange";
 import type { TimeseriesBlock } from "../../types";
+import { PERIOD_AREA_FILL, PERIOD_AREA_STROKE } from "../../chartTheme";
 
 type PerfBarSeries = {
   dataKey: string;
@@ -114,8 +115,8 @@ export function GroupPlCombo({
       barSeries={barSeries}
       areaKey="ytd_group"
       areaName={i18n.t("charts.ytdGroupSeries")}
-      areaFill="rgba(148, 163, 184, 0.22)"
-      areaStroke="#64748b"
+      areaFill={PERIOD_AREA_FILL}
+      areaStroke={PERIOD_AREA_STROKE}
       lineSeries={[
         {
           dataKey: "delta_total",

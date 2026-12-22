@@ -69,6 +69,7 @@ import { DashboardTopStrip } from "../components/dashboard/DashboardTopStrip";
 import { DashboardClocks } from "../components/dashboard/DashboardClocks";
 import { HeroSparkline, HeroSparklineFrame } from "../components/dashboard/HeroSparkline";
 import type { TimeseriesBlock } from "../types";
+import { PERIOD_AREA_FILL, PERIOD_AREA_STROKE, seriesColor, seriesTotalColor } from "../chartTheme";
 
 const NET_WORTH_PORTFOLIO_GROUP = "net_worth";
 /** The home detalle table: month and year rows only. */
@@ -444,20 +445,20 @@ export function DashboardPage() {
               {
                 dataKey: "accumulated_pct",
                 name: t("dashboard.percentMode.accumulated"),
-                stroke: "#e2e8f0",
+                stroke: seriesTotalColor("#e2e8f0"),
                 strokeWidth: 2,
                 strokeDasharray: "",
               },
             ]
           : []),
-        { dataKey: "pct_combined", name: pctCombinedName, stroke: "#38bdf8" },
+        { dataKey: "pct_combined", name: pctCombinedName, stroke: seriesColor("pl", "#38bdf8") },
       ] : [
         ...(perfArea.area === "total"
           ? [
               {
                 dataKey: "accumulated_earnings",
                 name: t("dashboard.sections.accumulatedEarnings"),
-                stroke: "#e2e8f0",
+                stroke: seriesTotalColor("#e2e8f0"),
                 strokeWidth: 2,
                 strokeDasharray: "",
               },
@@ -466,7 +467,7 @@ export function DashboardPage() {
         {
           dataKey: "delta_combined",
           name: isYearly ? t("dashboard.combinedAnnualDelta") : t("dashboard.combinedMonthlyDelta"),
-          stroke: "#38bdf8",
+          stroke: seriesColor("pl", "#38bdf8"),
         },
       ],
     [perfPctView, isYearly, perfArea.area, pctCombinedName, t]
@@ -637,8 +638,8 @@ export function DashboardPage() {
           areaName={
             isYearly ? t("dashboard.sections.yearTotalCombined") : t("dashboard.sections.ytdCombined")
           }
-          areaFill="rgba(148, 163, 184, 0.22)"
-          areaStroke="#64748b"
+          areaFill={PERIOD_AREA_FILL}
+          areaStroke={PERIOD_AREA_STROKE}
           alternateYearAreaStripes
           lineSeries={perfLineSeries}
           loading={combosLoading}

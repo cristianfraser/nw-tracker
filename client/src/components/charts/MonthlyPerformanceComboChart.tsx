@@ -26,7 +26,7 @@ import {
 } from "./chartLayout";
 import { UNDER_SERIES_Z_INDEX } from "./chartZIndex";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
-import { CHART_TICK_LINE_STROKE, chartLegendProps, seriesTotalFallback, useChartTheme } from "../../chartTheme";
+import { CHART_TICK_LINE_STROKE, chartLegendProps, PERIOD_AREA_FILL, PERIOD_AREA_STROKE, deriveColor, parseCssRgb, seriesColor, useChartTheme } from "../../chartTheme";
 
 const BAR_MAX_SIZE = 28;
 
@@ -168,17 +168,16 @@ function sortBySeriesRank<T extends { dataKey?: unknown }>(
 }
 
 function diamondDotFill(stroke: string): string {
-  const lightened = lightenStrokeForAccumulated(stroke);
-  if (lightened !== stroke) return lightened;
-  const rgb = /^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i.exec(seriesTotalFallback(stroke));
-  if (rgb) {
-    return `rgba(${rgb[1]},${rgb[2]},${rgb[3]},0.28)`;
-  }
-  return "rgba(148, 163, 184, 0.35)";
+  return deriveColor(stroke, (own) => {
+    const lightened = lightenStrokeForAccumulated(own);
+    if (lightened !== own) return lightened;
+    const rgb = parseCssRgb(own);
+    return rgb ? `rgba(${rgb.join(",")},0.28)` : "rgba(148, 163, 184, 0.35)";
+  });
 }
 
 function DiamondDot(props: { cx?: number; cy?: number; stroke?: string }) {
-  const { cx, cy, stroke = "#0ea5e9" } = props;
+  const { cx, cy, stroke = seriesColor("pl", "#0ea5e9") } = props;
   if (cx == null || cy == null) return null;
   const s = 5;
   return (
@@ -259,7 +258,7 @@ export function MonthlyPerformanceComboChart({
   const allLineSeries = useMemo((): MonthlyPlLineSeries[] => {
     if (lineSeries?.length) return lineSeries;
     if (lineKey && lineName) {
-      return [{ dataKey: lineKey, name: lineName, stroke: "#38bdf8", showDot: true }];
+      return [{ dataKey: lineKey, name: lineName, stroke: seriesColor("pl", "#38bdf8"), showDot: true }];
     }
     return [];
   }, [lineSeries, lineKey, lineName]);
@@ -320,7 +319,7 @@ export function MonthlyPerformanceComboChart({
   );
 
   const [fillEvenYear, fillOddYear] = useMemo(
-    () => pairAlternatingYearAreaFills(areaFill ?? "rgba(148, 163, 184, 0.22)"),
+    () => pairAlternatingYearAreaFills(areaFill ?? PERIOD_AREA_FILL),
     [areaFill]
   );
 
@@ -355,7 +354,7 @@ export function MonthlyPerformanceComboChart({
             ...stripeHit,
             dataKey: areaKey ?? "",
             name: areaName ?? "",
-            color: areaStroke ?? "#64748b",
+            color: areaStroke ?? PERIOD_AREA_STROKE,
           },
         ]
       : rest;

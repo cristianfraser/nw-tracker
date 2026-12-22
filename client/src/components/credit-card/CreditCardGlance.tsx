@@ -15,6 +15,7 @@ import type {
 import { Tooltip } from "../ui/Tooltip";
 import { queryKeys } from "../../queries/keys";
 import styles from "./CreditCardGlance.module.css";
+import { MARK_FILL, seriesColor } from "../../chartTheme";
 
 /** Percent of the bar for a server share (layout only). */
 const pct = (share: number): string => `${share * 100}%`;
@@ -108,7 +109,7 @@ function segmentLooks(
   return segments.map((s) => {
     if (s.kind === "previous") {
       return {
-        background: "var(--muted)",
+        background: MARK_FILL.muted,
         color: "var(--text)",
         name: formatMonthShortLabel(s.billing_month),
         kindName: t("accountDetail.creditCard.glance.segmentPrevious"),
@@ -129,7 +130,7 @@ function segmentLooks(
     // Each later month fades a step further into the track, down to a floor.
     const strength = Math.max(32, 100 - 9 * cuotaIndex++);
     return {
-      background: `color-mix(in srgb, var(--cuota-billed) ${strength}%, var(--surface2))`,
+      background: seriesColor("billed", `color-mix(in srgb, var(--cuota-billed) ${strength}%, var(--surface2))`),
       color: "var(--cuota-billed)",
       name: formatMonthShortLabel(s.billing_month),
       kindName: t("accountDetail.creditCard.glance.segmentCuotas"),

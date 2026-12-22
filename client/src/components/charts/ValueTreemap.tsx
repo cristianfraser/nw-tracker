@@ -12,6 +12,7 @@ import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { useChartStyle } from "./chartStyle";
 import { HATCH_TUNING } from "./hatchTuning";
 import { RoughRect, roughPenFor, tileHatchAngle } from "./roughShapes";
+import { heatmapCellVars } from "../../chartTheme";
 
 /** The display unit the map's values are in (the payload's). */
 type Unit = DisplayUnit;
@@ -71,7 +72,7 @@ function colorStyle(t: number): { className: string; style: CSSProperties } {
   const mix = `${Math.round(Math.abs(t) * 100)}%`;
   return {
     className: t > 0 ? "value-treemap__c--up" : t < 0 ? "value-treemap__c--down" : "value-treemap__c--flat",
-    style: { ["--treemap-mix" as string]: mix },
+    style: { ["--treemap-mix" as string]: mix, ...heatmapCellVars(t) },
   };
 }
 

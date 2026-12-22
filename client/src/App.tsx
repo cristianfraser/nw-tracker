@@ -2,6 +2,7 @@ import { Suspense, type ComponentType, type ReactElement } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { StableNavigateProvider } from "./stableNavigate";
 import { AppSidebar } from "./components/layout/AppSidebar";
+import { DataColorSheet } from "./DataColorSheet";
 import { MobileNavDrawer } from "./components/layout/MobileNavDrawer";
 import { MarketTickerPanel } from "./components/layout/MarketTickerPanel";
 import { MortgageUfReminderToast } from "./components/layout/MortgageUfReminderToast";
@@ -141,6 +142,7 @@ function AppTree() {
   return (
     <div className="layout layout--with-sidebar">
         <LiveQuotesStampWatcher />
+        <DataColorSheet />
         <MobileNavDrawer>
           <AppSidebar />
         </MobileNavDrawer>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { chartFontSize, entityCss, readChartTheme, seriesTotalFallback } from "./chartTheme";
-import { desaturateStroke, lightenStrokeForAccumulated } from "./chartColors";
+import { chartFontSize, entityCss, heatmapCellVars, readChartTheme } from "./chartTheme";
+import { darkenStroke, desaturateStroke, lightenStrokeForAccumulated } from "./chartColors";
 
 describe("readChartTheme", () => {
   it("reads an unset theme as today's charts", () => {
@@ -22,14 +22,35 @@ describe("readChartTheme", () => {
 });
 
 describe("entityCss", () => {
-  it("routes white through --series-total and leaves the rest as stored", () => {
-    expect(entityCss("12,34,56")).toBe("rgb(12,34,56)");
+  it("routes white through the total's token and the rest through the data colours'", () => {
+    expect(entityCss("12,34,56")).toBe("var(--data-0c2238, rgb(12,34,56))");
     expect(entityCss("255,255,255")).toBe("var(--series-total, rgb(255,255,255))");
   });
+});
 
-  it("derives a colour from a total's literal as before the token", () => {
-    expect(seriesTotalFallback("var(--series-total, #e2e8f0)")).toBe("#e2e8f0");
-    expect(lightenStrokeForAccumulated("var(--series-total, #ffffff)")).toBe("rgb(255,255,255)");
-    expect(desaturateStroke("var(--series-total, #ffffff)")).toBe("hsl(0.0, 0.0%, 100.0%)");
+describe("a colour derived from a token's", () => {
+  it("derives the site's own and keeps the token", () => {
+    expect(lightenStrokeForAccumulated("var(--series-total, #000000)", 0.2)).toBe("var(--series-total, rgb(51,51,51))");
+    expect(desaturateStroke("var(--series-total, #ffffff)")).toBe("var(--series-total, hsl(0.0, 0.0%, 100.0%))");
+    expect(darkenStroke("var(--data-0a141e, rgb(10,20,30))", 0.5)).toBe("var(--data-0a141e, rgb(5,10,15))");
+  });
+
+  it("does not lighten a stored rgb()", () => {
+    expect(lightenStrokeForAccumulated("rgb(1,2,3)")).toBe("rgb(1,2,3)");
+  });
+});
+
+describe("heatmapCellVars", () => {
+  it("steps a strength by its size, never to a step zero", () => {
+    const cell = (n: number) => (heatmapCellVars(n) as Record<string, string>)["--heatmap-cell"];
+    expect([0.01, 0.25, 0.26, 1, -1, -0.01].map(cell)).toEqual([
+      "var(--heatmap-gain-1)",
+      "var(--heatmap-gain-1)",
+      "var(--heatmap-gain-2)",
+      "var(--heatmap-gain-4)",
+      "var(--heatmap-loss-4)",
+      "var(--heatmap-loss-1)",
+    ]);
+    expect(heatmapCellVars(0)).toEqual({});
   });
 });

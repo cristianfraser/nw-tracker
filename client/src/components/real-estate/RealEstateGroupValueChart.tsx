@@ -4,7 +4,7 @@ import { dayNumber, linear, monthTicks, pointsAttr, spreadLabels } from "../dept
 import { axisCompact, monthTickLabel } from "../depto/deptoFormat";
 import { formatMoney } from "../../format";
 import type { RealEstateGroupSummedDto } from "../../types";
-import { entityCss } from "../../chartTheme";
+import { entityCss, MARK_FILL } from "../../chartTheme";
 import { HAND_GRID_STROKE, handGridDash } from "../../chartTheme";
 
 /** An approximate mono character width at the charts' 10px, for label room (as the depto charts). */
@@ -77,12 +77,12 @@ export function RealEstateGroupValueChart({ summed, unit, w, h }: { summed: Real
           </text>
         </g>
       ))}
-      <polygon points={pointsAttr([...valueLine, ...[...equityLine].reverse()])} className="chart-mark" style={{ fill: "var(--negative)" }} opacity="var(--chart-area-opacity, 0.08)" />
+      <polygon points={pointsAttr([...valueLine, ...[...equityLine].reverse()])} className="chart-mark" style={{ fill: MARK_FILL.debt }} opacity="var(--chart-area-opacity, 0.08)" />
       {layers.map((l) => (
         <polygon key={l.accountId} points={pointsAttr(l.area)} style={{ fill: colorOf.get(l.accountId) ?? "var(--series-primary, var(--accent))" }} className="chart-mark" fillOpacity="var(--chart-area-opacity, 0.45)" />
       ))}
-      <polyline points={pointsAttr(valueLine)} fill="none" style={{ stroke: "var(--muted)" }} strokeWidth="var(--chart-line-width, 1)" strokeDasharray="3 3" />
-      <polyline points={pointsAttr(line("deposited"))} fill="none" style={{ stroke: "var(--muted)" }} strokeWidth="var(--chart-line-width, 1)" strokeOpacity={0.7} />
+      <polyline points={pointsAttr(valueLine)} fill="none" style={{ stroke: MARK_FILL.muted }} strokeWidth="var(--chart-line-width, 1)" strokeDasharray="3 3" />
+      <polyline points={pointsAttr(line("deposited"))} fill="none" style={{ stroke: MARK_FILL.muted }} strokeWidth="var(--chart-line-width, 1)" strokeOpacity={0.7} />
       <polyline points={pointsAttr(equityLine)} fill="none" style={{ stroke: "var(--text)" }} strokeWidth="var(--chart-line-width, 1.5)" strokeLinejoin="round" />
       <circle cx={xs[n - 1]} cy={y(last.equity)} r={2.6} style={{ fill: "var(--text)" }} />
       {labels.map((l) => (

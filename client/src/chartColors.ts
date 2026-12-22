@@ -1,6 +1,6 @@
 import { GROUP_TAB_DEP_TOTAL, GROUP_TAB_VAL_TOTAL } from "./groupTabAggregation";
 import type { AssetGroupSlug, TimeseriesAccountLine } from "./types";
-import { entityCss, seriesTotalColor, seriesTotalFallback } from "./chartTheme";
+import { deriveColor, entityCss, parseCssRgb, seriesColor, seriesTotalColor } from "./chartTheme";
 
 export function parseRgbTriplet(raw: string | null | undefined): [number, number, number] | null {
   if (!raw?.trim()) return null;
@@ -10,19 +10,19 @@ export function parseRgbTriplet(raw: string | null | undefined): [number, number
 }
 
 /**
- * Text on a background of this colour, in the same colour: its hue and chroma kept, only its
- * lightness moved (OKLCH) — dark on a light colour (white net worth, pale cyan cash), light on a
- * dark one. Relative luminance (sRGB) decides which side.
- */
-/**
  * A pill's background in the bucket's colour, muted: the same hue, its chroma and lightness a
  * step down (OKLCH), so a saturated chart colour does not glare as a filled shape. The chart lines
  * keep the full colour.
  */
 export function mutedPillBackgroundRgb([r, g, b]: [number, number, number]): string {
-  return `oklch(from rgb(${r},${g},${b}) calc(l * 0.9) calc(c * 0.8) h)`;
+  return entityCss(`${r},${g},${b}`, `oklch(from rgb(${r},${g},${b}) calc(l * 0.9) calc(c * 0.8) h)`);
 }
 
+/**
+ * Text on a background of this colour, in the same colour: its hue and chroma kept, only its
+ * lightness moved (OKLCH) — dark on a light colour (white net worth, pale cyan cash), light on a
+ * dark one. Relative luminance (sRGB) decides which side.
+ */
 export function tintedTextOnRgb([r, g, b]: [number, number, number]): string {
   const channel = (c: number) => {
     const v = c / 255;
@@ -57,20 +57,22 @@ function strokeFromAccountColorRgb(colorRgb: string | null | undefined): string 
   return rgbTripletToCss(colorRgb);
 }
 
-/** Mix stroke toward white so “aportes acum.” reads as the same hue as valorización, one step lighter. */
+/** Mix stroke toward white so “aportes acum.” reads as the same hue as valorización, one step lighter. Hex only: a stored `rgb()` stays. */
 export function lightenStrokeForAccumulated(baseStroke: string, mixTowardWhite = 0.42): string {
-  const s = seriesTotalFallback(baseStroke.trim());
-  const hex6 = /^#?([0-9a-f]{6})$/i.exec(s);
-  if (!hex6) return baseStroke;
-  const h = hex6[1]!;
-  const r0 = parseInt(h.slice(0, 2), 16);
-  const g0 = parseInt(h.slice(2, 4), 16);
-  const b0 = parseInt(h.slice(4, 6), 16);
-  const w = Math.min(1, Math.max(0, mixTowardWhite));
-  const r = Math.round(r0 + (255 - r0) * w);
-  const g = Math.round(g0 + (255 - g0) * w);
-  const b = Math.round(b0 + (255 - b0) * w);
-  return `rgb(${r},${g},${b})`;
+  return deriveColor(baseStroke, (own) => {
+    const rgb = own.startsWith("rgb") ? null : parseCssRgb(own);
+    if (!rgb) return own;
+    const w = Math.min(1, Math.max(0, mixTowardWhite));
+    return `rgb(${rgb.map((c) => Math.round(c + (255 - c) * w)).join(",")})`;
+  });
+}
+
+/** The colour mixed toward black. */
+export function darkenStroke(baseStroke: string, mixTowardBlack: number): string {
+  return deriveColor(baseStroke, (own) => {
+    const rgb = parseCssRgb(own);
+    return rgb ? `rgb(${rgb.map((c) => Math.round(c * (1 - mixTowardBlack))).join(",")})` : own;
+  });
 }
 
 /**
@@ -79,24 +81,13 @@ export function lightenStrokeForAccumulated(baseStroke: string, mixTowardWhite =
  * comes back unchanged.
  */
 export function desaturateStroke(baseStroke: string, factor = 0.6): string {
-  const s = seriesTotalFallback(baseStroke.trim());
-  const hex6 = /^#?([0-9a-f]{6})$/i.exec(s);
-  const rgb = /^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i.exec(s);
-  let r: number;
-  let g: number;
-  let b: number;
-  if (hex6) {
-    const h = hex6[1]!;
-    r = parseInt(h.slice(0, 2), 16);
-    g = parseInt(h.slice(2, 4), 16);
-    b = parseInt(h.slice(4, 6), 16);
-  } else if (rgb) {
-    r = Number(rgb[1]);
-    g = Number(rgb[2]);
-    b = Number(rgb[3]);
-  } else {
-    return baseStroke;
-  }
+  return deriveColor(baseStroke, (own) => {
+    const rgb = parseCssRgb(own);
+    return rgb ? desaturated(rgb, factor) : own;
+  });
+}
+
+function desaturated([r, g, b]: [number, number, number], factor: number): string {
   const rn = r / 255;
   const gn = g / 255;
   const bn = b / 255;
@@ -124,28 +115,16 @@ function paletteAt(palette: readonly string[], index: number): string {
   return color;
 }
 
-const RETIREMENT = ["#14532d", "#166534", "#15803d", "#16a34a", "#22c55e", "#4ade80", "#86efac"];
-const BROKERAGE = ["#1e3a8a", "#1e40af", "#2563eb", "#3b82f6", "#60a5fa", "#93c5fd", "#bfdbfe"];
-/** Same blue as dashboard “Brokerage (consolidado)” / allocation brokerage slice (`BROKERAGE[3]`). */
-const FINTUAL_RN_BROKER_STROKE = paletteAt(BROKERAGE, 3);
-const CRYPTO = ["#c9a227", "#a16207", "#ca8a04", "#eab308", "#facc15", "#fde047", "#fef08a"];
-const CASH = ["#4c1d95", "#5b21b6", "#6d28d9", "#7c3aed", "#8b5cf6", "#a78bfa", "#c4b5fd"];
-const REAL_ESTATE = ["#831843", "#9d174d", "#be185d", "#db2777", "#ec4899", "#f472b6", "#fbcfe8"];
-const LIABILITIES = ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8"];
-/** Liabilities class-tab debt lines: burgundy / red-wine (distinct from dashboard overview slate `liabilities`). */
-const LIABILITIES_TAB_WINE_STROKES = ["#4a1620", "#8f3a47"] as const;
-const OTHER = ["#0c4a6e", "#0369a1", "#0ea5e9", "#38bdf8", "#7dd3fc"];
-
 /** Fallback when `ChartColorPlan` is omitted (e.g. single-account detail). */
 export const DEFAULT_LINE_COLORS = [
-  "#3b82f6",
-  "#22c55e",
-  "#a78bfa",
-  "#eab308",
-  "#ec4899",
-  "#64748b",
-  "#38bdf8",
-  "#94a3b8",
+  seriesColor("cat-1", "#3b82f6"),
+  seriesColor("cat-2", "#22c55e"),
+  seriesColor("cat-3", "#a78bfa"),
+  seriesColor("cat-4", "#eab308"),
+  seriesColor("cat-5", "#ec4899"),
+  seriesColor("cat-6", "#64748b"),
+  seriesColor("cat-7", "#38bdf8"),
+  seriesColor("cat-10", "#94a3b8"),
 ];
 
 /**
@@ -153,77 +132,56 @@ export const DEFAULT_LINE_COLORS = [
  * Order follows `accounts_in_group` rows; the same map keys lines (dataKey) and the proportional-chart series (account_id).
  */
 const GROUP_TAB_ACCOUNT_COLORS = [
-  "#60a5fa",
-  "#34d399",
-  "#fbbf24",
-  "#f472b6",
-  "#a78bfa",
-  "#38bdf8",
-  "#4ade80",
-  "#fb923c",
-  "#2dd4bf",
-  "#e879f9",
-  "#818cf8",
-  "#fcd34d",
-  "#f87171",
-  "#c084fc",
-  "#5eead4",
-  "#f9a8d4",
-  "#93c5fd",
-  "#86efac",
-  "#fde047",
-  "#fda4af",
+  seriesColor("cat-1", "#60a5fa"),
+  seriesColor("cat-2", "#34d399"),
+  seriesColor("cat-4", "#fbbf24"),
+  seriesColor("cat-5", "#f472b6"),
+  seriesColor("cat-3", "#a78bfa"),
+  seriesColor("cat-7", "#38bdf8"),
+  seriesColor("cat-9", "#4ade80"),
+  seriesColor("cat-8", "#fb923c"),
+  seriesColor("cat-10", "#2dd4bf"),
+  seriesColor("cat-6", "#e879f9"),
+  seriesColor("cat-1", "#818cf8"),
+  seriesColor("cat-2", "#fcd34d"),
+  seriesColor("cat-4", "#f87171"),
+  seriesColor("cat-5", "#c084fc"),
+  seriesColor("cat-3", "#5eead4"),
+  seriesColor("cat-7", "#f9a8d4"),
+  seriesColor("cat-9", "#93c5fd"),
+  seriesColor("cat-8", "#86efac"),
+  seriesColor("cat-10", "#fde047"),
+  seriesColor("cat-6", "#fda4af"),
 ];
 
-export function shadesForGroupSlug(slug: string): string[] {
-  switch (slug) {
-    case "inversiones":
-      return [...RETIREMENT.slice(0, 4), ...BROKERAGE.slice(0, 4)];
-    case "retirement":
-      return RETIREMENT;
-    case "brokerage":
-      return BROKERAGE;
-    case "crypto":
-      return CRYPTO;
-    case "cash_eqs":
-    case "cash_savings":
-      return CASH;
-    case "real_estate":
-      return REAL_ESTATE;
-    case "liabilities":
-      return LIABILITIES;
-    default:
-      return OTHER;
-  }
-}
-
-/**
- * Dashboard allocation + overview consolidated lines share these hues
- * (same bucket = same color family as primary-chart greens/blues/yellows).
- */
+/** A bucket's colour while the server sends none: its token, and the same colour on every chart. */
 const BUCKET_STROKE: Record<string, string> = {
-  real_estate: paletteAt(REAL_ESTATE, 4),
-  retirement: paletteAt(RETIREMENT, 4),
-  brokerage: paletteAt(BROKERAGE, 3),
-  inversiones: "#94a3b8",
-  cash_eqs: paletteAt(CASH, 4),
-  cash_savings: paletteAt(CASH, 4),
-  crypto: paletteAt(CRYPTO, 3),
-  liabilities: paletteAt(LIABILITIES, 4),
+  real_estate: seriesColor("real-estate", "#ec4899"),
+  retirement: seriesColor("retirement", "#22c55e"),
+  brokerage: seriesColor("brokerage", "#3b82f6"),
+  inversiones: seriesColor("invested", "#94a3b8"),
+  cash_eqs: seriesColor("cash", "#8b5cf6"),
+  cash_savings: seriesColor("cash", "#8b5cf6"),
+  crypto: seriesColor("crypto", "#eab308"),
+  liabilities: seriesColor("liabilities", "#64748b"),
   /** Overview line keys (not always same string as allocation slug). */
-  cash: paletteAt(CASH, 4),
+  cash: seriesColor("cash", "#8b5cf6"),
   total_nw: seriesTotalColor("#e2e8f0"),
   /** Dashboard overview derived lines (see `getDashboardValuationTimeseries`). */
-  invested: "#f59e0b",
+  invested: seriesColor("invested", "#f59e0b"),
   /** Liabilities-tab synthetic lines */
-  all_available: "#2dd4bf",
-  available: "#5eead4",
+  all_available: seriesColor("cash", "#2dd4bf"),
+  available: seriesColor("cat-1", "#5eead4"),
 };
+
+function bucketStroke(slug: string): string {
+  return BUCKET_STROKE[slug] ?? seriesColor("cat-7", "#38bdf8");
+}
 
 export function allocationBucketColor(groupSlug: string, colorRgb?: string | null): string {
   const fromDb = strokeFromAccountColorRgb(colorRgb ?? undefined);
   if (fromDb) return fromDb;
-  return BUCKET_STROKE[groupSlug] ?? shadesForGroupSlug(groupSlug)[3] ?? "#94a3b8";
+  return bucketStroke(groupSlug);
 }
 
 /**
@@ -241,14 +199,6 @@ export function groupTabTotalStroke(
   return chartStrokeFromRgbTriplet(
     groupTotalColorRgb,
     allocationBucketColor(fallbackSlug, groupTotalColorRgb)
-  );
-}
-
-export function overviewLineColor(dataKey: string): string {
-  return (
-    BUCKET_STROKE[dataKey] ??
-    shadesForGroupSlug(dataKey === "cash" ? "cash_savings" : dataKey)[3] ??
-    "#94a3b8"
   );
 }
 
@@ -314,7 +264,7 @@ export function resolveLineSeriesColors(
   }
 
   if (plan.kind === "dashboard-overview") {
-    const milestoneStrokes = ["#94a3b8", "#78716c", "#a8a29e", "#71717a", "#64748b"];
+    const milestoneStrokes = ["#94a3b8", "#78716c", "#a8a29e", "#71717a", "#64748b"].map((own) => seriesColor("neutral", own));
     let mi = 0;
     return series.map((s) => {
       if (s.levelCurrency != null) {
@@ -322,7 +272,7 @@ export function resolveLineSeriesColors(
         mi += 1;
         return { ...s, stroke, isReferenceOverlay: true, isFaintReference: true };
       }
-      return { ...s, stroke: strokeFromAccountColorRgb(s.color_rgb) ?? overviewLineColor(s.dataKey) };
+      return { ...s, stroke: strokeFromAccountColorRgb(s.color_rgb) ?? bucketStroke(s.dataKey) };
     });
   }
 
@@ -340,7 +290,7 @@ export function resolveLineSeriesColors(
         const stroke =
           strokeFromAccountColorRgb(s.color_rgb) ??
           BUCKET_STROKE[s.dataKey] ??
-          (s.dataKey.includes("disponible_total") ? "#2dd4bf" : "#5eead4");
+          bucketStroke(s.dataKey.includes("disponible_total") ? "all_available" : "available");
         return { ...s, stroke: s.isDeposit ? lightenStrokeForAccumulated(stroke) : stroke };
       }
       if (s.dataKey === GROUP_TAB_VAL_TOTAL || s.dataKey === GROUP_TAB_DEP_TOTAL) {
@@ -358,8 +308,8 @@ export function resolveLineSeriesColors(
 }
 
 /** BTC line on brokerage crypto tab. */
-const CRYPTO_TAB_BTC_MUSTARD = paletteAt(CRYPTO, 0);
-const CRYPTO_TAB_ETH_GREY_BLUE = "#4f7fb8";
+const CRYPTO_TAB_BTC_MUSTARD = seriesColor("crypto", "#c9a227");
+const CRYPTO_TAB_ETH_GREY_BLUE = seriesColor("cat-1", "#4f7fb8");
 
 function normAccountLabel(name: string): string {
   return name.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
@@ -424,26 +374,22 @@ const SYNTHETIC_ACCOUNT_PORTFOLIO_GROUP_SLUG: Readonly<Record<number, string>> =
 function syntheticPortfolioGroupStroke(portfolioGroupSlug: string): string {
   switch (portfolioGroupSlug) {
     case "brokerage_mutual_funds":
-      return FINTUAL_RN_BROKER_STROKE;
+      return bucketStroke("brokerage");
     case "brokerage_acciones":
-      return "#34d399";
+      return seriesColor("cat-7", "#34d399");
     case "brokerage_crypto":
-      return CRYPTO[3]!;
+      return bucketStroke("crypto");
     case "brokerage":
-      return BROKERAGE[3]!;
+      return bucketStroke("brokerage");
     case "retirement":
-      return RETIREMENT[4]!;
+      return bucketStroke("retirement");
     case "retirement_afp_afc":
-      return RETIREMENT[3]!;
+      return seriesColor("retirement", "#16a34a");
     case "retirement_apv":
-      return RETIREMENT[0]!;
     case "retirement_apv_a":
-      return RETIREMENT[0]!;
+      return seriesColor("cat-7", "#14532d");
     case "retirement_apv_b":
-      return RETIREMENT[2]!;
-    case "cash_eqs":
-    case "cash_savings":
-      return CASH[4]!;
+      return seriesColor("cat-4", "#15803d");
     default:
       return allocationBucketColor(portfolioGroupSlug as AssetGroupSlug);
   }
@@ -486,9 +432,9 @@ export function buildGroupTabColorMaps(
       stroke = syntheticPortfolioGroupStroke(portfolioGroupSlug);
       hueIndex += 1;
     } else if (a.account_id === -1) stroke = totalStroke;
-    else if (a.account_id === -4) stroke = "#fb7185";
+    else if (a.account_id === -4) stroke = seriesColor("cat-8", "#fb7185");
     else if (groupSlug === "brokerage" && isFintualRnBrokerageAccountName(a.name)) {
-      stroke = FINTUAL_RN_BROKER_STROKE;
+      stroke = bucketStroke("brokerage");
       hueIndex += 1;
     } else if (groupSlug === "crypto" && isCryptoTabBtcAccountName(a.name)) {
       stroke = CRYPTO_TAB_BTC_MUSTARD;
@@ -497,10 +443,10 @@ export function buildGroupTabColorMaps(
       stroke = CRYPTO_TAB_ETH_GREY_BLUE;
       hueIndex += 1;
     } else if (groupSlug === "liabilities" && isLiabilitiesMortgageAccountName(a.name)) {
-      stroke = LIABILITIES_TAB_WINE_STROKES[0];
+      stroke = seriesColor("liabilities", "#4a1620");
       hueIndex += 1;
     } else if (groupSlug === "liabilities" && isLiabilitiesCreditCardAccountName(a.name)) {
-      stroke = LIABILITIES_TAB_WINE_STROKES[1];
+      stroke = seriesColor("cat-8", "#8f3a47");
       hueIndex += 1;
     } else {
       stroke = GROUP_TAB_ACCOUNT_COLORS[hueIndex % GROUP_TAB_ACCOUNT_COLORS.length]!;

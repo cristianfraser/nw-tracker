@@ -3,6 +3,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { currencyFormatInfo, formatCurrencyFine, formatGroupedDecimal, formatPct, formatPctCompactParts } from "../../format";
 import { useTranslation } from "../../i18n";
 import type { WatchlistChanges } from "../../types";
+import { heatmapCellVars } from "../../chartTheme";
 
 /**
  * The heat grid's shared pieces (the watchlist's tables and the rates page's glance): how a
@@ -75,7 +76,7 @@ export function HeatCell({ value }: { value: number | null }) {
     <Tooltip content={formatPct(value, 2)} focusable={false}>
       <td
         className={`watchlist-heat__cell watchlist-heat__cell--${direction}`}
-        style={{ "--heat": heatLevel(value).toFixed(3) } as CSSProperties}
+        style={{ "--heat": heatLevel(value).toFixed(3), ...heatmapCellVars(sign * heatLevel(value)) } as CSSProperties}
       >
         {text}
       </td>

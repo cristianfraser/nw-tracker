@@ -8,6 +8,8 @@
  *
  * No Recharts import: `chartLayout.ts` is imported by eager UI.
  */
+import type { CSSProperties } from "react";
+import { dataColor } from "./dataColors";
 import { numberToken, oneOf, themeStore, type TraitReader } from "./themeTraits";
 import { useIsNarrowViewport } from "./useIsNarrowViewport";
 
@@ -39,6 +41,8 @@ export type ChartTheme = {
   /** From 880 up, and below it (one stylesheet value cannot vary by width: it is read once per theme). */
   legendPlacement: LegendPlacement;
   legendPlacementNarrow: LegendPlacement;
+  /** `own`: data colours as stored; `vga16`: each as its nearest VGA colour (`dataColors.ts`). */
+  dataColors: "own" | "vga16";
 };
 
 /** The theme from a custom property reader (the root element's computed style). */
@@ -56,6 +60,7 @@ export function readChartTheme(get: TraitReader): ChartTheme {
     tooltipPlacement: oneOf("--chart-tooltip-placement", read("--chart-tooltip-placement"), ["follow"]),
     legendPlacement: oneOf("--chart-legend-placement", read("--chart-legend-placement"), LEGEND_PLACEMENTS),
     legendPlacementNarrow: oneOf("--chart-legend-placement-narrow", read("--chart-legend-placement-narrow"), LEGEND_PLACEMENTS),
+    dataColors: oneOf("--data-colors", read("--data-colors"), ["own", "vga16"]),
   };
 }
 
@@ -90,23 +95,98 @@ export const HAND_GRID_STROKE = "var(--chart-grid, var(--hairline))";
 export const HAND_AXIS_STROKE = "var(--chart-axis, var(--hairline))";
 export const handGridDash = (own: string) => `var(--chart-grid-dash, ${own})`;
 
-/** The white of a total: the Total series, and an entity whose stored colour is white. */
-export function seriesTotalColor(own: string): string {
-  return `var(--series-total, ${own})`;
+/**
+ * What a series stands for: `--series-<name>`, one colour per meaning on every chart, row and
+ * swatch. `cat-1` … `cat-11` are the ramp for series that are only different from each other
+ * (cat-6 is its grey; cat-11 is for fills, never a line).
+ */
+export type SeriesToken =
+  | "total"
+  | "real-estate"
+  | "retirement"
+  | "brokerage"
+  | "cash"
+  | "liabilities"
+  | "crypto"
+  | "invested"
+  | "income"
+  | "expense"
+  | "deposit"
+  | "pl"
+  | "net-worth-change"
+  | "neutral"
+  | "gain"
+  | "loss"
+  | "period"
+  | "ath"
+  | "billed"
+  | "billed-installments"
+  | "billed-other"
+  | "installment-debt"
+  | "projected"
+  | "projected-nominal"
+  | "withdrawal"
+  | `cat-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11}`;
+
+/** A series' paint: its token, else the site's own colour. */
+export function seriesColor(name: SeriesToken, own: string): string {
+  return `var(--series-${name}, ${own})`;
 }
 
-/** The literal inside {@link seriesTotalColor}, for code that derives a colour from a series'. */
-export function seriesTotalFallback(color: string): string {
-  return /^var\(--series-total, (.+)\)$/.exec(color)?.[1] ?? color;
+/** The white of a total: the Total series, and an entity whose stored colour is white. */
+export function seriesTotalColor(own: string): string {
+  return seriesColor("total", own);
+}
+
+/** A mark in a text colour's meaning: the same colour until a theme gives marks their own. */
+export const MARK_FILL = {
+  gain: seriesColor("gain", "var(--positive)"),
+  loss: seriesColor("loss", "var(--negative)"),
+  debt: seriesColor("liabilities", "var(--negative)"),
+  muted: seriesColor("neutral", "var(--muted)"),
+} as const;
+
+/** The area under a performance chart's bars (the year so far): its line, tooltip row and legend swatch. */
+export const PERIOD_AREA_STROKE = seriesColor("period", "#64748b");
+/** That area's own fill; the chart derives the odd years' from it, and `--chart-stripe-a` / `-b` go over both. */
+export const PERIOD_AREA_FILL = "rgba(148, 163, 184, 0.22)";
+
+/**
+ * A colour made from a series': the site's own is derived, and the token over it stays as it is. A
+ * theme with a fixed palette has no lighter step, and tells the two apart by their dashes.
+ */
+export function deriveColor(color: string, derive: (own: string) => string): string {
+  const token = /^var\((--[\w-]+), (.+)\)$/.exec(color.trim());
+  return token ? `var(${token[1]}, ${deriveColor(token[2]!, derive)})` : derive(color.trim());
+}
+
+/** `#rrggbb` or `rgb(r, g, b)` as numbers; null for any other colour. */
+export function parseCssRgb(color: string): [number, number, number] | null {
+  const hex = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
+  if (hex) return [parseInt(hex[1]!, 16), parseInt(hex[2]!, 16), parseInt(hex[3]!, 16)];
+  const rgb = /^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i.exec(color);
+  return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : null;
 }
 
 /**
- * A stored entity colour (the server's `color_rgb`, «r,g,b») as CSS. The one place the app paints
- * an entity's colour, so a theme's remap goes here; only white (the totals') has a token today.
+ * A stored entity colour (the server's `color_rgb`, «r,g,b») as CSS, `own` being a shade of it the
+ * site paints instead. The one place the app paints an entity's colour, so a theme's remap covers
+ * it (`dataColors.ts`); white is the totals'.
  */
-export function entityCss(colorRgb: string): string {
-  const css = `rgb(${colorRgb})`;
-  return colorRgb.replaceAll(" ", "") === "255,255,255" ? seriesTotalColor(css) : css;
+export function entityCss(colorRgb: string, own = `rgb(${colorRgb})`): string {
+  return colorRgb.replaceAll(" ", "") === "255,255,255" ? seriesTotalColor(own) : dataColor(colorRgb, own);
+}
+
+const HEATMAP_STEPS = 4;
+
+/**
+ * A heat cell's step from its signed strength in [-1, 1]: `--heatmap-gain-1` … `-4`, or loss, with
+ * its text's colour. Unset, the cell keeps the site's own blend (`var(--heatmap-cell, …)`).
+ */
+export function heatmapCellVars(strength: number): CSSProperties {
+  if (strength === 0) return {};
+  const step = `--heatmap-${strength > 0 ? "gain" : "loss"}-${Math.ceil(Math.min(1, Math.abs(strength)) * HEATMAP_STEPS)}`;
+  return { "--heatmap-cell": `var(${step})`, "--heatmap-cell-ink": `var(${step}-ink)` } as CSSProperties;
 }
 
 /** A `<CartesianGrid>`'s paint: dashes, colour and opacity, each a token over the chart's own. */

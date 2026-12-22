@@ -4,7 +4,7 @@ import { dayNumber, linear, pointsAttr, stepPoints } from "../depto/deptoChartLa
 import { axisCompact, signedMoney } from "../depto/deptoFormat";
 import { formatMoney } from "../../format";
 import type { MortgageGroupGlanceDto } from "../../types";
-import { entityCss } from "../../chartTheme";
+import { entityCss, seriesColor } from "../../chartTheme";
 import { HAND_AXIS_STROKE, HAND_GRID_STROKE, handGridDash } from "../../chartTheme";
 
 /**
@@ -128,7 +128,7 @@ export function MortgageGroupChart({ glance, w, h }: { glance: MortgageGroupGlan
       ))}
       {drops.map((d) => (
         <g key={d.key}>
-          <line x1={d.px} x2={d.px} y1={d.yFrom} y2={d.yTo} style={{ stroke: "var(--depto-amber)" }} strokeWidth={2.4} />
+          <line x1={d.px} x2={d.px} y1={d.yFrom} y2={d.yTo} style={{ stroke: seriesColor("cat-4", "var(--depto-amber)") }} strokeWidth={2.4} />
           {d.labelled ? (
             <text x={d.px + 5} y={d.ly} style={{ fill: "var(--depto-amber)" }}>
               {d.text}

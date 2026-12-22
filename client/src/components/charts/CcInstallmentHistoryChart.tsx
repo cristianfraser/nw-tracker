@@ -22,10 +22,10 @@ import {
 } from "./chartLayout";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 import { loadableClass } from "../ui/Loadable";
-import { CHART_TICK_LINE_STROKE, chartLegendProps, useChartTheme } from "../../chartTheme";
+import { CHART_TICK_LINE_STROKE, chartLegendProps, seriesColor, useChartTheme } from "../../chartTheme";
 
-const CUPO_STROKE = "#f472b6";
-const BALANCE_TOTAL_STROKE = "#38bdf8";
+const CUPO_STROKE = seriesColor("installment-debt", "#f472b6");
+const BALANCE_TOTAL_STROKE = seriesColor("deposit", "#38bdf8");
 
 /**
  * The stacked facturación bar, bottom to top (one amber hue, the cuotas its darkest shade); the
@@ -35,17 +35,17 @@ const BAR_SEGMENTS = [
   {
     dataKey: "facturado_rest",
     labelKey: "accountDetail.creditCard.chartFacturado",
-    fill: "#d97706",
+    fill: seriesColor("billed", "#d97706"),
   },
   {
     dataKey: "facturado_cuotas",
     labelKey: "accountDetail.creditCard.chartFacturadoCuotas",
-    fill: "#a14e10",
+    fill: seriesColor("billed-installments", "#a14e10"),
   },
   {
     dataKey: "other_streams_total",
     labelKey: "accountDetail.creditCard.chartFacturadoOtherStreams",
-    fill: "#fbbf24",
+    fill: seriesColor("billed-other", "#fbbf24"),
   },
 ] as const;
 

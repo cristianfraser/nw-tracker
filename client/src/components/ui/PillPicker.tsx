@@ -12,7 +12,7 @@ export type PillPickerOption = {
 };
 
 function hoverColor(hex: string): string {
-  return `color-mix(in srgb, ${hex} 78%, black)`;
+  return `color-mix(in srgb, ${hex} var(--fill-hover-mix, 78%), black)`;
 }
 
 /**

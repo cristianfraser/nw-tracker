@@ -1,4 +1,5 @@
 import { allocationBucketColor } from "../../chartColors";
+import { seriesTotalColor } from "../../chartTheme";
 import type { FlowsPlBucketSlug } from "../../types";
 
 /**
@@ -13,4 +14,4 @@ export const FLOWS_PL_BUCKET_SERIES: readonly { slug: FlowsPlBucketSlug; color: 
 ];
 
 /** The total's line on the chart and its mark on a row's bar. */
-export const FLOWS_PL_TOTAL_COLOR = "#e2e8f0";
+export const FLOWS_PL_TOTAL_COLOR = seriesTotalColor("#e2e8f0");
