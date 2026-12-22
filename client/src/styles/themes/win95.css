@@ -52,7 +52,16 @@
   --state-bonus: #800080;
   --off-hours: var(--w95-navy);
   --pill-neutral-bg: #606060;
-  --heat-strong-text: #fff;
+  /* A day's spending: white to dark cyan, every step under black text (also dimmed to `--dim-floor`). */
+  --heat-0: #fff;
+  --heat-1: #c0ffff;
+  --heat-2: #00ffff;
+  --heat-3: #00d0d0;
+  --heat-4: #00a0a0;
+  --heat-strong-text: #000;
+  --chart-heat-1: 1;
+  --chart-heat-2: 1;
+  --chart-heat-3: 1;
   /* The faintest a set-aside figure (a past day, a closed market) may go. */
   --dim-floor: 0.75;
   --series-orange: #808000;
@@ -60,6 +69,13 @@
   --series-prepaid: #0050a0;
   --series-invested: #404040;
   --heading-color: #000;
+  /* Text that is no link is not navy: a running job dark teal, today and an own figure black. */
+  --status-active: #005050;
+  --now: #000;
+  --figure-accent: #000;
+  --picked-bg: var(--w95-light);
+  --range-bg: #00ffff;
+  --range-border: #000;
 
   /* Selection: navy and white, here and nowhere else but title bars. No hover (Win95 had none). */
   --selected-bg: var(--w95-navy);
@@ -279,6 +295,7 @@
   --tick-glow: none;
   --track-bg: #a0a0a0;
   --track-shadow: var(--w95-sunken);
+  --progress-fill: var(--w95-navy);
   --chip-up-text: var(--positive);
   --chip-up-bg: transparent;
   --chip-down-text: var(--negative);
