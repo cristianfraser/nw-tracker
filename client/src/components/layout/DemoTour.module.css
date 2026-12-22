@@ -140,6 +140,71 @@
   }
 }
 
+/* The window layout (the About page's `--about-layout`): a small window of the theme's own, with a
+   title bar and push buttons. */
+.popover[data-about="window"] {
+  padding: var(--overlay-padding);
+  border-radius: 0;
+  background: var(--overlay-bg);
+  color: var(--text);
+  box-shadow: var(--overlay-shadow);
+}
+
+[data-about="window"] .header {
+  align-items: center;
+  padding: var(--overlay-title-padding);
+  background: var(--overlay-title-bg);
+  color: var(--overlay-title-text);
+}
+
+[data-about="window"] .close,
+[data-about="window"] .close:hover {
+  width: var(--close-w);
+  height: var(--close-h);
+  border-radius: 0;
+  background: var(--control-bg);
+  box-shadow: var(--control-shadow);
+  color: var(--control-text);
+  font-size: var(--font-size-ui);
+  opacity: 1;
+}
+
+[data-about="window"] .body {
+  margin: var(--space-6) var(--space-6) 0;
+}
+
+[data-about="window"] .body a {
+  color: var(--link);
+}
+
+[data-about="window"] .actions {
+  margin: var(--space-7) var(--space-5) var(--space-5);
+}
+
+[data-about="window"] .count {
+  color: var(--text);
+}
+
+[data-about="window"] :is(.button, .buttonOutline) {
+  min-width: 5.5em;
+  height: var(--control-h-md);
+  border: 0;
+  border-radius: 0;
+  background: var(--control-bg);
+  box-shadow: var(--control-shadow);
+  color: var(--control-text);
+  font-weight: 400;
+}
+
+[data-about="window"] :is(.button, .buttonOutline, .close):active {
+  box-shadow: var(--control-shadow-pressed);
+}
+
+[data-about="window"] :is(.button, .buttonOutline, .close):focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: -4px;
+}
+
 /* Held still when a modal locks the page's scroll (ModalDrawer.module.css). */
 :global(html:has(dialog:modal)) .dock {
   margin-inline-end: var(--modal-scroll-gap, 0px);

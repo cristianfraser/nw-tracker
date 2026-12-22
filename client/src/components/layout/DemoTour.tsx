@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Trans } from "react-i18next";
 import { useTranslation } from "../../i18n";
+import { aboutTraits } from "../../aboutTraits";
 import { cn } from "../../cn";
 import styles from "./DemoTour.module.css";
 import { DASHBOARD_PATH, DEMO_BUILD } from "../../dashboardPath";
@@ -192,6 +193,7 @@ function DemoTourPopover() {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(readShouldOpen);
   const [index, setIndex] = useState(0);
+  const inWindows = aboutTraits.use().layout === "window";
   const step = STEPS[index];
   if (step === undefined) throw new Error(`DemoTour: no step at index ${index}`);
 
@@ -234,7 +236,7 @@ function DemoTourPopover() {
     <div className={styles.dock}>
       {/* A non-modal floating card: <dialog open> brings modal-style UA defaults (border, margin, top-layer expectations) it must not have. */}
       {/* react-doctor-disable-next-line react-doctor/prefer-html-dialog */}
-      <section className={cn(styles.popover, "reveal-in")} role="dialog" aria-modal="false" aria-labelledby={titleId}>
+      <section className={cn(styles.popover, "reveal-in")} role="dialog" aria-modal="false" aria-labelledby={titleId} data-about={inWindows ? "window" : undefined}>
         <div className={styles.header}>
           <strong id={titleId} className={styles.title}>
             {t(`demo.tour.steps.${step.id}.title`)}
