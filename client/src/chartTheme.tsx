@@ -149,7 +149,7 @@ const LEGEND_TEXT_COLOR = "var(--chart-legend-text, var(--muted, #94a3b8))";
 /** A Recharts `<Legend>`'s text: its wrapper style and formatter. */
 export function chartLegendProps(paddingTop = 8, label: (value: unknown) => string = String) {
   return {
-    wrapperStyle: { fontSize: 12, color: LEGEND_TEXT_COLOR, paddingTop },
+    wrapperStyle: { fontSize: "var(--chart-legend-font-size, 12px)", color: LEGEND_TEXT_COLOR, paddingTop },
     formatter: (value: unknown) => <span style={{ color: LEGEND_TEXT_COLOR }}>{label(value)}</span>,
   } as const;
 }
