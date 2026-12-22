@@ -25,9 +25,10 @@
 }
 
 /* The dashboard (and the demo's About, which holds it) sets its first row itself, beside the ticker
-   on the big desktop (`.page-main` / `.page-rail` below): it takes back the content's top padding. */
+   on the big desktop (`.page-main` / `.page-rail` below): it takes back the content's top padding
+   (`--page-flush-margin-top: 0px` leaves it, for a theme whose bar is over every column). */
 .layout-main>.content>:is(.page-dashboard, .page-flush) {
-  margin-top: calc(-1 * var(--margin-top));
+  margin-top: var(--page-flush-margin-top, calc(-1 * var(--margin-top)));
 }
 
 /* A tile is one section of a page: its heading lives inside it, so the row gap is the only

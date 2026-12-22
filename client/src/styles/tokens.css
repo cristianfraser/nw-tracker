@@ -308,7 +308,8 @@
  *               (the strip reserved for it) --wide-ticker-left / -right / -width (its place)
  *               --wide-ticker-margin-top (above a page's title) --wide-ticker-main-top and
  *               --wide-ticker-rail-top (where the dashboard's two stacks start); a theme that wants
- *               the small desktop's bar there sets all of them
+ *               the small desktop's bar there sets all of them (or --margin-top itself);
+ *               --page-flush-margin-top (the dashboard's top margin, which by default takes back the page's)
  *   clocks      --clock-face (a trait, read by code: `smooth` | `pixel`, a sunken well on the
  *               dashboard row and a ring on the phone line, drawn pixel by pixel); pixel only:
  *               --clock-pixel-ink --clock-pixel-minor --clock-well-bg --clock-well-shadow; a closed

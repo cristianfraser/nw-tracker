@@ -329,15 +329,14 @@
   --ticker-glitch-nudge: 5 10;
   --ticker-glitch-missing: 40 80;
   --ticker-glitch-frame-ms: 70;
-  /* The big desktop keeps the small one's bar, across the content with its strip reserved. The
-     dashboard's stacks start under it, the rail still as far below the main one. */
+  /* The big desktop keeps the small one's bar, across the content with its strip reserved: the
+     dashboard's stacks start together, a tile gap under it (the desktop block below). */
   --wide-ticker-strip: var(--market-ticker-height);
   --wide-ticker-left: var(--sidebar-w);
   --wide-ticker-right: auto;
   --wide-ticker-width: calc(var(--page-w) - var(--sidebar-w));
-  --wide-ticker-margin-top: var(--space-6);
   --wide-ticker-main-top: 0px;
-  --wide-ticker-rail-top: calc(var(--market-ticker-height) + 1px + var(--space-4) - 1.3125rem);
+  --wide-ticker-rail-top: 0px;
 
   /* World clocks: pixel faces, and a closed market in the disabled look (grey over a white offset) */
   --clock-face: pixel;
@@ -472,6 +471,15 @@
   /* The pixel letters start on their box's first pixel: a box at a fraction of a pixel that clips
      its text (every «…» cell) would cut the first stem. */
   text-indent: 1px;
+}
+
+/* Desktops: every page, the dashboard too, starts one tile gap under the ticker (its border hangs 1px
+   past the room it takes). */
+@media (min-width: 880px) {
+  :root[data-theme="win95"] {
+    --margin-top: calc(var(--row-gap) + 1px);
+    --page-flush-margin-top: 0px;
+  }
 }
 
 /*
