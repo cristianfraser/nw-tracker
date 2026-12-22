@@ -219,7 +219,7 @@
   --font-sans: "DM Sans", "DM Sans Fallback", system-ui, sans-serif;
   /* Charts: the values with one default for every chart; the paints are hooks (the contract below).
      The last three are traits `chartTheme.tsx` reads: `smooth | linear | step`, `on | off`, and
-     where the floating tooltip sits (`follow`). */
+     where a chart's tooltip sits (`follow | docked`). */
   --chart-font: var(--font-figures);
   --chart-rendering: auto;
   --chart-curve: smooth;
@@ -357,6 +357,9 @@
  *               tooltip: --chart-tooltip-bg --chart-tooltip-border --chart-tooltip-radius --chart-tooltip-text
  *               --chart-tooltip-text-muted --chart-tooltip-text-value --chart-tooltip-text-faint
  *               --chart-tooltip-divider --chart-tooltip-font-size --chart-tooltip-shadow
+ *               trait, read by code: --chart-tooltip-placement (`follow`: under the hovered point, in its
+ *               chart | `docked`: a window against the content's right edge, the left one for a point in
+ *               the right half, beside the chart; on the phone above or below it)
  *               treemap: --treemap-gap (beside --treemap-* above)
  *               series, one colour per meaning on every chart, row and swatch (`SeriesToken`, chartTheme.tsx;
  *               each site's own while unset): --series-total --series-real-estate --series-retirement

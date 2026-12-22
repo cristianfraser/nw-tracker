@@ -10,6 +10,8 @@ import { loadableClass } from "../ui/Loadable";
 import { layoutTreemap, type Placed } from "./treemapLayout";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { useChartStyle } from "./chartStyle";
+import { useChartTheme } from "../../chartTheme";
+import { DockedChartTooltip } from "./DockedChartTooltip";
 import { HATCH_TUNING } from "./hatchTuning";
 import { RoughRect, roughPenFor, tileHatchAngle } from "./roughShapes";
 import { heatmapCellVars } from "../../chartTheme";
@@ -223,6 +225,7 @@ export function ValueTreemap({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [hover, setHover] = useState<Hover | null>(null);
   const chartStyle = useChartStyle();
+  const docked = useChartTheme().tooltipPlacement === "docked";
   const { appTheme } = useDisplayPreferences();
   const sketchPen = roughPenFor(chartStyle);
   const [palette, setPalette] = useState<SketchPalette | null>(null);
@@ -327,6 +330,45 @@ export function ValueTreemap({
 
   const tooltipNode = hover?.node ?? null;
   const tooltipValue = tooltipNode ? unitValue(tooltipNode) : null;
+  const tooltipBody =
+    tooltipNode && tooltipValue != null ? (
+      <>
+        <div className="value-treemap__tooltip-title">{nodeLabel(tooltipNode)}</div>
+        <div>
+          <span className="muted">{i18n.t("valueMap.tooltip.value")}</span>{" "}
+          {formatCurrency(tooltipValue, unit)}
+        </div>
+        <div>
+          <span className="muted">{i18n.t("valueMap.tooltip.return")}</span>{" "}
+          {formatPct(pctOf(tooltipNode) == null ? null : pctOf(tooltipNode)! * 100)}
+        </div>
+        <div>
+          <span className="muted">{i18n.t("valueMap.tooltip.pl")}</span>{" "}
+          {tooltipNode.pl[period] == null
+            ? "—"
+            : formatCurrency(tooltipNode.pl[period]!, unit)}
+        </div>
+        {tooltipNode.holding ? (
+          <>
+            <div>
+              <span className="muted">{i18n.t("valueMap.tooltip.contribution")}</span>{" "}
+              {formatPct(
+                tooltipNode.holding.contribution_pct[period] == null
+                  ? null
+                  : tooltipNode.holding.contribution_pct[period]! * 100
+              )}
+            </div>
+            <div>
+              <span className="muted">{i18n.t("valueMap.tooltip.daysHeld")}</span>{" "}
+              {i18n.t("valueMap.tooltip.daysHeldValue", {
+                held: tooltipNode.holding.days_held[period].held,
+                total: tooltipNode.holding.days_held[period].total,
+              })}
+            </div>
+          </>
+        ) : null}
+      </>
+    ) : null;
 
   return (
     <div className={loadableClass(loading, "chart-grid__col")}>
@@ -484,7 +526,12 @@ export function ValueTreemap({
             className="value-treemap__probe value-treemap__probe--header"
             aria-hidden="true"
           />
-          {hover && tooltipNode && tooltipValue != null ? (
+          {hover && tooltipBody && docked ? (
+            <DockedChartTooltip pointX={hover.x}>
+              <div className="value-treemap__tooltip">{tooltipBody}</div>
+            </DockedChartTooltip>
+          ) : null}
+          {hover && tooltipBody && !docked ? (
             <div
               className="value-treemap__tooltip"
               style={{
@@ -492,40 +539,7 @@ export function ValueTreemap({
                 top: Math.min(Math.max(hover.y - 8, 0), Math.max(size.h - 96, 0)),
               }}
             >
-              <div className="value-treemap__tooltip-title">{nodeLabel(tooltipNode)}</div>
-              <div>
-                <span className="muted">{i18n.t("valueMap.tooltip.value")}</span>{" "}
-                {formatCurrency(tooltipValue, unit)}
-              </div>
-              <div>
-                <span className="muted">{i18n.t("valueMap.tooltip.return")}</span>{" "}
-                {formatPct(pctOf(tooltipNode) == null ? null : pctOf(tooltipNode)! * 100)}
-              </div>
-              <div>
-                <span className="muted">{i18n.t("valueMap.tooltip.pl")}</span>{" "}
-                {tooltipNode.pl[period] == null
-                  ? "—"
-                  : formatCurrency(tooltipNode.pl[period]!, unit)}
-              </div>
-              {tooltipNode.holding ? (
-                <>
-                  <div>
-                    <span className="muted">{i18n.t("valueMap.tooltip.contribution")}</span>{" "}
-                    {formatPct(
-                      tooltipNode.holding.contribution_pct[period] == null
-                        ? null
-                        : tooltipNode.holding.contribution_pct[period]! * 100
-                    )}
-                  </div>
-                  <div>
-                    <span className="muted">{i18n.t("valueMap.tooltip.daysHeld")}</span>{" "}
-                    {i18n.t("valueMap.tooltip.daysHeldValue", {
-                      held: tooltipNode.holding.days_held[period].held,
-                      total: tooltipNode.holding.days_held[period].total,
-                    })}
-                  </div>
-                </>
-              ) : null}
+              {tooltipBody}
             </div>
           ) : null}
         </div>

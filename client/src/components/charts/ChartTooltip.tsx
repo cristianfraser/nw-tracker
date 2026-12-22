@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Tooltip, usePlotArea } from "recharts";
 import type { TooltipContentProps, TooltipPayloadEntry, TooltipProps } from "recharts";
 import { DIM_LEGEND_OPACITY } from "./chartLayout";
-import { useChartTheme, type ChartTheme } from "../../chartTheme";
+import { useChartTheme } from "../../chartTheme";
+import { DockedChartTooltip } from "./DockedChartTooltip";
 
 export type ChartTooltipEntry = TooltipPayloadEntry;
 
@@ -159,30 +160,35 @@ function placementToStayInViewport(
   );
 }
 
-/** Where the dock sits before the viewport nudge, by the theme's `--chart-tooltip-placement`. */
-const DOCK_TRANSFORMS: Record<
-  ChartTheme["tooltipPlacement"],
-  (anchors: { cx: number; top: number; flipTop: number }, side: TooltipDockPlacement) => string
-> = {
-  follow: ({ cx, top, flipTop }, side) =>
-    side === "above"
-      ? `translate(${cx}px, ${flipTop}px) translateX(-50%) translateY(-100%)`
-      : `translate(${cx}px, ${top}px) translateX(-50%)`,
-};
+/** The App* charts' tooltip container, by the theme's `--chart-tooltip-placement`. */
+export function ChartTooltipDock(props: FollowingDockProps) {
+  const { tooltipPlacement } = useChartTheme();
+  if (tooltipPlacement === "follow") return <FollowingTooltipDock {...props} />;
+  return (
+    <DockedChartTooltip pointX={props.cx}>
+      <TooltipBox>{props.children}</TooltipBox>
+    </DockedChartTooltip>
+  );
+}
 
-/**
- * Tooltip container fixed just under the plot so it does not cover the lines (Recharts default follows the
- * cursor), clamped horizontally inside the chart panel / viewport and flipped above the plot when it would
- * overflow the viewport bottom.
- */
-export function ChartTooltipDock({
-  cx,
-  top,
-  flipTop,
-  plotWidth,
-  anchorLabel,
-  children,
-}: {
+function TooltipBox({ children }: { children: ReactNode }) {
+  return (
+    <div
+      className="line-chart-tooltip-content"
+      style={{
+        background: "var(--chart-tooltip-bg, var(--surface))",
+        border: "var(--chart-tooltip-border, 1px solid var(--border))",
+        borderRadius: "var(--chart-tooltip-radius, var(--radius-xl))",
+        padding: "var(--space-5) var(--space-6)",
+        boxShadow: "var(--chart-tooltip-shadow)",
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+type FollowingDockProps = {
   /** X pixel of the hovered point (recharts `coordinate.x`); the dock centers on it. */
   cx: number;
   /** Y pixel of the dock top (plot bottom + gap). */
@@ -194,8 +200,14 @@ export function ChartTooltipDock({
   /** Salt for the anchor key so a label change re-measures (e.g. recharts tooltip label). */
   anchorLabel?: string;
   children: ReactNode;
-}) {
-  const { tooltipPlacement } = useChartTheme();
+};
+
+/**
+ * Tooltip container fixed just under the plot so it does not cover the lines (Recharts default follows the
+ * cursor), clamped horizontally inside the chart panel / viewport and flipped above the plot when it would
+ * overflow the viewport bottom.
+ */
+function FollowingTooltipDock({ cx, top, flipTop, plotWidth, anchorLabel, children }: FollowingDockProps) {
   const dockRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<TooltipDockFit & { anchor: string }>({
     anchor: "",
@@ -224,7 +236,10 @@ export function ChartTooltipDock({
     }
   });
 
-  const baseTransform = DOCK_TRANSFORMS[tooltipPlacement]({ cx, top, flipTop }, applied.placement);
+  const baseTransform =
+    applied.placement === "above"
+      ? `translate(${cx}px, ${flipTop}px) translateX(-50%) translateY(-100%)`
+      : `translate(${cx}px, ${top}px) translateX(-50%)`;
   return (
     <div
       ref={dockRef}
@@ -242,18 +257,7 @@ export function ChartTooltipDock({
         maxWidth: Math.min(360, plotWidth),
       }}
     >
-      <div
-        className="line-chart-tooltip-content"
-        style={{
-          background: "var(--chart-tooltip-bg, var(--surface))",
-          border: "var(--chart-tooltip-border, 1px solid var(--border))",
-          borderRadius: "var(--chart-tooltip-radius, var(--radius-xl))",
-          padding: "var(--space-5) var(--space-6)",
-          boxShadow: "var(--chart-tooltip-shadow)",
-        }}
-      >
-        {children}
-      </div>
+      <TooltipBox>{children}</TooltipBox>
     </div>
   );
 }

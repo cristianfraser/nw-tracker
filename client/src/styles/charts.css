@@ -189,6 +189,41 @@
   visibility: hidden;
 }
 
+/* A docked tooltip (`DockedChartTooltip`): a window of the app, above the tiles and under the
+   drawer tab, the toasts and the dialogs. Its place and size are set by script. */
+.chart-tooltip-docked {
+  position: fixed;
+  z-index: 28;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  pointer-events: none;
+}
+
+/* The caller's tooltip box, whatever placed and painted it in its chart. */
+.chart-tooltip-docked.chart-tooltip-docked > * {
+  position: static;
+  flex: 1 0 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--chart-tooltip-bg, var(--surface));
+  border: var(--chart-tooltip-border, 1px solid var(--border));
+  border-radius: var(--chart-tooltip-radius, var(--radius-xl));
+  box-shadow: var(--chart-tooltip-shadow);
+  color: var(--chart-tooltip-text, var(--text));
+  font-size: var(--chart-tooltip-font-size, 13px);
+}
+
+/* Narrow, a row wraps its name, never its figure. */
+.chart-tooltip-docked li > .mono {
+  white-space: nowrap;
+}
+
+/* As on the in-chart dock: the pointer on the legend is not on the plot under it. */
+body:has(.chart-legend-placed:hover) .chart-tooltip-docked {
+  visibility: hidden;
+}
+
 /* A legend's or a list's colour square. */
 .chart-swatch {
   border: var(--chart-swatch-border, 0 solid var(--border));

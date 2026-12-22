@@ -37,8 +37,9 @@ export type ChartTheme = {
   lineWidth: number | null;
   curve: ChartCurve;
   animation: boolean;
-  /** Where the floating tooltip sits; `follow` (under the hovered point) is the only one so far. */
-  tooltipPlacement: "follow";
+  /** Where a chart's tooltip sits: under the hovered point (`follow`), or a window against a side of
+      the app (`docked`, `DockedChartTooltip.tsx`). */
+  tooltipPlacement: "follow" | "docked";
   /** From 880 up, and below it (one stylesheet value cannot vary by width: it is read once per theme). */
   legendPlacement: LegendPlacement;
   legendPlacementNarrow: LegendPlacement;
@@ -61,7 +62,7 @@ export function readChartTheme(get: TraitReader): ChartTheme {
     lineWidth: numberToken("--chart-line-width", read("--chart-line-width"), ""),
     curve: oneOf("--chart-curve", read("--chart-curve"), ["smooth", "linear", "step"]),
     animation: oneOf("--chart-animation", read("--chart-animation"), ["on", "off"]) === "on",
-    tooltipPlacement: oneOf("--chart-tooltip-placement", read("--chart-tooltip-placement"), ["follow"]),
+    tooltipPlacement: oneOf("--chart-tooltip-placement", read("--chart-tooltip-placement"), ["follow", "docked"]),
     legendPlacement: oneOf("--chart-legend-placement", read("--chart-legend-placement"), LEGEND_PLACEMENTS),
     legendPlacementNarrow: oneOf("--chart-legend-placement-narrow", read("--chart-legend-placement-narrow"), LEGEND_PLACEMENTS),
     areaLegend: oneOf("--chart-area-legend", read("--chart-area-legend"), ["line", "rect"]),

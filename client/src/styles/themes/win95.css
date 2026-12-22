@@ -458,8 +458,10 @@
   /* The demo's About page: opaque panes, the preview in a sunken frame, pixel icons. */
   --about-layout: window;
   --icon-set: pixel;
-  --chart-tooltip-bg: #ffffe1;
-  --chart-tooltip-border: 1px solid #000;
+  /* Docked against the app's sides, a raised grey window with a navy title strip (below). */
+  --chart-tooltip-placement: docked;
+  --chart-tooltip-bg: var(--w95-face);
+  --chart-tooltip-border: 0 none;
   --chart-tooltip-radius: 0;
   --chart-tooltip-text: #000;
   --chart-tooltip-text-muted: #404040;
@@ -467,7 +469,7 @@
   --chart-tooltip-text-faint: #404040;
   --chart-tooltip-divider: #808080;
   --chart-tooltip-font-size: 11px;
-  --chart-tooltip-shadow: none;
+  --chart-tooltip-shadow: var(--w95-raised);
   /* The value map: pure VGA hues, black labels */
   --treemap-neutral: #c0c0c0;
   --treemap-up: #00ff00;
@@ -578,6 +580,27 @@
 
 :root[data-theme="win95"] :is(p, number-flow-react) {
   text-indent: 0;
+}
+
+/* The docked chart tooltip: the bevel round it, its heading a title strip, its rows inset. */
+/* One width for most hovers, so the window does not grow point by point. */
+:root[data-theme="win95"] .chart-tooltip-docked {
+  min-width: 13rem;
+}
+
+:root[data-theme="win95"] .chart-tooltip-docked > * {
+  padding: 3px !important;
+}
+
+:root[data-theme="win95"] .chart-tooltip-docked :is(p:first-child, .value-treemap__tooltip-title) {
+  margin: 0 0 2px !important;
+  padding: 1px 4px;
+  background: var(--w95-navy);
+  color: var(--selected-text) !important;
+}
+
+:root[data-theme="win95"] .chart-tooltip-docked > * > :not(:first-child) {
+  padding-inline: 4px !important;
 }
 
 /* A tile that only holds tiles draws no frame of its own; nor does one with nothing in it. */

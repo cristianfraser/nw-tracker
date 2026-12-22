@@ -23,6 +23,8 @@ import type {
   CheckingStatementRowDto,
   CheckingStripRange,
 } from "../../types";
+import { useChartTheme } from "../../chartTheme";
+import { DockedChartTooltip } from "../charts/DockedChartTooltip";
 import styles from "./CheckingStatement.module.css";
 
 const RANGES: readonly CheckingStripRange[] = ["90d", "1y", "5y", "total"];
@@ -67,6 +69,12 @@ function BalanceStrip({
     }
     return d;
   }, [strip]);
+  const docked = useChartTheme().tooltipPlacement === "docked";
+  const hoverText = hover ? (
+    <>
+      {hover.date} · {formatMoney({ value: hover.balance, currency })}
+    </>
+  ) : null;
   const band = strip.months.find((m) => m.period_month === activeMonth) ?? null;
   const last = strip.points[strip.points.length - 1];
 
@@ -105,9 +113,14 @@ function BalanceStrip({
         {last ? (
           <span className={styles.endDot} style={{ left: `${last.x * 100}%`, top: `${(1 - last.y) * 100}%` }} />
         ) : null}
-        {hover ? (
+        {hover && docked ? (
+          <DockedChartTooltip pointX={`${hover.x * 100}%`}>
+            <span className={cn("mono", styles.hover)}>{hoverText}</span>
+          </DockedChartTooltip>
+        ) : null}
+        {hover && !docked ? (
           <span className={cn("mono", styles.hover)} style={{ left: `${Math.min(hover.x, 0.85) * 100}%` }}>
-            {hover.date} · {formatMoney({ value: hover.balance, currency })}
+            {hoverText}
           </span>
         ) : null}
       </div>
