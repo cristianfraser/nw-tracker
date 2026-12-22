@@ -17,7 +17,7 @@ import { ChartEmptyState } from "./ChartEmptyState";
 import { loadableClass } from "../ui/Loadable";
 import { othersBandFooter } from "./othersBandFooter";
 import type { ProportionalSeriesBlockDto, ProportionalSeriesLineDto } from "../../types";
-import { CHART_TICK_LINE_STROKE, chartGridProps, chartLegendProps } from "../../chartTheme";
+import { CHART_TICK_LINE_STROKE, chartGridProps, chartLegendProps, useChartTheme } from "../../chartTheme";
 import { dataFill } from "../../dataColors";
 
 const Y_TICKS = [0, 0.25, 0.5, 0.75, 1];
@@ -57,6 +57,7 @@ export function ProportionalAreaChart({
   hideLegend?: boolean;
 }) {
   const allSeries = block?.series ?? EMPTY_SERIES;
+  const { areaLegend } = useChartTheme();
 
   const rows = useMemo(() => {
     if (!block) return [];
@@ -161,6 +162,7 @@ export function ProportionalAreaChart({
                 stroke={color}
                 fill={color}
                 fillOpacity={0.55}
+                {...(areaLegend === "rect" ? { legendType: "rect" as const } : {})}
                 strokeWidth={1}
                 connectNulls
               />

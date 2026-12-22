@@ -42,6 +42,8 @@ export type ChartTheme = {
   /** From 880 up, and below it (one stylesheet value cannot vary by width: it is read once per theme). */
   legendPlacement: LegendPlacement;
   legendPlacementNarrow: LegendPlacement;
+  /** How a legend names an area: its line, or a square of its fill. */
+  areaLegend: "line" | "rect";
   /** `own`: data colours as stored; `vga16`: each as its nearest VGA colour (`dataColors.ts`). */
   dataColors: "own" | "vga16";
 };
@@ -62,6 +64,7 @@ export function readChartTheme(get: TraitReader): ChartTheme {
     tooltipPlacement: oneOf("--chart-tooltip-placement", read("--chart-tooltip-placement"), ["follow"]),
     legendPlacement: oneOf("--chart-legend-placement", read("--chart-legend-placement"), LEGEND_PLACEMENTS),
     legendPlacementNarrow: oneOf("--chart-legend-placement-narrow", read("--chart-legend-placement-narrow"), LEGEND_PLACEMENTS),
+    areaLegend: oneOf("--chart-area-legend", read("--chart-area-legend"), ["line", "rect"]),
     dataColors: oneOf("--data-colors", read("--data-colors"), ["own", "vga16"]),
   };
 }

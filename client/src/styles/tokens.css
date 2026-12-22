@@ -352,6 +352,8 @@
  *               --chart-swatch-radius; traits, read by code: --chart-legend-placement from 880 up and
  *               --chart-legend-placement-narrow below it (`below` | `inside`, a box in the plot's corner |
  *               `inside-bottom`, a strip on the foot of its frame | `joined-below`, the strip under a line)
+ *               trait, read by code: --chart-area-legend (`line` | `rect`: a stacked area's legend mark,
+ *               its line or a square of its fill)
  *               tooltip: --chart-tooltip-bg --chart-tooltip-border --chart-tooltip-radius --chart-tooltip-text
  *               --chart-tooltip-text-muted --chart-tooltip-text-value --chart-tooltip-text-faint
  *               --chart-tooltip-divider --chart-tooltip-font-size --chart-tooltip-shadow
