@@ -277,6 +277,9 @@
   --overlay-shadow: var(--w95-window);
   --overlay-padding: 3px;
   --overlay-title-bg: var(--w95-navy);
+  --overlay-title-bg-inactive: var(--w95-shade);
+  --modal-outside-click: flash;
+  --modal-drag: titlebar;
   --overlay-title-text: #fff;
   --overlay-title-align: center;
   --overlay-title-padding: 2px 2px 2px 4px;

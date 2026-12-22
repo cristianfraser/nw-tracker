@@ -345,6 +345,10 @@
  *               --chart-tooltip-text-muted --chart-tooltip-text-value --chart-tooltip-text-faint
  *               --chart-tooltip-divider --chart-tooltip-font-size --chart-tooltip-shadow
  *               treemap: --treemap-gap (beside --treemap-* above)
+ *   dialogs     traits, read by code (`modalBehaviour.ts`), of a `ModalDrawer` with a title:
+ *               --modal-outside-click (`close` | `flash`: a backdrop click is swallowed and the title
+ *               bar blinks to --overlay-title-bg-inactive; Escape and the × still close) and
+ *               --modal-drag (`none` | `titlebar`: the centred modal, from 880, moves by its title bar)
  * Some hooks are attributes, for what a theme redraws whole:
  *   [data-fixed-choice]  plain text drawn as a select's trigger (a column heading beside a column
  *                        that has a picker); a theme that restyles `select` styles it too

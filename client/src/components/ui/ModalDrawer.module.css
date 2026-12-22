@@ -229,6 +229,17 @@
   background: var(--overlay-title-bg, none);
 }
 
+/* A title bar that moves its dialog takes a touch drag as that. */
+.header[data-title-drag] {
+  touch-action: none;
+  user-select: none;
+}
+
+/* The flash of a swallowed outside click: the bar as an inactive window's. */
+.header[data-title-flash] {
+  --overlay-title-bg: var(--overlay-title-bg-inactive);
+}
+
 .title {
   margin: 0;
   font-size: var(--font-size-ui);

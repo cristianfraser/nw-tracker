@@ -1,10 +1,19 @@
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { cn } from "../../cn";
 import styles from "./ModalDrawer.module.css";
 import { Button } from "@crfrsr/ui";
 import { CloseButton } from "./CloseButton";
 import { HeadingLink } from "./HeadingLink";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
+import { clampDragOffset, TITLE_FLASH_BLINKS, TITLE_FLASH_MS, useModalBehaviour, type Offset } from "./modalBehaviour";
 
 export type ModalTitleNav = {
   /** Go to the older period; null = already at oldest (button disabled). */
@@ -76,7 +85,9 @@ function showModalInPlace(el: HTMLDialogElement) {
  * The app's one overlay: a native `<dialog>` opened with `showModal()`, so focus stays inside,
  * Escape and a backdrop tap close it and the page behind is inert, under one backdrop (a dim and a
  * small blur, fading in and out). It shows as a centred modal or as a drawer from an edge
- * (`presentation`, `side`); `data-form` on the element is the form it takes now.
+ * (`presentation`, `side`); `data-form` on the element is the form it takes now. A theme may have a
+ * titled dialog swallow the backdrop click and flash its title bar instead, and have the centred
+ * modal dragged by it (`modalBehaviour.ts`).
  */
 export function ModalDrawer(props: ModalDrawerProps) {
   const { open, onClose, presentation = "responsive", side = "bottom", children, className } = props;
@@ -86,6 +97,10 @@ export function ModalDrawer(props: ModalDrawerProps) {
   const ref = useRef<HTMLDialogElement>(null);
   /** The press that began on the backdrop (the `<dialog>` itself), if the current one did. */
   const pressStartedOnBackdrop = useRef(false);
+  const behaviour = useModalBehaviour();
+  const titled = props.title != null;
+  const flash = useTitleFlash(open);
+  const drag = useTitleDrag(ref, behaviour.drag === "titlebar" && titled && form === "modal" && !narrow, open);
 
   useEffect(() => {
     const el = ref.current;
@@ -133,12 +148,100 @@ export function ModalDrawer(props: ModalDrawerProps) {
       onClick={(e) => {
         const startedOnBackdrop = pressStartedOnBackdrop.current;
         pressStartedOnBackdrop.current = false;
-        if (startedOnBackdrop && e.target === ref.current) ref.current.close();
+        if (!startedOnBackdrop || e.target !== ref.current) return;
+        // A dialog with no title bar (the nav drawer) has nothing to flash: it closes.
+        if (behaviour.outsideClick === "flash" && titled) flash.start();
+        else ref.current.close();
       }}
     >
-      {props.title != null ? <Titled {...props} titleId={titleId} dialogRef={ref} /> : children}
+      {props.title != null ? (
+        <Titled {...props} titleId={titleId} dialogRef={ref} flashed={flash.on} dragHandlers={drag} />
+      ) : (
+        children
+      )}
     </dialog>
   );
+}
+
+/** The title bar's blink: inactive and active by turns, one short burst. */
+function useTitleFlash(open: boolean) {
+  /** Changes of state still to come; odd = inactive now. */
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (left === 0) return;
+    const timer = window.setTimeout(() => setLeft(left - 1), TITLE_FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, [left]);
+  useEffect(() => {
+    if (!open) setLeft(0);
+  }, [open]);
+  return { on: left % 2 === 1, start: () => setLeft((n) => (n === 0 ? 2 * TITLE_FLASH_BLINKS - 1 : n)) };
+}
+
+type DragHandlers = {
+  onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void;
+  onPointerMove: (e: ReactPointerEvent<HTMLElement>) => void;
+  onLostPointerCapture: () => void;
+};
+
+/**
+ * Moves the dialog by its title bar (`translate`, so its own transform and centring are left
+ * alone), back at the centre on each open. Null when it does not move. The keyboard has nothing to
+ * do here: focus, Escape and the × are as they were.
+ */
+function useTitleDrag(ref: RefObject<HTMLDialogElement | null>, enabled: boolean, open: boolean): DragHandlers | null {
+  const offset = useRef<Offset>({ x: 0, y: 0 });
+  const grab = useRef<{ x: number; y: number; from: Offset } | null>(null);
+  const moveTo = useRef((wanted: Offset) => {
+    const el = ref.current;
+    const header = el?.querySelector("header");
+    if (!el || !header) return;
+    const box = el.getBoundingClientRect();
+    offset.current = clampDragOffset(
+      wanted,
+      { left: box.left - offset.current.x, top: box.top - offset.current.y, width: box.width },
+      header.getBoundingClientRect().bottom - box.top,
+      { width: window.innerWidth, height: window.innerHeight }
+    );
+    el.style.translate = `${offset.current.x}px ${offset.current.y}px`;
+  }).current;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !enabled || !open) return;
+    offset.current = { x: 0, y: 0 };
+    // A moved dialog stays reachable when the window or its own content changes size.
+    const keepInView = () => {
+      if (offset.current.x !== 0 || offset.current.y !== 0) moveTo(offset.current);
+    };
+    window.addEventListener("resize", keepInView);
+    const resized = new ResizeObserver(keepInView);
+    resized.observe(el);
+    return () => {
+      window.removeEventListener("resize", keepInView);
+      resized.disconnect();
+      el.style.translate = "";
+      grab.current = null;
+    };
+  }, [ref, enabled, open, moveTo]);
+
+  if (!enabled) return null;
+  return {
+    onPointerDown: (e) => {
+      if (e.button !== 0 || (e.target as Element).closest("button, a, input, select, textarea")) return;
+      // No text selection while dragging.
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      grab.current = { x: e.clientX, y: e.clientY, from: offset.current };
+    },
+    onPointerMove: (e) => {
+      const g = grab.current;
+      if (g) moveTo({ x: g.from.x + e.clientX - g.x, y: g.from.y + e.clientY - g.y });
+    },
+    onLostPointerCapture: () => {
+      grab.current = null;
+    },
+  };
 }
 
 function Titled({
@@ -152,7 +255,14 @@ function Titled({
   children,
   titleId,
   dialogRef,
-}: TitledProps & { titleId: string; dialogRef: RefObject<HTMLDialogElement | null> }) {
+  flashed,
+  dragHandlers,
+}: TitledProps & {
+  titleId: string;
+  dialogRef: RefObject<HTMLDialogElement | null>;
+  flashed: boolean;
+  dragHandlers: DragHandlers | null;
+}) {
   const prevBtnRef = useRef<HTMLButtonElement>(null);
   const nextBtnRef = useRef<HTMLButtonElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -184,7 +294,12 @@ function Titled({
 
   return (
     <>
-      <header className={styles.header}>
+      <header
+        className={styles.header}
+        data-title-flash={flashed ? "" : undefined}
+        data-title-drag={dragHandlers ? "" : undefined}
+        {...dragHandlers}
+      >
         <div>
           {titleNav ? (
             <div className={styles.titleRow}>
