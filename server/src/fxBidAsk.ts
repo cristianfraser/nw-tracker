@@ -5,6 +5,7 @@
  */
 import { db, dbInTransaction } from "./db.js";
 import { dbStateMemo } from "./dbStateMemo.js";
+import { dbWriteCount } from "./dbWriteCounter.js";
 import { requireAt } from "./requireAt.js";
 
 export type FxBidAskRow = {
@@ -61,13 +62,35 @@ export function fxBidAskRowOnOrBefore(date: string | null): FxBidAskRow | null {
 type MidRow = { date: string; clp_per_usd: number };
 
 /**
- * The newest stored bid/ask row and the newest mid on or before `date`. Outside a transaction both
- * tables are read once per database state, ascending, and searched (every flow converts at its own
- * day's buy rate: thousands of days a build); inside one, the two rows are asked for, as the
- * statements above. Dates are ISO days, so text order is day order, as in SQLite.
+ * How many lookups after a write ask for their two rows before the whole tables are read. Every
+ * write drops those arrays, so a write path that converts between its writes would read years of
+ * rates again for each value (30 times for one imported card line).
+ */
+export const FX_POINT_LOOKUPS_AFTER_WRITE = 64;
+
+let lookupsAtWriteCount = -1;
+let lookupsSinceWrite = 0;
+
+/** This lookup is one of the first since this connection last wrote. */
+function fewLookupsSinceWrite(): boolean {
+  const writes = dbWriteCount();
+  if (writes !== lookupsAtWriteCount) {
+    lookupsAtWriteCount = writes;
+    lookupsSinceWrite = 0;
+  }
+  lookupsSinceWrite += 1;
+  return lookupsSinceWrite <= FX_POINT_LOOKUPS_AFTER_WRITE;
+}
+
+/**
+ * The newest stored bid/ask row and the newest mid on or before `date`. Inside a transaction, and
+ * for the first lookups after a write, the two rows are asked for, as the statements above; past
+ * that both tables are read once per database state, ascending, and searched (every flow converts
+ * at its own day's buy rate: thousands of days a build). Dates are ISO days, so text order is day
+ * order, as in SQLite.
  */
 function storedRowsOnOrBefore(date: string): { row: FxBidAskRow | null; midRow: MidRow | undefined } {
-  if (dbInTransaction()) {
+  if (dbInTransaction() || fewLookupsSinceWrite()) {
     return {
       row: (stmtBuyOnOrBefore.get(date) as FxBidAskRow | undefined) ?? null,
       midRow: stmtMidRowOnOrBefore.get(date) as MidRow | undefined,

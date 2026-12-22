@@ -47,7 +47,7 @@
  */
 import { isStatementSourceKind } from "./ccStatementSourceKind.js";
 import { billingMonthForCcStatement } from "./cards/statementMonth.js";
-import { statementFacturadoInFrameForBillingMonth } from "./ccFacturadoFinancingProjectionLines.js";
+import { statementFacturadosInFrame } from "./ccFacturadoFinancingProjectionLines.js";
 import {
   deleteCcFacturadoFinancingLink,
   listCcFacturadoFinancingLinks,
@@ -168,6 +168,7 @@ function financedFacturados(recorded: Set<string>): FinancedFacturado[] {
          WHERE account_id = ? AND currency = ? AND monto_facturado_minor > 0`
       )
       .all(accountId, frame) as { statement_date: string; period_to: string | null; pay_by: string | null; source_kind: string }[];
+    const facturadoOf = statementFacturadosInFrame(accountId);
     const seen = new Set<string>();
     for (const r of rows) {
       if (!isStatementSourceKind(r.source_kind)) continue;
@@ -177,7 +178,7 @@ function financedFacturados(recorded: Set<string>): FinancedFacturado[] {
       const month = billingMonthForCcStatement(r);
       if (!month || seen.has(month) || recorded.has(`${accountId}|${month}`)) continue;
       seen.add(month);
-      const facturado = statementFacturadoInFrameForBillingMonth(accountId, month);
+      const facturado = facturadoOf(month);
       if (facturado == null || facturado <= 0) continue;
       out.push({ account_id: accountId, billing_month: month, facturado, currency: frame, close_iso: closeIso, pay_by_iso: payByIso });
     }
