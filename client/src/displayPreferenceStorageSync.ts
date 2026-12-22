@@ -28,6 +28,7 @@ import { LANGUAGE_LS_KEY, type AppLanguage } from "./languagePreference";
 import { DECIMAL_SEPARATOR_LS_KEY, type DecimalSeparator } from "./numberFormatPreference";
 import { isDisplayUnitCode, type DisplayUnit } from "./queries/keys";
 import { APP_THEME_LS_KEY, isAppTheme, type AppTheme } from "./themePreference";
+import { isUiSoundsChoice, UI_SOUNDS_LS_KEY, type UiSoundsChoice } from "./uiSoundsPreference";
 
 export const DISPLAY_UNIT_LS_KEY = "nw-tracker.displayUnit";
 
@@ -40,7 +41,8 @@ export type DisplayPreferenceStorageChange =
   | { pref: "changeDisplay"; value: ChangeDisplay }
   | { pref: "shortAmounts"; value: ShortAmountForm }
   | { pref: "pctDecimals"; value: PctDecimals }
-  | { pref: "clockFormat"; value: ClockFormat };
+  | { pref: "clockFormat"; value: ClockFormat }
+  | { pref: "uiSounds"; value: UiSoundsChoice };
 
 export function parsePreferenceStorageChange(
   key: string | null,
@@ -79,6 +81,8 @@ export function parsePreferenceStorageChange(
     }
     case CLOCK_FORMAT_LS_KEY:
       return isClockFormat(newValue) ? { pref: "clockFormat", value: newValue } : null;
+    case UI_SOUNDS_LS_KEY:
+      return isUiSoundsChoice(newValue) ? { pref: "uiSounds", value: newValue } : null;
     default:
       return null;
   }

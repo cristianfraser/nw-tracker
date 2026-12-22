@@ -1,0 +1,208 @@
+/**
+ * The app's UI sounds, for a theme whose `--ui-sounds` trait names a scheme (`uiSoundPatches.ts`):
+ * a small Web Audio synth and the rules of when it may be heard. Nothing sounds, and no
+ * `AudioContext` is made, under a theme without sounds, with the preference off, in a framed copy
+ * of the app, or before a user gesture (what happens then is dropped, never queued); a hidden
+ * document is silent. The listeners are in `uiSoundListeners.ts`.
+ */
+import { oneOf, themeStore } from "./themeTraits";
+import { PATCHES, SCHEME_PATCHES, UI_SOUND_SCHEMES, type Patch, type UiSoundEvent, type UiSoundScheme } from "./uiSoundPatches";
+import { readInitialUiSounds } from "./uiSoundsPreference";
+
+const MASTER_GAIN = 0.64;
+export const MAX_SOUNDS_PER_SECOND = 4;
+export const SAME_SOUND_GAP_MS = 80;
+/** A gesture's sound that cannot start within this (the context is still waking) is dropped. */
+const LATE_MS = 300;
+/** Silence of an exponential ramp, which cannot reach zero. */
+const FLOOR = 0.0001;
+
+/** At most `MAX_SOUNDS_PER_SECOND` in any second, and one sound never twice within `SAME_SOUND_GAP_MS`. */
+export function createRateLimiter(): (name: string, now: number) => boolean {
+  let played: number[] = [];
+  const last = new Map<string, number>();
+  return (name, now) => {
+    played = played.filter((t) => now - t < 1000);
+    const previous = last.get(name);
+    if (played.length >= MAX_SOUNDS_PER_SECOND || (previous !== undefined && now - previous < SAME_SOUND_GAP_MS)) return false;
+    played.push(now);
+    last.set(name, now);
+    return true;
+  };
+}
+
+const midiHz = (note: number) => 440 * Math.pow(2, (note - 69) / 12);
+
+/** The same noise every time (mulberry32). */
+function noiseBuffer(ctx: BaseAudioContext, seconds: number, seed: number): AudioBuffer {
+  const buffer = ctx.createBuffer(1, Math.ceil(seconds * ctx.sampleRate), ctx.sampleRate);
+  const out = buffer.getChannelData(0);
+  let a = seed >>> 0;
+  for (let i = 0; i < out.length; i++) {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let x = Math.imul(a ^ (a >>> 15), 1 | a);
+    x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
+    out[i] = ((x ^ (x >>> 14)) >>> 0) / 2147483648 - 1;
+  }
+  return buffer;
+}
+
+/** Draws a patch into a context, starting at `t0` (the context's clock). */
+export function schedulePatch(ctx: BaseAudioContext, dest: AudioNode, p: Patch, t0: number): void {
+  const bus = ctx.createGain();
+  bus.gain.value = p.gain;
+  if (p.lowpass) {
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = p.lowpass;
+    bus.connect(filter);
+    filter.connect(dest);
+  } else bus.connect(dest);
+  for (const v of p.voices ?? []) {
+    const [attack, decay, sustain, release] = v.env;
+    for (const [note, at, length] of v.notes) {
+      const start = t0 + at;
+      const hz = midiHz(note);
+      const peak = v.level ?? 1;
+      const fall = Math.min(decay, Math.max(length - attack, 0.001));
+      const held = Math.max(peak * Math.pow(Math.max(sustain, FLOOR), fall / decay), FLOOR);
+      const amp = ctx.createGain();
+      amp.gain.setValueAtTime(0, 0);
+      amp.gain.setValueAtTime(FLOOR, start);
+      amp.gain.linearRampToValueAtTime(peak, start + Math.min(attack, length));
+      amp.gain.exponentialRampToValueAtTime(held, start + Math.min(attack, length) + fall);
+      amp.gain.setValueAtTime(held, start + Math.max(length, attack + fall));
+      const off = start + Math.max(length, attack + fall) + release;
+      amp.gain.exponentialRampToValueAtTime(FLOOR, off);
+      amp.gain.linearRampToValueAtTime(0, off + 0.005);
+      amp.connect(bus);
+      const carrier = ctx.createOscillator();
+      carrier.type = v.wave;
+      carrier.frequency.value = hz;
+      carrier.connect(amp);
+      if (v.fm) {
+        // The modulator's depth decays, so the attack is the bright part.
+        const [ratio, index] = v.fm;
+        const modulator = ctx.createOscillator();
+        const depth = ctx.createGain();
+        modulator.frequency.value = hz * ratio;
+        depth.gain.setValueAtTime(index * hz * ratio, start);
+        depth.gain.exponentialRampToValueAtTime(index * hz * ratio * 0.15, off);
+        modulator.connect(depth);
+        depth.connect(carrier.frequency);
+        modulator.start(start);
+        modulator.stop(off + 0.01);
+      }
+      carrier.start(start);
+      carrier.stop(off + 0.01);
+    }
+  }
+  (p.noise ?? []).forEach(([at, length, type, hz, q, level, attack], i) => {
+    const start = t0 + at;
+    const source = ctx.createBufferSource();
+    source.buffer = noiseBuffer(ctx, length, 1234 + i);
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = hz;
+    filter.Q.value = q;
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(0, 0);
+    amp.gain.setValueAtTime(FLOOR, start);
+    amp.gain.linearRampToValueAtTime(level, start + Math.min(attack, length / 2));
+    amp.gain.exponentialRampToValueAtTime(FLOOR, start + length - 0.001);
+    amp.gain.linearRampToValueAtTime(0, start + length);
+    source.connect(filter);
+    filter.connect(amp);
+    amp.connect(bus);
+    source.start(start);
+  });
+}
+
+export type UiSoundHost = {
+  scheme: () => UiSoundScheme;
+  /** The «Sounds» preference. */
+  enabled: () => boolean;
+  hidden: () => boolean;
+  framed: () => boolean;
+  now: () => number;
+};
+
+export function createUiSoundEngine(host: UiSoundHost) {
+  let context: { ctx: AudioContext; master: GainNode } | null = null;
+  const allow = createRateLimiter();
+  const activeScheme = () => {
+    const scheme = host.scheme();
+    return scheme === "none" || !host.enabled() || host.framed() ? null : scheme;
+  };
+
+  /** Call from a user gesture: makes the context, or wakes it. */
+  function unlock() {
+    if (!activeScheme()) return null;
+    if (!context) {
+      const ctx = new AudioContext({ latencyHint: "interactive" });
+      const master = ctx.createGain();
+      master.gain.value = MASTER_GAIN;
+      master.connect(ctx.destination);
+      context = { ctx, master };
+    }
+    if (context.ctx.state !== "running") void context.ctx.resume();
+    return context;
+  }
+
+  function emit({ ctx, master }: { ctx: AudioContext; master: GainNode }, event: UiSoundEvent): boolean {
+    const scheme = activeScheme();
+    if (!scheme || host.hidden()) return false;
+    const name = SCHEME_PATCHES[scheme][event];
+    if (!allow(name, host.now())) return false;
+    schedulePatch(ctx, master, PATCHES[name], ctx.currentTime + 0.005);
+    return true;
+  }
+
+  /**
+   * True when the sound was started, or a gesture's is about to be. `gesture`: the call is itself
+   * inside a user gesture, so it may make the context.
+   */
+  function play(event: UiSoundEvent, { gesture = false }: { gesture?: boolean } = {}): boolean {
+    if (!activeScheme() || host.hidden()) return false;
+    const ready = gesture ? unlock() : context;
+    if (!ready) return false;
+    if (ready.ctx.state === "running") return emit(ready, event);
+    if (!gesture) return false;
+    const asked = host.now();
+    void ready.ctx.resume().then(() => {
+      if (ready.ctx.state === "running" && host.now() - asked < LATE_MS) emit(ready, event);
+    });
+    return true;
+  }
+
+  return { unlock: () => void unlock(), play };
+}
+
+const readScheme = themeStore((get) => oneOf("--ui-sounds", get("--ui-sounds"), UI_SOUND_SCHEMES));
+/** The active theme's sound scheme. */
+export const useUiSoundScheme = readScheme.use;
+
+let preference = readInitialUiSounds();
+/** The «Sounds» preference, mirrored here for callers outside React (the preferences provider writes it). */
+export function setUiSoundsEnabled(on: boolean): void {
+  preference = on;
+}
+
+const engine = createUiSoundEngine({
+  scheme: readScheme.get,
+  enabled: () => preference,
+  hidden: () => document.hidden,
+  framed: () => window.self !== window.top,
+  now: () => performance.now(),
+});
+
+export const unlockUiSounds = engine.unlock;
+export const playUiSound = engine.play;
+
+/** For a notice heard once per browser session; the once is spent only when it was heard. */
+export function playUiSoundOncePerSession(event: UiSoundEvent, id: string): void {
+  if (readScheme.get() === "none") return;
+  const key = `nw-tracker.uiSounds.heard.${id}`;
+  if (sessionStorage.getItem(key) != null) return;
+  if (playUiSound(event)) sessionStorage.setItem(key, "1");
+}
