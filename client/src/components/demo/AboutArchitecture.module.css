@@ -713,3 +713,138 @@
     transition: none;
   }
 }
+
+/* The window layout (the page's `data-about`): group boxes on the face, white boxes, black text,
+   square dots in the 16 colours, 1px black connectors. */
+:global([data-about="window"]) .arch {
+  --arch-personal: #000080;
+  --arch-market: #808000;
+  --arch-server: #800080;
+  --arch-client: #008000;
+  --arch-here: #800000;
+  --arch-panel: var(--bg);
+  --c: #808080;
+}
+
+:global([data-about="window"]) .board {
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+  box-shadow: var(--field-shadow);
+}
+
+:global([data-about="window"]) :is(.stage, .sub) {
+  border: var(--tile-border);
+  border-radius: 0;
+  background: var(--arch-panel);
+  box-shadow: var(--tile-shadow);
+}
+
+:global([data-about="window"]) .stageHeader {
+  border-bottom: 1px solid var(--sunken-line);
+}
+
+:global([data-about="window"]) .subTitle {
+  color: var(--text);
+}
+
+:global([data-about="window"]) :is(.stageTitle, .subTitle)::before {
+  border-radius: 0;
+  box-shadow: 0 0 0 1px #000;
+}
+
+:global([data-about="window"]) :is(.go, .desc, .hop, .sideNote, .wire, .note, .showAll) {
+  color: var(--text);
+}
+
+:global([data-about="window"]) .go {
+  color: var(--link);
+}
+
+:global([data-about="window"]) :is(.part, .partFlow, .database) {
+  border: 1px solid var(--sunken-line);
+  border-radius: 0;
+  background: var(--card-bg);
+}
+
+:global([data-about="window"]) :is(.partFlow, .database) {
+  border-color: #000;
+}
+
+:global([data-about="window"]) .intakeControl .part {
+  border-style: dashed;
+}
+
+:global([data-about="window"]) .showAll input {
+  border-radius: 0;
+}
+
+:global([data-about="window"]) .showAll input::after {
+  content: none;
+}
+
+:global([data-about="window"]) :is(.hop i, .hopAcross i) {
+  background: #000;
+}
+
+:global([data-about="window"]) .hop i::after {
+  border-top-color: #000;
+}
+
+:global([data-about="window"]) .hopAcross i::after {
+  border-left-color: #000;
+}
+
+:global([data-about="window"]) .wire i {
+  background-image: repeating-linear-gradient(180deg, #000 0 4px, transparent 4px 8px);
+}
+
+:global([data-about="window"]) .wire i::after {
+  border-top-color: #000;
+}
+
+:global([data-about="window"]) .wireUp i::after {
+  border-bottom-color: #000;
+}
+
+:global([data-about="window"]) .edges {
+  shape-rendering: crispEdges;
+}
+
+:global([data-about="window"]) .edgeLine {
+  stroke: #000;
+  stroke-width: 1;
+  opacity: 1;
+}
+
+:global([data-about="window"]) .edgeHead {
+  fill: #000;
+}
+
+:global([data-about="window"]) .edgeLabel {
+  fill: var(--text);
+  stroke: var(--bg);
+}
+
+:global([data-about="window"]) .hereLabel {
+  border: 1px solid #000;
+  border-radius: 0;
+  background: #fff;
+}
+
+:global([data-about="window"]) .hereDot,
+:global([data-about="window"]) .hereDot::after {
+  border-radius: 0;
+}
+
+:global([data-about="window"]) .hereDot::after {
+  content: none;
+}
+
+:global([data-about="window"]) .hereArrow {
+  border-radius: 0;
+}
+
+:global([data-about="window"]) .clientLink {
+  color: var(--link);
+}

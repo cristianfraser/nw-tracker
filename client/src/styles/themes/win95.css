@@ -455,6 +455,9 @@
   --chart-swatch-border: 1px solid #000;
   --chart-swatch-radius: 0;
   --chart-area-legend: rect;
+  /* The demo's About page: opaque panes, the preview in a sunken frame, pixel icons. */
+  --about-layout: window;
+  --icon-set: pixel;
   --chart-tooltip-bg: #ffffe1;
   --chart-tooltip-border: 1px solid #000;
   --chart-tooltip-radius: 0;

@@ -376,6 +376,9 @@
  *               trait, read by code: --data-colors (`own` | `vga16`: an entity's and a category's stored
  *               colour becomes the VGA colour of its hue family, as a fill and a line, siblings told
  *               apart by lightness; `dataColors.ts`)
+ *   about page  (the hosted demo's `/`) traits, read by code: --about-layout (`overlay`: the preview
+ *               posed and pinned behind the text | `window`: opaque panes and a framed preview, nothing
+ *               moving) --icon-set (`line` | `pixel`: its feature icons, `assets/win95/icons/`)
  *   dialogs     traits, read by code (`modalBehaviour.ts`), of a `ModalDrawer` with a title:
  *               --modal-outside-click (`close` | `flash`: a backdrop click is swallowed, the title
  *               bar blinks to --overlay-title-bg-inactive and the backdrop turns once, for one

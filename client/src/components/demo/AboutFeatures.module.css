@@ -132,3 +132,38 @@
     transition: none;
   }
 }
+
+/* The window layout (the page's `data-about`): a pane of white cells, pixel icons on no tile. */
+:global([data-about="window"]) .grid {
+  border: 0;
+  border-radius: 0;
+  background: var(--card-bg);
+  box-shadow: var(--field-shadow);
+  padding: var(--space-2);
+}
+
+:global([data-about="window"]) .icon {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+:global([data-about="window"]) .icon img {
+  image-rendering: pixelated;
+}
+
+:global([data-about="window"]) .desc,
+:global([data-about="window"]) .go {
+  color: var(--text);
+}
+
+:global([data-about="window"]) .go {
+  color: var(--link);
+}
+
+:global([data-about="window"]) .go i {
+  transform: none;
+}

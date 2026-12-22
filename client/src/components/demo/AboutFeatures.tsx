@@ -1,8 +1,18 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "../../i18n";
+import { aboutTraits } from "../../aboutTraits";
 import { DASHBOARD_ALIAS_PATH } from "../../dashboardPath";
 import styles from "./AboutFeatures.module.css";
+
+/** The `--icon-set: pixel` drawings, one 16 by 16 SVG per feature id. */
+const PIXEL_ICONS = import.meta.glob<string>("../../assets/win95/icons/*.svg", { eager: true, query: "?url", import: "default" });
+
+function pixelIcon(id: string): string {
+  const url = PIXEL_ICONS[`../../assets/win95/icons/${id}.svg`];
+  if (!url) throw new Error(`about features: no pixel icon for ${id}`);
+  return url;
+}
 
 /**
  * The About page's «What it does» band: one panel of cells split by hairlines, each feature a
@@ -104,6 +114,7 @@ const FEATURES: readonly Feature[] = [
 
 export function AboutFeatures({ titleId }: { titleId: string }) {
   const { t } = useTranslation();
+  const { icons } = aboutTraits.use();
   return (
     <div className={styles.band}>
       <h2 id={titleId} className={styles.title}>
@@ -114,9 +125,13 @@ export function AboutFeatures({ titleId }: { titleId: string }) {
           <li key={f.id} className={styles.cell}>
             <Link to={f.to} className={styles.feature}>
               <span className={styles.icon}>
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  {f.icon}
-                </svg>
+                {icons === "pixel" ? (
+                  <img src={pixelIcon(f.id)} width={32} height={32} alt="" />
+                ) : (
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    {f.icon}
+                  </svg>
+                )}
               </span>
               <span className={styles.body}>
                 <b>{t(`demo.about.features.${f.id}.name`)}</b>

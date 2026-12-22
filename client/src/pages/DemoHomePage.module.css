@@ -692,3 +692,144 @@
     transition: none;
   }
 }
+
+/* The theme's `--about-layout: window`: every section an opaque pane and the preview a sunken frame
+   between the hero and the rest, at its real size. Nothing is posed, pinned, dimmed or see-through
+   (DemoHomePage holds the move still). */
+.host[data-about="window"] {
+  --about-line: var(--sunken-line);
+  --about-line-strong: var(--sunken-line);
+  --about-fill: var(--card-bg);
+  --about-fill-hover: var(--card-bg);
+  --about-text-2: var(--text);
+}
+
+.host[data-about="window"].modeAbout .text {
+  display: contents;
+}
+
+.host[data-about="window"].modeAbout .intro {
+  display: flex;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  width: auto;
+  min-height: 0;
+  padding: var(--space-8);
+  border-radius: 0;
+  background: var(--card-bg);
+  box-shadow: var(--field-shadow);
+  backdrop-filter: none;
+  text-shadow: none;
+  animation: none;
+}
+
+.host[data-about="window"].modeAbout .ctaRow {
+  display: flex;
+}
+
+.host[data-about="window"] .cta,
+.host[data-about="window"] .ghost {
+  order: 0;
+  position: static;
+  align-self: flex-start;
+  height: var(--control-h-md);
+  border: 0;
+  border-radius: 0;
+  background: var(--control-bg);
+  box-shadow: var(--control-shadow);
+  color: var(--control-text);
+  font-size: var(--font-size-ui);
+}
+
+.host[data-about="window"] :is(.cta, .ghost):active {
+  box-shadow: var(--control-shadow-pressed);
+}
+
+.host[data-about="window"] .cta::before {
+  content: none;
+}
+
+.host[data-about="window"] .cta {
+  font-weight: 700;
+}
+
+.host[data-about="window"] .cta i,
+.host[data-about="window"] .ghost i {
+  transform: none;
+}
+
+.host[data-about="window"] .more {
+  margin-top: 0;
+}
+
+.host[data-about="window"] .more summary {
+  margin-left: 0;
+}
+
+.host[data-about="window"].modeAbout .pin {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  position: static;
+  height: auto;
+}
+
+.host[data-about="window"].modeAbout .frame {
+  /* What the dashboard positions (the tiles below the cut among it) stays in the frame, as the pose's
+     transform kept it. */
+  contain: paint;
+  height: var(--about-preview-height, 80svh);
+  padding: var(--space-2);
+  border-radius: 0;
+  background: var(--bg);
+  box-shadow: var(--field-shadow);
+  transform: none;
+  animation: none;
+  will-change: auto;
+}
+
+.host[data-about="window"] .scrim {
+  display: none;
+}
+
+.host[data-about="window"].modeAbout .how {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  animation: none;
+}
+
+.host[data-about="window"] .links {
+  margin: 0;
+  padding: var(--space-6);
+  background: var(--card-bg);
+  box-shadow: var(--field-shadow);
+  color: var(--text);
+}
+
+.host[data-about="window"] .links a {
+  color: var(--link);
+}
+
+/* Two columns of text where there is room: the pitch, then the story. */
+@media (min-width: 880px) {
+  .host[data-about="window"].modeAbout .intro {
+    display: block;
+    column-count: 2;
+    column-gap: var(--space-10);
+  }
+
+  .host[data-about="window"] .intro > * {
+    margin-bottom: var(--space-7);
+  }
+
+  .host[data-about="window"] .storyTitle {
+    break-before: column;
+    margin-top: 0;
+  }
+}
+
+.host[data-about="window"] .storyTag {
+  opacity: 1;
+}

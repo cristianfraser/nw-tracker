@@ -1,4 +1,5 @@
 import { prefersReducedMotion } from "../reducedMotion";
+import { aboutTraits } from "../aboutTraits";
 import { Component, startTransition, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -172,6 +173,11 @@ class FrameMoveSnapshot extends Component<{
   }
 }
 
+/** Nothing moves: the reader asked for less motion, or the theme lays the page out as windows. */
+function holdsStill(): boolean {
+  return prefersReducedMotion() || aboutTraits.get().layout === "window";
+}
+
 /** The side that is out of view takes no focus, clicks or reading. */
 function inertWhen(off: boolean): HTMLAttributes<HTMLElement> {
   return off ? { inert: true, "aria-hidden": true } : {};
@@ -186,6 +192,8 @@ export function DemoHomePage() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const about = pathname === "/";
+  const { layout } = aboutTraits.use();
+  const inWindows = layout === "window";
   const frameRef = useRef<HTMLDivElement>(null);
   // Below-the-fold tiles render only once the dashboard has finished moving into place; a direct
   // load of /dashboard renders them at once. Coming back to About drops them again, so every move
@@ -200,7 +208,7 @@ export function DemoHomePage() {
   const [lastAbout, setLastAbout] = useState(about);
   if (lastAbout !== about) {
     setLastAbout(about);
-    setLeaving(!about && window.scrollY > 0 && !prefersReducedMotion());
+    setLeaving(!about && window.scrollY > 0 && !holdsStill());
   }
   const shownAbout = about || leaving;
   if (shownAbout && full) setFull(false);
@@ -243,7 +251,7 @@ export function DemoHomePage() {
     // frames do not run (a background tab), whichever comes first.
     let second = 0;
     const show = () => {
-      setRevealRises(revealRisesNow());
+      setRevealRises(revealRisesNow() && aboutTraits.get().layout === "overlay");
       setPreviewShown(true);
     };
     const first = requestAnimationFrame(() => {
@@ -263,7 +271,7 @@ export function DemoHomePage() {
   useEffect(() => {
     if (!previewShown || previewRevealed) return;
     const frame = frameRef.current;
-    if (!frame || prefersReducedMotion()) {
+    if (!frame || holdsStill()) {
       setPreviewRevealed(true);
       return;
     }
@@ -311,7 +319,7 @@ export function DemoHomePage() {
   const scrimRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const scrim = scrimRef.current;
-    if (!shownAbout || tier !== "m" || !scrim) return;
+    if (!shownAbout || tier !== "m" || inWindows || !scrim) return;
     const dim = () => {
       const covered = Math.min(1, Math.max(0, window.scrollY / (window.innerHeight * SCRIM_FULL_AT_SCREENS)));
       scrim.style.opacity = String(covered * SCRIM_MAX_OPACITY);
@@ -322,7 +330,7 @@ export function DemoHomePage() {
       window.removeEventListener("scroll", dim);
       scrim.style.removeProperty("opacity");
     };
-  }, [shownAbout, tier]);
+  }, [shownAbout, tier, inWindows]);
 
   // Into the dashboard: it opens at the top. The scroll memory leaves this arrival alone (it would
   // restore an earlier /dashboard position mid-move). From a scrolled About the text fades out,
@@ -369,7 +377,7 @@ export function DemoHomePage() {
     moveStart.current = null;
     const pin = pinRef.current;
     const frame = frameRef.current;
-    if (!start || !pin || !frame || prefersReducedMotion()) return;
+    if (!start || !pin || !frame || holdsStill()) return;
     // Both pages open at the top for the move: the dashboard always did, and back on About the
     // preview lands at its place under the text (the scroll memory would move it after the start).
     if (shownAbout) skipNextScrollRestore(pathname);
@@ -395,7 +403,7 @@ export function DemoHomePage() {
   useEffect(() => {
     if (shownAbout || full) return;
     const frame = frameRef.current;
-    const reduced = prefersReducedMotion();
+    const reduced = holdsStill();
     if (!frame || reduced) {
       setFull(true);
       return;
@@ -423,6 +431,7 @@ export function DemoHomePage() {
         !full && styles.foldOnly,
         leaving && styles.leaving
       )}
+      data-about={inWindows ? "window" : undefined}
       style={
         {
           ...(previewHeight == null ? {} : { "--about-preview-height": `${previewHeight}px` }),

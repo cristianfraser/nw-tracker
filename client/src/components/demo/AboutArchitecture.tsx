@@ -1,6 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "../../i18n";
+import { aboutTraits } from "../../aboutTraits";
 import { cn } from "../../cn";
 import { AnchoredPopover } from "../ui/AnchoredPopover";
 import { useHoverCard } from "../ui/useHoverCard";
@@ -52,10 +53,11 @@ const SNAP_INSET = 12;
 const CORNER_RADIUS = 7;
 const LABEL_LINE_HEIGHT = 11;
 
-const round = (n: number) => Math.round(n * 10) / 10;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-function measureEdges(board: HTMLElement, labelLines: (label: string) => number): DrawnEdge[] {
+/** `square`: right-angled corners, and lines on pixel centres so a 1px stroke stays one pixel. */
+function measureEdges(board: HTMLElement, labelLines: (label: string) => number, square: boolean): DrawnEdge[] {
+  const round = square ? (n: number) => Math.floor(n) + 0.5 : (n: number) => Math.round(n * 10) / 10;
   const origin = board.getBoundingClientRect();
   const boxOf = (node: string) => {
     const el = board.querySelector<HTMLElement>(`[data-node="${node}"]`);
@@ -84,7 +86,7 @@ function measureEdges(board: HTMLElement, labelLines: (label: string) => number)
       ly = e.labelBelow ? y1 + 14 : y1 - 7 - (lines - 1) * LABEL_LINE_HEIGHT;
     } else {
       const mx = (x1 + x2) / 2 + (e.lane ?? 0);
-      const r = Math.min(CORNER_RADIUS, Math.abs(y2 - y1) / 2);
+      const r = square ? 0 : Math.min(CORNER_RADIUS, Math.abs(y2 - y1) / 2);
       const sy = Math.sign(y2 - y1);
       d =
         `M${round(x1)} ${round(y1)}H${round(mx - dir * r)}Q${round(mx)} ${round(y1)} ${round(mx)} ${round(y1 + sy * r)}` +
@@ -210,6 +212,7 @@ const CLIENT_PARTS = ["shows", "follows", "currency"] as const;
 export function AboutArchitecture({ titleId }: { titleId: string }) {
   const { t, i18n } = useTranslation();
   const [showAll, setShowAll] = useState(false);
+  const square = aboutTraits.use().layout === "window";
   const boardRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [edges, setEdges] = useState<DrawnEdge[]>([]);
@@ -227,7 +230,7 @@ export function AboutArchitecture({ titleId }: { titleId: string }) {
       if (!live) return;
       // The stylesheet shows the overlay only in the wide layout (a container query).
       const wide = getComputedStyle(svg).display !== "none";
-      const next = wide ? measureEdges(board, (label) => t(`demo.about.arch.edges.${label}`).split("\n").length) : [];
+      const next = wide ? measureEdges(board, (label) => t(`demo.about.arch.edges.${label}`).split("\n").length, square) : [];
       setEdges((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     };
     draw();
@@ -238,7 +241,7 @@ export function AboutArchitecture({ titleId }: { titleId: string }) {
       live = false;
       ro.disconnect();
     };
-  }, [showAll, i18n.language, t]);
+  }, [showAll, i18n.language, t, square]);
 
   return (
     <div className={cn(styles.arch, showAll && styles.descOn)}>
