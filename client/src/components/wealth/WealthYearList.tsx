@@ -283,7 +283,7 @@ export function WealthYearList({
                     {pct(row.benchmarks[c])}
                   </span>
                 ))}
-                <span className={styles.chevron} aria-hidden>
+                <span className={styles.chevron} data-disclosure="" aria-hidden>
                   ›
                 </span>
                 {/* Narrow: the financial figures and the benchmarks on a line of their own. */}

@@ -345,8 +345,12 @@
  *               --chart-tooltip-text-muted --chart-tooltip-text-value --chart-tooltip-text-faint
  *               --chart-tooltip-divider --chart-tooltip-font-size --chart-tooltip-shadow
  *               treemap: --treemap-gap (beside --treemap-* above)
- * One hook is an attribute: `[data-fixed-choice]` marks plain text drawn as a select's trigger (a
- * column heading beside a column that has a picker); a theme that restyles `select` styles it too.
+ * Some hooks are attributes, for what a theme redraws whole:
+ *   [data-fixed-choice]  plain text drawn as a select's trigger (a column heading beside a column
+ *                        that has a picker); a theme that restyles `select` styles it too
+ *   [data-disclosure]    an open / close mark (open: `aria-expanded="true"` on it or above it);
+ *                        --disclosure-size widens the gutter of one hung beside its row
+ *   [data-tree]          a list of rows nested under a row, each with its `--depth` (the sidebar)
  * The library's skin hooks follow the app's (below); unset, they stay unset.
  */
 :root {

@@ -164,7 +164,7 @@ export function ProjectionsAssumptions({
                 >
                   <span className={styles.toggleTitle}>{title}</span>
                   {open ? null : <span className={styles.summary}>{summary(group)}</span>}
-                  <span className={styles.chevron} aria-hidden="true">
+                  <span className={styles.chevron} data-disclosure="" aria-hidden="true">
                     {open ? "⌄" : "›"}
                   </span>
                 </button>

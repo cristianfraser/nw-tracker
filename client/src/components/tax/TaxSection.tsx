@@ -1,7 +1,7 @@
 import { Fragment, useId, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "../../i18n";
 import { cn } from "../../cn";
-import { ChevronIcon } from "../ui/ChevronIcon";
+import { DisclosureChevron } from "../ui/ChevronIcon";
 import styles from "./TaxRows.module.css";
 
 /**
@@ -15,7 +15,7 @@ export function TaxSection({ id, title, summary, children }: { id: string; title
     <section className={cn(styles.section, open && styles.sectionOpen)} data-section={id}>
       <h2 className={styles.sectionHeading}>
         <button type="button" className={styles.sectionHead} aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={() => setOpen(!open)}>
-          <ChevronIcon className={styles.chevron} />
+          <DisclosureChevron className={styles.chevron} />
           <span className={styles.sectionTitle}>{title}</span>
           {summary != null ? <span className={styles.sectionSummary}>{summary}</span> : null}
         </button>

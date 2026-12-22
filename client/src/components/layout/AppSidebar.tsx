@@ -1,6 +1,6 @@
 import { prefersReducedMotion } from "../../reducedMotion";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronIcon } from "../ui/ChevronIcon";
+import { DisclosureChevron } from "../ui/ChevronIcon";
 import { ColorMarker } from "../ui/ColorMarker";
 import {
   useCallback,
@@ -178,7 +178,7 @@ function SidebarNavItem({
             aria-expanded={!isCollapsed}
             onClick={toggle}
           >
-            <ChevronIcon className={styles.chevron} />
+            <DisclosureChevron className={styles.chevron} />
           </button>
         ) : null}
         <NavLink
@@ -199,7 +199,7 @@ function SidebarNavItem({
         </NavLink>
       </div>
       {showChildren ? (
-        <ul className={styles.sublist}>
+        <ul className={styles.sublist} data-tree="">
           {node.children!.map((child) => (
             <SidebarNavItem
               key={child.id}

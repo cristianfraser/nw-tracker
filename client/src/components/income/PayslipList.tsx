@@ -18,7 +18,7 @@ import type {
 import { usePatchWorkEarningMutation } from "../../queries/mutations";
 import { useSurfacePrefs } from "../../surfaceDisplayPrefs";
 import { cn } from "../../cn";
-import { ChevronIcon } from "../ui/ChevronIcon";
+import { DisclosureChevron } from "../ui/ChevronIcon";
 import { PaginatedTable, pageForFirstMatch, useClientPagination } from "../ui/PaginatedTable";
 import { Pill } from "../ui/Pill";
 import { SurfaceControls } from "../ui/SurfaceControls";
@@ -366,7 +366,7 @@ export function PayslipList({
                       <span className={cn("mono muted", styles.num, styles.small, styles.pCheck)}>
                         {v.gross > 0 ? formatPct((-v.deductions / v.gross) * 100, 1) : "—"}
                       </span>
-                      <ChevronIcon className={styles.chevron} />
+                      <DisclosureChevron className={styles.chevron} />
                     </div>
                     {open ? (
                       <div className={styles.sub}>
@@ -475,7 +475,7 @@ export function PayslipList({
                       <GrossBar values={values} earningType={row.earning_type} className={styles.pBar} />
                       <span className={cn("mono", styles.num, styles.strong, styles.pNet)}>{money(values.net)}</span>
                       <span className={cn(styles.small, styles.pCheck, styles.nowrap)}>{checkStatus(c)}</span>
-                      <ChevronIcon className={styles.chevron} />
+                      <DisclosureChevron className={styles.chevron} />
                     </div>
                     {open ? receipt(row, values, c) : null}
                   </Fragment>

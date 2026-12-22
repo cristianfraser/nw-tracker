@@ -5,7 +5,7 @@ import { rollupFlowsPlChartPointsByYear } from "../../flowsPlAggregate";
 import { flowsPlBucketLabel, useTranslation } from "../../i18n";
 import type { DisplayUnit } from "../../queries/keys";
 import type { FlowsPlChartPoint } from "../../types";
-import { ChevronIcon } from "../ui/ChevronIcon";
+import { DisclosureChevron } from "../ui/ChevronIcon";
 import { PaginatedTable, useClientPagination } from "../ui/PaginatedTable";
 import rows from "../income/IncomeRows.module.css";
 import { FLOWS_PL_BUCKET_SERIES, FLOWS_PL_TOTAL_COLOR } from "./flowsPlBuckets";
@@ -144,7 +144,7 @@ export function FlowsPlPeriodList({
                 {money(row.cumulative_total)}
               </span>
             </Tooltip>
-            <ChevronIcon className={rows.chevron} />
+            <DisclosureChevron className={rows.chevron} />
           </button>
           {open ? (
             <div className={rows.sub}>

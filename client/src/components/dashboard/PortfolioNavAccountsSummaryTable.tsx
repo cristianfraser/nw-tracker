@@ -232,10 +232,12 @@ export function PortfolioNavAccountsSummaryTable({
       aria-expanded={liquidatedOpen}
       className="accounts-summary-liquidated-toggle"
     >
-      {liquidatedOpen ? "\u25BE " : "\u25B8 "}
-      {liquidatedOpen
-        ? t("groupPage.accountsTable.hideLiquidated")
-        : t("groupPage.accountsTable.showLiquidated")}
+      <span>
+        <span data-disclosure="">{liquidatedOpen ? "\u25BE" : "\u25B8"}</span>{" "}
+        {liquidatedOpen
+          ? t("groupPage.accountsTable.hideLiquidated")
+          : t("groupPage.accountsTable.showLiquidated")}
+      </span>
     </Button>
   );
 

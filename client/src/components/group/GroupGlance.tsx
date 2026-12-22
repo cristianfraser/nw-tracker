@@ -276,6 +276,7 @@ const CashGlanceRow = memo(function CashGlanceRow({ row, color, variant, caret }
           <button
             type="button"
             className={cn(styles.caret, caret.open && styles.caretOpen)}
+            data-disclosure=""
             aria-expanded={caret.open}
             aria-label={t(caret.open ? "groupPage.investmentGlance.collapse" : "groupPage.investmentGlance.expand", {
               name: label,
@@ -474,6 +475,7 @@ const GlanceRow = memo(function GlanceRow({ row, color, variant, depth = 1, spar
           <button
             type="button"
             className={cn(styles.caret, caret.open && styles.caretOpen)}
+            data-disclosure=""
             aria-expanded={caret.open}
             aria-label={t(caret.open ? "groupPage.investmentGlance.collapse" : "groupPage.investmentGlance.expand", {
               name: label,

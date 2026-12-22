@@ -745,7 +745,7 @@ function JobList({
                     </Tooltip>
                   ) : null}
                   <span className={styles.jobDur}>{unitShowsDuration(u) ? formatDuration(t, u.seconds) : ""}</span>
-                  <span className={cn(styles.chev, isOpen && styles.chevOpen)} aria-hidden="true">
+                  <span className={cn(styles.chev, isOpen && styles.chevOpen)} data-disclosure="" aria-hidden="true">
                     ›
                   </span>
                 </button>

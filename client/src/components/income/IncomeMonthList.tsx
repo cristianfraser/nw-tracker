@@ -11,7 +11,7 @@ import type { FlowIncomeMonthLine, FlowIncomeMonthRow, FlowsIncomeResponse, Show
 import { usePatchIncomeMovementMutation } from "../../queries/mutations";
 import { cn } from "../../cn";
 import { TransferCounterpartyLine } from "../flows/TransferCounterpartyLine";
-import { ChevronIcon } from "../ui/ChevronIcon";
+import { DisclosureChevron } from "../ui/ChevronIcon";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { PaginatedTable, useClientPagination } from "../ui/PaginatedTable";
 import { INCOME_KIND_SERIES } from "./incomeColors";
@@ -250,7 +250,7 @@ export function IncomeMonthList({
                 )}
               </span>
             </Tooltip>
-            {opens ? <ChevronIcon className={styles.chevron} /> : <span />}
+            {opens ? <DisclosureChevron className={styles.chevron} /> : <span />}
           </div>
           {open ? (
             <div className={styles.sub}>

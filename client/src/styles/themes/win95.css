@@ -297,6 +297,7 @@
 
   /* Sidebar: a latched toolbox button for the open page, the logo for the name */
   --sidebar-bg: var(--w95-face);
+  --disclosure-size: 9px;
   --sidebar-border: 1px solid var(--w95-shade);
   --sidebar-item-active-bg: var(--w95-checked);
   --sidebar-item-active-text: #000;
@@ -569,6 +570,77 @@
   background: var(--w95-face) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='17' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v17H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v16H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v15H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v14H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v13H2z'/%3E%3Cpath fill='%23fff' d='M5 8h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3Cpath fill='%23808080' d='M4 7h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E") right 2px center no-repeat;
   color: var(--w95-shade);
   text-shadow: 1px 1px 0 #fff;
+}
+
+/* Expanders are Explorer's 9×9 box, «+» closed and «−» open, over whatever chevron the site draws
+   (`[data-disclosure]`): the element keeps its place, its own drawing unseen. */
+:root[data-theme="win95"] [data-disclosure] {
+  min-width: var(--disclosure-size);
+  min-height: var(--disclosure-size);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9' shape-rendering='crispEdges'%3E%3Cpath fill='%23808080' d='M0 0h9v9H0z'/%3E%3Cpath fill='%23fff' d='M1 1h7v7H1z'/%3E%3Cpath d='M2 4h5v1H2zM4 2h1v5H4z'/%3E%3C/svg%3E") center / 9px 9px no-repeat;
+  color: transparent;
+  text-shadow: none;
+  transform: none;
+}
+
+:root[data-theme="win95"] span[data-disclosure] {
+  display: inline-block;
+}
+
+:root[data-theme="win95"] [aria-expanded="true"] [data-disclosure],
+:root[data-theme="win95"] [data-disclosure][aria-expanded="true"] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9' shape-rendering='crispEdges'%3E%3Cpath fill='%23808080' d='M0 0h9v9H0z'/%3E%3Cpath fill='%23fff' d='M1 1h7v7H1z'/%3E%3Cpath d='M2 4h5v1H2z'/%3E%3C/svg%3E");
+}
+
+:root[data-theme="win95"] [data-disclosure] > *,
+:root[data-theme="win95"] [data-disclosure]::before,
+:root[data-theme="win95"] [data-disclosure]::after {
+  visibility: hidden;
+}
+
+/* The sidebar tree's dotted lines (`[data-tree]`, a list of rows under a row): down from under the
+   parent's box, one step of the indent left of its own, and across to each row's box, square or
+   name. Dots are one pixel in two. */
+:root[data-theme="win95"] [data-tree] > li {
+  --tree-x: calc(var(--sidebar-text-x) + (var(--depth) - 1) * var(--sidebar-indent) - 8px);
+  --tree-y: 8px;
+  position: relative;
+}
+
+:root[data-theme="win95"] [data-tree] > li::before,
+:root[data-theme="win95"] [data-tree] > li::after {
+  content: "";
+  position: absolute;
+  left: var(--tree-x);
+  pointer-events: none;
+}
+
+:root[data-theme="win95"] [data-tree] > li::before {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: repeating-linear-gradient(to bottom, var(--w95-shade) 0 1px, transparent 1px 2px);
+}
+
+:root[data-theme="win95"] [data-tree] > li:last-child::before {
+  bottom: auto;
+  height: var(--tree-y);
+}
+
+/* To the name by default, short of a row's square, shorter still of its box. */
+:root[data-theme="win95"] [data-tree] > li::after {
+  top: var(--tree-y);
+  width: 13px;
+  height: 1px;
+  background: repeating-linear-gradient(to right, var(--w95-shade) 0 1px, transparent 1px 2px);
+}
+
+:root[data-theme="win95"] [data-tree] > li:has(> div > span)::after {
+  width: 4px;
+}
+
+:root[data-theme="win95"] [data-tree] > li:has(> div > button)::after {
+  width: 3px;
 }
 
 /* Scrollbars, where they take room (a mouse); a touch screen keeps its overlay ones. */

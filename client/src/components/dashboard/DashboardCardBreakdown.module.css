@@ -104,10 +104,10 @@
 
 .caret {
   position: absolute;
-  left: calc(-1 * var(--space-5));
+  left: calc(-1 * var(--disclosure-size, var(--space-5)));
   top: 0;
   bottom: 0;
-  width: var(--space-5);
+  width: var(--disclosure-size, var(--space-5));
   padding: 0;
   border: 0;
   background: none;
@@ -185,10 +185,10 @@
 /* In the left gutter, like the desktop row's `.caret`: the label stays where desktop draws it. */
 .toggleCaret {
   position: absolute;
-  left: calc(-1 * var(--space-5));
+  left: calc(-1 * var(--disclosure-size, var(--space-5)));
   top: 0;
   bottom: 0;
-  width: var(--space-5);
+  width: var(--disclosure-size, var(--space-5));
   color: var(--muted);
 }
 

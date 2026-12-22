@@ -172,6 +172,7 @@ function NavAccountsTreeNode({
           <button
             type="button"
             className={styles.toggle}
+            data-disclosure=""
             aria-expanded={open}
             aria-controls={childrenId}
             aria-label={t(open ? "accountsTree.collapse" : "accountsTree.expand", { name: label })}

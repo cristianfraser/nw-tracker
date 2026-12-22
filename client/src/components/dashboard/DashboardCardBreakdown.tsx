@@ -244,7 +244,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
             toggleGroup();
           }}
         >
-          <span className={cn(styles.toggleCaret, groupOpen && styles.toggleCaretOpen)} aria-hidden />
+          <span className={cn(styles.toggleCaret, groupOpen && styles.toggleCaretOpen)} data-disclosure="" aria-hidden />
           <span className={styles.label}>{node.label}</span>
           {day}
           <BreakdownAmount
@@ -261,6 +261,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
           <button
             type="button"
             className={cn(styles.caret, groupOpen && styles.caretOpen)}
+            data-disclosure=""
             aria-expanded={groupOpen}
             aria-label={t(groupOpen ? "dashboard.breakdownClose" : "dashboard.breakdownOpen", { name: node.label })}
             onClick={toggleGroup}

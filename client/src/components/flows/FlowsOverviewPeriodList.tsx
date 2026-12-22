@@ -7,7 +7,7 @@ import type { DisplayUnit } from "../../queries/keys";
 import type { FlowsOverviewIncomeProjection, FlowsOverviewRow, FlowsOverviewTotals } from "../../types";
 import { FULL_PAYROLL_MONTH_DAYS, payslipSegmentsNote } from "../../incomeRegimeForm";
 import { regimeSimulationErrorText } from "../../incomeRegimeErrors";
-import { ChevronIcon } from "../ui/ChevronIcon";
+import { DisclosureChevron } from "../ui/ChevronIcon";
 import { PaginatedTable, useClientPagination } from "../ui/PaginatedTable";
 import rows from "../income/IncomeRows.module.css";
 import { flowsOverviewBar, flowsOverviewBarExtent } from "./flowsOverviewBar";
@@ -246,7 +246,7 @@ export function FlowsOverviewPeriodList({
             </Tooltip>
             {/* The income rows' line-count slot: these rows have none. */}
             <span className={rows.mCount} />
-            <ChevronIcon className={rows.chevron} />
+            <DisclosureChevron className={rows.chevron} />
           </button>
           {open ? (
             <div className={rows.sub}>

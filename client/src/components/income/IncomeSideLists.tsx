@@ -14,7 +14,7 @@ import {
 } from "../../queries/mutations";
 import { cn } from "../../cn";
 import { TransferCounterpartyLine } from "../flows/TransferCounterpartyLine";
-import { ChevronIcon } from "../ui/ChevronIcon";
+import { DisclosureChevron } from "../ui/ChevronIcon";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { loadableClass } from "../ui/Loadable";
 import { PaginatedTable, useClientPagination } from "../ui/PaginatedTable";
@@ -71,7 +71,7 @@ function SideSection<L extends SideLine>({
   return (
     <section className={cn(styles.section, open && styles.sectionOpen)}>
       <button type="button" className={styles.sectionHead} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <ChevronIcon className={styles.chevron} />
+        <DisclosureChevron className={styles.chevron} />
         <h3 className={styles.sectionTitle}>{title}</h3>
         <span className={loadableClass(loading, styles.small, styles.nowrap)}>
           {t(rows.length === 1 ? "income.sideListCountOne" : "income.sideListCount", { count: rows.length })} ·{" "}

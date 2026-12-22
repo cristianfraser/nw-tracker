@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Input } from "@crfrsr/ui";
-import { ChevronIcon } from "../components/ui/ChevronIcon";
+import { DisclosureChevron } from "../components/ui/ChevronIcon";
 import { api, ApiStatusError } from "../api";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { GroceryPriceChart } from "../components/charts/GroceryPriceChart";
@@ -362,7 +362,7 @@ export function GroceriesPage() {
       aria-expanded={p.id === historyProductId}
     >
       {p.name}
-      <ChevronIcon className={cn(styles.chevron, p.id === historyProductId && styles.chevronOpen)} />
+      <DisclosureChevron className={cn(styles.chevron, p.id === historyProductId && styles.chevronOpen)} />
     </Button>
   );
   const productLastPrice = (p: ProductRow) =>
@@ -542,7 +542,7 @@ export function GroceriesPage() {
           {productDetail ? (
             <Button variant="link" onClick={() => setShowConfig((v) => !v)} aria-expanded={showConfig}>
               {t("groceries.config.title")}
-              <ChevronIcon className={cn(styles.chevron, showConfig && styles.chevronOpen)} />
+              <DisclosureChevron className={cn(styles.chevron, showConfig && styles.chevronOpen)} />
             </Button>
           ) : null}
         </div>
@@ -668,7 +668,7 @@ export function GroceriesPage() {
           }`}
         >
           {isoMinute(r.purchased_at)}
-          <ChevronIcon className={cn(styles.chevron, openReceiptId === r.id && styles.chevronOpen)} />
+          <DisclosureChevron className={cn(styles.chevron, openReceiptId === r.id && styles.chevronOpen)} />
         </Button>
         {sourcePill(r)}
       </span>

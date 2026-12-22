@@ -73,7 +73,7 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
                       {m.loans_folded.estimate ? "≈ " : ""}
                       {money(m.loans_folded.amount)}
                     </span>
-                    <span className={styles.foldChevron} aria-hidden>
+                    <span className={styles.foldChevron} data-disclosure="" aria-hidden>
                       ›
                     </span>
                   </button>

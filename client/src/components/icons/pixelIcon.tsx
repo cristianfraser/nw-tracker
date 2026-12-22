@@ -1,13 +1,13 @@
 import type { CSSProperties } from "react";
 
-export type PixelIconProps = { className?: string; style?: CSSProperties; "aria-label"?: string };
+export type PixelIconProps = { className?: string; style?: CSSProperties; "aria-label"?: string; "data-disclosure"?: "" };
 
 /**
  * A pixel icon: `cells` is a path of unit squares on a `width` × `height` grid, drawn at exactly
  * that many pixels with hard edges, in currentColor. It has no size prop on purpose.
  */
 export function pixelIcon(width: number, height: number, cells: string) {
-  return function PixelIcon({ className, style, "aria-label": ariaLabel }: PixelIconProps) {
+  return function PixelIcon({ className, style, "aria-label": ariaLabel, "data-disclosure": disclosure }: PixelIconProps) {
     return (
       <svg
         className={className}
@@ -21,6 +21,7 @@ export function pixelIcon(width: number, height: number, cells: string) {
         aria-label={ariaLabel}
         aria-hidden={ariaLabel ? undefined : true}
         focusable={false}
+        data-disclosure={disclosure}
       >
         <path d={cells} />
       </svg>

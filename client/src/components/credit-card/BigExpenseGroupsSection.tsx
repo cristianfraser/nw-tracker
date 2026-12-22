@@ -96,7 +96,9 @@ function BigGroupBlock({
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
         >
-          {open ? "▾" : "▸"} {label}
+          <span>
+            <span data-disclosure="">{open ? "▾" : "▸"}</span> {label}
+          </span>
           <span className={cn("mono muted", styles.totals)}>
             {formatFlowMoney(total, unit)} · {t("expenses.creditCard.bigGroups.purchaseCount", { count: purchaseCount })}
           </span>
