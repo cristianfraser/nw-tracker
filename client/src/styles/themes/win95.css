@@ -10,7 +10,549 @@
  */
 :root[data-theme="win95"] {
   color-scheme: light;
+
+  /* Recipes. Edges are two 1px rings, drawn as inset shadows (the first layer is on top): `raised` a
+     button, `window` a window, menu or scrollbar part, `pressed` a held or latched button, `field` a
+     well holding text or data. `checked` is the 1px white / face checkerboard of a latched button. */
+  --w95-face: #c0c0c0;
+  --w95-hi: #fff;
+  --w95-light: #dfdfdf;
+  --w95-shade: #808080;
+  --w95-dark: #000;
+  --w95-navy: #000080;
+  --w95-raised: inset -1px -1px 0 var(--w95-dark), inset 1px 1px 0 var(--w95-hi), inset -2px -2px 0 var(--w95-shade), inset 2px 2px 0 var(--w95-light);
+  --w95-window: inset -1px -1px 0 var(--w95-dark), inset 1px 1px 0 var(--w95-light), inset -2px -2px 0 var(--w95-shade), inset 2px 2px 0 var(--w95-hi);
+  --w95-pressed: inset -1px -1px 0 var(--w95-hi), inset 1px 1px 0 var(--w95-dark), inset -2px -2px 0 var(--w95-light), inset 2px 2px 0 var(--w95-shade);
+  --w95-field: inset -1px -1px 0 var(--w95-hi), inset 1px 1px 0 var(--w95-shade), inset -2px -2px 0 var(--w95-light), inset 2px 2px 0 var(--w95-dark);
+  --w95-sunken: inset -1px -1px 0 var(--w95-hi), inset 1px 1px 0 var(--w95-shade);
+  --w95-raised-thin: inset -1px -1px 0 var(--w95-shade), inset 1px 1px 0 var(--w95-hi);
+  --w95-checked: repeating-conic-gradient(var(--w95-hi) 0 25%, var(--w95-face) 0 50%) 0 0 / 2px 2px;
+
+  /* Colours. Text on the face needs darker greens and ochres than VGA's (#008000 is 2.8:1 there). */
+  --bg: var(--w95-face);
+  --surface: var(--w95-face);
+  --surface2: var(--w95-face);
+  --border: var(--w95-shade);
+  --text: #000;
+  --muted: #404040;
+  --text-disabled: var(--w95-shade);
+  --text-soft: #000;
+  --text-faint: #404040;
+  --accent: var(--w95-navy);
+  --accent-dim: var(--w95-navy);
+  --link: var(--w95-navy);
+  --icon: #000;
+  --positive: #005000;
+  --negative: #800000;
+  --warning: #505000;
+  --cuota-billed: #808000;
+  --dividends: #505000;
+  --estimate: #505000;
+  --stale: #505000;
+  --state-bonus: #800080;
+  --off-hours: var(--w95-navy);
+  --pill-neutral-bg: #606060;
+  --heat-strong-text: #fff;
+  /* The faintest a set-aside figure (a past day, a closed market) may go. */
+  --dim-floor: 0.75;
+  --series-orange: #808000;
+  --series-primary: var(--w95-navy);
+  --series-prepaid: #0050a0;
+  --series-invested: #404040;
+  --heading-color: #000;
+
+  /* Selection: navy and white, here and nowhere else but title bars. No hover (Win95 had none). */
+  --selected-bg: var(--w95-navy);
+  --selected-text: #fff;
+  --selected-indicator: #000;
+  --row-selected-bg: var(--w95-navy);
+  --row-selected-text: #fff;
+  --hover-bg: transparent;
+  --row-hover-bg: transparent;
+  --control-accent: var(--w95-navy);
+
+  /* Focus */
+  --focus-outline: 1px dotted #000;
+  --focus-outline-offset: -1px;
+  --focus-ring: 0 0 #0000;
+  --focus-ring-color: #000;
+
+  /* Type: the pixel fonts are drawn for 11px and 22px only, on whole-pixel lines. */
   --font-sans: "NW Win95 Sans", Tahoma, Arial, sans-serif;
   --font-figures: "NW Win95 Figures", "NW Win95 Sans", "NW Win95 Mono", "Courier New", monospace;
   --font-mono: "NW Win95 Mono", "NW Win95 Sans", "Courier New", monospace;
+  --font-size-card-label: 11px;
+  --font-size-card-meta: 11px;
+  --font-size-card-meta-sm: 11px;
+  --font-size-prose: 11px;
+  --font-size-prose-sm: 11px;
+  --font-size-caption: 11px;
+  --font-size-table: 11px;
+  --font-size-value-secondary: 11px;
+  --font-size-ui: 11px;
+  --font-size-section-title: 11px;
+  --font-size-body: 11px;
+  --font-size-h2: 11px;
+  --font-size-h3: 11px;
+  --font-size-h4: 11px;
+  --font-size-50: 11px;
+  --font-size-55: 11px;
+  --font-size-56: 11px;
+  --font-size-62: 11px;
+  --font-size-64: 11px;
+  --font-size-66: 11px;
+  --font-size-69: 11px;
+  --font-size-70: 11px;
+  --font-size-74: 11px;
+  --font-size-76: 11px;
+  --font-size-84: 11px;
+  --font-size-86: 11px;
+  --font-size-94: 11px;
+  --font-size-100: 11px;
+  --font-size-106: 11px;
+  --font-size-10px: 11px;
+  --control-font-size-xs: 11px;
+  --control-font-size-sm: 11px;
+  --control-font-size-lg: 11px;
+  --dashboard-card-primary-value-font-size: 11px;
+  --dashboard-card-primary-value-font-weight: 700;
+  --font-size-em: 11px;
+  --font-size-clock: 22px;
+  --line-height-clock: 22px;
+  --font-scale-nested: 1;
+  --font-size-h1: 22px;
+  --font-size-110: 22px;
+  --font-size-120: 22px;
+  --font-size-135: 22px;
+  --font-size-145: 22px;
+  --font-size-215: 22px;
+  --line-height-h2: 14px;
+  --line-height-body: 14px;
+  --line-height-1: 11px;
+  --line-height-110: 14px;
+  --line-height-115: 14px;
+  --line-height-tight: 14px;
+  --line-height-125: 14px;
+  --line-height-snug: 14px;
+  --line-height-135: 14px;
+  --line-height-normal: 14px;
+  --line-height-145: 14px;
+  --line-height-relaxed: 14px;
+  --line-height-155: 14px;
+  --line-height-row: 16px;
+  --line-height-control: 14px;
+  --line-height-heading: 14px;
+  --line-height-display: 28px;
+
+  /* Metrics: the lab's «tight» steps; 11px text in the default ones floats */
+  --space-1: 1px;
+  --space-2: 2px;
+  --space-3: 3px;
+  --space-4: 4px;
+  --space-5: 6px;
+  --space-6: 8px;
+  --space-7: 10px;
+  --space-8: 12px;
+  --space-9: 16px;
+  --space-10: 24px;
+  --control-h-sm: 21px;
+  --control-h-md: 23px;
+  --control-h-lg: 23px;
+
+  /* Corners, motion, overlays */
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-row: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
+  --radius-pill: 0;
+  --card-radius: 0;
+  --overlay-radius: 0;
+  --control-radius-sm: 0;
+  --control-radius-md: 0;
+  --control-radius-lg: 0;
+  --press-scale: none;
+  --scrim: transparent;
+  --scrim-modal: transparent;
+  --overlay-blur: none;
+  --shadow-popover: none;
+  --shadow-drawer: var(--w95-window);
+  --shadow-sticky: 0 -1px 0 var(--w95-hi);
+  --shadow-raised: none;
+  --control-shadow-sm: 0 0 #0000;
+  --popover-shadow-lib: 0 0 #0000;
+
+  /* Buttons */
+  --btn-primary-bg: var(--w95-face);
+  --btn-primary-bg-hover: var(--w95-face);
+  --btn-primary-text: #000;
+  --control-bg: var(--w95-face);
+  --control-bg-hover: var(--w95-face);
+  --control-bg-pressed: var(--w95-checked);
+  --control-text: #000;
+  --control-text-active: #000;
+  --control-border: transparent;
+  --control-shadow: var(--w95-raised);
+  --control-shadow-pressed: var(--w95-pressed);
+
+  /* Fields */
+  --field-bg: #fff;
+  --field-text: #000;
+  --field-border: transparent;
+  --field-shadow: var(--w95-field);
+  --field-shadow-focus: var(--w95-field);
+
+  /* Tabs, period and view buttons: toolbar buttons, the current one latched */
+  --tab-bg: var(--w95-face);
+  --tab-text: #000;
+  --tab-border: 0;
+  --tab-shadow: var(--w95-raised);
+  --tab-active-bg: var(--w95-checked);
+  --tab-active-text: #000;
+  --tab-active-shadow: var(--w95-pressed);
+  --tab-padding: 3px 6px 4px;
+  --tab-gap: 0;
+
+  /* Sections: a group box. Cards and tables: white wells. */
+  --tile-border: 1px solid var(--w95-shade);
+  --tile-shadow: 1px 1px 0 var(--w95-hi), inset 1px 1px 0 var(--w95-hi);
+  --tile-padding: 8px;
+  --tile-title-color: #000;
+  --card-bg: #fff;
+  --hairline: var(--w95-face);
+  --list-bg: #fff;
+  --list-shadow: var(--w95-field);
+  --list-padding: 2px 6px;
+  --table-bg: #fff;
+  --table-border: 1px solid var(--w95-shade);
+  --header-cell-bg: var(--w95-face);
+  --header-cell-text: #000;
+  --header-cell-shadow: var(--w95-raised);
+  --header-cell-border: 0;
+
+  /* Windows: dialogs and the floating notice, the only surfaces with a title bar */
+  --overlay-bg: var(--w95-face);
+  --overlay-edge: #000;
+  --overlay-hairline: var(--w95-shade);
+  --overlay-shadow: var(--w95-window);
+  --overlay-padding: 3px;
+  --overlay-title-bg: var(--w95-navy);
+  --overlay-title-text: #fff;
+  --overlay-title-align: center;
+  --overlay-title-padding: 2px 2px 2px 4px;
+  --overlay-title-inset: 3px;
+  --close-w: 16px;
+  --close-h: 14px;
+  --close-margin: 0;
+  --popover-bg: var(--w95-face);
+
+  /* Tooltips */
+  --tooltip-bg: #ffffe1;
+  --tooltip-text: #000;
+  --tooltip-muted: #404040;
+  --tooltip-edge: #000;
+  --tooltip-border: 1px solid #000;
+  --tooltip-shadow: none;
+  --tooltip-arrow-filter: none;
+
+  /* Sidebar: a latched toolbox button for the open page, the logo for the name */
+  --sidebar-bg: var(--w95-face);
+  --sidebar-border: 1px solid var(--w95-shade);
+  --sidebar-item-active-bg: var(--w95-checked);
+  --sidebar-item-active-text: #000;
+  --sidebar-item-active-shadow: var(--w95-pressed);
+  --brand-logo: url("../../assets/win95/lockup-v2-bars-horizontal@2x.png") 0 0 / 123px 31px no-repeat;
+  --brand-w: 123px;
+  --brand-h: 31px;
+  --brand-rendering: pixelated;
+  --brand-text: transparent;
+
+  /* Ticker, progress tracks, chips */
+  --ticker-bg: var(--w95-face);
+  --ticker-text: #000;
+  --ticker-accent: #000;
+  --ticker-shadow: none;
+  --tick-glow: none;
+  --track-bg: #a0a0a0;
+  --track-shadow: var(--w95-sunken);
+  --chip-up-text: var(--positive);
+  --chip-up-bg: transparent;
+  --chip-down-text: var(--negative);
+  --chip-down-bg: transparent;
+  --bar-text: #000;
+  --pill-clear-base: #000;
+
+  /* Ingest run */
+  --sunken-bg: #fff;
+  --sunken-line: var(--w95-shade);
+  --code-bg: #fff;
+  --code-text: #000;
+  --line-faint: var(--w95-face);
+
+  /* Charts: a mid-90s spreadsheet's */
+  --chart-rendering: crispEdges;
+  --chart-curve: linear;
+  --chart-animation: off;
+  --chart-bg: #fff;
+  --chart-frame: 1px solid #000;
+  --chart-axis: #000;
+  --chart-tick: #000;
+  --chart-tick-text: #000;
+  --chart-label: #000;
+  --chart-grid: #c0c0c0;
+  --chart-grid-dash: none;
+  --chart-grid-opacity: 1;
+  --chart-grid-vertical: none;
+  --chart-cursor: #000;
+  --chart-ref-line: #000;
+  --chart-band-bg: #c0c0c0;
+  --chart-band-fill: transparent;
+  --series-total: #000;
+  --chart-mark-stroke: #000;
+  --chart-mark-stroke-width: 1px;
+  --chart-area-opacity: 1;
+  --chart-area-edge: none;
+  --chart-line-width: 1;
+  --chart-dot-fill: #fff;
+  --chart-dot-ring: #000;
+  --chart-dot-stroke-width: 1;
+  --chart-stripe-a: #00ffff;
+  --chart-stripe-b: #008080;
+  --chart-spark-area: #00ffff;
+  --chart-font-size: 11px;
+  --chart-font-size-sm: 11px;
+  --chart-legend-text: #000;
+  --chart-legend-text-strong: #000;
+  --chart-legend-font-size: 11px;
+  --chart-legend-bg: #fff;
+  --chart-legend-border: 1px solid #000;
+  --chart-swatch-border: 1px solid #000;
+  --chart-swatch-radius: 0;
+  --chart-tooltip-bg: #ffffe1;
+  --chart-tooltip-border: 1px solid #000;
+  --chart-tooltip-radius: 0;
+  --chart-tooltip-text: #000;
+  --chart-tooltip-text-muted: #404040;
+  --chart-tooltip-text-value: #000;
+  --chart-tooltip-text-faint: #404040;
+  --chart-tooltip-divider: #808080;
+  --chart-tooltip-font-size: 11px;
+  --chart-tooltip-shadow: none;
+  /* The value map: pure VGA hues, black labels */
+  --treemap-neutral: #c0c0c0;
+  --treemap-up: #00ff00;
+  --treemap-down: #ff0000;
+  --treemap-label: #000;
+  --treemap-gap: #000;
+
+  /* The library's controls: the hooks no app token feeds (README «Skinning controls») */
+  --crfrsr-transition-duration: 0s;
+  --crfrsr-popover-duration: 0s;
+  --crfrsr-control-line-height: 14px;
+  --crfrsr-textarea-line-height: 14px;
+  --crfrsr-pill-line-height: 12px;
+  --crfrsr-focus-outline-offset: -4px;
+  --crfrsr-input-focus-outline: none;
+  --crfrsr-disabled-opacity: 1;
+  --crfrsr-disabled-text-shadow: 1px 1px 0 #fff;
+  --crfrsr-btn-color-disabled: var(--w95-shade);
+  --crfrsr-btn-border: 0 solid transparent;
+  --crfrsr-btn-danger-bg: var(--w95-face);
+  --crfrsr-btn-danger-bg-hover: var(--w95-face);
+  --crfrsr-btn-danger-bg-pressed: var(--w95-face);
+  --crfrsr-btn-danger-color: var(--negative);
+  --crfrsr-btn-danger-color-hover: var(--negative);
+  --crfrsr-btn-danger-color-pressed: var(--negative);
+  --crfrsr-btn-outline-border: 0 solid transparent;
+  --crfrsr-btn-pressed-offset: 1px 1px;
+  --crfrsr-btn-ghost-shadow: 0 0 #0000;
+  --crfrsr-btn-ghost-bg-hover: transparent;
+  --crfrsr-btn-link-color-hover: var(--w95-navy);
+  --crfrsr-input-border: 0 solid transparent;
+  --crfrsr-input-bg-disabled: var(--w95-face);
+  --crfrsr-input-color-disabled: var(--w95-shade);
+  --crfrsr-input-border-color-invalid: var(--negative);
+  --crfrsr-input-shadow-invalid: var(--w95-field), 0 0 0 1px var(--negative);
+  --crfrsr-input-placeholder-color: var(--w95-shade);
+  --crfrsr-field-label-color: #000;
+  --crfrsr-search-margin: 2px 0;
+  --crfrsr-search-padding-x: 4px;
+  --crfrsr-popover-bg: #fff;
+  --crfrsr-popover-border: 1px solid #000;
+  --crfrsr-popover-shadow: none;
+  --crfrsr-popover-heading-color: #000;
+  --crfrsr-popover-separator-color: var(--w95-shade);
+  --crfrsr-item-highlight-bg: var(--w95-navy);
+  --crfrsr-item-highlight-color: #fff;
+  --crfrsr-item-color-disabled: var(--w95-shade);
+
+  -webkit-font-smoothing: none;
+  font-synthesis: none;
+  /* The pixel letters start on their box's first pixel: a box at a fraction of a pixel that clips
+     its text (every «…» cell) would cut the first stem. */
+  text-indent: 1px;
+}
+
+/*
+ * Structural rules: what no hook could carry without one at every site (native controls, scrollbars,
+ * text selection) or what holds for every element. Generic selectors only.
+ */
+
+/* No motion and no letter fitting: the pixel fonts sit on whole pixels, in the case they were written. */
+:root[data-theme="win95"] *,
+:root[data-theme="win95"] *::before,
+:root[data-theme="win95"] *::after,
+:root[data-theme="win95"] *::backdrop {
+  transition-duration: 0s !important;
+  animation-duration: 0s !important;
+  animation-iteration-count: 1 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+
+/* The floating notice unmounts at its fade's `transitionend`, which a 0s transition never fires. */
+:root[data-theme="win95"] [role="status"] {
+  transition-duration: 1ms !important;
+}
+
+:root[data-theme="win95"] :is(p, number-flow-react) {
+  text-indent: 0;
+}
+
+/* A tile that only holds tiles draws no frame of its own; nor does one with nothing in it. */
+:root[data-theme="win95"] :is(.page-tile:has(.page-tile), .page-tile:empty) {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+/* The current row's words are the selection's, whatever each is outside it. */
+:root[data-theme="win95"] button[aria-current="true"] * {
+  color: var(--selected-text);
+}
+
+/* The app's own fields have no padding: clear the 2px edge. */
+:root[data-theme="win95"] :is(input:not([type="checkbox"], [type="radio"], [type="range"], .crfrsr-input, .crfrsr-command__input), textarea:not(.crfrsr-input)) {
+  padding: 3px 4px;
+}
+
+:root[data-theme="win95"] sup {
+  vertical-align: baseline;
+}
+
+:root[data-theme="win95"] ::selection {
+  background: var(--w95-navy);
+  color: #fff;
+}
+
+:root[data-theme="win95"] :where(button, input, select, textarea):disabled {
+  color: var(--w95-shade);
+  text-shadow: 1px 1px 0 #fff;
+}
+
+:root[data-theme="win95"] input[type="checkbox"],
+:root[data-theme="win95"] input[type="radio"] {
+  appearance: none;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  background: #fff;
+  box-shadow: var(--w95-field);
+}
+
+:root[data-theme="win95"] input[type="radio"] {
+  border-radius: 50%;
+}
+
+:root[data-theme="win95"] input[type="checkbox"]:checked {
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' shape-rendering='crispEdges'%3E%3Cpath d='M3 5h1v1h1v1h1v-1h1v-1h1v-1h1v-1h1v3h-1v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E") center no-repeat;
+}
+
+:root[data-theme="win95"] input[type="radio"]:checked {
+  background: #fff radial-gradient(circle, #000 2px, transparent 2px) center no-repeat;
+}
+
+:root[data-theme="win95"] :is(input[type="checkbox"], input[type="radio"]):disabled {
+  background-color: var(--w95-face);
+}
+
+/* A drop-down list: the field, its raised arrow button inside the right edge. */
+:root[data-theme="win95"] select {
+  appearance: none;
+  box-sizing: border-box;
+  min-height: 21px;
+  padding: 2px 22px 2px 4px;
+  border: 0;
+  border-radius: 0;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='17' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v17H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v16H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v15H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v14H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v13H2z'/%3E%3Cpath d='M4 7h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E") right 2px center no-repeat;
+  color: #000;
+  box-shadow: var(--w95-field);
+}
+
+/* Scrollbars, where they take room (a mouse); a touch screen keeps its overlay ones. */
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme="win95"] ::-webkit-scrollbar,
+  :root[data-theme="win95"]::-webkit-scrollbar {
+    width: 16px;
+    height: 16px;
+  }
+
+  :root[data-theme="win95"] ::-webkit-scrollbar-track,
+  :root[data-theme="win95"]::-webkit-scrollbar-track {
+    background: var(--w95-checked);
+  }
+
+  :root[data-theme="win95"] ::-webkit-scrollbar-thumb,
+  :root[data-theme="win95"]::-webkit-scrollbar-thumb,
+  :root[data-theme="win95"] ::-webkit-scrollbar-corner,
+  :root[data-theme="win95"]::-webkit-scrollbar-corner {
+    background: var(--w95-face);
+  }
+
+  :root[data-theme="win95"] ::-webkit-scrollbar-thumb,
+  :root[data-theme="win95"]::-webkit-scrollbar-thumb {
+    box-shadow: var(--w95-window);
+  }
+
+  :root[data-theme="win95"] ::-webkit-scrollbar-button:vertical:start:decrement,
+  :root[data-theme="win95"]::-webkit-scrollbar-button:vertical:start:decrement {
+    display: block;
+    width: 16px;
+    height: 16px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M4 9h7v-1h-1v-1h-1v-1h-1v-1h-1v1h-1v1h-1v1h-1z'/%3E%3C/svg%3E");
+  }
+
+  :root[data-theme="win95"] ::-webkit-scrollbar-button:vertical:end:increment,
+  :root[data-theme="win95"]::-webkit-scrollbar-button:vertical:end:increment {
+    display: block;
+    width: 16px;
+    height: 16px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M4 6h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E");
+  }
+
+  :root[data-theme="win95"] ::-webkit-scrollbar-button:horizontal:start:decrement,
+  :root[data-theme="win95"]::-webkit-scrollbar-button:horizontal:start:decrement {
+    display: block;
+    width: 16px;
+    height: 16px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M9 4v7h-1v-1h-1v-1h-1v-1h-1v-1h1v-1h1v-1h1v-1z'/%3E%3C/svg%3E");
+  }
+
+  :root[data-theme="win95"] ::-webkit-scrollbar-button:horizontal:end:increment,
+  :root[data-theme="win95"]::-webkit-scrollbar-button:horizontal:end:increment {
+    display: block;
+    width: 16px;
+    height: 16px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M6 4v7h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1z'/%3E%3C/svg%3E");
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  :root[data-theme="win95"] {
+    --scrollbar-thumb: var(--w95-shade);
+    --scrollbar-track: var(--w95-light);
+  }
 }
