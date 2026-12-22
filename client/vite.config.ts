@@ -1,6 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { resolveVersionInfo } from "../scripts/version-info.mjs";
+import { themeScope } from "./scripts/postcss-theme-scope.mjs";
 import { pdfjsAssets } from "./scripts/vite-pdfjs-assets.mjs";
 
 // Cloudflare Web Analytics token, substituted into %VITE_CF_ANALYTICS_TOKEN% in
@@ -25,6 +26,8 @@ export default defineConfig({
   // Bake the client version into the bundle (dev-server start / build time). The
   // server reports its own version at /api/health — see scripts/version-info.mjs.
   define: { __NW_CLIENT_VERSION__: JSON.stringify(resolveVersionInfo()) },
+  // A theme's values and rules also for a part of a page (scripts/postcss-theme-scope.mjs).
+  css: { postcss: { plugins: [themeScope()] } },
   server: {
     port: 5173,
     proxy: apiProxy,

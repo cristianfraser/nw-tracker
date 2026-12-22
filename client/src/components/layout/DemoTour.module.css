@@ -196,7 +196,8 @@
   color: var(--text);
 }
 
-[data-about="window"] :is(.button, .buttonOutline) {
+[data-about="window"] :is(.button, .buttonOutline):not(:where(:global([data-theme-scope="default"]) *)),
+:global([data-theme-scope="win95"][data-theme-scope]) :is(.button, .buttonOutline) {
   min-width: 5.5em;
   height: var(--control-h-md);
   border: 0;
@@ -207,11 +208,13 @@
   font-weight: 400;
 }
 
-[data-about="window"] :is(.button, .buttonOutline, .close):active {
+[data-about="window"] :is(.button, .buttonOutline, .close):not(:where(:global([data-theme-scope="default"]) *)):active,
+:global([data-theme-scope="win95"][data-theme-scope]) :is(.button, .buttonOutline, .close):active {
   box-shadow: var(--control-shadow-pressed);
 }
 
-[data-about="window"] :is(.button, .buttonOutline, .close):focus-visible {
+[data-about="window"] :is(.button, .buttonOutline, .close):not(:where(:global([data-theme-scope="default"]) *)):focus-visible,
+:global([data-theme-scope="win95"][data-theme-scope]) :is(.button, .buttonOutline, .close):focus-visible {
   outline: var(--focus-outline);
   outline-offset: -4px;
 }
@@ -219,4 +222,10 @@
 /* Held still when a modal locks the page's scroll (ModalDrawer.module.css). */
 :global(html:has(dialog:modal)) .dock {
   margin-inline-end: var(--modal-scroll-gap, 0px);
+}
+
+/* The offer of the default theme on the window theme's light card: its white focus ring would not
+   show there. */
+.popover[data-about="window"] :global([data-theme-scope="default"]) .button:focus-visible {
+  outline-color: var(--bg);
 }
