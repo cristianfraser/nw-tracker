@@ -526,7 +526,7 @@ button.axisMonth:hover,
 .matrix th,
 .matrix td {
   padding: var(--space-3) var(--space-4) var(--space-1);
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
   border-bottom: 1px solid color-mix(in srgb, var(--hairline) 60%, transparent);
   text-align: right;
   white-space: nowrap;

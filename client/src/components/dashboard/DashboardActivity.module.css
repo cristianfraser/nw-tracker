@@ -89,7 +89,7 @@
 
 /* The tint a new line arrives under (`useRowArrivalAnimation`), as on the latest movements. */
 .row {
-  line-height: 1rem;
+  line-height: var(--line-height-row);
   --row-arrival-tint: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
@@ -125,7 +125,7 @@
 .time {
   font-family: var(--font-figures);
   font-size: 0.75em;
-  line-height: 1;
+  line-height: var(--line-height-1);
   margin-bottom: -0.1em; /* the name's line box starts above its capitals */
   font-variant-numeric: tabular-nums;
   color: color-mix(in srgb, var(--muted) 60%, transparent);
@@ -248,7 +248,7 @@
 .bannerText {
   flex: 1 1 auto;
   min-width: 0;
-  line-height: 1.4;
+  line-height: var(--line-height-normal);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

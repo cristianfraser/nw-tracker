@@ -17,7 +17,7 @@
 .more {
   font: inherit;
   font-size: var(--font-size-100);
-  line-height: 1;
+  line-height: var(--line-height-1);
   color: var(--control-text, var(--muted));
   background: var(--control-bg, none);
   border: 0;

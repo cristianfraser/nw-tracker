@@ -6,6 +6,7 @@ body {
   margin: 0;
   /* Text no rule sizes takes this, so a theme sets it too. */
   font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   min-height: 100vh;
   background-color: var(--bg);
   color: var(--text);
@@ -74,6 +75,7 @@ a.heading-link:hover .heading-link__icon {
 
 h1 {
   font-size: var(--font-size-h1);
+  line-height: var(--line-height-heading);
   font-weight: 600;
   margin: 0 0 var(--space-7);
   letter-spacing: -0.02em;
@@ -95,6 +97,7 @@ h2 {
    a component that needs the h2 look at another level (chart titles) says so with a class. */
 h3 {
   font-size: var(--font-size-h3);
+  line-height: var(--line-height-heading);
   font-weight: 600;
   margin: var(--space-8) 0 var(--space-4);
   color: var(--heading-color, var(--muted));
@@ -102,6 +105,7 @@ h3 {
 
 h4 {
   font-size: var(--font-size-h4);
+  line-height: var(--line-height-heading);
   font-weight: 600;
   margin: var(--space-7) 0 var(--space-3);
   color: var(--heading-color, var(--muted));

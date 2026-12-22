@@ -7,7 +7,7 @@
 .scheduleLine {
   margin: 0 0 var(--space-3);
   font-size: var(--font-size-ui);
-  line-height: 1.45;
+  line-height: var(--line-height-145);
 }
 
 /* An opened job's messages, under its facts. */

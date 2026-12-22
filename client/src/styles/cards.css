@@ -5,7 +5,7 @@
   background: var(--card-bg, none);
   border: var(--card-border, 0);
   border-radius: 0;
-  line-height: 1;
+  line-height: var(--line-height-body);
   box-shadow: var(--card-shadow, none);
 }
 

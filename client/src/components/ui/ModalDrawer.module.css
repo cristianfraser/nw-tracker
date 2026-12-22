@@ -226,7 +226,7 @@
   margin: 0;
   font-size: var(--font-size-ui);
   font-weight: 600;
-  line-height: 1.25;
+  line-height: var(--line-height-125);
   --heading-color: var(--tile-title-color);
   background: var(--tile-title-bg, transparent);
 }

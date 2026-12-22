@@ -94,7 +94,7 @@
   border-radius: var(--radius-xl);
   color: var(--muted);
   font-size: var(--font-size-card-meta);
-  line-height: 1.3;
+  line-height: var(--line-height-snug);
   white-space: normal;
 }
 

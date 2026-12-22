@@ -6,7 +6,7 @@
   color: var(--pill-fg);
   background: var(--pill-bg, var(--surface2));
   cursor: default;
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
   white-space: nowrap;
   vertical-align: baseline;
 }
@@ -66,7 +66,7 @@
   height: 0.85rem;
   font-size: var(--font-size-55);
   font-weight: 700;
-  line-height: 1;
+  line-height: var(--line-height-1);
   color: var(--pill-fg);
   background: color-mix(in srgb, var(--pill-clear-base, #1e293b) 72%, black);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--pill-fg) 18%, transparent);

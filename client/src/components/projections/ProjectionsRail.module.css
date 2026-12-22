@@ -134,7 +134,7 @@
   justify-content: space-between;
   margin-top: -3px;
   font-size: var(--font-size-10px);
-  line-height: 1;
+  line-height: var(--line-height-1);
   color: var(--muted);
 }
 

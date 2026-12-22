@@ -9,7 +9,7 @@
   padding-top: var(--space-6);
   padding-bottom: var(--space-5);
   font-size: var(--font-size-card-label);
-  line-height: 1.35;
+  line-height: var(--line-height-135);
   color: var(--muted, #94a3b8);
 }
 

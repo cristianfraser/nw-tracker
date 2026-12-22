@@ -138,7 +138,7 @@
   color: var(--muted);
   font: inherit;
   font-size: var(--font-size-66);
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
   text-align: left;
 }
 

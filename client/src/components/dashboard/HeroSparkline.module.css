@@ -36,7 +36,7 @@
   color: var(--muted);
   font: inherit;
   font-size: var(--font-size-card-meta);
-  line-height: 1;
+  line-height: var(--line-height-1);
   cursor: pointer;
 }
 

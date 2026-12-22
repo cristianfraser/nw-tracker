@@ -19,7 +19,7 @@
 .stripCaption {
   padding-top: var(--space-5);
   font-size: var(--font-size-card-meta-sm);
-  line-height: 1;
+  line-height: var(--line-height-1);
   color: var(--muted);
   text-align: center;
 }
@@ -71,7 +71,7 @@
   gap: var(--space-1) var(--space-7);
   margin-top: var(--space-1);
   font-size: var(--font-size-card-meta-sm);
-  line-height: 1.25;
+  line-height: var(--line-height-125);
 }
 
 .currencyLabels > span {
@@ -261,7 +261,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
   font-size: calc(var(--font-size-card-meta) * var(--glance-scale));
   font-weight: 400;
   color: var(--muted);
@@ -398,7 +398,7 @@ a.name:hover {
   align-items: flex-end;
   color: var(--muted);
   font-size: calc(var(--font-size-card-meta) * var(--glance-scale));
-  line-height: 1.3;
+  line-height: var(--line-height-snug);
 }
 
 .headRow .native {
@@ -454,7 +454,7 @@ a.name:hover {
 }
 
 .unitPrice {
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
   font-size: calc(var(--font-size-card-meta) * var(--glance-scale));
   font-weight: 400;
   color: var(--muted);
@@ -464,14 +464,14 @@ a.name:hover {
   display: flex;
   align-items: baseline;
   gap: var(--space-5);
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
   font-size: calc(var(--font-size-card-meta) * var(--glance-scale));
   font-weight: 400;
 }
 
 /* What off-hours trades add on top of the day's P/L, dimmed: no part of the day's P/L. */
 .offHoursChange {
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
   font-size: calc(var(--font-size-card-meta) * var(--glance-scale));
   color: var(--muted);
 }
@@ -493,12 +493,12 @@ a.name:hover {
 
 .periodPct {
   font-size: calc(var(--font-size-table) * var(--glance-scale));
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
 }
 
 .figureAmount {
   font-size: calc(var(--font-size-card-meta) * var(--glance-scale));
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
   opacity: 0.8;
 }
 
@@ -508,7 +508,7 @@ a.name:hover {
   padding-top: var(--space-1);
   border-top: 1px dotted var(--hairline);
   font-size: calc(var(--font-size-card-meta-sm) * var(--glance-scale));
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
   color: var(--muted);
 }
 

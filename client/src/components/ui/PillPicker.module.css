@@ -42,7 +42,7 @@
   border-radius: 50%;
   font-size: var(--font-size-card-meta-sm);
   font-weight: 700;
-  line-height: 1;
+  line-height: var(--line-height-1);
   color: var(--control-text-active, var(--text));
   background: var(--control-bg, var(--surface2));
   box-shadow: 0 0 0 1px var(--border);

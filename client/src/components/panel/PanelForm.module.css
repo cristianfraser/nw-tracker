@@ -33,7 +33,7 @@
 .note {
   margin: 0 0 var(--space-6);
   max-width: 60rem;
-  line-height: 1.4;
+  line-height: var(--line-height-normal);
 }
 
 /* A line of its own at every width: a checkbox with its label, a note, a message. */

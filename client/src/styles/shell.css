@@ -133,7 +133,7 @@
 
   .nav-drawer-tab__glyph {
     font-size: var(--font-size-ui);
-    line-height: 1;
+    line-height: var(--line-height-1);
     transform: translateX(1px);
   }
 

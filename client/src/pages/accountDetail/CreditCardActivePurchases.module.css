@@ -89,7 +89,7 @@
   justify-self: end;
   color: var(--muted);
   font-size: var(--font-size-card-meta);
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
   text-align: right;
   white-space: nowrap;
 }

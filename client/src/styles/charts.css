@@ -43,7 +43,7 @@
   padding-top: var(--space-6);
   padding-bottom: var(--space-5);
   font-size: var(--font-size-card-label);
-  line-height: 1.35;
+  line-height: var(--line-height-135);
 }
 
 .chart-legend-placeholder > button {
@@ -222,7 +222,7 @@
   padding: var(--space-1);
   color: var(--treemap-label);
   font-size: var(--font-size-caption);
-  line-height: 1.15;
+  line-height: var(--line-height-115);
   text-align: center;
   cursor: pointer;
   overflow: hidden;
@@ -242,7 +242,7 @@
 
 .value-treemap__probe--tile {
   font-size: var(--font-size-caption);
-  line-height: 1.15;
+  line-height: var(--line-height-115);
 }
 
 .value-treemap__probe--header {

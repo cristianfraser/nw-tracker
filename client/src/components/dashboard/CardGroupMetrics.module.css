@@ -12,9 +12,9 @@
   justify-content: space-between;
   gap: var(--space-4);
   /* A whole pixel, past its numbers' 15.5 (see base.css `h2`). */
-  min-height: 1rem;
+  min-height: var(--line-height-row);
   /* The figures are smaller than the row: a line box as tall as it centres them in it. */
-  line-height: 1rem;
+  line-height: var(--line-height-row);
 }
 
 /* Lifetime total row: present but visually secondary to the period rows above it. */
@@ -96,7 +96,7 @@
 
 .deltaGlyph {
   font-size: var(--font-size-55);
-  line-height: 1;
+  line-height: var(--line-height-1);
 }
 
 /* Invisible ▲/▼ slot so empty "—" lines up with populated Δ rows. */
@@ -149,7 +149,7 @@
 .root .chip {
   font-size: calc(var(--font-size-card-meta) * 0.81);
   /* Its own line, not the row's tall one: the pill hugs its text. */
-  line-height: 1.15;
+  line-height: var(--line-height-115);
 }
 
 .root .both > .chip {
@@ -188,7 +188,7 @@
 
 .chipArrow {
   font-size: 0.6em;
-  line-height: 1;
+  line-height: var(--line-height-1);
   align-self: center;
 }
 
@@ -198,8 +198,8 @@
   align-items: baseline;
   gap: var(--space-3);
   /* The desktop metric row's height (`.row`): a re-layout, not a restyle. */
-  min-height: 1rem;
-  line-height: 1rem;
+  min-height: var(--line-height-row);
+  line-height: var(--line-height-row);
 }
 
 /* The change at the card's right edge, like desktop's P/L column. */

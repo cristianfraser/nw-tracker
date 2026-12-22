@@ -38,7 +38,7 @@
   min-width: 0;
   padding: var(--space-5) 0;
   font-size: var(--font-size-card-meta);
-  line-height: 1.3;
+  line-height: var(--line-height-snug);
 }
 
 .rail > h2 {
@@ -232,7 +232,7 @@
   place-items: center;
   width: 1em;
   height: 1em;
-  line-height: 1;
+  line-height: var(--line-height-1);
   color: var(--muted);
   transition: transform 120ms var(--ease-out);
 }

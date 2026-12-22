@@ -113,7 +113,7 @@
   margin: var(--space-5) 0 0;
   max-width: 40rem;
   font-size: var(--font-size-prose-sm);
-  line-height: 1.4;
+  line-height: var(--line-height-normal);
 }
 
 @container tax-residency (max-width: 34rem) {
