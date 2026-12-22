@@ -130,7 +130,7 @@
   justify-content: flex-start;
   min-width: 0;
   aspect-ratio: 1.25;
-  padding: var(--space-1) 4px;
+  padding: var(--space-1) var(--space-2);
   overflow: hidden;
   border: 1px solid transparent;
   border-radius: 3px;
