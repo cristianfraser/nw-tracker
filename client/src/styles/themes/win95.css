@@ -17,6 +17,8 @@
   --w95-face: #c0c0c0;
   --w95-hi: #fff;
   --w95-light: #dfdfdf;
+  /* The raised button of a drop-down: a select's, and a date field's opener. */
+  --w95-drop-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='17' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v17H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v16H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v15H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v14H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v13H2z'/%3E%3Cpath d='M4 7h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E");
   --w95-shade: #808080;
   --w95-dark: #000;
   --w95-navy: #000080;
@@ -728,7 +730,7 @@
   border: 0;
   border-radius: 0;
   text-indent: 1px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='17' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v17H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v16H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v15H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v14H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v13H2z'/%3E%3Cpath d='M4 7h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E") right 2px center no-repeat, var(--w95-select-mark, linear-gradient(#0000, #0000)) left 3px top 3px / calc(100% - 22px) calc(100% - 6px) no-repeat #fff;
+  background: var(--w95-drop-arrow) right 2px center no-repeat, var(--w95-select-mark, linear-gradient(#0000, #0000)) left 3px top 3px / calc(100% - 22px) calc(100% - 6px) no-repeat #fff;
   color: #000;
   box-shadow: var(--w95-field);
 }
@@ -759,7 +761,7 @@
   height: 17px;
   margin: -2px -2px -2px 2px;
   padding: 0;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='17' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v17H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v16H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v15H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v14H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v13H2z'/%3E%3Cpath d='M4 7h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E") center no-repeat;
+  background: var(--w95-drop-arrow) center no-repeat;
 }
 
 :root[data-theme="win95"] input::file-selector-button {
