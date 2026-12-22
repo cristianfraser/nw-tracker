@@ -1,36 +1,43 @@
 import type { ThemeOverrides } from "@crfrsr/core";
 
 /**
- * Maps nw-tracker's existing design tokens (see styles/tokens.css) onto the
- * @crfrsr/ui `--crfrsr-*` contract, so design-system components match the app.
+ * Maps nw-tracker's design tokens (see styles/tokens.css) onto the @crfrsr/ui `--crfrsr-*`
+ * contract, so design-system components match the app. Every colour and radius is a `var()` of an
+ * app token: the library writes these inline on `<html>`, where no stylesheet can override them,
+ * so an app theme (styles/themes/) restyles the library by redefining the app token.
  *
- * nw-tracker is a single dark theme, so the same palette is used for both modes.
+ * The same palette serves both library modes: an app theme is not a library mode.
  */
 const palette = {
-  primary: "#2b74c7", // darker than --accent so white text keeps ≥4.5:1 contrast
-  primaryDark: "#2563a8", // --accent-dim (hover)
-  textOnPrimary: "#ffffff",
-  secondary: "#8b98a8", // --muted
-  background: "#0c0f14", // --bg
-  surface: "#141a22", // --surface
-  surfaceHover: "#1c2430", // --surface2
-  text: "#e8edf4", // --text
-  textSecondary: "#8b98a8", // --muted
-  textDisabled: "#5b6675", // dimmed --muted (placeholders, disabled text)
-  border: "#2a3544", // --border
-  divider: "#2a3544", // --border (also secondary-button hover)
-  focusRing: "#3d9cf9", // --accent
-  success: "#34d399", // --positive
-  error: "#f87171", // --negative
-  overlay: "rgb(0 0 0 / 0.7)",
+  primary: "var(--btn-primary-bg)",
+  primaryDark: "var(--btn-primary-bg-hover)", // hover
+  textOnPrimary: "var(--btn-primary-text)",
+  secondary: "var(--muted)",
+  background: "var(--bg)",
+  surface: "var(--surface)",
+  surfaceHover: "var(--surface2)",
+  text: "var(--text)",
+  textSecondary: "var(--muted)",
+  textDisabled: "var(--text-disabled)", // placeholders, disabled text
+  border: "var(--border)",
+  divider: "var(--border)", // also secondary-button hover
+  focusRing: "var(--accent)",
+  success: "var(--positive)",
+  error: "var(--negative)",
+  warning: "var(--warning)",
+  overlay: "var(--scrim)",
 } as const;
 
 export const nwTrackerTheme: ThemeOverrides = {
   colors: { light: palette, dark: palette },
   typography: {
-    fontFamily: { base: '"DM Sans", "DM Sans Fallback", system-ui, sans-serif' },
+    fontFamily: { base: "var(--font-sans)" },
   },
-  radius: { lg: "5px" }, // --card-radius
+  radius: {
+    sm: "var(--control-radius-sm)",
+    md: "var(--control-radius-md)",
+    lg: "var(--control-radius-lg)",
+  },
   // The library's spacing steps on the app's scale, so its controls re-space with everything else.
   spacing: {
     "2xs": "var(--space-1)",

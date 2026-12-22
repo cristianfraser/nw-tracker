@@ -29,7 +29,7 @@ void waitForSidebarNav(queryClient, BOOT_NAV_WAIT_MS).then(() => {
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <AppErrorBoundary>
-        <ThemeProvider theme={nwTrackerTheme} skipBodyFontFamily>
+        <ThemeProvider theme={nwTrackerTheme} skipBodyFontFamily skipBodyColors>
           <QueryClientProvider client={queryClient}>
             <BrowserRouter
               future={{
