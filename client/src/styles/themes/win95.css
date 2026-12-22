@@ -329,6 +329,15 @@
   --ticker-glitch-nudge: 5 10;
   --ticker-glitch-missing: 40 80;
   --ticker-glitch-frame-ms: 70;
+  /* The big desktop keeps the small one's bar, across the content with its strip reserved. The
+     dashboard's stacks start under it, the rail still as far below the main one. */
+  --wide-ticker-strip: var(--market-ticker-height);
+  --wide-ticker-left: var(--sidebar-w);
+  --wide-ticker-right: auto;
+  --wide-ticker-width: calc(var(--page-w) - var(--sidebar-w));
+  --wide-ticker-margin-top: var(--space-6);
+  --wide-ticker-main-top: 0px;
+  --wide-ticker-rail-top: calc(var(--market-ticker-height) + 1px + var(--space-4) - 1.3125rem);
 
   /* World clocks: pixel faces, and a closed market in the disabled look (grey over a white offset) */
   --clock-face: pixel;

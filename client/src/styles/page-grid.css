@@ -121,7 +121,7 @@
      + 4) = 113px — the rail starts 39px lower, below the ticker. */
   .page-main {
     grid-column: 1 / span 8;
-    padding-top: 1.3125rem;
+    padding-top: var(--wide-ticker-main-top, 1.3125rem);
   }
 
   /* The rail is one column of full-width tiles, not a subgrid: it is the size container the
@@ -142,7 +142,7 @@
     padding-left: var(--margin-inline);
     /* The ticker covers the content's last 8 columns at the top (shell.css) and the content
        reserves no strip for it on this tier: the rail starts below it and its bottom border. */
-    padding-top: calc(var(--market-ticker-height) + 1px + var(--space-4));
+    padding-top: var(--wide-ticker-rail-top, calc(var(--market-ticker-height) + 1px + var(--space-4)));
     grid-template-columns: minmax(0, 1fr);
     container-type: inline-size;
     container-name: rail;
