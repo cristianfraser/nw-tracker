@@ -5,6 +5,7 @@ import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { useTranslation } from "../../i18n";
 import { useDashboardClocks } from "../../queries/hooks";
 import type { ClockFace, ClockHands } from "../../dashboardClocks";
+import { pixelClockFace, pixelPath, useClockFaceStyle, type PixelFaceKind } from "../../pixelClock";
 import type { DashboardClockDto } from "../../types";
 import { useMinuteNow } from "../../useMinuteNow";
 import { AppMarquee, MarqueeSlot, useInSpareMarqueeCopy } from "../layout/AppMarquee";
@@ -27,7 +28,7 @@ export function DashboardClocks({ variant }: { variant: "row" | "line" }) {
   if (isPending) {
     const standIn = (
       <span className={cn(styles.clock, styles.standIn)}>
-        <ClockBody label="—" time="00:00" half={null} hands={{ hour: 0, minute: 0 }} offset="" />
+        <ClockBody kind={variant === "row" ? "well" : "ring"} label="—" time="00:00" half={null} hands={{ hour: 0, minute: 0 }} offset="" />
       </span>
     );
     return variant === "row" ? (
@@ -47,7 +48,7 @@ export function DashboardClocks({ variant }: { variant: "row" | "line" }) {
   return (
     <ul className={cn(styles.clocks, styles.row)} aria-label={t("dashboard.clocks.title")}>
       {clocks.map((c) => (
-        <DashboardClock key={c.id} clock={c} now={now} />
+        <DashboardClock key={c.id} clock={c} now={now} kind="well" />
       ))}
     </ul>
   );
@@ -91,7 +92,7 @@ function ClockLine({ clocks, now }: { clocks: DashboardClockDto[]; now: Date }) 
           const face = clockFace(c, now, clockFormat);
           return (
             <span key={c.id} className={styles.clock}>
-              <ClockBody label={face.label} time={WIDEST_TIME} half={face.half} hands={face.hands} offset="" />
+              <ClockBody kind="ring" label={face.label} time={WIDEST_TIME} half={face.half} hands={face.hands} offset="" />
             </span>
           );
         })}
@@ -99,13 +100,13 @@ function ClockLine({ clocks, now }: { clocks: DashboardClockDto[]; now: Date }) 
       {fits ? (
         <ul className={cn(styles.clocks, styles.lineParts)}>
           {clocks.map((c) => (
-            <DashboardClock key={c.id} clock={c} now={now} />
+            <DashboardClock key={c.id} clock={c} now={now} kind="ring" />
           ))}
         </ul>
       ) : (
         <AppMarquee speed={CLOCK_MARQUEE_SPEED} className={styles.lineMarquee}>
           {clocks.map((c) => (
-            <DashboardClock key={c.id} clock={c} now={now} as="span" />
+            <DashboardClock key={c.id} clock={c} now={now} kind="ring" as="span" />
           ))}
         </AppMarquee>
       )}
@@ -120,7 +121,7 @@ const CLOCK_MARQUEE_SPEED = 20;
 /** A time at its widest: the digits are monospace, so any 24-hour time, or a 12-hour one from 10:00. */
 const WIDEST_TIME = "00:00";
 
-function DashboardClock({ clock, now, as: Item = "li" }: { clock: DashboardClockDto; now: Date; as?: "li" | "span" }) {
+function DashboardClock({ clock, now, kind, as: Item = "li" }: { clock: DashboardClockDto; now: Date; kind: PixelFaceKind; as?: "li" | "span" }) {
   const { t } = useTranslation();
   const { clockFormat } = useDisplayPreferences();
   const face = clockFace(clock, now, clockFormat);
@@ -129,6 +130,7 @@ function DashboardClock({ clock, now, as: Item = "li" }: { clock: DashboardClock
   // A clock's reading for a screen reader: the city, its offset and time, then (described) the tooltip.
   const body = (
     <ClockBody
+      kind={kind}
       label={face.label}
       time={face.time}
       half={face.half}
@@ -164,6 +166,7 @@ function DashboardClock({ clock, now, as: Item = "li" }: { clock: DashboardClock
  * root element, so it can be a tooltip's trigger.
  */
 function ClockBody({
+  kind,
   label,
   time,
   half,
@@ -171,7 +174,7 @@ function ClockBody({
   offset,
   slot = false,
   ...trigger
-}: Pick<ClockFace, "label" | "time" | "half" | "hands" | "offset"> & { slot?: boolean } & Omit<ComponentPropsWithRef<"span">, "slot">) {
+}: Pick<ClockFace, "label" | "time" | "half" | "hands" | "offset"> & { kind: PixelFaceKind; slot?: boolean } & Omit<ComponentPropsWithRef<"span">, "slot">) {
   const { t } = useTranslation();
   const reading = (
     <span className={cn("mono", styles.time)}>
@@ -181,7 +184,7 @@ function ClockBody({
   );
   return (
     <span {...trigger} className={styles.face}>
-      <AnalogFace hands={hands} />
+      <AnalogFace hands={hands} kind={kind} />
       <span className={styles.reading}>
         <span className={styles.head}>
           <span className={styles.city}>{label}</span>
@@ -210,14 +213,36 @@ function BlinkingTime({ time }: { time: string }) {
   );
 }
 
-/** A small analog face beside the digits: the hour and minute hands of the clock's wall time. */
-function AnalogFace({ hands }: { hands: ClockHands }) {
+/**
+ * A small analog face beside the digits: the hour and minute hands of the clock's wall time.
+ * `kind`: which pixel face a theme that asks for one draws here (the row's or the phone line's).
+ */
+function AnalogFace({ hands, kind }: { hands: ClockHands; kind: PixelFaceKind }) {
+  if (useClockFaceStyle() === "pixel") return <PixelAnalogFace hands={hands} kind={kind} />;
   return (
     <svg className={styles.analog} viewBox="-12 -12 24 24" aria-hidden="true">
       <circle r="11" className={styles.analogRim} />
       <line y2="-3.8" transform={`rotate(${hands.hour})`} className={styles.analogHand} />
       <line y2="-7.5" transform={`rotate(${hands.minute})`} className={styles.analogHand} />
       <circle r="1.1" className={styles.analogHub} />
+    </svg>
+  );
+}
+
+/** The face drawn pixel by pixel, at exactly its own size in CSS px. */
+function PixelAnalogFace({ hands, kind }: { hands: ClockHands; kind: PixelFaceKind }) {
+  const face = pixelClockFace(kind, hands);
+  return (
+    <svg
+      className={cn(styles.pixel, kind === "well" ? styles.pixelWell : styles.pixelRing)}
+      width={face.size}
+      height={face.size}
+      viewBox={`0 0 ${face.size} ${face.size}`}
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      <path d={pixelPath(face.minor)} className={styles.pixelMinor} />
+      <path d={pixelPath([...face.marks, ...face.minuteHand, ...face.hourHand, ...face.hub])} className={styles.pixelInk} />
     </svg>
   );
 }

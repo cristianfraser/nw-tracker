@@ -301,6 +301,11 @@
  *               and doubles the next; --ticker-glitch-nudge / -missing (`on` | `off`) put it a pixel
  *               off or blank for --ticker-glitch-frame-ms. Each drop or glitch waits a random
  *               --ticker-glitch-min-s .. --ticker-glitch-max-s
+ *   clocks      --clock-face (a trait, read by code: `smooth` | `pixel`, a sunken well on the
+ *               dashboard row and a ring on the phone line, drawn pixel by pixel); pixel only:
+ *               --clock-pixel-ink --clock-pixel-minor --clock-well-bg --clock-well-shadow; a closed
+ *               market: --clock-closed-opacity --clock-closed-ink --clock-closed-shadow (the text's)
+ *               --clock-closed-face-filter (the ring's) --clock-closed-well-bg
  *   progress    --track-shadow --progress-fill
  *   ranges      --range-bg --range-border (a span of days: the calendar's bands, the upcoming ruler's bars)
  *               --range-lit-bg (a ruler bar under the pointer, or whose row is lit)

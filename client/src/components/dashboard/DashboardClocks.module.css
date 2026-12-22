@@ -18,8 +18,12 @@
   visibility: hidden;
 }
 
+/* A theme may paint a closed market instead of fading it: `--clock-closed-*`, unset here (each
+   text then keeps its own colour). */
 .dimmed {
-  opacity: max(var(--dim-floor, 0), 0.42);
+  --clock-label: var(--clock-closed-ink);
+  opacity: var(--clock-closed-opacity, max(var(--dim-floor, 0), 0.42));
+  text-shadow: var(--clock-closed-shadow, none);
 }
 
 .face {
@@ -52,6 +56,46 @@
   fill: var(--text);
 }
 
+/* The pixel faces (`--clock-face: pixel`): one SVG unit is one CSS px; the well's ground and bevel
+   are the theme's. */
+.pixel {
+  flex: none;
+}
+
+.pixelWell {
+  width: 31px;
+  height: 31px;
+  background: var(--clock-well-bg);
+  box-shadow: var(--clock-well-shadow);
+}
+
+.pixelRing {
+  width: 11px;
+  height: 11px;
+  overflow: visible;
+}
+
+.pixelInk {
+  fill: var(--clock-pixel-ink);
+}
+
+.pixelMinor {
+  fill: var(--clock-pixel-minor);
+}
+
+.dimmed .pixelInk,
+.dimmed .pixelMinor {
+  fill: var(--clock-closed-ink);
+}
+
+.dimmed .pixelWell {
+  background: var(--clock-closed-well-bg);
+}
+
+.dimmed .pixelRing {
+  filter: var(--clock-closed-face-filter);
+}
+
 .reading {
   display: inline-flex;
   min-width: 0;
@@ -63,12 +107,12 @@
 }
 
 .city {
-  color: var(--muted);
+  color: var(--clock-label, var(--muted));
   white-space: nowrap;
 }
 
 .time {
-  color: var(--text);
+  color: var(--clock-label, var(--text));
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -95,7 +139,7 @@
   margin-left: 0.2em;
   font-size: var(--font-size-em, 0.5em);
   font-weight: 500;
-  color: var(--muted);
+  color: var(--clock-label, var(--muted));
 }
 
 .head {
@@ -233,5 +277,5 @@
   max-width: 12em;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--text);
+  color: var(--clock-label, var(--text));
 }
