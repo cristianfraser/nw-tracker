@@ -338,6 +338,7 @@
   gap: var(--space-1);
   padding: var(--space-1);
   color: var(--heatmap-cell-ink, var(--treemap-label));
+  text-shadow: var(--heatmap-cell-halo, none);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-115);
   text-align: center;
@@ -421,6 +422,7 @@
   padding: 0 var(--space-3);
   box-sizing: border-box;
   color: var(--heatmap-cell-ink, var(--treemap-label));
+  text-shadow: var(--heatmap-cell-halo, none);
   font-size: var(--font-size-card-meta);
   font-weight: 600;
   cursor: pointer;

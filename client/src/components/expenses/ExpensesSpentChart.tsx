@@ -216,7 +216,7 @@ export function ExpensesSpentChart({
                   y={0}
                   width={Math.max(w, 0.8)}
                   height={10}
-                  fill={`var(--heat-${d.level}, var(--accent))`}
+                  fill={`var(--chart-heat-fill-${d.level}, var(--heat-${d.level}, var(--accent)))`}
                   fillOpacity={LEVEL_OPACITY[d.level]}
                   onClick={pickable ? () => onDay(d.day) : undefined}
                 >

@@ -327,6 +327,7 @@
  *               to bottom, in the order of `holidayStyle.ts`)
  *   heat        --heat-0 .. --heat-4 (a day's spending: the calendar's cells, the chart's day strip)
  *               --heat-strong-text (on steps 3 and 4); --chart-heat-1 .. --chart-heat-4 (the strip's opacities)
+ *               --chart-heat-fill-1 .. -4 (its colours, where a step's --heat is no plain colour)
  *   line boxes  --line-height-body --line-height-heading --line-height-h2 --line-height-1 --line-height-110
  *               --line-height-115 --line-height-tight --line-height-125 --line-height-snug --line-height-135
  *               --line-height-normal --line-height-145 --line-height-relaxed --line-height-155 --line-height-row
@@ -341,7 +342,8 @@
  *               --chart-grid --chart-grid-dash --chart-grid-opacity --chart-grid-vertical (a `display`)
  *               --chart-cursor --chart-ref-line --chart-band-bg --series-total
  *               marks: --chart-mark-stroke --chart-mark-stroke-width --chart-area-opacity --chart-area-edge
- *               (a `display`) --chart-line-width --chart-dot-fill --chart-dot-ring --chart-dot-stroke-width
+ *               (a `display`) --chart-line-width --chart-line-opacity (a companion or reference line's)
+ *               --chart-dot-fill --chart-dot-ring --chart-dot-stroke-width
  *               --chart-stripe-a --chart-stripe-b (yearly area fills) --chart-spark-area
  *               text: --chart-font-size --chart-font-size-sm (px)
  *               legend: --chart-legend-text --chart-legend-text-strong --chart-legend-font-size
@@ -356,15 +358,17 @@
  *               series, one colour per meaning on every chart, row and swatch (`SeriesToken`, chartTheme.tsx;
  *               each site's own while unset): --series-total --series-real-estate --series-retirement
  *               --series-brokerage --series-cash --series-liabilities --series-crypto --series-invested
- *               --series-income --series-expense --series-deposit --series-pl --series-net-worth-change
+ *               --series-invested-text (its figures) --series-income --series-expense --series-deposit
+ *               --series-pl --series-net-worth-change
  *               --series-gain --series-loss (marks; the figures' text keeps --positive / --negative)
  *               --series-neutral --series-period (the year-to-date area's line and swatch; its fill is
  *               --chart-stripe-a / -b) --series-ath --series-billed --series-billed-installments
  *               --series-billed-other --series-installment-debt --series-projected
  *               --series-projected-nominal --series-withdrawal; --series-cat-1 .. --series-cat-11, the
  *               ramp for series that only differ (6 its grey, 11 never a line)
- *               heat cells (value map, watchlist): --heatmap-gain-1 .. -4 and --heatmap-loss-1 .. -4, weak
- *               to strong, each any `background`, and its text's --heatmap-gain-1-ink …; unset, a blend
+ *               heat cells (value map, watchlist): --heatmap-flat, --heatmap-gain-1 .. -4 and --heatmap-loss-1 .. -4, weak
+ *               to strong, each any `background`, and its text's --heatmap-gain-1-ink … and
+ *               --heatmap-gain-1-halo … (a `text-shadow`); unset, a blend
  *               from --treemap-neutral to --treemap-up / -down, which the hand-drawn styles always use
  *               trait, read by code: --data-colors (`own` | `vga16`: an entity's and a category's stored
  *               colour becomes its nearest VGA one, siblings kept apart; `dataColors.ts`)

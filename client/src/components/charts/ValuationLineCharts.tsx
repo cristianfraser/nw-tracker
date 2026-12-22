@@ -465,7 +465,7 @@ export function LineChartPanel({
   hideLegend = false,
   loading,
 }: BlockProps) {
-  useChartTheme(); // the axis gutter and tick sizes follow the theme
+  const chartTheme = useChartTheme(); // the axis gutter and tick sizes follow the theme too
   const timeRange = timeRangeProp ?? "total";
   const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
   // Holding Cmd (Ctrl off a Mac) turns hover highlighting off, so lines can be read side by side:
@@ -777,7 +777,7 @@ export function LineChartPanel({
                       : isThinDerivedLine
                         ? 0.8
                         : 1;
-                const strokeOpacity = dimOthers ? DIM_LINE_OPACITY : baseOpacity;
+                const strokeOpacity = dimOthers ? DIM_LINE_OPACITY : (chartTheme.lineOpacity ?? baseOpacity);
                 const isHi = focusColorIndex != null && s.colorIndex === focusColorIndex;
                 const strokeWidth = isHi ? Math.max(baseW * 1.35, baseW + 0.85) : baseW;
                 return (

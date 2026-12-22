@@ -82,7 +82,7 @@ export function RealEstateGroupValueChart({ summed, unit, w, h }: { summed: Real
         <polygon key={l.accountId} points={pointsAttr(l.area)} style={{ fill: colorOf.get(l.accountId) ?? "var(--series-primary, var(--accent))" }} className="chart-mark" fillOpacity="var(--chart-area-opacity, 0.45)" />
       ))}
       <polyline points={pointsAttr(valueLine)} fill="none" style={{ stroke: MARK_FILL.muted }} strokeWidth="var(--chart-line-width, 1)" strokeDasharray="3 3" />
-      <polyline points={pointsAttr(line("deposited"))} fill="none" style={{ stroke: MARK_FILL.muted }} strokeWidth="var(--chart-line-width, 1)" strokeOpacity={0.7} />
+      <polyline points={pointsAttr(line("deposited"))} fill="none" style={{ stroke: MARK_FILL.muted }} strokeWidth="var(--chart-line-width, 1)" strokeOpacity="var(--chart-line-opacity, 0.7)" />
       <polyline points={pointsAttr(equityLine)} fill="none" style={{ stroke: "var(--text)" }} strokeWidth="var(--chart-line-width, 1.5)" strokeLinejoin="round" />
       <circle cx={xs[n - 1]} cy={y(last.equity)} r={2.6} style={{ fill: "var(--text)" }} />
       {labels.map((l) => (

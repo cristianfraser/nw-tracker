@@ -275,7 +275,7 @@ export function DeptoPaymentsList({
                 block ? (
                   <span className={styles.irr}>
                     {irr(block.totals.prepaid_irr_pct, "var(--depto-prepaid)", block.totals.irr_annualized)}
-                    {irr(block.totals.invested_irr_pct, "var(--depto-invested)", block.totals.irr_annualized)}
+                    {irr(block.totals.invested_irr_pct, "var(--series-invested-text, var(--depto-invested))", block.totals.irr_annualized)}
                   </span>
                 ) : null
               }

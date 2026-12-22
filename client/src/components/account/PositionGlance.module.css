@@ -116,12 +116,12 @@
 
 /* The line where the account held no shares: the same stroke, faint (the held stretches redraw over it). */
 .sparkLineUnheld {
-  stroke-opacity: 0.3;
+  stroke-opacity: max(var(--dim-floor, 0), 0.3);
 }
 
 .sparkCost {
   stroke: var(--chart-ref-line, var(--muted));
-  stroke-opacity: 0.6;
+  stroke-opacity: var(--chart-line-opacity, 0.6);
   stroke-dasharray: 2 3;
 }
 

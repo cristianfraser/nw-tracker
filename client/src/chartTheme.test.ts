@@ -41,16 +41,17 @@ describe("a colour derived from a token's", () => {
 });
 
 describe("heatmapCellVars", () => {
-  it("steps a strength by its size, never to a step zero", () => {
+  it("steps a strength by its size, and next to nothing is flat", () => {
     const cell = (n: number) => (heatmapCellVars(n) as Record<string, string>)["--heatmap-cell"];
-    expect([0.01, 0.25, 0.26, 1, -1, -0.01].map(cell)).toEqual([
+    expect([0.04, 0.25, 0.26, 1, -1, -0.04, 0.01, 0].map(cell)).toEqual([
       "var(--heatmap-gain-1)",
       "var(--heatmap-gain-1)",
       "var(--heatmap-gain-2)",
       "var(--heatmap-gain-4)",
       "var(--heatmap-loss-4)",
       "var(--heatmap-loss-1)",
+      "var(--heatmap-flat)",
+      "var(--heatmap-flat)",
     ]);
-    expect(heatmapCellVars(0)).toEqual({});
   });
 });

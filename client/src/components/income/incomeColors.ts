@@ -24,12 +24,12 @@ export const PAYROLL_STACK: readonly { field: PayrollBreakdownField; color: stri
   { field: "net", color: seriesColor("income", "#22c55e") },
   { field: "pension", color: seriesColor("cat-1", "#3b82f6") },
   { field: "retirement_401k", color: seriesColor("cat-10", "#2563eb") },
-  { field: "voluntary_pension", color: seriesColor("cat-11", "#60a5fa") },
+  { field: "voluntary_pension", color: seriesColor("cat-7", "#60a5fa") },
   { field: "hsa", color: seriesColor("cat-7", "#0ea5e9") },
   { field: "unemployment", color: seriesColor("cat-3", "#818cf8") },
   // Not amber: amber is severance, which a payslip's net pay can be.
   { field: "pension_commission", color: seriesColor("cat-5", "#f472b6") },
-  { field: "health", color: seriesColor("cat-4", "#14b8a6") },
+  { field: "health", color: seriesColor("cat-11", "#14b8a6") },
   // Not orange: too close to severance's amber.
   { field: "social_security_medicare", color: seriesColor("cat-9", "#c026d3") },
   { field: "income_tax", color: seriesColor("cat-8", "#ef4444") },

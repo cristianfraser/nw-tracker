@@ -31,8 +31,9 @@ export type ChartTheme = {
   fontFamily: string;
   /** `--chart-bg` or `--chart-frame` is set: the plot area gets a box (`PlotFrame`). */
   plotBox: boolean;
-  /** `--chart-area-opacity` / `--chart-line-width`; null = each series' own. */
+  /** `--chart-area-opacity` / `--chart-line-opacity` / `--chart-line-width`; null = each series' own. */
   areaOpacity: number | null;
+  lineOpacity: number | null;
   lineWidth: number | null;
   curve: ChartCurve;
   animation: boolean;
@@ -54,6 +55,7 @@ export function readChartTheme(get: TraitReader): ChartTheme {
     fontFamily: read("--chart-font") || read("--font-figures"),
     plotBox: read("--chart-bg") !== "" || read("--chart-frame") !== "",
     areaOpacity: numberToken("--chart-area-opacity", read("--chart-area-opacity"), ""),
+    lineOpacity: numberToken("--chart-line-opacity", read("--chart-line-opacity"), ""),
     lineWidth: numberToken("--chart-line-width", read("--chart-line-width"), ""),
     curve: oneOf("--chart-curve", read("--chart-curve"), ["smooth", "linear", "step"]),
     animation: oneOf("--chart-animation", read("--chart-animation"), ["on", "off"]) === "on",
@@ -178,15 +180,22 @@ export function entityCss(colorRgb: string, own = `rgb(${colorRgb})`): string {
 }
 
 const HEATMAP_STEPS = 4;
+/** Under this a move is no move: the flat cell. */
+const HEATMAP_FLAT = 0.03;
 
 /**
  * A heat cell's step from its signed strength in [-1, 1]: `--heatmap-gain-1` … `-4`, or loss, with
- * its text's colour. Unset, the cell keeps the site's own blend (`var(--heatmap-cell, …)`).
+ * its text's colour and shadow; next to nothing is `--heatmap-flat`. Unset, the cell keeps the
+ * site's own blend (`var(--heatmap-cell, …)`).
  */
 export function heatmapCellVars(strength: number): CSSProperties {
-  if (strength === 0) return {};
+  if (Math.abs(strength) < HEATMAP_FLAT) return { "--heatmap-cell": "var(--heatmap-flat)" } as CSSProperties;
   const step = `--heatmap-${strength > 0 ? "gain" : "loss"}-${Math.ceil(Math.min(1, Math.abs(strength)) * HEATMAP_STEPS)}`;
-  return { "--heatmap-cell": `var(${step})`, "--heatmap-cell-ink": `var(${step}-ink)` } as CSSProperties;
+  return {
+    "--heatmap-cell": `var(${step})`,
+    "--heatmap-cell-ink": `var(${step}-ink)`,
+    "--heatmap-cell-halo": `var(${step}-halo)`,
+  } as CSSProperties;
 }
 
 /** A `<CartesianGrid>`'s paint: dashes, colour and opacity, each a token over the chart's own. */

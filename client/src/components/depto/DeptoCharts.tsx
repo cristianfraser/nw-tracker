@@ -153,7 +153,7 @@ export function ValueChart({
       ))}
       <polygon points={pointsAttr(band)} className="chart-mark" style={{ fill: MARK_FILL.debt }} opacity="var(--chart-area-opacity, 0.08)" />
       <polyline points={pointsAttr(valueLine)} fill="none" style={{ stroke: MARK_FILL.muted }} strokeWidth="var(--chart-line-width, 1)" strokeDasharray="3 3" />
-      <polyline points={pointsAttr(line("deposited"))} fill="none" style={{ stroke: MARK_FILL.muted }} strokeWidth="var(--chart-line-width, 1)" strokeOpacity={0.7} />
+      <polyline points={pointsAttr(line("deposited"))} fill="none" style={{ stroke: MARK_FILL.muted }} strokeWidth="var(--chart-line-width, 1)" strokeOpacity="var(--chart-line-opacity, 0.7)" />
       <polyline points={pointsAttr(equityLine)} fill="none" style={{ stroke: TONE_FILL.acc }} strokeWidth="var(--chart-line-width, 1.7)" strokeLinejoin="round" />
       <circle cx={x(dayNumber(last.date))} cy={y(last.equity)} r={2.6} style={{ fill: TONE_FILL.acc }} />
       {labels.map((l) => (
@@ -475,7 +475,7 @@ export function CostChart({ cost, unit, w, h }: { cost: Omit<DeptoCostBandDto, "
           </g>
         );
       })}
-      <line x1={ml} x2={w - mr} y1={mid + 0.5} y2={mid + 0.5} style={{ stroke: MARK_FILL.muted }} strokeOpacity={0.6} />
+      <line x1={ml} x2={w - mr} y1={mid + 0.5} y2={mid + 0.5} style={{ stroke: MARK_FILL.muted }} strokeOpacity="var(--chart-line-opacity, 0.6)" />
       {ticks.map((t) => (
         <g key={t.month}>
           <text x={ml + slot * (t.index + 0.5)} y={h - mb + 25} textAnchor="middle">

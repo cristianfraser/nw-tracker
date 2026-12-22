@@ -62,11 +62,11 @@ const GREY_CHROMA = 0.035;
 const GREY_FADE = 0.02;
 /** Lightness separates the two steps of a hue (navy, blue), and matters less than the hue. */
 const LIGHTNESS_WEIGHT = 0.5;
-/** A slot whose hue a sibling already has in its other step: taken only when nothing else is near. */
-const HUE_TWIN_COST = 0.3;
+/** Added for a slot whose hue a sibling already has in its other step. */
+const HUE_TWIN_COST = 0.1;
 /** Over any distance: a slot is used again only when every one is taken, and never beside itself. */
-const USED_COST = 10;
-const NEIGHBOUR_COST = 5;
+const USED_COST = 20;
+const NEIGHBOUR_COST = 10;
 
 const SLOT_LOOKS = VGA_DATA_COLORS.map((c) => lookOf(c.slice(1)));
 const HUE_TWINS: Partial<Record<VgaDataColor, VgaDataColor>> = {
@@ -78,47 +78,74 @@ const HUE_TWINS: Partial<Record<VgaDataColor, VgaDataColor>> = {
   "#ff00ff": "#800080",
 };
 
-function distance(x: Look, y: Look): number {
-  return Math.hypot(x.a - y.a, x.b - y.b, LIGHTNESS_WEIGHT * (x.lightness - y.lightness));
+/** Squared, so that a palette too small for everybody costs each a little and nobody a lot. */
+function mismatch(x: Look, y: Look): number {
+  return (x.a - y.a) ** 2 + (x.b - y.b) ** 2 + (LIGHTNESS_WEIGHT * (x.lightness - y.lightness)) ** 2;
+}
+
+/** What giving `slot` to member `i` costs beside the slots its siblings have. */
+function costAt(looks: readonly Look[], slots: readonly (number | null)[], i: number, slot: number): number {
+  let cost = mismatch(looks[i]!, SLOT_LOOKS[slot]!);
+  const twin = HUE_TWINS[VGA_DATA_COLORS[slot]!];
+  slots.forEach((other, j) => {
+    if (other == null || j === i) return;
+    if (other === slot) cost += USED_COST + (Math.abs(i - j) === 1 ? NEIGHBOUR_COST : 0);
+    else if (VGA_DATA_COLORS[other] === twin) cost += HUE_TWIN_COST;
+  });
+  return cost;
 }
 
 /**
  * Each colour's VGA colour. A family is the colours one chart shows side by side (a group's
  * children, the category catalogue), in their order: its members get different colours while the
- * ten last, the closest match first, and past ten no two neighbours share one. A colour keeps what
- * an earlier family gave it, so it is the same everywhere; ties go to the earlier member, then to
- * the earlier slot. A family of one gets the nearest.
+ * ten last, and past ten no two neighbours share one. A colour keeps what an earlier family gave
+ * it, so it is the same everywhere; ties go to the earlier member, then to the earlier slot. A
+ * family of one gets the nearest.
  */
 export function assignVgaColors(families: readonly (readonly string[])[]): Map<string, VgaDataColor> {
   const out = new Map<string, VgaDataColor>();
   for (const family of families) {
     const members = [...new Set(family)];
     const looks = members.map(lookOf);
-    const pending = new Set(members.keys());
-    for (const i of pending) if (out.has(members[i]!)) pending.delete(i);
-    while (pending.size > 0) {
-      const used = new Map<VgaDataColor, number>();
-      for (const m of members) {
-        const slot = out.get(m);
-        if (slot) used.set(slot, (used.get(slot) ?? 0) + 1);
-      }
-      let best: { cost: number; member: number; slot: VgaDataColor } | null = null;
-      for (const i of pending) {
-        VGA_DATA_COLORS.forEach((slot, s) => {
-          const twin = HUE_TWINS[slot];
-          const beside = [members[i - 1], members[i + 1]].some((n) => n !== undefined && out.get(n) === slot);
-          const cost =
-            distance(looks[i]!, SLOT_LOOKS[s]!) +
-            (used.get(slot) ?? 0) * USED_COST +
-            (twin && used.has(twin) ? HUE_TWIN_COST : 0) +
-            (beside ? NEIGHBOUR_COST : 0);
-          if (!best || cost < best.cost) best = { cost, member: i, slot };
+    const slots = members.map((m) => {
+      const had = out.get(m);
+      return had ? VGA_DATA_COLORS.indexOf(had) : null;
+    });
+    const free = members.flatMap((_, i) => (slots[i] == null ? [i] : []));
+
+    // The closest match first.
+    for (let left = [...free]; left.length > 0; ) {
+      let best = { cost: Infinity, member: -1, slot: -1 };
+      for (const member of left) {
+        VGA_DATA_COLORS.forEach((_, slot) => {
+          const cost = costAt(looks, slots, member, slot);
+          if (cost < best.cost) best = { cost, member, slot };
         });
       }
-      const { member, slot } = best!;
-      out.set(members[member]!, slot);
-      pending.delete(member);
+      slots[best.member] = best.slot;
+      left = left.filter((i) => i !== best.member);
     }
+
+    // Then two trade while that brings the pair nearer: the last to choose got what was left.
+    const pairCost = (a: number, b: number) => costAt(looks, slots, a, slots[a]!) + costAt(looks, slots, b, slots[b]!);
+    const trade = (a: number, b: number) => {
+      const held = slots[a]!;
+      slots[a] = slots[b]!;
+      slots[b] = held;
+    };
+    for (let traded = true; traded; ) {
+      traded = false;
+      for (const a of free) {
+        for (const b of free) {
+          if (b <= a || slots[a] === slots[b]) continue;
+          const before = pairCost(a, b);
+          trade(a, b);
+          if (pairCost(a, b) < before - 1e-9) traded = true;
+          else trade(a, b);
+        }
+      }
+    }
+    members.forEach((m, i) => out.set(m, VGA_DATA_COLORS[slots[i]!]!));
   }
   return out;
 }
@@ -127,7 +154,7 @@ export function assignVgaColors(families: readonly (readonly string[])[]): Map<s
  * The families known so far, by source, and the colours painted so far. Only the sheet reads them:
  * a colour is registered by being painted, and the sheet hears of it before the browser paints.
  */
-const FAMILY_SOURCES = ["entities", "categories"] as const;
+const FAMILY_SOURCES = ["entities", "categories", "coverage"] as const;
 const families = new Map<(typeof FAMILY_SOURCES)[number], readonly (readonly string[])[]>();
 const painted = new Set<string>();
 const listeners = new Set<() => void>();
@@ -163,10 +190,15 @@ export function setDataColorFamilies(source: (typeof FAMILY_SOURCES)[number], co
 
 let lastCatalogue: { categories: unknown; colors: Map<string, string> } | null = null;
 
-/** Each expense category's colour, by slug; the whole catalogue is one family. The same map for the same catalogue. */
-export function categoryColorBySlug(categories: readonly { slug: string; chart_color: string }[]): Map<string, string> {
+/** Each expense category's colour, by slug; the top-level categories are one family, then their subcategories. The same map for the same catalogue. */
+export function categoryColorBySlug(
+  categories: readonly { slug: string; chart_color: string; parent_slug: string | null }[]
+): Map<string, string> {
   if (lastCatalogue?.categories !== categories) {
-    if (categories.length > 0) setDataColorFamilies("categories", [categories.map((c) => c.chart_color)]);
+    if (categories.length > 0) {
+      const level = (top: boolean) => categories.filter((c) => (c.parent_slug == null) === top).map((c) => c.chart_color);
+      setDataColorFamilies("categories", [level(true), level(false)]);
+    }
     lastCatalogue = { categories, colors: new Map(categories.map((c) => [c.slug, dataColor(c.chart_color)])) };
   }
   return lastCatalogue.colors;

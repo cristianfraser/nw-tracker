@@ -1,7 +1,7 @@
 import i18n from "./i18n";
 import { mutedPillBackgroundRgb, parseRgbTriplet } from "./chartColors";
 import { EXPENSES_FAVICON_SPEC, EXPENSES_ROUTE } from "./favicon";
-import { isFlattenedStripHub } from "./portfolioNavFromApi";
+import { isFlattenedStripHub, isLiabilityGroupNavNode } from "./portfolioNavFromApi";
 import type { NavTreeNodeDto, SidebarNavResponse } from "./types";
 import { sortNavTreeLeavesFirst, type SidebarNavMarker, type SidebarNavNode } from "./sidebarNavTree";
 import { seriesColor } from "./chartTheme";
@@ -116,14 +116,21 @@ function mapNode(dto: NavTreeNodeDto, markers = false): SidebarNavNode {
 
 /**
  * The nav tree's colours as the charts put them side by side: the dashboard's strip first (each
- * section, and the children of a hub it spreads), then every group's children, from the top down.
+ * section, and the children of a hub it spreads), then the composition's and the debts', then every
+ * group's children, from the top down.
  */
 export function entityColorFamilies(payload: SidebarNavResponse): string[][] {
   const colors = (nodes: readonly NavTreeNodeDto[]) =>
     nodes.flatMap((n) => (n.color_rgb && n.color_rgb !== "255,255,255" ? [n.color_rgb] : []));
   const spread = (nodes: readonly NavTreeNodeDto[]): NavTreeNodeDto[] =>
     nodes.flatMap((n) => (isFlattenedStripHub(n) ? [n, ...spread(n.children)] : [n]));
-  const families = [colors(spread(payload.main))];
+  const sections = spread(payload.main).filter((n) => !isFlattenedStripHub(n));
+  // The composition stacks every section's groups in one chart.
+  const composition = sections.filter((n) => !isLiabilityGroupNavNode(n)).flatMap((n) => visibleNavChildren(n.children));
+  // The upcoming payments stack the cards and the loans together.
+  const leaves = (n: NavTreeNodeDto): NavTreeNodeDto[] => (n.children.length === 0 ? [n] : n.children.flatMap(leaves));
+  const debts = payload.main.filter(isLiabilityGroupNavNode).flatMap(leaves);
+  const families = [colors(spread(payload.main)), colors(composition), colors(debts)];
   for (let level: readonly NavTreeNodeDto[] = payload.main; level.length > 0; level = level.flatMap((n) => n.children)) {
     families.push(...level.map((n) => colors(n.children)).filter((f) => f.length > 0));
   }

@@ -21,6 +21,7 @@ import { ChartEmptyState } from "./ChartEmptyState";
 import { loadableClass } from "../ui/Loadable";
 import type { CoverageAmountsBlockDto, ProportionalSeriesBlockDto, ProportionalSeriesLineDto } from "../../types";
 import { CHART_TICK_LINE_STROKE, chartGridProps, chartLegendProps, useChartTheme } from "../../chartTheme";
+import { setDataColorFamilies } from "../../dataColors";
 
 /**
  * Liabilities coverage (Pasivos): each server-built series is a reference line ÷ the total owed
@@ -87,6 +88,9 @@ export function CoverageLineChart({
   /** The amount view: its block and the unit of the payload it came in. Absent = the % view. */
   amounts?: { block: CoverageAmountsBlockDto | null | undefined; unit: ChartDisplayUnit | undefined } | null;
 }) {
+  // The references are not in the nav tree: named here, they are told apart in either view.
+  const references = props.block?.series;
+  if (references) setDataColorFamilies("coverage", [references.flatMap((s) => (s.color_rgb ? [s.color_rgb] : []))]);
   if (amounts) return <CoverageAmountsView {...props} block={amounts.block} unit={amounts.unit} />;
   return <CoveragePercentView {...props} />;
 }

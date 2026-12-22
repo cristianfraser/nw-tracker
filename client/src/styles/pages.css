@@ -186,6 +186,7 @@ h2.flow-section-title {
   font-family: var(--font-figures);
   border-radius: var(--radius-sm);
   color: var(--heatmap-cell-ink, var(--text));
+  text-shadow: var(--heatmap-cell-halo, none);
 }
 
 .watchlist-table td.watchlist-heat__cell--up {

@@ -51,14 +51,18 @@
   --stale: #505000;
   --state-bonus: #800080;
   --off-hours: var(--w95-navy);
-  --pill-neutral-bg: #606060;
-  /* A day's spending: white to dark cyan, every step under black text (also dimmed to `--dim-floor`). */
+  /* Pills: black on grey; one filled with its own colour takes the ink of `[data-fill]` below. */
+  --pill-fg: #000;
+  --pill-neutral-bg: #808080;
+  --fill-hover-mix: 100%;
+  /* A day's spending: white, cyan (stippled, then solid), teal, blue. A chart's strip cannot stipple. */
   --heat-0: #fff;
-  --heat-1: #c0ffff;
+  --heat-1: repeating-conic-gradient(#0ff 0 25%, #fff 0 50%) 0 0 / 2px 2px;
   --heat-2: #00ffff;
-  --heat-3: #00d0d0;
-  --heat-4: #00a0a0;
-  --heat-strong-text: #000;
+  --heat-3: #008080;
+  --heat-4: #0000ff;
+  --heat-strong-text: #fff;
+  --chart-heat-fill-1: #c0c0c0;
   --chart-heat-1: 1;
   --chart-heat-2: 1;
   --chart-heat-3: 1;
@@ -66,8 +70,7 @@
   --dim-floor: 0.75;
   --series-orange: #808000;
   --series-primary: var(--w95-navy);
-  --series-prepaid: #0050a0;
-  --series-invested: #404040;
+  --series-prepaid: #0000ff;
   --heading-color: #000;
   /* Text that is no link is not navy: a running job and a set-apart figure dark teal, today black. */
   --status-active: #005050;
@@ -350,7 +353,7 @@
   --clock-closed-face-filter: drop-shadow(1px 1px 0 var(--w95-hi));
   --clock-closed-well-bg: var(--w95-face);
   --tick-glow: none;
-  --track-bg: #a0a0a0;
+  --track-bg: var(--w95-checked);
   --track-shadow: var(--w95-sunken);
   --progress-fill: var(--w95-navy);
   --chip-up-text: var(--positive);
@@ -358,7 +361,7 @@
   --chip-down-text: var(--negative);
   --chip-down-bg: transparent;
   --bar-text: #000;
-  --pill-clear-base: #000;
+  --pill-clear-base: #fff;
 
   /* Ingest run */
   --sunken-bg: #fff;
@@ -385,18 +388,58 @@
   --chart-ref-line: #000;
   --chart-band-bg: #c0c0c0;
   --chart-band-fill: transparent;
+  /* Series: the 16 VGA colours and nothing between. A line is dark enough for white paper; the brights
+     and the pales only fill marks, inside their black outline. */
+  --data-colors: vga16;
   --series-total: #000;
+  --series-real-estate: #800080;
+  --series-retirement: #008000;
+  --series-brokerage: #0000ff;
+  --series-cash: #008080;
+  --series-liabilities: #800000;
+  --series-crypto: #808000;
+  --series-invested: #808000;
+  --series-invested-text: #404000;
+  --series-income: #008000;
+  --series-expense: #ff0000;
+  --series-deposit: #0000ff;
+  --series-pl: #008080;
+  --series-net-worth-change: #000;
+  --series-gain: #008000;
+  --series-loss: #ff0000;
+  --series-neutral: #808080;
+  --series-period: #c0c0c0;
+  --series-ath: #808000;
+  --series-billed: #808000;
+  --series-billed-installments: #800000;
+  --series-billed-other: #ffff00;
+  --series-installment-debt: #800080;
+  --series-projected: #008000;
+  --series-projected-nominal: #008080;
+  --series-withdrawal: #ff00ff;
+  --series-cat-1: #0000ff;
+  --series-cat-2: #008000;
+  --series-cat-3: #800080;
+  --series-cat-4: #808000;
+  --series-cat-5: #ff00ff;
+  --series-cat-6: #808080;
+  --series-cat-7: #008080;
+  --series-cat-8: #ff0000;
+  --series-cat-9: #800000;
+  --series-cat-10: #000080;
+  --series-cat-11: #00ffff;
   --chart-mark-stroke: #000;
   --chart-mark-stroke-width: 1px;
   --chart-area-opacity: 1;
   --chart-area-edge: none;
   --chart-line-width: 1;
+  --chart-line-opacity: 1;
   --chart-dot-fill: #fff;
   --chart-dot-ring: #000;
   --chart-dot-stroke-width: 1;
-  --chart-stripe-a: #00ffff;
-  --chart-stripe-b: #008080;
-  --chart-spark-area: #00ffff;
+  --chart-stripe-a: #c0c0c0;
+  --chart-stripe-b: #c0c0c0;
+  --chart-spark-area: #c0c0c0;
   --chart-font-size: 11px;
   --chart-font-size-sm: 11px;
   --chart-legend-text: #000;
@@ -424,6 +467,28 @@
   --treemap-down: #ff0000;
   --treemap-label: #000;
   --treemap-gap: #000;
+  /* Heat cells, weak to strong: the bright colour under a stipple of the face, solid, then the dark
+     one. For the plain two-tone scale (bright, dark past three quarters) make the stipples and their
+     halo `none`. */
+  --w95-stipple-1: conic-gradient(#0000 25%, var(--w95-face) 0) 0 0 / 2px 2px;
+  --w95-stipple-2: repeating-conic-gradient(#0000 0 25%, var(--w95-face) 0 50%) 0 0 / 2px 2px;
+  /* The face around a stippled cell's letters, which the dots would break up. */
+  --w95-stipple-halo: 1px 0 var(--w95-face), -1px 0 var(--w95-face), 0 1px var(--w95-face), 0 -1px var(--w95-face);
+  --heatmap-gain-1-halo: var(--w95-stipple-halo);
+  --heatmap-gain-2-halo: var(--w95-stipple-halo);
+  --heatmap-loss-1-halo: var(--w95-stipple-halo);
+  --heatmap-loss-2-halo: var(--w95-stipple-halo);
+  --heatmap-flat: #c0c0c0;
+  --heatmap-gain-1: var(--w95-stipple-1), #0f0;
+  --heatmap-gain-2: var(--w95-stipple-2), #0f0;
+  --heatmap-gain-3: #0f0;
+  --heatmap-gain-4: #008000;
+  --heatmap-gain-4-ink: #fff;
+  --heatmap-loss-1: var(--w95-stipple-1), #f00;
+  --heatmap-loss-2: var(--w95-stipple-2), #f00;
+  --heatmap-loss-3: #f00;
+  --heatmap-loss-4: #800000;
+  --heatmap-loss-4-ink: #fff;
 
   /* The library's controls: the hooks no app token feeds (README «Skinning controls») */
   --crfrsr-transition-duration: 0s;
@@ -541,6 +606,12 @@
 :root[data-theme="win95"] sup {
   top: 0;
   vertical-align: baseline;
+}
+
+/* Text on a pill filled with its own colour: black or white, by the fill's luminance (0.179 is where
+   the two contrasts meet). */
+:root[data-theme="win95"] [data-fill] {
+  color: color(from var(--fill) srgb-linear clamp(0, (0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000, 1) clamp(0, (0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000, 1) clamp(0, (0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000, 1)) !important;
 }
 
 :root[data-theme="win95"] ::selection {
