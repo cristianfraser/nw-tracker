@@ -43,8 +43,8 @@
   font-size: var(--font-size-card-meta-sm);
   font-weight: 700;
   line-height: 1;
-  color: var(--text);
-  background: var(--surface2);
+  color: var(--control-text-active, var(--text));
+  background: var(--control-bg, var(--surface2));
   box-shadow: 0 0 0 1px var(--border);
   cursor: pointer;
   opacity: 0;
@@ -101,11 +101,11 @@
   padding: 0;
   border: none;
   background: none;
-  color: var(--muted);
+  color: var(--control-text, var(--muted));
   font: inherit;
   cursor: pointer;
 }
 
 .clearEntry:hover {
-  color: var(--text);
+  color: var(--control-text-active, var(--text));
 }

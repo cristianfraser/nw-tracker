@@ -237,3 +237,55 @@
   --holiday-us-nyse: repeating-linear-gradient(135deg, color-mix(in srgb, var(--negative) 55%, transparent) 0 1px, transparent 1px 4px);
   --holiday-us-bank: repeating-linear-gradient(60deg, color-mix(in srgb, var(--negative) 55%, transparent) 0 2.5px, transparent 2.5px 8px);
 }
+
+/*
+ * Theme contract: colour roles and skin hooks. A theme sets them; unset, each site keeps its own
+ * look (`var(--hook, <the site's value>)`), so they have no value here.
+ *   roles       --link --link-decoration --focus-outline --focus-outline-offset --focus-ring --focus-ring-color
+ *               --selected-bg --selected-text --selected-indicator --hover-bg --icon --track-bg --series-primary
+ *               --header-cell-text --control-accent --ticker-accent
+ *   controls    --control-bg --control-bg-hover --control-bg-pressed --control-text --control-text-active
+ *               --control-border --control-shadow --control-shadow-pressed
+ *   fields      --field-bg --field-text --field-border --field-shadow --field-shadow-focus
+ *   tiles       --tile-bg --tile-border --tile-shadow --tile-title-bg --tile-title-color --tile-title-border
+ *   cards       --card-bg --card-border --card-shadow
+ *   tables      --table-bg --table-border --header-cell-bg --header-cell-shadow --header-cell-border
+ *               --row-hover-bg --row-selected-bg --row-selected-text
+ *   tabs        --tab-bg --tab-text --tab-border --tab-shadow --tab-active-bg --tab-active-text --tab-active-shadow
+ *   overlays    --overlay-border --tooltip-border --popover-bg --popover-border
+ *   sidebar     --sidebar-bg --sidebar-border --sidebar-item-hover-bg --sidebar-item-active-bg --sidebar-item-active-text
+ *   ticker      --ticker-bg --ticker-text
+ *   progress    --track-shadow
+ *   scrollbars  --scrollbar-color
+ *   ingest run  --sunken-bg --sunken-line --code-bg --code-text --text-soft --text-faint --line-faint
+ * The library's skin hooks follow the app's (below); unset, they stay unset.
+ */
+:root {
+  --series-orange: #f97316;
+  --pill-fg: #fff;
+  --crfrsr-btn-shadow: var(--control-shadow);
+  --crfrsr-btn-shadow-pressed: var(--control-shadow-pressed);
+  --crfrsr-btn-secondary-bg: var(--control-bg);
+  --crfrsr-btn-secondary-bg-hover: var(--control-bg-hover);
+  --crfrsr-btn-secondary-bg-pressed: var(--control-bg-pressed);
+  --crfrsr-btn-secondary-color: var(--control-text-active);
+  --crfrsr-btn-outline-bg: var(--control-bg);
+  --crfrsr-btn-outline-bg-hover: var(--control-bg-hover);
+  --crfrsr-btn-outline-bg-pressed: var(--control-bg-pressed);
+  --crfrsr-btn-outline-color: var(--control-text-active);
+  --crfrsr-btn-outline-border: 1px solid var(--control-border);
+  --crfrsr-btn-ghost-color: var(--control-text-active);
+  --crfrsr-btn-ghost-bg-hover: var(--control-bg-hover);
+  --crfrsr-btn-link-color: var(--link);
+  --crfrsr-input-bg: var(--field-bg);
+  --crfrsr-input-color: var(--field-text);
+  --crfrsr-input-border: 1px solid var(--field-border);
+  --crfrsr-input-shadow: var(--field-shadow);
+  --crfrsr-input-shadow-focus: var(--field-shadow-focus);
+  --crfrsr-popover-bg: var(--popover-bg);
+  --crfrsr-popover-border: var(--popover-border);
+  --crfrsr-focus-outline: var(--focus-outline);
+  --crfrsr-focus-outline-offset: var(--focus-outline-offset);
+  --crfrsr-focus-ring: var(--focus-ring);
+  scrollbar-color: var(--scrollbar-color, auto);
+}

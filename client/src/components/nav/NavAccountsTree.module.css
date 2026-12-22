@@ -16,16 +16,17 @@
 .tool {
   font: inherit;
   font-size: var(--font-size-caption);
-  color: var(--muted);
-  background: none;
-  border: 1px solid var(--border);
+  color: var(--control-text, var(--muted));
+  background: var(--control-bg, none);
+  border: 1px solid var(--control-border, var(--border));
   border-radius: var(--radius-pill);
   padding: var(--space-1) var(--space-5);
   cursor: pointer;
+  box-shadow: var(--control-shadow, none);
 }
 
 .tool:hover {
-  color: var(--text);
+  color: var(--control-text-active, var(--text));
 }
 
 .tree,
@@ -55,7 +56,7 @@
 }
 
 .row:hover {
-  background: var(--surface);
+  background: var(--row-hover-bg, var(--hover-bg, var(--surface)));
 }
 
 .toggle,
@@ -72,14 +73,14 @@
   border: 0;
   border-radius: var(--radius-md);
   background: none;
-  color: var(--muted);
+  color: var(--icon, var(--muted));
   cursor: pointer;
 }
 
 .toggle:hover,
 .toggle:focus-visible {
-  background: var(--surface2);
-  color: var(--text);
+  background: var(--control-bg-hover, var(--hover-bg, var(--surface2)));
+  color: var(--control-text-active, var(--text));
 }
 
 /* A right-pointing triangle, turned down while open. */
@@ -151,7 +152,7 @@
 }
 
 .leafRow:hover {
-  background: var(--surface);
+  background: var(--row-hover-bg, var(--hover-bg, var(--surface)));
 }
 
 .leafLink {
@@ -215,4 +216,8 @@
 /* Spacing only until the tree becomes a page tile; size comes from the base h2 rule. */
 .title {
   margin-top: var(--space-10);
+}
+
+.tool:active:hover {
+  box-shadow: var(--control-shadow-pressed, var(--control-shadow, none));
 }

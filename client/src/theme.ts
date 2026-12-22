@@ -21,7 +21,7 @@ const palette = {
   textDisabled: "var(--text-disabled)", // placeholders, disabled text
   border: "var(--border)",
   divider: "var(--border)", // also secondary-button hover
-  focusRing: "var(--accent)",
+  focusRing: "var(--focus-ring-color, var(--accent))",
   success: "var(--positive)",
   error: "var(--negative)",
   warning: "var(--warning)",

@@ -83,13 +83,13 @@
 
 .moreButton:hover,
 .moreButtonOpen {
-  color: var(--text);
-  background: var(--surface2);
+  color: var(--control-text-active, var(--text));
+  background: var(--control-bg-hover, var(--hover-bg, var(--surface2)));
 }
 
 .moreButton:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: var(--focus-outline, 2px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, 1px);
 }
 
 /* On a row that opens on a click: nothing drawn but the dot, until keyboard focus. */
@@ -104,8 +104,8 @@
 }
 
 .moreButtonQuiet:focus-visible {
-  background: var(--surface2);
-  color: var(--text);
+  background: var(--control-bg-hover, var(--hover-bg, var(--surface2)));
+  color: var(--control-text-active, var(--text));
 }
 
 .moreButtonQuiet:focus-visible>svg {

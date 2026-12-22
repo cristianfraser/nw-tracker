@@ -86,7 +86,7 @@ function currencyLines(
         {
           dataKey: "sell",
           name: t("rates.fx.sell"),
-          stroke: "var(--series-orange, #f97316)",
+          stroke: "var(--series-orange)",
           strokeWidth: 1,
           dot: { r: 2 },
           sparse: true,

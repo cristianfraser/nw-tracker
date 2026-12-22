@@ -93,14 +93,14 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--muted);
+  color: var(--control-text, var(--muted));
   font: inherit;
   font-size: var(--font-size-prose-sm);
   cursor: pointer;
 }
 
 .remove:hover:not(:disabled) {
-  color: var(--text);
+  color: var(--control-text-active, var(--text));
   text-decoration: underline;
 }
 

@@ -63,7 +63,7 @@
 .groupHead {
   padding: 0;
   font-size: var(--font-size-card-meta-sm);
-  color: var(--muted);
+  color: var(--header-cell-text, var(--muted));
 }
 
 .groupHead > span {
@@ -163,7 +163,7 @@
   position: relative;
   height: 6px;
   border-radius: 2px;
-  background: var(--surface);
+  background: var(--track-bg, var(--surface));
 }
 
 .fill {

@@ -9,27 +9,28 @@
   padding: 0 var(--space-4) 0 0.55rem;
   border: 0;
   border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text);
+  background: var(--control-bg, transparent);
+  color: var(--control-text-active, var(--text));
   font: 500 var(--font-size-card-meta) var(--font-mono);
   letter-spacing: 0.02em;
   cursor: pointer;
+  box-shadow: var(--control-shadow, none);
 }
 
 .trigger:focus-visible,
 .trigger:has(.native:focus-visible) {
-  outline: 1px solid color-mix(in srgb, #fff 28%, transparent);
-  outline-offset: -1px;
+  outline: var(--focus-outline, 1px solid color-mix(in srgb, #fff 28%, transparent));
+  outline-offset: var(--focus-outline-offset, -1px);
 }
 
 .trigger[data-pressed],
 .trigger[aria-expanded="true"] {
-  background: color-mix(in srgb, #fff 6%, transparent);
+  background: var(--control-bg-pressed, var(--hover-bg, color-mix(in srgb, #fff 6%, transparent)));
 }
 
 @media (hover: hover) and (pointer: fine) {
   .trigger:hover {
-    background: color-mix(in srgb, #fff 6%, transparent);
+    background: var(--control-bg-hover, var(--hover-bg, color-mix(in srgb, #fff 6%, transparent)));
   }
 }
 
@@ -38,7 +39,7 @@
 }
 
 .chevron {
-  color: var(--muted);
+  color: var(--icon, var(--muted));
 }
 
 /* Open: the chevron turns up, toward the chip the menu closes into. */
@@ -62,7 +63,7 @@
 .popover {
   min-width: 11rem;
   padding: var(--space-1);
-  background: var(--overlay-bg);
+  background: var(--popover-bg, var(--overlay-bg));
   border-radius: var(--overlay-radius);
   box-shadow: var(--overlay-shadow);
   color: var(--text);
@@ -72,6 +73,7 @@
   transition:
     opacity 150ms var(--ease-out),
     scale 150ms var(--ease-out);
+  border: var(--popover-border, var(--overlay-border, 0 solid var(--border)));
 }
 
 .popover[data-entering] {
@@ -113,12 +115,13 @@
 
 .item[data-focused],
 .item[data-hovered] {
-  background: color-mix(in srgb, #fff 8%, transparent);
+  background: var(--selected-bg, var(--hover-bg, color-mix(in srgb, #fff 8%, transparent)));
+  color: var(--selected-text, var(--muted));
 }
 
 .item[data-focus-visible] {
-  outline: 1px solid color-mix(in srgb, #fff 28%, transparent);
-  outline-offset: -1px;
+  outline: var(--focus-outline, 1px solid color-mix(in srgb, #fff 28%, transparent));
+  outline-offset: var(--focus-outline-offset, -1px);
 }
 
 .item[data-selected] {
@@ -134,4 +137,11 @@
 .check {
   margin-left: auto;
   color: var(--text);
+}
+
+.item[data-selected][data-focused],
+.item[data-selected][data-hovered],
+.item[data-focused] :is(.itemCode, .check),
+.item[data-hovered] :is(.itemCode, .check) {
+  color: var(--selected-text, var(--text));
 }

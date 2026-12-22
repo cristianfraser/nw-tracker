@@ -210,7 +210,7 @@ export function FxBidAskGapsList() {
               status={t(year.count === 1 ? "rates.fx.gapsDaysOne" : "rates.fx.gapsDays", {
                 count: formatGroupedDecimal(year.count, 0),
               })}
-              first={year.first_date === year.last_date ? year.last_date : `${year.first_date} → ${year.last_date}`}
+              first={<span className="mono">{year.first_date === year.last_date ? year.last_date : `${year.first_date} → ${year.last_date}`}</span>}
             >
               <YearDays year={year} />
             </OpenRow>

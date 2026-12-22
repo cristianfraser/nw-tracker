@@ -60,14 +60,14 @@ export function GroceryInflationTile({
       key: "change",
       header: t("groceries.inflation.movers.colChange"),
       headerClassName: "num",
-      className: "num",
+      className: "num mono",
       cell: (m) => <span className={changeClass(m.change)}>{signedPct(m.change)}</span>,
     },
     {
       key: "lastChange",
       header: t("groceries.inflation.movers.colLastChange"),
       headerClassName: "num",
-      className: "num",
+      className: "num mono",
       cell: (m) => (m.last_change == null ? "—" : <span className={changeClass(m.last_change)}>{signedPct(m.last_change)}</span>),
     },
   ];

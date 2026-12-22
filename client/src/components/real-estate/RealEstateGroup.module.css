@@ -49,7 +49,7 @@
 
 .name a {
   overflow: hidden;
-  color: var(--accent);
+  color: var(--link, var(--accent));
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -42,7 +42,7 @@ export function DeptoBalanceBand({
           <>
             <div className={styles.grp}>
               <div className={styles.paidBar}>
-                <i style={{ width: w(balance.paid_share), background: "var(--accent)" }} />
+                <i style={{ width: w(balance.paid_share), background: "var(--series-primary, var(--accent))" }} />
                 <i style={{ flex: 1, marginLeft: 1, background: "var(--depto-owed)" }} />
               </div>
               <div className={cn("mono", styles.ownl)}>

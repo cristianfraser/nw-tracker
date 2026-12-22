@@ -77,6 +77,7 @@
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
+  border-right: var(--sidebar-border, 0 solid var(--border));
 }
 
 .market-ticker-panel {
@@ -88,10 +89,10 @@
   border-radius: 0;
   border: none;
   border-bottom: 1px solid var(--border);
-  background-color: var(--bg);
+  background-color: var(--ticker-bg, var(--bg));
   pointer-events: auto;
   z-index: 4;
-  box-shadow: 5px -7px 3px 7px var(--bg);
+  box-shadow: 5px -7px 3px 7px var(--ticker-bg, var(--bg));
 }
 
 @media (max-width: 879px) {
@@ -116,10 +117,10 @@
     padding: 0;
     border: 0;
     border-radius: 0 var(--overlay-radius) var(--overlay-radius) 0;
-    background: var(--overlay-bg);
-    color: var(--muted);
+    background: var(--control-bg, var(--overlay-bg));
+    color: var(--control-text, var(--muted));
     cursor: pointer;
-    box-shadow: var(--overlay-shadow);
+    box-shadow: var(--control-shadow, var(--overlay-shadow));
     transition: opacity 0.2s var(--ease-out);
   }
 
@@ -142,7 +143,7 @@
   dialog.nav-drawer {
     width: var(--sidebar-w);
     background: var(--sidebar-bg);
-    border-right: 1px solid var(--border);
+    border-right: var(--sidebar-border, 1px solid var(--border));
     box-shadow: var(--shadow-drawer, 4px 0 28px rgba(0, 0, 0, 0.4));
   }
 
@@ -174,7 +175,7 @@
     width: calc(min(1rem, 2%) + 0.5rem);
     z-index: 2;
     pointer-events: none;
-    background: linear-gradient(to right, var(--bg) 0%, var(--bg) 10%, transparent 100%);
+    background: linear-gradient(to right, var(--ticker-bg, var(--bg)) 0%, var(--ticker-bg, var(--bg)) 10%, transparent 100%);
   }
 }
 

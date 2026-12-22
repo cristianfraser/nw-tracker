@@ -31,8 +31,8 @@
 .sortButton {
   padding: 0;
   border: none;
-  background: none;
-  color: var(--muted);
+  background: var(--header-cell-bg, none);
+  color: var(--header-cell-text, var(--muted));
   font: inherit;
   font-weight: 500;
   font-size: var(--font-size-card-label);
@@ -40,16 +40,17 @@
   letter-spacing: 0.04em;
   cursor: pointer;
   white-space: nowrap;
+  box-shadow: var(--header-cell-shadow, none);
 }
 
 .sortButton:hover,
 .sortButtonActive {
-  color: var(--text);
+  color: var(--control-text-active, var(--text));
 }
 
 .sortButton:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--focus-outline, 2px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, 2px);
 }
 
 .row {
@@ -106,7 +107,8 @@
 }
 
 .rowSelected {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: var(--row-selected-bg, var(--selected-bg, color-mix(in srgb, var(--accent) 12%, transparent)));
+  color: var(--row-selected-text, var(--selected-text, inherit));
 }
 
 .origin {
@@ -484,12 +486,13 @@
   padding: 0 var(--space-4);
   border: 1px solid transparent;
   border-radius: var(--card-radius);
-  background: transparent;
-  color: var(--muted);
+  background: var(--control-bg, transparent);
+  color: var(--control-text, var(--muted));
   font: inherit;
   font-size: var(--font-size-card-label);
   white-space: nowrap;
   cursor: pointer;
+  box-shadow: var(--control-shadow, none);
 }
 
 .tool svg {
@@ -498,13 +501,13 @@
 
 .tool:hover:not(:disabled),
 .tool:focus-visible {
-  background: var(--surface2);
-  color: var(--text);
+  background: var(--control-bg-hover, var(--hover-bg, var(--surface2)));
+  color: var(--control-text-active, var(--text));
 }
 
 .tool:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: var(--focus-outline, 2px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, 1px);
 }
 
 .tool:disabled {
@@ -513,9 +516,10 @@
 }
 
 .toolOn {
-  border-color: var(--border);
-  background: var(--surface2);
-  color: var(--text);
+  border-color: var(--control-border, var(--border));
+  background: var(--control-bg-pressed, var(--selected-bg, var(--surface2)));
+  color: var(--selected-text, var(--text));
+  box-shadow: var(--control-shadow-pressed, var(--control-shadow, none));
 }
 
 .toolDanger {
@@ -615,4 +619,8 @@
 /* A whole line: it does not give on a press (base.css). */
 .refundCandidate:active {
   scale: none;
+}
+
+.tool:active:hover:not(:disabled) {
+  box-shadow: var(--control-shadow-pressed, var(--control-shadow, none));
 }

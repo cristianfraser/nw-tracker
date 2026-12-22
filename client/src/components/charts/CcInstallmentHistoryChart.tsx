@@ -200,25 +200,27 @@ export function CcInstallmentHistoryChart({
     <>
       <div>
         {t("accountDetail.creditCard.colTotalFacturado")}:{" "}
-        {bar.facturado_total != null ? formatCardBilling(bar.facturado_total, billingCurrency) : "—"}
+        <span className="mono">{bar.facturado_total != null ? formatCardBilling(bar.facturado_total, billingCurrency) : "—"}</span>
       </div>
       <div style={{ paddingLeft: "var(--space-6)" }}>
         {bar.other_streams_total != null ? (
           <div>
             {t("accountDetail.creditCard.chartFacturadoOtherStreams")}:{" "}
-            {bar.other_streams != null
-              ? `${bar.other_streams.map((f) => formatMoney({ value: f.amount, currency: f.currency })).join(" · ")} (${formatCardBilling(bar.other_streams_total, billingCurrency)})`
-              : formatCardBilling(bar.other_streams_total, billingCurrency)}
+            <span className="mono">
+              {bar.other_streams != null
+                ? `${bar.other_streams.map((f) => formatMoney({ value: f.amount, currency: f.currency })).join(" · ")} (${formatCardBilling(bar.other_streams_total, billingCurrency)})`
+                : formatCardBilling(bar.other_streams_total, billingCurrency)}
+            </span>
           </div>
         ) : null}
         {bar.facturado_cuotas != null ? (
           <div>
-            {t("accountDetail.creditCard.chartFacturadoCuotas")}: {formatCardBilling(bar.facturado_cuotas, billingCurrency)}
+            {t("accountDetail.creditCard.chartFacturadoCuotas")}: <span className="mono">{formatCardBilling(bar.facturado_cuotas, billingCurrency)}</span>
           </div>
         ) : null}
         {bar.facturado_rest != null ? (
           <div>
-            {t("accountDetail.creditCard.chartFacturado")}: {formatCardBilling(bar.facturado_rest, billingCurrency)}
+            {t("accountDetail.creditCard.chartFacturado")}: <span className="mono">{formatCardBilling(bar.facturado_rest, billingCurrency)}</span>
           </div>
         ) : null}
       </div>
@@ -245,11 +247,11 @@ export function CcInstallmentHistoryChart({
                   <div style={{ marginBottom: "var(--space-3)", fontWeight: 600 }}>{periodLabel(String(label))}</div>
                   <div>
                     {t("accountDetail.creditCard.saldoTotal")}:{" "}
-                    {d.balance_total != null ? formatCardBilling(d.balance_total, billingCurrency) : "—"}
+                    <span className="mono">{d.balance_total != null ? formatCardBilling(d.balance_total, billingCurrency) : "—"}</span>
                   </div>
                   <div>
                     {t("accountDetail.creditCard.colCupoEnCuotas")}:{" "}
-                    {d.cupo_en_cuotas != null ? formatCardBilling(d.cupo_en_cuotas, billingCurrency) : "—"}
+                    <span className="mono">{d.cupo_en_cuotas != null ? formatCardBilling(d.cupo_en_cuotas, billingCurrency) : "—"}</span>
                   </div>
                   {bars.map((bar) => (
                     <div key={bar.month} style={{ marginTop: "var(--space-3)" }}>

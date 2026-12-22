@@ -24,12 +24,13 @@
 .surface-controls__set > button {
   position: relative;
   padding: 0 0 1px;
-  border: 0;
-  border-bottom: 1px solid transparent;
-  background: none;
-  color: var(--muted);
+  border: var(--tab-border, 0);
+  border-bottom: var(--tab-border, 1px solid transparent);
+  background: var(--tab-bg, none);
+  color: var(--tab-text, var(--control-text, var(--muted)));
   font: inherit;
   cursor: pointer;
+  box-shadow: var(--tab-shadow, none);
 }
 
 /* A 24px-tall hit area around the ~13px text, as wide as the gap between buttons allows
@@ -41,10 +42,35 @@
 }
 
 .surface-controls__set > button:hover {
-  color: var(--text);
+  color: var(--control-text-active, var(--text));
 }
 
 .surface-controls__set > button.is-on {
-  color: var(--text);
-  border-bottom-color: var(--accent);
+  color: var(--tab-active-text, var(--control-text-active, var(--text)));
+  border-bottom-color: var(--selected-indicator, var(--accent));
+  background: var(--tab-active-bg, var(--tab-bg, none));
+  box-shadow: var(--tab-active-shadow, var(--tab-shadow, none));
+}
+
+/*
+ * What the app leaves to the browser (raw fields, checkboxes, the focus ring): styled only under a
+ * theme other than `default`, where it would otherwise keep the browser's own look. `:where` keeps
+ * these below any class.
+ */
+:where(:root[data-theme]:not([data-theme="default"])) input:where(:not([type="checkbox"], [type="radio"], [type="range"], .crfrsr-input, .crfrsr-command__input)),
+:where(:root[data-theme]:not([data-theme="default"])) select,
+:where(:root[data-theme]:not([data-theme="default"])) textarea:where(:not(.crfrsr-input)) {
+  background-color: var(--field-bg, var(--bg));
+  color: var(--field-text, var(--text));
+  border: 1px solid var(--field-border, var(--border));
+  box-shadow: var(--field-shadow, none);
+}
+
+:where(:root[data-theme]:not([data-theme="default"])) input:where([type="checkbox"], [type="radio"], [type="range"]) {
+  accent-color: var(--control-accent, auto);
+}
+
+:where(:root[data-theme]:not([data-theme="default"])) :where(:focus-visible) {
+  outline: var(--focus-outline, auto);
+  outline-offset: var(--focus-outline-offset, 0);
 }

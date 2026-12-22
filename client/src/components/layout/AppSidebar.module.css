@@ -19,7 +19,7 @@
 }
 
 .brand a:hover {
-  color: var(--accent);
+  color: var(--link, var(--accent));
 }
 
 .nav {
@@ -144,17 +144,17 @@
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--muted);
+  color: var(--icon, var(--muted));
   cursor: pointer;
 }
 
 .toggle:hover {
-  color: var(--text);
+  color: var(--control-text-active, var(--text));
 }
 
 .toggle:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 0;
+  outline: var(--focus-outline, 2px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, 0);
 }
 
 .chevron {
@@ -239,4 +239,17 @@
 
 .demoLink:hover {
   color: var(--text);
+}
+
+/* Skin hooks (tokens.css). */
+.row:hover {
+  background: var(--sidebar-item-hover-bg, transparent);
+}
+
+.rowActive .linkActive {
+  color: var(--sidebar-item-active-text, var(--text));
+}
+
+.row.rowActive {
+  background: var(--sidebar-item-active-bg, color-mix(in srgb, var(--surface2) 70%, var(--sidebar-bg)));
 }

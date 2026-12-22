@@ -43,7 +43,7 @@
 
 .head {
   padding: var(--space-2) 0;
-  color: var(--muted);
+  color: var(--header-cell-text, var(--muted));
   font-size: var(--font-size-card-meta);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -61,15 +61,16 @@
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: none;
-  color: var(--muted);
+  background: var(--control-bg, none);
+  color: var(--control-text, var(--muted));
   font: inherit;
   cursor: pointer;
+  box-shadow: var(--control-shadow, none);
 }
 
 .iconButton:hover:not(:disabled) {
-  color: var(--text);
-  border-color: var(--hairline);
+  color: var(--control-text-active, var(--text));
+  border-color: var(--control-border, var(--hairline));
 }
 
 .iconButton:disabled {
@@ -83,10 +84,11 @@
   min-width: 0;
   height: 1.9rem;
   padding: 0 var(--space-4);
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--field-border, var(--hairline));
+  box-shadow: var(--field-shadow, none);
   border-radius: var(--radius-md);
-  background: var(--bg);
-  color: var(--text);
+  background: var(--field-bg, var(--bg));
+  color: var(--field-text, var(--text));
   font: inherit;
 }
 
@@ -98,7 +100,7 @@
 .switch {
   width: 1.1rem;
   height: 1.1rem;
-  accent-color: var(--accent);
+  accent-color: var(--control-accent, var(--accent));
 }
 
 .add {
@@ -146,7 +148,8 @@
 
 .result:hover,
 .result:focus-visible {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: var(--selected-bg, var(--hover-bg, color-mix(in srgb, var(--accent) 10%, transparent)));
+  color: var(--selected-text, var(--text));
 }
 
 @container clocks-settings (max-width: 1em) {
@@ -189,4 +192,8 @@
     grid-column: 3;
     grid-row: 1;
   }
+}
+
+.iconButton:active:hover:not(:disabled) {
+  box-shadow: var(--control-shadow-pressed, var(--control-shadow, none));
 }

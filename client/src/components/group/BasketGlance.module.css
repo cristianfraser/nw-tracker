@@ -38,7 +38,8 @@ a.memberName:hover {
 .shareBar {
   position: relative;
   height: 3px;
-  background: var(--surface2);
+  background: var(--track-bg, var(--surface2));
+  box-shadow: var(--track-shadow, none);
 }
 
 .shareBar i {
@@ -46,7 +47,7 @@ a.memberName:hover {
   left: 0;
   top: 0;
   height: 3px;
-  background: var(--accent);
+  background: var(--series-primary, var(--accent));
   opacity: 0.8;
 }
 

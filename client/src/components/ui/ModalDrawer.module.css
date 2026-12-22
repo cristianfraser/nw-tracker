@@ -5,7 +5,7 @@
    responsive one scopes its size to the form it means (`.x[data-form="modal"]`). */
 .dialog {
   padding: 0;
-  border: 0;
+  border: var(--overlay-border, 0);
   background: var(--overlay-bg);
   color: var(--text);
   box-shadow: var(--overlay-shadow);
@@ -227,6 +227,8 @@
   font-size: var(--font-size-ui);
   font-weight: 600;
   line-height: 1.25;
+  --heading-color: var(--tile-title-color);
+  background: var(--tile-title-bg, transparent);
 }
 
 .titleRow {

@@ -16,7 +16,8 @@
   flex: 1 1 0;
   display: flex;
   min-width: 0;
-  background: color-mix(in srgb, var(--hairline) 55%, transparent);
+  background: var(--track-bg, color-mix(in srgb, var(--hairline) 55%, transparent));
+  box-shadow: var(--track-shadow, none);
 }
 
 .side > i {

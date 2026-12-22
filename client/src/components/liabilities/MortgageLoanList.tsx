@@ -13,7 +13,7 @@ const BLANK = "\u00a0";
 function PaidBar({ paidShare }: { paidShare: number }) {
   return (
     <div className={styles.bar}>
-      <i style={{ width: `${paidShare * 100}%`, background: "var(--accent)" }} />
+      <i style={{ width: `${paidShare * 100}%`, background: "var(--series-primary, var(--accent))" }} />
     </div>
   );
 }

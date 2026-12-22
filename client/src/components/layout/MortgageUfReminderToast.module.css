@@ -17,7 +17,7 @@
   pointer-events: auto;
   width: 100%;
   max-width: 20rem;
-  background: var(--overlay-bg);
+  background: var(--popover-bg, var(--overlay-bg));
   border-radius: var(--overlay-radius);
   box-shadow: var(--overlay-shadow);
   padding: var(--space-4) var(--space-5) var(--space-4);
@@ -25,6 +25,7 @@
   transition:
     opacity 300ms var(--ease-out),
     translate 300ms var(--ease-out);
+  border: var(--popover-border, var(--overlay-border, 0 solid var(--border)));
 }
 
 @starting-style {

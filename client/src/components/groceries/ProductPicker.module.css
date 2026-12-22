@@ -17,9 +17,9 @@
   flex-direction: column;
   width: var(--trigger-width);
   max-width: calc(100vw - 1.5rem);
-  background: var(--surface);
+  background: var(--popover-bg, var(--surface));
   color: var(--text);
-  border: 1px solid var(--border);
+  border: var(--popover-border, 1px solid var(--border));
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-popover, 0 8px 24px color-mix(in srgb, #000 45%, transparent));
   font-size: var(--font-size-ui);
@@ -43,11 +43,21 @@
 
 .option[data-focused],
 .option[data-hovered] {
-  background: var(--surface2);
+  background: var(--selected-bg, var(--hover-bg, var(--surface2)));
+}
+
+.option:not(.create)[data-focused],
+.option:not(.create)[data-hovered] {
+  color: var(--selected-text, inherit);
+}
+
+.create[data-focused],
+.create[data-hovered] {
+  color: var(--selected-text, var(--link, var(--accent)));
 }
 
 .create {
-  color: var(--accent);
+  color: var(--link, var(--accent));
   border-top: 1px solid var(--border);
 }
 

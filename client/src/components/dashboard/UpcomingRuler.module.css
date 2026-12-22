@@ -195,8 +195,8 @@
 }
 
 .tick:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: 3px;
+  outline: var(--focus-outline, 1px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, 3px);
 }
 
 /* A row due today or tomorrow: the mark itself glows in the accent (a drop shadow follows its shape:
@@ -285,7 +285,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 0 var(--space-2);
-  color: oklch(from var(--accent) 0.93 calc(c * 0.6) h);
+  color: var(--bar-text, oklch(from var(--accent) 0.93 calc(c * 0.6) h));
 }
 
 .parcel {

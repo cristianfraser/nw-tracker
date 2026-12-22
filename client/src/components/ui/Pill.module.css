@@ -3,7 +3,7 @@
   display: inline-block;
   font-weight: 600;
   border-radius: var(--radius-xs);
-  color: var(--pill-fg, #fff);
+  color: var(--pill-fg);
   background: var(--pill-bg, var(--surface2));
   cursor: default;
   line-height: 1.2;
@@ -51,8 +51,8 @@
 }
 
 .clickable:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: var(--focus-outline, 2px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, 1px);
 }
 
 .clearAction {
@@ -67,9 +67,9 @@
   font-size: var(--font-size-55);
   font-weight: 700;
   line-height: 1;
-  color: var(--pill-fg, #fff);
-  background: color-mix(in srgb, var(--surface1, #1e293b) 72%, black);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pill-fg, #fff) 18%, transparent);
+  color: var(--pill-fg);
+  background: color-mix(in srgb, var(--pill-clear-base, #1e293b) 72%, black);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pill-fg) 18%, transparent);
   border-radius: 50%;
   opacity: 0;
   pointer-events: none;

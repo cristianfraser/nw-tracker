@@ -32,14 +32,14 @@
 }
 
 .label {
-  color: #f5c842;
+  color: var(--ticker-accent, #f5c842);
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 
 .value {
-  color: var(--text);
+  color: var(--ticker-text, var(--text));
   font-size: var(--font-size-card-meta);
 }
 

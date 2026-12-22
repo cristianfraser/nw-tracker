@@ -7,22 +7,23 @@ button.close {
   margin: -0.3rem -0.4rem 0 0;
   border: 0;
   border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--muted);
+  background: var(--control-bg, transparent);
+  color: var(--icon, var(--muted));
   font-size: var(--font-size-100);
   font-weight: 400;
   line-height: 1;
+  box-shadow: var(--control-shadow, none);
 }
 
 button.close:hover:not(:disabled),
 button.close:focus-visible {
-  background: color-mix(in srgb, #fff 6%, transparent);
-  color: var(--text);
+  background: var(--control-bg-hover, var(--hover-bg, color-mix(in srgb, #fff 6%, transparent)));
+  color: var(--control-text-active, var(--text));
 }
 
 /* Its own quiet ring: a modal opens with focus here, and the app's accent ring would box it again. */
 button.close:focus-visible {
-  outline: 1px solid color-mix(in srgb, #fff 28%, transparent);
-  outline-offset: -1px;
+  outline: var(--focus-outline, 1px solid color-mix(in srgb, #fff 28%, transparent));
+  outline-offset: var(--focus-outline-offset, -1px);
   box-shadow: none;
 }

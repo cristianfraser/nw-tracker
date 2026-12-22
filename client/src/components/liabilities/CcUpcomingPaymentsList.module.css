@@ -121,8 +121,8 @@
 }
 
 .foldToggle:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--focus-outline, 1px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, 2px);
 }
 
 .foldSwatch {

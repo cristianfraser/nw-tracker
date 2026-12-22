@@ -18,20 +18,21 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--muted);
+  color: var(--control-text, var(--muted));
   cursor: pointer;
+  box-shadow: var(--control-shadow, none);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .offHours:hover {
-    background: color-mix(in srgb, #fff 6%, transparent);
-    color: var(--text);
+    background: var(--control-bg-hover, var(--hover-bg, color-mix(in srgb, #fff 6%, transparent)));
+    color: var(--control-text-active, var(--text));
   }
 }
 
 .offHours:focus-visible {
-  outline: 1px solid color-mix(in srgb, #fff 28%, transparent);
-  outline-offset: -1px;
+  outline: var(--focus-outline, 1px solid color-mix(in srgb, #fff 28%, transparent));
+  outline-offset: var(--focus-outline-offset, -1px);
 }
 
 .offHoursOn {

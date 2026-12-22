@@ -51,7 +51,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--link, var(--accent));
   font: inherit;
   cursor: pointer;
 }
@@ -71,10 +71,10 @@
 .style {
   min-width: 0;
   padding: var(--space-2) var(--space-2) var(--space-2);
-  border: 1px solid transparent;
+  border: var(--tab-border, 1px solid transparent);
   border-radius: var(--radius-md);
-  background: none;
-  color: var(--muted);
+  background: var(--tab-bg, none);
+  color: var(--tab-text, var(--control-text, var(--muted)));
   font: inherit;
   font-size: var(--font-size-card-label);
   text-align: center;
@@ -82,18 +82,20 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  box-shadow: var(--tab-shadow, none);
 }
 
 .style:hover {
-  color: var(--text);
+  color: var(--control-text-active, var(--text));
   border-color: var(--hairline);
 }
 
 .styleOn,
 .styleOn:hover {
-  color: var(--text);
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--tab-active-text, var(--control-text-active, var(--text)));
+  border-color: var(--selected-indicator, var(--accent));
+  background: var(--tab-active-bg, color-mix(in srgb, var(--accent) 8%, transparent));
+  box-shadow: var(--tab-active-shadow, var(--tab-shadow, none));
 }
 
 .sample {

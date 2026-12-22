@@ -239,7 +239,7 @@ export function IncomeMonthList({
             </span>
             <span className={cn("mono", styles.num, styles.strong, styles.mTotal)}>{money(row.total)}</span>
             <Tooltip focusable={false} content={t("expenses.creditCard.colLineCount")}>
-              <span className={cn("muted", styles.num, styles.small, styles.mCount)}>
+              <span className={cn("mono", "muted", styles.num, styles.small, styles.mCount)}>
                 {row.line_count > 0 ? (
                   <>
                     <span aria-hidden>{row.line_count}</span>

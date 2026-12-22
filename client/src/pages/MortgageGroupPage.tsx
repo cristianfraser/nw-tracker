@@ -138,7 +138,7 @@ function BalanceBand({ glance, loading }: { glance: MortgageGroupGlanceDto | und
           <>
             <div className={depto.grp}>
               <div className={depto.paidBar}>
-                <i style={{ width: `${rail.paid_share * 100}%`, background: "var(--accent)" }} />
+                <i style={{ width: `${rail.paid_share * 100}%`, background: "var(--series-primary, var(--accent))" }} />
                 <i style={{ flex: 1, marginLeft: 1, background: "var(--depto-owed)" }} />
               </div>
               <div className={cn("mono", depto.ownl)}>

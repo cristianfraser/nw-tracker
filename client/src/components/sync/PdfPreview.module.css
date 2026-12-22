@@ -30,8 +30,8 @@
 }
 
 .scroller:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  outline: var(--focus-outline, 2px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, -2px);
 }
 
 /* As wide as the widest page or the box, so a page wider than the box scrolls into reach. */

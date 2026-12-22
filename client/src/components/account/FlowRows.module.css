@@ -32,12 +32,14 @@
 .header {
   padding: var(--space-4) 0;
   border-bottom: 1px solid var(--border);
-  color: var(--muted);
+  color: var(--header-cell-text, var(--muted));
   font-weight: 500;
   font-size: var(--font-size-card-label);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   white-space: nowrap;
+  background: var(--header-cell-bg, transparent);
+  box-shadow: var(--header-cell-shadow, none);
 }
 
 .headerAmount {

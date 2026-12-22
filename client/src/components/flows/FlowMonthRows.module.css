@@ -27,11 +27,13 @@
 }
 
 .head {
-  color: var(--muted);
+  color: var(--header-cell-text, var(--muted));
   font-size: var(--font-size-card-meta);
   padding-top: var(--space-1);
   padding-bottom: var(--space-2);
   border-bottom-color: var(--hairline);
+  background: var(--header-cell-bg, transparent);
+  box-shadow: var(--header-cell-shadow, none);
 }
 
 /* A month: its heading, then its rows as a list; both subgrids of the list, so every row of every

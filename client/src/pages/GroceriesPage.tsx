@@ -408,10 +408,10 @@ export function GroceriesPage() {
     </div>
   );
 
-  const num = { headerClassName: "num", className: "num" };
+  const num = { headerClassName: "num", className: "num mono" };
   const historyQty = (r: ProductHistoryRow) => `${r.qty}${r.qty_unit === "kg" ? " kg" : ""}`;
   const historyColumns: TableColumn<ProductHistoryRow>[] = [
-    { key: "date", header: t("groceries.history.colDate"), cell: (r) => isoMinute(r.purchased_at) },
+    { key: "date", header: t("groceries.history.colDate"), className: "mono", cell: (r) => isoMinute(r.purchased_at) },
     { key: "branch", header: t("groceries.history.colBranch"), cell: (r) => r.branch },
     { key: "qty", header: t("groceries.history.colQty"), ...num, cell: historyQty },
     {
@@ -616,7 +616,7 @@ export function GroceriesPage() {
       </Tooltip>
     ) : null;
   const receiptColumns: TableColumn<ReceiptRow>[] = [
-    { key: "date", header: t("groceries.receipts.colDate"), cell: (r) => isoMinute(r.purchased_at) },
+    { key: "date", header: t("groceries.receipts.colDate"), className: "mono", cell: (r) => isoMinute(r.purchased_at) },
     { key: "branch", header: t("groceries.receipts.colBranch"), cell: (r) => r.branch },
     { key: "city", header: t("groceries.receipts.colCity"), className: "muted", cell: (r) => r.city ?? "—" },
     // Provenance of the document that owns the row (e-mail PDF, hand-saved PDF, photo).

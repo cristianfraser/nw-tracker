@@ -120,7 +120,8 @@
 .bar {
   grid-column: 1;
   height: var(--cupo-bar-h);
-  background: var(--surface2);
+  background: var(--track-bg, var(--surface2));
+  box-shadow: var(--track-shadow, none);
 }
 
 /* A fixed minimum width (20 mono characters, about a typical «<used> de <total>» figure), so the
@@ -211,7 +212,8 @@
   align-self: center;
   height: var(--cupo-bar-h);
   margin-top: var(--space-6);
-  background: var(--surface2);
+  background: var(--track-bg, var(--surface2));
+  box-shadow: var(--track-shadow, none);
 }
 
 .thinFigure {

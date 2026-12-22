@@ -18,19 +18,20 @@
   font: inherit;
   font-size: var(--font-size-100);
   line-height: 1;
-  color: var(--muted);
-  background: none;
+  color: var(--control-text, var(--muted));
+  background: var(--control-bg, none);
   border: 0;
   border-radius: var(--radius-md);
   padding: var(--space-2) var(--space-4);
   cursor: pointer;
+  box-shadow: var(--control-shadow, none);
 }
 
 .more:hover,
 .more:focus-visible,
 .more[aria-expanded="true"] {
-  background: var(--surface2);
-  color: var(--text);
+  background: var(--control-bg-hover, var(--hover-bg, var(--surface2)));
+  color: var(--control-text-active, var(--text));
 }
 
 /* An account's actions, on a line under its row, past the chevron's column. */
@@ -52,4 +53,9 @@
 
 .actions[hidden] {
   display: none;
+}
+
+.more[aria-expanded="true"],
+.more:active:hover {
+  box-shadow: var(--control-shadow-pressed, var(--control-shadow, none));
 }

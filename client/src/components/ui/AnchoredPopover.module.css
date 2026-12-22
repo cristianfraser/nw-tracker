@@ -1,10 +1,11 @@
 .popover {
   max-width: min(22rem, calc(100vw - 1.5rem));
-  background: var(--overlay-bg);
+  background: var(--popover-bg, var(--overlay-bg));
   color: var(--text);
   border-radius: var(--overlay-radius);
   box-shadow: var(--overlay-shadow);
   font-size: var(--font-size-ui);
+  border: var(--popover-border, var(--overlay-border, 0 solid var(--border)));
 }
 
 .dialog {

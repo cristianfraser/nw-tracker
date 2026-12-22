@@ -356,7 +356,7 @@ export function PayslipList({
                             : "")
                       )}
                     >
-                      <span className={styles.pPeriod}>{y.period}</span>
+                      <span className={cn("mono", styles.pPeriod)}>{y.period}</span>
                       <span className={cn("muted", styles.small, styles.pEmployer, styles.nowrap)}>
                         {payslipCount(y.payslips)}
                       </span>
@@ -454,7 +454,7 @@ export function PayslipList({
                       )}
                     >
                       {/* A US pay stub is one of several in its month: its pay date tells them apart. */}
-                      <span className={styles.pPeriod}>{row.pay_date ?? formatYearMonthLabel(row.period_month)}</span>
+                      <span className={cn("mono", styles.pPeriod)}>{row.pay_date ?? formatYearMonthLabel(row.period_month)}</span>
                       <span
                         className={cn("muted", styles.pEmployer, styles.ellipsis)}
                         title={row.employer_rut ? `${row.employer_name} · ${row.employer_rut}` : row.employer_name}

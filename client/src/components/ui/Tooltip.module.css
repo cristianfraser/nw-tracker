@@ -16,6 +16,7 @@
   /* Content inside is styled with the app's tokens; `--text` / `--muted` read as the box's own. */
   --text: var(--tooltip-text);
   --muted: var(--tooltip-muted);
+  border: var(--tooltip-border, 0 solid var(--border));
 }
 
 .body {
@@ -70,7 +71,7 @@
   border: none;
   border-radius: var(--radius-md);
   background: transparent;
-  color: var(--muted);
+  color: var(--icon, var(--muted));
   cursor: help;
   line-height: 0;
   vertical-align: middle;
@@ -78,10 +79,10 @@
 
 .iconTrigger:hover,
 .iconTrigger[aria-describedby] {
-  color: var(--text);
+  color: var(--control-text-active, var(--text));
 }
 
 .iconTrigger:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: var(--focus-outline, 2px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, 1px);
 }

@@ -29,7 +29,7 @@
 }
 
 .valueFxError {
-  color: var(--error, #e55);
+  color: #e55;
   opacity: 1;
   font-weight: 700;
 }

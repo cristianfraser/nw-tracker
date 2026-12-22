@@ -160,7 +160,7 @@ function SummedBands({
           <>
             <div className={depto.grp}>
               <div className={depto.own}>
-                <i style={{ width: `${value.ownership.owned_share * 100}%`, background: "var(--accent)" }} />
+                <i style={{ width: `${value.ownership.owned_share * 100}%`, background: "var(--series-primary, var(--accent))" }} />
                 <i style={{ flex: 1, background: "var(--negative)", opacity: 0.55 }} />
               </div>
               <div className={cn("mono", depto.ownl)}>

@@ -17,7 +17,8 @@
   box-sizing: border-box;
   border: 1px solid var(--border);
   border-radius: 0;
-  background: var(--surface2);
+  background: var(--track-bg, var(--surface2));
+  box-shadow: var(--track-shadow, none);
 }
 
 /* Only the bar's two ends are rounded; the cuotas between them meet square. */
@@ -32,8 +33,8 @@
 }
 
 .paid {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--series-primary, var(--accent));
+  border-color: var(--series-primary, var(--accent));
 }
 
 .billed {
