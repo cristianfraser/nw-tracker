@@ -9,6 +9,13 @@
 import { breakUiMode, setBreakUiMode, type BreakUiMode } from "./breakUiWorstCase";
 import { mountTokenLab, SPACING_GROUP } from "./dev/spacingLab";
 import { queryClient } from "./queryClient";
+import {
+  APP_THEMES,
+  isAppTheme,
+  persistAppTheme,
+  readInitialAppTheme,
+  setThemeAttribute,
+} from "./themePreference";
 
 type DevTool =
   | {
@@ -37,6 +44,18 @@ const TOOLS: readonly DevTool[] = [
       const url = new URL(window.location.href);
       url.searchParams.delete("data");
       window.location.href = url.toString();
+    },
+  },
+  {
+    kind: "choice",
+    label: "Theme",
+    options: APP_THEMES.map((theme) => ({ value: theme, label: theme })),
+    current: readInitialAppTheme,
+    select: (value) => {
+      if (!isAppTheme(value)) return;
+      // Reload: the preferences context hears only of other tabs' writes.
+      persistAppTheme(value);
+      window.location.reload();
     },
   },
   {
@@ -95,8 +114,24 @@ function renderTool(tool: DevTool): HTMLElement {
   return row;
 }
 
+/** `?theme=<id>` (automated browser checks): stored like a choice in Settings, then removed. */
+function applyThemeParam(): void {
+  const url = new URL(window.location.href);
+  const query = url.searchParams.get("theme");
+  if (query === null) return;
+  if (!isAppTheme(query)) {
+    console.warn(`[dev] ignored ?theme=${query}: one of ${APP_THEMES.join(", ")}`);
+    return;
+  }
+  persistAppTheme(query);
+  setThemeAttribute(query);
+  url.searchParams.delete("theme");
+  window.history.replaceState(window.history.state, "", url);
+}
+
 export function mountDevPanel(): void {
   if (!import.meta.env.DEV || typeof document === "undefined") return;
+  applyThemeParam();
   const style = document.createElement("style");
   style.textContent = PANEL_CSS;
   document.head.appendChild(style);

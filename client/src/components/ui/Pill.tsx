@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "../../cn";
+import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { useChartStyle } from "../charts/chartStyle";
 // The hand-drawn chart styles colour a pill in with a scribble instead of a flat fill. Imported
 // directly, not lazily: a lazy load painted every pill bare on a page load until its chunk
@@ -57,6 +58,7 @@ export function Pill({
   ...rest
 }: PillProps) {
   const sketched = useChartStyle() !== "plain";
+  const { appTheme } = useDisplayPreferences();
   const ref = useRef<HTMLSpanElement | null>(null);
   const [sketch, setSketch] = useState<{ w: number; h: number; color: string } | null>(null);
 
@@ -80,7 +82,7 @@ export function Pill({
     const ro = new ResizeObserver(read);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [sketched, backgroundColor]);
+  }, [sketched, backgroundColor, appTheme]);
 
   const hoverable = Boolean(onMouseEnter || hoverBackgroundColor || onClick);
   const showLeading = leading != null && size !== "small";

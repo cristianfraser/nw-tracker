@@ -3,6 +3,7 @@ import { CHANGE_DISPLAY_LS_KEY, PCT_DECIMALS_LS_KEY, SHORT_AMOUNTS_LS_KEY } from
 import { DISPLAY_UNIT_LS_KEY, parsePreferenceStorageChange } from "./displayPreferenceStorageSync";
 import { LANGUAGE_LS_KEY } from "./languagePreference";
 import { DECIMAL_SEPARATOR_LS_KEY } from "./numberFormatPreference";
+import { APP_THEME_LS_KEY } from "./themePreference";
 
 describe("parsePreferenceStorageChange", () => {
   it("maps each preference key's valid values", () => {
@@ -65,5 +66,11 @@ describe("parsePreferenceStorageChange", () => {
     expect(parsePreferenceStorageChange(CHANGE_DISPLAY_LS_KEY, "percent")).toBeNull();
     expect(parsePreferenceStorageChange(SHORT_AMOUNTS_LS_KEY, "m4")).toBeNull();
     expect(parsePreferenceStorageChange(PCT_DECIMALS_LS_KEY, "3")).toBeNull();
+  });
+
+  it("parses the theme and refuses an unknown one", () => {
+    expect(parsePreferenceStorageChange(APP_THEME_LS_KEY, "win95")).toEqual({ pref: "appTheme", value: "win95" });
+    expect(parsePreferenceStorageChange(APP_THEME_LS_KEY, "default")).toEqual({ pref: "appTheme", value: "default" });
+    expect(parsePreferenceStorageChange(APP_THEME_LS_KEY, "dark")).toBeNull();
   });
 });

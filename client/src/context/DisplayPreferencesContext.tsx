@@ -36,6 +36,7 @@ import {
   readInitialDecimalSeparator,
   type DecimalSeparator,
 } from "../numberFormatPreference";
+import { persistAppTheme, readInitialAppTheme, setThemeAttribute, type AppTheme } from "../themePreference";
 import { isDisplayUnitCode, type DisplayUnit } from "../queries/keys";
 import { sweepRetiredStorage } from "../queries/retiredStorage";
 
@@ -66,6 +67,9 @@ type DisplayPreferencesContextValue = {
   /** Chart rendering style (plain | chalk | chalk-sketch | rough); see chartStylePreference.ts. */
   chartStyle: ChartStyle;
   setChartStyle: (s: ChartStyle) => void;
+  /** The app's look (`themePreference.ts`), on `<html data-theme>`. */
+  appTheme: AppTheme;
+  setAppTheme: (t: AppTheme) => void;
   /** How a card shows a change: amount, %, or both (`changeDisplayPreference.ts`). */
   changeDisplay: ChangeDisplay;
   setChangeDisplay: (v: ChangeDisplay) => void;
@@ -89,6 +93,7 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
   );
   const [language, setLanguageState] = useState<AppLanguage>(readInitialLanguage);
   const [chartStyle, setChartStyleState] = useState<ChartStyle>(readInitialChartStyle);
+  const [appTheme, setAppThemeState] = useState<AppTheme>(readInitialAppTheme);
   const [changeDisplay, setChangeDisplayState] = useState<ChangeDisplay>(readInitialChangeDisplay);
   const [shortAmounts, setShortAmountsState] = useState<ShortAmountForm>(readInitialShortAmounts);
   const [pctDecimals, setPctDecimalsState] = useState<PctDecimals>(readInitialPctDecimals);
@@ -107,6 +112,13 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     // re-renders AppTree top-down so module-level i18n.t helpers re-run too.
     void i18n.changeLanguage(l);
     setLanguageState(l);
+  }, []);
+
+  const applyAppTheme = useCallback((t: AppTheme) => {
+    // Before React re-renders: a child's layout effect that reads a CSS colour (Pill, the value
+    // map) runs before any effect of this provider.
+    setThemeAttribute(t);
+    setAppThemeState(t);
   }, []);
 
   const setDisplayUnit = useCallback((u: DisplayUnit) => {
@@ -139,6 +151,14 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     persistChartStyle(s);
   }, []);
 
+  const setAppTheme = useCallback(
+    (t: AppTheme) => {
+      applyAppTheme(t);
+      persistAppTheme(t);
+    },
+    [applyAppTheme]
+  );
+
   const setChangeDisplay = useCallback((v: ChangeDisplay) => {
     setChangeDisplayState(v);
     persistChangeDisplay(v);
@@ -165,6 +185,11 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     document.documentElement.dataset.chartStyle = chartStyle;
   }, [chartStyle]);
 
+  // The attribute at mount; a change writes it in `applyAppTheme`.
+  useEffect(() => {
+    setThemeAttribute(appTheme);
+  }, [appTheme]);
+
   // Cross-tab sync: another tab's preference write lands here as a `storage`
   // event (other tabs only, value actually changed) — apply without persisting.
   useEffect(() => {
@@ -188,6 +213,9 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
         case "chartStyle":
           setChartStyleState(change.value);
           break;
+        case "appTheme":
+          applyAppTheme(change.value);
+          break;
         case "changeDisplay":
           setChangeDisplayState(change.value);
           break;
@@ -204,7 +232,7 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [applyDecimalSeparator, applyLanguage]);
+  }, [applyDecimalSeparator, applyLanguage, applyAppTheme]);
 
   const value = useMemo(
     (): DisplayPreferencesContextValue => ({
@@ -216,6 +244,8 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
       setLanguage,
       chartStyle,
       setChartStyle,
+      appTheme,
+      setAppTheme,
       changeDisplay,
       setChangeDisplay,
       shortAmounts,
@@ -234,6 +264,8 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
       setLanguage,
       chartStyle,
       setChartStyle,
+      appTheme,
+      setAppTheme,
       changeDisplay,
       setChangeDisplay,
       shortAmounts,

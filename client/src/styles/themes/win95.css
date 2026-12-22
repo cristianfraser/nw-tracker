@@ -1,0 +1,13 @@
+/*
+ * The `win95` theme (`themePreference.ts`).
+ *
+ * A theme file is one block of custom-property values under `:root[data-theme="<id>"]`: it
+ * redefines the tokens of `styles/tokens.css`, and components never name a theme. Structural
+ * overrides, if ever needed, go in a second, clearly separated section of this same file.
+ *
+ * The library's `--crfrsr-*` variables are set inline on `<html>` and cannot be redefined here:
+ * redefine the app token `theme.ts` maps them to.
+ */
+:root[data-theme="win95"] {
+  color-scheme: light;
+}

@@ -13947,6 +13947,24 @@
         "en": "Display",
         "es": "Visualización"
       },
+      "theme": {
+        "en": "Theme",
+        "es": "Tema"
+      },
+      "themeWhat": {
+        "en": "The colours and look of the whole app.",
+        "es": "Los colores y el aspecto de toda la app."
+      },
+      "themes": {
+        "default": {
+          "en": "Default",
+          "es": "Predeterminado"
+        },
+        "win95": {
+          "en": "Windows 95",
+          "es": "Windows 95"
+        }
+      },
       "languageWhat": {
         "en": "Every label and month name.",
         "es": "Todos los textos y los nombres de los meses."

@@ -4565,6 +4565,12 @@
       "clockFormat24": "24 h",
       "clockFormat12": "AM / PM",
       "title": "Display",
+      "theme": "Theme",
+      "themeWhat": "The colours and look of the whole app.",
+      "themes": {
+        "default": "Default",
+        "win95": "Windows 95"
+      },
       "languageWhat": "Every label and month name.",
       "numberFormatWhat": "How amounts are written and typed.",
       "chartStyleWhat": "How every chart is drawn.",

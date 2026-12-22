@@ -27,6 +27,7 @@ import { CHART_STYLE_LS_KEY, isChartStyle, type ChartStyle } from "./chartStyleP
 import { LANGUAGE_LS_KEY, type AppLanguage } from "./languagePreference";
 import { DECIMAL_SEPARATOR_LS_KEY, type DecimalSeparator } from "./numberFormatPreference";
 import { isDisplayUnitCode, type DisplayUnit } from "./queries/keys";
+import { APP_THEME_LS_KEY, isAppTheme, type AppTheme } from "./themePreference";
 
 export const DISPLAY_UNIT_LS_KEY = "nw-tracker.displayUnit";
 
@@ -35,6 +36,7 @@ export type DisplayPreferenceStorageChange =
   | { pref: "decimalSeparator"; value: DecimalSeparator }
   | { pref: "language"; value: AppLanguage }
   | { pref: "chartStyle"; value: ChartStyle }
+  | { pref: "appTheme"; value: AppTheme }
   | { pref: "changeDisplay"; value: ChangeDisplay }
   | { pref: "shortAmounts"; value: ShortAmountForm }
   | { pref: "pctDecimals"; value: PctDecimals }
@@ -66,6 +68,8 @@ export function parsePreferenceStorageChange(
         return { pref: "chartStyle", value: newValue };
       }
       return null;
+    case APP_THEME_LS_KEY:
+      return isAppTheme(newValue) ? { pref: "appTheme", value: newValue } : null;
     case CHANGE_DISPLAY_LS_KEY:
       return isChangeDisplay(newValue) ? { pref: "changeDisplay", value: newValue } : null;
     case SHORT_AMOUNTS_LS_KEY:

@@ -8,6 +8,7 @@ import type { NavValueMapColorBounds, NavValueMapNodeDto } from "../../types";
 import { ChartPanelTitleRow } from "./ChartPanelTitleRow";
 import { loadableClass } from "../ui/Loadable";
 import { layoutTreemap, type Placed } from "./treemapLayout";
+import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { useChartStyle } from "./chartStyle";
 import { HATCH_TUNING } from "./hatchTuning";
 import { RoughRect, roughPenFor, tileHatchAngle } from "./roughShapes";
@@ -221,11 +222,12 @@ export function ValueTreemap({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [hover, setHover] = useState<Hover | null>(null);
   const chartStyle = useChartStyle();
+  const { appTheme } = useDisplayPreferences();
   const sketchPen = roughPenFor(chartStyle);
   const [palette, setPalette] = useState<SketchPalette | null>(null);
   const [focusSlug, setFocusSlug] = useState<string | null>(null);
 
-  // Resolve the treemap tokens once the box is in the DOM (they may differ per theme).
+  // Resolve the treemap tokens once the box is in the DOM, and again on a theme change.
   useLayoutEffect(() => {
     const el = boxRef.current;
     if (!el || !sketchPen) return;
@@ -236,7 +238,7 @@ export function ValueTreemap({
     const outline = cs.getPropertyValue("--treemap-label").trim() || "#f8fafc";
     const accent = cs.getPropertyValue("--accent").trim() || "#3d9cf9";
     if (up && down && neutral) setPalette({ up, down, neutral, outline, accent });
-  }, [sketchPen]);
+  }, [sketchPen, appTheme]);
 
   useLayoutEffect(() => {
     const el = boxRef.current;

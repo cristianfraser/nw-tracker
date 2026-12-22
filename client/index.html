@@ -3,6 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // The theme is on <html> before anything paints. The list repeats APP_THEMES of
+      // src/themePreference.ts (themePreference.test.ts holds them together).
+      (function () {
+        var themes = ["default", "win95"];
+        var theme = null;
+        try {
+          theme = localStorage.getItem("nw-tracker.theme");
+        } catch (e) {
+          // storage blocked: the default
+        }
+        document.documentElement.dataset.theme = themes.indexOf(theme) === -1 ? "default" : theme;
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>NW Tracker</title>
     <meta

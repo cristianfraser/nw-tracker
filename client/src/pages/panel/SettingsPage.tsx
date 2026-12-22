@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "../../i18n";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
+import { APP_THEMES } from "../../themePreference";
 import { CHART_STYLES, type ChartStyle } from "../../chartStylePreference";
 import { CLOCK_FORMATS } from "../../clockFormatPreference";
 import { PCT_DECIMALS, SHORT_AMOUNT_FORMS, type ChangeDisplay } from "../../changeDisplayPreference";
@@ -88,6 +89,8 @@ export function SettingsPage() {
     setLanguage,
     chartStyle,
     setChartStyle,
+    appTheme,
+    setAppTheme,
     changeDisplay,
     setChangeDisplay,
     shortAmounts,
@@ -117,6 +120,21 @@ export function SettingsPage() {
               <button type="button" className={language === "en" ? "is-on" : undefined} aria-pressed={language === "en"} onClick={() => setLanguage("en")}>
                 {t("settings.languageEn")}
               </button>
+            </span>
+          </Setting>
+          <Setting id="nw-settings-theme" name={t("panelSettings.display.theme")} what={t("panelSettings.display.themeWhat")}>
+            <span className="surface-controls__set">
+              {APP_THEMES.map((theme) => (
+                <button
+                  key={theme}
+                  type="button"
+                  className={appTheme === theme ? "is-on" : undefined}
+                  aria-pressed={appTheme === theme}
+                  onClick={() => setAppTheme(theme)}
+                >
+                  {t(`panelSettings.display.themes.${theme}`)}
+                </button>
+              ))}
             </span>
           </Setting>
           <Setting
