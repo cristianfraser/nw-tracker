@@ -110,6 +110,7 @@ export function ModalDrawer(props: ModalDrawerProps) {
     if (!el) return;
     if (open && !el.open) {
       showModalInPlace(el);
+      playUiSound("dialog-open");
       // Start on the dialog itself, not its first focusable element (a linked title, the ×): nothing
       // shows a focus ring until Tab, and Escape closes it as before.
       el.focus();
@@ -118,17 +119,22 @@ export function ModalDrawer(props: ModalDrawerProps) {
     }
   }, [open]);
 
-  // Heard opening and closing, however it closes (unmounted while open included).
+  // A dialog taken off the page while open never fires `close`. StrictMode's extra cleanup runs
+  // with it still on the page.
   useEffect(() => {
-    if (!open) return;
-    playUiSound("dialog-open");
-    return () => void playUiSound("dialog-close");
-  }, [open]);
+    const el = ref.current;
+    return () => {
+      if (el?.open && !el.isConnected) playUiSound("dialog-close");
+    };
+  }, []);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const onDialogClose = () => onClose();
+    const onDialogClose = () => {
+      playUiSound("dialog-close");
+      onClose();
+    };
     el.addEventListener("close", onDialogClose);
     return () => el.removeEventListener("close", onDialogClose);
   }, [onClose]);

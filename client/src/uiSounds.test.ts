@@ -153,12 +153,13 @@ describe("what the listeners hear", () => {
     const el = (attrs: Record<string, string>, disabled = false) => ({
       getAttribute: (n: string) => attrs[n] ?? null,
       hasAttribute: (n: string) => n in attrs,
-      matches: () => disabled,
+      matches: (selectors: string) => (disabled && selectors.includes(":disabled")) || (attrs.role === "combobox" && selectors.includes("[role=combobox]")),
     });
     expect(expanderSound(el({ "aria-expanded": "false" }))).toBe("expand");
     expect(expanderSound(el({ "aria-expanded": "true" }))).toBe("collapse");
     expect(expanderSound(el({ "aria-expanded": "false", "aria-haspopup": "dialog" }))).toBeNull();
     expect(expanderSound(el({ "aria-expanded": "false" }, true))).toBeNull();
+    expect(expanderSound(el({ "aria-expanded": "false", role: "combobox" }))).toBeNull();
     expect(expanderSound(el({}))).toBeNull();
   });
 

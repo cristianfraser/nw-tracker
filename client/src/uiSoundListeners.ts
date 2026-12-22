@@ -32,11 +32,11 @@ type Acting = {
 
 /**
  * What acting on `el` does to it as an expander: a row, group or section that opens in place.
- * A control that opens a popup (`aria-haspopup`) is not one.
+ * A control that opens a popup (`aria-haspopup`, a combobox) is not one.
  */
 export function expanderSound(el: Acting): "expand" | "collapse" | null {
   const open = el.getAttribute("aria-expanded");
-  if (open === null || el.hasAttribute("aria-haspopup") || el.matches(":disabled")) return null;
+  if (open === null || el.hasAttribute("aria-haspopup") || el.matches("[role=combobox], :disabled")) return null;
   return open === "true" ? "collapse" : "expand";
 }
 
@@ -55,7 +55,8 @@ export function installUiSoundListeners(queryClient: QueryClient): () => void {
       if (e.button !== 0) return;
       const link = actingElement(e.target);
       if (!(link instanceof HTMLAnchorElement)) return;
-      if (link.getAttribute("aria-current") === "page" || isCurrentPageHref(link.href, location.href)) return;
+      // Not `aria-current`: a parent's link carries it on its child pages, and still navigates.
+      if (isCurrentPageHref(link.href, location.href)) return;
       playUiSound("link-press", { gesture: true });
     },
     options

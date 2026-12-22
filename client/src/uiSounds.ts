@@ -203,6 +203,10 @@ export const playUiSound = engine.play;
 export function playUiSoundOncePerSession(event: UiSoundEvent, id: string): void {
   if (readScheme.get() === "none") return;
   const key = `nw-tracker.uiSounds.heard.${id}`;
-  if (sessionStorage.getItem(key) != null) return;
-  if (playUiSound(event)) sessionStorage.setItem(key, "1");
+  try {
+    if (sessionStorage.getItem(key) != null) return;
+    if (playUiSound(event)) sessionStorage.setItem(key, "1");
+  } catch {
+    /* ignore (blocked storage): the notice may sound again */
+  }
 }
