@@ -16,7 +16,7 @@
  * Proposed label rules:
  *   - receipt: the payee alone (never «(<processor>)»)
  *   - App Store: the app's printed name before its tagline, case kept («Grindr - Gay Dating & Chat» → «Grindr»)
- *   - transfer: the counterparty's name («Veronica Fraser», no bank)
+ *   - transfer: the counterparty's name («Ana Ejemplo», no bank)
  *
  *   npx tsx scripts/report-expense-link-labels.ts                  (all sections)
  *   npx tsx scripts/report-expense-link-labels.ts --flagged        (section 1: flagged labels only)

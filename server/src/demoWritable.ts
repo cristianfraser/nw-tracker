@@ -37,7 +37,7 @@ export const DEMO_WRITES_PER_VISITOR_PER_DAY = 100;
 export const DEMO_NIGHTLY_RESET_HOUR_CHILE = 1;
 const RESET_CHECK_INTERVAL_MS = 60_000;
 
-/** The generated state, saved beside the demo DB (the build's `rm -f …demo.db*` removes it too). */
+/** The generated state, saved beside the demo DB. */
 export function demoPristineDbPath(): string {
   const file = (db as unknown as { name: string }).name;
   if (!file || file === ":memory:") throw new Error("the demo pristine copy needs a file-backed database");

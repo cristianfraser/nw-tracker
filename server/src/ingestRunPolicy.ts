@@ -74,7 +74,7 @@ export type IngestSchedulerInputs = {
   lastNightlySlot: Date | null;
   /** Latest hourly slot a row answers or a queue job was enqueued for, whatever became of it. */
   lastHourlySlot: Date | null;
-  /** The most recent daily run recorded in app messages (any outcome, any trigger). */
+  /** The most recent daily run recorded in `ingest_runs` (any outcome, any trigger). */
   lastDailyRunAt: Date | null;
   /** An hourly slot outside the :30 grid that is due (`metlifeQuoteSlotAtOrBefore`), or null. */
   extraHourlySlot?: Date | null;

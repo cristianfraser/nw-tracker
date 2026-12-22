@@ -76,7 +76,7 @@ export type DailySeriesPoint = {
    * null or no positive capital base exists.
    */
   pct: number | null;
-  /** False on weekends/shared holidays (no NYSE session AND no Chilean business day) — the
+  /** False on weekends/shared holidays (no session of a market it is priced on AND no Chilean business day) — the
    * detalle table dims those rows; every-day assets still attribute real P/L on them. */
   market_day: boolean;
 };

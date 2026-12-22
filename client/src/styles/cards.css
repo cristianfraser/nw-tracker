@@ -21,8 +21,8 @@
   column-gap: var(--gutter);
   row-gap: 0;
   min-width: 0;
-  /* A right-edge card's number-flow mask reaches ~5px past the content edge now that cards have
-     no padding; clipped here rather than scrolling the main column (goes with the inset step). */
+  /* A number-flow mask reaches a few px past its number; a right-edge card's is clipped here if it
+     leaves the strip, rather than scrolling the main column. */
   overflow-x: clip;
   /* Nothing of a card is clipped: a row's caret in the left gutter and that mask both fit inside
      the margin. */

@@ -124,8 +124,8 @@ paths:
 - **Período tables always cover the full history, Diario included, and have no Rango.** An «en el rango» total beside
   one follows the chart's Rango.
 - **A yearly chart cuts the months at the Rango first and rolls them up after** (`clipMonthsThenRollup`), so its first
-  year is partial and the yearly bars add up to the monthly ones. So payloads carry no yearly rows. A running level
-  takes its year-end value, never a sum (`levelKeys`, `accumKey`).
+  year is partial and the yearly bars add up to the monthly ones. So chart payloads carry no yearly rows
+  (the tables' come from the server). A running level takes its year-end value, never a sum (`levelKeys`, `accumKey`).
 
 **Axes** (`chartLayout.ts`)
 

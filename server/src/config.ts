@@ -135,7 +135,7 @@ export const BACKGROUND_JOB_FLAGS = [
 
 /**
  * The demo's defaults: the market syncs run (only while someone browses), backups are pointless
- * against a regenerated DB, and the usage log goes to the demo's own analytics file.
+ * against a DB that can be generated again, and the usage log goes to the demo's own analytics file.
  */
 export const DEMO_FLAG_DEFAULTS: Readonly<Record<string, boolean>> = {
   GLOBAL_SYNC_ENABLED: true,

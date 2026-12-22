@@ -194,9 +194,9 @@ export function staleDailyRunDays(lastSuccessAt: Date | null, nowYmd = chileCale
 }
 
 /**
- * A run that completed no step is a failure, never «0 step(s), all ok»: the runners record from an
- * EXIT trap, and a run killed during its first step (2026-09-08: the scraper's Chrome closed by
- * hand mid-fetch) reaches that trap with an empty list.
+ * A run that completed no step is a failure, never «0 step(s), all ok»: a run killed
+ * during its first step (2026-09-08: the scraper's Chrome closed by hand mid-fetch) is reported
+ * with an empty list.
  */
 export function runStepsSucceeded(steps: readonly DailyRunStep[]): boolean {
   return steps.length > 0 && steps.every((s) => s.ok);

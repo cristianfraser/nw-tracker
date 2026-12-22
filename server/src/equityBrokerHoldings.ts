@@ -1,5 +1,5 @@
 /**
- * A stock account holds one ticker across every broker (one account per ticker): a Racional
+ * A stock account usually holds one ticker across every broker: a Racional
  * buy and a Fintual buy of the same symbol both land on it. The broker is only on the cash
  * leg of each trade, so the per-broker split is the stock's share units grouped by the cash
  * account on the other side — the `from` of a buy, the `to` of a sale. A single-leg units row

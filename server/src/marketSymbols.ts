@@ -7,7 +7,7 @@ import { requireValidIsin } from "./isin.js";
  * The instrument registry (`market_symbols`, migrations 210 / 303 / 305 / 315): the one source of an
  * instrument's facts — the currency its price is quoted in (any code `currencies` holds; null for an
  * index level: points, not money, never converted), the market whose calendar and sessions it trades on,
- * the exchange's ISO 10383 code, the symbol a position shows, and who stated them (a price provider,
+ * the symbol a position shows, and who stated them (a price provider,
  * or the demo generator's declaration). A reader never parses a ticker's spelling: an instrument
  * with no row throws ({@link requireMarketSymbol}).
  *

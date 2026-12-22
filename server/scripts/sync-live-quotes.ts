@@ -1,6 +1,6 @@
 /**
- * One-shot live market quotes sync (same as the in-process scheduler tick),
- * including the watchlist equity-history depth ensure.
+ * One-shot live market quotes sync (what the in-process scheduler tick does), plus
+ * the watchlist equity-history depth ensure, a scheduled job of its own there.
  *
  * Usage: npm run live-quotes:sync -w nw-tracker-server
  */

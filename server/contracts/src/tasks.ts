@@ -47,7 +47,7 @@ export type IngestTaskName = (typeof INGEST_TASK_NAMES)[number];
 
 export const ingestTaskRequestSchema = z
   .object({
-    /** Report what the task would do, change nothing. */
+    /** Report what the task would do, change nothing (`cc_bank_cupo_check` ignores it, so dry polls do not call it). */
     dry_run: z.boolean().default(false),
     /** `cc_bank_cupo_check`: judge every bank's latest reading again, against the ledger as it stands (by hand, after a data fix). */
     recheck: z.boolean().default(false),

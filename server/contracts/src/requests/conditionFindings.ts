@@ -29,7 +29,7 @@ export type TriageFamilySpec = { prefix: string; tier: "synthetic" | "rules" } |
  * Every condition family the server raises or will raise (the condition-key list of .claude/rules/conditions.md and the
  * planned families of docs/everything-attention-plan.md §2), each with its tier. A key belongs to the
  * spec with the longest prefix it starts with (`scheduler-run:condition-triage-pick` before
- * `scheduler-run:`). A family the server raises without a spec here is a failing test.
+ * `scheduler-run:`). A key listed in that rule file without a spec here is a failing test.
  */
 export const TRIAGE_FAMILY_SPECS = [
   { prefix: "broker-holding:", tier: "synthetic" },

@@ -4,8 +4,8 @@
  * country (the SII's instructions for the 1929; no address is asked for this operation). A fact
  * per payer (`dj1929_interest_payers`, migration 456), never derived: a broker's swept dollars are
  * paid by a custodian the broker names only in its own 1929 file, so the fact is set by hand
- * (`npm run dj1929:set-interest-payer -w nw-tracker-server`) or filled from that file's interest
- * row when none is on file (`brokerDj1929FileApply.ts`).
+ * (`npm run dj1929:set-interest-payer -w nw-tracker-server`) or by the triage's fix, which offers
+ * what that file states and waits for approval (`conditionTriage/factActions.ts`).
  *
  * A payer is keyed by who stands behind the account (`taxFacts/payers.ts`): `broker:<broker>`
  * for a broker's cash, `bank:<issuer>` for a bank account.

@@ -433,7 +433,6 @@ export function liveFintualCertDisplayValueClp(
   return null;
 }
 
-/** Live cuota-ledger mark (AFP UNO / AFC CIC): Σ cuotas × valor cuota on or before `asOfYmd`. */
 /** Whether the account has ever carried units — a units movement or a transfer leg with units. */
 export function hasCuotaLedgerUnitsEvents(accountId: number): boolean {
   const row = db
@@ -446,6 +445,7 @@ export function hasCuotaLedgerUnitsEvents(accountId: number): boolean {
   return row != null;
 }
 
+/** Live cuota-ledger mark (AFP UNO / AFC CIC): Σ cuotas × valor cuota on or before `asOfYmd`. */
 export function liveCuotaLedgerDisplayValueClp(
   accountId: number,
   asOfYmd: string

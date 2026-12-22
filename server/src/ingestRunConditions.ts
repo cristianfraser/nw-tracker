@@ -1,6 +1,6 @@
 /**
  * The conditions an ingest run's report raises and resolves besides the run's own key
- * (`ingest:nightly` / `ingest:hourly`, `dailyRunLog.ts`), docs/everything-attention-plan.md §2.4–2.5:
+ * (`ingest:nightly` / `ingest:hourly` / `ingest:mail`, `dailyRunLog.ts`), docs/everything-attention-plan.md §2.4–2.5:
  *
  * - **`ingest-unit:<poll>:<unit>`**, one per unit of a poll (`DAILY_POLL_UNITS` /
  *   `HOURLY_POLL_UNITS`) with a loud failed or timed-out step. Raised once while not open; for the
