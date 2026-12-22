@@ -29,6 +29,11 @@ export default defineConfig({
     port: 5173,
     proxy: apiProxy,
   },
+  build: {
+    // Vite inlines a file under 4 kB into the stylesheet, which made every theme ship the others'
+    // small fonts. A font stays a file, fetched only when text uses it; `undefined` = the default.
+    assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
+  },
   preview: {
     port: 4173,
     proxy: apiProxy,
