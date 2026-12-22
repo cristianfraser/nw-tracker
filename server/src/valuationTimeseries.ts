@@ -243,7 +243,7 @@ function capChartDatesThroughChileToday(datesAsc: string[]): string[] {
 }
 
 /** USD notionals for the home net-worth chart reference lines (each date's level in the chart's unit). */
-const PATRIMONIO_USD_MILESTONE_AMOUNTS = [50_000, 100_000, 250_000, 300_000, 500_000] as const;
+const PATRIMONIO_USD_MILESTONE_AMOUNTS = [50_000, 100_000, 250_000, 500_000] as const;
 
 function usdMilestoneDataKey(usd: number): string {
   return usd >= 1000 ? `usd_${usd / 1000}k` : `usd_${usd}`;

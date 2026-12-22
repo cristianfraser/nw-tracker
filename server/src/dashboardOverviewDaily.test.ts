@@ -72,7 +72,7 @@ describe("getDashboardOverviewDaily — phase 3 blocks", () => {
       expect(p.usd_500k).toBe(500_000);
     }
     expect(m.overview.lines.filter((l) => l.dataKey.startsWith("usd_")).map((l) => l.valueSeriesType)).toEqual(
-      ["reference", "reference", "reference", "reference", "reference"]
+      ["reference", "reference", "reference", "reference"]
     );
   });
 });
