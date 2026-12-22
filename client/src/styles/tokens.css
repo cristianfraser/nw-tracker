@@ -351,6 +351,8 @@
  *   [data-disclosure]    an open / close mark (open: `aria-expanded="true"` on it or above it);
  *                        --disclosure-size widens the gutter of one hung beside its row
  *   [data-tree]          a list of rows nested under a row, each with its `--depth` (the sidebar)
+ *   [data-lit]           a row drawn selected or lit (`--row-selected-bg`) that no
+ *                        `aria-current` marks; a theme with a dark selection turns all its text
  * The library's skin hooks follow the app's (below); unset, they stay unset.
  */
 :root {

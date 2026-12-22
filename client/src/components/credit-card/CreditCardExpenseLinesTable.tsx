@@ -995,6 +995,7 @@ function ExpenseLineRow({
         hasPanel && styles.rowOpens
       )}
       onClick={hasPanel ? rowToggleClick(onToggleExpanded) : undefined}
+      data-lit={selected ? "" : undefined}
     >
       {hideOrigin ? null : (
       <div className={styles.origin}>

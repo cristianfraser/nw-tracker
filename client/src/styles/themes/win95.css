@@ -490,9 +490,16 @@
   box-shadow: none;
 }
 
-/* The current row's words are the selection's, whatever each is outside it. */
-:root[data-theme="win95"] button[aria-current="true"] * {
+/* On a selected or lit row (navy: `[data-lit]`, or the current row's button) every word, figure,
+   link and icon is the selection's, whatever each is outside it. A button with a face of its own
+   keeps its ink. */
+:root[data-theme="win95"] :is([data-lit], button[aria-current="true"]) {
+  --icon: var(--selected-text);
+}
+
+:root[data-theme="win95"] :is([data-lit], button[aria-current="true"]) :not(input, select, textarea, .crfrsr-btn--primary, .crfrsr-btn--secondary, .crfrsr-btn--outline, .crfrsr-btn--danger, .crfrsr-btn--primary *, .crfrsr-btn--secondary *, .crfrsr-btn--outline *, .crfrsr-btn--danger *) {
   color: var(--selected-text);
+  text-shadow: none;
 }
 
 /* The app's own fields have no padding: clear the 2px edge. */

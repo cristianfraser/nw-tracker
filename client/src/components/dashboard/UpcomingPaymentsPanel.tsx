@@ -244,6 +244,7 @@ function IncomingLine({
       ref={rowRef}
       inert={leaving}
       className={cn(styles.paymentLine, rowHover.on && styles.rowOn)}
+      data-lit={rowHover.on ? "" : undefined}
       aria-label={t("dashboard.ccUpcoming.incomingLabel")}
       {...rowHover.handlers}
     >
@@ -374,6 +375,7 @@ function NoteLine({
       inert={leaving}
       data-delivery-row={actionable ? panelId : undefined}
       className={cn(styles.paymentLine, styles.noteLine, delivery && styles.deliveryLine, actionable && styles.deliveryActionable, open && styles.deliveryOpen, rowHover.on && styles.rowOn)}
+      data-lit={rowHover.on ? "" : undefined}
       // On touch the row tap opens its actions (no ⋯ there); a tap on the store's link follows it.
       onClick={
         actionable
@@ -729,7 +731,7 @@ function PaymentLine({
   leaving: boolean;
 }) {
   return (
-    <div ref={rowRef} inert={leaving} className={cn(styles.paymentLine, rowHover.on && styles.rowOn)} {...rowHover.handlers}>
+    <div ref={rowRef} inert={leaving} className={cn(styles.paymentLine, rowHover.on && styles.rowOn)} data-lit={rowHover.on ? "" : undefined} {...rowHover.handlers}>
       <dt className="muted">
         {item.route_path ? (
           <Link to={item.route_path} className="text-link">

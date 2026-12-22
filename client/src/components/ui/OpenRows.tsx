@@ -159,7 +159,7 @@ export function OpenRow({
     </>
   );
   return (
-    <li id={anchorId} className={cn(styles.row, isOpen && styles.open, selectable && selected && styles.selected)} style={cellColumns}>
+    <li id={anchorId} className={cn(styles.row, isOpen && styles.open, selectable && selected && styles.selected)} style={cellColumns} data-lit={selectable && selected ? "" : undefined}>
       <div className={styles.line}>
         {openable ? (
           <button
