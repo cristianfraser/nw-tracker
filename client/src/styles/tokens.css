@@ -298,6 +298,7 @@
  *   ticker      --ticker-bg --ticker-text --ticker-shadow
  *   progress    --track-shadow --progress-fill
  *   ranges      --range-bg --range-border (a span of days: the calendar's bands, the upcoming ruler's bars)
+ *               --range-lit-bg (a ruler bar under the pointer, or whose row is lit)
  *   heat        --heat-0 .. --heat-4 (a day's spending: the calendar's cells, the chart's day strip)
  *               --heat-strong-text (on steps 3 and 4); --chart-heat-1 .. --chart-heat-4 (the strip's opacities)
  *   line boxes  --line-height-body --line-height-heading --line-height-h2 --line-height-1 --line-height-110

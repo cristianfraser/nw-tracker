@@ -334,7 +334,7 @@
   height: 8px;
   margin-left: -4px;
   border-radius: 50%;
-  background: var(--figure-accent, var(--accent));
+  background: var(--selected-indicator, var(--accent));
 }
 
 .you {

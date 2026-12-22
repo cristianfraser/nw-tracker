@@ -69,12 +69,13 @@
   --series-prepaid: #0050a0;
   --series-invested: #404040;
   --heading-color: #000;
-  /* Text that is no link is not navy: a running job dark teal, today and an own figure black. */
+  /* Text that is no link is not navy: a running job and a set-apart figure dark teal, today black. */
   --status-active: #005050;
   --now: #000;
-  --figure-accent: #000;
+  --figure-accent: #005050;
   --picked-bg: var(--w95-light);
   --range-bg: #00ffff;
+  --range-lit-bg: #00a0a0;
   --range-border: #000;
 
   /* Selection: navy and white, here and nowhere else but title bars. No hover (Win95 had none). */
