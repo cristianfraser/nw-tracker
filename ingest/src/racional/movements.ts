@@ -2,19 +2,18 @@ import { isChileanNumber, parseChileanNumber } from "nw-tracker-contracts";
 import type { BrokerDividend, BrokerMovement } from "nw-tracker-contracts";
 
 /**
- * Racional movement rows (as the crawl stages them) → canonical `broker.movements` movements.
- *
- * Racional's movements are not served by a REST call — they arrive over a Firestore realtime
- * channel — so the crawl reads the rendered list and, for each row, the detail view. This
+ * Racional movement rows (as the crawl stages them) → canonical `broker.movements` movements. This
  * module is the decoding half: raw strings in, canonical records out; the server plans them.
  *
- * Shapes verified against the live app on 2026-08-05 (see `ingest/src/racional/routes.ts`):
+ * Since the app's 2026-11 rebuild the crawl takes the rows from the app's own server answers
+ * (`appData.ts`, `steps.ts`). A staged row keeps the print and key of the app before it, when the
+ * crawl read the rendered list, so stored cursors and reads staged then still decode:
  *   list row  : "Compra SLV" · "US$x.xxx,xx" · "01/07"
  *   detail    : "Recibiste 24,74186066 acciones de Silver Trust (SLV), a un valor de
  *                US$xx,xx por acción." + "Comisión US$x,xx" + "Orden #86365B402E0D"
  *   identity  : /movements/<uid>_2026-07-01T16:47:2x.xxxZ_1346.17?type=…&status=complete
  *
- * The identity's ISO timestamp is the authoritative date: the printed "01/07" carries no year.
+ * The printed "01/07" carries no year: the row's own instant is the authoritative date.
  */
 
 /** Racional's own taxonomy, from the «Movimientos» filter chips. */

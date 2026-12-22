@@ -126,7 +126,8 @@ server functions, recognised by shape) rather than the rendered page, opening «
 menu and each new row's detail; each read is staged as one file and sent as a `broker.movements`
 by `import:racional-movements`. The crawl is incremental: a cursor file
 (`cfraser/.racional-crawl-cursor.json`) moves only when the server applied a read. Mechanics: the
-`broker.movements` entry in `.claude/rules/ingest-sources.md`.
+headers in `src/racional/`; what a change must keep: the `broker.movements` entry in
+`.claude/rules/ingest-sources.md`.
 
 ## Constraints worth knowing
 
