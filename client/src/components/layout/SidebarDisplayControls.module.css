@@ -37,4 +37,12 @@
 
 .offHoursOn {
   color: var(--off-hours);
+  background: var(--control-bg-pressed, transparent);
+  box-shadow: var(--control-shadow-pressed, var(--control-shadow, none));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .offHoursOn:hover {
+    background: var(--control-bg-pressed, var(--control-bg-hover, var(--hover-bg, color-mix(in srgb, #fff 6%, transparent))));
+  }
 }
