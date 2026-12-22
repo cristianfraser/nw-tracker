@@ -1182,7 +1182,7 @@
     "unreadBadge": "{{count}} sin leer",
     "attention": {
       "title": "Requiere atención",
-      "demoTriageNote": "En la demo el triage corrió cuando se generó este historial. Previsualizar, Aplicar, Deshacer y «No es correcto» funcionan: un arreglo que apliques se ve para todos hasta que la demo se restaure (30 minutos sin uso, o después de las 04:00).",
+      "demoTriageNote": "En la demo el triage corrió cuando se generó este historial. Previsualizar, Aplicar, Deshacer y «No es correcto» funcionan: un arreglo que apliques se ve para todos hasta que la demo se restaure (30 minutos sin uso, o después de las 01:00).",
       "allClear": "Todo en orden: nada requiere atención.",
       "showJob": "Ver el trabajo #{{id}} en la cola",
       "markRead": "Marcar todo como leído",

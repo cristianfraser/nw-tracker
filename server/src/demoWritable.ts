@@ -33,7 +33,8 @@ import { requestContext } from "./requestContext.js";
  */
 
 export const DEMO_WRITES_PER_VISITOR_PER_DAY = 100;
-export const DEMO_NIGHTLY_RESET_HOUR_CHILE = 4;
+/** After hours on both sides all year: 20:00–22:00 in California, 04:00–07:00 from London to Berlin. */
+export const DEMO_NIGHTLY_RESET_HOUR_CHILE = 1;
 const RESET_CHECK_INTERVAL_MS = 60_000;
 
 /** The generated state, saved beside the demo DB (the build's `rm -f …demo.db*` removes it too). */
@@ -218,7 +219,7 @@ export async function resetDemoDatabaseToPristineInPieces(
   return finishReset(startedAt, rows);
 }
 
-/** Nightly-reset bookkeeping: the Chile day whose 04:00 reset already ran (or was skipped). */
+/** Nightly-reset bookkeeping: the Chile day whose nightly reset already ran (or was skipped). */
 let nightlyResetDoneFor: string | null = null;
 
 /** Pure decision for one check: reset now? */
@@ -237,7 +238,7 @@ export function demoResetDue(input: {
 /** Checks once a minute; idle = the demo-market idle (30 min after the last real request). */
 export function startDemoResetScheduler(): void {
   if (!demoModeEnabled()) return;
-  // Today's 04:00 counts as done at boot: a fresh deploy is already the generated state.
+  // Today's nightly reset counts as done at boot: a fresh deploy is already the generated state.
   nightlyResetDoneFor = chileWallClockAt(new Date()).ymd;
   let resetRunning = false;
   const tick = () => {

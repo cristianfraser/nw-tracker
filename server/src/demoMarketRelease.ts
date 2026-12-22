@@ -16,6 +16,8 @@
  * The token (`DEMO_MARKET_PUBLISH_TOKEN`, a fine-grained token with Contents: read and write on the
  * repo) is read by the caller where it is used, never stored.
  */
+import { parseJsonWith } from "nw-tracker-contracts/formats/json";
+import { z } from "zod";
 import { fetchOutboundBytes, type OutboundRequest } from "./outboundFetch.js";
 import { liveEnvText } from "./config.js";
 
@@ -184,6 +186,20 @@ export async function publishDemoMarketRelease(opts: {
     opts.fetchImpl
   );
   return { release_id: release.id, asset_id, meta_asset_id, url: demoMarketAssetDownloadUrl(repo) };
+}
+
+/** The last day the published artifact holds, from its header. Throws on any answer but 200. */
+export async function readPublishedDemoMarketThrough(opts: { repo?: string; fetchImpl?: Fetch } = {}): Promise<string> {
+  const url = demoMarketAssetDownloadUrl(opts.repo ?? demoMarketRepo(), DEMO_MARKET_META_ASSET_NAME);
+  const r = await fetchOutboundBytes({
+    label: "github:demo-market-meta",
+    url,
+    userAgent: USER_AGENT,
+    accept: "application/octet-stream",
+    fetchImpl: opts.fetchImpl,
+  });
+  if (!r.ok) throw new Error(`demo market: ${url} answered HTTP ${r.status}`);
+  return parseJsonWith(z.object({ complete_through: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }), decode(r.bytes), url).complete_through;
 }
 
 /** The published artifact's bytes (no token: the repo is public). Throws on any answer but 200. */

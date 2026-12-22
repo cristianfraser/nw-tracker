@@ -79,6 +79,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "cache-canary:", tier: "rules" },
   { prefix: "db-backup", tier: "none", reason: "operational: the backup's message says what to do" },
   { prefix: "demo-market-publish", tier: "none", reason: "operational: the publish's message says what to do" },
+  { prefix: "demo-rebuild", tier: "none", reason: "operational: Render's build log says why, and nothing on the home server can be investigated" },
   { prefix: "server-down", tier: "none", reason: "the server was down: its log says why, and nothing on it can be investigated" },
   { prefix: "condition-triage", tier: "none", reason: "the triage's own failure: triaging it would loop" },
 ] as const satisfies readonly TriageFamilySpec[];

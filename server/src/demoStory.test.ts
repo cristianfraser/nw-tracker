@@ -5,15 +5,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { demoRegenerationReason, demoStoryFingerprint, servedDemoStoryOf } from "./demoStory.js";
 
 describe("demoRegenerationReason", () => {
-  const live = { id: "a", fingerprint: "f1", generated_on: "2026-12-14", last_migration: "470_x.sql" };
-  const base = { live, fingerprint: "f1", knownMigrations: new Set(["468_y.sql", "470_x.sql"]), today: "2026-12-21", requested: false };
+  const live = { id: "a", fingerprint: "f1", generated_on: "2026-12-21", last_migration: "470_x.sql" };
+  const base = { live, fingerprint: "f1", knownMigrations: new Set(["468_y.sql", "470_x.sql"]), marketThrough: "2026-12-20", requested: false };
 
   it("keeps the live database only when nothing speaks against it", () => {
     expect(demoRegenerationReason(base)).toBeNull();
     expect(demoRegenerationReason({ ...base, live: null })).toMatch(/states no database/);
     expect(demoRegenerationReason({ ...base, fingerprint: "f2" })).toMatch(/code changed/);
     expect(demoRegenerationReason({ ...base, knownMigrations: new Set(["468_y.sql"]) })).toMatch(/ahead of this code/);
-    expect(demoRegenerationReason({ ...base, today: "2026-12-22" })).toMatch(/8 days old/);
+    expect(demoRegenerationReason({ ...base, marketThrough: "2026-12-21" })).toMatch(/published through 2026-12-21/);
     expect(demoRegenerationReason({ ...base, requested: true })).toMatch(/asked for/);
   });
 });

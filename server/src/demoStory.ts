@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { daysBetweenIso } from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { z } from "zod";
 
@@ -12,9 +11,6 @@ import { z } from "zod";
  * (`/api/health`) and generates unless everything says the database can stay. A wrong guess may only
  * cost time: `demoPlace.ts` decides at boot from the files. A leaf: nothing here opens a database.
  */
-
-/** A story older than this is told again by the next build, so its «today» never trails far. */
-const DEMO_STORY_MAX_AGE_DAYS = 7;
 
 const storySchema = z.object({
   /** One generation (its instant): a build's database is placed on the disk once. */
@@ -99,7 +95,8 @@ export function demoRegenerationReason(input: {
   fingerprint: string;
   /** Every migration this code knows, the baseline's last included. */
   knownMigrations: ReadonlySet<string>;
-  today: string;
+  /** The last day the published market holds. */
+  marketThrough: string;
   requested: boolean;
 }): string | null {
   const { live } = input;
@@ -107,7 +104,8 @@ export function demoRegenerationReason(input: {
   if (!live) return "the live demo states no database on its disk";
   if (live.fingerprint !== input.fingerprint) return "the story's code changed";
   if (!input.knownMigrations.has(live.last_migration)) return `its database is ahead of this code (${live.last_migration})`;
-  const age = daysBetweenIso(live.generated_on, input.today);
-  if (age > DEMO_STORY_MAX_AGE_DAYS) return `its story is ${age} days old`;
+  // The nightly rebuild's reason (demoRebuild.ts): the story's own day has closed and is published. By
+  // day the market ends yesterday, so a release keeps last night's story and only migrates it.
+  if (input.marketThrough >= live.generated_on) return `its story is of ${live.generated_on} and the market is published through ${input.marketThrough}`;
   return null;
 }

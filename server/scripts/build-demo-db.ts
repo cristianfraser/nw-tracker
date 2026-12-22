@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnvFlag } from "nw-tracker-contracts/formats/flags";
 import { chileCalendarTodayYmd } from "../src/chileDate.js";
+import { readPublishedDemoMarketThrough } from "../src/demoMarketRelease.js";
 import { demoRegenerationReason, demoStoryFingerprint, servedDemoStoryOf, writeDemoBuild, type ServedDemoStory } from "../src/demoStory.js";
 import { SCHEMA_BASELINE_LAST_MIGRATION } from "../src/schemaBaseline.js";
 
@@ -48,7 +49,7 @@ const reason = demoRegenerationReason({
     SCHEMA_BASELINE_LAST_MIGRATION,
     ...fs.readdirSync(path.join(serverDir, "migrations")).filter((f) => f.endsWith(".sql")),
   ]),
-  today,
+  marketThrough: await readPublishedDemoMarketThrough(),
   requested,
 });
 

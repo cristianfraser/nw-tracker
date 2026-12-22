@@ -119,10 +119,10 @@ describe("demoResetDue", () => {
     expect(demoResetDue({ ...base, awake: true }).reset).toBe(false);
   });
 
-  it("resets at 04:00 Chile once a day, even while awake", () => {
-    expect(demoResetDue({ ...base, chileYmd: "2026-11-08", chileHour: 3 })).toEqual({ reset: false, nightly: false });
-    expect(demoResetDue({ ...base, chileYmd: "2026-11-08", chileHour: 4 })).toEqual({ reset: true, nightly: true });
-    expect(demoResetDue({ ...base, chileYmd: "2026-11-08", chileHour: 4, nightlyDoneFor: "2026-11-08" }).reset).toBe(false);
+  it("resets at 01:00 Chile once a day, even while awake", () => {
+    expect(demoResetDue({ ...base, chileYmd: "2026-11-08", chileHour: 0 })).toEqual({ reset: false, nightly: false });
+    expect(demoResetDue({ ...base, chileYmd: "2026-11-08", chileHour: 1 })).toEqual({ reset: true, nightly: true });
+    expect(demoResetDue({ ...base, chileYmd: "2026-11-08", chileHour: 1, nightlyDoneFor: "2026-11-08" }).reset).toBe(false);
   });
 
   it("skips when nothing was written (the nightly slot still counts as done)", () => {

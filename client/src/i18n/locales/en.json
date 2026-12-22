@@ -1182,7 +1182,7 @@
     "unreadBadge": "{{count}} unread",
     "attention": {
       "title": "Needs attention",
-      "demoTriageNote": "On the demo the triage ran when this history was generated. Preview, Apply, Undo and «Not right» are live: a fix you apply shows for everyone until the demo restores itself (30 idle minutes, or after 04:00).",
+      "demoTriageNote": "On the demo the triage ran when this history was generated. Preview, Apply, Undo and «Not right» are live: a fix you apply shows for everyone until the demo restores itself (30 idle minutes, or after 01:00).",
       "allClear": "All clear: nothing needs attention.",
       "showJob": "Show job #{{id}} in the queue",
       "markRead": "Mark all read",

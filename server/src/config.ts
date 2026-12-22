@@ -325,6 +325,8 @@ export const LIVE_ENV_VARS = [
   "FINTUAL_PASSWORD",
   "INGEST_TOKEN",
   "DEMO_MARKET_PUBLISH_TOKEN",
+  // A secret: whoever has the address can deploy the demo.
+  "DEMO_DEPLOY_HOOK_URL",
   "DEMO_ANALYTICS_SALT",
   "DEMO_OWNER_CODE",
   // The push topic is a secret (anyone who knows it reads the pushes); its server is not.
