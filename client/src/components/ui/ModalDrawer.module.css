@@ -197,6 +197,11 @@
   }
 }
 
+/* The beat of a swallowed outside click (`data-backdrop-flash`): the whole backdrop lights once. */
+.dialog[data-backdrop-flash]::backdrop {
+  background-color: var(--modal-flash-backdrop, var(--scrim-modal, rgb(0 0 0 / 0.55)));
+}
+
 /* A modal's backdrop keeps time with the modal (280 ms in, 200 ms out). */
 .dialog[data-form="modal"]::backdrop {
   transition-duration: 200ms;

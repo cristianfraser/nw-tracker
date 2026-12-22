@@ -279,6 +279,8 @@
   --overlay-title-bg: var(--w95-navy);
   --overlay-title-bg-inactive: var(--w95-shade);
   --modal-outside-click: flash;
+  /* A translucent white; `#fff` for a solid one. */
+  --modal-flash-backdrop: rgb(255 255 255 / 0.5);
   --modal-drag: titlebar;
   --toast-drag: titlebar;
   --overlay-title-text: #fff;

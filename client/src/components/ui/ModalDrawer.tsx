@@ -12,7 +12,8 @@ import { Button } from "@crfrsr/ui";
 import { CloseButton } from "./CloseButton";
 import { HeadingLink } from "./HeadingLink";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
-import { TITLE_FLASH_BLINKS, TITLE_FLASH_MS, useModalBehaviour } from "./modalBehaviour";
+import { prefersReducedMotion } from "../../reducedMotion";
+import { mayFlashBackdrop, TITLE_FLASH_BLINKS, TITLE_FLASH_MS, useModalBehaviour } from "./modalBehaviour";
 import { useTitleDrag, type DragHandlers } from "./useTitleDrag";
 
 export type ModalTitleNav = {
@@ -86,8 +87,8 @@ function showModalInPlace(el: HTMLDialogElement) {
  * Escape and a backdrop tap close it and the page behind is inert, under one backdrop (a dim and a
  * small blur, fading in and out). It shows as a centred modal or as a drawer from an edge
  * (`presentation`, `side`); `data-form` on the element is the form it takes now. A theme may have a
- * titled dialog swallow the backdrop click and flash its title bar instead, and have the centred
- * modal dragged by it (`modalBehaviour.ts`).
+ * titled dialog swallow the backdrop click and flash its title bar (and the backdrop, once)
+ * instead, and have the centred modal dragged by it (`modalBehaviour.ts`).
  */
 export function ModalDrawer(props: ModalDrawerProps) {
   const { open, onClose, presentation = "responsive", side = "bottom", children, className } = props;
@@ -100,6 +101,7 @@ export function ModalDrawer(props: ModalDrawerProps) {
   const behaviour = useModalBehaviour();
   const titled = props.title != null;
   const flash = useTitleFlash(open);
+  const backdropFlash = useBackdropFlash(open);
   const drag = useTitleDrag(ref, behaviour.drag === "titlebar" && titled && form === "modal" && !narrow, open);
 
   useEffect(() => {
@@ -133,6 +135,7 @@ export function ModalDrawer(props: ModalDrawerProps) {
       tabIndex={-1}
       data-form={form}
       data-side={form === "drawer" ? side : undefined}
+      data-backdrop-flash={backdropFlash.on ? "" : undefined}
       className={cn(styles.dialog, className)}
       onCancel={(e) => {
         e.preventDefault();
@@ -150,8 +153,12 @@ export function ModalDrawer(props: ModalDrawerProps) {
         pressStartedOnBackdrop.current = false;
         if (!startedOnBackdrop || e.target !== ref.current) return;
         // A dialog with no title bar (the nav drawer) has nothing to flash: it closes.
-        if (behaviour.outsideClick === "flash" && titled) flash.start();
-        else ref.current.close();
+        if (behaviour.outsideClick === "flash" && titled) {
+          flash.start();
+          backdropFlash.start();
+        } else {
+          ref.current.close();
+        }
       }}
     >
       {props.title != null ? (
@@ -161,6 +168,29 @@ export function ModalDrawer(props: ModalDrawerProps) {
       )}
     </dialog>
   );
+}
+
+/** When a backdrop last flashed, over every dialog: closing one and opening another resets nothing. */
+let lastBackdropFlashAt: number | null = null;
+
+/** One beat of the whole backdrop, with the title's first blink; none under reduced motion. */
+function useBackdropFlash(open: boolean) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const timer = window.setTimeout(() => setOn(false), TITLE_FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, [on]);
+  useEffect(() => {
+    if (!open) setOn(false);
+  }, [open]);
+  const start = () => {
+    const now = performance.now();
+    if (prefersReducedMotion() || !mayFlashBackdrop(now, lastBackdropFlashAt)) return;
+    lastBackdropFlashAt = now;
+    setOn(true);
+  };
+  return { on, start };
 }
 
 /** The title bar's blink: inactive and active by turns, one short burst. */
