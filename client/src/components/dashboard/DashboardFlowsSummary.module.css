@@ -384,7 +384,8 @@
 
 /* The trailing column's title is a select that reads as the title: same size and colour, no box,
    a small chevron after the text; the focus ring is the global one. The first column's fixed title
-   wears the same look (`.periodFixed`) and answers nothing. */
+   (`.periodFixed`) has the same type with no chevron, having nothing to pick, and answers nothing;
+   a theme may draw it as a drop-down all the same (`[data-fixed-choice]`). */
 .periodSelect {
   appearance: none;
   margin: 0;
@@ -406,4 +407,6 @@ select.periodSelect:hover {
 
 .periodFixed {
   display: inline-block;
+  padding-inline-end: 0;
+  background-image: none;
 }
