@@ -746,6 +746,30 @@
   background: var(--w95-face) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='17' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v17H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v16H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v15H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v14H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v13H2z'/%3E%3Cpath fill='%23fff' d='M5 8h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3Cpath fill='%23808080' d='M4 7h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E") right 2px center no-repeat;
 }
 
+/* The browser's parts of a field: the date picker's opener is a drop-down button, «Choose File» a
+   push button. The picker it opens stays the browser's. */
+:root[data-theme="win95"] input::-webkit-calendar-picker-indicator {
+  width: 16px;
+  height: 17px;
+  margin: -2px -2px -2px 2px;
+  padding: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='17' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v17H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v16H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v15H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v14H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v13H2z'/%3E%3Cpath d='M4 7h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E") center no-repeat;
+}
+
+:root[data-theme="win95"] input::file-selector-button {
+  margin: 0 var(--space-4) 0 0;
+  padding: 3px 8px 4px;
+  border: 0;
+  background: var(--w95-face);
+  color: var(--control-text);
+  font: inherit;
+  box-shadow: var(--w95-raised);
+}
+
+:root[data-theme="win95"] input::file-selector-button:active {
+  box-shadow: var(--w95-pressed);
+}
+
 /* Expanders are Explorer's 9×9 box, «+» closed and «−» open, over whatever chevron the site draws
    (`[data-disclosure]`): the element keeps its place, its own drawing unseen. */
 :root[data-theme="win95"] [data-disclosure] {
