@@ -318,6 +318,8 @@
   --brand-h: 31px;
   --brand-rendering: pixelated;
   --brand-text: transparent;
+  /* One pixel icon for the browser tab, whatever the page. */
+  --favicon-image: url("../../assets/win95/v2-bars.ico");
 
   /* Ticker, progress tracks, chips */
   --ticker-bg: var(--w95-face);

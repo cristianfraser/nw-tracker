@@ -297,6 +297,8 @@
  *               --sidebar-item-active-shadow
  *   brand       --brand-logo (a background) --brand-w --brand-h --brand-rendering --brand-text (`transparent`
  *               under a logo: the name stays for a screen reader)
+ *               trait, read by code: --favicon-image (a `url(…)` shown as the tab's icon on every route;
+ *               unset, the drawn one per route, `favicon.ts`)
  *   ticker      --ticker-bg --ticker-text --ticker-shadow --ticker-fade (a `display`: the left fade)
  *               traits, read by code: --ticker-motion (`smooth` | `stepped`); stepped, the strip jumps
  *               --ticker-step-px every --ticker-step-ms; --ticker-drop-frame holds a step and doubles
