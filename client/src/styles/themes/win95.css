@@ -323,6 +323,8 @@
   --ticker-motion: stepped;
   --ticker-step-px: 5px;
   --ticker-step-ms: 175;
+  /* Under a hand: 10 a second still looks dropped, where 175 ms throws a fling a screen at a time. */
+  --ticker-interactive-step-ms: 100;
   --ticker-drop-frame: 5 10;
   --ticker-glitch-nudge: 5 10;
   --ticker-glitch-missing: 40 80;

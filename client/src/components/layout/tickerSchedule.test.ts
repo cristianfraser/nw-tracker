@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createTickerSchedule, randomDelay, readTickerStepping, type TickerStepping } from "./tickerSchedule";
+import { createSampleHold, createTickerSchedule, randomDelay, readTickerStepping, type TickerStepping } from "./tickerSchedule";
 
 const WAIT = { minMs: 5000, maxMs: 10000 };
 const BLANK = { minMs: 40_000, maxMs: 80_000 };
-const CONFIG: TickerStepping = { stepPx: 5, stepMs: 175, dropFrame: WAIT, nudge: WAIT, missing: BLANK, glitchFrameMs: 70 };
+const CONFIG: TickerStepping = { stepPx: 5, stepMs: 175, interactiveStepMs: 100, dropFrame: WAIT, nudge: WAIT, missing: BLANK, glitchFrameMs: 70 };
 const NONE = { ...CONFIG, dropFrame: null, nudge: null, missing: null };
 
 /** A random source that repeats the given values. */
@@ -30,6 +30,7 @@ describe("readTickerStepping", () => {
     "--ticker-motion": "stepped",
     "--ticker-step-px": "5px",
     "--ticker-step-ms": "175",
+    "--ticker-interactive-step-ms": "100",
     "--ticker-drop-frame": "5 10",
     "--ticker-glitch-nudge": "5 10",
     "--ticker-glitch-missing": "40 80",
@@ -39,6 +40,10 @@ describe("readTickerStepping", () => {
 
   it("is smooth with no token set", () => {
     expect(readTickerStepping(() => "")).toBeNull();
+  });
+
+  it("draws a held strip on the steps' beat unless told another", () => {
+    expect(read({ "--ticker-interactive-step-ms": "" })?.interactiveStepMs).toBe(175);
   });
 
   it("reads each hiccup's own range, off or unset being never", () => {
@@ -105,5 +110,40 @@ describe("createTickerSchedule", () => {
     // The first wait, the next one, then the two signs.
     const [nudge] = run({ ...NONE, nudge: WAIT }, cycle(0, 0, 0.2, 0.8), 5100).filter((e) => e.kind === "nudge");
     expect(nudge).toMatchObject({ at: 5000, dx: -1, dy: 1 });
+  });
+});
+
+describe("createSampleHold", () => {
+  it("draws only on the beat, in whole pixels, where the moves add up to", () => {
+    const held = createSampleHold(2000, 100, 0);
+    const drawn: [number, number][] = [];
+    // 60 moves a second of 3.3 px each, the clock asked at every one.
+    for (let frame = 1; frame <= 60; frame++) {
+      held.move(3.3);
+      const { px } = held.sample((frame * 1000) / 60);
+      if (px != null) drawn.push([Math.round((frame * 1000) / 60), px]);
+    }
+    expect(drawn).toHaveLength(10);
+    expect(drawn.at(-1)).toEqual([1000, 2198]);
+    expect(drawn.every(([, px]) => Number.isInteger(px))).toBe(true);
+  });
+
+  it("draws nothing for a hand that rests, and skips the beats a late timer missed", () => {
+    const held = createSampleHold(0, 100, 0);
+    expect(held.sample(99)).toEqual({ beat: false, px: null });
+    expect(held.sample(100)).toEqual({ beat: true, px: null });
+    held.move(7);
+    expect(held.sample(450)).toEqual({ beat: true, px: 7 });
+    expect(held.dueIn(450)).toBe(50);
+  });
+
+  it("does not drift over many small moves, and follows an origin that moves", () => {
+    const held = createSampleHold(5000, 100, 0);
+    for (let i = 0; i < 1000; i++) held.move(0.1);
+    for (let i = 0; i < 1000; i++) held.move(-0.1);
+    expect(held.flush()).toBe(5000);
+    held.move(10);
+    held.shift(15_000);
+    expect(held.sample(100)).toEqual({ beat: true, px: 20_010 });
   });
 });

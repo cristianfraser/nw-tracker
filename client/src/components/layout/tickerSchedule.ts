@@ -1,7 +1,8 @@
 /**
  * The stepped ticker's timing (`--ticker-motion: stepped`, `styles/tokens.css`): the strip jumps a
  * step at a time, now and then drops a frame (one step is held, the next jumps double) or glitches
- * for a short frame. Pure: the time is its own, counted from the waits it hands out, and chance
+ * for a short frame. A hand's drag and the glide after it are drawn on a beat too (`createSampleHold`).
+ * Pure: the time is its own, counted from the waits it hands out, and chance
  * comes from the caller; `marqueeConveyor.ts` sets the timers and draws.
  */
 import { numberToken, oneOf, themeStore, type TraitReader } from "../../themeTraits";
@@ -12,6 +13,8 @@ export type TickerWait = { minMs: number; maxMs: number };
 export type TickerStepping = {
   stepPx: number;
   stepMs: number;
+  /** How often the strip is redrawn while a hand holds it and in the glide after. */
+  interactiveStepMs: number;
   /** Each hiccup has its own timer and range; null: it never happens. */
   dropFrame: TickerWait | null;
   /** The glitches: the strip a pixel off both ways, or blank, for `glitchFrameMs`. */
@@ -49,9 +52,11 @@ export function readTickerStepping(get: TraitReader): TickerStepping | null {
   };
   const nudge = wait("--ticker-glitch-nudge");
   const missing = wait("--ticker-glitch-missing");
+  const stepMs = required("--ticker-step-ms", "");
   return {
     stepPx: required("--ticker-step-px", "px"),
-    stepMs: required("--ticker-step-ms", ""),
+    stepMs,
+    interactiveStepMs: required("--ticker-interactive-step-ms", "", false) || stepMs,
     dropFrame: wait("--ticker-drop-frame"),
     nudge,
     missing,
@@ -69,6 +74,45 @@ const plainStore = themeStore((get): TickerStepping | null => {
 export const useTickerStepping = tickerStore.use;
 /** The same motion without the hiccups (a strip that is not the ticker: the clock line). */
 export const usePlainStepping = plainStore.use;
+
+/**
+ * Sample and hold: a position that moves as it pleases, drawn in whole pixels once a beat. The
+ * moves add up exactly, so rounding never drifts it. The time is the caller's.
+ */
+export function createSampleHold(startPx: number, beatMs: number, startedAt: number) {
+  let exact = startPx;
+  let drawn = startPx;
+  let dueAt = startedAt + beatMs;
+  return {
+    move(byPx: number): void {
+      exact += byPx;
+    },
+    /** The origin moved (the drawn position was put back by the same): nothing is seen to move. */
+    shift(byPx: number): void {
+      exact += byPx;
+      drawn += byPx;
+    },
+    /** How long until the next beat. */
+    dueIn(now: number): number {
+      return Math.max(0, dueAt - now);
+    },
+    /** At a beat, where to draw it, if not where it is drawn; before one, null. */
+    sample(now: number): { beat: boolean; px: number | null } {
+      if (now < dueAt) return { beat: false, px: null };
+      // Beats missed by a late timer are skipped, not made up.
+      dueAt += beatMs * (Math.floor((now - dueAt) / beatMs) + 1);
+      const at = Math.round(exact);
+      if (at === drawn) return { beat: true, px: null };
+      drawn = at;
+      return { beat: true, px: at };
+    },
+    /** Where it is, rounded, drawn now whatever the beat. */
+    flush(): number {
+      drawn = Math.round(exact);
+      return drawn;
+    },
+  };
+}
 
 /** A wait drawn evenly between the two. */
 export function randomDelay(minMs: number, maxMs: number, random: () => number): number {

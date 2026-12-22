@@ -22,9 +22,10 @@
  *   set by hand, and a copy that a backward drag uncovers on the left comes over from the right.
  * - Stepped (`TickerStepping`, a theme's ticker): the clock never runs. Timers move it a step at a
  *   time on whole pixels, as a hand would, on the beat `tickerSchedule.ts` gives, glitches included.
- *   A stop is immediate, with no ramp.
+ *   A stop is immediate, with no ramp. A held or gliding strip moves as ever but is drawn only on a
+ *   beat (`interactiveStepMs`); the steps start again after the beat that draws where it ended.
  */
-import { createTickerSchedule, type TickerEvent, type TickerStepping } from "./tickerSchedule";
+import { createSampleHold, createTickerSchedule, type TickerEvent, type TickerStepping } from "./tickerSchedule";
 
 /** Marks a figure whose width is locked while its copy is on screen. */
 export const MARQUEE_SLOT_ATTRIBUTE = "data-marquee-slot";
@@ -151,8 +152,9 @@ export class MarqueeConveyor {
   private tickTimer: number | null = null;
   /** When the waited-for event is due (`performance.now`), null while stopped. */
   private tickDue: number | null = null;
-  /** Stepped and held: the part of the hand's movement that is less than a whole pixel. */
-  private heldCarryPx = 0;
+  /** Stepped: the held or gliding position, drawn on its own beat, and the beat's timer. */
+  private sampled: ReturnType<typeof createSampleHold> | null = null;
+  private sampleTimer: number | null = null;
 
   constructor(
     private readonly root: HTMLElement,
@@ -280,11 +282,11 @@ export class MarqueeConveyor {
     if (this.glideFrame != null) cancelAnimationFrame(this.glideFrame);
     this.glideFrame = null;
     this.held = true;
-    this.heldCarryPx = 0;
     this.stopStepping();
     if (this.clock.playState !== "paused") this.pauseClock();
     this.followClock();
     this.scheduleRecycle();
+    this.startSampling();
   }
 
   /** The hand moved `dxPx` (rightward positive): the strip moves with it. */
@@ -336,6 +338,7 @@ export class MarqueeConveyor {
   destroy(): void {
     this.destroyed = true;
     this.stopStepping();
+    this.dropSampling();
     this.cancelResume();
     if (this.glideFrame != null) cancelAnimationFrame(this.glideFrame);
     if (this.recycleTimer != null) clearTimeout(this.recycleTimer);
@@ -485,7 +488,7 @@ export class MarqueeConveyor {
     if (this.destroyed) return;
     this.recycleForward();
     // Held: the position is kept in range by `setHeldPosition`.
-    if (!this.held && this.travelledPx() > REBASE_PX) this.rebase();
+    if (!this.held && this.sampled == null && this.travelledPx() > REBASE_PX) this.rebase();
     this.cover();
     this.scheduleRecycle();
   };
@@ -540,19 +543,54 @@ export class MarqueeConveyor {
     }
   }
 
-  /** Held: moves by `byPx`; stepped, what does not make a whole pixel waits for the next move. */
+  /** Held: moves by `byPx`; stepped, it is drawn at the next beat. */
   private moveHeld(byPx: number): void {
-    const exact = this.travelledPx() + this.heldCarryPx + byPx;
-    const at = this.stepping != null ? Math.round(exact) : exact;
-    this.heldCarryPx = exact - at;
-    this.setHeldPosition(at);
+    if (this.sampled != null) this.sampled.move(byPx);
+    else this.setHeldPosition(this.travelledPx() + byPx);
+  }
+
+  /** Stepped: starts drawing the held position on its beat (a beat still running goes on). */
+  private startSampling(): void {
+    if (this.stepping == null || this.sampled != null) return;
+    this.sampled = createSampleHold(Math.round(this.travelledPx()), this.stepping.interactiveStepMs, performance.now());
+    this.waitForSample();
+  }
+
+  private waitForSample(): void {
+    if (this.sampled == null) return;
+    this.sampleTimer = window.setTimeout(this.onSample, this.sampled.dueIn(performance.now()));
+  }
+
+  private onSample = (): void => {
+    const sampled = this.sampled;
+    if (sampled == null) return;
+    const { beat, px } = sampled.sample(performance.now());
+    if (px != null) this.drawSample(px);
+    // Let go and done gliding, its end drawn: the steps take over.
+    if (beat && !this.held) {
+      this.dropSampling();
+      this.startStepping();
+      return;
+    }
+    this.waitForSample();
+  };
+
+  private drawSample(px: number): void {
+    const drawn = this.setHeldPosition(px);
+    this.sampled?.shift(drawn - px);
+  }
+
+  private dropSampling(): void {
+    if (this.sampleTimer != null) clearTimeout(this.sampleTimer);
+    this.sampleTimer = null;
+    this.sampled = null;
   }
 
   /**
    * Held or stepped: the clock is set to `px` by hand, kept away from zero and `REBASE_PX`, the
    * strip kept covered.
    */
-  private setHeldPosition(px: number): void {
+  private setHeldPosition(px: number): number {
     let at = this.stepping != null ? Math.round(px) : px;
     if (at < HELD_FLOOR_PX || at > REBASE_PX) {
       this.shiftCopies(HELD_REBASE_TO_PX - at);
@@ -563,6 +601,7 @@ export class MarqueeConveyor {
     this.recycleForward();
     this.recycleBackward();
     this.cover();
+    return at;
   }
 
   /** A glide reached the cruise's speed: the clock runs again from here, at full rate. */
@@ -593,7 +632,7 @@ export class MarqueeConveyor {
   /** Waits for the schedule's next event, unless the strip is to stand. */
   private startStepping(): void {
     if (this.nextTick == null || this.tickTimer != null) return;
-    if (this.destroyed || this.held || !this.wantsMotion || document.visibilityState === "hidden") return;
+    if (this.destroyed || this.held || this.sampled != null || !this.wantsMotion || document.visibilityState === "hidden") return;
     this.pendingTick ??= this.nextTick();
     const now = performance.now();
     this.tickDue = Math.max(this.tickDue ?? now, now - STEP_MAX_CATCH_UP_MS) + this.pendingTick.afterMs;
@@ -661,6 +700,11 @@ export class MarqueeConveyor {
   private onVisibilityChange = (): void => {
     if (document.visibilityState === "hidden") {
       this.stopStepping();
+      // Nobody sees it: what waits for a beat is drawn now.
+      if (this.sampled != null) {
+        this.drawSample(this.sampled.flush());
+        if (!this.held) this.dropSampling();
+      }
       // Held: the position is kept in range by `setHeldPosition`.
       if (!this.held && this.travelledPx() > REBASE_HIDDEN_PX) this.rebase();
       return;
