@@ -28,7 +28,7 @@
 .declare {
   margin: 0 0 var(--space-6);
   padding: var(--space-6);
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   background: var(--surface);
 }
 

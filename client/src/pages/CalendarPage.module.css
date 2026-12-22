@@ -133,7 +133,7 @@
   padding: var(--space-1) var(--space-2);
   overflow: hidden;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--muted);
   font: inherit;

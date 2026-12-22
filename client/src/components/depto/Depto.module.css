@@ -783,7 +783,7 @@
 .btn {
   padding: var(--space-1) var(--space-4);
   border: 1px solid var(--hairline);
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   background: none;
   color: var(--text);
   font: inherit;

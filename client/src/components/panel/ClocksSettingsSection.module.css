@@ -60,7 +60,7 @@
   min-height: 1.75rem;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   background: none;
   color: var(--muted);
   font: inherit;
@@ -84,7 +84,7 @@
   height: 1.9rem;
   padding: 0 var(--space-4);
   border: 1px solid var(--hairline);
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -123,7 +123,7 @@
   padding: 0;
   max-width: 24rem;
   border: 1px solid var(--hairline);
-  border-radius: 4px;
+  border-radius: var(--radius-md);
 }
 
 .results>li+li {

@@ -46,7 +46,7 @@
   height: 1.6rem;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-lg);
   background: none;
   color: #fff;
   font: inherit;
@@ -90,7 +90,7 @@
 .button {
   padding: var(--space-3) var(--space-6);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-lg);
   background: #fff;
   color: #10161f;
   font: inherit;
@@ -107,7 +107,7 @@
 .buttonOutline {
   padding: var(--space-3) var(--space-6);
   border: 1px solid rgb(255 255 255 / 70%);
-  border-radius: 6px;
+  border-radius: var(--radius-lg);
   background: transparent;
   color: #fff;
   font: inherit;

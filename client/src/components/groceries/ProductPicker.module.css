@@ -20,7 +20,7 @@
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-xl);
   box-shadow: 0 8px 24px color-mix(in srgb, #000 45%, transparent);
   font-size: var(--font-size-ui);
   overflow: hidden;

@@ -8,7 +8,7 @@
   height: 1.6rem;
   padding: 0 var(--space-4) 0 0.55rem;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
   font: 500 0.72rem var(--font-mono);
@@ -105,7 +105,7 @@
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-2) var(--space-4);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   color: var(--muted);
   outline: none;
   cursor: pointer;

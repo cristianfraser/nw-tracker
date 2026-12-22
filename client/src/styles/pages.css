@@ -182,7 +182,7 @@ h2.flow-section-title {
   min-width: 3.4rem;
   text-align: center;
   font-family: var(--font-mono);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   color: var(--text);
 }
 

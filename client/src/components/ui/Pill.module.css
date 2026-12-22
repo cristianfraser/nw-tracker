@@ -2,7 +2,7 @@
   position: relative;
   display: inline-block;
   font-weight: 600;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   color: var(--pill-fg, #fff);
   background: var(--pill-bg, var(--surface2));
   cursor: default;

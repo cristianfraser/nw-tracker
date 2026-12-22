@@ -109,7 +109,7 @@
   gap: var(--space-3);
   height: 34px;
   padding: 0 var(--space-6);
-  border-radius: 8px;
+  border-radius: var(--radius-xl);
   font-size: 0.84rem;
   font-weight: 550;
   text-decoration: none;
@@ -243,7 +243,7 @@
   gap: var(--space-3);
   margin-left: -0.4rem;
   padding: var(--space-2) var(--space-4) var(--space-2) 0.4rem;
-  border-radius: 6px;
+  border-radius: var(--radius-lg);
   list-style: none;
   font-weight: 500;
   color: var(--about-text-2);

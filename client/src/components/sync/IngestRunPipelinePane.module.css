@@ -9,7 +9,7 @@
   --run-line: rgba(42, 53, 68, 0.6);
   margin: var(--space-1) 0 var(--space-3);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-xl);
   overflow: hidden;
   background: var(--run-sunken);
   font-size: var(--font-size-prose);
@@ -182,7 +182,7 @@
   margin: 0;
   padding: var(--space-1) var(--space-3);
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   background: none;
   color: inherit;
   font: inherit;
@@ -245,7 +245,7 @@ button.annRow:hover {
 .graphWrap {
   position: relative;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-lg);
   background: #0c1016;
   padding: var(--space-7) var(--space-7) var(--space-7);
 }
@@ -313,7 +313,7 @@ button.annRow:hover {
   --job-glow: 0 0 transparent;
   padding: var(--job-pad-y) var(--job-pad-x);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--job-glow);
   color: inherit;
@@ -435,7 +435,7 @@ button.annRow:hover {
   flex: none;
   white-space: nowrap;
   padding: 0 var(--space-3);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid color-mix(in srgb, var(--positive) 35%, var(--muted));
   color: color-mix(in srgb, var(--positive) 55%, var(--muted));
   font-size: 0.85em;
@@ -506,7 +506,7 @@ button.annRow:hover {
 /* A job's steps, as a job log lists them */
 .jpanel {
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-lg);
   overflow: hidden;
 }
 .jhead {
@@ -576,7 +576,7 @@ button.annRow:hover {
   margin: 0 var(--space-6) var(--space-4) 2.15rem;
   padding: var(--space-3) var(--space-5);
   border: 1px solid color-mix(in srgb, var(--negative) 45%, var(--border));
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   background: #0c1016;
   font-family: var(--font-mono);
   font-size: var(--font-size-card-meta);
@@ -614,7 +614,7 @@ button.annRow:hover {
 /* Narrow: the jobs as a list by stage */
 .jlist {
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-lg);
   overflow: hidden;
 }
 .jlistStage {

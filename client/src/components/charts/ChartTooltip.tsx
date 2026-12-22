@@ -237,7 +237,7 @@ export function ChartTooltipDock({
         style={{
           background: "var(--surface)",
           border: "1px solid var(--border)",
-          borderRadius: 8,
+          borderRadius: "var(--radius-xl)",
           padding: "var(--space-5) var(--space-6)",
           boxShadow: "0 6px 20px rgba(0,0,0,0.35)",
         }}

@@ -189,7 +189,7 @@
 .sub {
   padding: var(--space-4);
   border: 1px solid color-mix(in srgb, var(--c) 38%, transparent);
-  border-radius: 8px;
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--c) 4%, transparent);
 }
 
@@ -230,7 +230,7 @@
   min-width: 0;
   padding: var(--space-2) var(--space-4);
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-lg);
   background: var(--about-fill);
   outline: none;
   transition:
@@ -409,7 +409,7 @@
   place-items: center;
   padding: var(--space-2) var(--space-2);
   border-color: color-mix(in srgb, var(--c) 40%, transparent);
-  border-radius: 8px;
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--c) 10%, transparent);
 }
 
@@ -481,7 +481,7 @@
   gap: var(--space-3);
   padding: var(--space-1) var(--space-4) var(--space-1) var(--space-3);
   border: 1px solid color-mix(in srgb, var(--arch-here) 40%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--arch-here) 12%, var(--arch-panel));
   font-size: 0.69rem;
   font-weight: 600;

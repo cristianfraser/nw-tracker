@@ -89,7 +89,7 @@
   margin-left: var(--space-3);
   padding: var(--space-1) var(--space-4);
   border: 1px solid var(--hairline);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-xl);
   color: var(--muted);
   font-size: var(--font-size-card-meta);
   line-height: 1.3;

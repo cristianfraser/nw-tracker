@@ -124,6 +124,16 @@
   --font-size-ui: 0.9rem;
   --font-size-section-title: 1.05rem;
   --content-max-width: 58rem;
+  /** Corner radii: chrome (chips, buttons, rows, fields, popovers, panels) takes one of these, so a
+      theme reshapes it here. Data marks (dots, bars, tracks, swatches) keep literal radii. */
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-row: 5px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 10px;
+  --radius-pill: 999px;
   --card-radius: 5px;
   /** The library's corners (`theme.ts`): `lg` buttons and inputs, `md` popovers, `sm` list items. */
   --control-radius-sm: 0.25rem;

@@ -81,7 +81,7 @@
   align-items: center;
   margin: 0 var(--sidebar-highlight-inset);
   padding: 0 var(--space-3) 0 calc(var(--row-text-x) - var(--sidebar-highlight-inset));
-  border-radius: 5px;
+  border-radius: var(--radius-row);
 }
 
 .rowActive {
@@ -142,7 +142,7 @@
   justify-content: center;
   padding: 0;
   border: none;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -209,7 +209,7 @@
   min-width: 1.15rem;
   height: 1.15rem;
   padding: 0 var(--space-2);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: #c62828;
   color: #fff;
   font-size: var(--font-size-card-meta-sm);
