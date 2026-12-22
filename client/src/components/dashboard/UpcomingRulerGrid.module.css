@@ -247,4 +247,5 @@
   padding: 0 3px;
   background: var(--ruler-bg, var(--surface));
   line-height: 15px;
+  text-decoration: underline;
 }
