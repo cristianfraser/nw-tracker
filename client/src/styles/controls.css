@@ -53,24 +53,24 @@
 }
 
 /*
- * What the app leaves to the browser (raw fields, checkboxes, the focus ring): styled only under a
- * theme other than `default`, where it would otherwise keep the browser's own look. `:where` keeps
- * these below any class.
+ * What the app leaves to the browser (raw fields, checkboxes, the focus ring): hooks only, so unset
+ * each property keeps the reset's or the browser's value. Low specificity: any class wins.
  */
-:where(:root[data-theme]:not([data-theme="default"])) input:where(:not([type="checkbox"], [type="radio"], [type="range"], .crfrsr-input, .crfrsr-command__input)),
-:where(:root[data-theme]:not([data-theme="default"])) select,
-:where(:root[data-theme]:not([data-theme="default"])) textarea:where(:not(.crfrsr-input)) {
-  background-color: var(--field-bg, var(--bg));
-  color: var(--field-text, var(--text));
-  border: 1px solid var(--field-border, var(--border));
+input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], .crfrsr-input, .crfrsr-command__input)),
+select,
+textarea:where(:not(.crfrsr-input)) {
+  background-color: var(--field-bg, revert);
+  color: var(--field-text, inherit);
+  border-color: var(--field-border, var(--border));
+  border-width: var(--field-border-width, 0);
   box-shadow: var(--field-shadow, none);
 }
 
-:where(:root[data-theme]:not([data-theme="default"])) input:where([type="checkbox"], [type="radio"], [type="range"]) {
+input:where([type="checkbox"], [type="radio"], [type="range"]) {
   accent-color: var(--control-accent, auto);
 }
 
-:where(:root[data-theme]:not([data-theme="default"])) :where(:focus-visible) {
-  outline: var(--focus-outline, auto);
-  outline-offset: var(--focus-outline-offset, 0);
+:where(:focus-visible) {
+  outline: var(--focus-outline, revert);
+  outline-offset: var(--focus-outline-offset, revert);
 }

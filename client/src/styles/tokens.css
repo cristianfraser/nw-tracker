@@ -246,7 +246,7 @@
  *               --header-cell-text --control-accent --ticker-accent
  *   controls    --control-bg --control-bg-hover --control-bg-pressed --control-text --control-text-active
  *               --control-border --control-shadow --control-shadow-pressed
- *   fields      --field-bg --field-text --field-border --field-shadow --field-shadow-focus
+ *   fields      --field-bg --field-text --field-border --field-border-width --field-shadow --field-shadow-focus
  *   tiles       --tile-bg --tile-border --tile-shadow --tile-title-bg --tile-title-color --tile-title-border
  *   cards       --card-bg --card-border --card-shadow
  *   tables      --table-bg --table-border --header-cell-bg --header-cell-shadow --header-cell-border
@@ -256,8 +256,9 @@
  *   sidebar     --sidebar-bg --sidebar-border --sidebar-item-hover-bg --sidebar-item-active-bg --sidebar-item-active-text
  *   ticker      --ticker-bg --ticker-text
  *   progress    --track-shadow
- *   scrollbars  --scrollbar-color
+ *   scrollbars  --scrollbar-thumb --scrollbar-track (both, or the browser's own)
  *   ingest run  --sunken-bg --sunken-line --code-bg --code-text --text-soft --text-faint --line-faint
+ *   other       --bar-text (the upcoming ruler's bar names) --pill-clear-base
  * The library's skin hooks follow the app's (below); unset, they stay unset.
  */
 :root {
@@ -287,5 +288,6 @@
   --crfrsr-focus-outline: var(--focus-outline);
   --crfrsr-focus-outline-offset: var(--focus-outline-offset);
   --crfrsr-focus-ring: var(--focus-ring);
+  --scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   scrollbar-color: var(--scrollbar-color, auto);
 }

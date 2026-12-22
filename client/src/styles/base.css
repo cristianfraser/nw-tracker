@@ -116,6 +116,7 @@ h4 {
 }
 
 /* A quiet part of a heading stays readable on a theme's title bar. */
+:is(h2, h3, h4).muted,
 :is(h2, h3, h4) .muted {
   color: var(--heading-color, var(--muted));
 }
