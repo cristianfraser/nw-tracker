@@ -26,25 +26,25 @@
 /* The open facturación's month, the block's title. */
 .month {
   margin-bottom: var(--space-2);
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
 
 .big {
   margin-bottom: var(--space-3);
-  font-size: 1.1rem;
+  font-size: var(--font-size-110);
   font-weight: 600;
   line-height: 1.15;
 }
 
 .split {
   margin-top: var(--space-1);
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
 }
 
 .quiet {
   margin-top: var(--space-2);
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
 
@@ -61,7 +61,7 @@
   min-height: calc(3em + 15px);
   padding: var(--space-3) var(--space-6);
   border-top: 1px solid var(--hairline);
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   line-height: 1.5;
   color: var(--muted);
 }
@@ -111,7 +111,7 @@
   transform: translateX(-50%);
   padding: 0 var(--space-2);
   background: var(--bg);
-  font-size: 0.68rem;
+  font-size: var(--font-size-card-meta-sm);
   line-height: 1;
 }
 
@@ -131,7 +131,7 @@
   min-width: 20ch;
   align-self: center;
   text-align: right;
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -148,7 +148,7 @@
 .labels {
   grid-column: 1;
   display: flex;
-  font-size: 0.68rem;
+  font-size: var(--font-size-card-meta-sm);
   line-height: 1.25;
 }
 
@@ -176,7 +176,7 @@
 .labels b,
 .measure b {
   font-weight: 400;
-  font-size: 0.7rem;
+  font-size: var(--font-size-70);
 }
 
 .labels > .spacer {
@@ -185,7 +185,7 @@
 
 .labels > .free {
   padding: 0;
-  font-size: 0.7rem;
+  font-size: var(--font-size-70);
   color: var(--muted);
 }
 
@@ -201,7 +201,7 @@
   visibility: hidden;
   pointer-events: none;
   display: flex;
-  font-size: 0.68rem;
+  font-size: var(--font-size-card-meta-sm);
   line-height: 1.25;
   white-space: nowrap;
 }
@@ -225,7 +225,7 @@
   margin-top: var(--space-2);
   padding-top: var(--space-2);
   border-top: 1px solid var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--font-size-ui);
   font-weight: 600;
   text-align: right;
 }

@@ -30,7 +30,7 @@
   position: absolute;
   top: 0;
   transform: translateX(-50%);
-  font-size: 0.66rem;
+  font-size: var(--font-size-66);
 }
 
 .body {
@@ -218,7 +218,7 @@
   position: absolute;
   height: 1.15rem;
   display: block;
-  font-size: 0.68rem;
+  font-size: var(--font-size-card-meta-sm);
   color: var(--text);
   text-decoration: none;
   /* Above today's line and the holidays: the bar is opaque. */
@@ -299,5 +299,5 @@
   right: 0;
   bottom: 0;
   padding: 0 var(--space-3);
-  font-size: 0.68rem;
+  font-size: var(--font-size-card-meta-sm);
 }

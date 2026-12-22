@@ -9,7 +9,7 @@
 
 .weekdays {
   margin-bottom: var(--space-2);
-  font-size: 0.66rem;
+  font-size: var(--font-size-66);
   text-align: center;
   color: var(--muted);
 }

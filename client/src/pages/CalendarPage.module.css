@@ -137,7 +137,7 @@
   background: var(--surface);
   color: var(--muted);
   font: inherit;
-  font-size: 0.66rem;
+  font-size: var(--font-size-66);
   line-height: 1.2;
   text-align: left;
 }
@@ -228,7 +228,7 @@ button.cell {
   padding-left: var(--space-1);
   background: color-mix(in srgb, var(--accent) 38%, var(--surface));
   color: var(--text);
-  font-size: 0.5rem;
+  font-size: var(--font-size-50);
   line-height: 0.6rem;
   white-space: nowrap;
 }
@@ -283,7 +283,7 @@ button.cell {
 }
 
 .more {
-  font-size: 0.56rem;
+  font-size: var(--font-size-56);
 }
 
 /* An event's mark: a dot in its item's colour; a small card for a card close; an arrow for money in. */

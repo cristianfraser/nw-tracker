@@ -79,7 +79,7 @@
   position: absolute;
   top: -2px;
   padding: 1px var(--space-3);
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   white-space: nowrap;
   color: var(--text);
   background: var(--bg);
@@ -99,7 +99,7 @@
   transform: translateX(-50%);
   padding: 0 var(--space-1);
   font: inherit;
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   color: var(--muted);
   background: none;
   border: 0;
@@ -125,7 +125,7 @@
 .chip {
   padding: 1px var(--space-3);
   font: inherit;
-  font-size: 0.78rem;
+  font-size: var(--font-size-caption);
   color: var(--muted);
   background: none;
   border: 0;
@@ -166,7 +166,7 @@
   align-items: center;
   gap: var(--space-2);
   margin-left: auto;
-  font-size: 0.78rem;
+  font-size: var(--font-size-caption);
   color: var(--muted);
   cursor: pointer;
 }
@@ -219,13 +219,13 @@
 
 .status {
   margin-left: var(--space-4);
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   font-weight: 400;
   color: var(--muted);
 }
 
 .flows {
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
 
@@ -346,7 +346,7 @@
 .linkLabel,
 .side {
   margin-left: var(--space-4);
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
 
@@ -376,7 +376,7 @@
 
 
 .hiddenRow .what {
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
 
@@ -390,7 +390,7 @@
   margin-left: var(--space-4);
   padding: 0;
   font: inherit;
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   color: var(--accent);
   background: none;
   border: 0;
@@ -427,7 +427,7 @@
   .typeTop {
     display: block;
     grid-area: type;
-    font-size: 0.72rem;
+    font-size: var(--font-size-card-meta);
     color: var(--muted);
     min-width: 0;
     overflow: hidden;
@@ -458,17 +458,17 @@
 
   .row .amount {
     grid-area: amount;
-    font-size: 0.82rem;
+    font-size: var(--font-size-table);
   }
 
   .row .balance {
     grid-area: balance;
     align-self: center;
-    font-size: 0.72rem;
+    font-size: var(--font-size-card-meta);
   }
 
   .monthHead .span {
-    font-size: 0.82rem;
+    font-size: var(--font-size-table);
   }
 
   .monthLabel:nth-child(even) {
@@ -482,7 +482,7 @@
     gap: var(--space-2);
     padding-top: var(--space-3);
     font-family: var(--font-mono);
-    font-size: 0.72rem;
+    font-size: var(--font-size-card-meta);
     color: var(--muted);
   }
 

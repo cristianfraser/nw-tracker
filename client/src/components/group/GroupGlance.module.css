@@ -102,11 +102,11 @@
 
 .currencyLabels b {
   font-weight: 400;
-  font-size: 0.7rem;
+  font-size: var(--font-size-70);
 }
 
 .currencyLabels small {
-  font-size: 0.7rem;
+  font-size: var(--font-size-70);
   color: var(--muted);
 }
 
@@ -488,7 +488,7 @@ a.name:hover {
 }
 
 .periodPct {
-  font-size: calc(0.82rem * var(--glance-scale));
+  font-size: calc(var(--font-size-table) * var(--glance-scale));
   line-height: 1.2;
 }
 
@@ -664,7 +664,7 @@ a.name:hover {
   }
 
   .periodDeposits {
-    font-size: 0.62rem;
+    font-size: var(--font-size-62);
   }
 
   .caret,

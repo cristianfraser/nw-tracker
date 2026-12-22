@@ -17,7 +17,7 @@
 }
 
 .nowWhere {
-  font-size: 1.35rem;
+  font-size: var(--font-size-135);
   font-weight: 600;
 }
 

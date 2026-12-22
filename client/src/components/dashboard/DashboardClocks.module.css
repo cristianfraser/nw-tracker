@@ -154,7 +154,7 @@
   max-width: 50cqi;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: clamp(var(--font-size-card-label), 7cqi, 0.85rem);
+  font-size: clamp(var(--font-size-card-label), 7cqi, var(--font-size-prose));
 }
 
 /* The monospace colon takes a digit's width: pull the digits in around it. */
@@ -163,7 +163,7 @@
 }
 
 .row .time {
-  font-size: clamp(1rem, 24cqi, 1.1rem);
+  font-size: clamp(var(--font-size-100), 24cqi, var(--font-size-110));
 }
 
 /* The phone: one line atop the page, above the activity banner, scrolling with it (`ClockLine`):

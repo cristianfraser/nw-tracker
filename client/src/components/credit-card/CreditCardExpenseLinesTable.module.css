@@ -276,7 +276,7 @@
   border: 1px solid color-mix(in srgb, var(--positive) 45%, var(--border));
   border-radius: var(--radius-pill);
   color: color-mix(in srgb, var(--positive) 70%, var(--text));
-  font-size: 0.66rem;
+  font-size: var(--font-size-66);
   font-weight: 500;
   white-space: nowrap;
 }

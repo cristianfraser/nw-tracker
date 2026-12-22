@@ -16,7 +16,7 @@
 /* The ⋯ of an account's row: opens its actions under the row. */
 .more {
   font: inherit;
-  font-size: 1rem;
+  font-size: var(--font-size-100);
   line-height: 1;
   color: var(--muted);
   background: none;

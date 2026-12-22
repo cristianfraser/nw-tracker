@@ -39,7 +39,7 @@
 }
 
 .value {
-  font-size: 1.1rem;
+  font-size: var(--font-size-110);
   font-weight: 600;
 }
 

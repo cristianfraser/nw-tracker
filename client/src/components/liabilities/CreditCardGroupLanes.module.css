@@ -30,7 +30,7 @@
 .head {
   border-top: 0;
   padding: 0 0 var(--space-2);
-  font-size: 0.7rem;
+  font-size: var(--font-size-70);
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -65,7 +65,7 @@
 
 .sub {
   margin-top: var(--space-1);
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
 
@@ -100,7 +100,7 @@
 
 .split {
   margin-top: var(--space-1);
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
 
@@ -108,7 +108,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  font-size: 0.78rem;
+  font-size: var(--font-size-caption);
   white-space: nowrap;
 }
 
@@ -209,7 +209,7 @@
   justify-content: center;
   gap: 1px;
   transform: translateX(-50%);
-  font-size: 0.68rem;
+  font-size: var(--font-size-card-meta-sm);
   line-height: 1.1;
   white-space: nowrap;
 }
@@ -270,7 +270,7 @@
 
 .eventCardSub {
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
 }
 
 .dot,
@@ -328,7 +328,7 @@
     right: 0;
     bottom: 0;
     height: 0.9rem;
-    font-size: 0.62rem;
+    font-size: var(--font-size-62);
     color: var(--muted);
   }
 }

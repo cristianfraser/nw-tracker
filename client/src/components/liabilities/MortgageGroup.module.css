@@ -12,12 +12,12 @@
   padding: var(--space-4) 0;
   border-top: 1px solid var(--hairline);
   border-bottom: 1px solid var(--hairline);
-  font-size: 0.78rem;
+  font-size: var(--font-size-caption);
 }
 
 .next em {
   font-style: normal;
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
 
@@ -37,7 +37,7 @@
   column-gap: var(--space-7);
   margin: 0;
   padding: 0;
-  font-size: 0.78rem;
+  font-size: var(--font-size-caption);
   list-style: none;
 }
 
@@ -53,7 +53,7 @@
 .head {
   padding-top: 0;
   border-top: 0;
-  font-size: 0.68rem;
+  font-size: var(--font-size-card-meta-sm);
   color: var(--muted);
 }
 
@@ -85,7 +85,7 @@
 
 .sub {
   display: block;
-  font-size: 0.7rem;
+  font-size: var(--font-size-70);
   color: var(--muted);
 }
 

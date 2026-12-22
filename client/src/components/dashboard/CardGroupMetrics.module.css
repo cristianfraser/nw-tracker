@@ -3,7 +3,7 @@
   display: flex;
   flex-direction: column;
   /* Well below the card's meta text, so the balance above stays the figure that reads first. */
-  font-size: 0.56rem;
+  font-size: var(--font-size-56);
 }
 
 .row {
@@ -95,7 +95,7 @@
 }
 
 .deltaGlyph {
-  font-size: 0.55rem;
+  font-size: var(--font-size-55);
   line-height: 1;
 }
 

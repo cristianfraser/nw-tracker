@@ -41,7 +41,7 @@
   background: none;
   color: var(--muted);
   font: inherit;
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   text-decoration: none;
   cursor: pointer;
 }
@@ -51,7 +51,7 @@
 .strip {
   display: flex;
   margin-left: auto;
-  font-size: 0.74rem;
+  font-size: var(--font-size-74);
 }
 
 .strip > div {
@@ -68,7 +68,7 @@
 }
 
 .strip em {
-  font-size: 0.68rem;
+  font-size: var(--font-size-card-meta-sm);
   font-style: normal;
   color: var(--muted);
 }
@@ -203,7 +203,7 @@
 .plMode {
   display: flex;
   gap: var(--space-5);
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
 }
 
 .plMode button {
@@ -231,7 +231,7 @@
 .grp {
   padding: var(--space-6) 0;
   border-top: 1px solid var(--hairline);
-  font-size: 0.8rem;
+  font-size: var(--font-size-prose-sm);
 }
 
 .grp:first-child {
@@ -255,7 +255,7 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-4);
-  font-size: 0.74rem;
+  font-size: var(--font-size-74);
 }
 
 /* The two figures share the line while both fit whole; otherwise the second takes a line of its own,
@@ -281,7 +281,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: var(--space-4);
   row-gap: var(--space-2);
-  font-size: 0.78rem;
+  font-size: var(--font-size-caption);
 }
 
 .kv > :nth-child(odd) {
@@ -310,7 +310,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(min-content, 1fr));
   row-gap: var(--space-3);
-  font-size: 0.75rem;
+  font-size: var(--font-size-card-label);
 }
 
 .yrs > div {
@@ -331,7 +331,7 @@
 
 .yrs em {
   display: block;
-  font-size: 0.68rem;
+  font-size: var(--font-size-card-meta-sm);
   font-style: normal;
   color: var(--muted);
 }
@@ -389,21 +389,21 @@
   display: flex;
   justify-content: space-between;
   gap: var(--space-4);
-  font-size: 0.74rem;
+  font-size: var(--font-size-74);
 }
 
 .dvl em {
-  font-size: 0.68rem;
+  font-size: var(--font-size-card-meta-sm);
 }
 
 .window {
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
 
 .big {
   margin-top: var(--space-1);
-  font-size: 1.45rem;
+  font-size: var(--font-size-145);
   font-weight: 600;
 }
 
@@ -423,7 +423,7 @@
   display: flex;
   justify-content: space-between;
   gap: var(--space-4);
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
 
@@ -438,7 +438,7 @@
   column-gap: var(--space-4);
   align-items: center;
   height: 24px;
-  font-size: 0.75rem;
+  font-size: var(--font-size-card-label);
 }
 
 .kinds > .gap {
@@ -490,7 +490,7 @@
 
 .q {
   margin-top: var(--space-3);
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
 
@@ -511,7 +511,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-top: var(--space-6);
-  font-size: 0.8rem;
+  font-size: var(--font-size-prose-sm);
 }
 
 .payoff > div {
@@ -526,7 +526,7 @@
 }
 
 .payoffKey {
-  font-size: 1rem;
+  font-size: var(--font-size-100);
   font-weight: 600;
 }
 
@@ -544,7 +544,7 @@
   min-width: 0;
   padding: var(--space-3) var(--space-4);
   border-left: 1px solid var(--hairline);
-  font-size: 0.8rem;
+  font-size: var(--font-size-prose-sm);
 }
 
 .terms > div:first-child {
@@ -554,7 +554,7 @@
 
 .terms em,
 .terms i {
-  font-size: 0.68rem;
+  font-size: var(--font-size-card-meta-sm);
   font-style: normal;
   color: var(--muted);
 }
@@ -601,7 +601,7 @@
 
 /* The list's own size: the frame's font-size is the breakpoint. */
 :where(.payWrap) > * {
-  font-size: 0.74rem;
+  font-size: var(--font-size-74);
 }
 
 .payList {
@@ -634,13 +634,13 @@
 
 .sub {
   display: block;
-  font-size: 0.66rem;
+  font-size: var(--font-size-66);
   color: var(--muted);
 }
 
 .payHead {
   padding: var(--space-2) 0;
-  font-size: 0.68rem;
+  font-size: var(--font-size-card-meta-sm);
   color: var(--muted);
 }
 
@@ -680,7 +680,7 @@
 }
 
 .sbar em {
-  font-size: 0.64rem;
+  font-size: var(--font-size-64);
   font-style: normal;
   white-space: nowrap;
   color: var(--muted);
@@ -776,7 +776,7 @@
 .irr {
   display: flex;
   justify-content: space-between;
-  font-size: 0.64rem;
+  font-size: var(--font-size-64);
   font-weight: 500;
 }
 
@@ -787,7 +787,7 @@
   background: none;
   color: var(--text);
   font: inherit;
-  font-size: 0.7rem;
+  font-size: var(--font-size-70);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -808,7 +808,7 @@
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-4);
   margin-top: var(--space-4);
-  font-size: 0.7rem;
+  font-size: var(--font-size-70);
   color: var(--muted);
 }
 

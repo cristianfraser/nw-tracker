@@ -50,7 +50,7 @@
   background: none;
   color: #fff;
   font: inherit;
-  font-size: 1.1rem;
+  font-size: var(--font-size-110);
   line-height: 1;
   cursor: pointer;
   opacity: 0.8;

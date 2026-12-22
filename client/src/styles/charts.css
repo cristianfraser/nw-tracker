@@ -133,14 +133,14 @@
    base h3 size; the margin stays the level's (or the placement rules' below). */
 .chart-panel-title {
   color: var(--muted);
-  font-size: 1.1rem;
+  font-size: var(--font-size-h2);
   font-weight: 600;
 }
 
 .chart-grid__col > .chart-panel-title {
   margin: 0 0 var(--space-4);
   flex-shrink: 0;
-  font-size: 1.1rem;
+  font-size: var(--font-size-h2);
   font-weight: 600;
 }
 
@@ -164,7 +164,7 @@
   margin: 0;
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 1.1rem;
+  font-size: var(--font-size-h2);
   font-weight: 600;
 }
 

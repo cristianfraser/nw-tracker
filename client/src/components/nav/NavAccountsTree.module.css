@@ -3,7 +3,7 @@
 .frame {
   container-type: inline-size;
   container-name: accounts-tree;
-  font-size: 0.86rem;
+  font-size: var(--font-size-86);
 }
 
 .tools {
@@ -126,7 +126,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
 

@@ -176,7 +176,7 @@
 
   .search {
     max-width: none;
-    font-size: 16px;
+    font-size: var(--font-size-touch-input);
   }
 }
 

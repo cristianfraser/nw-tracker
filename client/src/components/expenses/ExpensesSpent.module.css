@@ -120,7 +120,7 @@
 .endLabel {
   position: absolute;
   transform: translate(8px, -50%);
-  font-size: 0.8rem;
+  font-size: var(--font-size-prose-sm);
   font-weight: 600;
   white-space: nowrap;
   pointer-events: none;
@@ -141,7 +141,7 @@
   position: relative;
   height: 18px;
   margin-top: var(--space-1);
-  font-size: 0.72rem;
+  font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
 
@@ -335,7 +335,7 @@ button.axisMonth:hover,
   background: var(--surface);
   color: var(--muted);
   font: inherit;
-  font-size: 0.66rem;
+  font-size: var(--font-size-66);
   text-align: left;
   vertical-align: top;
   cursor: pointer;
@@ -499,7 +499,7 @@ button.axisMonth:hover,
   margin-left: auto;
   /* Ends over the rows' amounts: clear of the ⋯ column (1.75rem) and its gap, as the table's header. */
   margin-right: calc(1.75rem + 0.6rem);
-  font-size: 1rem;
+  font-size: var(--font-size-100);
   font-weight: 600;
 }
 

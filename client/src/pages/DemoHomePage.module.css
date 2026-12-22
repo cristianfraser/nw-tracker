@@ -80,7 +80,7 @@
 
 .title {
   margin: 0;
-  font-size: 2.15rem;
+  font-size: var(--font-size-215);
   font-family: "DM Sans", "DM Sans Display Fallback", system-ui, sans-serif;
   font-weight: 650;
   letter-spacing: -0.028em;
@@ -90,7 +90,7 @@
 
 .lead {
   margin: 0;
-  font-size: 1.06rem;
+  font-size: var(--font-size-106);
   line-height: 1.5;
   letter-spacing: -0.005em;
   color: var(--about-text-2);
@@ -110,7 +110,7 @@
   height: 34px;
   padding: 0 var(--space-6);
   border-radius: var(--radius-xl);
-  font-size: 0.84rem;
+  font-size: var(--font-size-84);
   font-weight: 550;
   text-decoration: none;
   /* No halo: the column's text-shadow is for text over the preview, not for a button's label. */
@@ -170,7 +170,7 @@
 
 .why p {
   margin: 0;
-  font-size: 0.94rem;
+  font-size: var(--font-size-94);
   line-height: 1.62;
   color: var(--text);
 }
@@ -187,7 +187,7 @@
 
 .storyTitle {
   margin: var(--space-2) 0 0;
-  font-size: 0.82rem;
+  font-size: var(--font-size-table);
   font-weight: 550;
   letter-spacing: 0.01em;
 }
@@ -517,7 +517,7 @@
     flex: none;
     justify-content: center;
     height: 44px;
-    font-size: 0.95rem;
+    font-size: var(--font-size-value-secondary);
     background: none;
     box-shadow:
       0 6px 20px rgb(0 0 0 / 55%),

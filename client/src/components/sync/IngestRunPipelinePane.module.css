@@ -386,7 +386,7 @@ button.annRow:hover {
   margin-top: 1px;
 }
 .jobName {
-  font-size: 0.8rem;
+  font-size: var(--font-size-prose-sm);
   font-weight: 500;
   line-height: 1.3;
   min-width: 0;

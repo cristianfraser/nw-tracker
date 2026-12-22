@@ -71,18 +71,18 @@ a.heading-link:hover .heading-link__icon {
 }
 
 h1 {
-  font-size: 1.5rem;
+  font-size: var(--font-size-h1);
   font-weight: 600;
   margin: 0 0 var(--space-7);
   letter-spacing: -0.02em;
 }
 
 h2 {
-  font-size: 1.1rem;
+  font-size: var(--font-size-h2);
   /* A whole pixel (18px at the 16px root; the font's 17.6 is not), like the card rows below
      it, so lines in columns built from different blocks land on the same pixel — the strip and
      the dashboard rail (page-grid.css `.page-main`). */
-  line-height: 1.125rem;
+  line-height: var(--line-height-h2);
   font-weight: 600;
   margin: var(--space-9) 0 var(--space-6);
   color: var(--muted);
@@ -92,14 +92,14 @@ h2 {
    was body-white, bold and larger than the h2 above it). Levels are the document outline;
    a component that needs the h2 look at another level (chart titles) says so with a class. */
 h3 {
-  font-size: 1rem;
+  font-size: var(--font-size-h3);
   font-weight: 600;
   margin: var(--space-8) 0 var(--space-4);
   color: var(--muted);
 }
 
 h4 {
-  font-size: 0.95rem;
+  font-size: var(--font-size-h4);
   font-weight: 600;
   margin: var(--space-7) 0 var(--space-3);
   color: var(--muted);
@@ -123,7 +123,7 @@ h4 {
   padding: var(--space-3) var(--space-6);
   background: var(--surface2);
   border-radius: var(--radius-pill);
-  font-size: 0.8rem;
+  font-size: var(--font-size-prose-sm);
   color: var(--muted);
 }
 
@@ -146,7 +146,7 @@ h4 {
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  font-size: 0.9rem;
+  font-size: var(--font-size-ui);
   color: var(--muted);
 }
 
@@ -157,7 +157,7 @@ h4 {
   gap: var(--space-4) var(--space-7);
   margin-top: var(--space-8);
   margin-bottom: var(--space-2);
-  font-size: 0.9rem;
+  font-size: var(--font-size-ui);
   color: var(--muted);
 }
 

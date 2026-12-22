@@ -14,7 +14,7 @@
   column-gap: var(--space-7);
   margin: 0;
   padding: 0;
-  font-size: 0.78rem;
+  font-size: var(--font-size-caption);
   list-style: none;
 }
 
@@ -31,7 +31,7 @@
 .head {
   padding-top: 0;
   border-top: 0;
-  font-size: 0.68rem;
+  font-size: var(--font-size-card-meta-sm);
   color: var(--muted);
 }
 
@@ -63,14 +63,14 @@
 
 .sub {
   display: block;
-  font-size: 0.7rem;
+  font-size: var(--font-size-70);
   color: var(--muted);
 }
 
 /* A figure's % under its amount, so a column is as wide as the amount alone. */
 .pct {
   display: block;
-  font-size: 0.7rem;
+  font-size: var(--font-size-70);
   color: var(--muted);
 }
 

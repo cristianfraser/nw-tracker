@@ -60,7 +60,7 @@
   margin: var(--space-1) 0 0;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 1.2rem;
+  font-size: var(--font-size-120);
   font-weight: 600;
   overflow-wrap: anywhere;
 }

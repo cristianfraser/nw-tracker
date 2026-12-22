@@ -64,7 +64,7 @@
   justify-content: center;
   width: 0.85rem;
   height: 0.85rem;
-  font-size: 0.55rem;
+  font-size: var(--font-size-55);
   font-weight: 700;
   line-height: 1;
   color: var(--pill-fg, #fff);

@@ -131,6 +131,41 @@
   --font-size-value-secondary: 0.95rem;
   --font-size-ui: 0.9rem;
   --font-size-section-title: 1.05rem;
+  /* The headings (`base.css`; `h2` is also the chart titles' look). */
+  --font-size-h1: 1.5rem;
+  --font-size-h2: 1.1rem;
+  --font-size-h3: 1rem;
+  --font-size-h4: 0.95rem;
+  --line-height-h2: 1.125rem;
+  /* Sizes with no role of their own, named by hundredths of a rem. Every text size is a token, so a
+     theme can set them all; `em` sizes stay relative to their parent. */
+  --font-size-50: 0.5rem;
+  --font-size-55: 0.55rem;
+  --font-size-56: 0.56rem;
+  --font-size-62: 0.62rem;
+  --font-size-64: 0.64rem;
+  --font-size-66: 0.66rem;
+  --font-size-69: 0.69rem;
+  --font-size-70: 0.7rem;
+  --font-size-74: 0.74rem;
+  --font-size-76: 0.76rem;
+  --font-size-84: 0.84rem;
+  --font-size-86: 0.86rem;
+  --font-size-94: 0.94rem;
+  --font-size-100: 1rem;
+  --font-size-106: 1.06rem;
+  --font-size-110: 1.1rem;
+  --font-size-120: 1.2rem;
+  --font-size-135: 1.35rem;
+  --font-size-145: 1.45rem;
+  --font-size-215: 2.15rem;
+  --font-size-10px: 10px;
+  /* A focused control under 16px makes iOS zoom the page in. */
+  --font-size-touch-input: 16px;
+  /* The library's text (`theme.ts`). */
+  --control-font-size-xs: 0.75rem;
+  --control-font-size-sm: 0.875rem;
+  --control-font-size-lg: 1.125rem;
   --content-max-width: 58rem;
   /** Corner radii: chrome (chips, buttons, rows, fields, popovers, panels) takes one of these, so a
       theme reshapes it here. Data marks (dots, bars, tracks, swatches) keep literal radii. */
