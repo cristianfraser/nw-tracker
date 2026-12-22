@@ -47,7 +47,7 @@ a.memberName:hover {
   left: 0;
   top: 0;
   height: 3px;
-  background: var(--series-primary, var(--accent));
+  background: var(--progress-fill, var(--accent));
   opacity: max(var(--dim-floor, 0), 0.8);
 }
 

@@ -284,7 +284,7 @@
 }
 
 .markDraft {
-  background: var(--accent);
+  background: var(--series-primary, var(--accent));
 }
 
 .legend {
@@ -584,12 +584,12 @@
 
 .estateCounted {
   width: var(--estate-counted);
-  background: var(--accent);
+  background: var(--progress-fill, var(--accent));
 }
 
 .estateAmbiguous {
   width: var(--estate-ambiguous);
-  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  background: color-mix(in srgb, var(--progress-fill, var(--accent)) 35%, transparent);
 }
 
 .estateOver {

@@ -96,5 +96,5 @@
 .applied {
   margin: var(--space-3) 0 0;
   font-size: var(--font-size-card-meta);
-  color: var(--accent);
+  color: var(--status-active, var(--accent));
 }

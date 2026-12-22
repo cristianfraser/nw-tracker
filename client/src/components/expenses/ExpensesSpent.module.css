@@ -92,7 +92,7 @@
 }
 
 .monthBandOn {
-  fill: color-mix(in srgb, var(--accent) 10%, transparent);
+  fill: var(--picked-bg, color-mix(in srgb, var(--accent) 10%, transparent));
 }
 
 .hairline {
@@ -337,7 +337,7 @@ button.axisMonth:hover,
   padding: var(--space-1) var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--heat-0, var(--surface));
   color: var(--muted);
   font: inherit;
   font-size: var(--font-size-66);
@@ -392,22 +392,22 @@ button.axisMonth:hover,
 }
 
 .cell[data-level="1"] {
-  background: color-mix(in srgb, var(--series-primary, var(--accent)) 22%, var(--surface));
+  background: var(--heat-1, color-mix(in srgb, var(--accent) 22%, var(--surface)));
   color: var(--text);
 }
 
 .cell[data-level="2"] {
-  background: color-mix(in srgb, var(--series-primary, var(--accent)) 40%, var(--surface));
+  background: var(--heat-2, color-mix(in srgb, var(--accent) 40%, var(--surface)));
   color: var(--text);
 }
 
 .cell[data-level="3"] {
-  background: color-mix(in srgb, var(--series-primary, var(--accent)) 62%, var(--surface));
+  background: var(--heat-3, color-mix(in srgb, var(--accent) 62%, var(--surface)));
   color: var(--heat-strong-text, var(--text));
 }
 
 .cell[data-level="4"] {
-  background: var(--series-primary, var(--accent));
+  background: var(--heat-4, var(--accent));
   color: var(--heat-strong-text, var(--bg));
 }
 
@@ -558,7 +558,7 @@ button.axisMonth:hover,
 }
 
 .colOn {
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  background: var(--picked-bg, color-mix(in srgb, var(--accent) 7%, transparent));
   box-shadow: inset 1px 0 0 var(--selected-indicator, var(--accent)), inset -1px 0 0 var(--selected-indicator, var(--accent));
 }
 

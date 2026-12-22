@@ -273,6 +273,8 @@
  *   roles       --link --link-decoration --focus-outline --focus-outline-offset --focus-ring --focus-ring-color
  *               --selected-bg --selected-text --selected-indicator --hover-bg --icon --track-bg --series-primary
  *               --header-cell-text --control-accent --ticker-accent --series-prepaid --series-invested
+ *               --status-active (running, or a notice) --now (today's mark) --figure-accent (a figure set apart:
+ *               your own standing, a second currency) --picked-bg (the tint of an open row, a picked month)
  *   controls    --control-bg --control-bg-hover --control-bg-pressed --control-text --control-text-active
  *               --control-border --control-shadow --control-shadow-pressed
  *   fields      --field-bg --field-text --field-border --field-border-width --field-shadow --field-shadow-focus
@@ -293,7 +295,10 @@
  *   brand       --brand-logo (a background) --brand-w --brand-h --brand-rendering --brand-text (`transparent`
  *               under a logo: the name stays for a screen reader)
  *   ticker      --ticker-bg --ticker-text --ticker-shadow
- *   progress    --track-shadow
+ *   progress    --track-shadow --progress-fill
+ *   ranges      --range-bg --range-border (a span of days: the calendar's bands, the upcoming ruler's bars)
+ *   heat        --heat-0 .. --heat-4 (a day's spending: the calendar's cells, the chart's day strip)
+ *               --heat-strong-text (on steps 3 and 4); --chart-heat-1 .. --chart-heat-4 (the strip's opacities)
  *   line boxes  --line-height-body --line-height-heading --line-height-h2 --line-height-1 --line-height-110
  *               --line-height-115 --line-height-tight --line-height-125 --line-height-snug --line-height-135
  *               --line-height-normal --line-height-145 --line-height-relaxed --line-height-155 --line-height-row
@@ -303,14 +308,13 @@
  *   type        --font-size-em (the sizes given in em) --font-scale-nested (the group table's levels)
  *               --font-size-clock --line-height-clock --line-height-display (the large figures)
  *   other       --bar-text (the upcoming ruler's bar names) --pill-clear-base --pill-neutral-bg --press-scale
- *               --dim-floor (the least opacity of set-aside text, 0) --heat-strong-text --tick-glow
+ *               --dim-floor (the least opacity of set-aside text, 0) --tick-glow
  *   charts      --chart-bg --chart-frame (a border) --chart-axis --chart-tick --chart-tick-text --chart-label
  *               --chart-grid --chart-grid-dash --chart-grid-opacity --chart-grid-vertical (a `display`)
  *               --chart-cursor --chart-ref-line --chart-band-bg --series-total
  *               marks: --chart-mark-stroke --chart-mark-stroke-width --chart-area-opacity --chart-area-edge
  *               (a `display`) --chart-line-width --chart-dot-fill --chart-dot-ring --chart-dot-stroke-width
  *               --chart-stripe-a --chart-stripe-b (yearly area fills) --chart-spark-area
- *               --chart-heat-1 .. --chart-heat-4 (opacities)
  *               text: --chart-font-size --chart-font-size-sm (px)
  *               legend: --chart-legend-text --chart-legend-text-strong --chart-legend-font-size
  *               --chart-legend-bg --chart-legend-border --chart-swatch-border --chart-swatch-radius

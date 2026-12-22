@@ -29,7 +29,7 @@ export function GroceryPriceChart({
         domain={yScale.domain}
         ticks={yScale.ticks}
       />
-      <Line type="monotone" dataKey="price" stroke="var(--accent, #2f81f7)" strokeWidth={2} dot />
+      <Line type="monotone" dataKey="price" stroke="var(--series-primary, var(--accent))" strokeWidth={2} dot />
     </AppLineChart>
   );
 }

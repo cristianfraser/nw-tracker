@@ -17,7 +17,7 @@ const RANGE_LABEL_KEYS: Record<ExpensesSpentRange, string> = {
   total: "surfaceControls.shortRange.total",
 };
 
-/** A day's heat level as the strip's opacity (0 draws nothing). */
+/** A day's heat level as the strip's opacity (0 draws nothing); its colour is the calendar's `--heat-<level>`. */
 const LEVEL_OPACITY = [
   0,
   "var(--chart-heat-1, 0.25)",
@@ -215,7 +215,7 @@ export function ExpensesSpentChart({
                   y={0}
                   width={Math.max(w, 0.8)}
                   height={10}
-                  fill="var(--accent)"
+                  fill={`var(--heat-${d.level}, var(--accent))`}
                   fillOpacity={LEVEL_OPACITY[d.level]}
                   onClick={pickable ? () => onDay(d.day) : undefined}
                 >

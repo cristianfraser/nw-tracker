@@ -116,8 +116,8 @@ function segmentLooks(
     }
     if (s.kind === "purchases") {
       return {
-        background: "var(--accent)",
-        color: "var(--accent)",
+        background: "var(--series-primary, var(--accent))",
+        color: "var(--series-primary, var(--accent))",
         name:
           // The next cycle's purchases (on a close day) are named by their month.
           s.billing_month === openBillingMonth
@@ -275,7 +275,7 @@ function ThinBar({ side, openBillingMonth }: { side: CcGlanceSideDto; openBillin
       {
         key: side.currency,
         share: side.used_share,
-        fill: "var(--accent)",
+        fill: "var(--progress-fill, var(--accent))",
         title: usedLabel,
         name: side.currency.toUpperCase(),
         value: used,

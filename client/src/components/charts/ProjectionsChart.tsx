@@ -16,7 +16,7 @@ import { CHART_TICK_TEXT_FILL, chartGridProps, useChartTheme } from "../../chart
 
 /** Each named line's colour and width; a strategy's rail row draws its swatch from here (`projectionLineStyle`). */
 const PROJECTION_LINE_STYLE: Record<string, { stroke: string; width: number }> = {
-  total_nw: { stroke: "var(--accent)", width: 2 },
+  total_nw: { stroke: "var(--series-primary, var(--accent))", width: 2 },
   invested: { stroke: "#8b5cf6", width: 1.5 },
   proj_nw: { stroke: "#22c55e", width: 2 },
   proj_invested: { stroke: "#8b5cf6", width: 2 },

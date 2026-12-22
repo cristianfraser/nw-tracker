@@ -50,11 +50,11 @@
 
 /* One tone per currency, largest first: steps of the accent, then the neutral. */
 .currency0 {
-  background: color-mix(in srgb, var(--accent) 75%, var(--surface2));
+  background: color-mix(in srgb, var(--series-primary, var(--accent)) 75%, var(--surface2));
 }
 
 .currency1 {
-  background: color-mix(in srgb, var(--accent) 38%, var(--surface2));
+  background: color-mix(in srgb, var(--series-primary, var(--accent)) 38%, var(--surface2));
 }
 
 .currency2 {

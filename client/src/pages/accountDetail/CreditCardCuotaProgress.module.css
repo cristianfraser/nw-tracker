@@ -33,8 +33,8 @@
 }
 
 .paid {
-  background: var(--series-primary, var(--accent));
-  border-color: var(--series-primary, var(--accent));
+  background: var(--progress-fill, var(--accent));
+  border-color: var(--progress-fill, var(--accent));
 }
 
 .billed {

@@ -198,7 +198,7 @@
 }
 
 .run {
-  color: var(--accent);
+  color: var(--status-active, var(--accent));
 }
 
 .wait {
@@ -231,8 +231,8 @@
 
 /* A job running and no condition open: the accent, not the warning. */
 .bannerRunning {
-  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
-  border-bottom-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  background: color-mix(in srgb, var(--status-active, var(--accent)) 10%, var(--bg));
+  border-bottom-color: color-mix(in srgb, var(--status-active, var(--accent)) 30%, transparent);
 }
 
 .bannerDot {

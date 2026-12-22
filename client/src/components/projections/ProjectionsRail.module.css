@@ -7,7 +7,7 @@
 }
 
 .contributions {
-  color: var(--accent);
+  color: var(--series-primary, var(--accent));
 }
 
 /* Invested / the rest / the pot: a label and its amount per line. */

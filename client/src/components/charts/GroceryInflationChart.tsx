@@ -8,8 +8,8 @@ import type { GroceryInflationPoint, GroceryInflationResponse } from "../../type
 import { CHART_TICK_TEXT_FILL, chartGridProps, chartLegendProps } from "../../chartTheme";
 
 const SERIES = [
-  { key: "paid", labelKey: "groceries.inflation.series.paid", color: "var(--accent)", width: 2.5, dash: undefined },
-  { key: "list", labelKey: "groceries.inflation.series.list", color: "var(--accent)", width: 1.5, dash: "4 3" },
+  { key: "paid", labelKey: "groceries.inflation.series.paid", color: "var(--series-primary, var(--accent))", width: 2.5, dash: undefined },
+  { key: "list", labelKey: "groceries.inflation.series.list", color: "var(--series-primary, var(--accent))", width: 1.5, dash: "4 3" },
   { key: "ipc_total", labelKey: "groceries.inflation.series.ipcTotal", color: "var(--muted)", width: 1.5, dash: undefined },
   { key: "ipc_food", labelKey: "groceries.inflation.series.ipcFood", color: "var(--warning)", width: 1.5, dash: undefined },
 ] as const;

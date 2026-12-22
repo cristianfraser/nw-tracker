@@ -21,7 +21,7 @@
 }
 
 .run {
-  --rail: color-mix(in srgb, var(--accent) 60%, var(--border));
+  --rail: color-mix(in srgb, var(--status-active, var(--accent)) 60%, var(--border));
 }
 
 .wait {
@@ -95,8 +95,8 @@
 }
 
 .running {
-  border: 1.5px solid color-mix(in srgb, var(--accent) 30%, transparent);
-  border-top-color: var(--accent);
+  border: 1.5px solid color-mix(in srgb, var(--status-active, var(--accent)) 30%, transparent);
+  border-top-color: var(--status-active, var(--accent));
   animation: rail-spin 0.9s linear infinite;
 }
 

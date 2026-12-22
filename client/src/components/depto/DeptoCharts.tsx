@@ -65,7 +65,7 @@ const TONE_FILL: Record<"pos" | "neg" | "hi" | "muted" | "acc" | "amb", string> 
   neg: "var(--negative)",
   hi: "var(--text)",
   muted: "var(--muted)",
-  acc: "var(--accent)",
+  acc: "var(--series-primary, var(--accent))",
   amb: "var(--depto-amber)",
 };
 

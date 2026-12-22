@@ -291,7 +291,7 @@
 
 /* The day under the pointer: its bar lights up. */
 .day:hover .dayRows::before {
-  background: var(--accent);
+  background: var(--selected-indicator, var(--accent));
 }
 
 .date {

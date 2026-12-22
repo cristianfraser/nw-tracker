@@ -71,7 +71,7 @@
 }
 
 .markOpen {
-  background: var(--accent);
+  background: var(--series-primary, var(--accent));
 }
 
 .dates {

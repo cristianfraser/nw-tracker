@@ -75,7 +75,7 @@
 }
 
 .otherStream {
-  color: var(--accent);
+  color: var(--figure-accent, var(--accent));
 }
 
 /* The cupo cell: an inner grid [bar | figure], every currency's bar on the same start and end. */
@@ -143,7 +143,7 @@
 }
 
 .figure b.otherStream {
-  color: var(--accent);
+  color: var(--figure-accent, var(--accent));
 }
 
 .labels {

@@ -593,7 +593,7 @@
 
 .refundCandidate:hover,
 .refundCandidate:focus-visible {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: var(--hover-bg, color-mix(in srgb, var(--accent) 12%, transparent));
   color: var(--text);
 }
 

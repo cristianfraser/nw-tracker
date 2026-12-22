@@ -120,7 +120,7 @@ function ValueRail({ glance, unit, loanCurrency }: { glance: DeptoPropertyGlance
     <>
       <div className={styles.grp}>
         <div className={styles.own}>
-          <i style={{ width: w(ownership.owned_share), background: "var(--series-primary, var(--accent))" }} />
+          <i style={{ width: w(ownership.owned_share), background: "var(--progress-fill, var(--accent))" }} />
           <i style={{ flex: 1, background: "var(--negative)", opacity: 0.55 }} />
         </div>
         <div className={cn("mono", styles.ownl)}>

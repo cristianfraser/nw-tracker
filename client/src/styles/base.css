@@ -213,7 +213,7 @@ h4 {
 
 /* Demo tour: the surface the current step talks about (DemoTour.tsx adds and removes it). */
 .demo-tour-target {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--selected-indicator, var(--accent));
   outline-offset: 4px;
   border-radius: var(--radius-md);
   transition: outline-color 0.2s ease;
@@ -225,7 +225,7 @@ h4 {
 .demo-tour-ring {
   position: fixed;
   z-index: 5;
-  border: 2px solid var(--accent);
+  border: 2px solid var(--selected-indicator, var(--accent));
   border-radius: var(--radius-lg);
   pointer-events: none;
 }

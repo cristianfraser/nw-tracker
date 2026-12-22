@@ -5,7 +5,7 @@
    from the page (DemoHomePage.module.css). */
 .arch {
   container: arch / inline-size;
-  --arch-personal: var(--accent);
+  --arch-personal: var(--series-primary, var(--accent));
   --arch-market: #f59e0b;
   --arch-server: #a78bfa;
   --arch-client: var(--positive);
@@ -83,7 +83,7 @@
 }
 
 .showAll input:checked {
-  background: var(--accent);
+  background: var(--control-accent, var(--accent));
 }
 
 .showAll input:checked::after {

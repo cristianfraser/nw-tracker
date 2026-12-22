@@ -59,13 +59,13 @@ function currencyLines(
   t: (key: string) => string
 ): RatesChartLine[] {
   const main = (points: readonly { date: string; value: number }[]): RatesChartLine[] => [
-    { dataKey: "value", name, stroke: "var(--accent)", points },
+    { dataKey: "value", name, stroke: "var(--series-primary, var(--accent))", points },
   ];
   if (!payload) return main(NO_POINTS);
   switch (id) {
     case "usd_clp":
       return [
-        { dataKey: "value", name: t("rates.fx.yahoo"), stroke: "var(--accent)", points: payload.fx_usd_clp },
+        { dataKey: "value", name: t("rates.fx.yahoo"), stroke: "var(--series-primary, var(--accent))", points: payload.fx_usd_clp },
         {
           dataKey: "observado",
           name: t("rates.fx.bcentralObservado"),
@@ -112,7 +112,7 @@ function instrumentLines(row: Pick<RatesGlanceRow, "kind" | "series_key">, paylo
     payload && key != null
       ? pointsOf(payload.points, (p) => (row.kind === "equity" ? p.equity[key] : p.fund_unit[key]))
       : NO_POINTS;
-  return [{ dataKey: "value", name, stroke: "var(--accent)", points }];
+  return [{ dataKey: "value", name, stroke: "var(--series-primary, var(--accent))", points }];
 }
 
 /** One series' tile: its lines are built once per payload, not on each glance refetch. */

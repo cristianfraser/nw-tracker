@@ -82,7 +82,7 @@
 }
 
 .otherStream {
-  color: var(--accent);
+  color: var(--figure-accent, var(--accent));
 }
 
 .owedHead,
@@ -139,7 +139,7 @@
 .cupoBar i {
   position: absolute;
   inset: 0 auto 0 0;
-  background: var(--series-primary, var(--accent));
+  background: var(--progress-fill, var(--accent));
 }
 
 .laneCol {

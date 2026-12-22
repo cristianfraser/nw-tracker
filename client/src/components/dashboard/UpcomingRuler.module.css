@@ -177,21 +177,21 @@
 }
 
 .tickOn.tickPayment {
-  background: var(--accent);
+  background: var(--selected-bg, var(--accent));
   opacity: 1;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--selected-bg, var(--accent)) 35%, transparent);
 }
 
 .tickOn.tickDelivery {
-  color: var(--accent);
+  color: var(--selected-bg, var(--accent));
 }
 
 .tickOn.tickIncoming {
-  color: var(--accent);
+  color: var(--selected-bg, var(--accent));
 }
 
 .tickOn.tickClose {
-  color: var(--accent);
+  color: var(--selected-bg, var(--accent));
 }
 
 .tick:focus-visible {
@@ -235,9 +235,9 @@
   align-items: center;
   overflow: hidden;
   box-sizing: border-box;
-  border: 1px solid var(--accent-dim);
+  border: 1px solid var(--range-border, var(--accent-dim));
   border-radius: 3px;
-  background: color-mix(in srgb, var(--accent) 22%, var(--bg));
+  background: var(--range-bg, color-mix(in srgb, var(--accent) 22%, var(--bg)));
 }
 
 /* Started before the ruler (or running past it): a square edge, solid (a dashed edge this short reads
@@ -252,7 +252,7 @@
   content: "‹";
   flex-shrink: 0;
   padding: 0 var(--space-2) 0 var(--space-1);
-  color: var(--accent);
+  color: var(--bar-text, var(--accent));
 }
 
 .barClippedEnd {
@@ -268,13 +268,13 @@
 
 .item:hover .bar,
 .itemOn .bar {
-  background: color-mix(in srgb, var(--accent) 42%, var(--bg));
-  border-color: var(--accent);
+  background: var(--range-bg, color-mix(in srgb, var(--accent) 42%, var(--bg)));
+  border-color: var(--range-border, var(--accent));
 }
 
 .item:hover .barFuture,
 .itemOn .barFuture {
-  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  background: var(--range-bg, color-mix(in srgb, var(--accent) 25%, transparent));
 }
 
 /* The name stays in its bar, cut with an ellipsis; the pills' text rule (`tintedTextOnRgb`): the bar's

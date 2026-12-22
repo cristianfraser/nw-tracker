@@ -155,7 +155,7 @@
 }
 
 .toneActive {
-  color: var(--accent);
+  color: var(--status-active, var(--accent));
   font-weight: 600;
 }
 

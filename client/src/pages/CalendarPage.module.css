@@ -184,7 +184,7 @@ button.cell {
 
 /* A past day's band is a dimmed colour (a solid one, so the run-on into the next day stays even). */
 .cellPast .band {
-  background: color-mix(in srgb, color-mix(in srgb, var(--series-primary, var(--accent)) 38%, var(--surface)) 55%, var(--bg));
+  background: color-mix(in srgb, var(--range-bg, color-mix(in srgb, var(--accent) 38%, var(--surface))) 55%, var(--bg));
 }
 
 .cellPast .band[data-kind="delivery"] {
@@ -203,7 +203,7 @@ button.cell {
 .cellToday .number {
   color: var(--text);
   font-weight: 700;
-  box-shadow: 0 2px 0 var(--selected-indicator, var(--accent));
+  box-shadow: 0 2px 0 var(--now, var(--accent));
 }
 
 .cellLit {
@@ -231,7 +231,7 @@ button.cell {
   height: 0.6rem;
   overflow: hidden;
   padding-left: var(--space-1);
-  background: color-mix(in srgb, var(--series-primary, var(--accent)) 38%, var(--surface));
+  background: var(--range-bg, color-mix(in srgb, var(--accent) 38%, var(--surface)));
   color: var(--text);
   font-size: var(--font-size-50);
   line-height: 0.6rem;
@@ -343,7 +343,7 @@ button.cell {
   width: 14px;
   height: 7px;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--series-primary, var(--accent)) 38%, transparent);
+  background: var(--range-bg, color-mix(in srgb, var(--accent) 38%, transparent));
 }
 
 /* A payment made: a tick, no colour. */
@@ -402,7 +402,7 @@ button.cell {
 
 .when {
   flex-basis: 100%;
-  color: var(--accent);
+  color: var(--now, var(--accent));
   font-size: var(--font-size-card-meta);
 }
 
@@ -412,7 +412,7 @@ button.cell {
 }
 
 .today .dayNumber {
-  color: var(--accent);
+  color: var(--now, var(--accent));
 }
 
 /* A past day: dimmed, tighter and in a smaller type than the days ahead. */
@@ -555,7 +555,7 @@ button.cell {
 }
 
 .open {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: var(--picked-bg, color-mix(in srgb, var(--accent) 10%, transparent));
 }
 
 /* No news from the delivery's carrier for days. */

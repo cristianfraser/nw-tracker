@@ -26,7 +26,7 @@
 }
 
 .acc {
-  color: var(--accent);
+  color: var(--series-primary, var(--accent));
 }
 
 .amb {
@@ -567,7 +567,7 @@
 
 .terms > .you em,
 .terms > .you span {
-  color: var(--accent);
+  color: var(--figure-accent, var(--accent));
 }
 
 @media (max-width: 879px) {

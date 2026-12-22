@@ -367,7 +367,7 @@
 }
 
 .deliveryOpen {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: var(--picked-bg, color-mix(in srgb, var(--accent) 10%, transparent));
 }
 
 /* The open actions: a line of their own under the row, across it. */

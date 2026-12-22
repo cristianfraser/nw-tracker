@@ -54,7 +54,7 @@
   bottom: 0;
   height: 2px;
   border-radius: 1px;
-  background: var(--series-primary, var(--accent));
+  background: var(--progress-fill, var(--accent));
   transition: width 1s linear;
 }
 
@@ -85,13 +85,13 @@
 }
 
 .running .mark {
-  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
-  border-top-color: var(--accent);
+  border-color: color-mix(in srgb, var(--status-active, var(--accent)) 30%, transparent);
+  border-top-color: var(--status-active, var(--accent));
   animation: step-spin 0.9s linear infinite;
 }
 
 .running .name {
-  color: var(--accent);
+  color: var(--status-active, var(--accent));
 }
 
 .failed .mark {
@@ -123,7 +123,7 @@
 @media (prefers-reduced-motion: reduce) {
   .running .mark {
     animation: none;
-    border-color: var(--accent);
+    border-color: var(--status-active, var(--accent));
   }
 
   .bar {
