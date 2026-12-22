@@ -4,6 +4,13 @@
 .frame {
   container: clocks-settings / inline-size;
   max-width: 60rem;
+  /* The rows' breakpoint, as the font-size their container query reads as `1em` (a query cannot
+     read `var()`): 34rem at the default spacing, moved by the column gaps and the order buttons'. */
+  font-size: calc((34rem - 0.125rem - 5 * 0.75rem) + var(--space-1) + 5 * var(--space-6));
+}
+
+/* The section's own size: its font-size is the breakpoint. */
+:where(.frame) > * {
   font-size: var(--font-size-ui);
 }
 
@@ -17,7 +24,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: max-content minmax(8rem, 18rem) 5rem minmax(9rem, 14rem) max-content max-content;
+  grid-template-columns: max-content minmax(7rem, 18rem) 5rem minmax(9rem, 14rem) max-content max-content;
   column-gap: var(--space-6);
 }
 
@@ -142,7 +149,7 @@
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
-@container clocks-settings (max-width: 34rem) {
+@container clocks-settings (max-width: 1em) {
   .rows {
     grid-template-columns: max-content minmax(0, 1fr) max-content max-content;
   }

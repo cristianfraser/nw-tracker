@@ -63,13 +63,15 @@ export function DeptoBalanceBand({
                   {signedMoney(balance.financing_cost.total, unit)}
                 </span>
               </div>
-              <div className={cn("mono", styles.yrs)}>
-                {balance.financing_cost.years.map((y) => (
-                  <div key={y.year}>
-                    <em>{y.year}</em>
-                    <span className={styles[toneOf(y.cost) ?? "muted"]}>{signedMoney(y.cost, unit)}</span>
-                  </div>
-                ))}
+              <div className={styles.yrsFrame}>
+                <div className={cn("mono", styles.yrs)}>
+                  {balance.financing_cost.years.map((y) => (
+                    <div key={y.year}>
+                      <em>{y.year}</em>
+                      <span className={styles[toneOf(y.cost) ?? "muted"]}>{signedMoney(y.cost, unit)}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </>
@@ -82,10 +84,12 @@ export function DeptoBalanceBand({
             </div>
             <div className={styles.grp}>
               <div>{BLANK}</div>
-              <div className={styles.yrs}>
-                <div>
-                  <em>{BLANK}</em>
-                  {BLANK}
+              <div className={styles.yrsFrame}>
+                <div className={styles.yrs}>
+                  <div>
+                    <em>{BLANK}</em>
+                    {BLANK}
+                  </div>
                 </div>
               </div>
             </div>

@@ -118,9 +118,24 @@
 
 /* ---- Children table ---- */
 
+/* The frames' breakpoints are container queries, which cannot read `var()`: each container states
+   its own as its font-size and is queried as `1em`. Two containers, since a container states one:
+   this frame the narrow one, shared by both tables (46rem at the default spacing, moved by the five
+   column gaps), and `.yearFrame` inside it where año gives way. */
 .frame {
   container: group-glance / inline-size;
   min-width: 0;
+  font-size: calc((46rem - 5 * 1.5rem) + 5 * var(--space-9));
+}
+
+/* Six column gaps; 60rem (an investment group) and 64rem (a cash group) at the default spacing. */
+.yearFrame {
+  container: group-glance-year / inline-size;
+  font-size: calc((60rem - 6 * 1.5rem) + 6 * var(--space-9));
+}
+
+.yearFrame:has(> .tableCash) {
+  font-size: calc((64rem - 6 * 1.5rem) + 6 * var(--space-9));
 }
 
 /* An investment group: name | hoy | line | weight | mes | año | total.
@@ -505,7 +520,7 @@ a.name:hover {
 }
 
 /* Middle frame (a small desktop's tile): año gives way; hoy, the line, weight, mes and total stay. */
-@container group-glance (max-width: 60rem) {
+@container group-glance-year (max-width: 1em) {
   .table {
     grid-template-columns:
       minmax(7rem, 1.1fr) var(--col-today) minmax(4rem, 1fr) minmax(6rem, 0.9fr)
@@ -517,7 +532,7 @@ a.name:hover {
   }
 }
 
-@container group-glance (max-width: 64rem) {
+@container group-glance-year (max-width: 1em) {
   .tableCash {
     grid-template-columns:
       minmax(7rem, 1.1fr) minmax(4rem, 1fr) var(--col-native) var(--col-value) minmax(6rem, 0.9fr)
@@ -531,7 +546,7 @@ a.name:hover {
 
 /* Narrow frame: the line and the weight give way and año comes back, so an investment row is name,
    hoy, mes, año and total on one line. A cash group keeps name, own-currency balance and value. */
-@container group-glance (max-width: 46rem) {
+@container group-glance (max-width: 1em) {
   .table {
     --glance-inset: var(--space-2);
     --glance-step: 0.6rem;

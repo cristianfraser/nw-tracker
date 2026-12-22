@@ -160,13 +160,15 @@ export function PlRail({ pl, unit, currencyLabel }: { pl: DeptoPropertyPlBandDto
             {signedMoney(total.pl, unit)} {total.pct != null ? <em>{pct1Signed(total.pct)}</em> : null}
           </span>
         </div>
-        <div className={cn("mono", styles.yrs)}>
-          {years.map((y) => (
-            <div key={y.year}>
-              <em>{y.year}</em>
-              <span className={styles[toneOf(y.pl) ?? "muted"]}>{signedMoney(y.pl, unit)}</span>
-            </div>
-          ))}
+        <div className={styles.yrsFrame}>
+          <div className={cn("mono", styles.yrs)}>
+            {years.map((y) => (
+              <div key={y.year}>
+                <em>{y.year}</em>
+                <span className={styles[toneOf(y.pl) ?? "muted"]}>{signedMoney(y.pl, unit)}</span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
       {month ? <MonthSplit month={month} unit={unit} currencyLabel={currencyLabel} /> : null}

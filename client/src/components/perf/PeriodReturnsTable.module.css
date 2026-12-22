@@ -265,6 +265,10 @@
    size container. */
 .compactFrame {
   container: period-returns-compact / inline-size;
+  /* The two-line breakpoint, as the font-size its container query reads as `1em` (a query cannot
+     read `var()`): six columns of nine-digit peso figures (32.25rem) and the five column gaps,
+     36rem at the default spacing. */
+  font-size: calc((36rem - 5 * 0.75rem) + 5 * var(--space-6));
 }
 
 .compact {
@@ -290,9 +294,11 @@
 }
 
 /* Narrow: yours on the first line, the benchmark's figures and Δ on a muted second one. */
-@container period-returns-compact (max-width: 28rem) {
+@container period-returns-compact (max-width: 1em) {
+  /* `auto`, not `max-content`: the benchmark's line spans the figure columns and must wrap inside
+     them, not size them. */
   .compact {
-    grid-template-columns: max-content repeat(2, minmax(max-content, 1fr));
+    grid-template-columns: max-content repeat(2, minmax(auto, 1fr));
   }
 
   .compact .groupHead,

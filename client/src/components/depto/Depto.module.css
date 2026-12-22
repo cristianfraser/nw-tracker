@@ -131,7 +131,6 @@
   min-width: 0;
   border-top: 1px solid var(--hairline);
   container-type: inline-size;
-  container-name: depto-rail;
 }
 
 @media (min-width: 880px) {
@@ -298,11 +297,19 @@
   color: var(--muted);
 }
 
+/* The years' frame states the two-a-row breakpoint as its font-size, queried as `1em` (a query
+   cannot read `var()`): the three widest figures (16.5rem with the two hairlines) and the five
+   cell paddings. */
+.yrsFrame {
+  container: depto-years / inline-size;
+  margin-top: var(--space-4);
+  font-size: calc((19rem - 5 * 0.5rem) + 5 * var(--space-4));
+}
+
 .yrs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(min-content, 1fr));
   row-gap: var(--space-3);
-  margin-top: var(--space-4);
   font-size: 0.75rem;
 }
 
@@ -330,7 +337,7 @@
 }
 
 /* A narrow rail (the small desktop's 4 columns): the years two to a row. */
-@container depto-rail (max-width: 17rem) {
+@container depto-years (max-width: 1em) {
   /* Two years a line, as halves; a year whose figure is wider than half the rail (nine digits and
      more) takes a line of its own instead of running past the rail. */
   .yrs {
@@ -339,7 +346,8 @@
   }
 
   .yrs > div {
-    flex: 1 0 0;
+    /* Over a third, so never three to a line (the dividers below count in twos). */
+    flex: 1 0 40%;
     min-width: min-content;
   }
 
@@ -586,6 +594,13 @@
 .payWrap {
   container-type: inline-size;
   container-name: depto-payments;
+  /* The stacked rows' breakpoint, as the font-size their container query reads as `1em` (a query
+     cannot read `var()`): 54rem at the default spacing, moved by the seven column gaps. */
+  font-size: calc((54rem - 7 * 0.75rem) + 7 * var(--space-6));
+}
+
+/* The list's own size: the frame's font-size is the breakpoint. */
+:where(.payWrap) > * {
   font-size: 0.74rem;
 }
 
@@ -799,7 +814,7 @@
 
 /* A card per payment: number + date | paid; the bar across; amortization, interest, balance,
    minimum; prepaid vs invested across. The header row stays as the key. */
-@container depto-payments (max-width: 54rem) {
+@container depto-payments (max-width: 1em) {
   .payRow {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     column-gap: var(--space-4);

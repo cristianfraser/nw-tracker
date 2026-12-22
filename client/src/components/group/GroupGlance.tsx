@@ -824,23 +824,105 @@ export function GroupGlanceTable({
       <div className={loadableClass(loading, styles.frame)}>
         {/* A CSS grid of subgrid rows: a real <table> would fight the layout. */}
         {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role */}
-        <div
-          role="table"
-          className={cn(styles.table, styles.tableCash)}
-          aria-label={t("groupPage.cashGlance.tableLabel", { name: title })}
-        >
+        <div className={styles.yearFrame}>
+          <div
+            role="table"
+            className={cn(styles.table, styles.tableCash)}
+            aria-label={t("groupPage.cashGlance.tableLabel", { name: title })}
+          >
+            <div role="row" className={cn(styles.row, styles.headRow)}>
+              <span role="columnheader" className={styles.nameCell}>
+                <span className="visually-hidden">{t("groupPage.investmentGlance.col.name")}</span>
+              </span>
+              <span role="columnheader" className={cn(styles.sparkCell, styles.num)}>
+                {t("groupPage.cashGlance.col.spark")}
+              </span>
+              <span role="columnheader" className={cn(styles.num, styles.native)}>
+                {t("groupPage.cashGlance.col.native")}
+              </span>
+              <span role="columnheader" className={cn(styles.num, styles.value)}>
+                {t("groupPage.investmentGlance.col.value")}
+              </span>
+              <span role="columnheader" className={styles.shareCell}>
+                {t("groupPage.investmentGlance.col.share")}
+              </span>
+              <span role="columnheader" className={cn(styles.num, styles.month)}>
+                {t("groupPage.investmentGlance.col.month")}
+              </span>
+              <span role="columnheader" className={cn(styles.num, styles.year)}>
+                {t("groupPage.investmentGlance.col.year")}
+              </span>
+            </div>
+            {glance ? (
+              <>
+                <CashGlanceRow row={glance.total} color={totalColor} variant="total" />
+                {glance.rows.map((row) => {
+                  const key = rowKey(row);
+                  const color = colorFor(row);
+                  const open = rowOpen(row);
+                  return (
+                    <div key={key} role="rowgroup" className={styles.rowGroup}>
+                      <CashGlanceRow
+                        row={row}
+                        color={color}
+                        variant="child"
+                        caret={row.members.length > 0 ? { open, onToggle: () => toggle(key, open) } : undefined}
+                      />
+                      {open
+                        ? row.members.map((m) => <CashGlanceRow key={rowKey(m)} row={m} color={color} variant="member" />)
+                        : null}
+                    </div>
+                  );
+                })}
+              </>
+            ) : (
+              <>
+                <PendingRow label={title} total cash />
+                {pendingRowGroups(pendingRows).map((group) => (
+                  <div key={group[0].path} role="rowgroup" className={styles.rowGroup}>
+                    {group.map((r) => (
+                      <PendingRow key={r.path} label={r.label} depth={r.depth} sold={r.sold} cash />
+                    ))}
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className={loadableClass(loading, styles.frame)}>
+      {/* A CSS grid of subgrid rows: a real <table> would fight the layout. */}
+      {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role */}
+      <div className={styles.yearFrame}>
+        <div role="table" className={styles.table} aria-label={t("groupPage.investmentGlance.tableLabel", { name: title })}>
           <div role="row" className={cn(styles.row, styles.headRow)}>
             <span role="columnheader" className={styles.nameCell}>
               <span className="visually-hidden">{t("groupPage.investmentGlance.col.name")}</span>
             </span>
-            <span role="columnheader" className={cn(styles.sparkCell, styles.num)}>
-              {t("groupPage.cashGlance.col.spark")}
+            <span role="columnheader" className={cn(styles.num, styles.today)}>
+              {t("groupPage.investmentGlance.col.today")}
             </span>
-            <span role="columnheader" className={cn(styles.num, styles.native)}>
-              {t("groupPage.cashGlance.col.native")}
-            </span>
-            <span role="columnheader" className={cn(styles.num, styles.value)}>
-              {t("groupPage.investmentGlance.col.value")}
+            <span role="columnheader" className={styles.sparkCell}>
+              <span
+                className={cn("surface-controls__set", styles.sparkToggle)}
+                role="group"
+                aria-label={t("groupPage.investmentGlance.sparkMode.label")}
+              >
+                {SPARK_MODES.map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className={mode === sparkMode ? "is-on" : undefined}
+                    aria-pressed={mode === sparkMode}
+                    onClick={() => setSparkMode(mode)}
+                  >
+                    {t(`groupPage.investmentGlance.sparkMode.${mode}`)}
+                  </button>
+                ))}
+              </span>
             </span>
             <span role="columnheader" className={styles.shareCell}>
               {t("groupPage.investmentGlance.col.share")}
@@ -851,110 +933,32 @@ export function GroupGlanceTable({
             <span role="columnheader" className={cn(styles.num, styles.year)}>
               {t("groupPage.investmentGlance.col.year")}
             </span>
+            <span role="columnheader" className={cn(styles.num, styles.total)}>
+              {t("groupPage.investmentGlance.col.total")}
+            </span>
           </div>
-          {glance ? (
+          {glance && sparkView ? (
             <>
-              <CashGlanceRow row={glance.total} color={totalColor} variant="total" />
-              {glance.rows.map((row) => {
-                const key = rowKey(row);
-                const color = colorFor(row);
-                const open = rowOpen(row);
-                return (
-                  <div key={key} role="rowgroup" className={styles.rowGroup}>
-                    <CashGlanceRow
-                      row={row}
-                      color={color}
-                      variant="child"
-                      caret={row.members.length > 0 ? { open, onToggle: () => toggle(key, open) } : undefined}
-                    />
-                    {open
-                      ? row.members.map((m) => <CashGlanceRow key={rowKey(m)} row={m} color={color} variant="member" />)
-                      : null}
-                  </div>
-                );
-              })}
+              <GlanceRow row={glance.total} color={totalColor} variant="total" sparkView={sparkView} />
+              {glance.rows.map((row) => (
+                <div key={rowKey(row)} role="rowgroup" className={styles.rowGroup}>
+                  {renderRow(row, 0, rowKey(row), null, sparkView)}
+                </div>
+              ))}
             </>
           ) : (
             <>
-              <PendingRow label={title} total cash />
+              <PendingRow label={title} total />
               {pendingRowGroups(pendingRows).map((group) => (
                 <div key={group[0].path} role="rowgroup" className={styles.rowGroup}>
                   {group.map((r) => (
-                    <PendingRow key={r.path} label={r.label} depth={r.depth} sold={r.sold} cash />
+                    <PendingRow key={r.path} label={r.label} depth={r.depth} sold={r.sold} />
                   ))}
                 </div>
               ))}
             </>
           )}
         </div>
-      </div>
-    );
-  }
-  return (
-    <div className={loadableClass(loading, styles.frame)}>
-      {/* A CSS grid of subgrid rows: a real <table> would fight the layout. */}
-      {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role */}
-      <div role="table" className={styles.table} aria-label={t("groupPage.investmentGlance.tableLabel", { name: title })}>
-        <div role="row" className={cn(styles.row, styles.headRow)}>
-          <span role="columnheader" className={styles.nameCell}>
-            <span className="visually-hidden">{t("groupPage.investmentGlance.col.name")}</span>
-          </span>
-          <span role="columnheader" className={cn(styles.num, styles.today)}>
-            {t("groupPage.investmentGlance.col.today")}
-          </span>
-          <span role="columnheader" className={styles.sparkCell}>
-            <span
-              className={cn("surface-controls__set", styles.sparkToggle)}
-              role="group"
-              aria-label={t("groupPage.investmentGlance.sparkMode.label")}
-            >
-              {SPARK_MODES.map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  className={mode === sparkMode ? "is-on" : undefined}
-                  aria-pressed={mode === sparkMode}
-                  onClick={() => setSparkMode(mode)}
-                >
-                  {t(`groupPage.investmentGlance.sparkMode.${mode}`)}
-                </button>
-              ))}
-            </span>
-          </span>
-          <span role="columnheader" className={styles.shareCell}>
-            {t("groupPage.investmentGlance.col.share")}
-          </span>
-          <span role="columnheader" className={cn(styles.num, styles.month)}>
-            {t("groupPage.investmentGlance.col.month")}
-          </span>
-          <span role="columnheader" className={cn(styles.num, styles.year)}>
-            {t("groupPage.investmentGlance.col.year")}
-          </span>
-          <span role="columnheader" className={cn(styles.num, styles.total)}>
-            {t("groupPage.investmentGlance.col.total")}
-          </span>
-        </div>
-        {glance && sparkView ? (
-          <>
-            <GlanceRow row={glance.total} color={totalColor} variant="total" sparkView={sparkView} />
-            {glance.rows.map((row) => (
-              <div key={rowKey(row)} role="rowgroup" className={styles.rowGroup}>
-                {renderRow(row, 0, rowKey(row), null, sparkView)}
-              </div>
-            ))}
-          </>
-        ) : (
-          <>
-            <PendingRow label={title} total />
-            {pendingRowGroups(pendingRows).map((group) => (
-              <div key={group[0].path} role="rowgroup" className={styles.rowGroup}>
-                {group.map((r) => (
-                  <PendingRow key={r.path} label={r.label} depth={r.depth} sold={r.sold} />
-                ))}
-              </div>
-            ))}
-          </>
-        )}
       </div>
     </div>
   );

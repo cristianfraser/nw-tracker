@@ -101,6 +101,16 @@ h2.flow-section-title {
      the most the pinned symbol takes there. */
   --watchlist-marquee-w: 1.5rem;
   --watchlist-symbol-w: 7rem;
+  /* The two breakpoints are container queries, which cannot read `var()`: each container states
+     its own as its font-size and is queried as `1em`. Here the scrolling grid's: 40rem at the
+     default spacing, moved by the tight cells' paddings. */
+  font-size: calc((40rem - 20 * 0.25rem - 0.375rem - 1rem) + 20 * var(--space-2) + var(--space-3) + var(--space-7));
+}
+
+/* The tighter cells' breakpoint: 52rem at the default spacing, moved by the wide cells' paddings. */
+.watchlist-table-wrap .table-wrap {
+  container: watchlist-cells / inline-size;
+  font-size: calc((52rem - 20 * 0.375rem - 0.75rem - 1rem) + 20 * var(--space-3) + var(--space-6) + var(--space-7));
 }
 
 .watchlist-table {
@@ -221,7 +231,7 @@ h2.flow-section-title {
 }
 
 /* A narrow desktop (880–1060 px) and a tablet: tighter cells. */
-@container watchlist-heat (max-width: 52rem) {
+@container watchlist-cells (max-width: 1em) {
   .watchlist-table {
     font-size: var(--font-size-card-meta-sm);
   }
@@ -240,7 +250,7 @@ h2.flow-section-title {
   }
 }
 
-@container watchlist-heat (max-width: 40rem) {
+@container watchlist-heat (max-width: 1em) {
   .watchlist-table-wrap .table-wrap {
     /* Holds the visually-hidden header labels (absolute), which would otherwise escape the
        box and widen the page. */

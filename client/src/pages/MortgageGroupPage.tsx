@@ -157,13 +157,15 @@ function BalanceBand({ glance, loading }: { glance: MortgageGroupGlanceDto | und
                 <span>{t("liabilities.mortgageGroup.financingCost")}</span>
                 <span className={depto[toneOf(rail.financing_cost.total) ?? "muted"]}>{signedMoney(rail.financing_cost.total, unit)}</span>
               </div>
-              <div className={cn("mono", depto.yrs)}>
-                {rail.financing_cost.years.map((y) => (
-                  <div key={y.year}>
-                    <em>{y.year}</em>
-                    <span className={depto[toneOf(y.cost) ?? "muted"]}>{signedMoney(y.cost, unit)}</span>
-                  </div>
-                ))}
+              <div className={depto.yrsFrame}>
+                <div className={cn("mono", depto.yrs)}>
+                  {rail.financing_cost.years.map((y) => (
+                    <div key={y.year}>
+                      <em>{y.year}</em>
+                      <span className={depto[toneOf(y.cost) ?? "muted"]}>{signedMoney(y.cost, unit)}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </>
