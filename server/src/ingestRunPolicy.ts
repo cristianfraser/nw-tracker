@@ -282,7 +282,6 @@ export function decideAfpUnoFetch(): { reason: string } {
   return { reason: "nightly: the website's balance against the ledger" };
 }
 
-/** Tonight's AFC read: every nightly — the stated balance, and the certificate of paid contributions. */
 /**
  * Day of the month from which the previous payroll month's AFC contribution is looked for:
  * Previred's electronic deadline is the 13th, and the fund credits a few days later (the
@@ -333,8 +332,8 @@ export const PAYSLIP_FETCH_LAST_DAY_OF_MONTH = 15;
  * every nightly asks for it (`period` = M) whether or not the payslip is already stored: the
  * feeder skips the portal, without signing in, once it holds the portal's copy of M. A month
  * whose payslip never appears (no job) costs fifteen reads, then the nightly stops asking. The
- * import alone runs while the newest payslip has no deposit paired: pairing reads the monthly
- * cartola, which lands days after the payslip, so the import pairs it the night the cartola does.
+ * import alone runs while the newest payslip has no deposit paired: pairing reads the income lines,
+ * the daily feed's credits included, so the import pairs it the night the salary lands.
  */
 export function decidePayslipsRun(i: {
   now: Date;
