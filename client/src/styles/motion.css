@@ -36,3 +36,10 @@
     animation: reveal-fade var(--reveal-fade-duration) ease backwards;
   }
 }
+
+/* A theme change is instant (`setThemeAttribute`): no transition runs from the old look to the new. */
+:root[data-theme-switching] *,
+:root[data-theme-switching] *::before,
+:root[data-theme-switching] *::after {
+  transition: none !important;
+}

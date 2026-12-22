@@ -717,7 +717,9 @@
 
 /* The theme's `--about-layout: window`: every section an opaque pane and the preview a sunken frame
    between the hero and the rest, at its real size. Nothing is posed, pinned, dimmed or see-through
-   (DemoHomePage holds the move still). */
+   (DemoHomePage holds the move still). Animations take no time rather than being removed: a removed
+   one starts again from its first frame when the theme changes back (the preview sank, faded and
+   rose again). */
 .host[data-about="window"],
 :global([data-theme-scope="win95"][data-theme-scope]) {
   --about-line: var(--sunken-line);
@@ -743,7 +745,7 @@
   box-shadow: var(--field-shadow);
   backdrop-filter: none;
   text-shadow: none;
-  animation: none;
+  animation-duration: 0s;
 }
 
 .host[data-about="window"].modeAbout .ctaRow {
@@ -808,7 +810,7 @@
   background: var(--bg);
   box-shadow: var(--field-shadow);
   transform: none;
-  animation: none;
+  animation-duration: 0s;
   will-change: auto;
 }
 
@@ -822,7 +824,7 @@
   margin: 0;
   padding: 0;
   background: var(--bg);
-  animation: none;
+  animation-duration: 0s;
 }
 
 .host[data-about="window"] .links {

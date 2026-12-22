@@ -302,17 +302,20 @@ export function DemoHomePage() {
   // The preview is pinned while About scrolls (sticky at its own resting offset, `--about-frame-top`),
   // so the page can return to the top behind it without the dashboard moving.
   const hostRef = useRef<HTMLDivElement>(null);
-  const [frameTop, setFrameTop] = useState<number | null>(null);
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (!about || !host) return;
     // The host is never transformed: its on-screen top plus the scroll is its document offset.
-    const measure = () => setFrameTop(Math.round(host.getBoundingClientRect().top + window.scrollY));
+    // Written straight to the element: a state update here would also flush the preview height
+    // measured in this commit, before the charts inside have their new size.
+    const measure = () => host.style.setProperty("--about-frame-top", `${Math.round(host.getBoundingClientRect().top + window.scrollY)}px`);
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(document.documentElement);
     return () => ro.disconnect();
-  }, [about]);
+    // A theme's layout moves the host (the ticker's room): measured in the same commit, or the
+    // preview's first frame is pinned at the other theme's offset.
+  }, [about, layout]);
 
   // On a phone the pinned preview dims as the text scrolls over it. Written straight to the scrim:
   // a custom property on the host would restyle the whole dashboard on every scroll. Leaving About
@@ -433,12 +436,7 @@ export function DemoHomePage() {
         leaving && styles.leaving
       )}
       data-about={inWindows ? "window" : undefined}
-      style={
-        {
-          ...(previewHeight == null ? {} : { "--about-preview-height": `${previewHeight}px` }),
-          ...(frameTop == null ? {} : { "--about-frame-top": `${frameTop}px` }),
-        } as CSSProperties
-      }
+      style={previewHeight == null ? undefined : ({ "--about-preview-height": `${previewHeight}px` } as CSSProperties)}
     >
       {/* One sheet of text on a phone, scrolling over the pinned preview; on desktop the wrapper has
           no box and its two sections sit on the page's grid. */}

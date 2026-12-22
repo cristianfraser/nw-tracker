@@ -36,7 +36,17 @@ export function readInitialAppTheme(): AppTheme {
   return "default";
 }
 
-/** `<html data-theme>`, set for every theme, `default` included. */
+/**
+ * `<html data-theme>`, set for every theme, `default` included. A change holds every transition off
+ * (`data-theme-switching`, `styles/motion.css`) until the new theme's first frame is painted, so
+ * that frame is complete and nothing slides or fades over from the old look.
+ */
 export function setThemeAttribute(theme: AppTheme): void {
-  document.documentElement.dataset.theme = theme;
+  const root = document.documentElement;
+  if (root.dataset.theme === theme) return;
+  const switching = root.dataset.theme !== undefined;
+  if (switching) root.dataset.themeSwitching = "";
+  root.dataset.theme = theme;
+  // The second frame's callback runs after the first one is on screen.
+  if (switching) requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.themeSwitching));
 }
