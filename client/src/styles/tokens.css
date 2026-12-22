@@ -17,6 +17,10 @@
   --space-8: 1.25rem;
   --space-9: 1.5rem;
   --space-10: 2rem;
+  /** Heights of the library's buttons and inputs (`theme.ts`; `md` also sizes icon buttons). */
+  --control-h-sm: 1.75rem;
+  --control-h-md: 2rem;
+  --control-h-lg: 2.5rem;
   /** How far a fixed card (the mortgage UF reminder, the demo tour) sits from the screen's edges. */
   --floating-inset: var(--space-6);
   /** How far above the window's bottom the phone's sidebar tab sits. */

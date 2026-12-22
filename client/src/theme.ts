@@ -31,4 +31,24 @@ export const nwTrackerTheme: ThemeOverrides = {
     fontFamily: { base: '"DM Sans", "DM Sans Fallback", system-ui, sans-serif' },
   },
   radius: { lg: "5px" }, // --card-radius
+  // The library's spacing steps on the app's scale, so its controls re-space with everything else.
+  spacing: {
+    "2xs": "var(--space-1)",
+    xs: "var(--space-2)",
+    "xs-plus": "var(--space-3)",
+    sm: "var(--space-4)",
+    "sm-plus": "var(--space-6)",
+    md: "var(--space-7)",
+    lg: "var(--space-9)",
+    xl: "var(--space-10)",
+  },
+  // Heights are their own tokens, not steps of the spacing scale. Button and input side paddings
+  // are left unset: the library takes them from the spacing steps above.
+  control: {
+    height: {
+      sm: "var(--control-h-sm)",
+      md: "var(--control-h-md)",
+      lg: "var(--control-h-lg)",
+    },
+  },
 };
