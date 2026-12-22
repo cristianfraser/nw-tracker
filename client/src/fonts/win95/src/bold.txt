@@ -6,7 +6,8 @@
 
 # accents: small letters leave a 1 px gap. Capitals have 1 px free under the ascent, so an accented
 # capital drops one pixel row of lou's letter (squash=ROW, counted up from the baseline) and takes
-# the same 2 px accent directly on top; the dieresis, 1 px tall, keeps a gap
+# the same 2 px accent directly on top; the dieresis, 1 px tall, keeps a gap. A's narrow apex
+# merges with an accent, so A drops two rows and keeps a gap
 accent acute
 .##
 ##.
@@ -27,13 +28,13 @@ compose U+00FA base=u accent=acute dx=2 top=9  # ú
 compose U+00F1 base=n accent=tilde dx=0 top=9  # ñ
 compose U+00E3 base=a accent=tilde dx=0 top=9  # ã
 compose U+00FC base=u accent=dieresis dx=0 top=9  # ü
-compose U+00C1 base=A accent=acute dx=4 top=10 squash=1  # Á
+compose U+00C1 base=A accent=acute dx=4 top=10 squash=1,6  # Á
 compose U+00C9 base=E accent=acute dx=2 top=10 squash=6  # É
 compose U+00CD base=I accent=acute dx=0 top=10 squash=4  # Í
 compose U+00D3 base=O accent=acute dx=2 top=10 squash=4  # Ó
 compose U+00DA base=U accent=acute dx=2 top=10 squash=4  # Ú
 compose U+00D1 base=N accent=tilde dx=0 top=10 squash=1  # Ñ
-compose U+00C3 base=A accent=tilde dx=1 top=10 squash=1  # Ã
+compose U+00C3 base=A accent=tilde dx=1 top=10 squash=1,6  # Ã
 compose U+00DC base=U accent=cap-dieresis dx=0 top=10 squash=4  # Ü
 
 # inverted punctuation: '!' and '?' turned half a circle, hanging to the descent
@@ -121,14 +122,14 @@ glyph U+203A top=5  # ›
 ##...
 
 # ascii that lou left out
-glyph U+003C top=5  # <
+glyph U+003C top=6  # <
 ....##.
 ..###..
 ###....
 ..###..
 ....##.
 
-glyph U+003E top=5  # >
+glyph U+003E top=6  # >
 ##.....
 .###...
 ...###.
@@ -149,14 +150,14 @@ glyph U+007C top=9  # |
 ##.
 
 # arrows
-glyph U+2192 top=5  # →
+glyph U+2192 top=6  # →
 ....##...
 .....##..
 ########.
 .....##..
 ....##...
 
-glyph U+2190 top=5  # ←
+glyph U+2190 top=6  # ←
 ..##.....
 .##......
 ########.
@@ -199,7 +200,7 @@ glyph U+2198 top=6  # ↘
 ....###.
 ..#####.
 
-glyph U+21C4 top=7  # ⇄
+glyph U+21C4 top=8  # ⇄
 ....##...
 ########.
 ....##...
@@ -294,8 +295,8 @@ glyph U+2304 top=4  # ⌄
 .####..
 ..##...
 
-# math (the axis is that of lou's + - =)
-glyph U+2212 top=3  # −
+# math: signs centre on row 3 (top=4), as lou's + - = do
+glyph U+2212 top=4  # −
 ######.
 
 glyph U+00B1 top=7  # ±
@@ -307,28 +308,28 @@ glyph U+00B1 top=7  # ±
 .......
 ######.
 
-glyph U+00D7 top=5  # ×
+glyph U+00D7 top=6  # ×
 ##..##.
 .####..
 ..##...
 .####..
 ##..##.
 
-glyph U+00F7 top=5  # ÷
+glyph U+00F7 top=6  # ÷
 ..##...
 .......
 ######.
 .......
 ..##...
 
-glyph U+2248 top=5  # ≈
+glyph U+2248 top=6  # ≈
 .###.##.
 ##.###..
 ........
 .###.##.
 ##.###..
 
-glyph U+2260 top=5  # ≠
+glyph U+2260 top=6  # ≠
 ...##..
 ######.
 ..##...
@@ -572,6 +573,10 @@ glyph U+2019 top=9  # ’
 ##.
 ##.
 
+# figure space: the width of a digit (lou's is 1.67 px, off the grid)
+glyph U+2007 top=1
+.......
+
 [figures]
 # Fixed-width figures: every glyph sits in one cell. 'take' copies the pixels of the sans
 # glyph (this file's drawing if it has one, else lou's) shifted dx px into the cell.
@@ -605,7 +610,7 @@ space U+00A0
 space U+2007
 
 # hyphen: shorter than the minus, on the same row
-glyph U+002D top=3  # -
+glyph U+002D top=4  # -
 .####..
 
 # %: redrawn narrower, lou's does not fit the cell

@@ -127,9 +127,9 @@ def resolve(sections, lou, cell_override=None):
             ink, advance = lou.glyph(options["base"])
             if "below" in options:
                 ink = {p for p in ink if p[1] < int(options["below"])}
-            if "squash" in options:  # remove one pixel row and pull what is above it down
-                row = int(options["squash"])
-                ink = {(x, y - (y > row)) for x, y in ink if y != row}
+            if "squash" in options:  # remove these pixel rows and pull what is above them down
+                cut = [int(row) for row in options["squash"].split(",")]
+                ink = {(x, y - sum(row < y for row in cut)) for x, y in ink if y not in cut}
             mark = rows_to_pixels(accents[options["accent"]], int(options["top"]), int(options["dx"]))
             if ink & mark:
                 raise ValueError(f"U+{cp:04X}: the accent overlaps its base")
