@@ -135,7 +135,7 @@
   width: 6px;
   height: 6px;
   margin-right: var(--space-3);
-  border-radius: 50%;
+  border-radius: var(--dot-radius, 50%);
   background: var(--text);
   vertical-align: middle;
 }
@@ -246,7 +246,7 @@ button.axisMonth:hover,
   display: inline-block;
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--dot-radius, 50%);
 }
 
 .pillAmount {

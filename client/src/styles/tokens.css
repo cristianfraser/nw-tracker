@@ -190,7 +190,8 @@
   --control-font-size-lg: 1.125rem;
   --content-max-width: 58rem;
   /** Corner radii: chrome (chips, buttons, rows, fields, popovers, panels) takes one of these, so a
-      theme reshapes it here. Data marks (dots, bars, tracks, swatches) keep literal radii. */
+      theme reshapes it here. Data marks (bars, tracks, swatches) take `--radius-xs` / `-sm` too (or
+      `min(1px, var(--radius-xs))`), and a round dot `var(--dot-radius, 50%)`. */
   --radius-xs: 2px;
   --radius-sm: 3px;
   --radius-md: 4px;

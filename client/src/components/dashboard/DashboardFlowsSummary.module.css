@@ -191,7 +191,7 @@
   vertical-align: calc(0.36em - 0.2rem);
   width: 0.4rem;
   height: 0.4rem;
-  border-radius: 50%;
+  border-radius: var(--dot-radius, 50%);
   background: var(--due-soon-dot);
   opacity: var(--due-soon-peak);
 }

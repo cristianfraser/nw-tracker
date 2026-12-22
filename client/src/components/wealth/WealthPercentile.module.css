@@ -104,7 +104,7 @@
   width: 0.9em;
   height: 3px;
   margin-right: 0.5em;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   vertical-align: middle;
 }
 
@@ -112,7 +112,7 @@
   position: relative;
   display: block;
   height: 4px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--track-bg, var(--surface2));
   box-shadow: var(--track-shadow, none);
 }
@@ -122,7 +122,7 @@
   top: 0;
   bottom: 0;
   left: 0;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 
 /* ---- Year list ----
@@ -313,7 +313,7 @@
   right: 0;
   left: 0;
   height: 2px;
-  border-radius: 1px;
+  border-radius: min(1px, var(--radius-xs));
   background: var(--track-bg, var(--surface2));
 }
 
@@ -333,7 +333,7 @@
   width: 8px;
   height: 8px;
   margin-left: -4px;
-  border-radius: 50%;
+  border-radius: var(--dot-radius, 50%);
   background: var(--selected-indicator, var(--accent));
 }
 

@@ -53,7 +53,7 @@
   left: 0;
   bottom: 0;
   height: 2px;
-  border-radius: 1px;
+  border-radius: min(1px, var(--radius-xs));
   background: var(--progress-fill, var(--accent));
   transition: width 1s linear;
 }
@@ -95,7 +95,7 @@
 }
 
 .failed .mark {
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   border-color: var(--negative);
   background: color-mix(in srgb, var(--negative) 20%, transparent);
 }

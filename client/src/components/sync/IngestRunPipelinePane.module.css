@@ -462,7 +462,7 @@ button.annRow:hover {
   display: inline-block;
   width: 6px;
   height: 4px;
-  border-radius: 1px;
+  border-radius: min(1px, var(--radius-xs));
   background: var(--positive);
   opacity: 0.55;
 }

@@ -88,7 +88,7 @@ button.opens {
   display: inline-block;
   width: 0.5rem;
   height: 0.5rem;
-  border-radius: 50%;
+  border-radius: var(--dot-radius, 50%);
   margin-right: var(--space-2);
 }
 
@@ -96,7 +96,7 @@ button.opens {
 .bar {
   display: flex;
   height: 0.4rem;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
   background: var(--track-bg, color-mix(in srgb, var(--hairline) 55%, transparent));
   min-width: 0;

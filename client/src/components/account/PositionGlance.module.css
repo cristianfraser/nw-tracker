@@ -131,7 +131,7 @@
   height: 5px;
   margin-top: -2.5px;
   margin-left: -2.5px;
-  border-radius: 50%;
+  border-radius: var(--dot-radius, 50%);
   background: var(--text);
 }
 

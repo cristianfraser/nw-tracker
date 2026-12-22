@@ -39,7 +39,7 @@
   height: 1rem;
   padding: 0;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--dot-radius, 50%);
   font-size: var(--font-size-card-meta-sm);
   font-weight: 700;
   line-height: var(--line-height-1);
