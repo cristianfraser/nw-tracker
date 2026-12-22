@@ -1,0 +1,13 @@
+"NW Win95 Sans Ext" and "NW Win95 Figures" (regular and bold: nw_win95_*.woff2, source in src/)
+
+These are derivative works of "MS Sans Serif" (https://fontstruct.com/fontstructions/show/1384746)
+and "MS Sans Serif Bold" (https://fontstruct.com/fontstructions/show/1384862) by lou, built with
+FontStruct and licensed under Creative Commons Attribution-ShareAlike 3.0.
+
+Changes by the nw-tracker project: accented letters composed from lou's letters (accented capitals
+drop one pixel row), inverted punctuation and ordinals; arrows, shapes, math, Greek and currency
+signs and punctuation drawn on the same grid; bold forms of punctuation the bold face lacks; and a
+fixed-width figures family made of lou's digits and signs, some moved within their cell or redrawn.
+
+Licensed under the same licence, Creative Commons Attribution-ShareAlike 3.0:
+http://creativecommons.org/licenses/by-sa/3.0/

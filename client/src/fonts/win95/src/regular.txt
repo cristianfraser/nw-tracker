@@ -1,0 +1,534 @@
+# NW Win95 Sans Ext, regular (400). Format: see README.md next to this file.
+# Rows are pixels: '#' ink, '.' empty. top=N puts the first row's upper edge N px above the
+# baseline. The row length is the advance. x-height 6, cap height 9, ascent 10, descent 2.
+
+[sans]
+
+# accents: small letters leave a 1 px gap. Capitals have 1 px free under the ascent, so an accented
+# capital drops one pixel row of lou's letter (squash=ROW, counted up from the baseline) and takes
+# the same 2 px accent directly on top; the dieresis, 1 px tall, keeps a gap
+accent acute
+.#
+#.
+accent tilde
+.##.#
+#.##.
+accent dieresis
+.#.#.
+accent cap-dieresis
+.#..#
+
+compose U+00E1 base=a accent=acute dx=2 top=9  # á
+compose U+00E9 base=e accent=acute dx=2 top=9  # é
+compose U+00ED base=i accent=acute dx=0 top=9 below=6  # í
+compose U+00F3 base=o accent=acute dx=2 top=9  # ó
+compose U+00FA base=u accent=acute dx=2 top=9  # ú
+compose U+00F1 base=n accent=tilde dx=0 top=9  # ñ
+compose U+00E3 base=a accent=tilde dx=0 top=9  # ã
+compose U+00FC base=u accent=dieresis dx=0 top=8  # ü
+compose U+00C1 base=A accent=acute dx=4 top=10 squash=1  # Á
+compose U+00C9 base=E accent=acute dx=2 top=10 squash=6  # É
+compose U+00CD base=I accent=acute dx=0 top=10 squash=4  # Í
+compose U+00D3 base=O accent=acute dx=2 top=10 squash=4  # Ó
+compose U+00DA base=U accent=acute dx=2 top=10 squash=4  # Ú
+compose U+00D1 base=N accent=tilde dx=0 top=10 squash=1  # Ñ
+compose U+00C3 base=A accent=tilde dx=1 top=10 squash=1  # Ã
+compose U+00DC base=U accent=cap-dieresis dx=0 top=10 squash=4  # Ü
+
+# inverted punctuation: '!' and '?' turned half a circle, hanging to the descent
+glyph U+00A1 top=6  # ¡
+#.
+..
+#.
+#.
+#.
+#.
+#.
+#.
+
+glyph U+00BF top=7  # ¿
+..#...
+......
+..#...
+..#...
+.#....
+#.....
+#.....
+#...#.
+.###..
+
+# ordinals
+glyph U+00BA top=9  # º
+.##..
+#..#.
+#..#.
+.##..
+.....
+####.
+
+glyph U+00AA top=9  # ª
+###..
+...#.
+.###.
+#..#.
+.###.
+.....
+####.
+
+# punctuation and dots
+glyph U+00B7 top=4  # ·
+.#.
+
+glyph U+2022 top=5  # •
+.##..
+####.
+####.
+.##..
+
+glyph U+2026 top=1  # …
+#.#.#.
+
+glyph U+22EF top=4  # ⋯
+#.#.#.
+
+glyph U+00AB top=5  # «
+..#..#.
+.#..#..
+#..#...
+.#..#..
+..#..#.
+
+glyph U+00BB top=5  # »
+#..#...
+.#..#..
+..#..#.
+.#..#..
+#..#...
+
+glyph U+2039 top=5  # ‹
+..#.
+.#..
+#...
+.#..
+..#.
+
+glyph U+203A top=5  # ›
+#...
+.#..
+..#.
+.#..
+#...
+
+# ascii that lou left out
+glyph U+003C top=5  # <
+....#.
+..##..
+##....
+..##..
+....#.
+
+glyph U+003E top=5  # >
+#.....
+.##...
+...##.
+.##...
+#.....
+
+glyph U+007C top=9  # |
+#.
+#.
+#.
+#.
+#.
+#.
+#.
+#.
+#.
+#.
+#.
+
+glyph U+0060 top=9  # `
+#..
+.#.
+
+# arrows
+glyph U+2192 top=5  # →
+....#...
+.....#..
+#######.
+.....#..
+....#...
+
+glyph U+2190 top=5  # ←
+..#.....
+.#......
+#######.
+.#......
+..#.....
+
+glyph U+2191 top=8  # ↑
+..#...
+.###..
+#.#.#.
+..#...
+..#...
+..#...
+..#...
+..#...
+
+glyph U+2193 top=8  # ↓
+..#...
+..#...
+..#...
+..#...
+..#...
+#.#.#.
+.###..
+..#...
+
+glyph U+2197 top=7  # ↗
+..####.
+....##.
+...#.#.
+..#..#.
+.#.....
+#......
+
+glyph U+2198 top=6  # ↘
+#......
+.#.....
+..#..#.
+...#.#.
+....##.
+..####.
+
+glyph U+21C4 top=7  # ⇄
+....#...
+#######.
+....#...
+........
+..#.....
+#######.
+..#.....
+
+# triangles, diamond, marks
+glyph U+25B2 top=6  # ▲
+...#....
+..###...
+.#####..
+#######.
+
+glyph U+25BC top=6  # ▼
+#######.
+.#####..
+..###...
+...#....
+
+glyph U+25B4 top=5  # ▴
+..#...
+.###..
+#####.
+
+glyph U+25BE top=5  # ▾
+#####.
+.###..
+..#...
+
+glyph U+25B8 top=5  # ▸
+#...
+##..
+###.
+##..
+#...
+
+glyph U+25C2 top=5  # ◂
+..#.
+.##.
+###.
+.##.
+..#.
+
+glyph U+25BA top=7  # ►
+#....
+##...
+###..
+####.
+###..
+##...
+#....
+
+glyph U+25C6 top=7  # ◆
+...#....
+..###...
+.#####..
+#######.
+.#####..
+..###...
+...#....
+
+glyph U+2713 top=7  # ✓
+......#.
+.....##.
+#...##..
+##.##...
+.###....
+..#.....
+
+glyph U+2715 top=7  # ✕
+#.....#.
+.#...#..
+..#.#...
+...#....
+..#.#...
+.#...#..
+#.....#.
+
+glyph U+2717 top=7  # ✗
+.....##.
+#...##..
+.#.##...
+..##....
+..###...
+.##.##..
+##......
+
+glyph U+2304 top=4  # ⌄
+#...#.
+.#.#..
+..#...
+
+# math (the axis is that of lou's + - =)
+glyph U+2212 top=3  # −
+#####.
+
+glyph U+00B1 top=7  # ±
+..#...
+..#...
+#####.
+..#...
+..#...
+......
+#####.
+
+glyph U+00D7 top=5  # ×
+#...#.
+.#.#..
+..#...
+.#.#..
+#...#.
+
+glyph U+00F7 top=5  # ÷
+..#...
+......
+#####.
+......
+..#...
+
+glyph U+2248 top=5  # ≈
+.##..#.
+#..##..
+.......
+.##..#.
+#..##..
+
+glyph U+2260 top=5  # ≠
+...#..
+#####.
+..#...
+#####.
+.#....
+
+glyph U+2265 top=7  # ≥
+#.....
+.##...
+...##.
+.##...
+#.....
+......
+#####.
+
+glyph U+2264 top=7  # ≤
+...##.
+.##...
+#.....
+.##...
+...##.
+......
+#####.
+
+glyph U+221E top=5  # ∞
+.##...##..
+#..#.#..#.
+#...#...#.
+#..#.#..#.
+.##...##..
+
+glyph U+2030 top=9  # ‰
+.##....#....
+#..#..#.....
+#..#.#......
+.##.#.......
+...#........
+..#.........
+.#..##..##..
+#..#..##..#.
+....##..##..
+
+glyph U+00B0 top=9  # °
+.##..
+#..#.
+#..#.
+.##..
+
+glyph U+00B2 top=9  # ²
+##..
+..#.
+.#..
+#...
+###.
+
+glyph U+00B3 top=9  # ³
+##..
+..#.
+.#..
+..#.
+##..
+
+glyph U+00B5 top=6  # µ
+#...#.
+#...#.
+#...#.
+#...#.
+#..##.
+###.#.
+#.....
+#.....
+
+glyph U+00A7 top=9  # §
+.###..
+#...#.
+#.....
+.###..
+#...#.
+#...#.
+.###..
+....#.
+#...#.
+.###..
+
+# Greek
+glyph U+0394 top=9  # Δ
+...#....
+...#....
+..#.#...
+..#.#...
+.#...#..
+.#...#..
+#.....#.
+#.....#.
+#######.
+
+glyph U+03A3 top=9  # Σ
+######.
+#....#.
+.#.....
+..#....
+...#...
+..#....
+.#.....
+#....#.
+######.
+
+# currencies
+glyph U+20AC top=9  # €
+..##..
+.#..#.
+.#....
+####..
+.#....
+####..
+.#....
+.#..#.
+..##..
+
+glyph U+00A3 top=9  # £
+..##..
+.#..#.
+.#....
+.#....
+####..
+.#....
+.#....
+.#....
+#####.
+
+glyph U+00A5 top=9  # ¥
+#...#.
+#...#.
+.#.#..
+.#.#..
+#####.
+..#...
+#####.
+..#...
+..#...
+
+glyph U+20A9 top=9  # ₩
+#...#...#.
+#...#...#.
+#########.
+#..#.#..#.
+#########.
+.#.#.#.#..
+.#.#.#.#..
+..#...#...
+..#...#...
+
+[figures]
+# Fixed-width figures: every glyph sits in one cell. 'take' copies the pixels of the sans
+# glyph (this file's drawing if it has one, else lou's) shifted dx px into the cell.
+cell 6
+take U+0030 dx=0  # 0
+take U+0031 dx=1  # 1
+take U+0032 dx=0  # 2
+take U+0033 dx=0  # 3
+take U+0034 dx=0  # 4
+take U+0035 dx=0  # 5
+take U+0036 dx=0  # 6
+take U+0037 dx=0  # 7
+take U+0038 dx=0  # 8
+take U+0039 dx=0  # 9
+take U+002E dx=2  # .
+take U+002C dx=1  # ,
+take U+003A dx=2  # :
+take U+0027 dx=2  # '
+take U+002F dx=1  # /
+take U+0024 dx=0  # $
+take U+002B dx=0  # +
+take U+00B1 dx=0  # ±
+take U+2212 dx=0  # −
+take U+20AC dx=0  # €
+take U+00A3 dx=0  # £
+take U+00A5 dx=0  # ¥
+take U+0028 dx=2  # (
+take U+0029 dx=1  # )
+space U+0020
+space U+00A0
+space U+2007
+
+# hyphen: shorter than the minus, on the same row
+glyph U+002D top=3  # -
+.###..
+
+# %: redrawn narrower, lou's does not fit the cell
+glyph U+0025 top=9  # %
+##..#.
+##..#.
+...#..
+...#..
+..#...
+.#....
+.#....
+#..##.
+#..##.
+

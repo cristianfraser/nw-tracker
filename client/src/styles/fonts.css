@@ -144,11 +144,12 @@
 }
 
 /*
- * The win95 theme's pixel fonts, both drawn on an 11 px em (crisp at 11 and 22 px). A browser
+ * The win95 theme's pixel fonts, all drawn on an 11 px em (crisp at 11 and 22 px). A browser
  * fetches a face only when rendered text names its family, so there is no preload and the
- * default theme never requests them. Files and licences in src/fonts/win95/, shipped as
- * distributed (no subsetting or conversion here). The notices are `/*!` comments so that the
- * built CSS keeps them: the build does not copy the licence files.
+ * default theme never requests them. Files and licences in src/fonts/win95/: lou's and
+ * Departure Mono as distributed, the NW Win95 files built from src/fonts/win95/src/. The
+ * notices are `/*!` comments so that the built CSS keeps them: the build does not copy the
+ * licence files.
  */
 
 /*! "MS Sans Serif" and "MS Sans Serif Bold" by lou (FontStruct 1384746, 1384862),
@@ -156,13 +157,17 @@
  *  distributed by https://github.com/jdan/98.css (commit b1d7a90).
  *  https://fontstruct.com/fontstructions/show/1384746
  *  https://fontstruct.com/fontstructions/show/1384862 */
-/* Neither weight has accented letters, ¿ ¡ or symbols: a stack names a fallback after it. */
+/* lou's files have no accented letters and few symbols. The extension below completes the same
+ * family; the ranges are disjoint (print them with `build.py --print-ranges`), so plain ASCII
+ * never downloads it. */
 @font-face {
   font-family: "NW Win95 Sans";
   font-style: normal;
   font-display: swap;
   font-weight: 400;
   src: url("../fonts/win95/ms_sans_serif.woff2") format("woff2");
+  unicode-range: U+0020-003B, U+003D, U+003F-005F, U+0061-007B, U+007D-007E, U+00A0, U+00AD,
+    U+2000-200A, U+2010-2014, U+2018-2019, U+201C-201D, U+202F, U+205F, U+25FC;
 }
 
 @font-face {
@@ -171,17 +176,65 @@
   font-display: swap;
   font-weight: 700;
   src: url("../fonts/win95/ms_sans_serif_bold.woff2") format("woff2");
+  unicode-range: U+0020-0021, U+0023-0026, U+0028-0029, U+002D, U+0030-003B, U+0040-005B,
+    U+005D-005E, U+0060-007B, U+007D-007E, U+00A0, U+00AD, U+2000-200A, U+2010-2014, U+202F,
+    U+205F, U+25FC;
 }
 
-/* The bold file has no period, comma, plus, slash and a few more marks: bold text takes them
- * from the regular one. Declared after the bold face, so it wins for these code points. */
+/*! "NW Win95 Sans Ext" and "NW Win95 Figures": derivatives of lou's two faces above by the
+ *  nw-tracker project (added and fitted glyphs), CC BY-SA 3.0,
+ *  http://creativecommons.org/licenses/by-sa/3.0/ — source in src/fonts/win95/src/. */
+@font-face {
+  font-family: "NW Win95 Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("../fonts/win95/nw_win95_sans_ext.woff2") format("woff2");
+  unicode-range: U+003C, U+003E, U+0060, U+007C, U+00A1, U+00A3, U+00A5, U+00A7,
+    U+00AA-00AB, U+00B0-00B3, U+00B5, U+00B7, U+00BA-00BB, U+00BF, U+00C1, U+00C3, U+00C9,
+    U+00CD, U+00D1, U+00D3, U+00D7, U+00DA, U+00DC, U+00E1, U+00E3, U+00E9, U+00ED, U+00F1,
+    U+00F3, U+00F7, U+00FA, U+00FC, U+0394, U+03A3, U+2022, U+2026, U+2030, U+2039-203A,
+    U+20A9, U+20AC, U+2190-2193, U+2197-2198, U+21C4, U+2212, U+221E, U+2248, U+2260,
+    U+2264-2265, U+22EF, U+2304, U+25B2, U+25B4, U+25B8, U+25BA, U+25BC, U+25BE, U+25C2,
+    U+25C6, U+2713, U+2715, U+2717;
+}
+
 @font-face {
   font-family: "NW Win95 Sans";
   font-style: normal;
   font-display: swap;
   font-weight: 700;
-  src: url("../fonts/win95/ms_sans_serif.woff2") format("woff2");
-  unicode-range: U+0022, U+0027, U+002A-002C, U+002E-002F, U+003D, U+003F, U+005C, U+005F;
+  src: url("../fonts/win95/nw_win95_sans_ext_bold.woff2") format("woff2");
+  unicode-range: U+0022, U+0027, U+002A-002C, U+002E-002F, U+003C-003F, U+005C, U+005F,
+    U+007C, U+00A1, U+00A3, U+00A5, U+00A7, U+00AA-00AB, U+00B0-00B3, U+00B5, U+00B7,
+    U+00BA-00BB, U+00BF, U+00C1, U+00C3, U+00C9, U+00CD, U+00D1, U+00D3, U+00D7, U+00DA,
+    U+00DC, U+00E1, U+00E3, U+00E9, U+00ED, U+00F1, U+00F3, U+00F7, U+00FA, U+00FC, U+0394,
+    U+03A3, U+2018-2019, U+201C-201D, U+2022, U+2026, U+2030, U+2039-203A, U+20A9, U+20AC,
+    U+2190-2193, U+2197-2198, U+21C4, U+2212, U+221E, U+2248, U+2260, U+2264-2265, U+22EF,
+    U+2304, U+25B2, U+25B4, U+25B8, U+25BA, U+25BC, U+25BE, U+25C2, U+25C6, U+2713, U+2715,
+    U+2717;
+}
+
+/* Digits, separators, signs and currency marks on one cell per weight, so figures align.
+ * Everything else falls through to the next family in the stack. */
+@font-face {
+  font-family: "NW Win95 Figures";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("../fonts/win95/nw_win95_figures.woff2") format("woff2");
+  unicode-range: U+0020, U+0024-0025, U+0027-0029, U+002B-003A, U+00A0, U+00A3, U+00A5,
+    U+00B1, U+2007, U+20AC, U+2212;
+}
+
+@font-face {
+  font-family: "NW Win95 Figures";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url("../fonts/win95/nw_win95_figures_bold.woff2") format("woff2");
+  unicode-range: U+0020, U+0024-0025, U+0027-0029, U+002B-003A, U+00A0, U+00A3, U+00A5,
+    U+00B1, U+2007, U+20AC, U+2212;
 }
 
 /*! "Departure Mono" 1.500, Copyright 2022–2024 Helena Zhang (helenazhang.com), SIL Open Font
