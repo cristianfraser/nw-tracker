@@ -12,7 +12,7 @@ import { liveQuotesMaxAgeMs } from "./liveMarketQuotesConfig.js";
 import { setLiveQuoteExpiriesHandledUntilForTest } from "./liveQuoteExpiry.js";
 import { setSessionEdgesHandledUntilForTest } from "./marketSessionEdges.js";
 import { marketLocalInstant, marketSessionTimes, priorMarketSessionYmd, requireMarket, type MarketId } from "./marketSession.js";
-import { insertMovement } from "./movementWrites.js";
+import { deleteAccountMovementsByNote, insertMovement } from "./movementWrites.js";
 import type { NavValueMapNodeDto } from "./navValueMap.js";
 import { declareTestInstrument } from "./test/instrumentFixtures.js";
 import { snapshotTables } from "./test/snapshotTables.js";
@@ -41,8 +41,11 @@ type Market = keyof typeof INSTRUMENTS & MarketId;
 const MARKETS = Object.keys(INSTRUMENTS) as Market[];
 
 const accountByMarket = new Map<Market, number>();
+/** The real clock, read before the file fakes it: each case's day is searched from here, not from where the last one left. */
+const loadedAtMs = Date.now();
+const daysBack = (days: number) => new Date(loadedAtMs - days * 86_400_000).toISOString().slice(0, 10);
 /** When every account bought its units. */
-const bought = new Date(Date.now() - 600 * 86_400_000).toISOString().slice(0, 10);
+const bought = daysBack(600);
 
 const plus = (d: Date, minutes: number) => new Date(d.getTime() + minutes * 60_000);
 
@@ -52,7 +55,7 @@ const plus = (d: Date, minutes: number) => new Date(d.getTime() + minutes * 60_0
  */
 function sessionDay(market: Market, instants: (ymd: string) => Date[] | null): string {
   for (let back = 30; back < 500; back++) {
-    const ymd = new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
+    const ymd = daysBack(back);
     if (marketSessionTimes(market, ymd) == null) continue;
     const at = instants(ymd);
     if (at != null && new Set(at.map((d) => chileWallClockAt(d).ymd)).size === 1) return ymd;
@@ -128,10 +131,13 @@ afterEach(() => {
 afterAll(() => {
   for (const id of accountByMarket.values()) {
     removeAccountPlacement(id);
-    db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(id);
+    deleteAccountMovementsByNote(id, NOTE);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
   }
-  for (const { ticker } of Object.values(INSTRUMENTS)) db.prepare(`DELETE FROM market_symbols WHERE ticker = ?`).run(ticker);
+  for (const { ticker } of Object.values(INSTRUMENTS)) {
+    db.prepare(`DELETE FROM market_symbols WHERE ticker = ?`).run(ticker);
+    db.prepare(`DELETE FROM market_display_series WHERE source = 'account' AND kind = 'equity' AND upper(series_key) = ?`).run(ticker);
+  }
   vi.useRealTimers();
   setSessionEdgesHandledUntilForTest(Date.now());
   setLiveQuoteExpiriesHandledUntilForTest(Date.now());

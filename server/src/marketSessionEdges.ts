@@ -50,7 +50,11 @@ export type SessionEdge = {
   atMs: number;
 };
 
-/** The edges of `market`'s trading day `ymd`, in time order: every instant its phase (`marketPhase`) changes. */
+/**
+ * The edges of `market`'s trading day `ymd`, in time order: every instant its phase (`marketPhase`)
+ * changes, but for the midnight from a closed day into a trading day, where no price moves (both
+ * read the last session's).
+ */
 function edgesOfDay(market: MarketId, ymd: string): SessionEdge[] {
   const times = marketSessionTimes(market, ymd);
   if (times == null) return [];
