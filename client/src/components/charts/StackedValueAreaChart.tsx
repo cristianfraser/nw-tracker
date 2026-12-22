@@ -24,6 +24,7 @@ import { ChartEmptyState } from "./ChartEmptyState";
 import { loadableClass } from "../ui/Loadable";
 import { othersBandFooter } from "./othersBandFooter";
 import { CHART_TICK_LINE_STROKE, chartFontSize, chartGridProps, seriesColor, useChartTheme } from "../../chartTheme";
+import { dataFill } from "../../dataColors";
 
 type Row = Record<string, string | number | null>;
 
@@ -241,8 +242,8 @@ export function StackedValueAreaChart({
               stackId="positions"
               dataKey={line.dataKey}
               name={lineName(line)}
-              stroke={color}
-              fill={color}
+              stroke={dataFill(color)}
+              fill={dataFill(color)}
               fillOpacity={0.45}
               strokeWidth={1}
               connectNulls

@@ -130,7 +130,9 @@ export function entityColorFamilies(payload: SidebarNavResponse): string[][] {
   // The upcoming payments stack the cards and the loans together.
   const leaves = (n: NavTreeNodeDto): NavTreeNodeDto[] => (n.children.length === 0 ? [n] : n.children.flatMap(leaves));
   const debts = payload.main.filter(isLiabilityGroupNavNode).flatMap(leaves);
-  const families = [colors(spread(payload.main)), colors(composition), colors(debts)];
+  // The net-worth buckets alone first, so that each has its hue's main colour (liabilities red).
+  const buckets = payload.main.flatMap((n) => (isFlattenedStripHub(n) ? [n, ...n.children] : [n]));
+  const families = [colors(buckets), colors(composition), colors(spread(payload.main)), colors(debts)];
   for (let level: readonly NavTreeNodeDto[] = payload.main; level.length > 0; level = level.flatMap((n) => n.children)) {
     families.push(...level.map((n) => colors(n.children)).filter((f) => f.length > 0));
   }

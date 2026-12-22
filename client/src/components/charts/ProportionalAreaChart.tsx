@@ -18,6 +18,7 @@ import { loadableClass } from "../ui/Loadable";
 import { othersBandFooter } from "./othersBandFooter";
 import type { ProportionalSeriesBlockDto, ProportionalSeriesLineDto } from "../../types";
 import { CHART_TICK_LINE_STROKE, chartGridProps, chartLegendProps } from "../../chartTheme";
+import { dataFill } from "../../dataColors";
 
 const Y_TICKS = [0, 0.25, 0.5, 0.75, 1];
 /** One shared empty list, so a missing block does not hand the memos a fresh array every render. */
@@ -149,7 +150,7 @@ export function ProportionalAreaChart({
             />
           )}
           {visibleSeries.map(({ line: s, index }) => {
-            const color = colorFor(s, index);
+            const color = dataFill(colorFor(s, index));
             return (
               <Area
                 key={s.dataKey}

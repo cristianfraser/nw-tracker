@@ -1,6 +1,7 @@
 import { GROUP_TAB_DEP_TOTAL, GROUP_TAB_VAL_TOTAL } from "./groupTabAggregation";
 import type { AssetGroupSlug, TimeseriesAccountLine } from "./types";
 import { deriveColor, entityCss, parseCssRgb, seriesColor, seriesTotalColor } from "./chartTheme";
+import { dataFill } from "./dataColors";
 
 export function parseRgbTriplet(raw: string | null | undefined): [number, number, number] | null {
   if (!raw?.trim()) return null;
@@ -15,7 +16,7 @@ export function parseRgbTriplet(raw: string | null | undefined): [number, number
  * keep the full colour.
  */
 export function mutedPillBackgroundRgb([r, g, b]: [number, number, number]): string {
-  return entityCss(`${r},${g},${b}`, `oklch(from rgb(${r},${g},${b}) calc(l * 0.9) calc(c * 0.8) h)`);
+  return dataFill(entityCss(`${r},${g},${b}`, `oklch(from rgb(${r},${g},${b}) calc(l * 0.9) calc(c * 0.8) h)`));
 }
 
 /**

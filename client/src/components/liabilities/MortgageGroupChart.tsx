@@ -6,6 +6,7 @@ import { formatMoney } from "../../format";
 import type { MortgageGroupGlanceDto } from "../../types";
 import { entityCss, seriesColor } from "../../chartTheme";
 import { HAND_AXIS_STROKE, HAND_GRID_STROKE, handGridDash } from "../../chartTheme";
+import { dataFill } from "../../dataColors";
 
 /**
  * The mortgage group's balance chart: each loan's balance (the server's values in the unit, at each
@@ -19,6 +20,7 @@ export function MortgageGroupChart({ glance, w, h }: { glance: MortgageGroupGlan
   if (n === 0 || chart.series.length === 0) return null;
   const single = chart.series.length === 1;
   const colorOf = new Map(glance.loans.map((l) => [l.account_id, entityCss(l.color_rgb)]));
+  const fillOf = new Map(glance.loans.map((l) => [l.account_id, dataFill(entityCss(l.color_rgb))]));
 
   // Running stack: tops[s][i] = Σ series 0..s at date i.
   const tops: number[][] = [];
@@ -100,7 +102,7 @@ export function MortgageGroupChart({ glance, w, h }: { glance: MortgageGroupGlan
         <polygon
           key={`a${s.account_id}`}
           points={pointsAttr(area)}
-          style={{ fill: single ? "var(--negative)" : colorOf.get(s.account_id) }}
+          style={{ fill: single ? "var(--negative)" : fillOf.get(s.account_id) }}
           className="chart-mark"
           fillOpacity={`var(--chart-area-opacity, ${single ? 0.09 : 0.22})`}
         />

@@ -391,14 +391,15 @@
   --chart-band-bg: #c0c0c0;
   --chart-band-fill: transparent;
   /* Series: the 16 VGA colours and nothing between. A line is dark enough for white paper; the brights
-     and the pales only fill marks, inside their black outline. */
+     and the pales only fill marks, inside their black outline. A data colour keeps its hue and comes
+     as a fill and a line (`dataColors.ts`). */
   --data-colors: vga16;
   --series-total: #000;
   --series-real-estate: #800080;
   --series-retirement: #008000;
   --series-brokerage: #0000ff;
   --series-cash: #008080;
-  --series-liabilities: #800000;
+  --series-liabilities: #ff0000;
   --series-crypto: #808000;
   --series-invested: #808000;
   --series-invested-text: #404000;
@@ -608,6 +609,11 @@
 :root[data-theme="win95"] sup {
   top: 0;
   vertical-align: baseline;
+}
+
+/* A data colour's mark keeps its black outline, which carries the bright fills on white. */
+:root[data-theme="win95"] [data-fill] {
+  box-shadow: inset 0 0 0 1px var(--w95-dark);
 }
 
 /* Text on a pill filled with its own colour: black or white, by the fill's luminance (0.179 is where

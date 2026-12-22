@@ -7,6 +7,7 @@ import depto from "../depto/Depto.module.css";
 import styles from "./RealEstateGroup.module.css";
 import type { RealEstateGroupGlanceDto, RealEstateGroupPropertyDto } from "../../types";
 import { entityCss } from "../../chartTheme";
+import { dataFill } from "../../dataColors";
 
 /** A share as a percent: signed only when negative, as the depto header prints it. */
 function pctLoose(share: number): string {
@@ -30,7 +31,7 @@ function PendingPropertyRow({ property }: { property: PendingProperty }) {
   return (
     <li className={styles.row}>
       <span className={cn(styles.name, styles.cName)}>
-        <i className={styles.sw} style={{ background: property.color_rgb ? entityCss(property.color_rgb) : "var(--hairline)" }} />
+        <i className={styles.sw} style={{ background: property.color_rgb ? dataFill(entityCss(property.color_rgb)) : "var(--hairline)" }} />
         <Link to={`/account/${property.account_id}`}>{property.name}</Link>
       </span>
       <span className={cn("mono", styles.r, styles.cEquity)}>
@@ -72,7 +73,7 @@ function PropertyRow({ property, unit }: { property: RealEstateGroupPropertyDto;
   return (
     <li className={styles.row}>
       <span className={cn(styles.name, styles.cName)}>
-        <i className={styles.sw} style={{ background: entityCss(property.color_rgb) }} />
+        <i className={styles.sw} style={{ background: dataFill(entityCss(property.color_rgb)) }} />
         <Link to={`/account/${property.account_id}`}>{property.name}</Link>
       </span>
       <span className={cn("mono", styles.r, styles.cEquity)}>

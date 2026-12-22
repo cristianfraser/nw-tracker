@@ -111,6 +111,8 @@
 }
 
 .dot {
+  box-sizing: border-box;
+  border: var(--chart-swatch-border, none);
   border-radius: 2px;
 }
 

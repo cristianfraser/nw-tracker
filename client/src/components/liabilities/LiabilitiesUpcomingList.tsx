@@ -6,6 +6,7 @@ import type { LiabilitiesGlanceDto } from "../../types";
 import { Tooltip } from "../ui/Tooltip";
 import styles from "./CcUpcomingPaymentsList.module.css";
 import { entityCss } from "../../chartTheme";
+import { dataFill } from "../../dataColors";
 
 /**
  * «Upcoming payments» on the Liabilities page — the credit-card group's list (same look and
@@ -41,7 +42,7 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
                   content={`${p.name}: ${money(p.amount)}${p.bounds != null ? ` (${boundsHint(p)})` : ""}`}
                   focusable={false}
                 >
-                  <i style={{ width: `${(p.amount / scale) * 100}%`, background: entityCss(p.color_rgb) }} />
+                  <i style={{ width: `${(p.amount / scale) * 100}%`, background: dataFill(entityCss(p.color_rgb)) }} />
                 </Tooltip>
               ))}
             </span>
@@ -85,7 +86,7 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
                 // The index only breaks ties between equal kind and account; the parts are never reordered.
                 // react-doctor-disable-next-line react-doctor/no-array-index-as-key
                 <span key={`${p.kind}-${p.account_id}-${i}`} className={styles.part}>
-                  <i className={styles.swatch} style={{ background: entityCss(p.color_rgb) }} aria-hidden />
+                  <i className={styles.swatch} style={{ background: dataFill(entityCss(p.color_rgb)) }} aria-hidden />
                   {p.name}{" "}
                   <Tooltip content={[p.estimate ? t("liabilities.page.estimateHint") : null, boundsHint(p)].filter((x) => x != null).join(" · ") || null}>
                     <span className="mono">
@@ -109,5 +110,5 @@ function stripes(colors: readonly string[]): string {
   const shown = [...new Set(colors)].slice(0, 4);
   if (shown.length === 0) return "var(--muted)";
   const step = 100 / shown.length;
-  return `linear-gradient(90deg, ${shown.map((c, i) => `${entityCss(c)} ${i * step}% ${(i + 1) * step}%`).join(", ")})`;
+  return `linear-gradient(90deg, ${shown.map((c, i) => `${dataFill(entityCss(c))} ${i * step}% ${(i + 1) * step}%`).join(", ")})`;
 }

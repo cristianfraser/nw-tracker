@@ -6,6 +6,7 @@ import { formatMoney } from "../../format";
 import type { RealEstateGroupSummedDto } from "../../types";
 import { entityCss, MARK_FILL } from "../../chartTheme";
 import { HAND_GRID_STROKE, handGridDash } from "../../chartTheme";
+import { dataFill } from "../../dataColors";
 
 /** An approximate mono character width at the charts' 10px, for label room (as the depto charts). */
 const CH = 6.1;
@@ -22,7 +23,7 @@ export function RealEstateGroupValueChart({ summed, unit, w, h }: { summed: Real
   const n = dates.length;
   if (n === 0) return null;
   const last = totals[n - 1]!;
-  const colorOf = new Map(summed.properties.map((p) => [p.account_id, entityCss(p.color_rgb)]));
+  const colorOf = new Map(summed.properties.map((p) => [p.account_id, dataFill(entityCss(p.color_rgb))]));
   const ends = [
     { key: "value", text: formatMoney({ value: last.value, currency: unit }), fill: "var(--muted)", y0: last.value },
     { key: "mortgage", text: formatMoney({ value: last.mortgage, currency: unit }), fill: "var(--negative)", y0: (last.value + last.equity) / 2 },

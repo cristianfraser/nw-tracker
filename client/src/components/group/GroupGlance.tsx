@@ -28,6 +28,7 @@ import { loadableClass } from "../ui/Loadable";
 import { moneyRoundsToZero, openByDefault, rowKey } from "./groupGlanceRows";
 import styles from "./GroupGlance.module.css";
 import { OffHoursMarked, offHoursPriceOf } from "../offHours/OffHoursMark";
+import { dataFill } from "../../dataColors";
 
 const BLANK = "\u00a0";
 
@@ -798,7 +799,7 @@ export function GroupGlanceTable({
     view: SparkView
   ): ReactNode => {
     const folded = row.kind === "liquidated" || row.kind === "others";
-    const color = folded ? "transparent" : (inherited ?? colorFor(row));
+    const color = folded ? "transparent" : (inherited ?? dataFill(colorFor(row)));
     const hasMembers = row.members.length > 0;
     const open = hasMembers && (openChoices[path] ?? openByDefault(row));
     const membersView: SparkView =
@@ -860,7 +861,7 @@ export function GroupGlanceTable({
                 <CashGlanceRow row={glance.total} color={totalColor} variant="total" />
                 {glance.rows.map((row) => {
                   const key = rowKey(row);
-                  const color = colorFor(row);
+                  const color = dataFill(colorFor(row));
                   const open = rowOpen(row);
                   return (
                     <div key={key} role="rowgroup" className={styles.rowGroup}>

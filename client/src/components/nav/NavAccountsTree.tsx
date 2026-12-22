@@ -6,6 +6,7 @@ import { useTranslation } from "../../i18n";
 import { readPref, writePref } from "../../usePersistedPref";
 import styles from "./NavAccountsTree.module.css";
 import { entityCss } from "../../chartTheme";
+import { dataFill } from "../../dataColors";
 
 /**
  * Stored per tree root. v2: the default became «groups of groups open» — choices stored under the
@@ -161,7 +162,7 @@ function NavAccountsTreeNode({
   const childrenId = `${ctx.idPrefix}-${node.node_id}`;
   const route = node.route_path?.trim();
   const dotStyle = node.color_rgb
-    ? { background: entityCss(node.color_rgb) }
+    ? { background: dataFill(entityCss(node.color_rgb)) }
     : undefined;
   const swatch = ctx.rowExtras?.groupSwatch?.(node);
   const end = ctx.rowExtras?.groupEnd?.(node);

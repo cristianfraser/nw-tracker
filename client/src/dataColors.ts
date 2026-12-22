@@ -3,26 +3,53 @@
  * expense category's (`chart_color`). They are not the theme's, so no token names them; a theme
  * maps them all in this one place instead.
  *
- * A site paints `dataColor(c)`: `var(--data-<hex>, <the colour>)`. Nothing sets the property, so
- * the colour is painted as it came, until a theme sets the trait `--data-colors: vga16`: then
- * `DataColorSheet` defines every colour painted so far as its nearest of the 16 VGA colours.
+ * A site paints `dataColor(c)`: `var(--data-<hex>, <the colour>)`, and one that draws a filled mark
+ * (an area, a bar, a chip, a swatch) wraps it in `dataFill`. Nothing sets the properties, so the
+ * colour is painted as it came, until a theme sets the trait `--data-colors: vga16`: then
+ * `DataColorSheet` defines every colour painted so far in the 16 VGA colours, as a pair: `fill`,
+ * and `line` for strokes and text. They differ where the bright colour fails as a line on white
+ * (yellow, lime, cyan: under 3:1), which a fill carries inside its black outline.
  * Because the mapping is a stylesheet, no component (nor memo) has to know that the theme changed.
+ *
+ * The mapping keeps the hue: a colour goes to its own hue family's VGA colour, siblings of one
+ * family are told apart by lightness (the family's dark or bright step), then by a neighbouring
+ * family, never across the wheel. A red stays red and a gold stays gold.
  */
 
-/** The VGA colours a mark takes: no white, silver (the face), yellow, lime or cyan (under 3:1 on white), nor black (the totals'). */
-export const VGA_DATA_COLORS = [
-  "#800000",
-  "#008000",
-  "#808000",
-  "#000080",
-  "#800080",
-  "#008080",
-  "#808080",
-  "#ff0000",
-  "#0000ff",
-  "#ff00ff",
-] as const;
-export type VgaDataColor = (typeof VGA_DATA_COLORS)[number];
+export type VgaPaint = { fill: string; line: string };
+
+const paint = (fill: string, line = fill): VgaPaint => ({ fill, line });
+const YELLOW = paint("#ffff00", "#808000");
+const OLIVE = paint("#808000");
+
+type Family = "red" | "orange" | "gold" | "green" | "cyan" | "blue" | "purple" | "magenta" | "grey";
+
+/** Each hue family's VGA paints, the one a lone colour of the family gets first. */
+const FAMILY_PAINTS: Record<Family, readonly VgaPaint[]> = {
+  red: [paint("#ff0000"), paint("#800000")],
+  // VGA has no orange or amber: olive reads nearest. The yellow is gold's alone.
+  orange: [OLIVE],
+  gold: [YELLOW, OLIVE],
+  green: [paint("#008000"), paint("#00ff00", "#008000")],
+  cyan: [paint("#008080"), paint("#00ffff", "#008080")],
+  blue: [paint("#0000ff"), paint("#000080")],
+  purple: [paint("#800080"), paint("#ff00ff")],
+  magenta: [paint("#ff00ff"), paint("#800080")],
+  grey: [paint("#808080"), paint("#c0c0c0", "#808080")],
+};
+
+/** Where a family's siblings go once its own steps are taken. A red, a gold and a grey go nowhere. */
+const NEIGHBOURS: Record<Family, readonly Family[]> = {
+  red: [],
+  orange: [],
+  gold: [],
+  green: ["cyan"],
+  cyan: ["green", "blue"],
+  blue: ["cyan"],
+  purple: ["magenta"],
+  magenta: ["purple"],
+  grey: [],
+};
 
 /** `r,g,b` or `#rrggbb` as `rrggbb`. */
 export function dataColorHex(color: string): string {
@@ -35,12 +62,9 @@ export function dataColorHex(color: string): string {
   return parts.map((n) => n.toString(16).padStart(2, "0")).join("");
 }
 
-type Look = { lightness: number; a: number; b: number };
+type Look = { lightness: number; chroma: number; hue: number };
 
-/**
- * A colour as its lightness and its hue on the unit circle (OKLCH). Chroma only pulls a greyish
- * colour towards the centre, so a pale cyan is a cyan and a slate is a grey.
- */
+/** A colour in OKLCH. */
 function lookOf(hex: string): Look {
   const channel = (i: number) => {
     const v = parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -52,100 +76,95 @@ function lookOf(hex: string): Look {
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
   const okA = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
   const okB = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
-  const chroma = Math.hypot(okA, okB);
-  const pull = Math.min(1, Math.max(0, (chroma - GREY_CHROMA) / GREY_FADE)) / (chroma || 1);
-  return { lightness: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, a: okA * pull, b: okB * pull };
+  return {
+    lightness: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    chroma: Math.hypot(okA, okB),
+    hue: (Math.atan2(okB, okA) * 180) / Math.PI + (okB < 0 ? 360 : 0),
+  };
 }
 
-/** Chroma up to here reads as grey, and is a full hue from this much more. */
-const GREY_CHROMA = 0.035;
-const GREY_FADE = 0.02;
-/** Lightness separates the two steps of a hue (navy, blue), and matters less than the hue. */
-const LIGHTNESS_WEIGHT = 0.5;
-/** Added for a slot whose hue a sibling already has in its other step: beside a blue, a violet is purple and not navy. */
-const HUE_TWIN_COST = 0.4;
-/** Over any distance: a slot is used again only when every one is taken, and never beside itself. */
-const USED_COST = 20;
-const NEIGHBOUR_COST = 10;
+/** Chroma under this reads as grey; the slates of the cool side need more to read as a hue. */
+const GREY_CHROMA = 0.038;
+const COOL_GREY_CHROMA = 0.045;
+/** A colour this light is a pale one, and takes its family's bright step. */
+const PALE_LIGHTNESS = 0.8;
+/** Each family's hues start here (OKLCH degrees); under the first it is magenta, past 325 too. */
+const HUE_STARTS: readonly (readonly [number, Family])[] = [
+  [8, "red"],
+  [45, "orange"],
+  [78, "gold"],
+  [115, "green"],
+  [165, "cyan"],
+  [245, "blue"],
+  [280, "purple"],
+  [325, "magenta"],
+];
 
-const SLOT_LOOKS = VGA_DATA_COLORS.map((c) => lookOf(c.slice(1)));
-const HUE_TWINS: Partial<Record<VgaDataColor, VgaDataColor>> = {
-  "#800000": "#ff0000",
-  "#ff0000": "#800000",
-  "#000080": "#0000ff",
-  "#0000ff": "#000080",
-  "#800080": "#ff00ff",
-  "#ff00ff": "#800080",
-};
-
-/** Squared, so that a palette too small for everybody costs each a little and nobody a lot. */
-function mismatch(x: Look, y: Look): number {
-  return (x.a - y.a) ** 2 + (x.b - y.b) ** 2 + (LIGHTNESS_WEIGHT * (x.lightness - y.lightness)) ** 2;
+function familyOf({ chroma, hue }: Look): Family {
+  if (chroma < (hue >= 200 && hue < 290 ? COOL_GREY_CHROMA : GREY_CHROMA)) return "grey";
+  return [...HUE_STARTS].reverse().find(([from]) => hue >= from)?.[1] ?? "magenta";
 }
 
-/** What giving `slot` to member `i` costs beside the slots its siblings have. */
-function costAt(looks: readonly Look[], slots: readonly (number | null)[], i: number, slot: number): number {
-  let cost = mismatch(looks[i]!, SLOT_LOOKS[slot]!);
-  const twin = HUE_TWINS[VGA_DATA_COLORS[slot]!];
-  slots.forEach((other, j) => {
-    if (other == null || j === i) return;
-    if (other === slot) cost += USED_COST + (Math.abs(i - j) === 1 ? NEIGHBOUR_COST : 0);
-    else if (VGA_DATA_COLORS[other] === twin) cost += HUE_TWIN_COST;
-  });
-  return cost;
+/** The family's paints in the order one colour takes them: a pale one the bright step first. */
+function paintsFor(family: Family, look: Look): readonly VgaPaint[] {
+  const paints = FAMILY_PAINTS[family];
+  return family === "cyan" && look.lightness >= PALE_LIGHTNESS ? [...paints].reverse() : paints;
 }
+
+/** How light a fill is, to hand a family's two steps to its two siblings in their own order. */
+const lightnessOf = (p: VgaPaint) => lookOf(p.fill.slice(1)).lightness;
+
+/** A colour that is already one of the palette's stays it. */
+const OWN_PAINTS = new Map(
+  Object.values(FAMILY_PAINTS)
+    .flat()
+    .map((p) => [p.fill.slice(1), p] as const)
+);
 
 /**
- * Each colour's VGA colour. A family is the colours one chart shows side by side (a group's
- * children, the category catalogue), in their order: its members get different colours while the
- * ten last, and past ten no two neighbours share one. A colour keeps what an earlier family gave
- * it, so it is the same everywhere; ties go to the earlier member, then to the earlier slot. A
- * family of one gets the nearest.
+ * Each colour's VGA paint. A list is the colours one chart shows side by side (a group's children,
+ * the category catalogue), in their order. Its members of one hue family take that family's two
+ * steps (the most saturated, when they are more), the darker the darker; a third takes a
+ * neighbouring family's free step, else repeats one of its own that neither neighbour has. A colour keeps what an earlier list gave it, so it is the
+ * same everywhere.
  */
-export function assignVgaColors(families: readonly (readonly string[])[]): Map<string, VgaDataColor> {
-  const out = new Map<string, VgaDataColor>();
-  for (const family of families) {
-    const members = [...new Set(family)];
+export function assignVgaColors(lists: readonly (readonly string[])[]): Map<string, VgaPaint> {
+  const out = new Map<string, VgaPaint>();
+  for (const list of lists) {
+    const members = [...new Set(list)];
     const looks = members.map(lookOf);
-    const slots = members.map((m) => {
-      const had = out.get(m);
-      return had ? VGA_DATA_COLORS.indexOf(had) : null;
+    const families = looks.map(familyOf);
+    const given: (VgaPaint | undefined)[] = members.map((m) => out.get(m) ?? OWN_PAINTS.get(m));
+    const used = () => new Set(given.flatMap((p) => (p ? [p.fill] : [])));
+
+    // Every family's own steps first, so that an overflow takes nobody's.
+    for (const family of new Set(families)) {
+      const waiting = members.flatMap((_, i) => (families[i] === family && !given[i] ? [i] : []));
+      if (waiting.length === 0) continue;
+      const taken = used();
+      const steps = paintsFor(family, looks[waiting[0]!]!)
+        .filter((p) => !taken.has(p.fill))
+        .slice(0, waiting.length);
+      // The most saturated claim the steps: a tan never takes the yellow before a gold.
+      const winners = [...waiting].sort((a, b) => looks[b]!.chroma - looks[a]!.chroma).slice(0, steps.length);
+      if (winners.length > 1) {
+        steps.sort((a, b) => lightnessOf(a) - lightnessOf(b));
+        winners.sort((a, b) => looks[a]!.lightness - looks[b]!.lightness);
+      }
+      winners.forEach((member, i) => {
+        given[member] = steps[i];
+      });
+    }
+
+    members.forEach((_, i) => {
+      if (given[i]) return;
+      const taken = used();
+      const free = NEIGHBOURS[families[i]!].flatMap((f) => FAMILY_PAINTS[f]).find((p) => !taken.has(p.fill));
+      const beside = new Set([given[i - 1]?.fill, given[i + 1]?.fill]);
+      const own = paintsFor(families[i]!, looks[i]!);
+      given[i] = free ?? own.find((p) => !beside.has(p.fill)) ?? own[0]!;
     });
-    const free = members.flatMap((_, i) => (slots[i] == null ? [i] : []));
-
-    // The closest match first.
-    for (let left = [...free]; left.length > 0; ) {
-      let best = { cost: Infinity, member: -1, slot: -1 };
-      for (const member of left) {
-        VGA_DATA_COLORS.forEach((_, slot) => {
-          const cost = costAt(looks, slots, member, slot);
-          if (cost < best.cost) best = { cost, member, slot };
-        });
-      }
-      slots[best.member] = best.slot;
-      left = left.filter((i) => i !== best.member);
-    }
-
-    // Then two trade while that brings the pair nearer: the last to choose got what was left.
-    const pairCost = (a: number, b: number) => costAt(looks, slots, a, slots[a]!) + costAt(looks, slots, b, slots[b]!);
-    const trade = (a: number, b: number) => {
-      const held = slots[a]!;
-      slots[a] = slots[b]!;
-      slots[b] = held;
-    };
-    for (let traded = true; traded; ) {
-      traded = false;
-      for (const a of free) {
-        for (const b of free) {
-          if (b <= a || slots[a] === slots[b]) continue;
-          const before = pairCost(a, b);
-          trade(a, b);
-          if (pairCost(a, b) < before - 1e-9) traded = true;
-          else trade(a, b);
-        }
-      }
-    }
-    members.forEach((m, i) => out.set(m, VGA_DATA_COLORS[slots[i]!]!));
+    members.forEach((m, i) => out.set(m, given[i]!));
   }
   return out;
 }
@@ -199,9 +218,14 @@ export function categoryColorBySlug(
       const level = (top: boolean) => categories.filter((c) => (c.parent_slug == null) === top).map((c) => c.chart_color);
       setDataColorFamilies("categories", [level(true), level(false)]);
     }
-    lastCatalogue = { categories, colors: new Map(categories.map((c) => [c.slug, dataColor(c.chart_color)])) };
+    lastCatalogue = { categories, colors: new Map(categories.map((c) => [c.slug, dataFill(dataColor(c.chart_color))])) };
   }
   return lastCatalogue.colors;
+}
+
+/** {@link dataColor}'s paint for a filled mark: the pair's fill. Any other colour comes back as it is. */
+export function dataFill(css: string): string {
+  return css.replace(/^var\(--data-(?!fill-)/, "var(--data-fill-");
 }
 
 /** A data colour (`r,g,b` or `#rrggbb`) as CSS; `own` is what is painted when no theme maps it. */
@@ -218,5 +242,5 @@ export function dataColor(color: string, own?: string): string {
 export function vgaDataColorCss(): string {
   const known = FAMILY_SOURCES.flatMap((s) => families.get(s) ?? []);
   const map = assignVgaColors([...known, ...[...painted].map((c) => [c])]);
-  return `:root{${[...map].map(([hex, vga]) => `--data-${hex}:${vga}`).join(";")}}`;
+  return `:root{${[...map].map(([hex, p]) => `--data-${hex}:${p.line};--data-fill-${hex}:${p.fill}`).join(";")}}`;
 }

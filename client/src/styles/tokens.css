@@ -372,7 +372,8 @@
  *               --heatmap-gain-1-halo … (a `text-shadow`); unset, a blend
  *               from --treemap-neutral to --treemap-up / -down, which the hand-drawn styles always use
  *               trait, read by code: --data-colors (`own` | `vga16`: an entity's and a category's stored
- *               colour becomes its nearest VGA one, siblings kept apart; `dataColors.ts`)
+ *               colour becomes the VGA colour of its hue family, as a fill and a line, siblings told
+ *               apart by lightness; `dataColors.ts`)
  *   dialogs     traits, read by code (`modalBehaviour.ts`), of a `ModalDrawer` with a title:
  *               --modal-outside-click (`close` | `flash`: a backdrop click is swallowed, the title
  *               bar blinks to --overlay-title-bg-inactive and the backdrop turns once, for one
