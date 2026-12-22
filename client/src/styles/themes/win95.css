@@ -28,27 +28,28 @@
   --w95-raised-thin: inset -1px -1px 0 var(--w95-shade), inset 1px 1px 0 var(--w95-hi);
   --w95-checked: repeating-conic-gradient(var(--w95-hi) 0 25%, var(--w95-face) 0 50%) 0 0 / 2px 2px;
 
-  /* Colours. Text on the face needs darker greens and ochres than VGA's (#008000 is 2.8:1 there). */
+  /* Colours: VGA's 16, text and figures too, though some are faint on the face (#008000 is 2.8:1
+     there). The exceptions are Windows' own tooltip yellow and the bevels' light grey. */
   --bg: var(--w95-face);
   --surface: var(--w95-face);
   --surface2: var(--w95-face);
   --border: var(--w95-shade);
   --text: #000;
-  --muted: #404040;
+  --muted: #000;
   --text-disabled: var(--w95-shade);
   --text-soft: #000;
-  --text-faint: #404040;
+  --text-faint: #000;
   --accent: var(--w95-navy);
   --accent-dim: var(--w95-navy);
   --link: var(--w95-navy);
   --icon: #000;
-  --positive: #005000;
+  --positive: #008000;
   --negative: #800000;
-  --warning: #505000;
+  --warning: #808000;
   --cuota-billed: #808000;
-  --dividends: #505000;
-  --estimate: #505000;
-  --stale: #505000;
+  --dividends: #808000;
+  --estimate: #808000;
+  --stale: #808000;
   --state-bonus: #800080;
   --off-hours: var(--w95-navy);
   --due-soon: #0000ff;
@@ -73,11 +74,11 @@
   --series-primary: var(--w95-navy);
   --series-prepaid: #0000ff;
   --heading-color: #000;
-  /* Text that is no link is not navy: a running job and a set-apart figure dark teal, today black. */
-  --status-active: #005050;
+  /* Text that is no link is not navy: a running job and a set-apart figure teal, today black. */
+  --status-active: #008080;
   --now: #000;
-  --figure-accent: #005050;
-  --picked-bg: var(--w95-light);
+  --figure-accent: #008080;
+  --picked-bg: var(--w95-face);
   --range-bg: #ffffe1;
   --range-lit-bg: #fff;
   --range-border: #000;
@@ -300,7 +301,7 @@
   /* Tooltips */
   --tooltip-bg: #ffffe1;
   --tooltip-text: #000;
-  --tooltip-muted: #404040;
+  --tooltip-muted: #000;
   --tooltip-edge: #000;
   --tooltip-border: 1px solid #000;
   --tooltip-shadow: none;
@@ -405,7 +406,7 @@
   --series-liabilities: #ff0000;
   --series-crypto: #808000;
   --series-invested: #808000;
-  --series-invested-text: #404000;
+  --series-invested-text: #808000;
   --series-income: #008000;
   --series-expense: #ff0000;
   --series-deposit: #0000ff;
@@ -467,9 +468,9 @@
   --chart-tooltip-border: 0 none;
   --chart-tooltip-radius: 0;
   --chart-tooltip-text: #000;
-  --chart-tooltip-text-muted: #404040;
+  --chart-tooltip-text-muted: #000;
   --chart-tooltip-text-value: #000;
-  --chart-tooltip-text-faint: #404040;
+  --chart-tooltip-text-faint: #000;
   --chart-tooltip-divider: #808080;
   --chart-tooltip-font-size: 11px;
   --chart-tooltip-shadow: var(--w95-raised);
