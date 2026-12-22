@@ -268,6 +268,9 @@
    size container. */
 .compactFrame {
   container: period-returns-compact / inline-size;
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
   /* The two-line breakpoint, as the font-size its container query reads as `1em` (a query cannot
      read `var()`): six columns of nine-digit peso figures (32.25rem) and the five column gaps,
      36rem at the default spacing. */

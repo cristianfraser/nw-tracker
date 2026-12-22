@@ -370,6 +370,9 @@ button.cell {
 
 /* The lines read at the tables' size, a step under the page's text. */
 .days {
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
   font-size: var(--font-size-table);
 }
 

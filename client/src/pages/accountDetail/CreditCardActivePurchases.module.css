@@ -8,7 +8,9 @@
 .list {
   container: cc-active-purchases / inline-size;
   margin: 0;
-  padding: 0;
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
   list-style: none;
 }
 

@@ -175,6 +175,9 @@
 }
 
 .months {
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
   min-height: 12rem;
 }
 

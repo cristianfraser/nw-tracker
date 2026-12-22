@@ -53,6 +53,9 @@
 }
 
 .list {
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
   display: grid;
   grid-template-columns: max-content max-content minmax(8rem, 1fr);
   column-gap: var(--space-7);

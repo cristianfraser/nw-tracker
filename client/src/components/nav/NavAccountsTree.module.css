@@ -36,6 +36,12 @@
   padding: 0;
 }
 
+.tree {
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
+}
+
 .children {
   margin-left: var(--space-5);
   padding-left: var(--space-6);

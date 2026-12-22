@@ -38,7 +38,9 @@
   grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
   column-gap: var(--space-8);
   margin: 0;
-  padding: 0;
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
   list-style: none;
 }
 
