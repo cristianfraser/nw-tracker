@@ -1,5 +1,5 @@
 .message {
-  margin: 0 0 var(--space-md);
+  margin: 0 0 var(--space-6);
   font-size: var(--font-size-caption);
   line-height: 1.4;
 }
@@ -8,5 +8,5 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--space-xs);
+  gap: var(--space-4);
 }

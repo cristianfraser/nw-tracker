@@ -7,7 +7,7 @@
 .regime {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -16,7 +16,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.25rem 0.75rem;
+  gap: var(--space-2) var(--space-6);
 }
 
 .head strong {
@@ -26,13 +26,13 @@
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-4);
 }
 
 .facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1rem;
+  gap: var(--space-2) var(--space-7);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -41,7 +41,7 @@
 .payslip {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-4);
   max-width: 28rem;
 }
 
@@ -57,7 +57,7 @@
 .lines li {
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--space-7);
   min-width: 0;
 }
 
@@ -73,22 +73,22 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-6);
   max-width: 34rem;
 }
 
 .pair {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  gap: 0.75rem;
+  gap: var(--space-6);
 }
 
 .lineRow {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: 0.5rem;
+  gap: var(--space-4);
   align-items: end;
-  padding-bottom: 0.5rem;
+  padding-bottom: var(--space-4);
   border-bottom: 1px solid var(--hairline);
 }
 

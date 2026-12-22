@@ -20,7 +20,7 @@
 .monthName {
   position: absolute;
   top: 0;
-  padding-left: 0.25rem;
+  padding-left: var(--space-2);
   font-weight: 600;
   color: var(--text);
   white-space: nowrap;

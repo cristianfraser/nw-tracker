@@ -130,7 +130,7 @@
 
 .row .face {
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-2);
 }
 
 .row .reading {
@@ -173,7 +173,7 @@
    window's edges. */
 .line {
   position: relative;
-  padding-inline: var(--top-strip-inline, 0.75rem);
+  padding-inline: var(--top-strip-inline, var(--space-6));
   font-size: var(--font-size-card-meta);
   border-bottom: 1px solid var(--hairline);
 }
@@ -191,11 +191,11 @@
 
 /* The marquee runs under the side padding to the window's edges. */
 .lineMarquee {
-  margin-inline: calc(-1 * var(--top-strip-inline, 0.75rem));
+  margin-inline: calc(-1 * var(--top-strip-inline, var(--space-6)));
 }
 
 .lineMarquee .clock {
-  padding-right: 1.5rem;
+  padding-right: var(--space-9);
 }
 
 /* The clocks at their widest, unseen, for the fit test. Anchored right: when they do not fit they

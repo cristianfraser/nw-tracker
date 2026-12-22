@@ -8,7 +8,7 @@
   color: var(--muted);
   font-size: var(--font-size-ui);
   font-weight: 500;
-  padding: 0.35rem 0.75rem;
+  padding: 0.35rem var(--space-6);
   border: none;
   background: transparent;
   cursor: pointer;
@@ -37,15 +37,15 @@ h2.flow-section-title {
 }
 
 .flow-summary-note {
-  margin-left: 0.5rem;
+  margin-left: var(--space-4);
   font-size: var(--font-size-prose);
 }
 
 .watchlist-add-form {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-4);
   align-items: flex-end;
-  margin-bottom: 1rem;
+  margin-bottom: var(--space-7);
 }
 
 .watchlist-symbol-option {
@@ -148,13 +148,13 @@ h2.flow-section-title {
 }
 
 .watchlist-table .watchlist-table__symbol--sub {
-  padding-left: 1.25rem;
+  padding-left: var(--space-8);
   color: var(--muted);
 }
 
 .watchlist-table .watchlist-table__price {
   text-align: right;
-  padding-right: 0.75rem;
+  padding-right: var(--space-6);
 }
 
 /* Room for an off-hours session icon left of the price, on every row whether it has one or not,
@@ -249,7 +249,7 @@ h2.flow-section-title {
     overscroll-behavior-x: contain;
     /* Room for a focus ring on the last row; a control tabbed to lands right of the pinned
        columns, not under them. */
-    padding-bottom: 4px;
+    padding-bottom: var(--space-2);
     scroll-padding-inline-start: calc(var(--watchlist-marquee-w) + var(--watchlist-symbol-w) + 10px);
   }
 

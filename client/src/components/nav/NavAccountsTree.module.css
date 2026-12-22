@@ -10,7 +10,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2xs);
-  margin-bottom: var(--space-xs);
+  margin-bottom: var(--space-4);
 }
 
 .tool {
@@ -37,7 +37,7 @@
 
 .children {
   margin-left: 0.6rem;
-  padding-left: 0.75rem;
+  padding-left: var(--space-6);
   border-left: 1px solid var(--border);
 }
 
@@ -50,7 +50,7 @@
   align-items: center;
   gap: 0.3rem;
   min-width: 0;
-  padding: 0.15rem 0.25rem;
+  padding: 0.15rem var(--space-2);
   border-radius: 4px;
 }
 
@@ -120,7 +120,7 @@
 /* The grey text gives way well before the group's name does. */
 .slug {
   flex-shrink: 8;
-  margin-left: 0.25rem;
+  margin-left: var(--space-2);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -132,7 +132,7 @@
 
 /* An account lines up with its siblings' names: past the chevron's column. */
 .leaf {
-  padding: 0.15rem 0.25rem 0.15rem 1.6rem;
+  padding: 0.15rem var(--space-2) 0.15rem 1.6rem;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -146,7 +146,7 @@
   align-items: center;
   gap: 0.3rem;
   min-width: 0;
-  padding: 0.05rem 0.25rem 0.05rem 1.6rem;
+  padding: 0.05rem var(--space-2) 0.05rem 1.6rem;
   border-radius: 4px;
 }
 
@@ -187,8 +187,8 @@
 
 /* Accounts outside the tree, under it. */
 .loose {
-  margin-top: var(--space-xs);
-  padding-top: var(--space-xs);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
   border-top: 1px solid var(--border);
 }
 
@@ -214,5 +214,5 @@
 
 /* Spacing only until the tree becomes a page tile; size comes from the base h2 rule. */
 .title {
-  margin-top: 2rem;
+  margin-top: var(--space-10);
 }

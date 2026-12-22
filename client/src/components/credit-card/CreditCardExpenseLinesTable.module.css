@@ -1,5 +1,5 @@
 .wrap {
-  margin-bottom: 1.25rem;
+  margin-bottom: var(--space-8);
 }
 
 /* The list sizes its rows by its own width (it sits in modals and pages of any width). */
@@ -12,9 +12,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--space-6);
   /* Left: the origin column (1.5rem) + gap; right: the ⋯ column (1.75rem) + gap. */
-  padding: 0.5rem calc(1.75rem + 0.6rem) 0.5rem calc(1.5rem + 0.6rem);
+  padding: var(--space-4) calc(1.75rem + 0.6rem) var(--space-4) calc(1.5rem + 0.6rem);
   border-bottom: 1px solid var(--border);
 }
 
@@ -25,7 +25,7 @@
 
 .headerRight {
   display: inline-flex;
-  gap: 1rem;
+  gap: var(--space-7);
 }
 
 .sortButton {
@@ -62,7 +62,7 @@
     "panel  panel  panel";
   align-items: center;
   column-gap: 0.6rem;
-  row-gap: 0.25rem;
+  row-gap: var(--space-2);
   padding: 0.35rem 0;
 }
 
@@ -410,7 +410,7 @@
 .panelBigGroup {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-4);
   font-size: var(--font-size-prose-sm);
 }
 
@@ -419,7 +419,7 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-4);
   max-width: 20rem;
 }
 
@@ -442,7 +442,7 @@
 .toolFormField {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-4);
 }
 
 .toolFormEnd {
@@ -481,7 +481,7 @@
   align-items: center;
   gap: 0.3rem;
   height: 1.7rem;
-  padding: 0 0.5rem;
+  padding: 0 var(--space-4);
   border: 1px solid transparent;
   border-radius: var(--card-radius);
   background: transparent;
@@ -573,7 +573,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 0.6rem;
-  padding: 0.25rem 0.4rem;
+  padding: var(--space-2) 0.4rem;
   border: 0;
   border-radius: 4px;
   background: none;

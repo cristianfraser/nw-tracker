@@ -12,7 +12,7 @@
   position: sticky;
   top: var(--pin-top);
   z-index: 2;
-  padding-bottom: 6px;
+  padding-bottom: var(--space-3);
   background: var(--bg);
   border-bottom: 1px solid var(--hairline);
 }
@@ -78,7 +78,7 @@
 .hover {
   position: absolute;
   top: -2px;
-  padding: 1px 6px;
+  padding: 1px var(--space-3);
   font-size: 0.72rem;
   white-space: nowrap;
   color: var(--text);
@@ -97,7 +97,7 @@
   position: absolute;
   top: 2px;
   transform: translateX(-50%);
-  padding: 0 2px;
+  padding: 0 var(--space-1);
   font: inherit;
   font-size: 0.72rem;
   color: var(--muted);
@@ -119,7 +119,7 @@
 .kinds {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .chip {
@@ -146,14 +146,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 14px;
-  margin-top: 4px;
+  gap: var(--space-3) 14px;
+  margin-top: var(--space-2);
 }
 
 .search {
   flex: 0 1 16rem;
   min-width: 10rem;
-  padding: 3px 8px;
+  padding: 3px var(--space-4);
   font: inherit;
   color: var(--text);
   background: transparent;
@@ -190,7 +190,7 @@
 
 .monthHead {
   grid-template-columns: minmax(0, auto) minmax(0, 1fr) 8.5rem 15rem;
-  padding: 6px 0;
+  padding: var(--space-3) 0;
   border-bottom: 1px solid var(--hairline);
   /* Sticks under the head inside its own month: the next month's header pushes it up. */
   position: sticky;
@@ -206,19 +206,19 @@
 }
 
 .matches {
-  margin-left: 8px;
+  margin-left: var(--space-4);
   color: var(--positive);
   font-weight: 400;
 }
 
 .differs {
-  margin-left: 8px;
+  margin-left: var(--space-4);
   color: var(--negative);
   font-weight: 400;
 }
 
 .status {
-  margin-left: 8px;
+  margin-left: var(--space-4);
   font-size: 0.72rem;
   font-weight: 400;
   color: var(--muted);
@@ -317,7 +317,7 @@
 }
 
 .arrow {
-  margin: 0 5px 0 6px;
+  margin: 0 5px 0 var(--space-3);
   color: var(--accent);
 }
 
@@ -327,12 +327,12 @@
 }
 
 .dot {
-  margin: 0 6px;
+  margin: 0 var(--space-3);
   color: var(--muted);
 }
 
 .info {
-  margin-left: 6px;
+  margin-left: var(--space-3);
   color: var(--muted);
   vertical-align: middle;
 }
@@ -344,7 +344,7 @@
 .tag,
 .linkLabel,
 .side {
-  margin-left: 8px;
+  margin-left: var(--space-4);
   font-size: 0.72rem;
   color: var(--muted);
 }
@@ -386,7 +386,7 @@
 }
 
 .adjust {
-  margin-left: 8px;
+  margin-left: var(--space-4);
   padding: 0;
   font: inherit;
   font-size: 0.72rem;
@@ -399,7 +399,7 @@
 .more {
   display: block;
   margin: 18px auto 0;
-  padding: 4px 12px;
+  padding: var(--space-2) var(--space-6);
   font: inherit;
   color: var(--accent);
   background: none;
@@ -415,9 +415,9 @@
     grid-template-areas:
       "type balance"
       "what amount";
-    column-gap: 8px;
+    column-gap: var(--space-4);
     row-gap: 0;
-    padding: 4px 0;
+    padding: var(--space-2) 0;
   }
 
 
@@ -479,7 +479,7 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    padding-top: 6px;
+    padding-top: var(--space-3);
     font-family: var(--font-mono);
     font-size: 0.72rem;
     color: var(--muted);
@@ -490,7 +490,7 @@
   }
 
   .dayRows {
-    padding-left: 10px;
+    padding-left: var(--space-5);
   }
 
   .dayRows::before {

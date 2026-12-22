@@ -16,7 +16,7 @@
   display: inline-flex;
   align-items: center;
   height: var(--market-ticker-height);
-  padding: 0 0.75rem;
+  padding: 0 var(--space-6);
   font-size: var(--font-size-card-meta);
 }
 

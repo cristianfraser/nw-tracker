@@ -20,7 +20,7 @@
 .band > .bandChart {
   --chart-panel-min-height: 300px;
   --chart-panel-height: 320px;
-  padding: 10px 0 6px;
+  padding: var(--space-5) 0 var(--space-3);
 }
 
 .band > .bandRail {

@@ -5,14 +5,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 0.75rem 0.5rem;
+  gap: var(--space-6) var(--space-4);
   font-size: 0.9rem;
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--space-2);
   flex: 1 1 100%;
   min-width: 0;
 }
@@ -31,7 +31,7 @@
 
 /* A paragraph over a form: what the section is, or that it has nothing yet. */
 .note {
-  margin: 0 0 0.75rem;
+  margin: 0 0 var(--space-6);
   max-width: 60rem;
   line-height: 1.4;
 }
@@ -51,7 +51,7 @@
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-4);
 }
 
 /* A form whose fields always stack (the edit modal). */

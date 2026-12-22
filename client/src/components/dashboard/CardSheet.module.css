@@ -43,11 +43,11 @@ dialog.sheet[data-form="modal"] {
 }
 
 .periods td+td {
-  padding-left: 0.75rem;
+  padding-left: var(--space-6);
 }
 
 .groups {
-  margin-top: 0.5rem;
+  margin-top: var(--space-4);
   padding-top: 0.35rem;
   border-top: 1px solid var(--overlay-hairline);
 }

@@ -10,7 +10,7 @@
 
 .splitBar {
   display: flex;
-  gap: 2px;
+  gap: var(--space-1);
   height: 10px;
 }
 
@@ -24,7 +24,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 2px 16px;
+  gap: var(--space-1) var(--space-7);
   font-size: 0.76rem;
 }
 
@@ -36,7 +36,7 @@
   display: inline-block;
   width: 8px;
   height: 8px;
-  margin-right: 6px;
+  margin-right: var(--space-3);
   border-radius: 2px;
 }
 

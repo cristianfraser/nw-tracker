@@ -64,7 +64,7 @@
   /* The dashboard runs behind the text on desktop: the column sits on a translucent panel of the
      page colour, and a soft halo keeps the letters crisp over what shows through. (The second
      selector keeps the panel while the text fades out during the move in, desktop only.) */
-  padding: 1rem 1.25rem 1.25rem;
+  padding: var(--space-7) var(--space-8) var(--space-8);
   border-radius: 14px;
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   backdrop-filter: blur(2px);
@@ -99,7 +99,7 @@
 .ctaRow {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-4);
 }
 
 .cta,
@@ -176,7 +176,7 @@
 }
 
 .why footer {
-  margin-top: 0.5rem;
+  margin-top: var(--space-4);
   font-size: var(--font-size-caption);
   color: var(--muted);
 }
@@ -210,9 +210,9 @@
 .fact {
   display: grid;
   grid-template-columns: 6.25rem minmax(0, 1fr);
-  gap: 0.75rem;
+  gap: var(--space-6);
   align-items: baseline;
-  padding: 0.5rem 0;
+  padding: var(--space-4) 0;
   border-bottom: 1px solid var(--about-line);
 }
 
@@ -284,7 +284,7 @@
   z-index: 1;
   grid-column: 1 / -1;
   display: grid;
-  gap: 2rem;
+  gap: var(--space-10);
   min-width: 0;
 }
 
@@ -544,7 +544,7 @@
   }
 
   .how {
-    margin-top: 1rem;
+    margin-top: var(--space-7);
   }
 
   .modeAbout .pin,
@@ -598,7 +598,7 @@
     width: 45%;
     grid-row: 1;
     align-self: start;
-    padding-top: 1rem;
+    padding-top: var(--space-7);
   }
 
   /* The hero is at least as tall as the tilted preview beside it (its height × the tilt's scale,
@@ -612,7 +612,7 @@
   .how {
     grid-row: 2;
     margin-inline: calc(-1 * var(--margin-inline));
-    padding: 1rem var(--margin-inline) 0;
+    padding: var(--space-7) var(--margin-inline) 0;
     background: var(--bg);
   }
 

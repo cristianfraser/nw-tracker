@@ -32,7 +32,7 @@
 }
 
 .tabs {
-  padding: var(--space-xs) var(--space-base);
+  padding: var(--space-4) var(--space-7);
   border-bottom: 1px solid var(--border);
 }
 
@@ -44,7 +44,7 @@
 
 .note {
   margin: 0;
-  padding: var(--space-base);
+  padding: var(--space-7);
 }
 
 /* Plain cells, one line each; no row is a header (bank workbooks open with banner lines). */
@@ -56,7 +56,7 @@
 }
 
 .sheet td {
-  padding: 0.25rem 0.6rem;
+  padding: var(--space-2) 0.6rem;
   border: 0;
   border-bottom: 1px solid var(--hairline);
   text-align: left;
@@ -81,8 +81,8 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--space-xs);
-  padding: var(--space-md) var(--space-base);
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-7);
 }
 
 .action {

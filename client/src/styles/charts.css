@@ -41,7 +41,7 @@
 .chart-legend-placeholder {
   display: flex;
   padding-top: 14px;
-  padding-bottom: 10px;
+  padding-bottom: var(--space-5);
   font-size: var(--font-size-card-label);
   line-height: 1.35;
 }
@@ -138,7 +138,7 @@
 }
 
 .chart-grid__col > .chart-panel-title {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-4);
   flex-shrink: 0;
   font-size: 1.1rem;
   font-weight: 600;
@@ -149,9 +149,9 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.5rem 0.75rem;
+  gap: var(--space-4) var(--space-6);
   flex-wrap: wrap;
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-4);
   flex-shrink: 0;
 }
 
@@ -183,7 +183,7 @@
 
 .chart-grid__col > .empty {
   margin: 0;
-  padding: 1rem 0;
+  padding: var(--space-7) 0;
 }
 
 .value-treemap {

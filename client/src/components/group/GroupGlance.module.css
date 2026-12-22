@@ -17,7 +17,7 @@
 
 /* A caption over a strip half of a cash group (the composition bar names itself in its bracket). */
 .stripCaption {
-  padding-top: 10px;
+  padding-top: var(--space-5);
   font-size: var(--font-size-card-meta-sm);
   line-height: 1;
   color: var(--muted);
@@ -27,13 +27,13 @@
 /* ---- A cash group's balances by currency ---- */
 
 .currencies {
-  padding-bottom: 10px;
+  padding-bottom: var(--space-5);
 }
 
 .currencyBar {
   display: flex;
   height: 18px;
-  margin-top: 4px;
+  margin-top: var(--space-2);
   background: var(--surface2);
 }
 
@@ -138,10 +138,10 @@
   grid-template-columns:
     minmax(7rem, 1.1fr) var(--col-today) minmax(4rem, 1fr) minmax(6rem, 0.9fr)
     var(--col-period) var(--col-period) var(--col-total);
-  column-gap: 1.5rem;
+  column-gap: var(--space-9);
   font-size: var(--font-size-ui);
   /* The names' inset from the table's edge, and a member row's indent per depth under its row. */
-  --glance-inset: 0.5rem;
+  --glance-inset: var(--space-4);
   --glance-step: 1.1rem;
 }
 
@@ -227,7 +227,7 @@
 .nameCell {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -235,7 +235,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 /* The unit price in its own currency, under the name. */
@@ -390,7 +390,7 @@ a.name:hover {
 .shareCell {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -419,7 +419,7 @@ a.name:hover {
 
 /* A row of stacked figures: a little air above and below its three lines. */
 .periodRow {
-  padding-block: 6px;
+  padding-block: var(--space-3);
 }
 
 .headRow.periodRow {
@@ -431,7 +431,7 @@ a.name:hover {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .unitPrice {
@@ -462,7 +462,7 @@ a.name:hover {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 2px;
+  gap: var(--space-1);
   font-weight: 400;
 }
 
@@ -486,7 +486,7 @@ a.name:hover {
 /* The period's net aportes: neutral, after a thin dotted rule, no label (named for screen readers). */
 .periodDeposits {
   margin-top: 1px;
-  padding-top: 2px;
+  padding-top: var(--space-1);
   border-top: 1px dotted var(--hairline);
   font-size: calc(var(--font-size-card-meta-sm) * var(--glance-scale));
   line-height: 1.2;
@@ -544,7 +544,7 @@ a.name:hover {
 
   .table:not(.tableCash) {
     grid-template-columns: minmax(4.5rem, 1fr) var(--col-today) var(--col-period) var(--col-period) var(--col-total);
-    column-gap: 0.75rem;
+    column-gap: var(--space-6);
   }
 
   .table:not(.tableCash) .year {
@@ -557,7 +557,7 @@ a.name:hover {
 
   .tableCash {
     grid-template-columns: minmax(4.5rem, 1fr) var(--col-native) var(--col-value);
-    column-gap: 0.75rem;
+    column-gap: var(--space-6);
   }
 
   .tableCash .month,
@@ -579,8 +579,8 @@ a.name:hover {
   }
 
   .table:not(.tableCash) .row {
-    row-gap: 8px;
-    padding-block: 10px;
+    row-gap: var(--space-4);
+    padding-block: var(--space-5);
   }
 
   .table:not(.tableCash) .nameCell {
@@ -615,14 +615,14 @@ a.name:hover {
   .table:not(.tableCash) .period {
     align-self: stretch;
     justify-content: flex-start;
-    padding-top: 8px;
-    padding-left: 0.5rem;
+    padding-top: var(--space-4);
+    padding-left: var(--space-4);
     border-top: 1px solid var(--hairline);
   }
 
   .periodLabel {
     display: block;
-    margin-bottom: 2px;
+    margin-bottom: var(--space-1);
     font-size: var(--font-size-card-meta-sm);
     color: var(--muted);
   }

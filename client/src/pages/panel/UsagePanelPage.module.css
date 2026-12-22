@@ -23,14 +23,14 @@
    figures), so the table has one rendering; wide, it stops at 34rem. */
 .trend {
   max-width: 34rem;
-  margin-top: 0.75rem;
+  margin-top: var(--space-6);
   border-collapse: collapse;
   font-size: var(--font-size-card-meta);
   font-variant-numeric: tabular-nums;
 }
 
 .trendPending {
-  margin-top: 0.75rem;
+  margin-top: var(--space-6);
   font-size: var(--font-size-prose-sm);
   color: var(--muted);
 }
@@ -43,7 +43,7 @@
 }
 
 .trend :is(th, td) {
-  padding: 0.15rem 0 0.15rem 0.5rem;
+  padding: 0.15rem 0 0.15rem var(--space-4);
   font-weight: 400;
   text-align: right;
   white-space: nowrap;

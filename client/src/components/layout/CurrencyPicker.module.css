@@ -91,7 +91,7 @@
 }
 
 .menuTitle {
-  padding: 0.25rem 0.5rem 0.2rem;
+  padding: var(--space-2) var(--space-4) 0.2rem;
   color: var(--muted);
   font-size: var(--font-size-card-meta-sm);
 }
@@ -104,7 +104,7 @@
   display: flex;
   align-items: center;
   gap: 0.55rem;
-  padding: 0.3rem 0.5rem;
+  padding: 0.3rem var(--space-4);
   border-radius: 3px;
   color: var(--muted);
   outline: none;

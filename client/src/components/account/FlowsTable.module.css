@@ -2,7 +2,7 @@
 .filterBar {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-xs);
+  gap: var(--space-4);
   align-items: center;
   font-size: var(--font-size-ui);
 }

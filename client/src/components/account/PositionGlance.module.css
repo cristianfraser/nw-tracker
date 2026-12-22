@@ -71,7 +71,7 @@
 }
 
 .group {
-  padding: 10px 0;
+  padding: var(--space-5) 0;
 }
 
 .group + .group {
@@ -90,14 +90,14 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: baseline;
-  column-gap: 10px;
+  column-gap: var(--space-5);
 }
 
 
 
 .spark {
   position: relative;
-  margin-top: 6px;
+  margin-top: var(--space-3);
 }
 
 .spark svg {
@@ -155,7 +155,7 @@
 .track {
   position: relative;
   height: 40px;
-  margin-top: 2px;
+  margin-top: var(--space-1);
 }
 
 .trackBar {
@@ -426,7 +426,7 @@
 .basketHead {
   display: flex;
   justify-content: space-between;
-  column-gap: 10px;
+  column-gap: var(--space-5);
   margin-bottom: 5px;
   color: var(--muted);
 }
@@ -438,7 +438,7 @@
 .basket {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 56px max-content max-content;
-  column-gap: 10px;
+  column-gap: var(--space-5);
   row-gap: 3px;
   align-items: center;
 }
@@ -496,15 +496,15 @@
 
 /* The broker split (two or more cash accounts hold the ticker). */
 .brokersTitle {
-  margin-bottom: 4px;
+  margin-bottom: var(--space-2);
   color: var(--muted);
 }
 
 .brokers {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
-  column-gap: 10px;
-  row-gap: 2px;
+  column-gap: var(--space-5);
+  row-gap: var(--space-1);
 }
 
 .brokerRow {
@@ -528,7 +528,7 @@
 .periods {
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) max-content 52px;
-  column-gap: 10px;
+  column-gap: var(--space-5);
   row-gap: 9px;
   align-items: center;
 }

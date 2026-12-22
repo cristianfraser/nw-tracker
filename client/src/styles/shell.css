@@ -62,7 +62,7 @@
   /* The active row's highlight stops this far short of the sidebar's edges. */
   --sidebar-highlight-inset: 0.35rem;
   /* No top padding: the scroll area (and its scrollbar) starts at the very top. */
-  padding: 0 0 0.25rem;
+  padding: 0 0 var(--space-2);
   grid-column: 1;
   display: flex;
   flex-direction: column;

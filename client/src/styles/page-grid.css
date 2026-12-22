@@ -63,7 +63,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.5rem;
+  gap: var(--space-4);
 }
 
 /* The dashboard's two stacks (both desktop tiers; the phone renders its tiles flat in its own
@@ -142,7 +142,7 @@
     padding-left: var(--margin-inline);
     /* The ticker covers the content's last 8 columns at the top (shell.css) and the content
        reserves no strip for it on this tier: the rail starts below it and its bottom border. */
-    padding-top: calc(var(--market-ticker-height) + 1px + var(--space-xs));
+    padding-top: calc(var(--market-ticker-height) + 1px + var(--space-4));
     grid-template-columns: minmax(0, 1fr);
     container-type: inline-size;
     container-name: rail;

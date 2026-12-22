@@ -2,7 +2,7 @@
 .sections {
   border: none;
   padding: 0;
-  margin: var(--space-xs) 0;
+  margin: var(--space-4) 0;
 }
 
 .sectionOption {

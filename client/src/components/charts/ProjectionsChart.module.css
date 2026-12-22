@@ -3,13 +3,13 @@
 /* Doubled: it outranks the shared legend class on the same element, whichever stylesheet loads last. */
 .legend.legend {
   margin: 0;
-  padding: 8px 0 4px;
-  row-gap: 4px;
+  padding: var(--space-4) 0 var(--space-2);
+  row-gap: var(--space-2);
   list-style: none;
 }
 
 .legendItem {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
 }

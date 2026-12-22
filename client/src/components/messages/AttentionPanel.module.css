@@ -5,7 +5,7 @@
 }
 
 .actions {
-  margin-top: 0.5rem;
+  margin-top: var(--space-4);
 }
 
 /* An opened condition reported more than once: how often, since when. */

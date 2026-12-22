@@ -1,16 +1,16 @@
 .block {
-  margin-bottom: 1.25rem;
+  margin-bottom: var(--space-8);
 }
 
 .bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 1rem;
+  gap: var(--space-4) var(--space-7);
 }
 
 .barOpen {
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--space-4);
 }
 
 /* The toggle carries the group's label and totals: on a narrow page it wraps inside its own width

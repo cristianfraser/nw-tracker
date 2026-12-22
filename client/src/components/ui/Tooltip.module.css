@@ -19,7 +19,7 @@
 }
 
 .body {
-  padding: 0.1rem 0.5rem;
+  padding: 0.1rem var(--space-4);
   overflow-wrap: anywhere;
   white-space: pre-line;
 }

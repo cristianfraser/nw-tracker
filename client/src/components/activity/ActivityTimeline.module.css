@@ -7,8 +7,8 @@
 .part {
   display: flex;
   align-items: baseline;
-  gap: var(--space-xs);
-  margin: var(--space-sm) 0 var(--space-xs);
+  gap: var(--space-4);
+  margin: var(--space-sm) 0 var(--space-4);
   font-size: var(--font-size-ui);
 }
 
@@ -19,7 +19,7 @@
 }
 
 .day {
-  margin: var(--space-xs) 0 0;
+  margin: var(--space-4) 0 0;
   font-size: var(--font-size-card-meta);
   font-weight: 500;
   color: var(--muted);
@@ -124,7 +124,7 @@
 
 .chevron {
   color: var(--muted);
-  padding-inline-end: var(--space-xs);
+  padding-inline-end: var(--space-4);
 }
 
 /* Narrow (a phone): the detail goes under the title. */

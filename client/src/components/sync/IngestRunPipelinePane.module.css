@@ -89,8 +89,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 1rem;
-  padding: 0.45rem 0.5rem 0.45rem 0.8rem;
+  gap: var(--space-2) var(--space-7);
+  padding: 0.45rem var(--space-4) 0.45rem 0.8rem;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   font-size: var(--font-size-prose-sm);
@@ -119,16 +119,16 @@
 }
 
 .body {
-  padding: 0.75rem 0.8rem 0.85rem;
+  padding: var(--space-6) 0.8rem 0.85rem;
 }
 @media (max-width: 600px) {
   .body {
-    padding: 0.6rem 0.5rem 0.7rem;
+    padding: 0.6rem var(--space-4) 0.7rem;
   }
 }
 .empty {
   margin: 0;
-  padding: 0.6rem 0.75rem;
+  padding: 0.6rem var(--space-6);
   color: var(--muted);
   font-size: var(--font-size-prose-sm);
 }
@@ -146,7 +146,7 @@
 .r2 {
   container: run-pipeline / inline-size;
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-6);
 }
 .wide {
   display: grid;
@@ -170,7 +170,7 @@
 .ann {
   display: grid;
   grid-template-columns: calc(13px + 0.35rem) max-content max-content minmax(0, 1fr);
-  column-gap: 0.5rem;
+  column-gap: var(--space-4);
   font-size: var(--font-size-prose-sm);
   line-height: 1.35;
 }
@@ -224,11 +224,11 @@ button.annRow:hover {
   .annRow {
     row-gap: 0.05rem;
     align-items: start;
-    padding-block: 0.25rem;
+    padding-block: var(--space-2);
   }
   .annRow > .icon {
     grid-row: 1 / span 3;
-    margin-top: 2px;
+    margin-top: var(--space-1);
   }
   .annStep,
   .annWhere,
@@ -247,7 +247,7 @@ button.annRow:hover {
   border: 1px solid var(--border);
   border-radius: 6px;
   background: #0c1016;
-  padding: 0.9rem 1rem 1rem;
+  padding: 0.9rem var(--space-7) var(--space-7);
 }
 .edges {
   position: absolute;
@@ -283,7 +283,7 @@ button.annRow:hover {
 .colHead {
   display: flex;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: var(--space-4);
   color: var(--muted);
   font-size: var(--font-size-card-meta);
   margin-bottom: 0.55rem;
@@ -434,7 +434,7 @@ button.annRow:hover {
 .pill {
   flex: none;
   white-space: nowrap;
-  padding: 0 6px;
+  padding: 0 var(--space-3);
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--positive) 35%, var(--muted));
   color: color-mix(in srgb, var(--positive) 55%, var(--muted));
@@ -454,7 +454,7 @@ button.annRow:hover {
 }
 .strip {
   display: inline-flex;
-  gap: 2px;
+  gap: var(--space-1);
   flex: none;
 }
 .seg {
@@ -513,8 +513,8 @@ button.annRow:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.6rem;
-  padding: 0.55rem 0.75rem;
+  gap: var(--space-2) 0.6rem;
+  padding: 0.55rem var(--space-6);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
@@ -544,7 +544,7 @@ button.annRow:hover {
   grid-template-columns: 16px minmax(0, max-content) minmax(0, 1fr) max-content;
   column-gap: 0.6rem;
   align-items: center;
-  padding: 0.4rem 0.75rem;
+  padding: 0.4rem var(--space-6);
 }
 .stepLabel {
   overflow-wrap: anywhere;
@@ -573,7 +573,7 @@ button.annRow:hover {
 }
 .lines {
   list-style: none;
-  margin: 0 0.75rem 0.55rem 2.15rem;
+  margin: 0 var(--space-6) 0.55rem 2.15rem;
   padding: 0.4rem 0.6rem;
   border: 1px solid color-mix(in srgb, var(--negative) 45%, var(--border));
   border-radius: 4px;
@@ -590,7 +590,7 @@ button.annRow:hover {
 }
 @container run-pipeline (max-width: 46rem) {
   .lines {
-    margin-left: 0.75rem;
+    margin-left: var(--space-6);
   }
 }
 .moreBtn {
@@ -604,9 +604,9 @@ button.annRow:hover {
 }
 .jempty {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-4);
   align-items: center;
-  padding: 0.6rem 0.75rem;
+  padding: 0.6rem var(--space-6);
   color: var(--muted);
   font-size: var(--font-size-prose-sm);
 }
@@ -620,7 +620,7 @@ button.annRow:hover {
 .jlistStage {
   display: flex;
   justify-content: space-between;
-  padding: 0.4rem 0.75rem;
+  padding: 0.4rem var(--space-6);
   font-size: var(--font-size-card-meta);
   color: var(--muted);
   background: var(--surface);
@@ -635,7 +635,7 @@ button.annRow:hover {
   gap: 0.55rem;
   width: 100%;
   margin: 0;
-  padding: 0.5rem 0.75rem;
+  padding: var(--space-4) var(--space-6);
   border: 0;
   background: none;
   color: inherit;

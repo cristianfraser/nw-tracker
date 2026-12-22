@@ -18,7 +18,7 @@
   padding: 0;
   display: grid;
   grid-template-columns: max-content minmax(8rem, 18rem) 5rem minmax(9rem, 14rem) max-content max-content;
-  column-gap: 0.75rem;
+  column-gap: var(--space-6);
 }
 
 .row {
@@ -35,7 +35,7 @@
 }
 
 .head {
-  padding: 0.25rem 0;
+  padding: var(--space-2) 0;
   color: var(--muted);
   font-size: var(--font-size-card-meta);
   text-transform: uppercase;
@@ -98,8 +98,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem 0.75rem;
-  margin-top: 0.75rem;
+  gap: 0.4rem var(--space-6);
+  margin-top: var(--space-6);
 }
 
 .addLabel {
@@ -126,7 +126,7 @@
 .result {
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--space-7);
   width: 100%;
   padding: 0.35rem 0.55rem;
   border: 0;

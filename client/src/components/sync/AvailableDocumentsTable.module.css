@@ -3,8 +3,8 @@
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem 1rem;
-  margin: 0 0 0.5rem;
+  gap: 0.3rem var(--space-7);
+  margin: 0 0 var(--space-4);
   padding: 0;
   list-style: none;
   font-size: var(--font-size-card-meta);
@@ -74,7 +74,7 @@
 }
 
 .monthCol {
-  padding: 0.2rem 0.75rem 0.2rem 0;
+  padding: 0.2rem var(--space-6) 0.2rem 0;
   text-align: left;
   font-family: var(--font-mono);
   white-space: nowrap;
@@ -129,7 +129,7 @@
 
   .monthCol {
     width: 2.6rem;
-    padding-right: 0.25rem;
+    padding-right: var(--space-2);
   }
 
   .accountCol,

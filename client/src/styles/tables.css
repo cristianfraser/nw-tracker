@@ -179,8 +179,8 @@ tr:hover td {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  padding-top: 0.5rem;
-  margin-top: 0.5rem;
+  padding-top: var(--space-4);
+  margin-top: var(--space-4);
   border-top: 1px solid var(--border);
   min-width: 0;
   max-width: 100%;
@@ -196,7 +196,7 @@ tr:hover td {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--space-6);
 }
 
 .table--parallel-mobile .table-mobile-card__label {
@@ -221,7 +221,7 @@ tr:hover td {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: baseline;
-  gap: 0.75rem;
+  gap: var(--space-6);
   min-width: 0;
   max-width: 100%;
 }

@@ -12,8 +12,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.25rem 0.75rem;
-  padding: 0.25rem 0 0.75rem;
+  gap: var(--space-2) var(--space-6);
+  padding: var(--space-2) 0 var(--space-6);
 }
 
 .nowWhere {
@@ -26,8 +26,8 @@
 }
 
 .declare {
-  margin: 0 0 0.75rem;
-  padding: 0.75rem;
+  margin: 0 0 var(--space-6);
+  padding: var(--space-6);
   border-radius: 4px;
   background: var(--surface);
 }
@@ -35,7 +35,7 @@
 .periods {
   display: grid;
   grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
-  column-gap: 1.25rem;
+  column-gap: var(--space-8);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -46,7 +46,7 @@
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   align-items: baseline;
-  padding: 0.5rem 0;
+  padding: var(--space-4) 0;
   border-top: 1px solid var(--hairline);
 }
 
@@ -64,7 +64,7 @@
   display: inline-block;
   width: 6px;
   height: 6px;
-  margin-right: 0.5rem;
+  margin-right: var(--space-4);
   vertical-align: 2px;
   background: var(--muted);
 }

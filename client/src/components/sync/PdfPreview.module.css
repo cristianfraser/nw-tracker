@@ -10,8 +10,8 @@
 .bar {
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-xs) var(--space-base);
-  padding: var(--space-xs) var(--space-base);
+  gap: var(--space-4) var(--space-7);
+  padding: var(--space-4) var(--space-7);
   border-bottom: 1px solid var(--border);
 }
 
@@ -39,11 +39,11 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-base);
+  gap: var(--space-7);
   box-sizing: border-box;
   width: max-content;
   min-width: 100%;
-  padding: var(--space-base);
+  padding: var(--space-7);
 }
 
 /* Paper is white in either theme: the PDF draws on it. */
@@ -68,7 +68,7 @@
 
 .note {
   margin: 0;
-  padding: var(--space-base);
+  padding: var(--space-7);
 }
 
 /* pdf.js's text layer: the page's text as transparent, selectable runs over the canvas. Only

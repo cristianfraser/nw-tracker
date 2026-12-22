@@ -46,13 +46,13 @@
 
 .page {
   container: review-page / inline-size;
-  margin-bottom: 1rem;
+  margin-bottom: var(--space-7);
 }
 
 .shots {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 0.75rem;
+  gap: var(--space-6);
 }
 
 @container review-page (min-width: 40rem) {
@@ -79,7 +79,7 @@
 }
 
 .diffImage {
-  margin-top: 0.5rem;
+  margin-top: var(--space-4);
 }
 
 .diff {

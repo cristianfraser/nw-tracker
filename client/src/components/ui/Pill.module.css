@@ -13,7 +13,7 @@
 
 .default {
   font-size: var(--font-size-card-label);
-  padding: 1px 6px;
+  padding: 1px var(--space-3);
 }
 
 .small {
@@ -24,7 +24,7 @@
 
 .icon {
   font-size: var(--font-size-card-meta);
-  padding: 1px 4px;
+  padding: 1px var(--space-2);
   line-height: 12px;
 }
 
@@ -37,7 +37,7 @@
 }
 
 .leadingWithLabel {
-  margin-right: 0.125rem;
+  margin-right: var(--space-1);
 }
 
 @media (hover: hover) and (pointer: fine) {

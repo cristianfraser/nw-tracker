@@ -414,7 +414,7 @@
    card's edges. */
 .cards-strip .card {
   --card-inset: var(--card-pad-x);
-  padding: 0.25rem var(--card-inset);
+  padding: var(--space-2) var(--card-inset);
 }
 
 .card-divider {

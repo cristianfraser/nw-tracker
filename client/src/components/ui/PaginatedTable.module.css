@@ -1,12 +1,12 @@
 .filters {
-  margin-bottom: var(--space-xs);
+  margin-bottom: var(--space-4);
 }
 
 .pager {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  margin-bottom: var(--space-xs);
+  margin-bottom: var(--space-4);
   flex-wrap: wrap;
 }
 
@@ -24,7 +24,7 @@
 }
 
 .pageSelect {
-  margin-left: var(--space-xs);
+  margin-left: var(--space-4);
 }
 
 .pageOf {

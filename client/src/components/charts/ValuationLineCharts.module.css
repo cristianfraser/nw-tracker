@@ -4,10 +4,10 @@
   flex-wrap: wrap;
   justify-content: center;
   align-content: flex-start;
-  row-gap: 12px;
-  column-gap: 20px;
+  row-gap: var(--space-6);
+  column-gap: var(--space-8);
   padding-top: 14px;
-  padding-bottom: 10px;
+  padding-bottom: var(--space-5);
   font-size: var(--font-size-card-label);
   line-height: 1.35;
   color: var(--muted, #94a3b8);

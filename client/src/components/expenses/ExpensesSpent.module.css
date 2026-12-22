@@ -11,18 +11,18 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 14px;
+  gap: var(--space-2) 14px;
   font-size: var(--font-size-ui);
   color: var(--muted);
 }
 
 .toggleGroup {
   display: inline-flex;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .toggle {
-  padding: 2px 6px;
+  padding: var(--space-1) var(--space-3);
   border: 0;
   border-radius: 4px;
   background: none;
@@ -45,7 +45,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px 16px;
+  gap: var(--space-3) var(--space-7);
 }
 
 .titleRow h3 {
@@ -78,7 +78,7 @@
 
 .chartBox {
   position: relative;
-  margin-top: 10px;
+  margin-top: var(--space-5);
 }
 
 .chartSvg {
@@ -131,7 +131,7 @@
   display: inline-block;
   width: 6px;
   height: 6px;
-  margin-right: 6px;
+  margin-right: var(--space-3);
   border-radius: 50%;
   background: var(--text);
   vertical-align: middle;
@@ -140,7 +140,7 @@
 .axis {
   position: relative;
   height: 18px;
-  margin-top: 2px;
+  margin-top: var(--space-1);
   font-size: 0.72rem;
   color: var(--muted);
 }
@@ -148,7 +148,7 @@
 .axisMonth {
   position: absolute;
   top: 2px;
-  padding: 0 4px;
+  padding: 0 var(--space-2);
   border: 0;
   background: none;
   color: inherit;
@@ -172,7 +172,7 @@
 
 .lastSlot > .axisMonth {
   position: static;
-  margin-top: 2px;
+  margin-top: var(--space-1);
   flex: none;
   pointer-events: auto;
 }
@@ -194,7 +194,7 @@ button.axisMonth:hover,
   display: block;
   width: 100%;
   height: 10px;
-  margin-top: 4px;
+  margin-top: var(--space-2);
 }
 
 .stripCell {
@@ -206,14 +206,14 @@ button.axisMonth:hover,
 .pills {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 8px;
+  gap: var(--space-3) var(--space-4);
 }
 
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 9px;
+  gap: var(--space-3);
+  padding: var(--space-1) 9px;
   border: 1px solid var(--hairline);
   border-radius: 999px;
   background: none;
@@ -305,7 +305,7 @@ button.axisMonth:hover,
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  margin-bottom: 6px;
+  margin-bottom: var(--space-3);
   font-size: var(--font-size-ui);
   color: var(--muted);
 }
@@ -329,7 +329,7 @@ button.axisMonth:hover,
 .cell {
   position: relative;
   aspect-ratio: 1.25;
-  padding: 3px 4px;
+  padding: 3px var(--space-2);
   border: 1px solid transparent;
   border-radius: 3px;
   background: var(--surface);
@@ -357,7 +357,7 @@ button.axisMonth:hover,
 }
 
 .cell[data-half="bottom"].cellToday {
-  padding-bottom: 6px;
+  padding-bottom: var(--space-3);
 }
 
 .cell[data-half="bottom"].cellToday::after {
@@ -432,15 +432,15 @@ button.axisMonth:hover,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
-  margin-bottom: 8px;
+  gap: var(--space-3) var(--space-5);
+  margin-bottom: var(--space-4);
   font-size: var(--font-size-ui);
 }
 
 .stepper {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .stepButton {
@@ -467,14 +467,14 @@ button.axisMonth:hover,
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 1px 4px 1px 8px;
+  gap: var(--space-3);
+  padding: 1px var(--space-2) 1px var(--space-4);
   border: 1px solid var(--hairline);
   border-radius: 999px;
 }
 
 .chipX {
-  padding: 0 4px;
+  padding: 0 var(--space-2);
   border: 0;
   background: none;
   color: var(--muted);
@@ -519,7 +519,7 @@ button.axisMonth:hover,
 
 .matrix th,
 .matrix td {
-  padding: 6px 8px 3px;
+  padding: var(--space-3) var(--space-4) 3px;
   line-height: 1.2;
   border-bottom: 1px solid color-mix(in srgb, var(--hairline) 60%, transparent);
   text-align: right;

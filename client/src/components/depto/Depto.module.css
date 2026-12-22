@@ -87,14 +87,14 @@
   .strip {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 8px;
+    row-gap: var(--space-4);
     width: 100%;
-    margin: 8px 0 0;
+    margin: var(--space-4) 0 0;
   }
 
   .strip > div {
     align-items: flex-start;
-    padding: 0 0 0 12px;
+    padding: 0 0 0 var(--space-6);
   }
 
   .strip > div:nth-child(odd) {
@@ -123,7 +123,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 12px 0 8px;
+  padding: var(--space-6) 0 var(--space-4);
   border-top: 1px solid var(--hairline);
 }
 
@@ -198,12 +198,12 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: baseline;
-  gap: 4px 16px;
+  gap: var(--space-2) var(--space-7);
 }
 
 .plMode {
   display: flex;
-  gap: 10px;
+  gap: var(--space-5);
   font-size: 0.72rem;
 }
 
@@ -224,13 +224,13 @@
 .links {
   display: flex;
   gap: 22px;
-  margin-top: 8px;
+  margin-top: var(--space-4);
 }
 
 /* ---- rail groups ---- */
 
 .grp {
-  padding: 12px 0;
+  padding: var(--space-6) 0;
   border-top: 1px solid var(--hairline);
   font-size: 0.8rem;
 }
@@ -243,7 +243,7 @@
   display: flex;
   gap: 1px;
   height: 8px;
-  margin: 2px 0 5px;
+  margin: var(--space-1) 0 5px;
 }
 
 .own i {
@@ -255,7 +255,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-4);
   font-size: 0.74rem;
 }
 
@@ -280,7 +280,7 @@
 .kv {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 8px;
+  column-gap: var(--space-4);
   row-gap: 5px;
   font-size: 0.78rem;
 }
@@ -301,14 +301,14 @@
 .yrs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  row-gap: 6px;
-  margin-top: 8px;
+  row-gap: var(--space-3);
+  margin-top: var(--space-4);
   font-size: 0.75rem;
 }
 
 .yrs > div {
   min-width: 0;
-  padding: 2px 8px;
+  padding: var(--space-1) var(--space-4);
   border-left: 1px solid var(--hairline);
 }
 
@@ -344,7 +344,7 @@
   }
 
   .yrs > div:nth-child(3n + 1) {
-    padding-left: 8px;
+    padding-left: var(--space-4);
     border-left: 1px solid var(--hairline);
   }
 
@@ -359,7 +359,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   height: 14px;
-  margin: 6px 0 3px;
+  margin: var(--space-3) 0 3px;
 }
 
 .dv > div {
@@ -380,7 +380,7 @@
 .dvl {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-4);
   font-size: 0.74rem;
 }
 
@@ -394,7 +394,7 @@
 }
 
 .big {
-  margin-top: 2px;
+  margin-top: var(--space-1);
   font-size: 1.45rem;
   font-weight: 600;
 }
@@ -403,7 +403,7 @@
   display: flex;
   gap: 1px;
   height: 8px;
-  margin: 8px 0 5px;
+  margin: var(--space-4) 0 5px;
 }
 
 .split i {
@@ -414,7 +414,7 @@
 .splitl {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-4);
   font-size: 0.72rem;
   color: var(--muted);
 }
@@ -427,7 +427,7 @@
 .kinds > div {
   display: grid;
   grid-template-columns: 8px minmax(0, 7.5rem) minmax(0, 1fr) auto;
-  column-gap: 8px;
+  column-gap: var(--space-4);
   align-items: center;
   height: 24px;
   font-size: 0.75rem;
@@ -436,7 +436,7 @@
 .kinds > .gap {
   display: block;
   height: 6px;
-  margin-bottom: 6px;
+  margin-bottom: var(--space-3);
   border-bottom: 1px solid var(--hairline);
 }
 
@@ -471,7 +471,7 @@
 .paidBar {
   display: flex;
   height: 14px;
-  margin: 2px 0 4px;
+  margin: var(--space-1) 0 var(--space-2);
   background: var(--surface2);
 }
 
@@ -481,7 +481,7 @@
 }
 
 .q {
-  margin-top: 6px;
+  margin-top: var(--space-3);
   font-size: 0.72rem;
   color: var(--muted);
 }
@@ -508,7 +508,7 @@
 
 .payoff > div {
   min-width: 0;
-  padding: 0 16px;
+  padding: 0 var(--space-7);
   border-left: 1px solid var(--hairline);
 }
 
@@ -525,7 +525,7 @@
 .terms {
   display: grid;
   grid-template-columns: repeat(9, minmax(0, 1fr));
-  margin-top: 10px;
+  margin-top: var(--space-5);
   border-top: 1px solid var(--hairline);
   border-bottom: 1px solid var(--hairline);
 }
@@ -534,7 +534,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 7px 8px;
+  padding: 7px var(--space-4);
   border-left: 1px solid var(--hairline);
   font-size: 0.8rem;
 }
@@ -562,7 +562,7 @@
   }
 
   .payoff > div {
-    padding: 8px 0;
+    padding: var(--space-4) 0;
     border-top: 1px solid var(--hairline);
     border-left: 0;
   }
@@ -624,7 +624,7 @@
 }
 
 .payHead {
-  padding: 4px 0;
+  padding: var(--space-2) 0;
   font-size: 0.68rem;
   color: var(--muted);
 }
@@ -660,7 +660,7 @@
 .sbar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -736,14 +736,14 @@
 .dl {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr);
-  column-gap: 10px;
+  column-gap: var(--space-5);
   align-items: center;
 }
 
 .pv {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .pv i {
@@ -766,7 +766,7 @@
 }
 
 .btn {
-  padding: 2px 9px;
+  padding: var(--space-1) 9px;
   border: 1px solid var(--hairline);
   border-radius: 4px;
   background: none;
@@ -791,8 +791,8 @@
 .foot {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 8px;
-  margin-top: 8px;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-4);
   font-size: 0.7rem;
   color: var(--muted);
 }
@@ -802,10 +802,10 @@
 @container depto-payments (max-width: 54rem) {
   .payRow {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    column-gap: 8px;
+    column-gap: var(--space-4);
     row-gap: 5px;
     align-items: start;
-    padding: 8px 0;
+    padding: var(--space-4) 0;
   }
 
   .payRow > :nth-child(1) {
@@ -815,7 +815,7 @@
 
   .payRow > :nth-child(1) > .line {
     display: inline;
-    margin-right: 8px;
+    margin-right: var(--space-4);
   }
 
   .payRow > :nth-child(1) > .sub {
@@ -887,6 +887,6 @@
   }
 
   .irr {
-    gap: 6px;
+    gap: var(--space-3);
   }
 }

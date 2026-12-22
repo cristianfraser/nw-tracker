@@ -20,12 +20,12 @@
 
 .bill {
   flex: 1;
-  padding: 10px 14px;
+  padding: var(--space-5) 14px;
 }
 
 /* The open facturación's month, the block's title. */
 .month {
-  margin-bottom: 4px;
+  margin-bottom: var(--space-2);
   font-size: 0.72rem;
   color: var(--muted);
 }
@@ -38,12 +38,12 @@
 }
 
 .split {
-  margin-top: 2px;
+  margin-top: var(--space-1);
   font-size: 0.72rem;
 }
 
 .quiet {
-  margin-top: 4px;
+  margin-top: var(--space-2);
   font-size: 0.72rem;
   color: var(--muted);
 }
@@ -84,9 +84,9 @@
   --cupo-bar-h: 12px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
-  column-gap: 12px;
+  column-gap: var(--space-6);
   align-content: center;
-  padding: 10px 14px;
+  padding: var(--space-5) 14px;
   position: relative;
 }
 
@@ -210,12 +210,12 @@
   grid-column: 1;
   align-self: center;
   height: var(--cupo-bar-h);
-  margin-top: 12px;
+  margin-top: var(--space-6);
   background: var(--surface2);
 }
 
 .thinFigure {
-  margin-top: 12px;
+  margin-top: var(--space-6);
 }
 
 .sum {
@@ -223,7 +223,7 @@
   justify-self: end;
   min-width: 60%;
   margin-top: 5px;
-  padding-top: 4px;
+  padding-top: var(--space-2);
   border-top: 1px solid var(--muted);
   font-size: 0.9rem;
   font-weight: 600;

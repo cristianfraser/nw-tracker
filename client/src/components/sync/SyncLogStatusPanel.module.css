@@ -1,7 +1,7 @@
 /* The frame of the Activity panels (runs, queue, market sources): a muted line or two saying
    where things stand, over the panel's rows (`ui/OpenRows`). */
 .panel {
-  margin: 0 0 1rem;
+  margin: 0 0 var(--space-7);
 }
 
 .scheduleLine {

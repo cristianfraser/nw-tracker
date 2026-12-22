@@ -7,12 +7,12 @@
 
 .proseMutedXs {
   composes: proseMuted;
-  margin-bottom: var(--space-xs);
+  margin-bottom: var(--space-4);
 }
 
 .proseSm {
   font-size: var(--font-size-prose-sm);
-  margin-bottom: var(--space-md);
+  margin-bottom: var(--space-6);
   max-width: var(--content-max-width);
 }
 
@@ -29,19 +29,19 @@
 
 /* Credit card: feed-typed cuota purchases still waiting for their count. */
 .pendingCuotaNotice {
-  margin-bottom: var(--space-md);
+  margin-bottom: var(--space-6);
 }
 
 .pendingCuotaList {
   margin: 0;
-  padding-left: var(--space-md);
+  padding-left: var(--space-6);
   font-size: var(--font-size-prose-sm);
 }
 
 /* Inside one block (the mortgage payment form's preview cards over its save button); sections
    are tiles on the page grid, spaced by its row gap alone. */
 .cardsBelow {
-  margin-bottom: var(--space-md);
+  margin-bottom: var(--space-6);
 }
 
 /* Tables */
@@ -105,8 +105,8 @@
 /* The total under a merged cell's lines: a rule above it, the figure columns only. */
 .mergedLineTotal > * {
   border-top: 1px solid var(--border);
-  padding-top: 2px;
-  margin-top: 2px;
+  padding-top: var(--space-1);
+  margin-top: var(--space-1);
 }
 
 .mergedLineTotal > .mergedLineLabel {
@@ -125,7 +125,7 @@
 .flowsFilterToggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
   margin-bottom: var(--space-sm);
   font-size: var(--font-size-ui);
   cursor: pointer;

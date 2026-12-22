@@ -3,7 +3,7 @@
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.1rem 0.75rem;
+  gap: 0.1rem var(--space-6);
   align-items: baseline;
   padding: 0.2rem 0;
   min-width: 0;
@@ -81,7 +81,7 @@
 .receiptHead {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.15rem 0.5rem;
+  gap: 0.15rem var(--space-4);
   align-items: baseline;
   min-width: 0;
 }
@@ -92,14 +92,14 @@
   flex-direction: column;
   gap: 0.6rem;
   min-width: 0;
-  padding: 0.35rem 0 0.6rem 0.75rem;
+  padding: 0.35rem 0 0.6rem var(--space-6);
   white-space: normal;
 }
 
 .controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
+  gap: var(--space-4) var(--space-6);
   align-items: center;
   min-width: 0;
 }
@@ -114,13 +114,13 @@
 
 .items {
   max-width: 36rem;
-  padding: 0.2rem 0 0.4rem 0.75rem;
+  padding: 0.2rem 0 0.4rem var(--space-6);
   white-space: normal;
 }
 
 .search {
   max-width: 22rem;
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--space-4);
 }
 
 /* The workbench: the assign bar and its result note (above the list on the desktop, below it
@@ -139,14 +139,14 @@
 .assignBar {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-4);
   align-items: center;
   min-width: 0;
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--space-4);
 }
 
 .assignNote {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-4);
 }
 
 /* On a phone the bar shows only while names are ticked, stuck to the bottom of the screen, so
@@ -156,8 +156,8 @@
     position: sticky;
     bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
     z-index: 2;
-    margin: 0.5rem 0 0;
-    padding: 0.6rem 0.75rem;
+    margin: var(--space-4) 0 0;
+    padding: 0.6rem var(--space-6);
     background: var(--surface2);
     border: 1px solid var(--border);
     border-radius: 10px;
@@ -198,14 +198,14 @@
 .photoUpload {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem 0.75rem;
+  gap: 0.4rem var(--space-6);
   align-items: baseline;
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--space-4);
 }
 
 .uploadList {
   list-style: none;
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-4);
   padding: 0;
   font-size: var(--font-size-caption);
   overflow-wrap: anywhere;
@@ -240,7 +240,7 @@
 .photoActions {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 0 0.75rem;
+  gap: 0 var(--space-6);
 }
 
 /* The phone row: thumbnail left, name and state, then what it became and the actions. */
@@ -249,7 +249,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.6rem;
   align-items: start;
-  padding: 0.25rem 0;
+  padding: var(--space-2) 0;
 }
 
 .photoBody {

@@ -6,8 +6,8 @@
 .addForm {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
 }
 
 .addField {
