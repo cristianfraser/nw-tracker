@@ -96,3 +96,8 @@
     justify-content: flex-end;
   }
 }
+
+/* Held still when a modal locks the page's scroll (ModalDrawer.module.css). */
+:global(html:has(dialog:modal)) .dock {
+  margin-inline-end: var(--modal-scroll-gap, 0px);
+}

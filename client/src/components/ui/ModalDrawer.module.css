@@ -206,11 +206,17 @@
   transition-duration: 280ms;
 }
 
-/* On a phone the page behind does not scroll while one is open. */
-@media (max-width: 879px) {
-  :global(html:has(dialog:modal)) {
-    overflow: hidden;
-  }
+/* The page behind does not scroll while one is open, and does not move sideways: base.css keeps the
+   scrollbar's room, except beside a scrollbar a theme draws itself (Chrome reserves none for one),
+   whose width `ModalDrawer` measures into --modal-scroll-gap. */
+:global(html:has(dialog:modal)) {
+  overflow: hidden;
+  padding-inline-end: var(--modal-scroll-gap, 0px);
+}
+
+/* Fixed to the viewport's right edge, so the padding does not hold it. */
+:global(html:has(dialog:modal) .market-ticker-panel) {
+  margin-inline-end: var(--modal-scroll-gap, 0px);
 }
 
 .header {

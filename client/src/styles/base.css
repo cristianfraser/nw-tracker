@@ -1,5 +1,8 @@
 html {
   background-color: var(--bg);
+  /* Room for the page's scrollbar is kept with or without one, so the page does not move sideways
+     when a dialog locks the scroll (ModalDrawer.module.css). Nothing where scrollbars overlay. */
+  scrollbar-gutter: stable;
 }
 
 body {

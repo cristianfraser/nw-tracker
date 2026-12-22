@@ -57,6 +57,22 @@ type BareProps = CommonProps & {
 export type ModalDrawerProps = TitledProps | BareProps;
 
 /**
+ * Opens it, first measuring how much wider locking the page's scroll made the page: the padding
+ * that holds it still (ModalDrawer.module.css). One already open has locked it, and set it.
+ */
+function showModalInPlace(el: HTMLDialogElement) {
+  const root = document.documentElement;
+  if (document.querySelector("dialog:modal")) {
+    el.showModal();
+    return;
+  }
+  root.style.removeProperty("--modal-scroll-gap");
+  const width = root.clientWidth;
+  el.showModal();
+  root.style.setProperty("--modal-scroll-gap", `${root.clientWidth - width}px`);
+}
+
+/**
  * The app's one overlay: a native `<dialog>` opened with `showModal()`, so focus stays inside,
  * Escape and a backdrop tap close it and the page behind is inert, under one backdrop (a dim and a
  * small blur, fading in and out). It shows as a centred modal or as a drawer from an edge
@@ -75,7 +91,7 @@ export function ModalDrawer(props: ModalDrawerProps) {
     const el = ref.current;
     if (!el) return;
     if (open && !el.open) {
-      el.showModal();
+      showModalInPlace(el);
       // Start on the dialog itself, not its first focusable element (a linked title, the ×): nothing
       // shows a focus ring until Tab, and Escape closes it as before.
       el.focus();
