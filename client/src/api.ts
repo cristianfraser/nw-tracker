@@ -15,6 +15,8 @@ import type * as SyncReq from "nw-tracker-contracts/requests/sync";
 import type * as ConditionReq from "nw-tracker-contracts/requests/conditionFindings";
 import type { OffHoursPricesSetting } from "nw-tracker-contracts/requests/settings";
 import type { DashboardClocksPut } from "nw-tracker-contracts/requests/dashboardClocks";
+import type { ChartReferenceLinesResponse } from "nw-tracker-contracts/dto/referenceLines";
+import type { ChartReferenceLineCreate } from "nw-tracker-contracts/requests/referenceLines";
 import type { IncomeRegimeBody, IncomeRegimeSimulateBody } from "nw-tracker-contracts/requests/incomeRegimes";
 import type {
   IncomeRegimeSimulateResponse,
@@ -294,6 +296,12 @@ export const api = {
     const qs = q.toString();
     return j<import("./types").DashboardPageBundleResponse>(`/api/dashboard/page-bundle${qs ? `?${qs}` : ""}`);
   },
+  /** The home net-worth chart's reference lines: the app's milestones and the added ones. */
+  chartReferenceLines: () => j<ChartReferenceLinesResponse>("/api/dashboard/reference-lines"),
+  createChartReferenceLine: (body: ChartReferenceLineCreate) =>
+    j<ChartReferenceLinesResponse>("/api/dashboard/reference-lines", { method: "POST", body: JSON.stringify(body) }),
+  deleteChartReferenceLine: (id: number) =>
+    j<{ ok: boolean }>(`/api/dashboard/reference-lines/${id}`, { method: "DELETE" }),
   /** The person's world clocks with each market's session now (`GET /api/dashboard/clocks`). */
   dashboardClocks: () => j<import("./types").DashboardClocksPayload>("/api/dashboard/clocks"),
   /** Stores the whole ordered list; answers the GET payload. */

@@ -1,3 +1,4 @@
+import type { ChartReferenceLineCreate } from "nw-tracker-contracts/requests/referenceLines";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { api } from "../api";
@@ -95,6 +96,27 @@ export function useDashboardClocks(enabled = true) {
     // dataUpdatedAt: an equal answer (still naming a past edge) keeps its object, and must re-arm.
   }, [data, dataUpdatedAt, enabled, queryClient]);
   return q;
+}
+
+/** The home net-worth chart's reference lines; read only while their dialog is open. */
+export function useChartReferenceLines(enabled: boolean) {
+  return useQuery({ queryKey: queryKeys.chartReferenceLines(), queryFn: () => api.chartReferenceLines(), enabled });
+}
+
+export function useCreateChartReferenceLine() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ChartReferenceLineCreate) => api.createChartReferenceLine(body),
+    onSuccess: () => void invalidateResources(queryClient, resources.chartReferenceLines()),
+  });
+}
+
+export function useDeleteChartReferenceLine() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.deleteChartReferenceLine(id),
+    onSuccess: () => void invalidateResources(queryClient, resources.chartReferenceLines()),
+  });
 }
 
 /** The markets a clock may follow (Settings «Clocks»): a fixed server list. */

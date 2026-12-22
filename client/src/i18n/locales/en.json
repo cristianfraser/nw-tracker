@@ -597,6 +597,19 @@
     }
   },
   "charts": {
+    "referenceLines": {
+      "title": "Reference lines",
+      "what": "Dashed levels on the net worth chart. A level above the chart's scale is not drawn.",
+      "defaults": "Built in",
+      "custom": "Yours",
+      "none": "None added yet.",
+      "amount": "Amount",
+      "currency": "Currency",
+      "add": "Add",
+      "remove": "Remove",
+      "amountInvalid": "Enter a whole amount above zero.",
+      "readOnlyDemo": "The demo is read-only: lines cannot be added here."
+    },
     "othersBand": "Others ({{count}})",
     "othersBandMembers": "{{band}}: {{names}}",
     "othersBandMore": "{{names}} and {{count}} more",

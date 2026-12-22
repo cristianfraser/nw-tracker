@@ -37,6 +37,7 @@ import {
 import { enrichNavTreeWithAllAccounts, netWorthTreeWithLiabilitiesSubtree } from "../navAccountsTreeEnrich";
 import { DASHBOARD_COLD_STRIP } from "../coldPageShape";
 import { netWorthTableAccountsFromDash } from "../portfolioDashboardBuckets";
+import { ReferenceLinesButton } from "../components/charts/ReferenceLinesButton";
 import { clipMonthsThenRollup, timeRangeToDays } from "../timeRange";
 import {
   LONG_RANGE_OPTIONS,
@@ -547,6 +548,7 @@ export function DashboardPage() {
         range={overviewRange}
         onRangeChange={overviewPrefs.setRange}
         rangeOptions={LONG_RANGE_OPTIONS}
+        trailing={<ReferenceLinesButton />}
       />
     ),
     [overviewPrefs.period, overviewPrefs.setPeriod, overviewPrefs.setRange, overviewRange]

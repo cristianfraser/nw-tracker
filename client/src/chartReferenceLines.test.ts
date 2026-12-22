@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { resolveLineSeriesColors } from "./chartColors";
 import { nearestReferenceKey } from "./chartReferenceLines";
 
 const keys = ["a", "b", "c"];
@@ -28,5 +29,21 @@ describe("nearestReferenceKey", () => {
 
   it("picks none when the anchor has no value anywhere", () => {
     expect(nearestReferenceKey([{ net: null, a: 1 }], "net", ["a"], [0, 5])).toBeNull();
+  });
+});
+
+describe("an added reference line", () => {
+  it("is a candidate like the app's own", () => {
+    const series = resolveLineSeriesColors(
+      [
+        { dataKey: "total_nw", name: "Net worth", colorIndex: 0 },
+        { dataKey: "usd_250k", name: "US$250.000", colorIndex: 1, levelCurrency: "usd" },
+        { dataKey: "custom_ref_7", name: "US$300.000", colorIndex: 2, levelCurrency: "usd" },
+      ],
+      { kind: "dashboard-overview" }
+    );
+    const candidates = series.filter((s) => s.isFaintReference).map((s) => s.dataKey);
+    const row = { total_nw: 290, usd_250k: 250, custom_ref_7: 300 };
+    expect(nearestReferenceKey([row], "total_nw", candidates, [0, 500])).toBe("custom_ref_7");
   });
 });

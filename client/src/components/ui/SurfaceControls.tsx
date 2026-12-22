@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Tooltip } from "./Tooltip";
 import { useTranslation } from "../../i18n";
 import { TIME_RANGE_OPTIONS, type TimeRange } from "../../timeRange";
@@ -47,6 +47,8 @@ export type SurfaceControlsProps = {
   /** Restrict the offered Rangos (e.g. month/year-only charts). Default: all. */
   rangeOptions?: readonly TimeRange[];
   style?: CSSProperties;
+  /** A surface's own button after the sets (the home chart's reference lines). */
+  trailing?: ReactNode;
 };
 
 /**
@@ -66,6 +68,7 @@ export function SurfaceControls({
   onRangeChange,
   rangeOptions = TIME_RANGE_OPTIONS,
   style,
+  trailing,
 }: SurfaceControlsProps) {
   const { t } = useTranslation();
 
@@ -124,6 +127,7 @@ export function SurfaceControls({
           ))}
         </span>
       ) : null}
+      {trailing}
     </div>
   );
 }

@@ -56,6 +56,7 @@ export const queryKeys = {
   dashboardNavAll: () => ["dashboardNav"] as const,
   dashboardNavSnapshot: (unit: DisplayUnit) =>
     withEntity(["dashboardNavSnapshot", unit] as const, 2),
+  dashboardNavSnapshotAll: () => ["dashboardNavSnapshot"] as const,
   dashboardOverview: (unit: DisplayUnit) => ["dashboardOverview", unit] as const,
   dashboardOverviewDaily: (unit: DisplayUnit, days: number) =>
     withEntity(["dashboardOverviewDaily", unit, days] as const, 1),
@@ -63,6 +64,9 @@ export const queryKeys = {
   dashboardHeroSeries: (unit: DisplayUnit, days: number) =>
     withEntity(["dashboardHeroSeries", unit, days] as const, 1),
   dashboardClocks: () => ["dashboardClocks"] as const,
+  chartReferenceLines: () => ["chartReferenceLines"] as const,
+  /** Prefix of every daily overview, every unit and window. */
+  dashboardOverviewDailyAll: () => ["dashboardOverviewDaily"] as const,
   markets: () => ["markets"] as const,
   /** `variant` "perf" carries the day-mode P/L levels (`perf_levels`); a separate entity, so
    * neither variant is ever held as the other's placeholder. */

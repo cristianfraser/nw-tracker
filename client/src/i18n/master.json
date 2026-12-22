@@ -1623,6 +1623,52 @@
     }
   },
   "charts": {
+    "referenceLines": {
+      "title": {
+        "en": "Reference lines",
+        "es": "Líneas de referencia"
+      },
+      "what": {
+        "en": "Dashed levels on the net worth chart. A level above the chart's scale is not drawn.",
+        "es": "Niveles punteados en el gráfico de patrimonio. Un nivel sobre la escala del gráfico no se dibuja."
+      },
+      "defaults": {
+        "en": "Built in",
+        "es": "Incluidas"
+      },
+      "custom": {
+        "en": "Yours",
+        "es": "Tuyas"
+      },
+      "none": {
+        "en": "None added yet.",
+        "es": "Aún no agregas ninguna."
+      },
+      "amount": {
+        "en": "Amount",
+        "es": "Monto"
+      },
+      "currency": {
+        "en": "Currency",
+        "es": "Moneda"
+      },
+      "add": {
+        "en": "Add",
+        "es": "Agregar"
+      },
+      "remove": {
+        "en": "Remove",
+        "es": "Quitar"
+      },
+      "amountInvalid": {
+        "en": "Enter a whole amount above zero.",
+        "es": "Ingresa un monto entero mayor que cero."
+      },
+      "readOnlyDemo": {
+        "en": "The demo is read-only: lines cannot be added here.",
+        "es": "La demo es de solo lectura: aquí no se pueden agregar líneas."
+      }
+    },
     "othersBand": {
       "en": "Others ({{count}})",
       "es": "Otras ({{count}})"
