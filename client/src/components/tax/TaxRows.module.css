@@ -58,7 +58,7 @@
 
 .figureValue {
   margin: var(--space-1) 0 0;
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-variant-numeric: tabular-nums;
   font-size: var(--font-size-120);
   font-weight: 600;
@@ -164,12 +164,12 @@
 .num {
   text-align: right;
   white-space: nowrap;
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-variant-numeric: tabular-nums;
 }
 
 .lead {
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -358,7 +358,7 @@
 }
 
 .sectionSummary b {
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
   color: var(--text);

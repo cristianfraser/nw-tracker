@@ -341,7 +341,7 @@
 
 .card .value .dashboard-card-value-empty,
 .card-breakdown__amount .dashboard-card-value-empty {
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
 }
 
 .card-breakdown__amount .dashboard-card-value--breakdown {

@@ -177,13 +177,13 @@ h2.flow-section-title {
 
 .watchlist-table th.watchlist-heat__head {
   text-align: center;
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
 }
 
 .watchlist-table .watchlist-heat__cell {
   min-width: 3.4rem;
   text-align: center;
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   border-radius: var(--radius-sm);
   color: var(--text);
 }

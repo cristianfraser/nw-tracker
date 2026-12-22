@@ -68,7 +68,7 @@ a.heading-link:hover .heading-link__icon {
 }
 
 .mono {
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-variant-numeric: tabular-nums;
 }
 

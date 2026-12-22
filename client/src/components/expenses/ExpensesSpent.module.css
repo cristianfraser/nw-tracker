@@ -2,7 +2,7 @@
    month-to-date chart with its day strip, category pills, calendar + line list, month matrix. */
 
 .mono {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--font-figures);
   font-variant-numeric: tabular-nums;
 }
 
@@ -343,6 +343,7 @@ button.axisMonth:hover,
   text-align: left;
   vertical-align: top;
   cursor: pointer;
+  font-family: var(--font-figures);
 }
 
 /* An outline would be clipped to the triangle: the picked half shows an inset edge instead. */

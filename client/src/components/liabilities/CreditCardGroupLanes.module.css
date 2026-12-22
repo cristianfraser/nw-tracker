@@ -153,7 +153,7 @@
 .laneTicks span {
   position: absolute;
   transform: translateX(-50%);
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   text-transform: none;
   letter-spacing: 0;
   white-space: nowrap;

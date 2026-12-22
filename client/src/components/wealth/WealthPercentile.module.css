@@ -71,7 +71,7 @@
   min-width: 3.2em;
   text-align: right;
   white-space: nowrap;
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-variant-numeric: tabular-nums;
 }
 
@@ -182,7 +182,7 @@
 }
 
 .year {
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-variant-numeric: tabular-nums;
 }
 
@@ -209,7 +209,7 @@
 .num {
   text-align: right;
   white-space: nowrap;
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-variant-numeric: tabular-nums;
 }
 
@@ -436,7 +436,7 @@
     gap: var(--space-1) var(--space-6);
     grid-row: 3;
     grid-column: 1 / -1;
-    font-family: var(--font-mono);
+    font-family: var(--font-figures);
     font-size: var(--font-size-card-meta-sm);
     font-variant-numeric: tabular-nums;
     color: var(--muted);

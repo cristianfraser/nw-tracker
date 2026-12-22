@@ -148,6 +148,7 @@ button.cell {
 
 /* A day's number: a figure in a grid. */
 .number {
+  font-family: var(--font-figures);
 }
 
 /* A weekend or a holiday. */

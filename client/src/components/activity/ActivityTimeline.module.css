@@ -74,7 +74,7 @@
 }
 
 .time {
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-size: var(--font-size-card-meta);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -106,7 +106,7 @@
 
 .stepCount {
   margin-inline-start: 0.4em;
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-size: var(--font-size-card-meta);
   color: var(--muted);
 }

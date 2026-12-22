@@ -57,7 +57,7 @@
 
 /* Axis labels are numbers and dates: the numbers' font, as on the cards and tables. */
 .recharts-wrapper .recharts-cartesian-axis-tick-value {
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-variant-numeric: tabular-nums;
 }
 
@@ -329,7 +329,7 @@
 
 .value-treemap__pct {
   flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font-figures);
 }
 
 .value-treemap__tooltip {

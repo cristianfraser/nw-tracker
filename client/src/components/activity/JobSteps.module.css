@@ -9,7 +9,7 @@
 
 .steps h3 small {
   font-weight: 400;
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
@@ -41,7 +41,7 @@
 }
 
 .state {
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-size: var(--font-size-card-meta);
   color: var(--muted);
   font-variant-numeric: tabular-nums;

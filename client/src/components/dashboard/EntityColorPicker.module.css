@@ -116,7 +116,7 @@
   border: 1px solid var(--field-border, var(--border));
   background: var(--field-bg, var(--surface2));
   color: var(--field-text, var(--text));
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   box-shadow: var(--field-shadow, none);
 }
 

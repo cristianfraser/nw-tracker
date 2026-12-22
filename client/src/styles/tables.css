@@ -187,7 +187,7 @@ tr:hover td {
 }
 
 .table--parallel-mobile .table-mobile-card__title {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-figures);
   font-size: var(--font-size-value-secondary);
   font-weight: 500;
   color: var(--text);
@@ -231,7 +231,7 @@ tr:hover td {
 
 .table--parallel-mobile .table-mobile-card__value {
   flex: 0 0 auto;
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-figures);
   font-size: var(--font-size-prose);
   text-align: right;
   white-space: nowrap;

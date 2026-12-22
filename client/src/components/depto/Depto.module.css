@@ -162,7 +162,7 @@
 }
 
 .svg text {
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-size: 10px;
   fill: var(--muted);
 }

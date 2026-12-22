@@ -487,7 +487,7 @@ a.name:hover {
 
 /* The figures are numbers (the cell itself is not .mono: its narrow-frame label is text). */
 .period > :not(.periodLabel) {
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-variant-numeric: tabular-nums;
 }
 

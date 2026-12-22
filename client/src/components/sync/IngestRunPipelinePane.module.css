@@ -79,7 +79,7 @@
   white-space: nowrap;
 }
 .mono {
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-size: var(--font-size-card-meta);
   color: var(--code-text, #c9d1db);
 }
@@ -291,7 +291,7 @@ button.annRow:hover {
   min-height: 2.2em;
 }
 .colN {
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font-figures);
 }
 .colJobs {
   display: flex;
@@ -412,7 +412,7 @@ button.annRow:hover {
 .jobDur {
   color: var(--muted);
   font-size: var(--font-size-card-meta-sm);
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   margin-left: auto;
@@ -529,7 +529,7 @@ button.annRow:hover {
 .jheadDur {
   margin-left: auto;
   color: var(--muted);
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-size: var(--font-size-card-meta);
 }
 .steps {
@@ -559,7 +559,7 @@ button.annRow:hover {
 }
 .stepDur {
   color: var(--muted);
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-size: var(--font-size-card-meta);
   font-variant-numeric: tabular-nums;
 }
