@@ -6,6 +6,7 @@ describe("readChartTheme", () => {
   it("reads an unset theme as today's charts", () => {
     const theme = readChartTheme(() => "");
     expect(theme).toMatchObject({ curve: "smooth", animation: true, plotBox: false, fontSize: null, lineWidth: null });
+    expect(theme).toMatchObject({ referenceLines: "all", referenceStroke: null, referenceDash: null, referenceWidth: null });
     expect(theme).toMatchObject({ legendPlacement: "below", legendPlacementNarrow: "below" });
     expect(chartFontSize(11, theme)).toBe(11);
   });

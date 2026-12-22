@@ -346,6 +346,11 @@
  *               (a `display`) --chart-line-width --chart-line-opacity (a companion or reference line's)
  *               --chart-dot-fill --chart-dot-ring --chart-dot-stroke-width
  *               --chart-stripe-a --chart-stripe-b (yearly area fills) --chart-spark-area
+ *               reference lines, levels fixed in a currency (the home chart's milestones; not
+ *               --chart-ref-line, a chart's own level): --chart-reference-stroke --chart-reference-dash
+ *               (a dash array) --chart-reference-width (no unit), traits read by code, each site's own
+ *               while unset; trait, read by code: --chart-reference-lines (`all` | `nearest`: only the
+ *               one inside the Y axis closest to the last net worth, `chartReferenceLines.ts`)
  *               text: --chart-font-size --chart-font-size-sm (px)
  *               legend: --chart-legend-text --chart-legend-text-strong --chart-legend-font-size
  *               --chart-legend-bg --chart-legend-border --chart-legend-padding --chart-swatch-border

@@ -455,6 +455,12 @@
   --chart-swatch-border: 1px solid #000;
   --chart-swatch-radius: 0;
   --chart-area-legend: rect;
+  /* One reference line, the nearest, in long grey dashes so it does not read as data. Other looks:
+     dash `6 4` (the site's own), `1 3` (dotted, like period lines), `12 4 2 4` (dash-dot). */
+  --chart-reference-lines: nearest;
+  --chart-reference-stroke: #808080;
+  --chart-reference-dash: 12 8;
+  --chart-reference-width: 1;
   /* The demo's About page: opaque panes, the preview in a sunken frame, pixel icons. */
   --about-layout: window;
   --icon-set: pixel;

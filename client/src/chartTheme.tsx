@@ -10,6 +10,7 @@
  */
 import type { CSSProperties } from "react";
 import { dataColor } from "./dataColors";
+import type { ReferenceLinesMode } from "./chartReferenceLines";
 import { numberToken, oneOf, themeStore, type TraitReader } from "./themeTraits";
 import { useIsNarrowViewport } from "./useIsNarrowViewport";
 
@@ -36,6 +37,12 @@ export type ChartTheme = {
   lineOpacity: number | null;
   lineWidth: number | null;
   curve: ChartCurve;
+  /** `all` reference lines, or only the one `nearest` the chart's anchor (`chartReferenceLines.ts`). */
+  referenceLines: ReferenceLinesMode;
+  /** `--chart-reference-stroke` / `-dash` / `-width`; null = the site's own. */
+  referenceStroke: string | null;
+  referenceDash: string | null;
+  referenceWidth: number | null;
   animation: boolean;
   /** Where a chart's tooltip sits: under the hovered point (`follow`), or a window against a side of
       the app (`docked`, `DockedChartTooltip.tsx`). */
@@ -61,6 +68,10 @@ export function readChartTheme(get: TraitReader): ChartTheme {
     lineOpacity: numberToken("--chart-line-opacity", read("--chart-line-opacity"), ""),
     lineWidth: numberToken("--chart-line-width", read("--chart-line-width"), ""),
     curve: oneOf("--chart-curve", read("--chart-curve"), ["smooth", "linear", "step"]),
+    referenceLines: oneOf("--chart-reference-lines", read("--chart-reference-lines"), ["all", "nearest"]),
+    referenceStroke: read("--chart-reference-stroke") || null,
+    referenceDash: read("--chart-reference-dash") || null,
+    referenceWidth: numberToken("--chart-reference-width", read("--chart-reference-width"), ""),
     animation: oneOf("--chart-animation", read("--chart-animation"), ["on", "off"]) === "on",
     tooltipPlacement: oneOf("--chart-tooltip-placement", read("--chart-tooltip-placement"), ["follow", "docked"]),
     legendPlacement: oneOf("--chart-legend-placement", read("--chart-legend-placement"), LEGEND_PLACEMENTS),

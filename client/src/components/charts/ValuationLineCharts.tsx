@@ -7,6 +7,7 @@ import type { ChartColorPlan, LineSeriesColorInput, ResolvedLineSeriesItem } fro
 import { resolveLineSeriesColors } from "../../chartColors";
 import { GROUP_TAB_DEP_TOTAL } from "../../groupTabAggregation";
 import type { NetWorthAthDto, TimeseriesBlock } from "../../types";
+import { nearestReferenceKey } from "../../chartReferenceLines";
 import { clipChartDataToYDomain } from "../../chartTailClip";
 import { AppLineChart } from "./AppLineChart";
 import { ATH_MARKER_STROKE, renderAthMarker } from "./AthMarker";
@@ -569,6 +570,14 @@ export function LineChartPanel({
     return buildNiceYAxis(min, max);
   }, [chartData, visibleSeries, yScaleDataKeys]);
 
+  // The reference lines the theme draws: all of them, or the one nearest the thick line.
+  const drawnSeries = useMemo(() => {
+    if (chartTheme.referenceLines === "all" || !thickKey) return visibleSeries;
+    const references = visibleSeries.filter((s) => s.isFaintReference).map((s) => s.dataKey);
+    const nearest = nearestReferenceKey(chartData, thickKey, references, yScale.domain);
+    return visibleSeries.filter((s) => !s.isFaintReference || s.dataKey === nearest);
+  }, [visibleSeries, chartData, thickKey, yScale.domain, chartTheme.referenceLines]);
+
   const clipPlotToYDomain = Boolean(yScaleDataKeys?.length);
   const lineCurveType = clipPlotToYDomain ? "linear" : "monotone";
 
@@ -740,8 +749,7 @@ export function LineChartPanel({
                   }}
                 />
               ));
-              const visLines = visibleSeries.map((s) => {
-                const stroke = s.stroke;
+              const visLines = drawnSeries.map((s) => {
                 const isDep = Boolean(s.isDeposit);
                 const dimOthers = focusColorIndex != null && s.colorIndex !== focusColorIndex;
                 const isLiquidityRefLine =
@@ -755,10 +763,11 @@ export function LineChartPanel({
                   isLiquidityRefLine;
                 const isRefOverlay = Boolean(s.isReferenceOverlay);
                 const isFaintRef = Boolean(s.isFaintReference);
+                const stroke = (isFaintRef ? chartTheme.referenceStroke : null) ?? s.stroke;
                 const baseW = isDep
                   ? 1.15
                   : isFaintRef
-                    ? 1
+                    ? (chartTheme.referenceWidth ?? 1)
                     : isRefOverlay
                     ? 1.25
                     : isThinDerivedLine
@@ -798,7 +807,8 @@ export function LineChartPanel({
                     style={{ pointerEvents: "none" }}
                     connectNulls
                     legendType={isDep ? "none" : "plainline"}
-                    strokeDasharray={isRefOverlay ? "6 4" : undefined}
+                    strokeDasharray={isFaintRef ? (chartTheme.referenceDash ?? "6 4") : isRefOverlay ? "6 4" : undefined}
+                    className={isFaintRef ? "line-chart-reference" : undefined}
                   />
                 );
               });
