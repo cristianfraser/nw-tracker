@@ -4574,7 +4574,7 @@
       "theme": "Theme",
       "themeWhat": "The colours and look of the whole app.",
       "themes": {
-        "default": "Default",
+        "default": "Modern",
         "win95": "Windows 95"
       },
       "languageWhat": "Every label and month name.",
