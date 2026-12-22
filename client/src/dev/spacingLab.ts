@@ -116,8 +116,11 @@ export function declarations(group: TokenGroup, values: readonly number[]): [str
     throw new Error(`${group.id}: ${values.length} values for ${group.tokens.length} tokens`);
   }
   const text = (px: number) => (group.unit === "px" ? `${px}px` : `${Number((px / 16).toFixed(5))}rem`);
-  const byIndex = values.map(text);
-  return group.tokens.map((token, i) => [token, byIndex[i] as string]);
+  return group.tokens.map((token, i) => {
+    const px = values[i];
+    if (px === undefined) throw new Error(`${group.id}: no value for ${token}`);
+    return [token, text(px)];
+  });
 }
 
 export function cssBlock(group: TokenGroup, values: readonly number[]): string {
