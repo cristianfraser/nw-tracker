@@ -156,6 +156,13 @@
   transform: translateX(2px);
 }
 
+/* The offer of the other theme: a quiet button on its own line. */
+.tryTheme {
+  align-self: flex-start;
+  font-family: inherit;
+  cursor: pointer;
+}
+
 /* The author's own paragraph, signed with a name. */
 .responsive {
   margin: 0;

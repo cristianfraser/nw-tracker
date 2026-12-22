@@ -43,6 +43,7 @@
       "manualExpenseHint": "On the demo the description is picked from a list. Edits are shared with other visitors and reset after a while."
     },
     "about": {
+      "tryTheme": "Check out the {{theme}} theme too!",
       "navLabel": "About",
       "title": "Welcome to NW Tracker",
       "lead": "An automated net-worth and expense tracker, connected to its sources.",
@@ -325,6 +326,7 @@
     },
     "readOnly": "This is a read-only demo — changes can't be saved.",
     "tour": {
+      "tryTheme": "Try {{theme}}",
       "stepCount": "{{n}} of {{total}}",
       "start": "Start tour",
       "contact": "For any questions, feel free to write to <mail>cristian.fraser@gmail.com</mail>.",
@@ -334,6 +336,10 @@
       "finish": "Finish",
       "privacy": "Privacy policy",
       "steps": {
+        "theme": {
+          "title": "Another look",
+          "body": "The app comes in more than one theme. Try another here if you like; the tour carries on either way."
+        },
         "welcome": {
           "title": "Welcome to NW Tracker",
           "body": "An automated net-worth and expense tracker: it connects to banks, card issuers, brokers, pension funds and mailboxes, imports each statement as it arrives, and values every account daily. Shown here with a fictional person's finances, generated as documents and imported the way real ones are, at real market prices."

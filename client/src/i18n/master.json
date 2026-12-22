@@ -94,6 +94,10 @@
       }
     },
     "about": {
+      "tryTheme": {
+        "en": "Check out the {{theme}} theme too!",
+        "es": "¡Prueba también el tema {{theme}}!"
+      },
       "navLabel": {
         "en": "About",
         "es": "Acerca de"
@@ -820,6 +824,10 @@
       "es": "Esta es una demo de solo lectura: los cambios no se pueden guardar."
     },
     "tour": {
+      "tryTheme": {
+        "en": "Try {{theme}}",
+        "es": "Probar {{theme}}"
+      },
       "stepCount": {
         "en": "{{n}} of {{total}}",
         "es": "{{n}} de {{total}}"
@@ -853,6 +861,16 @@
         "es": "Política de privacidad"
       },
       "steps": {
+        "theme": {
+          "title": {
+            "en": "Another look",
+            "es": "Otra apariencia"
+          },
+          "body": {
+            "en": "The app comes in more than one theme. Try another here if you like; the tour carries on either way.",
+            "es": "La app tiene más de un tema. Si quieres, prueba otro aquí; el recorrido sigue igual."
+          }
+        },
         "welcome": {
           "title": {
             "en": "Welcome to NW Tracker",

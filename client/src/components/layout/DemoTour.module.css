@@ -73,6 +73,13 @@
   text-underline-offset: 2px;
 }
 
+.tryRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+}
+
 .actions {
   display: flex;
   align-items: center;
@@ -179,6 +186,10 @@
 
 [data-about="window"] .actions {
   margin: var(--space-7) var(--space-5) var(--space-5);
+}
+
+[data-about="window"] .tryRow {
+  margin: var(--space-6) var(--space-6) 0;
 }
 
 [data-about="window"] .count {

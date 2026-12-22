@@ -24,6 +24,7 @@ import { skipNextScrollRestore } from "../useScrollMemory";
 import { DEMO_REPO_URL } from "../components/layout/DemoTour";
 import { AboutArchitecture } from "../components/demo/AboutArchitecture";
 import { AboutFeatures } from "../components/demo/AboutFeatures";
+import { TryTheme } from "../components/demo/TryTheme";
 import { setDemoDashboardMovingIn } from "../demoTickerGate";
 import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
 import { prefetchDashboardTopStrip, useMarketTicker } from "../queries/hooks";
@@ -464,6 +465,7 @@ export function DemoHomePage() {
           <p className={styles.responsive}>
             {t(tier === "m" ? "demo.about.responsiveOnMobile" : "demo.about.responsiveOnDesktop")}
           </p>
+          <TryTheme i18nKey="demo.about.tryTheme" className={cn(styles.ghost, styles.tryTheme)} />
 
           <h2 className={styles.storyTitle}>
             {t("demo.about.storyTitle")} <span className={styles.storyTag}>{t("demo.about.storyTag")}</span>

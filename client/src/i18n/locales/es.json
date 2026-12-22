@@ -43,6 +43,7 @@
       "manualExpenseHint": "En la demo la descripción se elige de una lista. Las ediciones se comparten con otros visitantes y se restablecen después de un rato."
     },
     "about": {
+      "tryTheme": "¡Prueba también el tema {{theme}}!",
       "navLabel": "Acerca de",
       "title": "Bienvenido a NW Tracker",
       "lead": "Un tracker automatizado de patrimonio y gastos, conectado a sus fuentes.",
@@ -325,6 +326,7 @@
     },
     "readOnly": "Esta es una demo de solo lectura: los cambios no se pueden guardar.",
     "tour": {
+      "tryTheme": "Probar {{theme}}",
       "stepCount": "{{n}} de {{total}}",
       "start": "Iniciar recorrido",
       "contact": "Para cualquier pregunta, puedes escribir a <mail>cristian.fraser@gmail.com</mail>.",
@@ -334,6 +336,10 @@
       "finish": "Terminar",
       "privacy": "Política de privacidad",
       "steps": {
+        "theme": {
+          "title": "Otra apariencia",
+          "body": "La app tiene más de un tema. Si quieres, prueba otro aquí; el recorrido sigue igual."
+        },
         "welcome": {
           "title": "Bienvenido a NW Tracker",
           "body": "Un tracker automatizado de patrimonio y gastos: se conecta a bancos, emisores de tarjetas, corredoras, fondos de pensiones y casillas de correo, importa cada documento apenas llega y valoriza cada cuenta a diario. Mostrado aquí con las finanzas de una persona ficticia, generadas como documentos e importadas como las reales, a precios de mercado reales."

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Trans } from "react-i18next";
 import { useTranslation } from "../../i18n";
 import { aboutTraits } from "../../aboutTraits";
+import { TryTheme } from "../demo/TryTheme";
 import { cn } from "../../cn";
 import styles from "./DemoTour.module.css";
 import { DASHBOARD_PATH, DEMO_BUILD } from "../../dashboardPath";
@@ -30,7 +31,7 @@ const TARGET_RING_CLASS = "demo-tour-ring";
 const TARGET_WAIT_MS = 3000;
 
 type TourStep = {
-  id: "welcome" | "cards" | "chart" | "currency" | "sidebar" | "flows" | "retirement" | "taxes" | "triage" | "end";
+  id: "welcome" | "cards" | "chart" | "currency" | "sidebar" | "flows" | "retirement" | "taxes" | "triage" | "theme" | "end";
   /** Route the step is about; the tour navigates there when the step opens. */
   route?: string;
   /** Elements the step points at (all outlined; the first scrolled into view), when on screen. */
@@ -53,6 +54,7 @@ const STEPS: readonly TourStep[] = [
   { id: "retirement", route: "/inversiones/retiro", targets: [".cards-strip"] },
   { id: "taxes", route: "/tax-return", targets: ['[role="tablist"]'] },
   { id: "triage", route: "/panel/activity", targets: ['[data-tile="attention"]'] },
+  { id: "theme", route: DASHBOARD_PATH },
   // The tour ends where it started: back on the dashboard.
   { id: "end", route: DASHBOARD_PATH },
 ];
@@ -266,6 +268,11 @@ function DemoTourPopover() {
         ) : (
           <p className={styles.body}>{t(`demo.tour.steps.${step.id}.body`)}</p>
         )}
+        {step.id === "theme" ? (
+          <div className={styles.tryRow}>
+            <TryTheme i18nKey="demo.tour.tryTheme" className={styles.button} />
+          </div>
+        ) : null}
         <div className={styles.actions}>
           {first ? (
             <>
