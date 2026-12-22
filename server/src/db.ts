@@ -9,6 +9,7 @@ import { registerCardLineKindFunction } from "./cardLineKindFunction.js";
 import { assertMovementFlowTriggerCurrent } from "./flows/flowTriggerCheck.js";
 import { ensureRetirementCountryAssetGroups, seedAssetGroups } from "./assetGroupSeed.js";
 import { seedMarketSessions } from "./marketCalendars/marketSessionsWrite.js";
+import { runCardChangesDated470 } from "./migrationHooks/cardChangesDated470.js";
 import { runUnemploymentFundProvisionalFees469 } from "./migrationHooks/unemploymentFundProvisionalFees469.js";
 import {
   SCHEMA_BASELINE_APPLIED_MIGRATIONS,
@@ -157,6 +158,7 @@ function execMigrationSql(dbi: DatabaseType, sql: string): void {
  */
 const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "469_unemployment_fund_provisional_fees.sql": runUnemploymentFundProvisionalFees469,
+  "470_card_changes_dated.sql": runCardChangesDated470,
 };
 
 /**
