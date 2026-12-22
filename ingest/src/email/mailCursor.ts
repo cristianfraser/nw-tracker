@@ -4,8 +4,8 @@
  *
  * - **The cursor only marks mail as SEEN** (`cfraser/mail-cursor/<stream>.json`, written temp +
  *   rename): All Mail's UIDVALIDITY and the highest UID searched. A run searches `UID <n>:*` with
- *   the stream's query (FROM or X-GM-RAW, no SINCE), so a late mail with an old date is read too
- *   (it gets a new UID). The cursor advances to the mailbox's UIDNEXT − 1 taken BEFORE the search
+ *   the stream's query (FROM or X-GM-RAW) and a `SINCE` a few days before the previous search
+ *   (`SEARCH_SINCE_MARGIN_DAYS`; the arrival day, so a late mail with an old date is read too). The cursor advances to the mailbox's UIDNEXT − 1 taken BEFORE the search
  *   (or the highest UID the search returned, if higher) once the new mails are in pending — not
  *   when they are sent. The range searched starts one run back (`recheck_from`): a mail Gmail had
  *   not indexed yet when the previous run passed its UID is found by this one; the UIDs the

@@ -1,7 +1,7 @@
 /**
- * Public site, the login's fallback start (`STC_LOGIN_URL` goes first). The old panel's login frame
- * is designed to be EMBEDDED, and loading it top-level makes the auth call fail with 403 (the origin
- * the token endpoint sees is wrong), so the panel login always starts here.
+ * Public site, where every login starts (`STC_LOGIN_URL` is the fallback, for a homepage that shows
+ * no login button). The panel's login frame is designed to be EMBEDDED, and loading it top-level
+ * makes the auth call fail with 403 (the origin the token endpoint sees is wrong).
  */
 export const HOME_URL = "https://banco.santander.cl";
 

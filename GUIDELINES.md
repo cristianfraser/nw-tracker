@@ -62,8 +62,24 @@ When a component has two renderings of the same data (e.g. desktop table and mob
 card), a change to one — adding, removing, or reformatting a field — must be applied to
 the other in the same edit.
 
+## Scope of a change
+
+Do what was asked. Duplicated logic in the code being changed is consolidated as part of the work;
+anything further away is listed at the end and left alone, so a change stays reviewable.
+
+## Writing rules and docs for agents
+
+A rule file loads whole into every session that touches its area, so each line costs every later
+session. After a change, write down only what a reader of the code would get wrong: a constraint,
+the reason for it, a trap, a decision not to do something. How the code works goes in a comment
+beside it, what changed goes in the commit message, and what a script or test already enforces is
+not restated. Edit or delete the rule a change makes stale instead of adding one beside it.
+
 ## Testing
 
+- **Run the related tests while working and the full suite once, at the end.** Do not re-run
+  passing tests or benchmark unless asked. A migration, money logic, or a bug that is hard to
+  reproduce is checked as much as it needs.
 - **Test app features and implementations — not that libraries, the language, or the
   framework work as intended.** A test that would pass in an empty project (exercising
   only a dependency's documented behavior) adds no coverage; test the code this repo
