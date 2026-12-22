@@ -655,6 +655,15 @@
   color: color(from var(--fill) srgb-linear clamp(0, (0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000, 1) clamp(0, (0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000, 1) clamp(0, (0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000, 1)) !important;
 }
 
+/* Window chrome does not take the text selection; figures and tables do. */
+:root[data-theme="win95"] :is(button, [role="tab"], label, legend, summary, nav, aside, h1, h2, h3, h4) {
+  user-select: none;
+}
+
+:root[data-theme="win95"] :is(button, summary, h1, h2, h3, h4) :is(.mono, number-flow-react) {
+  user-select: text;
+}
+
 :root[data-theme="win95"] ::selection {
   background: var(--w95-navy);
   color: #fff;
