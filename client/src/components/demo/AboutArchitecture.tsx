@@ -3,8 +3,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "../../i18n";
 import { aboutTraits } from "../../aboutTraits";
 import { cn } from "../../cn";
-import { AnchoredPopover } from "../ui/AnchoredPopover";
-import { useHoverCard } from "../ui/useHoverCard";
+import { Tooltip } from "../ui/Tooltip";
 import { DASHBOARD_ALIAS_PATH } from "../../dashboardPath";
 import styles from "./AboutArchitecture.module.css";
 
@@ -12,9 +11,8 @@ import styles from "./AboutArchitecture.module.css";
  * The About page's «How it works» diagram: Sources → Ingest → Server → Client, each stage listing
  * its parts. Plain HTML on a CSS grid (one column when narrow, left to right from 62rem of its own
  * width); when wide, the arrows between stages are drawn from box to box on an SVG overlay
- * measured from the laid-out boxes. A part shows its name; its description is the app's hover
- * card (`AnchoredPopover`) on hover, keyboard focus or tap, or inline for every part with «Show
- * descriptions».
+ * measured from the laid-out boxes. A part shows its name; its description is the app's tooltip
+ * (`Tooltip`) on hover, keyboard focus or tap, or inline for every part with «Show descriptions».
  */
 
 type Tone = "personal" | "market" | "server" | "client";
@@ -125,45 +123,17 @@ function Part({
 }) {
   const { t } = useTranslation();
   const showAll = useContext(ShowDescriptionsContext);
-  const ref = useRef<HTMLDivElement & HTMLLIElement>(null);
-  const { open, setOpen, schedule, cancel, toggle } = useHoverCard();
   const name = t(`demo.about.arch.${k}.name`);
   const desc = t(`demo.about.arch.${k}.desc`);
-  // Names only: the description is the app's hover card (hover, keyboard focus, tap), and stays
-  // in the box off screen for a screen reader. With «Show descriptions» it is inline, no card.
-  const card = !showAll;
+  // Names only: the description is the app's tooltip, and stays in the box off screen for a screen
+  // reader. With «Show descriptions» it is inline, no tooltip.
   return (
-    <>
-      <Tag
-        ref={ref}
-        className={cn(styles.part, node && styles.partFlow, className)}
-        tabIndex={0}
-        data-node={node}
-        onMouseEnter={card ? () => schedule(true) : undefined}
-        onMouseLeave={card ? () => schedule(false) : undefined}
-        onFocus={card ? () => schedule(true) : undefined}
-        onBlur={card ? () => schedule(false) : undefined}
-        onClick={card ? toggle : undefined}
-      >
+    <Tooltip content={showAll ? null : desc}>
+      <Tag className={cn(styles.part, node && styles.partFlow, className)} tabIndex={0} data-node={node}>
         <b>{name}</b>
-        <span className={card ? "visually-hidden" : styles.desc}>{desc}</span>
+        <span className={showAll ? styles.desc : "visually-hidden"}>{desc}</span>
       </Tag>
-      {card ? (
-        <AnchoredPopover
-          triggerRef={ref}
-          isOpen={open}
-          onOpenChange={setOpen}
-          ariaLabel={name}
-          interactive={false}
-          placement="top"
-          className={styles.card}
-          onMouseEnter={cancel}
-          onMouseLeave={() => schedule(false)}
-        >
-          {desc}
-        </AnchoredPopover>
-      ) : null}
-    </>
+    </Tooltip>
   );
 }
 

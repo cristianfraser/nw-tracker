@@ -269,13 +269,6 @@
   background: color-mix(in srgb, var(--c) 8%, transparent);
 }
 
-/* The hover card of a part's description (the app's popover): narrower than its default. */
-.card {
-  max-width: min(17rem, calc(100vw - 1.5rem));
-  font-size: var(--font-size-card-label);
-  line-height: 1.45;
-}
-
 /* Inside a stage: rows joined by short arrows. */
 .flow {
   display: grid;
