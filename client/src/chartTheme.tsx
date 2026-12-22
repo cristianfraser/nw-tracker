@@ -9,8 +9,17 @@
  * No Recharts import: `chartLayout.ts` is imported by eager UI.
  */
 import { numberToken, oneOf, themeStore, type TraitReader } from "./themeTraits";
+import { useIsNarrowViewport } from "./useIsNarrowViewport";
 
 export type ChartCurve = "smooth" | "linear" | "step";
+
+/**
+ * Where a chart's legend goes: `below` the plot; a box `inside` its top left corner; a strip along
+ * the foot of the plot's frame (`inside-bottom`); that strip divided from the plot by a line
+ * (`joined-below`).
+ */
+const LEGEND_PLACEMENTS = ["below", "inside", "inside-bottom", "joined-below"] as const;
+export type LegendPlacement = (typeof LEGEND_PLACEMENTS)[number];
 
 export type ChartTheme = {
   /** `--chart-font-size` / `--chart-font-size-sm` in px; null = each site's own size. */
@@ -27,6 +36,9 @@ export type ChartTheme = {
   animation: boolean;
   /** Where the floating tooltip sits; `follow` (under the hovered point) is the only one so far. */
   tooltipPlacement: "follow";
+  /** From 880 up, and below it (one stylesheet value cannot vary by width: it is read once per theme). */
+  legendPlacement: LegendPlacement;
+  legendPlacementNarrow: LegendPlacement;
 };
 
 /** The theme from a custom property reader (the root element's computed style). */
@@ -42,6 +54,8 @@ export function readChartTheme(get: TraitReader): ChartTheme {
     curve: oneOf("--chart-curve", read("--chart-curve"), ["smooth", "linear", "step"]),
     animation: oneOf("--chart-animation", read("--chart-animation"), ["on", "off"]) === "on",
     tooltipPlacement: oneOf("--chart-tooltip-placement", read("--chart-tooltip-placement"), ["follow"]),
+    legendPlacement: oneOf("--chart-legend-placement", read("--chart-legend-placement"), LEGEND_PLACEMENTS),
+    legendPlacementNarrow: oneOf("--chart-legend-placement-narrow", read("--chart-legend-placement-narrow"), LEGEND_PLACEMENTS),
   };
 }
 
@@ -52,6 +66,12 @@ export const getChartTheme = chartThemeStore.get;
 
 /** {@link getChartTheme}, rendering again on a theme change. Every chart that draws calls it. */
 export const useChartTheme = chartThemeStore.use;
+
+/** The theme's legend placement at the current width. */
+export function useLegendPlacement(): LegendPlacement {
+  const theme = useChartTheme();
+  return useIsNarrowViewport() ? theme.legendPlacementNarrow : theme.legendPlacement;
+}
 
 /** The theme's size for text a chart draws at `px` (11 and up is the normal size, below it small). */
 export function chartFontSize(px: number, theme: ChartTheme = getChartTheme()): number {

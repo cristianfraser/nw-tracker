@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { useLegendPlacement } from "../../chartTheme";
 import { AXIS_LINE_STROKE } from "./chartLayout";
 
 /** Gridline fractions of the plot, top to bottom / left to right (the bottom and left edges are the axes). */
@@ -29,6 +30,7 @@ export function ChartEmptyState({
    */
   legend?: ReactNode;
 }) {
+  const legendBelow = useLegendPlacement() === "below";
   if (loading) {
     const plot = (
       // Plain SVG, not Recharts: this also stands in for a chart whose chunk has not loaded.
@@ -47,7 +49,7 @@ export function ChartEmptyState({
       return (
         <div className="chart-box chart-box--pending chart-box--legend" style={boxStyle} aria-busy="true">
           <div className="line-chart-plot" />
-          {legend}
+          {legendBelow ? legend : null}
         </div>
       );
     }

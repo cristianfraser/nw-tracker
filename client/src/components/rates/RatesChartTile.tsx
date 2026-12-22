@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { densifyRecordsByCalendarDay, type ChartSparseRow } from "../../chartDensifyTimeSeries";
+import { useLegendPlacement } from "../../chartTheme";
 import { cn } from "../../cn";
 import { currencyFormatInfo, formatPctCompactParts } from "../../format";
 import { useTranslation } from "../../i18n";
@@ -119,7 +120,7 @@ export function RatesChartTile({
   /** What one unit of the series is («CLP per US$1»). */
   note?: string;
   lines: readonly RatesChartLine[];
-  /** Name the lines under the title (a tile with several). */
+  /** Name the lines (a tile with several): under the title, or where the theme places a chart's legend. */
   showLegend?: boolean;
   valueCurrency: string;
   formatValue: (n: number) => string;
@@ -156,6 +157,22 @@ export function RatesChartTile({
   // Whole-unit currencies (pesos) carry more digits on the axis than ones with cents.
   const axisWidth = valueCurrency === "none" ? 62 : currencyFormatInfo(valueCurrency).minorDigits === 0 ? 104 : 78;
   const drawn = lines.filter((l) => l.points.length > 0);
+  const legendBelow = useLegendPlacement() === "below";
+  const legendEl =
+    showLegend && drawn.length > 1 ? (
+      <p className={legendBelow ? cn("muted", styles.note, styles.legend) : "line-chart-legend"}>
+        {drawn.map((l) => (
+          <span key={l.dataKey} className={styles.legendItem}>
+            <i
+              className={cn(styles.legendSwatch, l.strokeDasharray && styles.legendSwatchDashed)}
+              style={{ borderTopColor: l.stroke }}
+              aria-hidden="true"
+            />
+            {l.name ?? l.dataKey}
+          </span>
+        ))}
+      </p>
+    ) : null;
 
   return (
     <section className={loadableClass(loading, "chart-grid__col", styles.tile)} data-rates-series={surfaceId}>
@@ -165,25 +182,12 @@ export function RatesChartTile({
         controls={<SurfaceControls range={prefs.range} onRangeChange={prefs.setRange} />}
       />
       {note ? <p className={cn("muted", styles.note)}>{note}</p> : null}
-      {showLegend && drawn.length > 1 ? (
-        <p className={cn("muted", styles.note, styles.legend)}>
-          {drawn.map((l) => (
-            <span key={l.dataKey} className={styles.legendItem}>
-              <i
-                className={cn(styles.legendSwatch, l.strokeDasharray && styles.legendSwatchDashed)}
-                style={{ borderTopColor: l.stroke }}
-                aria-hidden="true"
-              />
-              {l.name ?? l.dataKey}
-            </span>
-          ))}
-        </p>
-      ) : null}
+      {legendBelow ? legendEl : null}
       {chartData.length === 0 ? (
         <ChartEmptyState loading={loading} message={t("rates.noData")} boxStyle={{ height: "var(--rates-plot-height)" }} />
       ) : (
         <div className={cn("rates-plot", styles.plot)}>
-          <RatesLineChart data={chartData} yAxisWidth={axisWidth} yBand={yBand} formatValue={formatValue} series={drawn} />
+          <RatesLineChart data={chartData} yAxisWidth={axisWidth} yBand={yBand} formatValue={formatValue} series={drawn} legend={legendBelow ? null : legendEl} />
         </div>
       )}
       <RatesRecentList entries={recent} formatValue={formatValue} loading={loading} />

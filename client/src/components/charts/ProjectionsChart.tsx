@@ -1,4 +1,4 @@
-import { CartesianGrid, Line, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Legend, Line, XAxis, YAxis } from "recharts";
 import { AppLineChart } from "./AppLineChart";
 import { ChartEmptyState } from "./ChartEmptyState";
 import { ChartPanelTitleRow } from "./ChartPanelTitleRow";
@@ -12,7 +12,7 @@ import { loadableClass } from "../ui/Loadable";
 import type { ProjectionsChartLine } from "../../types";
 import legendStyles from "./ValuationLineCharts.module.css";
 import styles from "./ProjectionsChart.module.css";
-import { CHART_TICK_TEXT_FILL, chartGridProps, useChartTheme } from "../../chartTheme";
+import { CHART_TICK_TEXT_FILL, chartGridProps, useChartTheme, useLegendPlacement } from "../../chartTheme";
 
 /** Each named line's colour and width; a strategy's rail row draws its swatch from here (`projectionLineStyle`). */
 const PROJECTION_LINE_STYLE: Record<string, { stroke: string; width: number }> = {
@@ -39,8 +39,9 @@ export function projectionLineStyle(dataKey: string): { stroke: string; width: n
 
 /**
  * The /projections chart: history, the accumulation to retirement and the three drawdown
- * strategies, over constant USD reference levels (thin, dotted). Its legend is HTML under the
- * plot and names the lines the rail does not: the strategies are named by their rail rows.
+ * strategies, over constant USD reference levels (thin, dotted). Its legend is HTML, under the plot
+ * or where the theme places it, and names the lines the rail does not: the strategies are named by
+ * their rail rows.
  */
 export function ProjectionsChart({
   title,
@@ -64,6 +65,7 @@ export function ProjectionsChart({
   useChartTheme(); // the axis gutter and tick sizes follow the theme
   const { t } = useTranslation();
   const compactAxis = useIsNarrowViewport();
+  const legendBelow = useLegendPlacement() === "below";
   const namedLines = lines.filter((l) => l.milestone == null);
   const strategyLineKeySet = new Set(strategyLineKeys);
   const milestoneLines = lines.flatMap((l) => (l.milestone ? [{ dataKey: l.dataKey, level: l.milestone }] : []));
@@ -84,6 +86,30 @@ export function ProjectionsChart({
       </div>
     );
   }
+  const legendEl = (
+    <ul className={cn("line-chart-legend", legendStyles.legend, styles.legend)}>
+      {namedLines
+        .filter((l) => !strategyLineKeySet.has(l.dataKey))
+        .map((l) => (
+          <LegendItem
+            key={l.dataKey}
+            stroke={projectionLineStyle(l.dataKey).stroke}
+            dash={l.valueSeriesType === "reference" ? "6 4" : undefined}
+            name={lineName(l.dataKey)}
+          />
+        ))}
+      {levelCurrency != null ? (
+        <LegendItem
+          stroke={MILESTONE_STROKE}
+          dash="2 4"
+          name={t("projections.lines.milestones", {
+            from: formatCompactMoney(Math.min(...levels), levelCurrency),
+            to: formatCompactMoney(Math.max(...levels), levelCurrency),
+          })}
+        />
+      ) : null}
+    </ul>
+  );
   return (
     <div className="chart-grid__col">
       <ChartPanelTitleRow title={title} titleAs="h2" />
@@ -96,6 +122,7 @@ export function ProjectionsChart({
           }}
         >
           <CartesianGrid {...chartGridProps("var(--border)", 1)} />
+          {legendBelow ? null : <Legend content={() => legendEl} />}
           <XAxis
             dataKey="as_of_date"
             tick={PROJECTIONS_TICK_STYLE}
@@ -133,28 +160,7 @@ export function ProjectionsChart({
           ))}
         </AppLineChart>
       </div>
-      <ul className={cn("line-chart-legend", legendStyles.legend, styles.legend)}>
-        {namedLines
-          .filter((l) => !strategyLineKeySet.has(l.dataKey))
-          .map((l) => (
-            <LegendItem
-              key={l.dataKey}
-              stroke={projectionLineStyle(l.dataKey).stroke}
-              dash={l.valueSeriesType === "reference" ? "6 4" : undefined}
-              name={lineName(l.dataKey)}
-            />
-          ))}
-        {levelCurrency != null ? (
-          <LegendItem
-            stroke={MILESTONE_STROKE}
-            dash="2 4"
-            name={t("projections.lines.milestones", {
-              from: formatCompactMoney(Math.min(...levels), levelCurrency),
-              to: formatCompactMoney(Math.max(...levels), levelCurrency),
-            })}
-          />
-        ) : null}
-      </ul>
+      {legendBelow ? legendEl : null}
     </div>
   );
 }

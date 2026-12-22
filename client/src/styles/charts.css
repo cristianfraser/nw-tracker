@@ -147,6 +147,48 @@
   border: var(--chart-legend-border, 0 solid var(--border));
 }
 
+/* A legend the theme places over the plot (`--chart-legend-placement`, PlacedLegend.tsx): its entries,
+   whatever draws them, one per row in a corner box and a wrapping row in a strip. */
+.chart-legend-placed {
+  box-sizing: border-box;
+  padding: var(--chart-legend-padding, var(--space-2) var(--space-4));
+  background: var(--chart-legend-bg, var(--surface));
+}
+
+.chart-legend-placed > .line-chart-legend.line-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 var(--space-7);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--chart-legend-font-size, 12px);
+  color: var(--chart-legend-text, var(--muted, #94a3b8));
+}
+
+.chart-legend-placed--inside > .line-chart-legend.line-chart-legend {
+  flex-flow: column;
+  align-items: flex-start;
+}
+
+.chart-legend-placed > .line-chart-legend > * {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  white-space: nowrap;
+}
+
+/* Each of Recharts' own entries ends in a 10px margin. */
+.chart-legend-placed--inside:has(> .recharts-default-legend) {
+  padding-right: 0;
+}
+
+/* The pointer on the legend is not on the plot under it. */
+.recharts-wrapper:has(.chart-legend-placed:hover) :is(.line-chart-tooltip-dock, .line-chart-horizontal-guide, .recharts-tooltip-cursor, .recharts-active-dot) {
+  visibility: hidden;
+}
+
 /* A legend's or a list's colour square. */
 .chart-swatch {
   border: var(--chart-swatch-border, 0 solid var(--border));

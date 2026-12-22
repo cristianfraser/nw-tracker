@@ -1,4 +1,4 @@
-import { CartesianGrid, Line, ReferenceLine, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Legend, Line, ReferenceLine, XAxis, YAxis } from "recharts";
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import i18n from "../../i18n";
 import { formatMoney } from "../../format";
@@ -54,7 +54,7 @@ import {
 } from "./ChartTooltip";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 import { useStructuralValue } from "../../useStructuralValue";
-import { CHART_TICK_LINE_STROKE, chartGridProps, useChartTheme } from "../../chartTheme";
+import { CHART_TICK_LINE_STROKE, chartGridProps, useChartTheme, useLegendPlacement } from "../../chartTheme";
 import { TOOLTIP_FONT_SIZE, TOOLTIP_TEXT, TOOLTIP_TEXT_MUTED, TOOLTIP_TEXT_VALUE } from "./ChartTooltip";
 
 function numericCell(v: unknown): number {
@@ -483,6 +483,7 @@ export function LineChartPanel({
     [block, includeAccumulatedLines, trimLeadingInactive]
   );
   const compactAxis = useIsNarrowViewport();
+  const legendBelow = useLegendPlacement() === "below";
   // Global range clip (M/Y views; daily payloads arrive range-sized from the server). When the
   // clip removes leading history, the zero anchors are skipped — a left-edge dive to 0 would
   // misread as "the account started here".
@@ -629,6 +630,9 @@ export function LineChartPanel({
       ? null
       : (visibleSeries.find((x) => x.dataKey === highlightedKey)?.colorIndex ?? null);
 
+  const legendEl = hideLegend ? null : (
+    <InteractiveLegend series={visibleSeries} focusColorIndex={focusColorIndex} onHighlight={setHighlightedKey} />
+  );
   const chartMargin = RECHARTS_MONEY_CHART_MARGIN;
   const athEl =
     athPlacement && thickSeriesForAth
@@ -643,7 +647,7 @@ export function LineChartPanel({
   return (
     <div className={loadableClass(loading, "chart-grid__col")}>
       {title ? <ChartPanelTitleRow title={title} titleAs={titleAs} controls={controls} /> : null}
-      {/* The legend is HTML under the plot, never measured by Recharts: Recharts reads a legend's
+      {/* Below the plot (the default placement) the legend is HTML under it, never measured by Recharts: Recharts reads a legend's
           size from its on-screen box, which a transform (the demo's tilted About preview) shrinks,
           and kept that size until the legend next changed — the plot came out taller tilted and
           shrank after the move. The plot area takes what the legend leaves, by layout. */}
@@ -682,6 +686,7 @@ export function LineChartPanel({
           }}
         >
             <CartesianGrid {...chartGridProps("#334155", 0.35)} />
+            {legendBelow || legendEl == null ? null : <Legend content={() => legendEl} />}
             {yScale.showZeroReference ? (
               <ReferenceLine y={0} stroke={AXIS_LINE_STROKE} strokeWidth={1} zIndex={UNDER_SERIES_Z_INDEX} />
             ) : null}
@@ -801,9 +806,7 @@ export function LineChartPanel({
             })()}
         </AppLineChart>
         </div>
-        {hideLegend ? null : (
-          <InteractiveLegend series={visibleSeries} focusColorIndex={focusColorIndex} onHighlight={setHighlightedKey} />
-        )}
+        {legendBelow ? legendEl : null}
       </div>
     </div>
   );

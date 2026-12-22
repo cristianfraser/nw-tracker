@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { ChartEmptyState } from "./ChartEmptyState";
 import { loadableClass } from "../ui/Loadable";
 import { Bar, Legend, Line, ReferenceLine, XAxis, YAxis } from "recharts";
@@ -23,8 +23,18 @@ import {
 } from "./chartLayout";
 import { UNDER_SERIES_Z_INDEX } from "./chartZIndex";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
-import { CHART_TICK_LINE_STROKE, seriesTotalColor, useChartTheme } from "../../chartTheme";
+import { CHART_TICK_LINE_STROKE, seriesTotalColor, useChartTheme, useLegendPlacement } from "../../chartTheme";
 
+/** The legend's layout under the plot; placed elsewhere, its entries follow the placement (charts.css). */
+const LEGEND_ROW_STYLE: CSSProperties = {
+  display: "flex",
+  flexWrap: "wrap",
+  justifyContent: "center",
+  gap: "var(--space-3) var(--space-7)",
+  paddingTop: "var(--space-4)",
+  fontSize: "var(--chart-legend-font-size, 12px)",
+  color: "var(--chart-legend-text, var(--muted, #94a3b8))",
+};
 const TOTAL_LINE_STROKE = seriesTotalColor("#e2e8f0");
 /** Row key carrying the sum of the series the legend leaves shown (tooltip only). */
 const SHOWN_TOTAL_KEY = "__shown_total";
@@ -95,6 +105,7 @@ export function StackedExpensesChart({
   useChartTheme(); // the axis gutter and tick sizes follow the theme
   const { t } = useTranslation();
   const compactAxis = useIsNarrowViewport();
+  const legendBelow = useLegendPlacement() === "below";
   const styleRadioName = useId();
   const [chartStyle, setChartStyle] = useState<ExpenseChartStyle>("stacked_bar");
   const [hiddenLegendKeys, setHiddenLegendKeys] = useState<Set<string>>(() => new Set());
@@ -288,17 +299,7 @@ export function StackedExpensesChart({
           <Legend
             itemSorter={null}
             content={() => (
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  justifyContent: "center",
-                  gap: "var(--space-3) var(--space-7)",
-                  paddingTop: "var(--space-4)",
-                  fontSize: "var(--chart-legend-font-size, 12px)",
-                  color: "var(--chart-legend-text, var(--muted, #94a3b8))",
-                }}
-              >
+              <div {...(legendBelow ? { style: LEGEND_ROW_STYLE } : { className: "line-chart-legend" })}>
                 {legend.map((entry) => {
                   const hidden = hiddenLegendKeys.has(entry.key);
                   return (

@@ -11,6 +11,7 @@ import { CHART_ENTRANCE_MS, ChartEntranceClockContext, entranceFrameProps } from
 import { useChartStyle } from "./chartStyle";
 import { RoughChartDefs, roughGrainFilterId, roughGridProps, roughModeFor, roughSeed } from "./roughShapes";
 import { RoughAxisLines, injectRoughShapes, roughAxisSides, useRoughShapeCache } from "./roughChartInjection";
+import { usePlacedLegend } from "./PlacedLegend";
 import { chartGridProps, useChartTheme } from "../../chartTheme";
 
 /** Side-by-side bars drawn per category, and what the wrapper needs to space them. */
@@ -92,6 +93,7 @@ function SizedAppComposedChart({
     () => (rough ? injectRoughShapes(children, rough, grainFilterId, roughShapes) : children),
     [children, rough, grainFilterId, roughShapes]
   );
+  const placed = usePlacedLegend(series);
   const axisSides = useMemo(() => (rough?.extras ? roughAxisSides(children) : []), [children, rough]);
   const chartMargin = margin ?? RECHARTS_MONEY_CHART_MARGIN;
   const categoryCount = data?.length ?? 0;
@@ -125,7 +127,7 @@ function SizedAppComposedChart({
       ) : null}
       {tooltip ? appTooltipElement(tooltip) : null}
       {rough ? <RoughChartDefs mode={rough} grainFilterId={grainFilterId} /> : null}
-      {series}
+      {placed}
       {axisSides.length ? <RoughAxisLines sides={axisSides} seed={roughSeed("axis", rough?.seedSalt)} multiStroke={rough?.multiStrokeExtras ?? true} /> : null}
     </ComposedChart>
   );

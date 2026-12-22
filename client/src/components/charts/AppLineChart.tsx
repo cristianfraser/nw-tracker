@@ -19,6 +19,7 @@ import { RoughChartDefs, roughGrainFilterId, roughModeFor, roughSeed } from "./r
 import { RoughAxisLines, injectRoughShapes, roughAxisSides, useRoughShapeCache } from "./roughChartInjection";
 import { useChartTheme } from "../../chartTheme";
 import { PlotAreaBox } from "./chartBands";
+import { usePlacedLegend } from "./PlacedLegend";
 
 function tailClipKeySet(tailClippedKeys: ReadonlySet<string> | readonly string[] | null | undefined): Set<string> {
   if (tailClippedKeys == null) return new Set();
@@ -93,6 +94,7 @@ export function AppLineChart({
     // The hand-drawn chart styles (roughShapes.tsx): every series drawn by rough.js; `plain` never clones.
     return rough ? injectRoughShapes(clipped, rough, grainFilterId, roughShapes) : clipped;
   }, [children, clipSet, rough, grainFilterId, roughShapes]);
+  const placed = usePlacedLegend(mappedChildren);
   const axisSides = useMemo(() => (rough?.extras ? roughAxisSides(children) : []), [children, rough]);
   const { ref, width, height } = useElementSize<HTMLDivElement>();
   const frame = entranceFrameProps(entrance.phase, entranceMs);
@@ -104,7 +106,7 @@ export function AppLineChart({
           {plotBox ? <PlotAreaBox /> : null}
           {tooltip ? appTooltipElement(tooltip) : null}
           {rough ? <RoughChartDefs mode={rough} grainFilterId={grainFilterId} /> : null}
-          {mappedChildren}
+          {placed}
           {entrance.afterEntranceShown ? afterEntrance : null}
           {axisSides.length ? <RoughAxisLines sides={axisSides} seed={roughSeed("axis", rough?.seedSalt)} multiStroke={rough?.multiStrokeExtras ?? true} /> : null}
         </LineChart>
