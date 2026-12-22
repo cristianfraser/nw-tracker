@@ -6,16 +6,27 @@ const keys = ["a", "b", "c"];
 const rows = (last: Record<string, number | null>) => [{ net: 1, a: 1, b: 1, c: 1 }, last];
 
 describe("nearestReferenceKey", () => {
-  it("picks the line closest to the anchor's last value among the visible ones", () => {
+  it("picks the line closest to the anchor's last value", () => {
     expect(nearestReferenceKey(rows({ net: 260, a: 50, b: 250, c: 400 }), "net", keys, [0, 500])).toBe("b");
   });
 
-  it("takes the second nearest when the nearest is outside the domain", () => {
-    expect(nearestReferenceKey(rows({ net: 480, a: 100, b: 250, c: 510 }), "net", keys, [0, 500])).toBe("b");
+  it("keeps a line that was in view for most of the window and ends just above the axis", () => {
+    // In pesos: the level wiggles with the dollar and its last value tops the axis.
+    const pesos = [
+      { net: 300, a: 250, b: 470 },
+      { net: 420, a: 250, b: 495 },
+      { net: 467, a: 254, b: 508 },
+    ];
+    expect(nearestReferenceKey(pesos, "net", ["a", "b"], [0, 500])).toBe("b");
+  });
+
+  it("takes the second nearest when the nearest is nowhere inside the domain", () => {
+    const above = [{ net: 400, b: 250, c: 510 }, { net: 480, b: 250, c: 520 }];
+    expect(nearestReferenceKey(above, "net", ["b", "c"], [0, 500])).toBe("b");
   });
 
   it("picks none when no line is inside the domain", () => {
-    expect(nearestReferenceKey(rows({ net: 10, a: 50, b: 250, c: 400 }), "net", keys, [0, 20])).toBeNull();
+    expect(nearestReferenceKey(rows({ net: 10, a: 50, b: 250, c: 400 }), "net", keys, [2, 20])).toBeNull();
   });
 
   it("breaks a tie toward the lower line, whatever the order", () => {
