@@ -1,5 +1,13 @@
 import { CartesianGrid, Legend, Line, ReferenceLine, XAxis, YAxis } from "recharts";
-import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import i18n from "../../i18n";
 import { formatMoney } from "../../format";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
@@ -382,8 +390,12 @@ function InteractiveLegend({
   series: ResolvedLineSeriesItem[];
   /** When set, legend item and lines with this `colorIndex` stay bright (value + aportes for same account). */
   focusColorIndex: number | null;
-  onHighlight: (dataKey: string | null) => void;
+  onHighlight: Dispatch<SetStateAction<string | null>>;
 }) {
+  // A legend gone from under the pointer or the focus gets no leave or blur.
+  useEffect(() => () => onHighlight(null), [onHighlight]);
+  // Gives up this entry's highlight only: a press on another entry blurs this one after that one lit.
+  const release = (dataKey: string) => onHighlight((current) => (current === dataKey ? null : current));
   // Faint references (USD milestones) stay out of the legend: they are context, named in the tooltip.
   const visible = series.filter((s) => !s.isDeposit && !s.isFaintReference);
   // Hand-drawn chart styles: the swatch is a squiggle in the chart's pen.
@@ -407,6 +419,11 @@ function InteractiveLegend({
             key={s.dataKey}
             type="button"
             onPointerEnter={() => onHighlight(s.dataKey)}
+            // The entry clears its own highlight: a legend placed over the plot is left without
+            // leaving the chart box.
+            onPointerLeave={() => release(s.dataKey)}
+            onPointerCancel={() => release(s.dataKey)}
+            onBlur={() => release(s.dataKey)}
             style={{ opacity: faded ? DIM_LEGEND_OPACITY : 1 }}
           >
             <svg width={18} height={10} aria-hidden className={styles.legendSwatch}>
@@ -731,7 +748,9 @@ export function LineChartPanel({
                     if (e && highlightOffKeyHeld(e)) return;
                     setHighlightedKey(s.dataKey);
                   }}
-                  onMouseLeave={(_curve, e) => {
+                  // Pointer, not mouse: a mouseleave fires after the next element's pointerenter,
+                  // and would clear the highlight a legend entry over the plot had just set.
+                  onPointerLeave={(_curve, e) => {
                     if (e) {
                       clearLineHighlightUnlessMovingToHitLine(e, () => setHighlightedKey(null));
                     } else {
