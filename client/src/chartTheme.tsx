@@ -8,7 +8,7 @@
  *
  * No Recharts import: `chartLayout.ts` is imported by eager UI.
  */
-import { useSyncExternalStore } from "react";
+import { numberToken, oneOf, themeStore, type TraitReader } from "./themeTraits";
 
 export type ChartCurve = "smooth" | "linear" | "step";
 
@@ -29,21 +29,8 @@ export type ChartTheme = {
   tooltipPlacement: "follow";
 };
 
-function oneOf<T extends string>(name: string, raw: string, values: readonly T[]): T {
-  if (raw === "") return values[0]!;
-  if ((values as readonly string[]).includes(raw)) return raw as T;
-  throw new Error(`chartTheme: ${name} is «${raw}», expected one of ${values.join(", ")}`);
-}
-
-function numberToken(name: string, raw: string, unit: "px" | ""): number | null {
-  if (raw === "") return null;
-  const n = Number(unit && raw.endsWith(unit) ? raw.slice(0, -unit.length) : raw);
-  if (!Number.isFinite(n)) throw new Error(`chartTheme: ${name} is «${raw}», expected a number${unit && ` of ${unit}`}`);
-  return n;
-}
-
 /** The theme from a custom property reader (the root element's computed style). */
-export function readChartTheme(get: (name: string) => string): ChartTheme {
+export function readChartTheme(get: TraitReader): ChartTheme {
   const read = (name: string) => get(name).trim();
   return {
     fontSize: numberToken("--chart-font-size", read("--chart-font-size"), "px"),
@@ -58,46 +45,13 @@ export function readChartTheme(get: (name: string) => string): ChartTheme {
   };
 }
 
-/** Outside a browser (unit tests): the theme with no token set. */
-const UNSET_THEME = readChartTheme(() => "");
-
-let cached: { key: string; theme: ChartTheme } | null = null;
-let fontEpoch = 0;
+const chartThemeStore = themeStore(readChartTheme, { remeasureOnFonts: true });
 
 /** The current theme. The same object until `<html data-theme>` changes or a web font arrives. */
-export function getChartTheme(): ChartTheme {
-  if (typeof document === "undefined" || typeof getComputedStyle === "undefined") return UNSET_THEME;
-  const key = `${document.documentElement.dataset.theme ?? ""}|${fontEpoch}`;
-  if (cached?.key !== key) {
-    const style = getComputedStyle(document.documentElement);
-    cached = { key, theme: readChartTheme((name) => style.getPropertyValue(name)) };
-  }
-  return cached.theme;
-}
-
-const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((l) => l());
-
-if (typeof document !== "undefined") {
-  if (typeof MutationObserver !== "undefined") {
-    new MutationObserver(notify).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  }
-  // Text measured before a web font arrived was measured in the fallback: measure again.
-  document.fonts?.addEventListener("loadingdone", () => {
-    fontEpoch += 1;
-    notify();
-  });
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+export const getChartTheme = chartThemeStore.get;
 
 /** {@link getChartTheme}, rendering again on a theme change. Every chart that draws calls it. */
-export function useChartTheme(): ChartTheme {
-  return useSyncExternalStore(subscribe, getChartTheme, () => UNSET_THEME);
-}
+export const useChartTheme = chartThemeStore.use;
 
 /** The theme's size for text a chart draws at `px` (11 and up is the normal size, below it small). */
 export function chartFontSize(px: number, theme: ChartTheme = getChartTheme()): number {
