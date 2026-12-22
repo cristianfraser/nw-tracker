@@ -10,4 +10,7 @@
  */
 :root[data-theme="win95"] {
   color-scheme: light;
+  --font-sans: "NW Win95 Sans", Tahoma, Arial, sans-serif;
+  --font-figures: "NW Win95 Figures", "NW Win95 Sans", "NW Win95 Mono", "Courier New", monospace;
+  --font-mono: "NW Win95 Mono", "NW Win95 Sans", "Courier New", monospace;
 }

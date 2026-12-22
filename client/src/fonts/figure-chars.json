@@ -1,0 +1,49 @@
+{
+  "digitWidth": [
+    {"codePoint": "U+0030", "char": "0", "emits": "every formatted number and date (format.ts, formatDateLabel.ts)"},
+    {"codePoint": "U+0031", "char": "1", "emits": "every formatted number and date (format.ts, formatDateLabel.ts)"},
+    {"codePoint": "U+0032", "char": "2", "emits": "every formatted number and date (format.ts, formatDateLabel.ts)"},
+    {"codePoint": "U+0033", "char": "3", "emits": "every formatted number and date (format.ts, formatDateLabel.ts)"},
+    {"codePoint": "U+0034", "char": "4", "emits": "every formatted number and date (format.ts, formatDateLabel.ts)"},
+    {"codePoint": "U+0035", "char": "5", "emits": "every formatted number and date (format.ts, formatDateLabel.ts)"},
+    {"codePoint": "U+0036", "char": "6", "emits": "every formatted number and date (format.ts, formatDateLabel.ts)"},
+    {"codePoint": "U+0037", "char": "7", "emits": "every formatted number and date (format.ts, formatDateLabel.ts)"},
+    {"codePoint": "U+0038", "char": "8", "emits": "every formatted number and date (format.ts, formatDateLabel.ts)"},
+    {"codePoint": "U+0039", "char": "9", "emits": "every formatted number and date (format.ts, formatDateLabel.ts)"},
+    {"codePoint": "U+002B", "char": "+", "emits": "signed changes and flows"},
+    {"codePoint": "U+002D", "char": "-", "emits": "negative amounts and percentages, ISO dates"},
+    {"codePoint": "U+2212", "char": "−", "emits": "minus written by hand: checking statement, position glance, deltas"},
+    {"codePoint": "U+0028", "char": "(", "emits": "accounting negatives «($2M)»"},
+    {"codePoint": "U+0029", "char": ")", "emits": "accounting negatives «($2M)»"},
+    {"codePoint": "U+0025", "char": "%", "emits": "percentages (format.ts)"},
+    {"codePoint": "U+002F", "char": "/", "emits": "per-unit prices («/kg») and counts («3/5»)"},
+    {"codePoint": "U+0024", "char": "$", "emits": "pesos and every qualified dollar (US$, HK$, R$)"},
+    {"codePoint": "U+00A3", "char": "£", "emits": "gbp amounts"},
+    {"codePoint": "U+00A5", "char": "¥", "emits": "jpy and cny amounts"},
+    {"codePoint": "U+20AC", "char": "€", "emits": "eur amounts"},
+    {"codePoint": "U+20A9", "char": "₩", "emits": "krw amounts"}
+  ],
+  "separatorWidth": [
+    {"codePoint": "U+002E", "char": ".", "emits": "decimal or thousands separator (display preference)"},
+    {"codePoint": "U+002C", "char": ",", "emits": "decimal or thousands separator (display preference)"},
+    {"codePoint": "U+003A", "char": ":", "emits": "clock times, «label: value» in tooltips"},
+    {"codePoint": "U+0020", "char": " ", "emits": "between an amount and its unit or symbol («CHF 1», dates)"},
+    {"codePoint": "U+00A0", "char": "\u00a0", "emits": "no-break space before a trailing unit («1,00 UF») and in blank placeholders"}
+  ],
+  "present": [
+    {"codePoint": "U+00B7", "char": "·", "emits": "joins of figures and labels"},
+    {"codePoint": "U+00D7", "char": "×", "emits": "quantity × price, multiples"},
+    {"codePoint": "U+0394", "char": "Δ", "emits": "change series names"},
+    {"codePoint": "U+2014", "char": "—", "emits": "missing value"},
+    {"codePoint": "U+2190", "char": "←", "emits": "transfer direction"},
+    {"codePoint": "U+2192", "char": "→", "emits": "transfer direction, date ranges"},
+    {"codePoint": "U+2191", "char": "↑", "emits": "trend marks"},
+    {"codePoint": "U+2193", "char": "↓", "emits": "trend marks"},
+    {"codePoint": "U+2248", "char": "≈", "emits": "estimated amounts"},
+    {"codePoint": "U+25B2", "char": "▲", "emits": "rise, sort order"},
+    {"codePoint": "U+25B4", "char": "▴", "emits": "small rise"},
+    {"codePoint": "U+25BC", "char": "▼", "emits": "fall, sort order"},
+    {"codePoint": "U+25BE", "char": "▾", "emits": "small fall, open rows"},
+    {"codePoint": "U+25C6", "char": "◆", "emits": "no change"}
+  ]
+}

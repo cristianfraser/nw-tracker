@@ -189,7 +189,10 @@
   --chip-up-bg: #0d3520;
   --chip-down-text: #d43a45;
   --chip-down-bg: #39181b;
-  /* Numbers: card values, tables, chart axis labels. */
+  /* Figures: card values, tables, chart axis labels. A theme's stack draws the characters of
+     `fonts/figure-chars.json` on one digit width (`fonts/figureCoverage.test.ts`). */
+  --font-figures: "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, monospace;
+  /* Text that needs every character the same width: code, logs, diffs, identifiers in columns. */
   --font-mono: "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, monospace;
   /* Text: the page's font (also a short amount's unit letter, apart from its mono digits). */
   --font-sans: "DM Sans", "DM Sans Fallback", system-ui, sans-serif;
