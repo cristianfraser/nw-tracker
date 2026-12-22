@@ -2366,6 +2366,7 @@
         "dividend_payout": "Dividendo",
         "savings_earnings": "Interés / rentabilidad",
         "cash_fee": "Comisión",
+        "cash_fee_provisional": "Comisión provisional",
         "other": "Otro",
         "option_sell_open": "Venta de opción (apertura)",
         "option_buy_open": "Compra de opción (apertura)",

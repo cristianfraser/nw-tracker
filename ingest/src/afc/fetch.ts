@@ -280,7 +280,7 @@ async function readAndSend(run: SiteRun, opts: AfcFetchOptions, rut: string, cla
     failed = true;
   }
 
-  // The stated balance, report only.
+  // The stated balance: compared, and the commission it shows booked as provisional.
   const portada = home.portada;
   run.begin("balance-send");
   try {
@@ -303,6 +303,7 @@ async function readAndSend(run: SiteRun, opts: AfcFetchOptions, rut: string, cla
           `; last credited month ${portada?.fechaUltimaCotizacion?.slice(0, 7) ?? "—"} (ledger ${d.ledger_last_contribution_month ?? "—"})`
       );
     }
+    if (d.provisional_fee) log(`AFC commission: ${d.provisional_fee.cuotas} cuotas (${d.provisional_fee.amount_clp} CLP) booked as provisional until the next cartola`);
     for (const v of d.verdicts) {
       if (v.status === "ok") continue;
       log(`AFC ${v.check}: differs by ${v.diff} (read ${v.streak} in a row${v.notified ? ", notified" : ""})`);

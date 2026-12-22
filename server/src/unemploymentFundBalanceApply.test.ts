@@ -1,8 +1,13 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { unemploymentFundBalanceKind } from "nw-tracker-contracts";
 import { AFC_CIC_SERIES_KEY } from "./afcCicSeries.js";
+import { applyUnemploymentFundDocuments } from "./afcCertImport.js";
 import { leafAssetGroupIdForKindSlug } from "./assetGroupTree.js";
 import { db } from "./db.js";
+import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
+import { listAccountMovementsForApi } from "./accountMovementsApi.js";
+import { deleteMovements } from "./movementWrites.js";
+import { provisionalFeeMovementIds } from "./unemploymentFundProvisionalFees.js";
 import {
   AFC_CUOTAS_BAND_REL,
   afcSaldoPriceDay,
@@ -65,6 +70,7 @@ beforeAll(() => {
 });
 
 afterEach(() => {
+  deleteMovements([...provisionalFeeMovementIds()]);
   db.prepare(`DELETE FROM unemployment_fund_reads WHERE account_id = ?`).run(accountId);
   db.prepare(`DELETE FROM app_messages WHERE condition_key IN (?, ?)`).run(
     unemploymentFundConditionKey("cuotas", accountId),
@@ -112,5 +118,86 @@ describe("applyUnemploymentFundBalance verdicts", () => {
     expect(verdict(read("2097-06-02", null, "1990-03"), "contribution_month")).toMatchObject({ streak: 2, notified: true });
     expect(openCount("contribution_month")).toBe(1);
     expect(openCount("cuotas")).toBe(0);
+  });
+});
+
+describe("the AFC's commission, booked as provisional", () => {
+  // Reads of Tuesday 06-04, Wednesday 06-05 and Thursday 06-06, priced on 05-31, 06-03 and 06-04.
+  const FEE = 0.02;
+  const ledger = () => Math.round(afpCuotasCumulativeThroughDate(accountId, "2097-06-30") * 10_000) / 10_000;
+  const pesos = (cuotas: number) => Math.round(cuotas * PX);
+
+  it("books what two reads priced on different days agree on, once, and shows it as provisional", () => {
+    const first = read("2097-06-04", pesos(CUOTAS - FEE));
+    expect(first.provisional_fee).toBeNull();
+    expect(read("2097-06-04", pesos(CUOTAS - FEE)).provisional_fee).toBeNull(); // the same price day proves nothing more
+    const second = read("2097-06-05", pesos(CUOTAS - FEE));
+    expect(second.provisional_fee).toMatchObject({ cuotas: FEE, amount_clp: FEE * PX });
+    expect(ledger()).toBe(CUOTAS - FEE);
+    const row = listAccountMovementsForApi(accountId).find((m) => m.id === second.provisional_fee!.movement_id)!;
+    expect(row).toMatchObject({ occurred_on: "2097-05-31", flow_type: "cash_fee", flow_type_name: { key: "cash_fee_provisional" }, money_direction: "out" });
+    expect(read("2097-06-06", pesos(CUOTAS - FEE)).provisional_fee).toBeNull();
+    // The check still counts the ledger without it.
+    expect(verdict(read("2097-06-06", pesos(CUOTAS - FEE)), "cuotas")).toMatchObject({ status: "ok", app: CUOTAS });
+  });
+
+  it("books nothing when the reads disagree, the AFC is above the ledger, or its month is not the ledger's", () => {
+    read("2097-06-04", pesos(CUOTAS));
+    expect(read("2097-06-05", pesos(CUOTAS - FEE)).provisional_fee).toBeNull();
+    db.prepare(`DELETE FROM unemployment_fund_reads WHERE account_id = ?`).run(accountId);
+    read("2097-06-04", pesos(CUOTAS + FEE));
+    expect(read("2097-06-05", pesos(CUOTAS + FEE)).provisional_fee).toBeNull();
+    db.prepare(`DELETE FROM unemployment_fund_reads WHERE account_id = ?`).run(accountId);
+    read("2097-06-04", pesos(CUOTAS - FEE), "1990-02");
+    expect(read("2097-06-05", pesos(CUOTAS - FEE), "1990-02").provisional_fee).toBeNull();
+    expect(ledger()).toBe(CUOTAS);
+  });
+
+  it("never exceeds the check's band in total: past it nothing is booked and the check notifies", () => {
+    const band = CUOTAS * AFC_CUOTAS_BAND_REL;
+    read("2097-06-04", pesos(CUOTAS - band * 0.8));
+    expect(read("2097-06-05", pesos(CUOTAS - band * 0.8)).provisional_fee).not.toBeNull();
+    const beyond = pesos(CUOTAS - band * 1.2);
+    expect(verdict(read("2097-06-05", beyond), "cuotas")).toMatchObject({ status: "mismatch", streak: 1 });
+    const last = read("2097-06-06", beyond);
+    expect(last.provisional_fee).toBeNull();
+    expect(verdict(last, "cuotas")).toMatchObject({ status: "mismatch", notified: true });
+    expect(ledger()).toBe(CUOTAS - band * 0.8);
+  });
+
+  it("a cartola deletes the rows through its closing and keeps the later ones", () => {
+    read("2097-06-04", pesos(CUOTAS - FEE));
+    read("2097-06-05", pesos(CUOTAS - FEE)); // dated 05-31
+    read("2097-06-05", pesos(CUOTAS - 2 * FEE));
+    read("2097-06-06", pesos(CUOTAS - 2 * FEE)); // dated 06-03
+    expect(ledger()).toBe(CUOTAS - 2 * FEE);
+    // The cartola states 0,03 cuotas of commission through its closing; 06-03's step stays on top.
+    applyUnemploymentFundDocuments({
+      provider: "afc",
+      certificate: { legs: [], total: 0 },
+      statements: [
+        {
+          period_from: "2097-05-29",
+          period_to: "2097-05-31",
+          opening: { date: "2097-05-29", balance: pesos(CUOTAS) },
+          contributions: 0,
+          other_income: 0,
+          gain: 0,
+          total_income: 0,
+          commissions: 120,
+          other_outflows: 0,
+          account_use: 0,
+          total_outflows: 120,
+          closing: { date: "2097-05-31", balance: pesos(CUOTAS - 0.03) },
+          detail: [],
+        },
+      ],
+    });
+    const fees = listAccountMovementsForApi(accountId).filter((m) => m.flow_type === "cash_fee");
+    expect(fees.map((m) => [m.occurred_on, m.units_delta, m.flow_type_name.key])).toEqual([
+      ["2097-06-03", -FEE, "cash_fee_provisional"],
+      ["2097-05-31", -0.03, "cash_fee"],
+    ]);
+    deleteMovements(fees.map((m) => m.id));
   });
 });

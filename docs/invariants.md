@@ -71,7 +71,7 @@ lists the places with the same shape found on 2026-12-15.
 | AFP stated value | every AFP read | app value = UNO pesos to 1 peso | UNO home balance | fail step | no | `pensionAccountCertificatesApply.ts` |
 | AFC documents | `import:afc-cert` | cartola identity; certificate cotizaciones = cartola's | AFC PDFs | refuse | cotizaciones + true-ups | `afcCertImport.ts` |
 | AFC contribution overdue | nightly from the 14th | the month's contribution is credited | AFC certificate | fail step when overdue | no | `ingestRunPolicy.ts` |
-| AFC balance | nightly read | app value vs AFC saldo | AFC home | **report** (stored, no notification) | no | `unemploymentFundBalanceApply.ts` |
+| AFC balance | nightly read | ledger cuotas = AFC saldo ÷ valor cuota, within 0,25 %; same credited month | AFC home | notified after two reads | books the commission as provisional | `unemploymentFundBalanceApply.ts` |
 | Payslip recompute | every payslip read | AFP, health, AFC, tax recompute to the printed lines | law + Previred parameters | report («Revisión») | no | `payslipChecks.ts` |
 | Payslip sums | parse | lines = totals; haberes − descuentos = líquido | the payslip | fail | no | `parse-payroll-liquidaciones.py` |
 | Payslip deposit | payslip import | each payslip pairs one deposit | checking | exit 1 | links | `payslipsApply.ts` |

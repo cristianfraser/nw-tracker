@@ -362,7 +362,9 @@ paths:
 - **`unemployment_fund.balance`: the stated balance against the app's** (`unemploymentFundBalanceApply.ts`). It is
   compared in cuotas, at the valor cuota of two Chilean business days before the read: the page prices it there and
   states no date.
-  - The fund charges its commission in cuotas between cartolas, so a small gap is normal (`AFC_CUOTAS_BAND_REL`).
+  - The fund charges its commission in cuotas between cartolas. A gap two reads agree on is booked as a provisional
+    `cash_fee` (`unemploymentFundProvisionalFees.ts`), and the next cartola deletes the rows through its closing. The
+    check counts the ledger without them, so they never hide a gap past `AFC_CUOTAS_BAND_REL`.
   - A difference is a verdict, notified when it stands two reads, never a step failure. The home page's occasional 500
     is an unavailable balance, never 0.
   - The read runs from the 14th until the month's contribution is in (`decideAfcFetch`), and on a night a cartola was

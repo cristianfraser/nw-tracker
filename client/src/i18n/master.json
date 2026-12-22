@@ -7166,6 +7166,7 @@
         "dividend_payout": { "en": "Dividend", "es": "Dividendo" },
         "savings_earnings": { "en": "Interest / returns", "es": "Interés / rentabilidad" },
         "cash_fee": { "en": "Fee", "es": "Comisión" },
+        "cash_fee_provisional": { "en": "Provisional fee", "es": "Comisión provisional" },
         "other": { "en": "Other", "es": "Otro" },
         "option_sell_open": { "en": "Option sold to open", "es": "Venta de opción (apertura)" },
         "option_buy_open": { "en": "Option bought to open", "es": "Compra de opción (apertura)" },
