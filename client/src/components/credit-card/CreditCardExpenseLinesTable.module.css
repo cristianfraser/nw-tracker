@@ -110,6 +110,7 @@
 }
 
 .origin {
+  position: relative;
   grid-area: origin;
   align-self: start;
   display: grid;
@@ -201,6 +202,11 @@
 .direction {
   width: var(--row-icon);
   height: var(--row-icon);
+}
+
+/* The cell is the icon itself here, so the «needs action» dot sits over its corner, half outside. */
+.rowWithDirection > .origin {
+  --needs-action-inset: -4px;
 }
 
 .rowWithDirection > .origin > .originIcon {
@@ -450,11 +456,10 @@
 }
 
 /* Something the row waits on the user for (a refund to confirm, a cuota count, a branch): first
-   in the panel, on its own strip. */
+   in the panel, in its own box. */
 .panelAsk {
   padding: 0.4rem 0.55rem;
   border: 1px solid var(--border);
-  border-left: 2px solid var(--accent);
   border-radius: var(--card-radius);
   background: var(--surface);
 }

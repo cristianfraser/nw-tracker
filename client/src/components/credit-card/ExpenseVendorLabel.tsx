@@ -243,7 +243,12 @@ export function ExpenseVendorPanelLink({ linkLabel }: { linkLabel: ExpenseVendor
   );
 }
 
-/** The ⋯ button that opens a row's extras, with a red corner dot when the row waits on the user. */
+/** The red dot of a row that waits on the user, on the corner of its positioned parent. */
+export function NeedsActionDot() {
+  return <span className={styles.needsActionBadge} aria-hidden />;
+}
+
+/** The ⋯ button that opens a row's extras, with a red corner dot when the row waits on the user and has no origin icon to carry it. */
 export function ExpenseRowMoreButton({
   expanded,
   needsAction,
@@ -277,7 +282,7 @@ export function ExpenseRowMoreButton({
         onClick={onClick}
       >
         <MoreIcon size={16} />
-        {needsAction ? <span className={styles.needsActionBadge} aria-hidden /> : null}
+        {needsAction ? <NeedsActionDot /> : null}
       </button>
     </Tooltip>
   );

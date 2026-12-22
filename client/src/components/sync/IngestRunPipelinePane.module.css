@@ -575,8 +575,7 @@ button.annRow:hover {
   list-style: none;
   margin: 0 0.75rem 0.55rem 2.15rem;
   padding: 0.4rem 0.6rem;
-  border: 1px solid var(--border);
-  border-left: 2px solid var(--negative);
+  border: 1px solid color-mix(in srgb, var(--negative) 45%, var(--border));
   border-radius: 4px;
   background: #0c1016;
   font-family: var(--font-mono);
@@ -587,7 +586,7 @@ button.annRow:hover {
   overflow-wrap: anywhere;
 }
 .linesNotice {
-  border-left-color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
 }
 @container run-pipeline (max-width: 46rem) {
   .lines {
@@ -647,15 +646,6 @@ button.annRow:hover {
 .jlLine .jobDur {
   margin-left: auto;
 }
-.jl_failed > .jlLine {
-  box-shadow: inset 2px 0 0 var(--negative);
-}
-.jl_timed_out > .jlLine {
-  box-shadow: inset 2px 0 0 var(--run-warn);
-}
-.jl_running > .jlLine {
-  box-shadow: inset 2px 0 0 var(--accent);
-}
 .jl_blocked .jobName,
 .jl_skipped .jobName,
 .jl_idle .jobName {
@@ -684,7 +674,7 @@ button.annRow:hover {
   color: var(--muted);
 }
 .stepSkipped .lines {
-  border-left-color: var(--border);
+  border-color: var(--border);
 }
 
 /* A whole line: it does not give on a press (base.css). */

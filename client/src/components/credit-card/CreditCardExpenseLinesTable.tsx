@@ -32,6 +32,7 @@ import { ArrowDownRightIcon, ArrowLeftRightIcon, ReturnArrowIcon } from "../icon
 import { ExpenseLinePiecesDialog } from "./ExpenseLinePiecesDialog";
 import {
   ExpenseRowMoreButton,
+  NeedsActionDot,
   ExpenseVendorLabel,
   ExpenseVendorPanelLink,
   Joined,
@@ -998,7 +999,10 @@ function ExpenseLineRow({
       {hideOrigin ? null : (
       <div className={styles.origin}>
         <span className={styles.originIcon}>
-          <ExpenseOriginIcon origin={ln.origin} />
+          <ExpenseOriginIcon
+            origin={ln.origin}
+            notice={needsAction ? t("expenses.creditCard.lineRow.needsAction") : undefined}
+          />
         </span>
         {canSelect ? (
           <input
@@ -1009,6 +1013,8 @@ function ExpenseLineRow({
             onChange={() => selection.toggleLine(ln)}
           />
         ) : null}
+        {/* Beside the icon, not in it: the dot stays while the checkbox takes the icon's place. */}
+        {needsAction ? <NeedsActionDot /> : null}
       </div>
       )}
       {flow && !hideOrigin ? <MoneyDirectionIcon flow={flow} /> : null}
@@ -1043,7 +1049,7 @@ function ExpenseLineRow({
         {hasPanel ? (
           <ExpenseRowMoreButton
             expanded={expanded}
-            needsAction={needsAction}
+            needsAction={needsAction && hideOrigin}
             ariaLabel={t("expenses.creditCard.lineRow.moreAria", { merchant })}
             needsActionTitle={t("expenses.creditCard.lineRow.needsAction")}
             onClick={onToggleExpanded}

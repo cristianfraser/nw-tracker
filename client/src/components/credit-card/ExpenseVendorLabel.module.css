@@ -112,11 +112,13 @@
   visibility: visible;
 }
 
-/* The row waits on the user (e.g. how many cuotas): a red dot on the ⋯ button's corner. */
+/* The row waits on the user (e.g. how many cuotas): a red dot on the corner of the row's origin
+   icon, or of the ⋯ button where the row has no icon. --needs-action-inset: how far in from the corner. */
 .needsActionBadge {
   position: absolute;
-  top: 1px;
-  right: 1px;
+  top: var(--needs-action-inset, 1px);
+  right: var(--needs-action-inset, 1px);
+  pointer-events: none;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;

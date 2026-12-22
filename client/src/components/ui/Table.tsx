@@ -213,7 +213,7 @@ export type TableProps = {
   showMoreLabel?: string;
   showLessLabel?: string;
   tableStyle?: CSSProperties;
-  /** Extra class on `<table>` (e.g. `mortgage-sheet`, `hierarchy-nav-table`). */
+  /** Extra class on `<table>`. */
   tableClassName?: string;
   wrapClassName?: string;
   wrapStyle?: CSSProperties;

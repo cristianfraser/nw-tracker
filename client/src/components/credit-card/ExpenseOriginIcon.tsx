@@ -37,13 +37,27 @@ export function useExpenseOriginLabel(): (origin: ExpenseLineOrigin) => string {
   };
 }
 
-/** An icon per origin kind (card, bank account, hand-entered, payslip); the account on hover / tap. */
-export function ExpenseOriginIcon({ origin }: { origin: ExpenseLineOrigin }) {
+/**
+ * An icon per origin kind (card, bank account, hand-entered, payslip); the account on hover / tap,
+ * with `notice` (what the row's red dot means) under it.
+ */
+export function ExpenseOriginIcon({ origin, notice }: { origin: ExpenseLineOrigin; notice?: string }) {
   const label = useExpenseOriginLabel()(origin);
   const Icon = ICON[origin.kind];
   return (
-    <Tooltip content={label}>
-      <TooltipIconButton aria-label={label}>
+    <Tooltip
+      content={
+        notice ? (
+          <>
+            <div>{label}</div>
+            <div className="muted">{notice}</div>
+          </>
+        ) : (
+          label
+        )
+      }
+    >
+      <TooltipIconButton aria-label={notice ? `${label} · ${notice}` : label}>
         <Icon size={16} />
       </TooltipIconButton>
     </Tooltip>

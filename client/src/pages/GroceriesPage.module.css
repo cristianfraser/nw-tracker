@@ -93,7 +93,6 @@
   gap: 0.6rem;
   min-width: 0;
   padding: 0.35rem 0 0.6rem 0.75rem;
-  border-left: 2px solid var(--accent-dim);
   white-space: normal;
 }
 
@@ -116,7 +115,6 @@
 .items {
   max-width: 36rem;
   padding: 0.2rem 0 0.4rem 0.75rem;
-  border-left: 2px solid var(--border);
   white-space: normal;
 }
 
