@@ -7,6 +7,7 @@
  * Labels are developer-facing English, not i18n copy.
  */
 import { breakUiMode, setBreakUiMode, type BreakUiMode } from "./breakUiWorstCase";
+import { mountTokenLab, SPACING_GROUP } from "./dev/spacingLab";
 import { queryClient } from "./queryClient";
 
 type DevTool =
@@ -17,7 +18,8 @@ type DevTool =
       current: () => string;
       select: (value: string) => void;
     }
-  | { kind: "action"; label: string; run: () => void };
+  | { kind: "action"; label: string; run: () => void }
+  | { kind: "custom"; render: () => HTMLElement };
 
 const OPEN_STORAGE_KEY = "nw-tracker.dev.panelOpen";
 
@@ -42,6 +44,7 @@ const TOOLS: readonly DevTool[] = [
     label: "Refetch every query",
     run: () => void queryClient.invalidateQueries(),
   },
+  { kind: "custom", render: () => mountTokenLab(SPACING_GROUP) },
 ];
 
 const PANEL_CSS = `
@@ -49,7 +52,7 @@ const PANEL_CSS = `
 [data-dev-panel] button{font:inherit;color:inherit;cursor:pointer;border:0}
 [data-dev-panel] .dp-pill{padding:3px 9px;border-radius:999px;background:#111;color:#fff;font-weight:600;letter-spacing:.04em;opacity:.55}
 [data-dev-panel] .dp-pill:hover,[data-dev-panel][data-open] .dp-pill{opacity:1}
-[data-dev-panel] .dp-body{display:none;margin-bottom:6px;padding:8px;min-width:200px;border-radius:8px;background:#fafafa;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+[data-dev-panel] .dp-body{display:none;margin-bottom:6px;padding:8px;min-width:200px;max-height:calc(100vh - 56px);overflow:auto;border-radius:8px;background:#fafafa;box-shadow:0 2px 10px rgba(0,0,0,.25)}
 [data-dev-panel][data-open] .dp-body{display:grid;gap:8px}
 [data-dev-panel] .dp-label{font-size:11px;color:#666;margin-bottom:3px}
 [data-dev-panel] .dp-seg{display:flex;gap:2px;padding:2px;border-radius:999px;background:#e5e5e5}
@@ -68,6 +71,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
 }
 
 function renderTool(tool: DevTool): HTMLElement {
+  if (tool.kind === "custom") return tool.render();
   if (tool.kind === "action") {
     const button = el("button", "dp-action", tool.label);
     button.type = "button";
