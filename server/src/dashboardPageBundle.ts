@@ -14,8 +14,7 @@ import { withUpcomingIncoming } from "./calendar/upcomingIncoming.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { buildLatestMovementsWithOrder, LATEST_MOVEMENTS_MAX_LIMIT } from "./latestMovements.js";
 import { recordLatestMovementOrder } from "./latestMovementOrderLog.js";
-
-
+import { loopTurn } from "./loopTurn.js";
 
 export type DashboardPageBundle = Awaited<ReturnType<typeof buildDashboardPageBundleInner>>;
 
@@ -32,11 +31,8 @@ export function buildDashboardPageBundle(unit: TsUnit): Promise<DashboardPageBun
   return getAggregationCached(cacheKeyDashboardPageBundle(unit), () => buildDashboardPageBundleInner(unit));
 }
 
-/** Let queued I/O (a request, a health check) run before the next heavy piece. */
-const nextMacrotask = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
-
 /**
- * The pieces run one after another with a macrotask between them: each is synchronous work on
+ * The pieces run one after another with a {@link loopTurn} between them: each is synchronous work on
  * the one thread, and chained as microtasks they would hold the event loop for the whole
  * bundle (a cold build takes many seconds — long enough for a host's health check to fail).
  *
@@ -49,38 +45,38 @@ async function buildDashboardPageBundleInner(unit: TsUnit) {
   // The inputs first, in pieces: the account rows and the series below then find them cached.
   await buildRequestInputs(HOME_BUNDLE_INPUTS, unit);
   const dash = await timeHeavyAsync(HeavyWork.dashboardPayload, () => buildDashboardPagePayload(unit));
-  await nextMacrotask();
+  await loopTurn();
   const tsRaw = withPortfolioGroupIndex(() =>
     timeHeavy(HeavyWork.dashboardValuationTimeseries, () =>
       attachNetWorthAth(attachColorsToValuationPayload(getDashboardValuationTimeseries(unit)), unit)
     )
   );
-  await nextMacrotask();
+  await loopTurn();
   // The class P/L combo, from the inversiones consolidation.
   const inversionesPerf = withPortfolioGroupIndex(() =>
     timeHeavy(HeavyWork.groupMonthlyPerformance, () => buildInversionesPerfMonthly(unit))
   );
-  await nextMacrotask();
+  await loopTurn();
   const today = chileCalendarTodayYmd();
   // Read inside the incoming part's build too, so that entry links this one's inputs and drops
   // with it.
   const cachedUpcoming = () =>
     getAggregationCached(cacheKeyDashboardBundlePart("upcoming", unit, today), () => buildUpcomingPayments(today, unit));
   withPortfolioGroupIndex(() => cachedUpcoming());
-  await nextMacrotask();
+  await loopTurn();
   // Every rate pair a conversion into the unit walks (`rates.ts`), from each held currency. Without
   // the conversion warnings: a build raises them only for what it converts itself, so on cached
   // inputs the list would say which entries happened to be missing, not what the rates lack.
   const fxCoverage = withPortfolioGroupIndex(() =>
     getAggregationCached(cacheKeyDashboardBundlePart("fx_coverage", unit, today), () => buildFxCoverage(unit))
   );
-  await nextMacrotask();
+  await loopTurn();
   const upcomingWithIncoming = withPortfolioGroupIndex(() =>
     getAggregationCached(cacheKeyDashboardBundlePart("upcoming", unit, `${today}|incoming`), () =>
       withUpcomingIncoming(cachedUpcoming(), today, unit)
     )
   );
-  await nextMacrotask();
+  await loopTurn();
   // «Últimos movimientos», the whole window the tile scrolls through: in this bundle, so the
   // list, «Upcoming» and the strip always show one state of the data (a payment, the bill it
   // settles and the balance it moves change on the page together). Its own entry: it reads no

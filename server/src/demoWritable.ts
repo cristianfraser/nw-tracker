@@ -19,6 +19,7 @@ import {
   type TableRestore,
 } from "./demoRestore.js";
 import { demoWriteAllowedByPolicy } from "./demoWritePolicy.js";
+import { loopTurn } from "./loopTurn.js";
 import { noteWorkEnded } from "./stallWork.js";
 import { requestContext } from "./requestContext.js";
 
@@ -160,8 +161,6 @@ export function resetDemoDatabaseToPristine(
 /** How many times the read-only diff is redone when a write lands in its gaps, before one go. */
 const RESET_DIFF_TRIES = 3;
 
-const yieldToLoop = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
-
 /**
  * The same restore without holding the event loop: the rows that differ are found table by table,
  * read-only, giving the loop back after each table (the largest, ~36 000 rows, is ~50 ms on a
@@ -197,13 +196,13 @@ export async function resetDemoDatabaseToPristineInPieces(
         const restores: TableRestore[] = [];
         for (const table of schema.tables) {
           if (kept.has(table)) continue;
-          await yieldToLoop();
+          await loopTurn();
           const stepAt = performance.now();
           const r = diffTable(database, schema, table);
           if (performance.now() - stepAt >= 20) noteWorkEnded(`demo reset diff ${table}`, stepAt);
           if (r) restores.push(r);
         }
-        await yieldToLoop();
+        await loopTurn();
         if (writeCount() === writesBefore) {
           const writeAt = performance.now();
           const written = applyRestore(database, schema, restores, kept);

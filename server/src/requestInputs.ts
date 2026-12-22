@@ -6,6 +6,7 @@ import { warmGroupDailyPct, warmGroupMemberDailyValues } from "./dailyPctSeries.
 import { warmDashboardAccountRows } from "./dashboardAccounts.js";
 import { cachedFlowsIncome } from "./flowsOverview.js";
 import { warmFlowsExpenseLines } from "./flowsMortgageCarrying.js";
+import { loopTurn } from "./loopTurn.js";
 import { warmNetWorthAllTimeHigh } from "./netWorthAllTimeHigh.js";
 import { rentabilidadGroupSlugs } from "./rentabilidadDailyWarm.js";
 import type { TsUnit } from "./rates.js";
@@ -45,7 +46,7 @@ export const HOME_GROUP_SLUG = "net_worth";
 const MAX_ROUNDS_MS = 90_000;
 
 /**
- * Gives the event loop back for one macrotask whenever the work has held it {@link WARM_SLICE_MS}.
+ * Gives the event loop back ({@link loopTurn}) whenever the work has held it {@link WARM_SLICE_MS}.
  * Unlike `warmSlicer` it never waits for the API to go quiet: a request is waiting for this work.
  */
 function requestSlicer(): WarmSlicer {
@@ -53,7 +54,7 @@ function requestSlicer(): WarmSlicer {
   const due = () => performance.now() - since >= WARM_SLICE_MS;
   const slicer = async () => {
     if (!due()) return;
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await loopTurn();
     since = performance.now();
   };
   return Object.assign(slicer, { due });
@@ -116,7 +117,7 @@ let lastTurn: Promise<void> = Promise.resolve();
  * its end, and their synchronous builders would otherwise run back to back in one stretch.
  */
 function builderTurn(): Promise<void> {
-  lastTurn = lastTurn.then(() => new Promise<void>((resolve) => setImmediate(resolve)));
+  lastTurn = lastTurn.then(loopTurn);
   return lastTurn;
 }
 

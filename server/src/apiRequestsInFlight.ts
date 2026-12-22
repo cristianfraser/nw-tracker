@@ -1,4 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
+import { loopTurn } from "./loopTurn.js";
 import { requestContext, type RequestKind } from "./requestContext.js";
 
 /**
@@ -112,15 +113,15 @@ function waitForRequestDoneOr(ms: number): Promise<void> {
 
 /**
  * Resolves once no (fresh) request is in flight and none finished within the settle window; at
- * once when nothing has been requested lately. Always yields one macrotask first, so a request
- * already queued on a socket is accepted and counted before the check.
+ * once when nothing has been requested lately. Always gives the loop back first ({@link loopTurn}), so the
+ * requests already queued on their sockets are accepted and counted before the check.
  */
 export async function whenNoApiRequestsInFlight(opts: WhenNoApiRequestsInFlightOptions = {}): Promise<void> {
   const settleMs = opts.settleMs ?? API_IN_FLIGHT_SETTLE_MS;
   const staleMs = opts.staleMs ?? API_IN_FLIGHT_STALE_MS;
   const maxWaitMs = opts.maxWaitMs ?? API_IN_FLIGHT_MAX_WAIT_MS;
   const begin = nowMs();
-  await new Promise<void>((resolve) => setImmediate(resolve));
+  await loopTurn();
   for (;;) {
     const t = nowMs();
     const leftOfMax = begin + maxWaitMs - t;
@@ -150,7 +151,7 @@ export const WARM_SLICE_MS = 40;
 /**
  * A yield point for background work split into pieces: called between pieces, it resolves at once
  * while the work has held the event loop less than `budgetMs` since the last yield, and otherwise
- * gives the loop back — one macrotask at least (a health check is answered), and until no API
+ * gives the loop back — a {@link loopTurn} at least (a health check is answered), and until no API
  * request is in flight ({@link whenNoApiRequestsInFlight}). Only for work no request awaits: a
  * request waiting on it would wait behind other requests too.
  */

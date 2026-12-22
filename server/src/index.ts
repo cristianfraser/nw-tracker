@@ -29,6 +29,7 @@ import { startCacheCanaryJob, stopCacheCanaryChild } from "./cacheCanary.js";
 import { startDashboardCacheWarmer } from "./dashboardCacheWarmer.js";
 import { startMarketSessionEdges } from "./marketSessionEdges.js";
 import { ensureCacheFresh } from "./cacheRegistry.js";
+import { watchLoopArrivals } from "./loopTurn.js";
 import { runAsOwnWrite } from "./liveQuotesStamp.js";
 import { startDbBackupScheduler } from "./dbBackupScheduler.js";
 import { startLateDocumentCheck } from "./lateDocuments.js";
@@ -216,6 +217,9 @@ const server = app.listen(PORT, HOST, () => {
   startRuntimeErrorsSweep();
   if (usageLogEnabled()) startUsageLogFlusher();
 });
+
+// A yield between pieces of long work lasts until the queued connections are in (loopTurn.ts).
+watchLoopArrivals(server);
 
 // Idle connections outlive the proxy in front (Render's router, a reverse proxy at home): Node's
 // 5 s default closes a connection the proxy is about to reuse, which the visitor sees as a 502.
