@@ -380,8 +380,9 @@
   color: var(--stale);
 }
 
-/* The trailing column's title is a select that reads as the title: same size and colour, no box,
-   a small chevron after the text; the focus ring is the global one. */
+/* Each column's title is a select that reads as the title: same size and colour, no box,
+   a small chevron after the text; the focus ring is the global one. The month in progress has one
+   fixed choice, so its select is disabled, in the browser's dimmer drawing. */
 .periodSelect {
   appearance: none;
   margin: 0;
@@ -394,6 +395,10 @@
   cursor: pointer;
 }
 
-.periodSelect:hover {
+.periodSelect:hover:not(:disabled) {
   color: var(--text);
+}
+
+.periodSelect:disabled {
+  cursor: default;
 }
