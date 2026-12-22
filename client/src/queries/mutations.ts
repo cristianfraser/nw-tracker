@@ -15,6 +15,7 @@ import {
   expenseLineMatchesPurchaseKey,
   expenseLineMatchesPurchaseBigGroupPatch,
 } from "../ccExpenseLineBuckets";
+import type { DashboardBundle } from "./fetchers";
 import { queryKeys } from "./keys";
 import { invalidateResources, resources } from "./resources";
 
@@ -30,6 +31,8 @@ type WithDayLines = { days: { lines: FlowCcExpenseLineRow[] }[] };
 const LINE_QUERIES: QueryFilters = { queryKey: queryKeys.flowsExpensesLinesAll() };
 /** Every cached spent line list (lines by day). */
 const SPENT_LINE_QUERIES: QueryFilters = { queryKey: queryKeys.flowsExpensesSpentLinesAll() };
+/** Every cached home bundle («Últimos movimientos» draws the same expense rows). */
+const HOME_BUNDLE_QUERIES: QueryFilters = { queryKey: queryKeys.dashboardAll() };
 /** The caches holding the big-group catalog. */
 const BIG_GROUP_CATALOG_QUERIES: readonly QueryFilters[] = [
   LINE_QUERIES,
@@ -70,23 +73,39 @@ const patchByDay = (patch: LinesPatch) => (old: WithDayLines): WithDayLines => (
   days: old.days.map((d) => ({ ...d, lines: patch(d.lines) })),
 });
 
+/** The home bundle with its expense rows patched; the rest keeps its identity, so only that tile draws again. */
+export const patchHomeRows = (patch: LinesPatch) => (old: DashboardBundle): DashboardBundle => {
+  const latest = old.latestMovements;
+  if (!latest) return old;
+  const rows = latest.rows.map((r) => {
+    if (r.kind !== "expense") return r;
+    const [line] = patch([r.line]);
+    if (!line) throw new Error("a line patch dropped its line");
+    return line === r.line ? r : { ...r, line };
+  });
+  return { ...old, latestMovements: { ...latest, rows } };
+};
+
 /**
- * An optimistic line patch on every cached list: the flat lists (a facturación, a big group …) and
- * the Expenses page's lists by day. Returns the snapshot to restore on a failed write.
+ * An optimistic line patch on every cached list: the flat lists (a facturación, a big group …), the
+ * Expenses page's lists by day and the home page's «Últimos movimientos». A patch reads one line at
+ * a time, never its neighbours. Returns the snapshot to restore on a failed write.
  */
 async function patchLineLists(queryClient: QueryClient, patch: LinesPatch): Promise<QueriesSnapshot> {
-  // The two query sets are disjoint key prefixes, so their cancel-and-patch steps are independent.
-  const [flat, byDay] = await Promise.all([
+  // The query sets are disjoint key prefixes, so their cancel-and-patch steps are independent.
+  const [flat, byDay, home] = await Promise.all([
     patchQueries<WithLines>(queryClient, [LINE_QUERIES], patchFlat(patch)),
     patchQueries<WithDayLines>(queryClient, [SPENT_LINE_QUERIES], patchByDay(patch)),
+    patchQueries<DashboardBundle>(queryClient, [HOME_BUNDLE_QUERIES], patchHomeRows(patch)),
   ]);
-  return [...flat, ...byDay];
+  return [...flat, ...byDay, ...home];
 }
 
 /** {@link patchLineLists} without the snapshot (the server's answer applied after the write). */
 function setLineLists(queryClient: QueryClient, patch: LinesPatch): void {
   setQueries<WithLines>(queryClient, [LINE_QUERIES], patchFlat(patch));
   setQueries<WithDayLines>(queryClient, [SPENT_LINE_QUERIES], patchByDay(patch));
+  setQueries<DashboardBundle>(queryClient, [HOME_BUNDLE_QUERIES], patchHomeRows(patch));
 }
 
 /** Every line of every cached list (to find the edited line's anchor). */
@@ -95,7 +114,10 @@ function cachedLines(queryClient: QueryClient): FlowCcExpenseLineRow[][] {
   const byDay = queryClient
     .getQueriesData<WithDayLines>(SPENT_LINE_QUERIES)
     .flatMap(([, d]) => (d ? d.days.map((day) => day.lines) : []));
-  return [...flat, ...byDay];
+  const home = queryClient
+    .getQueriesData<DashboardBundle>(HOME_BUNDLE_QUERIES)
+    .map(([, d]) => (d?.latestMovements?.rows ?? []).flatMap((r) => (r.kind === "expense" ? [r.line] : [])));
+  return [...flat, ...byDay, ...home];
 }
 
 function restoreQueries(queryClient: QueryClient, previous: QueriesSnapshot | undefined): void {
@@ -194,6 +216,7 @@ export function usePatchCcExpenseLineCategoryMutation() {
         unique: vars.unique,
         ...(vars.category_slug ? { category_slug: vars.category_slug } : {}),
         ...(vars.clear_category ? { clear_category: true } : {}),
+        ...(vars.rule_link ? { rule_link: vars.rule_link } : {}),
       }),
     onMutate: async (vars) => {
       // One anchor for every list: a sibling line of the purchase may sit in a list the edited

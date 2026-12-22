@@ -467,6 +467,26 @@ function upsertExpenseDepositLink(row: ExpenseDepositLinkRow): void {
   ).run(...targetParams(at), counterpart, ...figures);
 }
 
+/** Whether a deposit link is on file under one of a purchase's keys, or under the own key of one of its card lines. */
+export function anyDepositLinkOnPurchase(purchaseKeys: readonly string[], statementLineIds: readonly number[]): boolean {
+  return (
+    db
+      .prepare(
+        `SELECT 1 FROM ${EXPENSE_DEPOSIT_LINKS_SQL} edl
+         WHERE edl.purchase_key IN (SELECT value FROM json_each(@keys))
+            OR edl.purchase_key IN (
+              SELECT @prefix || csl.parser_row_id FROM cc_statement_lines csl
+              WHERE csl.id IN (SELECT value FROM json_each(@lineIds)))
+         LIMIT 1`
+      )
+      .get({
+        keys: JSON.stringify(purchaseKeys),
+        lineIds: JSON.stringify(statementLineIds),
+        prefix: EXPENSE_KEY_PREFIXES.line_pr,
+      }) != null
+  );
+}
+
 function clearAutoExpenseDepositLinks(): void {
   db.prepare(`DELETE FROM flow_links WHERE kind = 'funded_deposit' AND link_source = 'auto'`).run();
 }

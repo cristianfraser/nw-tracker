@@ -1261,6 +1261,7 @@ export function ccPlanCategoryTarget(purchaseId: number): ExpenseCategoryTargetF
     throw new InputError("merchant and contract details required to classify manual installment");
   }
   return {
+    source: "cc",
     accountId: pr.account_id,
     merchantKey: normalizeCcExpenseMerchantKey(pr.merchant),
     purchaseKey,
@@ -1285,6 +1286,7 @@ export function ccExpenseLineCategoryTarget(statementLineId: number): ExpenseCat
     )
     .get(statementLineId) as { origin: string | null; card: string | null } | undefined;
   return {
+    source: "cc",
     accountId: belong.account_id,
     merchantKey: normalizeCcExpenseMerchantKey(belong.merchant),
     purchaseKey,
@@ -1298,6 +1300,7 @@ export function ccExpenseLineCategoryTarget(statementLineId: number): ExpenseCat
 
 /** What a category change needs to know of its line (`expenseAssignmentWrites.ts` `ExpenseCategoryTarget`). */
 export type ExpenseCategoryTargetFacts = {
+  source: "cc" | "checking";
   accountId: number;
   merchantKey: string;
   purchaseKey: string;

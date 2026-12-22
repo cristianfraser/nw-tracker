@@ -187,6 +187,7 @@ export function checkingGastosMovementCategoryTarget(movementId: number): Expens
   const purchaseKey = checkingGastosMovementPurchaseKey(movementId);
   const depositKey = checkingGastosMovementPurchaseKey(movementId, "deposit");
   return {
+    source: "checking",
     accountId: belong.account_id,
     merchantKey: belong.merchant_key ?? "",
     purchaseKey,

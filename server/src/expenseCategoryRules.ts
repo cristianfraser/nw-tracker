@@ -160,6 +160,12 @@ export function hasGeneralRule(rawMerchant: string): boolean {
   return vendorRuleKeyCandidates(rawMerchant, loadVendorCatalog()).some((v) => sel.get(v) != null);
 }
 
+/** Whether any general rule that reaches the merchant files it under `slug`. */
+export function generalRuleFilesUnder(rawMerchant: string, slug: string): boolean {
+  const { general, catalog } = loadExpenseCategoryRules();
+  return vendorRuleKeyCandidates(rawMerchant, catalog).some((v) => general.get(v) === slug);
+}
+
 /** The category id of the first general rule that reaches the merchant, or null. */
 export function generalRuleCategoryIdReaching(rawMerchant: string): number | null {
   const sel = db.prepare(`SELECT category_id FROM expense_category_rules WHERE vendor = ? AND link_kind = ''`);

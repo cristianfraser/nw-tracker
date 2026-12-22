@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   applyCcExpenseLineCategoryPatch,
   applyCcExpenseLineCategoryPatchFromServer,
+  patchHomeRows,
 } from "./mutations";
-import type { FlowsExpenseLinesResponse } from "../types";
+import type { DashboardBundle } from "./fetchers";
+import type { FlowsExpenseLinesResponse, LatestMovementRow } from "../types";
 
 function sampleData(): FlowsExpenseLinesResponse {
   return {
@@ -146,5 +148,28 @@ describe("applyCcExpenseLineCategoryPatch", () => {
     expect(lineAt(next, 0).category_slug).toBe("fun");
     expect(lineAt(next, 1).category_unique).toBe(true);
     expect(lineAt(next, 2).category_unique).toBe(false);
+  });
+});
+
+describe("patchHomeRows", () => {
+  const side = { direction: "out" } as LatestMovementRow;
+  const bundle = (rows: LatestMovementRow[]) => ({ dash: {}, latestMovements: { rows } }) as unknown as DashboardBundle;
+
+  it("patches the purchase's row of «Últimos movimientos» and keeps everything else as it is", () => {
+    const line = sampleLine();
+    const edited = { ...side, kind: "expense", on: "2025-05-10", line } as LatestMovementRow;
+    const other = { ...side, kind: "expense", on: "2025-05-09", line: { ...line, statement_line_id: 43, purchase_key: "line-pr:other" } } as LatestMovementRow;
+    const income = { ...side, kind: "income", on: "2025-05-08" } as LatestMovementRow;
+    const before = bundle([edited, other, income]);
+    const after = patchHomeRows((lines) =>
+      applyCcExpenseLineCategoryPatch({ lines }, { lineId: 42, source: "cc", unique: true, category_slug: "food" })!.lines
+    )(before);
+
+    const rows = after.latestMovements!.rows;
+    expect(rows[0]).toMatchObject({ line: { category_slug: "food", category_unique: true } });
+    expect(rows[1]).toBe(other);
+    expect(rows[2]).toBe(income);
+    expect(after.dash).toBe(before.dash);
+    expect(edited).toMatchObject({ line: { category_unique: false } });
   });
 });
