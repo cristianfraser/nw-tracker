@@ -6,6 +6,7 @@ import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import { dbWriteCount } from "./dbWriteCounter.js";
 import { demoVisitorForRequest } from "./demoAnalytics.js";
+import { DEMO_MARKET_TABLES } from "./demoData/demoMarketArtifact.js";
 import { demoMarketAwake } from "./demoMarketActivity.js";
 import { demoModeEnabled } from "./demoModeFlag.js";
 import { demoWriteAllowedByPolicy } from "./demoWritePolicy.js";
@@ -18,7 +19,8 @@ import { requestContext } from "./requestContext.js";
  * visitor gets {@link DEMO_WRITES_PER_VISITOR_PER_DAY} of them a day, and the database goes back to
  * the generated state — a copy saved right after generation — when the demo goes idle and every
  * night at {@link DEMO_NIGHTLY_RESET_HOUR_CHILE}:00 Chile, whenever something was written since
- * the last reset. Personal instances never load any of this.
+ * the last reset. The market the syncs wrote meanwhile stays ({@link DEMO_RESET_KEPT_TABLES}).
+ * Personal instances never load any of this.
  */
 
 export const DEMO_WRITES_PER_VISITOR_PER_DAY = 100;
@@ -177,6 +179,34 @@ type TableRestore = { table: string; deleteRowids: number[]; insertRowids: numbe
 /** The change log is emptied, never copied (see {@link applyRestore}). */
 const CHANGE_LOG_TABLE = "mark_input_changes";
 
+/**
+ * What the market syncs write, left as it is by the server's restore: no visitor can write it, and
+ * taking it back to the build's day makes every source stale again, so the next visitor's wake
+ * syncs them all and rebuilds the pages after each. The AFP sync's spot `valuations` row still goes
+ * back: the generated state has none, and the account's value is cuotas × the kept valor cuota.
+ */
+export const DEMO_RESET_KEPT_TABLES: readonly string[] = [
+  ...DEMO_MARKET_TABLES,
+  "fx_daily_bid_ask",
+  "fx_daily_yahoo_rejected",
+  "live_market_quotes",
+];
+
+const SPLITS_TABLE = "equity_splits";
+
+/**
+ * The tables this restore leaves alone: `keep`, unless a stock split was recorded since the copy. A
+ * split rescales the prices and writes the holders' share movements together, so keeping the prices
+ * while the movements go back would value the old share count at the new price; then all go back.
+ */
+function keptTables(database: SqliteHandle, schema: ResetSchema, keep: readonly string[]): ReadonlySet<string> {
+  if (keep.length === 0) return new Set();
+  for (const t of [...keep, SPLITS_TABLE]) {
+    if (!schema.columns.has(t)) throw new Error(`demo reset: kept table ${t} does not exist`);
+  }
+  return diffTable(database, schema, SPLITS_TABLE) == null ? new Set(keep) : new Set();
+}
+
 function diffTable(database: SqliteHandle, schema: ResetSchema, table: string): TableRestore | null {
   if (table === CHANGE_LOG_TABLE) return null;
   if (schema.withoutRowid.has(table)) return { table, all: true };
@@ -199,14 +229,20 @@ function diffTable(database: SqliteHandle, schema: ResetSchema, table: string): 
  * edits change some hundred rows of ~150 000, and rewriting every table held the hosted demo's
  * event loop 5–12 s on its disk.
  */
-function applyRestore(database: SqliteHandle, schema: ResetSchema, restores: readonly TableRestore[]): number {
+function applyRestore(
+  database: SqliteHandle,
+  schema: ResetSchema,
+  restores: readonly TableRestore[],
+  kept: ReadonlySet<string>
+): number {
   // The change log's ids must keep climbing across the reset: this process remembers the last
   // id it applied (markInputChanges.ts), so a row numbered below it would never reach the caches.
-  const changeLogSeq = schema.hasSequence
-    ? ((database.prepare(`SELECT seq FROM main.sqlite_sequence WHERE name = ?`).get(CHANGE_LOG_TABLE) as
-        | { seq: number }
-        | undefined)?.seq ?? null)
-    : null;
+  // A kept table's sequence stays with its rows.
+  const keptSequences = schema.hasSequence
+    ? (database.prepare(`SELECT name, seq FROM main.sqlite_sequence`).all() as { name: string; seq: number }[]).filter(
+        (r) => r.name === CHANGE_LOG_TABLE || kept.has(r.name)
+      )
+    : [];
   // The refill is a copy, not a write: no trigger may fire on it. A delete trigger (a movement's
   // `flow_movements_ad`) would otherwise remove rows of a table refilled before it — every
   // movement's evidence and the flows it held — and an insert trigger would add rows the copy
@@ -245,9 +281,9 @@ function applyRestore(database: SqliteHandle, schema: ResetSchema, restores: rea
       if (schema.hasSequence) {
         database.exec(`DELETE FROM main.sqlite_sequence`);
         database.exec(`INSERT INTO main.sqlite_sequence SELECT * FROM pristine.sqlite_sequence`);
-        if (changeLogSeq != null) {
-          database.prepare(`DELETE FROM main.sqlite_sequence WHERE name = ?`).run(CHANGE_LOG_TABLE);
-          database.prepare(`INSERT INTO main.sqlite_sequence (name, seq) VALUES (?, ?)`).run(CHANGE_LOG_TABLE, changeLogSeq);
+        for (const k of keptSequences) {
+          database.prepare(`DELETE FROM main.sqlite_sequence WHERE name = ?`).run(k.name);
+          database.prepare(`INSERT INTO main.sqlite_sequence (name, seq) VALUES (?, ?)`).run(k.name, k.seq);
         }
       }
       // The change log describes writes since the copy; every cache is dropped after the reset, so
@@ -279,11 +315,23 @@ function finishReset(startedAt: number, rowsWritten: number): ResetResult {
   return { rowsWritten, ms: performance.now() - startedAt };
 }
 
+/** The whole restore in one go. */
+function restoreInOneGo(database: SqliteHandle, keep: readonly string[]): number {
+  const schema = readResetSchema(database);
+  const kept = keptTables(database, schema, keep);
+  const restores = schema.tables
+    .filter((t) => !kept.has(t))
+    .map((t) => diffTable(database, schema, t))
+    .filter((r) => r != null);
+  return applyRestore(database, schema, restores, kept);
+}
+
 /**
  * Restore every table from the pristine copy in one synchronous transaction, then drop the change
  * log and every cache. Returns null (and does nothing) when nothing was written since the last
  * reset, unless `force`; else the rows it deleted or inserted and its duration. The generator uses
- * it; the server's scheduler uses {@link resetDemoDatabaseToPristineInPieces}.
+ * it, the market included (its passes record splits); the server's scheduler uses
+ * {@link resetDemoDatabaseToPristineInPieces}.
  */
 export function resetDemoDatabaseToPristine(
   opts: { force?: boolean; pristinePath?: string; database?: SqliteHandle } = {}
@@ -291,11 +339,7 @@ export function resetDemoDatabaseToPristine(
   if (!opts.force && !writtenSinceReset) return null;
   const database = opts.database ?? (db as unknown as SqliteHandle);
   const startedAt = performance.now();
-  const rows = withPristineAttached(database, opts.pristinePath ?? demoPristineDbPath(), () => {
-    const schema = readResetSchema(database);
-    const restores = schema.tables.map((t) => diffTable(database, schema, t)).filter((r) => r != null);
-    return applyRestore(database, schema, restores);
-  });
+  const rows = withPristineAttached(database, opts.pristinePath ?? demoPristineDbPath(), () => restoreInOneGo(database, []));
   noteWorkEnded("demo reset", startedAt);
   return finishReset(startedAt, rows);
 }
@@ -311,13 +355,21 @@ const yieldToLoop = (): Promise<void> => new Promise((resolve) => setImmediate(r
  * laptop); then only those rows are written in one short transaction, so no request ever reads a
  * half-restored database. A write in the gaps (this connection's write count moved; every demo
  * write is this process's) finds the diff again, after {@link RESET_DIFF_TRIES} tries in one go.
+ * `keep` names the tables left as they are (see {@link keptTables}).
  */
 export async function resetDemoDatabaseToPristineInPieces(
-  opts: { force?: boolean; pristinePath?: string; database?: SqliteHandle; writeCount?: () => number } = {}
+  opts: {
+    force?: boolean;
+    pristinePath?: string;
+    database?: SqliteHandle;
+    writeCount?: () => number;
+    keep?: readonly string[];
+  } = {}
 ): Promise<ResetResult | null> {
   if (!opts.force && !writtenSinceReset) return null;
   const database = opts.database ?? (db as unknown as SqliteHandle);
   const writeCount = opts.writeCount ?? dbWriteCount;
+  const keep = opts.keep ?? [];
   const pristine = opts.pristinePath ?? demoPristineDbPath();
   const startedAt = performance.now();
   if (!fs.existsSync(pristine)) throw new Error(`demo reset: no pristine copy at ${pristine}`);
@@ -328,8 +380,10 @@ export async function resetDemoDatabaseToPristineInPieces(
       for (let attempt = 0; attempt < RESET_DIFF_TRIES; attempt++) {
         const writesBefore = writeCount();
         const schema = readResetSchema(database);
+        const kept = keptTables(database, schema, keep);
         const restores: TableRestore[] = [];
         for (const table of schema.tables) {
+          if (kept.has(table)) continue;
           await yieldToLoop();
           const stepAt = performance.now();
           const r = diffTable(database, schema, table);
@@ -339,14 +393,12 @@ export async function resetDemoDatabaseToPristineInPieces(
         await yieldToLoop();
         if (writeCount() === writesBefore) {
           const writeAt = performance.now();
-          const written = applyRestore(database, schema, restores);
+          const written = applyRestore(database, schema, restores, kept);
           noteWorkEnded("demo reset write", writeAt);
           return written;
         }
       }
-      const schema = readResetSchema(database);
-      const restores = schema.tables.map((t) => diffTable(database, schema, t)).filter((r) => r != null);
-      return applyRestore(database, schema, restores);
+      return restoreInOneGo(database, keep);
     })();
   } finally {
     database.prepare(`DETACH DATABASE pristine`).run();
@@ -389,7 +441,7 @@ export function startDemoResetScheduler(): void {
     if (due.nightly) nightlyResetDoneFor = clock.ymd;
     if (!due.reset) return;
     resetRunning = true;
-    resetDemoDatabaseToPristineInPieces()
+    resetDemoDatabaseToPristineInPieces({ keep: DEMO_RESET_KEPT_TABLES })
       .then((done) => {
         console.log(
           `demo: database reset to the generated state (${due.nightly ? "nightly" : "idle"}; ` +

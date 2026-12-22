@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import {
+  DEMO_RESET_KEPT_TABLES,
   DEMO_WRITES_PER_VISITOR_PER_DAY,
   demoResetDue,
   demoWriteQuotaMiddleware,
@@ -14,6 +15,7 @@ import {
   saveDemoPristineCopy,
   takeDemoWrite,
 } from "./demoWritable.js";
+import { db } from "./db.js";
 import { assertDemoManualExpenseDescription, demoWriteAllowedByPolicy } from "./demoWritePolicy.js";
 
 afterEach(() => resetDemoWritableStateForTest());
@@ -267,5 +269,64 @@ describe("resetDemoDatabaseToPristine", () => {
       scratch.close();
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  describe("the tables it keeps", () => {
+    const withScratch = async (run: (scratch: Database.Database, reset: () => Promise<unknown>) => Promise<void>) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "demo-pristine-"));
+      const scratch = new Database(path.join(dir, "demo.db"));
+      const pristine = path.join(dir, "demo.db.pristine");
+      try {
+        scratch.exec(`
+          CREATE TABLE prices (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, close REAL NOT NULL);
+          CREATE TABLE equity_splits (ticker TEXT NOT NULL, ex_date TEXT NOT NULL, PRIMARY KEY (ticker, ex_date));
+          CREATE TABLE edits (id INTEGER PRIMARY KEY AUTOINCREMENT, v TEXT NOT NULL);
+          INSERT INTO prices (day, close) VALUES ('2026-01-01', 90);
+          INSERT INTO edits (v) VALUES ('generated');
+        `);
+        saveDemoPristineCopy(pristine, scratch);
+        // A visit: the syncs append a day, a visitor edits.
+        scratch.exec(`
+          INSERT INTO prices (day, close) VALUES ('2026-01-02', 93);
+          INSERT INTO edits (v) VALUES ('visitor');
+        `);
+        await run(scratch, () =>
+          resetDemoDatabaseToPristineInPieces({
+            force: true,
+            pristinePath: pristine,
+            database: scratch,
+            writeCount: () => 0,
+            keep: ["prices"],
+          })
+        );
+      } finally {
+        scratch.close();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    it("takes a visitor's edit back and leaves the synced prices and their sequence", () =>
+      withScratch(async (scratch, reset) => {
+        await reset();
+        expect(scratch.prepare(`SELECT v FROM edits`).pluck().all()).toEqual(["generated"]);
+        expect(scratch.prepare(`SELECT day FROM prices ORDER BY day`).pluck().all()).toEqual(["2026-01-01", "2026-01-02"]);
+        expect(scratch.prepare(`SELECT name, seq FROM sqlite_sequence ORDER BY name`).raw().all()).toEqual([
+          ["edits", 1],
+          ["prices", 2],
+        ]);
+      }));
+
+    it("takes the prices back too once a split was recorded, whose share movements go back", () =>
+      withScratch(async (scratch, reset) => {
+        scratch.exec(`INSERT INTO equity_splits VALUES ('DEMO', '2026-01-02'); UPDATE prices SET close = close / 3;`);
+        await reset();
+        expect(scratch.prepare(`SELECT day, close FROM prices`).raw().all()).toEqual([["2026-01-01", 90]]);
+        expect(scratch.prepare(`SELECT COUNT(*) FROM equity_splits`).pluck().get()).toBe(0);
+      }));
+
+    it("are tables of the app's schema", () => {
+      const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).pluck().all();
+      expect(tables).toEqual(expect.arrayContaining([...DEMO_RESET_KEPT_TABLES, "equity_splits"]));
+    });
   });
 });
