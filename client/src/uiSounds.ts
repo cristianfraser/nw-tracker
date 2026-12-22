@@ -75,13 +75,17 @@ function warmNoise(ctx: BaseAudioContext): void {
 export function schedulePatch(ctx: BaseAudioContext, dest: AudioNode, p: Patch, t0: number): void {
   const bus = ctx.createGain();
   bus.gain.value = p.gain;
-  if (p.lowpass) {
+  // The patch's own filters, between its bus and the output.
+  let out: AudioNode = bus;
+  for (const [type, hz] of [["lowpass", p.lowpass], ["highpass", p.highpass]] as const) {
+    if (!hz) continue;
     const filter = ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = p.lowpass;
-    bus.connect(filter);
-    filter.connect(dest);
-  } else bus.connect(dest);
+    filter.type = type;
+    filter.frequency.value = hz;
+    out.connect(filter);
+    out = filter;
+  }
+  out.connect(dest);
   for (const v of p.voices ?? []) {
     const [attack, decay, sustain, release] = v.env;
     for (const [note, at, length] of v.notes) {
@@ -148,6 +152,11 @@ export type UiSoundHost = {
   enabled: () => boolean;
   hidden: () => boolean;
   framed: () => boolean;
+  /**
+   * Whether the event being handled lets audio start: a mouse press, a click or a typed key does,
+   * a finger going down or a bare modifier does not.
+   */
+  activating: () => boolean;
   now: () => number;
 };
 
@@ -162,6 +171,8 @@ export function createUiSoundEngine(host: UiSoundHost) {
   /** Call from a user gesture: makes the context, or wakes it. */
   function unlock() {
     if (!activeScheme()) return null;
+    // An event that activates nothing would make a context that cannot run.
+    if (!host.activating()) return context;
     if (!context) {
       const ctx = new AudioContext({ latencyHint: "interactive" });
       const master = ctx.createGain();
@@ -201,7 +212,12 @@ export function createUiSoundEngine(host: UiSoundHost) {
     return true;
   }
 
-  return { unlock: () => void unlock(), play };
+  /** Once nothing may sound (the theme or the preference changed): the audio device is let go. */
+  function rest(): void {
+    if (context && !activeScheme()) void context.ctx.suspend();
+  }
+
+  return { unlock: () => void unlock(), play, rest };
 }
 
 const readScheme = themeStore((get) => oneOf("--ui-sounds", get("--ui-sounds"), UI_SOUND_SCHEMES));
@@ -219,20 +235,34 @@ const engine = createUiSoundEngine({
   enabled: () => preference,
   hidden: () => document.hidden,
   framed: () => window.self !== window.top,
+  activating: () => navigator.userActivation?.isActive ?? true,
   now: () => performance.now(),
 });
 
-export const unlockUiSounds = engine.unlock;
-export const playUiSound = engine.play;
+/** A sound is decoration: what fails in it is logged, and never replaces what called it. */
+export function quietly<T>(run: () => T, otherwise: T): T {
+  try {
+    return run();
+  } catch (e) {
+    console.error("UI sound failed", e);
+    return otherwise;
+  }
+}
+
+export const unlockUiSounds = (): void => quietly(engine.unlock, undefined);
+export const restUiSounds = (): void => quietly(engine.rest, undefined);
+export const playUiSound: typeof engine.play = (event, options) => quietly(() => engine.play(event, options), false);
 
 /** For a notice heard once per browser session; the once is spent only when it was heard. */
-export function playUiSoundOncePerSession(event: UiSoundEvent, id: string): void {
-  if (readScheme.get() === "none") return;
-  const key = `nw-tracker.uiSounds.heard.${id}`;
-  try {
-    if (sessionStorage.getItem(key) != null) return;
-    if (playUiSound(event)) sessionStorage.setItem(key, "1");
-  } catch {
-    /* ignore (blocked storage): the notice may sound again */
-  }
+export function playUiSoundOncePerSession(event: UiSoundEvent, id: string, options?: { gesture?: boolean }): void {
+  quietly(() => {
+    if (readScheme.get() === "none") return;
+    const key = `nw-tracker.uiSounds.heard.${id}`;
+    try {
+      if (sessionStorage.getItem(key) != null) return;
+      if (playUiSound(event, options)) sessionStorage.setItem(key, "1");
+    } catch {
+      /* ignore (blocked storage): the notice may sound again */
+    }
+  }, undefined);
 }

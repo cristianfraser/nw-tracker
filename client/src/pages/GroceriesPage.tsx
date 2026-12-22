@@ -360,6 +360,7 @@ export function GroceriesPage() {
       className={styles.name}
       onClick={() => openHistory(p.id)}
       aria-expanded={p.id === historyProductId}
+      data-ui-sound="none"
     >
       {p.name}
       <DisclosureChevron className={cn(styles.chevron, p.id === historyProductId && styles.chevronOpen)} />
@@ -645,7 +646,7 @@ export function GroceriesPage() {
       key: "toggle",
       header: "",
       cell: (r) => (
-        <Button variant="link" onClick={() => toggleReceipt(r.id)} aria-expanded={openReceiptId === r.id}>
+        <Button variant="link" onClick={() => toggleReceipt(r.id)} aria-expanded={openReceiptId === r.id} data-ui-sound="expander">
           {openReceiptId === r.id ? t("groceries.receipts.hideItems") : t("groceries.receipts.showItems")}
         </Button>
       ),

@@ -135,13 +135,17 @@ export class ApiStatusError extends Error {
   }
 }
 
-/** POSTs that only compute (a form's live preview): their failure is no failed write. */
-const COMPUTE_ONLY_PATHS: ReadonlySet<string> = new Set(["/api/income/regimes/simulate"]);
+/**
+ * `computeOnly`: a POST that only works something out (a preview, a dry run). Its failure is no
+ * failed write, so it makes no sound.
+ */
+type ApiRequestInit = RequestInit & { computeOnly?: boolean };
 
-/** A write that did not happen is heard, under a theme with sounds. */
-function soundFailedWrite(path: string, init: RequestInit): void {
-  if ((init.method ?? "GET").toUpperCase() !== "GET" && !COMPUTE_ONLY_PATHS.has(path)) playUiSound("error");
+/** A failed request is heard when it asked to change something. */
+export function failedWriteSounds({ method, computeOnly }: ApiRequestInit): boolean {
+  return (method ?? "GET").toUpperCase() !== "GET" && !computeOnly;
 }
+
 
 /**
  * The one request path: fetch, then one error rule for every route — the demo's read-only answer
@@ -150,7 +154,10 @@ function soundFailedWrite(path: string, init: RequestInit): void {
  * it as `client_outdated` and the tab reloads onto the served client, and a read that fails while
  * the tab already knows it runs an older build reloads it too once the server answers its health probe (clientBuild.ts).
  */
-async function request(path: string, init: RequestInit): Promise<{ res: Response; text: string }> {
+async function request(path: string, { computeOnly, ...init }: ApiRequestInit): Promise<{ res: Response; text: string }> {
+  const failed = () => {
+    if (failedWriteSounds({ ...init, computeOnly })) playUiSound("error");
+  };
   const url = `${base()}${path}`;
   const headers = new Headers(init.headers);
   headers.set(API_VERSION_HEADER, String(API_VERSION));
@@ -158,14 +165,14 @@ async function request(path: string, init: RequestInit): Promise<{ res: Response
   try {
     res = await fetch(url, { credentials: "same-origin", ...init, headers });
   } catch (e) {
-    soundFailedWrite(path, init);
+    failed();
     if ((init.method ?? "GET").toUpperCase() === "GET") reloadStaleTabAfterFailedRead();
     const msg = e instanceof Error ? e.message : String(e);
     throw new Error(apiTroubleMessage("common.apiUnreachable", msg), { cause: e });
   }
   const text = await res.text();
   if (!res.ok) {
-    soundFailedWrite(path, init);
+    failed();
     const trimmed = text.trim();
     const outdated = clientOutdatedServedVersion(res.status, trimmed);
     if (outdated !== undefined) {
@@ -189,7 +196,7 @@ async function jForm<T>(path: string, form: FormData, method = "POST"): Promise<
   return JSON.parse(trimmed) as T;
 }
 
-async function j<T>(path: string, init?: RequestInit): Promise<T> {
+async function j<T>(path: string, init?: ApiRequestInit): Promise<T> {
   const { res, text } = await request(path, {
     ...init,
     headers: {
@@ -651,7 +658,7 @@ export const api = {
   previewMortgagePayment: (id: string | number, body: import("./types").MortgagePaymentInputDto) =>
     j<import("./types").MortgagePaymentPreviewResponse>(
       `/api/accounts/${id}/mortgage-payments/preview`,
-      { method: "POST", body: JSON.stringify(body) }
+      { method: "POST", body: JSON.stringify(body), computeOnly: true }
     ),
   commitMortgagePayment: (id: string | number, body: import("./types").MortgagePaymentInputDto) =>
     j<import("./types").MortgagePaymentCommitResponse>(`/api/accounts/${id}/mortgage-payments`, {
@@ -881,7 +888,7 @@ export const api = {
   cancelShipment: (id: number) => j<{ id: number; state: string }>(`/api/shipments/${id}/cancel`, { method: "POST", body: JSON.stringify({}) }),
   incomeRegimes: () => j<IncomeRegimesResponse>("/api/income/regimes"),
   simulateIncomeRegime: (body: IncomeRegimeSimulateBody) =>
-    j<IncomeRegimeSimulateResponse>("/api/income/regimes/simulate", { method: "POST", body: JSON.stringify(body) }),
+    j<IncomeRegimeSimulateResponse>("/api/income/regimes/simulate", { method: "POST", body: JSON.stringify(body), computeOnly: true }),
   createIncomeRegime: (body: IncomeRegimeBody) =>
     j<IncomeRegimeViewDto>("/api/income/regimes", { method: "POST", body: JSON.stringify(body) }),
   updateIncomeRegime: (id: number, body: IncomeRegimeBody) =>
@@ -1010,7 +1017,7 @@ export const api = {
   conditionFindingApply: (id: number, body: ConditionReq.ConditionFindingApplyInput) =>
     j<import("nw-tracker-contracts/dto/conditionFindings").ConditionFindingApplyResponse>(
       `/api/conditions/findings/${id}/apply`,
-      { method: "POST", body: JSON.stringify(body) }
+      { method: "POST", body: JSON.stringify(body), computeOnly: body.dry_run }
     ),
   conditionFindingUndo: (id: number) => j<unknown>(`/api/conditions/findings/${id}/undo`, { method: "POST" }),
   conditionFindingDismiss: (id: number) => j<unknown>(`/api/conditions/findings/${id}/dismiss`, { method: "POST" }),

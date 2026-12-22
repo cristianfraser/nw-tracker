@@ -78,7 +78,7 @@ function ActivePurchaseRow({
   const bar = p.money_bar ?? null;
   return (
     <li className={styles.row}>
-      <div className={styles.top} onClick={rowToggleClick(() => setExpanded((v) => !v))}>
+      <div className={styles.top} onClick={rowToggleClick(() => setExpanded((v) => !v), expanded)}>
         <div className={styles.text}>
           <div className={cn("mono", styles.date)}>{p.purchase_date ?? "—"}</div>
           <ExpenseVendorLabel source={source} note={p.purchase_notes} className={styles.vendor} oneLine />

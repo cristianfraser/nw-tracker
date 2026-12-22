@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { parsePreferenceStorageChange } from "./displayPreferenceStorageSync";
-import { expanderSound, isCurrentPageHref, unreadRose } from "./uiSoundListeners";
+import { failedWriteSounds } from "./api";
+import { arrivalsAreNews } from "./rowArrivalAnimation";
+import { expanderSound, isCurrentPageHref, isPlainPress, unreadRose } from "./uiSoundListeners";
 import { PATCHES, patchDuration, SCHEME_PATCHES, stretchPatch, type Patch, type UiSoundScheme } from "./uiSoundPatches";
-import { createRateLimiter, createUiSoundEngine, schedulePatch } from "./uiSounds";
+import { createRateLimiter, createUiSoundEngine, quietly, schedulePatch } from "./uiSounds";
 import { UI_SOUNDS_LS_KEY } from "./uiSoundsPreference";
 
 /** A context that records what is built: how often one was made, and each source's start time. */
 function fakeAudio(initial: AudioContextState = "running") {
-  const log = { made: 0, started: [] as number[], busGains: [] as number[] };
+  const log = { made: 0, suspended: 0, started: [] as number[], busGains: [] as number[] };
   const param = () => ({ value: 0, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() });
   const node = () => ({ connect: vi.fn(), gain: param(), frequency: param(), Q: param(), start: (t: number) => log.started.push(t), stop: vi.fn() });
   class FakeContext {
@@ -23,6 +25,10 @@ function fakeAudio(initial: AudioContextState = "running") {
       return Promise.resolve().then(() => {
         this.state = "running";
       });
+    }
+    suspend() {
+      log.suspended += 1;
+      return Promise.resolve();
     }
     createGain() {
       const gain = node();
@@ -48,7 +54,7 @@ function fakeAudio(initial: AudioContextState = "running") {
 
 const settle = () => new Promise((done) => setTimeout(done, 0));
 
-type Over = { scheme?: UiSoundScheme; enabled?: boolean; hidden?: boolean; framed?: boolean; state?: AudioContextState };
+type Over = { scheme?: UiSoundScheme; enabled?: boolean; hidden?: boolean; framed?: boolean; activating?: boolean; state?: AudioContextState };
 function engine(over: Over = {}) {
   const audio = fakeAudio(over.state);
   vi.stubGlobal("AudioContext", audio.FakeContext);
@@ -58,6 +64,7 @@ function engine(over: Over = {}) {
     enabled: () => over.enabled ?? true,
     hidden: () => over.hidden ?? false,
     framed: () => over.framed ?? false,
+    activating: () => over.activating ?? true,
     now: () => now,
   };
   return { ...createUiSoundEngine(host), log: audio.log, wait: (ms: number) => (now += ms) };
@@ -121,6 +128,39 @@ describe("the engine", () => {
   });
 });
 
+describe("when an event activates nothing, and when nothing may sound", () => {
+  it("makes no context for such an event", () => {
+    const e = engine({ activating: false });
+    e.unlock();
+    expect(e.play("error", { gesture: true })).toBe(false);
+    expect(e.log.made).toBe(0);
+  });
+
+  it("lets the context go only then", () => {
+    let scheme: UiSoundScheme = "win95";
+    const audio = fakeAudio();
+    vi.stubGlobal("AudioContext", audio.FakeContext);
+    const e = createUiSoundEngine({ scheme: () => scheme, enabled: () => true, hidden: () => false, framed: () => false, activating: () => true, now: () => 0 });
+    e.unlock();
+    e.rest();
+    expect(audio.log.suspended).toBe(0);
+    scheme = "none";
+    e.rest();
+    expect(audio.log.suspended).toBe(1);
+  });
+
+  it("never throws into its caller", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(
+      quietly(() => {
+        throw new Error("boom");
+      }, false)
+    ).toBe(false);
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+  });
+});
+
 describe("a patch's schedule", () => {
   it("starts one source per note (two with FM) and per burst, at its offset", () => {
     const { log, FakeContext } = fakeAudio();
@@ -167,18 +207,42 @@ describe("what the listeners hear", () => {
     expect(isCurrentPageHref("http://other.test/flows/expenses?tab=cc", here)).toBe(false);
   });
 
-  it("an expander says which way it goes; a popup's trigger and a plain button do not", () => {
-    const el = (attrs: Record<string, string>, disabled = false) => ({
+  it("an expander is a control with a disclosure caret or marked as one, and says which way it goes", () => {
+    const el = (attrs: Record<string, string>, { caret = false, disabled = false } = {}) => ({
       getAttribute: (n: string) => attrs[n] ?? null,
-      hasAttribute: (n: string) => n in attrs,
-      matches: (selectors: string) => (disabled && selectors.includes(":disabled")) || (attrs.role === "combobox" && selectors.includes("[role=combobox]")),
+      matches: (selectors: string) => (disabled && selectors === ":disabled") || (selectors === "[data-disclosure]" && "data-disclosure" in attrs),
+      querySelector: () => (caret ? {} : null),
     });
-    expect(expanderSound(el({ "aria-expanded": "false" }))).toBe("expand");
-    expect(expanderSound(el({ "aria-expanded": "true" }))).toBe("collapse");
-    expect(expanderSound(el({ "aria-expanded": "false", "aria-haspopup": "dialog" }))).toBeNull();
-    expect(expanderSound(el({ "aria-expanded": "false" }, true))).toBeNull();
-    expect(expanderSound(el({ "aria-expanded": "false", role: "combobox" }))).toBeNull();
-    expect(expanderSound(el({}))).toBeNull();
+    expect(expanderSound(el({ "aria-expanded": "false" }, { caret: true }))).toBe("expand");
+    expect(expanderSound(el({ "aria-expanded": "true", "data-disclosure": "" }))).toBe("collapse");
+    expect(expanderSound(el({ "aria-expanded": "false", "data-ui-sound": "expander" }))).toBe("expand");
+    // A form's button, a popup's trigger.
+    expect(expanderSound(el({ "aria-expanded": "false" }))).toBeNull();
+    expect(expanderSound(el({ "aria-expanded": "false", "data-ui-sound": "none" }, { caret: true }))).toBeNull();
+    expect(expanderSound(el({ "aria-expanded": "false" }, { caret: true, disabled: true }))).toBeNull();
+    expect(expanderSound(el({}, { caret: true }))).toBeNull();
+  });
+
+  it("a link is heard on a plain primary press only", () => {
+    const press = { button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false };
+    expect(isPlainPress(press)).toBe(true);
+    for (const held of [{ button: 2 }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }]) {
+      expect(isPlainPress({ ...press, ...held })).toBe(false);
+    }
+  });
+
+  it("only a failed request that asked to change something is heard", () => {
+    expect(failedWriteSounds({})).toBe(false);
+    expect(failedWriteSounds({ method: "get" })).toBe(false);
+    expect(failedWriteSounds({ method: "POST" })).toBe(true);
+    expect(failedWriteSounds({ method: "DELETE" })).toBe(true);
+    expect(failedWriteSounds({ method: "POST", computeOnly: true })).toBe(false);
+  });
+
+  it("new rows are news only against a list fetched since this one was mounted", () => {
+    expect(arrivalsAreNews(1000, 2000)).toBe(false);
+    expect(arrivalsAreNews(2000, 2000)).toBe(true);
+    expect(arrivalsAreNews(3000, 2000)).toBe(true);
   });
 
   it("the unread count rises only past one already seen", () => {

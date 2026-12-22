@@ -118,7 +118,6 @@ export function EntityColorPicker({
         <Button
           className={styles.trigger}
           aria-label={t("detail.colorPicker.open")}
-          aria-haspopup="dialog"
           onClick={(e) => e.stopPropagation()}
         >
           <ColorSwatch className={swatchClass} />

@@ -40,6 +40,7 @@ export function DeliveryMoreButton({
         type="button"
         className={cn(styles.more, compact && styles.compact, open && styles.open, className)}
         aria-expanded={open}
+        data-ui-sound="expander"
         aria-controls={panelId}
         aria-label={label}
         onClick={(e) => {

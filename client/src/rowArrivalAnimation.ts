@@ -44,3 +44,11 @@ export function nextSeenKeys(
   const unseen = keys.some((k) => !seen.has(k));
   return { seen: unseen ? new Set([...seen, ...keys]) : seen, arrived };
 }
+
+/**
+ * Whether a batch of arrivals is news: only against a list fetched while this one was on screen.
+ * A cached list shown on coming back to a page is old, so what its refetch adds is not.
+ */
+export function arrivalsAreNews(comparedFetchedAt: number, mountedAt: number): boolean {
+  return comparedFetchedAt >= mountedAt;
+}

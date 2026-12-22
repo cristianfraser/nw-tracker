@@ -684,7 +684,7 @@ function Lines({ lines, kind }: { lines: string[]; kind: "problem" | "notice" })
       ))}
       {lines.length > LINES_SHOWN ? (
         <li>
-          <button type="button" className={styles.moreBtn} onClick={() => setAll((v) => !v)} aria-expanded={all}>
+          <button type="button" className={styles.moreBtn} onClick={() => setAll((v) => !v)} aria-expanded={all} data-ui-sound="expander">
             {all ? t("importSync.pipeline.fewerLines") : t("importSync.pipeline.moreLines", { n: formatGroupedDecimal(lines.length - LINES_SHOWN, 0) })}
           </button>
         </li>
