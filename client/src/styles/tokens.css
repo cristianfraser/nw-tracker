@@ -131,6 +131,7 @@
   --font-size-value-secondary: 0.95rem;
   --font-size-ui: 0.9rem;
   --font-size-section-title: 1.05rem;
+  --font-size-body: 1rem;
   /* The headings (`base.css`; `h2` is also the chart titles' look). */
   --font-size-h1: 1.5rem;
   --font-size-h2: 1.1rem;

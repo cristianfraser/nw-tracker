@@ -4,6 +4,8 @@ html {
 
 body {
   margin: 0;
+  /* Text no rule sizes takes this, so a theme sets it too. */
+  font-size: var(--font-size-body);
   min-height: 100vh;
   background-color: var(--bg);
   color: var(--text);
