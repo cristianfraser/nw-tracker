@@ -1,6 +1,7 @@
 import { ChartStylesLabCharts } from "./ChartStylesLabCharts";
 import { ChartStyleScope } from "./chartStyle";
-import { CHART_STYLES, type ChartStyle } from "../../chartStylePreference";
+import { chartStylesOfTheme, type ChartStyle } from "../../chartStylePreference";
+import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { useTranslation } from "../../i18n";
 import { ModalDrawer } from "../ui/ModalDrawer";
 import styles from "./ChartStylesPreviewModal.module.css";
@@ -20,6 +21,7 @@ const STYLE_LABEL_KEY: Record<ChartStyle, string> = {
 
 export function ChartStylesPreviewModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
+  const { appTheme } = useDisplayPreferences();
   return (
     <ModalDrawer
       presentation="modal"
@@ -31,7 +33,7 @@ export function ChartStylesPreviewModal({ open, onClose }: { open: boolean; onCl
     >
       <p className={`muted ${styles.intro}`}>{t("chartStylesLab.intro")}</p>
       <div className={styles.grid}>
-        {CHART_STYLES.map((style) => (
+        {chartStylesOfTheme(appTheme).map((style) => (
           <ChartStyleScope key={style} style={style} cssStyle={{ minWidth: 0 }}>
             <h3 style={{ marginTop: 0 }}>{t(STYLE_LABEL_KEY[style])}</h3>
             <ChartStylesLabCharts />

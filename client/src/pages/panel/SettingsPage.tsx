@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useTranslation } from "../../i18n";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { APP_THEMES } from "../../themePreference";
-import { CHART_STYLES, type ChartStyle } from "../../chartStylePreference";
+import { chartStylesOfTheme, type ChartStyle } from "../../chartStylePreference";
 import { CLOCK_FORMATS } from "../../clockFormatPreference";
 import { PCT_DECIMALS, SHORT_AMOUNT_FORMS, type ChangeDisplay } from "../../changeDisplayPreference";
 import { currencySymbol, formatPct, formatShortChange } from "../../format";
@@ -106,6 +106,8 @@ export function SettingsPage() {
     { value: "both", label: t("panelSettings.display.changeDisplayBoth"), name: t("panelSettings.display.changeDisplayBoth") },
   ];
   const [previewOpen, setPreviewOpen] = useState(false);
+  // A theme with one chart style has nothing to pick: the setting is left out.
+  const chartStyles = chartStylesOfTheme(appTheme);
 
   return (
     <>
@@ -161,34 +163,36 @@ export function SettingsPage() {
               </button>
             </span>
           </Setting>
-          <Setting
-            id="nw-settings-chart-style"
-            name={t("app.displayPreferences.chartStyle")}
-            what={
-              <>
-                {t("panelSettings.display.chartStyleWhat")}{" "}
-                <button type="button" className={styles.link} onClick={() => setPreviewOpen(true)}>
-                  {t("panelSettings.display.compareCharts")}
-                </button>
-              </>
-            }
-          >
-            <span className={styles.styles}>
-              {CHART_STYLES.map((s) => (
-                <Tooltip key={s} content={t(`app.displayPreferences.chartStyles.${s}`)}>
-                  <button
-                    type="button"
-                    className={`${styles.style} ${s === chartStyle ? styles.styleOn : ""}`}
-                    aria-pressed={s === chartStyle}
-                    onClick={() => setChartStyle(s)}
-                  >
-                    <ChartStyleSample style={s} />
-                    {t(STYLE_SHORT_KEY[s])}
+          {chartStyles.length > 1 ? (
+            <Setting
+              id="nw-settings-chart-style"
+              name={t("app.displayPreferences.chartStyle")}
+              what={
+                <>
+                  {t("panelSettings.display.chartStyleWhat")}{" "}
+                  <button type="button" className={styles.link} onClick={() => setPreviewOpen(true)}>
+                    {t("panelSettings.display.compareCharts")}
                   </button>
-                </Tooltip>
-              ))}
-            </span>
-          </Setting>
+                </>
+              }
+            >
+              <span className={styles.styles}>
+                {chartStyles.map((s) => (
+                  <Tooltip key={s} content={t(`app.displayPreferences.chartStyles.${s}`)}>
+                    <button
+                      type="button"
+                      className={`${styles.style} ${s === chartStyle ? styles.styleOn : ""}`}
+                      aria-pressed={s === chartStyle}
+                      onClick={() => setChartStyle(s)}
+                    >
+                      <ChartStyleSample style={s} />
+                      {t(STYLE_SHORT_KEY[s])}
+                    </button>
+                  </Tooltip>
+                ))}
+              </span>
+            </Setting>
+          ) : null}
           <Setting
             id="nw-settings-change-display"
             name={t("panelSettings.display.changeDisplay")}
@@ -269,7 +273,7 @@ export function SettingsPage() {
         </ul>
       </section>
       {/* Mounted only while open: the samples draw every style at once. */}
-      {previewOpen ? <ChartStylesPreviewModal open onClose={() => setPreviewOpen(false)} /> : null}
+      {previewOpen && chartStyles.length > 1 ? <ChartStylesPreviewModal open onClose={() => setPreviewOpen(false)} /> : null}
       {/* The clocks are the person's (server rows): the read-only demo leaves the section out. */}
       {DEMO_EDITS_LIMITED ? null : <ClocksSettingsSection />}
       <TaxResidencySection />

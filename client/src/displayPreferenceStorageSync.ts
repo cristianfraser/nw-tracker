@@ -23,7 +23,7 @@ import {
   type ShortAmountForm,
 } from "./changeDisplayPreference";
 import { CLOCK_FORMAT_LS_KEY, isClockFormat, type ClockFormat } from "./clockFormatPreference";
-import { CHART_STYLE_LS_KEY, isChartStyle, type ChartStyle } from "./chartStylePreference";
+import { chartStyleThemeOfKey, isChartStyle, type ChartStyle } from "./chartStylePreference";
 import { LANGUAGE_LS_KEY, type AppLanguage } from "./languagePreference";
 import { DECIMAL_SEPARATOR_LS_KEY, type DecimalSeparator } from "./numberFormatPreference";
 import { isDisplayUnitCode, type DisplayUnit } from "./queries/keys";
@@ -35,7 +35,7 @@ export type DisplayPreferenceStorageChange =
   | { pref: "displayUnit"; value: DisplayUnit }
   | { pref: "decimalSeparator"; value: DecimalSeparator }
   | { pref: "language"; value: AppLanguage }
-  | { pref: "chartStyle"; value: ChartStyle }
+  | { pref: "chartStyle"; theme: AppTheme; value: ChartStyle }
   | { pref: "appTheme"; value: AppTheme }
   | { pref: "changeDisplay"; value: ChangeDisplay }
   | { pref: "shortAmounts"; value: ShortAmountForm }
@@ -47,6 +47,10 @@ export function parsePreferenceStorageChange(
   newValue: string | null
 ): DisplayPreferenceStorageChange | null {
   if (key === null || newValue === null) return null;
+  const chartStyleTheme = chartStyleThemeOfKey(key);
+  if (chartStyleTheme) {
+    return isChartStyle(newValue) ? { pref: "chartStyle", theme: chartStyleTheme, value: newValue } : null;
+  }
   switch (key) {
     case DISPLAY_UNIT_LS_KEY:
       if (isDisplayUnitCode(newValue)) {
@@ -61,11 +65,6 @@ export function parsePreferenceStorageChange(
     case LANGUAGE_LS_KEY:
       if (newValue === "es" || newValue === "en") {
         return { pref: "language", value: newValue };
-      }
-      return null;
-    case CHART_STYLE_LS_KEY:
-      if (isChartStyle(newValue)) {
-        return { pref: "chartStyle", value: newValue };
       }
       return null;
     case APP_THEME_LS_KEY:

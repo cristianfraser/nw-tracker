@@ -23,7 +23,12 @@ import {
   type ShortAmountForm,
 } from "../changeDisplayPreference";
 import { persistClockFormat, readInitialClockFormat, type ClockFormat } from "../clockFormatPreference";
-import { persistChartStyle, readInitialChartStyle, type ChartStyle } from "../chartStylePreference";
+import {
+  chartStyleFor,
+  persistChartStyle,
+  readStoredChartStyles,
+  type ChartStyle,
+} from "../chartStylePreference";
 import { setDecimalSeparatorForFormatting } from "../format";
 import i18n from "../i18n";
 import {
@@ -64,7 +69,7 @@ type DisplayPreferencesContextValue = {
   /** UI language (es | en); dates and the decimal separator are independent of it. */
   language: AppLanguage;
   setLanguage: (l: AppLanguage) => void;
-  /** Chart rendering style (plain | chalk | chalk-sketch | rough); see chartStylePreference.ts. */
+  /** The chart rendering style the app theme draws in, and its setter for that theme (`chartStylePreference.ts`). */
   chartStyle: ChartStyle;
   setChartStyle: (s: ChartStyle) => void;
   /** The app's look (`themePreference.ts`), on `<html data-theme>`. */
@@ -92,8 +97,9 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     readInitialDecimalSeparator
   );
   const [language, setLanguageState] = useState<AppLanguage>(readInitialLanguage);
-  const [chartStyle, setChartStyleState] = useState<ChartStyle>(readInitialChartStyle);
+  const [chartStyles, setChartStyles] = useState(readStoredChartStyles);
   const [appTheme, setAppThemeState] = useState<AppTheme>(readInitialAppTheme);
+  const chartStyle = chartStyleFor(appTheme, chartStyles);
   const [changeDisplay, setChangeDisplayState] = useState<ChangeDisplay>(readInitialChangeDisplay);
   const [shortAmounts, setShortAmountsState] = useState<ShortAmountForm>(readInitialShortAmounts);
   const [pctDecimals, setPctDecimalsState] = useState<PctDecimals>(readInitialPctDecimals);
@@ -146,10 +152,13 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     [applyLanguage]
   );
 
-  const setChartStyle = useCallback((s: ChartStyle) => {
-    setChartStyleState(s);
-    persistChartStyle(s);
-  }, []);
+  const setChartStyle = useCallback(
+    (s: ChartStyle) => {
+      setChartStyles((prev) => ({ ...prev, [appTheme]: s }));
+      persistChartStyle(appTheme, s);
+    },
+    [appTheme]
+  );
 
   const setAppTheme = useCallback(
     (t: AppTheme) => {
@@ -211,7 +220,7 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
           applyLanguage(change.value);
           break;
         case "chartStyle":
-          setChartStyleState(change.value);
+          setChartStyles((prev) => ({ ...prev, [change.theme]: change.value }));
           break;
         case "appTheme":
           applyAppTheme(change.value);

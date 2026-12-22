@@ -4,6 +4,7 @@ import { DISPLAY_UNIT_LS_KEY, parsePreferenceStorageChange } from "./displayPref
 import { LANGUAGE_LS_KEY } from "./languagePreference";
 import { DECIMAL_SEPARATOR_LS_KEY } from "./numberFormatPreference";
 import { APP_THEME_LS_KEY } from "./themePreference";
+import { chartStyleStorageKey } from "./chartStylePreference";
 
 describe("parsePreferenceStorageChange", () => {
   it("maps each preference key's valid values", () => {
@@ -72,5 +73,19 @@ describe("parsePreferenceStorageChange", () => {
     expect(parsePreferenceStorageChange(APP_THEME_LS_KEY, "win95")).toEqual({ pref: "appTheme", value: "win95" });
     expect(parsePreferenceStorageChange(APP_THEME_LS_KEY, "default")).toEqual({ pref: "appTheme", value: "default" });
     expect(parsePreferenceStorageChange(APP_THEME_LS_KEY, "dark")).toBeNull();
+  });
+
+  it("carries the theme whose chart style changed", () => {
+    expect(parsePreferenceStorageChange(chartStyleStorageKey("default"), "pencil")).toEqual({
+      pref: "chartStyle",
+      theme: "default",
+      value: "pencil",
+    });
+    expect(parsePreferenceStorageChange(chartStyleStorageKey("win95"), "plain")).toEqual({
+      pref: "chartStyle",
+      theme: "win95",
+      value: "plain",
+    });
+    expect(parsePreferenceStorageChange(chartStyleStorageKey("win95"), "nope")).toBeNull();
   });
 });
