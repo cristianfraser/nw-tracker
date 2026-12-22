@@ -44,7 +44,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
-  box-shadow: 0 8px 24px color-mix(in srgb, #000 22%, transparent);
+  box-shadow: var(--shadow-popover, 0 8px 24px color-mix(in srgb, #000 22%, transparent));
 }
 
 .dialog {

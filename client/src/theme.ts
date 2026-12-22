@@ -2,7 +2,7 @@ import type { ThemeOverrides } from "@crfrsr/core";
 
 /**
  * Maps nw-tracker's design tokens (see styles/tokens.css) onto the @crfrsr/ui `--crfrsr-*`
- * contract, so design-system components match the app. Every colour and radius is a `var()` of an
+ * contract, so design-system components match the app. Every colour, radius and shadow is a `var()` of an
  * app token: the library writes these inline on `<html>`, where no stylesheet can override them,
  * so an app theme (styles/themes/) restyles the library by redefining the app token.
  *
@@ -37,6 +37,10 @@ export const nwTrackerTheme: ThemeOverrides = {
     sm: "var(--control-radius-sm)",
     md: "var(--control-radius-md)",
     lg: "var(--control-radius-lg)",
+  },
+  shadow: {
+    sm: "var(--control-shadow-sm)",
+    md: "var(--popover-shadow-lib)",
   },
   // The library's spacing steps on the app's scale, so its controls re-space with everything else.
   spacing: {

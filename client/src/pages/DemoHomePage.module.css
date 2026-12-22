@@ -67,7 +67,7 @@
   padding: var(--space-7) var(--space-8) var(--space-8);
   border-radius: 14px;
   background: color-mix(in srgb, var(--bg) 82%, transparent);
-  backdrop-filter: blur(2px);
+  backdrop-filter: var(--overlay-blur, blur(2px));
   text-shadow:
     0 1px 2px var(--bg),
     0 0 10px var(--bg),

@@ -174,8 +174,8 @@
 
 /* The one overlay: a dim and a small blur, fixed; only the opacity fades (the blur never animates). */
 .dialog::backdrop {
-  background-color: rgb(0 0 0 / 0.55);
-  backdrop-filter: blur(2px);
+  background-color: var(--scrim-modal, rgb(0 0 0 / 0.55));
+  backdrop-filter: var(--overlay-blur, blur(2px));
   opacity: 0;
   transition:
     opacity 120ms var(--ease-out),

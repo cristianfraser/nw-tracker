@@ -161,7 +161,7 @@
     background: var(--surface2);
     border: 1px solid var(--border);
     border-radius: var(--radius-2xl);
-    box-shadow: 0 -6px 18px color-mix(in srgb, #000 45%, transparent);
+    box-shadow: var(--shadow-sticky, 0 -6px 18px color-mix(in srgb, #000 45%, transparent));
   }
 
   .assignBar > span {

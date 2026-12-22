@@ -82,6 +82,14 @@
   --overlay-hairline: color-mix(in srgb, #fff 7%, transparent);
   --overlay-shadow: 0 0 0 1px var(--overlay-edge), 0 6px 24px color-mix(in srgb, #fff 6%, transparent);
   --overlay-radius: 4px;
+  /* Shadows and overlay effects a theme can set in one place. `--shadow-popover`, `--shadow-drawer`,
+     `--shadow-sticky`, `--shadow-raised` (a lifted box: a document page, the selected job),
+     `--scrim-modal` (the modal's backdrop) and `--overlay-blur` (the whole `backdrop-filter`) are
+     deliberately unset: the sites differ today, so each reads `var(--token, <its own value>)`. */
+  --chart-tooltip-shadow: 0 6px 20px rgba(0,0,0,0.35);
+  /* The library's two shadows (`theme.ts`; `md` is its popovers'). */
+  --control-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --popover-shadow-lib: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
   --accent: #3d9cf9;
   --accent-dim: #2563a8;
   /** The library's primary button: darker than `--accent` so white text keeps ≥4.5:1 contrast. */
