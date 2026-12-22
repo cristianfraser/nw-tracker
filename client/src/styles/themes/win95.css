@@ -440,7 +440,14 @@
   padding: 3px 4px;
 }
 
+/* A button does not inherit the root's 1px indent by itself. */
+:root[data-theme="win95"] button {
+  text-indent: inherit;
+}
+
+/* At the text's own size a raised figure runs into the line above. */
 :root[data-theme="win95"] sup {
+  top: 0;
   vertical-align: baseline;
 }
 
