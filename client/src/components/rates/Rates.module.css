@@ -116,7 +116,7 @@
 }
 
 .gapDate {
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-size: var(--font-size-card-meta);
   white-space: nowrap;
 }

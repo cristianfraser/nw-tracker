@@ -87,7 +87,7 @@
  * the digits after it start where theirs do; the glyph inside is drawn small and centred.
  */
 .deltaIcon {
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   display: inline-flex;
   justify-content: center;
   flex-shrink: 0;

@@ -33,7 +33,7 @@ const Y_AXIS_TICK_MARGIN_PX = 2;
 let tickMeasureContext: CanvasRenderingContext2D | null | undefined;
 
 /**
- * Rendered width of a tick label at the tick font (`--font-mono`, set on axis labels in charts.css).
+ * Rendered width of a tick label at the tick font (`--font-figures`, set on axis labels in charts.css).
  * Outside a browser (unit tests) it estimates from the character count.
  */
 function tickLabelWidthPx(label: string): number {
@@ -42,7 +42,7 @@ function tickLabelWidthPx(label: string): number {
     tickMeasureContext = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   }
   if (!tickMeasureContext) return label.length * size * 0.6;
-  tickMeasureContext.font = `${size}px ${getComputedStyle(document.documentElement).getPropertyValue("--font-mono")}`;
+  tickMeasureContext.font = `${size}px ${getComputedStyle(document.documentElement).getPropertyValue("--font-figures")}`;
   return tickMeasureContext.measureText(label).width;
 }
 

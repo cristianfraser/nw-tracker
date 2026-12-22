@@ -294,11 +294,11 @@ export function ChartTooltipRows({
             />
             <span style={{ color: r.emphasized ? "#f1f5f9" : "#94a3b8" }}>{r.name}</span>
             <span style={{ color: r.emphasized ? "#f1f5f9" : "#94a3b8" }}>:</span>
-            <span style={{ color: r.emphasized ? "#f1f5f9" : "#e2e8f0", fontWeight: r.emphasized ? 600 : 400 }}>
+            <span className="mono" style={{ color: r.emphasized ? "#f1f5f9" : "#e2e8f0", fontWeight: r.emphasized ? 600 : 400 }}>
               {r.value}
             </span>
             {r.subValue ? (
-              <span style={{ color: "#64748b", fontWeight: 400 }}>{r.subValue}</span>
+              <span className="mono" style={{ color: "#64748b", fontWeight: 400 }}>{r.subValue}</span>
             ) : null}
           </li>
         ))}

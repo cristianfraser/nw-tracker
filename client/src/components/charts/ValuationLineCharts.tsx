@@ -236,7 +236,7 @@ function AthTooltipFooter({
       </svg>
       <span style={{ color: muted }}>{i18n.t("charts.athTooltip", { date })}</span>
       <span style={{ color: muted }}>:</span>
-      <span style={{ color: exact ? "#f1f5f9" : "#e2e8f0", fontWeight: exact ? 600 : 400 }}>
+      <span className="mono" style={{ color: exact ? "#f1f5f9" : "#e2e8f0", fontWeight: exact ? 600 : 400 }}>
         {formatTooltipValue(ctx.ath.value, displayUnit)}
       </span>
     </div>

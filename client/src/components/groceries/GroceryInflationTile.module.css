@@ -51,7 +51,7 @@
 }
 
 .amount {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-figures);
   font-size: var(--font-size-prose);
   text-align: right;
   white-space: nowrap;

@@ -45,7 +45,7 @@
 }
 
 .year {
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   font-size: var(--font-size-prose-sm);
 }
 
@@ -76,7 +76,7 @@
 .monthCol {
   padding: var(--space-2) var(--space-6) var(--space-2) 0;
   text-align: left;
-  font-family: var(--font-mono);
+  font-family: var(--font-figures);
   white-space: nowrap;
 }
 
