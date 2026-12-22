@@ -284,8 +284,9 @@
 /* Savings and P/L each open a section: a divider above, reaching out to the card's edges. */
 .lineSection {
   border-top: 1px solid var(--border);
-  margin-inline: calc(-1 * var(--inset-start, 0px)) calc(-1 * var(--inset-end, 0px));
-  padding-inline: var(--inset-start, 0px) var(--inset-end, 0px);
+  /* A theme whose cards are panes keeps the line inside them (both hooks 0). */
+  margin-inline: var(--section-line-margin, calc(-1 * var(--inset-start, 0px)) calc(-1 * var(--inset-end, 0px)));
+  padding-inline: var(--section-line-padding, var(--inset-start, 0px) var(--inset-end, 0px));
 }
 
 /* A note (a card's close, a delivery): quieter than a payment; a delivery leads with a parcel. */

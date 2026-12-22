@@ -280,7 +280,8 @@
  *   fields      --field-bg --field-text --field-border --field-border-width --field-shadow --field-shadow-focus
  *   tiles       --tile-bg --tile-border --tile-shadow --tile-title-bg --tile-title-color --tile-title-border
  *               --tile-padding --feed-room (how far the activity feed's rail may hang out of its tile)
- *   cards       --card-bg --card-border --card-shadow
+ *   cards       --card-bg --card-border --card-shadow --section-line-margin --section-line-padding (the
+ *               inline reach of the line over a card's section, the «Flujos» periods; both together)
  *   tables      --table-bg --table-border --header-cell-bg --header-cell-shadow --header-cell-border
  *               --row-hover-bg --row-selected-bg --row-selected-text
  *   row lists   --list-bg --list-shadow --list-padding (a list of rows drawn as a grid; also the

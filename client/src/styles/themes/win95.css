@@ -257,6 +257,9 @@
   --tile-title-color: #000;
   --card-bg: #fff;
   --hairline: var(--w95-face);
+  /* A card is a white pane: its section lines end at its edges, not in the gap beside it. */
+  --section-line-margin: 0;
+  --section-line-padding: 0;
   --list-bg: #fff;
   --list-shadow: var(--w95-field);
   --list-padding: 2px 6px;
