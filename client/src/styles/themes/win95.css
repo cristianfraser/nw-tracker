@@ -545,7 +545,7 @@
 }
 
 /* A drop-down list: the field, its raised arrow button inside the right edge. */
-:root[data-theme="win95"] select {
+:root[data-theme="win95"] :is(select, [data-fixed-choice]) {
   appearance: none;
   box-sizing: border-box;
   min-height: 21px;
@@ -556,6 +556,16 @@
   background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='17' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v17H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v16H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v15H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v14H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v13H2z'/%3E%3Cpath d='M4 7h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E") right 2px center no-repeat;
   color: #000;
   box-shadow: var(--w95-field);
+}
+
+/* A heading drawn as a drop-down with nothing to pick (`[data-fixed-choice]`, plain text): the
+   disabled one, on the face, its arrow greyed. */
+:root[data-theme="win95"] [data-fixed-choice] {
+  padding-block: 3px 4px;
+  line-height: 14px;
+  background: var(--w95-face) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='17' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v17H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v16H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v15H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v14H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v13H2z'/%3E%3Cpath fill='%23fff' d='M5 8h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3Cpath fill='%23808080' d='M4 7h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E") right 2px center no-repeat;
+  color: var(--w95-shade);
+  text-shadow: 1px 1px 0 #fff;
 }
 
 /* Scrollbars, where they take room (a mouse); a touch screen keeps its overlay ones. */

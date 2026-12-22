@@ -145,8 +145,16 @@ export const DashboardFlowsPeriods = memo(function DashboardFlowsPeriods({ displ
     </select>
   );
 
+  // The first column has nothing to pick: plain text drawn as the other column's trigger, so the two
+  // headings line up (a theme may draw it greyed, `[data-fixed-choice]`).
+  const currentTitle = (
+    <span className={cn(styles.periodSelect, styles.periodFixed)} data-fixed-choice="">
+      {t("dashboard.flows.currentMonth")}
+    </span>
+  );
+
   const periods = [
-    { key: "current", title: t("dashboard.flows.currentMonth"), row: recent?.current_month ?? ZERO_ROW, marksEstimates: true },
+    { key: "current", title: currentTitle, row: recent?.current_month ?? ZERO_ROW, marksEstimates: true },
     { key: "trailing", title: trailingSelect, row: trailingRow, marksEstimates: false },
   ] as const;
 
