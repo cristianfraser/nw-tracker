@@ -244,12 +244,14 @@ function isFintualRnBrokerageAccountName(name: string): boolean {
   return n.includes("risky") || n.includes("norris") || /\brn\b/.test(n);
 }
 
+/** Each line's stroke. A chart's only contributions line is «invested»; among several, each keeps its account's hue. */
 export function resolveLineSeriesColors(
   series: LineSeriesColorInput[],
   plan: ChartColorPlan | undefined
 ): ResolvedLineSeriesItem[] {
   if (!plan || plan.kind === "default") {
     const valueStrokeByColorIndex = new Map<number, string>();
+    const loneDeposit = series.filter((s) => s.isDeposit).length === 1;
     return series.map((s) => {
       const fallback = DEFAULT_LINE_COLORS[s.colorIndex % DEFAULT_LINE_COLORS.length]!;
       if (!s.isDeposit) {
@@ -259,7 +261,8 @@ export function resolveLineSeriesColors(
       }
       const base =
         valueStrokeByColorIndex.get(s.colorIndex) ?? strokeFromAccountColorRgb(s.color_rgb) ?? fallback;
-      return { ...s, stroke: lightenStrokeForAccumulated(base) };
+      const stroke = lightenStrokeForAccumulated(base);
+      return { ...s, stroke: loneDeposit ? seriesColor("invested", stroke) : stroke };
     });
   }
 
@@ -293,9 +296,8 @@ export function resolveLineSeriesColors(
           bucketStroke(s.dataKey.includes("disponible_total") ? "all_available" : "available");
         return { ...s, stroke: s.isDeposit ? lightenStrokeForAccumulated(stroke) : stroke };
       }
-      if (s.dataKey === GROUP_TAB_VAL_TOTAL || s.dataKey === GROUP_TAB_DEP_TOTAL) {
-        return { ...s, stroke: GROUP_TAB_TOTAL_LINE_STROKE };
-      }
+      if (s.dataKey === GROUP_TAB_VAL_TOTAL) return { ...s, stroke: GROUP_TAB_TOTAL_LINE_STROKE };
+      if (s.dataKey === GROUP_TAB_DEP_TOTAL) return { ...s, stroke: seriesColor("invested", GROUP_TAB_TOTAL_LINE_STROKE) };
       const base = byDataKey.get(s.dataKey) ?? paletteAt(DEFAULT_LINE_COLORS, s.colorIndex % DEFAULT_LINE_COLORS.length);
       return { ...s, stroke: s.isDeposit ? lightenStrokeForAccumulated(base) : base };
     });
