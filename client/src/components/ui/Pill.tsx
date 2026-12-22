@@ -89,10 +89,12 @@ export function Pill({
   const showLabel = size !== "icon" && (children != null || label != null);
   const isUppercase = uppercase ?? size !== "icon";
 
-  const filled = Boolean(backgroundColor) && !sketched;
+  const ownFill = backgroundColor && backgroundColor !== "transparent" ? backgroundColor : undefined;
   const baseStyle: CSSProperties = {
     ...style,
-    ...(filled ? { backgroundColor, ["--fill" as string]: backgroundColor } : null),
+    ...(backgroundColor && !sketched ? { backgroundColor } : null),
+    // Hand-drawn or flat, the text sits on this colour.
+    ...(ownFill ? { ["--fill" as string]: ownFill } : null),
     ...(textColor ? { color: textColor } : null),
   };
 
@@ -110,7 +112,7 @@ export function Pill({
         className
       )}
       style={baseStyle}
-      data-fill={filled && backgroundColor !== "transparent" ? "" : undefined}
+      data-fill={ownFill ? "" : undefined}
       // Stays a <span> (pills render inside links/labels where <button> nesting is invalid),
       // so clickable pills need explicit button semantics for keyboard/screen-reader users.
       role={onClick ? (rest.role ?? "button") : rest.role}

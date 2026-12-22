@@ -62,8 +62,8 @@ const GREY_CHROMA = 0.035;
 const GREY_FADE = 0.02;
 /** Lightness separates the two steps of a hue (navy, blue), and matters less than the hue. */
 const LIGHTNESS_WEIGHT = 0.5;
-/** Added for a slot whose hue a sibling already has in its other step. */
-const HUE_TWIN_COST = 0.1;
+/** Added for a slot whose hue a sibling already has in its other step: beside a blue, a violet is purple and not navy. */
+const HUE_TWIN_COST = 0.4;
 /** Over any distance: a slot is used again only when every one is taken, and never beside itself. */
 const USED_COST = 20;
 const NEIGHBOUR_COST = 10;

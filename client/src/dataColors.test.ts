@@ -13,6 +13,12 @@ describe("assignVgaColors", () => {
     expect(one("64748b")).toBe("#808080");
   });
 
+  it("gives a violet beside a blue the purple, whichever comes first", () => {
+    for (const family of [["5b28bd", "2424bf"], ["2424bf", "5b28bd"]]) {
+      expect(["2424bf", "5b28bd"].map((c) => assign(family).get(c))).toEqual(["#0000ff", "#800080"]);
+    }
+  });
+
   it("keeps a palette colour as it is", () => {
     for (const c of VGA_DATA_COLORS) expect(assign([c.slice(1)]).get(c.slice(1))).toBe(c);
   });
