@@ -6,7 +6,7 @@
 import { db, dbInTransaction } from "./db.js";
 import { dbStateMemo } from "./dbStateMemo.js";
 import { dbWriteCount } from "./dbWriteCounter.js";
-import { requireAt } from "./requireAt.js";
+import { lastOnOrBefore } from "./datedRows.js";
 
 export type FxBidAskRow = {
   date: string;
@@ -101,18 +101,6 @@ function storedRowsOnOrBefore(date: string): { row: FxBidAskRow | null; midRow: 
   );
   const mids = dbStateMemo("fx.usd_mid_rows_asc", 0, () => db.prepare(`SELECT date, clp_per_usd FROM fx_daily ORDER BY date`).all() as MidRow[]);
   return { row: lastOnOrBefore(bidAsk, date) ?? null, midRow: lastOnOrBefore(mids, date) };
-}
-
-/** The last of `rows` (ascending by date) dated on or before `date`. */
-function lastOnOrBefore<R extends { date: string }>(rows: readonly R[], date: string): R | undefined {
-  let lo = 0;
-  let hi = rows.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (requireAt(rows, mid, "rate rows").date <= date) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo > 0 ? rows[lo - 1] : undefined;
 }
 
 export function upsertFxBidAskRow(row: FxBidAskRow): void {
