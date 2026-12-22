@@ -61,78 +61,80 @@ export function ExpensesMonthMatrix({
       <div className={`chart-panel-title-row ${styles.titleRow}`}>
         <h3 className="muted">{t("expenses.spent.matrixTitle")}</h3>
       </div>
-      <table className={`${styles.matrix} ${styles.mono}`}>
-        <thead>
-          <tr>
-            <th />
-            {months.map((m) => (
-              <th key={m.month} className={colClass(m.month)}>
-                <button type="button" className={styles.colButton} onClick={() => onMonth(m.month)}>
-                  {formatYearMonthLabel(m.month)}
-                </button>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {slugs.map((slug, k) => {
-            const color = colorBySlug.get(slug) ?? "var(--muted)";
-            const dim = selectedCategory != null && selectedCategory !== slug;
-            return (
-              <tr key={slug} className={dim ? styles.rowDim : undefined}>
-                <td>
-                  <button type="button" className={styles.rowLabel} onClick={() => onCategory(slug)}>
-                    <span className={styles.dot} style={{ background: color }} />
-                    {ccExpenseCategoryLabel(slug)}
+      <div className={styles.matrixRows}>
+        <table className={`${styles.matrix} ${styles.mono}`}>
+          <thead>
+            <tr>
+              <th />
+              {months.map((m) => (
+                <th key={m.month} className={colClass(m.month)}>
+                  <button type="button" className={styles.colButton} onClick={() => onMonth(m.month)}>
+                    {formatYearMonthLabel(m.month)}
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {slugs.map((slug, k) => {
+              const color = colorBySlug.get(slug) ?? "var(--muted)";
+              const dim = selectedCategory != null && selectedCategory !== slug;
+              return (
+                <tr key={slug} className={dim ? styles.rowDim : undefined}>
+                  <td>
+                    <button type="button" className={styles.rowLabel} onClick={() => onCategory(slug)}>
+                      <span className={styles.dot} style={{ background: color }} />
+                      {ccExpenseCategoryLabel(slug)}
+                    </button>
+                  </td>
+                  {months.map((m) => {
+                    const cell = m.cells[k]!;
+                    return (
+                      <td key={m.month} className={colClass(m.month)}>
+                        <button type="button" className={styles.cellButton} onClick={() => onCell(m.month, slug)}>
+                          <span className={styles.barSlot}>
+                            <span className={styles.barFill} style={{ width: `${cell.bar * 100}%`, background: color }} />
+                          </span>
+                          {formatCurrency(cell.value, unit)}
+                        </button>
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+            <tr className={styles.totalRow}>
+              <td>{t("expenses.creditCard.colMonthExpense")}</td>
+              {months.map((m) => (
+                <td key={m.month} className={colClass(m.month)}>
+                  <button type="button" className={styles.cellButton} onClick={() => onMonth(m.month)}>
+                    <span className={styles.barSlot}>
+                      <span className={styles.barFill} style={{ width: `${m.total_bar * 100}%`, background: "var(--muted)" }} />
+                    </span>
+                    {formatCurrency(m.total, unit)}
                   </button>
                 </td>
-                {months.map((m) => {
-                  const cell = m.cells[k]!;
-                  return (
-                    <td key={m.month} className={colClass(m.month)}>
-                      <button type="button" className={styles.cellButton} onClick={() => onCell(m.month, slug)}>
-                        <span className={styles.barSlot}>
-                          <span className={styles.barFill} style={{ width: `${cell.bar * 100}%`, background: color }} />
-                        </span>
-                        {formatCurrency(cell.value, unit)}
-                      </button>
-                    </td>
-                  );
-                })}
-              </tr>
-            );
-          })}
-          <tr className={styles.totalRow}>
-            <td>{t("expenses.creditCard.colMonthExpense")}</td>
-            {months.map((m) => (
-              <td key={m.month} className={colClass(m.month)}>
-                <button type="button" className={styles.cellButton} onClick={() => onMonth(m.month)}>
-                  <span className={styles.barSlot}>
-                    <span className={styles.barFill} style={{ width: `${m.total_bar * 100}%`, background: "var(--muted)" }} />
-                  </span>
-                  {formatCurrency(m.total, unit)}
-                </button>
-              </td>
-            ))}
-          </tr>
-          <tr className={styles.quietRow}>
-            <td>{t("expenses.creditCard.colMonthExpenseReal")}</td>
-            {months.map((m) => (
-              <td key={m.month} className={colClass(m.month)}>
-                {formatCurrency(m.total_real, unit)}
-              </td>
-            ))}
-          </tr>
-          <tr className={styles.quietRow}>
-            <td>{t("expenses.creditCard.colLineCount")}</td>
-            {months.map((m) => (
-              <td key={m.month} className={colClass(m.month)}>
-                {m.line_count}
-              </td>
-            ))}
-          </tr>
-        </tbody>
-      </table>
+              ))}
+            </tr>
+            <tr className={styles.quietRow}>
+              <td>{t("expenses.creditCard.colMonthExpenseReal")}</td>
+              {months.map((m) => (
+                <td key={m.month} className={colClass(m.month)}>
+                  {formatCurrency(m.total_real, unit)}
+                </td>
+              ))}
+            </tr>
+            <tr className={styles.quietRow}>
+              <td>{t("expenses.creditCard.colLineCount")}</td>
+              {months.map((m) => (
+                <td key={m.month} className={colClass(m.month)}>
+                  {m.line_count}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

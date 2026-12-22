@@ -283,7 +283,7 @@
  *   cards       --card-bg --card-border --card-shadow
  *   tables      --table-bg --table-border --header-cell-bg --header-cell-shadow --header-cell-border
  *               --row-hover-bg --row-selected-bg --row-selected-text
- *   row lists   --list-bg --list-shadow --list-padding (the grid lists that are not a <table>)
+ *   row lists   --list-bg --list-shadow --list-padding (a list of rows drawn as a grid; also the expenses matrix and the accounts tree)
  *   tabs        --tab-bg --tab-text --tab-border --tab-shadow --tab-active-bg --tab-active-text --tab-active-shadow
  *               --tab-padding --tab-gap
  *   overlays    --overlay-border --tooltip-border --tooltip-arrow-filter --popover-bg --popover-border

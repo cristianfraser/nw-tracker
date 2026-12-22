@@ -42,6 +42,9 @@
   grid-template-columns: max-content minmax(0, 1fr) minmax(3.5rem, max-content);
   column-gap: var(--space-7);
   margin-top: var(--space-5);
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
   font-size: var(--font-size-card-meta);
 }
 

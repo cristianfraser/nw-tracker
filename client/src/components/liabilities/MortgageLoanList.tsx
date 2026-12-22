@@ -66,7 +66,7 @@ function LoanRow({ loan, unit, several }: { loan: MortgageGroupLoanDto; unit: st
           <>
             <em className={styles.lbl}>{t("liabilities.mortgageGroup.colPayoff")}</em>
             <span>
-              <span className={depto.acc}>{loan.payoff.date}</span>
+              <span className={depto.accFigure}>{loan.payoff.date}</span>
               <span className={styles.sub}>{t(loan.payoff.cuotas === 1 ? "liabilities.mortgageGroup.cuotasLeftOne" : "liabilities.mortgageGroup.cuotasLeft", { count: loan.payoff.cuotas })}</span>
             </span>
           </>

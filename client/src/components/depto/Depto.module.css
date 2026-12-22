@@ -25,8 +25,14 @@
   color: var(--muted);
 }
 
+/* The key of a bar or a line drawn in the same colour. */
 .acc {
   color: var(--series-primary, var(--accent));
+}
+
+/* A figure set apart with nothing drawn beside it. */
+.accFigure {
+  color: var(--figure-accent, var(--accent));
 }
 
 .amb {
@@ -611,6 +617,9 @@
 }
 
 .payList {
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
   border-top: 1px solid var(--hairline);
 }
 
@@ -662,7 +671,7 @@
   align-items: start;
   padding: var(--space-3) 0;
   border-bottom-color: var(--line-faint, #3a4658);
-  background: color-mix(in srgb, var(--surface) 70%, var(--bg));
+  background: var(--list-bg, color-mix(in srgb, var(--surface) 70%, var(--bg)));
   font-weight: 600;
 }
 

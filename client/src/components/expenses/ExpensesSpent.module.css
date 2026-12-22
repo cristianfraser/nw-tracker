@@ -518,6 +518,12 @@ button.axisMonth:hover,
   container-type: inline-size;
 }
 
+.matrixRows {
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
+}
+
 .matrix {
   width: 100%;
   border-collapse: collapse;
