@@ -309,6 +309,7 @@
   --disclosure-size: 9px;
   --sidebar-border: 1px solid var(--w95-shade);
   --sidebar-item-active-bg: var(--w95-checked);
+  --unread-bg: #800000;
   --sidebar-item-active-text: #000;
   --sidebar-item-active-shadow: var(--w95-pressed);
   --brand-logo: url("../../assets/win95/lockup-v2-bars-horizontal@2x.png") 0 0 / 123px 31px no-repeat;
