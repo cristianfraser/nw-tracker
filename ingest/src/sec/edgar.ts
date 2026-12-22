@@ -45,6 +45,15 @@ const mfFileSchema = z.object({
   data: z.array(z.tuple([z.number().int().positive(), z.string().nullable(), z.string().nullable(), z.string().nullable()])),
 });
 
+/**
+ * The key of a fund-file symbol, or "" for none. That file is typed by the filers: some rows hold
+ * the symbol in parentheses («(ABCDX)»), and some state «n/a» for a class without one.
+ */
+function fundSymbolKey(symbol: string): string {
+  const bare = symbol.trim().replace(/^\((.*)\)$/, "$1");
+  return bare.toLowerCase() === "n/a" ? "" : secSymbolKey(bare);
+}
+
 export type SecTicker = { symbol: string; cik: number; exchange: string | null; fund: boolean };
 
 /**
@@ -64,7 +73,7 @@ export function mergeSecTickerFiles(exchangeText: string, mfText: string): SecTi
   }
   for (const [cik, , , symbol] of mf.data) {
     if (symbol == null) continue;
-    const key = secSymbolKey(symbol);
+    const key = fundSymbolKey(symbol);
     if (key === "") continue;
     const seen = out.get(key);
     if (seen) seen.fund = true;
