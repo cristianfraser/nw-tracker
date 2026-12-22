@@ -297,10 +297,10 @@
  *               under a logo: the name stays for a screen reader)
  *   ticker      --ticker-bg --ticker-text --ticker-shadow --ticker-fade (a `display`: the left fade)
  *               traits, read by code: --ticker-motion (`smooth` | `stepped`); stepped, the strip jumps
- *               --ticker-step-px every --ticker-step-ms; --ticker-drop-frame (`on` | `off`) holds a step
- *               and doubles the next; --ticker-glitch-nudge / -missing (`on` | `off`) put it a pixel
- *               off or blank for --ticker-glitch-frame-ms. Each drop or glitch waits a random
- *               --ticker-glitch-min-s .. --ticker-glitch-max-s
+ *               --ticker-step-px every --ticker-step-ms; --ticker-drop-frame holds a step and doubles
+ *               the next, --ticker-glitch-nudge / -missing put it a pixel off or blank for
+ *               --ticker-glitch-frame-ms. Each of the three is `off` or `<min> <max>` seconds, the
+ *               random wait on its own timer
  *   clocks      --clock-face (a trait, read by code: `smooth` | `pixel`, a sunken well on the
  *               dashboard row and a ring on the phone line, drawn pixel by pixel); pixel only:
  *               --clock-pixel-ink --clock-pixel-minor --clock-well-bg --clock-well-shadow; a closed

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createTickerSchedule, randomDelay, readTickerStepping, type TickerStepping } from "./tickerSchedule";
 
-const CONFIG: TickerStepping = { stepPx: 5, stepMs: 175, dropFrame: true, nudge: true, missing: true, glitchFrameMs: 70, minMs: 5000, maxMs: 10000 };
+const WAIT = { minMs: 5000, maxMs: 10000 };
+const BLANK = { minMs: 40_000, maxMs: 80_000 };
+const CONFIG: TickerStepping = { stepPx: 5, stepMs: 175, dropFrame: WAIT, nudge: WAIT, missing: BLANK, glitchFrameMs: 70 };
+const NONE = { ...CONFIG, dropFrame: null, nudge: null, missing: null };
 
 /** A random source that repeats the given values. */
 function cycle(...values: number[]): () => number {
@@ -27,10 +30,10 @@ describe("readTickerStepping", () => {
     "--ticker-motion": "stepped",
     "--ticker-step-px": "5px",
     "--ticker-step-ms": "175",
-    "--ticker-glitch-nudge": "on",
+    "--ticker-drop-frame": "5 10",
+    "--ticker-glitch-nudge": "5 10",
+    "--ticker-glitch-missing": "40 80",
     "--ticker-glitch-frame-ms": "70",
-    "--ticker-glitch-min-s": "5",
-    "--ticker-glitch-max-s": "10",
   };
   const read = (over: Record<string, string>) => readTickerStepping((name) => ({ ...tokens, ...over })[name] ?? "");
 
@@ -38,13 +41,15 @@ describe("readTickerStepping", () => {
     expect(readTickerStepping(() => "")).toBeNull();
   });
 
-  it("reads the stepped motion, an unset switch off", () => {
-    expect(read({})).toEqual({ ...CONFIG, dropFrame: false, missing: false });
+  it("reads each hiccup's own range, off or unset being never", () => {
+    expect(read({})).toEqual(CONFIG);
+    expect(read({ "--ticker-drop-frame": "off", "--ticker-glitch-missing": "" })).toEqual({ ...CONFIG, dropFrame: null, missing: null });
   });
 
-  it("throws on a stepped motion with no step, or a reversed range", () => {
+  it("throws on a stepped motion with no step, or a bad range", () => {
     expect(() => read({ "--ticker-step-px": "" })).toThrow("--ticker-step-px");
-    expect(() => read({ "--ticker-glitch-max-s": "4" })).toThrow("below");
+    expect(() => read({ "--ticker-glitch-nudge": "10 5" })).toThrow("--ticker-glitch-nudge");
+    expect(() => read({ "--ticker-glitch-missing": "40" })).toThrow("--ticker-glitch-missing");
   });
 });
 
@@ -56,7 +61,7 @@ describe("randomDelay", () => {
 
 describe("createTickerSchedule", () => {
   it("steps on a fixed beat with nothing else on", () => {
-    const events = run({ ...CONFIG, dropFrame: false, nudge: false, missing: false }, cycle(0), 700);
+    const events = run(NONE, cycle(0), 700);
     expect(events.map((e) => [e.at, e.kind, e.kind === "step" ? e.px : 0])).toEqual([
       [175, "step", 5],
       [350, "step", 5],
@@ -66,7 +71,7 @@ describe("createTickerSchedule", () => {
   });
 
   it("holds one step after the drawn wait and jumps double on the next", () => {
-    const events = run({ ...CONFIG, nudge: false, missing: false }, cycle(0), 10_600);
+    const events = run({ ...NONE, dropFrame: WAIT }, cycle(0), 10_600);
     const long = events.filter((e) => e.afterMs !== 175);
     // Due at 5000 ms: the step at 5075 is held, and again 5000 ms after that.
     expect(long.map((e) => [e.at, e.afterMs, e.kind === "step" && e.px])).toEqual([
@@ -76,22 +81,29 @@ describe("createTickerSchedule", () => {
     expect(events.filter((e) => e.kind === "step" && e.px !== 10).every((e) => e.kind === "step" && e.px === 5)).toBe(true);
   });
 
-  it("glitches between the steps without moving their beat, and restores a frame later", () => {
-    // Every draw 0.5: waits of 7500 ms, the second of the two kinds.
-    const events = run({ ...CONFIG, dropFrame: false }, cycle(0.5), 15_200);
-    const glitches = events.filter((e) => e.kind !== "step");
-    expect(glitches.map((e) => [e.at, e.kind])).toEqual([
-      [7500, "missing"],
-      [7570, "restore"],
-      [15_000, "missing"],
-      [15_070, "restore"],
-    ]);
+  it("times each glitch on its own range, between the steps, without moving their beat", () => {
+    // Every draw 0.5: a nudge every 7500 ms, a blank every 60 000 ms.
+    const events = run({ ...CONFIG, dropFrame: null }, cycle(0.5), 120_200);
+    const at = (kind: string) => events.filter((e) => e.kind === kind).map((e) => e.at);
+    expect(at("nudge")).toEqual([7500, 15_000, 22_500, 30_000, 37_500, 45_000, 52_500, 67_500, 75_000, 82_500, 90_000, 97_500, 105_000, 112_500]);
+    expect(at("missing")).toEqual([60_000, 120_000]);
+    // At 60 000 and 120 000 both are due: the blank covers the nudge, with one restore.
+    expect(at("restore")).toEqual([...at("nudge"), ...at("missing")].sort((a, b) => a - b).map((t) => t + 70));
     expect(events.filter((e) => e.kind === "step").every((e, i) => e.at === 175 * (i + 1))).toBe(true);
   });
 
+  it("keeps the strip blank when a nudge falls within the blank frame", () => {
+    const wait = (ms: number) => ({ minMs: ms, maxMs: ms });
+    const events = run({ ...NONE, missing: wait(1000), nudge: wait(1030), glitchFrameMs: 70 }, cycle(0), 1200);
+    expect(events.filter((e) => e.kind !== "step").map((e) => [e.at, e.kind])).toEqual([
+      [1000, "missing"],
+      [1070, "restore"],
+    ]);
+  });
+
   it("nudges a pixel on each axis, either way", () => {
-    // The delay, then the kind (first: nudge), the next delay, and the two signs.
-    const [nudge] = run({ ...CONFIG, dropFrame: false }, cycle(0, 0, 0, 0.2, 0.8), 5100).filter((e) => e.kind === "nudge");
+    // The first wait, the next one, then the two signs.
+    const [nudge] = run({ ...NONE, nudge: WAIT }, cycle(0, 0, 0.2, 0.8), 5100).filter((e) => e.kind === "nudge");
     expect(nudge).toMatchObject({ at: 5000, dx: -1, dy: 1 });
   });
 });

@@ -6,17 +6,18 @@
  */
 import { numberToken, oneOf, themeStore, type TraitReader } from "../../themeTraits";
 
+/** The wait before the next of one kind of hiccup, drawn evenly between the two. */
+export type TickerWait = { minMs: number; maxMs: number };
+
 export type TickerStepping = {
   stepPx: number;
   stepMs: number;
-  dropFrame: boolean;
+  /** Each hiccup has its own timer and range; null: it never happens. */
+  dropFrame: TickerWait | null;
   /** The glitches: the strip a pixel off both ways, or blank, for `glitchFrameMs`. */
-  nudge: boolean;
-  missing: boolean;
+  nudge: TickerWait | null;
+  missing: TickerWait | null;
   glitchFrameMs: number;
-  /** The wait before the next glitch, and before the next dropped frame: each drawn on its own. */
-  minMs: number;
-  maxMs: number;
 };
 
 export type TickerEvent =
@@ -30,35 +31,44 @@ export type TickerEvent =
 export function readTickerStepping(get: TraitReader): TickerStepping | null {
   const read = (name: string) => get(name).trim();
   if (oneOf("--ticker-motion", read("--ticker-motion"), ["smooth", "stepped"]) === "smooth") return null;
-  const on = (name: string) => oneOf(name, read(name), ["off", "on"]) === "on";
   const required = (name: string, unit: "px" | "", needed = true): number => {
     const n = numberToken(name, read(name), unit);
     if (n == null && !needed) return 0;
     if (n == null || n <= 0) throw new Error(`theme trait: ${name} must be above zero when the ticker is stepped`);
     return n;
   };
-  const dropFrame = on("--ticker-drop-frame");
-  const nudge = on("--ticker-glitch-nudge");
-  const missing = on("--ticker-glitch-missing");
-  const timed = dropFrame || nudge || missing;
-  const stepping = {
+  /** `off` (or unset), or the range in seconds: `<min> <max>`. */
+  const wait = (name: string): TickerWait | null => {
+    const raw = read(name);
+    if (raw === "" || raw === "off") return null;
+    const [min, max, ...rest] = raw.split(/\s+/).map((part) => numberToken(name, part, ""));
+    if (min == null || max == null || rest.length > 0 || min <= 0 || max < min) {
+      throw new Error(`theme trait: ${name} is «${raw}», expected off or «<min> <max>» seconds`);
+    }
+    return { minMs: min * 1000, maxMs: max * 1000 };
+  };
+  const nudge = wait("--ticker-glitch-nudge");
+  const missing = wait("--ticker-glitch-missing");
+  return {
     stepPx: required("--ticker-step-px", "px"),
     stepMs: required("--ticker-step-ms", ""),
-    dropFrame,
+    dropFrame: wait("--ticker-drop-frame"),
     nudge,
     missing,
-    glitchFrameMs: required("--ticker-glitch-frame-ms", "", nudge || missing),
-    minMs: required("--ticker-glitch-min-s", "", timed) * 1000,
-    maxMs: required("--ticker-glitch-max-s", "", timed) * 1000,
+    glitchFrameMs: required("--ticker-glitch-frame-ms", "", nudge != null || missing != null),
   };
-  if (stepping.maxMs < stepping.minMs) throw new Error("theme trait: --ticker-glitch-max-s is below --ticker-glitch-min-s");
-  return stepping;
 }
 
 const tickerStore = themeStore(readTickerStepping);
+const plainStore = themeStore((get): TickerStepping | null => {
+  const stepping = readTickerStepping(get);
+  return stepping && { ...stepping, dropFrame: null, nudge: null, missing: null };
+});
 
 /** The current theme's stepped motion; the same object until the theme changes. */
 export const useTickerStepping = tickerStore.use;
+/** The same motion without the hiccups (a strip that is not the ticker: the clock line). */
+export const usePlainStepping = plainStore.use;
 
 /** A wait drawn evenly between the two. */
 export function randomDelay(minMs: number, maxMs: number, random: () => number): number {
@@ -67,17 +77,19 @@ export function randomDelay(minMs: number, maxMs: number, random: () => number):
 
 /**
  * The events in order, each with the wait since the one before. A glitch takes its frame out of
- * the step interval it lands in: the steps keep their beat.
+ * the step interval it lands in: the steps keep their beat. The three hiccups run on timers of
+ * their own; a nudge that falls while the strip is blank is skipped, a blank covers a nudge.
  */
 export function createTickerSchedule(config: TickerStepping, random: () => number): () => TickerEvent & { afterMs: number } {
-  const delay = () => randomDelay(config.minMs, config.maxMs, random);
-  const kinds = [...(config.nudge ? ["nudge" as const] : []), ...(config.missing ? ["missing" as const] : [])];
+  const next = (from: number, wait: TickerWait | null) => (wait ? from + randomDelay(wait.minMs, wait.maxMs, random) : Infinity);
   const sign = () => (random() < 0.5 ? -1 : 1);
   let now = 0;
   let stepAt = config.stepMs;
-  let glitchAt = kinds.length > 0 ? delay() : Infinity;
+  let nudgeAt = next(0, config.nudge);
+  let missingAt = next(0, config.missing);
   let restoreAt = Infinity;
-  let dropAt = config.dropFrame ? delay() : Infinity;
+  let blank = false;
+  let dropAt = next(0, config.dropFrame);
   let holding = false;
 
   const emit = (at: number, event: TickerEvent) => {
@@ -88,17 +100,25 @@ export function createTickerSchedule(config: TickerStepping, random: () => numbe
 
   return () => {
     for (;;) {
-      if (restoreAt <= Math.min(stepAt, glitchAt)) {
+      if (restoreAt <= Math.min(stepAt, nudgeAt, missingAt)) {
         const at = restoreAt;
         restoreAt = Infinity;
+        blank = false;
         return emit(at, { kind: "restore" });
       }
-      if (glitchAt < stepAt) {
-        const at = glitchAt;
-        const kind = kinds[Math.floor(random() * kinds.length)]!;
+      if (missingAt < stepAt && missingAt <= nudgeAt) {
+        const at = missingAt;
         restoreAt = at + config.glitchFrameMs;
-        glitchAt = at + delay();
-        return emit(at, kind === "nudge" ? { kind, dx: sign(), dy: sign() } : { kind });
+        blank = true;
+        missingAt = next(at, config.missing);
+        return emit(at, { kind: "missing" });
+      }
+      if (nudgeAt < stepAt) {
+        const at = nudgeAt;
+        nudgeAt = next(at, config.nudge);
+        if (blank) continue;
+        restoreAt = at + config.glitchFrameMs;
+        return emit(at, { kind: "nudge", dx: sign(), dy: sign() });
       }
       const at = stepAt;
       stepAt += config.stepMs;
@@ -109,7 +129,7 @@ export function createTickerSchedule(config: TickerStepping, random: () => numbe
       if (at >= dropAt) {
         // The dropped frame: nothing moves now, the next step makes it up.
         holding = true;
-        dropAt = at + delay();
+        dropAt = next(at, config.dropFrame);
         continue;
       }
       return emit(at, { kind: "step", px: config.stepPx });
