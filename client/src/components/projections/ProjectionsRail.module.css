@@ -40,7 +40,7 @@
   display: flex;
   justify-content: space-between;
   column-gap: var(--space-5);
-  margin-bottom: 5px;
+  margin-bottom: var(--space-2);
   color: var(--muted);
 }
 
@@ -54,7 +54,7 @@
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(1.5rem, 1fr) max-content minmax(0, max-content);
   column-gap: var(--space-5);
-  row-gap: 7px;
+  row-gap: var(--space-3);
   align-items: center;
   margin: 0;
   padding: 0;
@@ -138,6 +138,6 @@
 }
 
 .note {
-  margin: 7px 0 0;
+  margin: var(--space-3) 0 0;
   color: var(--muted);
 }

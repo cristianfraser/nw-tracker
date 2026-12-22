@@ -26,7 +26,7 @@
     0 2px 6px rgb(0 0 0 / 40%),
     inset 0 1px 0 rgb(255 255 255 / 22%),
     inset 0 0 0 1px rgb(255 255 255 / 10%);
-  padding: 0.8rem 0.9rem;
+  padding: var(--space-6) var(--space-7);
 }
 
 .header {
@@ -62,7 +62,7 @@
 }
 
 .body {
-  margin: 0.4rem 0 0;
+  margin: var(--space-3) 0 0;
   font-size: var(--font-size-prose);
   line-height: 1.45;
 }
@@ -78,7 +78,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-4);
-  margin-top: 0.7rem;
+  margin-top: var(--space-6);
 }
 
 .count {
@@ -88,7 +88,7 @@
 }
 
 .button {
-  padding: 0.4rem 0.85rem;
+  padding: var(--space-3) var(--space-6);
   border: 0;
   border-radius: 6px;
   background: #fff;
@@ -105,7 +105,7 @@
 }
 
 .buttonOutline {
-  padding: 0.4rem 0.85rem;
+  padding: var(--space-3) var(--space-6);
   border: 1px solid rgb(255 255 255 / 70%);
   border-radius: 6px;
   background: transparent;

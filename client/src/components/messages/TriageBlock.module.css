@@ -9,7 +9,7 @@
 }
 
 .title {
-  margin: 0 0 0.4rem;
+  margin: 0 0 var(--space-3);
 }
 
 .summary {
@@ -30,7 +30,7 @@
 
 .sectionTitle {
   display: block;
-  margin: 0 0 0.3rem;
+  margin: 0 0 var(--space-2);
   font-size: var(--font-size-card-meta);
   font-weight: 600;
   color: var(--muted);
@@ -41,13 +41,13 @@
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 0.3rem;
+  gap: var(--space-2);
   overflow-wrap: anywhere;
 }
 
 .question {
   display: grid;
-  gap: 0.3rem;
+  gap: var(--space-2);
 }
 
 .questionText {
@@ -57,8 +57,8 @@
 .buttons {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-top: 0.4rem;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
 }
 
 .options {
@@ -72,7 +72,7 @@
 
 .card {
   min-width: 0;
-  padding: 0.6rem var(--space-6);
+  padding: var(--space-5) var(--space-6);
   border: 1px solid var(--hairline);
   border-radius: 6px;
 }
@@ -83,18 +83,18 @@
 }
 
 .why {
-  margin: var(--space-2) 0 0.4rem;
+  margin: var(--space-2) 0 var(--space-3);
   color: var(--muted);
   overflow-wrap: anywhere;
 }
 
 .proof {
-  margin: 0.4rem 0 0;
+  margin: var(--space-3) 0 0;
   font-size: var(--font-size-card-meta);
 }
 
 .applied {
-  margin: 0.4rem 0 0;
+  margin: var(--space-3) 0 0;
   font-size: var(--font-size-card-meta);
   color: var(--accent);
 }

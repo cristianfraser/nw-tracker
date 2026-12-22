@@ -34,7 +34,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-4);
-  padding: 0.4rem var(--space-6);
+  padding: var(--space-3) var(--space-6);
   background: var(--surface2);
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -69,7 +69,7 @@
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   align-items: baseline;
-  padding: 0.45rem var(--space-6);
+  padding: var(--space-4) var(--space-6);
   border-top: 1px solid var(--hairline);
 }
 
@@ -137,7 +137,7 @@
 
 .actions {
   display: flex;
-  gap: 0.4rem;
+  gap: var(--space-3);
   justify-content: flex-end;
   white-space: nowrap;
 }
@@ -150,8 +150,8 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-2) var(--space-4);
-  margin-top: 0.3rem;
-  padding: 0.3rem var(--space-4);
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-4);
   border-radius: var(--card-radius);
   background: color-mix(in srgb, var(--surface2) 50%, transparent);
   font-size: var(--font-size-prose-sm);
@@ -176,7 +176,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-2) var(--space-4);
-  padding: 0.3rem 0;
+  padding: var(--space-2) 0;
   border-bottom: 1px solid var(--hairline);
   color: var(--muted);
 }

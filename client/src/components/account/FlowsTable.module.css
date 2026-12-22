@@ -35,7 +35,7 @@
 .checkLabel {
   display: flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: var(--space-2);
 }
 
 .filterError {

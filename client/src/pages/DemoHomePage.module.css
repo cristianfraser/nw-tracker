@@ -55,7 +55,7 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 1.1rem;
+  gap: var(--space-7);
   min-width: 0;
 }
 
@@ -106,9 +106,9 @@
 .ghost {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-3);
   height: 34px;
-  padding: 0 0.85rem;
+  padding: 0 var(--space-6);
   border-radius: 8px;
   font-size: 0.84rem;
   font-weight: 550;
@@ -186,7 +186,7 @@
 }
 
 .storyTitle {
-  margin: 0.3rem 0 0;
+  margin: var(--space-2) 0 0;
   font-size: 0.82rem;
   font-weight: 550;
   letter-spacing: 0.01em;
@@ -240,9 +240,9 @@
 .more summary {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-3);
   margin-left: -0.4rem;
-  padding: 0.3rem 0.55rem 0.3rem 0.4rem;
+  padding: var(--space-2) var(--space-4) var(--space-2) 0.4rem;
   border-radius: 6px;
   list-style: none;
   font-weight: 500;
@@ -275,7 +275,7 @@
 }
 
 .more .facts {
-  margin-top: 0.4rem;
+  margin-top: var(--space-3);
 }
 
 /* «How it works» and the page's links: across the whole content, under the hero and the preview. */
@@ -305,7 +305,7 @@
 .links {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem 1.1rem;
+  gap: var(--space-3) var(--space-7);
   margin: -0.75rem 0 0;
   font-size: var(--font-size-prose);
   color: var(--muted);
@@ -453,7 +453,7 @@
     z-index: 1;
     display: flex;
     flex-direction: column;
-    gap: 1.1rem;
+    gap: var(--space-7);
     min-width: 0;
     /* Out to the window's edges and the page's foot. */
     margin: calc(58svh - var(--about-frame-top, 42px) - 4rem) calc(-1 * var(--margin-inline))

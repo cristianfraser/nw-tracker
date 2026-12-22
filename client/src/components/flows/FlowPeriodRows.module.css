@@ -67,7 +67,7 @@
   display: inline-block;
   width: 2px;
   height: 0.7rem;
-  margin-right: 0.3rem;
+  margin-right: var(--space-2);
   vertical-align: -0.1rem;
 }
 
@@ -76,7 +76,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 22rem));
   gap: var(--space-4) var(--space-10);
-  padding: var(--space-4) 0.15rem var(--space-4);
+  padding: var(--space-4) var(--space-1) var(--space-4);
 }
 
 @container income-rows (max-width: 46rem) {
@@ -92,5 +92,5 @@
 
 /* The line naming what a month still expects, above its sums. */
 .expectedNote {
-  margin: 0 0 0.4rem;
+  margin: 0 0 var(--space-3);
 }

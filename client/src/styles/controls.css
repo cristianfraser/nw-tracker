@@ -3,7 +3,7 @@
 .surface-controls {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-lg);
+  gap: var(--space-8);
   flex-wrap: wrap;
   font-size: var(--font-size-card-meta);
 }
@@ -12,7 +12,7 @@
 .surface-controls__label {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2xs);
+  gap: var(--space-3);
 }
 
 .surface-controls__set {

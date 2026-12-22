@@ -5,7 +5,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 48px max-content max-content;
   column-gap: var(--space-5);
-  row-gap: 7px;
+  row-gap: var(--space-3);
   align-items: center;
 }
 

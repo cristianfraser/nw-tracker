@@ -40,7 +40,7 @@
    series land. */
 .chart-legend-placeholder {
   display: flex;
-  padding-top: 14px;
+  padding-top: var(--space-6);
   padding-bottom: var(--space-5);
   font-size: var(--font-size-card-label);
   line-height: 1.35;
@@ -218,8 +218,8 @@
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 0.1rem;
-  padding: 0.15rem;
+  gap: var(--space-1);
+  padding: var(--space-1);
   color: var(--treemap-label);
   font-size: var(--font-size-caption);
   line-height: 1.15;
@@ -256,7 +256,7 @@
 
 .value-treemap__tile--row {
   flex-direction: row;
-  gap: 0.35rem;
+  gap: var(--space-3);
 }
 
 .value-treemap__tile--row /* Hand-drawn chart styles: the pen draws the tiles in the SVG layer underneath; the HTML tiles
@@ -300,8 +300,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0 0.4rem;
+  gap: var(--space-3);
+  padding: 0 var(--space-3);
   box-sizing: border-box;
   color: var(--treemap-label);
   font-size: var(--font-size-card-meta);
@@ -336,7 +336,7 @@
   position: absolute;
   z-index: 2;
   min-width: 11rem;
-  padding: 0.45rem 0.6rem;
+  padding: var(--space-4) var(--space-5);
   background: var(--surface2);
   border: 1px solid var(--border);
   border-radius: var(--card-radius);
@@ -346,7 +346,7 @@
 }
 
 .value-treemap__tooltip-title {
-  margin-bottom: 0.2rem;
+  margin-bottom: var(--space-2);
   font-weight: 600;
 }
 

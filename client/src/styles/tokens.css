@@ -17,11 +17,6 @@
   --space-8: 1.25rem;
   --space-9: 1.5rem;
   --space-10: 2rem;
-  --space-2xs: 0.35rem;
-  --space-tight: 0.4rem;
-  --space-sm: 0.65rem;
-  --space-lg: 1.15rem;
-  --space-section: 1.35rem;
   /** How far a fixed card (the mortgage UF reminder, the demo tour) sits from the screen's edges. */
   --floating-inset: var(--space-6);
   /** How far above the window's bottom the phone's sidebar tab sits. */
@@ -40,7 +35,7 @@
   --gutter: var(--space-7);
   --row-gap: var(--gutter);
   /** The side inset of a dashboard card (the strip cards, the «Flujos» periods); its dividers reach back out by it. */
-  --card-pad-x: 0.35rem;
+  --card-pad-x: var(--space-3);
   /** One UI line: the row unit tiles are measured in (react-grid-layout `rowHeight`). */
   --row-unit: 1.5rem;
   /** The content's side padding: narrowest on a phone, wider on each desktop tier. The bottom is a

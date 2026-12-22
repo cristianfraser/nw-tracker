@@ -6,7 +6,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: var(--space-3) 22px;
+  gap: var(--space-3) var(--space-8);
   min-width: 0;
 }
 
@@ -20,7 +20,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  column-gap: 1.125rem;
+  column-gap: var(--space-7);
   row-gap: var(--space-1);
 }
 
@@ -35,7 +35,7 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: baseline;
-  column-gap: 1.125rem;
+  column-gap: var(--space-7);
 }
 
 .value {
@@ -49,7 +49,7 @@
 }
 
 .sub {
-  margin-top: 3px;
+  margin-top: var(--space-1);
   font-size: var(--font-size-card-meta);
   color: var(--muted);
 }

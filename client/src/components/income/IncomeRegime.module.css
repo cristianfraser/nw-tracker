@@ -48,7 +48,7 @@
 .lines {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -95,18 +95,18 @@
 .check {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-3);
 }
 
 .fieldError {
-  margin: 0.2rem 0 0;
+  margin: var(--space-2) 0 0;
 }
 
 /* A US regime's pays of the month: one per line, its gross and deductions under its net. */
 .pays {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -115,5 +115,5 @@
 .pays li {
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
+  gap: var(--space-1);
 }

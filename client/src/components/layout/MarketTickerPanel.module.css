@@ -23,9 +23,9 @@
 .item {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--space-3);
   height: 30px;
-  padding: 0 0.2rem;
+  padding: 0 var(--space-2);
   font-size: var(--font-size-card-meta-sm);
   line-height: 1;
   white-space: nowrap;
@@ -58,7 +58,7 @@
   display: inline-block;
   width: 1px;
   height: 14px;
-  margin: 0 0.65rem;
+  margin: 0 var(--space-5);
   background: var(--border);
   vertical-align: middle;
 }

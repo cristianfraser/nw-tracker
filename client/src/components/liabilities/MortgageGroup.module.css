@@ -8,7 +8,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-2) 18px;
+  gap: var(--space-2) var(--space-7);
   padding: var(--space-4) 0;
   border-top: 1px solid var(--hairline);
   border-bottom: 1px solid var(--hairline);
@@ -31,7 +31,7 @@
   grid-template-columns:
     minmax(6rem, 1.2fr) minmax(7rem, 1fr) minmax(7rem, 1.3fr) minmax(7rem, 1fr) minmax(3rem, auto)
     minmax(6.5rem, 1fr);
-  column-gap: 18px;
+  column-gap: var(--space-7);
   margin: 0;
   padding: 0;
   font-size: 0.78rem;
@@ -43,7 +43,7 @@
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   align-items: center;
-  padding: 7px 0;
+  padding: var(--space-3) 0;
   border-top: 1px solid var(--hairline);
 }
 
@@ -61,7 +61,7 @@
 .name {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-3);
   min-width: 0;
   font-weight: 600;
 }
@@ -134,7 +134,7 @@
       "paid paid"
       "next rate"
       "payoff payoff";
-    row-gap: 5px;
+    row-gap: var(--space-2);
     column-gap: var(--space-5);
     align-items: baseline;
   }

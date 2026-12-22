@@ -20,7 +20,7 @@
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   align-items: center;
-  padding: 0.45rem 0.15rem;
+  padding: var(--space-4) var(--space-1);
   border-bottom: 1px solid color-mix(in srgb, var(--hairline) 60%, transparent);
   min-width: 0;
 }
@@ -86,7 +86,7 @@ button.opens {
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  margin-right: 0.3rem;
+  margin-right: var(--space-2);
 }
 
 /* A stacked bar: each segment a share of the bar's scale. */
@@ -107,7 +107,7 @@ button.opens {
 .parts {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 0.6rem;
+  gap: 0 var(--space-5);
   min-width: 0;
   color: var(--muted);
 }
@@ -115,7 +115,7 @@ button.opens {
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.1rem var(--space-6);
+  gap: var(--space-1) var(--space-6);
   margin: var(--space-4) 0 0;
   color: var(--muted);
 }
@@ -123,7 +123,7 @@ button.opens {
 /* What an open row shows, indented under it. */
 .sub {
   grid-column: 1 / -1;
-  padding: 0 0 0.35rem 1.1rem;
+  padding: 0 0 var(--space-3) var(--space-7);
   background: color-mix(in srgb, var(--surface2) 30%, transparent);
   border-bottom: 1px solid color-mix(in srgb, var(--hairline) 60%, transparent);
   min-width: 0;
@@ -133,7 +133,7 @@ button.opens {
   display: flex;
   justify-content: space-between;
   gap: var(--space-7);
-  padding: 0.4rem 0.15rem 0.1rem;
+  padding: var(--space-3) var(--space-1) var(--space-1);
   color: var(--muted);
 }
 
@@ -172,7 +172,7 @@ button.opens {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 0.1rem var(--space-7);
+  gap: var(--space-1) var(--space-7);
   color: var(--muted);
 }
 
@@ -214,13 +214,13 @@ button.opens {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 24rem));
   gap: var(--space-4) var(--space-10);
-  padding: var(--space-4) 0.15rem var(--space-2);
+  padding: var(--space-4) var(--space-1) var(--space-2);
 }
 
 .pairs {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
-  gap: 0.15rem var(--space-7);
+  gap: var(--space-1) var(--space-7);
   align-content: start;
 }
 
@@ -232,7 +232,7 @@ button.opens {
 
 .pairsTotal {
   border-top: 1px solid var(--hairline);
-  padding-top: 0.15rem;
+  padding-top: var(--space-1);
 }
 
 .receiptFoot {
@@ -241,9 +241,9 @@ button.opens {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.3rem var(--space-7);
+  gap: var(--space-2) var(--space-7);
   border-top: 1px solid var(--hairline);
-  padding-top: 0.35rem;
+  padding-top: var(--space-3);
 }
 
 .receiptChecks {
@@ -264,7 +264,7 @@ button.opens {
   align-items: baseline;
   gap: var(--space-4);
   width: 100%;
-  padding: 0.6rem 0.15rem;
+  padding: var(--space-5) var(--space-1);
   background: none;
   border: 0;
   font: inherit;
@@ -301,12 +301,12 @@ button.opens {
 
   .row {
     grid-column: auto;
-    column-gap: 0.6rem;
+    column-gap: var(--space-5);
     row-gap: var(--space-2);
   }
 
   .sub {
-    padding-left: 0.6rem;
+    padding-left: var(--space-5);
   }
 
   .months > .row {

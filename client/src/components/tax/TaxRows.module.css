@@ -25,7 +25,7 @@
    the content narrower than a phone in landscape. */
 .figuresFrame {
   container: tax-figures / inline-size;
-  margin: 0.9rem 0 0;
+  margin: var(--space-7) 0 0;
 }
 
 .figures {
@@ -38,7 +38,7 @@
 
 .figure {
   margin: 0;
-  padding: 0.6rem var(--space-6) 0.6rem 0;
+  padding: var(--space-5) var(--space-6) var(--space-5) 0;
   min-width: 0;
 }
 
@@ -55,7 +55,7 @@
 }
 
 .figureValue {
-  margin: 0.1rem 0 0;
+  margin: var(--space-1) 0 0;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 1.2rem;
@@ -64,7 +64,7 @@
 }
 
 .figureSub {
-  margin: 0.1rem 0 0;
+  margin: var(--space-1) 0 0;
   font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
@@ -87,8 +87,8 @@
 .facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.1rem var(--space-7);
-  margin: 0.6rem 0 0;
+  gap: var(--space-1) var(--space-7);
+  margin: var(--space-5) 0 0;
   padding: 0;
   list-style: none;
   font-size: var(--font-size-prose-sm);
@@ -145,13 +145,13 @@
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   align-items: baseline;
-  padding: 0.4rem 0.15rem;
+  padding: var(--space-3) var(--space-1);
   border-bottom: 1px solid color-mix(in srgb, var(--hairline) 60%, transparent);
   min-width: 0;
 }
 
 .head {
-  padding-top: 0.1rem;
+  padding-top: var(--space-1);
   padding-bottom: var(--space-2);
   font-size: var(--font-size-card-meta);
   color: var(--muted);
@@ -222,7 +222,7 @@
 }
 
 .codeRow {
-  padding-left: 0.65rem;
+  padding-left: var(--space-5);
 }
 
 .changed {
@@ -241,7 +241,7 @@
   grid-column: 1 / -1;
   margin: 0;
   font-weight: inherit;
-  padding: 0.7rem 0.15rem 0.2rem 0.65rem;
+  padding: var(--space-6) var(--space-1) var(--space-2) var(--space-5);
   font-size: var(--font-size-card-meta);
   color: var(--muted);
   text-transform: uppercase;
@@ -263,7 +263,7 @@
   display: inline-block;
   width: 0.45rem;
   height: 0.45rem;
-  margin-left: 0.15rem;
+  margin-left: var(--space-1);
   border-radius: 1px;
   background: color-mix(in srgb, var(--hairline) 80%, transparent);
 }
@@ -282,8 +282,8 @@
 
 .legend {
   flex-wrap: wrap;
-  gap: 0.1rem var(--space-6);
-  margin: 0 0 0.3rem;
+  gap: var(--space-1) var(--space-6);
+  margin: 0 0 var(--space-2);
   font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
@@ -311,9 +311,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.2rem var(--space-4);
+  gap: var(--space-2) var(--space-4);
   width: 100%;
-  padding: 0.6rem 0.15rem;
+  padding: var(--space-5) var(--space-1);
   background: none;
   border: 0;
   font: inherit;
@@ -362,7 +362,7 @@
 }
 
 .sectionBody {
-  padding: 0 0.15rem 0.9rem;
+  padding: 0 var(--space-1) var(--space-7);
   min-width: 0;
 }
 
@@ -374,11 +374,11 @@
 }
 
 .sectionBody > ul {
-  padding-left: 1.1rem;
+  padding-left: var(--space-7);
 }
 
 .sectionBody > h3 {
-  margin: 0.9rem 0 0.3rem;
+  margin: var(--space-7) 0 var(--space-2);
 }
 
 .sectionBody > .frame {
@@ -415,8 +415,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.2rem 0.6rem;
-  padding: 0.45rem 0.15rem 0;
+  gap: var(--space-2) var(--space-5);
+  padding: var(--space-4) var(--space-1) 0;
   font-size: var(--font-size-prose);
 }
 
@@ -433,14 +433,14 @@
 .pairs {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
-  gap: 0.15rem var(--space-7);
+  gap: var(--space-1) var(--space-7);
   max-width: 26rem;
-  margin: 0 0 0.6rem;
+  margin: 0 0 var(--space-5);
   font-size: var(--font-size-prose);
 }
 
 .sectionBody > .pairsHead {
-  margin: 0 0 0.2rem;
+  margin: 0 0 var(--space-2);
   font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
@@ -461,8 +461,8 @@
 
   .row {
     grid-column: auto;
-    column-gap: 0.6rem;
-    row-gap: 0.15rem;
+    column-gap: var(--space-5);
+    row-gap: var(--space-1);
   }
 
   .label {
@@ -471,7 +471,7 @@
     height: auto;
     overflow: visible;
     clip-path: none;
-    margin-right: 0.3rem;
+    margin-right: var(--space-2);
     color: var(--muted);
   }
 
@@ -504,7 +504,7 @@
     grid-column: 2 / -1;
     display: flex;
     flex-wrap: wrap;
-    gap: 0 0.9rem;
+    gap: 0 var(--space-7);
     font-size: var(--font-size-prose-sm);
   }
 
@@ -561,7 +561,7 @@
   position: relative;
   height: 0.5rem;
   max-width: 26rem;
-  margin: 0.6rem 0;
+  margin: var(--space-5) 0;
   border-radius: 999px;
   background: var(--hairline);
   overflow: hidden;
@@ -589,7 +589,7 @@
 }
 
 .estateClassHead {
-  margin: 0.8rem 0 0.2rem;
+  margin: var(--space-6) 0 var(--space-2);
   font-size: var(--font-size-card-meta);
   color: var(--muted);
 }

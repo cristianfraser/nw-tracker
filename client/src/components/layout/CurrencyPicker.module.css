@@ -4,9 +4,9 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--space-3);
   height: 1.6rem;
-  padding: 0 0.45rem 0 0.55rem;
+  padding: 0 var(--space-4) 0 0.55rem;
   border: 0;
   border-radius: 3px;
   background: transparent;
@@ -61,7 +61,7 @@
 /* The menu: the overlays' black box, growing from the chip. */
 .popover {
   min-width: 11rem;
-  padding: 3px;
+  padding: var(--space-1);
   background: var(--overlay-bg);
   border-radius: var(--overlay-radius);
   box-shadow: var(--overlay-shadow);
@@ -91,7 +91,7 @@
 }
 
 .menuTitle {
-  padding: var(--space-2) var(--space-4) 0.2rem;
+  padding: var(--space-2) var(--space-4) var(--space-2);
   color: var(--muted);
   font-size: var(--font-size-card-meta-sm);
 }
@@ -103,8 +103,8 @@
 .item {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  padding: 0.3rem var(--space-4);
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
   border-radius: 3px;
   color: var(--muted);
   outline: none;

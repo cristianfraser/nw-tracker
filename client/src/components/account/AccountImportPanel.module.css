@@ -5,7 +5,7 @@
 }
 
 .slotTitle {
-  margin: 0 0 0.35rem;
+  margin: 0 0 var(--space-3);
   font-size: var(--font-size-value-secondary);
 }
 
@@ -25,12 +25,12 @@
   color: var(--positive, #6bcf7f);
   font-size: var(--font-size-prose);
   margin: 0;
-  padding-left: 1.1rem;
+  padding-left: var(--space-7);
 }
 
 .resultList ul {
-  margin: 0.15rem 0 0.4rem;
-  padding-left: 1.1rem;
+  margin: var(--space-1) 0 var(--space-3);
+  padding-left: var(--space-7);
   list-style: disc;
 }
 

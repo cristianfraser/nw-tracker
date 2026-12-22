@@ -63,7 +63,7 @@
   align-items: center;
   column-gap: 0.6rem;
   row-gap: var(--space-2);
-  padding: 0.35rem 0;
+  padding: var(--space-3) 0;
 }
 
 /* No origin cell: date over merchant on the left. */
@@ -91,8 +91,8 @@
 /* Narrow lists keep the same layout (the pills over the amount); only the amount may wrap. */
 @container (max-width: 34rem) {
   .row {
-    row-gap: 0.15rem;
-    padding: 0.2rem 0 0.15rem;
+    row-gap: var(--space-1);
+    padding: var(--space-2) 0 var(--space-1);
   }
 
   .vendor {
@@ -272,7 +272,7 @@
 .creditTag {
   display: inline-flex;
   align-items: center;
-  padding: 0 0.4rem;
+  padding: 0 var(--space-3);
   border: 1px solid color-mix(in srgb, var(--positive) 45%, var(--border));
   border-radius: 999px;
   color: color-mix(in srgb, var(--positive) 70%, var(--text));
@@ -302,7 +302,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.35rem 0.6rem;
+  gap: var(--space-3) var(--space-5);
   min-width: 0;
 }
 
@@ -394,16 +394,16 @@
   grid-area: panel;
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
+  gap: var(--space-4);
   margin-left: calc(1.5rem + 0.6rem);
-  padding-top: 0.4rem;
+  padding-top: var(--space-3);
 }
 
 .panelBadges {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem 0.6rem;
+  gap: var(--space-3) var(--space-5);
   font-size: var(--font-size-prose-sm);
 }
 
@@ -435,7 +435,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem 0.6rem;
+  gap: var(--space-3) var(--space-5);
   font-size: var(--font-size-prose-sm);
 }
 
@@ -447,7 +447,7 @@
 
 .toolFormEnd {
   display: inline-flex;
-  gap: 0.35rem;
+  gap: var(--space-3);
   margin-left: auto;
 }
 
@@ -458,7 +458,7 @@
 /* Something the row waits on the user for (a refund to confirm, a cuota count, a branch): first
    in the panel, in its own box. */
 .panelAsk {
-  padding: 0.4rem 0.55rem;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--card-radius);
   background: var(--surface);
@@ -469,7 +469,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.15rem;
+  gap: var(--space-1);
 }
 
 .toolbarEnd {
@@ -479,7 +479,7 @@
 .tool {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: var(--space-2);
   height: 1.7rem;
   padding: 0 var(--space-4);
   border: 1px solid transparent;
@@ -529,7 +529,7 @@
 
 /* The open tool's controls, under the toolbar. */
 .drawer {
-  padding: 0.45rem 0.6rem;
+  padding: var(--space-4) var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--card-radius);
   background: var(--surface);
@@ -550,7 +550,7 @@
 .uniqueLabel {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: var(--space-2);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -558,13 +558,13 @@
 /* A card credit's «Reembolso de…»: the suggestion or the picker of purchases it may refund. */
 .refundLink {
   display: grid;
-  gap: 0.35rem;
+  gap: var(--space-3);
 }
 
 .refundCandidates {
   display: grid;
   gap: 1px;
-  margin-bottom: 0.35rem;
+  margin-bottom: var(--space-3);
 }
 
 .refundCandidate {
@@ -572,8 +572,8 @@
   width: 100%;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: baseline;
-  gap: 0.6rem;
-  padding: var(--space-2) 0.4rem;
+  gap: var(--space-5);
+  padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: 4px;
   background: none;

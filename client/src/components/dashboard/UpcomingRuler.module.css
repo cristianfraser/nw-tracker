@@ -3,7 +3,7 @@
    a lane for each range. Every position is a fraction the server computed; this draws them. */
 .ruler {
   position: relative;
-  margin: 0 0 0.35rem;
+  margin: 0 0 var(--space-3);
   /* Its own stacking context: the layers inside (bands 2, wash 3, today's line and the bars 4) order
      only among themselves and never reach the fixed ticker (also 4) as the page scrolls. */
   isolation: isolate;
@@ -251,7 +251,7 @@
 .barStarted::before {
   content: "‹";
   flex-shrink: 0;
-  padding: 0 0.2rem 0 0.15rem;
+  padding: 0 var(--space-2) 0 var(--space-1);
   color: var(--accent);
 }
 
@@ -284,12 +284,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 0 0.3rem;
+  padding: 0 var(--space-2);
   color: oklch(from var(--accent) 0.93 calc(c * 0.6) h);
 }
 
 .parcel {
-  margin-right: 0.2rem;
+  margin-right: var(--space-2);
   vertical-align: -1px;
 }
 
@@ -298,6 +298,6 @@
   position: absolute;
   right: 0;
   bottom: 0;
-  padding: 0 0.4rem;
+  padding: 0 var(--space-3);
   font-size: 0.68rem;
 }

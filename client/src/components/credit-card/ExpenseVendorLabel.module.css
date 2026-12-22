@@ -9,7 +9,7 @@
 }
 
 .sep {
-  margin: 0 0.35rem;
+  margin: 0 var(--space-3);
   color: var(--muted);
 }
 
@@ -47,7 +47,7 @@
 }
 
 .infoTrigger {
-  margin-left: 0.3rem;
+  margin-left: var(--space-2);
 }
 
 /* Inside a line of text the icon must not make the line taller than the text around it. */
@@ -56,8 +56,8 @@
 }
 
 .infoBlock + .infoBlock {
-  margin-top: 0.45rem;
-  padding-top: 0.45rem;
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
   border-top: 1px solid var(--border);
 }
 

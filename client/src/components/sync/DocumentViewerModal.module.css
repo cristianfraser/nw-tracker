@@ -56,7 +56,7 @@
 }
 
 .sheet td {
-  padding: var(--space-2) 0.6rem;
+  padding: var(--space-2) var(--space-5);
   border: 0;
   border-bottom: 1px solid var(--hairline);
   text-align: left;

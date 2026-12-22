@@ -27,7 +27,7 @@
 @media (max-width: 879px) {
   .sub {
     flex-direction: column;
-    row-gap: 3px;
+    row-gap: var(--space-1);
   }
 
   .subSep {
@@ -302,7 +302,7 @@
    margins never go negative), so it then starts at the bracket's left end. */
 .bracketLabel > span {
   margin-inline: auto;
-  padding: 0 5px;
+  padding: 0 var(--space-2);
   background: var(--bg);
   font-size: var(--font-size-card-meta-sm);
   line-height: 1;
@@ -373,8 +373,8 @@
 .compLabels {
   display: flex;
   flex-wrap: wrap;
-  row-gap: 3px;
-  margin-top: 3px;
+  row-gap: var(--space-1);
+  margin-top: var(--space-1);
   font-size: var(--font-size-card-meta-sm);
   line-height: 1.25;
 }
@@ -405,7 +405,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  padding-left: 14px;
+  padding-left: var(--space-6);
   text-align: right;
 }
 
@@ -419,7 +419,7 @@
 
 /* A capital piece after «depositado» (the state bonus), still on the left. */
 .compLabels > .labelNext {
-  padding-left: 14px;
+  padding-left: var(--space-6);
 }
 
 /* A proxy-priced fund's basket: ticker + name | share bar | % | value, one line each. */
@@ -427,7 +427,7 @@
   display: flex;
   justify-content: space-between;
   column-gap: var(--space-5);
-  margin-bottom: 5px;
+  margin-bottom: var(--space-2);
   color: var(--muted);
 }
 
@@ -439,7 +439,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 56px max-content max-content;
   column-gap: var(--space-5);
-  row-gap: 3px;
+  row-gap: var(--space-1);
   align-items: center;
 }
 
@@ -529,7 +529,7 @@
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) max-content 52px;
   column-gap: var(--space-5);
-  row-gap: 9px;
+  row-gap: var(--space-4);
   align-items: center;
 }
 

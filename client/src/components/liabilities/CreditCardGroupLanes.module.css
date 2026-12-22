@@ -23,13 +23,13 @@
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
-  padding: 0.3rem 0;
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--hairline);
 }
 
 .head {
   border-top: 0;
-  padding: 0 0 0.3rem;
+  padding: 0 0 var(--space-2);
   font-size: 0.7rem;
   color: var(--muted);
   text-transform: uppercase;
@@ -51,7 +51,7 @@
 .cardLink {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-3);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -115,7 +115,7 @@
 .cupoLine {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-3);
 }
 
 /* A fixed slot for the % (up to «100%»), so every row's bar ends at the same x. */
@@ -313,7 +313,7 @@
   .row > .laneCol {
     grid-column: 1 / -1;
     grid-row: 2;
-    margin-top: 0.35rem;
+    margin-top: var(--space-3);
   }
 
   .lane {

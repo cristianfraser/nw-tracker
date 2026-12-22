@@ -196,7 +196,7 @@
 .phoneRow {
   display: flex;
   align-items: baseline;
-  gap: 0.4rem;
+  gap: var(--space-3);
   /* The desktop metric row's height (`.row`): a re-layout, not a restyle. */
   min-height: 1rem;
   line-height: 1rem;

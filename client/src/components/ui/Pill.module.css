@@ -18,7 +18,7 @@
 
 .small {
   font-size: var(--font-size-card-meta-sm);
-  padding: 0.5px 3px;
+  padding: 0.5px var(--space-1);
   line-height: 12px;
 }
 

@@ -9,7 +9,7 @@
 .cellStack {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: var(--space-1);
 }
 
 .depositsLine {
@@ -21,7 +21,7 @@
 .plLine {
   display: inline-flex;
   align-items: baseline;
-  gap: 0.3rem;
+  gap: var(--space-2);
 }
 
 .pct {

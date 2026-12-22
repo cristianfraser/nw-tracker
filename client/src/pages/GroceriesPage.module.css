@@ -3,9 +3,9 @@
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.1rem var(--space-6);
+  gap: var(--space-1) var(--space-6);
   align-items: baseline;
-  padding: 0.2rem 0;
+  padding: var(--space-2) 0;
   min-width: 0;
 }
 
@@ -26,12 +26,12 @@
 
 /* An unclassified name's row: the tick and the name are one label. */
 .rowTick .sub {
-  padding-left: 1.6rem;
+  padding-left: var(--space-9);
 }
 
 .tick {
   display: flex;
-  gap: 0.6rem;
+  gap: var(--space-5);
   align-items: baseline;
   min-width: 0;
   cursor: pointer;
@@ -65,7 +65,7 @@
 .chevron {
   display: inline-block;
   vertical-align: middle;
-  margin-left: 0.3rem;
+  margin-left: var(--space-2);
   transform: rotate(-90deg);
   transition: transform 120ms var(--ease-out);
 }
@@ -81,7 +81,7 @@
 .receiptHead {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.15rem var(--space-4);
+  gap: var(--space-1) var(--space-4);
   align-items: baseline;
   min-width: 0;
 }
@@ -90,9 +90,9 @@
 .detail {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: var(--space-5);
   min-width: 0;
-  padding: 0.35rem 0 0.6rem var(--space-6);
+  padding: var(--space-3) 0 var(--space-5) var(--space-6);
   white-space: normal;
 }
 
@@ -114,7 +114,7 @@
 
 .items {
   max-width: 36rem;
-  padding: 0.2rem 0 0.4rem var(--space-6);
+  padding: var(--space-2) 0 var(--space-3) var(--space-6);
   white-space: normal;
 }
 
@@ -157,7 +157,7 @@
     bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
     z-index: 2;
     margin: var(--space-4) 0 0;
-    padding: 0.6rem var(--space-6);
+    padding: var(--space-5) var(--space-6);
     background: var(--surface2);
     border: 1px solid var(--border);
     border-radius: 10px;
@@ -198,7 +198,7 @@
 .photoUpload {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem var(--space-6);
+  gap: var(--space-3) var(--space-6);
   align-items: baseline;
   margin-bottom: var(--space-4);
 }
@@ -247,14 +247,14 @@
 .photoRow {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.6rem;
+  gap: var(--space-5);
   align-items: start;
   padding: var(--space-2) 0;
 }
 
 .photoBody {
   display: grid;
-  gap: 0.15rem;
+  gap: var(--space-1);
   min-width: 0;
 }
 

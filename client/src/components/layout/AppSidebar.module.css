@@ -6,7 +6,7 @@
   z-index: 2;
   background: var(--sidebar-bg);
   /* The text lines up with the top-level rows'. */
-  padding: var(--space-6) 0.6rem 0.8rem var(--sidebar-text-x);
+  padding: var(--space-6) var(--space-5) var(--space-6) var(--sidebar-text-x);
   font-weight: 600;
   font-size: var(--font-size-value-secondary);
   letter-spacing: -0.02em;
@@ -69,7 +69,7 @@
 
 /* A top-level net-worth group (Cash, Liabilities, …) starts its section a little apart. */
 .itemSection {
-  margin-top: 0.3rem;
+  margin-top: var(--space-2);
 }
 
 /* The row's text starts at its depth's column, whatever precedes it: the highlight is inset from
@@ -80,7 +80,7 @@
   display: flex;
   align-items: center;
   margin: 0 var(--sidebar-highlight-inset);
-  padding: 0 0.4rem 0 calc(var(--row-text-x) - var(--sidebar-highlight-inset));
+  padding: 0 var(--space-3) 0 calc(var(--row-text-x) - var(--sidebar-highlight-inset));
   border-radius: 5px;
 }
 
@@ -102,7 +102,7 @@
 .link {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: var(--space-4);
   flex: 1;
   min-width: 0;
   max-width: 100%;
@@ -124,7 +124,7 @@
   min-width: 0;
   white-space: nowrap;
   overflow-x: hidden;
-  padding: 0.15rem 0;
+  padding: var(--space-1) 0;
   text-overflow: ellipsis;
 }
 
@@ -200,7 +200,7 @@
 .separator {
   border: 0;
   height: 1px;
-  margin: var(--space-4) 0.6rem;
+  margin: var(--space-4) var(--space-5);
   background: var(--border);
 }
 
@@ -208,7 +208,7 @@
   flex-shrink: 0;
   min-width: 1.15rem;
   height: 1.15rem;
-  padding: 0 0.3rem;
+  padding: 0 var(--space-2);
   border-radius: 999px;
   background: #c62828;
   color: #fff;
@@ -222,7 +222,7 @@
 .demoLinks {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2) 0.9rem;
+  gap: var(--space-2) var(--space-7);
   padding: var(--space-4) 0 var(--space-2) var(--sidebar-text-x);
 }
 

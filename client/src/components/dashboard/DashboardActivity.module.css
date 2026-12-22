@@ -118,7 +118,7 @@
   flex-direction: column;
   flex: 1 1 auto;
   min-width: 0;
-  padding-block: 0.08rem;
+  padding-block: var(--space-1);
 }
 
 /* When the line happened, small and dim, in the figures' face. */
@@ -220,7 +220,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  padding-block: 0.35rem;
+  padding-block: var(--space-3);
   padding-inline: var(--top-strip-inline, var(--space-6));
   font-size: var(--font-size-prose-sm);
   color: inherit;

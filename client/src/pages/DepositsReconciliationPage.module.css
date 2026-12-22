@@ -35,8 +35,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.1rem var(--space-4);
-  margin-bottom: 0.4rem;
+  gap: var(--space-1) var(--space-4);
+  margin-bottom: var(--space-3);
 }
 
 .count,

@@ -45,7 +45,7 @@
 }
 
 .row {
-  padding: 0.55rem 0;
+  padding: var(--space-4) 0;
 }
 
 .row + .row {
@@ -54,7 +54,7 @@
 
 .empty {
   grid-column: 1 / -1;
-  padding: 0.55rem 0;
+  padding: var(--space-4) 0;
 }
 
 .date {
@@ -176,7 +176,7 @@
       "accounts accounts accounts"
       "note     note     note";
     column-gap: var(--space-6);
-    row-gap: 0.2rem;
+    row-gap: var(--space-2);
   }
 
   .date {

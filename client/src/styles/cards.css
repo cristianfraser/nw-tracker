@@ -26,7 +26,7 @@
   overflow-x: clip;
   /* Nothing of a card is clipped: a row's caret in the left gutter and that mask both fit inside
      the margin. */
-  overflow-clip-margin: var(--space-sm);
+  overflow-clip-margin: var(--space-5);
 }
 
 /* A full-width row atop the summary cards (`PortfolioEntityCardsStrip` `summaryBanner`: the
@@ -204,7 +204,7 @@
 }
 
 .cards.cards--list>.card+.card {
-  margin-top: 0.35rem;
+  margin-top: var(--space-3);
 }
 
 .card .label {

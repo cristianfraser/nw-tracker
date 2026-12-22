@@ -3,8 +3,8 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 0.15rem;
-  padding: 0 0.6rem 0 calc(var(--sidebar-text-x) - 0.55rem);
+  gap: var(--space-1);
+  padding: 0 var(--space-5) 0 calc(var(--sidebar-text-x) - 0.55rem);
 }
 
 /* The off-hours prices switch: a moon, lit while on. */

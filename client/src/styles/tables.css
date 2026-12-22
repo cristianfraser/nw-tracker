@@ -7,7 +7,7 @@
 
 /* A table showing its first rows only, with the «show more» button right under it. */
 .table-wrap--collapsed {
-  margin-bottom: 0.35rem;
+  margin-bottom: var(--space-3);
 }
 
 table {
@@ -19,7 +19,7 @@ table {
 th,
 td {
   text-align: left;
-  padding: 0.65rem 0.85rem;
+  padding: var(--space-5) var(--space-6);
   border-bottom: 1px solid var(--border);
 }
 
@@ -67,7 +67,7 @@ tr:hover td {
 
 .table--accounts-summary th,
 .table--accounts-summary td {
-  padding: 0.3rem 0.55rem;
+  padding: var(--space-2) var(--space-4);
 }
 
 .table--accounts-summary th {
@@ -159,7 +159,7 @@ tr:hover td {
 }
 
 .table--parallel-mobile .table-mobile-card {
-  padding: 0.15rem 0;
+  padding: var(--space-1) 0;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
@@ -170,7 +170,7 @@ tr:hover td {
   font-size: var(--font-size-value-secondary);
   font-weight: 500;
   color: var(--text);
-  margin-bottom: 0.55rem;
+  margin-bottom: var(--space-4);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -178,7 +178,7 @@ tr:hover td {
 .table--parallel-mobile .table-mobile-card__section {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: var(--space-3);
   padding-top: var(--space-4);
   margin-top: var(--space-4);
   border-top: 1px solid var(--border);
@@ -244,8 +244,8 @@ tr:hover td {
 }
 
 .table--parallel-mobile .table-mobile-card__section ul {
-  margin: 0.15rem 0 0;
-  padding-left: 1.1rem;
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-7);
   font-size: var(--font-size-table);
 }
 
@@ -256,7 +256,7 @@ tr:hover td {
 }
 
 .table--accounts-summary .accounts-summary-row--liquidated-detail td:first-child {
-  padding-left: 1.4rem;
+  padding-left: var(--space-9);
 }
 
 .table--accounts-summary .accounts-summary-liquidated-toggle {

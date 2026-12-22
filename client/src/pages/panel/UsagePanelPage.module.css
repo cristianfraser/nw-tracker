@@ -10,7 +10,7 @@
 
 /* The line under a list's heading. */
 .hint {
-  margin: 0 0 0.35rem;
+  margin: 0 0 var(--space-3);
 }
 
 .paths {
@@ -36,14 +36,14 @@
 }
 
 .trend caption {
-  padding-bottom: 0.2rem;
+  padding-bottom: var(--space-2);
   font-size: var(--font-size-prose-sm);
   color: var(--muted);
   text-align: left;
 }
 
 .trend :is(th, td) {
-  padding: 0.15rem 0 0.15rem var(--space-4);
+  padding: var(--space-1) 0 var(--space-1) var(--space-4);
   font-weight: 400;
   text-align: right;
   white-space: nowrap;

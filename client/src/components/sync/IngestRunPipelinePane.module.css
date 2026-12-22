@@ -7,7 +7,7 @@
   --run-warn: #f59e0b;
   --run-sunken: #0f141b;
   --run-line: rgba(42, 53, 68, 0.6);
-  margin: 0.15rem 0 0.4rem;
+  margin: var(--space-1) 0 var(--space-3);
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
@@ -73,7 +73,7 @@
 }
 .dot {
   color: #4b5563;
-  margin: 0 0.45rem;
+  margin: 0 var(--space-4);
 }
 .nowrap {
   white-space: nowrap;
@@ -90,7 +90,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-7);
-  padding: 0.45rem var(--space-4) 0.45rem 0.8rem;
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   font-size: var(--font-size-prose-sm);
@@ -119,23 +119,23 @@
 }
 
 .body {
-  padding: var(--space-6) 0.8rem 0.85rem;
+  padding: var(--space-6) var(--space-6) var(--space-6);
 }
 @media (max-width: 600px) {
   .body {
-    padding: 0.6rem var(--space-4) 0.7rem;
+    padding: var(--space-5) var(--space-4) var(--space-6);
   }
 }
 .empty {
   margin: 0;
-  padding: 0.6rem var(--space-6);
+  padding: var(--space-5) var(--space-6);
   color: var(--muted);
   font-size: var(--font-size-prose-sm);
 }
 /* A run with nothing to lay out: its lines sit right in the pane's body, no inner padding. */
 .notes {
   display: grid;
-  gap: 0.15rem;
+  gap: var(--space-1);
 }
 .note {
   margin: 0;
@@ -150,7 +150,7 @@
 }
 .wide {
   display: grid;
-  gap: 0.6rem;
+  gap: var(--space-5);
 }
 .narrow {
   display: none;
@@ -180,7 +180,7 @@
   grid-template-columns: subgrid;
   align-items: center;
   margin: 0;
-  padding: 0.15rem 0.35rem;
+  padding: var(--space-1) var(--space-3);
   border: 0;
   border-radius: 4px;
   background: none;
@@ -247,7 +247,7 @@ button.annRow:hover {
   border: 1px solid var(--border);
   border-radius: 6px;
   background: #0c1016;
-  padding: 0.9rem var(--space-7) var(--space-7);
+  padding: var(--space-7) var(--space-7) var(--space-7);
 }
 .edges {
   position: absolute;
@@ -286,7 +286,7 @@ button.annRow:hover {
   gap: var(--space-4);
   color: var(--muted);
   font-size: var(--font-size-card-meta);
-  margin-bottom: 0.55rem;
+  margin-bottom: var(--space-4);
   min-height: 2.2em;
 }
 .colN {
@@ -295,21 +295,21 @@ button.annRow:hover {
 .colJobs {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: var(--space-4);
 }
 .colIdle {
-  margin-top: 0.6rem;
+  margin-top: var(--space-5);
   color: #6b7686;
   font-size: var(--font-size-card-meta-sm);
   line-height: 1.35;
 }
 .job {
   display: grid;
-  gap: 0.3rem;
+  gap: var(--space-2);
   width: 100%;
   margin: 0;
-  --job-pad-y: 0.45rem;
-  --job-pad-x: 0.55rem;
+  --job-pad-y: var(--space-4);
+  --job-pad-x: var(--space-4);
   --job-glow: 0 0 transparent;
   padding: var(--job-pad-y) var(--job-pad-x);
   border: 1px solid var(--border);
@@ -379,7 +379,7 @@ button.annRow:hover {
 .jobTop {
   display: flex;
   align-items: flex-start;
-  gap: 0.45rem;
+  gap: var(--space-4);
   min-width: 0;
 }
 .jobTop > .icon {
@@ -402,9 +402,9 @@ button.annRow:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.2rem 0.45rem;
+  gap: var(--space-2) var(--space-4);
   min-height: 0.5rem;
-  padding-left: 1.45rem;
+  padding-left: var(--space-9);
   min-width: 0;
   font-size: var(--font-size-card-meta);
 }
@@ -415,7 +415,7 @@ button.annRow:hover {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   margin-left: auto;
-  padding-left: 0.3rem;
+  padding-left: var(--space-2);
 }
 .jobBad {
   color: var(--negative);
@@ -480,7 +480,7 @@ button.annRow:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.3rem 0.9rem;
+  gap: var(--space-2) var(--space-7);
   margin: 0;
   font-size: var(--font-size-card-meta);
   color: var(--muted);
@@ -488,7 +488,7 @@ button.annRow:hover {
 .legend > span {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: var(--space-2);
 }
 .legend .icon {
   width: 13px;
@@ -513,8 +513,8 @@ button.annRow:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) 0.6rem;
-  padding: 0.55rem var(--space-6);
+  gap: var(--space-2) var(--space-5);
+  padding: var(--space-4) var(--space-6);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
@@ -542,9 +542,9 @@ button.annRow:hover {
 .stepLine {
   display: grid;
   grid-template-columns: 16px minmax(0, max-content) minmax(0, 1fr) max-content;
-  column-gap: 0.6rem;
+  column-gap: var(--space-5);
   align-items: center;
-  padding: 0.4rem var(--space-6);
+  padding: var(--space-3) var(--space-6);
 }
 .stepLabel {
   overflow-wrap: anywhere;
@@ -573,8 +573,8 @@ button.annRow:hover {
 }
 .lines {
   list-style: none;
-  margin: 0 var(--space-6) 0.55rem 2.15rem;
-  padding: 0.4rem 0.6rem;
+  margin: 0 var(--space-6) var(--space-4) 2.15rem;
+  padding: var(--space-3) var(--space-5);
   border: 1px solid color-mix(in srgb, var(--negative) 45%, var(--border));
   border-radius: 4px;
   background: #0c1016;
@@ -606,7 +606,7 @@ button.annRow:hover {
   display: flex;
   gap: var(--space-4);
   align-items: center;
-  padding: 0.6rem var(--space-6);
+  padding: var(--space-5) var(--space-6);
   color: var(--muted);
   font-size: var(--font-size-prose-sm);
 }
@@ -620,7 +620,7 @@ button.annRow:hover {
 .jlistStage {
   display: flex;
   justify-content: space-between;
-  padding: 0.4rem var(--space-6);
+  padding: var(--space-3) var(--space-6);
   font-size: var(--font-size-card-meta);
   color: var(--muted);
   background: var(--surface);

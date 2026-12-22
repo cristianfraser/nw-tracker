@@ -3,7 +3,7 @@
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem var(--space-7);
+  gap: var(--space-2) var(--space-7);
   margin: 0 0 var(--space-4);
   padding: 0;
   list-style: none;
@@ -74,7 +74,7 @@
 }
 
 .monthCol {
-  padding: 0.2rem var(--space-6) 0.2rem 0;
+  padding: var(--space-2) var(--space-6) var(--space-2) 0;
   text-align: left;
   font-family: var(--font-mono);
   white-space: nowrap;
@@ -82,13 +82,13 @@
 
 .accountCol {
   max-width: 9rem;
-  padding: 0.2rem 0.6rem;
+  padding: var(--space-2) var(--space-5);
   text-align: center;
   vertical-align: bottom;
 }
 
 .slotCol {
-  padding: 0 0.6rem 0.2rem;
+  padding: 0 var(--space-5) var(--space-2);
   text-align: center;
   text-transform: lowercase;
 }
@@ -104,14 +104,14 @@
 }
 
 .cell {
-  padding: 0.2rem 0.6rem;
+  padding: var(--space-2) var(--space-5);
   text-align: center;
 }
 
 .cellLink,
 .cellMark {
   display: inline-flex;
-  padding: 0.15rem;
+  padding: var(--space-1);
 }
 
 .cellLink:hover .mark {

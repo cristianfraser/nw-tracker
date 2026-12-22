@@ -105,7 +105,7 @@
   grid-row: 1;
   align-self: center;
   display: flex;
-  gap: 0.4rem;
+  gap: var(--space-3);
   /* Over the toggle, which spans the line. */
   z-index: 1;
   min-width: 0;
@@ -167,7 +167,7 @@
 .facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 0.15rem var(--space-7);
+  gap: var(--space-1) var(--space-7);
   margin: 0;
   font-size: var(--font-size-prose-sm);
 }
@@ -197,7 +197,7 @@
   .line {
     display: grid;
     grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
-    column-gap: 0.6rem;
+    column-gap: var(--space-5);
   }
 
   .toggle {
@@ -228,7 +228,7 @@
 
   .lead {
     grid-area: lead;
-    margin-top: 0.15rem;
+    margin-top: var(--space-1);
   }
 
   .leadInline .lead {
@@ -248,7 +248,7 @@
 
   .first {
     grid-area: first;
-    margin-top: 0.15rem;
+    margin-top: var(--space-1);
   }
 
   .chevron {
@@ -259,6 +259,6 @@
   .action {
     grid-column: 3;
     align-self: start;
-    margin-top: 0.3rem;
+    margin-top: var(--space-2);
   }
 }

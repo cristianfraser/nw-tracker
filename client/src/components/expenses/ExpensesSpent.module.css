@@ -11,7 +11,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) 14px;
+  gap: var(--space-2) var(--space-6);
   font-size: var(--font-size-ui);
   color: var(--muted);
 }
@@ -213,7 +213,7 @@ button.axisMonth:hover,
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-1) 9px;
+  padding: var(--space-1) var(--space-4);
   border: 1px solid var(--hairline);
   border-radius: 999px;
   background: none;
@@ -298,7 +298,7 @@ button.axisMonth:hover,
 .calendars {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 18px;
+  gap: var(--space-7);
 }
 
 .calTitle {
@@ -329,7 +329,7 @@ button.axisMonth:hover,
 .cell {
   position: relative;
   aspect-ratio: 1.25;
-  padding: 3px var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border: 1px solid transparent;
   border-radius: 3px;
   background: var(--surface);
@@ -519,7 +519,7 @@ button.axisMonth:hover,
 
 .matrix th,
 .matrix td {
-  padding: var(--space-3) var(--space-4) 3px;
+  padding: var(--space-3) var(--space-4) var(--space-1);
   line-height: 1.2;
   border-bottom: 1px solid color-mix(in srgb, var(--hairline) 60%, transparent);
   text-align: right;
@@ -569,7 +569,7 @@ button.axisMonth:hover,
 .rowLabel {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-3);
   padding: 0;
   border: 0;
   background: none;

@@ -11,13 +11,13 @@
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.15rem 0.9rem;
+  gap: var(--space-1) var(--space-7);
 }
 
 .legendItem {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--space-3);
 }
 
 .legendSwatch {
@@ -41,7 +41,7 @@
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr) minmax(3.5rem, max-content);
   column-gap: var(--space-7);
-  margin-top: 0.65rem;
+  margin-top: var(--space-5);
   font-size: var(--font-size-card-meta);
 }
 
@@ -59,7 +59,7 @@
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   align-items: baseline;
-  padding: 0.3rem 0;
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--hairline);
 }
 
@@ -125,7 +125,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem var(--space-4);
+  gap: var(--space-3) var(--space-4);
   min-width: 0;
 }
 
@@ -143,5 +143,5 @@
 }
 
 .gapMore {
-  margin-top: 0.4rem;
+  margin-top: var(--space-3);
 }

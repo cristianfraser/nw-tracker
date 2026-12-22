@@ -8,7 +8,7 @@
 }
 
 .dialog {
-  padding: 0.55rem 0.65rem;
+  padding: var(--space-4) var(--space-5);
   outline: none;
   overflow-wrap: anywhere;
 }

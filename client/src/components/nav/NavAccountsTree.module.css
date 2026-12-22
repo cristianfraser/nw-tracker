@@ -9,7 +9,7 @@
 .tools {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2xs);
+  gap: var(--space-3);
   margin-bottom: var(--space-4);
 }
 
@@ -20,7 +20,7 @@
   background: none;
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 0.1rem 0.6rem;
+  padding: var(--space-1) var(--space-5);
   cursor: pointer;
 }
 
@@ -36,7 +36,7 @@
 }
 
 .children {
-  margin-left: 0.6rem;
+  margin-left: var(--space-5);
   padding-left: var(--space-6);
   border-left: 1px solid var(--border);
 }
@@ -48,9 +48,9 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 0.15rem var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border-radius: 4px;
 }
 
@@ -100,7 +100,7 @@
   flex: 0 0 auto;
   width: 8px;
   height: 8px;
-  margin: 0 0.1rem;
+  margin: 0 var(--space-1);
 }
 
 .dot {
@@ -132,7 +132,7 @@
 
 /* An account lines up with its siblings' names: past the chevron's column. */
 .leaf {
-  padding: 0.15rem var(--space-2) 0.15rem 1.6rem;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-9);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -144,9 +144,9 @@
 .leafRow {
   display: flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 0.05rem var(--space-2) 0.05rem 1.6rem;
+  padding: 0.05rem var(--space-2) 0.05rem var(--space-9);
   border-radius: 4px;
 }
 
@@ -166,9 +166,9 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-3);
   margin-left: auto;
-  padding-left: 0.4rem;
+  padding-left: var(--space-3);
 }
 
 /* An account's text mark, beside its controls: it is cut well before the name is, down to a
@@ -193,7 +193,7 @@
 }
 
 .looseTitle {
-  margin: 0 0 0.15rem;
+  margin: 0 0 var(--space-1);
   font-size: var(--font-size-caption);
   font-weight: 400;
   color: var(--muted);

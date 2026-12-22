@@ -67,8 +67,8 @@
 .currencyLabels {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px 18px;
-  margin-top: 3px;
+  gap: var(--space-1) var(--space-7);
+  margin-top: var(--space-1);
   font-size: var(--font-size-card-meta-sm);
   line-height: 1.25;
 }
@@ -81,7 +81,7 @@
 .currencyLabels em {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-2);
   font-style: normal;
   color: var(--muted);
 }
@@ -444,7 +444,7 @@ a.name:hover {
 .todayChange {
   display: flex;
   align-items: baseline;
-  gap: 0.6rem;
+  gap: var(--space-5);
   line-height: 1.2;
   font-size: calc(var(--font-size-card-meta) * var(--glance-scale));
   font-weight: 400;
@@ -533,7 +533,7 @@ a.name:hover {
    hoy, mes, año and total on one line. A cash group keeps name, own-currency balance and value. */
 @container group-glance (max-width: 46rem) {
   .table {
-    --glance-inset: 0.3rem;
+    --glance-inset: var(--space-2);
     --glance-step: 0.6rem;
   }
 
@@ -631,7 +631,7 @@ a.name:hover {
 /* A phone's frame: the figures one step smaller, so the names keep a few letters more. */
 @container group-glance (max-width: 26rem) {
   .tableCash {
-    column-gap: 0.6rem;
+    column-gap: var(--space-5);
   }
 
   .num {

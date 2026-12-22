@@ -15,7 +15,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: 0.35em;
-  row-gap: 3px;
+  row-gap: var(--space-1);
 }
 
 .sub strong {
@@ -49,7 +49,7 @@
   display: grid;
   grid-template-columns: max-content minmax(2rem, 1fr) max-content;
   column-gap: var(--space-5);
-  row-gap: 9px;
+  row-gap: var(--space-4);
   margin: 0;
   padding: var(--space-3) 0 var(--space-5);
   list-style: none;
@@ -92,7 +92,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-3) 14px;
+  gap: var(--space-3) var(--space-6);
 }
 
 .pickerLabel {
@@ -147,7 +147,7 @@
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   align-items: center;
-  padding: 0.45rem 0;
+  padding: var(--space-4) 0;
   border-bottom: 1px solid var(--hairline);
 }
 
@@ -217,7 +217,7 @@
 
 .bars {
   display: grid;
-  gap: 3px;
+  gap: var(--space-1);
 }
 
 /* A square, so the opened row's quarter turn stays inside its own box. */
@@ -245,20 +245,20 @@
 
 .opened {
   grid-column: 1 / -1;
-  padding: 0.6rem 0 0.8rem;
+  padding: var(--space-5) 0 var(--space-6);
   border-bottom: 1px solid var(--hairline);
   container: wealth-thresholds / inline-size;
 }
 
 .openedTitle {
-  margin: 0 0 0.4rem;
+  margin: 0 0 var(--space-3);
 }
 
 .thresholds {
   display: grid;
   /* The name gives way (it cuts with «…») before the table outgrows its box. */
   grid-template-columns: minmax(0, max-content) max-content max-content max-content minmax(6rem, 1fr) max-content;
-  column-gap: 1.4rem;
+  column-gap: var(--space-9);
   max-width: 62rem;
   font-size: var(--font-size-card-meta);
 }
@@ -353,7 +353,7 @@
 .noteKey {
   display: grid;
   gap: var(--space-1);
-  margin: 0.7rem 0 0;
+  margin: var(--space-6) 0 0;
   font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
@@ -385,7 +385,7 @@
 @container wealth-years (max-width: 1em) {
   .years {
     grid-template-columns: max-content minmax(0, 1fr) max-content max-content;
-    column-gap: 0.7rem;
+    column-gap: var(--space-6);
   }
 
   .yearHead,
@@ -395,7 +395,7 @@
 
   .yearRow {
     align-items: baseline;
-    row-gap: 0.3rem;
+    row-gap: var(--space-2);
   }
 
   .year {
@@ -427,7 +427,7 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    gap: 0.1rem 0.8rem;
+    gap: var(--space-1) var(--space-6);
     grid-row: 3;
     grid-column: 1 / -1;
     font-family: var(--font-mono);
@@ -458,7 +458,7 @@
 @container wealth-thresholds (max-width: 56rem) {
   .thresholds {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: 0.6rem;
+    column-gap: var(--space-5);
   }
 
   .thresholdHead,
@@ -474,7 +474,7 @@
 
   .thresholdRow {
     row-gap: var(--space-2);
-    padding: 0.4rem 0;
+    padding: var(--space-3) 0;
   }
 
   .thresholdRow + .thresholdRow {

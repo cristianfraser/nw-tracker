@@ -8,7 +8,7 @@
 }
 
 .what {
-  margin: 0 0 0.6rem;
+  margin: 0 0 var(--space-5);
   font-size: var(--font-size-prose-sm);
 }
 
@@ -26,7 +26,7 @@
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   align-items: center;
-  padding: 0.4rem 0;
+  padding: var(--space-3) 0;
   border-top: 1px solid var(--hairline);
 }
 
@@ -45,7 +45,7 @@
 
 .order {
   display: inline-flex;
-  gap: 0.15rem;
+  gap: var(--space-1);
 }
 
 .iconButton {
@@ -75,7 +75,7 @@
 .market {
   min-width: 0;
   height: 1.9rem;
-  padding: 0 0.45rem;
+  padding: 0 var(--space-4);
   border: 1px solid var(--hairline);
   border-radius: 4px;
   background: var(--bg);
@@ -98,7 +98,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem var(--space-6);
+  gap: var(--space-3) var(--space-6);
   margin-top: var(--space-6);
 }
 
@@ -112,7 +112,7 @@
 
 .results {
   list-style: none;
-  margin: 0.3rem 0 0;
+  margin: var(--space-2) 0 0;
   padding: 0;
   max-width: 24rem;
   border: 1px solid var(--hairline);
@@ -128,7 +128,7 @@
   justify-content: space-between;
   gap: var(--space-7);
   width: 100%;
-  padding: 0.35rem 0.55rem;
+  padding: var(--space-3) var(--space-4);
   border: 0;
   background: none;
   color: var(--text);
@@ -158,7 +158,7 @@
   }
 
   .row {
-    row-gap: 0.35rem;
+    row-gap: var(--space-3);
   }
 
   /* Second line: the market under the name, the switch at its end. */

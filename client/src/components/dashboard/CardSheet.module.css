@@ -6,7 +6,7 @@ dialog.sheet[data-form="modal"] {
 
 .value {
   display: block;
-  margin-top: 0.1rem;
+  margin-top: var(--space-1);
   font-size: var(--dashboard-card-primary-value-font-size);
   font-weight: var(--dashboard-card-primary-value-font-weight);
   color: var(--text);
@@ -20,7 +20,7 @@ dialog.sheet[data-form="modal"] {
 
 .periods th,
 .periods td {
-  padding: 0.12rem 0;
+  padding: var(--space-1) 0;
   border: 0;
   text-align: right;
   white-space: nowrap;
@@ -48,6 +48,6 @@ dialog.sheet[data-form="modal"] {
 
 .groups {
   margin-top: var(--space-4);
-  padding-top: 0.35rem;
+  padding-top: var(--space-3);
   border-top: 1px solid var(--overlay-hairline);
 }

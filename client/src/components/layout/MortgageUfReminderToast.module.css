@@ -20,7 +20,7 @@
   background: var(--overlay-bg);
   border-radius: var(--overlay-radius);
   box-shadow: var(--overlay-shadow);
-  padding: var(--space-4) 0.65rem 0.55rem;
+  padding: var(--space-4) var(--space-5) var(--space-4);
   /* Rises in from the dock's bottom edge; leaves the same way, quicker. */
   transition:
     opacity 300ms var(--ease-out),
@@ -71,7 +71,7 @@
 }
 
 .message {
-  margin: 0.2rem 0 0;
+  margin: var(--space-2) 0 0;
   font-size: var(--font-size-caption);
   line-height: 1.35;
   color: var(--text);

@@ -60,7 +60,7 @@
 .nested {
   list-style: none;
   margin: 0;
-  padding: 0 0 0 var(--space-sm);
+  padding: 0 0 0 var(--space-5);
 }
 
 .group {
@@ -104,10 +104,10 @@
 
 .caret {
   position: absolute;
-  left: calc(-1 * var(--space-sm));
+  left: calc(-1 * var(--space-5));
   top: 0;
   bottom: 0;
-  width: var(--space-sm);
+  width: var(--space-5);
   padding: 0;
   border: 0;
   background: none;
@@ -179,16 +179,16 @@
 /* Rows that fold (the phone card, the sheet) leave the caret's width on their left, so the caret
    sits inside the card (the strip clips sideways) and plain lines align with the toggles. */
 .rootToggles {
-  padding-left: var(--space-sm);
+  padding-left: var(--space-5);
 }
 
 /* In the left gutter, like the desktop row's `.caret`: the label stays where desktop draws it. */
 .toggleCaret {
   position: absolute;
-  left: calc(-1 * var(--space-sm));
+  left: calc(-1 * var(--space-5));
   top: 0;
   bottom: 0;
-  width: var(--space-sm);
+  width: var(--space-5);
   color: var(--muted);
 }
 

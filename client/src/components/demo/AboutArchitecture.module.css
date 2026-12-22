@@ -37,8 +37,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.3rem var(--space-7);
-  margin-bottom: 0.6rem;
+  gap: var(--space-2) var(--space-7);
+  margin-bottom: var(--space-5);
 }
 
 .title {
@@ -99,7 +99,7 @@
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.4rem;
+  gap: var(--space-3);
   padding: var(--space-6);
   border: 1px solid var(--about-line);
   border-radius: 12px;
@@ -126,8 +126,8 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.15rem var(--space-4);
-  padding: 0.55rem 0.7rem;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-4) var(--space-6);
   border-bottom: 1px solid color-mix(in srgb, var(--c) 22%, transparent);
 }
 
@@ -138,7 +138,7 @@
 .stageTitle {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: var(--space-4);
   margin: 0;
   font-size: 0.82rem;
   font-weight: 600;
@@ -183,11 +183,11 @@
   flex-direction: column;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: 0.55rem;
+  padding: var(--space-4);
 }
 
 .sub {
-  padding: 0.45rem;
+  padding: var(--space-4);
   border: 1px solid color-mix(in srgb, var(--c) 38%, transparent);
   border-radius: 8px;
   background: color-mix(in srgb, var(--c) 4%, transparent);
@@ -198,15 +198,15 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.1rem var(--space-4);
-  margin-bottom: 0.35rem;
-  padding: 0 0.15rem;
+  gap: var(--space-1) var(--space-4);
+  margin-bottom: var(--space-3);
+  padding: 0 var(--space-1);
 }
 
 .subTitle {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-3);
   margin: 0;
   font-size: 0.72rem;
   font-weight: 500;
@@ -215,20 +215,20 @@
 
 .parts {
   display: grid;
-  gap: 3px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .client > .parts {
-  padding: 0.55rem;
+  padding: var(--space-4);
 }
 
 .part {
   position: relative;
   min-width: 0;
-  padding: 0.3rem 0.55rem;
+  padding: var(--space-2) var(--space-4);
   border: 1px solid transparent;
   border-radius: 6px;
   background: var(--about-fill);
@@ -255,7 +255,7 @@
 
 .desc {
   display: block;
-  margin-top: 0.1rem;
+  margin-top: var(--space-1);
   font-size: 0.66rem;
   line-height: 1.35;
   color: var(--muted);
@@ -279,13 +279,13 @@
 /* Inside a stage: rows joined by short arrows. */
 .flow {
   display: grid;
-  padding: 0.55rem;
+  padding: var(--space-4);
 }
 
 .pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3px;
+  gap: var(--space-1);
 }
 
 .hop {
@@ -293,7 +293,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.45rem;
+  gap: var(--space-4);
   height: 1.15rem;
   font-size: 0.66rem;
   color: var(--muted);
@@ -326,7 +326,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   justify-items: center;
-  gap: 3px;
+  gap: var(--space-1);
 }
 
 .hopPair em {
@@ -339,7 +339,7 @@
 .hopAcross {
   display: flex;
   align-items: center;
-  padding: 0 3px 0 var(--space-1);
+  padding: 0 var(--space-1) 0 var(--space-1);
 }
 
 .hopAcross i {
@@ -366,19 +366,19 @@
   flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 3.2rem minmax(0, 1.1fr);
-  padding: 0.55rem;
+  padding: var(--space-4);
 }
 
 .intake {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 1.2rem;
+  gap: var(--space-8);
 }
 
 .group {
   display: grid;
-  gap: 3px;
+  gap: var(--space-1);
 }
 
 .intakeRow {
@@ -396,7 +396,7 @@
 /* Not on the data path: it asks the ingest service to run. */
 .intakeControl {
   grid-template-columns: minmax(0, 1fr);
-  margin-right: 1.1rem;
+  margin-right: var(--space-7);
 }
 
 .intakeControl .part {
@@ -407,7 +407,7 @@
 .database {
   display: grid;
   place-items: center;
-  padding: 0.3rem 0.2rem;
+  padding: var(--space-2) var(--space-2);
   border-color: color-mix(in srgb, var(--c) 40%, transparent);
   border-radius: 8px;
   background: color-mix(in srgb, var(--c) 10%, transparent);
@@ -438,7 +438,7 @@
 .compute > .part,
 .compute > .hop,
 .compute > .side {
-  margin-left: 1.1rem;
+  margin-left: var(--space-7);
 }
 
 .computeLast {
@@ -448,7 +448,7 @@
 
 .side {
   display: grid;
-  gap: 3px;
+  gap: var(--space-1);
   margin-top: var(--space-4);
 }
 
@@ -459,7 +459,7 @@
 
 .clientLink {
   display: inline-block;
-  margin: -0.1rem 0.7rem 0.6rem;
+  margin: -0.1rem var(--space-6) var(--space-5);
   color: var(--accent);
 }
 
@@ -478,8 +478,8 @@
 .hereLabel {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.15rem var(--space-4) 0.15rem 0.4rem;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-3);
   border: 1px solid color-mix(in srgb, var(--arch-here) 40%, transparent);
   border-radius: 999px;
   background: color-mix(in srgb, var(--arch-here) 12%, var(--arch-panel));
@@ -545,7 +545,7 @@
 .wireRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr);
-  gap: 0.4rem;
+  gap: var(--space-3);
   align-items: end;
 }
 
@@ -558,7 +558,7 @@
   display: block;
   width: 1px;
   height: 1.3rem;
-  margin-bottom: 5px;
+  margin-bottom: var(--space-2);
   background: repeating-linear-gradient(180deg, var(--c) 0 4px, transparent 4px 8px);
   background-size: 1px 8px;
   animation: about-arch-flow 0.9s linear infinite;
@@ -577,7 +577,7 @@
 
 /* The one arrow that points back up (the server asking ingest to run). */
 .wireUp i {
-  margin: 5px 0 0;
+  margin: var(--space-2) 0 0;
   animation-direction: reverse;
 }
 
@@ -623,7 +623,7 @@
 }
 
 .note {
-  margin: 0.7rem 0 0;
+  margin: var(--space-6) 0 0;
   font-size: var(--font-size-caption);
   line-height: 1.45;
   color: var(--muted);

@@ -1,14 +1,14 @@
 .flow-subnav {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  gap: var(--space-3);
 }
 
 .flow-subnav a {
   color: var(--muted);
   font-size: var(--font-size-ui);
   font-weight: 500;
-  padding: 0.35rem var(--space-6);
+  padding: var(--space-3) var(--space-6);
   border: none;
   background: transparent;
   cursor: pointer;
@@ -114,7 +114,7 @@ h2.flow-section-title {
 .watchlist-table th,
 .watchlist-table td {
   border-bottom: none;
-  padding: 0.3rem 0.4rem;
+  padding: var(--space-2) var(--space-3);
   white-space: nowrap;
 }
 
@@ -160,7 +160,7 @@ h2.flow-section-title {
 /* Room for an off-hours session icon left of the price, on every row whether it has one or not,
    so the column is the same width either way and the icon never runs under the pinned symbol. */
 .watchlist-table td.watchlist-table__price {
-  padding-left: 1.1rem;
+  padding-left: var(--space-7);
 }
 
 .watchlist-table th.watchlist-heat__head {
@@ -209,7 +209,7 @@ h2.flow-section-title {
   width: 1.5rem;
   /* Room for the button's 4px focus ring inside the phone's scroll box. */
   padding-block: 0;
-  padding-inline: 0.2rem 0.3rem;
+  padding-inline: var(--space-2) var(--space-2);
 }
 
 .watchlist-table .watchlist-table__remove {
@@ -228,11 +228,11 @@ h2.flow-section-title {
 
   .watchlist-table th,
   .watchlist-table td {
-    padding-inline: 0.2rem;
+    padding-inline: var(--space-2);
   }
 
   .watchlist-table .watchlist-table__price {
-    padding-right: 0.4rem;
+    padding-right: var(--space-3);
   }
 
   .watchlist-table .watchlist-heat__cell {
