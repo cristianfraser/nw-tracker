@@ -1,5 +1,6 @@
 import { cacheEpoch, ensureCacheFresh, peekAggregationCached } from "./cacheRegistry.js";
 import { cacheKeyVariantSuffix } from "./cacheDependencies.js";
+import { dbInTransaction } from "./db.js";
 import { WARM_SLICE_MS, type WarmSlicer } from "./apiRequestsInFlight.js";
 import { warmGroupDailyPct, warmGroupMemberDailyValues } from "./dailyPctSeries.js";
 import { warmDashboardAccountRows } from "./dashboardAccounts.js";
@@ -93,9 +94,11 @@ function buildSetOnce(set: RequestInputSet, unit: TsUnit): Promise<void> {
 /**
  * Builds `sets` in `unit` in pieces, again when a change landed in a gap (for {@link MAX_ROUNDS_MS}
  * at most). Resolves in a turn of its own with the inputs cached, so the caller's builder must run
- * before it awaits anything else.
+ * before it awaits anything else. Inside a transaction nothing is cached (a demo fix review builds
+ * the bundle on rows it rolls back), so there is nothing to prepare: the builder builds in one go.
  */
 export async function buildRequestInputs(sets: readonly RequestInputSet[], unit: TsUnit): Promise<void> {
+  if (dbInTransaction()) return;
   const until = performance.now() + MAX_ROUNDS_MS;
   for (;;) {
     const before = cacheEpoch();

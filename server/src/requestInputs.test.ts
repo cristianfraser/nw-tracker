@@ -3,6 +3,7 @@ import { clearAggregationCache } from "./cacheRegistry.js";
 import { cacheKeyDailyOverview } from "./cacheFamilies.js";
 import { runDashboardCacheWarmSteps } from "./dashboardCacheWarmer.js";
 import { buildDashboardPageBundle } from "./dashboardPageBundle.js";
+import { db } from "./db.js";
 import { getDashboardOverviewDaily } from "./dashboardOverviewDaily.js";
 import { buildFlowsOverviewPayload } from "./flowsOverview.js";
 import { groupPeriodReturnsResponse } from "./groupPagePayloads.js";
@@ -90,6 +91,20 @@ describe("request inputs", () => {
     await Promise.all([request(), request(), request()]);
     running = false;
     expect(new Set(at).size).toBe(3);
+  });
+
+  it("prepare nothing inside a transaction, where the bundle builds in one go", async () => {
+    const outside = JSON.stringify(await buildDashboardPageBundle("clp"));
+    clearAggregationCache();
+    db.exec("BEGIN");
+    let inside: string;
+    try {
+      inside = JSON.stringify(await buildDashboardPageBundle("clp"));
+    } finally {
+      db.exec("ROLLBACK");
+      clearAggregationCache();
+    }
+    expect(inside).toBe(outside);
   });
 
   it("cost nothing when the payload is cached", async () => {
