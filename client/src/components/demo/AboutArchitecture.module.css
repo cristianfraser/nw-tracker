@@ -717,13 +717,13 @@
 /* The window layout (the page's `data-about`): group boxes on the face, white boxes, black text,
    square dots in the 16 colours, 1px black connectors. */
 :global([data-about="window"]) .arch {
-  --arch-personal: #000080;
-  --arch-market: #808000;
-  --arch-server: #800080;
-  --arch-client: #008000;
-  --arch-here: #800000;
+  --arch-personal: var(--series-primary);
+  --arch-market: var(--series-orange);
+  --arch-server: var(--series-installment-debt);
+  --arch-client: var(--series-gain);
+  --arch-here: var(--negative);
   --arch-panel: var(--bg);
-  --c: #808080;
+  --c: var(--sunken-line);
 }
 
 :global([data-about="window"]) .board {
@@ -750,7 +750,7 @@
 
 :global([data-about="window"]) :is(.stageTitle, .subTitle)::before {
   border-radius: 0;
-  box-shadow: 0 0 0 1px #000;
+  box-shadow: 0 0 0 1px var(--chart-axis);
 }
 
 :global([data-about="window"]) :is(.go, .desc, .hop, .sideNote, .wire, .note, .showAll) {
@@ -768,7 +768,7 @@
 }
 
 :global([data-about="window"]) :is(.partFlow, .database) {
-  border-color: #000;
+  border-color: var(--chart-axis);
 }
 
 :global([data-about="window"]) .intakeControl .part {
@@ -784,27 +784,27 @@
 }
 
 :global([data-about="window"]) :is(.hop i, .hopAcross i) {
-  background: #000;
+  background: var(--chart-axis);
 }
 
 :global([data-about="window"]) .hop i::after {
-  border-top-color: #000;
+  border-top-color: var(--chart-axis);
 }
 
 :global([data-about="window"]) .hopAcross i::after {
-  border-left-color: #000;
+  border-left-color: var(--chart-axis);
 }
 
 :global([data-about="window"]) .wire i {
-  background-image: repeating-linear-gradient(180deg, #000 0 4px, transparent 4px 8px);
+  background-image: repeating-linear-gradient(180deg, var(--chart-axis) 0 4px, transparent 4px 8px);
 }
 
 :global([data-about="window"]) .wire i::after {
-  border-top-color: #000;
+  border-top-color: var(--chart-axis);
 }
 
 :global([data-about="window"]) .wireUp i::after {
-  border-bottom-color: #000;
+  border-bottom-color: var(--chart-axis);
 }
 
 :global([data-about="window"]) .edges {
@@ -812,13 +812,13 @@
 }
 
 :global([data-about="window"]) .edgeLine {
-  stroke: #000;
+  stroke: var(--chart-axis);
   stroke-width: 1;
   opacity: 1;
 }
 
 :global([data-about="window"]) .edgeHead {
-  fill: #000;
+  fill: var(--chart-axis);
 }
 
 :global([data-about="window"]) .edgeLabel {
@@ -827,9 +827,9 @@
 }
 
 :global([data-about="window"]) .hereLabel {
-  border: 1px solid #000;
+  border: 1px solid var(--chart-axis);
   border-radius: 0;
-  background: #fff;
+  background: var(--card-bg);
 }
 
 :global([data-about="window"]) .hereDot,
