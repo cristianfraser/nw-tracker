@@ -34,7 +34,8 @@
  */
 import { historyTierMemo } from "./cacheRegistry.js";
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
-import { db } from "./db.js";
+import { lastOnOrBefore } from "./datedRows.js";
+import { db, dbInTransaction } from "./db.js";
 import { dbStateMemo } from "./dbStateMemo.js";
 import { FX_BID_ASK_SPREAD_CLP, fxBidAskRowOnOrBefore } from "./fxBidAsk.js";
 import { recordFxConversionWarning } from "./fxConversionWarnings.js";
@@ -103,11 +104,24 @@ function midSeries(table: string, midColumn: string, where = "", ...params: unkn
   );
   const all = db.prepare(`SELECT date, ${midColumn} AS mid FROM ${table} ${where ? `WHERE ${where} ` : ""}ORDER BY date ASC`);
   const usable = (r: PairRate): boolean => Number.isFinite(r.mid) && r.mid > 0;
+  const memoKey = [table, ...params].join("|");
+  /**
+   * The newest row on or before the day, whatever its mid. Outside a transaction the series is read
+   * once per database state and searched (a build asks for thousands of days); inside one, the row
+   * is asked for, so a transaction that writes rates between conversions does not re-read the table.
+   * As `fxBidAsk.ts` reads its rows.
+   */
+  const lastRow = (ymd: string): PairRate | undefined => {
+    if (dbInTransaction()) return onOrBefore.get(...params, ymd) as PairRate | undefined;
+    const rows = dbStateMemo("rates.mid_rows_asc", memoKey, () => all.all(...params) as PairRate[]);
+    return lastOnOrBefore(rows, ymd);
+  };
   return {
     onOrBefore: (ymd) => {
       if (!ymd) return null;
-      const r = onOrBefore.get(...params, ymd) as PairRate | undefined;
-      return r != null && usable(r) ? r : null;
+      const r = lastRow(ymd);
+      // A copy: the memo's rows are frozen and shared.
+      return r != null && usable(r) ? { date: r.date, mid: r.mid } : null;
     },
     range: (from, to) => (range.all(...params, from, to) as PairRate[]).filter(usable),
     all: () => (all.all(...params) as PairRate[]).filter(usable),
