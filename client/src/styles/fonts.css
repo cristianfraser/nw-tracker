@@ -120,6 +120,23 @@
   line-gap-override: 0%;
 }
 
+/*
+ * Symbols the app prints beside figures that Fontsource's latin subsets leave out, each one cell
+ * wide like a digit. Cut from JetBrainsMono[wght].ttf of the official 2.304 release (SIL OFL,
+ * JetBrains-Mono-OFL.txt; the subsets above are 2.211, which has no release of its own):
+ *   pyftsubset 'JetBrainsMono[wght].ttf' --unicodes=<the range below> --layout-features=''
+ *     --flavor=woff2 --notdef-outline --name-IDs='*'
+ */
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("../fonts/jetbrains-mono-symbols-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0394, U+2190, U+2192, U+2197, U+221E, U+2248, U+2260, U+2264-2265, U+25B2,
+    U+25B4, U+25BC, U+25BE, U+25C6, U+2713;
+}
+
 /* JetBrains Mono and Courier New share a 0.6 em advance; only the line box differs. */
 @font-face {
   font-family: "JetBrains Mono Fallback";
