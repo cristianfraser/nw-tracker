@@ -293,7 +293,7 @@
  *               --overlay-title-inset (the notice's, from its frame) --overlay-padding (a dialog's frame)
  *               --close-w --close-h --close-margin
  *   sidebar     --sidebar-bg --sidebar-border --sidebar-item-hover-bg --sidebar-item-active-bg --sidebar-item-active-text
- *               --unread-bg (white figures on it)
+ *               --unread-bg (white figures on it) --due-soon (the dashboard's due dot)
  *               --sidebar-item-active-shadow
  *   brand       --brand-logo (a background) --brand-w --brand-h --brand-rendering --brand-text (`transparent`
  *               under a logo: the name stays for a screen reader)

@@ -195,7 +195,7 @@ function MonthSplit({ month, unit, currencyLabel }: { month: DeptoMonthSplitDto;
             <i
               style={{
                 width: w(month.currency_share),
-                background: month.currency_part < 0 ? "var(--negative)" : "var(--positive)",
+                background: month.currency_part < 0 ? MARK_FILL.loss : MARK_FILL.gain,
                 borderRadius: "0 3px 3px 0",
               }}
             />

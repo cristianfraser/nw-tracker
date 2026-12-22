@@ -51,6 +51,7 @@
   --stale: #505000;
   --state-bonus: #800080;
   --off-hours: var(--w95-navy);
+  --due-soon: #0000ff;
   /* Pills: black on grey; one filled with its own colour takes the ink of `[data-fill]` below. */
   --pill-fg: #000;
   --pill-neutral-bg: #808080;
@@ -469,24 +470,24 @@
   --treemap-label: #000;
   --treemap-gap: #000;
   /* Heat cells, weak to strong: the bright colour under a stipple of the face, solid, then the dark
-     one. For the plain two-tone scale (bright, dark past three quarters) make the stipples and their
-     halo `none`. */
-  --w95-stipple-1: conic-gradient(#0000 25%, var(--w95-face) 0) 0 0 / 2px 2px;
-  --w95-stipple-2: repeating-conic-gradient(#0000 0 25%, var(--w95-face) 0 50%) 0 0 / 2px 2px;
+     one. For the plain two-tone scale (bright, dark past three quarters): `--w95-stipple: initial`. */
+  --w95-stipple: ;
+  --w95-stipple-1: var(--w95-stipple) conic-gradient(#0000 25%, var(--w95-face) 0) 0 0 / 2px 2px;
+  --w95-stipple-2: var(--w95-stipple) repeating-conic-gradient(#0000 0 25%, var(--w95-face) 0 50%) 0 0 / 2px 2px;
   /* The face around a stippled cell's letters, which the dots would break up. */
-  --w95-stipple-halo: 1px 0 var(--w95-face), -1px 0 var(--w95-face), 0 1px var(--w95-face), 0 -1px var(--w95-face);
+  --w95-stipple-halo: var(--w95-stipple) 1px 0 var(--w95-face), -1px 0 var(--w95-face), 0 1px var(--w95-face), 0 -1px var(--w95-face);
   --heatmap-gain-1-halo: var(--w95-stipple-halo);
   --heatmap-gain-2-halo: var(--w95-stipple-halo);
   --heatmap-loss-1-halo: var(--w95-stipple-halo);
   --heatmap-loss-2-halo: var(--w95-stipple-halo);
   --heatmap-flat: #c0c0c0;
-  --heatmap-gain-1: var(--w95-stipple-1), #0f0;
-  --heatmap-gain-2: var(--w95-stipple-2), #0f0;
+  --heatmap-gain-1: var(--w95-stipple-1, none), #0f0;
+  --heatmap-gain-2: var(--w95-stipple-2, none), #0f0;
   --heatmap-gain-3: #0f0;
   --heatmap-gain-4: #008000;
   --heatmap-gain-4-ink: #fff;
-  --heatmap-loss-1: var(--w95-stipple-1), #f00;
-  --heatmap-loss-2: var(--w95-stipple-2), #f00;
+  --heatmap-loss-1: var(--w95-stipple-1, none), #f00;
+  --heatmap-loss-2: var(--w95-stipple-2, none), #f00;
   --heatmap-loss-3: #f00;
   --heatmap-loss-4: #800000;
   --heatmap-loss-4-ink: #fff;
