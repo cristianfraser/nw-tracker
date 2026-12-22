@@ -7,6 +7,16 @@
   animation: number-change-down 1000ms var(--ease-out);
 }
 
+/* A theme that holds numbers still: the colour is on for the whole time, then off. Over the theme's
+   own rule that gives every animation no time. */
+span.flashUp[data-number-motion="static"] {
+  animation: number-change-up 1000ms step-end !important;
+}
+
+span.flashDown[data-number-motion="static"] {
+  animation: number-change-down 1000ms step-end !important;
+}
+
 @keyframes number-change-up {
   0%,
   20% {

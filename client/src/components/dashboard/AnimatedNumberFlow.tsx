@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { NUMBER_FLOW_INT_FORMAT } from "../../format";
 import { NUMBER_CHANGE_FLASH_ENABLED, flashForChange, type SeenValue } from "../../numberChangeEffect";
+import { numberTraits } from "../../numberTraits";
 import styles from "./AnimatedNumberFlow.module.css";
 
 /** Restarts the green/red flash on the wrapper: a change before the last one finished starts it over. */
@@ -89,6 +90,8 @@ export function AnimatedNumberFlow({
   // that brings a new value decides from it whether the digits roll.
   const [seen, setSeen] = useState<SeenValue | null>(null);
 
+  // A theme that holds numbers still (`--number-motion: static`): every change is an instant swap.
+  const still = numberTraits.use().motion === "static";
   const flow = value == null ? null : mapDisplayValue(value);
   const shown = flow ? `${flow.prefix ?? ""}|${flow.value}|${flow.suffix ?? ""}` : "";
   if (flow != null && value != null && (seen == null || seen.shown !== shown || seen.unit !== displayUnit)) {
@@ -117,12 +120,12 @@ export function AnimatedNumberFlow({
   }
 
   return (
-    <span ref={wrapRef} className={wrapClassName}>
+    <span ref={wrapRef} className={wrapClassName} data-number-motion={still ? "static" : undefined}>
       <NumberFlow
         ref={ref}
         className={className}
         value={flow.value}
-        animated={flashed ? false : animated}
+        animated={still || flashed ? false : animated}
         locales={flow.locales}
         format={flow.format}
         prefix={flow.prefix}

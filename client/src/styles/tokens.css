@@ -379,6 +379,8 @@
  *               trait, read by code: --data-colors (`own` | `vga16`: an entity's and a category's stored
  *               colour becomes the VGA colour of its hue family, as a fill and a line, siblings told
  *               apart by lightness; `dataColors.ts`)
+ *   numbers     a trait, read by code (`numberTraits.ts`): --number-motion (`roll`: a changed figure's
+ *               digits spin | `static`: instant swap, and the change flash is on or off with no fade)
  *   about page  (the hosted demo's `/`) traits, read by code: --about-layout (`overlay`: the preview
  *               posed and pinned behind the text | `window`: opaque panes and a framed preview, nothing
  *               moving) --icon-set (`line` | `pixel`: its feature icons, `assets/win95/icons/`)

@@ -460,6 +460,7 @@
   --icon-set: pixel;
   /* Docked against the app's sides, a raised grey window with a navy title strip (below). */
   --chart-tooltip-placement: docked;
+  --number-motion: static;
   --chart-tooltip-bg: var(--w95-face);
   --chart-tooltip-border: 0 none;
   --chart-tooltip-radius: 0;
