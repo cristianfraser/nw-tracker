@@ -18,6 +18,9 @@ const MS_PER_DAY = 86_400_000;
  */
 const DAY_NUMBER_BY_ISO = new Map<string, number>();
 
+/** The way back, for `addDaysIso`: the string of each day number it has formatted (also pure). */
+const ISO_BY_DAY_NUMBER = new Map<number, string>();
+
 /** `YYYY-MM-DD` for a real calendar day, else null (month 13, February 30). */
 export function calendarDateIso(year: number, month: number, day: number): string | null {
   if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
@@ -53,7 +56,12 @@ export function isoDayNumber(ymd: string): number {
 /** `ymd` moved by `days` calendar days. */
 export function addDaysIso(ymd: string, days: number): string {
   if (!Number.isInteger(days)) throw new Error(`addDaysIso: ${days} is not a whole number of days`);
-  return new Date((isoDayNumber(ymd) + days) * MS_PER_DAY).toISOString().slice(0, 10);
+  const day = isoDayNumber(ymd) + days;
+  const known = ISO_BY_DAY_NUMBER.get(day);
+  if (known !== undefined) return known;
+  const iso = new Date(day * MS_PER_DAY).toISOString().slice(0, 10);
+  ISO_BY_DAY_NUMBER.set(day, iso);
+  return iso;
 }
 
 /** Built once: a formatter costs far more than a format. */
