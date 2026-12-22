@@ -633,6 +633,15 @@
   padding: 3px 4px;
 }
 
+/* A dialog's default button: the black ring outside its bevel. */
+:root[data-theme="win95"] dialog .crfrsr-btn--primary {
+  box-shadow: 0 0 0 1px var(--w95-dark), var(--control-shadow);
+}
+
+:root[data-theme="win95"] dialog .crfrsr-btn--primary:active:not(:disabled) {
+  box-shadow: 0 0 0 1px var(--w95-dark), var(--control-shadow-pressed);
+}
+
 /* A button does not inherit the root's 1px indent by itself. */
 :root[data-theme="win95"] button {
   text-indent: inherit;
