@@ -121,7 +121,7 @@
      + 4) = 113px — the rail starts 39px lower, below the ticker. */
   .page-main {
     grid-column: 1 / span 8;
-    padding-top: var(--space-8);
+    padding-top: 1.3125rem;
   }
 
   /* The rail is one column of full-width tiles, not a subgrid: it is the size container the
