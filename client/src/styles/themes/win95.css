@@ -219,6 +219,8 @@
   --tile-border: 1px solid var(--w95-shade);
   --tile-shadow: 1px 1px 0 var(--w95-hi), inset 1px 1px 0 var(--w95-hi);
   --tile-padding: 8px;
+  /* The activity feed's rail stays inside its frame: its indent less this is the tile's 8px. */
+  --feed-room: 4px;
   --tile-title-color: #000;
   --card-bg: #fff;
   --hairline: var(--w95-face);
@@ -487,6 +489,7 @@
   padding: 2px 22px 2px 4px;
   border: 0;
   border-radius: 0;
+  text-indent: 1px;
   background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='17' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v17H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v16H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v15H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v14H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v13H2z'/%3E%3Cpath d='M4 7h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E") right 2px center no-repeat;
   color: #000;
   box-shadow: var(--w95-field);
@@ -517,32 +520,33 @@
     box-shadow: var(--w95-window);
   }
 
-  :root[data-theme="win95"] ::-webkit-scrollbar-button:vertical:start:decrement,
-  :root[data-theme="win95"]::-webkit-scrollbar-button:vertical:start:decrement {
+  /* No `:root` here: Chrome drops a rule that joins it to a button's states (`:start`, `:decrement`). */
+  [data-theme="win95"] ::-webkit-scrollbar-button:vertical:start:decrement,
+  [data-theme="win95"]::-webkit-scrollbar-button:vertical:start:decrement {
     display: block;
     width: 16px;
     height: 16px;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M4 9h7v-1h-1v-1h-1v-1h-1v-1h-1v1h-1v1h-1v1h-1z'/%3E%3C/svg%3E");
   }
 
-  :root[data-theme="win95"] ::-webkit-scrollbar-button:vertical:end:increment,
-  :root[data-theme="win95"]::-webkit-scrollbar-button:vertical:end:increment {
+  [data-theme="win95"] ::-webkit-scrollbar-button:vertical:end:increment,
+  [data-theme="win95"]::-webkit-scrollbar-button:vertical:end:increment {
     display: block;
     width: 16px;
     height: 16px;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M4 6h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E");
   }
 
-  :root[data-theme="win95"] ::-webkit-scrollbar-button:horizontal:start:decrement,
-  :root[data-theme="win95"]::-webkit-scrollbar-button:horizontal:start:decrement {
+  [data-theme="win95"] ::-webkit-scrollbar-button:horizontal:start:decrement,
+  [data-theme="win95"]::-webkit-scrollbar-button:horizontal:start:decrement {
     display: block;
     width: 16px;
     height: 16px;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M9 4v7h-1v-1h-1v-1h-1v-1h-1v-1h1v-1h1v-1h1v-1z'/%3E%3C/svg%3E");
   }
 
-  :root[data-theme="win95"] ::-webkit-scrollbar-button:horizontal:end:increment,
-  :root[data-theme="win95"]::-webkit-scrollbar-button:horizontal:end:increment {
+  [data-theme="win95"] ::-webkit-scrollbar-button:horizontal:end:increment,
+  [data-theme="win95"]::-webkit-scrollbar-button:horizontal:end:increment {
     display: block;
     width: 16px;
     height: 16px;

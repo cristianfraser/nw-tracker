@@ -46,7 +46,7 @@
    by the rest. */
 .feed {
   --feed-hang: calc(var(--feed-lanes, 0) * 3px + 1.25 * var(--font-size-caption));
-  padding-inline-start: max(0px, calc(var(--feed-hang) + 0.75rem - var(--gutter)));
+  padding-inline-start: max(0px, calc(var(--feed-hang) + 0.75rem - var(--feed-room, var(--gutter))));
 }
 
 .rows,
