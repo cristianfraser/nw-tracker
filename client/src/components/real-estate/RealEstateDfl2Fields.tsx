@@ -41,14 +41,14 @@ export function RealEstateDfl2Fields({ value, onChange }: { value: Dfl2Draft; on
   const { t } = useTranslation();
   return (
     <>
-      <label className="radio-pill" style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
+      <label className="radio-pill" style={{ display: "flex", gap: "var(--space-3)", alignItems: "center" }}>
         <input type="checkbox" checked={value.dfl2} onChange={(e) => onChange({ ...value, dfl2: e.target.checked })} />
         {t("expenses.realEstate.dfl2Field")}
       </label>
       {value.dfl2 ? (
         <>
           <p className="muted">{t("expenses.realEstate.dfl2Explain")}</p>
-          <div style={{ display: "flex", gap: "0.75rem" }}>
+          <div style={{ display: "flex", gap: "var(--space-6)" }}>
             <Field label={t("expenses.realEstate.dfl2BuiltM2Field")} style={{ flex: 1 }}>
               <Input
                 type="text"

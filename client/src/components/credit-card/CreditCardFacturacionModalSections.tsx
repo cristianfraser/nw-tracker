@@ -26,10 +26,10 @@ export function CreditCardFacturacionModalSections({
 
   return (
     <>
-      <h3 style={{ marginBottom: "0.35rem" }}>
+      <h3 style={{ marginBottom: "var(--space-3)" }}>
         {t("expenses.creditCard.modalSectionGastos")}
         {bucket.gastos.length > 0 ? (
-          <span className="muted mono" style={{ fontSize: "var(--font-size-prose)", marginLeft: "0.5rem" }}>
+          <span className="muted mono" style={{ fontSize: "var(--font-size-prose)", marginLeft: "var(--space-4)" }}>
             {formatMoney(totals.gastos)}
           </span>
         ) : null}
@@ -42,10 +42,10 @@ export function CreditCardFacturacionModalSections({
         showCategoryControls
       />
 
-      <h3 style={{ margin: "1.25rem 0 0.35rem" }}>
+      <h3 style={{ margin: "var(--space-8) 0 var(--space-3)" }}>
         {t("accountDetail.creditCard.facturacionModalSectionFinancing")}
         {bucket.costeFinanciero.length > 0 ? (
-          <span className="muted mono" style={{ fontSize: "var(--font-size-prose)", marginLeft: "0.5rem" }}>
+          <span className="muted mono" style={{ fontSize: "var(--font-size-prose)", marginLeft: "var(--space-4)" }}>
             {formatMoney(totals.financing_cost)}
           </span>
         ) : null}
@@ -58,10 +58,10 @@ export function CreditCardFacturacionModalSections({
         showCategoryControls
       />
 
-      <h3 style={{ margin: "1.25rem 0 0.35rem" }}>
+      <h3 style={{ margin: "var(--space-8) 0 var(--space-3)" }}>
         {t("expenses.creditCard.modalSectionAbonos")}
         {bucket.abonos.length > 0 ? (
-          <span className="muted mono" style={{ fontSize: "var(--font-size-prose)", marginLeft: "0.5rem" }}>
+          <span className="muted mono" style={{ fontSize: "var(--font-size-prose)", marginLeft: "var(--space-4)" }}>
             {formatMoney(totals.abonos)}
           </span>
         ) : null}

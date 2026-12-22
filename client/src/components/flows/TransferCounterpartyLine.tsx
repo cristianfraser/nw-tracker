@@ -30,7 +30,7 @@ export function TransferCounterpartyLine({ counterparty }: { counterparty: Trans
     <Tooltip content={detail}>
       <div className="muted" style={{ fontSize: "0.85em" }}>
         {ARROW[c.direction]} {summary || "—"}
-        {c.comment ? <span style={{ marginLeft: "0.35rem", fontStyle: "italic" }}>«{c.comment}»</span> : null}
+        {c.comment ? <span style={{ marginLeft: "var(--space-3)", fontStyle: "italic" }}>«{c.comment}»</span> : null}
       </div>
     </Tooltip>
   );

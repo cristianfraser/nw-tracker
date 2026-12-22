@@ -89,7 +89,7 @@ export function BrokerCatalogsPage() {
               })
             : "\u00a0"}
         </p>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-6)" }}>
           <Choice label={t("catalogs.marketLabel")} value={market} options={MARKETS} labelOf={(m) => t(MARKET_KEY[m])} onChange={setMarket} />
           <Choice label={t("catalogs.buyableLabel")} value={buyable} options={BUYABLE} labelOf={(b) => t(BUYABLE_KEY[b])} onChange={setBuyable} />
           <Choice label={t("catalogs.situsLabel")} value={situs} options={SITUS} labelOf={(s) => t(SITUS_KEY[s])} onChange={setSitus} />
@@ -132,7 +132,7 @@ function Choice<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+    <label style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-3)" }}>
       <span className="muted">{label}</span>
       <select
         value={value}

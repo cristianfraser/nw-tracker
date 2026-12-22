@@ -100,7 +100,7 @@ export function ManualExpenseDialog({
       title={t(expense ? "expenses.creditCard.manualExpense.titleEdit" : "expenses.creditCard.manualExpense.titleNew")}
       closeAriaLabel={t("common.close")}
     >
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: "26rem" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)", maxWidth: "26rem" }}>
         <p className="muted">{t("expenses.creditCard.manualExpense.hint")}</p>
         {DEMO_EDITS_LIMITED ? <p className="muted">{t("demo.writable.manualExpenseHint")}</p> : null}
         <Field label={t("expenses.creditCard.manualExpense.date")}>
@@ -143,7 +143,7 @@ export function ManualExpenseDialog({
           )}
         </Field>
         {error ? <p className="error">{error}</p> : null}
-        <div style={{ display: "flex", gap: "0.5rem" }}>
+        <div style={{ display: "flex", gap: "var(--space-4)" }}>
           <Button disabled={busy || !valid} onClick={() => void onSave()}>
             {save.isPending ? t("expenses.creditCard.manualExpense.saving") : t("expenses.creditCard.manualExpense.save")}
           </Button>

@@ -79,7 +79,7 @@ export function UsagePanelPage() {
                 })
               : "\u00a0"}
           </p>
-          <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-3)" }}>
             <span className="muted">{t("usage.windowLabel")}</span>
             <select
               value={days}

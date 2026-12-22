@@ -54,7 +54,7 @@ export function CreditCardUnclassifiedExpensesTable({ includePreTax }: { include
         {t("expenses.creditCard.unclassifiedTableTitle")}
         <span
           className={loadableClass(loading, "muted mono")}
-          style={{ fontSize: "var(--font-size-prose)", marginLeft: "0.5rem" }}
+          style={{ fontSize: "var(--font-size-prose)", marginLeft: "var(--space-4)" }}
         >
           {total}
         </span>

@@ -146,7 +146,7 @@ export function RealEstateExpensesPage() {
       <PageGridTile id="places" className="page-grid">
         <h3>
           {t("expenses.groups.real_estate")}
-          <span className={loadableClass(loading, "muted mono")} style={{ fontSize: "var(--font-size-prose)", marginLeft: "0.5rem" }}>
+          <span className={loadableClass(loading, "muted mono")} style={{ fontSize: "var(--font-size-prose)", marginLeft: "var(--space-4)" }}>
             {formatMoney({ value: groupTotal, currency: groupCurrency })}
           </span>
           {!accountSlug ? (
@@ -161,7 +161,7 @@ export function RealEstateExpensesPage() {
           <PageGridTile key={acc.account_slug} id={`place-${acc.account_slug}`} className={loadableClass(loading)}>
             <h4>
               {acc.label}
-              <span className="muted mono" style={{ fontSize: "var(--font-size-prose)", marginLeft: "0.5rem" }}>
+              <span className="muted mono" style={{ fontSize: "var(--font-size-prose)", marginLeft: "var(--space-4)" }}>
                 {formatMoney({ value: acc.total, currency: acc.currency })}
               </span>
               <Button variant="secondary"

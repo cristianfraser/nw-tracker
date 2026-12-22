@@ -202,7 +202,7 @@ export function CcInstallmentHistoryChart({
         {t("accountDetail.creditCard.colTotalFacturado")}:{" "}
         {bar.facturado_total != null ? formatCardBilling(bar.facturado_total, billingCurrency) : "—"}
       </div>
-      <div style={{ paddingLeft: 12 }}>
+      <div style={{ paddingLeft: "var(--space-6)" }}>
         {bar.other_streams_total != null ? (
           <div>
             {t("accountDetail.creditCard.chartFacturadoOtherStreams")}:{" "}
@@ -242,7 +242,7 @@ export function CcInstallmentHistoryChart({
               const bars = tooltipBars(String(label), d);
               return (
                 <div style={{ fontSize: 12 }}>
-                  <div style={{ marginBottom: 6, fontWeight: 600 }}>{periodLabel(String(label))}</div>
+                  <div style={{ marginBottom: "var(--space-3)", fontWeight: 600 }}>{periodLabel(String(label))}</div>
                   <div>
                     {t("accountDetail.creditCard.saldoTotal")}:{" "}
                     {d.balance_total != null ? formatCardBilling(d.balance_total, billingCurrency) : "—"}
@@ -252,7 +252,7 @@ export function CcInstallmentHistoryChart({
                     {d.cupo_en_cuotas != null ? formatCardBilling(d.cupo_en_cuotas, billingCurrency) : "—"}
                   </div>
                   {bars.map((bar) => (
-                    <div key={bar.month} style={{ marginTop: 6 }}>
+                    <div key={bar.month} style={{ marginTop: "var(--space-3)" }}>
                       {isDailyMode ? (
                         <div style={{ fontWeight: 600 }}>
                           {t("accountDetail.creditCard.tooltipCloseOn", { date: bar.month })}

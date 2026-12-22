@@ -198,7 +198,7 @@ export function StackedExpensesChart({
   // One header for the pending frame and the chart, so the panel keeps its height when the data lands.
   const header = (
     <div
-      style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "0.5rem 1rem" }}
+      style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-4) var(--space-7)" }}
     >
       <TitleTag className="chart-panel-title" style={{ margin: 0 }}>
         {title}
@@ -291,8 +291,8 @@ export function StackedExpensesChart({
                   display: "flex",
                   flexWrap: "wrap",
                   justifyContent: "center",
-                  gap: "0.35rem 1rem",
-                  paddingTop: 8,
+                  gap: "var(--space-3) var(--space-7)",
+                  paddingTop: "var(--space-4)",
                   fontSize: 12,
                   color: "var(--muted, #94a3b8)",
                 }}
@@ -308,7 +308,7 @@ export function StackedExpensesChart({
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
-                        gap: 6,
+                        gap: "var(--space-3)",
                         padding: 0,
                         border: 0,
                         background: "none",
@@ -325,7 +325,7 @@ export function StackedExpensesChart({
                   );
                 })}
                 {showTotalLine ? (
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-3)" }}>
                     <span style={{ width: 14, height: 2, background: TOTAL_LINE_STROKE }} />
                     {t("expenses.creditCard.chartTotal")}
                   </span>

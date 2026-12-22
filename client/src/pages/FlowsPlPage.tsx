@@ -122,7 +122,7 @@ export function FlowsPlPage() {
           <PageGridTile key={block.slug} id={`pl-${block.slug}`}>
             <h4>
               {flowsPlBucketLabel(block.slug)}
-              <span className={loadableClass(loading, "muted mono")} style={{ fontSize: "var(--font-size-prose)", marginLeft: "0.5rem" }}>
+              <span className={loadableClass(loading, "muted mono")} style={{ fontSize: "var(--font-size-prose)", marginLeft: "var(--space-4)" }}>
                 {formatFlowMoney(block.total_cumulative, unit)}
               </span>
             </h4>

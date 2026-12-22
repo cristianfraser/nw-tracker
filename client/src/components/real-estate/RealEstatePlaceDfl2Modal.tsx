@@ -47,7 +47,7 @@ export function RealEstatePlaceDfl2Modal({ place, onClose }: { place: RealEstate
       closeAriaLabel={t("expenses.realEstate.linkModalClose")}
     >
       {draft ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: "26rem" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)", maxWidth: "26rem" }}>
           <RealEstateDfl2Fields value={draft} onChange={setDraft} />
           {err ? <p className="error">{err}</p> : null}
           <div>

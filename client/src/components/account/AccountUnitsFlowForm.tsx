@@ -127,7 +127,7 @@ export function AccountUnitsFlowForm({ accountId, unitLabel }: Props) {
         movements.map((row) => (
           <div
             key={row.id}
-            style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(9rem, 1fr))", gap: "0.5rem 0.75rem", alignItems: "end" }}
+            style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(9rem, 1fr))", gap: "var(--space-4) var(--space-6)", alignItems: "end" }}
           >
             <Field label={t("accountDetail.bookLedger.dateLabel")}>
               <Input
@@ -190,7 +190,7 @@ export function AccountUnitsFlowForm({ accountId, unitLabel }: Props) {
         ))
       )}
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-4)" }}>
         <Button
           onClick={() => {
             setMovements((prev) => [...prev, emptyRow()]);

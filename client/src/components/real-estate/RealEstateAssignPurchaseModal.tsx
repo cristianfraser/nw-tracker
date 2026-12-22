@@ -111,13 +111,13 @@ export function RealEstateAssignPurchaseModal({ place, open, onClose }: Props) {
       <div
         style={{
           display: "flex",
-          gap: "0.75rem",
+          gap: "var(--space-6)",
           alignItems: "center",
           flexWrap: "wrap",
-          marginBottom: "0.75rem",
+          marginBottom: "var(--space-6)",
         }}
       >
-        <label style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
+        <label style={{ display: "flex", gap: "var(--space-3)", alignItems: "center" }}>
           <span className="label-inline">{t("expenses.realEstate.assignKindLabel")}</span>
           <select value={kind} onChange={(e) => setKind(e.target.value)}>
             {ASSIGNABLE_KINDS.map((k) => (
@@ -127,7 +127,7 @@ export function RealEstateAssignPurchaseModal({ place, open, onClose }: Props) {
             ))}
           </select>
         </label>
-        <label className="radio-pill" style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
+        <label className="radio-pill" style={{ display: "flex", gap: "var(--space-3)", alignItems: "center" }}>
           <input
             type="checkbox"
             checked={onlyBills}
@@ -135,7 +135,7 @@ export function RealEstateAssignPurchaseModal({ place, open, onClose }: Props) {
           />
           {t("expenses.realEstate.onlyBillsToggle")}
         </label>
-        <label className="radio-pill" style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
+        <label className="radio-pill" style={{ display: "flex", gap: "var(--space-3)", alignItems: "center" }}>
           <input
             type="checkbox"
             checked={billPreviousMonth}
@@ -195,7 +195,7 @@ export function RealEstateAssignPurchaseModal({ place, open, onClose }: Props) {
               <td>
                 {p.merchant ?? "—"}
                 {p.merchant_matches ? (
-                  <span className="muted" style={{ marginLeft: "0.35rem", fontSize: "var(--font-size-card-label)" }}>
+                  <span className="muted" style={{ marginLeft: "var(--space-3)", fontSize: "var(--font-size-card-label)" }}>
                     ({t("expenses.realEstate.merchantMatchHintKind")})
                   </span>
                 ) : null}

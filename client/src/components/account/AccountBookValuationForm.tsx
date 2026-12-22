@@ -81,7 +81,7 @@ export function AccountBookValuationForm({ accountId }: Props) {
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(auto-fill, minmax(9rem, 1fr))",
-          gap: "0.5rem 0.75rem",
+          gap: "var(--space-4) var(--space-6)",
           alignItems: "end",
         }}
       >

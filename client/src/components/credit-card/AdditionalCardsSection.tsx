@@ -103,7 +103,7 @@ export function AdditionalCardsSection({
       <div className="chart-panel-title-row">
         <h3>
           {t("expenses.additionalCards.title")}
-          <span className={loadableClass(loading, "muted mono")} style={{ fontSize: "var(--font-size-prose)", marginLeft: "0.5rem" }}>
+          <span className={loadableClass(loading, "muted mono")} style={{ fontSize: "var(--font-size-prose)", marginLeft: "var(--space-4)" }}>
             {t("expenses.additionalCards.balanceLabel")}{" "}
             {pick(summary.totals.balance, unit)}
           </span>

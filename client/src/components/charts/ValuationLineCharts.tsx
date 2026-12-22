@@ -224,9 +224,9 @@ function AthTooltipFooter({
       style={{
         display: "flex",
         alignItems: "center",
-        gap: 8,
-        marginTop: 6,
-        paddingTop: 6,
+        gap: "var(--space-4)",
+        marginTop: "var(--space-3)",
+        paddingTop: "var(--space-3)",
         borderTop: "1px solid #334155",
         fontSize: 13,
       }}

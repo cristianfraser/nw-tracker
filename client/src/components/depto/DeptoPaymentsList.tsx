@@ -40,7 +40,7 @@ function LoanSwatch({ loan }: LoanTag) {
   if (!loan) return null;
   return (
     <Tooltip content={loan.name} delay={0}>
-      <i className={styles.sw} style={{ background: `rgb(${loan.color_rgb})`, marginRight: 6 }} role="img" aria-label={loan.name} />
+      <i className={styles.sw} style={{ background: `rgb(${loan.color_rgb})`, marginRight: "var(--space-3)" }} role="img" aria-label={loan.name} />
     </Tooltip>
   );
 }

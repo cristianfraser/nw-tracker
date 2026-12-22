@@ -95,11 +95,11 @@ export function CheckingLedgerAnchorForm({
         style={{
           display: "flex",
           flexWrap: "wrap",
-          gap: "0.75rem",
+          gap: "var(--space-6)",
           alignItems: "flex-end",
         }}
       >
-        <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
           <span className="muted" style={{ fontSize: "var(--font-size-ui)" }}>
             {t("accountDetail.checking.ledgerAnchorAmount")}
           </span>
@@ -112,7 +112,7 @@ export function CheckingLedgerAnchorForm({
             }}
           />
         </label>
-        <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
           <span className="muted" style={{ fontSize: "var(--font-size-ui)" }}>
             {t("accountDetail.checking.ledgerAnchorDate")}
           </span>

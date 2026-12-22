@@ -75,7 +75,7 @@ function linePanelFrame(props: { title: string; titleAs?: "h2" | "h3"; controls?
 const FILL_STYLE: CSSProperties = { width: "100%", height: "100%" };
 
 /** CcInstallmentHistoryChart's box: no heading of its own, a fixed 280 px plot. */
-const CC_HISTORIAL_BOX_STYLE: CSSProperties = { height: 280, marginTop: "0.35rem" };
+const CC_HISTORIAL_BOX_STYLE: CSSProperties = { height: 280, marginTop: "var(--space-3)" };
 
 export const LineChartPanel = lazyChart("LineChartPanel", linePanelFrame);
 

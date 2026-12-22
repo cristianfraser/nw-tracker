@@ -35,11 +35,11 @@ import { formatNumberInput } from "../../format";
 import { Button, Field, Input } from "@crfrsr/ui";
 
 export function brokerageMovementFieldLabelStyle(): CSSProperties {
-  return { display: "block", fontSize: "var(--font-size-prose)", marginBottom: "0.25rem" };
+  return { display: "block", fontSize: "var(--font-size-prose)", marginBottom: "var(--space-2)" };
 }
 
 export function brokerageMovementFieldRowStyle(): CSSProperties {
-  return { marginBottom: "0.75rem" };
+  return { marginBottom: "var(--space-6)" };
 }
 
 export function BrokerageMovementRowFields({
@@ -85,7 +85,7 @@ export function BrokerageMovementRowFields({
   return (
     <div
       className="panel-account-movement-row"
-      style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(9rem, 1fr))", gap: "0.5rem 0.75rem", alignItems: "end" }}
+      style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(9rem, 1fr))", gap: "var(--space-4) var(--space-6)", alignItems: "end" }}
     >
       <Field label={t("panelAccounts.addAccount.movementDate")}>
         <Input
@@ -268,7 +268,7 @@ export function BrokerageMovementsSection({
         ))
       )}
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-4)" }}>
         <Button variant="secondary" onClick={() => addMovement()}>
           {t("panelAccounts.addAccount.addMovement")}
         </Button>

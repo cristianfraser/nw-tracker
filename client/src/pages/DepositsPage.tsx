@@ -120,7 +120,7 @@ export function DepositsPage() {
           <PageGridTile key={cat} id={`deposits-${cat}`}>
             <h3>
               {depositFlowCategoryLabel(cat)}
-              <span className={loadableClass(loading, "muted mono")} style={{ fontSize: "var(--font-size-prose)", marginLeft: "0.5rem" }}>
+              <span className={loadableClass(loading, "muted mono")} style={{ fontSize: "var(--font-size-prose)", marginLeft: "var(--space-4)" }}>
                 {formatFlowMoney(blockTotal, unit)}
               </span>
             </h3>

@@ -25,7 +25,7 @@ export class AppErrorBoundary extends Component<Props, State> {
     const { error } = this.state;
     if (!error) return this.props.children;
     return (
-      <div role="alert" style={{ maxWidth: 560, margin: "4rem auto", padding: "0 1rem" }}>
+      <div role="alert" style={{ maxWidth: 560, margin: "4rem auto", padding: "0 var(--space-7)" }}>
         <h1>{i18n.t("app.errorBoundary.title")}</h1>
         <p>{i18n.t("app.errorBoundary.body")}</p>
         <p style={{ color: "var(--text-muted, #888)", fontSize: "var(--font-size-prose)" }}>

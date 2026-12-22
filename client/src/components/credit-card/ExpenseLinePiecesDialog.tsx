@@ -131,7 +131,7 @@ export function ExpenseLinePiecesDialog({
     >
       {shownError instanceof Error ? <p className="error">{shownError.message}</p> : null}
       {data && rows ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: "40rem" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)", maxWidth: "40rem" }}>
           <p className="muted">{t("expenses.creditCard.pieces.intro", { date: data.line_date })}</p>
           <table>
             <thead>
@@ -198,7 +198,7 @@ export function ExpenseLinePiecesDialog({
               {t("expenses.creditCard.pieces.add")}
             </Button>
           </div>
-          <dl className="mono" style={{ display: "grid", gridTemplateColumns: "auto auto", gap: "0.25rem 1rem", margin: 0 }}>
+          <dl className="mono" style={{ display: "grid", gridTemplateColumns: "auto auto", gap: "var(--space-2) var(--space-7)", margin: 0 }}>
             <dt>{t("expenses.creditCard.pieces.line")}</dt>
             <dd style={{ margin: 0 }}>{money(data.line_amount)}</dd>
             <dt>{t("expenses.creditCard.pieces.inPieces")}</dt>
@@ -208,7 +208,7 @@ export function ExpenseLinePiecesDialog({
           </dl>
           {formError ? <p className="error">{formError}</p> : null}
           {saveError ? <p className="error">{saveError}</p> : null}
-          <div style={{ display: "flex", gap: "0.5rem" }}>
+          <div style={{ display: "flex", gap: "var(--space-4)" }}>
             <Button disabled={save.isPending || formError != null} onClick={() => void onSave()}>
               {save.isPending ? t("expenses.creditCard.pieces.saving") : t("expenses.creditCard.pieces.save")}
             </Button>

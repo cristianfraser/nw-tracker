@@ -238,7 +238,7 @@ export function ChartTooltipDock({
           background: "var(--surface)",
           border: "1px solid var(--border)",
           borderRadius: 8,
-          padding: "10px 12px",
+          padding: "var(--space-5) var(--space-6)",
           boxShadow: "0 6px 20px rgba(0,0,0,0.35)",
         }}
       >
@@ -273,7 +273,7 @@ export function ChartTooltipRows({
 }) {
   return (
     <>
-      <p style={{ margin: "0 0 6px", color: "#f1f5f9", fontSize: 13, fontWeight: 600 }}>{title}</p>
+      <p style={{ margin: "0 0 var(--space-3)", color: "#f1f5f9", fontSize: 13, fontWeight: 600 }}>{title}</p>
       <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
         {rows.map((r) => (
           <li
@@ -281,8 +281,8 @@ export function ChartTooltipRows({
             style={{
               display: "flex",
               alignItems: "center",
-              gap: 8,
-              marginTop: 4,
+              gap: "var(--space-4)",
+              marginTop: "var(--space-2)",
               fontSize: 13,
               opacity: r.dim ? DIM_LEGEND_OPACITY : 1,
               transition: "opacity 0.12s var(--ease-out)",

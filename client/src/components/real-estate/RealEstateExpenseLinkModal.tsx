@@ -85,7 +85,7 @@ export function RealEstateExpenseLinkModal({ slot, open, onClose }: Props) {
                 <td>
                   {c.merchant ?? "—"}
                   {c.merchant_matches ? (
-                    <span className="muted" style={{ marginLeft: "0.35rem", fontSize: "var(--font-size-card-label)" }}>
+                    <span className="muted" style={{ marginLeft: "var(--space-3)", fontSize: "var(--font-size-card-label)" }}>
                       ({t("expenses.realEstate.merchantMatchHint")})
                     </span>
                   ) : null}
@@ -93,7 +93,7 @@ export function RealEstateExpenseLinkModal({ slot, open, onClose }: Props) {
                 <td className="mono">
                   {c.purchase_on ?? "—"}
                   {c.purchase_month_offset <= 2 ? (
-                    <span className="muted" style={{ marginLeft: "0.35rem", fontSize: "var(--font-size-card-label)" }}>
+                    <span className="muted" style={{ marginLeft: "var(--space-3)", fontSize: "var(--font-size-card-label)" }}>
                       (
                       {c.purchase_month_offset === 0
                         ? t("expenses.realEstate.paymentMonthOffsetSame")

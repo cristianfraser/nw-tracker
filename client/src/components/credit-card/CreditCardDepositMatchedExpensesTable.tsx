@@ -66,7 +66,7 @@ export function CreditCardDepositMatchedExpensesTable({ includePreTax }: { inclu
     <PageGridTile id="deposit-matched">
       <h3>
         {t("expenses.creditCard.depositMatchedTableTitle")}
-        <span className={loadableClass(loading, "muted mono")} style={{ fontSize: "var(--font-size-prose)", marginLeft: "0.5rem" }}>
+        <span className={loadableClass(loading, "muted mono")} style={{ fontSize: "var(--font-size-prose)", marginLeft: "var(--space-4)" }}>
           {depositMatched.length}
         </span>
       </h3>
@@ -75,7 +75,7 @@ export function CreditCardDepositMatchedExpensesTable({ includePreTax }: { inclu
       ) : null}
       {paged.length > 1 ? (
         <div
-          style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}
+          style={{ display: "flex", alignItems: "center", gap: "var(--space-5)", flexWrap: "wrap" }}
         >
           <Button variant="ghost"
             disabled={currentPageIndex === 0}
@@ -88,7 +88,7 @@ export function CreditCardDepositMatchedExpensesTable({ includePreTax }: { inclu
             <select
               value={currentPageIndex}
               onChange={(e) => setCurrentPageIndex(Number(e.target.value))}
-              style={{ marginLeft: "0.5rem" }}
+              style={{ marginLeft: "var(--space-4)" }}
             >
               {paged.map((_rows, idx) => (
                 // Pages are positional: the index is their identity.

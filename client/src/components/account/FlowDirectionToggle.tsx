@@ -20,7 +20,7 @@ export function FlowDirectionToggle({
     { key: "out", label: t("accountDetail.flowDirection.out") },
   ];
   return (
-    <div role="radiogroup" style={{ display: "flex", gap: "0.25rem" }}>
+    <div role="radiogroup" style={{ display: "flex", gap: "var(--space-2)" }}>
       {options.map((opt) => {
         const active = value === opt.key;
         return (

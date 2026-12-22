@@ -115,7 +115,7 @@ function AliasConfigRow({
     </>
   );
   const contentInput = (
-      <span style={{ display: "inline-flex", gap: "0.25rem", alignItems: "center" }}>
+      <span style={{ display: "inline-flex", gap: "var(--space-2)", alignItems: "center" }}>
         <Input
           aria-label={t("groceries.config.colContent")}
           value={contentValue}
@@ -229,7 +229,7 @@ export function ProductConfigPanel({
   return (
     <div>
       <h4 style={{ margin: 0 }}>{t("groceries.config.title")}</h4>
-      <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "center" }}>
+      <div style={{ display: "flex", gap: "var(--space-6)", flexWrap: "wrap", alignItems: "center" }}>
         <label>
           {t("groceries.config.baseUnit")}{" "}
           <select

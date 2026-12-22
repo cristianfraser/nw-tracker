@@ -358,9 +358,9 @@ export function AthScribbleSamples() {
   const cell = 26;
   const scale = 3;
   return (
-    <div style={{ display: "grid", gap: 4 }}>
+    <div style={{ display: "grid", gap: "var(--space-2)" }}>
       {ATH_SCRIBBLE_VARIANTS.map((variant) => (
-        <div key={variant} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div key={variant} style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
           <span className="muted" style={{ width: "4.5rem", fontSize: "var(--font-size-caption)" }}>
             {variant}
           </span>

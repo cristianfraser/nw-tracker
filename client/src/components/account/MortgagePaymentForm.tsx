@@ -232,7 +232,7 @@ export function MortgagePaymentForm({
         {t("accountDetail.mortgagePayment.sectionHint")}
       </p>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem", maxWidth: "28rem" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)", maxWidth: "28rem" }}>
         <Field label={t("accountDetail.mortgagePayment.cuotaLabel")}>
           <Input value={cuota} onChange={(e) => setCuota(e.target.value)} />
         </Field>
@@ -275,7 +275,7 @@ export function MortgagePaymentForm({
             not nest inside the field's wrapping label. */}
         <div style={{ ...brokerageMovementFieldRowStyle(), alignItems: "flex-start" }}>
           <span style={brokerageMovementFieldLabelStyle()}>{t("accountDetail.mortgagePayment.desgravamenClpLabel")}</span>
-          <span style={{ display: "flex", flexDirection: "column", gap: "0.35rem", flex: 1 }}>
+          <span style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)", flex: 1 }}>
             <Input
               value={desgravamenClp}
               onChange={(e) => setDesgravamenClp(e.target.value)}
@@ -294,7 +294,7 @@ export function MortgagePaymentForm({
         </div>
         <div style={{ ...brokerageMovementFieldRowStyle(), alignItems: "flex-start" }}>
           <span style={brokerageMovementFieldLabelStyle()}>{t("accountDetail.mortgagePayment.amortExtClpLabel")}</span>
-          <span style={{ display: "flex", flexDirection: "column", gap: "0.35rem", flex: 1 }}>
+          <span style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)", flex: 1 }}>
             <Input
               value={amortExtClp}
               onChange={(e) => setAmortExtClp(e.target.value)}

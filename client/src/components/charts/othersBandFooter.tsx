@@ -30,7 +30,7 @@ export function othersBandFooter(lines: readonly BandLine[]): ReactNode {
             : listed;
         const band = l.name_i18n_key ? i18n.t(l.name_i18n_key, l.name_i18n_params) : l.name;
         return (
-          <p key={band} style={{ margin: "4px 0 0", color: "#94a3b8", fontSize: 11, maxWidth: "28rem" }}>
+          <p key={band} style={{ margin: "var(--space-2) 0 0", color: "#94a3b8", fontSize: 11, maxWidth: "28rem" }}>
             {i18n.t("charts.othersBandMembers", { band, names })}
           </p>
         );

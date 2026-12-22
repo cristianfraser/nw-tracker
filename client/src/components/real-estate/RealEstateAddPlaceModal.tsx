@@ -80,7 +80,7 @@ export function RealEstateAddPlaceModal({ open, onClose }: Props) {
       title={t("expenses.realEstate.addPlaceModalTitle")}
       closeAriaLabel={t("expenses.realEstate.linkModalClose")}
     >
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: "26rem" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)", maxWidth: "26rem" }}>
         <Field label={t("expenses.realEstate.placeLabelField")}>
           <Input type="text" value={label} onChange={(e) => handleLabelChange(e.target.value)} />
         </Field>
@@ -94,7 +94,7 @@ export function RealEstateAddPlaceModal({ open, onClose }: Props) {
             }}
           />
         </Field>
-        <div style={{ display: "flex", gap: "0.75rem" }}>
+        <div style={{ display: "flex", gap: "var(--space-6)" }}>
           <Field label={t("expenses.realEstate.placeFromField")} style={{ flex: 1 }}>
             <Input
               type="text"
