@@ -75,13 +75,15 @@
 .passed .mark::after {
   content: "";
   position: absolute;
-  left: 0.19rem;
-  top: 0.06rem;
-  width: 0.18rem;
-  height: 0.34rem;
+  box-sizing: border-box;
+  left: 50%;
+  top: 50%;
+  width: 0.24rem;
+  height: 0.4rem;
   border: solid var(--positive);
   border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
+  /* The drawn corner sits below the box's middle, so the box goes up to center the ink. */
+  transform: translate(-50%, calc(-50% - 0.8px)) rotate(45deg);
 }
 
 .running .mark {
