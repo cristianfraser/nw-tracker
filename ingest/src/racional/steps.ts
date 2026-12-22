@@ -11,7 +11,7 @@ import {
   isRacionalMovementsListResult,
   racionalDividendRecord,
   racionalMovementsListPage,
-  racionalPrintedAmount,
+  racionalRenderedAmount,
   racionalTradeFill,
   racionalTypeNeedsDetail,
   racionalWithdrawalLiquidation,
@@ -154,7 +154,7 @@ async function readRowDetail(page: Page, rows: readonly RacionalMovementRow[], i
     const rendered = await waitForRenderedRows(page, index + 1);
     for (let i = 0; i <= index; i += 1) {
       const r = rendered[i];
-      if (!r || r.label !== rows[i]!.title || racionalPrintedAmount(r.amount) !== rows[i]!.amount) {
+      if (!r || r.label !== rows[i]!.title || racionalRenderedAmount(r.amount) !== rows[i]!.amount) {
         throw new Error(`the rendered list does not match the answer at row ${i} (${r ? `${r.label} ${r.amount}` : "missing"})`);
       }
     }

@@ -166,6 +166,15 @@ export function racionalPrintedAmount(listed: string): string {
   return `${m[1] === "USD" ? "US$" : "$"}${m[2]}`;
 }
 
+/**
+ * The amount a row shows on screen, in {@link racionalPrintedAmount}'s print. Since 2026-12-22 the
+ * page puts the direction before the currency («+USD 65,63») while the answer stays unsigned, so
+ * the sign is dropped here only: the answer's amount is the list key, and one with a sign is refused.
+ */
+export function racionalRenderedAmount(shown: string): string {
+  return racionalPrintedAmount(shown.trim().replace(/^[+\-\u2212]\s*/, ""));
+}
+
 /** The Chile calendar day of an ISO instant — the day the app prints. */
 export function chileDayOfInstant(iso: string): string {
   const d = new Date(iso);
