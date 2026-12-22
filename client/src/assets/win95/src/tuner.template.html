@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>NWTracker lockup tuner</title>
+<style>
+body{background:#c0c0c0;color:#000;font:13px system-ui,sans-serif;margin:16px}
+canvas{image-rendering:pixelated;display:block}
+.row{display:flex;gap:8px;align-items:center;margin:4px 0}
+.row span.name{width:200px}.row input[type=range]{width:240px}.row output{width:56px}
+.previews{display:flex;gap:32px;align-items:flex-start;flex-wrap:wrap;margin-top:14px}
+.big{overflow:auto;margin-top:14px;max-width:100%}
+button{min-width:28px}
+pre{background:#fff;padding:6px 8px;border:1px solid #808080;display:inline-block;margin:6px 0;user-select:all}
+h4{margin:0 0 4px;font-weight:600}
+</style></head><body>
+<div id="controls"></div>
+<div class="row"><label><input type="checkbox" id="push"> ear pushes W away (keep 1px gap)</label></div>
+<div class="row"><label><input type="checkbox" id="notchL"> notch left corner</label> <label><input type="checkbox" id="notchR"> notch right corner</label></div>
+<div class="row"><label>Zoom <select id="zoom"><option value="2">2×</option><option value="4">4×</option><option value="8" selected>8×</option></select></label>
+<button id="reset">reset</button></div>
+<div id="readout"></div>
+<div class="big"><canvas id="main"></canvas></div>
+<div class="previews">
+ <div><h4>1×</h4><canvas id="one"></canvas></div>
+ <div><h4>2×</h4><canvas id="two"></canvas></div>
+ <div><h4>Sidebar, 170px, 1×</h4><canvas id="side"></canvas></div>
+</div>
+<h4 style="margin-top:14px">Export</h4>
+<pre id="json"></pre>
+<div class="row">Download PNG: <button data-k="1">1×</button><button data-k="2">2×</button><button data-k="4">4×</button></div>
+<script>
+const D = __DATA__;
+const CONTROLS = [
+  ['tLeftEar',  'T left ear length',   0, 8],
+  ['tRGap',     'T–R gap',             0, 8],
+  ['tRightEar', 'T right ear length', -20, 8],
+  ['nwUp',      'NW extra height (up)',   0, 3],
+  ['nwDown',    'NW extra height (down)', 0, 3],
+  ['nLegBottom', 'N left leg bottom', -3, 3],
+  ['nLegTop',    'N left leg top',    -3, 3],
+  ['nLegLeft',   'N left leg: left edge (+ out)',  -2, 2],
+  ['nLegRight',  'N left leg: right edge (+ in)',  -2, 2],
+].map(c => [...c, D.defaults[c[0]]]);
+const state = {}, inputs = {};
+const $ = id => document.getElementById(id);
+
+/* A lockup is a Map "x,y" -> colour; x=0,y=0 is its top left corner. */
+function compose(v, push, notchLeft, notchRight) {
+  const px = new Map(), set = (x, y, c) => px.set(x + ',' + y, c);
+  // mark, trimmed to its ink
+  const ink = [];
+  D.mark.forEach((row, y) => [...row].forEach((c, x) => { if (c !== '.') ink.push([x, y, c]); }));
+  const xs = ink.map(p => p[0]), ys = ink.map(p => p[1]);
+  const minX = Math.min(...xs), minY = Math.min(...ys);
+  const mw = Math.max(...xs) - minX + 1, mh = Math.max(...ys) - minY + 1;
+  const height = Math.max(mh, 11);
+  for (const [x, y, c] of ink) set(x - minX, y - minY + Math.floor((height - mh) / 2), D.palette[c]);
+  // wordmark
+  const left = mw + 5, top = Math.floor((height - 11) / 2), black = D.palette.k;
+  const dot = (x, y) => set(x, top + y, black);
+  const letter = (g, x, dy = 11 - g.length) => {
+    g.forEach((row, y) => [...row].forEach((c, i) => { if (c === '#') dot(x + i, y + dy); }));
+    return x + g[0].length;              // first column after the letter
+  };
+  const nw = D.nw[11 + v.nwUp + v.nwDown];           // N and W drawn for that cap height
+  const [nRows, nFirst] = nw.N[[v.nLegBottom, v.nLegTop, v.nLegLeft, v.nLegRight].join()];
+  let x = letter(nRows, left, nFirst - v.nwUp) + 1;
+  x = letter(nw.W, x, -v.nwUp);
+  const wRight = x - 1;
+  const stem = wRight + 2 + (push ? v.tLeftEar : 3);      // left column of the 2px stem
+  for (let y = 0; y <= 9; y++) { dot(stem, y); dot(stem + 1, y); }
+  for (let i = -1; i <= 2; i++) dot(stem + i, 10);
+  let r = stem + 2 + v.tRGap;
+  for (const name of 'RACKER') r = letter(D.letters[name], r) + 1;
+  const lastR = r - 2;
+  const barStart = stem - v.tLeftEar;
+  const barEnd = Math.max(lastR + v.tRightEar, stem + 4);  // never shorter than the plain T arm
+  for (let i = barStart; i <= barEnd; i++) dot(i, 0);
+  if (v.tLeftEar >= 2) { dot(barStart, 1); dot(barStart, 2); }
+  dot(barEnd, 1); dot(barEnd, 2);
+  // notched: no corner pixel where the bar meets its tick
+  if (notchRight) px.delete(barEnd + ',' + top);
+  if (notchLeft && v.tLeftEar >= 2) px.delete(barStart + ',' + top);
+  const width = Math.max(...[...px.keys()].map(k => +k.split(',')[0])) + 1;
+  return { px, width, height };
+}
+
+function paint(ctx, lock, k, ox = 0, oy = 0) {
+  for (const [key, colour] of lock.px) {
+    const [x, y] = key.split(',').map(Number);
+    ctx.fillStyle = colour;
+    ctx.fillRect((ox + x) * k, (oy + y) * k, k, k);
+  }
+}
+function render(canvas, lock, k, face) {
+  canvas.width = lock.width * k; canvas.height = lock.height * k;
+  canvas.style.width = canvas.width + 'px'; canvas.style.height = canvas.height + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  if (face) { ctx.fillStyle = face; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+  paint(ctx, lock, k);
+  return canvas;
+}
+function sidebar(lock) {
+  const c = $('side'), top = lock.height + 16;
+  c.width = 170; c.height = top + 8 + D.nav.length * 18;
+  c.style.width = c.width + 'px'; c.style.height = c.height + 'px';
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = D.palette.s; ctx.fillRect(0, 0, c.width, c.height);
+  paint(ctx, lock, 1, 6, 8);
+  ctx.fillStyle = D.palette.d; ctx.fillRect(4, top, 162, 1); ctx.fillRect(169, 0, 1, c.height);
+  ctx.fillStyle = D.palette.w; ctx.fillRect(4, top + 1, 162, 1);
+  ctx.fillStyle = D.palette.k;
+  D.nav.forEach((rows, n) => rows.forEach((row, y) => [...row].forEach((p, x) => {
+    if (p === '#') ctx.fillRect(12 + x, top + 10 + n * 18 + y, 1, 1);
+  })));
+}
+
+/* the leg is 1 + left edge + right edge px wide and may not vanish: each edge's minimum follows the other */
+const OPPOSITE = { nLegLeft: 'nLegRight', nLegRight: 'nLegLeft' };
+const minOf = (key, min) => key in OPPOSITE ? Math.max(min, 0 - state[OPPOSITE[key]]) : min;
+const current = () => compose(state, $('push').checked, $('notchL').checked, $('notchR').checked);
+function update() {
+  const lock = current(), k = +$('zoom').value;
+  for (const [key, , min] of CONTROLS) { inputs[key].range.min = minOf(key, min); inputs[key].range.value = state[key]; inputs[key].out.textContent = state[key] + ' px'; }
+  render($('main'), lock, k, D.palette.s);
+  render($('one'), lock, 1, D.palette.s);
+  render($('two'), lock, 2, D.palette.s);
+  sidebar(lock);
+  $('readout').textContent = CONTROLS.map(([key, label]) => `${label} ${state[key]} px`).join(' · ')
+    + ` · N left leg ${1 + state.nLegLeft + state.nLegRight} px wide, N ${10 + state.nLegLeft} px wide`
+    + ` · lockup ${lock.width}×${lock.height} px` + (6 + lock.width > 169 ? ' · TOO WIDE for the 170px sidebar' : '');
+  $('json').textContent = JSON.stringify({ ...state, earPushesW: $('push').checked, tNotchLeft: $('notchL').checked, tNotchRight: $('notchR').checked });
+}
+
+for (const [key, label, min, max, def] of CONTROLS) {
+  const row = document.createElement('div'); row.className = 'row';
+  const name = Object.assign(document.createElement('span'), { className: 'name', textContent: label });
+  const range = Object.assign(document.createElement('input'), { type: 'range', min, max, step: 1 });
+  const out = document.createElement('output');
+  const step = d => { state[key] = Math.min(max, Math.max(minOf(key, min), state[key] + d)); update(); };
+  const button = (text, d) => Object.assign(document.createElement('button'), { textContent: text, onclick: () => step(d) });
+  range.oninput = () => { state[key] = Math.max(minOf(key, min), +range.value); update(); };
+  row.append(name, button('−', -1), range, button('+', 1), out);
+  $('controls').append(row);
+  inputs[key] = { range, out }; state[key] = def;
+}
+$('push').onchange = update;
+$('notchL').onchange = $('notchR').onchange = update;
+$('zoom').onchange = update;
+$('reset').onclick = () => { for (const c of CONTROLS) state[c[0]] = c[4]; $('push').checked = D.defaults.earPushesW; $('notchL').checked = D.defaults.tNotchLeft; $('notchR').checked = D.defaults.tNotchRight; update(); };
+for (const b of document.querySelectorAll('[data-k]')) b.onclick = () => {
+  const k = +b.dataset.k;
+  render(document.createElement('canvas'), current(), k).toBlob(blob => {
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `nwtracker-lockup@${k}x.png` });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+};
+
+/* optional URL settings, e.g. tuner.html?tLeftEar=5&tRGap=2&push=1 */
+const q = new URLSearchParams(location.search);
+for (const [key, , min, max] of CONTROLS) if (q.has(key)) state[key] = Math.min(max, Math.max(min, +q.get(key)));
+if (state.nLegLeft + state.nLegRight < 0) state.nLegRight = -state.nLegLeft;
+$('push').checked = q.has('push') ? q.get('push') === '1' : D.defaults.earPushesW;
+for (const [id, key] of [['notchL', 'tNotchLeft'], ['notchR', 'tNotchRight']]) $(id).checked = q.has(key) ? q.get(key) === '1' : D.defaults[key];
+update();
+if (q.has('dump')) {
+  const pre = Object.assign(document.createElement('textarea'), { id: 'dump' });
+  pre.textContent = [1, 2, 4].map(k => render(document.createElement('canvas'), current(), k).toDataURL()).join(' ');
+  document.body.append(pre);
+}
+</script>
+</body></html>
