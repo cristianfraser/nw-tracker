@@ -2,6 +2,7 @@
 paths:
   - "server/src/globalSync*"
   - "server/src/live*"
+  - "server/src/clockMoves*"
   - "server/src/schedulerKernel.ts"
   - "server/src/sync*"
   - "server/src/fx*"
@@ -155,8 +156,8 @@ paths:
 
 **The day a price belongs to** (`equityQuote.ts`, `rates.ts`, `liveDayAnchor.ts`)
 
-- **After the close and in a lunch break, hold the session's last print** until the day's bar is stored. Without it
-  readers take the previous bar and show a 0 day P/L.
+- **After the close and in a lunch break, hold the session's last print** until the day's bar is stored or the market's
+  local midnight. Without it readers take the previous bar and show a 0 day P/L.
 - **A today mark converts at the mark date's rate in every branch**: live while its fx day is open, the stored close
   after. Never price today's bar at the stored row on or before today: between the NYSE close and the fx day end that
   is yesterday's rate.
@@ -172,6 +173,10 @@ paths:
 - **Read live prices only where they are shown.** Group-page order is by yesterday's close, an account page builds only
   its own dashboard row, and an empty position or chart-inactive check reads no quote. Otherwise pages refetch on every
   tick.
+- **The clock switches where today's price comes from and writes no row, so each switch is announced**: a market phase
+  change (`marketSessionEdges.ts`), a live quote aging out and the fx day end (`liveQuoteExpiry.ts`). A cached account
+  row has no age limit, so a silent switch leaves it apart from the card built beside it and the value map throws. Both
+  also run at request entry when due (`clockMoves.ts`): a new such switch joins one of them.
 - **A response that read a market's live day anchor names `$anchor:<market>`** and is refetched when it rolls.
 - **A person's own API write is not announced to the stamp** (`runAsOwnWrite`): that client refetches what it touched.
 - **A process-lifetime memo of database state belongs in `dbStateMemo`**, never a plain `Map`.

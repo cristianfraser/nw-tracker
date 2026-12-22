@@ -1,8 +1,9 @@
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { dropKeyVariant, publishLiveInputChange } from "./cacheRegistry.js";
 import { deploymentProfile } from "./config.js";
 import type { SessionMarket } from "./cacheDependencies.js";
 import { OFF_HOURS_KEY_SUFFIX, offHoursPricesEnabled, outsideOffHoursMode } from "./offHoursPrices.js";
-import { listPricedSessionMarketIds } from "./marketSymbols.js";
+import { listPricedSessionMarketIds, registeredTickersOfMarket } from "./marketSymbols.js";
 import { ScheduledJob } from "./schedulerKernel.js";
 import {
   NYSE,
@@ -23,6 +24,15 @@ import {
  * (what read the anchor is dropped and open tabs refetch it) and the warmer rebuilds. On the demo
  * too: it shows stocks as well.
  *
+ * **Every edge moves its market's prices.** Which stored row is a ticker's price today is decided by
+ * the market's phase (`stockTodayPrice`: the live quote in session, the held print in a break and
+ * after the close, else the bar), and the hold ends at the market's own midnight, when the phase
+ * turns from `after_close` to `before_open`. No row is written at those instants, so each one (the
+ * open, a lunch break's two ends, the close's grace, midnight) publishes a move of the market's tickers, as a tick
+ * would. Without it a cached account row kept the price of the phase it was built in beside a
+ * headline built in the next one (2026-12-22, the value map refused the brokerage card twice: at
+ * Santiago's close with the day's bar on file, and at New York's midnight with no bar).
+ *
  * **NYSE edges** (the open and 16:05 New York, the end of the close's grace,
  * `isMarketSessionOpen(NYSE)`; every market whose `off_hours_quotes` is set): the off-hours cache variant turns on or off. Its key (`|oh:1`,
  * `cacheKeyVariantSuffix`) is looked up only while the setting is on and the session is closed,
@@ -33,21 +43,30 @@ import {
  * selected bundles. Never on the demo (it never reads the variant).
  */
 
-export type SessionEdge = { market: SessionMarket; kind: "open" | "close"; atMs: number };
+export type SessionEdge = {
+  market: SessionMarket;
+  /** `close`: the end of the close's grace; `day_end`: the market's midnight after a trading day. */
+  kind: "open" | "break_start" | "break_end" | "close" | "day_end";
+  atMs: number;
+};
 
-/**
- * The edges of `market`'s trading day `ymd`, in time order: its open, and for a market whose
- * off-hours trades are kept (`off_hours_quotes`: NYSE) the end of its close's grace too.
- */
+/** The edges of `market`'s trading day `ymd`, in time order: every instant its phase (`marketPhase`) changes. */
 function edgesOfDay(market: MarketId, ymd: string): SessionEdge[] {
   const times = marketSessionTimes(market, ymd);
   if (times == null) return [];
-  const out: SessionEdge[] = [{ market, kind: "open", atMs: marketLocalInstant(market, ymd, times.open).getTime() }];
-  const row = requireMarket(market);
-  if (row.off_hours_quotes === 1) {
-    out.push({ market, kind: "close", atMs: marketLocalInstant(market, ymd, times.close + row.close_grace_minutes).getTime() });
-  }
-  return out;
+  const at = (kind: SessionEdge["kind"], day: string, minutes: number): SessionEdge => ({
+    market,
+    kind,
+    atMs: marketLocalInstant(market, day, minutes).getTime(),
+  });
+  return [
+    at("open", ymd, times.open),
+    ...(times.breakStart != null && times.breakEnd != null
+      ? [at("break_start", ymd, times.breakStart), at("break_end", ymd, times.breakEnd)]
+      : []),
+    at("close", ymd, times.close + requireMarket(market).close_grace_minutes),
+    at("day_end", addDaysIso(ymd, 1), 0),
+  ];
 }
 
 function nextEdgeOf(market: MarketId, nowMs: number, kinds: ReadonlySet<SessionEdge["kind"]> = ALL_KINDS): SessionEdge {
@@ -68,7 +87,8 @@ function nextEdgeOf(market: MarketId, nowMs: number, kinds: ReadonlySet<SessionE
   throw new Error(`no ${market} session edge found after ${new Date(nowMs).toISOString()}`);
 }
 
-const ALL_KINDS: ReadonlySet<SessionEdge["kind"]> = new Set(["open", "close"]);
+const ALL_KINDS: ReadonlySet<SessionEdge["kind"]> = new Set(["open", "break_start", "break_end", "close", "day_end"]);
+const OPEN_AND_CLOSE: ReadonlySet<SessionEdge["kind"]> = new Set(["open", "close"]);
 const OPEN_ONLY: ReadonlySet<SessionEdge["kind"]> = new Set(["open"]);
 
 /** The earliest session edge of every market with a calendar strictly after `nowMs`. */
@@ -80,7 +100,7 @@ export function nextSessionEdge(nowMs: number): SessionEdge {
 
 /** The next NYSE edge (09:30 or 16:05 New York on a NYSE trading day) strictly after `nowMs`. */
 export function nextNyseSessionEdgeMs(nowMs: number): number {
-  return nextEdgeOf(NYSE, nowMs).atMs;
+  return nextEdgeOf(NYSE, nowMs, OPEN_AND_CLOSE).atMs;
 }
 
 /** The next regular open of `market` strictly after `nowMs`. */
@@ -113,10 +133,17 @@ export function runDayAnchorRoll(market: SessionMarket, now: Date = new Date()):
   onSessionEdge?.();
 }
 
+/** One market's phase changed: today's price of its tickers may come from another stored row now. */
+function publishPhaseChange(market: SessionMarket, now: Date): void {
+  publishLiveInputChange(now.toISOString(), { tickers: registeredTickersOfMarket(market), fx: [] });
+}
+
 /** Everything due at `edge`. */
 export function runSessionEdge(edge: SessionEdge, now: Date = new Date()): { droppedOffHours: number } {
   let droppedOffHours = 0;
-  if (requireMarket(edge.market).off_hours_quotes === 1 && !deploymentProfile().demo) droppedOffHours = runOffHoursSessionEdge(now);
+  publishPhaseChange(edge.market, now);
+  const variantTurns = OPEN_AND_CLOSE.has(edge.kind) && requireMarket(edge.market).off_hours_quotes === 1;
+  if (variantTurns && !deploymentProfile().demo) droppedOffHours = runOffHoursSessionEdge(now);
   if (edge.kind === "open") runDayAnchorRoll(edge.market, now);
   return { droppedOffHours };
 }

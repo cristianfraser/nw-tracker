@@ -95,6 +95,11 @@ export function listPricedSessionMarketIds(): MarketId[] {
   return listSessionMarketIds().filter((id) => registered.has(id));
 }
 
+/** The tickers registered on `market`. */
+export function registeredTickersOfMarket(market: MarketId): string[] {
+  return [...symbolsByTicker().values()].filter((r) => r.market_kind === market).map((r) => r.ticker);
+}
+
 /** Whether any market the app prices on trades, per day of `days` (the daily series' `market_day`). */
 export function anyPricedMarketTradingDays(days: readonly string[]): boolean[] {
   // The markets are listed once for the grid, not once a day.
