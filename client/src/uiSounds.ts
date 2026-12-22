@@ -12,8 +12,17 @@ import { readInitialUiSounds } from "./uiSoundsPreference";
 const MASTER_GAIN = 0.64;
 export const MAX_SOUNDS_PER_SECOND = 4;
 export const SAME_SOUND_GAP_MS = 80;
-/** A gesture's sound that cannot start within this (the context is still waking) is dropped. */
+/**
+ * From the call to the first sample. The context's clock moves a buffer at a time (about 5 ms), so
+ * with less the first milliseconds of an attack are cut.
+ */
+const LEAD_S = 0.005;
+/**
+ * A gesture's sound still waiting for the context after this is dropped: a press answered late is
+ * noise. The greeting of a theme switch may take its time (a cold context on a busy machine).
+ */
 const LATE_MS = 300;
+const LATE_GREETING_MS = 3000;
 /** Silence of an exponential ramp, which cannot reach zero. */
 const FLOOR = 0.0001;
 
@@ -33,8 +42,15 @@ export function createRateLimiter(): (name: string, now: number) => boolean {
 
 const midiHz = (note: number) => 440 * Math.pow(2, (note - 69) / 12);
 
-/** The same noise every time (mulberry32). */
+const noiseBuffers = new WeakMap<BaseAudioContext, Map<string, AudioBuffer>>();
+
+/** The same noise every time (mulberry32), built once per context. */
 function noiseBuffer(ctx: BaseAudioContext, seconds: number, seed: number): AudioBuffer {
+  let built = noiseBuffers.get(ctx);
+  if (!built) noiseBuffers.set(ctx, (built = new Map()));
+  const key = `${seconds}|${seed}`;
+  const known = built.get(key);
+  if (known) return known;
   const buffer = ctx.createBuffer(1, Math.ceil(seconds * ctx.sampleRate), ctx.sampleRate);
   const out = buffer.getChannelData(0);
   let a = seed >>> 0;
@@ -44,7 +60,15 @@ function noiseBuffer(ctx: BaseAudioContext, seconds: number, seed: number): Audi
     x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
     out[i] = ((x ^ (x >>> 14)) >>> 0) / 2147483648 - 1;
   }
+  built.set(key, buffer);
   return buffer;
+}
+
+const noiseSeed = (burst: number) => 1234 + burst;
+
+/** Builds every patch's noise ahead of its first play. */
+function warmNoise(ctx: BaseAudioContext): void {
+  for (const patch of Object.values(PATCHES) as Patch[]) (patch.noise ?? []).forEach(([, length], i) => noiseBuffer(ctx, length, noiseSeed(i)));
 }
 
 /** Draws a patch into a context, starting at `t0` (the context's clock). */
@@ -100,7 +124,7 @@ export function schedulePatch(ctx: BaseAudioContext, dest: AudioNode, p: Patch, 
   (p.noise ?? []).forEach(([at, length, type, hz, q, level, attack], i) => {
     const start = t0 + at;
     const source = ctx.createBufferSource();
-    source.buffer = noiseBuffer(ctx, length, 1234 + i);
+    source.buffer = noiseBuffer(ctx, length, noiseSeed(i));
     const filter = ctx.createBiquadFilter();
     filter.type = type;
     filter.frequency.value = hz;
@@ -144,6 +168,7 @@ export function createUiSoundEngine(host: UiSoundHost) {
       master.gain.value = MASTER_GAIN;
       master.connect(ctx.destination);
       context = { ctx, master };
+      warmNoise(ctx);
     }
     if (context.ctx.state !== "running") void context.ctx.resume();
     return context;
@@ -154,7 +179,7 @@ export function createUiSoundEngine(host: UiSoundHost) {
     if (!scheme || host.hidden()) return false;
     const name = SCHEME_PATCHES[scheme][event];
     if (!allow(name, host.now())) return false;
-    schedulePatch(ctx, master, PATCHES[name], ctx.currentTime + 0.005);
+    schedulePatch(ctx, master, PATCHES[name], ctx.currentTime + LEAD_S);
     return true;
   }
 
@@ -169,8 +194,9 @@ export function createUiSoundEngine(host: UiSoundHost) {
     if (ready.ctx.state === "running") return emit(ready, event);
     if (!gesture) return false;
     const asked = host.now();
+    const patience = event === "theme-on" ? LATE_GREETING_MS : LATE_MS;
     void ready.ctx.resume().then(() => {
-      if (ready.ctx.state === "running" && host.now() - asked < LATE_MS) emit(ready, event);
+      if (ready.ctx.state === "running" && host.now() - asked < patience) emit(ready, event);
     });
     return true;
   }

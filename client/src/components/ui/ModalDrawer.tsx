@@ -1,10 +1,10 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useRef,
   useState,
   type ReactNode,
-  type RefObject,
 } from "react";
 import { cn } from "../../cn";
 import styles from "./ModalDrawer.module.css";
@@ -105,39 +105,58 @@ export function ModalDrawer(props: ModalDrawerProps) {
   const backdropFlash = useBackdropFlash(open);
   const drag = useTitleDrag(ref, behaviour.drag === "titlebar" && titled && form === "modal" && !narrow, open);
 
+  /** One closing sound per opening, whichever path closes it. */
+  const closeHeard = useRef(false);
+  const hearClose = useCallback(() => {
+    if (closeHeard.current) return;
+    closeHeard.current = true;
+    playUiSound("dialog-close");
+  }, []);
+  // The ×, Escape, the backdrop and the title's link: heard here, in the input's own handler
+  // (the `close` event comes a task later).
+  const dismiss = () => {
+    const el = ref.current;
+    if (!el?.open) return;
+    hearClose();
+    el.close();
+  };
+
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (open && !el.open) {
-      showModalInPlace(el);
+      closeHeard.current = false;
+      // Before `showModal`, whose layout of the whole page would hold the sound back.
       playUiSound("dialog-open");
+      showModalInPlace(el);
       // Start on the dialog itself, not its first focusable element (a linked title, the ×): nothing
       // shows a focus ring until Tab, and Escape closes it as before.
       el.focus();
     } else if (!open && el.open) {
+      hearClose();
       el.close();
     }
-  }, [open]);
+  }, [open, hearClose]);
 
   // A dialog taken off the page while open never fires `close`. StrictMode's extra cleanup runs
   // with it still on the page.
   useEffect(() => {
     const el = ref.current;
     return () => {
-      if (el?.open && !el.isConnected) playUiSound("dialog-close");
+      if (el?.open && !el.isConnected) hearClose();
     };
-  }, []);
+  }, [hearClose]);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const onDialogClose = () => {
-      playUiSound("dialog-close");
+      hearClose();
       onClose();
     };
     el.addEventListener("close", onDialogClose);
     return () => el.removeEventListener("close", onDialogClose);
-  }, [onClose]);
+  }, [onClose, hearClose]);
 
   return (
     // The backdrop click is a pointer convenience: Escape and the close button close the dialog by keyboard.
@@ -153,7 +172,7 @@ export function ModalDrawer(props: ModalDrawerProps) {
       className={cn(styles.dialog, className)}
       onCancel={(e) => {
         e.preventDefault();
-        ref.current?.close();
+        dismiss();
       }}
       // Close on a backdrop click only when the press also began there. A click whose target is
       // the dialog can come from elsewhere: a react-aria popover's underlay (rendered inside the
@@ -172,12 +191,12 @@ export function ModalDrawer(props: ModalDrawerProps) {
           flash.start();
           backdropFlash.start();
         } else {
-          ref.current.close();
+          dismiss();
         }
       }}
     >
       {props.title != null ? (
-        <Titled {...props} titleId={titleId} dialogRef={ref} flashed={flash.on} dragHandlers={drag} />
+        <Titled {...props} titleId={titleId} onDismiss={dismiss} flashed={flash.on} dragHandlers={drag} />
       ) : (
         children
       )}
@@ -233,12 +252,12 @@ function Titled({
   titleNav,
   children,
   titleId,
-  dialogRef,
+  onDismiss,
   flashed,
   dragHandlers,
 }: TitledProps & {
   titleId: string;
-  dialogRef: RefObject<HTMLDialogElement | null>;
+  onDismiss: () => void;
   flashed: boolean;
   dragHandlers: DragHandlers | null;
 }) {
@@ -262,7 +281,7 @@ function Titled({
   const heading = (
     <h2 id={titleId} className={styles.title} aria-live={titleNav ? "polite" : undefined}>
       {titleTo ? (
-        <HeadingLink to={titleTo} onClick={() => dialogRef.current?.close()}>
+        <HeadingLink to={titleTo} onClick={onDismiss}>
           {title}
         </HeadingLink>
       ) : (
@@ -311,7 +330,7 @@ function Titled({
           )}
           {subtitle ? <p className={styles.subtitle}>{subtitle}</p> : null}
         </div>
-        <CloseButton ref={closeBtnRef} ariaLabel={closeAriaLabel} onClick={() => dialogRef.current?.close()} />
+        <CloseButton ref={closeBtnRef} ariaLabel={closeAriaLabel} onClick={onDismiss} />
       </header>
       <div className={cn(styles.body, bodyClassName)}>{children}</div>
       {footer ? <footer className={styles.footer}>{footer}</footer> : null}

@@ -48,28 +48,25 @@ export function installUiSoundListeners(queryClient: QueryClient): () => void {
   const listening = new AbortController();
   const options = { capture: true, signal: listening.signal };
 
+  const expander = (el: Element | null) => {
+    const sound = el && expanderSound(el);
+    if (sound) playUiSound(sound, { gesture: true });
+  };
   document.addEventListener(
     "pointerdown",
     (e) => {
       unlockUiSounds();
       if (e.button !== 0) return;
-      const link = actingElement(e.target);
-      if (!(link instanceof HTMLAnchorElement)) return;
+      const el = actingElement(e.target);
       // Not `aria-current`: a parent's link carries it on its child pages, and still navigates.
-      if (isCurrentPageHref(link.href, location.href)) return;
-      playUiSound("link-press", { gesture: true });
+      if (el instanceof HTMLAnchorElement && !isCurrentPageHref(el.href, location.href)) playUiSound("link-press", { gesture: true });
     },
     options
   );
   // A touch grants the gesture when the finger lifts.
   document.addEventListener("pointerup", unlockUiSounds, options);
   // On click, captured before the handler toggles: the state read is the one being left.
-  const expander = (target: EventTarget | null) => {
-    const el = actingElement(target);
-    const sound = el && expanderSound(el);
-    if (sound) playUiSound(sound, { gesture: true });
-  };
-  document.addEventListener("click", (e) => expander(e.target), options);
+  document.addEventListener("click", (e) => expander(actingElement(e.target)), options);
   // A row that is a `role="button"` toggles on its own key handler, with no click.
   document.addEventListener(
     "keydown",

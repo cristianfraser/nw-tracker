@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { parsePreferenceStorageChange } from "./displayPreferenceStorageSync";
 import { expanderSound, isCurrentPageHref, unreadRose } from "./uiSoundListeners";
-import { PATCHES, patchDuration, SCHEME_PATCHES, stretchPatch, type UiSoundScheme } from "./uiSoundPatches";
+import { PATCHES, patchDuration, SCHEME_PATCHES, stretchPatch, type Patch, type UiSoundScheme } from "./uiSoundPatches";
 import { createRateLimiter, createUiSoundEngine, schedulePatch } from "./uiSounds";
 import { UI_SOUNDS_LS_KEY } from "./uiSoundsPreference";
 
@@ -48,7 +48,8 @@ function fakeAudio(initial: AudioContextState = "running") {
 
 const settle = () => new Promise((done) => setTimeout(done, 0));
 
-function engine(over: { scheme?: UiSoundScheme; enabled?: boolean; hidden?: boolean; framed?: boolean; state?: AudioContextState } = {}) {
+type Over = { scheme?: UiSoundScheme; enabled?: boolean; hidden?: boolean; framed?: boolean; state?: AudioContextState };
+function engine(over: Over = {}) {
   const audio = fakeAudio(over.state);
   vi.stubGlobal("AudioContext", audio.FakeContext);
   let now = 0;
@@ -99,12 +100,17 @@ describe("the engine", () => {
     expect(e.log.started.length).toBeGreaterThan(0);
   });
 
-  it("drops a gesture's sound that woke too late", async () => {
+  it("drops a press's sound that woke too late, and waits longer for the greeting", async () => {
     const e = engine({ state: "suspended" });
-    e.play("theme-on", { gesture: true });
+    e.play("link-press", { gesture: true });
     e.wait(1000);
     await settle();
     expect(e.log.started).toEqual([]);
+    const greeting = engine({ state: "suspended" });
+    greeting.play("theme-on", { gesture: true });
+    greeting.wait(1000);
+    await settle();
+    expect(greeting.log.started.length).toBeGreaterThan(0);
   });
 
   it("builds the patch the event names, at the context's clock", () => {
@@ -129,6 +135,18 @@ describe("a patch's schedule", () => {
   it("keeps the startup chime within 1.5 s and every other sound within 1 s", () => {
     for (const [name, patch] of Object.entries(PATCHES)) {
       expect(patchDuration(patch), name).toBeLessThanOrEqual(name === SCHEME_PATCHES.win95["theme-on"] ? 1.5 : 1);
+    }
+  });
+
+  it("starts every patch at once, and a click, tick or paper at full level within 2 ms", () => {
+    const short = new Set(["clickDownRelay", "expandStepUp", "collapseStepDown", "expandPaper", "collapsePaper"]);
+    for (const [name, patch] of Object.entries(PATCHES as Record<string, Patch>)) {
+      const first = [
+        ...(patch.voices ?? []).flatMap((v) => v.notes.map(([, at]) => ({ at, attack: v.env[0] }))),
+        ...(patch.noise ?? []).map(([at, , , , , , attack]) => ({ at, attack })),
+      ].filter((s) => s.at === 0);
+      expect(first.length, name).toBeGreaterThan(0);
+      if (short.has(name)) for (const s of first) expect(s.attack, name).toBeLessThanOrEqual(0.002);
     }
   });
 
