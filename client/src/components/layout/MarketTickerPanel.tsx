@@ -104,7 +104,7 @@ export function MarketTickerPanel() {
   const ready = items.length > 0;
 
   return (
-    <aside className="market-ticker-panel" aria-label={t("marketTicker.panelAria")}>
+    <aside className="market-ticker-panel" data-track-section="ticker" aria-label={t("marketTicker.panelAria")}>
       <div
         className={loadableClass(loading, styles.marqueeWrap, !ready && styles.marqueeWrapIdle)}
       >

@@ -38,6 +38,7 @@ export function MobileNavDrawer({ children }: Props) {
         <button
           type="button"
           className="nav-drawer-tab"
+          data-track="nav-menu"
           aria-label={t("sidebar.openMenu")}
           aria-haspopup="dialog"
           aria-expanded={open}

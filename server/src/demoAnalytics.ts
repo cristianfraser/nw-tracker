@@ -8,6 +8,9 @@ import type { Request, RequestHandler } from "express";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { liveEnvText } from "./config.js";
 import { API_VERSION_HEADER } from "nw-tracker-contracts/dto/apiConstants";
+import type { DemoInteraction } from "nw-tracker-contracts/requests/usage";
+import { InputError } from "./inputError.js";
+import { normalizeUsagePagePath, usagePageRoute } from "./usagePagePath.js";
 
 /**
  * Anonymous visitor analytics for the open (login-free) hosted demo. Page views and endpoint
@@ -25,6 +28,8 @@ import { API_VERSION_HEADER } from "nw-tracker-contracts/dto/apiConstants";
  *   raw IP is never written anywhere.
  * - Referrers are truncated to their origin — a recruiter's inbox/ATS URL never lands in the DB.
  * - Obvious bots (including Render's own health checks) are skipped so counts mean people.
+ * - Clicks (`demo_interactions`, sent by the client's `demoInteractionLog.ts`) are the names the code
+ *   gives a section and a control, never the text on it or anything typed.
  *
  * Storage is a dedicated SQLite file (`DEMO_ANALYTICS_DB`), because the demo's synthetic DB is
  * replaced whenever a build generates it again; on Render that path is on the persistent disk.
@@ -65,7 +70,17 @@ export function demoAnalyticsDb(): BetterSqliteDb {
      CREATE TABLE IF NOT EXISTS demo_analytics_meta (
        key TEXT PRIMARY KEY,
        value TEXT NOT NULL
-     );`
+     );
+     CREATE TABLE IF NOT EXISTS demo_interactions (
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       received_at TEXT NOT NULL,
+       visitor TEXT NOT NULL,
+       route TEXT NOT NULL,
+       section TEXT,
+       control TEXT,
+       CHECK (section IS NOT NULL OR control IS NOT NULL)
+     );
+     CREATE INDEX IF NOT EXISTS demo_interactions_visitor ON demo_interactions (visitor);`
   );
   // The owner's own visits (2026-10-31): kept, flagged, reported apart (see ownerCookie below).
   const columns = opened.prepare(`PRAGMA table_info(demo_visits)`).all() as { name: string }[];
@@ -308,4 +323,28 @@ export function noteDemoVisitSrc(day: string, visitor: string, rawSrc: unknown):
   demoAnalyticsDb()
     .prepare(`UPDATE demo_visits SET src = COALESCE(src, ?) WHERE day = ? AND visitor = ?`)
     .run(src, day, visitor);
+}
+
+/** The endpoint is public and its rows are kept: a visitor's clicks of the day past this are dropped. */
+export const DEMO_INTERACTIONS_PER_VISITOR_PER_DAY = 500;
+
+/** Stores a visitor's clicks in the order they came (`id`); a link or card of `/account/12` as `/account/:id`. */
+export function recordDemoInteractions(visitor: string, events: readonly DemoInteraction[], now: Date): void {
+  const rows = events.map((e) => {
+    const path = normalizeUsagePagePath(e.path);
+    if (!path) throw new InputError("path must be an app route");
+    // `link:/account/12`, `card:/account/12`: the page's route pattern. Any other name has no slash.
+    const control = e.control && usagePageRoute(e.control);
+    return { received_at: now.toISOString(), visitor, route: usagePageRoute(path), section: e.section, control };
+  });
+  const db = demoAnalyticsDb();
+  // sql-rows-ok: the demo's analytics file, not the main database
+  const stored = db.prepare(`SELECT COUNT(*) AS n FROM demo_interactions WHERE visitor = ?`).get(visitor) as { n: number };
+  const insert = db.prepare(
+    `INSERT INTO demo_interactions (received_at, visitor, route, section, control)
+     VALUES (@received_at, @visitor, @route, @section, @control)`
+  );
+  db.transaction(() => {
+    for (const row of rows.slice(0, Math.max(0, DEMO_INTERACTIONS_PER_VISITOR_PER_DAY - stored.n))) insert.run(row);
+  })();
 }

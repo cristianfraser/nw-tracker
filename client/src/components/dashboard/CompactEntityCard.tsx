@@ -75,6 +75,7 @@ export function CompactEntityCard({
         breakdown != null && breakdown !== false && styles.rootWithBreakdown,
         cardSheet.open && "card-opens-sheet"
       )}
+      data-track={cardSheet.track}
       onClick={cardSheet.onCardClick}
     >
       {label != null ? (

@@ -1,6 +1,8 @@
 import type express from "express";
+import { USAGE_INTERACTIONS_PATH } from "nw-tracker-contracts/dto/apiConstants";
+import { demoInteractionsSchema } from "nw-tracker-contracts/requests/usage";
 import { chileCalendarTodayYmd } from "../chileDate.js";
-import { demoVisitorForRequest, noteDemoVisitSrc } from "../demoAnalytics.js";
+import { demoVisitorForRequest, noteDemoVisitSrc, recordDemoInteractions } from "../demoAnalytics.js";
 import { demoModeEnabled } from "../demoMode.js";
 import { writeHandler } from "../inputError.js";
 import { recordUsagePageView, usageLogEnabled, type UsagePageViewSample } from "../usageLog.js";
@@ -11,6 +13,7 @@ import {
   usagePageRoute,
 } from "../usagePagePath.js";
 import { buildUsageEndpointTrend, buildUsageReport, parseUsageReportWindow } from "../usageReport.js";
+import { parseBody } from "./shared.js";
 
 type BeaconOutcome = Exclude<UsagePageViewSample["outcome"], "untimed">;
 const PAGE_VIEW_OUTCOMES = new Set<BeaconOutcome>(["settled", "left", "hidden", "timeout"]);
@@ -96,6 +99,16 @@ export function registerUsageRoutes(app: express.Express): void {
     recordUsagePageView(parsed.sample);
     res.status(204).end();
   });
+
+  // The demo's click beacon: only its client sends it, and only the demo stores it.
+  app.post(USAGE_INTERACTIONS_PATH, writeHandler((req, res) => {
+    if (demoModeEnabled() && usageLogEnabled()) {
+      const { events } = parseBody(demoInteractionsSchema, req);
+      const identity = demoVisitorForRequest(req, chileCalendarTodayYmd());
+      if (identity) recordDemoInteractions(identity.visitor, events, new Date());
+    }
+    res.status(204).end();
+  }));
 
   // A `days` outside the offered windows is an `InputError` → 400; a failing report is a 500.
   app.get("/api/usage/report", writeHandler((req, res) => {

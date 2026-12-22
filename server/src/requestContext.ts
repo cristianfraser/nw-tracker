@@ -1,5 +1,5 @@
 import type { Request } from "express";
-import { USAGE_PAGE_VIEW_PATH } from "./usagePagePath.js";
+import { USAGE_INTERACTIONS_PATH, USAGE_PAGE_VIEW_PATH } from "nw-tracker-contracts/dto/apiConstants";
 
 /**
  * What a request is, decided once, and what the middlewares tell each other about it
@@ -8,7 +8,7 @@ import { USAGE_PAGE_VIEW_PATH } from "./usagePagePath.js";
  * load-bearing.
  *
  * - `health` — `/api/health` (the host and the deploy agent poll it);
- * - `beacon` — the page-view beacon (sent once a page has settled; nobody waits for its answer);
+ * - `beacon` — the page-view and click beacons (nobody waits for their answer);
  * - `machine` — the ingest service and the deploy agent (`/api/ingest`, `/api/jobs`: heartbeats
  *   every minute, run reports, claims, document applies). No person waits on it;
  * - `api-read` / `api-write` — everything else under `/api`, by method (GET, HEAD and OPTIONS read);
@@ -25,7 +25,7 @@ export function isApiPath(path: string): boolean {
 export function requestKind(method: string | undefined, path: string): RequestKind {
   if (!isApiPath(path)) return "other";
   if (path === "/api/health") return "health";
-  if (path === USAGE_PAGE_VIEW_PATH) return "beacon";
+  if (path === USAGE_PAGE_VIEW_PATH || path === USAGE_INTERACTIONS_PATH) return "beacon";
   if (isUnder(path, "/api/ingest") || isUnder(path, "/api/jobs")) return "machine";
   return method != null && READ_METHODS.has(method) ? "api-read" : "api-write";
 }

@@ -53,6 +53,7 @@ export function CurrencyPicker({
         <select
           className={styles.native}
           name="nw-global-du"
+          data-track="currency"
           aria-label={label}
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -86,6 +87,7 @@ export function CurrencyPicker({
             <ListBoxItem
               key={code}
               id={code}
+              data-track={`currency:${code}`}
               textValue={code.toUpperCase()}
               className={styles.item}
             >

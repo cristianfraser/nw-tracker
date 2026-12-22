@@ -102,6 +102,7 @@ export function ModalDrawer(props: ModalDrawerProps) {
       tabIndex={-1}
       data-form={form}
       data-side={form === "drawer" ? side : undefined}
+      data-track-section="dialog"
       className={cn(styles.dialog, className)}
       onCancel={(e) => {
         e.preventDefault();
@@ -174,6 +175,7 @@ function Titled({
             <div className={styles.titleRow}>
               <Button variant="outline" size="icon"
                 ref={prevBtnRef}
+                data-track="prev"
                 aria-label={titleNav.prevAriaLabel}
                 disabled={!titleNav.onPrev}
                 onClick={() => {
@@ -186,6 +188,7 @@ function Titled({
               {heading}
               <Button variant="outline" size="icon"
                 ref={nextBtnRef}
+                data-track="next"
                 aria-label={titleNav.nextAriaLabel}
                 disabled={!titleNav.onNext}
                 onClick={() => {

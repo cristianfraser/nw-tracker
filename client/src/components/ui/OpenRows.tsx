@@ -164,6 +164,7 @@ export function OpenRow({
         {openable ? (
           <button
             type="button"
+            data-track="row"
             className={styles.toggle}
             aria-expanded={isOpen}
             aria-controls={isOpen ? `${id}-body` : undefined}
@@ -176,6 +177,7 @@ export function OpenRow({
         ) : selectable ? (
           <button
             type="button"
+            data-track="row"
             className={styles.toggle}
             aria-current={selected ? "true" : undefined}
             aria-labelledby={cn(`${id}-title`, hasStatus && `${id}-status`, hasLead && `${id}-lead`)}

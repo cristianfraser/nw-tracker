@@ -132,7 +132,10 @@ One Render web service (`render.yaml`) on synthetic data, with no login, mostly 
 - **No login, no visitor cookie, no stored IP:** the visitor id is a keyed hash that changes daily, and referrers are
   cut to their origin.
 - Visits and the usage log live in their own file (`DEMO_ANALYTICS_DB`, on the disk), which a new demo database never
-  touches. Report: `npm run demo:visits`, from the Render shell.
+  touches. Report: `npm run demo:visits`, from the Render shell (its header: the Node it needs).
+- **Most rows of `demo_visits` are scripts.** Only a visitor with a page view ran the app; count those.
+- **Clicks (`demoInteractionLog.ts`) carry names written in the code only**, `data-track` and `data-tile`: never a
+  control's text, its accessible name or a typed value. `/privacy` promises it.
 - **Owner visits:** open the demo once with `?owner=<DEMO_OWNER_CODE>` (the service's Environment tab), per browser.
 - Publish tagged links (`?src=linkedin`, `cv`, `homepage`, `github`).
 

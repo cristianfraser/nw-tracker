@@ -387,10 +387,12 @@
       "visitsBody": "Por cada visitante y día, la aplicación guarda un identificador obtenido con un hash de la dirección IP y el navegador junto a una clave que cambia a diario, de modo que no es posible seguir a un visitante de un día al siguiente. La aplicación no guarda la dirección IP. Junto al identificador se guardan: el user-agent del navegador, el país de la conexión, el sitio de origen (solo el dominio), una etiqueta de campaña del enlace si la hay y el número de solicitudes.",
       "pagesTitle": "Páginas y tiempos",
       "pagesBody": "Cada página abierta se registra con su ruta y cuánto tardó en cargar, asociada al identificador de ese día. Los tiempos de respuesta del servidor se guardan por endpoint y hora, no por visitante, durante 90 días.",
+      "clicksTitle": "Clics",
+      "clicksBody": "Los clics se registran en orden, asociados al identificador de ese día: la página, la sección y el control usado, como el rango de un gráfico o la moneda elegida, y la página o el sitio al que lleva un enlace. No se registran el texto en pantalla ni lo que se escribe.",
       "cloudflareTitle": "Cloudflare Web Analytics",
       "cloudflareBody": "La página carga el script de analítica de Cloudflare, que cuenta visitas sin cookies. La política de privacidad de Cloudflare cubre lo que hace con ellas.",
       "browserTitle": "Tu navegador",
-      "browserBody": "No se crean cookies para los visitantes. Las preferencias de visualización (moneda, idioma, gráficos, si cerraste el recorrido) se guardan en el almacenamiento local del navegador y no se envían a ninguna parte.",
+      "browserBody": "No se crean cookies para los visitantes. Las preferencias de visualización (moneda, idioma, gráficos, si cerraste el recorrido) se guardan en el almacenamiento local del navegador. La aplicación solo recibe el clic que cambia una, como se describe arriba.",
       "hostingTitle": "Alojamiento",
       "hostingBody": "La demo está alojada en Render, detrás de la red de Cloudflare. Como cualquier servicio de alojamiento, ambos reciben la dirección IP de cada solicitud para entregar la página, y pueden conservarla en sus propios registros según sus políticas de privacidad.",
       "contact": "Preguntas: cristian.fraser@gmail.com"

@@ -404,6 +404,7 @@ function InteractiveLegend({
           <button
             key={s.dataKey}
             type="button"
+            data-track="legend"
             onPointerEnter={() => onHighlight(s.dataKey)}
             style={{ opacity: faded ? DIM_LEGEND_OPACITY : 1 }}
           >

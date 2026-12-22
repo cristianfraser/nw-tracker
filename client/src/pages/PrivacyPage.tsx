@@ -2,7 +2,7 @@ import { PageTitleRow } from "../components/layout/PageTitleRow";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { useTranslation } from "../i18n";
 
-const SECTIONS = ["visits", "pages", "cloudflare", "browser", "hosting"] as const;
+const SECTIONS = ["visits", "pages", "clicks", "cloudflare", "browser", "hosting"] as const;
 
 /** Demo only (routed when VITE_DEMO_MODE): what the public demo records about visits. */
 export function PrivacyPage() {

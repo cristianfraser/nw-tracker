@@ -13,6 +13,8 @@ const CARD_CONTROLS = "a, button, input, select, textarea, label, [role='button'
 export function useCardSheet(content: CardSheetContent | undefined): {
   onCardClick: ((e: MouseEvent<HTMLElement>) => void) | undefined;
   open: (() => void) | undefined;
+  /** The card in the demo's click log (`data-track`): the page it is about, where it has one. */
+  track: string | undefined;
   sheet: ReactNode;
 } {
   const [isOpen, setOpen] = useState(false);
@@ -22,7 +24,7 @@ export function useCardSheet(content: CardSheetContent | undefined): {
     setOpen(true);
   }, []);
   const close = useCallback(() => setOpen(false), []);
-  if (!content) return { onCardClick: undefined, open: undefined, sheet: null };
+  if (!content) return { onCardClick: undefined, open: undefined, track: undefined, sheet: null };
   const onCardClick = (e: MouseEvent<HTMLElement>) => {
     const target = e.target;
     // A click inside the sheet bubbles through the React tree (a portal) but not the card's DOM.
@@ -35,6 +37,7 @@ export function useCardSheet(content: CardSheetContent | undefined): {
   return {
     onCardClick,
     open: show,
+    track: content.to ? `card:${content.to}` : "card",
     sheet: mounted ? <CardSheet open={isOpen} onClose={close} content={content} /> : null,
   };
 }
