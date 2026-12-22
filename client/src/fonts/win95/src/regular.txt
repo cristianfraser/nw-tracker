@@ -490,8 +490,9 @@ glyph U+2007 top=1
 ......
 
 [figures]
-# Fixed-width figures: every glyph sits in one cell. 'take' copies the pixels of the sans
-# glyph (this file's drawing if it has one, else lou's) shifted dx px into the cell.
+# Figures on one cell ('cell'), separators and spaces on half of it ('width=').
+# 'take' copies the pixels of the sans glyph (this file's drawing if it has one, else lou's)
+# shifted dx px into the cell.
 cell 6
 take U+0030 dx=0  # 0
 take U+0031 dx=1  # 1
@@ -503,10 +504,10 @@ take U+0036 dx=0  # 6
 take U+0037 dx=0  # 7
 take U+0038 dx=0  # 8
 take U+0039 dx=0  # 9
-take U+002E dx=2  # .
-take U+002C dx=1  # ,
-take U+003A dx=2  # :
-take U+0027 dx=2  # '
+take U+002E dx=1 width=3  # .
+take U+002C dx=0 width=3  # ,
+take U+003A dx=1 width=3  # :
+take U+0027 dx=1 width=3  # '
 take U+002F dx=1  # /
 take U+0024 dx=0  # $
 take U+002B dx=0  # +
@@ -517,8 +518,8 @@ take U+00A3 dx=0  # £
 take U+00A5 dx=0  # ¥
 take U+0028 dx=2  # (
 take U+0029 dx=1  # )
-space U+0020
-space U+00A0
+space U+0020 width=3
+space U+00A0 width=3
 space U+2007
 
 # hyphen: shorter than the minus, on the same row

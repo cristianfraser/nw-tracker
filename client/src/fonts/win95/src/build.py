@@ -109,7 +109,7 @@ def code_point(text):
     return int(text.removeprefix("U+"), 16)
 
 
-def resolve(sections, lou, cell_override=None):
+def resolve(sections, lou):
     """-> {family: {code point: (pixel set, advance in px)}}"""
     sans, accents = {}, {}
     for command, args, options, rows in sections["sans"]:
@@ -154,18 +154,11 @@ def resolve(sections, lou, cell_override=None):
             ink = set()
         else:
             raise ValueError(f"{command} is not allowed in [figures]")
-        if any(x < 0 or x >= cell for x, _ in ink):
+        width = int(options.get("width", cell))
+        if any(x < 0 or x >= width for x, _ in ink):
             raise ValueError(f"U+{cp:04X}: ink outside the cell")
-        figures[cp] = (ink, cell)
+        figures[cp] = (ink, width)
 
-    if cell_override:  # specimen variants only: narrower separators, ink centred
-        for cp, width in cell_override.items():
-            ink = figures[cp][0]
-            if ink:
-                left, right = min(x for x, _ in ink), max(x for x, _ in ink)
-                dx = (width - (right - left + 1)) // 2 - left
-                ink = {(x + dx, y) for x, y in ink}
-            figures[cp] = (ink, width)
     return {"sans": sans, "figures": figures}
 
 

@@ -215,7 +215,8 @@
     U+2715, U+2717;
 }
 
-/* Digits, separators, signs and currency marks on one cell per weight, so figures align.
+/* Digits, signs and currency marks on one cell per weight, separators and spaces on half a cell
+ * (U+2007 stays a whole one), so figures align.
  * Everything else falls through to the next family in the stack. */
 @font-face {
   font-family: "NW Win95 Figures";
