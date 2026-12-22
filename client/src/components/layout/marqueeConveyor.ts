@@ -20,7 +20,11 @@
  *   which glides on with the hand's speed and eases into the cruise (or to a stop, when the
  *   strip is to stand: a pointer over it, a touch's pause before it starts again). Meanwhile the clock is paused and
  *   set by hand, and a copy that a backward drag uncovers on the left comes over from the right.
+ * - Stepped (`TickerStepping`, a theme's ticker): the clock never runs. Timers move it a step at a
+ *   time on whole pixels, as a hand would, on the beat `tickerSchedule.ts` gives, glitches included.
+ *   A stop is immediate, with no ramp.
  */
+import { createTickerSchedule, type TickerEvent, type TickerStepping } from "./tickerSchedule";
 
 /** Marks a figure whose width is locked while its copy is on screen. */
 export const MARQUEE_SLOT_ATTRIBUTE = "data-marquee-slot";
@@ -139,13 +143,21 @@ export class MarqueeConveyor {
   /** Whether the strip should move once nothing holds it (the pointer over it says no). */
   private wantsMotion = true;
   private releaseOptions: MarqueeReleaseOptions = { resumeDelayMs: 0, rampMs: 0 };
+  /** Stepped: the schedule's events, the one being waited for, and its timer. */
+  private readonly nextTick: (() => TickerEvent & { afterMs: number }) | null;
+  private pendingTick: (TickerEvent & { afterMs: number }) | null = null;
+  private tickTimer: number | null = null;
 
   constructor(
     private readonly root: HTMLElement,
     private speed: number,
-    private readonly hooks: ConveyorHooks
+    private readonly hooks: ConveyorHooks,
+    private readonly stepping: TickerStepping | null = null
   ) {
-    this.clock = this.startClock(0, 1, false);
+    // Stepped, the steps set the speed (what a glide hands over to), not the caller.
+    if (stepping != null) this.speed = (stepping.stepPx / stepping.stepMs) * 1000;
+    this.nextTick = stepping != null ? createTickerSchedule(stepping, Math.random) : null;
+    this.clock = this.startClock(0, 1, stepping != null);
     this.resizeObserver = new ResizeObserver((entries) => this.onResize(entries));
     this.resizeObserver.observe(root);
     this.cellObserver = new MutationObserver(() => this.onCellsChanged());
@@ -157,6 +169,7 @@ export class MarqueeConveyor {
       this.remeasureFrom(0);
       this.cover();
     });
+    this.startStepping();
   }
 
   /** After every render: the copies now in the DOM, by id. */
@@ -194,7 +207,7 @@ export class MarqueeConveyor {
   }
 
   setSpeed(speed: number): void {
-    if (speed === this.speed) return;
+    if (this.stepping != null || speed === this.speed) return;
     // Positions are distances: start again from zero at the new speed, with new animations
     // (their length follows the speed).
     const travelled = this.travelledPx();
@@ -222,6 +235,11 @@ export class MarqueeConveyor {
     this.cancelResume();
     if (this.rampFrame != null) cancelAnimationFrame(this.rampFrame);
     this.rampFrame = null;
+    if (this.stepping != null) {
+      if (moving) this.startStepping();
+      else this.stopStepping();
+      return;
+    }
     if (moving && this.clock.playState === "paused") this.resumeClock(SLOWEST_RATE);
     const target = moving ? 1 : SLOWEST_RATE;
     const from = this.clock.playbackRate;
@@ -256,6 +274,7 @@ export class MarqueeConveyor {
     if (this.glideFrame != null) cancelAnimationFrame(this.glideFrame);
     this.glideFrame = null;
     this.held = true;
+    this.stopStepping();
     if (this.clock.playState !== "paused") this.pauseClock();
     this.followClock();
     this.scheduleRecycle();
@@ -309,6 +328,7 @@ export class MarqueeConveyor {
 
   destroy(): void {
     this.destroyed = true;
+    this.stopStepping();
     this.cancelResume();
     if (this.glideFrame != null) cancelAnimationFrame(this.glideFrame);
     if (this.recycleTimer != null) clearTimeout(this.recycleTimer);
@@ -406,7 +426,8 @@ export class MarqueeConveyor {
   }
 
   private place(copy: PlacedCopy): void {
-    copy.el.style.transform = `translate3d(${copy.x}px, 0, 0)`;
+    const x = this.stepping != null ? Math.round(copy.x) : copy.x;
+    copy.el.style.transform = `translate3d(${x}px, 0, 0)`;
   }
 
   /** Reads the copies' widths from `from` on and keeps each one right after the one before. */
@@ -512,9 +533,12 @@ export class MarqueeConveyor {
     }
   }
 
-  /** Held: the clock is set to `px` by hand, kept away from zero and `REBASE_PX`, the strip kept covered. */
+  /**
+   * Held or stepped: the clock is set to `px` by hand, kept away from zero and `REBASE_PX`, the
+   * strip kept covered.
+   */
   private setHeldPosition(px: number): void {
-    let at = px;
+    let at = this.stepping != null ? Math.round(px) : px;
     if (at < HELD_FLOOR_PX || at > REBASE_PX) {
       this.shiftCopies(HELD_REBASE_TO_PX - at);
       at = HELD_REBASE_TO_PX;
@@ -530,6 +554,10 @@ export class MarqueeConveyor {
   private cruiseOn(): void {
     this.held = false;
     this.cancelResume();
+    if (this.stepping != null) {
+      this.startStepping();
+      return;
+    }
     this.resumeClock(1);
     this.followClock();
     this.scheduleRecycle();
@@ -545,6 +573,40 @@ export class MarqueeConveyor {
       this.resumeTimer = null;
       if (!this.destroyed && !this.held) this.rampMotion(true, rampMs);
     }, resumeDelayMs);
+  }
+
+  /** Waits for the schedule's next event, unless the strip is to stand. */
+  private startStepping(): void {
+    if (this.nextTick == null || this.tickTimer != null) return;
+    if (this.destroyed || this.held || !this.wantsMotion || document.visibilityState === "hidden") return;
+    this.pendingTick ??= this.nextTick();
+    this.tickTimer = window.setTimeout(this.onTick, this.pendingTick.afterMs);
+  }
+
+  /** Nothing moves or glitches until the next start, which waits for the same event again. */
+  private stopStepping(): void {
+    if (this.tickTimer != null) clearTimeout(this.tickTimer);
+    this.tickTimer = null;
+    if (this.nextTick != null) this.paintGlitch("", "");
+  }
+
+  private onTick = (): void => {
+    this.tickTimer = null;
+    const tick = this.pendingTick;
+    this.pendingTick = null;
+    if (tick?.kind === "step") this.setHeldPosition(this.travelledPx() + tick.px);
+    else if (tick?.kind === "nudge") this.paintGlitch(`${tick.dx}px ${tick.dy}px`, "");
+    else if (tick?.kind === "missing") this.paintGlitch("", "0");
+    else if (tick?.kind === "restore") this.paintGlitch("", "");
+    this.startStepping();
+  };
+
+  /** A glitch frame, on the copies: `translate` adds to each one's place; empty values restore. */
+  private paintGlitch(translate: string, opacity: string): void {
+    for (const copy of this.placed) {
+      copy.el.style.translate = translate;
+      copy.el.style.opacity = opacity;
+    }
   }
 
   private cancelResume(): void {
@@ -580,12 +642,14 @@ export class MarqueeConveyor {
 
   private onVisibilityChange = (): void => {
     if (document.visibilityState === "hidden") {
+      this.stopStepping();
       // Held: the position is kept in range by `setHeldPosition`.
       if (!this.held && this.travelledPx() > REBASE_HIDDEN_PX) this.rebase();
       return;
     }
     // Timers were throttled while hidden: catch up before the strip is seen.
     this.recycle();
+    this.startStepping();
   };
 
   /** A MutationObserver cannot unobserve one target: it is reset to the copies still on the track. */

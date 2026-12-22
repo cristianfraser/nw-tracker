@@ -4,6 +4,7 @@ import { useTranslation } from "../../i18n";
 import { useMarketTickerMarquee } from "../../hooks/useMarketTickerMarquee";
 import { AppMarquee, MarqueeSlot } from "./AppMarquee";
 import { useMarqueeGroupSize } from "./useMarqueeGroupSize";
+import { useTickerStepping } from "./tickerSchedule";
 import { DeltaMetricFlow } from "../dashboard/DeltaMetricFlow";
 import { cn } from "../../cn";
 import { loadableClass } from "../ui/Loadable";
@@ -102,6 +103,7 @@ export function MarketTickerPanel() {
   const { t } = useTranslation();
   const { items, loading } = useMarketTickerMarquee();
   const ready = items.length > 0;
+  const stepping = useTickerStepping();
 
   return (
     <aside className="market-ticker-panel" aria-label={t("marketTicker.panelAria")}>
@@ -109,7 +111,7 @@ export function MarketTickerPanel() {
         className={loadableClass(loading, styles.marqueeWrap, !ready && styles.marqueeWrapIdle)}
       >
         {ready ? (
-          <AppMarquee speed={42}>
+          <AppMarquee speed={42} stepping={stepping}>
             <MarqueeTrack items={items} />
           </AppMarquee>
         ) : (

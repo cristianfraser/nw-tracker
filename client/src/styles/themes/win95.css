@@ -293,6 +293,16 @@
   --ticker-text: #000;
   --ticker-accent: #000;
   --ticker-shadow: none;
+  --ticker-fade: none;
+  --ticker-motion: stepped;
+  --ticker-step-px: 5px;
+  --ticker-step-ms: 175;
+  --ticker-drop-frame: on;
+  --ticker-glitch-nudge: on;
+  --ticker-glitch-missing: on;
+  --ticker-glitch-frame-ms: 70;
+  --ticker-glitch-min-s: 5;
+  --ticker-glitch-max-s: 10;
   --tick-glow: none;
   --track-bg: #a0a0a0;
   --track-shadow: var(--w95-sunken);

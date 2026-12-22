@@ -2,12 +2,15 @@ import { usePrefersReducedMotion } from "../../reducedMotion";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { cn } from "../../cn";
 import { MARQUEE_SLOT_ATTRIBUTE, MarqueeConveyor } from "./marqueeConveyor";
+import type { TickerStepping } from "./tickerSchedule";
 import styles from "./AppMarquee.module.css";
 
 type Props = {
   children: ReactNode;
   /** Pixels per second, leftward. */
   speed?: number;
+  /** Moves in steps instead, at the steps' own speed (the ticker of a theme that asks). */
+  stepping?: TickerStepping | null;
   className?: string;
 };
 
@@ -235,7 +238,7 @@ export function MarqueeSlot({ children, className }: { children: ReactNode; clas
  * after a pause, a mouse's when the pointer leaves). With reduced motion the strip stands still and
  * scrolls by hand (a finger natively, a mouse by dragging, without a glide).
  */
-export function AppMarquee({ children, speed = 45, className }: Props) {
+export function AppMarquee({ children, speed = 45, stepping = null, className }: Props) {
   const reducedMotion = usePrefersReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
   const [copyIds, setCopyIds] = useState<number[]>([0, 1]);
@@ -249,19 +252,20 @@ export function AppMarquee({ children, speed = 45, className }: Props) {
     if (reducedMotion) return;
     const root = rootRef.current;
     if (root == null) return;
-    const conveyor = new MarqueeConveyor(root, speedRef.current, {
+    const hooks = {
       addCopy: () => {
         const id = nextCopyId.current++;
         setCopyIds((ids) => [...ids, id]);
       },
-      removeCopy: (id) => setCopyIds((ids) => ids.filter((other) => other !== id)),
-    });
+      removeCopy: (id: number) => setCopyIds((ids) => ids.filter((other) => other !== id)),
+    };
+    const conveyor = new MarqueeConveyor(root, speedRef.current, hooks, stepping);
     conveyorRef.current = conveyor;
     return () => {
       conveyor.destroy();
       conveyorRef.current = null;
     };
-  }, [reducedMotion]);
+  }, [reducedMotion, stepping]);
 
   useLayoutEffect(() => {
     speedRef.current = speed;
