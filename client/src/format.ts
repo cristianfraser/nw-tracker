@@ -7,9 +7,13 @@ import {
   type NumberLocale,
 } from "./numberFormatPreference";
 
-/** Narrow / figure spaces from Intl — normalize for mono display */
+/**
+ * Narrow / figure spaces from Intl — normalize for mono display. And a figure that rounds to zero
+ * at the decimals it prints has no sign: Intl keeps the minus of the dust (−6e-18 → «-0,00»).
+ */
 function normalizeIntlNum(s: string): string {
-  return s.replace(/\u202f|\u2007|\u00a0/g, " ").trim();
+  const text = s.replace(/\u202f|\u2007|\u00a0/g, " ").trim();
+  return text.startsWith("-") && !/[1-9]/.test(text) ? text.slice(1) : text;
 }
 
 /**
@@ -212,8 +216,10 @@ function moneyFractionDigits(code: string, opts: MoneyFormatOptions | undefined)
 export function formatCurrencyFine(n: number, code: string, opts?: MoneyFormatOptions): string {
   if (!Number.isFinite(n)) return "—";
   const [minFrac, maxFrac] = moneyFractionDigits(code, opts);
-  const body = withCurrencySymbol(normalizeIntlNum(numFmt(minFrac, maxFrac).format(Math.abs(n))), code);
-  if (n < 0) return `(${body})`;
+  const digits = normalizeIntlNum(numFmt(minFrac, maxFrac).format(Math.abs(n)));
+  const body = withCurrencySymbol(digits, code);
+  // The parentheses are the minus sign: none on a figure that prints as zero.
+  if (n < 0 && /[1-9]/.test(digits)) return `(${body})`;
   return body;
 }
 

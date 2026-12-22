@@ -94,6 +94,16 @@ describe("formatPct", () => {
     expect(formatPct(12.345)).toBe("12.35%");
   });
 
+  it("prints no minus sign on a figure that rounds to zero", () => {
+    setDecimalSeparatorForFormatting("comma");
+    expect(formatPct(-6e-18)).toBe("0,00%");
+    expect(formatPct(-0.004)).toBe("0,00%");
+    expect(formatPct(-0.006)).toBe("-0,01%");
+    expect(formatGroupedDecimal(-0.4, 0)).toBe("0");
+    expect(formatMoney({ value: -0.001, currency: "usd" })).toBe("US$0,00");
+    expect(formatMoney({ value: -0.01, currency: "usd" })).toBe("(US$0,01)");
+  });
+
   it("returns em dash for null and non-finite values", () => {
     expect(formatPct(null)).toBe("—");
     expect(formatPct(Number.NaN)).toBe("—");
