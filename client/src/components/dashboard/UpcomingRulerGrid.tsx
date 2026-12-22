@@ -108,11 +108,18 @@ function Sheet({
       })}
       {dayHeaderCells(timeline).map((c) => {
         const room = (c.to - c.from) * pitch;
-        return (
+        const cell = (
           <div key={c.from} className={cn(styles.head, styles.day, c.today && styles.dayToday)} style={{ top: HEAD_PX, height: HEAD_PX, ...span(c.from, c.to) }}>
             {c.date != null && room >= DAY_LABEL_PX ? <span className="mono">{dayOfMonthLabelParts(c.date).day}</span> : null}
             {c.today && (room >= TODAY_LABEL_PX || room < DAY_LABEL_PX) ? <TodayPixelIcon className={styles.dayTodayMark} /> : null}
           </div>
+        );
+        return c.today ? (
+          <Tooltip key={c.from} content={t("dashboard.ccUpcoming.timeline.today", { date: timeline.today })} focusable={false}>
+            {cell}
+          </Tooltip>
+        ) : (
+          cell
         );
       })}
       {/* The columns past the last day. */}
@@ -131,7 +138,7 @@ function Sheet({
 
       {timeline.holidays.map((h) => (
         <Tooltip key={h.date} content={holidayHint(t, h)} focusable={false}>
-          <div className={styles.holiday} style={{ top: HOLIDAY_TOP, height: HOLIDAY_PX, left: dayIndex(h.date) * pitch, width: pitch - LINE_PX }}>
+          <div style={{ top: HOLIDAY_TOP, height: HOLIDAY_PX, left: dayIndex(h.date) * pitch, width: pitch - LINE_PX }}>
             {holidaySlotsOf(h.calendars.map((c) => c.calendar)).map((slot) => (
               <div key={slot} className={styles.holidaySlot} style={{ ...slots[slot], background: `var(--holiday-slot-${slot + 1}, var(--negative))` }} />
             ))}
@@ -176,12 +183,10 @@ function Sheet({
       })}
 
       {timeline.today_at != null ? (
-        <Tooltip content={t("dashboard.ccUpcoming.timeline.today", { date: timeline.today })} focusable={false}>
-          <div
-            className={styles.today}
-            style={{ top: HOLIDAY_TOP, height: LANES_TOP - HOLIDAY_TOP, left: Math.max(0, dayIndex(timeline.today) * pitch - LINE_PX), width: pitch + LINE_PX }}
-          />
-        </Tooltip>
+        <div
+          className={styles.today}
+          style={{ top: HOLIDAY_TOP, height: LANES_TOP - HOLIDAY_TOP, left: Math.max(0, dayIndex(timeline.today) * pitch - LINE_PX), width: pitch + LINE_PX }}
+        />
       ) : null}
 
       {timeline.lanes.map((lane) => (
