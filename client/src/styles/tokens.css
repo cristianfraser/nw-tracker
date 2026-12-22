@@ -390,6 +390,9 @@
  *               --modal-drag (`none` | `titlebar`: the centred modal, from 880, moves by its title bar)
  *               and --toast-drag (`none` | `titlebar`: the same for the mortgage cuota toast, a
  *               `role="status"` window that takes no outside click and never flashes)
+ *   sounds      --ui-sounds (a trait, read by code: `uiSounds.ts`), `none` | `win95`: the scheme of
+ *               synthesised UI sounds (`uiSoundPatches.ts`): link presses, dialogs, expanders,
+ *               notices, refusals and errors. With a scheme, /panel/settings offers «Sounds»
  * Some hooks are attributes, for what a theme redraws whole:
  *   [data-fixed-choice]  plain text drawn as a select's trigger (a column heading beside a column
  *                        that has a picker; no chevron by default); a theme that restyles `select` styles it too

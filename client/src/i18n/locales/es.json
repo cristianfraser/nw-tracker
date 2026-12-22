@@ -4573,6 +4573,10 @@
       "title": "Visualización",
       "theme": "Tema",
       "themeWhat": "Los colores y el aspecto de toda la app.",
+      "sounds": "Sonidos",
+      "soundsWhat": "Sonidos breves para enlaces, ventanas, avisos y errores.",
+      "soundsOn": "Sí",
+      "soundsOff": "No",
       "themes": {
         "default": "Moderno",
         "win95": "Windows 95"

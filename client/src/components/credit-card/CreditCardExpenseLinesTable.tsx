@@ -1,6 +1,6 @@
 import { DEMO_EDITS_LIMITED } from "../../demoEdits";
 import { chileTodayYmd } from "../../calendarMonth";
-import { createContext, Fragment, type MouseEvent, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, Fragment, type MouseEvent, type ReactNode, useCallback, useContext, useMemo, useState, useEffect } from "react";
 import { Button, Input } from "@crfrsr/ui";
 import { cn } from "../../cn";
 import { shownNameText, useTranslation } from "../../i18n";
@@ -54,6 +54,7 @@ import {
 import { Tooltip } from "../ui/Tooltip";
 import { nextSeenKeys } from "../../rowArrivalAnimation";
 import { useRowArrivalAnimation } from "../../useRowArrivalAnimation";
+import { playUiSound } from "../../uiSounds";
 import styles from "./CreditCardExpenseLinesTable.module.css";
 import { seriesColor } from "../../chartTheme";
 import { categoryColorBySlug } from "../../dataColors";
@@ -1444,6 +1445,10 @@ export function CreditCardExpenseLinesTable({
   }
   const arrivedKeys = arrival.arrived;
   const listRef = useRowArrivalAnimation(animateArrivals && items != null ? arrivedKeys : null);
+  // Once per batch: `arrivedKeys` is a new set only when the list's keys change.
+  useEffect(() => {
+    if (animateArrivals && arrivedKeys.size > 0) playUiSound("rows-arrived");
+  }, [animateArrivals, arrivedKeys]);
   const selection = useCreditCardExpenseLinesSelection();
   const [sort, setSort] = useState<SortState>(defaultSort);
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(() => new Set());

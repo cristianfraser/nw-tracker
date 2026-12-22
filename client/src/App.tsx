@@ -14,6 +14,7 @@ import { useLiveQuotesStampInvalidation } from "./queries/useLiveQuotesStampInva
 import { useReloadOnNewClientBuild } from "./clientBuild";
 import { useDocumentTitleFromH1 } from "./useDocumentTitleFromH1";
 import { useScrollMemory } from "./useScrollMemory";
+import { useUiSoundListeners } from "./uiSoundListeners";
 import { useFaviconFromRoute } from "./useFaviconFromRoute";
 import { VISIBLE_PANEL_SUBROUTES, type PanelSubrouteSlug } from "./pages/panel/panelSubroutes";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -117,7 +118,9 @@ function LiveQuotesStampWatcher() {
 }
 
 function AppTree() {
-  useDisplayPreferences();
+  const { uiSounds } = useDisplayPreferences();
+  // Sounds of a theme that has them: link presses, expanders, the unread count.
+  useUiSoundListeners(uiSounds);
   // Tab title follows the page heading.
   useDocumentTitleFromH1();
   // Tab icon follows the route (bucket/account color halves, flows/settings shapes).

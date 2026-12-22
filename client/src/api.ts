@@ -24,6 +24,7 @@ import type {
 } from "nw-tracker-contracts/dto";
 import { reloadForOutdatedApiVersion, reloadStaleTabAfterFailedRead } from "./clientBuild";
 import { apiBase } from "./apiBase";
+import { playUiSound } from "./uiSounds";
 import i18n from "./i18n";
 import type { DisplayUnit } from "./queries/keys";
 import { attachLiveInputs, LIVE_INPUTS_HEADER, parseLiveInputs, type LiveQuoteMoves } from "./liveInputs";
@@ -134,6 +135,14 @@ export class ApiStatusError extends Error {
   }
 }
 
+/** POSTs that only compute (a form's live preview): their failure is no failed write. */
+const COMPUTE_ONLY_PATHS: ReadonlySet<string> = new Set(["/api/income/regimes/simulate"]);
+
+/** A write that did not happen is heard, under a theme with sounds. */
+function soundFailedWrite(path: string, init: RequestInit): void {
+  if ((init.method ?? "GET").toUpperCase() !== "GET" && !COMPUTE_ONLY_PATHS.has(path)) playUiSound("error");
+}
+
 /**
  * The one request path: fetch, then one error rule for every route — the demo's read-only answer
  * as a sentence, an HTML page as a "server unreachable" sentence, a JSON `{ error }` as its message.
@@ -149,12 +158,14 @@ async function request(path: string, init: RequestInit): Promise<{ res: Response
   try {
     res = await fetch(url, { credentials: "same-origin", ...init, headers });
   } catch (e) {
+    soundFailedWrite(path, init);
     if ((init.method ?? "GET").toUpperCase() === "GET") reloadStaleTabAfterFailedRead();
     const msg = e instanceof Error ? e.message : String(e);
     throw new Error(apiTroubleMessage("common.apiUnreachable", msg), { cause: e });
   }
   const text = await res.text();
   if (!res.ok) {
+    soundFailedWrite(path, init);
     const trimmed = text.trim();
     const outdated = clientOutdatedServedVersion(res.status, trimmed);
     if (outdated !== undefined) {

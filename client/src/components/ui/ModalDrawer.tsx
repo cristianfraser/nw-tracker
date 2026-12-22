@@ -15,6 +15,7 @@ import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 import { prefersReducedMotion } from "../../reducedMotion";
 import { mayFlashBackdrop, TITLE_FLASH_BLINKS, TITLE_FLASH_MS, useModalBehaviour } from "./modalBehaviour";
 import { useTitleDrag, type DragHandlers } from "./useTitleDrag";
+import { playUiSound } from "../../uiSounds";
 
 export type ModalTitleNav = {
   /** Go to the older period; null = already at oldest (button disabled). */
@@ -117,6 +118,13 @@ export function ModalDrawer(props: ModalDrawerProps) {
     }
   }, [open]);
 
+  // Heard opening and closing, however it closes (unmounted while open included).
+  useEffect(() => {
+    if (!open) return;
+    playUiSound("dialog-open");
+    return () => void playUiSound("dialog-close");
+  }, [open]);
+
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -154,6 +162,7 @@ export function ModalDrawer(props: ModalDrawerProps) {
         if (!startedOnBackdrop || e.target !== ref.current) return;
         // A dialog with no title bar (the nav drawer) has nothing to flash: it closes.
         if (behaviour.outsideClick === "flash" && titled) {
+          playUiSound("dialog-refused");
           flash.start();
           backdropFlash.start();
         } else {
