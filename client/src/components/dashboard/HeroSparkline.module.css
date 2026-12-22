@@ -15,13 +15,13 @@
 
 .line {
   fill: none;
-  stroke-width: 1.6;
+  stroke-width: var(--chart-line-width, 1.6);
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
 }
 
 .area {
-  fill: color-mix(in srgb, var(--text) 10%, transparent);
+  fill: var(--chart-spark-area, color-mix(in srgb, var(--text) 10%, transparent));
 }
 
 /* A tap target past its text (25px tall, the surface controls' rule), without moving the line. */

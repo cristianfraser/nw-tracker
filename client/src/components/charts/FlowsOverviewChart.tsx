@@ -30,6 +30,7 @@ import {
   splitIncomeLine,
   type FlowsOverviewChartPoint,
 } from "./flowsIncomeLine";
+import { CHART_TICK_LINE_STROKE, chartLegendProps, useChartTheme } from "../../chartTheme";
 
 export type { FlowsOverviewChartPoint };
 
@@ -80,6 +81,7 @@ export function FlowsOverviewChart({
   displayUnit: DisplayUnit;
   loading?: boolean;
 }) {
+  useChartTheme(); // the axis gutter and tick sizes follow the theme
   const { t } = useTranslation();
   const compactAxis = useIsNarrowViewport();
 
@@ -168,7 +170,7 @@ export function FlowsOverviewChart({
               {...(xAxis.ticks ? { ticks: xAxis.ticks } : {})}
               tick={CHART_TICK_STYLE}
               axisLine={{ stroke: AXIS_LINE_STROKE }}
-              tickLine={{ stroke: AXIS_LINE_STROKE }}
+              tickLine={{ stroke: CHART_TICK_LINE_STROKE }}
               tickFormatter={(d: string) => xAxis.formatTick(String(d))}
             />
             <YAxis
@@ -178,8 +180,7 @@ export function FlowsOverviewChart({
             />
             <Legend
               itemSorter={null}
-              wrapperStyle={{ fontSize: 12, color: "var(--muted, #94a3b8)", paddingTop: 8 }}
-              formatter={(value) => <span style={{ color: "var(--muted, #94a3b8)" }}>{value}</span>}
+              {...chartLegendProps()}
             />
             <Bar
               dataKey={EXPENSES_KEY}

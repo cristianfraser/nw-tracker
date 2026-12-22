@@ -19,6 +19,7 @@ import type {
 import { pct1Signed, signedMoney, toneOf } from "./deptoFormat";
 import { Tooltip } from "../ui/Tooltip";
 import styles from "./Depto.module.css";
+import { entityCss } from "../../chartTheme";
 
 /** The loan a row of a merged list belongs to (the mortgage group page with several loans). */
 type LoanTag = { loan?: MortgageGroupPaymentLoanDto | null };
@@ -40,7 +41,7 @@ function LoanSwatch({ loan }: LoanTag) {
   if (!loan) return null;
   return (
     <Tooltip content={loan.name} delay={0}>
-      <i className={styles.sw} style={{ background: `rgb(${loan.color_rgb})`, marginRight: "var(--space-3)" }} role="img" aria-label={loan.name} />
+      <i className={styles.sw} style={{ background: entityCss(loan.color_rgb), marginRight: "var(--space-3)" }} role="img" aria-label={loan.name} />
     </Tooltip>
   );
 }

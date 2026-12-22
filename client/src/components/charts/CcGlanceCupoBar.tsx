@@ -89,7 +89,7 @@ function SegmentRect({ x, y, width, height, fill, gapPx }: BarShapeProps & { fil
   const gap = Math.min(gapPx, width);
   return (
     <g>
-      <rect x={x} y={y} width={width} height={height} style={{ fill }} />
+      <rect className="chart-mark" x={x} y={y} width={width} height={height} style={{ fill }} />
       {gap > 0 ? <rect x={x} y={y} width={gap} height={height} style={{ fill: "var(--bg)" }} /> : null}
     </g>
   );

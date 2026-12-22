@@ -3,6 +3,7 @@ import { formatFlowMoney } from "../../flowsDisplay";
 import type { DisplayUnit } from "../../queries/keys";
 import { AppComposedChart } from "./AppComposedChart";
 import { AXIS_LINE_STROKE, CHART_TICK_STYLE, moneyYAxisProps, type resolvePeriodXAxis } from "./chartLayout";
+import { CHART_TICK_LINE_STROKE, chartLegendProps, seriesTotalColor, useChartTheme } from "../../chartTheme";
 
 /** «Bruto vs líquido»: the payroll stack as bars under the gross line (the income page). */
 export function PayrollBreakdownChart({
@@ -23,6 +24,7 @@ export function PayrollBreakdownChart({
   /** A series key's label, translated by the page at render. */
   label: (key: string) => string;
 }) {
+  useChartTheme(); // the axis gutter and tick sizes follow the theme
   return (
     <AppComposedChart
       data={points}
@@ -41,14 +43,13 @@ export function PayrollBreakdownChart({
         {...(xAxis.ticks ? { ticks: xAxis.ticks } : {})}
         tick={CHART_TICK_STYLE}
         axisLine={{ stroke: AXIS_LINE_STROKE }}
-        tickLine={{ stroke: AXIS_LINE_STROKE }}
+        tickLine={{ stroke: CHART_TICK_LINE_STROKE }}
         tickFormatter={(d: string) => xAxis.formatTick(String(d))}
       />
       <YAxis domain={yScale.domain} ticks={yScale.ticks} {...moneyYAxisProps(displayUnit, compactAxis, yScale.ticks)} />
       <Legend
         itemSorter={null}
-        wrapperStyle={{ fontSize: 12, color: "var(--muted, #94a3b8)", paddingTop: 8 }}
-        formatter={(value) => <span style={{ color: "var(--muted, #94a3b8)" }}>{label(String(value))}</span>}
+        {...chartLegendProps(8, (value) => label(String(value)))}
       />
       {stack.map((s) => (
         <Bar
@@ -64,7 +65,7 @@ export function PayrollBreakdownChart({
         type="monotone"
         dataKey="gross"
         name="gross"
-        stroke="#e2e8f0"
+        stroke={seriesTotalColor("#e2e8f0")}
         strokeWidth={2}
         dot={false}
       />

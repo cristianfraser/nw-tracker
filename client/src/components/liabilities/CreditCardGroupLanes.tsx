@@ -19,6 +19,7 @@ import {
   type LaneDotHitExtent,
   type LaneLabelPlacement,
 } from "./laneLabelLayout";
+import { entityCss } from "../../chartTheme";
 
 const BLANK = "\u00a0";
 
@@ -139,7 +140,7 @@ function sameLayout(a: LaneLayout | null, b: LaneLayout): boolean {
  */
 function Lane({ card, axis }: { card: CcGroupLaneCardDto; axis: CcGroupLanesResponse["axis"] }) {
   const { t, i18n } = useTranslation();
-  const color = `rgb(${card.color_rgb})`;
+  const color = entityCss(card.color_rgb);
   const laneRef = useRef<HTMLDivElement>(null);
   // Null until measured: the first render turns each label toward the lane's middle
   // (`unmeasuredAlign`), and the layout effect places them before the browser paints.
@@ -258,7 +259,7 @@ function FramedRow({ card }: { card: CcGroupLaneCardDto }) {
     <div className={styles.row} role="row">
       <span className={styles.name} role="rowheader">
         <Link to={`/account/${card.account_id}`} className={styles.cardLink}>
-          <i className={styles.swatch} style={{ background: `rgb(${card.color_rgb})` }} aria-hidden />
+          <i className={styles.swatch} style={{ background: entityCss(card.color_rgb) }} aria-hidden />
           {card.name}
         </Link>
         <span className={styles.sub}>{BLANK}</span>
@@ -366,7 +367,7 @@ export function CreditCardGroupLanes({
               <div key={card.account_id} className={styles.row} role="row">
                 <span className={styles.name} role="rowheader">
                   <Link to={`/account/${card.account_id}`} className={styles.cardLink}>
-                    <i className={styles.swatch} style={{ background: `rgb(${card.color_rgb})` }} aria-hidden />
+                    <i className={styles.swatch} style={{ background: entityCss(card.color_rgb) }} aria-hidden />
                     {card.name}
                   </Link>
                   <span className={styles.sub}>

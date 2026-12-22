@@ -1,5 +1,6 @@
 import { formatCompactMoney, formatCurrency, formatPct } from "../../format";
 import { formatDayMonthShortLabel, formatMonthYearShortLabel } from "../../formatDateLabel";
+import { CHART_AXIS_STROKE, CHART_TICK_LINE_STROKE, chartFontSize, getChartTheme } from "../../chartTheme";
 
 /** A chart's money unit: a currency code (`clp`, `usd`, `eur`, …). */
 export type ChartDisplayUnit = string;
@@ -12,11 +13,10 @@ export type ChartDisplayUnit = string;
 export const RECHARTS_MONEY_CHART_MARGIN = { top: 8, right: 0, left: 0, bottom: 0 } as const;
 
 /** Match default axis / tick stroke on dark charts (see YAxis/XAxis axisLine usage). */
-export const AXIS_LINE_STROKE = "#64748b";
+export const AXIS_LINE_STROKE = CHART_AXIS_STROKE;
 
 /** Shared `tick={…}` style for X/Y axes across all charts. */
-export const CHART_TICK_STYLE = { fontSize: 11, fill: "#94a3b8" } as const;
-
+export const CHART_TICK_STYLE = { fontSize: 11, fill: "var(--chart-tick-text, #94a3b8)" } as const;
 
 /** When a series is focused, other legend/tooltip rows fade to this opacity. */
 export const DIM_LEGEND_OPACITY = 0.32;
@@ -33,16 +33,17 @@ const Y_AXIS_TICK_MARGIN_PX = 2;
 let tickMeasureContext: CanvasRenderingContext2D | null | undefined;
 
 /**
- * Rendered width of a tick label at the tick font (`--font-figures`, set on axis labels in charts.css).
+ * Rendered width of a tick label at the tick font (`--chart-font`, set on axis labels in charts.css).
  * Outside a browser (unit tests) it estimates from the character count.
  */
 function tickLabelWidthPx(label: string): number {
-  const size = CHART_TICK_STYLE.fontSize;
+  const theme = getChartTheme();
+  const size = chartFontSize(CHART_TICK_STYLE.fontSize, theme);
   if (tickMeasureContext === undefined) {
     tickMeasureContext = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   }
   if (!tickMeasureContext) return label.length * size * 0.6;
-  tickMeasureContext.font = `${size}px ${getComputedStyle(document.documentElement).getPropertyValue("--font-figures")}`;
+  tickMeasureContext.font = `${size}px ${theme.fontFamily}`;
   return tickMeasureContext.measureText(label).width;
 }
 
@@ -82,7 +83,7 @@ export function percentYAxisProps(ticks: readonly number[]) {
     width: yAxisWidthForLabels(ticks.map(label)),
     tick: CHART_TICK_STYLE,
     axisLine: { stroke: AXIS_LINE_STROKE },
-    tickLine: { stroke: AXIS_LINE_STROKE },
+    tickLine: { stroke: CHART_TICK_LINE_STROKE },
     tickFormatter: (v: number) => label(v),
   } as const;
 }
@@ -105,7 +106,7 @@ export function moneyYAxisProps(unit: ChartDisplayUnit, compact = false, ticks?:
     width: ticks ? yAxisWidthForTicks(ticks, unit, compact) : ("auto" as const),
     tick: CHART_TICK_STYLE,
     axisLine: { stroke: AXIS_LINE_STROKE },
-    tickLine: { stroke: AXIS_LINE_STROKE },
+    tickLine: { stroke: CHART_TICK_LINE_STROKE },
     tickFormatter: (v: number) => formatAxisValue(v, unit, compact),
   } as const;
 }

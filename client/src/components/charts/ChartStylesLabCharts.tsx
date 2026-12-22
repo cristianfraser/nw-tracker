@@ -13,6 +13,7 @@ import {
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { formatMonthYearShortLabel } from "../../formatDateLabel";
 import { useTranslation } from "../../i18n";
+import { CHART_TICK_LINE_STROKE, chartGridProps, chartLegendProps, useChartTheme } from "../../chartTheme";
 
 /**
  * Rehearsal (2026-11-03): the two sample charts the chart styles preview modal (`ChartStylesPreviewModal`)
@@ -72,6 +73,7 @@ const LINE_SERIES: { key: string; color: string; width: number }[] = [
 ];
 
 export function ChartStylesLabCharts() {
+  useChartTheme(); // the axis gutter and tick sizes follow the theme
   const rows = useMemo(() => sampleRows(), []);
   const { t } = useTranslation();
   const { displayUnit } = useDisplayPreferences();
@@ -93,19 +95,18 @@ export function ChartStylesLabCharts() {
             formatValue: (v) => formatTooltipValue(v, unit),
           }}
         >
-          <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.35} />
+          <CartesianGrid {...chartGridProps("#334155", 0.35)} />
           <XAxis
             dataKey="as_of_date"
             tick={CHART_TICK_STYLE}
             axisLine={{ stroke: AXIS_LINE_STROKE }}
-            tickLine={{ stroke: AXIS_LINE_STROKE }}
+            tickLine={{ stroke: CHART_TICK_LINE_STROKE }}
             tickFormatter={tickDate}
             interval={5}
           />
           <YAxis {...moneyYAxisProps(unit, true)} />
           <Legend
-            wrapperStyle={{ fontSize: 12, color: "var(--muted, #94a3b8)", paddingTop: 8 }}
-            formatter={(value) => <span style={{ color: "var(--muted, #94a3b8)" }}>{value}</span>}
+            {...chartLegendProps()}
           />
           {peak ? renderAthMarker({ x: String(peak.as_of_date), y: Number(peak.total), opacity: 1 }) : null}
           {LINE_SERIES.map((s) => (
@@ -138,14 +139,13 @@ export function ChartStylesLabCharts() {
             type="category"
             tick={CHART_TICK_STYLE}
             axisLine={{ stroke: AXIS_LINE_STROKE }}
-            tickLine={{ stroke: AXIS_LINE_STROKE }}
+            tickLine={{ stroke: CHART_TICK_LINE_STROKE }}
             tickFormatter={tickDate}
             interval={2}
           />
           <YAxis {...moneyYAxisProps(unit, true)} />
           <Legend
-            wrapperStyle={{ fontSize: 12, color: "var(--muted, #94a3b8)", paddingTop: 8 }}
-            formatter={(value) => <span style={{ color: "var(--muted, #94a3b8)" }}>{value}</span>}
+            {...chartLegendProps()}
           />
           <Bar
             dataKey="pl"

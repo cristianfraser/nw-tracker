@@ -21,6 +21,7 @@ import {
 import { axisCompact, loanWholeBare, monthTickLabel, signOf, signedMoney } from "./deptoFormat";
 import styles from "./Depto.module.css";
 import { formatMoney, formatCurrency } from "../../format";
+import { HAND_AXIS_STROKE, HAND_GRID_STROKE, handGridDash } from "../../chartTheme";
 
 /**
  * The property and mortgage pages' charts, drawn as plain SVG at the size of their box (measured):
@@ -46,7 +47,7 @@ export function ChartBox({
   const { ref, width, height } = useElementSize<HTMLDivElement>();
   return (
     <div ref={ref} className={cn(styles.chartBox, className)}>
-      <svg className={styles.svg} width={width} height={height} viewBox={`0 0 ${Math.max(width, 1)} ${Math.max(height, 1)}`} role="img" aria-label={ariaLabel}>
+      <svg className={`chart-svg ${styles.svg}`} width={width} height={height} viewBox={`0 0 ${Math.max(width, 1)} ${Math.max(height, 1)}`} role="img" aria-label={ariaLabel}>
         {width > 0 && height > 0 ? children(width, height) : null}
       </svg>
     </div>
@@ -140,18 +141,18 @@ export function ValueChart({
             x2={w - mr}
             y1={y(t)}
             y2={y(t)}
-            stroke="var(--hairline)"
-            strokeDasharray={t === 0 ? undefined : "2 4"}
+            stroke={HAND_GRID_STROKE}
+            strokeDasharray={t === 0 ? undefined : handGridDash("2 4")}
           />
           <text x={ml - 6} y={y(t) + 3} textAnchor="end">
             {tickLabels[i]}
           </text>
         </g>
       ))}
-      <polygon points={pointsAttr(band)} style={{ fill: TONE_FILL.neg }} opacity={0.08} />
-      <polyline points={pointsAttr(valueLine)} fill="none" style={{ stroke: TONE_FILL.muted }} strokeDasharray="3 3" />
-      <polyline points={pointsAttr(line("deposited"))} fill="none" style={{ stroke: TONE_FILL.muted }} strokeOpacity={0.7} />
-      <polyline points={pointsAttr(equityLine)} fill="none" style={{ stroke: TONE_FILL.acc }} strokeWidth={1.7} strokeLinejoin="round" />
+      <polygon points={pointsAttr(band)} className="chart-mark" style={{ fill: TONE_FILL.neg }} opacity="var(--chart-area-opacity, 0.08)" />
+      <polyline points={pointsAttr(valueLine)} fill="none" style={{ stroke: TONE_FILL.muted }} strokeWidth="var(--chart-line-width, 1)" strokeDasharray="3 3" />
+      <polyline points={pointsAttr(line("deposited"))} fill="none" style={{ stroke: TONE_FILL.muted }} strokeWidth="var(--chart-line-width, 1)" strokeOpacity={0.7} />
+      <polyline points={pointsAttr(equityLine)} fill="none" style={{ stroke: TONE_FILL.acc }} strokeWidth="var(--chart-line-width, 1.7)" strokeLinejoin="round" />
       <circle cx={x(dayNumber(last.date))} cy={y(last.equity)} r={2.6} style={{ fill: TONE_FILL.acc }} />
       {labels.map((l) => (
         <text key={l.key} x={w - mr + 8} y={l.at} style={{ fill: l.fill }}>
@@ -297,7 +298,7 @@ export function PlChart({
   const linePts = lineVals.map((v, i) => [cx(i), yLine(v)] as const);
   return (
     <g>
-      <line x1={ml} x2={w - mr} y1={zero} y2={zero} stroke="var(--hairline)" />
+      <line x1={ml} x2={w - mr} y1={zero} y2={zero} stroke={HAND_AXIS_STROKE} />
       {bands.map((yr, k) => {
         if (yr.first < 0 || yr.last >= points.length || yr.first > yr.last) throw new Error(`depto P/L: band ${yr.label} is outside the chart`);
         const x0 = ml + slot * yr.first;
@@ -307,7 +308,7 @@ export function PlChart({
         const room = x1 - x0 - 8 - textW(yr.label) - 6;
         return (
           <g key={yr.label}>
-            {k > 0 ? <line x1={x0} x2={x0} y1={12} y2={h - mb} stroke="var(--hairline)" /> : null}
+            {k > 0 ? <line x1={x0} x2={x0} y1={12} y2={h - mb} stroke={HAND_GRID_STROKE} /> : null}
             {x1 - x0 - 8 >= textW(yr.label) ? (
               <text x={x0 + 4} y={18} className={styles.year}>
                 {yr.label}
@@ -329,12 +330,13 @@ export function PlChart({
             y={Math.min(yBar(v), zero)}
             width={bw}
             height={Math.max(0.5, Math.abs(yBar(v) - zero))}
+            className="chart-mark"
             style={{ fill: toneFill(v) }}
-            fillOpacity={0.85}
+            fillOpacity="var(--chart-area-opacity, 0.85)"
           />
         )
       )}
-      <polyline points={pointsAttr(linePts)} fill="none" style={{ stroke: TONE_FILL.muted }} strokeWidth={1.2} />
+      <polyline points={pointsAttr(linePts)} fill="none" style={{ stroke: TONE_FILL.muted }} strokeWidth="var(--chart-line-width, 1.2)" />
       <circle cx={cx(points.length - 1)} cy={yLine(lastLine)} r={2.4} style={{ fill: TONE_FILL.muted }} />
       {labels.map((l) => (
         <text key={l.key} x={w - mr + 8} y={l.at} style={{ fill: l.fill }}>
@@ -412,14 +414,14 @@ export function CostChart({ cost, unit, w, h }: { cost: Omit<DeptoCostBandDto, "
           y={mt}
           width={slot * (inWindow[inWindow.length - 1]! - inWindow[0]! + 1)}
           height={h - mt - mb + 4}
-          style={{ fill: "var(--surface2)" }}
+          style={{ fill: "var(--chart-band-bg, var(--surface2))" }}
           opacity={0.55}
         />
       ) : null}
       {cost.axis.ticks.map((t, i) => (
         <g key={t}>
-          <line x1={ml} x2={w - mr} y1={mid - px(t)} y2={mid - px(t)} stroke="var(--hairline)" strokeDasharray="2 4" />
-          <line x1={ml} x2={w - mr} y1={mid + px(t)} y2={mid + px(t)} stroke="var(--hairline)" strokeDasharray="2 4" />
+          <line x1={ml} x2={w - mr} y1={mid - px(t)} y2={mid - px(t)} stroke={HAND_GRID_STROKE} strokeDasharray={handGridDash("2 4")} />
+          <line x1={ml} x2={w - mr} y1={mid + px(t)} y2={mid + px(t)} stroke={HAND_GRID_STROKE} strokeDasharray={handGridDash("2 4")} />
           <text x={ml - 6} y={mid - px(t) + 3} textAnchor="end">
             {tickLabels[i]}
           </text>
@@ -439,7 +441,7 @@ export function CostChart({ cost, unit, w, h }: { cost: Omit<DeptoCostBandDto, "
           if (v <= 0) continue;
           const hgt = px(up + v) - px(up);
           up += v;
-          rects.push(<rect key={k.kind} x={x0} y={mid - px(up)} width={bw} height={hgt} style={{ fill: costKindColor(k.kind) }} />);
+          rects.push(<rect key={k.kind} className="chart-mark" x={x0} y={mid - px(up)} width={bw} height={hgt} style={{ fill: costKindColor(k.kind) }} />);
         }
         for (const k of equityKinds) {
           const v = m.values[k.kind] ?? 0;
@@ -447,7 +449,7 @@ export function CostChart({ cost, unit, w, h }: { cost: Omit<DeptoCostBandDto, "
           const hgt = px(down + v) - px(down);
           if (hgt > 0) {
             rects.push(
-              <rect key={k.kind} x={x0} y={mid + 1 + px(down)} width={bw} height={hgt} style={{ fill: costKindColor(k.kind) }} />
+              <rect key={k.kind} className="chart-mark" x={x0} y={mid + 1 + px(down)} width={bw} height={hgt} style={{ fill: costKindColor(k.kind) }} />
             );
           }
           down += v;
@@ -541,19 +543,19 @@ export function BalanceChart({
   return (
     <g>
       {years.map((yl) => (
-        <line key={yl.year} x1={x(yl.day)} x2={x(yl.day)} y1={mt} y2={h - mb} stroke="var(--hairline)" />
+        <line key={yl.year} x1={x(yl.day)} x2={x(yl.day)} y1={mt} y2={h - mb} stroke={HAND_GRID_STROKE} />
       ))}
-      <polygon points={pointsAttr(area)} style={{ fill: TONE_FILL.neg }} fillOpacity={0.09} />
+      <polygon points={pointsAttr(area)} className="chart-mark" style={{ fill: TONE_FILL.neg }} fillOpacity="var(--chart-area-opacity, 0.09)" />
       {midTicks.map((t) => (
         <g key={t}>
-          <line x1={ml} x2={w - mr} y1={y(t)} y2={y(t)} stroke="var(--hairline)" strokeDasharray="2 3" />
+          <line x1={ml} x2={w - mr} y1={y(t)} y2={y(t)} stroke={HAND_GRID_STROKE} strokeDasharray={handGridDash("2 3")} />
           <text x={ml - 6} y={y(t) + 3} textAnchor="end">
             {loanWholeBare(t)}
           </text>
         </g>
       ))}
-      <polyline points={pointsAttr(steps)} fill="none" style={{ stroke: TONE_FILL.hi }} strokeWidth={1.5} />
-      <line x1={ml} x2={w - mr} y1={h - mb} y2={h - mb} stroke="var(--hairline)" />
+      <polyline points={pointsAttr(steps)} fill="none" style={{ stroke: TONE_FILL.hi }} strokeWidth="var(--chart-line-width, 1.5)" />
+      <line x1={ml} x2={w - mr} y1={h - mb} y2={h - mb} stroke={HAND_AXIS_STROKE} />
       <text x={ml - 6} y={y(balance.original_loan) + 3} textAnchor="end">
         {loanWholeBare(balance.original_loan)}
       </text>
@@ -635,22 +637,22 @@ export function ProjectionChart({
     <g>
       {years.map((yl) => (
         <g key={yl.year}>
-          <line x1={x(yl.day)} x2={x(yl.day)} y1={mt} y2={h - mb} stroke="var(--hairline)" />
+          <line x1={x(yl.day)} x2={x(yl.day)} y1={mt} y2={h - mb} stroke={HAND_GRID_STROKE} />
           <text x={x(yl.day) + 3} y={h - 6}>
             {yl.year}
           </text>
         </g>
       ))}
-      <line x1={ml} x2={w - mr} y1={h - mb} y2={h - mb} stroke="var(--hairline)" />
+      <line x1={ml} x2={w - mr} y1={h - mb} y2={h - mb} stroke={HAND_AXIS_STROKE} />
       <text x={ml - 6} y={y(top) + 3} textAnchor="end">
         {loanWholeBare(top)}
       </text>
       <text x={ml - 6} y={h - mb + 3} textAnchor="end">
         {loanWholeBare(0)}
       </text>
-      <polyline points={pointsAttr(history)} fill="none" style={{ stroke: TONE_FILL.hi }} strokeWidth={1.5} />
-      <polyline points={pointsAttr(path(minimum.path))} fill="none" style={{ stroke: TONE_FILL.muted }} strokeWidth={1.3} strokeDasharray="4 3" />
-      <polyline points={pointsAttr(path(usual.path))} fill="none" style={{ stroke: TONE_FILL.acc }} strokeWidth={1.6} strokeDasharray="4 3" />
+      <polyline points={pointsAttr(history)} fill="none" style={{ stroke: TONE_FILL.hi }} strokeWidth="var(--chart-line-width, 1.5)" />
+      <polyline points={pointsAttr(path(minimum.path))} fill="none" style={{ stroke: TONE_FILL.muted }} strokeWidth="var(--chart-line-width, 1.3)" strokeDasharray="4 3" />
+      <polyline points={pointsAttr(path(usual.path))} fill="none" style={{ stroke: TONE_FILL.acc }} strokeWidth="var(--chart-line-width, 1.6)" strokeDasharray="4 3" />
       {ends.map((e) => (
         <g key={e.key}>
           <circle cx={x(dayNumber(e.date))} cy={h - mb} r={3} style={{ fill: e.fill }} />

@@ -17,6 +17,8 @@ import { appTooltipElement, type AppTooltipSpec } from "./ChartTooltip";
 import { useChartStyle } from "./chartStyle";
 import { RoughChartDefs, roughGrainFilterId, roughModeFor, roughSeed } from "./roughShapes";
 import { RoughAxisLines, injectRoughShapes, roughAxisSides, useRoughShapeCache } from "./roughChartInjection";
+import { useChartTheme } from "../../chartTheme";
+import { PlotAreaBox } from "./chartBands";
 
 function tailClipKeySet(tailClippedKeys: ReadonlySet<string> | readonly string[] | null | undefined): Set<string> {
   if (tailClippedKeys == null) return new Set();
@@ -80,6 +82,7 @@ export function AppLineChart({
   ...rest
 }: AppLineChartProps) {
   // The entrance's phase is state, read before the inputs that report the values it waits for.
+  const { plotBox } = useChartTheme();
   const { data, children, entrance } = useChartEntranceInputs(rawData, rawChildren, animationKey, entranceMs);
   const clipSet = useMemo(() => tailClipKeySet(tailClippedKeys), [tailClippedKeys]);
   const rough = roughModeFor(useChartStyle());
@@ -98,6 +101,7 @@ export function AppLineChart({
       {width > 0 && height > 0 ? (
         <ChartEntranceClockContext.Provider value={entrance.startedAt}>
         <LineChart width={width} height={height} data={data} margin={margin ?? RECHARTS_MONEY_CHART_MARGIN} {...rest}>
+          {plotBox ? <PlotAreaBox /> : null}
           {tooltip ? appTooltipElement(tooltip) : null}
           {rough ? <RoughChartDefs mode={rough} grainFilterId={grainFilterId} /> : null}
           {mappedChildren}

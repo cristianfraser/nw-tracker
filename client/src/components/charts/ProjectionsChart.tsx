@@ -12,6 +12,7 @@ import { loadableClass } from "../ui/Loadable";
 import type { ProjectionsChartLine } from "../../types";
 import legendStyles from "./ValuationLineCharts.module.css";
 import styles from "./ProjectionsChart.module.css";
+import { CHART_TICK_TEXT_FILL, chartGridProps, useChartTheme } from "../../chartTheme";
 
 /** Each named line's colour and width; a strategy's rail row draws its swatch from here (`projectionLineStyle`). */
 const PROJECTION_LINE_STYLE: Record<string, { stroke: string; width: number }> = {
@@ -25,9 +26,9 @@ const PROJECTION_LINE_STYLE: Record<string, { stroke: string; width: number }> =
   proj_fixed_income: { stroke: "#ec4899", width: 1.5 },
 };
 
-const MILESTONE_STROKE = "#64748b";
+const MILESTONE_STROKE = "var(--chart-ref-line, #64748b)";
 
-const PROJECTIONS_TICK_STYLE = { fill: "var(--muted)", fontSize: 10 } as const;
+const PROJECTIONS_TICK_STYLE = { fill: CHART_TICK_TEXT_FILL, fontSize: 10 } as const;
 
 /** A named line's colour and width; an unknown line throws. */
 export function projectionLineStyle(dataKey: string): { stroke: string; width: number } {
@@ -60,6 +61,7 @@ export function ProjectionsChart({
   inflationPct: number | undefined;
   loading?: boolean;
 }) {
+  useChartTheme(); // the axis gutter and tick sizes follow the theme
   const { t } = useTranslation();
   const compactAxis = useIsNarrowViewport();
   const namedLines = lines.filter((l) => l.milestone == null);
@@ -93,7 +95,7 @@ export function ProjectionsChart({
             formatLabel: (l) => formatYearMonthLabel(String(l)),
           }}
         >
-          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+          <CartesianGrid {...chartGridProps("var(--border)", 1)} />
           <XAxis
             dataKey="as_of_date"
             tick={PROJECTIONS_TICK_STYLE}

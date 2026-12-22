@@ -23,8 +23,9 @@ import {
 } from "./chartLayout";
 import { UNDER_SERIES_Z_INDEX } from "./chartZIndex";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
+import { CHART_TICK_LINE_STROKE, seriesTotalColor, useChartTheme } from "../../chartTheme";
 
-const TOTAL_LINE_STROKE = "#e2e8f0";
+const TOTAL_LINE_STROKE = seriesTotalColor("#e2e8f0");
 /** Row key carrying the sum of the series the legend leaves shown (tooltip only). */
 const SHOWN_TOTAL_KEY = "__shown_total";
 
@@ -91,6 +92,7 @@ export function StackedExpensesChart({
   showTotalLine?: boolean;
   loading?: boolean;
 }) {
+  useChartTheme(); // the axis gutter and tick sizes follow the theme
   const { t } = useTranslation();
   const compactAxis = useIsNarrowViewport();
   const styleRadioName = useId();
@@ -270,7 +272,7 @@ export function StackedExpensesChart({
             ticks={xTicks}
             tick={CHART_TICK_STYLE}
             axisLine={{ stroke: AXIS_LINE_STROKE }}
-            tickLine={{ stroke: AXIS_LINE_STROKE }}
+            tickLine={{ stroke: CHART_TICK_LINE_STROKE }}
             tickFormatter={(d: string) => xAxis.formatTick(String(d))}
           />
           {/* The domain is computed above; the invisible tooltip-only series (shown total, year average)
@@ -293,8 +295,8 @@ export function StackedExpensesChart({
                   justifyContent: "center",
                   gap: "var(--space-3) var(--space-7)",
                   paddingTop: "var(--space-4)",
-                  fontSize: 12,
-                  color: "var(--muted, #94a3b8)",
+                  fontSize: "var(--chart-legend-font-size, 12px)",
+                  color: "var(--chart-legend-text, var(--muted, #94a3b8))",
                 }}
               >
                 {legend.map((entry) => {
@@ -319,7 +321,7 @@ export function StackedExpensesChart({
                         textDecoration: hidden ? "line-through" : "none",
                       }}
                     >
-                      <span style={{ width: 10, height: 10, borderRadius: 2, background: entry.color }} />
+                      <span className="chart-swatch" style={{ width: 10, height: 10, background: entry.color }} />
                       {entry.label}
                     </button>
                   );

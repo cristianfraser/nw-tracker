@@ -7,6 +7,7 @@ import depto from "../depto/Depto.module.css";
 import styles from "./MortgageGroup.module.css";
 import type { MortgageGroupGlanceDto, MortgageGroupLoanDto } from "../../types";
 import type { FramedLoan } from "../../placeholders/mortgageLoansPlaceholder";
+import { entityCss } from "../../chartTheme";
 
 const BLANK = "\u00a0";
 
@@ -25,7 +26,7 @@ function LoanRow({ loan, unit, several }: { loan: MortgageGroupLoanDto; unit: st
   return (
     <li className={styles.row}>
       <span className={cn(styles.name, styles.cName)}>
-        {several ? <i className={styles.sw} style={{ background: `rgb(${loan.color_rgb})` }} /> : null}
+        {several ? <i className={styles.sw} style={{ background: entityCss(loan.color_rgb) }} /> : null}
         <Link to={`/account/${loan.account_id}`}>{loan.name}</Link>
       </span>
       <span className={cn("mono", styles.r, styles.cBal)}>
@@ -94,7 +95,7 @@ function FramedLoanRow({ loan, several }: { loan: FramedLoan; several: boolean }
   return (
     <li className={styles.row}>
       <span className={cn(styles.name, styles.cName)}>
-        {several ? <i className={styles.sw} style={{ background: `rgb(${loan.color_rgb})` }} /> : null}
+        {several ? <i className={styles.sw} style={{ background: entityCss(loan.color_rgb) }} /> : null}
         <Link to={`/account/${loan.account_id}`}>{loan.name}</Link>
       </span>
       <BlankFigure className={styles.cBal} />

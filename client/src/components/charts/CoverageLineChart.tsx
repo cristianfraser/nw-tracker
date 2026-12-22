@@ -20,6 +20,7 @@ import { ChartPanelTitleRow } from "./ChartPanelTitleRow";
 import { ChartEmptyState } from "./ChartEmptyState";
 import { loadableClass } from "../ui/Loadable";
 import type { CoverageAmountsBlockDto, ProportionalSeriesBlockDto, ProportionalSeriesLineDto } from "../../types";
+import { CHART_TICK_LINE_STROKE, chartGridProps, chartLegendProps, useChartTheme } from "../../chartTheme";
 
 /**
  * Liabilities coverage (Pasivos): each server-built series is a reference line ÷ the total owed
@@ -110,6 +111,7 @@ function CoverageAmountsView({
   timeRange,
   loading,
 }: CoverageChartProps & { block: CoverageAmountsBlockDto | null | undefined; unit: ChartDisplayUnit | undefined }) {
+  useChartTheme(); // the axis gutter and tick sizes follow the theme
   const rows = useMemo(() => {
     if (!block) return [];
     let out: CoverageRow[] = block.dates.map((d, i) => {
@@ -169,7 +171,7 @@ function CoverageAmountsView({
             formatLabel: (d) => xAxis.formatTooltipTitle(String(d)),
             cursor: true,
           }}
-          grid={{ stroke: "rgba(148, 163, 184, 0.15)", opacity: 1 }}
+          grid={chartGridProps("rgba(148, 163, 184, 0.15)", 1)}
         >
           <XAxis
             dataKey="as_of_date"
@@ -177,14 +179,13 @@ function CoverageAmountsView({
             {...(xAxis.ticks ? { ticks: xAxis.ticks } : {})}
             tick={CHART_TICK_STYLE}
             axisLine={{ stroke: AXIS_LINE_STROKE }}
-            tickLine={{ stroke: AXIS_LINE_STROKE }}
+            tickLine={{ stroke: CHART_TICK_LINE_STROKE }}
             tickFormatter={(d: string) => xAxis.formatTick(String(d))}
           />
           <YAxis domain={yAxis.domain} ticks={yAxis.ticks} {...moneyYAxisProps(unit, true, yAxis.ticks)} />
           <Legend
             itemSorter={null}
-            wrapperStyle={{ fontSize: 12, color: "var(--muted, #94a3b8)", paddingTop: 8 }}
-            formatter={(value) => <span style={{ color: "var(--muted, #94a3b8)" }}>{value}</span>}
+            {...chartLegendProps()}
           />
           {/* Recharts stacks in render order, first at the bottom: drawn in reverse, the stack
               reads top-down in page order, so the cards (first) sit between the mortgage's
@@ -242,6 +243,7 @@ function CoveragePercentView({
   timeRange,
   loading,
 }: CoverageChartProps & { block: ProportionalSeriesBlockDto | null | undefined }) {
+  useChartTheme(); // the axis gutter and tick sizes follow the theme
   const series = block?.series ?? EMPTY_SERIES;
 
   const rows = useMemo(() => {
@@ -311,7 +313,7 @@ function CoveragePercentView({
             formatLabel: (d) => xAxis.formatTooltipTitle(String(d)),
             cursor: true,
           }}
-          grid={{ stroke: "rgba(148, 163, 184, 0.15)", opacity: 1 }}
+          grid={chartGridProps("rgba(148, 163, 184, 0.15)", 1)}
         >
           <XAxis
             dataKey="as_of_date"
@@ -319,7 +321,7 @@ function CoveragePercentView({
             {...(xAxis.ticks ? { ticks: xAxis.ticks } : {})}
             tick={CHART_TICK_STYLE}
             axisLine={{ stroke: AXIS_LINE_STROKE }}
-            tickLine={{ stroke: AXIS_LINE_STROKE }}
+            tickLine={{ stroke: CHART_TICK_LINE_STROKE }}
             tickFormatter={(d: string) => xAxis.formatTick(String(d))}
           />
           <YAxis
@@ -328,14 +330,13 @@ function CoveragePercentView({
             width={48}
             tick={CHART_TICK_STYLE}
             axisLine={{ stroke: AXIS_LINE_STROKE }}
-            tickLine={{ stroke: AXIS_LINE_STROKE }}
+            tickLine={{ stroke: CHART_TICK_LINE_STROKE }}
             tickFormatter={(v: number) => `${Math.round(v)}%`}
           />
-          <ReferenceLine y={100} stroke="var(--muted, #94a3b8)" strokeDasharray="4 4" strokeWidth={1} />
+          <ReferenceLine y={100} stroke="var(--chart-ref-line, var(--muted, #94a3b8))" strokeDasharray="4 4" strokeWidth={1} />
           <Legend
             itemSorter={null}
-            wrapperStyle={{ fontSize: 12, color: "var(--muted, #94a3b8)", paddingTop: 8 }}
-            formatter={(value) => <span style={{ color: "var(--muted, #94a3b8)" }}>{value}</span>}
+            {...chartLegendProps()}
           />
           {series.map((s, i) => {
             const stroke = chartStrokeFromRgbTriplet(s.color_rgb);

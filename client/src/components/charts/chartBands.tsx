@@ -1,5 +1,6 @@
 import { DefaultZIndexes, usePlotArea, useXAxisDomain, useXAxisScale, ZIndexLayer } from "recharts";
 import { bandEdges, type BandScale } from "./chartBandEdges";
+import { PlotFrame } from "./PlotFrame";
 
 /**
  * Alternating background bands for the x axis, drawn *between* label groups.
@@ -42,6 +43,17 @@ export function AlternatingXBands() {
           ) : null
         )}
       </g>
+    </ZIndexLayer>
+  );
+}
+
+/** The theme's plot-area box ({@link PlotFrame}), under the bands and the grid. */
+export function PlotAreaBox() {
+  const plot = usePlotArea();
+  if (!plot) return null;
+  return (
+    <ZIndexLayer zIndex={DefaultZIndexes.grid - 2}>
+      <PlotFrame x={plot.x} y={plot.y} width={plot.width} height={plot.height} />
     </ZIndexLayer>
   );
 }

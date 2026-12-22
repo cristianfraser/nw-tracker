@@ -23,6 +23,7 @@ import { ChartPanelTitleRow } from "./ChartPanelTitleRow";
 import { ChartEmptyState } from "./ChartEmptyState";
 import { loadableClass } from "../ui/Loadable";
 import { othersBandFooter } from "./othersBandFooter";
+import { CHART_TICK_LINE_STROKE, chartFontSize, chartGridProps, useChartTheme } from "../../chartTheme";
 
 type Row = Record<string, string | number | null>;
 
@@ -102,6 +103,7 @@ export function StackedValueAreaChart({
   hideDeposits?: boolean;
   loading?: boolean;
 }) {
+  useChartTheme(); // the axis gutter and tick sizes follow the theme
   const compactAxis = useIsNarrowViewport();
 
   const childLines = useMemo(
@@ -198,7 +200,7 @@ export function StackedValueAreaChart({
       if (y < RECHARTS_MONEY_CHART_MARGIN.top + END_LABEL_LINE) return null;
       placedLabelYs.set(name, y);
       return (
-        <text x={x + 6} y={y} fill={color} fontSize={10} className="mono">
+        <text x={x + 6} y={y} fill={color} fontSize={chartFontSize(10)} className="mono">
           <title>{name}</title>
           {fitEndLabel(name)}
         </text>
@@ -220,7 +222,7 @@ export function StackedValueAreaChart({
             footer: othersBandFooter(childLines),
             cursor: true,
           }}
-          grid={{ stroke: "rgba(148, 163, 184, 0.15)", opacity: 1, vertical: false }}
+          grid={{ ...chartGridProps("rgba(148, 163, 184, 0.15)", 1), vertical: false }}
         >
           <XAxis
             dataKey="as_of_date"
@@ -228,7 +230,7 @@ export function StackedValueAreaChart({
             {...(xAxis.ticks ? { ticks: xAxis.ticks } : {})}
             tick={CHART_TICK_STYLE}
             axisLine={{ stroke: AXIS_LINE_STROKE }}
-            tickLine={{ stroke: AXIS_LINE_STROKE }}
+            tickLine={{ stroke: CHART_TICK_LINE_STROKE }}
             tickFormatter={(d: string) => xAxis.formatTick(String(d))}
           />
           <YAxis domain={yScale.domain} ticks={yScale.ticks} {...moneyYAxisProps(displayUnit, compactAxis, yScale.ticks)} />

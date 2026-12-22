@@ -1,5 +1,6 @@
 import { GROUP_TAB_DEP_TOTAL, GROUP_TAB_VAL_TOTAL } from "./groupTabAggregation";
 import type { AssetGroupSlug, TimeseriesAccountLine } from "./types";
+import { entityCss, seriesTotalColor, seriesTotalFallback } from "./chartTheme";
 
 export function parseRgbTriplet(raw: string | null | undefined): [number, number, number] | null {
   if (!raw?.trim()) return null;
@@ -35,7 +36,7 @@ export function tintedTextOnRgb([r, g, b]: [number, number, number]): string {
 function rgbTripletToCss(raw: string | null | undefined, fallback = "#94a3b8"): string {
   const p = parseRgbTriplet(raw);
   if (!p) return fallback;
-  return `rgb(${p[0]},${p[1]},${p[2]})`;
+  return entityCss(p.join(","));
 }
 
 export function rgbTripletToHex(raw: string | null | undefined, fallback = "#94a3b8"): string {
@@ -58,7 +59,7 @@ function strokeFromAccountColorRgb(colorRgb: string | null | undefined): string 
 
 /** Mix stroke toward white so “aportes acum.” reads as the same hue as valorización, one step lighter. */
 export function lightenStrokeForAccumulated(baseStroke: string, mixTowardWhite = 0.42): string {
-  const s = baseStroke.trim();
+  const s = seriesTotalFallback(baseStroke.trim());
   const hex6 = /^#?([0-9a-f]{6})$/i.exec(s);
   if (!hex6) return baseStroke;
   const h = hex6[1]!;
@@ -78,7 +79,7 @@ export function lightenStrokeForAccumulated(baseStroke: string, mixTowardWhite =
  * comes back unchanged.
  */
 export function desaturateStroke(baseStroke: string, factor = 0.6): string {
-  const s = baseStroke.trim();
+  const s = seriesTotalFallback(baseStroke.trim());
   const hex6 = /^#?([0-9a-f]{6})$/i.exec(s);
   const rgb = /^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i.exec(s);
   let r: number;
@@ -211,7 +212,7 @@ const BUCKET_STROKE: Record<string, string> = {
   liabilities: paletteAt(LIABILITIES, 4),
   /** Overview line keys (not always same string as allocation slug). */
   cash: paletteAt(CASH, 4),
-  total_nw: "#e2e8f0",
+  total_nw: seriesTotalColor("#e2e8f0"),
   /** Dashboard overview derived lines (see `getDashboardValuationTimeseries`). */
   invested: "#f59e0b",
   /** Liabilities-tab synthetic lines */
@@ -230,7 +231,7 @@ export function allocationBucketColor(groupSlug: string, colorRgb?: string | nul
  * companion (`__group_dep_total`) are white, so the group's own colour is left to its members and
  * the perf Δ total (which still reads `groupTabTotalStroke`).
  */
-export const GROUP_TAB_TOTAL_LINE_STROKE = "#ffffff";
+export const GROUP_TAB_TOTAL_LINE_STROKE = seriesTotalColor("#ffffff");
 
 /** Stroke for synthetic group Total (perf Δ total line/bars) from nav `color_rgb`. */
 export function groupTabTotalStroke(

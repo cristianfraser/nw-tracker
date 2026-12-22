@@ -5,6 +5,7 @@ import { formatYearMonthLabel } from "../../formatDateLabel";
 import type { CcGroupLanesResponse, CcGroupUpcomingMonthDto } from "../../types";
 import { Tooltip } from "../ui/Tooltip";
 import styles from "./CcUpcomingPaymentsList.module.css";
+import { entityCss } from "../../chartTheme";
 
 type Kind = CcGroupUpcomingMonthDto["parts"][number]["kind"];
 
@@ -54,7 +55,7 @@ export function CcUpcomingPaymentsList({ data, loading }: { data: CcGroupLanesRe
                         style={
                           {
                             width: `${(p.amount_in_unit / scale) * 100}%`,
-                            background: card ? `rgb(${card.color_rgb})` : "var(--muted)",
+                            background: card ? entityCss(card.color_rgb) : "var(--muted)",
                           } as CSSProperties
                         }
                       />
@@ -69,7 +70,7 @@ export function CcUpcomingPaymentsList({ data, loading }: { data: CcGroupLanesRe
                   const card = cardOf(id);
                   return (
                     <span key={id} className={styles.part}>
-                      <i className={styles.swatch} style={{ background: card ? `rgb(${card.color_rgb})` : "var(--muted)" }} aria-hidden />
+                      <i className={styles.swatch} style={{ background: card ? entityCss(card.color_rgb) : "var(--muted)" }} aria-hidden />
                       {card?.name ?? id}{" "}
                       <Tooltip content={v.estimate ? t("groupPage.creditCardLanes.estimateHint") : null}>
                         <span className="mono">

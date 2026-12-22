@@ -35,6 +35,7 @@ import { emptyCcGroupLanes } from "../placeholders/ccGroupLanesPlaceholder";
 import { mortgageLoansFromNav } from "../placeholders/mortgageLoansPlaceholder";
 import { Tooltip } from "../components/ui/Tooltip";
 import type { LiabilitiesGlanceDto, NavTreeNodeDto } from "../types";
+import { entityCss } from "../chartTheme";
 
 const BLANK = " ";
 /** The two groups the page is made of (their nav nodes and their pages). */
@@ -172,7 +173,7 @@ function Split({
   // Each group in its nav colour (its sidebar square and card pill).
   const colorOf = (slug: string) => {
     const rgb = node?.children?.find((c) => c.slug === slug)?.color_rgb;
-    return rgb ? `rgb(${rgb})` : "var(--muted)";
+    return rgb ? entityCss(rgb) : "var(--muted)";
   };
   const groups =
     glance && unit

@@ -101,6 +101,7 @@
 }
 
 .spark svg {
+  shape-rendering: var(--chart-rendering);
   display: block;
   width: 100%;
   height: 50px;
@@ -109,7 +110,7 @@
 .sparkLine {
   fill: none;
   stroke: var(--series-primary, var(--accent));
-  stroke-width: 1.3;
+  stroke-width: var(--chart-line-width, 1.3);
   stroke-linejoin: round;
 }
 
@@ -119,7 +120,7 @@
 }
 
 .sparkCost {
-  stroke: var(--muted);
+  stroke: var(--chart-ref-line, var(--muted));
   stroke-opacity: 0.6;
   stroke-dasharray: 2 3;
 }

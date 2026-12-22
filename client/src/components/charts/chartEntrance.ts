@@ -1,5 +1,6 @@
 import { prefersReducedMotion } from "../../reducedMotion";
 import { createContext, useContext, useEffect, useState } from "react";
+import { getChartTheme } from "../../chartTheme";
 
 /**
  * A chart's entrance: how its series first appear once real values are drawn. Owned by the chart
@@ -70,7 +71,7 @@ export function useChartEntrance(
   ms: number
 ): { phase: EntrancePhase; afterEntranceShown: boolean; startedAt: number | null } {
   const gateOpen = useContext(ChartEntranceGateContext);
-  const [phase, setPhase] = useState<EntrancePhase>(() => initialEntrancePhase(prefersReducedMotion()));
+  const [phase, setPhase] = useState<EntrancePhase>(() => initialEntrancePhase(prefersReducedMotion() || !getChartTheme().animation));
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [afterShown, setAfterShown] = useState(phase === "done");
   useEffect(() => {

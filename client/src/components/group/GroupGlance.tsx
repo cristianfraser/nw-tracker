@@ -182,7 +182,7 @@ function Spark({
   if (points.length < 2) return <span className={styles.spark} />;
   const d = points.map((p) => `${(p.x * SPARK_W).toFixed(1)},${sparkY(p.y)}`).join(" ");
   return (
-    <svg className={cn(styles.spark, className)} viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} preserveAspectRatio="none" aria-hidden="true">
+    <svg className={cn("chart-svg", styles.spark, className)} viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} preserveAspectRatio="none" aria-hidden="true">
       {zeroY != null ? (
         <line
           className={styles.sparkZero}

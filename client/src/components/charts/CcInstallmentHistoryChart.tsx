@@ -22,6 +22,7 @@ import {
 } from "./chartLayout";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 import { loadableClass } from "../ui/Loadable";
+import { CHART_TICK_LINE_STROKE, chartLegendProps, useChartTheme } from "../../chartTheme";
 
 const CUPO_STROKE = "#f472b6";
 const BALANCE_TOTAL_STROKE = "#38bdf8";
@@ -131,6 +132,7 @@ export function CcInstallmentHistoryChart({
   /** The card's (or group's) `billing_currency`: every bar and line figure is in it. */
   billingCurrency: string;
 }) {
+  useChartTheme(); // the axis gutter and tick sizes follow the theme
   const { t } = useTranslation();
   const compactAxis = useIsNarrowViewport();
   const isYearly = period === "year";
@@ -243,7 +245,7 @@ export function CcInstallmentHistoryChart({
               if (!d) return null;
               const bars = tooltipBars(String(label), d);
               return (
-                <div style={{ fontSize: 12 }}>
+                <div style={{ fontSize: "var(--chart-tooltip-font-size, 12px)" }}>
                   <div style={{ marginBottom: "var(--space-3)", fontWeight: 600 }}>{periodLabel(String(label))}</div>
                   <div>
                     {t("accountDetail.creditCard.saldoTotal")}:{" "}
@@ -272,12 +274,12 @@ export function CcInstallmentHistoryChart({
           <XAxis
             dataKey="month"
             type="category"
-            tick={{ fontSize: 10, fill: "#94a3b8" }}
+            tick={{ fontSize: 10, fill: "var(--chart-tick-text, #94a3b8)" }}
             tickFormatter={(ym: string) =>
               isDailyMode ? formatLineChartXTick(String(ym), "day") : periodLabel(String(ym))
             }
             axisLine={{ stroke: AXIS_STROKE }}
-            tickLine={{ stroke: AXIS_STROKE }}
+            tickLine={{ stroke: CHART_TICK_LINE_STROKE }}
             {...(isDailyMode ? { ticks: dayTicks } : { interval: "preserveStartEnd" as const })}
           />
           <YAxis
@@ -287,8 +289,7 @@ export function CcInstallmentHistoryChart({
           />
           <Legend
             itemSorter={null}
-            wrapperStyle={{ fontSize: 12, color: "var(--muted, #94a3b8)", paddingTop: 6 }}
-            formatter={(value) => <span style={{ color: "var(--muted, #94a3b8)" }}>{value}</span>}
+            {...chartLegendProps(6)}
           />
           {showCurrentMonthLine
             ? renderPeriodRefLine({

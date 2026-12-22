@@ -37,7 +37,8 @@
   width: 8px;
   height: 8px;
   margin-right: var(--space-3);
-  border-radius: 2px;
+  border: var(--chart-swatch-border, 0 solid var(--border));
+  border-radius: var(--chart-swatch-radius, 2px);
 }
 
 .muted {

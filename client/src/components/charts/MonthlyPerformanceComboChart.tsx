@@ -26,6 +26,7 @@ import {
 } from "./chartLayout";
 import { UNDER_SERIES_Z_INDEX } from "./chartZIndex";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
+import { CHART_TICK_LINE_STROKE, chartLegendProps, seriesTotalFallback, useChartTheme } from "../../chartTheme";
 
 const BAR_MAX_SIZE = 28;
 
@@ -169,7 +170,7 @@ function sortBySeriesRank<T extends { dataKey?: unknown }>(
 function diamondDotFill(stroke: string): string {
   const lightened = lightenStrokeForAccumulated(stroke);
   if (lightened !== stroke) return lightened;
-  const rgb = /^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i.exec(stroke);
+  const rgb = /^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i.exec(seriesTotalFallback(stroke));
   if (rgb) {
     return `rgba(${rgb[1]},${rgb[2]},${rgb[3]},0.28)`;
   }
@@ -183,9 +184,9 @@ function DiamondDot(props: { cx?: number; cy?: number; stroke?: string }) {
   return (
     <path
       d={`M${cx},${cy - s} L${cx + s},${cy} L${cx},${cy + s} L${cx - s},${cy} Z`}
-      fill={diamondDotFill(stroke)}
+      fill={`var(--chart-dot-fill, ${diamondDotFill(stroke)})`}
       stroke={stroke}
-      strokeWidth={1.5}
+      strokeWidth="var(--chart-dot-stroke-width, 1.5)"
     />
   );
 }
@@ -243,6 +244,7 @@ export function MonthlyPerformanceComboChart({
   /** No legend under the plot (the glance pages: the table's dots name the colours). */
   hideLegend?: boolean;
 }) {
+  useChartTheme(); // the axis gutter and tick sizes follow the theme
   const compactAxis = useIsNarrowViewport();
   const isPercent = valueFormat === "percent";
   const timeRange = timeRangeProp ?? "total";
@@ -389,15 +391,14 @@ export function MonthlyPerformanceComboChart({
               {...(xAxis.ticks ? { ticks: xAxis.ticks } : {})}
               tick={CHART_TICK_STYLE}
               axisLine={{ stroke: AXIS_LINE_STROKE }}
-              tickLine={{ stroke: AXIS_LINE_STROKE }}
+              tickLine={{ stroke: CHART_TICK_LINE_STROKE }}
               tickFormatter={(d: string) => xAxis.formatTick(String(d))}
             />
             <YAxis domain={yScale.domain} ticks={yScale.ticks} {...valueAxis} />
             {hideLegend ? null : (
               <Legend
                 itemSorter={null}
-                wrapperStyle={{ fontSize: 12, color: "var(--muted, #94a3b8)", paddingTop: 8 }}
-                formatter={(value) => <span style={{ color: "var(--muted, #94a3b8)" }}>{value}</span>}
+                {...chartLegendProps()}
                 content={(legend) => (
                   <DefaultLegendContent
                     {...legend}
@@ -414,7 +415,7 @@ export function MonthlyPerformanceComboChart({
                     dataKey={AREA_STRIPE_EVEN}
                     name=""
                     stroke={areaStroke}
-                    fill={fillEvenYear}
+                    fill={`var(--chart-stripe-a, ${fillEvenYear})`}
                     fillOpacity={1}
                     strokeWidth={1.2}
                     connectNulls={false}
@@ -425,7 +426,7 @@ export function MonthlyPerformanceComboChart({
                     dataKey={AREA_STRIPE_ODD}
                     name={areaName}
                     stroke={areaStroke}
-                    fill={fillOddYear}
+                    fill={`var(--chart-stripe-b, ${fillOddYear})`}
                     fillOpacity={1}
                     strokeWidth={1.2}
                     connectNulls={false}
@@ -438,7 +439,7 @@ export function MonthlyPerformanceComboChart({
                   dataKey={areaKey}
                   name={areaName}
                   stroke={areaStroke}
-                  fill={areaFill}
+                  fill={`var(--chart-stripe-a, ${areaFill})`}
                   fillOpacity={1}
                   strokeWidth={1.2}
                   connectNulls

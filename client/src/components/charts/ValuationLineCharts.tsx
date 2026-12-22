@@ -54,6 +54,8 @@ import {
 } from "./ChartTooltip";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 import { useStructuralValue } from "../../useStructuralValue";
+import { CHART_TICK_LINE_STROKE, chartGridProps, useChartTheme } from "../../chartTheme";
+import { TOOLTIP_FONT_SIZE, TOOLTIP_TEXT, TOOLTIP_TEXT_MUTED, TOOLTIP_TEXT_VALUE } from "./ChartTooltip";
 
 function numericCell(v: unknown): number {
   if (typeof v === "number" && Number.isFinite(v)) return v;
@@ -218,7 +220,7 @@ function AthTooltipFooter({
 }) {
   const date =
     xAxisGranularity === "day" ? ctx.ath.x : formatLineChartXTick(ctx.ath.x, xAxisGranularity);
-  const muted = exact ? "#f1f5f9" : "#94a3b8";
+  const muted = exact ? TOOLTIP_TEXT : TOOLTIP_TEXT_MUTED;
   return (
     <div
       style={{
@@ -227,8 +229,8 @@ function AthTooltipFooter({
         gap: "var(--space-4)",
         marginTop: "var(--space-3)",
         paddingTop: "var(--space-3)",
-        borderTop: "1px solid #334155",
-        fontSize: 13,
+        borderTop: "1px solid var(--chart-tooltip-divider, #334155)",
+        fontSize: TOOLTIP_FONT_SIZE,
       }}
     >
       <svg width={4} height={12} aria-hidden style={{ flexShrink: 0 }}>
@@ -236,7 +238,7 @@ function AthTooltipFooter({
       </svg>
       <span style={{ color: muted }}>{i18n.t("charts.athTooltip", { date })}</span>
       <span style={{ color: muted }}>:</span>
-      <span className="mono" style={{ color: exact ? "#f1f5f9" : "#e2e8f0", fontWeight: exact ? 600 : 400 }}>
+      <span className="mono" style={{ color: exact ? TOOLTIP_TEXT : TOOLTIP_TEXT_VALUE, fontWeight: exact ? 600 : 400 }}>
         {formatTooltipValue(ctx.ath.value, displayUnit)}
       </span>
     </div>
@@ -463,6 +465,7 @@ export function LineChartPanel({
   hideLegend = false,
   loading,
 }: BlockProps) {
+  useChartTheme(); // the axis gutter and tick sizes follow the theme
   const timeRange = timeRangeProp ?? "total";
   const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
   // Holding Cmd (Ctrl off a Mac) turns hover highlighting off, so lines can be read side by side:
@@ -678,7 +681,7 @@ export function LineChartPanel({
             }),
           }}
         >
-            <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.35} />
+            <CartesianGrid {...chartGridProps("#334155", 0.35)} />
             {yScale.showZeroReference ? (
               <ReferenceLine y={0} stroke={AXIS_LINE_STROKE} strokeWidth={1} zIndex={UNDER_SERIES_Z_INDEX} />
             ) : null}
@@ -688,7 +691,7 @@ export function LineChartPanel({
               {...(xAxisTicks ? { ticks: xAxisTicks } : {})}
               tick={CHART_TICK_STYLE}
               axisLine={{ stroke: AXIS_LINE_STROKE }}
-              tickLine={{ stroke: AXIS_LINE_STROKE }}
+              tickLine={{ stroke: CHART_TICK_LINE_STROKE }}
               tickFormatter={(d: string) => formatLineChartXTick(String(d), xAxisGranularity)}
             />
             <YAxis

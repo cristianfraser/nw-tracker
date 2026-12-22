@@ -5,6 +5,7 @@ import { buildNiceYAxisPositiveBand, computeRegularMonthXAxisTicks, formatLineCh
 import { formatGroupedDecimal, formatPct } from "../../format";
 import { formatYearMonthLabel } from "../../formatDateLabel";
 import type { GroceryInflationPoint, GroceryInflationResponse } from "../../types/groceries";
+import { CHART_TICK_TEXT_FILL, chartGridProps, chartLegendProps } from "../../chartTheme";
 
 const SERIES = [
   { key: "paid", labelKey: "groceries.inflation.series.paid", color: "var(--accent)", width: 2.5, dash: undefined },
@@ -57,15 +58,15 @@ export function GroceryInflationChart({ data }: { data: GroceryInflationResponse
       }}
       margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
     >
-      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+      <CartesianGrid {...chartGridProps("var(--border)", 1)} />
       <XAxis
         dataKey="date"
-        tick={{ fill: "var(--muted)", fontSize: 10 }}
+        tick={{ fill: CHART_TICK_TEXT_FILL, fontSize: 10 }}
         ticks={ticks}
         tickFormatter={(d: string) => formatLineChartXTick(d, "month")}
       />
       <YAxis
-        tick={{ fill: "var(--muted)", fontSize: 10 }}
+        tick={{ fill: CHART_TICK_TEXT_FILL, fontSize: 10 }}
         width={40}
         domain={yScale.domain}
         ticks={yScale.ticks}
@@ -73,8 +74,7 @@ export function GroceryInflationChart({ data }: { data: GroceryInflationResponse
       />
       <Legend
         itemSorter={null}
-        wrapperStyle={{ fontSize: 12, color: "var(--muted)", paddingTop: 6 }}
-        formatter={(value) => <span style={{ color: "var(--muted)" }}>{value}</span>}
+        {...chartLegendProps(6)}
       />
       {series.map((s) => (
         <Line

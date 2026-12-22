@@ -1,5 +1,6 @@
 import { CartesianGrid, Line, XAxis, YAxis } from "recharts";
 import { AppLineChart } from "./AppLineChart";
+import { CHART_TICK_TEXT_FILL, chartGridProps } from "../../chartTheme";
 
 export type RatesLineSeries = {
   dataKey: string;
@@ -17,7 +18,7 @@ export type RatesLineSeries = {
   sparse?: boolean;
 };
 
-const RATES_TICK_STYLE = { fill: "var(--muted)", fontSize: 10 } as const;
+const RATES_TICK_STYLE = { fill: CHART_TICK_TEXT_FILL, fontSize: 10 } as const;
 
 /** Daily-rate line chart of the rates page's tiles (one line, or the four of USD/CLP). */
 export function RatesLineChart({
@@ -39,7 +40,7 @@ export function RatesLineChart({
       data={data}
       tooltip={{ formatValue: (v) => formatValue(v) }}
     >
-      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+      <CartesianGrid {...chartGridProps("var(--border)", 1)} />
       <XAxis dataKey="date" tick={RATES_TICK_STYLE} tickMargin={4} minTickGap={32} />
       <YAxis
         tick={RATES_TICK_STYLE}

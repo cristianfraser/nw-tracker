@@ -3,6 +3,8 @@ import { dayNumber, linear, pointsAttr, stepPoints } from "../depto/deptoChartLa
 import { axisCompact, signedMoney } from "../depto/deptoFormat";
 import { formatMoney } from "../../format";
 import type { MortgageGroupGlanceDto } from "../../types";
+import { entityCss } from "../../chartTheme";
+import { HAND_AXIS_STROKE, HAND_GRID_STROKE, handGridDash } from "../../chartTheme";
 
 /**
  * The mortgage group's balance chart: each loan's balance (the server's values in the unit, at each
@@ -15,7 +17,7 @@ export function MortgageGroupChart({ glance, w, h }: { glance: MortgageGroupGlan
   const n = chart.dates.length;
   if (n === 0 || chart.series.length === 0) return null;
   const single = chart.series.length === 1;
-  const colorOf = new Map(glance.loans.map((l) => [l.account_id, `rgb(${l.color_rgb})`]));
+  const colorOf = new Map(glance.loans.map((l) => [l.account_id, entityCss(l.color_rgb)]));
 
   // Running stack: tops[s][i] = Σ series 0..s at date i.
   const tops: number[][] = [];
@@ -80,12 +82,12 @@ export function MortgageGroupChart({ glance, w, h }: { glance: MortgageGroupGlan
   return (
     <g>
       {years.map((yl) => (
-        <line key={yl.year} x1={x(yl.day)} x2={x(yl.day)} y1={mt} y2={h - mb} stroke="var(--hairline)" />
+        <line key={yl.year} x1={x(yl.day)} x2={x(yl.day)} y1={mt} y2={h - mb} stroke={HAND_GRID_STROKE} />
       ))}
       {axis.ticks.map((t, i) =>
         t > 0 ? (
           <g key={t}>
-            <line x1={ml} x2={w - mr} y1={y(t)} y2={y(t)} stroke="var(--hairline)" strokeDasharray="2 3" />
+            <line x1={ml} x2={w - mr} y1={y(t)} y2={y(t)} stroke={HAND_GRID_STROKE} strokeDasharray={handGridDash("2 3")} />
             <text x={ml - 6} y={y(t) + 3} textAnchor="end">
               {tickTexts[i]}
             </text>
@@ -97,7 +99,8 @@ export function MortgageGroupChart({ glance, w, h }: { glance: MortgageGroupGlan
           key={`a${s.account_id}`}
           points={pointsAttr(area)}
           style={{ fill: single ? "var(--negative)" : colorOf.get(s.account_id) }}
-          fillOpacity={single ? 0.09 : 0.22}
+          className="chart-mark"
+          fillOpacity={`var(--chart-area-opacity, ${single ? 0.09 : 0.22})`}
         />
       ))}
       {layers.map(({ s, upper }) => (
@@ -106,10 +109,10 @@ export function MortgageGroupChart({ glance, w, h }: { glance: MortgageGroupGlan
           points={pointsAttr(upper)}
           fill="none"
           style={{ stroke: single ? "var(--text)" : colorOf.get(s.account_id) }}
-          strokeWidth={1.5}
+          strokeWidth="var(--chart-line-width, 1.5)"
         />
       ))}
-      <line x1={ml} x2={w - mr} y1={h - mb} y2={h - mb} stroke="var(--hairline)" />
+      <line x1={ml} x2={w - mr} y1={h - mb} y2={h - mb} stroke={HAND_AXIS_STROKE} />
       <text x={ml - 6} y={h - mb + 3} textAnchor="end">
         {axisCompact(0, unit)}
       </text>

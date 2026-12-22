@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Tooltip, usePlotArea } from "recharts";
 import type { TooltipContentProps, TooltipPayloadEntry, TooltipProps } from "recharts";
 import { DIM_LEGEND_OPACITY } from "./chartLayout";
+import { useChartTheme, type ChartTheme } from "../../chartTheme";
 
 export type ChartTooltipEntry = TooltipPayloadEntry;
 
@@ -158,6 +159,17 @@ function placementToStayInViewport(
   );
 }
 
+/** Where the dock sits before the viewport nudge, by the theme's `--chart-tooltip-placement`. */
+const DOCK_TRANSFORMS: Record<
+  ChartTheme["tooltipPlacement"],
+  (anchors: { cx: number; top: number; flipTop: number }, side: TooltipDockPlacement) => string
+> = {
+  follow: ({ cx, top, flipTop }, side) =>
+    side === "above"
+      ? `translate(${cx}px, ${flipTop}px) translateX(-50%) translateY(-100%)`
+      : `translate(${cx}px, ${top}px) translateX(-50%)`,
+};
+
 /**
  * Tooltip container fixed just under the plot so it does not cover the lines (Recharts default follows the
  * cursor), clamped horizontally inside the chart panel / viewport and flipped above the plot when it would
@@ -183,6 +195,7 @@ export function ChartTooltipDock({
   anchorLabel?: string;
   children: ReactNode;
 }) {
+  const { tooltipPlacement } = useChartTheme();
   const dockRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<TooltipDockFit & { anchor: string }>({
     anchor: "",
@@ -211,10 +224,7 @@ export function ChartTooltipDock({
     }
   });
 
-  const baseTransform =
-    applied.placement === "above"
-      ? `translate(${cx}px, ${flipTop}px) translateX(-50%) translateY(-100%)`
-      : `translate(${cx}px, ${top}px) translateX(-50%)`;
+  const baseTransform = DOCK_TRANSFORMS[tooltipPlacement]({ cx, top, flipTop }, applied.placement);
   return (
     <div
       ref={dockRef}
@@ -235,9 +245,9 @@ export function ChartTooltipDock({
       <div
         className="line-chart-tooltip-content"
         style={{
-          background: "var(--surface)",
-          border: "1px solid var(--border)",
-          borderRadius: "var(--radius-xl)",
+          background: "var(--chart-tooltip-bg, var(--surface))",
+          border: "var(--chart-tooltip-border, 1px solid var(--border))",
+          borderRadius: "var(--chart-tooltip-radius, var(--radius-xl))",
           padding: "var(--space-5) var(--space-6)",
           boxShadow: "var(--chart-tooltip-shadow)",
         }}
@@ -261,6 +271,12 @@ export type ChartTooltipRow = {
   emphasized?: boolean;
 };
 
+// The tooltip's text: its title and focused row, the other rows' names, their values.
+export const TOOLTIP_TEXT = "var(--chart-tooltip-text, #f1f5f9)";
+export const TOOLTIP_TEXT_MUTED = "var(--chart-tooltip-text-muted, #94a3b8)";
+export const TOOLTIP_TEXT_VALUE = "var(--chart-tooltip-text-value, #e2e8f0)";
+export const TOOLTIP_FONT_SIZE = "var(--chart-tooltip-font-size, 13px)";
+
 /** Default dock content: heading + swatch/name/value list. */
 export function ChartTooltipRows({
   title,
@@ -273,7 +289,7 @@ export function ChartTooltipRows({
 }) {
   return (
     <>
-      <p style={{ margin: "0 0 var(--space-3)", color: "#f1f5f9", fontSize: 13, fontWeight: 600 }}>{title}</p>
+      <p style={{ margin: "0 0 var(--space-3)", color: TOOLTIP_TEXT, fontSize: TOOLTIP_FONT_SIZE, fontWeight: 600 }}>{title}</p>
       <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
         {rows.map((r) => (
           <li
@@ -283,22 +299,29 @@ export function ChartTooltipRows({
               alignItems: "center",
               gap: "var(--space-4)",
               marginTop: "var(--space-2)",
-              fontSize: 13,
+              fontSize: TOOLTIP_FONT_SIZE,
               opacity: r.dim ? DIM_LEGEND_OPACITY : 1,
               transition: "opacity 0.12s var(--ease-out)",
             }}
           >
             <span
               aria-hidden
-              style={{ width: 10, height: 10, borderRadius: 2, background: r.swatchColor, flexShrink: 0 }}
+              style={{
+                width: 10,
+                height: 10,
+                border: "var(--chart-swatch-border, 0 solid var(--border))",
+                borderRadius: "var(--chart-swatch-radius, 2px)",
+                background: r.swatchColor,
+                flexShrink: 0,
+              }}
             />
-            <span style={{ color: r.emphasized ? "#f1f5f9" : "#94a3b8" }}>{r.name}</span>
-            <span style={{ color: r.emphasized ? "#f1f5f9" : "#94a3b8" }}>:</span>
-            <span className="mono" style={{ color: r.emphasized ? "#f1f5f9" : "#e2e8f0", fontWeight: r.emphasized ? 600 : 400 }}>
+            <span style={{ color: r.emphasized ? TOOLTIP_TEXT : TOOLTIP_TEXT_MUTED }}>{r.name}</span>
+            <span style={{ color: r.emphasized ? TOOLTIP_TEXT : TOOLTIP_TEXT_MUTED }}>:</span>
+            <span className="mono" style={{ color: r.emphasized ? TOOLTIP_TEXT : TOOLTIP_TEXT_VALUE, fontWeight: r.emphasized ? 600 : 400 }}>
               {r.value}
             </span>
             {r.subValue ? (
-              <span className="mono" style={{ color: "#64748b", fontWeight: 400 }}>{r.subValue}</span>
+              <span className="mono" style={{ color: "var(--chart-tooltip-text-faint, #64748b)", fontWeight: 400 }}>{r.subValue}</span>
             ) : null}
           </li>
         ))}
@@ -327,7 +350,7 @@ export type AppTooltipSpec = {
   horizontalGuide?: boolean;
 };
 
-export const DEFAULT_TOOLTIP_CURSOR = { stroke: "rgba(148, 163, 184, 0.45)", strokeWidth: 1 } as const;
+export const DEFAULT_TOOLTIP_CURSOR = { stroke: "var(--chart-cursor, rgba(148, 163, 184, 0.45))", strokeWidth: 1 } as const;
 
 function coerceRowValue(raw: unknown): number {
   if (typeof raw === "number") return raw;

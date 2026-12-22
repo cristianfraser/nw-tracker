@@ -18,7 +18,13 @@ const RANGE_LABEL_KEYS: Record<ExpensesSpentRange, string> = {
 };
 
 /** A day's heat level as the strip's opacity (0 draws nothing). */
-const LEVEL_OPACITY = [0, 0.25, 0.45, 0.7, 1] as const;
+const LEVEL_OPACITY = [
+  0,
+  "var(--chart-heat-1, 0.25)",
+  "var(--chart-heat-2, 0.45)",
+  "var(--chart-heat-3, 0.7)",
+  "var(--chart-heat-4, 1)",
+] as const;
 
 /**
  * The month-to-date chart: each month climbs from 0, stacked by category (the server's running
@@ -157,7 +163,7 @@ export function ExpensesSpentChart({
       <div className={styles.plot}>
       <div className={styles.chartBox}>
         <svg
-          className={styles.chartSvg}
+          className={`chart-svg ${styles.chartSvg}`}
           viewBox={`0 0 ${W} ${H}`}
           preserveAspectRatio="none"
           role="img"
@@ -175,9 +181,10 @@ export function ExpensesSpentChart({
           {geometry?.bands.map((b) => (
             <polygon
               key={b.key}
+              className="chart-mark"
               points={b.points}
               fill={colorBySlug.get(b.slug) ?? "var(--muted)"}
-              fillOpacity={selectedCategory == null ? 0.55 : b.slug === selectedCategory ? 0.9 : 0.12}
+              fillOpacity={selectedCategory == null ? "var(--chart-area-opacity, 0.55)" : b.slug === selectedCategory ? 0.9 : 0.12}
               stroke="none"
             />
           ))}

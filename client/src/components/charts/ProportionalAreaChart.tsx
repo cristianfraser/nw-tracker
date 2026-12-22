@@ -17,6 +17,7 @@ import { ChartEmptyState } from "./ChartEmptyState";
 import { loadableClass } from "../ui/Loadable";
 import { othersBandFooter } from "./othersBandFooter";
 import type { ProportionalSeriesBlockDto, ProportionalSeriesLineDto } from "../../types";
+import { CHART_TICK_LINE_STROKE, chartGridProps, chartLegendProps } from "../../chartTheme";
 
 const Y_TICKS = [0, 0.25, 0.5, 0.75, 1];
 /** One shared empty list, so a missing block does not hand the memos a fresh array every render. */
@@ -121,7 +122,7 @@ export function ProportionalAreaChart({
             footer: othersBandFooter(visibleSeries.map(({ line }) => line)),
             cursor: true,
           }}
-          grid={{ stroke: "rgba(148, 163, 184, 0.15)", opacity: 1 }}
+          grid={chartGridProps("rgba(148, 163, 184, 0.15)", 1)}
         >
           <XAxis
             dataKey="as_of_date"
@@ -129,7 +130,7 @@ export function ProportionalAreaChart({
             {...(xAxis.ticks ? { ticks: xAxis.ticks } : {})}
             tick={CHART_TICK_STYLE}
             axisLine={{ stroke: AXIS_LINE_STROKE }}
-            tickLine={{ stroke: AXIS_LINE_STROKE }}
+            tickLine={{ stroke: CHART_TICK_LINE_STROKE }}
             tickFormatter={(d: string) => xAxis.formatTick(String(d))}
           />
           <YAxis
@@ -138,14 +139,13 @@ export function ProportionalAreaChart({
             width={48}
             tick={CHART_TICK_STYLE}
             axisLine={{ stroke: AXIS_LINE_STROKE }}
-            tickLine={{ stroke: AXIS_LINE_STROKE }}
+            tickLine={{ stroke: CHART_TICK_LINE_STROKE }}
             tickFormatter={(v: number) => `${Math.round(v * 100)}%`}
           />
           {hideLegend ? null : (
             <Legend
               itemSorter={null}
-              wrapperStyle={{ fontSize: 12, color: "var(--muted, #94a3b8)", paddingTop: 8 }}
-              formatter={(value) => <span style={{ color: "var(--muted, #94a3b8)" }}>{value}</span>}
+              {...chartLegendProps()}
             />
           )}
           {visibleSeries.map(({ line: s, index }) => {

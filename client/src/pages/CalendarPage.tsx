@@ -25,6 +25,7 @@ import { useHeldCalendar } from "../queries/hooks";
 import type { CalendarDayDto, CalendarEventDto, CalendarMonthDto, CalendarRangeDto } from "../types";
 import styles from "./CalendarPage.module.css";
 import { Tooltip } from "../components/ui/Tooltip";
+import { entityCss } from "../chartTheme";
 
 /** The months asked at once: the current one and the two after it. */
 const FIRST_MONTHS = 3;
@@ -53,7 +54,7 @@ function EventMark({ event, inCell = false }: { event: CalendarEventDto; inCell?
   // No colour from the server: a salary reads in the income page's salary colour, money in white, the rest neutral.
   const color =
     event.color_rgb != null
-      ? `rgb(${event.color_rgb})`
+      ? entityCss(event.color_rgb)
       : event.kind === "salary"
         ? incomeKindColor("salary")
         : event.direction === "in"

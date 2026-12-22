@@ -22,6 +22,7 @@ import {
 } from "./chartLayout";
 import { UNDER_SERIES_Z_INDEX } from "./chartZIndex";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
+import { CHART_TICK_LINE_STROKE, chartLegendProps, seriesTotalColor, useChartTheme } from "../../chartTheme";
 
 const BAR_MAX_SIZE = 22;
 
@@ -56,6 +57,7 @@ export function DepositsByCategoryChart({
   displayUnit: DisplayUnit;
   loading?: boolean;
 }) {
+  useChartTheme(); // the axis gutter and tick sizes follow the theme
   const { t } = useTranslation();
   const compactAxis = useIsNarrowViewport();
   const densePoints = points;
@@ -119,7 +121,7 @@ export function DepositsByCategoryChart({
               {...(xAxis.ticks ? { ticks: xAxis.ticks } : {})}
               tick={CHART_TICK_STYLE}
               axisLine={{ stroke: AXIS_LINE_STROKE }}
-              tickLine={{ stroke: AXIS_LINE_STROKE }}
+              tickLine={{ stroke: CHART_TICK_LINE_STROKE }}
               tickFormatter={(d: string) => xAxis.formatTick(String(d))}
             />
             <YAxis
@@ -129,8 +131,7 @@ export function DepositsByCategoryChart({
             />
             <Legend
               itemSorter={null}
-              wrapperStyle={{ fontSize: 12, color: "var(--muted, #94a3b8)", paddingTop: 8 }}
-              formatter={(value) => <span style={{ color: "var(--muted, #94a3b8)" }}>{value}</span>}
+              {...chartLegendProps()}
             />
             {CATEGORY_BAR.map((b) => (
               <Bar
@@ -145,7 +146,7 @@ export function DepositsByCategoryChart({
               type="monotone"
               dataKey="total"
               name={t("deposits.chartTotal")}
-              stroke="#e2e8f0"
+              stroke={seriesTotalColor("#e2e8f0")}
               strokeWidth={2}
               dot={false}
             />

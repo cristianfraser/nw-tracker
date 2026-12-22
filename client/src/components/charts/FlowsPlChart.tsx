@@ -22,6 +22,7 @@ import {
 import { UNDER_SERIES_Z_INDEX } from "./chartZIndex";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 import { FLOWS_PL_BUCKET_SERIES, FLOWS_PL_TOTAL_COLOR } from "../flows/flowsPlBuckets";
+import { CHART_TICK_LINE_STROKE, chartLegendProps, useChartTheme } from "../../chartTheme";
 
 const BAR_MAX_SIZE = 22;
 
@@ -43,6 +44,7 @@ export function FlowsPlChart({
   displayUnit: DisplayUnit;
   loading?: boolean;
 }) {
+  useChartTheme(); // the axis gutter and tick sizes follow the theme
   const { t } = useTranslation();
   const compactAxis = useIsNarrowViewport();
 
@@ -100,7 +102,7 @@ export function FlowsPlChart({
               {...(xAxis.ticks ? { ticks: xAxis.ticks } : {})}
               tick={CHART_TICK_STYLE}
               axisLine={{ stroke: AXIS_LINE_STROKE }}
-              tickLine={{ stroke: AXIS_LINE_STROKE }}
+              tickLine={{ stroke: CHART_TICK_LINE_STROKE }}
               tickFormatter={(d: string) => xAxis.formatTick(String(d))}
             />
             <YAxis
@@ -110,8 +112,7 @@ export function FlowsPlChart({
             />
             <Legend
               itemSorter={null}
-              wrapperStyle={{ fontSize: 12, color: "var(--muted, #94a3b8)", paddingTop: 8 }}
-              formatter={(value) => <span style={{ color: "var(--muted, #94a3b8)" }}>{value}</span>}
+              {...chartLegendProps()}
             />
             {PL_CHART_BUCKETS.map((b) => (
               <Bar

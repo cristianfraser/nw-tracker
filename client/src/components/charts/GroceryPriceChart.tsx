@@ -1,5 +1,6 @@
 import { CartesianGrid, Line, XAxis, YAxis } from "recharts";
 import { AppLineChart } from "./AppLineChart";
+import { CHART_TICK_TEXT_FILL, chartGridProps } from "../../chartTheme";
 
 /** A product's price per purchase day (the groceries page), on the axis the page built. */
 export function GroceryPriceChart({
@@ -19,10 +20,10 @@ export function GroceryPriceChart({
         formatLabel: (l) => String(l),
       }}
     >
-      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-      <XAxis dataKey="date" tick={{ fill: "var(--muted)", fontSize: 10 }} minTickGap={24} />
+      <CartesianGrid {...chartGridProps("var(--border)", 1)} />
+      <XAxis dataKey="date" tick={{ fill: CHART_TICK_TEXT_FILL, fontSize: 10 }} minTickGap={24} />
       <YAxis
-        tick={{ fill: "var(--muted)", fontSize: 10 }}
+        tick={{ fill: CHART_TICK_TEXT_FILL, fontSize: 10 }}
         width={52}
         tickFormatter={(v: number) => formatPrice(v)}
         domain={yScale.domain}

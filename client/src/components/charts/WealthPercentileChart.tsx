@@ -1,6 +1,7 @@
 import { CartesianGrid, Line, XAxis, YAxis } from "recharts";
 import { formatGroupedDecimal } from "../../format";
 import { AppLineChart } from "./AppLineChart";
+import { CHART_TICK_TEXT_FILL, chartGridProps } from "../../chartTheme";
 
 export type WealthPercentileChartLine = {
   dataKey: string;
@@ -33,8 +34,8 @@ export function WealthPercentileChart({
         formatLabel: (l) => String(l),
       }}
     >
-      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-      <XAxis dataKey="year" tick={{ fill: "var(--muted)", fontSize: 10 }} minTickGap={20} />
+      <CartesianGrid {...chartGridProps("var(--border)", 1)} />
+      <XAxis dataKey="year" tick={{ fill: CHART_TICK_TEXT_FILL, fontSize: 10 }} minTickGap={20} />
       {logAxis != null ? (
         <YAxis
           scale="log"
@@ -46,11 +47,11 @@ export function WealthPercentileChart({
             const p = 100 - v;
             return formatGroupedDecimal(p, Number.isInteger(p) ? 0 : 1);
           }}
-          tick={{ fill: "var(--muted)", fontSize: 10 }}
+          tick={{ fill: CHART_TICK_TEXT_FILL, fontSize: 10 }}
           width={34}
         />
       ) : (
-        <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tick={{ fill: "var(--muted)", fontSize: 10 }} width={30} />
+        <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tick={{ fill: CHART_TICK_TEXT_FILL, fontSize: 10 }} width={30} />
       )}
       {lines.map((l) => (
         <Line

@@ -217,6 +217,14 @@
   --font-mono: "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, monospace;
   /* Text: the page's font (also a short amount's unit letter, apart from its mono digits). */
   --font-sans: "DM Sans", "DM Sans Fallback", system-ui, sans-serif;
+  /* Charts: the values with one default for every chart; the paints are hooks (the contract below).
+     The last three are traits `chartTheme.tsx` reads: `smooth | linear | step`, `on | off`, and
+     where the floating tooltip sits (`follow`). */
+  --chart-font: var(--font-figures);
+  --chart-rendering: auto;
+  --chart-curve: smooth;
+  --chart-animation: on;
+  --chart-tooltip-placement: follow;
   font-family: var(--font-sans);
   font-weight: 400;
   background-color: var(--bg);
@@ -284,6 +292,20 @@
  *   scrollbars  --scrollbar-thumb --scrollbar-track (both, or the browser's own)
  *   ingest run  --sunken-bg --sunken-line --code-bg --code-text --text-soft --text-faint --line-faint
  *   other       --bar-text (the upcoming ruler's bar names) --pill-clear-base
+ *   charts      --chart-bg --chart-frame (a border) --chart-axis --chart-tick --chart-tick-text --chart-label
+ *               --chart-grid --chart-grid-dash --chart-grid-opacity --chart-grid-vertical (a `display`)
+ *               --chart-cursor --chart-ref-line --chart-band-bg --series-total
+ *               marks: --chart-mark-stroke --chart-mark-stroke-width --chart-area-opacity --chart-area-edge
+ *               (a `display`) --chart-line-width --chart-dot-fill --chart-dot-ring --chart-dot-stroke-width
+ *               --chart-stripe-a --chart-stripe-b (yearly area fills) --chart-spark-area
+ *               --chart-heat-1 .. --chart-heat-4 (opacities)
+ *               text: --chart-font-size --chart-font-size-sm (px)
+ *               legend: --chart-legend-text --chart-legend-text-strong --chart-legend-font-size
+ *               --chart-legend-bg --chart-legend-border --chart-swatch-border --chart-swatch-radius
+ *               tooltip: --chart-tooltip-bg --chart-tooltip-border --chart-tooltip-radius --chart-tooltip-text
+ *               --chart-tooltip-text-muted --chart-tooltip-text-value --chart-tooltip-text-faint
+ *               --chart-tooltip-divider --chart-tooltip-font-size --chart-tooltip-shadow
+ *               treemap: --treemap-gap (beside --treemap-* above)
  * The library's skin hooks follow the app's (below); unset, they stay unset.
  */
 :root {

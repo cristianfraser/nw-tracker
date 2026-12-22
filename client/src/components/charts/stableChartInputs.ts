@@ -4,6 +4,7 @@ import { Children, Fragment, cloneElement, isValidElement, useRef, type ReactEle
 import { Area, Bar, Legend, Line, Scatter, XAxis, YAxis } from "recharts";
 import { useStructuralValue } from "../../useStructuralValue";
 import { CHART_TWEEN_MS, type EntrancePhase } from "./chartEntrance";
+import { chartFontSize, getChartTheme, type ChartTheme } from "../../chartTheme";
 
 /**
  * How long after a change of shape the series may animate (ms): longer than any series' animation
@@ -34,6 +35,10 @@ type SeriesProps = {
   animationDuration?: number;
   onAnimationStart?: () => void;
   onAnimationEnd?: () => void;
+  type?: unknown;
+  stroke?: unknown;
+  strokeWidth?: number;
+  fillOpacity?: number | string;
 };
 
 /** A `<Legend>`'s props kept across renders: equal objects shared, functions forwarded. */
@@ -165,8 +170,9 @@ export function useStableChartInputs<D>(
   // can at worst open the window early or remount one series without its tween.
   // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   if (shape.current.key !== key) shape.current = { key, until: now + ANIMATION_WINDOW_MS };
-  const reducedMotion = prefersReducedMotion();
-  const animate = !reducedMotion && now < shape.current.until;
+  const theme = getChartTheme();
+  const still = prefersReducedMotion() || !theme.animation;
+  const animate = !still && now < shape.current.until;
   // A series switched to still while its animation is running (an animation can outlast the
   // window, e.g. one first drawn in a hidden tab) gets a new key and remounts with no animation
   // state, so it cannot stay "animating". Only those: a remounted Line has not measured its path
@@ -216,7 +222,7 @@ export function useStableChartInputs<D>(
       onAnimationEnd: slot.end,
     };
     if (props.animationDuration == null) next.animationDuration = tweenMsFor(el.type);
-    if (props.isAnimationActive === false || reducedMotion) {
+    if (props.isAnimationActive === false || still) {
       next.isAnimationActive = false;
     } else if (isBar && (entrance.phase === "running" || (slot.entranceGrow && slot.running))) {
       // The entrance's grow, and its last frames after the entrance's own end (a timer, while the
@@ -229,7 +235,7 @@ export function useStableChartInputs<D>(
       slot.entranceGrow = false;
       if (entrance.phase !== "done" || !animate) next.isAnimationActive = false;
     }
-    return cloneElement(el as ReactElement<SeriesProps>, next);
+    return cloneElement(el as ReactElement<SeriesProps>, { ...next, ...themedSeriesProps(el.type, props, theme) });
   };
 
   const seen = new Map<string, number>();
@@ -262,9 +268,10 @@ export function useStableChartInputs<D>(
       slot.forwarder = null;
       slot.signature = null;
     }
+    // After sharing: the override is read each render, never kept in the slot.
     slot.props = next;
     slots.current.set(slotKey, slot);
-    return cloneElement(el, next);
+    return cloneElement(el, themedTick(next, theme));
   };
 
   const legendsSeen = { n: 0 };
@@ -307,6 +314,27 @@ export function useStableChartInputs<D>(
     });
 
   return { data: stableData, children: map(children), hasValues };
+}
+
+const SMOOTH_CURVES = new Set(["monotone", "monotoneX", "natural"]);
+
+/** What the theme overrides on a series: its curve, its line width, an area's opacity. */
+function themedSeriesProps(type: unknown, props: SeriesProps, theme: ChartTheme): Partial<SeriesProps> {
+  const over: Partial<SeriesProps> = {};
+  if (theme.curve !== "smooth" && typeof props.type === "string" && SMOOTH_CURVES.has(props.type)) {
+    over.type = theme.curve === "step" ? "step" : "linear";
+  }
+  // A `transparent` line is a hover target, as wide as it needs to be.
+  if (theme.lineWidth != null && type === Line && props.stroke !== "transparent") over.strokeWidth = theme.lineWidth;
+  if (theme.areaOpacity != null && type === Area) over.fillOpacity = theme.areaOpacity;
+  return over;
+}
+
+function themedTick(axis: Record<string, unknown>, theme: ChartTheme): Record<string, unknown> {
+  const tick = axis.tick as { fontSize?: unknown } | undefined;
+  if (typeof tick?.fontSize !== "number") return axis;
+  const fontSize = chartFontSize(tick.fontSize, theme);
+  return fontSize === tick.fontSize ? axis : { ...axis, tick: { ...tick, fontSize } };
 }
 
 function isSeries(type: unknown): boolean {

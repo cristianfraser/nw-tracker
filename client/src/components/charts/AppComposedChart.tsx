@@ -1,6 +1,6 @@
 import { useId, useMemo, type ComponentProps, type ReactNode } from "react";
 import { CartesianGrid, ComposedChart } from "recharts";
-import { AlternatingXBands } from "./chartBands";
+import { AlternatingXBands, PlotAreaBox } from "./chartBands";
 import { hasBandableBarGroups } from "./chartBandEdges";
 import { RECHARTS_MONEY_CHART_MARGIN } from "./chartLayout";
 import { appTooltipElement, type AppTooltipSpec } from "./ChartTooltip";
@@ -11,6 +11,7 @@ import { CHART_ENTRANCE_MS, ChartEntranceClockContext, entranceFrameProps } from
 import { useChartStyle } from "./chartStyle";
 import { RoughChartDefs, roughGrainFilterId, roughGridProps, roughModeFor, roughSeed } from "./roughShapes";
 import { RoughAxisLines, injectRoughShapes, roughAxisSides, useRoughShapeCache } from "./roughChartInjection";
+import { chartGridProps, useChartTheme } from "../../chartTheme";
 
 /** Side-by-side bars drawn per category, and what the wrapper needs to space them. */
 export type AppBarGroup = {
@@ -82,6 +83,7 @@ function SizedAppComposedChart({
   ...rest
 }: Omit<AppComposedChartProps, "entranceMs" | "animationKey"> & { width: number; height: number }) {
   const gridProps = grid === false ? null : grid === true ? {} : grid;
+  const { plotBox } = useChartTheme();
   const rough = roughModeFor(useChartStyle());
   const grainFilterId = roughGrainFilterId(useId());
   const roughShapes = useRoughShapeCache(rough, grainFilterId);
@@ -108,13 +110,12 @@ function SizedAppComposedChart({
       : null;
   return (
     <ComposedChart margin={chartMargin} {...spacing} {...rest} data={data} width={width} height={height}>
+      {plotBox ? <PlotAreaBox /> : null}
       {/* Its own layer under the grid and every series. */}
       {groupedBars ? <AlternatingXBands /> : null}
       {gridProps ? (
         <CartesianGrid
-          strokeDasharray="3 3"
-          stroke="#334155"
-          opacity={0.35}
+          {...chartGridProps("#334155", 0.35)}
           vertical={!groupedBars}
           {...gridProps}
           {...((rough?.extras

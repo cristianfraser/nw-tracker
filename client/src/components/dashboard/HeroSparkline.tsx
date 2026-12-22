@@ -31,7 +31,7 @@ export function HeroSparkline() {
   const windowName = t(`dashboard.hero.windows.${win}`);
   return (
     <div className={loadableClass(q.loading, styles.root)}>
-      <svg className={styles.spark} viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} preserveAspectRatio="none" aria-hidden="true">
+      <svg className={`chart-svg ${styles.spark}`} viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} preserveAspectRatio="none" aria-hidden="true">
         {paths ? (
           <>
             <path d={paths.area} className={styles.area} />

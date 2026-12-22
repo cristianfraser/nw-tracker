@@ -10,7 +10,7 @@
   padding-bottom: var(--space-5);
   font-size: var(--font-size-card-label);
   line-height: var(--line-height-135);
-  color: var(--muted, #94a3b8);
+  color: var(--chart-legend-text, var(--muted, #94a3b8));
 }
 
 .legendSwatch {
@@ -22,5 +22,5 @@
 }
 
 .legendNameHighlighted {
-  color: #f1f5f9;
+  color: var(--chart-legend-text-strong, #f1f5f9);
 }
