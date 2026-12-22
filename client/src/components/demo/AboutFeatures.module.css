@@ -167,3 +167,16 @@
 :global([data-about="window"]) .go i {
   transform: none;
 }
+
+/* No hover: a filled cell would paint over its neighbours' lines. */
+:global([data-about="window"]) .feature:hover {
+  background: none;
+}
+
+:global([data-about="window"]) .feature:hover .go {
+  color: var(--link);
+}
+
+:global([data-about="window"]) .feature:hover .go i {
+  transform: none;
+}
