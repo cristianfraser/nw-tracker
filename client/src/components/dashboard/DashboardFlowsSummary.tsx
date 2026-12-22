@@ -130,13 +130,6 @@ export const DashboardFlowsPeriods = memo(function DashboardFlowsPeriods({ displ
   const [trailingMonths, setTrailingMonths] = usePersistedPref(TRAILING_WINDOW_PREF_KEY, parseTrailingMonths, String);
   const trailingRow = recent?.trailing.find((w) => w.months === trailingMonths)?.row ?? ZERO_ROW;
 
-  // One fixed choice: a disabled select, so both columns are headed alike.
-  const currentSelect = (
-    <select className={styles.periodSelect} disabled aria-label={t("dashboard.flows.currentMonth")}>
-      <option>{t("dashboard.flows.currentMonth")}</option>
-    </select>
-  );
-
   const trailingSelect = (
     <select
       data-track="trailing-months"
@@ -154,7 +147,7 @@ export const DashboardFlowsPeriods = memo(function DashboardFlowsPeriods({ displ
   );
 
   const periods = [
-    { key: "current", title: currentSelect, row: recent?.current_month ?? ZERO_ROW, marksEstimates: true },
+    { key: "current", title: t("dashboard.flows.currentMonth"), row: recent?.current_month ?? ZERO_ROW, marksEstimates: true },
     { key: "trailing", title: trailingSelect, row: trailingRow, marksEstimates: false },
   ] as const;
 
