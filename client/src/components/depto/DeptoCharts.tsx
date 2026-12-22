@@ -22,6 +22,7 @@ import { axisCompact, loanWholeBare, monthTickLabel, signOf, signedMoney } from 
 import styles from "./Depto.module.css";
 import { formatMoney, formatCurrency } from "../../format";
 import { HAND_AXIS_STROKE, HAND_GRID_STROKE, handGridDash } from "../../chartTheme";
+import { PlotFrame } from "../charts/PlotFrame";
 
 /**
  * The property and mortgage pages' charts, drawn as plain SVG at the size of their box (measured):
@@ -134,6 +135,7 @@ export function ValueChart({
   }
   return (
     <g>
+      <PlotFrame x={ml} y={mt} width={w - ml - mr} height={h - mt - mb} />
       {axis.ticks.map((t, i) => (
         <g key={t}>
           <line
@@ -298,6 +300,7 @@ export function PlChart({
   const linePts = lineVals.map((v, i) => [cx(i), yLine(v)] as const);
   return (
     <g>
+      <PlotFrame x={ml} y={mt} width={w - ml - mr} height={h - mt - mb} />
       <line x1={ml} x2={w - mr} y1={zero} y2={zero} stroke={HAND_AXIS_STROKE} />
       {bands.map((yr, k) => {
         if (yr.first < 0 || yr.last >= points.length || yr.first > yr.last) throw new Error(`depto P/L: band ${yr.label} is outside the chart`);
@@ -308,7 +311,7 @@ export function PlChart({
         const room = x1 - x0 - 8 - textW(yr.label) - 6;
         return (
           <g key={yr.label}>
-            {k > 0 ? <line x1={x0} x2={x0} y1={12} y2={h - mb} stroke={HAND_GRID_STROKE} /> : null}
+            {k > 0 ? <line className="chart-grid-vertical" x1={x0} x2={x0} y1={12} y2={h - mb} stroke={HAND_GRID_STROKE} /> : null}
             {x1 - x0 - 8 >= textW(yr.label) ? (
               <text x={x0 + 4} y={18} className={styles.year}>
                 {yr.label}
@@ -408,6 +411,7 @@ export function CostChart({ cost, unit, w, h }: { cost: Omit<DeptoCostBandDto, "
   );
   return (
     <g>
+      <PlotFrame x={ml} y={mt} width={w - ml - mr} height={h - mt - mb} />
       {inWindow.length ? (
         <rect
           x={ml + slot * inWindow[0]!}
@@ -542,8 +546,9 @@ export function BalanceChart({
   const years = yearLines(d0, d1);
   return (
     <g>
+      <PlotFrame x={ml} y={mt} width={w - ml - mr} height={h - mt - mb} />
       {years.map((yl) => (
-        <line key={yl.year} x1={x(yl.day)} x2={x(yl.day)} y1={mt} y2={h - mb} stroke={HAND_GRID_STROKE} />
+        <line className="chart-grid-vertical" key={yl.year} x1={x(yl.day)} x2={x(yl.day)} y1={mt} y2={h - mb} stroke={HAND_GRID_STROKE} />
       ))}
       <polygon points={pointsAttr(area)} className="chart-mark" style={{ fill: TONE_FILL.neg }} fillOpacity="var(--chart-area-opacity, 0.09)" />
       {midTicks.map((t) => (
@@ -635,9 +640,10 @@ export function ProjectionChart({
   ];
   return (
     <g>
+      <PlotFrame x={ml} y={mt} width={w - ml - mr} height={h - mt - mb} />
       {years.map((yl) => (
         <g key={yl.year}>
-          <line x1={x(yl.day)} x2={x(yl.day)} y1={mt} y2={h - mb} stroke={HAND_GRID_STROKE} />
+          <line className="chart-grid-vertical" x1={x(yl.day)} x2={x(yl.day)} y1={mt} y2={h - mb} stroke={HAND_GRID_STROKE} />
           <text x={x(yl.day) + 3} y={h - 6}>
             {yl.year}
           </text>

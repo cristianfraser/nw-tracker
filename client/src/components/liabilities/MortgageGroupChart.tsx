@@ -1,3 +1,4 @@
+import { PlotFrame } from "../charts/PlotFrame";
 import { buildNiceYAxis } from "../charts/chartLayout";
 import { dayNumber, linear, pointsAttr, stepPoints } from "../depto/deptoChartLayout";
 import { axisCompact, signedMoney } from "../depto/deptoFormat";
@@ -81,6 +82,7 @@ export function MortgageGroupChart({ glance, w, h }: { glance: MortgageGroupGlan
 
   return (
     <g>
+      <PlotFrame x={ml} y={mt} width={w - ml - mr} height={h - mt - mb} />
       {years.map((yl) => (
         <line key={yl.year} x1={x(yl.day)} x2={x(yl.day)} y1={mt} y2={h - mb} stroke={HAND_GRID_STROKE} />
       ))}

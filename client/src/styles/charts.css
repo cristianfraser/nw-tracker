@@ -104,7 +104,8 @@
   stroke: var(--chart-tick, #666);
 }
 
-.recharts-wrapper :where(.recharts-cartesian-grid-vertical) {
+.recharts-wrapper :where(.recharts-cartesian-grid-vertical),
+.chart-svg .chart-grid-vertical {
   display: var(--chart-grid-vertical, inline);
 }
 

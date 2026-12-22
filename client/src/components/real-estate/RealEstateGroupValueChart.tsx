@@ -1,3 +1,4 @@
+import { PlotFrame } from "../charts/PlotFrame";
 import { buildNiceYAxis } from "../charts/chartLayout";
 import { dayNumber, linear, monthTicks, pointsAttr, spreadLabels } from "../depto/deptoChartLayout";
 import { axisCompact, monthTickLabel } from "../depto/deptoFormat";
@@ -67,6 +68,7 @@ export function RealEstateGroupValueChart({ summed, unit, w, h }: { summed: Real
   const ticks = monthTicks(months, (w - ml - mr) / Math.max(1, n - 1), 56);
   return (
     <g>
+      <PlotFrame x={ml} y={mt} width={w - ml - mr} height={h - mt - mb} />
       {axis.ticks.map((t, i) => (
         <g key={t}>
           <line x1={ml} x2={w - mr} y1={y(t)} y2={y(t)} stroke={HAND_GRID_STROKE} strokeDasharray={t === 0 ? undefined : handGridDash("2 4")} />
