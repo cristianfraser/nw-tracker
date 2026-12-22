@@ -300,7 +300,8 @@
  *               --ticker-step-px every --ticker-step-ms; --ticker-drop-frame holds a step and doubles
  *               the next, --ticker-glitch-nudge / -missing put it a pixel off or blank for
  *               --ticker-glitch-frame-ms. Each of the three is `off` or `<min> <max>` seconds, the
- *               random wait on its own timer
+ *               random wait on its own timer. The phone's clock line, when it scrolls, takes the same
+ *               steps and none of the hiccups
  *   clocks      --clock-face (a trait, read by code: `smooth` | `pixel`, a sunken well on the
  *               dashboard row and a ring on the phone line, drawn pixel by pixel); pixel only:
  *               --clock-pixel-ink --clock-pixel-minor --clock-well-bg --clock-well-shadow; a closed

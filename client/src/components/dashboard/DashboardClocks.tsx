@@ -9,6 +9,7 @@ import { pixelClockFace, pixelPath, useClockFaceStyle, type PixelFaceKind } from
 import type { DashboardClockDto } from "../../types";
 import { useMinuteNow } from "../../useMinuteNow";
 import { AppMarquee, MarqueeSlot, useInSpareMarqueeCopy } from "../layout/AppMarquee";
+import { usePlainStepping } from "../layout/tickerSchedule";
 import { Tooltip } from "../ui/Tooltip";
 import styles from "./DashboardClocks.module.css";
 
@@ -56,15 +57,16 @@ export function DashboardClocks({ variant }: { variant: "row" | "line" }) {
 
 /**
  * The phone's clock line: each clock its own width, spread evenly over the line, while they all fit
- * with at least a gap around each; else a marquee (slower
- * than the market ticker above it). The choice is made before paint from a hidden set of the
- * clocks at their widest («00:00», the same width as any time in the monospace digits), so a minute
- * tick never changes it; only the line's width or the clocks do. Under reduced motion the marquee
- * stands still and scrolls by hand (`AppMarquee`).
+ * with at least a gap around each; else a marquee (slower than the market ticker above it; a theme
+ * with a stepped ticker moves this one by the same steps, without its hiccups). The choice is made
+ * before paint from a hidden set of the clocks at their widest («00:00», the same width as any time
+ * in the monospace digits), so a minute tick never changes it; only the line's width or the clocks
+ * do. Under reduced motion the marquee stands still and scrolls by hand (`AppMarquee`).
  */
 function ClockLine({ clocks, now }: { clocks: DashboardClockDto[]; now: Date }) {
   const { t } = useTranslation();
   const { clockFormat } = useDisplayPreferences();
+  const stepping = usePlainStepping();
   const lineRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const [fits, setFits] = useState(true);
@@ -104,7 +106,7 @@ function ClockLine({ clocks, now }: { clocks: DashboardClockDto[]; now: Date }) 
           ))}
         </ul>
       ) : (
-        <AppMarquee speed={CLOCK_MARQUEE_SPEED} className={styles.lineMarquee}>
+        <AppMarquee speed={CLOCK_MARQUEE_SPEED} stepping={stepping} className={styles.lineMarquee}>
           {clocks.map((c) => (
             <DashboardClock key={c.id} clock={c} now={now} kind="ring" as="span" />
           ))}
