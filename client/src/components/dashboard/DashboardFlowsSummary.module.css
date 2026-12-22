@@ -76,8 +76,8 @@
 :global(.cards.cards--list).upcoming {
   height: 9.5rem;
   align-content: start;
-  overflow-y: auto;
-  scrollbar-width: thin;
+  overflow-y: var(--scroll-list-y, auto);
+  scrollbar-width: var(--scroll-list-width, thin);
 }
 
 /* A loaded payload with nothing due draws one line, not two months: no box to keep. */

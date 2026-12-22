@@ -847,68 +847,120 @@
   width: 3px;
 }
 
-/* Scrollbars, where they take room (a mouse); a touch screen keeps its overlay ones. */
-@media (hover: hover) and (pointer: fine) {
-  :root[data-theme="win95"] ::-webkit-scrollbar,
-  :root[data-theme="win95"]::-webkit-scrollbar {
-    width: 16px;
-    height: 16px;
-  }
+/* Scrollbars, on a touch screen too, and there before there is anything to scroll: the page's, a
+   text box's and (`--scroll-list-y`) a list's. Firefox draws its own, coloured below. */
+:root[data-theme="win95"] {
+  --scroll-list-y: scroll;
+  --scroll-list-width: auto;
+}
 
-  :root[data-theme="win95"] ::-webkit-scrollbar-track,
-  :root[data-theme="win95"]::-webkit-scrollbar-track {
-    background: var(--w95-checked);
-  }
+/* Not under an open dialog, whose scroll lock this would undo (ModalDrawer.module.css). */
+:root[data-theme="win95"]:not(:has(dialog:modal)),
+:root[data-theme="win95"] textarea {
+  overflow-y: scroll;
+}
 
-  :root[data-theme="win95"] ::-webkit-scrollbar-thumb,
-  :root[data-theme="win95"]::-webkit-scrollbar-thumb,
-  :root[data-theme="win95"] ::-webkit-scrollbar-corner,
-  :root[data-theme="win95"]::-webkit-scrollbar-corner {
-    background: var(--w95-face);
-  }
+:root[data-theme="win95"] ::-webkit-scrollbar,
+:root[data-theme="win95"]::-webkit-scrollbar {
+  width: 16px;
+  height: 16px;
+}
 
-  :root[data-theme="win95"] ::-webkit-scrollbar-thumb,
-  :root[data-theme="win95"]::-webkit-scrollbar-thumb {
-    box-shadow: var(--w95-window);
-  }
+:root[data-theme="win95"] ::-webkit-scrollbar-track,
+:root[data-theme="win95"]::-webkit-scrollbar-track {
+  background: var(--w95-checked);
+}
 
-  /* No `:root` here: Chrome drops a rule that joins it to a button's states (`:start`, `:decrement`). */
-  [data-theme="win95"] ::-webkit-scrollbar-button:vertical:start:decrement,
-  [data-theme="win95"]::-webkit-scrollbar-button:vertical:start:decrement {
-    display: block;
-    width: 16px;
-    height: 16px;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M4 9h7v-1h-1v-1h-1v-1h-1v-1h-1v1h-1v1h-1v1h-1z'/%3E%3C/svg%3E");
-  }
+:root[data-theme="win95"] ::-webkit-scrollbar-thumb,
+:root[data-theme="win95"]::-webkit-scrollbar-thumb,
+:root[data-theme="win95"] ::-webkit-scrollbar-corner,
+:root[data-theme="win95"]::-webkit-scrollbar-corner {
+  background: var(--w95-face);
+}
 
-  [data-theme="win95"] ::-webkit-scrollbar-button:vertical:end:increment,
-  [data-theme="win95"]::-webkit-scrollbar-button:vertical:end:increment {
-    display: block;
-    width: 16px;
-    height: 16px;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M4 6h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E");
-  }
+:root[data-theme="win95"] ::-webkit-scrollbar-thumb,
+:root[data-theme="win95"]::-webkit-scrollbar-thumb {
+  min-width: 16px;
+  min-height: 16px;
+  box-shadow: var(--w95-window);
+}
 
-  [data-theme="win95"] ::-webkit-scrollbar-button:horizontal:start:decrement,
-  [data-theme="win95"]::-webkit-scrollbar-button:horizontal:start:decrement {
-    display: block;
-    width: 16px;
-    height: 16px;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M9 4v7h-1v-1h-1v-1h-1v-1h-1v-1h1v-1h1v-1h1v-1z'/%3E%3C/svg%3E");
-  }
+/* No `:root` here: Chrome drops a rule that joins it to a button's states (`:start`, `:decrement`). */
+[data-theme="win95"] ::-webkit-scrollbar-button:vertical:start:decrement,
+[data-theme="win95"]::-webkit-scrollbar-button:vertical:start:decrement {
+  display: block;
+  width: 16px;
+  height: 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M4 9h7v-1h-1v-1h-1v-1h-1v-1h-1v1h-1v1h-1v1h-1z'/%3E%3C/svg%3E");
+}
 
-  [data-theme="win95"] ::-webkit-scrollbar-button:horizontal:end:increment,
-  [data-theme="win95"]::-webkit-scrollbar-button:horizontal:end:increment {
-    display: block;
-    width: 16px;
-    height: 16px;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M6 4v7h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1z'/%3E%3C/svg%3E");
-  }
+[data-theme="win95"] ::-webkit-scrollbar-button:vertical:end:increment,
+[data-theme="win95"]::-webkit-scrollbar-button:vertical:end:increment {
+  display: block;
+  width: 16px;
+  height: 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M4 6h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E");
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:horizontal:start:decrement,
+[data-theme="win95"]::-webkit-scrollbar-button:horizontal:start:decrement {
+  display: block;
+  width: 16px;
+  height: 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M9 4v7h-1v-1h-1v-1h-1v-1h-1v-1h1v-1h1v-1h1v-1z'/%3E%3C/svg%3E");
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:horizontal:end:increment,
+[data-theme="win95"]::-webkit-scrollbar-button:horizontal:end:increment {
+  display: block;
+  width: 16px;
+  height: 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M6 4v7h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1z'/%3E%3C/svg%3E");
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:vertical:start:decrement:active,
+[data-theme="win95"]::-webkit-scrollbar-button:vertical:start:decrement:active {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23000' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23dfdfdf' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23808080' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath transform='translate(1 1)' d='M4 9h7v-1h-1v-1h-1v-1h-1v-1h-1v1h-1v1h-1v1h-1z'/%3E%3C/svg%3E");
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:vertical:start:decrement:disabled,
+[data-theme="win95"]::-webkit-scrollbar-button:vertical:start:decrement:disabled {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath fill='%23fff' transform='translate(1 1)' d='M4 9h7v-1h-1v-1h-1v-1h-1v-1h-1v1h-1v1h-1v1h-1z'/%3E%3Cpath fill='%23808080' d='M4 9h7v-1h-1v-1h-1v-1h-1v-1h-1v1h-1v1h-1v1h-1z'/%3E%3C/svg%3E");
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:vertical:end:increment:active,
+[data-theme="win95"]::-webkit-scrollbar-button:vertical:end:increment:active {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23000' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23dfdfdf' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23808080' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath transform='translate(1 1)' d='M4 6h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E");
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:vertical:end:increment:disabled,
+[data-theme="win95"]::-webkit-scrollbar-button:vertical:end:increment:disabled {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath fill='%23fff' transform='translate(1 1)' d='M4 6h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3Cpath fill='%23808080' d='M4 6h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E");
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:horizontal:start:decrement:active,
+[data-theme="win95"]::-webkit-scrollbar-button:horizontal:start:decrement:active {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23000' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23dfdfdf' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23808080' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath transform='translate(1 1)' d='M9 4v7h-1v-1h-1v-1h-1v-1h-1v-1h1v-1h1v-1h1v-1z'/%3E%3C/svg%3E");
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:horizontal:start:decrement:disabled,
+[data-theme="win95"]::-webkit-scrollbar-button:horizontal:start:decrement:disabled {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath fill='%23fff' transform='translate(1 1)' d='M9 4v7h-1v-1h-1v-1h-1v-1h-1v-1h1v-1h1v-1h1v-1z'/%3E%3Cpath fill='%23808080' d='M9 4v7h-1v-1h-1v-1h-1v-1h-1v-1h1v-1h1v-1h1v-1z'/%3E%3C/svg%3E");
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:horizontal:end:increment:active,
+[data-theme="win95"]::-webkit-scrollbar-button:horizontal:end:increment:active {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23000' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23dfdfdf' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23808080' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath transform='translate(1 1)' d='M6 4v7h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1z'/%3E%3C/svg%3E");
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:horizontal:end:increment:disabled,
+[data-theme="win95"]::-webkit-scrollbar-button:horizontal:end:increment:disabled {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath fill='%23fff' transform='translate(1 1)' d='M6 4v7h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1z'/%3E%3Cpath fill='%23808080' d='M6 4v7h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1z'/%3E%3C/svg%3E");
 }
 
 @supports not selector(::-webkit-scrollbar) {
   :root[data-theme="win95"] {
-    --scrollbar-thumb: var(--w95-shade);
+    --scrollbar-thumb: var(--w95-face);
     --scrollbar-track: var(--w95-light);
   }
 }

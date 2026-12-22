@@ -32,7 +32,7 @@
   --sidebar-hideout-h: 2.1rem;
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow-y: var(--scroll-list-y, auto);
 }
 
 /* The display controls' hideout: the scroll area is always at least one view plus the hideout

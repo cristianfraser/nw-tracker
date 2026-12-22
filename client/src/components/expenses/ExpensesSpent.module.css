@@ -279,7 +279,7 @@ button.axisMonth:hover,
 .listScroll {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow-y: var(--scroll-list-y, auto);
 }
 
 @container (max-width: 760px) {

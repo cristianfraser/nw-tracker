@@ -100,7 +100,7 @@
 @media (max-width: 1439px) {
   .dashboard-rail-fill__scroll {
     max-height: 32rem;
-    overflow-y: auto;
+    overflow-y: var(--scroll-list-y, auto);
   }
 }
 
@@ -163,7 +163,7 @@
     flex: 1 1 0;
     min-height: 12rem;
     contain: size;
-    overflow-y: auto;
+    overflow-y: var(--scroll-list-y, auto);
   }
 
   /* Below the band of the main stack and the rail, the dashboard's tiles take the span of its
