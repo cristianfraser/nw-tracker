@@ -31,8 +31,9 @@ export default defineConfig({
   },
   build: {
     // Vite inlines a file under 4 kB into the stylesheet, which made every theme ship the others'
-    // small fonts. A font stays a file, fetched only when text uses it; `undefined` = the default.
-    assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
+    // small fonts. A font or a theme's image stays a file, fetched only when something draws it;
+    // `undefined` = the default.
+    assetsInlineLimit: (file) => (file.endsWith(".woff2") || file.includes("/assets/win95/") ? false : undefined),
   },
   preview: {
     port: 4173,

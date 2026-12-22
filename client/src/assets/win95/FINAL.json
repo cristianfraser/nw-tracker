@@ -1,0 +1,44 @@
+{
+  "values": {
+    "tLeftEar": 4,
+    "tRGap": 2,
+    "tRightEar": 1,
+    "nwUp": 0,
+    "nwDown": 1,
+    "earPushesW": true,
+    "nLegBottom": -1,
+    "nLegTop": 0,
+    "nLegLeft": 0,
+    "nLegRight": 1,
+    "tNotchLeft": false,
+    "tNotchRight": true
+  },
+  "size1x": {
+    "horizontal": [
+      123,
+      31
+    ],
+    "stacked": [
+      86,
+      61
+    ],
+    "icon": [
+      32,
+      32
+    ],
+    "ico": [
+      16,
+      32,
+      48
+    ]
+  },
+  "files": {
+    "horizontal@1x": "lockup-v2-bars-horizontal@1x.png",
+    "horizontal@2x": "lockup-v2-bars-horizontal@2x.png",
+    "horizontal@4x": "lockup-v2-bars-horizontal@4x.png",
+    "stacked@1x": "lockup-v2-bars-stacked@1x.png",
+    "stacked@2x": "lockup-v2-bars-stacked@2x.png",
+    "favicon": "v2-bars.ico",
+    "favicon-32": "v2-bars-32.png"
+  }
+}

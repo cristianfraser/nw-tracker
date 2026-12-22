@@ -14,12 +14,17 @@
 
 .brand a {
   display: inline-block;
-  color: var(--text);
+  /* A theme's logo replaces the text on screen: the text stays, in `--brand-text` (transparent). */
+  width: var(--brand-w, auto);
+  height: var(--brand-h, auto);
+  background: var(--brand-logo, none);
+  image-rendering: var(--brand-rendering, auto);
+  color: var(--brand-text, var(--text));
   text-decoration: none;
 }
 
 .brand a:hover {
-  color: var(--link, var(--accent));
+  color: var(--brand-text, var(--link, var(--accent)));
 }
 
 .nav {
@@ -252,4 +257,5 @@
 
 .row.rowActive {
   background: var(--sidebar-item-active-bg, color-mix(in srgb, var(--surface2) 70%, var(--sidebar-bg)));
+  box-shadow: var(--sidebar-item-active-shadow, none);
 }
