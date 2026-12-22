@@ -393,6 +393,9 @@ export interface TimeseriesBlock {
     level_currency?: DisplayUnitCode;
     /** The level's amount in `level_currency`; the client formats it as the line's name. */
     level_amount?: number;
+    /** An added reference line (not one of the app's own) and its row. */
+    custom?: boolean;
+    reference_id?: number;
   }[];
   points: Record<string, string | number | null>[];
   /** USD milestone levels (in the block's unit) for chart anchor dates (month/year prior period ends). */
@@ -443,6 +446,8 @@ export interface DashboardOverviewDailyPoint {
   /** USD milestone reference levels (`usd_50k`, …) in the request unit, same keys as the
    * monthly overview's reference lines. */
   [usdMilestoneKey: `usd_${string}`]: number | null;
+  /** The added reference lines' levels (`custom_ref_<id>`). */
+  [customReferenceKey: `custom_ref_${string}`]: number | null;
 }
 
 /** Daily net-worth series for the day period view (calendar-day grid, last point live). */

@@ -55,6 +55,7 @@ export type OverviewDailyPoint = {
   /** USD milestone reference levels (`usd_50k`, …): the US$ amount in the request unit on that
    * day (flat in USD), same keys as the monthly overview's reference lines. */
   [usdMilestoneKey: `usd_${string}`]: number | null;
+  [customReferenceKey: `custom_ref_${string}`]: number | null;
 };
 
 export type OverviewDailyPayload = {

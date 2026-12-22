@@ -9,6 +9,7 @@ import { registerCardLineKindFunction } from "./cardLineKindFunction.js";
 import { assertMovementFlowTriggerCurrent } from "./flows/flowTriggerCheck.js";
 import { ensureRetirementCountryAssetGroups, seedAssetGroups } from "./assetGroupSeed.js";
 import { seedMarketSessions } from "./marketCalendars/marketSessionsWrite.js";
+import { installChartReferenceLineTriggers } from "./migrationHooks/chartReferenceLineTriggers.js";
 import {
   SCHEMA_BASELINE_APPLIED_MIGRATIONS,
   SCHEMA_BASELINE_LAST_MIGRATION,
@@ -154,7 +155,9 @@ function execMigrationSql(dbi: DatabaseType, sql: string): void {
  * that keeps changing is copied into the hook, not imported. The hooks of the migrations squashed
  * into the schema baseline are gone with them.
  */
-const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {};
+const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
+  "471_chart_reference_lines.sql": installChartReferenceLineTriggers,
+};
 
 /**
  * Migrations that rebuild a table referenced by ON DELETE CASCADE children. With
