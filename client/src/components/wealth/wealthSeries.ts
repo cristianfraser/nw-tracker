@@ -30,7 +30,7 @@ export const BENCHMARK_STROKE: Record<WealthBenchmarkCountry, string> = {
 };
 
 /** The two Chile lines share one neutral hue so the benchmarks carry the colour. */
-export const CL_TOTAL_STROKE = "#ffffff";
+export const CL_TOTAL_STROKE = "var(--series-total, #ffffff)";
 export const CL_FINANCIAL_STROKE = "#94a3b8";
 
 /** «p96,7»: a percentile at the one decimal the page shows. */

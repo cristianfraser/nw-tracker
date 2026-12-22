@@ -238,7 +238,7 @@ button.axisMonth:hover,
 }
 
 .pillDim {
-  opacity: 0.45;
+  opacity: max(var(--dim-floor, 0), 0.45);
 }
 
 .dot {
@@ -373,7 +373,7 @@ button.axisMonth:hover,
 
 /* The older months (top row): dimmed, with half-height cells; full strength on hover or focus. */
 .calCompact {
-  opacity: 0.6;
+  opacity: max(var(--dim-floor, 0), 0.6);
   transition: opacity 0.15s ease;
 }
 
@@ -403,19 +403,19 @@ button.axisMonth:hover,
 
 .cell[data-level="3"] {
   background: color-mix(in srgb, var(--series-primary, var(--accent)) 62%, var(--surface));
-  color: var(--text);
+  color: var(--heat-strong-text, var(--text));
 }
 
 .cell[data-level="4"] {
   background: var(--series-primary, var(--accent));
-  color: var(--bg);
+  color: var(--heat-strong-text, var(--bg));
 }
 
 .cellFuture {
   border: 1px dashed var(--hairline);
   background: none;
   cursor: default;
-  opacity: 0.5;
+  opacity: max(var(--dim-floor, 0), 0.5);
 }
 
 .cellOn {
@@ -463,7 +463,7 @@ button.axisMonth:hover,
 }
 
 .stepButton:disabled {
-  opacity: 0.35;
+  opacity: max(var(--dim-floor, 0), 0.35);
   cursor: default;
 }
 
@@ -586,7 +586,7 @@ button.axisMonth:hover,
 }
 
 .rowDim td {
-  opacity: 0.4;
+  opacity: max(var(--dim-floor, 0), 0.4);
 }
 
 .cellButton {
@@ -664,7 +664,7 @@ button.axisMonth:hover,
 .basis {
   color: var(--muted);
   font-size: var(--font-size-caption);
-  opacity: 0.8;
+  opacity: max(var(--dim-floor, 0), 0.8);
   margin-right: auto;
 }
 

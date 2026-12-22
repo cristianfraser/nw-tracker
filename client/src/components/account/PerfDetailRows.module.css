@@ -13,6 +13,9 @@
   /* The dashboard panels' size (Flujos, Upcoming, Últimos gastos). */
   font-size: var(--font-size-card-meta);
   container-type: inline-size;
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
 }
 
 .row {
@@ -28,7 +31,7 @@
 }
 
 .dim {
-  opacity: 0.45;
+  opacity: max(var(--dim-floor, 0), 0.45);
 }
 
 .period,

@@ -124,7 +124,7 @@
 /* When the line happened, small and dim, in the figures' face. */
 .time {
   font-family: var(--font-figures);
-  font-size: 0.75em;
+  font-size: var(--font-size-em, 0.75em);
   line-height: var(--line-height-1);
   margin-bottom: -0.1em; /* the name's line box starts above its capitals */
   font-variant-numeric: tabular-nums;
@@ -154,7 +154,7 @@
 
 /* A finished job: dimmed until the feed is hovered. */
 .finished {
-  opacity: 0.5;
+  opacity: max(var(--dim-floor, 0), 0.5);
   transition: opacity 150ms ease;
 }
 
@@ -165,7 +165,7 @@
 .subject {
   margin-inline-start: 0.35em;
   font-family: var(--font-mono);
-  font-size: 0.85em;
+  font-size: var(--font-size-em, 0.85em);
   color: var(--muted);
 }
 

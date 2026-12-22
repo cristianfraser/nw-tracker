@@ -251,6 +251,6 @@ h4 {
   }
 
   :where(button:not(:disabled, [aria-expanded]):active) {
-    scale: 0.97;
+    scale: var(--press-scale, 0.97);
   }
 }

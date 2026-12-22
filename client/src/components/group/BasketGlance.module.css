@@ -19,7 +19,7 @@
 
 /* A member that holds nothing today. */
 .unheld {
-  opacity: 0.5;
+  opacity: max(var(--dim-floor, 0), 0.5);
 }
 
 .memberName {
@@ -48,7 +48,7 @@ a.memberName:hover {
   top: 0;
   height: 3px;
   background: var(--series-primary, var(--accent));
-  opacity: 0.8;
+  opacity: max(var(--dim-floor, 0), 0.8);
 }
 
 .memberShare,

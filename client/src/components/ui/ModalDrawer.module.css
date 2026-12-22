@@ -4,7 +4,7 @@
    class sizes it (`dialog.x` wins outright); the motion rules stay specific. A caller that sizes a
    responsive one scopes its size to the form it means (`.x[data-form="modal"]`). */
 .dialog {
-  padding: 0;
+  padding: var(--overlay-padding, 0);
   border: var(--overlay-border, 0);
   background: var(--overlay-bg);
   color: var(--text);
@@ -216,10 +216,11 @@
 .header {
   flex-shrink: 0;
   display: flex;
-  align-items: flex-start;
+  align-items: var(--overlay-title-align, flex-start);
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-5) var(--space-6) var(--space-3);
+  padding: var(--overlay-title-padding, var(--space-5) var(--space-6) var(--space-3));
+  background: var(--overlay-title-bg, none);
 }
 
 .title {
@@ -227,8 +228,8 @@
   font-size: var(--font-size-ui);
   font-weight: 600;
   line-height: var(--line-height-125);
-  --heading-color: var(--tile-title-color);
-  background: var(--tile-title-bg, transparent);
+  --heading-color: var(--overlay-title-text, var(--tile-title-color));
+  background: var(--overlay-title-bg, var(--tile-title-bg, transparent));
 }
 
 .titleRow {
@@ -240,7 +241,7 @@
 .subtitle {
   margin: var(--space-1) 0 0;
   font-size: var(--font-size-caption);
-  color: var(--muted);
+  color: var(--overlay-title-text, var(--muted));
 }
 
 .body {

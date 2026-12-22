@@ -173,7 +173,7 @@
   position: absolute;
   top: 18px;
   height: 4px;
-  opacity: 0.6;
+  opacity: max(var(--dim-floor, 0), 0.6);
 }
 
 .fillGain {
@@ -194,7 +194,7 @@
 }
 
 .tickHigh {
-  opacity: 0.8;
+  opacity: max(var(--dim-floor, 0), 0.8);
 }
 
 .tickNow {
@@ -337,7 +337,7 @@
 
 .seg_state_bonus {
   background: var(--state-bonus);
-  opacity: 0.75;
+  opacity: max(var(--dim-floor, 0), 0.75);
 }
 
 .seg_price {
@@ -357,7 +357,7 @@
   top: 0;
   margin-left: 0;
   background: var(--negative);
-  opacity: 0.85;
+  opacity: max(var(--dim-floor, 0), 0.85);
 }
 
 /* Net capital taken out (deposited < 0) covers the tail just before any loss: neutral, hatched — not a loss. */
@@ -491,7 +491,7 @@
   top: 0;
   height: 3px;
   background: var(--series-primary, var(--accent));
-  opacity: 0.8;
+  opacity: max(var(--dim-floor, 0), 0.8);
 }
 
 .basketBar i.basketBarOther {

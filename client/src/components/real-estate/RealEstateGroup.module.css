@@ -13,7 +13,9 @@
   grid-template-columns: minmax(6rem, 1.4fr) repeat(6, minmax(max-content, 1fr));
   column-gap: var(--space-7);
   margin: 0;
-  padding: 0;
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
   font-size: var(--font-size-caption);
   list-style: none;
 }

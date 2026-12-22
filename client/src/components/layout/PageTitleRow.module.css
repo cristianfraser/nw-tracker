@@ -40,6 +40,7 @@
 
 .value {
   font-size: var(--font-size-110);
+  line-height: var(--line-height-display, inherit);
   font-weight: 600;
 }
 

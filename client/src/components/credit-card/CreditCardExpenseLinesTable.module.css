@@ -6,6 +6,9 @@
 .list {
   container-type: inline-size;
   font-size: var(--font-size-prose);
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
 }
 
 .header {
@@ -374,8 +377,8 @@
 
 .amountSup {
   margin-left: 0.2em;
-  font-size: 0.7em;
-  opacity: 0.65;
+  font-size: var(--font-size-em, 0.7em);
+  opacity: max(var(--dim-floor, 0), 0.65);
   line-height: 0;
 }
 
@@ -511,7 +514,7 @@
 }
 
 .tool:disabled {
-  opacity: 0.5;
+  opacity: max(var(--dim-floor, 0), 0.5);
   cursor: default;
 }
 

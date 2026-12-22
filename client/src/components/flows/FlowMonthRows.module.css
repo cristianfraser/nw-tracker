@@ -9,6 +9,9 @@
 .frame {
   container: flow-rows / inline-size;
   font-size: var(--font-size-prose);
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
 }
 
 .list {

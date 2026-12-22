@@ -4,12 +4,12 @@
    when its container is narrow); no boxed cards, no legends. */
 
 .scope {
-  --depto-amber: #f59e0b;
-  --depto-extra: #7cbcff;
+  --depto-amber: var(--warning);
+  --depto-extra: var(--series-prepaid, #7cbcff);
   --depto-insurance: #a06a6a;
   --depto-charge: #7a4a5a;
-  --depto-prepaid: #7cbcff;
-  --depto-invested: #cfd8e3;
+  --depto-prepaid: var(--series-prepaid, #7cbcff);
+  --depto-invested: var(--series-invested, #cfd8e3);
   --depto-owed: var(--track-bg, #3a4a5e);
 }
 
@@ -406,6 +406,7 @@
 .big {
   margin-top: var(--space-1);
   font-size: var(--font-size-145);
+  line-height: var(--line-height-display, inherit);
   font-weight: 600;
 }
 
@@ -654,7 +655,7 @@
 }
 
 .payNext > *:not(:last-child) {
-  opacity: 0.5;
+  opacity: max(var(--dim-floor, 0), 0.5);
 }
 
 .payTotal {

@@ -19,7 +19,7 @@
 
 /* Lifetime total row: present but visually secondary to the period rows above it. */
 .rowDim {
-  opacity: 0.72;
+  opacity: max(var(--dim-floor, 0), 0.72);
 }
 
 /* Day Δ on the card's balance row (`.card .value` is a baseline flex row). Reset the
@@ -69,8 +69,8 @@
    the mono digits, so it never reads as one of them. */
 :global(number-flow-react).amountShort::part(suffix) {
   font-family: var(--font-sans);
-  font-size: 0.8em;
-  opacity: 0.8;
+  font-size: var(--font-size-em, 0.8em);
+  opacity: max(var(--dim-floor, 0), 0.8);
 }
 
 .amountEmpty {
@@ -141,19 +141,19 @@
 /* Beside its amount, the % is the smaller of the two, drawn before it. */
 .both > .chip {
   order: -1;
-  font-size: 0.8em;
+  font-size: var(--font-size-em, 0.8em);
 }
 
 /* In the metric rows the chip is sized from the card's meta text, not the row (which is smaller),
    a little under the balance row's day chip. */
 .root .chip {
-  font-size: calc(var(--font-size-card-meta) * 0.81);
+  font-size: var(--font-size-em, calc(var(--font-size-card-meta) * 0.81));
   /* Its own line, not the row's tall one: the pill hugs its text. */
   line-height: var(--line-height-115);
 }
 
 .root .both > .chip {
-  font-size: calc(var(--font-size-card-meta) * 0.68);
+  font-size: var(--font-size-em, calc(var(--font-size-card-meta) * 0.68));
 }
 
 /* The % chip (B2): unsigned, its text and pill coloured by direction (the `--chip-*` tokens). */
@@ -166,7 +166,7 @@
      have none), so the cards keep their height when the figures land. */
   margin-block: -0.05em;
   border-radius: var(--radius-sm);
-  font-size: 0.95em;
+  font-size: var(--font-size-em, 0.95em);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -187,7 +187,7 @@
 }
 
 .chipArrow {
-  font-size: 0.6em;
+  font-size: var(--font-size-em, 0.6em);
   line-height: var(--line-height-1);
   align-self: center;
 }

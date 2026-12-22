@@ -4,7 +4,7 @@
   font-weight: 600;
   border-radius: var(--radius-xs);
   color: var(--pill-fg);
-  background: var(--pill-bg, var(--surface2));
+  background: var(--pill-bg, var(--pill-neutral-bg, var(--surface2)));
   cursor: default;
   line-height: var(--line-height-tight);
   white-space: nowrap;

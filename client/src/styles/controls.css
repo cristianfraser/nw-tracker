@@ -18,12 +18,12 @@
 .surface-controls__set {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-5);
+  gap: var(--tab-gap, var(--space-1) var(--space-5));
 }
 
 .surface-controls__set > button {
   position: relative;
-  padding: 0 0 1px;
+  padding: var(--tab-padding, 0 0 1px);
   border: var(--tab-border, 0);
   border-bottom: var(--tab-border, 1px solid transparent);
   background: var(--tab-bg, none);

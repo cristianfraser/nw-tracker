@@ -2,9 +2,9 @@
    outranks the library's `.crfrsr-btn` rules (one class each), whatever the stylesheet order. */
 button.close {
   flex-shrink: 0;
-  width: 1.75rem;
-  height: 1.75rem;
-  margin: -0.3rem -0.4rem 0 0;
+  width: var(--close-w, 1.75rem);
+  height: var(--close-h, 1.75rem);
+  margin: var(--close-margin, -0.3rem -0.4rem 0 0);
   border: 0;
   border-radius: var(--radius-xs);
   background: var(--control-bg, transparent);

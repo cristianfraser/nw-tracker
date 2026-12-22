@@ -13,6 +13,9 @@
   column-gap: var(--space-8);
   font-size: var(--font-size-prose);
   container-type: inline-size;
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
 }
 
 /* An account page whose account holds units: the units moved are a column of their own, after
@@ -115,8 +118,8 @@
 
 .units {
   margin-left: 0.3em;
-  font-size: 0.7em;
-  opacity: 0.65;
+  font-size: var(--font-size-em, 0.7em);
+  opacity: max(var(--dim-floor, 0), 0.65);
   line-height: 0;
 }
 

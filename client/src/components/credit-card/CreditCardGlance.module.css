@@ -34,7 +34,7 @@
   margin-bottom: var(--space-3);
   font-size: var(--font-size-110);
   font-weight: 600;
-  line-height: var(--line-height-115);
+  line-height: var(--line-height-display, var(--line-height-115));
 }
 
 .split {

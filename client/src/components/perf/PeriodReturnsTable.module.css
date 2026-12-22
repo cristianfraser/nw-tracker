@@ -55,7 +55,7 @@
 
 /* The benchmark's figures while its comparison is still loading. */
 .pending {
-  opacity: 0.4;
+  opacity: max(var(--dim-floor, 0), 0.4);
 }
 
 /* ---- Both lists' heads: a group head over the figure columns (yours, the benchmark's, the
@@ -130,6 +130,9 @@
    what is left, the bar at most 11rem. */
 .frame {
   container: period-returns / inline-size;
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
 }
 
 .full {

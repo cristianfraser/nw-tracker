@@ -61,6 +61,7 @@
   font-family: var(--font-figures);
   font-variant-numeric: tabular-nums;
   font-size: var(--font-size-120);
+  line-height: var(--line-height-display, inherit);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -116,7 +117,7 @@
 }
 
 .warn {
-  color: #f59e0b;
+  color: var(--warning);
 }
 
 .quiet {
@@ -138,6 +139,9 @@
   display: grid;
   column-gap: var(--space-7);
   font-size: var(--font-size-prose);
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
 }
 
 .row {
@@ -203,7 +207,7 @@
 }
 
 .faint {
-  opacity: 0.7;
+  opacity: max(var(--dim-floor, 0), 0.7);
 }
 
 /* ---- the code list: code, concept, filed, (informed,) draft, difference ---- */
@@ -237,7 +241,7 @@
 }
 
 .codeRow.mismatch {
-  background: color-mix(in srgb, #f59e0b 7%, transparent);
+  background: color-mix(in srgb, var(--warning) 7%, transparent);
 }
 
 .group {

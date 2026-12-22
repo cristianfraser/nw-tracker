@@ -18,6 +18,7 @@
 
 .nowWhere {
   font-size: var(--font-size-135);
+  line-height: var(--line-height-display, inherit);
   font-weight: 600;
 }
 

@@ -309,6 +309,7 @@
   background: var(--tile-bg, transparent);
   border: var(--tile-border, 0 solid var(--border));
   box-shadow: var(--tile-shadow, none);
+  padding: var(--tile-padding, 0);
 }
 
 :where(.page-tile > :is(h2, h3, h4):first-child, .chart-panel-title-row:first-child > :is(h2, h3, h4)) {

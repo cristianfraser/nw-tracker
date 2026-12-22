@@ -37,7 +37,7 @@
   display: block;
   fill: var(--tooltip-bg);
   /* The box's glow, following the arrow's shape. */
-  filter: drop-shadow(0 0 3px color-mix(in srgb, #fff 10%, transparent));
+  filter: var(--tooltip-arrow-filter, drop-shadow(0 0 3px color-mix(in srgb, #fff 10%, transparent)));
 }
 
 /* The box's edge on the arrow's slanted sides (drawn under the fill, so 1px shows outside it); the

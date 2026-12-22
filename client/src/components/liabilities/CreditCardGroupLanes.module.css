@@ -8,6 +8,9 @@
   container: cc-lanes / inline-size;
   --col-owed: 8rem;
   --col-cupo: 6rem;
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
 }
 
 .lanes {
@@ -194,7 +197,7 @@
   top: calc(var(--rail-y) - 1.35rem);
   height: 2.7rem;
   border-left: 1px dashed var(--muted);
-  opacity: 0.6;
+  opacity: max(var(--dim-floor, 0), 0.6);
 }
 
 /* An event: kind over the dot, amount under it, centred on its day (held inside at the edges) and

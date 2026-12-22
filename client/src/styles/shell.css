@@ -92,7 +92,7 @@
   background-color: var(--ticker-bg, var(--bg));
   pointer-events: auto;
   z-index: 4;
-  box-shadow: 5px -7px 3px 7px var(--ticker-bg, var(--bg));
+  box-shadow: var(--ticker-shadow, 5px -7px 3px 7px var(--ticker-bg, var(--bg)));
 }
 
 @media (max-width: 879px) {

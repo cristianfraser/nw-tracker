@@ -209,7 +209,7 @@
 
 /* «hasta el» / «el» before the day: well dimmer than the (already muted) day number. */
 .dueWord {
-  opacity: 0.4;
+  opacity: max(var(--dim-floor, 0), 0.4);
 }
 
 /* The day of the month in a two-digit box, right-aligned, so «el» / «hasta el» line up down the
@@ -291,12 +291,12 @@
 /* A note (a card's close, a delivery): quieter than a payment; a delivery leads with a parcel. */
 .noteLine dt,
 .noteLine .amount {
-  opacity: 0.75;
+  opacity: max(var(--dim-floor, 0), 0.75);
 }
 
 /* The leader's part in the date cell is as quiet as its part beside the name. */
 .noteLine .due::before {
-  opacity: 0.75;
+  opacity: max(var(--dim-floor, 0), 0.75);
 }
 
 .noteLabel {

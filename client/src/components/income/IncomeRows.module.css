@@ -13,6 +13,9 @@
 .list {
   display: grid;
   column-gap: var(--space-7);
+  padding: var(--list-padding, 0);
+  background: var(--list-bg, transparent);
+  box-shadow: var(--list-shadow, none);
 }
 
 .row {

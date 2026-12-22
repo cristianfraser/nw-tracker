@@ -192,7 +192,7 @@ button.cell {
 }
 
 .cellPast > :not(.bands) {
-  opacity: 0.45;
+  opacity: max(var(--dim-floor, 0), 0.45);
 }
 
 .cellToday {
@@ -320,7 +320,7 @@ button.cell {
 }
 
 .markInFaint {
-  opacity: 0.5;
+  opacity: max(var(--dim-floor, 0), 0.5);
 }
 
 /* Goods on their way: a parcel, larger than a dot so it reads, in the neutral grey. */
@@ -419,7 +419,7 @@ button.cell {
 .pastDay {
   padding: var(--space-1) 0;
   font-size: var(--font-size-card-meta);
-  opacity: 0.6;
+  opacity: max(var(--dim-floor, 0), 0.6);
 }
 
 .pastDay .event {

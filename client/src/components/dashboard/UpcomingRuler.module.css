@@ -204,11 +204,11 @@
    list's dot already says «due soon», and a glow that pulses repaints the mark every frame. A lit
    mark keeps its page-colour halo under the glow. */
 .tickSoon {
-  filter: drop-shadow(0 0 2px var(--accent));
+  filter: var(--tick-glow, drop-shadow(0 0 2px var(--accent)));
 }
 
 .tickSoon.tickOn {
-  filter: drop-shadow(0 0 1.5px var(--bg)) drop-shadow(0 0 1.5px var(--bg)) drop-shadow(0 0 2px var(--accent));
+  filter: var(--tick-glow, drop-shadow(0 0 1.5px var(--bg)) drop-shadow(0 0 1.5px var(--bg)) drop-shadow(0 0 2px var(--accent)));
 }
 
 /* One range: its bar and its end text, one link. `item` spans from the bar's start to the ruler's

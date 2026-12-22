@@ -29,5 +29,5 @@
 }
 
 .rowInactive {
-  opacity: 0.55;
+  opacity: max(var(--dim-floor, 0), 0.55);
 }

@@ -59,16 +59,20 @@
 
 .header {
   display: flex;
-  align-items: flex-start;
+  align-items: var(--overlay-title-align, flex-start);
   justify-content: space-between;
   gap: var(--space-4);
+  /* A theme's title bar reaches out of the box's padding to its frame (`--overlay-title-inset`). */
+  margin: calc(var(--overlay-title-inset, var(--space-4)) - var(--space-4)) calc(var(--overlay-title-inset, var(--space-5)) - var(--space-5)) 0;
+  padding: var(--overlay-title-padding, 0);
+  background: var(--overlay-title-bg, none);
 }
 
 .title {
   font-size: var(--font-size-caption);
   font-weight: 600;
   line-height: var(--line-height-snug);
-  color: var(--text);
+  color: var(--overlay-title-text, var(--text));
 }
 
 .message {

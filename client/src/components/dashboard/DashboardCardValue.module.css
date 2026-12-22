@@ -35,7 +35,7 @@
 }
 
 .syncStale {
-  opacity: 0.38;
+  opacity: max(var(--dim-floor, 0), 0.38);
 }
 
 /* A breakdown line with a session icon: the line stays right-aligned, the icon left of the number. */

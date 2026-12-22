@@ -19,7 +19,7 @@
 }
 
 .dimmed {
-  opacity: 0.42;
+  opacity: max(var(--dim-floor, 0), 0.42);
 }
 
 .face {
@@ -93,7 +93,7 @@
 /* The AM / PM after a 12-hour time, smaller. */
 .half {
   margin-left: 0.2em;
-  font-size: 0.5em;
+  font-size: var(--font-size-em, 0.5em);
   font-weight: 500;
   color: var(--muted);
 }
@@ -163,7 +163,8 @@
 }
 
 .row .time {
-  font-size: clamp(var(--font-size-100), 24cqi, var(--font-size-110));
+  font-size: var(--font-size-clock, clamp(var(--font-size-100), 24cqi, var(--font-size-110)));
+  line-height: var(--line-height-clock, inherit);
 }
 
 /* The phone: one line atop the page, above the activity banner, scrolling with it (`ClockLine`):
