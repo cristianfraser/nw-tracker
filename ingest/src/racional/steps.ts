@@ -310,6 +310,39 @@ const CATALOG_FIRST_SEARCH_WAIT_MS = 30_000;
 const CATALOG_CONCURRENCY = 4;
 
 /**
+ * Runs in Racional's page: the app's own search call (`window.__nwCatalogCall`) sent again with
+ * another query, handing back only the status and the text, never the URL (it carries the token).
+ *
+ * No function in here may have a name (`const f = () => …`): tsx wraps those in a `__name` helper
+ * the page does not have, and the call dies with a ReferenceError before any request.
+ */
+export async function replaySearchInPage([query, offset, limit, type]: readonly [string, number, number, number]): Promise<{ status: number; text: string }> {
+  const call = (window as unknown as { __nwCatalogCall: { url: string; headers: Record<string, string> } }).__nwCatalogCall;
+  const url = new URL(call.url);
+  // json-ok: runs in the page on the app's own payload, walked by shape below (no schema reaches the page)
+  const payload = JSON.parse(url.searchParams.get("payload") ?? "null") as unknown;
+  // The seroval object holding the query: `p.k` its field names, `p.v` their nodes, in one order.
+  let fields: { k: unknown[]; v: Array<{ s?: unknown }> } | null = null;
+  const pending: unknown[] = [payload];
+  while (fields == null && pending.length > 0) {
+    const x = pending.pop();
+    if (x == null || typeof x !== "object") continue;
+    const p = (x as { p?: { k?: unknown; v?: unknown } }).p;
+    if (Array.isArray(p?.k) && Array.isArray(p.v) && p.k.includes("q")) fields = { k: p.k, v: p.v as Array<{ s?: unknown }> };
+    else pending.push(...Object.values(x));
+  }
+  if (fields == null) return { status: -1, text: "the search call names no query" };
+  for (const [key, value] of [["q", query], ["offset", offset], ["limit", limit], ["type", type]] as const) {
+    const node = fields.v[fields.k.indexOf(key)];
+    if (node == null) return { status: -1, text: `the search call lost its field ${key}` };
+    node.s = value;
+  }
+  url.searchParams.set("payload", JSON.stringify(payload));
+  const response = await fetch(url.href, { headers: call.headers });
+  return { status: response.status, text: await response.text() };
+}
+
+/**
  * Reads the whole catalog through the app's own search (`catalog.ts`). Types into the search box so
  * the app sends one search; the page keeps that call's URL and headers (the session token is in its
  * query string), and the walk asks the page for each query and offset, getting back only the
@@ -349,42 +382,7 @@ export async function openCatalog(page: Page, recorder: Recorder): Promise<Racio
       timeout: CATALOG_FIRST_SEARCH_WAIT_MS,
     });
     const search = async (q: string, offset: number): Promise<string> => {
-      const answer = await page.evaluate(
-        async ([query, off, limit, type]) => {
-          const call = (window as unknown as { __nwCatalogCall: { url: string; headers: Record<string, string> } }).__nwCatalogCall;
-          const url = new URL(call.url);
-          // json-ok: runs in the page on the app's own payload, walked by shape below (no schema reaches the page)
-          const payload = JSON.parse(url.searchParams.get("payload") ?? "null") as unknown;
-          type Node = { p?: { k?: unknown[]; v?: Array<{ s?: unknown }> } };
-          const find = (x: unknown): Node | null => {
-            if (x == null || typeof x !== "object") return null;
-            const n = x as Node;
-            if (Array.isArray(n.p?.k) && n.p.k[0] === "q") return n;
-            for (const v of Object.values(x)) {
-              const f = find(v);
-              if (f) return f;
-            }
-            return null;
-          };
-          const keys = find(payload)?.p?.k;
-          const values = find(payload)?.p?.v;
-          if (!keys || !values) return { status: -1, text: "the search call names no query" };
-          const set = (k: string, s: string | number): boolean => {
-            const i = keys.indexOf(k);
-            const node = values[i];
-            if (i < 0 || node == null) return false;
-            node.s = s;
-            return true;
-          };
-          if (!set("q", query) || !set("offset", off) || !set("limit", limit) || !set("type", type)) {
-            return { status: -1, text: "the search call lost a field (q, offset, limit, type)" };
-          }
-          url.searchParams.set("payload", JSON.stringify(payload));
-          const response = await fetch(url.href, { headers: call.headers });
-          return { status: response.status, text: await response.text() };
-        },
-        [q, offset, RACIONAL_SEARCH_PAGE, RACIONAL_SEARCH_TYPE_ALL] as const
-      );
+      const answer = await page.evaluate(replaySearchInPage, [q, offset, RACIONAL_SEARCH_PAGE, RACIONAL_SEARCH_TYPE_ALL] as const);
       // Never the URL or the text of a refused answer: both may carry the token.
       if (answer.status === -1) throw new Error(`racional catalog: ${answer.text}`);
       if (answer.status !== 200) throw new Error(`racional catalog: the search answered ${answer.status} for «${q}» at ${offset}`);
