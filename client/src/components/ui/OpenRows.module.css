@@ -51,8 +51,8 @@
 }
 
 .toggle:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  outline: var(--focus-outline, 2px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, -2px);
 }
 
 .lead {
@@ -118,13 +118,14 @@
 
 .chevron {
   grid-column: 6;
-  color: var(--muted);
+  color: var(--icon, var(--muted));
   transition: transform 150ms var(--ease-out);
 }
 
 /* A selectable row whose thing is shown (the Activity page's drawer). */
 .selected {
-  background: var(--surface2);
+  background: var(--row-selected-bg, var(--selected-bg, var(--surface2)));
+  color: var(--row-selected-text, var(--selected-text, inherit));
 }
 
 .open .chevron {

@@ -5,25 +5,27 @@
 }
 
 .flow-subnav a {
-  color: var(--muted);
+  color: var(--tab-text, var(--control-text, var(--muted)));
   font-size: var(--font-size-ui);
   font-weight: 500;
   padding: var(--space-3) var(--space-6);
-  border: none;
-  background: transparent;
+  border: var(--tab-border, none);
+  background: var(--tab-bg, transparent);
   cursor: pointer;
   font-family: inherit;
+  box-shadow: var(--tab-shadow, none);
 }
 
 .flow-subnav a:hover {
-  color: var(--text);
-  background: var(--surface2);
+  color: var(--control-text-active, var(--text));
+  background: var(--control-bg-hover, var(--hover-bg, var(--surface2)));
   text-decoration: none;
 }
 
 .flow-subnav a.active {
-  color: var(--text);
-  background: var(--accent-dim);
+  color: var(--tab-active-text, var(--selected-text, var(--text)));
+  background: var(--tab-active-bg, var(--selected-bg, var(--accent-dim)));
+  box-shadow: var(--tab-active-shadow, var(--tab-shadow, none));
 }
 
 h2.flow-section-title {
@@ -227,7 +229,7 @@ h2.flow-section-title {
   height: 1.25rem;
   /* A block: no line box around it, so a manual row is as tall as an app row. */
   display: flex;
-  color: var(--muted);
+  color: var(--control-text, var(--muted));
 }
 
 /* A narrow desktop (880–1060 px) and a tablet: tighter cells. */

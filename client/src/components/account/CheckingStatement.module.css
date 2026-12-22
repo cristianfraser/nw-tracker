@@ -13,7 +13,7 @@
   top: var(--pin-top);
   z-index: 2;
   padding-bottom: var(--space-3);
-  background: var(--bg);
+  background: var(--header-cell-bg, var(--bg));
   border-bottom: 1px solid var(--hairline);
 }
 
@@ -43,7 +43,7 @@
 
 .line {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--series-primary, var(--accent));
   stroke-width: 1.25;
   vector-effect: non-scaling-stroke;
 }
@@ -72,7 +72,7 @@
   height: 6px;
   margin: -3px 0 0 -3px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--series-primary, var(--accent));
 }
 
 .hover {
@@ -126,20 +126,22 @@
   padding: 1px var(--space-3);
   font: inherit;
   font-size: var(--font-size-caption);
-  color: var(--muted);
-  background: none;
+  color: var(--tab-text, var(--control-text, var(--muted)));
+  background: var(--tab-bg, none);
   border: 0;
   border-radius: var(--radius-md);
   cursor: pointer;
+  box-shadow: var(--tab-shadow, none);
 }
 
 .chip:hover {
-  color: var(--text);
+  color: var(--control-text-active, var(--text));
 }
 
 .chipOn {
-  color: var(--text);
-  background: var(--surface);
+  color: var(--tab-active-text, var(--selected-text, var(--text)));
+  background: var(--tab-active-bg, var(--selected-bg, var(--surface)));
+  box-shadow: var(--tab-active-shadow, var(--tab-shadow, none));
 }
 
 .filters {
@@ -155,10 +157,11 @@
   min-width: 10rem;
   padding: var(--space-1) var(--space-4);
   font: inherit;
-  color: var(--text);
-  background: transparent;
-  border: 1px solid var(--hairline);
+  color: var(--field-text, var(--text));
+  background: var(--field-bg, transparent);
+  border: 1px solid var(--field-border, var(--hairline));
   border-radius: var(--radius-md);
+  box-shadow: var(--field-shadow, none);
 }
 
 .toggle {
@@ -196,7 +199,7 @@
   position: sticky;
   top: calc(var(--pin-top) + var(--statement-head-h, 0px));
   z-index: 1;
-  background: var(--bg);
+  background: var(--header-cell-bg, var(--bg));
 }
 
 .monthName {
@@ -249,7 +252,7 @@
 }
 
 .row:hover {
-  background: var(--surface);
+  background: var(--row-hover-bg, var(--hover-bg, var(--surface)));
 }
 
 /* A day's rows, one block: a hairline between days and a bar beside the day's rows, in the gap
@@ -319,7 +322,7 @@
 
 .arrow {
   margin: 0 var(--space-2) 0 var(--space-3);
-  color: var(--accent);
+  color: var(--link, var(--accent));
 }
 
 /* Someone outside the client's accounts: plain text; an own account (`.counterpart`) is accent. */
@@ -339,7 +342,7 @@
 }
 
 .counterpart {
-  color: var(--accent);
+  color: var(--link, var(--accent));
 }
 
 .tag,
@@ -391,7 +394,7 @@
   padding: 0;
   font: inherit;
   font-size: var(--font-size-card-meta);
-  color: var(--accent);
+  color: var(--link, var(--accent));
   background: none;
   border: 0;
   cursor: pointer;
@@ -402,7 +405,7 @@
   margin: var(--space-7) auto 0;
   padding: var(--space-2) var(--space-6);
   font: inherit;
-  color: var(--accent);
+  color: var(--link, var(--accent));
   background: none;
   border: 0;
   cursor: pointer;

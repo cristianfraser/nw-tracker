@@ -2,10 +2,11 @@
    hairlines between cards, so this reset must stay above those rules. */
 .card {
   padding: 0;
-  background: none;
-  border: 0;
+  background: var(--card-bg, none);
+  border: var(--card-border, 0);
   border-radius: 0;
   line-height: 1;
+  box-shadow: var(--card-shadow, none);
 }
 
 /* Card strips (docs/layout-grid-plan.md §A/B). Cards carry no chrome of their own: they touch,
@@ -211,7 +212,7 @@
   font-size: var(--font-size-card-label);
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--muted);
+  color: var(--heading-color, var(--muted));
 }
 
 /**
@@ -230,7 +231,7 @@
   font-size: var(--font-size-card-label);
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--muted);
+  color: var(--heading-color, var(--muted));
   /* As wide as its text or pill (shrinks to truncate, never grows): the link inside is the title,
      not the whole row. */
   flex: 0 1 auto;
@@ -295,8 +296,8 @@
 
 /* An untitled card's sheet button is hidden; while it has keyboard focus the card shows it. */
 .card-opens-sheet:has(>.card-sheet-button:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--focus-outline, 2px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, 2px);
 }
 
 
@@ -422,4 +423,11 @@
   flex-shrink: 0;
   border-top: 1px solid var(--border);
   margin-inline: calc(-1 * var(--card-inset, 0px));
+}
+
+/* A card's title row takes the tile title's skin (tokens.css). */
+:where(.card-title-row) {
+  --heading-color: var(--tile-title-color);
+  background: var(--tile-title-bg, transparent);
+  border-bottom: var(--tile-title-border, 0 solid var(--border));
 }

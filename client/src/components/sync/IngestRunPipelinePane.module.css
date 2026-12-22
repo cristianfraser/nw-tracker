@@ -4,9 +4,9 @@
    edge and the figures that are wrong. Container `run-pipeline`: under 46rem the graph gives way
    to a list of the jobs by stage. */
 .pane {
-  --run-warn: #f59e0b;
-  --run-sunken: #0f141b;
-  --run-line: rgba(42, 53, 68, 0.6);
+  --run-warn: var(--warning);
+  --run-sunken: var(--sunken-bg, #0f141b);
+  --run-line: var(--sunken-line, rgba(42, 53, 68, 0.6));
   margin: var(--space-1) 0 var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -36,7 +36,7 @@
 .icon_blocked,
 .icon_skipped,
 .icon_idle {
-  color: #6b7686;
+  color: var(--text-faint, #6b7686);
 }
 .icon_pending {
   color: var(--muted);
@@ -72,7 +72,7 @@
   color: var(--accent);
 }
 .dot {
-  color: #4b5563;
+  color: var(--text-faint, #4b5563);
   margin: 0 var(--space-4);
 }
 .nowrap {
@@ -81,7 +81,7 @@
 .mono {
   font-family: var(--font-mono);
   font-size: var(--font-size-card-meta);
-  color: #c9d1db;
+  color: var(--code-text, #c9d1db);
 }
 
 /* The bar: counts, why and when the run was asked for. */
@@ -103,7 +103,7 @@
   min-width: 0;
 }
 .k {
-  color: #6b7686;
+  color: var(--text-faint, #6b7686);
 }
 @media (max-width: 600px) {
   .bar {
@@ -196,10 +196,11 @@ button.annRow {
   cursor: pointer;
 }
 button.annRow:hover {
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--row-hover-bg, var(--hover-bg, rgba(255, 255, 255, 0.035)));
 }
 .annRowSel {
-  background: rgba(61, 156, 249, 0.08);
+  background: var(--row-selected-bg, var(--selected-bg, rgba(61, 156, 249, 0.08)));
+  color: var(--row-selected-text, var(--selected-text, inherit));
 }
 .annStep {
   font-weight: 500;
@@ -208,7 +209,7 @@ button.annRow:hover {
   color: var(--muted);
 }
 .annWhy {
-  color: #b8c1cc;
+  color: var(--text-soft, #b8c1cc);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -246,7 +247,7 @@ button.annRow:hover {
   position: relative;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: #0c1016;
+  background: var(--code-bg, #0c1016);
   padding: var(--space-7) var(--space-7) var(--space-7);
 }
 .edges {
@@ -257,15 +258,15 @@ button.annRow:hover {
 }
 .edges path {
   fill: none;
-  stroke: #3a4656;
+  stroke: var(--line-faint, #3a4656);
   stroke-width: 1.25;
 }
 .edges path.edgeBlocked {
   stroke-dasharray: 3 3;
-  stroke: #4b5563;
+  stroke: var(--line-faint, #4b5563);
 }
 .edges path.edgeSel {
-  stroke: var(--accent);
+  stroke: var(--selected-indicator, var(--accent));
   stroke-width: 1.5;
 }
 .graph {
@@ -299,7 +300,7 @@ button.annRow:hover {
 }
 .colIdle {
   margin-top: var(--space-5);
-  color: #6b7686;
+  color: var(--text-faint, #6b7686);
   font-size: var(--font-size-card-meta-sm);
   line-height: 1.35;
 }
@@ -310,11 +311,11 @@ button.annRow:hover {
   margin: 0;
   --job-pad-y: var(--space-4);
   --job-pad-x: var(--space-4);
-  --job-glow: 0 0 transparent;
+  --job-glow: var(--control-shadow, 0 0 transparent);
   padding: var(--job-pad-y) var(--job-pad-x);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: var(--surface);
+  background: var(--control-bg, var(--surface));
   box-shadow: var(--job-glow);
   color: inherit;
   font: inherit;
@@ -330,12 +331,12 @@ button.annRow:hover {
   }
 }
 .job:hover:not(.job_failed, .job_timed_out) {
-  border-color: #3c4a5d;
+  border-color: var(--control-border, #3c4a5d);
 }
 /* Keyboard focus only: a click on a button does not match :focus-visible. */
 .job:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--focus-outline, 2px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, 2px);
 }
 /* A failed or timed-out job is outlined in its colour with a faint glow of it (no side bar). */
 .job_failed {
@@ -428,7 +429,7 @@ button.annRow:hover {
   color: var(--run-warn);
 }
 .jobMuted {
-  color: #6b7686;
+  color: var(--text-faint, #6b7686);
 }
 /* The «nothing new» pill: a passed job or step that counted zero. */
 .pill {
@@ -497,7 +498,7 @@ button.annRow:hover {
 .lgLine {
   display: inline-block;
   width: 1.4rem;
-  border-top: 1.25px solid #4b5563;
+  border-top: 1.25px solid var(--line-faint, #4b5563);
 }
 .lgLineDash {
   border-top-style: dashed;
@@ -577,11 +578,11 @@ button.annRow:hover {
   padding: var(--space-3) var(--space-5);
   border: 1px solid color-mix(in srgb, var(--negative) 45%, var(--border));
   border-radius: var(--radius-md);
-  background: #0c1016;
+  background: var(--code-bg, #0c1016);
   font-family: var(--font-mono);
   font-size: var(--font-size-card-meta);
   line-height: 1.55;
-  color: #c9d1db;
+  color: var(--code-text, #c9d1db);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -598,7 +599,7 @@ button.annRow:hover {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--link, var(--accent));
   font: inherit;
   cursor: pointer;
 }
@@ -622,8 +623,8 @@ button.annRow:hover {
   justify-content: space-between;
   padding: var(--space-3) var(--space-6);
   font-size: var(--font-size-card-meta);
-  color: var(--muted);
-  background: var(--surface);
+  color: var(--header-cell-text, var(--muted));
+  background: var(--header-cell-bg, var(--surface));
   border-bottom: 1px solid var(--border);
 }
 .jl {
@@ -653,7 +654,7 @@ button.annRow:hover {
 }
 .jlBody {
   border-top: 1px solid var(--run-line);
-  background: #0c1016;
+  background: var(--code-bg, #0c1016);
 }
 /* A job's steps (or why it has none) sit under its name, as a tree: the job line's icon (16px) and
    gap (0.55rem, `.jlLine`) further in, their dividers starting there too. */

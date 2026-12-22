@@ -12,12 +12,12 @@
 }
 
 .trigger[data-focus-visible] {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: var(--focus-outline, 2px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, 1px);
 }
 
 .trigger:hover {
-  background: color-mix(in srgb, var(--surface2) 65%, transparent);
+  background: var(--control-bg-hover, var(--hover-bg, color-mix(in srgb, var(--surface2) 65%, transparent)));
 }
 
 .swatch {
@@ -41,8 +41,8 @@
   min-width: 13.5rem;
   max-height: inherit;
   overflow: auto;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--popover-bg, var(--surface));
+  border: var(--popover-border, 1px solid var(--border));
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-popover, 0 8px 24px color-mix(in srgb, #000 22%, transparent));
 }
@@ -113,15 +113,16 @@
   font-size: var(--font-size-table);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--surface2);
-  color: var(--text);
+  border: 1px solid var(--field-border, var(--border));
+  background: var(--field-bg, var(--surface2));
+  color: var(--field-text, var(--text));
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  box-shadow: var(--field-shadow, none);
 }
 
 .hexField :global(.react-aria-Input)[data-focus-visible] {
-  outline: 2px solid var(--accent);
-  outline-offset: 0;
+  outline: var(--focus-outline, 2px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, 0);
 }
 
 .clearColor {
@@ -136,21 +137,22 @@
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
   border-radius: var(--radius-md);
-  background: var(--surface2);
-  color: var(--muted);
+  background: var(--control-bg, var(--surface2));
+  color: var(--control-text, var(--muted));
   cursor: default;
   -webkit-tap-highlight-color: transparent;
+  box-shadow: var(--control-shadow, none);
 }
 
 .clearColor:hover:not([data-disabled]) {
-  color: var(--text);
+  color: var(--control-text-active, var(--text));
   border-color: var(--border);
   background: color-mix(in srgb, var(--surface2) 70%, var(--text) 8%);
 }
 
 .clearColor[data-focus-visible] {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: var(--focus-outline, 2px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, 1px);
 }
 
 .clearColor[data-disabled] {

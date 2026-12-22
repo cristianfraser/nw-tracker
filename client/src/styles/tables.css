@@ -3,6 +3,8 @@
    hairlines (`th, td` border-bottom) are the table's lines. */
 .table-wrap {
   min-width: 0;
+  background: var(--table-bg, transparent);
+  border: var(--table-border, 0 solid var(--border));
 }
 
 /* A table showing its first rows only, with the «show more» button right under it. */
@@ -24,7 +26,10 @@ td {
 }
 
 th {
-  color: var(--muted);
+  border-bottom: var(--header-cell-border, 1px solid var(--border));
+  background: var(--header-cell-bg, transparent);
+  box-shadow: var(--header-cell-shadow, none);
+  color: var(--header-cell-text, var(--muted));
   font-weight: 500;
   font-size: var(--font-size-card-label);
   text-transform: uppercase;
@@ -38,7 +43,7 @@ th[data-sort-key] {
 }
 
 th[data-sort-key]:hover {
-  color: var(--text);
+  color: var(--control-text-active, var(--text));
 }
 
 th.table-th--sort-asc,
@@ -56,7 +61,7 @@ tr:last-child td {
 }
 
 tr:hover td {
-  background: var(--surface2);
+  background: var(--row-hover-bg, var(--hover-bg, var(--surface2)));
 }
 
 /* Leaf-bucket accounts summary table: compact like the summary card's metric rows —
@@ -110,7 +115,7 @@ tr:hover td {
   }
 
   .table--parallel-mobile tr:hover td.mobile-only {
-    background: var(--surface2);
+    background: var(--row-hover-bg, var(--hover-bg, var(--surface2)));
   }
 
   .table--parallel-mobile {
@@ -160,7 +165,7 @@ tr:hover td {
   }
 
   .table--parallel-mobile tr:hover td.mobile-only {
-    background: var(--surface2);
+    background: var(--row-hover-bg, var(--hover-bg, var(--surface2)));
   }
 
   .table--parallel-mobile {

@@ -132,7 +132,7 @@
    the size and weight are stated here so an h3 chart title does not take the smaller
    base h3 size; the margin stays the level's (or the placement rules' below). */
 .chart-panel-title {
-  color: var(--muted);
+  color: var(--heading-color, var(--muted));
   font-size: var(--font-size-h2);
   font-weight: 600;
 }

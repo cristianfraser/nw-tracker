@@ -34,7 +34,8 @@
   display: flex;
   height: 18px;
   margin-top: var(--space-2);
-  background: var(--surface2);
+  background: var(--track-bg, var(--surface2));
+  box-shadow: var(--track-shadow, none);
 }
 
 .currencyBar > span {
@@ -185,14 +186,16 @@
 }
 
 .row:not(.headRow):hover {
-  background: var(--surface2);
+  background: var(--row-hover-bg, var(--hover-bg, var(--surface2)));
 }
 
 .headRow {
   --glance-scale: 1;
   min-height: 1.75rem;
   font-size: var(--font-size-card-meta);
-  color: var(--muted);
+  color: var(--header-cell-text, var(--muted));
+  background: var(--header-cell-bg, transparent);
+  box-shadow: var(--header-cell-shadow, none);
 }
 
 .totalRow {
@@ -340,7 +343,7 @@ a.name:hover {
 }
 
 .spark.sparkChild polyline {
-  stroke: var(--accent);
+  stroke: var(--series-primary, var(--accent));
 }
 
 /* The total's performance line takes no sign colour: it may run under 0 %. */
@@ -413,7 +416,8 @@ a.name:hover {
   position: relative;
   flex: 1;
   height: 3px;
-  background: var(--surface2);
+  background: var(--track-bg, var(--surface2));
+  box-shadow: var(--track-shadow, none);
 }
 
 .shareBar i {

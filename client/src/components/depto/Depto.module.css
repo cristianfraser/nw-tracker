@@ -10,7 +10,7 @@
   --depto-charge: #7a4a5a;
   --depto-prepaid: #7cbcff;
   --depto-invested: #cfd8e3;
-  --depto-owed: #3a4a5e;
+  --depto-owed: var(--track-bg, #3a4a5e);
 }
 
 .pos {
@@ -216,8 +216,10 @@
 }
 
 .plMode button.on {
-  color: var(--text);
-  border-bottom: 1px solid var(--accent);
+  color: var(--tab-active-text, var(--control-text-active, var(--text)));
+  border-bottom: 1px solid var(--selected-indicator, var(--accent));
+  background: var(--tab-active-bg, var(--tab-bg, transparent));
+  box-shadow: var(--tab-active-shadow, var(--tab-shadow, none));
 }
 
 .links {
@@ -465,7 +467,8 @@
 .hbar {
   position: relative;
   height: 4px;
-  background: var(--surface2);
+  background: var(--track-bg, var(--surface2));
+  box-shadow: var(--track-shadow, none);
 }
 
 .hbar i {
@@ -480,7 +483,8 @@
   display: flex;
   height: 14px;
   margin: var(--space-1) 0 var(--space-2);
-  background: var(--surface2);
+  background: var(--track-bg, var(--surface2));
+  box-shadow: var(--track-shadow, none);
 }
 
 .paidBar i {
@@ -655,7 +659,7 @@
 .payTotal {
   align-items: start;
   padding: var(--space-3) 0;
-  border-bottom-color: #3a4658;
+  border-bottom-color: var(--line-faint, #3a4658);
   background: color-mix(in srgb, var(--surface) 70%, var(--bg));
   font-weight: 600;
 }
@@ -706,7 +710,7 @@
 }
 
 .part_amortization {
-  background: var(--accent);
+  background: var(--series-primary, var(--accent));
 }
 
 .part_extra {
@@ -743,7 +747,7 @@
   flex: 0 1 auto;
   min-width: 0;
   height: 6px;
-  border: 1px dashed #3a4658;
+  border: 1px dashed var(--line-faint, #3a4658);
   border-left: 0;
   border-radius: 0 3px 3px 0;
 }
@@ -782,14 +786,15 @@
 
 .btn {
   padding: var(--space-1) var(--space-4);
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--control-border, var(--hairline));
   border-radius: var(--radius-md);
-  background: none;
-  color: var(--text);
+  background: var(--control-bg, none);
+  color: var(--control-text-active, var(--text));
   font: inherit;
   font-size: var(--font-size-70);
   white-space: nowrap;
   cursor: pointer;
+  box-shadow: var(--control-shadow, none);
 }
 
 .benchSelect {
@@ -797,8 +802,8 @@
   padding: 0;
   border: 0;
   border-bottom: 1px dotted var(--muted);
-  background: transparent;
-  color: var(--muted);
+  background: var(--field-bg, transparent);
+  color: var(--field-text, var(--muted));
   font: inherit;
   text-align: right;
 }
@@ -904,4 +909,8 @@
   .irr {
     gap: var(--space-3);
   }
+}
+
+.btn:active:hover:not(:disabled) {
+  box-shadow: var(--control-shadow-pressed, var(--control-shadow, none));
 }

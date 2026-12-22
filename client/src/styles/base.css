@@ -29,8 +29,8 @@ body {
 }
 
 a {
-  color: var(--accent);
-  text-decoration: none;
+  color: var(--link, var(--accent));
+  text-decoration: var(--link-decoration, none);
 }
 
 a:hover {
@@ -87,7 +87,7 @@ h2 {
   line-height: var(--line-height-h2);
   font-weight: 600;
   margin: var(--space-9) 0 var(--space-6);
-  color: var(--muted);
+  color: var(--heading-color, var(--muted));
 }
 
 /* Subsection titles: the h2 house style one step smaller per level (the browser default
@@ -97,14 +97,14 @@ h3 {
   font-size: var(--font-size-h3);
   font-weight: 600;
   margin: var(--space-8) 0 var(--space-4);
-  color: var(--muted);
+  color: var(--heading-color, var(--muted));
 }
 
 h4 {
   font-size: var(--font-size-h4);
   font-weight: 600;
   margin: var(--space-7) 0 var(--space-3);
-  color: var(--muted);
+  color: var(--heading-color, var(--muted));
 }
 
 .muted {
@@ -115,6 +115,11 @@ h4 {
   color: var(--negative);
 }
 
+/* A quiet part of a heading stays readable on a theme's title bar. */
+:is(h2, h3, h4) .muted {
+  color: var(--heading-color, var(--muted));
+}
+
 .empty {
   color: var(--muted);
   font-style: italic;
@@ -123,10 +128,11 @@ h4 {
 .pill {
   display: inline-block;
   padding: var(--space-3) var(--space-6);
-  background: var(--surface2);
+  background: var(--control-bg, var(--surface2));
   border-radius: var(--radius-pill);
   font-size: var(--font-size-prose-sm);
-  color: var(--muted);
+  color: var(--control-text, var(--muted));
+  box-shadow: var(--control-shadow, none);
 }
 
 .brand {
@@ -141,7 +147,7 @@ h4 {
 
 .brand a:hover {
   text-decoration: none;
-  color: var(--accent);
+  color: var(--link, var(--accent));
 }
 
 .toggle-row {

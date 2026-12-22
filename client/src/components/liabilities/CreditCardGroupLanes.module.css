@@ -128,13 +128,14 @@
   position: relative;
   width: 3rem;
   height: 6px;
-  background: var(--surface2);
+  background: var(--track-bg, var(--surface2));
+  box-shadow: var(--track-shadow, none);
 }
 
 .cupoBar i {
   position: absolute;
   inset: 0 auto 0 0;
-  background: var(--accent);
+  background: var(--series-primary, var(--accent));
 }
 
 .laneCol {

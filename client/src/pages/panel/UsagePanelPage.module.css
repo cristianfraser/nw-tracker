@@ -55,7 +55,7 @@
 }
 
 .trend thead th {
-  color: var(--muted);
+  color: var(--header-cell-text, var(--muted));
 }
 
 .trend tbody :is(th, td) {

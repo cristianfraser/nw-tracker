@@ -40,8 +40,8 @@
 
 .stripMonth:hover,
 .stripMonth:focus-visible {
-  border-top-color: var(--accent);
-  color: var(--text);
+  border-top-color: var(--selected-indicator, var(--accent));
+  color: var(--control-text-active, var(--text));
 }
 
 .stripTotal {
@@ -146,6 +146,10 @@ button.cell {
   cursor: pointer;
 }
 
+/* A day's number: a figure in a grid. */
+.number {
+}
+
 /* A weekend or a holiday. */
 .cellOff {
   background: color-mix(in srgb, var(--surface) 40%, var(--bg));
@@ -179,7 +183,7 @@ button.cell {
 
 /* A past day's band is a dimmed colour (a solid one, so the run-on into the next day stays even). */
 .cellPast .band {
-  background: color-mix(in srgb, color-mix(in srgb, var(--accent) 38%, var(--surface)) 55%, var(--bg));
+  background: color-mix(in srgb, color-mix(in srgb, var(--series-primary, var(--accent)) 38%, var(--surface)) 55%, var(--bg));
 }
 
 .cellPast .band[data-kind="delivery"] {
@@ -198,7 +202,7 @@ button.cell {
 .cellToday .number {
   color: var(--text);
   font-weight: 700;
-  box-shadow: 0 2px 0 var(--accent);
+  box-shadow: 0 2px 0 var(--selected-indicator, var(--accent));
 }
 
 .cellLit {
@@ -226,7 +230,7 @@ button.cell {
   height: 0.6rem;
   overflow: hidden;
   padding-left: var(--space-1);
-  background: color-mix(in srgb, var(--accent) 38%, var(--surface));
+  background: color-mix(in srgb, var(--series-primary, var(--accent)) 38%, var(--surface));
   color: var(--text);
   font-size: var(--font-size-50);
   line-height: 0.6rem;
@@ -338,7 +342,7 @@ button.cell {
   width: 14px;
   height: 7px;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--accent) 38%, transparent);
+  background: color-mix(in srgb, var(--series-primary, var(--accent)) 38%, transparent);
 }
 
 /* A payment made: a tick, no colour. */
@@ -430,7 +434,7 @@ button.cell {
 
 /* The day whose cell is hovered or focused, and the reverse. */
 .dayLit {
-  background: var(--surface2);
+  background: var(--row-hover-bg, var(--hover-bg, var(--surface2)));
 }
 
 .pastDay.dayLit {

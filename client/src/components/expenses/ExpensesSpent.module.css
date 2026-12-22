@@ -25,19 +25,21 @@
   padding: var(--space-1) var(--space-3);
   border: 0;
   border-radius: var(--radius-md);
-  background: none;
-  color: var(--muted);
+  background: var(--tab-bg, none);
+  color: var(--tab-text, var(--control-text, var(--muted)));
   font: inherit;
   cursor: pointer;
+  box-shadow: var(--tab-shadow, none);
 }
 
 .toggle:hover {
-  color: var(--text);
+  color: var(--control-text-active, var(--text));
 }
 
 .toggleOn {
-  background: var(--surface2);
-  color: var(--text);
+  background: var(--tab-active-bg, var(--selected-bg, var(--surface2)));
+  color: var(--tab-active-text, var(--selected-text, var(--text)));
+  box-shadow: var(--tab-active-shadow, var(--tab-shadow, none));
 }
 
 .titleRow {
@@ -214,22 +216,24 @@ button.axisMonth:hover,
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-1) var(--space-4);
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--control-border, var(--hairline));
   border-radius: var(--radius-pill);
-  background: none;
-  color: var(--text);
+  background: var(--control-bg, none);
+  color: var(--control-text-active, var(--text));
   font: inherit;
   font-size: var(--font-size-caption);
   cursor: pointer;
+  box-shadow: var(--control-shadow, none);
 }
 
 .pill:hover {
-  border-color: var(--muted);
+  border-color: var(--control-border, var(--muted));
 }
 
 .pillOn {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: var(--selected-indicator, var(--accent));
+  background: var(--tab-active-bg, color-mix(in srgb, var(--accent) 12%, transparent));
+  box-shadow: var(--control-shadow-pressed, var(--control-shadow, none));
 }
 
 .pillDim {
@@ -322,7 +326,7 @@ button.axisMonth:hover,
 .calTitleOn {
   font-weight: 600;
   text-decoration: underline;
-  text-decoration-color: var(--accent);
+  text-decoration-color: var(--selected-indicator, var(--accent));
   text-underline-offset: 4px;
 }
 
@@ -386,22 +390,22 @@ button.axisMonth:hover,
 }
 
 .cell[data-level="1"] {
-  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+  background: color-mix(in srgb, var(--series-primary, var(--accent)) 22%, var(--surface));
   color: var(--text);
 }
 
 .cell[data-level="2"] {
-  background: color-mix(in srgb, var(--accent) 40%, var(--surface));
+  background: color-mix(in srgb, var(--series-primary, var(--accent)) 40%, var(--surface));
   color: var(--text);
 }
 
 .cell[data-level="3"] {
-  background: color-mix(in srgb, var(--accent) 62%, var(--surface));
+  background: color-mix(in srgb, var(--series-primary, var(--accent)) 62%, var(--surface));
   color: var(--text);
 }
 
 .cell[data-level="4"] {
-  background: var(--accent);
+  background: var(--series-primary, var(--accent));
   color: var(--bg);
 }
 
@@ -447,12 +451,13 @@ button.axisMonth:hover,
   width: 22px;
   height: 22px;
   padding: 0;
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--control-border, var(--hairline));
   border-radius: var(--radius-md);
-  background: none;
-  color: var(--text);
+  background: var(--control-bg, none);
+  color: var(--control-text-active, var(--text));
   font: inherit;
   cursor: pointer;
+  box-shadow: var(--control-shadow, none);
 }
 
 .stepButton:disabled {
@@ -490,7 +495,7 @@ button.axisMonth:hover,
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--link, var(--accent));
   font: inherit;
   cursor: pointer;
 }
@@ -552,18 +557,18 @@ button.axisMonth:hover,
 
 .colOn {
   background: color-mix(in srgb, var(--accent) 7%, transparent);
-  box-shadow: inset 1px 0 0 var(--accent), inset -1px 0 0 var(--accent);
+  box-shadow: inset 1px 0 0 var(--selected-indicator, var(--accent)), inset -1px 0 0 var(--selected-indicator, var(--accent));
 }
 
 /* The column's outline closes under its last row. */
 .matrix tbody tr:last-child td.colOn {
-  box-shadow: inset 1px 0 0 var(--accent), inset -1px 0 0 var(--accent), inset 0 -1px 0 var(--accent);
+  box-shadow: inset 1px 0 0 var(--selected-indicator, var(--accent)), inset -1px 0 0 var(--selected-indicator, var(--accent)), inset 0 -1px 0 var(--selected-indicator, var(--accent));
 }
 
 .matrix thead th.colOn {
-  color: var(--text);
+  color: var(--control-text-active, var(--text));
   font-weight: 600;
-  box-shadow: inset 1px 0 0 var(--accent), inset -1px 0 0 var(--accent), inset 0 1px 0 var(--accent);
+  box-shadow: inset 1px 0 0 var(--selected-indicator, var(--accent)), inset -1px 0 0 var(--selected-indicator, var(--accent)), inset 0 1px 0 var(--selected-indicator, var(--accent));
 }
 
 .rowLabel {
@@ -605,7 +610,7 @@ button.axisMonth:hover,
   /* A short slot over the number's right end: the same width down the column, so one scale. */
   width: min(100%, 72px);
   height: 3px;
-  background: color-mix(in srgb, var(--hairline) 50%, transparent);
+  background: var(--track-bg, color-mix(in srgb, var(--hairline) 50%, transparent));
 }
 
 .barFill {
@@ -659,4 +664,8 @@ button.axisMonth:hover,
   font-size: var(--font-size-caption);
   opacity: 0.8;
   margin-right: auto;
+}
+
+.stepButton:active:hover:not(:disabled) {
+  box-shadow: var(--control-shadow-pressed, var(--control-shadow, none));
 }

@@ -113,7 +113,8 @@
   display: block;
   height: 4px;
   border-radius: 2px;
-  background: var(--surface2);
+  background: var(--track-bg, var(--surface2));
+  box-shadow: var(--track-shadow, none);
 }
 
 .fill {
@@ -161,8 +162,8 @@
 }
 
 .opens:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
+  outline: var(--focus-outline, 1px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, -1px);
 }
 
 .yearHead {
@@ -310,7 +311,7 @@
   left: 0;
   height: 2px;
   border-radius: 1px;
-  background: var(--surface2);
+  background: var(--track-bg, var(--surface2));
 }
 
 .scaleTick {
@@ -330,7 +331,7 @@
   height: 8px;
   margin-left: -4px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--selected-indicator, var(--accent));
 }
 
 .you {

@@ -326,8 +326,8 @@
 }
 
 .sectionHead:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
+  outline: var(--focus-outline, 1px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, -1px);
 }
 
 .chevron {
@@ -429,7 +429,7 @@
   border: 0;
   padding: 0;
   font: inherit;
-  color: var(--accent);
+  color: var(--link, var(--accent));
   cursor: pointer;
 }
 
