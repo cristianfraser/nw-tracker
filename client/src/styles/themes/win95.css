@@ -495,12 +495,12 @@
 
 /* On a selected or lit row (navy: `[data-lit]`, or the current row's button) every word, figure,
    link and icon is the selection's, whatever each is outside it. A button with a face of its own
-   keeps its ink. */
+   (`[data-face]`, or a faced variant) keeps its ink. */
 :root[data-theme="win95"] :is([data-lit], button[aria-current="true"]) {
   --icon: var(--selected-text);
 }
 
-:root[data-theme="win95"] :is([data-lit], button[aria-current="true"]) :not(input, select, textarea, .crfrsr-btn--primary, .crfrsr-btn--secondary, .crfrsr-btn--outline, .crfrsr-btn--danger, .crfrsr-btn--primary *, .crfrsr-btn--secondary *, .crfrsr-btn--outline *, .crfrsr-btn--danger *) {
+:root[data-theme="win95"] :is([data-lit], button[aria-current="true"]) :not(input, select, textarea, [data-face], [data-face] *, .crfrsr-btn--primary, .crfrsr-btn--secondary, .crfrsr-btn--outline, .crfrsr-btn--danger, .crfrsr-btn--primary *, .crfrsr-btn--secondary *, .crfrsr-btn--outline *, .crfrsr-btn--danger *) {
   color: var(--selected-text);
   text-shadow: none;
 }

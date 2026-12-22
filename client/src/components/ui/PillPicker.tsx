@@ -76,6 +76,7 @@ export function PillPicker({
         <button
           type="button"
           className={styles.clear}
+          data-face=""
           aria-label={clearLabel}
           disabled={pending}
           onClick={(e) => {

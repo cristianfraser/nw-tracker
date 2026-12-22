@@ -457,6 +457,7 @@ export function ToolButton({
     <button
       type="button"
       className={cn(styles.tool, active && styles.toolOn, danger && styles.toolDanger)}
+      data-face=""
       aria-expanded={active}
       aria-label={ariaLabel}
       disabled={disabled}
