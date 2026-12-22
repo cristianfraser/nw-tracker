@@ -117,8 +117,7 @@ export const cardCanonicalStatementsSchema = z
 
 /**
  * A card statement: a facturación as the issuer states it (`issuer_statement`), or statements in
- * the canonical card-line shape (`canonical`). One concept with two renderings; `card.parsed_statements`
- * (the parser's columns) is still accepted for one release and converts into the canonical form.
+ * the canonical card-line shape (`canonical`). One concept with two renderings.
  */
 export const cardStatementKind = defineIngestKind({
   kind: "card.statement",
@@ -200,4 +199,30 @@ export type CardStatementApplyDetails = {
     /** Lines on file it removed without handing their identity to another row. */
     removed_without_pair: CardLineRemovedWithoutPair[];
   } | null;
+};
+
+/** `details` of an applied canonical `card.statement`. */
+export type CardStatementsApplyDetails = {
+  applied: boolean;
+  accounts: {
+    account_id: number;
+    label: string;
+    statements_unchanged: number;
+    statements_imported: number;
+    lines_inserted: number;
+    /** Rows on file the statements restated in place. */
+    lines_restated: number;
+    lines_skipped_duplicate: number;
+    lines_skipped_installment_overlap: number;
+    purchase_upserts: number;
+    payment_upserts: number;
+    /** Lines on file the import removed without handing their identity to another row. */
+    removed_without_pair: CardLineRemovedWithoutPair[];
+    /** Statements imported with lines no printed figure verified. */
+    unverified_lines: CardStatementUnverifiedLines[];
+  }[];
+  /** The import's own log, line by line, as the feeder prints it. */
+  report: string[];
+  /** Data errors that fail the step (lines no card account takes). */
+  problems: string[];
 };

@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { CARD_PARSED_STATEMENT_COLUMNS } from "../kinds/cardParsedStatements.js";
+import { CARD_PARSED_STATEMENT_COLUMNS } from "../cards/parsedStatementColumns.js";
 import { ccCardRegistrySchema } from "./ccCards.js";
 import { ccStatementLineRulesSchema } from "./ccStatementLineRules.js";
 import {

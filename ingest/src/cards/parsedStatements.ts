@@ -1,16 +1,16 @@
 import fs from "node:fs";
 import {
-  canonicalStatementsFromParsedPayload,
-  cardParsedStatementsKind,
+  canonicalStatementsFromParsedRows,
+  cardParsedStatementRowsSchema,
   cardStatementKind,
   type CardCanonicalStatementsPayload,
-  type CardParsedStatementsPayload,
+  type CardParsedStatementRows,
 } from "nw-tracker-contracts";
 
 /**
  * The card statement parser's merged output (`cfraser/cc-statements-parsed-all.csv`, written by
  * `parse:cc-pdfs`) → canonical card statements (`card.statement`, format `canonical`): the parser's
- * cells read once, here, by the contracts' converter (`canonicalStatementsFromParsedPayload`). The
+ * cells read once, here, by the contracts' converter (`canonicalStatementsFromParsedRows`). The
  * CSV is read as the parser writes it (RFC 4180 quoting, headers trimmed / lower-cased / spaces to
  * `_`, blank rows dropped, a short row padded with "").
  */
@@ -78,12 +78,12 @@ export function readParsedStatementsCsv(file: string): { columns: string[]; rows
   return rows.length > 0 ? { columns, rows } : null;
 }
 
-export function parsedStatementsPayload(csv: { columns: string[]; rows: string[][] }): CardParsedStatementsPayload {
-  return cardParsedStatementsKind.payload.parse({ columns: csv.columns, rows: csv.rows });
+export function checkedParsedRows(csv: { columns: string[]; rows: string[][] }): CardParsedStatementRows {
+  return cardParsedStatementRowsSchema.parse({ columns: csv.columns, rows: csv.rows });
 }
 
 /** The parsed CSV as canonical statements, the `card.statement` payload the server imports. */
 export function canonicalStatementsPayload(csv: { columns: string[]; rows: string[][] }): CardCanonicalStatementsPayload {
-  const statements = canonicalStatementsFromParsedPayload(parsedStatementsPayload(csv));
+  const statements = canonicalStatementsFromParsedRows(checkedParsedRows(csv));
   return cardStatementKind.payload.parse({ format: "canonical", statements }) as CardCanonicalStatementsPayload;
 }

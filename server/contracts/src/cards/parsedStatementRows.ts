@@ -1,6 +1,5 @@
 import { parseDdMmYyToIso } from "../formats/dates.js";
 import { parseChileanNumber, parseOptionalChileanInteger } from "../formats/numbers.js";
-import type { CardParsedStatementsPayload } from "../kinds/cardParsedStatements.js";
 import {
   cardStatementKey,
   cardStatementLayout,
@@ -10,12 +9,12 @@ import {
   type CardCanonicalStatementHeader,
 } from "./canonicalLine.js";
 import { cardLineKind } from "./lineRules.js";
+import type { CardParsedStatementRows } from "./parsedStatementColumns.js";
 
 /**
- * The card statement parser's rows (`cc-statements-parsed-all.csv`, `card.parsed_statements`) →
+ * The card statement parser's rows (`cc-statements-parsed-all.csv`) →
  * canonical statements: the one place the parser's printed cells become numbers, days and a kind.
- * Ingest converts before sending; the server converts a `card.parsed_statements` it still receives
- * with this same function.
+ * Ingest converts before sending.
  *
  * The parser prints Chilean numbers (`13,77`, `1.234,56`, plain integers): that is the one number
  * style read here. Rows are grouped into statements by `card_group` + `source_pdf` +
@@ -205,9 +204,9 @@ export function canonicalStatementsFromParsedRecords(records: readonly Row[]): C
   return [...byKey.values()].map((e) => e.statement);
 }
 
-/** A `card.parsed_statements` payload (columns once, then each line's values) → canonical statements. */
-export function canonicalStatementsFromParsedPayload(
-  payload: Pick<CardParsedStatementsPayload, "columns" | "rows">
+/** The parser's rows, columnar (columns once, then each line's values) → canonical statements. */
+export function canonicalStatementsFromParsedRows(
+  payload: CardParsedStatementRows
 ): CardCanonicalStatement[] {
   return canonicalStatementsFromParsedRecords(
     payload.rows.map((values) => Object.fromEntries(payload.columns.map((c, i) => [c, values[i] ?? ""])))

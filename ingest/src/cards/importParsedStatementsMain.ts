@@ -13,7 +13,7 @@
  * («imported unverified»).
  */
 import path from "node:path";
-import { cardStatementKind, type CardParsedStatementsApplyDetails } from "nw-tracker-contracts";
+import { cardStatementKind, type CardStatementsApplyDetails } from "nw-tracker-contracts";
 import { resolveCfraserDir } from "../paths.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
@@ -30,13 +30,13 @@ async function main(): Promise<number> {
     return 1;
   }
   const payload = canonicalStatementsPayload(csv);
-  let details: CardParsedStatementsApplyDetails;
+  let details: CardStatementsApplyDetails;
   try {
     const result = await ingestClient().send(cardStatementKind, payload, {
       channel: "file",
       ref: path.basename(file),
     }, { dryRun });
-    details = result.details as CardParsedStatementsApplyDetails;
+    details = result.details as CardStatementsApplyDetails;
   } catch (err) {
     const failure = describeIngestFailure(err);
     console.error(`FAILED — ${failure}`);
