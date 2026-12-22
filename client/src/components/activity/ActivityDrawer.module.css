@@ -172,3 +172,8 @@
 .triageSummary {
   margin: var(--space-3) 0 0;
 }
+
+/* Held still when a modal locks the page's scroll (ModalDrawer.module.css). */
+:global(html:has(dialog:modal)) .drawer {
+  margin-inline-end: var(--modal-scroll-gap, 0px);
+}
