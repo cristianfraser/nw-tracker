@@ -95,9 +95,24 @@
 }
 
 .failed .mark {
-  border-radius: 2px;
   border-color: var(--negative);
   background: color-mix(in srgb, var(--negative) 20%, transparent);
+}
+
+.failed .mark::before,
+.failed .mark::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0.4rem;
+  height: 1.5px;
+  background: var(--negative);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.failed .mark::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
 }
 
 .failed .name,
