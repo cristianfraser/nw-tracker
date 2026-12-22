@@ -309,6 +309,12 @@
  *   progress    --track-shadow --progress-fill
  *   ranges      --range-bg --range-border (a span of days: the calendar's bands, the upcoming ruler's bars)
  *               --range-lit-bg (a ruler bar under the pointer, or whose row is lit)
+ *               --range-mark-shadow (the edge of the calendar list's mark)
+ *   ruler       --ruler-style (a trait, read by code: `band` | `grid`, a spreadsheet's sheet with every day
+ *               a column of whole pixels); grid only: --ruler-bg --ruler-grid (the lines) --ruler-weekend
+ *               --ruler-line (the headers' edges) --ruler-head-shadow --ruler-head-shadow-today
+ *               --ruler-incoming --mark-late --mark-soon-bg, and --holiday-slot-1, -2, … (a country each, top
+ *               to bottom, in the order of `holidayStyle.ts`)
  *   heat        --heat-0 .. --heat-4 (a day's spending: the calendar's cells, the chart's day strip)
  *               --heat-strong-text (on steps 3 and 4); --chart-heat-1 .. --chart-heat-4 (the strip's opacities)
  *   line boxes  --line-height-body --line-height-heading --line-height-h2 --line-height-1 --line-height-110

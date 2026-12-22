@@ -29,6 +29,15 @@ export const CalendarPixelIcon = pixelIconFromRows([
 /** The open / close chevron at 11 px (points down: open): 7 cells wide, centred on the grid so a quarter turn keeps it in place. */
 export const ChevronPixelIcon = pixelIcon(11, 11, "M2 3h1v1h-1zM8 3h1v1h-1zM2 4h2v1h-2zM7 4h2v1h-2zM3 5h2v1h-2zM6 5h2v1h-2zM4 6h3v1h-3zM5 7h1v1h-1z");
 
+/** Today's day in a header cell, at 5 × 3 px. */
+export const TodayPixelIcon = pixelIconFromRows(["#####", ".###.", "..#.."]);
+
+/** A range that starts before what is shown, at 4 × 7 px. */
+export const CutLeftPixelIcon = pixelIconFromRows(["...#", "..##", ".###", "####", ".###", "..##", "...#"]);
+
+/** A range that goes on past what is shown. */
+export const CutRightPixelIcon = pixelIconFromRows(["#...", "##..", "###.", "####", "###.", "##..", "#..."]);
+
 /** A check at 9 px: paid, done. After Memory «check». */
 export const CheckPixelIcon = pixelIconFromRows([
   ".........",

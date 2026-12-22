@@ -25,7 +25,8 @@ import { cn } from "../../cn";
 import { PageGridTile } from "../layout/PageGridTile";
 import { HeadingLink } from "../ui/HeadingLink";
 import { loadableClass } from "../ui/Loadable";
-import { UpcomingRuler, type RulerHover } from "./UpcomingRuler";
+import type { RulerHover } from "./rulerMarks";
+import { UpcomingRuler } from "./UpcomingRuler";
 import { useCollapsePresence } from "../../useCollapsePresence";
 import styles from "./DashboardFlowsSummary.module.css";
 

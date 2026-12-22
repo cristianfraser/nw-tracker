@@ -46,6 +46,7 @@ icon is never scaled down into a small slot: a small slot has its own pixel draw
 | Pixel | 9 | 9 | money-in arrow (ruler tick, calendar), check (calendar), parcel (calendar day cell, ruler tick) |
 | Pixel | 11 | 11 | chevron (7 cells wide on the 11 grid) |
 | Pixel | 12 | 12 | calendar (checking statement's day line), parcel (ruler lane, upcoming list, calendar line) |
+| Pixel | 5 × 3, 4 × 7 | same | today's day and a range cut at an edge (the ruler drawn as a grid) |
 | Pixel | 10 × 7, 7 × 10 | same | card close on the calendar; standing on its short edge on the ruler |
 
 ## Shared parts

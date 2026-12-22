@@ -74,9 +74,25 @@
   --now: #000;
   --figure-accent: #005050;
   --picked-bg: var(--w95-light);
-  --range-bg: #00ffff;
-  --range-lit-bg: #00a0a0;
+  --range-bg: #ffffe1;
+  --range-lit-bg: #fff;
   --range-border: #000;
+  --range-mark-shadow: inset 0 0 0 1px #000;
+
+  /* The upcoming ruler: a spreadsheet's sheet. Holidays: a flat colour per country, top to bottom. */
+  --ruler-style: grid;
+  --ruler-bg: #fff;
+  --ruler-grid: var(--w95-face);
+  --ruler-weekend: var(--w95-face);
+  --ruler-line: #000;
+  --ruler-head-shadow: var(--w95-raised-thin);
+  --ruler-head-shadow-today: inset 1px 1px 0 var(--w95-shade);
+  --ruler-incoming: #008000;
+  --mark-late: #ff0000;
+  --mark-soon-bg: #ffff00;
+  --holiday-slot-1: #800000;
+  --holiday-slot-2: #008080;
+  --holiday-slot-3: #808000;
 
   /* Selection: navy and white, here and nowhere else but title bars. No hover (Win95 had none). */
   --selected-bg: var(--w95-navy);

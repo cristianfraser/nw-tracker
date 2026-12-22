@@ -344,6 +344,7 @@ button.cell {
   height: 7px;
   border-radius: 2px;
   background: var(--range-bg, color-mix(in srgb, var(--accent) 38%, transparent));
+  box-shadow: var(--range-mark-shadow, none);
 }
 
 /* A payment made: a tick, no colour. */

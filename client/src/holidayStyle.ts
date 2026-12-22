@@ -21,3 +21,16 @@ export function holidayLayers(calendars: readonly HolidayDisplayCalendar[]): CSS
   if (calendars.length === 0) return undefined;
   return { backgroundImage: calendars.map((c) => `var(${LAYER_VAR[c]})`).join(", ") };
 }
+
+/** The country whose slot a calendar's holidays fill where a theme draws them as slots (the ruler's grid). */
+const COUNTRY: Record<HolidayDisplayCalendar, string> = { chile: "CL", nyse: "US", us_bank: "US" };
+
+/** One slot per country, top to bottom, in the calendars' order. */
+const HOLIDAY_SLOT_COUNTRIES: readonly string[] = [...new Set(Object.values(COUNTRY))];
+
+export const HOLIDAY_SLOT_COUNT = HOLIDAY_SLOT_COUNTRIES.length;
+
+/** The slots a day's calendars fill: the two US calendars share one, and a day closed everywhere fills them all. */
+export function holidaySlotsOf(calendars: readonly HolidayDisplayCalendar[]): number[] {
+  return [...new Set(calendars.map((c) => HOLIDAY_SLOT_COUNTRIES.indexOf(COUNTRY[c])))].sort((a, b) => a - b);
+}

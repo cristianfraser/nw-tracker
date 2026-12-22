@@ -1,64 +1,21 @@
-import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "../../i18n";
-import { formatCurrency } from "../../format";
 import { dayOfMonthLabelParts, formatYearMonthLabel } from "../../formatDateLabel";
-import type { UpcomingTimelineDto, UpcomingTimelineLaneDto } from "../../types";
 import { cn } from "../../cn";
 import { holidayLayers } from "../../holidayStyle";
 import { ParcelIcon, ParcelSmallIcon } from "../icons/ParcelIcons";
 import { ArrowInPixelIcon, CardUprightPixelIcon } from "../icons/pixelIcons";
 import { Tooltip } from "../ui/Tooltip";
+import { useRulerStyle } from "./rulerGrid";
+import { RulerLaneLink } from "./RulerLaneLink";
+import { UpcomingRulerGrid } from "./UpcomingRulerGrid";
+import { holidayHint, laneHint, paymentTickPx, tickLabel, type UpcomingRulerProps } from "./rulerMarks";
 import styles from "./UpcomingRuler.module.css";
-
-/** What the pointer is on: the list rows it stands for (by key). */
-/** The rows lit together; `fromList` when a list row lit itself (it is on screen: nothing to scroll to). */
-export type RulerHover = { keys: readonly string[]; fromList?: boolean } | null;
 
 const pct = (fraction: number): string => `${fraction * 100}%`;
 
-/** The height of a payment tick: a little for the smallest day, up to this much more for the busiest. */
-const TICK_MIN_PX = 4;
-const TICK_RANGE_PX = 14;
 /** The sideways step between ticks of different kinds on one day. */
 const TICK_STACK_PX = 7;
-
-/** A lane's link: the bank's page in a new tab, an app route, or nothing. */
-function LaneLink({ lane, className, style, hint, onEnter, onLeave, children }: {
-  lane: UpcomingTimelineLaneDto;
-  className: string;
-  style: React.CSSProperties;
-  /** Its tooltip. */
-  hint: string;
-  onEnter: () => void;
-  onLeave: () => void;
-  children: ReactNode;
-}) {
-  const common = { className, style, onMouseEnter: onEnter, onMouseLeave: onLeave, onFocus: onEnter, onBlur: onLeave };
-  if (lane.route_path == null) {
-    return (
-      <Tooltip content={hint}>
-        <span {...common}>{children}</span>
-      </Tooltip>
-    );
-  }
-  if (lane.external) {
-    return (
-      <Tooltip content={hint}>
-        <a {...common} href={lane.route_path} target="_blank" rel="noopener noreferrer">
-          {children}
-        </a>
-      </Tooltip>
-    );
-  }
-  return (
-    <Tooltip content={hint}>
-      <Link {...common} to={lane.route_path}>
-        {children}
-      </Link>
-    </Tooltip>
-  );
-}
 
 /**
  * The ruler above «Calendario»'s month lists (docs/history/santander-promos-calendar-plan.md §4): the two
@@ -76,38 +33,15 @@ const MONTH_NAME_MIN_WIDTH = 0.12;
 /** One lane row's height under the ruler, in rem. */
 const LANE_ROW_REM = 1.15;
 
-export function UpcomingRuler({
-  timeline,
-  unit,
-  rowName,
-  hover,
-  onHover,
-}: {
-  timeline: UpcomingTimelineDto | null;
-  /** The payload's unit, for a tick's amount in its label. */
-  unit: string;
-  /** A list row's name by its key, for a tick's label. */
-  rowName: (key: string) => string;
-  hover: RulerHover;
-  onHover: (hover: RulerHover) => void;
-}) {
+/** The ruler as the theme draws it (`--ruler-style`): the band below, or the spreadsheet grid. */
+export function UpcomingRuler(props: UpcomingRulerProps) {
+  return useRulerStyle() === "grid" ? <UpcomingRulerGrid {...props} /> : <UpcomingRulerBand {...props} />;
+}
+
+function UpcomingRulerBand({ timeline, unit, rowName, hover, onHover }: UpcomingRulerProps) {
   const { t } = useTranslation();
   const hoverKeys = hover == null ? null : new Set(hover.keys);
   const on = (keys: readonly string[]): boolean => hoverKeys != null && keys.some((k) => hoverKeys.has(k));
-  const laneHint = (lane: UpcomingTimelineLaneDto): string =>
-    [
-      t(`calendar.range.short.${lane.kind}`),
-      lane.name,
-      `${lane.date} → ${lane.date_to}`,
-      lane.state === "future"
-        ? t("dashboard.ccUpcoming.timeline.startsIn", { n: lane.starts_in_days })
-        : lane.days_left === 0
-          ? t("dashboard.ccUpcoming.timeline.endsToday")
-          : t("dashboard.ccUpcoming.timeline.daysLeft", { n: lane.days_left }),
-    ]
-      .filter((s) => s != null)
-      .join(" · ");
-
   return (
     <div className={styles.ruler} role="group" aria-label={t("dashboard.ccUpcoming.timeline.ariaLabel")}>
       <div className={styles.monthRow}>
@@ -131,11 +65,7 @@ export function UpcomingRuler({
           ))}
         </div>
         {timeline?.holidays.map((h) => (
-          <Tooltip
-            key={h.date}
-            content={`${h.date} · ${h.calendars.map((c) => `${t(`calendar.holidays.${c.key}`)} (${t(`calendar.holidayCalendars.${c.calendar}`)})`).join(" · ")}`}
-            focusable={false}
-          >
+          <Tooltip key={h.date} content={holidayHint(t, h)} focusable={false}>
             <div
               className={styles.holiday}
               style={{ left: pct(h.at - 0.5 / timeline.days), width: pct(1 / timeline.days), ...holidayLayers(h.calendars.map((c) => c.calendar)) }}
@@ -164,16 +94,9 @@ export function UpcomingRuler({
               )}
               style={{
                 left: tick.stack === 0 ? pct(tick.at) : `calc(${pct(tick.at)} + ${tick.stack * TICK_STACK_PX}px)`,
-                height: tick.ratio != null ? `${TICK_MIN_PX + tick.ratio * TICK_RANGE_PX}px` : undefined,
+                height: tick.ratio != null ? `${paymentTickPx(tick.ratio)}px` : undefined,
               }}
-              aria-label={[
-                tick.date,
-                t(`dashboard.ccUpcoming.timeline.kind.${tick.kind}`),
-                tick.row_keys.map(rowName).join(", "),
-                tick.amount_in_unit != null ? formatCurrency(tick.amount_in_unit, unit) : null,
-              ]
-                .filter((s) => s != null)
-                .join(" · ")}
+              aria-label={tickLabel(t, tick, unit, rowName)}
               data-tick={i}
               onMouseEnter={() => onHover({ keys: tick.row_keys })}
               onMouseLeave={() => onHover(null)}
@@ -206,12 +129,12 @@ export function UpcomingRuler({
                 lane.name
               );
               return (
-                <LaneLink
+                <RulerLaneLink
                   key={lane.key}
                   lane={lane}
                   className={cn(styles.item, on([lane.key]) && styles.itemOn)}
                   style={{ top: `${lane.row * LANE_ROW_REM}rem`, left: pct(lane.left), width: pct(lane.width) }}
-                  hint={laneHint(lane)}
+                  hint={laneHint(t, lane)}
                   onEnter={enter}
                   onLeave={() => onHover(null)}
                 >
@@ -221,7 +144,7 @@ export function UpcomingRuler({
                     {/* The name stays in the bar, clipped; the lane's tooltip carries it whole. */}
                     <span className={styles.barName}>{name}</span>
                   </span>
-                </LaneLink>
+                </RulerLaneLink>
               );
             })}
             {timeline.more_lanes > 0 ? (

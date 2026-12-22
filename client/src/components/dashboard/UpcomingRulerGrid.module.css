@@ -1,0 +1,250 @@
+/* The ruler drawn as a spreadsheet's sheet (UpcomingRulerGrid.tsx): header cells, a row of holidays, one
+   of marks, a row per lane. Every position is whole pixels, set inline. */
+.ruler {
+  margin: 0 0 var(--space-3);
+  padding: 2px;
+  background: var(--ruler-bg, var(--surface));
+  box-shadow: var(--field-shadow, none);
+  /* Its own stacking context: the layers inside order only among themselves. */
+  isolation: isolate;
+}
+
+.sheet {
+  position: relative;
+  overflow: hidden;
+  font-size: var(--font-size-card-meta);
+  line-height: 13px;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.sheet > * {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.head {
+  overflow: hidden;
+  border: solid var(--ruler-line, var(--border));
+  border-width: 0 1px 1px 0;
+  background: var(--header-cell-bg, var(--surface2));
+  box-shadow: var(--ruler-head-shadow, none);
+  color: var(--header-cell-text, var(--text));
+}
+
+.month {
+  font-weight: 700;
+  text-align: center;
+}
+
+.day {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding-left: 2px;
+}
+
+.dayToday {
+  box-shadow: var(--ruler-head-shadow-today, none);
+  font-weight: 700;
+}
+
+.dayTodayMark {
+  flex: none;
+}
+
+.unused {
+  top: 0;
+  bottom: 0;
+  background: var(--header-cell-bg, var(--surface2));
+}
+
+/* A gridline at each day's right edge. */
+.cells {
+  left: 0;
+  background: linear-gradient(90deg, transparent calc(100% - 1px), var(--ruler-grid, var(--border)) 0) 0 0 / var(--ruler-pitch) 100%;
+}
+
+.rowLine {
+  left: 0;
+  height: 1px;
+  background: var(--ruler-grid, var(--border));
+}
+
+.weekend {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--ruler-weekend, var(--surface2));
+}
+
+.holidaySlot {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+/* A mark in a cell of its own: the cell is filled only while the mark is due soon or lit. */
+.tick {
+  display: block;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  cursor: default;
+  z-index: 2;
+}
+
+.payment {
+  z-index: 3;
+}
+
+.incoming {
+  color: var(--ruler-incoming, var(--positive));
+}
+
+.icon {
+  position: absolute;
+  top: 3px;
+  left: 2px;
+}
+
+/* The card is a white card on any fill. */
+.close .icon {
+  background: linear-gradient(var(--ruler-bg, var(--surface)) 0 0) 1px 1px / 5px 8px no-repeat;
+}
+
+.bar {
+  position: absolute;
+  right: 2px;
+  bottom: 0;
+  left: 2px;
+  background: currentColor;
+}
+
+.late {
+  color: var(--mark-late, var(--negative));
+}
+
+/* A late payment is an exclamation mark: its bar under a dot. */
+.late .bar::before {
+  content: "";
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: currentColor;
+}
+
+.soon {
+  z-index: 4;
+  background: var(--mark-soon-bg, transparent);
+  box-shadow: inset 0 0 0 1px var(--ruler-line, var(--border));
+}
+
+.lit {
+  z-index: 5;
+  background: var(--selected-bg, var(--accent));
+  box-shadow: none;
+  color: var(--selected-text, var(--text));
+}
+
+.lit .icon {
+  background: none;
+}
+
+.tick:focus-visible {
+  outline: var(--focus-outline, 1px solid var(--accent));
+  outline-offset: var(--focus-outline-offset, 1px);
+}
+
+.today {
+  z-index: 1;
+  border: 1px solid var(--now, var(--accent));
+  pointer-events: none;
+}
+
+.range {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px;
+  border: 1px solid var(--range-border, var(--accent-dim));
+  background: var(--range-bg, var(--surface2));
+  color: var(--bar-text, var(--text));
+  text-decoration: none;
+}
+
+.rangeName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cut {
+  flex: none;
+}
+
+/* Runs past the sheet's edge: no edge of its own there. */
+.rangeCutStart {
+  border-left: 0;
+}
+
+.rangeCutEnd {
+  border-right: 0;
+}
+
+.rangeFuture {
+  border-style: dotted;
+  background: none;
+}
+
+/* A selected range: the double frame and its fill handle. */
+.range:hover,
+.rangeLit {
+  z-index: 1;
+  border-width: 2px;
+  border-style: solid;
+  padding: 0 1px;
+  background: var(--range-lit-bg, var(--surface2));
+  text-decoration: none;
+}
+
+.rangeCutStart:hover,
+.rangeCutStart.rangeLit {
+  border-left: 0;
+  padding-left: 2px;
+}
+
+.rangeCutEnd:hover,
+.rangeCutEnd.rangeLit {
+  border-right: 0;
+  padding-right: 2px;
+}
+
+.range:not(.rangeCutEnd):hover::after,
+.rangeLit:not(.rangeCutEnd)::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  box-sizing: border-box;
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--ruler-bg, var(--surface));
+  background: var(--range-border, var(--accent-dim));
+}
+
+.parcel {
+  margin-right: 2px;
+  vertical-align: -2px;
+}
+
+.more {
+  height: 16px;
+  padding: 0 3px;
+  background: var(--ruler-bg, var(--surface));
+  line-height: 15px;
+}
