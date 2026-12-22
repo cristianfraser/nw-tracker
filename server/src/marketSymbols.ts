@@ -95,9 +95,11 @@ export function listPricedSessionMarketIds(): MarketId[] {
   return listSessionMarketIds().filter((id) => registered.has(id));
 }
 
-/** Whether any market the app prices on trades on `ymd` (the daily series' `market_day`). */
-export function isAnyPricedMarketTradingDay(ymd: string): boolean {
-  return listPricedSessionMarketIds().some((id) => isMarketTradingDay(id, ymd));
+/** Whether any market the app prices on trades, per day of `days` (the daily series' `market_day`). */
+export function anyPricedMarketTradingDays(days: readonly string[]): boolean[] {
+  // The markets are listed once for the grid, not once a day.
+  const ids = listPricedSessionMarketIds();
+  return days.map((ymd) => ids.some((id) => isMarketTradingDay(id, ymd)));
 }
 
 /** The registered row, or null. Prefer {@link requireMarketSymbol} wherever the facts are needed. */

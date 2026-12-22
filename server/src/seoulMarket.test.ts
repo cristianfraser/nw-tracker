@@ -21,7 +21,7 @@ import {
   nextMarketSessionYmd,
   priorMarketSessionYmd,
 } from "./marketSession.js";
-import { isAnyPricedMarketTradingDay, listPricedSessionMarketIds } from "./marketSymbols.js";
+import { anyPricedMarketTradingDays, listPricedSessionMarketIds } from "./marketSymbols.js";
 import type { TsUnit } from "./rates.js";
 import type { MarketDisplaySeriesRow } from "./marketDisplaySeriesTypes.js";
 import { watchlistStatsForRow } from "./watchlistStats.js";
@@ -245,7 +245,7 @@ describe("a Seoul account across the Chile evening (decision B1)", () => {
   it("a market with an instrument is priced: its pair loads, its trading days count", () => {
     expect(listPricedSessionMarketIds()).toContain("seoul");
     expect(loadedFxPairs().map((p) => p.code)).toContain("krw");
-    expect(isAnyPricedMarketTradingDay(sessionN)).toBe(true);
+    expect(anyPricedMarketTradingDays([sessionN])).toEqual([true]);
     // Tokyo and Hong Kong have no instrument here: they mark no day and load no pair.
     expect(listPricedSessionMarketIds()).not.toContain("tokyo");
     expect(loadedFxPairs().map((p) => p.code)).not.toContain("jpy");
