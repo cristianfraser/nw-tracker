@@ -238,3 +238,24 @@ describe("the ruler's holidays", () => {
     expect(t.holidays[0]!.at).toBeCloseTo(6.5 / t.days, 4);
   });
 });
+
+describe("the longer window", () => {
+  const events = [range("near", "promotion", "2096-12-10", "2096-12-12"), range("beyond", "promotion", "2097-02-05", "2097-02-20")];
+  const feb = month("2097-02", { items: [item("extra", "2097-02-06", 100)] });
+  const march = month("2097-03", { items: [item("later", "2097-03-05", 10)] });
+  const t = buildUpcomingTimeline([DEC, JAN, feb, march], events, TODAY, (ymd) => (ymd === "2097-02-08" ? [{ calendar: "chile", key: "test" }] : []));
+
+  it("runs ten days past the ruler with that stretch's ticks, ranges and holidays", () => {
+    expect([t.extended.first, t.extended.last, t.extended.days]).toEqual([t.first, "2097-02-11", t.days + 10]);
+    expect(t.extended.ticks.filter((x) => x.date > t.last).map((x) => x.row_keys)).toEqual([["extra"]]);
+    expect(t.extended.lanes.map((l) => l.key)).toEqual(["near", "beyond"]);
+    expect(t.extended.holidays.map((h) => h.date)).toEqual(["2097-02-08"]);
+  });
+
+  it("leaves the ruler itself as it was", () => {
+    expect([t.last, t.days, t.list_months]).toEqual(["2097-02-01", 62, 3]);
+    expect(t.lanes.map((l) => l.key)).toEqual(["near"]);
+    expect(t.holidays).toEqual([]);
+    expect(t.ticks.some((x) => x.row_keys.includes("extra"))).toBe(false);
+  });
+});

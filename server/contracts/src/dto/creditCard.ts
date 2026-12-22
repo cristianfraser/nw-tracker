@@ -200,7 +200,7 @@ export interface UpcomingTimelineLaneDto {
  * position and height already computed: the client only draws. `lanes` are at most three (the
  * ongoing ones first); `more_lanes` counts the rest, which the calendar page shows.
  */
-export interface UpcomingTimelineDto {
+export interface UpcomingTimelineWindowDto {
   /** First and last day of the ruler (ISO), and how many days it has. */
   first: string;
   last: string;
@@ -225,11 +225,19 @@ export interface UpcomingTimelineDto {
   lane_rows: number;
   /** Ranges beyond the three drawn. */
   more_lanes: number;
+}
+
+export interface UpcomingTimelineDto extends UpcomingTimelineWindowDto {
   /**
    * How many of the block's `months`, from the first, the home tile lists under the ruler: every
    * month the ruler reaches (so each tick names a listed row), and at least the first two.
    */
   list_months: number;
+  /**
+   * The same ruler run some days longer, its positions fractions of that longer width: the grid
+   * (`--ruler-style: grid`) draws as many of its days as fit, never fewer than `days`.
+   */
+  extended: UpcomingTimelineWindowDto;
 }
 
 export type UpcomingPaymentsDto = {

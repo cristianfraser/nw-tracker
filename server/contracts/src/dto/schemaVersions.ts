@@ -43,8 +43,9 @@ export const DTO_SCHEMA_VERSIONS = {
    * v20: a delivery's detail carries what the carrier says (`stage`, `last_event`, `stale`).
    * v21: a delivery's detail carries its `tracking` (carrier, printed carrier, number, enabled).
    * v22: and the tracking's `page` (the carrier's or 17TRACK's page for the number).
+   * v23: the ruler's `extended`, the same window with more days.
    */
-  upcoming_payments: 22,
+  upcoming_payments: 23,
   /**
    * The page bundle's `latest_movements` («Últimos movimientos»: expense lines and income, by the
    * day each happened); v2: rows carry `amount` (native currency) + `values` per unit; v3: `values`

@@ -5,12 +5,12 @@ import { cn } from "../../cn";
 import { dayOfMonthLabelParts, formatMonthShortLabel, formatYearMonthLabel } from "../../formatDateLabel";
 import { HOLIDAY_SLOT_COUNT, holidaySlotsOf } from "../../holidayStyle";
 import { useTranslation } from "../../i18n";
-import type { UpcomingTimelineDto, UpcomingTimelineTickDto } from "../../types";
+import type { UpcomingTimelineTickDto } from "../../types";
 import { useElementSize } from "../charts/useElementSize";
 import { ParcelIcon, ParcelSmallIcon } from "../icons/ParcelIcons";
 import { ArrowInPixelIcon, CardUprightPixelIcon, CutLeftPixelIcon, CutRightPixelIcon, TodayPixelIcon } from "../icons/pixelIcons";
 import { Tooltip } from "../ui/Tooltip";
-import { barWidth, dayHeaderCells, dayPitch, edgeIndex, lastRowHasRoom, markLeft, rangeBox, slotRows } from "./rulerGrid";
+import { barWidth, dayEdges, dayHeaderCells, edgeAt, gridTimeline, lastRowHasRoom, markLeft, rangeBox, slotRows, type GridTimeline } from "./rulerGrid";
 import { RulerLaneLink } from "./RulerLaneLink";
 import { PAYMENT_TICK_MAX_PX, holidayHint, laneHint, paymentTickPx, tickLabel, type UpcomingRulerProps } from "./rulerMarks";
 import styles from "./UpcomingRulerGrid.module.css";
@@ -50,21 +50,22 @@ const MARK_PAD_PX = 2;
 /**
  * The ruler as a spreadsheet's sheet (`--ruler-style: grid`): header cells for the months and days, a
  * row of holidays (a slot per country), one of marks, and a row per lane of ranges, every day a
- * column of whole pixels ({@link dayPitch}). The same payload, hints, labels, links and hover as the band
- * (`UpcomingRuler.tsx`).
+ * column of whole pixels that fill the sheet ({@link dayEdges}), with as many days past the band's as
+ * fit ({@link gridTimeline}). The same hints, labels, links and hover as the band (`UpcomingRuler.tsx`).
  */
 export function UpcomingRulerGrid({ timeline, unit, rowName, hover, onHover }: UpcomingRulerProps) {
   const { t } = useTranslation();
   const { ref, width } = useElementSize<HTMLDivElement>();
-  const drawn = timeline != null && width > 0 ? { timeline, pitch: dayPitch(width, timeline.days) } : null;
-  const moreInRow = drawn != null && lastRowHasRoom(drawn.timeline.lanes, drawn.timeline, drawn.pitch, MORE_LINK_PX);
+  const window = timeline != null && width > 0 ? gridTimeline(timeline, width) : null;
+  const drawn = window != null ? { timeline: window, edges: dayEdges(width, window.days) } : null;
+  const moreInRow = drawn != null && lastRowHasRoom(drawn.timeline.lanes, drawn.timeline, drawn.edges, MORE_LINK_PX);
   // Before the timeline (or the width) is known, one lane's room: the list under it does not move.
   const laneRows = drawn == null ? (timeline?.lane_rows ?? 1) : drawn.timeline.lane_rows + (drawn.timeline.more_lanes > 0 && !moreInRow ? 1 : 0);
   return (
     <div className={styles.ruler} role="group" aria-label={t("dashboard.ccUpcoming.timeline.ariaLabel")}>
       <div ref={ref} className={styles.sheet} style={{ height: LANES_TOP + laneRows * LANE_PX }}>
         {drawn != null ? (
-          <Sheet {...drawn} width={width} laneRows={laneRows} unit={unit} rowName={rowName} hover={hover} onHover={onHover} />
+          <Sheet {...drawn} laneRows={laneRows} unit={unit} rowName={rowName} hover={hover} onHover={onHover} />
         ) : null}
       </div>
     </div>
@@ -73,20 +74,20 @@ export function UpcomingRulerGrid({ timeline, unit, rowName, hover, onHover }: U
 
 function Sheet({
   timeline,
-  pitch,
-  width,
+  edges,
   laneRows,
   unit,
   rowName,
   hover,
   onHover,
-}: Omit<UpcomingRulerProps, "timeline"> & { timeline: UpcomingTimelineDto; pitch: number; width: number; laneRows: number }) {
+}: Omit<UpcomingRulerProps, "timeline"> & { timeline: GridTimeline; edges: number[]; laneRows: number }) {
   const { t } = useTranslation();
   const { days, first } = timeline;
-  const gridWidth = days * pitch;
+  const gridWidth = edgeAt(edges, days);
   const lit = (keys: readonly string[]): boolean => hover != null && keys.some((k) => hover.keys.includes(k));
   const dayIndex = (ymd: string): number => daysBetweenIso(first, ymd);
-  const span = (from: number, to: number): CSSProperties => ({ left: from * pitch, width: (to - from) * pitch });
+  const room = (from: number, to: number): number => edgeAt(edges, to) - edgeAt(edges, from);
+  const span = (from: number, to: number): CSSProperties => ({ left: edgeAt(edges, from), width: room(from, to) });
   const slots = slotRows(HOLIDAY_PX, HOLIDAY_SLOT_COUNT);
   const cellRows = [
     { top: HOLIDAY_TOP, height: HOLIDAY_PX },
@@ -96,22 +97,17 @@ function Sheet({
 
   return (
     <>
-      {timeline.months.map((m) => {
-        const from = edgeIndex(m.left, days);
-        const to = edgeIndex(m.left + m.width, days);
-        const room = (to - from) * pitch;
-        return (
-          <div key={m.month} className={cn(styles.head, styles.month)} style={{ top: 0, height: HEAD_PX, ...span(from, to) }}>
-            {room >= MONTH_LABEL_PX ? formatYearMonthLabel(m.month) : room >= MONTH_SHORT_LABEL_PX ? formatMonthShortLabel(m.month) : null}
-          </div>
-        );
-      })}
+      {timeline.months.map((m) => (
+        <div key={m.month} className={cn(styles.head, styles.month)} style={{ top: 0, height: HEAD_PX, ...span(m.from, m.to) }}>
+          {room(m.from, m.to) >= MONTH_LABEL_PX ? formatYearMonthLabel(m.month) : room(m.from, m.to) >= MONTH_SHORT_LABEL_PX ? formatMonthShortLabel(m.month) : null}
+        </div>
+      ))}
       {dayHeaderCells(timeline).map((c) => {
-        const room = (c.to - c.from) * pitch;
+        const wide = room(c.from, c.to);
         const cell = (
           <div key={c.from} className={cn(styles.head, styles.day, c.today && styles.dayToday)} style={{ top: HEAD_PX, height: HEAD_PX, ...span(c.from, c.to) }}>
-            {c.date != null && room >= DAY_LABEL_PX ? <span className="mono">{dayOfMonthLabelParts(c.date).day}</span> : null}
-            {c.today && (room >= TODAY_LABEL_PX || room < DAY_LABEL_PX) ? <TodayPixelIcon className={styles.dayTodayMark} /> : null}
+            {c.date != null && wide >= DAY_LABEL_PX ? <span className="mono">{dayOfMonthLabelParts(c.date).day}</span> : null}
+            {c.today && (wide >= TODAY_LABEL_PX || wide < DAY_LABEL_PX) ? <TodayPixelIcon className={styles.dayTodayMark} /> : null}
           </div>
         );
         return c.today ? (
@@ -122,13 +118,14 @@ function Sheet({
           cell
         );
       })}
-      {/* The columns past the last day. */}
-      {width > gridWidth ? <div className={styles.unused} style={{ left: gridWidth, width: width - gridWidth }} /> : null}
-
       {cellRows.map((row) => (
-        <div key={row.top} className={styles.cells} style={{ ...row, width: gridWidth, "--ruler-pitch": `${pitch}px` } as CSSProperties}>
+        <div key={row.top} className={styles.cells} style={{ ...row, width: gridWidth }}>
+          {/* A gridline at each day's right edge, under the weekends' fill. */}
+          {edges.slice(1).map((x) => (
+            <div key={x} className={styles.dayLine} style={{ left: x - LINE_PX }} />
+          ))}
           {timeline.weekends.map((w) => (
-            <div key={w.left} className={styles.weekend} style={span(edgeIndex(w.left, days), edgeIndex(w.left + w.width, days))} />
+            <div key={w.from} className={styles.weekend} style={span(w.from, w.to)} />
           ))}
         </div>
       ))}
@@ -138,7 +135,7 @@ function Sheet({
 
       {timeline.holidays.map((h) => (
         <Tooltip key={h.date} content={holidayHint(t, h)} focusable={false}>
-          <div style={{ top: HOLIDAY_TOP, height: HOLIDAY_PX, left: dayIndex(h.date) * pitch, width: pitch - LINE_PX }}>
+          <div style={{ top: HOLIDAY_TOP, height: HOLIDAY_PX, left: edgeAt(edges, dayIndex(h.date)), width: room(dayIndex(h.date), dayIndex(h.date) + 1) - LINE_PX }}>
             {holidaySlotsOf(h.calendars.map((c) => c.calendar)).map((slot) => (
               <div key={slot} className={styles.holidaySlot} style={{ ...slots[slot], background: `var(--holiday-slot-${slot + 1}, var(--negative))` }} />
             ))}
@@ -151,14 +148,14 @@ function Sheet({
         let mark: { left: number; width: number; top: number; height: number };
         let body;
         if (tick.kind === "payment") {
-          const w = barWidth(pitch);
-          mark = { left: markLeft(day, w, pitch, days), width: w, top: MARKS_TOP + ICONS_PX, height: PAYMENTS_PX };
+          const w = barWidth(edges);
+          mark = { left: markLeft(day, w, edges), width: w, top: MARKS_TOP + ICONS_PX, height: PAYMENTS_PX };
           body = <span className={styles.bar} style={{ height: Math.round(paymentTickPx(requireRatio(tick))) }} />;
         } else {
           const { Icon, width: w } = ICONS[tick.kind];
           const stack = iconsOfDay.get(tick.date) ?? 0;
           iconsOfDay.set(tick.date, stack + 1);
-          mark = { left: Math.min(markLeft(day, w, pitch, days) + stack * ICON_STACK_PX, gridWidth - w), width: w, top: MARKS_TOP, height: ICONS_PX };
+          mark = { left: Math.min(markLeft(day, w, edges) + stack * ICON_STACK_PX, gridWidth - w), width: w, top: MARKS_TOP, height: ICONS_PX };
           body = <Icon className={styles.icon} />;
         }
         const enter = () => onHover({ keys: tick.row_keys });
@@ -185,7 +182,12 @@ function Sheet({
       {timeline.today_at != null ? (
         <div
           className={styles.today}
-          style={{ top: HOLIDAY_TOP, height: LANES_TOP - HOLIDAY_TOP, left: Math.max(0, dayIndex(timeline.today) * pitch - LINE_PX), width: pitch + LINE_PX }}
+          style={{
+            top: HOLIDAY_TOP,
+            height: LANES_TOP - HOLIDAY_TOP,
+            left: Math.max(0, edgeAt(edges, dayIndex(timeline.today)) - LINE_PX),
+            width: room(dayIndex(timeline.today), dayIndex(timeline.today) + 1) + LINE_PX,
+          }}
         />
       ) : null}
 
@@ -200,7 +202,7 @@ function Sheet({
             lane.state === "future" && styles.rangeFuture,
             lit([lane.key]) && styles.rangeLit
           )}
-          style={{ top: LANES_TOP + lane.row * LANE_PX, height: LANE_PX - LINE_PX, ...rangeBox(lane, timeline, pitch) }}
+          style={{ top: LANES_TOP + lane.row * LANE_PX, height: LANE_PX - LINE_PX, ...rangeBox(lane, first, edges) }}
           hint={laneHint(t, lane)}
           onEnter={() => onHover({ keys: lane.kind === "delivery" ? [lane.key] : [] })}
           onLeave={() => onHover(null)}
@@ -216,7 +218,7 @@ function Sheet({
       ))}
       {timeline.more_lanes > 0 ? (
         <Tooltip content={t("dashboard.ccUpcoming.timeline.moreHint", { n: timeline.more_lanes })}>
-          <Link to="/calendar" className={styles.more} style={{ top: LANES_TOP + (laneRows - 1) * LANE_PX, right: Math.max(0, width - gridWidth) }}>
+          <Link to="/calendar" className={styles.more} style={{ top: LANES_TOP + (laneRows - 1) * LANE_PX, right: 0 }}>
             {t("dashboard.ccUpcoming.timeline.more", { n: timeline.more_lanes })}
           </Link>
         </Tooltip>

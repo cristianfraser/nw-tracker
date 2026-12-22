@@ -53,16 +53,16 @@
   flex: none;
 }
 
-.unused {
-  top: 0;
-  bottom: 0;
-  background: var(--header-cell-bg, var(--surface2));
-}
-
-/* A gridline at each day's right edge. */
 .cells {
   left: 0;
-  background: linear-gradient(90deg, transparent calc(100% - 1px), var(--ruler-grid, var(--border)) 0) 0 0 / var(--ruler-pitch) 100%;
+}
+
+.dayLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--ruler-grid, var(--border));
 }
 
 .rowLine {

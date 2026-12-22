@@ -319,7 +319,8 @@
  *               --range-lit-bg (a ruler bar under the pointer, or whose row is lit)
  *               --range-mark-shadow (the edge of the calendar list's mark)
  *   ruler       --ruler-style (a trait, read by code: `band` | `grid`, a spreadsheet's sheet with every day
- *               a column of whole pixels); grid only: --ruler-bg --ruler-grid (the lines) --ruler-weekend
+ *               a column of whole pixels, the columns filling the width, with more days than the band's
+ *               when they fit); grid only: --ruler-bg --ruler-grid (the lines) --ruler-weekend
  *               --ruler-line (the headers' edges) --ruler-head-shadow --ruler-head-shadow-today
  *               --ruler-incoming --mark-late --mark-soon-bg, and --holiday-slot-1, -2, … (a country each, top
  *               to bottom, in the order of `holidayStyle.ts`)

@@ -6,14 +6,17 @@
  * packed into rows and clipped to the ruler, so the client only draws (GUIDELINES: the server computes
  * display shapes). Pure — the block's months and the range events come in — so the tile and its tests
  * share one builder; the ranges are the calendar's own events (`promotionEvents`, `deliveryEvents`).
+ * The same window run a few days longer goes as `extended`, for a ruler with room for more days than that.
  */
-import type { CalendarEventDto, UpcomingPaymentsDto, UpcomingTimelineDto, UpcomingTimelineLaneDto, UpcomingTimelineTickDto } from "nw-tracker-contracts/dto";
+import type { CalendarEventDto, UpcomingPaymentsDto, UpcomingTimelineDto, UpcomingTimelineLaneDto, UpcomingTimelineTickDto, UpcomingTimelineWindowDto } from "nw-tracker-contracts/dto";
 import { addCalendarMonths, addDaysIso, daysBetweenIso, isoWeekdayOf, monthEndUtcYmd } from "nw-tracker-contracts";
 
 /** Lanes drawn; the rest is a count that links to the calendar. */
 export const UPCOMING_TIMELINE_MAX_LANES = 3;
 /** The ruler runs from yesterday to this many days after today. */
 export const UPCOMING_TIMELINE_DAYS_AHEAD = 60;
+/** The days `extended` goes on past the ruler: more than a grid's leftover width holds. */
+export const UPCOMING_TIMELINE_EXTRA_DAYS = 10;
 /** The fewest months the tile lists under the ruler (when the block has them), whatever the ruler reaches. */
 export const UPCOMING_TILE_MIN_MONTHS = 2;
 /** Day-of-month marks on the axis. */
@@ -28,6 +31,7 @@ function fraction(n: number): number {
 }
 
 type Month = UpcomingPaymentsDto["months"][number];
+type HolidaysOf = (ymd: string) => UpcomingTimelineDto["holidays"][number]["calendars"];
 
 /** A row of the month lists as a tick draws it. */
 type TickSource = {
@@ -85,12 +89,40 @@ export function buildUpcomingTimeline(
   months: UpcomingPaymentsDto["months"],
   rangeEvents: readonly CalendarEventDto[],
   today: string,
-  holidaysOf: (ymd: string) => UpcomingTimelineDto["holidays"][number]["calendars"],
+  holidaysOf: HolidaysOf,
 ): UpcomingTimelineDto {
-  // The ruler rolls daily: yesterday through UPCOMING_TIMELINE_DAYS_AHEAD days past today, whatever
-  // months the lists hold (a quiet month must not shift it or stretch it over a gap).
+  const window = buildWindow(months, rangeEvents, today, holidaysOf, UPCOMING_TIMELINE_DAYS_AHEAD);
+  // The tile lists every month the ruler reaches, so each tick names a row it lists: the ruler runs
+  // 60 days, which always reach into the month after next. The block's months start at the current
+  // month (an overdue or late row sits in it), never before the ruler's first month.
+  const reached = months.filter((m) => m.pay_month <= window.last.slice(0, 7)).length;
+  const listMonths = Math.max(reached, Math.min(UPCOMING_TILE_MIN_MONTHS, months.length));
+  requireRows(window, months.slice(0, listMonths));
+  // The extra days may reach a month the tile does not list; its rows are still the block's.
+  const extended = buildWindow(months, rangeEvents, today, holidaysOf, UPCOMING_TIMELINE_DAYS_AHEAD + UPCOMING_TIMELINE_EXTRA_DAYS);
+  requireRows(extended, months);
+  return { ...window, list_months: listMonths, extended };
+}
+
+function requireRows(window: UpcomingTimelineWindowDto, months: readonly Month[]): void {
+  const keys = new Set(months.flatMap((m) => [...m.items, ...m.incoming, ...m.notes].map((r) => r.key)));
+  for (const key of window.ticks.flatMap((t) => t.row_keys)) {
+    if (!keys.has(key)) throw new Error(`upcoming timeline: tick row ${key} is not in the listed months`);
+  }
+}
+
+/** Yesterday through `daysAhead` days past today. */
+function buildWindow(
+  months: UpcomingPaymentsDto["months"],
+  rangeEvents: readonly CalendarEventDto[],
+  today: string,
+  holidaysOf: HolidaysOf,
+  daysAhead: number,
+): UpcomingTimelineWindowDto {
+  // The ruler rolls daily, whatever months the lists hold (a quiet month must not shift it or stretch
+  // it over a gap).
   const first = addDaysIso(today, -1);
-  const last = addDaysIso(today, UPCOMING_TIMELINE_DAYS_AHEAD);
+  const last = addDaysIso(today, daysAhead);
   const firstMonth = first.slice(0, 7);
   const lastMonth = last.slice(0, 7);
   const days = daysBetweenIso(first, last) + 1;
@@ -221,16 +253,6 @@ export function buildUpcomingTimeline(
     };
   });
 
-  // The tile lists every month the ruler reaches, so each tick names a row it lists: the ruler runs
-  // 60 days, which always reach into the month after next. The block's months start at the current
-  // month (an overdue or late row sits in it), never before the ruler's first month.
-  const reached = months.filter((m) => m.pay_month <= lastMonth).length;
-  const listMonths = Math.max(reached, Math.min(UPCOMING_TILE_MIN_MONTHS, months.length));
-  const listedKeys = new Set(months.slice(0, listMonths).flatMap((m) => [...m.items, ...m.incoming, ...m.notes].map((r) => r.key)));
-  for (const key of ticks.flatMap((t) => t.row_keys)) {
-    if (!listedKeys.has(key)) throw new Error(`upcoming timeline: tick row ${key} is not in the listed months`);
-  }
-
   return {
     first,
     last,
@@ -245,6 +267,5 @@ export function buildUpcomingTimeline(
     lanes,
     lane_rows: rowEnds.length,
     more_lanes: candidates.length - drawn.length,
-    list_months: listMonths,
   };
 }

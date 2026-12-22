@@ -534,9 +534,10 @@ function UpcomingTile({
   }, [hover]);
   // The months the server lists under the ruler (every one it reaches): each tick names a listed row.
   const shownMonths = data == null ? [] : allMonths.slice(0, data.timeline.list_months);
-  // A list row's name by its key, for a tick's label.
+  // A list row's name by its key, for a tick's label: every month's, since the grid's extra days may
+  // reach one past the lists.
   const rowNames = new Map<string, string>();
-  for (const m of shownMonths) {
+  for (const m of allMonths) {
     for (const i of m.items) rowNames.set(i.key, i.name);
     for (const i of m.incoming) rowNames.set(i.key, i.name);
     for (const i of m.notes) rowNames.set(i.key, i.name);
