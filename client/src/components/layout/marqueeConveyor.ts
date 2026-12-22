@@ -52,6 +52,8 @@ const GLIDE_MIN_SPEED = 0.02;
 const GLIDE_CRUISE_HANDOVER = 0.003;
 /** The longest frame a glide steps over at once (a frame lost to the main thread). */
 const GLIDE_MAX_STEP_MS = 50;
+/** Stepped: how much of a late timer the next waits make up, so the beat does not drift. */
+const STEP_MAX_CATCH_UP_MS = 50;
 
 export type MarqueeReleaseOptions = {
   /** Start again after the glide (a touch); omitted, the last `rampMotion` decides (a mouse still over the strip). */
@@ -147,6 +149,10 @@ export class MarqueeConveyor {
   private readonly nextTick: (() => TickerEvent & { afterMs: number }) | null;
   private pendingTick: (TickerEvent & { afterMs: number }) | null = null;
   private tickTimer: number | null = null;
+  /** When the waited-for event is due (`performance.now`), null while stopped. */
+  private tickDue: number | null = null;
+  /** Stepped and held: the part of the hand's movement that is less than a whole pixel. */
+  private heldCarryPx = 0;
 
   constructor(
     private readonly root: HTMLElement,
@@ -274,6 +280,7 @@ export class MarqueeConveyor {
     if (this.glideFrame != null) cancelAnimationFrame(this.glideFrame);
     this.glideFrame = null;
     this.held = true;
+    this.heldCarryPx = 0;
     this.stopStepping();
     if (this.clock.playState !== "paused") this.pauseClock();
     this.followClock();
@@ -283,7 +290,7 @@ export class MarqueeConveyor {
   /** The hand moved `dxPx` (rightward positive): the strip moves with it. */
   dragBy(dxPx: number): void {
     if (!this.held || this.glideFrame != null || dxPx === 0) return;
-    this.setHeldPosition(this.travelledPx() - dxPx);
+    this.moveHeld(-dxPx);
   }
 
   /**
@@ -307,7 +314,7 @@ export class MarqueeConveyor {
       if (this.destroyed) return;
       const dt = lastAt == null ? 0 : Math.min(GLIDE_MAX_STEP_MS, Math.max(0, now - lastAt));
       lastAt = now;
-      this.setHeldPosition(this.travelledPx() + velocity * dt);
+      this.moveHeld(velocity * dt);
       const intoCruise = this.wantsMotion && this.releaseOptions.resumeDelayMs === 0;
       const endSpeed = intoCruise ? this.speed / 1000 : 0;
       velocity = endSpeed + (velocity - endSpeed) * Math.exp(-dt / GLIDE_TIME_CONSTANT_MS);
@@ -533,6 +540,14 @@ export class MarqueeConveyor {
     }
   }
 
+  /** Held: moves by `byPx`; stepped, what does not make a whole pixel waits for the next move. */
+  private moveHeld(byPx: number): void {
+    const exact = this.travelledPx() + this.heldCarryPx + byPx;
+    const at = this.stepping != null ? Math.round(exact) : exact;
+    this.heldCarryPx = exact - at;
+    this.setHeldPosition(at);
+  }
+
   /**
    * Held or stepped: the clock is set to `px` by hand, kept away from zero and `REBASE_PX`, the
    * strip kept covered.
@@ -580,13 +595,16 @@ export class MarqueeConveyor {
     if (this.nextTick == null || this.tickTimer != null) return;
     if (this.destroyed || this.held || !this.wantsMotion || document.visibilityState === "hidden") return;
     this.pendingTick ??= this.nextTick();
-    this.tickTimer = window.setTimeout(this.onTick, this.pendingTick.afterMs);
+    const now = performance.now();
+    this.tickDue = Math.max(this.tickDue ?? now, now - STEP_MAX_CATCH_UP_MS) + this.pendingTick.afterMs;
+    this.tickTimer = window.setTimeout(this.onTick, this.tickDue - now);
   }
 
   /** Nothing moves or glitches until the next start, which waits for the same event again. */
   private stopStepping(): void {
     if (this.tickTimer != null) clearTimeout(this.tickTimer);
     this.tickTimer = null;
+    this.tickDue = null;
     if (this.nextTick != null) this.paintGlitch("", "");
   }
 
