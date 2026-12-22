@@ -152,7 +152,7 @@ function PdfPage({
   return (
     <div ref={boxRef} className={styles.page} style={style}>
       <div ref={canvasHostRef} className={styles.canvasHost} />
-      <div ref={textHostRef} className={styles.textHost} />
+      <div ref={textHostRef} className={styles.textHost} data-cursor="" />
     </div>
   );
 }

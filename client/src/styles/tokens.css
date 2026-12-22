@@ -393,6 +393,8 @@
  * Some hooks are attributes, for what a theme redraws whole:
  *   [data-fixed-choice]  plain text drawn as a select's trigger (a column heading beside a column
  *                        that has a picker; no chevron by default); a theme that restyles `select` styles it too
+ *   [data-cursor]        an element (and what it holds) whose cursor says what it does (crosshair,
+ *                        wait, selectable PDF text), for a theme that otherwise sets every cursor
  *   [data-disclosure]    an open / close mark (open: `aria-expanded="true"` on it or above it);
  *                        --disclosure-size widens the gutter of one hung beside its row
  *   [data-tree]          a list of rows nested under a row, each with its `--depth` (the sidebar)

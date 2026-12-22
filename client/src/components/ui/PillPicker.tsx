@@ -56,7 +56,7 @@ export function PillPicker({
   }
 
   return (
-    <span ref={triggerRef} className={cn(styles.wrap, pending && styles.pending)}>
+    <span ref={triggerRef} className={cn(styles.wrap, pending && styles.pending)} data-cursor={pending ? "" : undefined}>
       <Pill
         size="small"
         uppercase={false}

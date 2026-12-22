@@ -573,6 +573,12 @@
   text-transform: none !important;
 }
 
+/* The arrow on every control: the hand is a link's alone, the I-beam a text field's. A mark whose
+   cursor says what it does (`[data-cursor]`) keeps its own. */
+:root[data-theme="win95"] *:not(a[href], a[href] *, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"]), [contenteditable], [data-cursor], [data-cursor] *) {
+  cursor: default !important;
+}
+
 /* The floating notice unmounts at its fade's `transitionend`, which a 0s transition never fires. */
 :root[data-theme="win95"] [role="status"] {
   transition-duration: 1ms !important;

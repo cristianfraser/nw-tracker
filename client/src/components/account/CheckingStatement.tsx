@@ -93,6 +93,7 @@ function BalanceStrip({
     <div className={styles.strip}>
       <div
         className={styles.plot}
+        data-cursor=""
         role="img"
         aria-label={t("accountDetail.checking.glance.stripAria")}
         onMouseMove={onMove}
