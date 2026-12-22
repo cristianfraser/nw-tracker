@@ -3,7 +3,6 @@ import {
   useId,
   useRef,
   useState,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -13,7 +12,8 @@ import { Button } from "@crfrsr/ui";
 import { CloseButton } from "./CloseButton";
 import { HeadingLink } from "./HeadingLink";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
-import { clampDragOffset, TITLE_FLASH_BLINKS, TITLE_FLASH_MS, useModalBehaviour, type Offset } from "./modalBehaviour";
+import { TITLE_FLASH_BLINKS, TITLE_FLASH_MS, useModalBehaviour } from "./modalBehaviour";
+import { useTitleDrag, type DragHandlers } from "./useTitleDrag";
 
 export type ModalTitleNav = {
   /** Go to the older period; null = already at oldest (button disabled). */
@@ -176,72 +176,6 @@ function useTitleFlash(open: boolean) {
     if (!open) setLeft(0);
   }, [open]);
   return { on: left % 2 === 1, start: () => setLeft((n) => (n === 0 ? 2 * TITLE_FLASH_BLINKS - 1 : n)) };
-}
-
-type DragHandlers = {
-  onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void;
-  onPointerMove: (e: ReactPointerEvent<HTMLElement>) => void;
-  onLostPointerCapture: () => void;
-};
-
-/**
- * Moves the dialog by its title bar (`translate`, so its own transform and centring are left
- * alone), back at the centre on each open. Null when it does not move. The keyboard has nothing to
- * do here: focus, Escape and the × are as they were.
- */
-function useTitleDrag(ref: RefObject<HTMLDialogElement | null>, enabled: boolean, open: boolean): DragHandlers | null {
-  const offset = useRef<Offset>({ x: 0, y: 0 });
-  const grab = useRef<{ x: number; y: number; from: Offset } | null>(null);
-  const moveTo = useRef((wanted: Offset) => {
-    const el = ref.current;
-    const header = el?.querySelector("header");
-    if (!el || !header) return;
-    const box = el.getBoundingClientRect();
-    offset.current = clampDragOffset(
-      wanted,
-      { left: box.left - offset.current.x, top: box.top - offset.current.y, width: box.width },
-      header.getBoundingClientRect().bottom - box.top,
-      { width: window.innerWidth, height: window.innerHeight }
-    );
-    el.style.translate = `${offset.current.x}px ${offset.current.y}px`;
-  }).current;
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !enabled || !open) return;
-    offset.current = { x: 0, y: 0 };
-    // A moved dialog stays reachable when the window or its own content changes size.
-    const keepInView = () => {
-      if (offset.current.x !== 0 || offset.current.y !== 0) moveTo(offset.current);
-    };
-    window.addEventListener("resize", keepInView);
-    const resized = new ResizeObserver(keepInView);
-    resized.observe(el);
-    return () => {
-      window.removeEventListener("resize", keepInView);
-      resized.disconnect();
-      el.style.translate = "";
-      grab.current = null;
-    };
-  }, [ref, enabled, open, moveTo]);
-
-  if (!enabled) return null;
-  return {
-    onPointerDown: (e) => {
-      if (e.button !== 0 || (e.target as Element).closest("button, a, input, select, textarea")) return;
-      // No text selection while dragging.
-      e.preventDefault();
-      e.currentTarget.setPointerCapture(e.pointerId);
-      grab.current = { x: e.clientX, y: e.clientY, from: offset.current };
-    },
-    onPointerMove: (e) => {
-      const g = grab.current;
-      if (g) moveTo({ x: g.from.x + e.clientX - g.x, y: g.from.y + e.clientY - g.y });
-    },
-    onLostPointerCapture: () => {
-      grab.current = null;
-    },
-  };
 }
 
 function Titled({

@@ -68,6 +68,12 @@
   background: var(--overlay-title-bg, none);
 }
 
+/* A title bar that moves the toast takes a touch drag as that. */
+.header[data-title-drag] {
+  touch-action: none;
+  user-select: none;
+}
+
 .title {
   font-size: var(--font-size-caption);
   font-weight: 600;

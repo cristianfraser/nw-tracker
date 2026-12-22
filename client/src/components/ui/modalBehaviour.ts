@@ -1,5 +1,6 @@
 /**
- * What a theme decides about a dialog's manners (`ModalDrawer`), and the arithmetic of dragging one.
+ * What a theme decides about the manners of a floating window (`ModalDrawer`, the mortgage toast),
+ * and the arithmetic of dragging one (`useTitleDrag`).
  * The traits are in the contract in `styles/tokens.css`.
  */
 import { oneOf, themeStore, type TraitReader } from "../../themeTraits";
@@ -9,12 +10,15 @@ export type ModalBehaviour = {
   outsideClick: "close" | "flash";
   /** The centred modal stays put, or is moved by its title bar. */
   drag: "none" | "titlebar";
+  /** The same for the mortgage cuota toast, which is no modal and takes no outside click. */
+  toastDrag: "none" | "titlebar";
 };
 
 export function readModalBehaviour(get: TraitReader): ModalBehaviour {
   return {
     outsideClick: oneOf("--modal-outside-click", get("--modal-outside-click"), ["close", "flash"]),
     drag: oneOf("--modal-drag", get("--modal-drag"), ["none", "titlebar"]),
+    toastDrag: oneOf("--toast-drag", get("--toast-drag"), ["none", "titlebar"]),
   };
 }
 
@@ -28,7 +32,7 @@ export type Offset = { x: number; y: number };
 
 /**
  * The offset from where the dialog rests, in whole pixels, that keeps its whole title bar (the
- * dialog's width, `titleHeight` from its top) inside the viewport. A dialog wider than the viewport
+ * window's width, `titleHeight` from its top) inside the viewport. A window wider than the viewport
  * keeps its left edge in it.
  */
 export function clampDragOffset(

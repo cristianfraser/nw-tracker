@@ -349,6 +349,8 @@
  *               --modal-outside-click (`close` | `flash`: a backdrop click is swallowed and the title
  *               bar blinks to --overlay-title-bg-inactive; Escape and the × still close) and
  *               --modal-drag (`none` | `titlebar`: the centred modal, from 880, moves by its title bar)
+ *               and --toast-drag (`none` | `titlebar`: the same for the mortgage cuota toast, a
+ *               `role="status"` window that takes no outside click and never flashes)
  * Some hooks are attributes, for what a theme redraws whole:
  *   [data-fixed-choice]  plain text drawn as a select's trigger (a column heading beside a column
  *                        that has a picker); a theme that restyles `select` styles it too

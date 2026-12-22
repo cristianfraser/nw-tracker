@@ -3,7 +3,7 @@ import { clampDragOffset, readModalBehaviour } from "./modalBehaviour";
 
 describe("readModalBehaviour", () => {
   it("closes on an outside click and does not drag when a theme says nothing", () => {
-    expect(readModalBehaviour(() => "")).toEqual({ outsideClick: "close", drag: "none" });
+    expect(readModalBehaviour(() => "")).toEqual({ outsideClick: "close", drag: "none", toastDrag: "none" });
   });
 
   it("throws on a value it does not know", () => {

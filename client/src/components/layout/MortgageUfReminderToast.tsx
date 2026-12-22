@@ -1,17 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useTranslation } from "../../i18n";
 import { useMortgageUfReminder } from "../../queries/hooks";
 import { formatUfDayPesos } from "../../formatNative";
 import styles from "./MortgageUfReminderToast.module.css";
 import { CloseButton } from "../ui/CloseButton";
+import { useModalBehaviour } from "../ui/modalBehaviour";
+import { useTitleDrag } from "../ui/useTitleDrag";
+import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 
 /**
  * Global reminder for the CC-paid mortgage cuota in months where waiting past the cierre is
  * cheaper (UF flat/falling). Dismissed by its × only — no timeout — and reappears on every route
  * navigation (and naturally on full refresh), so it can't be paid early by mistake. It rises in
  * from its dock's bottom edge and leaves the same way: dismissing marks it `leaving`, and it
- * unmounts when that transition ends.
+ * unmounts when that transition ends. A theme may have it moved by its title bar (`--toast-drag`,
+ * from 880): it is docked again each time it appears.
  */
 export function MortgageUfReminderToast() {
   const { t } = useTranslation();
@@ -19,6 +23,12 @@ export function MortgageUfReminderToast() {
   const location = useLocation();
   const [dismissed, setDismissed] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const toastRef = useRef<HTMLDivElement>(null);
+  const narrow = useIsNarrowViewport();
+  const { toastDrag } = useModalBehaviour();
+  const visible = data?.show === true && !dismissed;
+  // `transform`: the rise and the leave animate `translate`.
+  const drag = useTitleDrag(toastRef, toastDrag === "titlebar" && !narrow, visible, "transform");
 
   // Reappear on navigation (in-memory state resets on refresh on its own).
   useEffect(() => {
@@ -52,6 +62,7 @@ export function MortgageUfReminderToast() {
   return (
     <div className={styles.dock}>
       <div
+        ref={toastRef}
         className={leaving ? `${styles.toast} ${styles.leaving}` : styles.toast}
         role="status"
         aria-live="polite"
@@ -59,7 +70,7 @@ export function MortgageUfReminderToast() {
           if (leaving && e.target === e.currentTarget && e.propertyName === "opacity") setDismissed(true);
         }}
       >
-        <div className={styles.header}>
+        <div className={styles.header} data-title-drag={drag ? "" : undefined} {...drag}>
           <strong className={styles.title}>{t("reminders.mortgageUf.title")}</strong>
           <CloseButton onClick={() => setLeaving(true)} ariaLabel={t("reminders.mortgageUf.dismiss")} />
         </div>
