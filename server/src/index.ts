@@ -17,7 +17,7 @@ import {
   resolveCorsOrigins,
   useCaseSensitiveRouting,
 } from "./httpSecurity.js";
-import { bootstrapDemoModeIfEnabled } from "./demoMode.js";
+import { bootstrapDemoModeIfEnabled, settleDemoPristineAtBoot } from "./demoMode.js";
 import { describeServerConfig, initServerConfig } from "./config.js";
 import { requestContext } from "./requestContext.js";
 import { demoOwnerCookieMiddleware, demoVisitLogMiddleware } from "./demoAnalytics.js";
@@ -85,6 +85,7 @@ const config = initServerConfig();
 console.log(describeServerConfig(config));
 await bootstrapDemoModeIfEnabled();
 syncCardToCardPaymentTransfersAtBoot();
+settleDemoPristineAtBoot();
 
 const app = express();
 // Before any middleware: the guards read the path as written, so routes must match it as written.

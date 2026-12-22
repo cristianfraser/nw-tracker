@@ -4,7 +4,6 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import {
-  DEMO_RESET_KEPT_TABLES,
   DEMO_WRITES_PER_VISITOR_PER_DAY,
   demoResetDue,
   demoWriteQuotaMiddleware,
@@ -16,6 +15,7 @@ import {
   takeDemoWrite,
 } from "./demoWritable.js";
 import { db } from "./db.js";
+import { DEMO_RESET_KEPT_TABLES } from "./demoRestore.js";
 import { assertDemoManualExpenseDescription, demoWriteAllowedByPolicy } from "./demoWritePolicy.js";
 
 afterEach(() => resetDemoWritableStateForTest());

@@ -1,6 +1,6 @@
 /**
  * Random streams keyed by (seed, label): each month and each purpose draws from its own stream,
- * so adding a month (the demo is regenerated at every deploy and always ends today) never changes
+ * so adding a month (the demo is generated again from time to time and ends on that day) never changes
  * a past month's numbers, and changing one purpose's draws never moves another's.
  */
 

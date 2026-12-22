@@ -27,7 +27,7 @@ import { API_VERSION_HEADER } from "nw-tracker-contracts/dto/apiConstants";
  * - Obvious bots (including Render's own health checks) are skipped so counts mean people.
  *
  * Storage is a dedicated SQLite file (`DEMO_ANALYTICS_DB`), because the demo's synthetic DB is
- * regenerated on every deploy / cold start; on Render that path is on the persistent disk.
+ * replaced whenever a build generates it again; on Render that path is on the persistent disk.
  */
 
 /** Column widths — analytics strings are bounded so a hostile header can't bloat the table. */
