@@ -85,6 +85,12 @@ describe("dockPosition", () => {
     expect(at(100, { ...phone, chartTop: 100, chartBottom: 800 })).toMatchObject({ mode: "edge", top: 30 });
   });
 
+  it("takes the other viewport edge when only that one leaves the pointer uncovered", () => {
+    const tall = { contentLeft: 0, contentRight: 375, viewportWidth: 375, viewportHeight: 812, stacked: true, chartTop: 100, chartBottom: 800, height: 382 };
+    expect(at(100, { ...tall, pointer: { x: 100, y: 410 } })).toMatchObject({ mode: "edge", top: 430 });
+    expect(at(100, { ...tall, pointer: { x: 100, y: 600 } })).toMatchObject({ mode: "edge", top: 30 });
+  });
+
   it("stacks when the box would cover the point from either side", () => {
     expect(at(300, { contentLeft: 0, contentRight: 600, viewportWidth: 600, width: 400 }).mode).toBe("above");
   });

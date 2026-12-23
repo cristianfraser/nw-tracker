@@ -7,7 +7,8 @@
  *
  * Height: beside the chart, at the chart's top, inside the viewport. Stacked (`stacked`, the phone,
  * or a box that would cover the point from either side): above the chart, else below it, else at the
- * viewport edge farther from the pointer.
+ * viewport edge farther from the pointer, or at the other one where only that leaves the pointer
+ * uncovered.
  */
 export const DOCK_HYSTERESIS_PX = 40;
 /** The room kept between the box and the pointer or hovered x, so a cursor glyph stays clear. */
@@ -66,5 +67,9 @@ export function dockPosition(input: DockInput): DockPosition | null {
   if (chartTop - height >= topInset) return { side, mode: "above", left, top: chartTop - height };
   if (chartBottom <= lowest) return { side, mode: "below", left, top: chartBottom };
   const pointerY = pointer?.y ?? (chartTop + chartBottom) / 2;
-  return { side, mode: "edge", left, top: pointerY > viewportHeight / 2 ? topInset : Math.max(topInset, lowest) };
+  const atTop = topInset;
+  const atBottom = Math.max(topInset, lowest);
+  const [far, near] = pointerY > viewportHeight / 2 ? [atTop, atBottom] : [atBottom, atTop];
+  const clear = (top: number) => !pointer || pointerY < top - DOCK_COVER_MARGIN_PX || pointerY > top + height + DOCK_COVER_MARGIN_PX;
+  return { side, mode: "edge", left, top: !clear(far) && clear(near) ? near : far };
 }
