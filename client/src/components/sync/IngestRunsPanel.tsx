@@ -77,6 +77,12 @@ export function IngestRunsPanel({
           return (
             <OpenRow
               key={row.kind}
+              copy={[
+                latest ? formatWhen(latest.finished_at ?? latest.requested_at) : null,
+                t(`importSync.ingest.kinds.${row.kind}`),
+                latest ? t(`importSync.ingest.status.${latest.status}`) : t("importSync.ingest.never"),
+                formatWhen(row.next_slot_at),
+              ]}
               onSelect={latest ? () => onOpen({ kind: "run", id: latest.id, unit: null }) : undefined}
               selected={latest != null && sameTarget(target, { kind: "run", id: latest.id, unit: null })}
               lead={latest ? formatWhen(latest.finished_at ?? latest.requested_at) : "—"}

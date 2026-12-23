@@ -211,7 +211,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
         inert={leaving}
         className={cn(liClass, isGroup && reveal === "reveal" && cardRevealClass(reveal))}
       >
-        <button type="button" className={cn(styles.row, styles.moreButton)} data-track="breakdown-more" onClick={onOpenMore} aria-expanded={false} data-ui-sound="expander">
+        <button type="button" data-row-click="" className={cn(styles.row, styles.moreButton)} data-track="breakdown-more" onClick={onOpenMore} aria-expanded={false} data-ui-sound="expander">
           <span className={styles.label}>{node.label}</span>
           {day}
           <BreakdownAmount
@@ -240,6 +240,7 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
         <button
           type="button"
           data-track="breakdown-toggle"
+          data-row-click=""
           className={cn(styles.row, styles.rowToggle, rowStale && styles.rowStale)}
           aria-expanded={groupOpen}
           onClick={(e) => {

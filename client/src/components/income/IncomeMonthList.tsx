@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { RowCopyLine } from "../ui/RowCopyLine";
 import { Link } from "react-router-dom";
 import { Button } from "@crfrsr/ui";
 import { DEMO_EDITS_LIMITED } from "../../demoEdits";
@@ -223,6 +224,7 @@ export function IncomeMonthList({
                   tabIndex: 0,
                   "aria-expanded": open,
                   "aria-label": rowLabel,
+                  "data-row-click": "",
                   onClick: () => toggle(key),
                   onKeyDown: (e: KeyboardEvent) => onKeyActivate(e, () => toggle(key)),
                 }
@@ -258,6 +260,14 @@ export function IncomeMonthList({
           </div>
           {open ? (
             <div className={styles.sub}>
+              <RowCopyLine
+                parts={[
+                  key,
+                  money(row.total),
+                  ...INCOME_KIND_SERIES.filter((s) => row[s.kind] !== 0).map((s) => `${t(`income.chart.${s.kind}`)}: ${money(row[s.kind])}`),
+                  lineCount(row.line_count),
+                ]}
+              />
               {grain === "year" ? (
                 <div className={cn(styles.list, styles.months)}>
                   {periodRows(yearMonths, "month", Math.max(0, ...yearMonths.map((m) => m.total)))}

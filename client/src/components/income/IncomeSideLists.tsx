@@ -70,7 +70,7 @@ function SideSection<L extends SideLine>({
   const { page, setPage, pageRows, total: count } = useClientPagination(rows, PAGE_SIZE);
   return (
     <section className={cn(styles.section, open && styles.sectionOpen)}>
-      <button type="button" className={styles.sectionHead} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className={styles.sectionHead} data-row-click="" aria-expanded={open} onClick={() => setOpen(!open)}>
         <DisclosureChevron className={styles.chevron} />
         <h3 className={styles.sectionTitle}>{title}</h3>
         <span className={loadableClass(loading, styles.small, styles.nowrap)}>

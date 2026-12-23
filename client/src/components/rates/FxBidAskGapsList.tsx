@@ -95,6 +95,7 @@ function YearDays({ year }: { year: FxBidAskGapYear }) {
           draft?.date === gap.date ? (
             <OpenRow
               key={gap.date}
+              copy={null}
               title={
                 <span className={styles.gapFields}>
                   <span className={styles.gapDate}>{gap.date}</span>
@@ -145,6 +146,7 @@ function YearDays({ year }: { year: FxBidAskGapYear }) {
           ) : (
             <OpenRow
               key={gap.date}
+              copy={null}
               title={<span className={styles.gapDate}>{gap.date}</span>}
               first={gapFirstLine(t, gap)}
               action={
@@ -211,6 +213,11 @@ export function FxBidAskGapsList() {
                 count: formatGroupedDecimal(year.count, 0),
               })}
               first={<span className="mono">{year.first_date === year.last_date ? year.last_date : `${year.first_date} → ${year.last_date}`}</span>}
+              copy={[
+                year.year,
+                t(year.count === 1 ? "rates.fx.gapsDaysOne" : "rates.fx.gapsDays", { count: formatGroupedDecimal(year.count, 0) }),
+                year.first_date === year.last_date ? year.last_date : `${year.first_date} → ${year.last_date}`,
+              ]}
             >
               <YearDays year={year} />
             </OpenRow>

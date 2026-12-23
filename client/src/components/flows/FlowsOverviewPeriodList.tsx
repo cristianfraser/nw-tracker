@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { RowCopyLine } from "../ui/RowCopyLine";
 import { cn } from "../../cn";
 import { flowPeriodLabel, formatFlowMoney } from "../../flowsDisplay";
 import { rollupFlowsOverviewRowsByYear } from "../../flowsOverviewRows";
@@ -219,6 +220,7 @@ export function FlowsOverviewPeriodList({
             className={cn(rows.row, rows.opens, open && rows.open)}
             aria-expanded={open}
             aria-label={rowLabel}
+            data-row-click=""
             onClick={() => toggle(key)}
           >
             <span className={rows.mPeriod}>{period}</span>
@@ -250,6 +252,13 @@ export function FlowsOverviewPeriodList({
           </button>
           {open ? (
             <div className={rows.sub}>
+              <RowCopyLine
+                parts={[
+                  key,
+                  money(row.net_worth_change),
+                  ...FLOWS_OVERVIEW_SERIES.map((s) => `${t(SERIES_LABEL_KEY[s])}: ${money(headline(row, s))}`),
+                ]}
+              />
               {grain === "month" ? expectedLines(row.period_month) : null}
               {sums(row)}
               {grain === "year" ? (

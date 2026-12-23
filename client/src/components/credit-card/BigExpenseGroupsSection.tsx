@@ -93,6 +93,7 @@ function BigGroupBlock({
       <div className={cn(styles.bar, open && styles.barOpen)}>
         <Button variant="ghost"
           className={styles.toggle}
+          data-row-click=""
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
         >

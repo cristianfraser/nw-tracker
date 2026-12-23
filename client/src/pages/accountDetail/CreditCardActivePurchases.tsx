@@ -10,6 +10,7 @@ import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { CalendarIcon } from "../../components/icons/CalendarIcon";
 import { TrashIcon } from "../../components/icons/RowToolIcons";
 import { ExpensePurchaseNoteInput } from "../../components/credit-card/ExpensePurchaseNoteInput";
+import { RowCopyLine } from "../../components/ui/RowCopyLine";
 import { expenseRowPanelClasses, rowToggleClick, ToolButton } from "../../components/credit-card/CreditCardExpenseLinesTable";
 import {
   ExpenseRowMoreButton,
@@ -78,7 +79,7 @@ function ActivePurchaseRow({
   const bar = p.money_bar ?? null;
   return (
     <li className={styles.row}>
-      <div className={styles.top} onClick={rowToggleClick(() => setExpanded((v) => !v), expanded)}>
+      <div className={styles.top} data-row-click="" onClick={rowToggleClick(() => setExpanded((v) => !v), expanded)}>
         <div className={styles.text}>
           <div className={cn("mono", styles.date)}>{p.purchase_date ?? "—"}</div>
           <ExpenseVendorLabel source={source} note={p.purchase_notes} className={styles.vendor} oneLine />
@@ -172,6 +173,23 @@ function PurchasePanel({
   ];
   return (
     <div id={id} className={styles.panel}>
+      <RowCopyLine
+        parts={[
+          p.purchase_date,
+          shownNameText(purchaseVendorSource(p).name),
+          formatMoney({ value: progress?.total ?? p.cuota, currency: p.currency }),
+          t("expenses.creditCard.lineRow.tools.cuotas"),
+          progress
+            ? t("account.creditCard.cuotaProgress.rowCaption", {
+                cuota: formatMoney({ value: p.cuota, currency: p.currency }),
+                paidCount: progress.paid_count,
+                total: progress.cuotas.length,
+                owed: formatMoney({ value: progress.billed + progress.pending, currency: p.currency }),
+              }).replace(/<\/?1>/g, "")
+            : null,
+          p.purchase_notes,
+        ]}
+      />
       {p.expense_purchase_key ? (
         <label className={panel.panelNote}>
           <span className={panel.panelFieldLabel}>{t("expenses.creditCard.lineRow.tools.note")}</span>

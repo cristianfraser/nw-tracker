@@ -76,6 +76,7 @@ export function CompactEntityCard({
         cardSheet.open && "card-opens-sheet"
       )}
       data-track={cardSheet.track}
+      data-row-click={cardSheet.open ? "" : undefined}
       onClick={cardSheet.onCardClick}
     >
       {label != null ? (

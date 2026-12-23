@@ -108,6 +108,7 @@ export function RatesCoverageNotices({
             status={<StatusWord tone="bad">{t("rates.coverage.syncStale.status")}</StatusWord>}
             first={t("rates.coverage.syncStale.first")}
             action={syncLink}
+            copy={null}
           />
         ) : null}
         {notices.map((n) => {
@@ -119,6 +120,7 @@ export function RatesCoverageNotices({
               status={<StatusWord tone={copy.tone}>{copy.status}</StatusWord>}
               first={copy.first}
               hideFirstWhenOpen
+              copy={[ratesPairLabel(n), copy.status, copy.first]}
             >
               <p className="muted">{copy.first}</p>
               <RowFacts facts={[...copy.facts, [t("rates.coverage.factWhere"), syncLink]]} />

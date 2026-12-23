@@ -494,7 +494,7 @@ const GlanceRow = memo(function GlanceRow({ row, color, variant, depth = 1, spar
             // A pointer target only: the caret beside it is the control (name and state).
             // react-doctor-disable-next-line react-doctor/click-events-have-key-events
             // react-doctor-disable-next-line react-doctor/no-static-element-interactions
-            <span className={cn(styles.name, styles.nameToggle)} onClick={caret?.onToggle} data-focus-label="">
+            <span className={cn(styles.name, styles.nameToggle)} data-row-click="" onClick={caret?.onToggle} data-focus-label="">
               {label}
             </span>
           ) : (

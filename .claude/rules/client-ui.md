@@ -319,8 +319,9 @@ paths:
   narrowest width (`min-content`), the widest over every page of the table in Spanish and English with real data, plus
   10 %, rounded up to a whole rem. **Measure it again when a table gains a column**; never at runtime, which made
   Firefox flash the scrollbar. The accounts table's 48rem was never measured.
-- **Never fix overflow with a scroll box.** The one exception is the watchlist's heat grid (the rates page draws the
-  same one), which on a phone scrolls inside its own box under a pinned symbol. Card blocks at the content's edge clip
+- **Never fix overflow with a scroll box.** The exceptions are an opened row's copy line (`RowCopyLine`: one line,
+  whole) and the watchlist's heat grid (the rates page draws the same one), which on a phone scrolls inside its own box
+  under a pinned symbol. Card blocks at the content's edge clip
   instead (`.cards-strip`), because a rolling number's mask spills a few pixels.
 - **After a layout change, check that the document's scrollWidth equals its clientWidth** at 375, 599, 600, 879, 880,
   1024, 1279, 1280, 1439, 1440, 1600 and 1920, and on iOS Safari in the Simulator: Chrome's phone emulation does not
@@ -330,6 +331,10 @@ paths:
 
 **Row lists**
 
+- **A row whose click opens or goes somewhere carries `data-row-click`** (no text selection, `styles/base.css`), and
+  what it opens **starts with `RowCopyLine`**, built from the row's own formatted values; panels inside the row's
+  element say `data-row-detail`. A fold or a section head, whose body is more rows, has the attribute and no line.
+  Nothing may read the page's selection to tell a tap from a drag: a press on such a row leaves a selection standing.
 - **A list that is one rendering at every width wraps by a container query on its frame, never by measuring the drawn
   rows**: measuring after each render flips the rows on every refetch and makes Firefox flash the scrollbar.
 - A label is never centred on the end of a lane's axis: it sticks out past the page (`CreditCardGroupLanes.tsx`).

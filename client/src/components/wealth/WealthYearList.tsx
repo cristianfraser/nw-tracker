@@ -1,4 +1,5 @@
 import { Fragment, type CSSProperties, type KeyboardEvent } from "react";
+import { RowCopyLine, type RowCopyParts } from "../ui/RowCopyLine";
 import { useTranslation } from "../../i18n";
 import { cn } from "../../cn";
 import { formatCompactMoney, formatCurrency } from "../../format";
@@ -71,15 +72,18 @@ function YearThresholds({
   distributions,
   unit,
   id,
+  copy,
 }: {
   row: WealthPercentileYearRow;
   distributions: readonly Distribution[];
   unit: DisplayUnit;
   id: string;
+  copy: RowCopyParts;
 }) {
   const { t } = useTranslation();
   return (
     <div className={styles.opened} id={id}>
+      <RowCopyLine parts={copy} />
       <h3 className={styles.openedTitle}>{t("wealthPercentile.years.thresholds.title", { year: row.year })}</h3>
       {/* A CSS-grid of subgrid rows: a real <table> would fight the layout. */}
       {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role */}
@@ -238,6 +242,7 @@ export function WealthYearList({
                 className={cn(styles.yearRow, styles.opens, open && styles.open)}
                 role="button"
                 tabIndex={0}
+                data-row-click=""
                 aria-expanded={open}
                 aria-controls={open ? bodyId : undefined}
                 aria-label={[
@@ -307,7 +312,23 @@ export function WealthYearList({
                   ) : null}
                 </span>
               </div>
-              {open ? <YearThresholds row={row} distributions={distributions} unit={unit} id={bodyId} /> : null}
+              {open ? (
+                <YearThresholds
+                  row={row}
+                  distributions={distributions}
+                  unit={unit}
+                  id={bodyId}
+                  copy={[
+                    row.year,
+                    money(row.net_worth),
+                    `${t("wealthPercentile.series.chile")}: ${pct(row.cl_total)}`,
+                    `${t("wealthPercentile.years.financial")}: ${money(row.fin_net_worth)}`,
+                    `${t("wealthPercentile.years.chileFinancial")}: ${pct(row.cl_financial)}`,
+                    ...countries.map((c) => `${c}: ${pct(row.benchmarks[c])}`),
+                    ...row.notes.map((n) => noteTag(n, row)),
+                  ]}
+                />
+              ) : null}
             </Fragment>
           );
         })}

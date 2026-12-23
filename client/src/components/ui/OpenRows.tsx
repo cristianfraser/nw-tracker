@@ -1,4 +1,5 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
+import { RowCopyLine, type RowCopyParts } from "./RowCopyLine";
 import { cn } from "../../cn";
 import { loadableClass } from "./Loadable";
 import styles from "./OpenRows.module.css";
@@ -82,6 +83,7 @@ export function OpenRow({
   hideFirstWhenOpen,
   action,
   children,
+  copy,
   defaultOpen = false,
   open: openProp,
   onOpenChange,
@@ -98,6 +100,8 @@ export function OpenRow({
   hideFirstWhenOpen?: boolean;
   action?: ReactNode;
   children?: ReactNode;
+  /** The row's values, the opened body's first line (`RowCopyLine`); null on a row that does not open. */
+  copy: RowCopyParts | null;
   defaultOpen?: boolean;
   /** Controlled: the list decides which row is open (one at a time, a close button inside the body). */
   open?: boolean;
@@ -118,6 +122,7 @@ export function OpenRow({
   const id = useId();
   const openable = children != null && children !== false;
   const selectable = !openable && onSelect != null;
+  if (openable && copy == null) throw new Error("OpenRow: a row that opens needs its `copy` parts");
   const isOpen = openable && open;
   const hasLead = lead != null;
   const hasStatus = status != null;
@@ -165,6 +170,7 @@ export function OpenRow({
           <button
             type="button"
             data-track="row"
+            data-row-click=""
             className={styles.toggle}
             aria-expanded={isOpen}
             aria-controls={isOpen ? `${id}-body` : undefined}
@@ -178,6 +184,7 @@ export function OpenRow({
           <button
             type="button"
             data-track="row"
+            data-row-click=""
             className={styles.toggle}
             aria-current={selected ? "true" : undefined}
             aria-labelledby={cn(`${id}-title`, hasStatus && `${id}-status`, hasLead && `${id}-lead`)}
@@ -193,6 +200,7 @@ export function OpenRow({
       </div>
       {isOpen ? (
         <div className={styles.body} id={`${id}-body`}>
+          <RowCopyLine parts={copy!} />
           {children}
         </div>
       ) : null}

@@ -1,4 +1,5 @@
 import { useChartTheme } from "../../chartTheme";
+import { RowCopyLine } from "../ui/RowCopyLine";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -736,7 +737,7 @@ function JobList({
             const isOpen = open.has(id) || id === selected;
             return (
               <div key={id} className={cn(styles.jl, styles[`jl_${u.status}`])}>
-                <button type="button" className={styles.jlLine} aria-expanded={isOpen} onClick={() => toggle(id)}>
+                <button type="button" className={styles.jlLine} data-row-click="" aria-expanded={isOpen} onClick={() => toggle(id)}>
                   <StatusIcon status={u.status} />
                   <span className={styles.jobName}>{u.label}</span>
                   <StepStrip steps={u.steps} />
@@ -754,6 +755,14 @@ function JobList({
                 </button>
                 {isOpen ? (
                   <div className={styles.jlBody}>
+                    <RowCopyLine
+                      parts={[
+                        u.label,
+                        t(`importSync.pipeline.status.${u.status}`),
+                        u.status === "running" ? u.running_step?.label : null,
+                        unitShowsDuration(u) ? formatDuration(t, u.seconds) : null,
+                      ]}
+                    />
                     <JobSteps unit={u} unitById={unitById} />
                   </div>
                 ) : null}

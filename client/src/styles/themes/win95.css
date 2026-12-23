@@ -244,6 +244,11 @@
   --field-border: transparent;
   --field-shadow: var(--w95-field);
   --field-shadow-focus: var(--w95-field);
+  /* An opened row's copy line: a read-only text field. */
+  --row-copy-bg: #fff;
+  --row-copy-text: #000;
+  --row-copy-shadow: var(--w95-field);
+  --row-copy-padding: var(--space-2) var(--space-3);
 
   /* Tabs, period and view buttons: toolbar buttons, the current one latched */
   --tab-bg: var(--w95-face);

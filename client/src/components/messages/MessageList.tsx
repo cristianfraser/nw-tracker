@@ -51,6 +51,14 @@ function MessageRow({ row, extra, statusExtra }: { row: AppMessageDto; extra: Re
       first={firstLine(row.body)}
       // Open, the whole detail is right below: the first line would show twice.
       hideFirstWhenOpen
+      copy={[
+        formatWhen(row.created_at),
+        row.title,
+        row.kind !== "notification"
+          ? null
+          : t(row.condition_key == null ? "messages.status.notice" : row.resolved_at == null ? "messages.status.open" : "messages.status.resolved"),
+        firstLine(row.body),
+      ]}
     >
       <pre className={styles.pre}>{row.body}</pre>
       {row.resolved_at || row.read_at ? (

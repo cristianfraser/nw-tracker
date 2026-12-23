@@ -280,3 +280,17 @@ h4 {
     scale: var(--press-scale, 0.97);
   }
 }
+
+/* A row whose click opens or goes somewhere takes no text selection, so a click or a double-click
+   never marks it; what it opens stays selectable (`data-row-detail` when that is inside the row's
+   element), as do its fields and popups. The opened row restates its values (`RowCopyLine`). */
+[data-row-click] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+[data-row-detail],
+[data-row-click] :is(input, textarea, [contenteditable="true"], [role="dialog"], [role="tooltip"]) {
+  -webkit-user-select: text;
+  user-select: text;
+}

@@ -32,6 +32,7 @@ function UnitRow({
   }, [lastRunId, reset]);
   return (
     <OpenRow
+      copy={null}
       // The unit's last run opens in the page's drawer, the unit selected in its graph (its steps under it).
       onSelect={lastRunId != null ? () => onOpen({ kind: "run", id: lastRunId, unit: unit.id }) : undefined}
       selected={lastRunId != null && sameTarget(target, { kind: "run", id: lastRunId, unit: unit.id })}

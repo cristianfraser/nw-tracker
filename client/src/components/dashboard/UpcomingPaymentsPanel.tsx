@@ -1,4 +1,5 @@
 import { memo, useEffect, useId, useRef, useState, type HTMLAttributes, type RefObject } from "react";
+import { RowCopyLine } from "../ui/RowCopyLine";
 import { Tooltip } from "../ui/Tooltip";
 import type { TFunction } from "i18next";
 import { Link } from "react-router-dom";
@@ -375,6 +376,7 @@ function NoteLine({
       ref={rowRef}
       inert={leaving}
       data-delivery-row={actionable ? panelId : undefined}
+      data-row-click={actionable ? "" : undefined}
       className={cn(styles.paymentLine, styles.noteLine, delivery && styles.deliveryLine, actionable && styles.deliveryActionable, open && styles.deliveryOpen, rowHover.on && styles.rowOn)}
       data-lit={rowHover.on ? "" : undefined}
       // On touch the row tap opens its actions (no ⋯ there); a tap on the store's link follows it.
@@ -436,7 +438,16 @@ function NoteLine({
         ) : null}
       </dd>
       {actionable && open ? (
-        <dd className={styles.deliveryPanel}>
+        <dd className={styles.deliveryPanel} data-row-detail="">
+          <RowCopyLine
+            parts={[
+              item.date,
+              item.name,
+              item.amount != null ? formatCurrency(requireAmountInUnit(item), unit) : null,
+              t(`calendar.kinds.${item.kind}`),
+              detail,
+            ]}
+          />
           <DeliveryActionsPanel event={item} id={panelId} onDone={() => setOpen(false)} />
         </dd>
       ) : null}

@@ -1,0 +1,29 @@
+/* One unwrapped line that never widens what holds it (`contain`): a longer one scrolls in its own
+   box, whole — no ellipsis, the copy must be complete. It spans a grid's or a wrapping row's width. */
+.line {
+  contain: inline-size;
+  box-sizing: border-box;
+  align-self: stretch;
+  grid-column: 1 / -1;
+  flex-basis: 100%;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: var(--row-copy-padding, 0);
+  overflow-x: auto;
+  white-space: pre;
+  tab-size: 3;
+  -webkit-user-select: all;
+  user-select: all;
+  font-family: inherit;
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+  font-style: normal;
+  line-height: var(--line-height-normal);
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  color: var(--row-copy-text, var(--muted));
+  background: var(--row-copy-bg, transparent);
+  box-shadow: var(--row-copy-shadow, none);
+}
