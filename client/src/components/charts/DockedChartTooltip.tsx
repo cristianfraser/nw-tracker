@@ -26,28 +26,41 @@ function dockOf(chart: Element): Dock {
   return dock;
 }
 
-/** The pointer is followed only while a docked tooltip is up; each one hears of its moves. */
+/**
+ * The pointer is followed only while a docked tooltip is up; each one hears of its moves. A chart
+ * may swap its tooltip for a new one a frame later (seen on a tap), so the last to go leaves the
+ * listeners, and the pointer they know, this long.
+ */
+const SWAP_GRACE_MS = 500;
+let letGo = 0;
 let lastPointer: { x: number; y: number } | null = null;
 const followers = new Set<() => void>();
 
-function trackPointer(e: PointerEvent): void {
+function trackPointer(e: MouseEvent): void {
   lastPointer = { x: e.clientX, y: e.clientY };
   for (const moved of followers) moved();
 }
 
 function followPointer(moved: () => void): () => void {
+  window.clearTimeout(letGo);
   if (followers.size === 0) {
     window.addEventListener("pointermove", trackPointer, { capture: true, passive: true });
     window.addEventListener("pointerdown", trackPointer, { capture: true, passive: true });
+    // A tap is over before its tooltip mounts: of its events only the click is still to come.
+    window.addEventListener("click", trackPointer, { capture: true, passive: true });
   }
   followers.add(moved);
   return () => {
     followers.delete(moved);
-    if (followers.size > 0) return;
-    window.removeEventListener("pointermove", trackPointer, { capture: true });
-    window.removeEventListener("pointerdown", trackPointer, { capture: true });
-    lastPointer = null;
+    if (followers.size === 0) letGo = window.setTimeout(stopTracking, SWAP_GRACE_MS);
   };
+}
+
+function stopTracking(): void {
+  window.removeEventListener("pointermove", trackPointer, { capture: true });
+  window.removeEventListener("pointerdown", trackPointer, { capture: true });
+  window.removeEventListener("click", trackPointer, { capture: true });
+  lastPointer = null;
 }
 
 /** What does not move with the pointer: the viewport and the app's content in it. */
