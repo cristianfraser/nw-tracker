@@ -3,7 +3,7 @@ import express from "express";
 import { performance } from "node:perf_hooks";
 import { getAppVersion } from "../appVersion.js";
 import { servedClientBuildId } from "../clientBuild.js";
-import { demoModeEnabled } from "../demoMode.js";
+import { demoModeEnabled, servedDemoStory } from "../demoMode.js";
 import { currenciesPayload } from "../displayUnits.js";
 import { getNetWorthNavGroupNodeWithLiabilities } from "../navTree.js";
 import { cachedSidebarNavPayload } from "../sidebarNavChartBuckets.js";
@@ -13,7 +13,14 @@ const SIDEBAR_NAV_SLOW_MS = 100;
 
 export function registerMetaRoutes(app: express.Express): void {
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, version: getAppVersion(), client_build: servedClientBuildId() });
+  const demoStory = servedDemoStory();
+  res.json({
+    ok: true,
+    version: getAppVersion(),
+    client_build: servedClientBuildId(),
+    // The demo's next build reads it to know whether the database on the disk can stay (demoStory.ts).
+    ...(demoStory && { demo_story: demoStory }),
+  });
 });
 
 /** Loaded currencies (code, symbol, minor digits, tier): the client's display-unit picker and money formats. */

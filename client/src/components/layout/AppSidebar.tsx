@@ -168,6 +168,7 @@ function SidebarNavItem({
         {hasChildren ? (
           <button
             type="button"
+            data-track="nav-group-toggle"
             className={cn(
               styles.toggle,
               isCollapsed && styles.toggleCollapsed,
@@ -424,7 +425,7 @@ export function AppSidebar() {
   }, []);
 
   return (
-    <aside className="app-sidebar" aria-label={t("sidebar.mainNavAria")}>
+    <aside className="app-sidebar" data-track-section="sidebar" aria-label={t("sidebar.mainNavAria")}>
       <nav className={styles.nav} ref={navRef}>
         <div className={styles.brand} ref={brandRef}>
           <NavLink
@@ -612,7 +613,7 @@ export function AppSidebar() {
             </ul>
             {DEMO_TOUR_ENABLED && !IN_ABOUT_PREVIEW ? (
               <div className={styles.demoLinks}>
-                <button type="button" className={styles.demoLink} onClick={startDemoTour}>
+                <button type="button" className={styles.demoLink} data-track="tour:open" onClick={startDemoTour}>
                   {t("demo.footer.tour")}
                 </button>
                 <Link to="/privacy" className={styles.demoLink}>

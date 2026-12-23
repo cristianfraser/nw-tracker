@@ -41,6 +41,7 @@ export function cardRefundCandidatesResponse(accountId: number, lineId: number, 
     unit,
     candidates: cardRefundCandidates(refundPurchaseIndex(lines), refund).map((c) => ({
       line_id: c.line.statement_line_id,
+      purchase_key: c.line.purchase_key,
       purchase_date: c.day,
       amount: c.amount,
       converted: wholeConverted(c, unit),

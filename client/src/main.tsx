@@ -18,9 +18,12 @@ import { waitForSidebarNav } from "./queries/hooks";
 import { nwTrackerTheme } from "./theme";
 import { installVersionConsoleHelper } from "./version";
 import { mountDevPanel } from "./devPanel";
+import { DEMO_BUILD } from "./dashboardPath";
+import { startDemoInteractionLog } from "./demoInteractionLog";
 
 installVersionConsoleHelper();
 mountDevPanel();
+if (DEMO_BUILD) startDemoInteractionLog();
 
 /** Longest the first render waits for the nav tree (`waitForSidebarNav`). */
 const BOOT_NAV_WAIT_MS = 500;

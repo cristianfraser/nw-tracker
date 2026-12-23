@@ -27,7 +27,7 @@ export function AccountExcludeFromTotalsToggle({ accountId, excluded }: Props) {
     <label className={styles.check}>
       <input
         type="checkbox"
-        checked={excluded}
+        checked={mutation.isPending ? mutation.variables : excluded}
         disabled={mutation.isPending}
         onChange={(e) => mutation.mutate(e.target.checked)}
       />

@@ -275,6 +275,12 @@ export type FlowCcExpenseLineRow = {
   /** A specific rule (vendor + this link) decided the category. */
   category_specific?: true;
 
+  /** The vendor whose general rule a category change on this line writes; absent when it writes none. */
+  category_vendor?: string;
+
+  /** Only its vendor's general rule, or having none, decided the category. */
+  category_by_rule?: true;
+
   /** A cut branch that could be several places: the user picks one (`key`: the folded name). */
   branch_choices?: { key: string; options: string[] };
 
@@ -336,6 +342,8 @@ export type FlowCcExpenseLineRow = {
    */
   refund_suggestion?: {
     line_id: number;
+    purchase_key: string;
+    category_slug: string;
     purchase_date: string;
     amount: Money;
     merchant: string | null;
@@ -410,6 +418,8 @@ type ExpenseLineStepField =
   | "branch_choices"
   | "payment_name"
   | "category_specific"
+  | "category_vendor"
+  | "category_by_rule"
   | "gastos_scope"
   | "refund_of"
   | "billing_account_id"
@@ -482,7 +492,7 @@ export type ExpenseLineNamed = ExpenseLineRecurring &
 /** «payment names». */
 export type ExpenseLinePaymentNamed = ExpenseLineNamed & Adds<"payment_name">;
 /** «specific category rules». */
-export type ExpenseLineRuled = ExpenseLinePaymentNamed & Adds<"category_specific">;
+export type ExpenseLineRuled = ExpenseLinePaymentNamed & Adds<"category_specific" | "category_vendor" | "category_by_rule">;
 /** «plan prepayment refunds»: a prepaid plan's credit counts in «Total» only. */
 export type ExpenseLineScoped = ExpenseLineRuled & Adds<"gastos_scope">;
 /** «refund links»: a refund carries its purchase as the purchase finally reads. */

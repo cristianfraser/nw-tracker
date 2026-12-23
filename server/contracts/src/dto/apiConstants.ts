@@ -1,7 +1,19 @@
 /** Values the server and the client must agree on outside a payload (docs/untangle-plan.md F8). */
 
-/** The usage log's page-view beacon: a POST, and the one mutation the read-only demo accepts. */
+/** The usage log's page-view beacon: a POST the read-only demo accepts. */
 export const USAGE_PAGE_VIEW_PATH = "/api/usage/page-view";
+
+/** The hosted demo's click beacon (client `demoInteractionLog.ts`), accepted there like the page view's. */
+export const USAGE_INTERACTIONS_PATH = "/api/usage/interactions";
+
+/** The most clicks one click beacon carries. */
+export const DEMO_INTERACTIONS_MAX_BATCH = 20;
+
+/**
+ * A name in the click log: one written in the client's code (`data-track`, `data-tile`), or a link's
+ * address. The endpoint is public and its rows are kept, so nothing that reads like free text fits.
+ */
+export const DEMO_INTERACTION_NAME = /^[\w:./-]{1,80}$/;
 
 /**
  * The live-quotes poll's default interval (server `LIVE_QUOTES_INTERVAL_MS`); the client refetches

@@ -27,7 +27,7 @@ import {
   type BrokerPositionRegistration,
 } from "./brokerInstruments.js";
 import { applyCardStatement } from "./cardStatementApply.js";
-import { applyCanonicalCardStatements, applyParsedStatementsPayload } from "./ccParsedStatementsApply.js";
+import { applyCanonicalCardStatements } from "./ccParsedStatementsApply.js";
 import { applyMerchantPurchaseDocument } from "./merchantPurchaseDocumentApply.js";
 import { applyPensionAccountBalance, applyPensionAccountCertificates } from "./pensionAccountCertificatesApply.js";
 import { applyUnemploymentFundBalance } from "./unemploymentFundBalanceApply.js";
@@ -156,9 +156,6 @@ const HANDLERS: IngestHandlerMap = {
   },
   "store.receipt_backlog": { apply: ({ payload }) => ({ details: applyStoreReceiptBacklog(payload) }) },
   "bank_account.statements": { apply: ({ payload }) => ({ details: applyBankAccountStatements(payload) }) },
-  // Still accepted for one release (the feeder deploys with the server): the parser's columns,
-  // converted into the canonical statements `card.statement` carries.
-  "card.parsed_statements": { apply: ({ payload }) => ({ details: applyParsedStatementsPayload(payload, { dryRun: false }) }) },
   "merchant.purchase_document": {
     apply: ({ payload, envelope }) => ({ details: applyMerchantPurchaseDocument(payload, envelope.source.ref) }),
   },

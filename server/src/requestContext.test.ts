@@ -5,6 +5,7 @@ describe("requestKind", () => {
   it.each([
     ["GET", "/api/health", "health"],
     ["POST", "/api/usage/page-view", "beacon"],
+    ["POST", "/api/usage/interactions", "beacon"],
     ["POST", "/api/ingest/card.unbilled_movements", "machine"],
     ["POST", "/api/ingest/runs/12/complete", "machine"],
     ["POST", "/api/jobs/7/heartbeat", "machine"],

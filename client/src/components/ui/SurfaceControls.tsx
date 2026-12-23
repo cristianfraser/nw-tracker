@@ -77,6 +77,7 @@ export function SurfaceControls({
             <button
               key={v}
               type="button"
+              data-track={`view:${v}`}
               className={v === view ? "is-on" : undefined}
               aria-pressed={v === view}
               onClick={() => onViewChange(v)}
@@ -96,6 +97,7 @@ export function SurfaceControls({
             <Tooltip key={p} content={periodKind === "return" ? null : t(PERIOD_LABEL_KEYS[p])}>
               <button
                 type="button"
+                data-track={`period:${p}`}
                 className={p === period ? "is-on" : undefined}
                 aria-pressed={p === period}
                 aria-label={periodKind === "return" ? undefined : t(PERIOD_LABEL_KEYS[p])}
@@ -113,6 +115,7 @@ export function SurfaceControls({
             <Tooltip key={r} content={t(`surfaceControls.rangeName.${r}`)}>
               <button
                 type="button"
+                data-track={`range:${r}`}
                 className={r === range ? "is-on" : undefined}
                 aria-pressed={r === range}
                 aria-label={t(`surfaceControls.rangeName.${r}`)}

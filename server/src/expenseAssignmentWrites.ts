@@ -4,14 +4,16 @@
  * write that can change an expense deposit link (a line import, a movement, a category, a manual
  * link) re-syncs the links here, after it. Reading the expense lines never writes.
  */
-import { deleteFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
+import { deleteFlowCategory, getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { InputError } from "./inputError.js";
 import { db, dbInTransaction } from "./db.js";
 import {
   ccExpenseLineCategoryTarget,
   ccPlanCategoryTarget,
   ccStatementLineBelongsToCreditCardGroup,
+  DEPOSITS_CC_EXPENSE_SLUG,
   getCcExpenseCategoryBySlug,
+  isCcExpenseTotalsExcludedSlug,
   normalizeCcExpenseMerchantKey,
   UNCLASSIFIED_CC_EXPENSE_SLUG,
   type ExpenseCategoryTargetFacts,
@@ -24,11 +26,11 @@ import {
 } from "./flowsCheckingGastos.js";
 import { isCheckingExpenseRefund, setCheckingExpenseRefundCategory } from "./checkingExpenseRefunds.js";
 import { movementDescription } from "./bankRowFacts.js";
-import { clearExpenseCategoryRule, setExpenseCategoryRule, type CategoryRuleLink } from "./expenseCategoryRules.js";
+import { clearExpenseCategoryRule, generalRuleFilesUnder, setExpenseCategoryRule, type CategoryRuleLink } from "./expenseCategoryRules.js";
 import { annulledPurchaseOfLineId, annulledPurchaseRowsForAccount } from "./ccAnnulledPurchasesRead.js";
 import { purchaseIdFromPlanGastosLineId } from "./ccInstallmentPlanGastosLines.js";
 import { planOfConvertedLine } from "./cards/purchases.js";
-import { syncExpenseDepositLinksFromGastosLines } from "./expenseDepositLinks.js";
+import { anyDepositLinkOnPurchase, syncExpenseDepositLinksFromGastosLines } from "./expenseDepositLinks.js";
 import { expenseLinesForDepositLinkSync, expenseLinesForDepositLinkSyncInPieces } from "./flowsExpenses.js";
 import { changeLogHeadId } from "./markInputChanges.js";
 import { registerExpenseLinkSync, requestExpenseLinkSync } from "./expenseLinkSync.js";
@@ -92,6 +94,32 @@ type AssignOpts = {
   ruleLink?: CategoryRuleLink | null;
 };
 
+/**
+ * Whether a category change can move an expense deposit link, so the links must re-sync after it
+ * (the sync builds every expense line: seconds). Read before the change is written.
+ *
+ * - The sync reads a line's category only to find the `deposits` ones, and only a checking line pairs
+ *   by it: a card line's link is its mortgage cuota's, found by amount and day. A linked purchase
+ *   syncs all the same, since the change deletes the line category the sync files a cuota under.
+ * - A general rule reaches the checking lines of its vendor: it matters when it files, or filed, under
+ *   `deposits`. A specific rule is applied after the lines the sync reads.
+ * - A checking line's own category decides whether its automatic deposit match stands. An «Único» one
+ *   that counts as spending leaves an unlinked line unlinked; a merchant's rule leaves the line's own
+ *   category as it was unless there was one to take away.
+ */
+function categoryChangeCanMoveDepositLinks(
+  target: ExpenseCategoryTarget,
+  opts: { unique: boolean; categorySlug: string | null; ruleLink: CategoryRuleLink | null }
+): boolean {
+  if (opts.categorySlug === DEPOSITS_CC_EXPENSE_SLUG) return true;
+  if (anyDepositLinkOnPurchase([target.purchaseKey, ...target.siblingPurchaseKeys], target.lineCategoryRowIds)) return true;
+  if (target.source === "checking") {
+    if (opts.unique) return opts.categorySlug == null || isCcExpenseTotalsExcludedSlug(opts.categorySlug);
+    if ([target.purchaseKey, ...target.siblingPurchaseKeys].some((key) => getFlowCategory(target.accountId, key))) return true;
+  }
+  return !opts.unique && opts.ruleLink == null && generalRuleFilesUnder(target.merchantKey, DEPOSITS_CC_EXPENSE_SLUG);
+}
+
 /** The one executor: «Único» row, merchant rule, line rows, declined marker. Throws on bad input. */
 export function assignExpenseCategory(target: ExpenseCategoryTarget, given: AssignOpts): ExpenseCategoryAssignment {
   // An additional cardholder's line writes its own category, never the merchant's rule.
@@ -116,6 +144,11 @@ export function assignExpenseCategory(target: ExpenseCategoryTarget, given: Assi
     resolvedSlug = cat.slug;
   }
   const keys = [purchaseKey, ...target.siblingPurchaseKeys];
+  const linksCanMove = categoryChangeCanMoveDepositLinks(target, {
+    unique: opts.unique,
+    categorySlug: hasCategory && !clearCategory ? resolvedSlug : null,
+    ruleLink,
+  });
   const delLine = db.prepare(`DELETE FROM cc_expense_line_categories WHERE statement_line_id = ?`);
   const delUnique = { run: (account: number, key: string) => deleteFlowCategory(account, key) };
   const upsertUnique = {
@@ -141,8 +174,7 @@ export function assignExpenseCategory(target: ExpenseCategoryTarget, given: Assi
       setExpenseCategoryRule(merchantKey, ruleLink, catId);
     }
   })();
-  // A line's category decides whether it pairs with a deposit (`deposits`, internal transfers).
-  requestExpenseLinkSync();
+  if (linksCanMove) requestExpenseLinkSync();
   return {
     category_slug: clearCategory ? UNCLASSIFIED_CC_EXPENSE_SLUG : resolvedSlug,
     unique: opts.unique,
@@ -162,6 +194,7 @@ function annulledPurchaseCategoryTarget(annulledPurchaseId: number): ExpenseCate
   if (!row) throw new InputError("annulled purchase not found");
   const a = annulledPurchaseRowsForAccount(row.account_id).find((r) => r.id === annulledPurchaseId)!;
   return {
+    source: "cc",
     accountId: a.account_id,
     merchantKey: normalizeCcExpenseMerchantKey(a.merchant),
     purchaseKey: a.purchase_key,

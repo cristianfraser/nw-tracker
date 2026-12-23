@@ -66,16 +66,17 @@ export type FacturadoFrameResolver = (
 ) => number | null;
 
 /**
- * `monto_facturado` of the financed account's closed statement in its billing frame
- * (`cardBillingCurrency`) for a billing month — what the financing actually paid, in the frame. Billing month = the statement date's month, the same rule
- * the expense lines use. Null while the month has no closed statement (the open web-paste bucket
- * is not one); duplicate copies of one statement collapse on their identical total, but two closed
- * statements that disagree on it throw — an inconsistent ledger, never something to average.
+ * The facturado reader of one account: its closed statements are read once, and every billing
+ * month asked for is answered from them.
+ *
+ * A month's figure is the `monto_facturado` of the financed account's closed statement in its
+ * billing frame (`cardBillingCurrency`) — what the financing actually paid, in the frame. Billing
+ * month = the statement date's month, the same rule the expense lines use. Null while the month has
+ * no closed statement (the open web-paste bucket is not one); duplicate copies of one statement
+ * collapse on their identical total, but two closed statements that disagree on it throw when that
+ * month is asked for — an inconsistent ledger, never something to average.
  */
-export function statementFacturadoInFrameForBillingMonth(
-  accountId: number,
-  billingMonth: string
-): number | null {
+export function statementFacturadosInFrame(accountId: number): (billingMonth: string) => number | null {
   const frame = cardBillingCurrency(accountId);
   const rows = db
     .prepare(
@@ -83,19 +84,27 @@ export function statementFacturadoInFrameForBillingMonth(
        WHERE account_id = ? AND currency = ? AND monto_facturado_minor IS NOT NULL`
     )
     .all(accountId, frame) as { statement_date: string; period_to: string | null; source_kind: string; monto_facturado: number }[];
-  const totals = new Set<number>();
+  const totalsByMonth = new Map<string, Set<number>>();
   for (const r of rows) {
     if (!isStatementSourceKind(r.source_kind)) continue;
-    if (billingMonthForCcStatement(r) !== billingMonth) continue;
-    totals.add(r.monto_facturado);
+    const month = billingMonthForCcStatement(r);
+    if (!month) continue;
+    totalsByMonth.set(month, (totalsByMonth.get(month) ?? new Set<number>()).add(r.monto_facturado));
   }
-  if (totals.size === 0) return null;
-  if (totals.size > 1) {
-    throw new Error(
-      `account ${accountId} has ${totals.size} closed ${frame.toUpperCase()} statements with different monto_facturado for ${billingMonth}: ${[...totals].join(", ")}`
-    );
-  }
-  return [...totals][0]!;
+  return (billingMonth) => {
+    const totals = [...(totalsByMonth.get(billingMonth) ?? [])];
+    if (totals.length > 1) {
+      throw new Error(
+        `account ${accountId} has ${totals.length} closed ${frame.toUpperCase()} statements with different monto_facturado for ${billingMonth}: ${totals.join(", ")}`
+      );
+    }
+    return totals[0] ?? null;
+  };
+}
+
+/** One month of {@link statementFacturadosInFrame}. */
+export function statementFacturadoInFrameForBillingMonth(accountId: number, billingMonth: string): number | null {
+  return statementFacturadosInFrame(accountId)(billingMonth);
 }
 
 /**

@@ -9,7 +9,7 @@ import { deploymentProfile } from "./config.js";
 /**
  * Where the usage log lives. The personal instance: the main DB (migration 247). The hosted
  * demo: its persistent analytics file (`DEMO_ANALYTICS_DB`), because the demo's own DB is
- * regenerated on every deploy — the same migration file is applied there at first use (its
+ * replaced when its story is generated again — the same migration file is applied there at first use (its
  * statements are IF NOT EXISTS).
  */
 

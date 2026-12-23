@@ -266,12 +266,12 @@ function DemoTourPopover() {
     <div className={styles.dock}>
       {/* A non-modal floating card: <dialog open> brings modal-style UA defaults (border, margin, top-layer expectations) it must not have. */}
       {/* react-doctor-disable-next-line react-doctor/prefer-html-dialog */}
-      <section className={cn(styles.popover, "reveal-in")} role="dialog" aria-modal="false" aria-labelledby={titleId} data-about={inWindows ? "window" : undefined}>
+      <section className={cn(styles.popover, "reveal-in")} data-track-section={`tour-${step.id}`} role="dialog" aria-modal="false" aria-labelledby={titleId} data-about={inWindows ? "window" : undefined}>
         <div className={styles.header}>
           <strong id={titleId} className={styles.title}>
             {t(`demo.tour.steps.${step.id}.title`)}
           </strong>
-          <button type="button" className={styles.close} onClick={close} aria-label={t("demo.tour.dismiss")}>
+          <button type="button" className={styles.close} data-track="tour:dismiss" onClick={close} aria-label={t("demo.tour.dismiss")}>
             ×
           </button>
         </div>
@@ -304,10 +304,10 @@ function DemoTourPopover() {
         <div className={styles.actions}>
           {first ? (
             <>
-              <button type="button" className={styles.buttonOutline} onClick={close}>
+              <button type="button" className={styles.buttonOutline} data-track="tour:dismiss" onClick={close}>
                 {t("demo.tour.dismiss")}
               </button>
-              <button type="button" className={styles.button} onClick={() => goTo(1)}>
+              <button type="button" className={styles.button} data-track="tour:start" onClick={() => goTo(1)}>
                 {t("demo.tour.start")}
               </button>
             </>
@@ -316,15 +316,15 @@ function DemoTourPopover() {
               <span className={styles.count}>
                 {t("demo.tour.stepCount", { n: index, total: STEPS.length - 1 })}
               </span>
-              <button type="button" className={styles.button} onClick={() => goTo(index - 1)}>
+              <button type="button" className={styles.button} data-track="tour:back" onClick={() => goTo(index - 1)}>
                 {t("demo.tour.back")}
               </button>
               {last ? (
-                <button type="button" className={styles.button} onClick={close}>
+                <button type="button" className={styles.button} data-track="tour:finish" onClick={close}>
                   {t("demo.tour.finish")}
                 </button>
               ) : (
-                <button type="button" className={styles.button} onClick={() => goTo(index + 1)}>
+                <button type="button" className={styles.button} data-track="tour:next" onClick={() => goTo(index + 1)}>
                   {t("demo.tour.next")}
                 </button>
               )}

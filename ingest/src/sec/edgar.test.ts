@@ -30,6 +30,18 @@ describe("SEC ticker files", () => {
     expect(exchangeTickerCiks(tickers)).toEqual([11, 12]);
   });
 
+  it("reads a fund symbol typed in parentheses and drops one stated as n/a", () => {
+    const tickers = mergeSecTickerFiles(
+      exchangeFile([]),
+      mfFile([
+        [21, "S1", "C1", "(SYNKX)"],
+        [22, "S2", "C2", "n/a"],
+        [23, "S3", "C3", "synlx"],
+      ])
+    );
+    expect(tickers.map((t) => t.symbol)).toEqual(["SYNKX", "SYNLX"]);
+  });
+
   it("refuses a file whose columns changed", () => {
     expect(() => mergeSecTickerFiles(JSON.stringify({ fields: ["cik", "ticker"], data: [] }), mfFile([]))).toThrow(/company_tickers_exchange/);
   });

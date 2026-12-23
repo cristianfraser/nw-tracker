@@ -45,6 +45,7 @@ export function SidebarDisplayControls() {
         <Tooltip content={t("app.displayPreferences.offHoursPricesHint")}>
           <button
             type="button"
+            data-track="off-hours-prices"
             className={cn(styles.offHours, offHoursOn && styles.offHoursOn)}
             aria-pressed={offHoursOn}
             aria-label={t("app.displayPreferences.offHoursPrices")}

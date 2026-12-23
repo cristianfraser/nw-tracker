@@ -11,6 +11,7 @@ import { db } from "./db.js";
 import { nextMismatchStreak, settleDifference } from "./differenceStreak.js";
 import { assertFundSeriesClp } from "./fundUnitDaily.js";
 import { priorChileBusinessDayYmd } from "./marketHolidays.js";
+import { insertProvisionalFee, provisionalFeeCuotasAt, provisionalFeeStep, type StatedCuotas } from "./unemploymentFundProvisionalFees.js";
 
 /**
  * S2 band: the ledger's cuotas may sit this share away from the stated balance's cuotas without a
@@ -34,14 +35,15 @@ const AFC_SAME_DIFFERENCE_REL = 0.01;
 
 /**
  * `unemployment_fund.balance`: the AFC's stated balance against the app's value of the account on
- * the read's Chile day, recorded in `unemployment_fund_reads`. Report only — the fund deducts its
- * commission in units between statements (a small drift below the app is normal) and a new
- * contribution shows here before the certificate is read.
+ * the read's Chile day, recorded in `unemployment_fund_reads`. The commission the fund deducts in
+ * units between statements is booked as provisional (`unemploymentFundProvisionalFees.ts`); any other
+ * difference is reported only (a new contribution shows here before the certificate is read).
  *
  * Two verdicts on each read, in `unemployment_fund_verdicts` (docs/invariant-checks-plan.md S2, S9):
  * - `cuotas`: the ledger's cuotas on the read's Chile day minus the stated pesos / the AFC valor cuota
  *   of the day the AFC priced its saldo (`afcSaldoPriceDay`). Compared in cuotas because a peso difference moves with the valor cuota
- *   every day; `ok` within `AFC_CUOTAS_BAND_REL` of the ledger's cuotas.
+ *   every day; `ok` within `AFC_CUOTAS_BAND_REL` of the ledger's cuotas. The ledger is counted without its
+ *   provisional commission, so that commission can never make this verdict agree.
  * - `contribution_month`: months from the ledger's newest contribution period to the AFC's last
  *   credited month; `ok` when equal.
  * Each difference that stood two reads (within `AFC_SAME_DIFFERENCE_REL`, or the same months)
@@ -72,7 +74,15 @@ export function applyUnemploymentFundBalance(payload: UnemploymentFundBalancePay
   const readId = Number(info.lastInsertRowid);
   const readYmd = chileWallClockAt(new Date(payload.read_at)).ymd;
   const verdicts: UnemploymentFundVerdict[] = [];
-  if (stated != null) verdicts.push(judgeCuotas(accountId, readId, readYmd, stated));
+  let provisionalFee: UnemploymentFundBalanceApplyDetails["provisional_fee"] = null;
+  if (stated != null) {
+    const cuotas = judgeCuotas(accountId, readId, readYmd, stated);
+    verdicts.push(cuotas);
+    if (cuotas.status === "ok") {
+      const read = statedCuotasOf({ read_at: payload.read_at, stated_pesos: stated, last_contribution_month: payload.last_contribution_month });
+      provisionalFee = bookProvisionalFee(accountId, readId, readYmd, read, ledgerLast.m);
+    }
+  }
   if (payload.last_contribution_month != null && ledgerLast.m != null) {
     verdicts.push(judgeContributionMonth(accountId, readId, payload.last_contribution_month, ledgerLast.m));
   }
@@ -85,7 +95,36 @@ export function applyUnemploymentFundBalance(payload: UnemploymentFundBalancePay
     difference_clp: difference,
     difference_pct: difference == null || appValue === 0 ? null : Math.round((difference / appValue) * 10_000) / 100,
     ledger_last_contribution_month: ledgerLast.m,
+    provisional_fee: provisionalFee,
   };
+}
+
+type StatedRead = { read_at: string; stated_pesos: number; last_contribution_month: string | null };
+
+function statedCuotasOf(r: StatedRead): StatedCuotas {
+  const priceDay = afcSaldoPriceDay(chileWallClockAt(new Date(r.read_at)).ymd);
+  return { price_day: priceDay, pesos: r.stated_pesos, unit_value: afcValorCuotaOn(priceDay), contribution_month: r.last_contribution_month };
+}
+
+/** The newest stated balance read before `readId` that the AFC priced on an earlier day; null when none. */
+function readPricedEarlier(accountId: number, readId: number, priceDay: string): StatedCuotas | null {
+  const rows = db
+    .prepare(
+      `SELECT read_at, stated_pesos, last_contribution_month FROM unemployment_fund_reads
+        WHERE account_id = ? AND id < ? AND stated_pesos IS NOT NULL ORDER BY read_at DESC, id DESC`
+    )
+    .iterate(accountId, readId) as IterableIterator<StatedRead>;
+  for (const r of rows) {
+    if (afcSaldoPriceDay(chileWallClockAt(new Date(r.read_at)).ymd) < priceDay) return statedCuotasOf(r);
+  }
+  return null;
+}
+
+function bookProvisionalFee(accountId: number, readId: number, readYmd: string, read: StatedCuotas, ledgerMonth: string | null): UnemploymentFundBalanceApplyDetails["provisional_fee"] {
+  const earlier = readPricedEarlier(accountId, readId, read.price_day);
+  if (earlier == null) return null;
+  const step = provisionalFeeStep({ read, earlier, ledger_cuotas: afpCuotasCumulativeThroughDate(accountId, readYmd), ledger_month: ledgerMonth });
+  return step == null ? null : insertProvisionalFee(accountId, readId, step, earlier, read);
 }
 
 export function unemploymentFundConditionKey(check: UnemploymentFundVerdict["check"], accountId: number): string {
@@ -114,7 +153,7 @@ function judgeCuotas(accountId: number, readId: number, readYmd: string, statedP
   const priceDay = afcSaldoPriceDay(readYmd);
   const unitValue = afcValorCuotaOn(priceDay);
   const statedCuotas = statedPesos / unitValue;
-  const ledgerCuotas = afpCuotasCumulativeThroughDate(accountId, readYmd);
+  const ledgerCuotas = afpCuotasCumulativeThroughDate(accountId, readYmd) + provisionalFeeCuotasAt(accountId, readYmd);
   const raw = ledgerCuotas - statedCuotas;
   const status = Math.abs(raw) <= AFC_CUOTAS_BAND_REL * Math.abs(ledgerCuotas) ? "ok" : "mismatch";
   const verdict = record(accountId, readId, "cuotas", statedCuotas, ledgerCuotas, status === "ok" ? 0 : raw, (a, b) =>
@@ -123,7 +162,7 @@ function judgeCuotas(accountId: number, readId: number, readYmd: string, statedP
   return settle(verdict, () => ({
     title: "AFC balance differs from the app",
     body:
-      `The AFC states $${statedPesos} on ${readYmd}, ${statedCuotas.toFixed(4)} cuotas at ${unitValue} (the valor cuota of ${priceDay}); the ledger holds ` +
+      `The AFC states $${statedPesos} on ${readYmd}, ${statedCuotas.toFixed(4)} cuotas at ${unitValue} (the valor cuota of ${priceDay}); the ledger holds without provisional commission ` +
       `${ledgerCuotas.toFixed(4)} (ledger minus AFC = ${verdict.diff.toFixed(4)} cuotas), about the same over ${verdict.streak} reads ` +
       `(a contribution or withdrawal missing from the ledger, or commission beyond the next cartola's true-up).`,
   }));

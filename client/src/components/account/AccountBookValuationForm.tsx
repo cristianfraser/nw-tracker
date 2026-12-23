@@ -33,8 +33,8 @@ export function AccountBookValuationForm({ accountId }: Props) {
     queryFn: () => api.accountValuations(accountId),
   });
 
-  const invalidate = async () => {
-    await invalidateResources(
+  const invalidate = () => {
+    void invalidateResources(
       queryClient,
       resources.accountPage(accountId),
       resources.dashboardAndNav(),
@@ -53,12 +53,12 @@ export function AccountBookValuationForm({ accountId }: Props) {
       }
       return api.createAccountValuation(accountId, { as_of_date: asOfDate, value_clp });
     },
-    onSuccess: async () => {
+    onSuccess: () => {
       setFormError(null);
       setSaved(true);
       setAsOfDate("");
       setValueClp("");
-      await invalidate();
+      invalidate();
     },
     onError: (err: Error) => {
       setSaved(false);

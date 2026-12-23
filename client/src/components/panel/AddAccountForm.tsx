@@ -51,10 +51,10 @@ export function AddAccountForm({ netWorthRoot }: Props) {
   const createMutation = useMutation({
     mutationFn: async (payload: NonNullable<ReturnType<typeof buildPanelAccountCreatePreview>>) =>
       api.createAccount(payload),
-    onSuccess: async (result) => {
+    onSuccess: (result) => {
       setCreatedAccountId(result.account_id);
       setFormError(null);
-      await invalidateResources(queryClient, resources.panelAccounts());
+      void invalidateResources(queryClient, resources.panelAccounts());
     },
     onError: (err: Error) => {
       setFormError(err.message);

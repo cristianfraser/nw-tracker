@@ -7,7 +7,7 @@ import { requireValidIsin } from "./isin.js";
  * The instrument registry (`market_symbols`, migrations 210 / 303 / 305 / 315): the one source of an
  * instrument's facts — the currency its price is quoted in (any code `currencies` holds; null for an
  * index level: points, not money, never converted), the market whose calendar and sessions it trades on,
- * the exchange's ISO 10383 code, the symbol a position shows, and who stated them (a price provider,
+ * the symbol a position shows, and who stated them (a price provider,
  * or the demo generator's declaration). A reader never parses a ticker's spelling: an instrument
  * with no row throws ({@link requireMarketSymbol}).
  *
@@ -95,9 +95,16 @@ export function listPricedSessionMarketIds(): MarketId[] {
   return listSessionMarketIds().filter((id) => registered.has(id));
 }
 
-/** Whether any market the app prices on trades on `ymd` (the daily series' `market_day`). */
-export function isAnyPricedMarketTradingDay(ymd: string): boolean {
-  return listPricedSessionMarketIds().some((id) => isMarketTradingDay(id, ymd));
+/** The tickers registered on `market`. */
+export function registeredTickersOfMarket(market: MarketId): string[] {
+  return [...symbolsByTicker().values()].filter((r) => r.market_kind === market).map((r) => r.ticker);
+}
+
+/** Whether any market the app prices on trades, per day of `days` (the daily series' `market_day`). */
+export function anyPricedMarketTradingDays(days: readonly string[]): boolean[] {
+  // The markets are listed once for the grid, not once a day.
+  const ids = listPricedSessionMarketIds();
+  return days.map((ymd) => ids.some((id) => isMarketTradingDay(id, ymd)));
 }
 
 /** The registered row, or null. Prefer {@link requireMarketSymbol} wherever the facts are needed. */

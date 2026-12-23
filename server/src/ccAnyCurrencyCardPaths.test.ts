@@ -247,11 +247,43 @@ for (const fx of FIXTURES) {
         const floorChanged = changeLogFloor();
         recomputeCcBillingMonthBalances(cardId);
         expect(changeLogRows(floorChanged, "cc_billing_month_metrics")).toBeGreaterThan(0);
+        // Only the months that moved are written — the corrected one and the open one, which carries
+        // the debt — each naming the card and its date; the month before them is left alone.
+        const logged = db
+          .prepare(
+            `SELECT DISTINCT kind, account_id, raw_date FROM mark_input_changes WHERE id > ? AND source = 'cc_billing_month_metrics'`
+          )
+          .all(floorChanged) as { kind: string; account_id: number; raw_date: string }[];
+        expect(logged.every((r) => r.kind === "mark" && r.account_id === cardId)).toBe(true);
+        expect(logged.map((r) => r.raw_date)).toContain(days.closeB);
+        expect(logged.map((r) => r.raw_date)).not.toContain(days.closeA);
         expect(listCcBillingMonthBalances(cardId).find((r) => r.billing_month === monthB)!.facturado_by_currency[fx.currency]).toBe(81);
       } finally {
         stmt.run(toMinorIn(80, fx.currency), cardId, toMinorIn(81, fx.currency));
         clearAggregationCache();
         recomputeCcBillingMonthBalances(cardId);
+      }
+    });
+
+    it("a statement's billed amount logs its card and period, its import fingerprint logs nothing", () => {
+      const st = db
+        .prepare(`SELECT id, monto_facturado_minor AS billed, import_fingerprint AS fp FROM cc_statements WHERE account_id = ? ORDER BY id LIMIT 1`)
+        .get(cardId) as { id: number; billed: number; fp: string | null };
+      const setFingerprint = db.prepare(`UPDATE cc_statements SET import_fingerprint = ? WHERE id = ?`);
+      const setBilled = db.prepare(`UPDATE cc_statements SET monto_facturado_minor = ? WHERE id = ?`);
+      const logged = (floor: number) =>
+        db.prepare(`SELECT DISTINCT kind, account_id FROM mark_input_changes WHERE id > ? AND source = 'cc_statements'`).all(floor);
+      try {
+        let floor = changeLogFloor();
+        setFingerprint.run(`${NOTE}-other`, st.id);
+        expect(logged(floor)).toEqual([]);
+        floor = changeLogFloor();
+        setBilled.run(st.billed + 1, st.id);
+        expect(logged(floor)).toEqual([{ kind: "mark", account_id: cardId }]);
+      } finally {
+        setFingerprint.run(st.fp, st.id);
+        setBilled.run(st.billed, st.id);
+        clearAggregationCache();
       }
     });
 
@@ -270,7 +302,8 @@ for (const fx of FIXTURES) {
       billingDetailCacheForAccount(cardId);
       db.transaction(() => recomputeCcBillingMonthBalances(cardId))();
       expect(aggregationCacheHasForTest(key)).toBe(false);
-      expect(listCcBillingMonthBalances(cardId)).toEqual(before);
+      const figures = (rows: readonly { id: number }[]) => rows.map((r) => ({ ...r, id: 0 }));
+      expect(figures(listCcBillingMonthBalances(cardId))).toEqual(figures(before));
     });
 
     it("a repeat sighting of a feed close writes nothing, a currency it adds is still stored", () => {

@@ -9,7 +9,7 @@
  *   - «N/CUOTAS PRECIO CONTADO» / «TRES CUOTAS … CONTADO»: cuota 1 bills at the purchase cycle's
  *     own close (9 of 9).
  * BCI Lider bills «cuota comercio» in the purchase cycle (4 of 4); each issuer's timing is data
- * (`CC_ISSUERS[…].first_cuota`). BCI has no feed, so the feed rules only ever see Santander rows.
+ * (`CC_ISSUERS[…].first_cuota`). The BCI listing types no cuotas, so the feed rules only ever see Santander rows.
  *
  * Reading the type and the count out of the feed is ingest's job
  * (`ingest/src/santander/cuotaPurchases.ts`); a listing names the timing canonically

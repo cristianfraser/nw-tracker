@@ -228,6 +228,7 @@ export function PortfolioNavAccountsSummaryTable({
     <Button
       variant="link"
       size="sm"
+      data-track="liquidated-toggle"
       onClick={toggleLiquidated}
       aria-expanded={liquidatedOpen}
       className="accounts-summary-liquidated-toggle"

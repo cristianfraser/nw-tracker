@@ -14,6 +14,8 @@
     "db:snapshot": "tsx scripts/db-snapshot.ts",
     "db:prune-snapshots": "tsx scripts/prune-db-snapshots.ts",
     "demo:generate": "tsx scripts/generate-demo-data.ts --market-asset",
+    "demo:build-db": "tsx scripts/build-demo-db.ts",
+    "demo:place-db": "tsx src/demoPlaceMain.ts",
     "demo:generate:fetch": "tsx scripts/generate-demo-data.ts --real-market",
     "demo:publish-market": "rm -f data/demo-market-publish.db data/demo-market-publish.db-wal data/demo-market-publish.db-shm && NW_TRACKER_TEST_DB=demo-market-publish.db tsx scripts/publish-demo-market.ts",
     "demo:visits": "tsx scripts/print-demo-visits.ts",

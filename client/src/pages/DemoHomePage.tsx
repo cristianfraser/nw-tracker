@@ -475,7 +475,7 @@ export function DemoHomePage() {
     >
       {/* One sheet of text on a phone, scrolling over the pinned preview; on desktop the wrapper has
           no box and its two sections sit on the page's grid. */}
-      <div className={styles.text}>
+      <div className={styles.text} data-track-section="about">
         <section className={styles.intro} aria-labelledby="demo-about-title" {...inertWhen(!about)}>
           <h1 id="demo-about-title" className={styles.title}>
             {/* Drawn as the logo, the name stays in the heading's text for a screen reader. As text the
@@ -515,7 +515,7 @@ export function DemoHomePage() {
             ))}
           </ul>
           <details className={styles.more}>
-            <summary>{t("demo.about.taxMore")}</summary>
+            <summary data-track="tax-story">{t("demo.about.taxMore")}</summary>
             <ul className={styles.facts}>
               {TAX_ROWS.map((id) => (
                 <FactRow key={id} k={`demo.about.tax.${id}`} />

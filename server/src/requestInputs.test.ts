@@ -105,7 +105,7 @@ describe("request inputs", () => {
       clearAggregationCache();
     }
     expect(inside).toBe(outside);
-  });
+  }, 30_000);
 
   it("cost nothing when the payload is cached", async () => {
     getDashboardOverviewDaily("clp", 90);

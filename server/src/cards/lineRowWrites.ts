@@ -281,8 +281,9 @@ export function restateCardLineRow(lineId: number, accountId: number, row: Store
 }
 
 /**
- * Folds line `fromLineId`'s flow into line `intoLineId`'s (the kept row's assignments win; the
- * older arrival stays) and keeps its evidence on the flow as history. The caller deletes the line.
+ * Folds line `fromLineId`'s flow into line `intoLineId`'s (the earlier arrival's assignments win, a
+ * tie the kept row's; the older arrival stays) and keeps its evidence on the flow as history. The
+ * caller deletes the line.
  */
 export function foldCardLineFlowInto(fromLineId: number, intoLineId: number, accountId: number): void {
   if (fromLineId === intoLineId) throw new Error(`card line ${fromLineId}: folds into itself`);

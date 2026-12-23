@@ -3,8 +3,7 @@ import { nodeValue, nodeValuesAtDates } from "./nodeValue.js";
 import type { TsUnit } from "./rates.js";
 
 /**
- * The one valuation the dashboard charts (overview, patrimonio-vs-invested, cuentas
- * principales) sample at their month-end grid dates: Σ per-account CLP marks over a bucket,
+ * The one valuation the dashboard's overview chart samples at its month-end grid dates: Σ per-account CLP marks over a bucket,
  * with the cash CC-netting the net-worth view applies.
  *
  * This is deliberately the SAME `accountMarkClpAtYmd` the daily views sum, so a monthly chart

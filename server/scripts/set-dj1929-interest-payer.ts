@@ -9,8 +9,8 @@
  *   npm run dj1929:set-interest-payer -w nw-tracker-server
  *   npm run dj1929:set-interest-payer -w nw-tracker-server -- --payer=broker:<slug> --name="..." [--tax-id="..."] --country=US [--apply]
  *
- * A broker's payer is filled from the broker's own DJ 1929 file when its interest row arrives
- * (`import:dj1929-broker-files`); read a bank's off its statements.
+ * The broker's own DJ 1929 file (`import:dj1929-broker-files`) names its payer but never writes it:
+ * a missing one is offered as a fix to approve. Read a bank's off its statements.
  */
 import { db } from "../src/db.js";
 import { dj1929InterestPayer, interestPayerKey, setDj1929InterestPayer } from "../src/dj1929InterestPayers.js";

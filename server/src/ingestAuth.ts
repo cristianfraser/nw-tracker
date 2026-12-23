@@ -18,7 +18,7 @@ export interface IngestAuthConfig {
 }
 
 /**
- * The token and the remote switch are read live from `env`; whether this is the demo is the
+ * The token and the remote switch are read from `env` when the routes are registered; whether this is the demo is the
  * deployment profile's (`config.ts`), like every other leaf module.
  */
 export function ingestAuthConfigFromEnv(env?: NodeJS.ProcessEnv): IngestAuthConfig {

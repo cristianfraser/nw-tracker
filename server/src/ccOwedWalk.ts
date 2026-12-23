@@ -42,7 +42,9 @@ import { assertCardFrameIsHome, cardBillingCurrency, cardStreams } from "./cards
 import { cacheKeyCcBillingPart } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
+import { lastOnOrBefore } from "./datedRows.js";
 import { db } from "./db.js";
+import { dbStateMemo } from "./dbStateMemo.js";
 import { convertCurrency, convertFlow, type CurrencyCode } from "./rates.js";
 import { fromMinorIn, HOME_CURRENCY, isHomeCurrency, roundToCurrency, roundToMinorIn } from "./displayUnits.js";
 import { convertValue } from "./valueConvert.js";
@@ -61,20 +63,14 @@ const CARD_VALUE_CURRENCY: CurrencyCode = HOME_CURRENCY; // convention-ok: the c
 /** Owed per currency on a date, with the anchor the walk started from. */
 export type CcOwedByCurrencyMark = { owed: CcOwedNative; as_of_date: string };
 
-const stmtNativeAnchorDateBefore = db.prepare(
-  `SELECT MAX(as_of_date) AS d FROM cc_owed_anchors WHERE account_id = ? AND as_of_date < ?`
-);
-const stmtNativeAnchorDateOnOrBefore = db.prepare(
-  `SELECT MAX(as_of_date) AS d FROM cc_owed_anchors WHERE account_id = ? AND as_of_date <= ?`
-);
 // The frame first, then pesos, dollars and the rest by code: a peso card's maps keep the order
 // they always had (pesos, dollars, …).
 const ANCHOR_CURRENCY_ORDER_SQL = `CASE WHEN currency = @frame THEN 0 WHEN currency = 'clp' THEN 1 WHEN currency = 'usd' THEN 2 ELSE 3 END, currency`;
-const stmtNativeAnchorRows = db.prepare(
-  `SELECT currency, amount FROM cc_owed_anchors WHERE account_id = @account_id AND as_of_date = @as_of_date
-   ORDER BY ${ANCHOR_CURRENCY_ORDER_SQL}`
+// Every anchor of a card. The frame needs no rank here: `emptyCcOwed` already holds its key first.
+const stmtNativeAnchors = db.prepare(
+  `SELECT as_of_date, currency, amount FROM cc_owed_anchors WHERE account_id = ?
+   ORDER BY as_of_date, CASE WHEN currency = 'clp' THEN 1 WHEN currency = 'usd' THEN 2 ELSE 3 END, currency`
 );
-const stmtHasNativeAnchors = db.prepare(`SELECT 1 FROM cc_owed_anchors WHERE account_id = ? LIMIT 1`);
 // Kept: the peso `valuations` rows are the card's value cache (one peso row per anchor date).
 const stmtClpAnchorBefore = db.prepare(
   `SELECT as_of_date, value AS value_clp, currency FROM valuations
@@ -87,19 +83,36 @@ const stmtClpAnchorOnOrBefore = db.prepare(
    ORDER BY as_of_date DESC LIMIT 1`
 );
 
-/** Whether the card has per-currency anchors (the anchor writer has run for it). */
-export function ccHasNativeOwedAnchors(accountId: number): boolean {
-  return stmtHasNativeAnchors.get(accountId) != null;
+/** One anchor date of a card with what it states per currency. */
+type AnchorDay = { date: string; rows: readonly { currency: string; amount: number }[] };
+
+/**
+ * A card's per-currency anchors, ascending by date: read once per database state (a build walks
+ * every card on every day), dropped by any write or a logged write of another connection.
+ */
+function nativeAnchorDays(accountId: number): readonly AnchorDay[] {
+  return dbStateMemo("cc_owed_anchor_days", accountId, () => {
+    const out: { date: string; rows: { currency: string; amount: number }[] }[] = [];
+    for (const r of stmtNativeAnchors.all(accountId) as { as_of_date: string; currency: string; amount: number }[]) {
+      let last = out.at(-1);
+      if (last?.date !== r.as_of_date) {
+        last = { date: r.as_of_date, rows: [] };
+        out.push(last);
+      }
+      last.rows.push({ currency: r.currency, amount: r.amount });
+    }
+    return out;
+  });
 }
 
-function nativeAnchorAt(accountId: number, frame: string, date: string): CcOwedNative {
+/** Whether the card has per-currency anchors (the anchor writer has run for it). */
+export function ccHasNativeOwedAnchors(accountId: number): boolean {
+  return nativeAnchorDays(accountId).length > 0;
+}
+
+function nativeAnchorOwed(frame: string, anchor: AnchorDay): CcOwedNative {
   const out = emptyCcOwed(frame);
-  for (const r of stmtNativeAnchorRows.all({ account_id: accountId, as_of_date: date, frame }) as {
-    currency: string;
-    amount: number;
-  }[]) {
-    addToCcOwed(out, r.currency, r.amount);
-  }
+  for (const r of anchor.rows) addToCcOwed(out, r.currency, r.amount);
   return out;
 }
 
@@ -129,16 +142,13 @@ export function ccOwedByCurrencyAtYmd(
 ): CcOwedByCurrencyMark | null {
   const strict = opts?.strictlyBefore ?? asOfYmd >= chileCalendarTodayYmd();
   const frame = cardBillingCurrency(accountId);
-  if (ccHasNativeOwedAnchors(accountId)) {
-    const d = (
-      (strict ? stmtNativeAnchorDateBefore : stmtNativeAnchorDateOnOrBefore).get(accountId, asOfYmd) as {
-        d: string | null;
-      }
-    ).d;
-    if (d == null) return ccOwedFromOpening(accountId, frame, asOfYmd);
-    const anchor = nativeAnchorAt(accountId, frame, d);
+  const anchorDays = nativeAnchorDays(accountId);
+  if (anchorDays.length > 0) {
+    const anchor = lastOnOrBefore(anchorDays, asOfYmd, { strictlyBefore: strict });
+    if (!anchor) return ccOwedFromOpening(accountId, frame, asOfYmd);
+    const d = anchor.date;
     const adj = postCloseNativeAdjustment(accountId, d, asOfYmd, { includeInstallmentPurchases: true });
-    return { owed: sumCcOwed(frame, anchor, adj), as_of_date: d };
+    return { owed: sumCcOwed(frame, nativeAnchorOwed(frame, anchor), adj), as_of_date: d };
   }
   const row = (strict ? stmtClpAnchorBefore : stmtClpAnchorOnOrBefore).get(accountId, asOfYmd) as
     | { as_of_date: string; value_clp: number; currency: string }

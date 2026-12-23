@@ -45,8 +45,8 @@ export function EditAccountModal({ account, netWorthRoot, onClose }: Props) {
         ...(nameChanged ? { name: trimmedName } : {}),
         ...(bucketChanged ? { bucket_slug: bucketSlug } : {}),
       }),
-    onSuccess: async () => {
-      await invalidateResources(queryClient, resources.panelAccounts());
+    onSuccess: () => {
+      void invalidateResources(queryClient, resources.panelAccounts());
       onClose();
     },
     onError: (err: Error) => setError(err.message),

@@ -131,7 +131,7 @@ export async function buildAccountDetailBundle(
   const latest = accountTodayValue(accountId, { positionMeta });
   const position = positionSnapshotInUnit(accountId, positionMeta, latest, deposits, unit);
   const equityReturns = position ? equityReturnSnapshot(accountId, position.deposited, position.value, unit) : null;
-  // One account per ticker whatever the broker: the split by the cash account that paid.
+  // Usually one account per ticker whatever the broker: the split by the cash account that paid.
   const positionFull =
     position == null
       ? null

@@ -46,6 +46,13 @@ export function entityKeyLength(key: readonly unknown[]): number {
   return n;
 }
 
+/** The cuota mode of a spent line list's key (`flowsExpensesSpentLines`). */
+export function spentLinesModeOfKey(key: readonly unknown[]): ExpensesSpentParams["mode"] {
+  const mode = key[4];
+  if (mode !== "split" && mode !== "total") throw new Error(`query key ${JSON.stringify(key)} is no spent line list`);
+  return mode;
+}
+
 export const queryKeys = {
   dashboard: (unit: DisplayUnit) =>
     withEntity(["dashboard", unit] as const, 1),

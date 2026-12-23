@@ -9,13 +9,15 @@ import type {
   FlowCcExpenseLineSource,
   AccountDetailBundleResponse,
   CcExpenseBigGroupDto,
+  RefundablePurchase,
 } from "../types";
 import {
   expenseLineMatchesCategoryPatch,
   expenseLineMatchesPurchaseKey,
   expenseLineMatchesPurchaseBigGroupPatch,
 } from "../ccExpenseLineBuckets";
-import { queryKeys } from "./keys";
+import type { DashboardBundle } from "./fetchers";
+import { queryKeys, spentLinesModeOfKey } from "./keys";
 import { invalidateResources, resources } from "./resources";
 
 /** Any cached payload carrying expense lines (every `GET /api/flows/expenses/lines` selector). */
@@ -30,6 +32,8 @@ type WithDayLines = { days: { lines: FlowCcExpenseLineRow[] }[] };
 const LINE_QUERIES: QueryFilters = { queryKey: queryKeys.flowsExpensesLinesAll() };
 /** Every cached spent line list (lines by day). */
 const SPENT_LINE_QUERIES: QueryFilters = { queryKey: queryKeys.flowsExpensesSpentLinesAll() };
+/** Every cached home bundle («Últimos movimientos» draws the same expense rows). */
+const HOME_BUNDLE_QUERIES: QueryFilters = { queryKey: queryKeys.dashboardAll() };
 /** The caches holding the big-group catalog. */
 const BIG_GROUP_CATALOG_QUERIES: readonly QueryFilters[] = [
   LINE_QUERIES,
@@ -70,23 +74,39 @@ const patchByDay = (patch: LinesPatch) => (old: WithDayLines): WithDayLines => (
   days: old.days.map((d) => ({ ...d, lines: patch(d.lines) })),
 });
 
+/** The home bundle with its expense rows patched; the rest keeps its identity, so only that tile draws again. */
+export const patchHomeRows = (patch: LinesPatch) => (old: DashboardBundle): DashboardBundle => {
+  const latest = old.latestMovements;
+  if (!latest) return old;
+  const rows = latest.rows.map((r) => {
+    if (r.kind !== "expense") return r;
+    const [line] = patch([r.line]);
+    if (!line) throw new Error("a line patch dropped its line");
+    return line === r.line ? r : { ...r, line };
+  });
+  return { ...old, latestMovements: { ...latest, rows } };
+};
+
 /**
- * An optimistic line patch on every cached list: the flat lists (a facturación, a big group …) and
- * the Expenses page's lists by day. Returns the snapshot to restore on a failed write.
+ * An optimistic line patch on every cached list: the flat lists (a facturación, a big group …), the
+ * Expenses page's lists by day and the home page's «Últimos movimientos». A patch reads one line at
+ * a time, never its neighbours. Returns the snapshot to restore on a failed write.
  */
 async function patchLineLists(queryClient: QueryClient, patch: LinesPatch): Promise<QueriesSnapshot> {
-  // The two query sets are disjoint key prefixes, so their cancel-and-patch steps are independent.
-  const [flat, byDay] = await Promise.all([
+  // The query sets are disjoint key prefixes, so their cancel-and-patch steps are independent.
+  const [flat, byDay, home] = await Promise.all([
     patchQueries<WithLines>(queryClient, [LINE_QUERIES], patchFlat(patch)),
     patchQueries<WithDayLines>(queryClient, [SPENT_LINE_QUERIES], patchByDay(patch)),
+    patchQueries<DashboardBundle>(queryClient, [HOME_BUNDLE_QUERIES], patchHomeRows(patch)),
   ]);
-  return [...flat, ...byDay];
+  return [...flat, ...byDay, ...home];
 }
 
 /** {@link patchLineLists} without the snapshot (the server's answer applied after the write). */
 function setLineLists(queryClient: QueryClient, patch: LinesPatch): void {
   setQueries<WithLines>(queryClient, [LINE_QUERIES], patchFlat(patch));
   setQueries<WithDayLines>(queryClient, [SPENT_LINE_QUERIES], patchByDay(patch));
+  setQueries<DashboardBundle>(queryClient, [HOME_BUNDLE_QUERIES], patchHomeRows(patch));
 }
 
 /** Every line of every cached list (to find the edited line's anchor). */
@@ -95,7 +115,10 @@ function cachedLines(queryClient: QueryClient): FlowCcExpenseLineRow[][] {
   const byDay = queryClient
     .getQueriesData<WithDayLines>(SPENT_LINE_QUERIES)
     .flatMap(([, d]) => (d ? d.days.map((day) => day.lines) : []));
-  return [...flat, ...byDay];
+  const home = queryClient
+    .getQueriesData<DashboardBundle>(HOME_BUNDLE_QUERIES)
+    .map(([, d]) => (d?.latestMovements?.rows ?? []).flatMap((r) => (r.kind === "expense" ? [r.line] : [])));
+  return [...flat, ...byDay, ...home];
 }
 
 function restoreQueries(queryClient: QueryClient, previous: QueriesSnapshot | undefined): void {
@@ -140,15 +163,18 @@ export function applyCcExpenseLineCategoryPatch<T extends WithLines>(
 ): T | undefined {
   if (!data) return data;
   const anchorLine = anchor ?? findCcExpenseCategoryPatchAnchor(data.lines, vars.lineId, vars.source);
+  // A change that is neither «Único» nor «Específico» is the vendor's rule: its other lines follow.
+  const ruleVendor = vars.unique || vars.rule_link ? undefined : anchorLine?.category_vendor;
   return {
     ...data,
     lines: data.lines.map((ln) => {
-      if (!expenseLineMatchesCategoryPatch(ln, vars.lineId, anchorLine, vars.source)) {
-        return ln;
-      }
       let category_slug = ln.category_slug;
       if (vars.clear_category) category_slug = "unclassified";
       else if (vars.category_slug) category_slug = vars.category_slug;
+      if (!expenseLineMatchesCategoryPatch(ln, vars.lineId, anchorLine, vars.source)) {
+        const follows = ruleVendor != null && ln.category_by_rule && ln.category_vendor === ruleVendor;
+        return follows && category_slug !== ln.category_slug ? { ...ln, category_slug } : ln;
+      }
       return { ...ln, category_slug, category_unique: vars.unique };
     }),
   };
@@ -179,6 +205,73 @@ export function applyCcExpenseLineCategoryPatchFromServer<T extends WithLines>(
   };
 }
 
+/** A purchase's cuotas changed from one of its rows: by its card line, or a plan's by its id. */
+export type LineCuotasPatch = { accountId: number; cuotas_totales: number | null } & ({ lineId: number } | { purchaseId: number });
+
+/**
+ * A new cuota count on the rows that show the purchase whole: its price and day stay, so the row
+ * reads at once as the server will send it. A row per cuota waits for the server, which splits the
+ * price and dates each cuota; so does a one-charge row, unless its list shows purchases whole
+ * (`wholePrices`), where converting it keeps it in place.
+ */
+export function applyLineCuotasPatch(
+  lines: FlowCcExpenseLineRow[],
+  vars: LineCuotasPatch,
+  opts: { wholePrices: boolean }
+): FlowCcExpenseLineRow[] {
+  const count = vars.cuotas_totales;
+  return lines.map((ln) => {
+    if (ln.source !== "cc" || ln.account_id !== vars.accountId) return ln;
+    if ("lineId" in vars ? ln.statement_line_id !== vars.lineId : ln.installment_purchase_id !== vars.purchaseId) return ln;
+    if (ln.line_role === "installment_purchase_total") {
+      if (count != null) return { ...ln, nro_cuota_total: count };
+      // A plan typed by hand has no card line to go back to.
+      if (ln.statement_line_id <= 0) return ln;
+      const { installment_purchase_id: _plan, installment_source: _source, ...charge } = ln;
+      return {
+        ...charge,
+        line_role: "purchase",
+        installment_flag: 0,
+        nro_cuota_current: 0,
+        nro_cuota_total: 0,
+        installment_total: null,
+        can_edit_installment: false,
+        can_make_installment: true,
+      };
+    }
+    if (count == null || !opts.wholePrices || ln.can_make_installment !== true) return ln;
+    return {
+      ...ln,
+      line_role: "installment_purchase_total",
+      installment_flag: 1,
+      nro_cuota_current: null,
+      nro_cuota_total: count,
+      installment_total: ln.billing_value ?? null,
+      installment_source: "manual",
+      can_edit_installment: true,
+      can_make_installment: false,
+      can_edit_pieces: false,
+      can_delete: false,
+    };
+  });
+}
+
+/** {@link applyLineCuotasPatch} on every cached list. */
+async function patchLineCuotas(queryClient: QueryClient, vars: LineCuotasPatch): Promise<QueriesSnapshot> {
+  const patch = (wholePrices: boolean) => (lines: FlowCcExpenseLineRow[]) => applyLineCuotasPatch(lines, vars, { wholePrices });
+  const spentLines = (mode: "split" | "total"): QueryFilters => ({
+    ...SPENT_LINE_QUERIES,
+    predicate: (q) => spentLinesModeOfKey(q.queryKey) === mode,
+  });
+  const [flat, split, total, home] = await Promise.all([
+    patchQueries<WithLines>(queryClient, [LINE_QUERIES], patchFlat(patch(false))),
+    patchQueries<WithDayLines>(queryClient, [spentLines("split")], patchByDay(patch(false))),
+    patchQueries<WithDayLines>(queryClient, [spentLines("total")], patchByDay(patch(true))),
+    patchQueries<DashboardBundle>(queryClient, [HOME_BUNDLE_QUERIES], patchHomeRows(patch(true))),
+  ]);
+  return [...flat, ...split, ...total, ...home];
+}
+
 /** A card write: its account page, the expense lines and the deposits. */
 function cardWriteResources(accountId: string | number) {
   return [resources.accountPage(accountId), resources.expenseLines(), resources.deposits()];
@@ -194,6 +287,7 @@ export function usePatchCcExpenseLineCategoryMutation() {
         unique: vars.unique,
         ...(vars.category_slug ? { category_slug: vars.category_slug } : {}),
         ...(vars.clear_category ? { clear_category: true } : {}),
+        ...(vars.rule_link ? { rule_link: vars.rule_link } : {}),
       }),
     onMutate: async (vars) => {
       // One anchor for every list: a sibling line of the purchase may sit in a list the edited
@@ -472,6 +566,8 @@ export function useDeleteCcPurchaseMutation(opts: { accountId: number }) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (purchaseId: number) => api.deleteCcPurchase(opts.accountId, purchaseId),
+    onMutate: (purchaseId) => patchLineCuotas(queryClient, { accountId: opts.accountId, purchaseId, cuotas_totales: null }),
+    onError: (_err, _vars, previous) => restoreQueries(queryClient, previous),
     onSettled: () => {
       void invalidateResources(queryClient, ...cardWriteResources(opts.accountId));
     },
@@ -484,6 +580,8 @@ export function useUpdateCcPurchaseCuotasMutation(opts: { accountId: number }) {
   return useMutation({
     mutationFn: ({ purchaseId, cuotas_totales }: { purchaseId: number; cuotas_totales: number }) =>
       api.updateCcPurchaseCuotas(opts.accountId, purchaseId, cuotas_totales),
+    onMutate: (vars) => patchLineCuotas(queryClient, { accountId: opts.accountId, ...vars }),
+    onError: (_err, _vars, previous) => restoreQueries(queryClient, previous),
     onSettled: () => {
       void invalidateResources(queryClient, ...cardWriteResources(opts.accountId));
     },
@@ -521,11 +619,17 @@ export function useUndoCcAnnulledPurchaseMutation(opts: { accountId: number }) {
   });
 }
 
-export function useSetStatementLineCuotasMutation(opts: { accountId: number }) {
+/** `onError` reports to the row: the instant update can take away the control that asked. */
+export function useSetStatementLineCuotasMutation(opts: { accountId: number; onError: (err: Error) => void }) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ lineId, cuotas_totales }: { lineId: number; cuotas_totales: number | null }) =>
       api.setStatementLineCuotas(opts.accountId, lineId, cuotas_totales),
+    onMutate: (vars) => patchLineCuotas(queryClient, { accountId: opts.accountId, ...vars }),
+    onError: (err, _vars, previous) => {
+      restoreQueries(queryClient, previous);
+      opts.onError(err);
+    },
     onSettled: () => {
       void invalidateResources(queryClient, ...cardWriteResources(opts.accountId));
     },
@@ -770,14 +874,39 @@ export function useDeleteManualExpenseMutation() {
   });
 }
 
+export type LinkCardRefundVars = { account_id: number; line_id: number; purchase: RefundablePurchase };
+
+/** The credit as its purchase's refund, from what the picker already shows of the purchase (its receipt comes later). */
+export function applyCardRefundLinkPatch(lines: FlowCcExpenseLineRow[], vars: LinkCardRefundVars): FlowCcExpenseLineRow[] {
+  const { line_id, purchase_key, purchase_date, name, category_slug } = vars.purchase;
+  return lines.map((ln) => {
+    if (ln.source !== "cc" || ln.account_id !== vars.account_id || ln.statement_line_id !== vars.line_id) return ln;
+    const { refund_suggestion: _asked, refund_link_broken: _broken, ...credit } = ln;
+    const takesCategory = ln.category_slug === "unclassified" && category_slug !== "unclassified";
+    return {
+      ...credit,
+      refund_of: { line_id, purchase_key, purchase_date, manual: true },
+      ...(name.kind === "refund_of" ? {} : { name: { kind: "refund_of" as const, purchase: name } }),
+      ...(takesCategory ? { category_slug, category_unique: true } : {}),
+    };
+  });
+}
+
 /**
  * A card credit names the purchase it refunds, or names none again: the refund's name, its
  * category (it takes the purchase's while «sin categoría») and every total built on the lines move.
+ * `onError` reports to the row: the instant update can take away the control that asked.
  */
-export function useLinkCardRefundMutation() {
+export function useLinkCardRefundMutation(opts: { onError: (err: Error) => void }) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (vars: FlowsReq.RefundLinkPut) => api.linkCardRefund(vars),
+    mutationFn: (vars: LinkCardRefundVars) =>
+      api.linkCardRefund({ account_id: vars.account_id, line_id: vars.line_id, purchase_line_id: vars.purchase.line_id }),
+    onMutate: (vars) => patchLineLists(queryClient, (lines) => applyCardRefundLinkPatch(lines, vars)),
+    onError: (err, _vars, previous) => {
+      restoreQueries(queryClient, previous);
+      opts.onError(err);
+    },
     onSettled: () => {
       void invalidateResources(queryClient, resources.expenseLines());
     },

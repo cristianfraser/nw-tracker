@@ -132,6 +132,7 @@ export const DashboardFlowsPeriods = memo(function DashboardFlowsPeriods({ displ
 
   const trailingSelect = (
     <select
+      data-track="trailing-months"
       className={styles.periodSelect}
       value={trailingMonths}
       aria-label={t("dashboard.flows.trailingWindowLabel")}

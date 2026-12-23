@@ -12,8 +12,7 @@ import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js
 /**
  * A model-based test of the job queue and the deploy claim: random sequences of queue operations
  * run against the real queue (the `jobs` table through its public functions) and against a small
- * model written from the documented rules (ingest-protocol.md «The job queue», server-ops.md «The
- * primary is a home server deploying from GitHub main»), and the two must agree after every step.
+ * model written from the documented rules (ingest-protocol.md «The job queue», `jobClaims.ts`), and the two must agree after every step.
  *
  * Time enters only as the `now` every queue function takes: the model holds the clock.
  *

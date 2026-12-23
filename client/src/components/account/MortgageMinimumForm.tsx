@@ -36,9 +36,9 @@ export function MortgageMinimumForm({
       if (min == null || !(min > 0)) throw new Error(t("common.numberInvalid"));
       return api.editMortgageMinimum(accountId, cuota, { min_loan: min });
     },
-    onSuccess: async () => {
+    onSuccess: () => {
       setError(null);
-      await invalidateResources(queryClient, resources.accountPage(accountId), resources.dashboardAndNav());
+      void invalidateResources(queryClient, resources.accountPage(accountId), resources.dashboardAndNav());
       onDone();
     },
     onError: (e: Error) => setError(e.message),

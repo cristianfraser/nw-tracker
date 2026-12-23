@@ -17,6 +17,7 @@ import {
   type MovementTransferRow,
 } from "./movementTransfer.js";
 import { isHomeCurrency } from "./displayUnits.js";
+import { provisionalFeeMovementIds } from "./unemploymentFundProvisionalFees.js";
 
 export type AccountMovementApiRow = {
   id: number;
@@ -91,6 +92,7 @@ export function moneyDirectionForAccount(row: MovementTransferRow, accountId: nu
 
 function mapMovementRows(accountId: number, rows: MovementTransferRow[]): AccountMovementApiRow[] {
   const today = chileCalendarTodayYmd();
+  const provisionalFees = provisionalFeeMovementIds();
   const names = new Map<number, string | null>();
   const nameOf = (id: number): string | null => {
     if (!names.has(id)) names.set(id, accountNameForId(id));
@@ -117,7 +119,9 @@ function mapMovementRows(accountId: number, rows: MovementTransferRow[]): Accoun
       counter_units_delta: r.counter_units_delta ?? null,
       flow_kind: r.flow_kind,
       flow_type,
-      flow_type_name: movementFlowTypeName(flow_type, { currency: r.currency, counter_currency: r.counter_currency }),
+      flow_type_name: provisionalFees.has(r.id!)
+        ? { key: "cash_fee_provisional" as const, currency: null, counter_currency: null }
+        : movementFlowTypeName(flow_type, { currency: r.currency, counter_currency: r.counter_currency }),
       counterpart_account_id: counterpartId,
       counterpart_account_name: counterpartId != null ? nameOf(counterpartId) : null,
       transfer_direction: transferDirectionForAccount(r, accountId),

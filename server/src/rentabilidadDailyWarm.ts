@@ -20,8 +20,8 @@ export function rentabilidadGroupSlugs(): string[] {
  * own-portfolio benchmarks read and every period % compounds (`periodPctDailyChain.ts`: the
  * dashboard account rows and nav groups, the detalle tables) — `dailyPctSeries.ts`, which keeps
  * only each day's pct, never the full payload: every portfolio group page, net worth (the home
- * page) and every account that is not a liability, in CLP and USD (the per-account marks are
- * shared by both units, so USD adds only its own sums and conversions). Each scope waits until no API request is in flight (`apiRequestsInFlight.ts`), so
+ * page) and every account that is not a liability, in every warmed display unit (the
+ * per-account marks are shared, so a further unit adds only its own sums and conversions). Each scope waits until no API request is in flight (`apiRequestsInFlight.ts`), so
  * requests run ahead of the warm instead of waiting behind it. A scope already cached
  * costs nothing; after a live-quote tick only today's marks recompute.
  */

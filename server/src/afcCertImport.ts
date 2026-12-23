@@ -32,6 +32,7 @@ import type { UnemploymentFundDocumentsApplyDetails, UnemploymentFundDocumentsPa
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
 import { deleteMovements, insertMovement, restateMovementUnits, setMovementUnits } from "./movementWrites.js";
+import { deleteProvisionalFeesThrough } from "./unemploymentFundProvisionalFees.js";
 import { recordContributionPeriods } from "./pensionContributionPeriods.js";
 import { AFC_CIC_SERIES_KEY } from "./afcCicSeries.js";
 import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
@@ -497,7 +498,8 @@ function resolveAfcAccountId(): number {
  * Rebuild / reconcile the AFC cuota ledger from the documents, in one transaction: (1) the
  * certificate's contributions (insert / update units / mismatch); (2) units on every
  * withdrawal (pay-date valor cuota, or the closing −Σ when the account's stored valuation reads
- * 0 right after); (3) one true-up per cartola boundary; (4) closing withdrawals re-measured after
+ * 0 right after); (3) one true-up per cartola boundary, after deleting the provisional commission
+ * dated through its closing (`unemploymentFundProvisionalFees.ts`); (4) closing withdrawals re-measured after
  * them; (5) checks on the resulting ledger. A dry run is the ingest receiver's (rolled back), so
  * the report shows the exact post-import ledger and nothing is written.
  */
@@ -542,6 +544,8 @@ export function applyUnemploymentFundDocuments(payload: UnemploymentFundDocument
         `\n[3] Cartola ${cartola.period_from_ymd}..${cartola.period_to_ymd}: saldo ${cartola.saldo_inicial_ymd} ${fmt(cartola.saldo_inicial_clp)} → ${cartola.saldo_final_ymd} ${fmt(cartola.saldo_final_clp)}; ` +
           `cotizaciones ${fmt(cartola.cotizaciones_clp)}, ganancia ${fmt(cartola.ganancia_clp)}, comisiones ${fmt(cartola.comisiones_clp)}`
       );
+      const provisional = deleteProvisionalFeesThrough(accountId, cartola.saldo_final_ymd);
+      if (provisional.rows > 0) log(`→ provisional commission replaced by this cartola: ${provisional.rows} row(s), ${provisional.cuotas.toFixed(4)} cuotas`);
       const cplan = planAfcCartolaTrueUps(accountId, cartola);
       for (const t of cplan.trueups) {
         log(

@@ -82,6 +82,7 @@ function UpcomingRulerBand({ timeline, unit, rowName, hover, onHover }: Upcoming
             <button
               type="button"
               key={`${tick.date}|${tick.kind}`}
+              data-track={`upcoming-tick:${tick.kind}`}
               className={cn(
                 styles.tick,
                 tick.kind === "payment" && styles.tickPayment,

@@ -111,9 +111,8 @@
 }
 
 .failed {
-  width: 0.5em;
-  height: 0.5em;
-  border-radius: 1px;
+  width: 0.45em;
+  height: 0.45em;
   background: var(--series-loss, var(--negative));
 }
 

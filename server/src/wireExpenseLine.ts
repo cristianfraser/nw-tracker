@@ -11,7 +11,7 @@
  * Every route that sends lines sends them through this. Typed structurally (no import of the server
  * line type) so the line builders can use it without an import cycle.
  */
-import type { FlowCcExpenseLineRow as WireExpenseLine, LineUnitValue, Money } from "nw-tracker-contracts/dto/flows";
+import type { FlowCcExpenseLineRow as WireExpenseLine, LineUnitValue, Money, RefundablePurchase } from "nw-tracker-contracts/dto/flows";
 import { shownNameFields, type ShownNameSource } from "./expenseShownName.js";
 import { lineAmount, lineConvertedForWire } from "./lineMoney.js";
 
@@ -24,7 +24,7 @@ type WirePassThrough = Omit<
 type ServerLine = WirePassThrough &
   ShownNameSource & {
     refund_of?: ShownNameSource & NonNullable<WireExpenseLine["refund_of"]>;
-    refund_suggestion?: ShownNameSource & { line_id: number; purchase_date: string; amount: Money };
+    refund_suggestion?: ShownNameSource & Omit<RefundablePurchase, "name"> & { amount: Money };
     amount_clp: number;
     amount_usd?: number | null;
     amount_usd_at_expense?: number | null;
@@ -73,6 +73,8 @@ export function toWireExpenseLine(l: ServerLine, unit: string): WireExpenseLine 
       ? {
           refund_suggestion: {
             line_id: refund_suggestion.line_id,
+            purchase_key: refund_suggestion.purchase_key,
+            category_slug: refund_suggestion.category_slug,
             purchase_date: refund_suggestion.purchase_date,
             amount: refund_suggestion.amount,
             name: shownNameFields(refund_suggestion, `expense line ${l.purchase_key} (suggested purchase)`).name,

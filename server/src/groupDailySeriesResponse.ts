@@ -50,7 +50,7 @@ function buildGroupDailySeriesResponse(portfolioGroup: string, unit: TsUnit, day
   if (!series) return null;
   // Bucket lines when the page has bucket nodes — same plans (synthetic ids/names) as
   // the monthly grouped blocks, so the client reuses those blocks' series metadata.
-  // Pasivos pages use the liabilities plan (issuer/mortgage buckets, single-mode); nav
+  // Pasivos pages use the liabilities plan (mortgage and card buckets, single-mode); nav
   // pages additionally get the "Sin agrupar" plan (one nav level deeper) when it differs,
   // so hub pages (e.g. Inversiones) show second-level buckets with Agrupado off instead
   // of the raw per-leaf lines.
@@ -187,7 +187,7 @@ function buildGroupDailySeriesResponse(portfolioGroup: string, unit: TsUnit, day
     groupHasPropertyOverlay(portfolioGroup) && withRefs.accounts?.length
       ? deptoPropertyChartOverlayDailyLines(propertyAccountIdsOfGroup(portfolioGroup), dailyDates, unit)
       : [];
-  // Pasivos root / credit-card group / issuer pages: the day-period CC historial lines
+  // Pasivos root / credit-card group pages: the day-period CC historial lines
   // (owed, plan debt, plan tail) summed over the masters the merged monthly ledger sums, plus
   // each card's facturación bars on its close dates, in the series' unit
   // (`ccDailyHistorialBlock.ts`).

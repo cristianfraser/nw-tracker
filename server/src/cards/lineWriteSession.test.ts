@@ -20,7 +20,7 @@ function spyFrame(log: string[]): CardLineWriteFrame {
       return r;
     },
     finish(accountId, evidenceFromYmd, followUps) {
-      log.push(`finish ${accountId} from=${evidenceFromYmd} financing=${followUps.financingLinks}`);
+      log.push(`finish ${accountId} from=${evidenceFromYmd} financing=${followUps.financingLinks}${followUps.depositLinks ? "" : " links stand"}`);
     },
   };
 }
@@ -56,6 +56,19 @@ describe("card-line write session", () => {
     expect(log.filter((l) => l.startsWith("finish"))).toEqual([
       "finish 8 from=null financing=true",
       "finish 8 from=null financing=false",
+    ]);
+  });
+
+  it("leaves the deposit links alone only when the outermost write says they stand", () => {
+    const log: string[] = [];
+    registerCardLineWriteFrame(spyFrame(log));
+    withCardLineSession(9, "count", () => noteCardLineWritten(9), { depositLinksStand: true });
+    withCardLineSession(9, "import", () => {
+      withCardLineSession(9, "count", () => noteCardLineWritten(9), { depositLinksStand: true });
+    });
+    expect(log.filter((l) => l.startsWith("finish"))).toEqual([
+      "finish 9 from=null financing=false links stand",
+      "finish 9 from=null financing=false",
     ]);
   });
 

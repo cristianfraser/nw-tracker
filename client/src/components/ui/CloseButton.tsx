@@ -10,6 +10,7 @@ export const CloseButton = forwardRef<
   return (
     <Button
       variant="ghost"
+      data-track="close"
       size="icon"
       ref={ref}
       className={styles.close}

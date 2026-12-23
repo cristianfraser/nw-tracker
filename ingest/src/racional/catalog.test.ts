@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   archiveRacionalCatalog,
   decodeStagedRacionalCatalog,
@@ -13,6 +13,7 @@ import {
   RACIONAL_CATALOG_READ_EVERY_DAYS,
   walkRacionalCatalog,
 } from "./catalog.js";
+import { replaySearchInPage } from "./steps.js";
 
 /** A seroval answer `{result: {data: [items…]}, error: null, context: {}}`, as the search sends it. */
 function answer(items: ReadonlyArray<Record<string, string>>, opts: { error?: boolean } = {}): string {
@@ -157,5 +158,35 @@ describe("staged catalog files", () => {
     fs.writeFileSync(path.join(dir, "catalog-2099-03-01T00-00-00.json"), JSON.stringify({ broker: "racional", assets: [] }));
     const read = only(listStagedRacionalCatalogs(dir));
     expect(() => decodeStagedRacionalCatalog(read)).toThrow();
+  });
+});
+
+describe("the search sent again from Racional's page", () => {
+  const callWith = (keys: string[]) => {
+    const node = { t: 10, p: { k: ["data"], v: [{ t: 10, p: { k: keys, v: keys.map(() => ({ t: 1, s: "app" })) } }] } };
+    const url = new URL("https://racional.test/_serverFn/abc");
+    url.searchParams.set("payload", JSON.stringify({ t: node }));
+    return { url: url.href, headers: { "x-test": "1" } };
+  };
+
+  it("changes the query, the page and the type, and keeps the rest of the call", async () => {
+    const sent: { url: string; init: RequestInit | undefined }[] = [];
+    vi.stubGlobal("window", { __nwCatalogCall: callWith(["q", "type", "token", "offset", "limit"]) });
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      sent.push({ url, init });
+      return new Response("answer", { status: 200 });
+    });
+    expect(await replaySearchInPage(["zz", 50, 50, 1])).toEqual({ status: 200, text: "answer" });
+    const payload = new URL(only(sent).url).searchParams.get("payload") ?? "";
+    for (const part of ['"s":"zz"', '"s":50', '"s":1', '"s":"app"']) expect(payload).toContain(part);
+    expect(only(sent).init?.headers).toEqual({ "x-test": "1" });
+  });
+
+  it("sends nothing when the call lost a field", async () => {
+    vi.stubGlobal("window", { __nwCatalogCall: callWith(["q", "type", "limit"]) });
+    vi.stubGlobal("fetch", () => {
+      throw new Error("must not be called");
+    });
+    expect((await replaySearchInPage(["zz", 0, 50, 1])).status).toBe(-1);
   });
 });

@@ -14,7 +14,7 @@
  * month-precision exception in movementMirrorConvert.ts).
  *
  * flow_kind `pago_tarjeta`: the transfer is internal to the CC-netted cash bucket (paying
- * your own card moves no wealth), so deposit/aportes readers skip it (accountDeposits.ts).
+ * your own card moves no wealth), so the deposit/aportes readers skip its card leg; the cash leg still emits (accountDeposits.ts).
  *
  * USD-debt payments (2026-08-07): a checking «Egreso por Compra de Divisas» debit pairs with
  * the card's ABONO DE DIVISAS line on the USD statement. Cross-currency, so the match is date

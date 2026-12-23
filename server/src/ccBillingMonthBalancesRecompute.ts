@@ -13,7 +13,6 @@ import { billingMonthForManualLedgerPurchase } from "./cards/facturacion.js";
 import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
-import { withoutChurn } from "./rederivation.js";
 
 type BalanceWrite = {
   /** The card's billing frame currency (`cardBillingCurrency`): the cupo and saldo total are written under it. */
@@ -140,81 +139,77 @@ function detalleFigures(accountId: number, months: ReadonlySet<string>): Map<str
   return out;
 }
 
-const upsertMetric = db.prepare(`
+const selStored = db.prepare(
+  `SELECT id, billing_month, as_of_date, as_of_kind, metric, currency, amount
+   FROM cc_billing_month_metrics WHERE account_id = ?`
+);
+const insMetric = db.prepare(`
   INSERT INTO cc_billing_month_metrics (account_id, billing_month, as_of_date, as_of_kind, metric, currency, amount)
   VALUES (?, ?, ?, ?, ?, ?, ?)
-  ON CONFLICT(account_id, billing_month, as_of_date, as_of_kind, metric, currency) DO UPDATE SET amount = excluded.amount
 `);
+const setMetricAmount = db.prepare(`UPDATE cc_billing_month_metrics SET amount = ? WHERE id = ?`);
+const delMetric = db.prepare(`DELETE FROM cc_billing_month_metrics WHERE id = ?`);
 
-const updateBalanceFromDetalle = db.prepare(`
-  UPDATE cc_billing_month_metrics SET amount = CASE metric WHEN 'cupo_utilizado' THEN ? ELSE ? END
-  WHERE account_id = ? AND billing_month = ? AND currency = ? AND metric IN ('cupo_utilizado', 'saldo_total')
-`);
+type StoredMetricRow = MetricRow & { id: number };
+
+const storedRows = (accountId: number): Map<string, StoredMetricRow> =>
+  new Map((selStored.all(accountId) as StoredMetricRow[]).map((r) => [metricKey(r), r]));
 
 /**
- * Rebuilds one card's stored `cc_billing_month_metrics` snapshot: a row per statement slot, as
- * of its close, and — while no statement closes it — the open facturación's row, as of today.
+ * Brings one card's stored `cc_billing_month_metrics` snapshot up to date: a row per statement slot,
+ * as of its close, and — while no statement closes it — the open facturación's row, as of today.
  * Facturado is per currency, the slot's own (`facturadoByCurrencyForStatementSlot`); a non-frame
  * `saldo_total` is that currency's statement's printed deuda total. Cupo en cuotas and saldo total
  * (under the card's billing frame currency, `cardBillingCurrency`) are the detalle row
  * the card page shows for that month (`billingDetailCacheForAccount`), so the snapshot cannot
- * drift from it: the rebuild used to carry its own cupo rule — keyed on the calendar month, the
+ * drift from it: it used to carry its own cupo rule — keyed on the calendar month, the
  * double count `cupoEnCuotasForBillingMonth` describes — and a saldo of cupo + the statement's
  * revolving lines net of the previous bill's payment, which read negative on paid-off months.
  * The detalle reads these rows back (the open month's row keeps that month in the table before
- * any line lands in it), hence the order: rows first, then the detalle built from them.
+ * any line lands in it), hence the order: rows first, then the detalle built from them. It does not
+ * read the frame's cupo and saldo amounts, which come from it.
  *
- * A snapshot that would come out as the rows on file writes nothing. The rows are worked out in
- * memory first; when they match the table but for the frame's cupo and saldo, the detalle built
- * from the table is the one the rebuild would build, so its figures settle the question without a
- * write. Every card write runs this (the hourly listings mostly change nothing), and a write — even
- * one rolled back — applies the change log, which empties the caches that read the snapshot.
+ * Only the rows that differ are written: each logs its card and its close (`markInputTriggers.ts`),
+ * and the caches keep what is older. Rewriting every month would name the card's first one.
  */
 export function recomputeCcBillingMonthBalances(accountId: number): number {
   const frame = cardBillingCurrency(accountId);
   const planned = snapshotRowsBeforeDetalle(accountId);
-  const stored = new Map<string, MetricRow>();
-  for (const r of db
-    .prepare(
-      `SELECT billing_month, as_of_date, as_of_kind, metric, currency, amount
-       FROM cc_billing_month_metrics WHERE account_id = ?`
-    )
-    .all(accountId) as MetricRow[]) {
-    stored.set(metricKey(r), r);
-  }
-  const sameBeforeDetalle =
-    stored.size === planned.rows.size &&
-    [...planned.rows].every(([key, r]) => {
-      const s = stored.get(key);
-      return s != null && (fromDetalle(r, frame) || s.amount === r.amount);
-    });
-  if (sameBeforeDetalle) {
-    const figures = detalleFigures(accountId, planned.months);
-    const unchanged = [...planned.rows].every(([key, r]) => {
-      if (!fromDetalle(r, frame)) return true;
-      const f = figures.get(r.billing_month)!;
-      return stored.get(key)!.amount === (r.metric === "cupo_utilizado" ? f.cupo : f.balance);
-    });
-    if (unchanged) return planned.n;
-  }
-  // The rebuild deletes and writes the card's rows, and each statement logs a change
-  // (`mark_input_changes`) that drops caches: a rebuild that comes out as the rows on file is
-  // rolled back with its change-log rows. It reads its own rows back mid-way (the detalle is built
-  // from them), so the log is applied inside it (`readsOwnWrites`).
-  return withoutChurn(["cc_billing_month_metrics"], ["id"], () => rebuildCcBillingMonthBalances(accountId), {
-    readsOwnWrites: true,
+  const stored = storedRows(accountId);
+  const gone = [...stored].filter(([key]) => !planned.rows.has(key)).map(([, r]) => r);
+  const added = [...planned.rows].filter(([key]) => !stored.has(key)).map(([, r]) => r);
+  const restated = [...planned.rows].filter(([key, r]) => {
+    const s = stored.get(key);
+    return s != null && !fromDetalle(r, frame) && s.amount !== r.amount;
   });
+  if (gone.length === 0 && added.length === 0 && restated.length === 0) {
+    writeDetalleFigures(accountId, frame, planned.months);
+    return planned.n;
+  }
+  db.transaction(() => {
+    for (const r of gone) delMetric.run(r.id);
+    for (const r of added) {
+      insMetric.run(accountId, r.billing_month, r.as_of_date, r.as_of_kind, r.metric, r.currency, r.amount);
+    }
+    for (const [key, r] of restated) setMetricAmount.run(r.amount, stored.get(key)!.id);
+    writeDetalleFigures(accountId, frame, planned.months);
+  })();
+  return planned.n;
 }
 
-function rebuildCcBillingMonthBalances(accountId: number): number {
-  const frame = cardBillingCurrency(accountId);
-  const planned = snapshotRowsBeforeDetalle(accountId);
-  db.prepare(`DELETE FROM cc_billing_month_metrics WHERE account_id = ?`).run(accountId);
-  for (const r of planned.rows.values()) {
-    upsertMetric.run(accountId, r.billing_month, r.as_of_date, r.as_of_kind, r.metric, r.currency, r.amount);
+/** The frame's cupo and saldo total of each month, from the detalle built from the rows on file. */
+function writeDetalleFigures(accountId: number, frame: string, months: ReadonlySet<string>): void {
+  const figures = detalleFigures(accountId, months);
+  const changes: { id: number; amount: number }[] = [];
+  for (const r of storedRows(accountId).values()) {
+    if (!fromDetalle(r, frame)) continue;
+    const f = figures.get(r.billing_month);
+    if (!f) throw new Error(`Account ${accountId}: stored billing month ${r.billing_month} is not one of the snapshot's`);
+    const amount = r.metric === "cupo_utilizado" ? f.cupo : f.balance;
+    if (r.amount !== amount) changes.push({ id: r.id, amount });
   }
-  for (const [billingMonth, f] of detalleFigures(accountId, planned.months)) {
-    updateBalanceFromDetalle.run(f.cupo, f.balance, accountId, billingMonth, frame);
-  }
-  return planned.n;
+  if (changes.length === 0) return;
+  db.transaction(() => {
+    for (const c of changes) setMetricAmount.run(c.amount, c.id);
+  })();
 }

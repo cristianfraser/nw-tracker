@@ -31,9 +31,7 @@
  * the call or put is short-term capital gain» (Pub. 550). Terms: a written option's result is always short-term (§1234(b)(1)); a long option follows its
  * own dates (`taxLotTerm`: long-term when held more than a year). `optionLotResults` carries
  * `openedOn` / `closedOn` / `term` per slice.
- *
- * Not here: the Schedule D wiring and the demo's option events (docs/demo-app-features-plan.md
- * wave O2).
+ * Schedule D reads it through `us1040/wired.ts`.
  */
 import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";

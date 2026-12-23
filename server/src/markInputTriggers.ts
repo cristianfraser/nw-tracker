@@ -77,9 +77,11 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
     ],
     watch: [
       "account_id", "statement_date", "period_from", "period_to", "pay_by", "currency",
-      "monto_pagado_anterior_minor", "monto_pagado_anterior_date", "source_pdf",
+      "monto_pagado_anterior_minor", "monto_pagado_anterior_date", "source_pdf", "saldo_anterior_minor",
+      "abono_minor", "compras_cargos_minor", "deuda_total_minor", "monto_facturado_minor", "next_period_from",
+      "next_period_to",
     ],
-    // A statement header (pay-by, payment date) affects its whole billing period.
+    // A statement header (pay-by, payment date, what it billed) affects its whole billing period.
     rule: { backDays: 45 },
   },
   {
@@ -318,6 +320,13 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
     ],
     watch: ["account_id", "purchase_id", "paid_on", "amount_minor", "currency"],
   },
+  {
+    // A stored billing month (its close; the open one as of today) states figures of its period.
+    table: "cc_billing_month_metrics",
+    targets: (r) => [{ account: `${r}.account_id`, date: `${r}.as_of_date` }],
+    watch: ["account_id", "billing_month", "as_of_date", "as_of_kind", "metric", "currency", "amount"],
+    rule: { backDays: 45 },
+  },
 ];
 
 /**
@@ -422,7 +431,7 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "pension_account_reads", "pension_contribution_periods",
   "portfolio_group_items", "portfolio_groups", "recurring_payment_patterns", "recurring_payments",
   "santander_synthetic_cc_payment_transfers", "sii_f22_filed", "sii_informed_dj",
-  "transfer_counterparty_accounts", "transfer_notice_movements", "uf_daily", "unemployment_fund_reads",
+  "transfer_counterparty_accounts", "transfer_notice_movements", "uf_daily", "unemployment_fund_provisional_fees", "unemployment_fund_reads",
   "utility_bills", "utility_service_accounts", "utm_daily", "valuations", "vendor_catalog",
   "watchlist_composite_holdings", "watchlist_composite_meta", "watchlist_composite_position_holdings",
   "watchlist_composite_positions", "account_roles", "owner_identity", "outside_parties", "flows",
@@ -460,10 +469,13 @@ const INSERT_ASSIGNED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
 /**
  * Columns a table's update trigger leaves out: bookkeeping no cached payload reads, written on a
  * schedule (the shipment tracker stamps `tracked_at` on every carrier read, hourly), so that write
- * drops no cache and makes no open tab refetch (migration 424).
+ * drops no cache and makes no open tab refetch (migration 424). A card statement's import
+ * fingerprint is read by the importer alone, and every line added to an open statement moves it
+ * (migration 470).
  */
 const UNLOGGED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   shipments: ["tracked_at", "carrier_asked_at"],
+  cc_statements: ["import_fingerprint"],
 };
 
 /**

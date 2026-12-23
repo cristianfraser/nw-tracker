@@ -578,6 +578,13 @@ export interface FlowCcExpenseLineRow {
   category_link?: { kind: "receipt" | "app" | "recipient"; key: string; label: string; specific_default: boolean };
   /** A specific rule (vendor + this link) decided the category. */
   category_specific?: true;
+  /**
+   * The vendor whose general rule a category change on this line writes (when it is neither «Único»
+   * nor «Específico»); absent when it writes none.
+   */
+  category_vendor?: string;
+  /** Only its vendor's general rule, or having none, decides the category: it follows a change of that rule. */
+  category_by_rule?: true;
   /** Physical card that made the charge; null = primary / unknown / checking. */
   origin_card_last4?: string | null;
   /** Statement billing card; null for checking / synthetic lines. */
@@ -629,7 +636,7 @@ export interface FlowCcExpenseLineRow {
    * A card credit with no purchase named whose only same-merchant candidate is this purchase: the
    * row offers it for one confirm (server `cardRefundLinks.ts`).
    */
-  refund_suggestion?: { line_id: number; purchase_date: string; amount: Money; name: ShownName };
+  refund_suggestion?: RefundablePurchase & { amount: Money };
   /** A card line the bank charged as financing (section 3), as the card's P/L counts it. */
   is_financing_cost?: true;
   /** Deducted from a payslip before the pay reached the account: the Expenses page shows it only when asked. */
@@ -867,14 +874,19 @@ export interface FacturacionLineTotals {
   abonos: Money;
 }
 
-/** One purchase a card credit may refund (`GET /api/flows/expenses/refund-candidates`). */
-export interface CardRefundCandidate {
+/** A purchase a card credit can name, with what the credit's row shows of it once it does. */
+export interface RefundablePurchase {
   line_id: number;
+  purchase_key: string;
   purchase_date: string;
-  amount: Money;
-  converted: LineConverted | null;
   name: ShownName;
   category_slug: string;
+}
+
+/** One purchase a card credit may refund (`GET /api/flows/expenses/refund-candidates`). */
+export interface CardRefundCandidate extends RefundablePurchase {
+  amount: Money;
+  converted: LineConverted | null;
   /** Under the credit's own merchant (listed first). */
   merchant_match: boolean;
 }

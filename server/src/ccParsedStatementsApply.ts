@@ -1,10 +1,8 @@
 import {
-  canonicalStatementsFromParsedPayload,
   type CardCanonicalStatement,
   type CardLineRemovedWithoutPair,
   type CardStatementUnverifiedLines,
-  type CardParsedStatementsApplyDetails,
-  type CardParsedStatementsPayload,
+  type CardStatementsApplyDetails,
 } from "nw-tracker-contracts";
 import type { CcIssuerSlug } from "./ccIssuers.js";
 import { groupInstallmentLoanChains, statementKeysOf } from "./ccInstallmentLedgerMerge.js";
@@ -20,8 +18,7 @@ import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { requireCardCurrency } from "./cards/cardCurrencies.js";
 
 /**
- * Canonical card statements (`card.statement` statements, a `card.parsed_statements` converted,
- * the parsed CSV a maintenance run reads, the demo's) → the ledger, merging: each statement goes
+ * Canonical card statements (`card.statement` statements, the demo's) → the ledger, merging: each statement goes
  * to its card account by its plastic (`cards/documentAccount.ts`), and per account only the
  * statements whose content changed since their last import are re-imported
  * (`ccStatementFingerprint.ts`) . Each account's changed statements go
@@ -57,7 +54,7 @@ function accountLabelForId(accountId: number): string {
 export function applyCanonicalCardStatements(
   statements: readonly CardCanonicalStatement[],
   opts: ApplyParsedCcStatementsOptions
-): CardParsedStatementsApplyDetails {
+): CardStatementsApplyDetails {
   // Every currency must be one the app knows; which ones a card takes is its issuer's (checked per
   // account once the statements are routed).
   for (const st of statements) {
@@ -68,18 +65,10 @@ export function applyCanonicalCardStatements(
   return withExpenseLinkSyncDeferred(() => applyStatements(statements, opts));
 }
 
-/** A `card.parsed_statements` (the parser's columns) → canonical statements → {@link applyCanonicalCardStatements}. */
-export function applyParsedStatementsPayload(
-  payload: CardParsedStatementsPayload,
-  opts: Pick<ApplyParsedCcStatementsOptions, "dryRun">
-): CardParsedStatementsApplyDetails {
-  return applyCanonicalCardStatements(canonicalStatementsFromParsedPayload(payload), { dryRun: opts.dryRun });
-}
-
 function applyStatements(
   statements: readonly CardCanonicalStatement[],
   opts: ApplyParsedCcStatementsOptions
-): CardParsedStatementsApplyDetails {
+): CardStatementsApplyDetails {
   const report: string[] = [];
   const problems: string[] = [];
   const discovery = cardAccountsForStatements(statements, { accountId: opts.accountId, issuer: opts.issuer });
@@ -111,7 +100,7 @@ function applyStatements(
   }
   const write = !opts.dryRun && problems.length === 0;
 
-  const accounts: CardParsedStatementsApplyDetails["accounts"] = [];
+  const accounts: CardStatementsApplyDetails["accounts"] = [];
   const runLog: CcStatementImportAccountLog[] = [];
   for (const accountId of accountIds) {
     const accountStatements = discovery.byAccount.get(accountId) ?? [];

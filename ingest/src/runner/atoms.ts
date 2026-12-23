@@ -15,7 +15,7 @@ export const LIDER_TURNSTILE_EXIT_CODE = 3;
 export const LIDER_LOGIN_STALL_EXIT_CODE = 4;
 
 /**
- * The atoms: every step the two polls run, declared once (docs/ingest-polls-plan.md, «Atom
+ * The atoms: every step the polls run, declared once (docs/ingest-polls-plan.md, «Atom
  * catalog»). An atom is one read of the outside world or one server task: the ingest script that
  * does it, the resource it holds, the time it may take, what must be in first, and its **forms**
  * — each way a poll runs it (arguments and the step label it is recorded under).

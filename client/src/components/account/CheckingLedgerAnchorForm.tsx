@@ -34,9 +34,9 @@ export function CheckingLedgerAnchorForm({
     setOccurredOn(seed ? seed.occurred_on : "");
   }
 
-  const invalidate = async () => {
+  const invalidate = () => {
     // The anchor moves every balance of the statement too (`resources.accountFlows` covers it).
-    await invalidateResources(queryClient, resources.accountPage(accountId), resources.accountFlows());
+    void invalidateResources(queryClient, resources.accountPage(accountId), resources.accountFlows());
   };
 
   const saveMutation = useMutation({
@@ -50,18 +50,18 @@ export function CheckingLedgerAnchorForm({
       }
       return api.putCheckingLedgerAnchor(accountId, { amount_clp: Math.round(amount_clp), occurred_on: occurredOn });
     },
-    onSuccess: async () => {
+    onSuccess: () => {
       setStatus(t("accountDetail.checking.ledgerAnchorSaved"));
-      await invalidate();
+      invalidate();
     },
     onError: (err: Error) => setStatus(err.message),
   });
 
   const clearMutation = useMutation({
     mutationFn: () => api.putCheckingLedgerAnchor(accountId, { clear: true }),
-    onSuccess: async () => {
+    onSuccess: () => {
       setStatus(t("accountDetail.checking.ledgerAnchorCleared"));
-      await invalidate();
+      invalidate();
     },
     onError: (err: Error) => setStatus(err.message),
   });

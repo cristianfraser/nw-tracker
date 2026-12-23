@@ -86,6 +86,7 @@ export function PaginatedTable({
         <div className={styles.pager}>
           <Tooltip content={t("table.paginationPrev")}>
             <Button variant="ghost" size="icon"
+              data-track="page-prev"
               aria-label={t("table.paginationPrev")}
               disabled={pagerPending || safePage <= 1}
               onClick={() => onPageChange(safePage - 1)}
@@ -112,6 +113,7 @@ export function PaginatedTable({
 
           <Tooltip content={t("table.paginationNext")}>
             <Button variant="ghost" size="icon"
+              data-track="page-next"
               aria-label={t("table.paginationNext")}
               disabled={pagerPending || safePage >= totalPages}
               onClick={() => onPageChange(safePage + 1)}

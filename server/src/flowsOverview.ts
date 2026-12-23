@@ -35,7 +35,7 @@
  * - cash_unexplained = cash_change − (savings − deposits + card_spent − card_paid + cash_fx): what
  *   the other legs do not account for (the spread between a dollar flow's mid rate and the sell
  *   rate the dollars are held at, a movement in no leg). Shown, never forced to zero;
- * - pl: market P/L of the deposit accounts outside checking (`flowsOverviewPl.ts`), with the
+ * - pl: market P/L of the deposit accounts outside checking (`flowsPl.ts`), with the
  *   property's mortgage carrying added back (it is in expenses already);
  * - investments_change = deposits + contributions_outside_payslip + pl;
  * - net_worth_change = savings + contributions_outside_payslip + pl + cash_fx;

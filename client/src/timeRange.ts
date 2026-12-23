@@ -1,8 +1,8 @@
 import { chileTodayYmd } from "./calendarMonth";
 
 /**
- * Chart range ("from now back"): governs how far back charts and the daily detalle
- * reach, independent of the D/M/Y granularity toggle. `total` = full history.
+ * Chart range ("from now back"): governs how far back a chart reaches,
+ * independent of the D/M/Y granularity toggle; tables cover the full history. `total` = full history.
  */
 export const TIME_RANGE_OPTIONS = ["30d", "60d", "90d", "1y", "3y", "5y", "10y", "total"] as const;
 export type TimeRange = (typeof TIME_RANGE_OPTIONS)[number];

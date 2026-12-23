@@ -23,8 +23,8 @@ export function isCuotaLedgerKindSlug(kindSlug: string | null | undefined): bool
 /**
  * Series a cuota-ledger account prices with (its profile's quantity source), or null when the
  * account is not modeled in cuotas — an `afc` account with no `fund_series_key` keeps the plain
- * stored-mark path. An `afp` account with no `fund_series_key` prices with UNO Fondo A only on a
- * demo or test database (`accountProfile.ts`); on the personal database it throws.
+ * stored-mark path. Any other cuota-ledger account with no `fund_series_key` throws
+ * (`accountProfile.ts`).
  */
 export function cuotaLedgerSeriesKeyForAccount(accountId: number): string | null {
   const q = accountProfileOptional(accountId)?.quantity;

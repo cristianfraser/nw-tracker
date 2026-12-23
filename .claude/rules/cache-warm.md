@@ -32,6 +32,9 @@ paths:
   check goes unanswered. A new input is its own cached entry, built ahead of the payload through `warmSlicer`; one with no
   cached pieces goes through `warmAggregationInPieces`. Check a new step with `server/scripts/profile-warm-holds.ts`
   (the limit is in demo-ops.md «The warm keeps `/api/health` answering»).
+  - Work cut into pieces yields with `loopTurn` (`loopTurn.ts`), never one bare `setImmediate`: the loop accepts one
+    connection per turn, so a page's burst of requests otherwise waits a whole piece each, the health check last. The
+    stall log shows nothing of it.
   - Nothing read before a gap may reach an entry built after it, since a write can land in the gap: each stretch opens
     its own memos.
   - The checking expense lines' matching is one pass over every account with one shared set of deposits; split by account,

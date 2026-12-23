@@ -71,8 +71,9 @@ function streamIdentity(accountId: number, currency: string): Omit<CcBilledCuota
     for (const r of rows) if (r.ym) cancelledByMonth.set(r.ym, fromMinorIn(r.amount_minor, currency));
   }
 
+  // A next cycle (a Santander close day's purchases, while the closing month is still open) has no statement yet either.
   return billingDetailCacheForAccount(accountId)
-    .facturaciones.filter((f) => !f.is_open_month && !f.is_provisional_close)
+    .facturaciones.filter((f) => !f.is_open_month && !f.is_provisional_close && !f.is_next_cycle)
     .map((f) => {
       const billed = billedByMonth.get(f.billing_month) ?? 0;
       // The row's cuota a pagar is every stream's in the frame: this stream's own, in its currency.

@@ -218,6 +218,8 @@ export function withCardRefundLinks(
       ...l,
       refund_suggestion: {
         line_id: purchase.statement_line_id,
+        purchase_key: purchase.purchase_key,
+        category_slug: purchase.category_slug,
         purchase_date: suggested.day,
         amount: suggested.amount,
         merchant: purchase.merchant,

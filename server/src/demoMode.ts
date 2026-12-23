@@ -5,15 +5,16 @@ import { loadDemoRealMarket } from "./demoData/demoRealMarket.js";
 import { generateDemoDb } from "./demoData/generate.js";
 import { demoMarketSpec } from "./demoData/market.js";
 import { DEMO_PERSON } from "./demoData/person.js";
-import { ensureDemoPristineCopy } from "./demoWritable.js";
+import { readDemoStory, type ServedDemoStory } from "./demoStory.js";
+import { demoPristineDbPath, ensureDemoPristineCopy, saveDemoPristineCopy } from "./demoWritable.js";
 import { liveEnvText } from "./config.js";
 
 /**
  * Hosted recruiter-demo mode (`DEMO_MODE=1`): the server owns a dedicated synthetic
- * SQLite file. On Render the build generates it (`npm run demo:generate`, render.yaml), so a
- * deploy's boot only opens it; the boot generates only when it finds the DB empty (a local
- * rehearsal). Either way every deploy rebuilds the demo from current source — the demo always
- * matches the deployed code. Local personal mode never sets this flag. The demo's flag defaults
+ * SQLite file. On Render it lives on the persistent disk and outlives deploys, which migrate it;
+ * a build generates it again only when it must (`demoStory.ts`), and it is in place before the server
+ * starts (`demoPlace.ts`). The boot generates only when it finds the DB empty (a local
+ * rehearsal). Local personal mode never sets this flag. The demo's flag defaults
  * (market syncs on while someone browses, backups off, the usage log in its own file) and the
  * sources it never runs are the deployment profile's (`config.ts`).
  */
@@ -40,7 +41,7 @@ export async function bootstrapDemoModeIfEnabled(): Promise<void> {
   const accounts = (db.prepare(`SELECT COUNT(*) AS c FROM accounts`).get() as { c: number }).c;
   if (accounts > 0) {
     console.log(`demo mode: DB already populated (${accounts} accounts) — skipping generation`);
-    ensureDemoPristineCopy();
+    if (!readDemoStory(demoDbFile())) ensureDemoPristineCopy();
     return;
   }
   const market = await loadDemoRealMarket(demoMarketSpec());
@@ -56,4 +57,28 @@ export async function bootstrapDemoModeIfEnabled(): Promise<void> {
       `${r.statements} card statements, net worth US$${r.netWorthUsd}`
   );
   ensureDemoPristineCopy();
+}
+
+const demoDbFile = (): string => demoPristineDbPath().slice(0, -".pristine".length);
+
+let served: ServedDemoStory | null = null;
+
+/** The database on the persistent disk this process serves (`/api/health`); null anywhere else. */
+export function servedDemoStory(): ServedDemoStory | null {
+  return served;
+}
+
+/**
+ * Boot, after every step that writes the database and before the first request: a database placed on
+ * the disk (`demoPlace.ts`) holds no visitor's edit yet, so as migrated and seeded by this code it is
+ * the state to restore to. Without this a restore would take the migrations and seeds back.
+ */
+export function settleDemoPristineAtBoot(): void {
+  if (!demoModeEnabled()) return;
+  const story = readDemoStory(demoDbFile());
+  if (!story) return;
+  saveDemoPristineCopy();
+  const last = db.prepare(`SELECT MAX(id) FROM schema_migrations`).pluck().get() as string;
+  served = { ...story, last_migration: last };
+  console.log(`demo mode: serving the story of ${story.generated_on} from the disk, migrated to ${last}`);
 }

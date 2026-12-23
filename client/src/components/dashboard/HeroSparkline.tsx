@@ -42,6 +42,7 @@ export function HeroSparkline() {
       {q.error != null && q.data == null ? <span className={styles.error}>{t("common.loadFailed")}</span> : null}
       <button
         type="button"
+        data-track="hero-window"
         className={styles.window}
         onClick={() => setTab(nextHeroWindow(win))}
         aria-label={t("dashboard.hero.windowCycle", { window: windowName })}

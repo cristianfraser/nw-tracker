@@ -17,7 +17,7 @@ import {
   resolveCorsOrigins,
   useCaseSensitiveRouting,
 } from "./httpSecurity.js";
-import { bootstrapDemoModeIfEnabled } from "./demoMode.js";
+import { bootstrapDemoModeIfEnabled, settleDemoPristineAtBoot } from "./demoMode.js";
 import { describeServerConfig, initServerConfig } from "./config.js";
 import { requestContext } from "./requestContext.js";
 import { demoOwnerCookieMiddleware, demoVisitLogMiddleware } from "./demoAnalytics.js";
@@ -27,8 +27,11 @@ import { demoWriteQuotaMiddleware, startDemoResetScheduler } from "./demoWritabl
 import { pinClientDist, registerClientDistStatic, serveClientDistEnabled } from "./staticClientDist.js";
 import { startCacheCanaryJob, stopCacheCanaryChild } from "./cacheCanary.js";
 import { startDashboardCacheWarmer } from "./dashboardCacheWarmer.js";
+import { startLiveQuoteExpiry } from "./liveQuoteExpiry.js";
 import { startMarketSessionEdges } from "./marketSessionEdges.js";
 import { ensureCacheFresh } from "./cacheRegistry.js";
+import { runDueClockMoves } from "./clockMoves.js";
+import { watchLoopArrivals } from "./loopTurn.js";
 import { runAsOwnWrite } from "./liveQuotesStamp.js";
 import { startDbBackupScheduler } from "./dbBackupScheduler.js";
 import { startLateDocumentCheck } from "./lateDocuments.js";
@@ -85,6 +88,7 @@ const config = initServerConfig();
 console.log(describeServerConfig(config));
 await bootstrapDemoModeIfEnabled();
 syncCardToCardPaymentTransfersAtBoot();
+settleDemoPristineAtBoot();
 
 const app = express();
 // Before any middleware: the guards read the path as written, so routes must match it as written.
@@ -143,6 +147,12 @@ const jsonBody = express.json({ limit: "2mb" });
 // columns); the ingest routes take local connections only (`ingestAuth.ts`).
 const ingestJsonBody = express.json({ limit: "32mb" });
 app.use((req, res, next) => (req.path.startsWith("/api/ingest/") ? ingestJsonBody : jsonBody)(req, res, next));
+// Before any cached read: a move the clock made since the last request whose timer has not fired yet.
+// Outside the own-write scope below, so a write another connection made and applied here is announced.
+app.use((_req, _res, next) => {
+  guardRuntime("clock-moves", () => runDueClockMoves());
+  next();
+});
 // Once a request that can write has answered (a person's write, or the ingest service and the
 // deploy agent), apply the change log: the cache registry drops the families that read what the
 // request wrote and the warmer schedules a rebuild. A heartbeat, a claim or a run report writes
@@ -209,12 +219,16 @@ const server = app.listen(PORT, HOST, () => {
   startDashboardCacheWarmer();
   startCacheCanaryJob();
   startMarketSessionEdges();
+  startLiveQuoteExpiry();
   startIngestRunScheduler();
   startIngestMailProbe();
   startJobQueueExecutor();
   startRuntimeErrorsSweep();
   if (usageLogEnabled()) startUsageLogFlusher();
 });
+
+// A yield between pieces of long work lasts until the queued connections are in (loopTurn.ts).
+watchLoopArrivals(server);
 
 // Idle connections outlive the proxy in front (Render's router, a reverse proxy at home): Node's
 // 5 s default closes a connection the proxy is about to reuse, which the visitor sees as a 502.

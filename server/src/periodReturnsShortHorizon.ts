@@ -14,9 +14,9 @@ import type { TsUnit } from "./rates.js";
  * anchor dates by summing `accountMarkClpAtYmd`, flow-adjust with the same deposit-event
  * accounting the monthly builder uses, and express in the request unit.
  *
- * Real calendar framing (2026-07-21): 1D = today (live) vs yesterday, 1W = today vs 7
- * calendar days ago — the same legs as the daily series, so the 1D cell equals the daily
- * table's last row by construction. Marks are flat on each account's closed days, so a
+ * Real calendar framing (2026-07-21): 1D = today (live) vs each account's
+ * live-day anchor (`liveDayAnchor.ts`), 1W = today vs 7 calendar days ago. The 1D cell equals the
+ * daily table's last row only where every member follows the Chile day. Marks are flat on each account's closed days, so a
  * closed-market constituent contributes 0 with no per-class anchor machinery; weekend
  * crypto/UF drift shows on the weekend itself, never folded into Monday. Fail-fast: an
  * unavailable leg yields a null cell, never a fake 0%.

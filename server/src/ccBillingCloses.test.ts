@@ -16,6 +16,7 @@ import { creditCardGroupLedgerResponse } from "./creditCardGroupLedger.js";
 import { ccLedgerStatementClosingPointsFrame } from "./ccCreditCardValuations.js";
 import { buildBillingDetailByMonth, buildFacturaciones } from "./ccBillingViews.js";
 import { buildCcGlanceForAccount } from "./ccGlance.js";
+import { ccBilledCuotasIdentity } from "./ccBilledCuotasIdentity.js";
 import { openAndLatestClosedFacturacion } from "./dashboardCcUpcomingPayments.js";
 import { statementLinesBilled } from "./ccStreamStatementBilled.js";
 import { applyListing, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
@@ -663,6 +664,20 @@ describe("credit-card close evidence", () => {
     // Every card write ends with this; it writes the open month's snapshot row.
     recomputeCcBillingMonthBalances(accountId);
   }
+
+  it("asks no billed cuotas of a next cycle that a close-day purchase already opened", () => {
+    vi.setSystemTime(new Date("2026-09-25T00:30:00Z")); // 21:30 Chile on the 24/09 close day
+    onTestFinished(pinFx("2026-08-20", "2026-10-15", 950));
+    insertSeptemberPlan();
+    const october = insertStatement({ source: "import:web-paste|open|2026-10|clp", date: "20/10/2026", currency: "clp" });
+    insertBucketLine(october, "2026-09-24", "CLINICA VITEST", 2_400);
+
+    const facturaciones = buildFacturaciones(accountId, ccInstallmentsDbApiPayload(accountId).months);
+    expect(facturaciones.find((f) => f.billing_month === "2026-10")).toMatchObject({ is_next_cycle: true, cuota_a_pagar: 30_000 });
+    const judged = ccBilledCuotasIdentity(accountId).map((m) => m.billing_month);
+    expect(judged).toContain("2026-08");
+    expect(judged).not.toContain("2026-10");
+  });
 
   it("values a closed month with the plan remainder and the open month with what is still unbilled", () => {
     // After the close the September cuota rides inside September's facturado. The live cupo

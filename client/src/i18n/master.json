@@ -1016,6 +1016,14 @@
         "en": "Each page opened is recorded with its path and how long it took to load, tied to that day's visitor id. Server response times are kept per endpoint and hour, not per visitor, for 90 days.",
         "es": "Cada página abierta se registra con su ruta y cuánto tardó en cargar, asociada al identificador de ese día. Los tiempos de respuesta del servidor se guardan por endpoint y hora, no por visitante, durante 90 días."
       },
+      "clicksTitle": {
+        "en": "Clicks",
+        "es": "Clics"
+      },
+      "clicksBody": {
+        "en": "Clicks are recorded in order, tied to that day's visitor id: the page, the section and the control used, such as a chart's range or the currency chosen, and the page or site a link goes to. The text on screen and anything typed are not recorded.",
+        "es": "Los clics se registran en orden, asociados al identificador de ese día: la página, la sección y el control usado, como el rango de un gráfico o la moneda elegida, y la página o el sitio al que lleva un enlace. No se registran el texto en pantalla ni lo que se escribe."
+      },
       "cloudflareTitle": {
         "en": "Cloudflare Web Analytics",
         "es": "Cloudflare Web Analytics"
@@ -1029,8 +1037,8 @@
         "es": "Tu navegador"
       },
       "browserBody": {
-        "en": "No cookies are set for visitors. Display choices (currency, language, chart settings, whether you closed the tour) are kept in your browser's local storage and never sent anywhere.",
-        "es": "No se crean cookies para los visitantes. Las preferencias de visualización (moneda, idioma, gráficos, si cerraste el recorrido) se guardan en el almacenamiento local del navegador y no se envían a ninguna parte."
+        "en": "No cookies are set for visitors. Display choices (currency, language, chart settings, whether you closed the tour) are kept in your browser's local storage. The application receives only the click that changes one, as described above.",
+        "es": "No se crean cookies para los visitantes. Las preferencias de visualización (moneda, idioma, gráficos, si cerraste el recorrido) se guardan en el almacenamiento local del navegador. La aplicación solo recibe el clic que cambia una, como se describe arriba."
       },
       "hostingTitle": {
         "en": "Hosting",
@@ -3402,8 +3410,8 @@
         "es": "Requiere atención"
       },
       "demoTriageNote": {
-        "en": "On the demo the triage ran when this history was generated. Preview, Apply, Undo and «Not right» are live: a fix you apply shows for everyone until the demo restores itself (30 idle minutes, or after 04:00).",
-        "es": "En la demo el triage corrió cuando se generó este historial. Previsualizar, Aplicar, Deshacer y «No es correcto» funcionan: un arreglo que apliques se ve para todos hasta que la demo se restaure (30 minutos sin uso, o después de las 04:00)."
+        "en": "On the demo the triage ran when this history was generated. Preview, Apply, Undo and «Not right» are live: a fix you apply shows for everyone until the demo restores itself (30 idle minutes, or after 01:00).",
+        "es": "En la demo el triage corrió cuando se generó este historial. Previsualizar, Aplicar, Deshacer y «No es correcto» funcionan: un arreglo que apliques se ve para todos hasta que la demo se restaure (30 minutos sin uso, o después de las 01:00)."
       },
       "allClear": {
         "en": "All clear: nothing needs attention.",
@@ -7192,6 +7200,7 @@
         "dividend_payout": { "en": "Dividend", "es": "Dividendo" },
         "savings_earnings": { "en": "Interest / returns", "es": "Interés / rentabilidad" },
         "cash_fee": { "en": "Fee", "es": "Comisión" },
+        "cash_fee_provisional": { "en": "Provisional fee", "es": "Comisión provisional" },
         "other": { "en": "Other", "es": "Otro" },
         "option_sell_open": { "en": "Option sold to open", "es": "Venta de opción (apertura)" },
         "option_buy_open": { "en": "Option bought to open", "es": "Compra de opción (apertura)" },

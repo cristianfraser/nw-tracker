@@ -22,7 +22,7 @@ export type CardLineWriteFrame = {
    * After the transaction: one balance recompute and one valuation re-sync from `evidenceFromYmd`,
    * then the follow-ups the write asked for.
    */
-  finish(accountId: number, evidenceFromYmd: string | null, followUps: { financingLinks: boolean }): void;
+  finish(accountId: number, evidenceFromYmd: string | null, followUps: { financingLinks: boolean; depositLinks: boolean }): void;
 };
 
 type Session = { what: string; evidenceFromYmd: string | null; financingLinks: boolean; written: boolean };
@@ -81,9 +81,11 @@ export function noteCardLineFinancingLinks(accountId: number): void {
 
 /**
  * Runs `body` as a card-line write on the account: as the outermost write (transaction, guard,
- * finish once) or joined to the one already open.
+ * finish once) or joined to the one already open. `depositLinksStand`: the caller knows the write
+ * moves no expense deposit link (`cardPurchaseMayPairWithDeposit`), so the outermost write ends
+ * without their re-sync; a joined write leaves that to the one it joins.
  */
-export function withCardLineSession<T>(accountId: number, what: string, body: () => T): T {
+export function withCardLineSession<T>(accountId: number, what: string, body: () => T, opts?: { depositLinksStand: boolean }): T {
   if (sessions.has(accountId)) return body();
   const f = requireFrame();
   const session: Session = { what, evidenceFromYmd: null, financingLinks: false, written: false };
@@ -94,7 +96,10 @@ export function withCardLineSession<T>(accountId: number, what: string, body: ()
   } finally {
     sessions.delete(accountId);
   }
-  if (session.written) f.finish(accountId, session.evidenceFromYmd, { financingLinks: session.financingLinks });
+  if (session.written) f.finish(accountId, session.evidenceFromYmd, {
+    financingLinks: session.financingLinks,
+    depositLinks: opts?.depositLinksStand !== true,
+  });
   return result;
 }
 

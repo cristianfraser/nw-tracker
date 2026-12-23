@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { demoInteractionsSchema } from "nw-tracker-contracts/requests/usage";
 
 /**
  * The analytics module opens its own SQLite file from `DEMO_ANALYTICS_DB` at first use, so the
@@ -17,6 +18,8 @@ const {
   cookieValue,
   isBotUserAgent,
   isOwnerRequest,
+  DEMO_INTERACTIONS_PER_VISITOR_PER_DAY,
+  recordDemoInteractions,
   recordDemoVisit,
   referrerOrigin,
   srcTagFromQuery,
@@ -183,5 +186,29 @@ describe("recordDemoVisit", () => {
       .prepare(`SELECT src FROM demo_visits WHERE day = ? AND visitor = 'v1'`)
       .get(DAY);
     expect(row).toEqual({ src: "homepage" });
+  });
+});
+
+describe("clicks", () => {
+  const at = new Date("2026-07-24T12:00:00.000Z");
+  const stored = (visitor: string) =>
+    demoAnalyticsDb().prepare(`SELECT route, section, control FROM demo_interactions WHERE visitor = ? ORDER BY id`).all(visitor);
+
+  it("stores each click under its route pattern, the account a link opens left out", () => {
+    recordDemoInteractions("clicker", [{ path: "/account/12", section: "strip", control: "link:/account/7" }], at);
+    expect(stored("clicker")).toEqual([{ route: "/account/:id", section: "strip", control: "link:/account/:id" }]);
+  });
+
+  it("stops at the visitor's daily limit", () => {
+    const click = { path: "/", section: "about", control: null };
+    recordDemoInteractions("busy", new Array(DEMO_INTERACTIONS_PER_VISITOR_PER_DAY - 1).fill(click), at);
+    recordDemoInteractions("busy", [click, click, click], at);
+    expect(stored("busy")).toHaveLength(DEMO_INTERACTIONS_PER_VISITOR_PER_DAY);
+  });
+
+  it("refuses text where a name goes", () => {
+    const event = (control: string) => ({ events: [{ path: "/", section: null, control }] });
+    expect(demoInteractionsSchema.safeParse(event("range:1y")).success).toBe(true);
+    expect(demoInteractionsSchema.safeParse(event("Paid $1,200 to Ana")).success).toBe(false);
   });
 });

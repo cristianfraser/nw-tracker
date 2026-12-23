@@ -4,6 +4,7 @@ import {
   racionalDividendRecord,
   racionalMovementsListPage,
   racionalPrintedAmount,
+  racionalRenderedAmount,
   racionalTradeFill,
   racionalWithdrawalLiquidation,
   serverFnResult,
@@ -85,6 +86,15 @@ describe("the movements list", () => {
     const odd = { ...LIST, data: [{ ...LIST.data[0], type: "crypto_swap" }] };
     expect(() => racionalMovementsListPage(serverFnResult(answer(odd))!).rows.map(stagedRowFromListRow)).toThrow(/unmapped movement type "crypto_swap"/);
     expect(() => racionalPrintedAmount("EUR 1,00")).toThrow(/unexpected listed amount/);
+  });
+
+  it("reads the screen's amount with or without its sign, and refuses a sign in the answer", () => {
+    for (const shown of ["USD 8,50", "+USD 8,50", "-USD 8,50", "\u2212USD 8,50", " + USD 8,50 "]) {
+      expect(racionalRenderedAmount(shown)).toBe("US$8,50");
+    }
+    expect(racionalRenderedAmount("-CLP 123.456")).toBe("$123.456");
+    expect(() => racionalRenderedAmount("+EUR 1,00")).toThrow(/unexpected listed amount/);
+    expect(() => racionalPrintedAmount("+USD 8,50")).toThrow(/unexpected listed amount/);
   });
 });
 

@@ -1,6 +1,6 @@
 /**
  * The nightly ledger integrity check (server task `ledger_integrity_check`, docs/invariants.md I1,
- * I2, I8; docs/invariant-checks-plan.md wave 3). Three sections, each a set of findings keyed as
+ * I2, I8; docs/invariant-checks-plan.md wave 3). Each section is a set of findings keyed as
  * conditions: a finding raises one notification while none of its key is open, and a key no longer
  * found is resolved. The findings concern history, so they never fail the step (plan §8 Q10); the
  * task fails only when a section cannot run.

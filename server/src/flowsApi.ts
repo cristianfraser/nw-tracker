@@ -217,9 +217,11 @@ function buildFilterOptions(all: FlowsApiRow[], isMultiAccount: boolean): FlowsF
     yearsSet.add(r.occurred_on.slice(0, 4));
     // One option per type; rows of a type naming different currencies (deposits in pesos and in
     // dollars) leave the option without them.
+    // A provisional fee is a fee: one option for both.
+    const name: FlowTypeName = r.flow_type_name.key === "cash_fee_provisional" ? { ...r.flow_type_name, key: "cash_fee" } : r.flow_type_name;
     const seen = typesMap.get(r.flow_type);
-    if (seen == null) typesMap.set(r.flow_type, r.flow_type_name);
-    else if (seen.currency !== r.flow_type_name.currency || seen.counter_currency !== r.flow_type_name.counter_currency) {
+    if (seen == null) typesMap.set(r.flow_type, name);
+    else if (seen.currency !== name.currency || seen.counter_currency !== name.counter_currency) {
       typesMap.set(r.flow_type, { key: seen.key, currency: null, counter_currency: null });
     }
     if (isMultiAccount) {

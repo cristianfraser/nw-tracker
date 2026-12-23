@@ -59,7 +59,7 @@ export function DashboardCardTitleRow({ label, titleTo, colorRgb, onOpen, offHou
       {text}
     </Link>
   ) : onOpen ? (
-    <button type="button" className="card-title-row__button" aria-haspopup="dialog" onClick={onOpen}>
+    <button type="button" className="card-title-row__button" data-track="card-title" aria-haspopup="dialog" onClick={onOpen}>
       {text}
     </button>
   ) : titleTo ? (

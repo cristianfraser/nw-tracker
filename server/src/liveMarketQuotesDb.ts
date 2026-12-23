@@ -123,6 +123,36 @@ function isFresh(fetchedAt: string, maxAgeMs: number): boolean {
   return Date.now() - t <= maxAgeMs;
 }
 
+/**
+ * Each symbol's newest regular row, one index seek per symbol: a `GROUP BY` walks every retained
+ * row (tens of ms over two days of stream writes), and a request can run this (`clockMoves.ts`).
+ */
+const stmtNewestPerSymbol = db.prepare(
+  `WITH RECURSIVE symbols(symbol) AS (
+     SELECT MIN(symbol) FROM live_market_quotes
+     UNION ALL
+     SELECT (SELECT MIN(symbol) FROM live_market_quotes WHERE symbol > symbols.symbol)
+     FROM symbols WHERE symbols.symbol IS NOT NULL
+   ),
+   kinds(kind) AS (VALUES ('equity'), ('fx'))
+   SELECT s.symbol, k.kind,
+     (SELECT fetched_at FROM live_market_quotes q
+      WHERE q.symbol = s.symbol AND q.kind = k.kind AND q.price_session = 'regular'
+      ORDER BY q.fetched_at DESC LIMIT 1) AS fetched_at
+   FROM symbols s CROSS JOIN kinds k
+   WHERE s.symbol IS NOT NULL`
+);
+
+/** When each symbol's newest regular row stops being live: the first instant {@link isFresh} refuses it. */
+export function liveQuoteExpiries(): { symbol: string; kind: LiveMarketQuoteKind; atMs: number }[] {
+  const rows = stmtNewestPerSymbol.all() as { symbol: string; kind: LiveMarketQuoteKind; fetched_at: string | null }[];
+  const maxAgeMs = liveQuotesMaxAgeMs();
+  // Null: the symbol has no regular row of that kind.
+  return rows.flatMap((r) =>
+    r.fetched_at == null ? [] : [{ symbol: r.symbol, kind: r.kind, atMs: Date.parse(r.fetched_at) + maxAgeMs + 1 }]
+  );
+}
+
 export function getLatestLiveEquityQuoteRow(
   ticker: string,
   maxAgeMs = liveQuotesMaxAgeMs()

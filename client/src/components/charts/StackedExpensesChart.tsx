@@ -306,6 +306,7 @@ export function StackedExpensesChart({
                     <button
                       key={entry.key}
                       type="button"
+                      data-track="legend"
                       onClick={() => toggleLegendKey(entry.key)}
                       aria-pressed={!hidden}
                       style={{

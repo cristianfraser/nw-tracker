@@ -5,9 +5,9 @@ import { defineIngestKind } from "../defineKind.js";
 /**
  * The unemployment fund's stated balance, as its sucursal virtual's home page shows it — read
  * every night. The server compares it with the app's own value of the account that day and keeps
- * the reading; a difference is reported, never acted on (the fund deducts its commission in
- * units between statements, so a small drift is normal; a large one is a new contribution the
- * certificate will show, or a problem to look at).
+ * the reading. A small excess of the app over two reads is the commission the fund deducts in units
+ * between statements, booked as provisional until the statement states it; any other difference is
+ * reported, never acted on (a new contribution the certificate will show, or a problem to look at).
  */
 export const unemploymentFundBalanceKind = defineIngestKind({
   kind: "unemployment_fund.balance",
@@ -44,11 +44,14 @@ export type UnemploymentFundBalanceApplyDetails = {
   difference_pct: number | null;
   /** The ledger's latest contribution period, for the feeder's log. */
   ledger_last_contribution_month: string | null;
+  /** The commission this read booked ahead of the cartola; null when it booked none. */
+  provisional_fee: { movement_id: number; cuotas: number; amount_clp: number } | null;
 };
 
 /**
  * One verdict on an AFC read (`unemployment_fund_verdicts`). `cuotas`: stated = the balance's cuotas
- * at the valor cuota, app = the ledger's cuotas, diff = app - stated (0 within the band).
+ * at the valor cuota, app = the ledger's cuotas without provisional commission, diff = app - stated
+ * (0 within the band).
  * `contribution_month`: stated / app = month indices, diff = the AFC's month - the ledger's.
  */
 export type UnemploymentFundVerdict = {

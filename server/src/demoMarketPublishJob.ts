@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { insertAppMessage, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { liveEnvText, serverConfig } from "./config.js";
 import { parseDemoMarketPublishOutcome, type DemoMarketPublishOutcome } from "./demoData/demoMarketArtifact.js";
+import { rebuildDemoAfterPublish } from "./demoRebuild.js";
 import { ScheduledJob, type KernelRunResult } from "./schedulerKernel.js";
 
 /**
@@ -38,6 +39,7 @@ export const DEMO_MARKET_PUBLISH_CONDITION_KEY = "demo-market-publish";
 const serverDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = path.join(serverDir, "data");
 const STATE_FILE = path.join(dataDir, ".demo-market-publish-state.json");
+const REBUILD_STATE_FILE = path.join(dataDir, ".demo-rebuild-state.json");
 const SCRATCH_DB = path.join(dataDir, "demo-market-publish.db");
 
 export type DemoMarketPublishState = {
@@ -150,6 +152,8 @@ async function publishOnce(): Promise<KernelRunResult> {
   console.log(`demo-market-publish: ${body}`);
   resolveAppMessages(DEMO_MARKET_PUBLISH_CONDITION_KEY);
   insertAppMessage("log", SUCCESS_TITLE, body, { jobId: null });
+  // Its failure is its own condition: a retry of this job would publish the market again.
+  await rebuildDemoAfterPublish({ stateFile: REBUILD_STATE_FILE });
   return "ok";
 }
 

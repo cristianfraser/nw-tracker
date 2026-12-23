@@ -3,12 +3,12 @@
  * every executor tick (`jobQueueExecutor.ts`):
  *
  * - `job-overdue:<kind>`: a running job whose worker still heartbeats past its kind's expected
- *   length ({@link JOB_OVERDUE_AFTER_MS}; the nightly 3 h, the hourly 90 min, a unit run 60 min;
+ *   length ({@link JOB_OVERDUE_AFTER_MS}; the nightly 3 h, the hourly 90 min, a unit run 60 min, the mail poll 30 min;
  *   the deploy, the test gate and the triage have none: their leases are short and their agents
  *   report). A run with no overall deadline holds the ingest service and keeps every later run
  *   waiting. Ends when no job of the kind runs past it (completed, failed or lost).
  * - `job-waiting:<kind>`: a queued job not started {@link jobWaitingAfterMs} after it arrived
- *   (2 h for the hourly and unit runs, 3 h for any other kind), with the structured reason it waits
+ *   (2 h for the hourly, unit and mail runs, 3 h for any other kind), with the structured reason it waits
  *   on (`pickNextJobs`). Ends when no job of the kind waits that long (started, cancelled,
  *   superseded).
  *

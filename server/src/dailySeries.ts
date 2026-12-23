@@ -29,7 +29,7 @@ import { trailingZeroRunClipStartIndex } from "./timeseriesTailClip.js";
 import { dbInTransaction } from "./db.js";
 import { convertFlow, type CurrencyCode, type TsUnit } from "./rates.js";
 import { addAt, requireAt } from "./requireAt.js";
-import { isAnyPricedMarketTradingDay } from "./marketSymbols.js";
+import { anyPricedMarketTradingDays } from "./marketSymbols.js";
 
 /**
  * Daily bucket series on the **calendar-day** grid: one point per Chile calendar day ending
@@ -76,7 +76,7 @@ export type DailySeriesPoint = {
    * null or no positive capital base exists.
    */
   pct: number | null;
-  /** False on weekends/shared holidays (no NYSE session AND no Chilean business day) — the
+  /** False on weekends/shared holidays (no session of a market it is priced on AND no Chilean business day) — the
    * detalle table dims those rows; every-day assets still attribute real P/L on them. */
   market_day: boolean;
 };
@@ -389,7 +389,7 @@ function buildDailySeriesPast(
     flows: gridFlows(accounts, grid, flowUnit),
     depositCums: withAccounts ? accountDepositCumsOnGrid(included, grid, flowUnit) : null,
     // A day any priced market trades on (NYSE, Santiago, London); false = weekend / shared holiday.
-    marketDay: grid.map((ymd) => isAnyPricedMarketTradingDay(ymd)),
+    marketDay: anyPricedMarketTradingDays(grid),
   };
 }
 

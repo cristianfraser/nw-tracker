@@ -35,6 +35,7 @@ import {
 
   loadCcExpenseCategoryMaps,
 
+  isGenericTransferMerchantKey,
   normalizeCcExpenseMerchantKey,
 
   ADDITIONAL_CARD_CC_EXPENSE_SLUG,
@@ -89,7 +90,7 @@ import { enrichFlowLinesWithOriginLabels } from "./ccExpenseOriginLabel.js";
 import { withExpenseDisplayNames } from "./expenseDisplayNames.js";
 import { withExpensePaymentNames } from "./expensePaymentNames.js";
 import { withRecurringPaymentNames } from "./recurringLineNames.js";
-import { loadExpenseCategoryRules, specificRuleCategory, type CategoryRuleLink } from "./expenseCategoryRules.js";
+import { generalRuleVendor, loadExpenseCategoryRules, specificRuleCategory, type CategoryRuleLink, type ExpenseCategoryRules } from "./expenseCategoryRules.js";
 import { enrichFlowLinesWithPurchaseNotes } from "./ccExpensePurchaseNotes.js";
 import {
   enrichFlowLinesWithBigGroups,
@@ -1295,18 +1296,48 @@ async function runExpenseLinePipelineInPieces<Out>(
 /**
  * A specific category rule (vendor + the line's store, app or recipient) places a line whose category
  * only the bank's name decided — the general rule, a subscription document, or nothing; a category
- * set on the line itself stays. Runs once the line's link is known. The marker is dropped.
+ * set on the line itself stays. Runs once the line's link is known. The marker is dropped, and what a
+ * change of the general rule would do to the line is stated instead: the vendor a change here writes
+ * (`category_vendor`), and whether the line follows that rule (`category_by_rule`).
  */
 export function withSpecificCategoryRules<
-  L extends { category_slug: string; category_from_bank_name?: true; merchant: string | null; category_link?: CategoryRuleLink }
+  L extends Pick<ExpenseLinePaymentNamed, "source" | "category_slug" | "category_unique" | "merchant" | "merchant_key"> &
+    Partial<
+      Pick<
+        ExpenseLinePaymentNamed,
+        "category_from_bank_name" | "payment_receipt" | "checking_refund" | "piece_seq" | "origin_card_last4" | "primary_card_last4"
+      >
+    > & { category_link?: CategoryRuleLink }
 >(lines: L[]): L[] {
   const rules = loadExpenseCategoryRules();
   return lines.map((l) => {
     const { category_from_bank_name: fromBankName, ...rest } = l;
-    if (!fromBankName || !l.category_link || !l.merchant) return rest as L;
-    const slug = specificRuleCategory(rules, l.merchant, l.category_link);
-    return (slug ? { ...rest, category_slug: slug, category_specific: true } : rest) as L;
+    const slug = fromBankName && l.category_link && l.merchant ? specificRuleCategory(rules, l.merchant, l.category_link) : null;
+    const vendor = categoryRuleVendorOfLine(rules, l);
+    const byRule = vendor != null && fromBankName && !slug && !l.category_unique && !l.payment_receipt?.subscription;
+    return {
+      ...rest,
+      ...(slug ? { category_slug: slug, category_specific: true } : {}),
+      ...(vendor != null ? { category_vendor: vendor } : {}),
+      ...(byRule ? { category_by_rule: true } : {}),
+    } as L;
   });
+}
+
+/**
+ * The vendor whose general rule a category change on this line writes, or null: a refund, a piece and
+ * an additional cardholder's line take their category as their own, and no rule reaches a generic
+ * transfer.
+ */
+function categoryRuleVendorOfLine(
+  rules: ExpenseCategoryRules,
+  l: Pick<FlowCcExpenseLineRow, "source" | "merchant_key"> &
+    Partial<Pick<FlowCcExpenseLineRow, "checking_refund" | "piece_seq" | "origin_card_last4" | "primary_card_last4">>
+): string | null {
+  if ((l.source !== "cc" && l.source !== "checking") || l.checking_refund || l.piece_seq != null || !l.merchant_key) return null;
+  if (isGenericTransferMerchantKey(l.merchant_key)) return null;
+  if (isAdditionalCardExpenseLine(l.origin_card_last4 ?? null, l.primary_card_last4 ?? null)) return null;
+  return generalRuleVendor(rules, l.merchant_key);
 }
 
 /**

@@ -186,8 +186,8 @@ paths:
   - The JSON is resent every night until the PDF arrives, so an unchanged one must write nothing. A changed one rewrites
     both currencies, since a traspaso links them.
   - **A code gives the direction, never the printed sign**, which the bank has got wrong. An unknown code is refused.
-- **The PDF parser's statements travel as `card.statement` too** (`import:cc-statements`). `card.parsed_statements`, the
-  parser's raw columns, is accepted only from an older feeder. A line no account takes is a problem and nothing is written.
+- **The PDF parser's statements travel as `card.statement` too** (`import:cc-statements`). A line no account takes is a
+  problem and nothing is written.
 - **A statement's issuer comes from its source, never from its text**: the folder it is filed in, or the account it was
   uploaded to. An issuer the parser does not read is never offered the upload.
 - **The parser fails on an empty source folder.** Never fall back to `~/Downloads`: it renames what it reads.
@@ -362,7 +362,9 @@ paths:
 - **`unemployment_fund.balance`: the stated balance against the app's** (`unemploymentFundBalanceApply.ts`). It is
   compared in cuotas, at the valor cuota of two Chilean business days before the read: the page prices it there and
   states no date.
-  - The fund charges its commission in cuotas between cartolas, so a small gap is normal (`AFC_CUOTAS_BAND_REL`).
+  - The fund charges its commission in cuotas between cartolas. A gap two reads agree on is booked as a provisional
+    `cash_fee` (`unemploymentFundProvisionalFees.ts`), and the next cartola deletes the rows through its closing. The
+    check counts the ledger without them, so they never hide a gap past `AFC_CUOTAS_BAND_REL`.
   - A difference is a verdict, notified when it stands two reads, never a step failure. The home page's occasional 500
     is an unavailable balance, never 0.
   - The read runs from the 14th until the month's contribution is in (`decideAfcFetch`), and on a night a cartola was
