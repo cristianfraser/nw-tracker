@@ -26,6 +26,7 @@ import { ExpenseVendorLabel } from "../credit-card/ExpenseVendorLabel";
 import { PillPicker } from "../ui/PillPicker";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { useQueryClient } from "@tanstack/react-query";
+import type { DashboardBundle } from "../../queries/fetchers";
 import { fetchedAt } from "../../queries/heldUnitPayload";
 import { arrivalsAreNews } from "../../rowArrivalAnimation";
 import { playUiSound } from "../../uiSounds";
@@ -324,10 +325,15 @@ export const LatestMovementsTable = memo(function LatestMovementsTable({
   // React builds the new rows in slices between frames and keeps the rows on screen meanwhile;
   // everything below reads one snapshot, so the rows and their unit never part.
   const queryClient = useQueryClient();
-  // When the bundle was last fetched, an unchanged answer included.
+  // When the rows given were last fetched, an unchanged answer included; 0 while they are not the
+  // cache's own (held from before, or the answer is in the cache and not yet here).
   const bundleFetchedAt = useSyncExternalStore(
     useCallback((changed: () => void) => queryClient.getQueryCache().subscribe(changed), [queryClient]),
-    () => (bundleUnit == null ? 0 : fetchedAt(queryClient, queryKeys.dashboard(bundleUnit)))
+    () => {
+      if (bundleUnit == null) return 0;
+      const key = queryKeys.dashboard(bundleUnit);
+      return queryClient.getQueryData<DashboardBundle>(key)?.latestMovements === bundleData ? fetchedAt(queryClient, key) : 0;
+    }
   );
   const shown = useDeferredValue(
     useMemo(
@@ -339,7 +345,7 @@ export const LatestMovementsTable = memo(function LatestMovementsTable({
   const [mountedAt] = useState(() => Date.now());
   const comparedFetchedAt = useRef(shown.fetchedAt);
   useEffect(() => {
-    comparedFetchedAt.current = shown.fetchedAt;
+    if (shown.fetchedAt > 0) comparedFetchedAt.current = shown.fetchedAt;
   }, [shown]);
   const data = shown.data;
   const windowRows = data?.rows;
