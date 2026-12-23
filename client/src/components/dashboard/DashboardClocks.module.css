@@ -18,12 +18,10 @@
   visibility: hidden;
 }
 
-/* A theme may paint a closed market instead of fading it: `--clock-closed-*`, unset here (each
-   text then keeps its own colour). */
+/* A theme may paint a closed market's face disabled instead of fading the clock: `--clock-closed-*`,
+   unset here. Its city and time then read as an open one's. */
 .dimmed {
-  --clock-label: var(--clock-closed-ink);
   opacity: var(--clock-closed-opacity, max(var(--dim-floor, 0), 0.42));
-  text-shadow: var(--clock-closed-shadow, none);
 }
 
 .face {
@@ -107,12 +105,12 @@
 }
 
 .city {
-  color: var(--clock-label, var(--muted));
+  color: var(--muted);
   white-space: nowrap;
 }
 
 .time {
-  color: var(--clock-label, var(--text));
+  color: var(--text);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -139,7 +137,7 @@
   margin-left: 0.2em;
   font-size: var(--font-size-em, 0.5em);
   font-weight: 500;
-  color: var(--clock-label, var(--muted));
+  color: var(--muted);
 }
 
 .head {
@@ -277,5 +275,5 @@
   max-width: 12em;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--clock-label, var(--text));
+  color: var(--text);
 }
