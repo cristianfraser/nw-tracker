@@ -218,6 +218,28 @@
   outline-offset: -4px;
 }
 
+/* A step with an icon: the text column takes the margins the paragraph had alone. */
+.message {
+  margin-top: var(--space-3);
+}
+
+[data-about="window"] .message {
+  margin: var(--space-6) var(--space-6) 0;
+}
+
+.message .body {
+  margin: 0;
+}
+
+.message .body + .body {
+  margin-top: var(--space-3);
+}
+
+/* The accent disappears into the card's own blue: the line icon is drawn in the card's ink. */
+.popover:not([data-about="window"]) {
+  --dialog-icon-color: #fff;
+}
+
 /* Held still when a modal locks the page's scroll (ModalDrawer.module.css). */
 :global(html:has(dialog:modal)) .dock {
   margin-inline-end: var(--modal-scroll-gap, 0px);

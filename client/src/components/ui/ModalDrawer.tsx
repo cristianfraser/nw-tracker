@@ -9,6 +9,7 @@ import {
 import { cn } from "../../cn";
 import styles from "./ModalDrawer.module.css";
 import { Button } from "@crfrsr/ui";
+import { MessageContent, type DialogIconKind } from "./DialogIcon";
 import { CloseButton } from "./CloseButton";
 import { HeadingLink } from "./HeadingLink";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
@@ -53,6 +54,8 @@ type TitledProps = CommonProps & {
   footer?: ReactNode;
   /** Layered on the scrollable body (e.g. a document viewer that fills a tall dialog). */
   bodyClassName?: string;
+  /** A message box icon at the left of the body; its buttons belong in `footer`, under both. */
+  icon?: DialogIconKind;
   closeAriaLabel?: string;
   /** Prev/next period chevrons flanking the title (period-detail modals). */
   titleNav?: ModalTitleNav;
@@ -264,6 +267,7 @@ function Titled({
   bodyClassName,
   closeAriaLabel = "Close",
   titleNav,
+  icon,
   children,
   titleId,
   onDismiss,
@@ -350,7 +354,9 @@ function Titled({
         </div>
         <CloseButton ref={closeBtnRef} ariaLabel={closeAriaLabel} onClick={onDismiss} />
       </header>
-      <div className={cn(styles.body, bodyClassName)}>{children}</div>
+      <div className={cn(styles.body, bodyClassName)}>
+        <MessageContent icon={icon}>{children}</MessageContent>
+      </div>
       {footer ? <footer className={styles.footer}>{footer}</footer> : null}
     </>
   );

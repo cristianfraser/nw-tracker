@@ -535,6 +535,7 @@ function DeleteLineButton({ line }: { line: FlowCcExpenseLineRow }) {
       <ConfirmDialog
         open={confirming}
         title={t("accountDetail.creditCard.facturacionDeleteConfirmTitle")}
+        icon="warning"
         message={t("accountDetail.creditCard.facturacionDeleteConfirmBody", {
           merchant: shownNameText(line.name),
           amount: formatLineAmount(line, unit),
@@ -703,6 +704,7 @@ function LineCuotasControl({ line, failure, onCancel }: { line: FlowCcExpenseLin
         <ConfirmDialog
           open={confirming}
           title={t("expenses.creditCard.lineRow.planRemoveConfirmTitle")}
+          icon="warning"
           message={t("expenses.creditCard.lineRow.planRemoveConfirmBody", { merchant: shownNameText(line.name) })}
           confirmLabel={t("expenses.creditCard.lineRow.planRemove")}
           cancelLabel={t("accountDetail.creditCard.facturacionDeleteConfirmCancel")}
@@ -775,6 +777,7 @@ function PlanCuotasControls({ line }: { line: FlowCcExpenseLineRow }) {
       <ConfirmDialog
         open={confirming}
         title={t("expenses.creditCard.lineRow.planRemoveConfirmTitle")}
+        icon="warning"
         message={t("expenses.creditCard.lineRow.planRemoveConfirmBody", { merchant: shownNameText(line.name) })}
         confirmLabel={t("expenses.creditCard.lineRow.planRemove")}
         cancelLabel={t("accountDetail.creditCard.facturacionDeleteConfirmCancel")}

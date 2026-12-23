@@ -113,6 +113,8 @@ paths:
 - **Under reduced motion everything fades in place**, without moving or scaling.
 - **Every modal overlay is `ModalDrawer`**: a modal on the desktop, a drawer on a phone. What opens above one must be
   inside its `<dialog>`, which `AnchoredPopover` does.
+- **A message box's icon is `icon` on `ConfirmDialog` / `ModalDrawer`** (`ui/DialogIcon.tsx`), never a default: a
+  confirm that destroys something says `warning`. A drawer with one keeps its buttons in `footer`.
 - Buttons shrink a little while pressed (`base.css`), except those with `aria-expanded`. A wide row button without it
   opts out with `scale: none`.
 - A transition that only serves `:hover` goes inside `@media (hover: hover) and (pointer: fine)`.

@@ -7,6 +7,7 @@ import styles from "./MortgageUfReminderToast.module.css";
 import { useUiSoundOncePerSession } from "../../uiSoundListeners";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { CloseButton } from "../ui/CloseButton";
+import { MessageContent } from "../ui/DialogIcon";
 import { useModalBehaviour } from "../ui/modalBehaviour";
 import { useTitleDrag } from "../ui/useTitleDrag";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
@@ -79,12 +80,16 @@ export function MortgageUfReminderToast() {
           <strong className={styles.title}>{t("reminders.mortgageUf.title")}</strong>
           <CloseButton onClick={() => setLeaving(true)} ariaLabel={t("reminders.mortgageUf.dismiss")} />
         </div>
-        <p className={styles.message}>{message}</p>
-        {data.mode === "wait" && data.horizon_limited ? (
-          <p className={styles.horizon}>
-            {t("reminders.mortgageUf.horizonNote", { horizon: data.best_pay_date })}
-          </p>
-        ) : null}
+        <div className={styles.content}>
+          <MessageContent icon="warning">
+            <p className={styles.message}>{message}</p>
+            {data.mode === "wait" && data.horizon_limited ? (
+              <p className={styles.horizon}>
+                {t("reminders.mortgageUf.horizonNote", { horizon: data.best_pay_date })}
+              </p>
+            ) : null}
+          </MessageContent>
+        </div>
       </div>
     </div>
   );

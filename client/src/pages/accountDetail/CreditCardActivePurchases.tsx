@@ -248,6 +248,7 @@ function DeletePlanButton({ purchase: p, accountId }: { purchase: CcInstallmentP
       <ConfirmDialog
         open={confirming}
         title={t("account.creditCard.manualDeleteConfirm.title")}
+        icon="warning"
         message={t("account.creditCard.manualDeleteConfirm.body", {
           merchant: shownNameText(purchaseVendorSource(p).name),
           total: formatMoney({ value: p.cuota_progress?.total ?? p.principal, currency: p.currency }),

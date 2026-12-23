@@ -10,3 +10,8 @@
   justify-content: flex-end;
   gap: var(--space-4);
 }
+
+/* With an icon the gap over the buttons is the whole block's, the taller of icon and text. */
+.withIcon {
+  margin-bottom: var(--space-6);
+}

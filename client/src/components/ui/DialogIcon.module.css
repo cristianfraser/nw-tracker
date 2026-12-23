@@ -1,0 +1,40 @@
+.content {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+
+/* Fixed pixels, whatever the text size: pixel art scales by whole numbers only. */
+.icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A text column's first and last lines keep the box's own spacing, not the paragraphs'. */
+.text > :first-child {
+  margin-top: 0;
+}
+
+.text > :last-child {
+  margin-bottom: 0;
+}
+
+/* The line set's colours. A surface whose ground hides them sets `--dialog-icon-color`. */
+.info,
+.question {
+  color: var(--dialog-icon-color, var(--accent));
+}
+
+.warning {
+  color: var(--dialog-icon-color, var(--warning));
+}
+
+.error {
+  color: var(--dialog-icon-color, var(--negative));
+}

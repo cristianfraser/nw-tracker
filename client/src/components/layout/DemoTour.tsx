@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { MessageContent, type DialogIconKind } from "../ui/DialogIcon";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Trans } from "react-i18next";
 import { useTranslation } from "../../i18n";
@@ -36,6 +37,8 @@ const HOLE_PAD_PX = 4;
 const TARGET_WAIT_MS = 3000;
 
 type TourStep = {
+  /** A message box icon beside the step's text. */
+  icon?: DialogIconKind;
   id: "welcome" | "cards" | "chart" | "currency" | "sidebar" | "flows" | "retirement" | "taxes" | "triage" | "theme" | "end";
   /** Route the step is about; the tour navigates there when the step opens. */
   route?: string;
@@ -50,7 +53,7 @@ type TourStep = {
 type TourTarget = string | { selector: string; fit: "content" };
 
 const STEPS: readonly TourStep[] = [
-  { id: "welcome" },
+  { id: "welcome", icon: "info" },
   { id: "cards", route: DASHBOARD_PATH, targets: [".cards-strip"] },
   { id: "chart", route: DASHBOARD_PATH, targets: ['[data-tile="net-worth-chart"]'] },
   { id: "currency", route: DASHBOARD_PATH, targets: ['[data-tour="display-controls"]'] },
@@ -261,6 +264,28 @@ function DemoTourPopover() {
   const last = index === STEPS.length - 1;
   const titleId = "demo-tour-title";
 
+  const text = last ? (
+    <>
+      <p className={styles.body}>
+        <Trans
+          i18nKey="demo.tour.steps.end.body"
+          components={{ repo: <a href={DEMO_REPO_URL} target="_blank" rel="noreferrer" /> }}
+        />
+      </p>
+      <p className={styles.body}>
+        <Trans
+          i18nKey="demo.tour.contact"
+          components={{ mail: <a href="mailto:cristian.fraser@gmail.com" /> }}
+        />
+      </p>
+      <p className={styles.body}>
+        <Link to="/privacy">{t("demo.tour.privacy")}</Link>
+      </p>
+    </>
+  ) : (
+    <p className={styles.body}>{t(`demo.tour.steps.${step.id}.body`)}</p>
+  );
+
   return (
     <div className={styles.dock}>
       {/* A non-modal floating card: <dialog open> brings modal-style UA defaults (border, margin, top-layer expectations) it must not have. */}
@@ -274,26 +299,12 @@ function DemoTourPopover() {
             ×
           </button>
         </div>
-        {last ? (
-          <>
-            <p className={styles.body}>
-              <Trans
-                i18nKey="demo.tour.steps.end.body"
-                components={{ repo: <a href={DEMO_REPO_URL} target="_blank" rel="noreferrer" /> }}
-              />
-            </p>
-            <p className={styles.body}>
-              <Trans
-                i18nKey="demo.tour.contact"
-                components={{ mail: <a href="mailto:cristian.fraser@gmail.com" /> }}
-              />
-            </p>
-            <p className={styles.body}>
-              <Link to="/privacy">{t("demo.tour.privacy")}</Link>
-            </p>
-          </>
+        {step.icon ? (
+          <div className={styles.message}>
+            <MessageContent icon={step.icon}>{text}</MessageContent>
+          </div>
         ) : (
-          <p className={styles.body}>{t(`demo.tour.steps.${step.id}.body`)}</p>
+          text
         )}
         {step.id === "theme" ? (
           <div className={styles.tryRow}>

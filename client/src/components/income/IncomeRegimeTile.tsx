@@ -134,6 +134,7 @@ export function IncomeRegimeTile() {
           <ConfirmDialog
             open={deleteTarget != null}
             title={t("incomeRegime.deleteTitle")}
+            icon="warning"
             message={deleteTarget ? t("incomeRegime.deleteConfirm", { employer: deleteTarget.display_name }) : ""}
             confirmLabel={t("incomeRegime.delete")}
             cancelLabel={t("common.cancel")}
