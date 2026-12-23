@@ -113,7 +113,8 @@ paths:
 - **Under reduced motion everything fades in place**, without moving or scaling.
 - **A scroll the app makes passes `programmaticScrollBehavior()` (`motion.ts`), never `"smooth"`**: a theme may want no
   glide (`--scroll-motion`).
-- **Every modal overlay is `ModalDrawer`**: a modal on the desktop, a drawer on a phone. What opens above one must be
+- **Every modal overlay is `ModalDrawer`**: a modal on the desktop, a drawer on a phone, or a centred window there too
+  where the theme says so (`--dialog-phone`; `--dialog-title-bar` moves subtitle and previous / next into the body). What opens above one must be
   inside its `<dialog>`, which `AnchoredPopover` does.
 - **A message box's icon is `icon` on `ConfirmDialog` / `ModalDrawer`** (`ui/DialogIcon.tsx`), never a default: a
   confirm that destroys something says `warning`. A drawer with one keeps its buttons in `footer`.
@@ -219,7 +220,8 @@ paths:
 
 - **No view is ever replaced by a loading screen, and nothing says «Cargando…».** Each component draws its frame with
   what it has (the payload it drew last, else zero placeholders or an empty table) and dims. The only loading text is a
-  button's label while its change is being saved.
+  button's label while its change is being saved. This holds where `--loading-indicator` is `dim` (the default): a
+  theme may set it to `busy` for period loading feedback («Loading…», a block bar, the hourglass).
 - **The page body dims as a whole only until its main figure is in, in the unit asked for** (`mainFigureLoading` of
   `GroupInfoBase`). After that each section dims on its own query, so a loaded section never waits for another.
 - A Período or Rango control stays clickable while its chart is dimmed.
