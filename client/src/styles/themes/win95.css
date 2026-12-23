@@ -1009,6 +1009,14 @@
   --scroll-list-width: auto;
   --scrollbar-kind: drawn-if-unstylable;
 
+  /* Whole steps, at once, three to a wheel notch (scroll/steppedScroll.ts). A step is whole lines of
+     the box, near this share of what it shows. */
+  --scroll-kind: stepped;
+  --scroll-step-min: 20px;
+  --scroll-step-ratio: 0.044;
+  --scroll-step-max: 36px;
+  --scroll-wheel-lines: 3;
+
   /* The bar's art, for the browser's own (below) and the drawn one (drawn-scrollbar.css). */
   --sbar-size: 16px;
   /* `--w95-checked` as an image: Firefox blurs that gradient into flat grey at 2x. */

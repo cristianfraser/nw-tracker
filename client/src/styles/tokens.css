@@ -340,6 +340,13 @@
  *               --line-height-115 --line-height-tight --line-height-125 --line-height-snug --line-height-135
  *               --line-height-normal --line-height-145 --line-height-relaxed --line-height-155 --line-height-row
  *               --line-height-control (these have their defaults above, not the sites)
+ *   scrolling   traits, read by code (`scroll/scrollTraits.ts`): --scroll-kind (`native` |
+ *               `stepped`: wheel, trackpad and scroll keys move in whole steps, at once,
+ *               with no momentum; touch and scrollbars stay native) and, for that, a
+ *               step per box: whole lines of it (its row height when its rows are all one), nearest
+ *               to its visible height × --scroll-step-ratio (no unit) held between
+ *               --scroll-step-min and --scroll-step-max (px); --scroll-wheel-lines (no unit: steps
+ *               per wheel notch)
  *   scrollbars  --scrollbar-thumb --scrollbar-track (both, or the browser's own)
  *               --scroll-list-y (`auto` | `scroll`: a list scrolling in a box of its own, its bar there
  *               with nothing to scroll too) --scroll-list-width (a `scrollbar-width` in place of its

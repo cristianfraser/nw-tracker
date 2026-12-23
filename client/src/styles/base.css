@@ -280,3 +280,9 @@ h4 {
     scale: var(--press-scale, 0.97);
   }
 }
+
+/* Stepped scrolling (scroll/steppedScroll.ts) moves at once, and so does what the app scrolls. */
+:root[data-stepped-scroll],
+:root[data-stepped-scroll] * {
+  scroll-behavior: auto !important;
+}

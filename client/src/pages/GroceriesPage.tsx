@@ -33,6 +33,7 @@ import type {
   ProductHistoryRow,
   UnclassifiedGroup,
 } from "../types/groceries";
+import { programmaticScrollBehavior } from "../scroll/scrollTraits";
 
 /** Alias-group identity for selection state (mirrors the server's grouping key). */
 function groupKey(g: UnclassifiedGroup): string {
@@ -176,7 +177,7 @@ export function GroceriesPage() {
       const product = summary?.products.find((p) => p.id === productId);
       if (product) setProductQuery(product.name);
       if (historyProductId !== productId) openHistory(productId);
-      document.querySelector('[data-tile="products"]')?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.querySelector('[data-tile="products"]')?.scrollIntoView({ behavior: programmaticScrollBehavior(), block: "start" });
     },
     [summary, historyProductId, openHistory]
   );

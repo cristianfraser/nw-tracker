@@ -22,10 +22,12 @@ import { DEMO_BUILD } from "./dashboardPath";
 import { startDemoInteractionLog } from "./demoInteractionLog";
 import { IN_ABOUT_PREVIEW } from "./aboutPreviewFrame";
 import { installDrawnScrollbars } from "./scrollbars/drawnScrollbars";
+import { installSteppedScroll } from "./scroll/steppedScroll";
 
 installVersionConsoleHelper();
 mountDevPanel();
 installDrawnScrollbars();
+installSteppedScroll();
 // The About page's framed preview is not a visit (`aboutPreviewFrame.ts`).
 if (DEMO_BUILD && !IN_ABOUT_PREVIEW) startDemoInteractionLog();
 

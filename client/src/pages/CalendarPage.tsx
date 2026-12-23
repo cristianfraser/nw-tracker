@@ -26,6 +26,7 @@ import type { CalendarDayDto, CalendarEventDto, CalendarMonthDto, CalendarRangeD
 import styles from "./CalendarPage.module.css";
 import { Tooltip } from "../components/ui/Tooltip";
 import { entityCss } from "../chartTheme";
+import { programmaticScrollBehavior } from "../scroll/scrollTraits";
 
 /** The months asked at once: the current one and the two after it. */
 const FIRST_MONTHS = 3;
@@ -396,7 +397,7 @@ function DayCell({
       onMouseLeave={() => onLit(null)}
       onFocus={() => onLit(target)}
       onBlur={() => onLit(null)}
-      onClick={() => document.getElementById(dayRowId(target))?.scrollIntoView({ block: "nearest", behavior: "smooth" })}
+      onClick={() => document.getElementById(dayRowId(target))?.scrollIntoView({ block: "nearest", behavior: programmaticScrollBehavior() })}
     >
       {content}
     </button>
@@ -585,7 +586,7 @@ export function CalendarPage() {
   ];
   const jump = (month: string) => {
     setLaterWanted(true);
-    document.querySelector(`[data-tile="${monthTileId(month)}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+    document.querySelector(`[data-tile="${monthTileId(month)}"]`)?.scrollIntoView({ block: "start", behavior: programmaticScrollBehavior() });
   };
   return (
     <main>

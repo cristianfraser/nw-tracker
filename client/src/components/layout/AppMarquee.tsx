@@ -305,7 +305,7 @@ export function AppMarquee({ children, speed = 45, stepping = null, className }:
 
   if (reducedMotion) {
     return (
-      <div ref={stillRef} className={cn(styles.root, styles.still, className)} {...stillDrag}>
+      <div ref={stillRef} className={cn(styles.root, styles.still, className)} data-scroll-native="" {...stillDrag}>
         <div className={styles.copy}>{children}</div>
       </div>
     );

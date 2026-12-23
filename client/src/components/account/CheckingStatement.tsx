@@ -26,6 +26,7 @@ import type {
 import { useChartTheme } from "../../chartTheme";
 import { DockedChartTooltip } from "../charts/DockedChartTooltip";
 import styles from "./CheckingStatement.module.css";
+import { programmaticScrollBehavior } from "../../scroll/scrollTraits";
 
 const RANGES: readonly CheckingStripRange[] = ["90d", "1y", "5y", "total"];
 /** Income kinds with a label of their own (`income.chart.*`). */
@@ -445,7 +446,7 @@ export function CheckingStatement({
     const el = sections.current.get(periodMonth);
     const head = headRef.current;
     if (!el || !head) return;
-    window.scrollBy({ top: el.getBoundingClientRect().top - head.getBoundingClientRect().bottom, behavior: "smooth" });
+    window.scrollBy({ top: el.getBoundingClientRect().top - head.getBoundingClientRect().bottom, behavior: programmaticScrollBehavior() });
   };
 
   const strip = glance?.strips.find((s) => s.range === range) ?? null;

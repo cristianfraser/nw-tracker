@@ -24,6 +24,7 @@ import { Pill } from "../ui/Pill";
 import { SurfaceControls } from "../ui/SurfaceControls";
 import { incomeKindColor, PAYROLL_DEDUCTIONS, PAYROLL_STACK } from "./incomeColors";
 import styles from "./IncomeRows.module.css";
+import { programmaticScrollBehavior } from "../../scroll/scrollTraits";
 
 const PAGE_SIZE = 12;
 
@@ -140,7 +141,7 @@ export function PayslipList({
     // Focus moves to the payslip too, so a keyboard or screen-reader user lands where the page went.
     const frame = requestAnimationFrame(() => {
       focusRef.current?.focus({ preventScroll: true });
-      focusRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      focusRef.current?.scrollIntoView({ block: "center", behavior: programmaticScrollBehavior() });
     });
     return () => cancelAnimationFrame(frame);
     // Only a new request (seq) re-runs this; the page is derived from it.

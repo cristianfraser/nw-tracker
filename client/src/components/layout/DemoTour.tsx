@@ -8,6 +8,7 @@ import { cn } from "../../cn";
 import styles from "./DemoTour.module.css";
 import { createTourDim, tourHole } from "./demoTourDim";
 import { DASHBOARD_PATH, DEMO_BUILD } from "../../dashboardPath";
+import { programmaticScrollBehavior } from "../../scroll/scrollTraits";
 
 /** The hosted demo only: a first-visit welcome that can walk through the main surfaces. */
 export const DEMO_TOUR_ENABLED = DEMO_BUILD;
@@ -192,7 +193,7 @@ function useStepTargets(targets: readonly TourTarget[] | undefined, pathname: st
         }
         // The first target is what the step is about; the page scrolls to it.
         // A dimming theme moves nothing by degrees: the page is there at once.
-        if (i === 0) el.scrollIntoView({ block: "center", behavior: dim ? "instant" : "smooth" });
+        if (i === 0) el.scrollIntoView({ block: "center", behavior: dim ? "instant" : programmaticScrollBehavior() });
         found.set(selector, el);
       }
       if (found.size < wanted.length && performance.now() - started < TARGET_WAIT_MS) {
