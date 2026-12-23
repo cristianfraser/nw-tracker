@@ -415,6 +415,9 @@
  *               its title's type: --about-title-font / -weight / -tracking / -leading
  *   demo tour   a trait, --tour-highlight (`outline` | `dim`: a checker over everything but the target,
  *               with a window-drag rectangle round it)
+ *   message box (a confirm, the tour's card; not a form's buttons) --message-box-actions-justify
+ *               --message-box-actions-gap-top --message-box-actions-gap --message-box-button-min-width
+ *               --message-box-button-height
  *   dialogs     traits, read by code (`modalBehaviour.ts`), of a `ModalDrawer` with a title:
  *               --modal-outside-click (`close` | `flash`: a backdrop click is swallowed, the title
  *               bar blinks to --overlay-title-bg-inactive and one layer of --modal-flash-fill (a

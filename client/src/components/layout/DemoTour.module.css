@@ -83,9 +83,9 @@
 .actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-4);
-  margin-top: var(--space-6);
+  justify-content: var(--message-box-actions-justify, flex-end);
+  gap: var(--message-box-actions-gap, var(--space-4));
+  margin-top: var(--message-box-actions-gap-top, var(--space-6));
 }
 
 .count {
@@ -186,7 +186,7 @@
 }
 
 [data-about="window"] .actions {
-  margin: var(--space-7) var(--space-5) var(--space-5);
+  margin: var(--message-box-actions-gap-top, var(--space-7)) var(--space-5) var(--space-5);
 }
 
 [data-about="window"] .tryRow {
@@ -198,7 +198,7 @@
 }
 
 [data-about="window"] :is(.button, .buttonOutline) {
-  min-width: 5.5em;
+  min-width: var(--message-box-button-min-width, 5.5em);
   height: var(--control-h-md);
   border: 0;
   border-radius: 0;

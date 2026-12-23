@@ -301,6 +301,12 @@
   --overlay-title-align: center;
   --overlay-title-padding: 2px 2px 2px 4px;
   --overlay-title-inset: 3px;
+  /* A message box: the buttons centred, 75 by 23, clear of the text. */
+  --message-box-actions-justify: center;
+  --message-box-actions-gap-top: var(--space-9);
+  --message-box-actions-gap: var(--space-5);
+  --message-box-button-min-width: 75px;
+  --message-box-button-height: 23px;
   --close-w: 16px;
   --close-h: 14px;
   --close-margin: 0;

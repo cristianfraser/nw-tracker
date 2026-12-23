@@ -11,8 +11,14 @@
   height: 32px;
 }
 
+/* Text shorter than the icon sits level with its middle, as a Windows message box sets one line;
+   longer text starts at the icon's top. */
 .text {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-self: stretch;
   min-width: 0;
 }
 
