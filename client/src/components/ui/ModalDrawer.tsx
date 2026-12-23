@@ -121,6 +121,13 @@ export function ModalDrawer(props: ModalDrawerProps) {
     hearClose(true);
     el.close();
   };
+  // The title's link was heard as a link.
+  const leave = () => {
+    const el = ref.current;
+    if (!el?.open) return;
+    hearClose();
+    el.close();
+  };
 
   useEffect(() => {
     const el = ref.current;
@@ -197,7 +204,7 @@ export function ModalDrawer(props: ModalDrawerProps) {
       }}
     >
       {props.title != null ? (
-        <Titled {...props} titleId={titleId} onDismiss={dismiss} flashed={flash.on} dragHandlers={drag} />
+        <Titled {...props} titleId={titleId} onDismiss={dismiss} onLeave={leave} flashed={flash.on} dragHandlers={drag} />
       ) : (
         children
       )}
@@ -254,11 +261,13 @@ function Titled({
   children,
   titleId,
   onDismiss,
+  onLeave,
   flashed,
   dragHandlers,
 }: TitledProps & {
   titleId: string;
   onDismiss: () => void;
+  onLeave: () => void;
   flashed: boolean;
   dragHandlers: DragHandlers | null;
 }) {
@@ -282,7 +291,7 @@ function Titled({
   const heading = (
     <h2 id={titleId} className={styles.title} aria-live={titleNav ? "polite" : undefined}>
       {titleTo ? (
-        <HeadingLink to={titleTo} onClick={onDismiss}>
+        <HeadingLink to={titleTo} onClick={onLeave}>
           {title}
         </HeadingLink>
       ) : (

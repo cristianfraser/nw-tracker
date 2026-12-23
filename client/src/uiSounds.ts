@@ -21,6 +21,8 @@ const ERROR_GAP_MS = 500;
  * caller asks once per press.
  */
 const UNASKED: ReadonlySet<UiSoundEvent> = new Set(["rows-arrived", "notification", "error"]);
+/** How long a sound that starts again takes to leave. */
+const CUT_S = 0.008;
 /** The long ones start again instead of piling up. */
 const RESTARTS: ReadonlySet<UiSoundEvent> = new Set(["dialog-refused", "error", "theme-on", "notification", "success", "delete"]);
 /**
@@ -64,7 +66,7 @@ export function createUiSoundEngine(host: UiSoundHost) {
   const allow = createRateLimiter();
   /** Each patch drawn once, ahead of its use. */
   const drawn = new Map<PatchName, { buffer: AudioBuffer | null; done: Promise<AudioBuffer> }>();
-  const ringing = new Map<UiSoundEvent, AudioBufferSourceNode>();
+  const ringing = new Map<UiSoundEvent, { source: AudioBufferSourceNode; level: GainNode }>();
   /** Sounds input has asked for, and dialogs about to say theirs: a plain button's click yields. */
   let claims = 0;
   /** Presses of pointer or key so far; the last one that was heard, and the last that wrote. */
@@ -132,8 +134,15 @@ export function createUiSoundEngine(host: UiSoundHost) {
       level.disconnect();
     };
     if (RESTARTS.has(event)) {
-      ringing.get(event)?.stop();
-      ringing.set(event, source);
+      const last = ringing.get(event);
+      if (last) {
+        // Faded out, so the cut does not click.
+        const now = ctx.currentTime;
+        last.level.gain.setValueAtTime(last.level.gain.value, now);
+        last.level.gain.linearRampToValueAtTime(0, now + CUT_S);
+        last.source.stop(now + CUT_S);
+      }
+      ringing.set(event, { source, level });
     }
     source.start();
   }
@@ -189,10 +198,9 @@ export function createUiSoundEngine(host: UiSoundHost) {
 
   /**
    * A write the user's press started. It speaks when it resolves (`written`, or the failure's
-   * sound), so the press's click yields and a dialog closing on it says nothing.
+   * sound), so the press's plain click yields and a dialog closing on it says nothing.
    */
   function writing(): number {
-    claim();
     writePress = presses;
     return presses;
   }
@@ -213,6 +221,7 @@ export function createUiSoundEngine(host: UiSoundHost) {
     claims: () => claims,
     writing,
     written,
+    wrote: () => writePress === presses,
     /** Whether the last press was already heard, or wrote and so will be. */
     answered: () => writePress === presses || heardPress === presses,
   };
@@ -254,6 +263,7 @@ export const prepareUiSounds = (): void => quietly(engine.prepare, undefined, "d
 export const uiSoundInput = engine.input;
 export const uiSoundClaims = engine.claims;
 export const uiSoundWriting = engine.writing;
+export const uiSoundPressWrote = engine.wrote;
 export const uiSoundWritten = (press: number, event: "success" | "delete"): void => quietly(() => engine.written(press, event), undefined, event);
 
 /**

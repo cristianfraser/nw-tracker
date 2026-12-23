@@ -8,7 +8,7 @@
 import { useEffect, type RefObject } from "react";
 import { hashKey, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "./queries/keys";
-import { forgetDialogOpening, playUiSound, playUiSoundOncePerSession, prepareUiSounds, restUiSounds, uiSoundClaims, uiSoundInput, unlockUiSounds, useUiSoundScheme } from "./uiSounds";
+import { forgetDialogOpening, playUiSound, playUiSoundOncePerSession, prepareUiSounds, restUiSounds, uiSoundClaims, uiSoundInput, uiSoundPressWrote, unlockUiSounds, useUiSoundScheme } from "./uiSounds";
 import type { UiSoundEvent } from "./uiSoundPatches";
 
 /** Whether following `href` from `current` stays on the same page (a `#section` of it included). */
@@ -133,7 +133,8 @@ export function installUiSoundListeners(queryClient: QueryClient): () => void {
               changed: row.some((other, i) => other.getAttribute("aria-pressed") !== stood[i]),
               exists: row.length > 0,
             });
-      playUiSound(sound, { gesture: true });
+      // A write speaks for a plain click; a toggle that writes is still heard as a toggle.
+      if (sound !== "button-press" || !uiSoundPressWrote()) playUiSound(sound, { gesture: true });
     });
     timers.add(timer);
   };

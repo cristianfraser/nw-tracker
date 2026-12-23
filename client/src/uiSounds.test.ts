@@ -348,6 +348,7 @@ describe("what the listeners hear", () => {
     expect(e.answered()).toBe(false);
     e.play("toggle-on");
     expect(e.answered()).toBe(true);
+    expect(e.wrote()).toBe(false);
     e.written(e.writing(), "success");
     expect(e.log.played).toHaveLength(2);
   });

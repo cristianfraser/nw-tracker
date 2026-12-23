@@ -139,11 +139,7 @@ export class ApiStatusError extends Error {
  * `computeOnly`: a POST that only works something out (a preview, a dry run). Its failure is no
  * failed write, so it makes no sound.
  */
-type ApiRequestInit = RequestInit & {
-  computeOnly?: boolean;
-  /** A write nobody asked for as such (marking read what was shown): its success says nothing. */
-  quiet?: boolean;
-};
+type ApiRequestInit = RequestInit & { computeOnly?: boolean };
 
 /** A failed request is heard when it asked to change something. */
 export function failedWriteSounds({ method, computeOnly }: ApiRequestInit): boolean {
@@ -158,8 +154,9 @@ export function failedWriteSounds({ method, computeOnly }: ApiRequestInit): bool
  * it as `client_outdated` and the tab reloads onto the served client, and a read that fails while
  * the tab already knows it runs an older build reloads it too once the server answers its health probe (clientBuild.ts).
  */
-async function request(path: string, { computeOnly, quiet, ...init }: ApiRequestInit): Promise<{ res: Response; text: string }> {
-  const writing = !quiet && failedWriteSounds({ ...init, computeOnly }) ? uiSoundWriting() : null;
+async function request(path: string, { computeOnly, ...init }: ApiRequestInit): Promise<{ res: Response; text: string }> {
+  // Every write here answers a button or a field: what the app sends by itself goes around `request`.
+  const writing = failedWriteSounds({ ...init, computeOnly }) ? uiSoundWriting() : null;
   const failed = () => {
     if (failedWriteSounds({ ...init, computeOnly })) playUiSound("error");
   };
@@ -1004,9 +1001,9 @@ export const api = {
     j<import("./types").UsageEndpointTrend>(
       `/api/usage/endpoint-trend?${new URLSearchParams({ ...series, days: String(days) })}`
     ),
-  markMessagesRead: () => j<{ marked: number }>("/api/messages/mark-read", { method: "POST", quiet: true }),
+  markMessagesRead: () => j<{ marked: number }>("/api/messages/mark-read", { method: "POST" }),
   /** One notification read (a one-shot notice on the Activity page). */
-  markMessageRead: (id: number) => j<{ marked: number }>(`/api/messages/${id}/read`, { method: "POST", quiet: true }),
+  markMessageRead: (id: number) => j<{ marked: number }>(`/api/messages/${id}/read`, { method: "POST" }),
   /** End an open condition by hand: its open notifications are resolved and read. */
   resolveMessageCondition: (body: SyncReq.ResolveMessageCondition) =>
     j<import("./types").AppMessagesResolveResponse>("/api/messages/resolve", {
