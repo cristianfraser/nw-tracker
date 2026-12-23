@@ -142,6 +142,7 @@ export function TaxCodeList({
                 ) : null}
                 <div
                  
+                  data-select-row=""
                   className={cn(
                     styles.row,
                     styles.codeRow,

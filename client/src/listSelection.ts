@@ -3,7 +3,7 @@
  * installed and no element is touched). One controller for every list, on the document, so a list
  * says what it is in its markup and owns no state:
  *
- * - `data-select-list` on the container. Its rows are its `li`, `tbody > tr`, `[role="row"]`,
+ * - `data-select-list` on the container. Its rows are its `li`, `tbody > tr`, `[role="row"]` or `"listitem"`,
  *   `[data-row-click]` and `[data-select-row]` descendants, the nearest list's only, never a column
  *   header, an `aria-hidden` one, or one under `data-select-skip`.
  * - A press selects a row (`data-selected`, one per list); Enter or Space on a focused row selects it
@@ -21,7 +21,7 @@
 export const ROW_SELECT_EVENT = "nw:rowselect";
 
 const LIST = "[data-select-list]";
-const BOXES = 'li, tbody > tr, [role="row"], [data-select-row]';
+const BOXES = 'li, tbody > tr, [role="row"], [role="listitem"], [data-select-row]';
 const ROWS = `${BOXES}, [data-row-click]`;
 const TEXT_ENTRY =
   'input, textarea, select, [contenteditable="true"], [role="slider"], [role="spinbutton"], [role="combobox"], [role="listbox"], [role="menu"]';
@@ -99,26 +99,24 @@ function rowsOf(list: Element): Element[] {
   return Array.from(list.querySelectorAll(ROWS)).filter((el) => el.closest(LIST) === list && rowOf(el) === el && el.getClientRects().length > 0);
 }
 
-/** Where a row's focus sits: itself if it takes focus, else its own main button, else itself. */
+/** Where a row's focus sits: itself, unless it is, or is filled by, a control of its own. */
 function focusTarget(row: Element): HTMLElement {
-  const main = row.matches(CONTROLS) ? row : (row.querySelector(":scope > [data-row-click], :scope > * > [data-row-click]") ?? row);
-  if (!main.matches(CONTROLS)) main.setAttribute("tabindex", "-1");
-  return main as HTMLElement;
+  if (row.matches(CONTROLS)) return row as HTMLElement;
+  const main = row.querySelector<HTMLElement>(":scope > [data-row-click], :scope > * > [data-row-click]");
+  // A button that is only a part of the row (a date, a chevron) would dot that part alone.
+  if (main && main.offsetWidth >= (row as HTMLElement).offsetWidth * 0.9) return main;
+  row.setAttribute("tabindex", "-1");
+  return row as HTMLElement;
 }
 
 function say(on: Element, row: Element | null): void {
   on.dispatchEvent(new CustomEvent(ROW_SELECT_EVENT, { bubbles: true, detail: { key: row?.getAttribute("data-select-key") ?? null } }));
 }
 
-function unmark(row: Element): void {
-  row.removeAttribute("data-selected");
-  row.removeAttribute("aria-current");
-}
-
 function clearList(list: Element): void {
   const marked = Array.from(list.querySelectorAll("[data-selected]")).filter((el) => el.closest(LIST) === list);
   if (marked.length === 0) return;
-  marked.forEach(unmark);
+  marked.forEach((el) => el.removeAttribute("data-selected"));
   say(list, null);
 }
 
@@ -127,10 +125,9 @@ export function selectRow(row: Element): void {
   const list = row.closest(LIST);
   if (!list || row.hasAttribute("data-selected")) return;
   list.querySelectorAll("[data-selected]").forEach((el) => {
-    if (el.closest(LIST) === list) unmark(el);
+    if (el.closest(LIST) === list) el.removeAttribute("data-selected");
   });
   row.setAttribute("data-selected", "");
-  row.setAttribute("aria-current", "true");
   say(row, row);
 }
 
@@ -195,7 +192,7 @@ export function installListSelection(doc: Document): () => void {
     doc.removeEventListener("pointerdown", onPointerDown, true);
     doc.removeEventListener("click", onClick);
     doc.removeEventListener("keydown", onKeyDown);
-    doc.querySelectorAll("[data-selected]").forEach(unmark);
+    doc.querySelectorAll("[data-selected]").forEach((el) => el.removeAttribute("data-selected"));
   };
 }
 
