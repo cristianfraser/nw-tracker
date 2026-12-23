@@ -6,6 +6,7 @@
  *
  * Labels are developer-facing English, not i18n copy.
  */
+import { IN_ABOUT_PREVIEW } from "./aboutPreviewFrame";
 import { breakUiMode, setBreakUiMode, type BreakUiMode } from "./breakUiWorstCase";
 import { mountTokenLab, SPACING_GROUP } from "./dev/spacingLab";
 import { mountTitleWordmarkLab } from "./dev/titleWordmarkLab";
@@ -133,6 +134,11 @@ function applyThemeParam(): void {
 
 export function mountDevPanel(): void {
   if (!import.meta.env.DEV || typeof document === "undefined") return;
+  // One panel per tab: the About page's preview frame only takes the session's token overrides.
+  if (IN_ABOUT_PREVIEW) {
+    mountTokenLab(SPACING_GROUP);
+    return;
+  }
   applyThemeParam();
   const style = document.createElement("style");
   style.textContent = PANEL_CSS;
