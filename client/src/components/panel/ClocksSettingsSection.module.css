@@ -66,6 +66,7 @@
   font: inherit;
   cursor: pointer;
   box-shadow: var(--control-shadow, none);
+  --focus-inset: var(--focus-inset-face);
 }
 
 .iconButton:hover:not(:disabled) {
@@ -150,6 +151,7 @@
 .result:focus-visible {
   background: var(--selected-bg, var(--hover-bg, color-mix(in srgb, var(--accent) 10%, transparent)));
   color: var(--selected-text, var(--text));
+  --focus-mark: var(--focus-outline-contrast);
 }
 
 /* On a dark selection the zone and market turn with the name. */

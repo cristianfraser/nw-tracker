@@ -142,6 +142,7 @@
   cursor: default;
   -webkit-tap-highlight-color: transparent;
   box-shadow: var(--control-shadow, none);
+  --focus-inset: var(--focus-inset-face);
 }
 
 .clearColor:hover:not([data-disabled]) {

@@ -284,7 +284,7 @@ export function FlowsTable(props: FlowsTableProps) {
               checked={filterState.personal_only}
               onChange={(e) => onFilterChange({ personal_only: e.target.checked })}
             />
-            {t("accountDetail.flowsPersonalOnly")}
+            <span data-focus-label="">{t("accountDetail.flowsPersonalOnly")}</span>
           </label>
         ) : null}
         {amountFilterError ? (

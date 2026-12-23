@@ -288,7 +288,7 @@ export function MortgagePaymentForm({
                 checked={useDesgravamenOverride}
                 onChange={(e) => setUseDesgravamenOverride(e.target.checked)}
               />{" "}
-              {t("accountDetail.mortgagePayment.desgravamenOverride")}
+              <span data-focus-label="">{t("accountDetail.mortgagePayment.desgravamenOverride")}</span>
             </label>
           </span>
         </div>
@@ -307,7 +307,7 @@ export function MortgagePaymentForm({
                 checked={useAmortExtOverride}
                 onChange={(e) => setUseAmortExtOverride(e.target.checked)}
               />{" "}
-              {t("accountDetail.mortgagePayment.amortExtOverride")}
+              <span data-focus-label="">{t("accountDetail.mortgagePayment.amortExtOverride")}</span>
             </label>
           </span>
         </div>

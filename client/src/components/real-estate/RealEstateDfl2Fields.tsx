@@ -43,7 +43,7 @@ export function RealEstateDfl2Fields({ value, onChange }: { value: Dfl2Draft; on
     <>
       <label className="radio-pill" style={{ display: "flex", gap: "var(--space-3)", alignItems: "center" }}>
         <input type="checkbox" checked={value.dfl2} onChange={(e) => onChange({ ...value, dfl2: e.target.checked })} />
-        {t("expenses.realEstate.dfl2Field")}
+        <span data-focus-label="">{t("expenses.realEstate.dfl2Field")}</span>
       </label>
       {value.dfl2 ? (
         <>

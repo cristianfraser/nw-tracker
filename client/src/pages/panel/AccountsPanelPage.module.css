@@ -25,6 +25,7 @@
   padding: var(--space-2) var(--space-4);
   cursor: pointer;
   box-shadow: var(--control-shadow, none);
+  --focus-inset: var(--focus-inset-face);
 }
 
 .more:hover,

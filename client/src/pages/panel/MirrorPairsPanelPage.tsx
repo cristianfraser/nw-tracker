@@ -135,7 +135,7 @@ function SectionSelectAll(props: { keys: string[]; unchecked: Set<string>; onSet
   return (
     <label className={styles.selectAll}>
       <SelectionCheckbox {...props} label={t("mirrorPairs.selectAll")} />
-      {t("mirrorPairs.selectAll")}
+      <span data-focus-label="">{t("mirrorPairs.selectAll")}</span>
     </label>
   );
 }

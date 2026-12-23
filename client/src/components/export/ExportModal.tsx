@@ -172,7 +172,7 @@ export function ExportToolbarButton({
           {SECTIONS.map((s) => (
             <label key={s} className={styles.sectionOption}>
               <input type="checkbox" checked={sections.has(s)} onChange={() => toggleSection(s)} />{" "}
-              {t(`export.sections.${s}`)}
+              <span data-focus-label="">{t(`export.sections.${s}`)}</span>
             </label>
           ))}
         </fieldset>

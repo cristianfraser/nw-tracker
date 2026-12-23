@@ -396,6 +396,12 @@
  *               --modal-drag (`none` | `titlebar`: the centred modal, from 880, moves by its title bar)
  *               and --toast-drag (`none` | `titlebar`: the same for the mortgage cuota toast, a
  *               `role="status"` window that takes no outside click and never flashes)
+ *   focus       the shared and module rules draw on `:focus-visible`, from --focus-outline /
+ *               -offset. A theme that marks any focus (a clicked control too) adds `:focus` rules in
+ *               its structural section, reading the same two, and these, which only its own rules
+ *               read: --focus-inset (the offset at one site; a module rule drawing a bevelled face
+ *               sets it to --focus-inset-face) and --focus-mark (the outline at one site; a module
+ *               rule filling its ground with the selection sets it to --focus-outline-contrast)
  * Some hooks are attributes, for what a theme redraws whole:
  *   [data-fixed-choice]  plain text drawn as a select's trigger (a column heading beside a column
  *                        that has a picker; no chevron by default); a theme that restyles `select` styles it too
@@ -411,6 +417,9 @@
  *   [data-face]          a plain button that draws a face of its own inside such a row
  *   [data-arrow]         a decorative text arrow or tick beside a label, which a theme may hide; an
  *                        arrow that is the whole caption, or part of a value (`from → to`), takes none
+ *   [data-focus-label]   the text a theme may draw the focus mark round instead of its control: a
+ *                        checkbox's or radio's label (a child of the <label>), a link's or a sidebar
+ *                        tree row's name
  * The library's skin hooks follow the app's (below); unset, they stay unset.
  */
 :root {

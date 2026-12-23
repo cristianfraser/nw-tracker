@@ -368,7 +368,7 @@ export function IncomeRegimeDialog({
                 {l.side === "haber" ? (
                   <label className={styles.check}>
                     <input type="checkbox" checked={l.taxable} onChange={(e) => setLine(i, { taxable: e.target.checked })} />
-                    {t("incomeRegime.taxable")}
+                    <span data-focus-label="">{t("incomeRegime.taxable")}</span>
                   </label>
                 ) : null}
                 <Button variant="secondary" onClick={() => set({ lines: form.lines.filter((_, j) => j !== i) })}>

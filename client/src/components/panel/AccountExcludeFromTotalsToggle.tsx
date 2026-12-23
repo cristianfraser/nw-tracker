@@ -31,7 +31,7 @@ export function AccountExcludeFromTotalsToggle({ accountId, excluded }: Props) {
         disabled={mutation.isPending}
         onChange={(e) => mutation.mutate(e.target.checked)}
       />
-      <span>{t("panelAccounts.addAccount.excludeFromTotals")}</span>
+      <span data-focus-label="">{t("panelAccounts.addAccount.excludeFromTotals")}</span>
     </label>
   );
 }

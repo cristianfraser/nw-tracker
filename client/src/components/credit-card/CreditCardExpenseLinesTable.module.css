@@ -44,6 +44,7 @@
   cursor: pointer;
   white-space: nowrap;
   box-shadow: var(--header-cell-shadow, none);
+  --focus-inset: var(--focus-inset-face);
 }
 
 .sortButton:hover,
@@ -496,6 +497,7 @@
   white-space: nowrap;
   cursor: pointer;
   box-shadow: var(--control-shadow, none);
+  --focus-inset: var(--focus-inset-face);
 }
 
 .tool svg {

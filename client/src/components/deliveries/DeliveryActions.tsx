@@ -205,7 +205,7 @@ function TrackingForm({
         <input type="text" value={ref} disabled={off} autoComplete="off" spellCheck={false} maxLength={40} onChange={(e) => setRef(e.target.value)} />
       </label>
       <label className={styles.check}>
-        <input type="checkbox" checked={enabled} disabled={off} onChange={(e) => setEnabled(e.target.checked)} /> {t("calendar.delivery.trackingEnabled")}
+        <input type="checkbox" checked={enabled} disabled={off} onChange={(e) => setEnabled(e.target.checked)} /> <span data-focus-label="">{t("calendar.delivery.trackingEnabled")}</span>
       </label>
       <Button type="submit" size="sm" disabled={off}>
         {save.isPending ? t("common.saving") : t("common.save")}

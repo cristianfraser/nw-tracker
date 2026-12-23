@@ -190,7 +190,7 @@ function SidebarNavItem({
           onMouseEnter={prefetchShape}
           onFocus={prefetchShape}
         >
-          <span className={styles.linkLabel}>{node.label}</span>
+          <span className={styles.linkLabel} data-focus-label="">{node.label}</span>
           {node.badge ? (
             <span className={styles.unreadPill} aria-label={node.badgeAriaLabel}>
               {node.badge}

@@ -21,6 +21,7 @@
   color: var(--control-text, var(--muted));
   cursor: pointer;
   box-shadow: var(--control-shadow, none);
+  --focus-inset: var(--focus-inset-face);
 }
 
 @media (hover: hover) and (pointer: fine) {

@@ -117,7 +117,7 @@ function BigGroupBlock({
         )}
         <label className={cn("radio-pill", styles.filter)}>
           <input type="checkbox" checked={excludedFromChart} onChange={onToggleExcluded} />
-          {t("expenses.creditCard.bigGroups.chartFilterLabel")}
+          <span data-focus-label="">{t("expenses.creditCard.bigGroups.chartFilterLabel")}</span>
         </label>
       </div>
       {open ? (
