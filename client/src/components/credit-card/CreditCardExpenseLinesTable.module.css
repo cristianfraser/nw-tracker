@@ -525,7 +525,7 @@
 .toolOn {
   border-color: var(--control-border, var(--border));
   background: var(--control-bg-pressed, var(--selected-bg, var(--surface2)));
-  color: var(--selected-text, var(--text));
+  color: var(--control-text-active, var(--selected-text, var(--text)));
   box-shadow: var(--control-shadow-pressed, var(--control-shadow, none));
 }
 
