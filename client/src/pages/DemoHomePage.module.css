@@ -92,17 +92,29 @@
   color: var(--text);
 }
 
-/* The app's name as the theme's logo (`--brand-in-heading: logo`), its own baseline on the text's. */
+/* The app's name as the theme's lettering (`--brand-in-heading: logo`), its own baseline on the
+   text's. The same art laid four times, each an art pixel further right up to the weight: a hard-edged
+   bold at any whole scale (a layer past the weight lies on the last one). */
 .titleLogo {
+  --art-w: calc(var(--about-title-brand-w) * var(--about-title-brand-scale) * 1px);
+  --art-h: calc(var(--about-title-brand-h) * var(--about-title-brand-scale) * 1px);
+  --art-pixel: calc(var(--about-title-brand-scale) * 1px);
   display: inline-block;
-  width: var(--brand-w);
-  height: var(--brand-h);
+  width: calc(var(--art-w) + var(--about-title-brand-weight) * var(--art-pixel));
+  height: var(--art-h);
   overflow: hidden;
-  background: var(--brand-logo);
-  image-rendering: var(--brand-rendering, auto);
-  color: var(--brand-text);
+  background-image: var(--about-title-brand), var(--about-title-brand), var(--about-title-brand), var(--about-title-brand);
+  background-position:
+    0 0,
+    calc(min(1, var(--about-title-brand-weight)) * var(--art-pixel)) 0,
+    calc(min(2, var(--about-title-brand-weight)) * var(--art-pixel)) 0,
+    calc(min(3, var(--about-title-brand-weight)) * var(--art-pixel)) 0;
+  background-size: var(--art-w) var(--art-h);
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  color: transparent;
   white-space: nowrap;
-  vertical-align: calc(-1 * var(--brand-descent));
+  vertical-align: calc(-1 * var(--about-title-brand-descent) * var(--art-pixel));
 }
 
 .lead {

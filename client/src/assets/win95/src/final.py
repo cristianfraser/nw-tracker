@@ -68,6 +68,9 @@ def main():
     if hor.width > 170: raise ValueError(hor.size)
     export(hor, 'lockup-v2-bars-horizontal', (1,2,4))
     export(stk, 'lockup-v2-bars-stacked', (1,2))
+    # the lettering alone (the About page's title, at whole multiples)
+    word, cap = wordmark(DEFAULTS)
+    export(word, 'wordmark-v2-bars', (1,))
     ico = ROOT.parent/'v2-bars.ico'
     frames = {s: icon('v2-bars', s) for s in (16,32,48)}
     frames[48].save(ico, format='ICO', sizes=[(s,s) for s in frames], append_images=[frames[16], frames[32]])
@@ -76,6 +79,6 @@ def main():
     for s,f in frames.items():
         if visible(back.ico.getimage((s,s)).convert('RGBA')) != visible(f): raise ValueError(f'ico {s}px differs')
     frames[32].save(ROOT.parent/'v2-bars-32.png')
-    print('horizontal', hor.size, 'stacked', stk.size)
+    print('horizontal', hor.size, 'stacked', stk.size, 'wordmark', word.size, 'cap line', cap)
 
 if __name__ == '__main__': main()

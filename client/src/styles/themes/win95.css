@@ -465,7 +465,15 @@
   --about-title-font: var(--font-sans);
   --about-title-weight: 700;
   --about-title-tracking: 0;
-  --about-title-leading: var(--brand-h);
+  --about-title-leading: max(26px, calc(var(--about-title-brand-h) * var(--about-title-brand-scale) * 1px));
+  /* The lettering alone, in art pixels (width, height, rows under the baseline), drawn at a whole
+     multiple; the weight is that many art pixels of bolding to the right. */
+  --about-title-brand: url("../../assets/win95/wordmark-v2-bars@1x.png");
+  --about-title-brand-w: 86;
+  --about-title-brand-h: 12;
+  --about-title-brand-descent: 1;
+  --about-title-brand-scale: 2;
+  --about-title-brand-weight: 0;
   /* Docked against the app's sides, a raised grey window with a navy title strip (below). */
   --chart-tooltip-placement: docked;
   --number-motion: static;

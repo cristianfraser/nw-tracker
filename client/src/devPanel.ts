@@ -8,6 +8,7 @@
  */
 import { breakUiMode, setBreakUiMode, type BreakUiMode } from "./breakUiWorstCase";
 import { mountTokenLab, SPACING_GROUP } from "./dev/spacingLab";
+import { mountTitleWordmarkLab } from "./dev/titleWordmarkLab";
 import { queryClient } from "./queryClient";
 import {
   APP_THEMES,
@@ -64,6 +65,7 @@ const TOOLS: readonly DevTool[] = [
     run: () => void queryClient.invalidateQueries(),
   },
   { kind: "custom", render: () => mountTokenLab(SPACING_GROUP) },
+  { kind: "custom", render: mountTitleWordmarkLab },
 ];
 
 const PANEL_CSS = `

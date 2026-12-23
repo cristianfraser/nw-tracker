@@ -5,7 +5,7 @@ export const aboutTraits = themeStore((get) => ({
   /** `window`: nothing posed, pinned, moving or see-through. */
   layout: oneOf("--about-layout", get("--about-layout"), ["overlay", "window"]),
   icons: oneOf("--icon-set", get("--icon-set"), ["line", "pixel"]),
-  /** `logo`: the app's name in the heading is drawn as the theme's brand logo. */
+  /** `logo`: the app's name in the heading is drawn as the theme's lettering art. */
   brandInHeading: oneOf("--brand-in-heading", get("--brand-in-heading"), ["text", "logo"]),
   /** How the demo tour points at a surface: an outline, or everything else dimmed (`demoTourDim.ts`). */
   tourHighlight: oneOf("--tour-highlight", get("--tour-highlight"), ["outline", "dim"]),

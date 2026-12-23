@@ -22,6 +22,10 @@
       86,
       61
     ],
+    "wordmark": [
+      86,
+      12
+    ],
     "icon": [
       32,
       32
@@ -38,6 +42,7 @@
     "horizontal@4x": "lockup-v2-bars-horizontal@4x.png",
     "stacked@1x": "lockup-v2-bars-stacked@1x.png",
     "stacked@2x": "lockup-v2-bars-stacked@2x.png",
+    "wordmark@1x": "wordmark-v2-bars@1x.png",
     "favicon": "v2-bars.ico",
     "favicon-32": "v2-bars-32.png"
   }
