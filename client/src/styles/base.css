@@ -281,12 +281,6 @@ h4 {
   }
 }
 
-/* Stepped scrolling (scroll/steppedScroll.ts) moves at once, and so does what the app scrolls. */
-:root[data-stepped-scroll],
-:root[data-stepped-scroll] * {
-  scroll-behavior: auto !important;
-}
-
 /* A row whose click opens or goes somewhere takes no text selection, so a click or a double-click
    never marks it; what it opens stays selectable (`data-row-detail` when that is inside the row's
    element), as do its fields and popups. The opened row restates its values (`RowCopyLine`). */

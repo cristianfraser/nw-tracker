@@ -33,7 +33,7 @@ import type {
   ProductHistoryRow,
   UnclassifiedGroup,
 } from "../types/groceries";
-import { programmaticScrollBehavior } from "../scroll/scrollTraits";
+import { programmaticScrollBehavior } from "../motion";
 
 /** Alias-group identity for selection state (mirrors the server's grouping key). */
 function groupKey(g: UnclassifiedGroup): string {

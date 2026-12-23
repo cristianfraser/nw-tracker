@@ -36,7 +36,7 @@ import { SidebarDisplayControls } from "./SidebarDisplayControls";
 import { NARROW_VIEWPORT_MEDIA_QUERY } from "../../useIsNarrowViewport";
 import styles from "./AppSidebar.module.css";
 import type { DisplayUnit } from "../../queries/keys";
-import { programmaticScrollBehavior } from "../../scroll/scrollTraits";
+import { programmaticScrollBehavior } from "../../motion";
 
 /** How long the viewer does nothing, pointer outside the sidebar, before its controls hide again. */
 const SIDEBAR_CONTROLS_IDLE_MS = 60_000;

@@ -62,14 +62,6 @@ type Scroller = {
 const ATTR = "data-drawn-scroll";
 const BAR_CLASS = "drawn-scrollbar";
 
-/** A bar's scroller: a bar is its sibling, so nothing that walks up from the bar finds it. */
-const barScrollers = new WeakMap<Element, Element>();
-
-export function scrollerOfBar(target: Element): Element | null {
-  const bar = target.closest(`.${BAR_CLASS}`);
-  return bar ? (barScrollers.get(bar) ?? null) : null;
-}
-
 const scrolls = (overflow: string) => overflow === "auto" || overflow === "scroll";
 
 /** The width the page's drawn bar takes from the window's right edge; 0 with a native bar. */
@@ -303,7 +295,7 @@ function start(size: number): () => void {
       root.addEventListener(
         "wheel",
         (e) => {
-          if (e.ctrlKey || e.defaultPrevented) return; // zoom, or taken by steppedScroll.ts
+          if (e.ctrlKey) return; // zoom
           const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_STEP_PX : 1;
           const { scrollLeft, scrollTop } = s.el;
           s.el.scrollBy({ left: e.deltaX * unit, top: e.deltaY * unit, behavior: "instant" });
@@ -364,7 +356,6 @@ function start(size: number): () => void {
     target.addEventListener("scroll", scrolled, { passive: true });
     // Typing changes a text box's height of content without touching the DOM.
     if (el instanceof HTMLTextAreaElement) el.addEventListener("input", schedule);
-    for (const bar of [s.bars.y, s.bars.x]) barScrollers.set(bar.root, el);
     const releases = [wire(s, s.bars.y), wire(s, s.bars.x)];
     s.release = () => {
       target.removeEventListener("scroll", scrolled);

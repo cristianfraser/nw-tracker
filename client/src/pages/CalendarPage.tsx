@@ -26,7 +26,7 @@ import type { CalendarDayDto, CalendarEventDto, CalendarMonthDto, CalendarRangeD
 import styles from "./CalendarPage.module.css";
 import { Tooltip } from "../components/ui/Tooltip";
 import { entityCss } from "../chartTheme";
-import { programmaticScrollBehavior } from "../scroll/scrollTraits";
+import { programmaticScrollBehavior } from "../motion";
 import { usePointerFeedback } from "../pointerFeedback";
 import { revealRow, ROW_SELECT_EVENT, selectRow } from "../listSelection";
 

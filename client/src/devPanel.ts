@@ -9,7 +9,6 @@
 import { IN_ABOUT_PREVIEW } from "./aboutPreviewFrame";
 import { breakUiMode, setBreakUiMode, type BreakUiMode } from "./breakUiWorstCase";
 import { mountTokenLab, SPACING_GROUP } from "./dev/spacingLab";
-import { mountScrollLab } from "./dev/scrollLab";
 import { mountTitleWordmarkLab } from "./dev/titleWordmarkLab";
 import { queryClient } from "./queryClient";
 import {
@@ -68,7 +67,6 @@ const TOOLS: readonly DevTool[] = [
   },
   { kind: "custom", render: () => mountTokenLab(SPACING_GROUP) },
   { kind: "custom", render: mountTitleWordmarkLab },
-  { kind: "custom", render: mountScrollLab },
 ];
 
 const PANEL_CSS = `
@@ -139,7 +137,6 @@ export function mountDevPanel(): void {
   // One panel per tab: the About page's preview frame only takes the session's token overrides.
   if (IN_ABOUT_PREVIEW) {
     mountTokenLab(SPACING_GROUP);
-    mountScrollLab();
     return;
   }
   applyThemeParam();

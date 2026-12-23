@@ -26,7 +26,7 @@ import type {
 import { useChartTheme } from "../../chartTheme";
 import { DockedChartTooltip } from "../charts/DockedChartTooltip";
 import styles from "./CheckingStatement.module.css";
-import { programmaticScrollBehavior } from "../../scroll/scrollTraits";
+import { programmaticScrollBehavior } from "../../motion";
 
 const RANGES: readonly CheckingStripRange[] = ["90d", "1y", "5y", "total"];
 /** Income kinds with a label of their own (`income.chart.*`). */

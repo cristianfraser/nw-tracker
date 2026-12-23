@@ -9,7 +9,7 @@ import { cn } from "../../cn";
 import styles from "./DemoTour.module.css";
 import { createTourDim, tourHole } from "./demoTourDim";
 import { DASHBOARD_PATH, DEMO_BUILD } from "../../dashboardPath";
-import { programmaticScrollBehavior } from "../../scroll/scrollTraits";
+import { programmaticScrollBehavior } from "../../motion";
 
 /** The hosted demo only: a first-visit welcome that can walk through the main surfaces. */
 export const DEMO_TOUR_ENABLED = DEMO_BUILD;

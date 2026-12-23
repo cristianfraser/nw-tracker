@@ -111,9 +111,8 @@ paths:
   `ease-in`. Interface motion stays under 300 ms, an exit is quicker than its entrance, and nothing animates on every
   page load.
 - **Under reduced motion everything fades in place**, without moving or scaling.
-- **Stepped scrolling (`scroll/steppedScroll.ts`, a theme trait) takes the wheel and the scroll keys only**: never a
-  scrollbar's arrows, track or thumb, and no `scroll` listener moves anything. A box that keeps the browser's scrolling
-  says `data-scroll-native`; a scroll the app makes passes `programmaticScrollBehavior()`, never `"smooth"`.
+- **A scroll the app makes passes `programmaticScrollBehavior()` (`motion.ts`), never `"smooth"`**: a theme may want no
+  glide (`--scroll-motion`).
 - **Every modal overlay is `ModalDrawer`**: a modal on the desktop, a drawer on a phone. What opens above one must be
   inside its `<dialog>`, which `AnchoredPopover` does.
 - **A message box's icon is `icon` on `ConfirmDialog` / `ModalDrawer`** (`ui/DialogIcon.tsx`), never a default: a

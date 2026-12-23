@@ -25,7 +25,7 @@ import { Pill } from "../ui/Pill";
 import { SurfaceControls } from "../ui/SurfaceControls";
 import { incomeKindColor, PAYROLL_DEDUCTIONS, PAYROLL_STACK } from "./incomeColors";
 import styles from "./IncomeRows.module.css";
-import { programmaticScrollBehavior } from "../../scroll/scrollTraits";
+import { programmaticScrollBehavior } from "../../motion";
 
 const PAGE_SIZE = 12;
 

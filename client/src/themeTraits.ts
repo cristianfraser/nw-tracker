@@ -33,26 +33,16 @@ export type TraitReader = (name: string) => string;
 export function themeStore<T>(
   read: (get: TraitReader) => T,
   { remeasureOnFonts = false } = {}
-): {
-  get: () => T;
-  use: () => T;
-  subscribe: (listener: () => void) => () => void;
-  /** Read the tokens again: for the dev panel, which writes them without changing the theme. */
-  refresh: () => void;
-} {
+): { get: () => T; use: () => T; subscribe: (listener: () => void) => () => void } {
   const unset = read(() => "");
   let cached: { key: string; value: T } | null = null;
-  let epoch = 0;
+  let fontEpoch = 0;
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((l) => l());
-  const refresh = () => {
-    epoch += 1;
-    notify();
-  };
 
   const get = (): T => {
     if (typeof document === "undefined" || typeof getComputedStyle === "undefined") return unset;
-    const key = `${document.documentElement.dataset.theme ?? ""}|${epoch}`;
+    const key = `${document.documentElement.dataset.theme ?? ""}|${fontEpoch}`;
     if (cached?.key !== key) {
       const style = getComputedStyle(document.documentElement);
       cached = { key, value: read((name) => style.getPropertyValue(name).trim()) };
@@ -66,7 +56,10 @@ export function themeStore<T>(
     }
     // Text measured before a web font arrived was measured in the fallback: measure again.
     if (remeasureOnFonts) {
-      document.fonts?.addEventListener("loadingdone", refresh);
+      document.fonts?.addEventListener("loadingdone", () => {
+        fontEpoch += 1;
+        notify();
+      });
     }
   }
 
@@ -74,5 +67,5 @@ export function themeStore<T>(
     listeners.add(listener);
     return () => listeners.delete(listener);
   };
-  return { get, use: () => useSyncExternalStore(subscribe, get, () => unset), subscribe, refresh };
+  return { get, use: () => useSyncExternalStore(subscribe, get, () => unset), subscribe };
 }
