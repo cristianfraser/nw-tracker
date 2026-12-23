@@ -1,6 +1,6 @@
 import { prefersReducedMotion } from "../reducedMotion";
 import { aboutTraits } from "../aboutTraits";
-import { Component, Fragment, startTransition, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type RefObject } from "react";
+import { Component, startTransition, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChartEntranceGateContext } from "../components/charts/chartEntrance";
@@ -448,8 +448,13 @@ export function DemoHomePage() {
       <div className={styles.text}>
         <section className={styles.intro} aria-labelledby="demo-about-title" {...inertWhen(!about)}>
           <h1 id="demo-about-title" className={styles.title}>
-            {/* Drawn as the logo, the name stays in the heading's text for a screen reader. */}
-            <Trans i18nKey="demo.about.title" components={{ brand: brandInHeading === "logo" ? <span className={styles.titleLogo} /> : <Fragment /> }} />
+            {/* Drawn as the logo, the name stays in the heading's text for a screen reader. As text the
+                title is one run (the name's own node would be shaped apart from the words). */}
+            {brandInHeading === "logo" ? (
+              <Trans i18nKey="demo.about.title" components={{ brand: <span className={styles.titleLogo} /> }} />
+            ) : (
+              t("demo.about.title").replace(/<\/?brand>/g, "")
+            )}
           </h1>
           <p className={styles.lead}>{t("demo.about.lead")}</p>
           <blockquote className={styles.why}>
