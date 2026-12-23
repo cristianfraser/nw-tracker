@@ -1,10 +1,15 @@
 .marqueeWrap {
   position: relative;
   width: 100%;
-  height: var(--market-ticker-height);
+  height: var(--ticker-row-height, var(--market-ticker-height));
   overflow: hidden;
   border-radius: 0;
   background: transparent;
+}
+
+/* The marquee strip, as tall as the row (its own height is the reserved strip's). */
+.marqueeWrap > div {
+  height: var(--ticker-row-height, var(--market-ticker-height));
 }
 
 .marqueeWrapIdle {
@@ -15,7 +20,7 @@
 .loading {
   display: inline-flex;
   align-items: center;
-  height: var(--market-ticker-height);
+  height: var(--ticker-row-height, var(--market-ticker-height));
   padding: 0 var(--space-6);
   font-size: var(--font-size-card-meta);
 }
@@ -24,7 +29,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
-  height: 30px;
+  height: var(--ticker-row-height, 30px);
   padding: 0 var(--space-2);
   font-size: var(--font-size-card-meta-sm);
   line-height: var(--line-height-1);

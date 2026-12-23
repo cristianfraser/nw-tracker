@@ -95,7 +95,8 @@
   width: calc(100% - var(--page-bar-inset, 0px));
   border-radius: 0;
   border: none;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--ticker-border, 1px solid var(--border));
+  padding: var(--ticker-padding, 0);
   background-color: var(--ticker-bg, var(--bg));
   pointer-events: auto;
   z-index: 4;
@@ -168,7 +169,7 @@
   .market-ticker-panel {
     left: var(--sidebar-w);
     right: auto;
-    width: calc(min(var(--page-w), 100vw - var(--page-bar-inset, 0px)) - var(--sidebar-w));
+    width: calc(min(var(--page-w), var(--ticker-viewport, 100vw) - var(--page-bar-inset, 0px)) - var(--sidebar-w));
   }
 
   /* Both desktop tiers: the ticker fades in from its left edge, over the bottom border's start.

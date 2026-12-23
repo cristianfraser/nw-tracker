@@ -332,7 +332,15 @@
   --ticker-bg: var(--w95-face);
   --ticker-text: #000;
   --ticker-accent: #000;
-  --ticker-shadow: none;
+  /* A sunken field over the whole strip in place of a bottom line. The strip stays 31px: the 2px
+     bevel above and below a 27px row; at each end the bevel and 2px of ground before the quotes. */
+  --ticker-shadow: var(--w95-field);
+  --ticker-border: 0;
+  --ticker-padding: 2px 4px;
+  --ticker-row-height: 27px;
+  /* Its right edge shows, so it ends at the scrollbar: a percentage of the fixed bar's containing
+     block leaves the browser's bar out, `100vw` runs under it. */
+  --ticker-viewport: 100%;
   --ticker-fade: none;
   --ticker-motion: stepped;
   --ticker-step-px: 5px;
@@ -348,7 +356,7 @@
   --wide-ticker-strip: var(--market-ticker-height);
   --wide-ticker-left: var(--sidebar-w);
   --wide-ticker-right: auto;
-  --wide-ticker-width: calc(min(var(--page-w), 100vw - var(--page-bar-inset, 0px)) - var(--sidebar-w));
+  --wide-ticker-width: calc(min(var(--page-w), var(--ticker-viewport) - var(--page-bar-inset, 0px)) - var(--sidebar-w));
   --wide-ticker-main-top: 0px;
   --wide-ticker-rail-top: 0px;
 
@@ -575,8 +583,8 @@
   text-indent: 1px;
 }
 
-/* Desktops: every page, the dashboard too, starts one tile gap under the ticker (its border hangs 1px
-   past the room it takes). */
+/* Desktops: every page, the dashboard too, starts one tile gap under the ticker (its 31px box hangs
+   1px past the room it takes). */
 @media (min-width: 880px) {
   :root[data-theme="win95"] {
     --margin-top: calc(var(--row-gap) + 1px);
