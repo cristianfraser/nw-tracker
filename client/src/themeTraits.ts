@@ -30,7 +30,10 @@ export type TraitReader = (name: string) => string;
  * when a web font arrives (for a reader whose consumers measure text). Outside a browser the value
  * is the one with no token set.
  */
-export function themeStore<T>(read: (get: TraitReader) => T, { remeasureOnFonts = false } = {}): { get: () => T; use: () => T } {
+export function themeStore<T>(
+  read: (get: TraitReader) => T,
+  { remeasureOnFonts = false } = {}
+): { get: () => T; use: () => T; subscribe: (listener: () => void) => () => void } {
   const unset = read(() => "");
   let cached: { key: string; value: T } | null = null;
   let fontEpoch = 0;
@@ -64,5 +67,5 @@ export function themeStore<T>(read: (get: TraitReader) => T, { remeasureOnFonts 
     listeners.add(listener);
     return () => listeners.delete(listener);
   };
-  return { get, use: () => useSyncExternalStore(subscribe, get, () => unset) };
+  return { get, use: () => useSyncExternalStore(subscribe, get, () => unset), subscribe };
 }

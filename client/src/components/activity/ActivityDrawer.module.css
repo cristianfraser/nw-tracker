@@ -42,7 +42,7 @@
 .drawer {
   position: fixed;
   top: var(--market-ticker-height);
-  right: 0;
+  right: var(--page-bar-inset, 0px);
   bottom: 0;
   z-index: 45;
   width: var(--activity-drawer-w);

@@ -8,6 +8,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { NARROW_VIEWPORT_MEDIA_QUERY } from "../../useIsNarrowViewport";
 import { dockPosition, type DockSide } from "./dockedTooltipPlacement";
+import { pageScrollbarInset } from "../../scrollbars/drawnScrollbars";
 
 const MAX_WIDTH_PX = 360;
 const NARROW_MAX_WIDTH_SHARE = 0.6;
@@ -39,7 +40,9 @@ if (typeof window !== "undefined") {
 function place(box: HTMLElement, marker: HTMLElement): void {
   const chart = marker.closest(".chart-box, .rates-plot") ?? marker.closest(".recharts-wrapper") ?? marker.parentElement!;
   const dock = dockOf(chart);
-  const { clientWidth, clientHeight } = document.documentElement;
+  const { clientHeight } = document.documentElement;
+  // Less a drawn page scrollbar, which the root's client box includes.
+  const clientWidth = document.documentElement.clientWidth - pageScrollbarInset();
   const narrow = window.matchMedia(NARROW_VIEWPORT_MEDIA_QUERY).matches;
   const maxWidth = narrow ? Math.floor(clientWidth * NARROW_MAX_WIDTH_SHARE) : MAX_WIDTH_PX;
   // Out of the chart, the box would lose the chart's type.

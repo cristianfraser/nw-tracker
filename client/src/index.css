@@ -2,6 +2,7 @@
 @import "./styles/motion.css";
 @import "./styles/tokens.css";
 @import "./styles/themes/win95.css";
+@import "./styles/drawn-scrollbar.css";
 @import "./styles/base.css";
 @import "./styles/shell.css";
 @import "./styles/page-grid.css";

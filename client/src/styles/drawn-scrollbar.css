@@ -1,0 +1,120 @@
+/* The scrollbar drawn in HTML (scrollbars/drawnScrollbars.ts), there only in a browser that cannot
+   style its own under a theme that asks. Its art is the theme's `--sbar-*` tokens, the same the
+   theme's `::-webkit-scrollbar` rules draw with. No transitions. */
+[data-drawn-scroll] {
+  scrollbar-width: none !important;
+}
+
+[data-drawn-scroll~="y"] {
+  padding-right: calc(var(--drawn-pad-y) + var(--sbar-size)) !important;
+}
+
+[data-drawn-scroll~="x"] {
+  padding-bottom: calc(var(--drawn-pad-x) + var(--sbar-size)) !important;
+}
+
+/* The window's right and bottom edges that the page's bar leaves free: what is fixed there reads
+   these (`pageScrollbarInset` in script). */
+:root[data-drawn-scroll~="y"] {
+  --page-bar-inset: var(--sbar-size);
+}
+
+.drawn-scrollbar {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  margin: 0;
+  background: var(--sbar-track);
+  user-select: none;
+  touch-action: none;
+  cursor: default;
+}
+
+.drawn-scrollbar[hidden],
+.drawn-scrollbar__corner[hidden],
+.drawn-scrollbar__thumb[hidden] {
+  display: none;
+}
+
+.drawn-scrollbar[data-axis="y"] {
+  flex-direction: column;
+  width: var(--sbar-size);
+}
+
+.drawn-scrollbar[data-axis="x"] {
+  height: var(--sbar-size);
+}
+
+/* Above the ticker, the drawers and the toasts; a modal dialog's top layer is above it. */
+.drawn-scrollbar[data-page],
+.drawn-scrollbar__corner[data-page] {
+  position: fixed;
+  z-index: 50;
+}
+
+.drawn-scrollbar[data-page][data-axis="y"] {
+  top: 0;
+  right: 0;
+}
+
+.drawn-scrollbar[data-page][data-axis="x"] {
+  left: 0;
+  bottom: 0;
+}
+
+.drawn-scrollbar__corner {
+  position: absolute;
+  z-index: 1;
+  width: var(--sbar-size);
+  height: var(--sbar-size);
+  background: var(--sbar-face);
+}
+
+.drawn-scrollbar__corner[data-page] {
+  right: 0;
+  bottom: 0;
+}
+
+.drawn-scrollbar__back,
+.drawn-scrollbar__forward {
+  flex: 0 1 var(--sbar-size);
+  min-width: 0;
+  min-height: 0;
+}
+
+.drawn-scrollbar__track {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.drawn-scrollbar__thumb {
+  position: absolute;
+  background: var(--sbar-face);
+  box-shadow: var(--sbar-bevel);
+}
+
+.drawn-scrollbar[data-axis="y"] .drawn-scrollbar__thumb {
+  left: 0;
+  right: 0;
+}
+
+.drawn-scrollbar[data-axis="x"] .drawn-scrollbar__thumb {
+  top: 0;
+  bottom: 0;
+}
+
+.drawn-scrollbar[data-axis="y"] .drawn-scrollbar__back { background: var(--sbar-up); }
+.drawn-scrollbar[data-axis="y"] .drawn-scrollbar__forward { background: var(--sbar-down); }
+.drawn-scrollbar[data-axis="x"] .drawn-scrollbar__back { background: var(--sbar-left); }
+.drawn-scrollbar[data-axis="x"] .drawn-scrollbar__forward { background: var(--sbar-right); }
+.drawn-scrollbar[data-axis="y"] .drawn-scrollbar__back[data-pressed] { background: var(--sbar-up-pressed); }
+.drawn-scrollbar[data-axis="y"] .drawn-scrollbar__forward[data-pressed] { background: var(--sbar-down-pressed); }
+.drawn-scrollbar[data-axis="x"] .drawn-scrollbar__back[data-pressed] { background: var(--sbar-left-pressed); }
+.drawn-scrollbar[data-axis="x"] .drawn-scrollbar__forward[data-pressed] { background: var(--sbar-right-pressed); }
+.drawn-scrollbar[data-axis="y"][data-disabled] .drawn-scrollbar__back { background: var(--sbar-up-disabled); }
+.drawn-scrollbar[data-axis="y"][data-disabled] .drawn-scrollbar__forward { background: var(--sbar-down-disabled); }
+.drawn-scrollbar[data-axis="x"][data-disabled] .drawn-scrollbar__back { background: var(--sbar-left-disabled); }
+.drawn-scrollbar[data-axis="x"][data-disabled] .drawn-scrollbar__forward { background: var(--sbar-right-disabled); }

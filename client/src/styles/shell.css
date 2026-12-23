@@ -85,7 +85,8 @@
   top: 0;
   left: 0;
   right: 0;
-  width: 100%;
+  /* `--page-bar-inset`: the drawn page scrollbar's width (drawn-scrollbar.css). */
+  width: calc(100% - var(--page-bar-inset, 0px));
   border-radius: 0;
   border: none;
   border-bottom: 1px solid var(--border);
@@ -161,7 +162,7 @@
   .market-ticker-panel {
     left: var(--sidebar-w);
     right: auto;
-    width: calc(var(--page-w) - var(--sidebar-w));
+    width: calc(min(var(--page-w), 100vw - var(--page-bar-inset, 0px)) - var(--sidebar-w));
   }
 
   /* Both desktop tiers: the ticker fades in from its left edge, over the bottom border's start.
@@ -193,7 +194,7 @@
 
   .market-ticker-panel {
     left: var(--wide-ticker-left, auto);
-    right: var(--wide-ticker-right, calc(100vw - var(--page-w)));
+    right: var(--wide-ticker-right, max(var(--page-bar-inset, 0px), 100vw - var(--page-w)));
     width: var(--wide-ticker-width, calc(8 * var(--col-w) + 7 * var(--gutter) + var(--margin-inline)));
   }
 

@@ -340,6 +340,10 @@
  *               --scroll-list-y (`auto` | `scroll`: a list scrolling in a box of its own, its bar there
  *               with nothing to scroll too) --scroll-list-width (a `scrollbar-width` in place of its
  *               thin one; any but `auto` turns a `::-webkit-scrollbar` styling off)
+ *               --scrollbar-kind (`native` | `drawn-if-unstylable`: in a browser with no
+ *               `::-webkit-scrollbar`, a bar drawn in HTML, scrollbars/drawnScrollbars.ts) and, for
+ *               that, --sbar-size --sbar-track --sbar-face --sbar-bevel
+ *               --sbar-{up,down,left,right}[-pressed|-disabled]
  *   ingest run  --sunken-bg --sunken-line --code-bg --code-text --text-soft --text-faint --line-faint
  *   type        --font-size-em (the sizes given in em) --font-scale-nested (the group table's levels)
  *               --font-size-clock --line-height-clock --line-height-display (the large figures)
