@@ -226,7 +226,7 @@ export function StackedExpensesChart({
             checked={chartStyle === "stacked_bar"}
             onChange={() => setChartStyle("stacked_bar")}
           />
-          {t("expenses.creditCard.chartStyleStacked")}
+          <span data-focus-label="">{t("expenses.creditCard.chartStyleStacked")}</span>
         </label>
         <label className="radio-pill">
           <input
@@ -235,7 +235,7 @@ export function StackedExpensesChart({
             checked={chartStyle === "line"}
             onChange={() => setChartStyle("line")}
           />
-          {t("expenses.creditCard.chartStyleLine")}
+          <span data-focus-label="">{t("expenses.creditCard.chartStyleLine")}</span>
         </label>
       </div>
     </div>

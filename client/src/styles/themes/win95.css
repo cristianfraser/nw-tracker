@@ -670,6 +670,126 @@
   box-shadow: 0 0 0 1px var(--w95-dark), var(--control-shadow-pressed);
 }
 
+/* The focus mark: the dotted rectangle, on any focus (`:focus`, so a clicked control keeps it until
+   focus moves), where the shared rules draw theirs on `:focus-visible` only. The contract's «focus»
+   entry (tokens.css) names what a site sets; every selector here starts at the theme's root. */
+:root[data-theme="win95"] {
+  --focus-inset-face: -4px;
+  --focus-inset-face-tight: -3px;
+  --focus-inset-outside: 1px;
+  --focus-outline-contrast: 1px dotted currentColor;
+}
+
+:root[data-theme="win95"] :focus {
+  outline: var(--focus-mark, var(--focus-outline));
+  outline-offset: var(--focus-inset, var(--focus-outline-offset));
+}
+
+/* Round a link's text, not through its letters. */
+:root[data-theme="win95"] a:focus {
+  outline-offset: var(--focus-inset, 0px);
+}
+
+/* Inside the bevel, on the faces that are not a module's own. */
+:root[data-theme="win95"] :is(.surface-controls__set > button, .flow-subnav a, .crfrsr-btn:not(.crfrsr-btn--link), .nav-drawer-tab, th:focus) {
+  --focus-inset: var(--focus-inset-face);
+}
+
+:root[data-theme="win95"] .crfrsr-btn.crfrsr-btn--icon {
+  --focus-inset: var(--focus-inset-face-tight);
+}
+
+/* Round a box or thumb with no label of its own, and a file input's button and name. */
+:root[data-theme="win95"] :is(input:is([type="checkbox"], [type="radio"], [type="range"], [type="file"]), button[data-disclosure]:empty) {
+  --focus-inset: 1px;
+}
+
+/* Inside a filled pill's black ring, which dots at its edge would sit on. */
+:root[data-theme="win95"] [data-fill]:focus {
+  --focus-inset: -2px;
+}
+
+/* A colour picker's thumb focuses a hidden input inside it. */
+:root[data-theme="win95"] [data-rac]:has(> input[type="range"]:focus) {
+  outline: var(--focus-outline);
+  outline-offset: 1px;
+}
+
+/* On navy and on a filled ground the dots take the text's colour, which contrasts there. */
+:root[data-theme="win95"] :is([data-lit], button[aria-current="true"], [data-fill], [data-level="3"], [data-level="4"], .value-treemap__tile, .value-treemap__header) {
+  --focus-mark: var(--focus-outline-contrast);
+}
+
+/* A list whose highlight is not the browser's focus (a command list, a combobox): the dots are on
+   the highlighted row. */
+:root[data-theme="win95"] :is(.crfrsr-command__item[data-selected="true"], [role="option"][data-focused], [role="menuitem"][data-focused]) {
+  outline: var(--focus-outline-contrast);
+  outline-offset: -1px;
+}
+
+/* A site's own focus rule that removes or replaces the outline, at this specificity or above. */
+:root[data-theme="win95"] :is(.value-treemap__tile, .value-treemap__header, [data-half]):focus {
+  outline: var(--focus-mark, var(--focus-outline));
+  outline-offset: -2px;
+}
+
+/* A picked calendar day is marked by an outline, which the dots replace: its ring moves to a shadow. */
+:root[data-theme="win95"] [data-level][aria-pressed="true"]:not([data-half]):focus {
+  box-shadow: 0 0 0 2px var(--w95-dark);
+}
+
+/* A label of its own (`[data-focus-label]`) takes the rectangle: a checkbox's or radio's text, a
+   link's name, and the name of the tree row whose +/− has focus. */
+:root[data-theme="win95"] :focus:has(> [data-focus-label]),
+:root[data-theme="win95"] label:has(> [data-focus-label]) > input:focus,
+:root[data-theme="win95"] [data-tree] button:focus:has(~ * > [data-focus-label]),
+:root[data-theme="win95"] button[data-disclosure]:focus:has(~ * > [data-focus-label]),
+:root[data-theme="win95"] button[data-disclosure]:focus:has(~ [data-focus-label]) {
+  outline: none;
+}
+
+:root[data-theme="win95"] :focus > [data-focus-label],
+:root[data-theme="win95"] [data-tree] button:focus ~ * > [data-focus-label],
+:root[data-theme="win95"] button[data-disclosure]:focus ~ * > [data-focus-label],
+:root[data-theme="win95"] button[data-disclosure]:focus ~ [data-focus-label] {
+  outline: var(--focus-mark, var(--focus-outline));
+  outline-offset: 0;
+}
+
+:root[data-theme="win95"] label:has(> input:focus) > [data-focus-label] {
+  outline: var(--focus-outline);
+  outline-offset: 1px;
+}
+
+/* A small filled pill (a picker's trigger, a link) has no room for dots between its ring and its
+   text: they go just outside, in the plain ink. A link's box is clipped, so there the pill's wrapper
+   draws them. */
+:root[data-theme="win95"] [data-fill][aria-haspopup]:focus {
+  --focus-mark: var(--focus-outline);
+  --focus-inset: 1px;
+}
+
+:root[data-theme="win95"] a:focus:has(> [data-fill]) {
+  outline: none;
+}
+
+:root[data-theme="win95"] :has(> a:focus > [data-fill]) {
+  outline: var(--focus-outline);
+  outline-offset: 1px;
+}
+
+/* A tile with no room for a name may be a few pixels: round it, or the dots collapse. */
+:root[data-theme="win95"] .value-treemap__tile--bare:focus {
+  outline-offset: 0px;
+}
+
+/* No mark: a text field shows its caret and a drop-down its navy value; a dialog, list or panel that
+   takes focus for its content draws none round itself. */
+:root[data-theme="win95"] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="color"]), textarea, select):focus,
+:root[data-theme="win95"] :is(dialog, [role="dialog"], [role="listbox"], [role="menu"], aside[tabindex="-1"], h2[tabindex="-1"]):focus {
+  outline: none;
+}
+
 /* A button does not inherit the root's 1px indent by itself. */
 :root[data-theme="win95"] button {
   text-indent: inherit;

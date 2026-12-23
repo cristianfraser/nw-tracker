@@ -378,7 +378,7 @@ export function DashboardPage() {
             checked={perfAreaMode === "total"}
             onChange={(e) => setPerfArea(e.target.checked ? "total" : "ytd")}
           />
-          {t("dashboard.sections.areaTotalToggle")}
+          <span data-focus-label="">{t("dashboard.sections.areaTotalToggle")}</span>
         </label>
         <label className="surface-controls__label">
           <input
@@ -386,7 +386,7 @@ export function DashboardPage() {
             checked={perfPct}
             onChange={(e) => setPerfPct(e.target.checked)}
           />
-          {t("dashboard.sections.percentToggle")}
+          <span data-focus-label="">{t("dashboard.sections.percentToggle")}</span>
         </label>
         {combosControls}
       </span>

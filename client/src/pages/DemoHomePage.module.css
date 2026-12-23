@@ -796,6 +796,7 @@
   box-shadow: var(--control-shadow);
   color: var(--control-text);
   font-size: var(--font-size-ui);
+  --focus-inset: var(--focus-inset-face);
 }
 
 .host[data-about="window"] :is(.cta, .ghost):active {

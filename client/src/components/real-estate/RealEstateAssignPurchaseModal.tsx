@@ -133,7 +133,7 @@ export function RealEstateAssignPurchaseModal({ place, open, onClose }: Props) {
             checked={onlyBills}
             onChange={(e) => setOnlyBills(e.target.checked)}
           />
-          {t("expenses.realEstate.onlyBillsToggle")}
+          <span data-focus-label="">{t("expenses.realEstate.onlyBillsToggle")}</span>
         </label>
         <label className="radio-pill" style={{ display: "flex", gap: "var(--space-3)", alignItems: "center" }}>
           <input
@@ -141,7 +141,7 @@ export function RealEstateAssignPurchaseModal({ place, open, onClose }: Props) {
             checked={billPreviousMonth}
             onChange={(e) => setBillPreviousMonth(e.target.checked)}
           />
-          {t("expenses.realEstate.billPreviousMonthToggle")}
+          <span data-focus-label="">{t("expenses.realEstate.billPreviousMonthToggle")}</span>
         </label>
         <div style={{ flex: 1, minWidth: "10rem" }}>
           <Input

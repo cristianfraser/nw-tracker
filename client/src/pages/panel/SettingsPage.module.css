@@ -83,6 +83,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   box-shadow: var(--tab-shadow, none);
+  --focus-inset: var(--focus-inset-face);
 }
 
 .style:hover {

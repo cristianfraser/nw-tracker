@@ -218,7 +218,7 @@ export function AddAccountForm({ netWorthRoot }: Props) {
             checked={draft.excludeFromGroupTotals}
             onChange={(e) => updateDraft({ excludeFromGroupTotals: e.target.checked })}
           />
-          <span>{t("panelAccounts.addAccount.excludeFromTotals")}</span>
+          <span data-focus-label="">{t("panelAccounts.addAccount.excludeFromTotals")}</span>
         </label>
       </div>
 

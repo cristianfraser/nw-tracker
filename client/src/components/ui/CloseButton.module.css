@@ -13,6 +13,7 @@ button.close {
   font-weight: 400;
   line-height: var(--line-height-1);
   box-shadow: var(--control-shadow, none);
+  --focus-inset: var(--focus-inset-face);
 }
 
 button.close:hover:not(:disabled),
@@ -25,5 +26,5 @@ button.close:focus-visible {
 button.close:focus-visible {
   outline: var(--focus-outline, 1px solid color-mix(in srgb, #fff 28%, transparent));
   outline-offset: var(--focus-outline-offset, -1px);
-  box-shadow: none;
+  box-shadow: var(--control-shadow, none);
 }

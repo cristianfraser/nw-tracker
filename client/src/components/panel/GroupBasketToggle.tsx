@@ -29,7 +29,7 @@ export function GroupBasketToggle({ slug, basket }: Props) {
           aria-label={t("panelAccounts.groupBasketToggle")}
           onChange={(e) => mutation.mutate(e.target.checked)}
         />
-        <span>{t("panelAccounts.colBasket")}</span>
+        <span data-focus-label="">{t("panelAccounts.colBasket")}</span>
       </label>
     </Tooltip>
   );

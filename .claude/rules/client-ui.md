@@ -116,6 +116,9 @@ paths:
 - Buttons shrink a little while pressed (`base.css`), except those with `aria-expanded`. A wide row button without it
   opts out with `scale: none`.
 - A transition that only serves `:hover` goes inside `@media (hover: hover) and (pointer: fine)`.
+- **A theme may mark any focus, a clicked control too** (win95; the «focus» entry and the hooks in `styles/tokens.css`):
+  a checkbox's or radio's label text goes in a `[data-focus-label]` element, never a bare text node, and a module rule
+  that draws a bevelled face or a selection fill sets `--focus-inset` / `--focus-mark`.
 
 ## Per-surface display controls
 

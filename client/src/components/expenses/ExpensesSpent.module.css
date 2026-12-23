@@ -30,6 +30,7 @@
   font: inherit;
   cursor: pointer;
   box-shadow: var(--tab-shadow, none);
+  --focus-inset: var(--focus-inset-face-tight);
 }
 
 .toggle:hover {
@@ -225,6 +226,7 @@ button.axisMonth:hover,
   font-size: var(--font-size-caption);
   cursor: pointer;
   box-shadow: var(--control-shadow, none);
+  --focus-inset: var(--focus-inset-face);
 }
 
 .pill:hover {
@@ -460,6 +462,7 @@ button.axisMonth:hover,
   font: inherit;
   cursor: pointer;
   box-shadow: var(--control-shadow, none);
+  --focus-inset: var(--focus-inset-face);
 }
 
 .stepButton:disabled {

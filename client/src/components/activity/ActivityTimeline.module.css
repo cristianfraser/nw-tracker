@@ -73,6 +73,7 @@
 .selected .button {
   background: var(--row-selected-bg, var(--selected-bg, var(--surface2)));
   color: var(--row-selected-text, var(--selected-text, inherit));
+  --focus-mark: var(--focus-outline-contrast);
 }
 
 .time {

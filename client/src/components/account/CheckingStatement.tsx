@@ -495,7 +495,7 @@ export function CheckingStatement({
           </span>
           <label className={styles.toggle}>
             <input type="checkbox" checked={hideOwn} onChange={(e) => setHideOwn(e.target.checked)} />
-            {t("accountDetail.checking.statement.hideOwn")}
+            <span data-focus-label="">{t("accountDetail.checking.statement.hideOwn")}</span>
           </label>
         </div>
       </div>

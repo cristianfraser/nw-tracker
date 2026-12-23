@@ -222,6 +222,7 @@
 }
 
 .plMode button.on {
+  --focus-inset: var(--focus-inset-outside);
   color: var(--tab-active-text, var(--control-text-active, var(--text)));
   border-bottom: 1px solid var(--selected-indicator, var(--accent));
   background: var(--tab-active-bg, var(--tab-bg, transparent));
@@ -806,6 +807,7 @@
   white-space: nowrap;
   cursor: pointer;
   box-shadow: var(--control-shadow, none);
+  --focus-inset: var(--focus-inset-face);
 }
 
 .benchSelect {

@@ -194,10 +194,12 @@ const BreakdownNodeRow = memo(function BreakdownNodeRow({
     <span className={styles.label}>{BLANK}</span>
   ) : node.to ? (
     <Link to={node.to} className={styles.labelLink}>
-      {node.label}
+      <span data-focus-label="">{node.label}</span>
     </Link>
   ) : (
-    <span className={styles.label}>{node.label}</span>
+    <span className={styles.label}>
+      <span data-focus-label="">{node.label}</span>
+    </span>
   );
 
   if (node.more && onOpenMore && !pending) {

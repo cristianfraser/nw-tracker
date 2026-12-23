@@ -220,7 +220,7 @@ export function AboutArchitecture({ titleId }: { titleId: string }) {
           {t("demo.about.howTitle")}
         </h2>
         <label className={styles.showAll}>
-          {t("demo.about.showDescriptions")}
+          <span data-focus-label="">{t("demo.about.showDescriptions")}</span>
           <input type="checkbox" role="switch" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
         </label>
       </div>

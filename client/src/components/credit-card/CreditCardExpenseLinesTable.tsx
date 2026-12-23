@@ -207,13 +207,13 @@ function ExpenseLineCategoryPicker({
               disabled={pending}
               onChange={(e) => persistUnique(e.target.checked)}
             />
-            {t("expenses.creditCard.categoryUniqueLabel")}
+            <span data-focus-label="">{t("expenses.creditCard.categoryUniqueLabel")}</span>
           </label>
           {link && !line.category_unique ? (
             <Tooltip content={t("expenses.creditCard.categorySpecificHint")}>
               <label className={styles.uniqueLabel}>
                 <input type="checkbox" checked={specific} disabled={pending} onChange={(e) => setSpecific(e.target.checked)} />
-                {t("expenses.creditCard.categorySpecificLabel", { link: link.label })}
+                <span data-focus-label="">{t("expenses.creditCard.categorySpecificLabel", { link: link.label })}</span>
               </label>
             </Tooltip>
           ) : null}
