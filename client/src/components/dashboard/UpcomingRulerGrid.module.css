@@ -255,3 +255,14 @@
   outline: var(--focus-outline, 1px dotted currentColor);
   outline-offset: 0;
 }
+
+/* The same while its list has no focus: grey, no rectangle, as the selected row (`styles/base.css`). */
+:global([data-pointer-feedback="select"] [data-select-list]:not(:focus-within)) .tick.lit {
+  outline: none;
+  background: var(--row-selected-inactive-bg);
+  color: var(--row-selected-inactive-text);
+}
+
+:global([data-pointer-feedback="select"] [data-select-list]:not(:focus-within)) .tick.lit .icon {
+  color: inherit;
+}
