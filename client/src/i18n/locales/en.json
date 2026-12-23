@@ -51,6 +51,8 @@
       "openDashboard": "Open the dashboard",
       "responsiveOnDesktop": "The app is responsive: every page has its own phone layout. Check it out on your phone too.",
       "responsiveOnMobile": "The app is responsive: every page has its own desktop layout. Check it out on your computer too.",
+      "previewTitle": "NW Tracker",
+      "previewFrame": "The live dashboard at phone width",
       "storyTitle": "The demo user's story",
       "storyTag": "(fictional data)",
       "story": {

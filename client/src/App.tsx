@@ -31,6 +31,8 @@ import { PrivacyPage } from "./pages/PrivacyPage";
 import { DemoHomePage } from "./pages/DemoHomePage";
 import { DASHBOARD_ALIAS_PATH, DEMO_BUILD, isAboutPathname } from "./dashboardPath";
 import { useDemoDashboardMovingIn } from "./demoTickerGate";
+import { IN_ABOUT_PREVIEW, reportAboutPreviewReady } from "./aboutPreviewFrame";
+import { DashboardStripReadyContext } from "./dashboardFold";
 import { DemoTour, DEMO_TOUR_ENABLED } from "./components/layout/DemoTour";
 import { lazyChunk, lazyComponent, useIdleChunkPrefetch } from "./lazyChunks";
 
@@ -91,6 +93,18 @@ const WealthPercentilePage = lazyPage(
 );
 const WatchlistPage = lazyPage(() => import("./pages/WatchlistPage"), "WatchlistPage");
 
+// What `/` and `/dashboard` show. Inside the About page's own preview there is no About page: the
+// dashboard alone, which says when its cards are real (aboutPreviewFrame.ts).
+const HOME_ELEMENT = IN_ABOUT_PREVIEW ? (
+  <DashboardStripReadyContext.Provider value={reportAboutPreviewReady}>
+    <DashboardPage />
+  </DashboardStripReadyContext.Provider>
+) : DEMO_BUILD ? (
+  <DemoHomePage />
+) : (
+  <DashboardPage />
+);
+
 export default function App() {
   return (
     <StableNavigateProvider>
@@ -147,7 +161,7 @@ function AppTree() {
           <AppSidebar />
         </MobileNavDrawer>
         {showTicker ? <MarketTickerPanel /> : null}
-        <MortgageUfReminderToast />
+        {IN_ABOUT_PREVIEW ? null : <MortgageUfReminderToast />}
         <DemoTour />
         <div className="layout-main">
           <div className="content">
@@ -159,8 +173,8 @@ function AppTree() {
           <Routes>
             {/* The demo's `/` (About) and `/dashboard` are one page that keeps the dashboard
                 mounted across both (DemoHomePage); elsewhere both addresses are the dashboard. */}
-            <Route path="/" element={DEMO_BUILD ? <DemoHomePage /> : <DashboardPage />} />
-            <Route path={DASHBOARD_ALIAS_PATH} element={DEMO_BUILD ? <DemoHomePage /> : <DashboardPage />} />
+            <Route path="/" element={HOME_ELEMENT} />
+            <Route path={DASHBOARD_ALIAS_PATH} element={HOME_ELEMENT} />
             <Route path="/inversiones/*" element={<GroupInfoPage />} />
             <Route path="/cash_eqs/*" element={<GroupInfoPage />} />
             <Route path="/real_estate" element={<RealEstateGroupPage />} />

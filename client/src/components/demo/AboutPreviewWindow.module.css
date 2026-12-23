@@ -1,0 +1,83 @@
+/* A child window of the theme's own, holding the dashboard live at a phone's width. Its height is
+   its slot's (DemoHomePage.module.css), so nothing moves when the preview arrives. */
+.window {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: var(--overlay-padding);
+  background: var(--overlay-bg);
+  box-shadow: var(--overlay-shadow);
+}
+
+.titleBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--overlay-title-padding);
+  background: var(--overlay-title-bg);
+  color: var(--overlay-title-text);
+  font-weight: 700;
+}
+
+.icon {
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.buttons {
+  display: flex;
+  flex: none;
+}
+
+.button {
+  display: grid;
+  place-items: center;
+  width: var(--close-w);
+  height: var(--close-h);
+  background: var(--control-bg);
+  box-shadow: var(--control-shadow);
+  color: var(--control-text);
+}
+
+.button:last-child {
+  margin-left: var(--space-1);
+}
+
+.button svg {
+  width: 9px;
+  height: 9px;
+  fill: currentcolor;
+}
+
+/* The sunken field: white until the dashboard is in it. */
+.field {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  min-height: 0;
+  margin-top: var(--space-1);
+  padding: 2px;
+  background: var(--sunken-bg);
+  box-shadow: var(--field-shadow);
+}
+
+.frame {
+  width: 100%;
+  max-width: var(--about-preview-frame-w);
+  height: 100%;
+  border: 0;
+}
+
+.pending {
+  visibility: hidden;
+}

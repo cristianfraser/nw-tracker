@@ -30,6 +30,7 @@ import {
 // load and swapped them when its chunk arrived (the sketch code ships with the first load anyway).
 import { VISIBLE_PANEL_SUBROUTES } from "../../pages/panel/panelSubroutes";
 import { DEMO_TOUR_ENABLED, startDemoTour } from "./DemoTour";
+import { IN_ABOUT_PREVIEW } from "../../aboutPreviewFrame";
 import { DASHBOARD_PATH, DEMO_BUILD } from "../../dashboardPath";
 import { cn } from "../../cn";
 import { SidebarDisplayControls } from "./SidebarDisplayControls";
@@ -609,7 +610,7 @@ export function AppSidebar() {
                 onPrefetchShape={onPrefetchShape}
               />
             </ul>
-            {DEMO_TOUR_ENABLED ? (
+            {DEMO_TOUR_ENABLED && !IN_ABOUT_PREVIEW ? (
               <div className={styles.demoLinks}>
                 <button type="button" className={styles.demoLink} onClick={startDemoTour}>
                   {t("demo.footer.tour")}

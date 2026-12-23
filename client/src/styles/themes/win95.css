@@ -455,7 +455,7 @@
   --chart-swatch-border: 1px solid #000;
   --chart-swatch-radius: 0;
   --chart-area-legend: rect;
-  /* The demo's About page: opaque panes, the preview in a sunken frame, pixel icons. */
+  /* The demo's About page: opaque panes, the dashboard framed in a window beside the text, pixel icons. */
   --about-layout: window;
   --icon-set: pixel;
   /* Docked against the app's sides, a raised grey window with a navy title strip (below). */

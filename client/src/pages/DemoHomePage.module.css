@@ -715,11 +715,11 @@
   }
 }
 
-/* The theme's `--about-layout: window`: every section an opaque pane and the preview a sunken frame
-   between the hero and the rest, at its real size. Nothing is posed, pinned, dimmed or see-through
-   (DemoHomePage holds the move still). Animations take no time rather than being removed: a removed
-   one starts again from its first frame when the theme changes back (the preview sank, faded and
-   rose again). */
+/* The theme's `--about-layout: window`: every section an opaque pane, the text beside a window that
+   holds the dashboard live at a phone's width (AboutPreviewWindow), and the mounted dashboard laid
+   out but out of sight. Nothing is posed, dimmed or see-through (DemoHomePage holds the move still).
+   Animations take no time rather than being removed: a removed one starts again from its first frame
+   when the theme changes back (the preview sank, faded and rose again). */
 .host[data-about="window"],
 :global([data-theme-scope="win95"][data-theme-scope]) {
   --about-line: var(--sunken-line);
@@ -727,6 +727,20 @@
   --about-fill: var(--card-bg);
   --about-fill-hover: var(--card-bg);
   --about-text-2: var(--text);
+}
+
+/* The framed preview's width is a phone's, plus the scrollbar a mouse gets inside it; its window's
+   height is a phone's (812px) with the frame round it. */
+.host[data-about="window"] {
+  --about-preview-frame-w: 375px;
+  --about-window-w: calc(var(--about-preview-frame-w) + 4px + 2 * var(--overlay-padding));
+  --about-window-h: 840px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .host[data-about="window"] {
+    --about-preview-frame-w: 391px;
+  }
 }
 
 .host[data-about="window"].modeAbout .text {
@@ -737,6 +751,8 @@
   display: flex;
   grid-column: 1 / -1;
   grid-row: 1;
+  align-self: start;
+  container-type: inline-size;
   width: auto;
   min-height: 0;
   padding: var(--space-8);
@@ -793,11 +809,19 @@
   margin-left: 0;
 }
 
-.host[data-about="window"].modeAbout .pin {
+.previewSlot {
   grid-column: 1 / -1;
   grid-row: 2;
-  position: static;
-  height: auto;
+  height: min(var(--about-window-h), 80svh);
+}
+
+/* The mounted dashboard: the content's width, so it is laid out as shown, but no height and unseen. */
+.host[data-about="window"].modeAbout .pin {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
 }
 
 .host[data-about="window"].modeAbout .frame {
@@ -805,10 +829,8 @@
      transform kept it. */
   contain: paint;
   height: var(--about-preview-height, 80svh);
-  padding: var(--space-2);
   border-radius: 0;
-  background: var(--bg);
-  box-shadow: var(--field-shadow);
+  box-shadow: none;
   transform: none;
   animation-duration: 0s;
   will-change: auto;
@@ -839,21 +861,33 @@
   color: var(--link);
 }
 
-/* Two columns of text where there is room: the pitch, then the story. */
+/* Two columns where there is room: the text, and the window pinned beside it at the window's own
+   height while the text scrolls. */
 @media (min-width: 880px) {
   .host[data-about="window"].modeAbout .intro {
-    display: block;
-    column-count: 2;
-    column-gap: var(--space-10);
+    margin-right: calc(var(--about-window-w) + var(--gutter));
   }
 
-  .host[data-about="window"] .intro > * {
-    margin-bottom: var(--space-7);
+  .host[data-about="window"] .previewSlot {
+    position: sticky;
+    top: var(--about-frame-top, 0px);
+    grid-row: 1;
+    justify-self: end;
+    align-self: start;
+    width: var(--about-window-w);
+    height: min(var(--about-window-h), 100dvh - var(--about-frame-top, 0px) - var(--margin-inline));
   }
 
-  .host[data-about="window"] .storyTitle {
-    break-before: column;
-    margin-top: 0;
+  .host[data-about="window"].modeAbout .how {
+    grid-row: 2;
+  }
+}
+
+/* A narrow text column: a story row's label stands over its fact. */
+@container (max-width: 24rem) {
+  .host[data-about="window"] .fact {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
   }
 }
 

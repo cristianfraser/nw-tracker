@@ -2,6 +2,7 @@ import { USAGE_PAGE_VIEW_PATH } from "nw-tracker-contracts/dto/apiConstants";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
+import { IN_ABOUT_PREVIEW } from "./aboutPreviewFrame";
 
 /**
  * Page-view beacon of the usage log (server: `usageLog.ts`, `POST /api/usage/page-view`): one
@@ -81,6 +82,8 @@ export function useUsagePageTiming(): void {
   // The effect posts a telemetry beacon at settle time; it reads no data into the page.
   // react-doctor-disable-next-line react-doctor/effect-needs-cleanup, react-doctor/no-fetch-in-effect
   useEffect(() => {
+    // The About page's framed preview is not a visit.
+    if (IN_ABOUT_PREVIEW) return;
     const initial = firstView.current;
     firstView.current = false;
     const t0 = initial ? 0 : performance.now();

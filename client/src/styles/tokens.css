@@ -382,8 +382,8 @@
  *   numbers     a trait, read by code (`numberTraits.ts`): --number-motion (`roll`: a changed figure's
  *               digits spin | `static`: instant swap, and the change flash is on or off with no fade)
  *   about page  (the hosted demo's `/`) traits, read by code: --about-layout (`overlay`: the preview
- *               posed and pinned behind the text | `window`: opaque panes and a framed preview, nothing
- *               moving) --icon-set (`line` | `pixel`: its feature icons, `assets/win95/icons/`)
+ *               posed and pinned behind the text | `window`: opaque panes, the text beside a window
+ *               with the dashboard framed at a phone's width, nothing moving) --icon-set (`line` | `pixel`: its feature icons, `assets/win95/icons/`)
  *   dialogs     traits, read by code (`modalBehaviour.ts`), of a `ModalDrawer` with a title:
  *               --modal-outside-click (`close` | `flash`: a backdrop click is swallowed, the title
  *               bar blinks to --overlay-title-bg-inactive and the backdrop turns once, for one

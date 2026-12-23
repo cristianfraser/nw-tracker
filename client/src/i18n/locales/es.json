@@ -51,6 +51,8 @@
       "openDashboard": "Abrir el dashboard",
       "responsiveOnDesktop": "La app es responsive: cada página tiene su propio diseño para el teléfono. Mírala también en tu celular.",
       "responsiveOnMobile": "La app es responsive: cada página tiene también su propio diseño de escritorio. Mírala también en tu computador.",
+      "previewTitle": "NW Tracker",
+      "previewFrame": "El dashboard en vivo, con el ancho de un teléfono",
       "storyTitle": "La historia del usuario de la demo",
       "storyTag": "(datos ficticios)",
       "story": {

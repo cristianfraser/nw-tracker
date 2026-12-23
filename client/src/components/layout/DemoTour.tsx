@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Trans } from "react-i18next";
 import { useTranslation } from "../../i18n";
 import { aboutTraits } from "../../aboutTraits";
+import { IN_ABOUT_PREVIEW } from "../../aboutPreviewFrame";
 import { TryTheme } from "../demo/TryTheme";
 import { cn } from "../../cn";
 import styles from "./DemoTour.module.css";
@@ -185,7 +186,7 @@ function useStepTargets(targets: readonly TourTarget[] | undefined, pathname: st
 }
 
 export function DemoTour() {
-  if (!DEMO_TOUR_ENABLED) return null;
+  if (!DEMO_TOUR_ENABLED || IN_ABOUT_PREVIEW) return null;
   return <DemoTourPopover />;
 }
 

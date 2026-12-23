@@ -126,6 +126,14 @@
         "en": "The app is responsive: every page has its own desktop layout. Check it out on your computer too.",
         "es": "La app es responsive: cada página tiene también su propio diseño de escritorio. Mírala también en tu computador."
       },
+      "previewTitle": {
+        "en": "NW Tracker",
+        "es": "NW Tracker"
+      },
+      "previewFrame": {
+        "en": "The live dashboard at phone width",
+        "es": "El dashboard en vivo, con el ancho de un teléfono"
+      },
       "storyTitle": {
         "en": "The demo user's story",
         "es": "La historia del usuario de la demo"

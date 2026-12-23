@@ -25,6 +25,7 @@ import { DEMO_REPO_URL } from "../components/layout/DemoTour";
 import { AboutArchitecture } from "../components/demo/AboutArchitecture";
 import { AboutFeatures } from "../components/demo/AboutFeatures";
 import { TryTheme } from "../components/demo/TryTheme";
+import { AboutPreviewWindow } from "../components/demo/AboutPreviewWindow";
 import { setDemoDashboardMovingIn } from "../demoTickerGate";
 import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
 import { prefetchDashboardTopStrip, useMarketTicker } from "../queries/hooks";
@@ -188,6 +189,10 @@ function inertWhen(off: boolean): HTMLAttributes<HTMLElement> {
  * The hosted demo's `/` (About) and `/dashboard`, as one page: the dashboard stays mounted for
  * both, drawn small and tilted beside the About text on `/` and in place on `/dashboard`. Going
  * from one to the other is a CSS transition on the same instance, so nothing reloads.
+ *
+ * In a window layout (`--about-layout`) About shows a window with the dashboard framed at a phone's
+ * width (AboutPreviewWindow) instead; the mounted dashboard stays laid out but out of sight, so
+ * `/dashboard` and a theme switch are complete at once.
  */
 export function DemoHomePage() {
   const { t } = useTranslation();
@@ -482,6 +487,13 @@ export function DemoHomePage() {
             </ul>
           </details>
         </section>
+
+        {/* A window layout's preview: beside the text, or under it on a narrow page. */}
+        {inWindows && shownAbout ? (
+          <div className={styles.previewSlot} {...inertWhen(!about)}>
+            <AboutPreviewWindow />
+          </div>
+        ) : null}
 
         {/* Under the hero, across the page: it scrolls over the pinned preview. */}
         <section className={styles.how} aria-labelledby="demo-about-what" {...inertWhen(!about)}>
