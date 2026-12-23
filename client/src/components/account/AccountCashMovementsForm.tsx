@@ -38,11 +38,11 @@ export function AccountCashMovementsForm({ accountId, currency }: Props) {
       }
       return bodies.length;
     },
-    onSuccess: async (count) => {
+    onSuccess: (count) => {
       setMovements([]);
       setFormError(null);
       setLastSavedCount(count);
-      await invalidateResources(queryClient, resources.accountMovements(accountId));
+      void invalidateResources(queryClient, resources.accountMovements(accountId));
     },
     onError: (err: Error) => {
       setFormError(err.message);

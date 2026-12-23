@@ -67,6 +67,8 @@ describe("cardRefundCandidates", () => {
   it("suggests the one same-merchant candidate, and none when two fit", () => {
     const [suggested] = withCardRefundLinks(lines, new Map()).filter((l) => l.statement_line_id === 9);
     expect(suggested!.refund_suggestion).toMatchObject({ line_id: 1, purchase_date: "2026-05-10", amount: { value: 50_000, currency: "clp" } });
+    const purchase = lines.find((l) => l.statement_line_id === 1)!;
+    expect(suggested!.refund_suggestion).toMatchObject({ purchase_key: purchase.purchase_key, category_slug: purchase.category_slug });
     const twice = withLineMoney([...lines, line({ statement_line_id: 7, purchase_on: "2026-05-25", amount_clp: 40_000 })]);
     const [none] = withCardRefundLinks(twice, new Map()).filter((l) => l.statement_line_id === 9);
     expect(none!.refund_suggestion).toBeUndefined();

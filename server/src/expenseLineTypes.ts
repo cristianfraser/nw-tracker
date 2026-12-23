@@ -342,6 +342,8 @@ export type FlowCcExpenseLineRow = {
    */
   refund_suggestion?: {
     line_id: number;
+    purchase_key: string;
+    category_slug: string;
     purchase_date: string;
     amount: Money;
     merchant: string | null;

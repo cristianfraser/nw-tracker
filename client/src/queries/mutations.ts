@@ -9,6 +9,7 @@ import type {
   FlowCcExpenseLineSource,
   AccountDetailBundleResponse,
   CcExpenseBigGroupDto,
+  RefundablePurchase,
 } from "../types";
 import {
   expenseLineMatchesCategoryPatch,
@@ -16,7 +17,7 @@ import {
   expenseLineMatchesPurchaseBigGroupPatch,
 } from "../ccExpenseLineBuckets";
 import type { DashboardBundle } from "./fetchers";
-import { queryKeys } from "./keys";
+import { queryKeys, spentLinesModeOfKey } from "./keys";
 import { invalidateResources, resources } from "./resources";
 
 /** Any cached payload carrying expense lines (every `GET /api/flows/expenses/lines` selector). */
@@ -202,6 +203,73 @@ export function applyCcExpenseLineCategoryPatchFromServer<T extends WithLines>(
       };
     }),
   };
+}
+
+/** A purchase's cuotas changed from one of its rows: by its card line, or a plan's by its id. */
+export type LineCuotasPatch = { accountId: number; cuotas_totales: number | null } & ({ lineId: number } | { purchaseId: number });
+
+/**
+ * A new cuota count on the rows that show the purchase whole: its price and day stay, so the row
+ * reads at once as the server will send it. A row per cuota waits for the server, which splits the
+ * price and dates each cuota; so does a one-charge row, unless its list shows purchases whole
+ * (`wholePrices`), where converting it keeps it in place.
+ */
+export function applyLineCuotasPatch(
+  lines: FlowCcExpenseLineRow[],
+  vars: LineCuotasPatch,
+  opts: { wholePrices: boolean }
+): FlowCcExpenseLineRow[] {
+  const count = vars.cuotas_totales;
+  return lines.map((ln) => {
+    if (ln.source !== "cc" || ln.account_id !== vars.accountId) return ln;
+    if ("lineId" in vars ? ln.statement_line_id !== vars.lineId : ln.installment_purchase_id !== vars.purchaseId) return ln;
+    if (ln.line_role === "installment_purchase_total") {
+      if (count != null) return { ...ln, nro_cuota_total: count };
+      // A plan typed by hand has no card line to go back to.
+      if (ln.statement_line_id <= 0) return ln;
+      const { installment_purchase_id: _plan, installment_source: _source, ...charge } = ln;
+      return {
+        ...charge,
+        line_role: "purchase",
+        installment_flag: 0,
+        nro_cuota_current: 0,
+        nro_cuota_total: 0,
+        installment_total: null,
+        can_edit_installment: false,
+        can_make_installment: true,
+      };
+    }
+    if (count == null || !opts.wholePrices || ln.can_make_installment !== true) return ln;
+    return {
+      ...ln,
+      line_role: "installment_purchase_total",
+      installment_flag: 1,
+      nro_cuota_current: null,
+      nro_cuota_total: count,
+      installment_total: ln.billing_value ?? null,
+      installment_source: "manual",
+      can_edit_installment: true,
+      can_make_installment: false,
+      can_edit_pieces: false,
+      can_delete: false,
+    };
+  });
+}
+
+/** {@link applyLineCuotasPatch} on every cached list. */
+async function patchLineCuotas(queryClient: QueryClient, vars: LineCuotasPatch): Promise<QueriesSnapshot> {
+  const patch = (wholePrices: boolean) => (lines: FlowCcExpenseLineRow[]) => applyLineCuotasPatch(lines, vars, { wholePrices });
+  const spentLines = (mode: "split" | "total"): QueryFilters => ({
+    ...SPENT_LINE_QUERIES,
+    predicate: (q) => spentLinesModeOfKey(q.queryKey) === mode,
+  });
+  const [flat, split, total, home] = await Promise.all([
+    patchQueries<WithLines>(queryClient, [LINE_QUERIES], patchFlat(patch(false))),
+    patchQueries<WithDayLines>(queryClient, [spentLines("split")], patchByDay(patch(false))),
+    patchQueries<WithDayLines>(queryClient, [spentLines("total")], patchByDay(patch(true))),
+    patchQueries<DashboardBundle>(queryClient, [HOME_BUNDLE_QUERIES], patchHomeRows(patch(true))),
+  ]);
+  return [...flat, ...split, ...total, ...home];
 }
 
 /** A card write: its account page, the expense lines and the deposits. */
@@ -498,6 +566,8 @@ export function useDeleteCcPurchaseMutation(opts: { accountId: number }) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (purchaseId: number) => api.deleteCcPurchase(opts.accountId, purchaseId),
+    onMutate: (purchaseId) => patchLineCuotas(queryClient, { accountId: opts.accountId, purchaseId, cuotas_totales: null }),
+    onError: (_err, _vars, previous) => restoreQueries(queryClient, previous),
     onSettled: () => {
       void invalidateResources(queryClient, ...cardWriteResources(opts.accountId));
     },
@@ -510,6 +580,8 @@ export function useUpdateCcPurchaseCuotasMutation(opts: { accountId: number }) {
   return useMutation({
     mutationFn: ({ purchaseId, cuotas_totales }: { purchaseId: number; cuotas_totales: number }) =>
       api.updateCcPurchaseCuotas(opts.accountId, purchaseId, cuotas_totales),
+    onMutate: (vars) => patchLineCuotas(queryClient, { accountId: opts.accountId, ...vars }),
+    onError: (_err, _vars, previous) => restoreQueries(queryClient, previous),
     onSettled: () => {
       void invalidateResources(queryClient, ...cardWriteResources(opts.accountId));
     },
@@ -547,11 +619,17 @@ export function useUndoCcAnnulledPurchaseMutation(opts: { accountId: number }) {
   });
 }
 
-export function useSetStatementLineCuotasMutation(opts: { accountId: number }) {
+/** `onError` reports to the row: the instant update can take away the control that asked. */
+export function useSetStatementLineCuotasMutation(opts: { accountId: number; onError: (err: Error) => void }) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ lineId, cuotas_totales }: { lineId: number; cuotas_totales: number | null }) =>
       api.setStatementLineCuotas(opts.accountId, lineId, cuotas_totales),
+    onMutate: (vars) => patchLineCuotas(queryClient, { accountId: opts.accountId, ...vars }),
+    onError: (err, _vars, previous) => {
+      restoreQueries(queryClient, previous);
+      opts.onError(err);
+    },
     onSettled: () => {
       void invalidateResources(queryClient, ...cardWriteResources(opts.accountId));
     },
@@ -796,14 +874,39 @@ export function useDeleteManualExpenseMutation() {
   });
 }
 
+export type LinkCardRefundVars = { account_id: number; line_id: number; purchase: RefundablePurchase };
+
+/** The credit as its purchase's refund, from what the picker already shows of the purchase (its receipt comes later). */
+export function applyCardRefundLinkPatch(lines: FlowCcExpenseLineRow[], vars: LinkCardRefundVars): FlowCcExpenseLineRow[] {
+  const { line_id, purchase_key, purchase_date, name, category_slug } = vars.purchase;
+  return lines.map((ln) => {
+    if (ln.source !== "cc" || ln.account_id !== vars.account_id || ln.statement_line_id !== vars.line_id) return ln;
+    const { refund_suggestion: _asked, refund_link_broken: _broken, ...credit } = ln;
+    const takesCategory = ln.category_slug === "unclassified" && category_slug !== "unclassified";
+    return {
+      ...credit,
+      refund_of: { line_id, purchase_key, purchase_date, manual: true },
+      ...(name.kind === "refund_of" ? {} : { name: { kind: "refund_of" as const, purchase: name } }),
+      ...(takesCategory ? { category_slug, category_unique: true } : {}),
+    };
+  });
+}
+
 /**
  * A card credit names the purchase it refunds, or names none again: the refund's name, its
  * category (it takes the purchase's while «sin categoría») and every total built on the lines move.
+ * `onError` reports to the row: the instant update can take away the control that asked.
  */
-export function useLinkCardRefundMutation() {
+export function useLinkCardRefundMutation(opts: { onError: (err: Error) => void }) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (vars: FlowsReq.RefundLinkPut) => api.linkCardRefund(vars),
+    mutationFn: (vars: LinkCardRefundVars) =>
+      api.linkCardRefund({ account_id: vars.account_id, line_id: vars.line_id, purchase_line_id: vars.purchase.line_id }),
+    onMutate: (vars) => patchLineLists(queryClient, (lines) => applyCardRefundLinkPatch(lines, vars)),
+    onError: (err, _vars, previous) => {
+      restoreQueries(queryClient, previous);
+      opts.onError(err);
+    },
     onSettled: () => {
       void invalidateResources(queryClient, resources.expenseLines());
     },

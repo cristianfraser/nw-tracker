@@ -203,7 +203,7 @@ export function MortgagePaymentForm({
       if (!previewBody) throw new Error(inputError ?? t("accountDetail.mortgagePayment.invalid"));
       return api.commitMortgagePayment(accountId, previewBody);
     },
-    onSuccess: async () => {
+    onSuccess: () => {
       setFormError(null);
       setSaved(true);
       setOccurredOn("");
@@ -213,7 +213,7 @@ export function MortgagePaymentForm({
       setAmortExtClp("");
       setCreditoRestanteUf("");
       setPreview(null);
-      await invalidateResources(
+      void invalidateResources(
         queryClient,
         resources.accountPage(accountId),
         resources.dashboardAndNav(),

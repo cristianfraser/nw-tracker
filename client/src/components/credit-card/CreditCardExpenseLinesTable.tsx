@@ -12,6 +12,7 @@ import type {
   CcExpenseBigGroupDto,
   CcExpenseCategoryDto,
   FlowCcExpenseLineRow,
+  RefundablePurchase,
   LatestMovementCreditKind,
   LatestMovementDirection,
 } from "../../types";
@@ -416,8 +417,10 @@ function LineAmount({ line, direction }: { line: FlowCcExpenseLineRow; direction
   );
 }
 
+type ActionError = { error: string | null; onError: (err: unknown) => void; clear: () => void };
+
 /** A failed row action's message, kept beside the control that ran it (cleared by the next try). */
-function useActionError() {
+function useActionError(): ActionError {
   const [error, setError] = useState<string | null>(null);
   const onError = useCallback((err: unknown) => setError(err instanceof Error ? err.message : String(err)), []);
   const clear = useCallback(() => setError(null), []);
@@ -602,20 +605,19 @@ function UndoAnnulmentButton({ line, annulId }: { line: FlowCcExpenseLineRow; an
  * …/cc-statement-lines/:lineId/cuotas`): a plain line asks for the count; a line converted to cuotas
  * (its plan's row) shows its count to change, and «Quitar cuotas» turns it back into one charge.
  */
-function LineCuotasControl({ line, onCancel }: { line: FlowCcExpenseLineRow; onCancel?: () => void }) {
+function LineCuotasControl({ line, failure, onCancel }: { line: FlowCcExpenseLineRow; failure: ActionError; onCancel?: () => void }) {
   const { t } = useTranslation();
-  const set = useSetStatementLineCuotasMutation({ accountId: line.account_id });
+  const set = useSetStatementLineCuotasMutation({ accountId: line.account_id, onError: failure.onError });
   const current = line.can_edit_installment === true ? (line.nro_cuota_total ?? null) : null;
   const [value, setValue] = useState(current != null ? String(current) : "");
   const [confirming, setConfirming] = useState(false);
-  const failure = useActionError();
   const parsed = parseNumberInput(value);
   const count = parsed.ok ? parsed.value : null;
   const valid = count != null && Number.isInteger(count) && count >= 2 && count !== current;
   const submit = () => {
     if (!valid || count == null) return;
     failure.clear();
-    set.mutate({ lineId: line.statement_line_id, cuotas_totales: count }, { onError: failure.onError });
+    set.mutate({ lineId: line.statement_line_id, cuotas_totales: count });
   };
   return (
     <div className={styles.toolForm}>
@@ -668,7 +670,7 @@ function LineCuotasControl({ line, onCancel }: { line: FlowCcExpenseLineRow; onC
           onConfirm={() =>
             set.mutate(
               { lineId: line.statement_line_id, cuotas_totales: null },
-              { onSuccess: () => setConfirming(false), onError: failure.onError }
+              { onSuccess: () => setConfirming(false) }
             )
           }
           onCancel={() => setConfirming(false)}
@@ -750,26 +752,26 @@ function PlanCuotasControls({ line }: { line: FlowCcExpenseLineRow }) {
  * credit the user linked shows its purchase's day and may be unlinked. The server decides what it
  * may do (`can_link_refund`).
  */
-function RefundLinkControl({ line }: { line: FlowCcExpenseLineRow }) {
+function RefundLinkControl({ line, failure }: { line: FlowCcExpenseLineRow; failure: ActionError }) {
   const { t } = useTranslation();
   const { displayUnit } = useDisplayPreferences();
   const [open, setOpen] = useState(false);
-  const link = useLinkCardRefundMutation();
+  const link = useLinkCardRefundMutation({ onError: failure.onError });
   const unlink = useUnlinkCardRefundMutation();
   // Held across a unit switch while open (dimmed, in its own unit).
   const candidates = useHeldCardRefundCandidates("expenseRow.refundCandidates", displayUnit, line.account_id, line.statement_line_id, open);
   const busy = link.isPending || unlink.isPending;
-  const { error: failureText, onError, clear } = useActionError();
+  const { error: failureText, onError, clear } = failure;
   const failureNode = failureText ? (
     <p className="error" role="alert">
       {failureText}
     </p>
   ) : null;
-  const linkTo = (purchaseLineId: number) => {
+  const linkTo = (purchase: RefundablePurchase) => {
     clear();
     link.mutate(
-      { account_id: line.account_id, line_id: line.statement_line_id, purchase_line_id: purchaseLineId },
-      { onSuccess: () => setOpen(false), onError }
+      { account_id: line.account_id, line_id: line.statement_line_id, purchase },
+      { onSuccess: () => setOpen(false) }
     );
   };
 
@@ -822,7 +824,7 @@ function RefundLinkControl({ line }: { line: FlowCcExpenseLineRow }) {
               <span className="mono">
                 <MoneyAmount money={{ amount: suggestion.amount, converted: null }} />
               </span>
-              <Button size="sm" disabled={busy} onClick={() => linkTo(suggestion.line_id)}>
+              <Button size="sm" disabled={busy} onClick={() => linkTo(suggestion)}>
                 {t("expenses.creditCard.lineRow.refund.confirm")}
               </Button>
             </>
@@ -848,7 +850,7 @@ function RefundLinkControl({ line }: { line: FlowCcExpenseLineRow }) {
                         type="button"
                         className={cn(styles.refundCandidate, c.merchant_match && styles.refundCandidateMatch)}
                         disabled={busy}
-                        onClick={() => linkTo(c.line_id)}
+                        onClick={() => linkTo(c)}
                       >
                         <span className="mono muted">{c.purchase_date}</span>
                         <span className={styles.refundCandidateName}>{shownNameText(c.name)}</span>
@@ -911,6 +913,9 @@ function ExpenseLineRow({
   const originLabel = useExpenseOriginLabel();
   // The one tool of the panel whose controls are open under the toolbar.
   const [openTool, setOpenTool] = useState<"group" | "cuotas" | "refund" | "annul" | null>(null);
+  // Kept by the row: an instant update can take away the control that asked, and a failure brings it back.
+  const cuotasFailure = useActionError();
+  const refundFailure = useActionError();
   const toggleTool = (tool: NonNullable<typeof openTool>) => setOpenTool((cur) => (cur === tool ? null : tool));
   // A payslip deduction's category is the deduction's own: no picker, no bulk select, no group.
   const fixedCategory = ln.source === "payslip";
@@ -1062,14 +1067,14 @@ function ExpenseLineRow({
           {/* What waits on the user comes first. */}
           {refundAsks ? (
             <div className={styles.panelAsk}>
-              <RefundLinkControl line={ln} />
+              <RefundLinkControl line={ln} failure={refundFailure} />
             </div>
           ) : null}
           {ln.cuota_purchase_kind && canMakeInstallment ? (
             <div className={cn(styles.panelAsk, styles.panelBadges)}>
               <Pill size="small" label={t("expenses.creditCard.cuotaPurchasePendingBadge")} backgroundColor="#92400e" />
               <span className="muted">{t(`expenses.creditCard.cuotaPurchasePendingHint.${ln.cuota_purchase_kind}`)}</span>
-              <LineCuotasControl line={ln} />
+              <LineCuotasControl line={ln} failure={cuotasFailure} />
             </div>
           ) : null}
           {branchChoices ? (
@@ -1159,13 +1164,13 @@ function ExpenseLineRow({
               {canEditInstallment && ln.statement_line_id < 0 ? (
                 <PlanCuotasControls line={ln} />
               ) : (
-                <LineCuotasControl line={ln} onCancel={() => setOpenTool(null)} />
+                <LineCuotasControl line={ln} failure={cuotasFailure} onCancel={() => setOpenTool(null)} />
               )}
             </div>
           ) : null}
           {openTool === "refund" && refundTool ? (
             <div className={styles.drawer}>
-              <RefundLinkControl line={ln} />
+              <RefundLinkControl line={ln} failure={refundFailure} />
             </div>
           ) : null}
           {openTool === "annul" && canAnnul ? (
@@ -1173,7 +1178,7 @@ function ExpenseLineRow({
               <AnnulPurchaseControl line={ln} onCancel={() => setOpenTool(null)} />
             </div>
           ) : null}
-          {refundLinked ? <RefundLinkControl line={ln} /> : null}
+          {refundLinked ? <RefundLinkControl line={ln} failure={refundFailure} /> : null}
           {linkLabel ? <ExpenseVendorPanelLink linkLabel={linkLabel} /> : null}
           <p className={styles.panelFacts}>
             <Joined parts={facts} />
