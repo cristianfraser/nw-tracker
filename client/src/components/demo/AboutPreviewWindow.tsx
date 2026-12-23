@@ -67,6 +67,7 @@ export function AboutPreviewWindow() {
           <button
             type="button"
             className={styles.button}
+            data-track="about-maximize"
             aria-label={t("demo.about.openDashboard")}
             onClick={() => navigate(DASHBOARD_ALIAS_PATH)}
           >

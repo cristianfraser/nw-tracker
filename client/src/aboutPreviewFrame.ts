@@ -3,7 +3,7 @@
  * `/dashboard` at a phone's width, so the app's own width queries give the phone layout. The frame
  * is known by its `window.name`, which stays across the navigations inside it. A framed app leaves
  * out what belongs to a visit: the demo tour, the About page (a preview inside the preview), the
- * mortgage reminder, the dev panel and the page-view reports (`index.html` repeats the name for its own).
+ * mortgage reminder, the dev panel, the click log and the page-view reports (`index.html` repeats the name for its own).
  */
 export const ABOUT_PREVIEW_FRAME_NAME = "nw-about-preview";
 
