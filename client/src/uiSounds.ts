@@ -4,7 +4,12 @@
  * `AudioContext` is made, under a theme without sounds, with the preference off, in a framed copy
  * of the app, or before a user gesture (what happens then is dropped, never queued); a hidden
  * document is silent. The listeners are in `uiSoundListeners.ts`.
+ *
+ * The one frame that is heard is the About page's preview (`aboutPreviewFrame.ts`): it has no
+ * engine of its own and asks the one of the page around it, so there is one context, preference
+ * and limiter. It is heard only answering its own input.
  */
+import { IN_ABOUT_PREVIEW } from "./aboutPreviewFrame";
 import { oneOf, themeStore } from "./themeTraits";
 import { PATCHES, SCHEME_PATCHES, UI_SOUND_SCHEMES, type Patch, type PatchName, type UiSoundEvent, type UiSoundScheme } from "./uiSoundPatches";
 import { ceilingCurve, drawPatch } from "./uiSoundRender";
@@ -237,14 +242,38 @@ export function setUiSoundsEnabled(on: boolean): void {
   preference = on;
 }
 
-const engine = createUiSoundEngine({
-  scheme: readScheme.get,
-  enabled: () => preference,
-  hidden: () => document.hidden,
-  framed: () => window.self !== window.top,
-  activating: () => navigator.userActivation?.isActive ?? true,
-  now: () => performance.now(),
-});
+export type UiSoundEngine = ReturnType<typeof createUiSoundEngine>;
+
+declare global {
+  interface Window {
+    /** The top document's engine, which the About preview's frame plays through. */
+    nwUiSoundEngine?: UiSoundEngine;
+  }
+}
+
+/**
+ * The page's engine as the framed preview uses it: what nobody's input asks for (`UNASKED`) and the
+ * theme's greeting stay the page's to say, or each would be heard from both documents.
+ */
+export function previewUiSoundEngine(page: UiSoundEngine): UiSoundEngine {
+  return {
+    ...page,
+    play: (event, options) => !UNASKED.has(event) && event !== "theme-on" && page.play(event, options),
+  };
+}
+
+const pageEngine = IN_ABOUT_PREVIEW ? window.parent.nwUiSoundEngine : undefined;
+const engine = pageEngine
+  ? previewUiSoundEngine(pageEngine)
+  : createUiSoundEngine({
+      scheme: readScheme.get,
+      enabled: () => preference,
+      hidden: () => document.hidden,
+      framed: () => window.self !== window.top,
+      activating: () => navigator.userActivation?.isActive ?? true,
+      now: () => performance.now(),
+    });
+if (typeof window !== "undefined" && window.self === window.top) window.nwUiSoundEngine = engine;
 
 /** A sound is decoration: what fails in it is logged, and never replaces what called it. */
 export function quietly<T>(run: () => T, otherwise: T, what = ""): T {

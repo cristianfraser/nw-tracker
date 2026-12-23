@@ -5,7 +5,7 @@ import { arrivalsAreNews } from "./rowArrivalAnimation";
 import { checkSound, expanderSound, pressedSound, isButtonPress, isCurrentPageHref, isPlainPress, unreadRose } from "./uiSoundListeners";
 import { PATCHES, patchDuration, type UiSoundScheme } from "./uiSoundPatches";
 import { ceilingCurve, schedulePatch } from "./uiSoundRender";
-import { createRateLimiter, createUiSoundEngine, quietly } from "./uiSounds";
+import { createRateLimiter, createUiSoundEngine, previewUiSoundEngine, quietly } from "./uiSounds";
 import { UI_SOUNDS_LS_KEY } from "./uiSoundsPreference";
 
 /** A context that records what is built: how often one was made, and each source's start time. */
@@ -201,6 +201,20 @@ describe("the engine", () => {
     await settle();
     const frames = Math.ceil((patchDuration(PATCHES.link) + 0.02) * 48000);
     expect(e.log.played).toMatchObject([{ drawn: frames }]);
+  });
+});
+
+describe("the About preview's frame, on the page's engine", () => {
+  it("is heard answering its input, and never for what nobody asked or for the theme's greeting", async () => {
+    const page = engine();
+    const preview = previewUiSoundEngine(page);
+    expect(preview.play("link-press", { gesture: true })).toBe(true);
+    for (const event of ["rows-arrived", "notification", "error", "theme-on"] as const) {
+      expect(preview.play(event, { gesture: true }), event).toBe(false);
+    }
+    await settle();
+    expect(page.log.played).toHaveLength(1);
+    expect(page.log.made).toBe(1);
   });
 });
 
