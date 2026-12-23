@@ -92,7 +92,7 @@ export function rowOf(el: Element): Element | null {
     else button ??= at;
   }
   const row = box ?? button;
-  if (row && detail && row !== detail && row.contains(detail)) return null;
+  if (row && detail && row.contains(detail)) return null;
   return row;
 }
 

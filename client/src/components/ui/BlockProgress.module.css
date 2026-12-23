@@ -1,0 +1,39 @@
+.pane,
+.window {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: max-content;
+  font-size: var(--font-size-caption);
+}
+
+.pane {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* Over a page with nothing drawn: no transform, so its letters stay on whole pixels. */
+.window {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  height: max-content;
+  margin: auto;
+  padding: var(--space-6);
+}
+
+/* 19 blocks of 10px, 2px inside the sunken field. */
+.track {
+  box-sizing: content-box;
+  width: 190px;
+  height: 14px;
+  padding: 2px;
+}
+
+.fill {
+  display: block;
+  width: 0;
+  height: 100%;
+}

@@ -29,7 +29,7 @@ const BUTTONS = [
   "button",
   "summary",
   "select",
-  ...["checkbox", "radio", "button", "submit", "reset"].map((type) => `input[type=${type}]`),
+  ...["checkbox", "radio", "button", "submit", "reset", "file"].map((type) => `input[type=${type}]`),
   ...["button", "tab", "switch", "radio", "checkbox", "option", "menuitem", "menuitemradio", "menuitemcheckbox"].map((role) => `[role=${role}]`),
 ].join(", ");
 /** The element a press or click on `target` acts on. */

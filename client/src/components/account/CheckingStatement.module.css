@@ -153,6 +153,16 @@
   margin-top: var(--space-2);
 }
 
+/* The search field and its name (shown by a theme that labels its fields); the wrapper draws nothing
+   otherwise. */
+.searchField {
+  display: contents;
+}
+
+.caption {
+  display: none;
+}
+
 .search {
   flex: 0 1 16rem;
   min-width: 10rem;

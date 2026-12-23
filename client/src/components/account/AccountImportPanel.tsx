@@ -4,6 +4,7 @@ import { formatCcExpenseLineAmount } from "../../format";
 import { formatImportDollars } from "../../formatNative";
 import { useTranslation } from "../../i18n";
 import { useAccountImportMutation } from "../../queries/hooks";
+import { FileField } from "../ui/FileField";
 import styles from "./AccountImportPanel.module.css";
 import { Button, Textarea } from "@crfrsr/ui";
 
@@ -314,9 +315,8 @@ export function AccountImportPanel({
             )}
             {slot.kind === "file" && (
               <>
-                <input
+                <FileField
                   key={inputKey}
-                  type="file"
                   aria-label={slot.label}
                   accept={slot.accept}
                   onChange={(e) => {
@@ -341,9 +341,8 @@ export function AccountImportPanel({
                 {slot.fields.map((field) => (
                   <label key={field.name} className={styles.fileLabel}>
                     {field.label}
-                    <input
+                    <FileField
                       key={inputKey}
-                      type="file"
                       accept={field.accept}
                       onChange={(e) => {
                         const f = e.target.files?.[0];

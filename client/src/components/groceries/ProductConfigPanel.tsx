@@ -12,6 +12,7 @@ import type {
   GroceryProductDetail,
   GroceryProductRow,
 } from "../../types/groceries";
+import { confirmBox } from "../ui/messageBox";
 
 export const GROCERY_BASE_UNITS: GroceryBaseUnit[] = ["un", "g", "kg", "ml", "l", "m"];
 
@@ -209,9 +210,8 @@ export function ProductConfigPanel({
     // The OPEN product survives; the selected one is absorbed into it and deleted.
     const source = mergeTargets.find((p) => p.id === Number(mergeTarget));
     if (!source) return;
-    const confirmed = window.confirm(
-      t("groceries.config.mergeConfirm", { source: source.name, target: detail.name })
-    );
+    const message = t("groceries.config.mergeConfirm", { source: source.name, target: detail.name });
+    const confirmed = await confirmBox({ title: t("messageBox.confirmMergeTitle"), message });
     if (!confirmed) return;
     setBusy(true);
     setNote(null);

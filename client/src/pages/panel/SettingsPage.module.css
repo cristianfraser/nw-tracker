@@ -123,3 +123,60 @@
     max-width: none;
   }
 }
+
+/* The property sheet (`--settings-form: property-sheet`): a group box per setting, its caption
+   breaking the etched frame; the sections below, each of which has its own heading, in one frame. */
+.boxes {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  max-width: 60rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  gap: var(--space-4) var(--space-6);
+  font-size: var(--font-size-ui);
+}
+
+.boxes > li {
+  display: grid;
+}
+
+.box,
+.sheetSection {
+  min-width: 0;
+  margin: 0;
+  border: var(--tile-border, 1px solid var(--border));
+  box-shadow: var(--tile-shadow, none);
+  padding: var(--tile-padding, var(--space-4));
+}
+
+/* The caption sits on the frame's top line: its own ground hides the etching's light line too. */
+.box > legend {
+  padding: 0 var(--space-1);
+  background: var(--bg);
+}
+
+.boxWhat {
+  margin: 0 0 var(--space-3);
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-7);
+}
+
+.option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  white-space: nowrap;
+}
+
+.sheetSection {
+  max-width: 60rem;
+}
+
+.sheetSection h2:first-child {
+  margin-top: 0;
+}

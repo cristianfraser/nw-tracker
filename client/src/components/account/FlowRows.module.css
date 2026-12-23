@@ -11,6 +11,7 @@
   display: grid;
   grid-template-columns: max-content max-content minmax(0, max-content) max-content minmax(8rem, 1fr);
   column-gap: var(--space-8);
+  --head-gap: var(--space-8);
   font-size: var(--font-size-prose);
   container-type: inline-size;
   padding: var(--list-padding, 0);

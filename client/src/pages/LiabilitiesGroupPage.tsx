@@ -12,6 +12,7 @@ import { emptyCcLedger } from "../placeholders/accountDetailPlaceholders";
 import { useHeldPortfolioGroupCcLanes, useHeldPortfolioGroupCcLedger, useSidebarNav } from "../queries/hooks";
 import { usePortfolioPageData } from "./usePortfolioPageData";
 import { DASHBOARD_PATH } from "../dashboardPath";
+import { LoadError } from "../components/ui/LoadError";
 
 /**
  * Pasivos › credit card (`/liabilities/credit-card`), shaped like a card's page
@@ -83,7 +84,7 @@ export function LiabilitiesGroupPage() {
   if (err) {
     return (
       <main>
-        <p className="error">{err}</p>
+        <LoadError error={error} title={title} />
       </main>
     );
   }

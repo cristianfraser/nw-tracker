@@ -10,6 +10,7 @@ import {
   useUpdateGenericUniqueMerchantMutation,
 } from "../../queries/hooks";
 import styles from "./GenericUniqueMerchantsPanel.module.css";
+import { confirmBox } from "../ui/messageBox";
 
 type Props = {
   merchants: ExpenseGenericUniqueMerchantRow[];
@@ -67,10 +68,9 @@ export function GenericUniqueMerchantsPanel({ merchants, loading }: Props) {
     );
   }
 
-  function onDelete(id: number, merchantKey: string) {
-    if (!window.confirm(t("importSync.genericUniqueMerchants.confirmDelete", { merchant: merchantKey }))) {
-      return;
-    }
+  async function onDelete(id: number, merchantKey: string) {
+    const message = t("importSync.genericUniqueMerchants.confirmDelete", { merchant: merchantKey });
+    if (!(await confirmBox({ title: t("messageBox.confirmDeleteTitle"), message }))) return;
     setFormError(null);
     deleteMutation.mutate(id, {
       onError: (err: Error) => setFormError(err.message),

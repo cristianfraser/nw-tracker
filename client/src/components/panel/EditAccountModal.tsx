@@ -8,6 +8,7 @@ import {
   listLeafPortfolioGroupBuckets,
 } from "../../panelAccounts/portfolioNavBuckets";
 import { ModalDrawer } from "../ui/ModalDrawer";
+import { useDialogButtonOrder } from "../ui/MessageActions";
 import type { AccountListRow, NavTreeNodeDto } from "../../types";
 import { Button } from "@crfrsr/ui";
 import { cn } from "../../cn";
@@ -52,25 +53,25 @@ export function EditAccountModal({ account, netWorthRoot, onClose }: Props) {
     onError: (err: Error) => setError(err.message),
   });
 
+  const okFirst = useDialogButtonOrder() === "ok-first";
+  const cancelButton = (
+    <Button variant="secondary" onClick={onClose} disabled={saveMutation.isPending}>
+      {t("common.cancel")}
+    </Button>
+  );
+  const saveButton = (
+    <Button data-default="" onClick={() => saveMutation.mutate()} disabled={!canSave || saveMutation.isPending}>
+      {saveMutation.isPending ? t("common.saving") : t("common.save")}
+    </Button>
+  );
+
   return (
     <ModalDrawer
       open
       onClose={onClose}
       title={t("panelAccounts.editModal.title", { id: account.id })}
       subtitle={account.name}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={saveMutation.isPending}>
-            {t("common.cancel")}
-          </Button>{" "}
-          <Button
-            onClick={() => saveMutation.mutate()}
-            disabled={!canSave || saveMutation.isPending}
-          >
-            {saveMutation.isPending ? t("common.saving") : t("common.save")}
-          </Button>
-        </>
-      }
+      footer={okFirst ? <div data-form-actions="">{saveButton}{cancelButton}</div> : <>{cancelButton}{" "}{saveButton}</>}
     >
       {error ? <p className="error">{error}</p> : null}
       <div className={cn(styles.form, styles.stacked)}>

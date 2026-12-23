@@ -118,6 +118,16 @@
   white-space: normal;
 }
 
+/* The search field and its name (shown by a theme that labels its fields); the wrapper draws nothing
+   otherwise. */
+.searchField {
+  display: contents;
+}
+
+.caption {
+  display: none;
+}
+
 .search {
   max-width: 22rem;
   margin-bottom: var(--space-4);

@@ -14,6 +14,7 @@ import { flowsPlBucketLabel, useTranslation } from "../i18n";
 import { useHeldFlowsPl } from "../queries/hooks";
 import { FLOWS_PL_BUCKET_SERIES } from "../components/flows/flowsPlBuckets";
 import type { FlowsPlBucketBlock } from "../types";
+import { LoadError } from "../components/ui/LoadError";
 
 /**
  * The breakdown's frame before the payload: the server's four buckets (`FLOWS_PL_BUCKETS`, the
@@ -77,7 +78,7 @@ export function FlowsPlPage() {
   }, [chartGranularity, data, timeRange]);
 
   if (err) {
-    return <p className="error">{err}</p>;
+    return <LoadError error={error} />;
   }
 
   return (

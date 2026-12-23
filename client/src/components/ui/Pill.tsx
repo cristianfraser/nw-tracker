@@ -100,8 +100,12 @@ export function Pill({
     ...(textColor ? { color: textColor } : null),
   };
 
+  // A fill that is the data's own colour, not a theme surface: what a theme may keep as a swatch.
+  const dataColoured = ownFill != null && !ownFill.includes("--surface2");
+
   return (
     <span
+      data-swatch={dataColoured ? "" : undefined}
       {...rest}
       ref={ref}
       className={cn(
@@ -115,6 +119,7 @@ export function Pill({
       )}
       style={baseStyle}
       data-fill={ownFill ? "" : undefined}
+      data-pill=""
       // Stays a <span> (pills render inside links/labels where <button> nesting is invalid),
       // so clickable pills need explicit button semantics for keyboard/screen-reader users.
       role={onClick ? (rest.role ?? "button") : rest.role}

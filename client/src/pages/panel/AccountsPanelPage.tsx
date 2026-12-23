@@ -22,6 +22,8 @@ import {
 import type { AccountListRow, NavTreeNodeDto } from "../../types";
 import { Button } from "@crfrsr/ui";
 import { queryLoadError } from "../../queries/pageShapeReady";
+import { LoadError } from "../../components/ui/LoadError";
+import { confirmBox } from "../../components/ui/messageBox";
 
 /** A group with a colour of its own to set: a portfolio group, or a Pasivos group. */
 function isPanelGroupRow(n: NavTreeNodeDto): boolean {
@@ -77,7 +79,7 @@ export function AccountsPanelPage() {
   const treeHeadingRef = useRef<HTMLHeadingElement>(null);
 
   if (err) {
-    return <p className="error">{err}</p>;
+    return <LoadError error={accountsLoadError || panelTreeLoadError} />;
   }
 
   /** The ⋯ buttons on screen (a closed group's are not), in the order drawn. */
@@ -87,7 +89,7 @@ export function AccountsPanelPage() {
   }
 
   async function onDeleteAccount(id: number, name: string, rowKey: string) {
-    const ok = window.confirm(t("panelAccounts.deleteConfirm", { id, name }));
+    const ok = await confirmBox({ title: t("messageBox.confirmDeleteTitle"), message: t("panelAccounts.deleteConfirm", { id, name }) });
     if (!ok) return;
     // Where the keyboard goes once the row is gone: the next account's ⋯, else the one before.
     const buttons = visibleActionButtons();

@@ -1,7 +1,7 @@
 import { prefersReducedMotion } from "./reducedMotion";
 import { useLayoutEffect, useRef } from "react";
 import { NARROW_VIEWPORT_MEDIA_QUERY } from "./useIsNarrowViewport";
-import { EASE_OUT } from "./motion";
+import { EASE_OUT, motionTrait } from "./motion";
 import { ARRIVAL_MS, ARRIVAL_TINT_MS, arrivalShifts } from "./rowArrivalAnimation";
 
 /** Attribute naming a row wrapper's arrival key (the identity `arrived` holds); read by the animation, not by CSS. */
@@ -15,7 +15,7 @@ const EMPTY: ReadonlySet<string> = new Set();
  * ones slides down from where it was, the new rows' heights above it (`arrivalShifts`). Nothing is
  * measured or kept between changes, and a commit with no arrival animates nothing: the list
  * growing, re-sorting or the page moving around it never moves a row. Phone width and reduced
- * motion (tint only) are read when the animation runs. `arrived` is a new set exactly when the
+ * motion (tint only) are read when the animation runs; a theme with `--motion: none` has none of it. `arrived` is a new set exactly when the
  * list's keys changed; `null` turns the animation off.
  */
 export function useRowArrivalAnimation(arrived: ReadonlySet<string> | null) {
@@ -26,6 +26,7 @@ export function useRowArrivalAnimation(arrived: ReadonlySet<string> | null) {
     const list = listRef.current;
     if (!list || arrived == null || arrived.size === 0 || animatedFor.current === arrived) return;
     animatedFor.current = arrived;
+    if (motionTrait.get() === "none") return;
     const rows: { key: string; el: HTMLElement }[] = [];
     for (const el of list.children) {
       const key = el.getAttribute(ROW_ARRIVAL_KEY_ATTR);

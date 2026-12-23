@@ -143,6 +143,7 @@
 }
 
 .fullRow {
+  --head-gap: var(--space-7);
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
@@ -285,6 +286,7 @@
 }
 
 .compactRow {
+  --head-gap: var(--space-6);
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;

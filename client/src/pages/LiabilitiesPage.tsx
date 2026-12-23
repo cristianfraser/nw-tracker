@@ -37,6 +37,7 @@ import { Tooltip } from "../components/ui/Tooltip";
 import type { LiabilitiesGlanceDto, NavTreeNodeDto } from "../types";
 import { entityCss } from "../chartTheme";
 import { dataFill } from "../dataColors";
+import { LoadError } from "../components/ui/LoadError";
 
 const BLANK = " ";
 /** The two groups the page is made of (their nav nodes and their pages). */
@@ -81,7 +82,7 @@ export function LiabilitiesPage() {
     return (
       <main>
         <PageTitleRow title={title} />
-        <p className="error">{error instanceof Error ? error.message : t("common.loadFailed")}</p>
+        <LoadError error={error} />
       </main>
     );
   }
@@ -114,7 +115,7 @@ export function LiabilitiesPage() {
               <Link to={CREDIT_CARD_PATH}>{t("groupPage.pasivos.creditCardSectionTitle")}</Link>
             </h2>
             {lanesError ? (
-              <p className="error">{lanesError instanceof Error ? lanesError.message : t("common.loadFailed")}</p>
+              <LoadError error={lanesError} />
             ) : (
               <CreditCardGroupLanes
                 data={lanesQuery.data ?? emptyCcGroupLanes(displayUnit, ccNavGroup)}
@@ -131,7 +132,7 @@ export function LiabilitiesPage() {
               <Link to={MORTGAGE_PATH}>{t("groupPage.pasivos.mortgageSectionTitle")}</Link>
             </h2>
             {mortgageError ? (
-              <p className="error">{mortgageError instanceof Error ? mortgageError.message : t("common.loadFailed")}</p>
+              <LoadError error={mortgageError} />
             ) : (
               <div className={loadableClass(mortgageLoading, mortgageStyles.frame)}>
                 <MortgageLoanList glance={mortgageQuery.data} framedLoans={mortgageLoansFromNav(mortgageNavGroup)} />

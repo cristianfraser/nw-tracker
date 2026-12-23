@@ -312,35 +312,33 @@ function DemoTourPopover() {
             <TryTheme i18nKey="demo.tour.tryTheme" className={styles.button} />
           </div>
         ) : null}
+        {/* Keyed by what they do: the button pressed to go on stays the one that goes on, with the
+            focus it has. Unkeyed, React handed its element to «Back». */}
         <div className={styles.actions}>
           {first ? (
-            <>
-              <button type="button" className={styles.buttonOutline} data-track="tour:dismiss" onClick={close}>
-                {t("demo.tour.dismiss")}
-              </button>
-              <button type="button" className={styles.button} data-track="tour:start" onClick={() => goTo(1)}>
-                {t("demo.tour.start")}
-              </button>
-            </>
+            <button key="dismiss" type="button" className={styles.buttonOutline} data-track="tour:dismiss" onClick={close}>
+              {t("demo.tour.dismiss")}
+            </button>
           ) : (
             <>
-              <span className={styles.count}>
+              <span key="count" className={styles.count}>
                 {t("demo.tour.stepCount", { n: index, total: STEPS.length - 1 })}
               </span>
-              <button type="button" className={styles.button} data-track="tour:back" onClick={() => goTo(index - 1)}>
+              <button key="back" type="button" className={styles.button} data-track="tour:back" onClick={() => goTo(index - 1)}>
                 {t("demo.tour.back")}
               </button>
-              {last ? (
-                <button type="button" className={styles.button} data-track="tour:finish" onClick={close}>
-                  {t("demo.tour.finish")}
-                </button>
-              ) : (
-                <button type="button" className={styles.button} data-track="tour:next" onClick={() => goTo(index + 1)}>
-                  {t("demo.tour.next")}
-                </button>
-              )}
             </>
           )}
+          <button
+            key="forward"
+            type="button"
+            className={styles.button}
+            data-default=""
+            data-track={first ? "tour:start" : last ? "tour:finish" : "tour:next"}
+            onClick={last ? close : () => goTo(index + 1)}
+          >
+            {t(first ? "demo.tour.start" : last ? "demo.tour.finish" : "demo.tour.next")}
+          </button>
         </div>
       </section>
     </div>

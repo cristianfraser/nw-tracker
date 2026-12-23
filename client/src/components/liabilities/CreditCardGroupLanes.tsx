@@ -318,7 +318,7 @@ export function CreditCardGroupLanes({
       {/* A CSS-grid of subgrid rows with a drawn lane column: a real <table> would fight the layout. */}
       {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role */}
       <div className={styles.lanes} role="table" aria-busy={loading || undefined}>
-        <div className={cn(styles.row, styles.head)} role="row">
+        <div className={cn(styles.row, styles.head)} data-list-head="" role="row">
           <span className={styles.name} role="columnheader">
             {t("groupPage.creditCardLanes.colCard")}
           </span>

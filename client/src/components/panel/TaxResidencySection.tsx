@@ -12,6 +12,8 @@ import { DEMO_EDITS_LIMITED } from "../../demoEdits";
 import type { TaxJurisdiction } from "../../types";
 import formStyles from "./PanelForm.module.css";
 import styles from "./TaxResidencySection.module.css";
+import { confirmBox } from "../ui/messageBox";
+import { useFormCheck } from "../ui/formCheck";
 
 const JURISDICTIONS: readonly TaxJurisdiction[] = ["cl", "us"];
 
@@ -57,6 +59,7 @@ export function TaxResidencySection() {
   const first = periods[0];
   const latest = periods[periods.length - 1];
   const busy = declare.isPending || remove.isPending;
+  const formCheck = useFormCheck();
   const jurisdictionName = (j: TaxJurisdiction) => t(`panelSettings.taxResidency.jurisdictions.${j}`);
   const current = latest?.jurisdiction ?? UNDECLARED_JURISDICTION;
   // What the form is about to do, said only for a day the open period can be closed before.
@@ -91,8 +94,10 @@ export function TaxResidencySection() {
         <form
           id="nw-tax-residency-form"
           className={`${formStyles.form} ${styles.declare}`}
+          noValidate={formCheck.noValidate}
           onSubmit={(e) => {
             e.preventDefault();
+            if (!formCheck.check(e.currentTarget)) return;
             declare.mutate();
           }}
         >
@@ -153,8 +158,9 @@ export function TaxResidencySection() {
                   type="button"
                   className={styles.remove}
                   disabled={busy}
-                  onClick={() => {
-                    if (window.confirm(t("panelSettings.taxResidency.deleteConfirm", { from: p.from }))) remove.mutate(p.id);
+                  onClick={async () => {
+                    const message = t("panelSettings.taxResidency.deleteConfirm", { from: p.from });
+                    if (await confirmBox({ title: t("messageBox.confirmDeleteTitle"), message })) remove.mutate(p.id);
                   }}
                 >
                   {t("panelSettings.taxResidency.remove")}

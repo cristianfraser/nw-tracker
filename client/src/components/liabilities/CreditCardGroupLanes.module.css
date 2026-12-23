@@ -17,6 +17,7 @@
   display: grid;
   grid-template-columns: minmax(9rem, 13rem) minmax(var(--col-owed), max-content) minmax(var(--col-cupo), max-content) minmax(0, 1fr);
   column-gap: var(--space-7);
+  --head-gap: var(--space-7);
   font-size: var(--font-size-ui);
   line-height: var(--line-height-snug);
 }
@@ -131,15 +132,16 @@
 .cupoBar {
   position: relative;
   width: 3rem;
-  height: 6px;
-  background: var(--track-bg, var(--surface2));
-  box-shadow: var(--track-shadow, none);
+  height: var(--meter-h, 6px);
+  background: var(--meter-bg, var(--track-bg, var(--surface2)));
+  box-shadow: var(--meter-shadow, var(--track-shadow, none));
 }
 
 .cupoBar i {
   position: absolute;
-  inset: 0 auto 0 0;
-  background: var(--progress-fill, var(--accent));
+  inset: var(--meter-pad, 0) auto var(--meter-pad, 0) var(--meter-pad, 0);
+  max-width: calc(100% - 2 * var(--meter-pad, 0px));
+  background: var(--meter-blocks, var(--progress-fill, var(--accent)));
 }
 
 .laneCol {

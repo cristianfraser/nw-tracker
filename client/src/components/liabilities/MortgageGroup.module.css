@@ -35,6 +35,7 @@
     minmax(6rem, 1.2fr) minmax(7rem, 1fr) minmax(7rem, 1.3fr) minmax(7rem, 1fr) minmax(3rem, auto)
     minmax(6.5rem, 1fr);
   column-gap: var(--space-7);
+  --head-gap: var(--space-7);
   margin: 0;
   padding: var(--list-padding, 0);
   background: var(--list-bg, transparent);
@@ -101,8 +102,10 @@
 
 .bar {
   display: flex;
-  height: 6px;
-  background: var(--depto-owed);
+  height: var(--meter-h, 6px);
+  padding: var(--meter-pad, 0);
+  background: var(--meter-bg, var(--depto-owed));
+  box-shadow: var(--meter-shadow, none);
 }
 
 .bar i {

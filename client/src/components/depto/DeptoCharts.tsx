@@ -23,6 +23,7 @@ import styles from "./Depto.module.css";
 import { formatMoney, formatCurrency } from "../../format";
 import { HAND_AXIS_STROKE, HAND_GRID_STROKE, handGridDash, seriesColor, MARK_FILL } from "../../chartTheme";
 import { PlotFrame } from "../charts/PlotFrame";
+import { useEstimateDither } from "../charts/estimateFill";
 
 /**
  * The property and mortgage pages' charts, drawn as plain SVG at the size of their box (measured):
@@ -388,6 +389,7 @@ export function costKindColor(kind: string): string {
  */
 export function CostChart({ cost, unit, w, h }: { cost: Omit<DeptoCostBandDto, "place_slug">; unit: string; w: number; h: number }) {
   const months = cost.months;
+  const dither = useEstimateDither(cost.kinds.map((k) => costKindColor(k.kind)));
   if (months.length === 0) return null;
   const tickLabels = cost.axis.ticks.map((t) => axisCompact(t, unit));
   const ml = Math.max(...tickLabels.map(textW)) + 8;
@@ -411,6 +413,7 @@ export function CostChart({ cost, unit, w, h }: { cost: Omit<DeptoCostBandDto, "
   );
   return (
     <g>
+      {dither.defs}
       <PlotFrame x={ml} y={mt} width={w - ml - mr} height={h - mt - mb} />
       {inWindow.length ? (
         <rect
@@ -419,7 +422,7 @@ export function CostChart({ cost, unit, w, h }: { cost: Omit<DeptoCostBandDto, "
           width={slot * (inWindow[inWindow.length - 1]! - inWindow[0]! + 1)}
           height={h - mt - mb + 4}
           style={{ fill: "var(--chart-band-bg, var(--surface2))" }}
-          opacity={0.55}
+          opacity="var(--chart-band-opacity, 0.55)"
         />
       ) : null}
       {cost.axis.ticks.map((t, i) => (
@@ -440,12 +443,14 @@ export function CostChart({ cost, unit, w, h }: { cost: Omit<DeptoCostBandDto, "
         let up = 0;
         let down = 0;
         const rects: ReactNode[] = [];
+        // A month whose bills are still coming: dithered where the theme says so, else the group faded.
+        const paint = (color: string) => (faint ? dither.fill(color) : null) ?? color;
         for (const k of costKinds) {
           const v = m.values[k.kind] ?? 0;
           if (v <= 0) continue;
           const hgt = px(up + v) - px(up);
           up += v;
-          rects.push(<rect key={k.kind} className="chart-mark" x={x0} y={mid - px(up)} width={bw} height={hgt} style={{ fill: costKindColor(k.kind) }} />);
+          rects.push(<rect key={k.kind} className="chart-mark" x={x0} y={mid - px(up)} width={bw} height={hgt} style={{ fill: paint(costKindColor(k.kind)) }} />);
         }
         for (const k of equityKinds) {
           const v = m.values[k.kind] ?? 0;
@@ -453,13 +458,13 @@ export function CostChart({ cost, unit, w, h }: { cost: Omit<DeptoCostBandDto, "
           const hgt = px(down + v) - px(down);
           if (hgt > 0) {
             rects.push(
-              <rect key={k.kind} className="chart-mark" x={x0} y={mid + 1 + px(down)} width={bw} height={hgt} style={{ fill: costKindColor(k.kind) }} />
+              <rect key={k.kind} className="chart-mark" x={x0} y={mid + 1 + px(down)} width={bw} height={hgt} style={{ fill: paint(costKindColor(k.kind)) }} />
             );
           }
           down += v;
         }
         return (
-          <g key={m.month} opacity={faint ? 0.45 : undefined}>
+          <g key={m.month} opacity={faint && dither.defs == null ? 0.45 : undefined}>
             {rects}
             {m.equity_over_cap ? (
               <>

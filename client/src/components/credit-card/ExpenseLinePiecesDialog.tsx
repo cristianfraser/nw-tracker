@@ -208,8 +208,8 @@ export function ExpenseLinePiecesDialog({
           </dl>
           {formError ? <p className="error">{formError}</p> : null}
           {saveError ? <p className="error">{saveError}</p> : null}
-          <div style={{ display: "flex", gap: "var(--space-4)" }}>
-            <Button disabled={save.isPending || formError != null} onClick={() => void onSave()}>
+          <div data-form-actions="" style={{ display: "flex", gap: "var(--space-4)" }}>
+            <Button data-default="" disabled={save.isPending || formError != null} onClick={() => void onSave()}>
               {save.isPending ? t("expenses.creditCard.pieces.saving") : t("expenses.creditCard.pieces.save")}
             </Button>
             <Button variant="secondary" onClick={onClose}>

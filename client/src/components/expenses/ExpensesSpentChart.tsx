@@ -5,6 +5,7 @@ import { useTranslation } from "../../i18n";
 import { formatCurrency } from "../../format";
 import { formatMonthShortLabel } from "../../formatDateLabel";
 import { loadableClass } from "../ui/Loadable";
+import { BlockProgress } from "../ui/BlockProgress";
 import styles from "./ExpensesSpent.module.css";
 import { categoryColorBySlug } from "../../dataColors";
 
@@ -147,7 +148,7 @@ export function ExpensesSpentChart({
         <h3 className="muted">{t("expenses.spent.chartTitle")}</h3>
         {/* The basis: the Flows overview and the card pages total by month billed. */}
         <span className={styles.basis}>{t("expenses.spent.basis")}</span>
-        <span className={styles.toggleGroup}>
+        <span className={styles.toggleGroup} data-toolbar="">
           {EXPENSES_SPENT_RANGES.map((r) => (
             <button
               key={r}
@@ -163,6 +164,7 @@ export function ExpensesSpentChart({
       </div>
       <div className={styles.plot}>
       <div className={styles.chartBox}>
+        {loading && !geometry ? <BlockProgress /> : null}
         <svg
           className={`chart-svg ${styles.chartSvg}`}
           viewBox={`0 0 ${W} ${H}`}

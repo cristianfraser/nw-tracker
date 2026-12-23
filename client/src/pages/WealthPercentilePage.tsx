@@ -25,6 +25,7 @@ import { useHeldWealthPercentile } from "../queries/hooks";
 import type { WealthBenchmarkCountry } from "../types";
 import bandStyles from "./accountDetail/PositionAccountDetailPage.module.css";
 import { Tooltip } from "../components/ui/Tooltip";
+import { LoadError } from "../components/ui/LoadError";
 
 /** Benchmarks shown out of the box; the rail's buttons toggle the full list. */
 const DEFAULT_ENABLED_BENCHMARKS: readonly WealthBenchmarkCountry[] = ["US", "AU", "DE", "MX"];
@@ -150,7 +151,7 @@ export function WealthPercentilePage() {
   if (error) {
     return (
       <main>
-        <p className="error">{error instanceof Error ? error.message : t("common.loadFailed")}</p>
+        <LoadError error={error} title={t("wealthPercentile.title")} />
       </main>
     );
   }

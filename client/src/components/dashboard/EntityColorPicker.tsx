@@ -15,6 +15,8 @@ import {
   parseColor,
   type Color,
 } from "react-aria-components";
+import { entityCss, useChartTheme } from "../../chartTheme";
+import { dataFill } from "../../dataColors";
 import { ColorPickerThumb } from "../ui/ColorPickerThumb";
 import {
   clearEntityColor,
@@ -107,6 +109,8 @@ export function EntityColorPicker({
   );
 
   const swatchClass = size === "page" ? styles.swatchPage : styles.swatch;
+  // A theme that draws data colours in its own palette: the swatch shows the colour as the app paints it.
+  const mapped = useChartTheme().dataColors === "vga16" && colorRgb ? dataFill(entityCss(colorRgb)) : null;
 
   return (
     <ColorPicker value={value} onChange={onColorChange}>
@@ -120,7 +124,7 @@ export function EntityColorPicker({
           aria-label={t("detail.colorPicker.open")}
           onClick={(e) => e.stopPropagation()}
         >
-          <ColorSwatch className={swatchClass} />
+          <ColorSwatch className={swatchClass} style={mapped ? { background: mapped } : undefined} />
         </Button>
         <Popover placement="bottom end" className={styles.popover}>
           <Dialog className={styles.dialog}>

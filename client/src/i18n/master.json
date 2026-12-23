@@ -6875,6 +6875,15 @@
     }
   },
   "common": {
+    "openPage": { "en": "Open page", "es": "Abrir página" },
+    "browse": {
+      "en": "Browse…",
+      "es": "Examinar…"
+    },
+    "noneOption": {
+      "en": "(none)",
+      "es": "(ninguno)"
+    },
     "apiUnreachable": {
       "en": "Can't reach the server. Check your connection and try again.",
       "es": "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo."
@@ -14056,6 +14065,10 @@
         "en": "Off",
         "es": "No"
       },
+      "soundsEnable": {
+        "en": "Play sounds",
+        "es": "Reproducir sonidos"
+      },
       "themes": {
         "default": {
           "en": "Modern",
@@ -14170,6 +14183,44 @@
         "en": "The demo's residency is part of its story; it cannot be changed here.",
         "es": "La residencia de la demo es parte de su historia; no se cambia aquí."
       }
+    }
+  },
+  "messageBox": {
+    "appTitle": { "en": "NW Tracker", "es": "NW Tracker" },
+    "ok": { "en": "OK", "es": "Aceptar" },
+    "yes": { "en": "Yes", "es": "Sí" },
+    "no": { "en": "No", "es": "No" },
+    "confirmDeleteTitle": { "en": "Confirm delete", "es": "Confirmar eliminación" },
+    "newGroupTitle": { "en": "New group", "es": "Nuevo grupo" },
+    "renameTitle": { "en": "Rename group", "es": "Renombrar grupo" },
+    "confirmMergeTitle": { "en": "Confirm merge", "es": "Confirmar unión" },
+    "fieldRequired": { "en": "Fill in the field «{{field}}».", "es": "Completa el campo «{{field}}»." },
+    "fieldInvalid": { "en": "The value in «{{field}}» is not valid.", "es": "El valor de «{{field}}» no es válido." }
+  },
+  "loadError": {
+    "body": { "en": "The data could not be loaded. Try again in a moment.", "es": "No se pudieron cargar los datos. Inténtalo de nuevo en un momento." },
+    "notFound": { "en": "The item you asked for could not be found.", "es": "No se encontró lo que pediste." }
+  },
+  "fieldCaption": {
+    "note": {
+      "en": "Note:",
+      "es": "Nota:"
+    },
+    "amount": {
+      "en": "Amount:",
+      "es": "Monto:"
+    },
+    "amountMin": {
+      "en": "Min:",
+      "es": "Mín.:"
+    },
+    "amountMax": {
+      "en": "Max:",
+      "es": "Máx.:"
+    },
+    "search": {
+      "en": "Search:",
+      "es": "Buscar:"
     }
   }
 }

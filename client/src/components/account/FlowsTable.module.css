@@ -32,6 +32,11 @@
   width: 6.5rem;
 }
 
+/* A field's own name, shown by a theme that labels its fields (`[data-field-caption]`). */
+.caption {
+  display: none;
+}
+
 .checkLabel {
   display: flex;
   align-items: center;

@@ -647,7 +647,7 @@ export function GroceriesPage() {
       key: "toggle",
       header: "",
       cell: (r) => (
-        <Button variant="link" onClick={() => toggleReceipt(r.id)} aria-expanded={openReceiptId === r.id} data-ui-sound="expander">
+        <Button variant="link" data-command="" data-face="" onClick={() => toggleReceipt(r.id)} aria-expanded={openReceiptId === r.id} data-ui-sound="expander">
           {openReceiptId === r.id ? t("groceries.receipts.hideItems") : t("groceries.receipts.showItems")}
         </Button>
       ),
@@ -780,14 +780,19 @@ export function GroceriesPage() {
           <p className="muted">{t("groceries.products.none")}</p>
         ) : (
           <>
-            <Input
-              className={styles.search}
-              type="search"
-              value={productQuery}
-              onChange={(e) => setProductQuery(e.target.value)}
-              placeholder={t("groceries.products.search")}
-              aria-label={t("groceries.products.search")}
-            />
+            <label className={styles.searchField} data-captioned="">
+              <span className={styles.caption} data-field-caption="" aria-hidden="true">
+                {t("fieldCaption.search")}
+              </span>
+              <Input
+                className={styles.search}
+                type="search"
+                value={productQuery}
+                onChange={(e) => setProductQuery(e.target.value)}
+                placeholder={t("groceries.products.search")}
+                aria-label={t("groceries.products.search")}
+              />
+            </label>
             <ColumnTable
               rows={productsShown}
               columns={productColumns}

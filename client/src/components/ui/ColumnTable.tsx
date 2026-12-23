@@ -161,7 +161,7 @@ export function ColumnTable<R>({
                 {card ? (
                   <>
                     {card(row)}
-                    {expansion === null ? null : <div>{expansion}</div>}
+                    {expansion === null ? null : <div data-row-detail="">{expansion}</div>}
                   </>
                 ) : (
                   <TableMobileCard
@@ -170,19 +170,23 @@ export function ColumnTable<R>({
                     {cardLead?.(row)}
                     {cardBody(row)}
                     {cardTail?.(row)}
-                    {expansion === null ? null : <div>{expansion}</div>}
+                    {expansion === null ? null : <div data-row-detail="">{expansion}</div>}
                   </TableMobileCard>
                 )}
               </td>
             </tr>
           );
-          if (expansion === null) return tr;
+          if (!rowExpansion) return tr;
+          // A fragment while closed too: a row that moved into one on opening would remount, and
+          // lose its focus and its selection (`listSelection.ts`).
           return (
             <Fragment key={key}>
               {tr}
-              <tr className="desktop-only">
-                <td colSpan={columns.length}>{expansion}</td>
-              </tr>
+              {expansion === null ? null : (
+                <tr key={`${key}:detail`} className="desktop-only" data-row-detail="">
+                  <td colSpan={columns.length}>{expansion}</td>
+                </tr>
+              )}
             </Fragment>
           );
         })

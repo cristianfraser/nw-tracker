@@ -90,6 +90,7 @@
 
 .rowStale {
   opacity: max(var(--dim-floor, 0), 0.38);
+  filter: var(--set-aside-filter, none);
 }
 /* A pending line's amount (the strip's frame before its bundle): laid out, not shown. */
 .pendingAmount {

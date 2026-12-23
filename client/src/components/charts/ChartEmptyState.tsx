@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { useLegendPlacement } from "../../chartTheme";
 import { AXIS_LINE_STROKE } from "./chartLayout";
+import { BlockProgress } from "../ui/BlockProgress";
 
 /** Gridline fractions of the plot, top to bottom / left to right (the bottom and left edges are the axes). */
 const PENDING_GRID_ROWS = [0, 0.25, 0.5, 0.75];
@@ -49,6 +50,7 @@ export function ChartEmptyState({
       return (
         <div className="chart-box chart-box--pending chart-box--legend" style={boxStyle} aria-busy="true">
           <div className="line-chart-plot" />
+          <BlockProgress />
           {legendBelow ? legend : null}
         </div>
       );
@@ -56,6 +58,7 @@ export function ChartEmptyState({
     return (
       <div className="chart-box chart-box--pending" style={boxStyle} aria-busy="true">
         {plot}
+        <BlockProgress />
       </div>
     );
   }

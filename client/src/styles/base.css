@@ -118,6 +118,11 @@ h4 {
   color: var(--muted);
 }
 
+/* The words a view that could not load keeps once its message box is closed (`LoadError`). */
+.load-failed {
+  color: var(--load-failed-ink, var(--muted));
+}
+
 .error {
   color: var(--negative);
 }

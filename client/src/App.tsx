@@ -15,6 +15,7 @@ import { useReloadOnNewClientBuild } from "./clientBuild";
 import { useDocumentTitleFromH1 } from "./useDocumentTitleFromH1";
 import { useScrollMemory } from "./useScrollMemory";
 import { useUiSoundListeners } from "./uiSoundListeners";
+import { useTitleTooltips } from "./titleTooltip";
 import { useFaviconFromRoute } from "./useFaviconFromRoute";
 import { VISIBLE_PANEL_SUBROUTES, type PanelSubrouteSlug } from "./pages/panel/panelSubroutes";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -138,6 +139,8 @@ function AppTree() {
   const { uiSounds } = useDisplayPreferences();
   // Sounds of a theme that has them: link presses, expanders, the unread count.
   useUiSoundListeners(uiSounds);
+  // In a theme that draws them itself, `title` attributes open the app's tooltip box.
+  useTitleTooltips();
   // A new route opens at the top; one visited earlier in this page load, where it was left.
   useScrollMemory();
   // Refetch day-baked payloads right after Chile midnight instead of waiting out staleTime.

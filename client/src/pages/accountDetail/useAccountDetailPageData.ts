@@ -43,6 +43,8 @@ export type AccountDetailPageData = {
    */
   kindKnown: boolean;
   err: string | null;
+  /** What `err` words, for the load-error box. */
+  loadError: unknown;
   summary: NonNullable<DetailBundle["summary"]>;
   ts: NonNullable<DetailBundle["ts"]>;
   depositInflows: DetailBundle["depositInflows"];
@@ -204,6 +206,7 @@ export function useAccountDetailPageData(): AccountDetailPageData {
     contentLoading: err != null ? false : contentLoading,
     kindKnown: detail?.summary != null || navSelfEarly != null || placeholderDashRow != null,
     err,
+    loadError: detailError,
     summary,
     ts,
     depositInflows,

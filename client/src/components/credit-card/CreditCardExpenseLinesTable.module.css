@@ -17,7 +17,7 @@
   justify-content: space-between;
   gap: var(--space-6);
   /* Left: the origin column (1.5rem) + gap; right: the ⋯ column (1.75rem) + gap. */
-  padding: var(--space-4) calc(1.75rem + 0.6rem) var(--space-4) calc(1.5rem + 0.6rem);
+  padding: var(--space-4) calc(1.75rem + 0.6rem) var(--space-4) calc(1.5rem + var(--check-w, 0px) + 0.6rem);
   border-bottom: 1px solid var(--border);
 }
 
@@ -60,7 +60,7 @@
 .row {
   position: relative;
   display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  grid-template-columns: calc(1.5rem + var(--check-w, 0px)) minmax(0, 1fr) auto;
   grid-template-areas:
     "origin date   pills"
     "origin vendor amount"
@@ -121,7 +121,7 @@
   align-self: start;
   display: grid;
   place-items: center;
-  width: 1.5rem;
+  width: calc(1.5rem + var(--check-w, 0px));
   height: 1.5rem;
   color: var(--muted);
 }
@@ -142,7 +142,7 @@
 
 /* The icon is a quiet hint of where the line came from: dimmer than the row's text. */
 .originIcon :is(button, svg) {
-  color: color-mix(in srgb, var(--muted) 60%, transparent);
+  color: var(--origin-icon-ink, var(--faint-ink, color-mix(in srgb, var(--muted) 60%, transparent)));
 }
 
 .select {
@@ -196,11 +196,31 @@
   }
 }
 
+/* A press-selects theme answers no resting pointer, so a list that can be ticked shows every box
+   all the time, the origin icon beside it: the cell widens by the box, on every row of that list. */
+:global([data-pointer-feedback="select"]) .list:has(.select) {
+  --check-w: calc(13px + var(--space-4));
+}
+
+:global([data-pointer-feedback="select"]) .list .rowSelectable .select {
+  grid-area: 1 / 1;
+  justify-self: start;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+:global([data-pointer-feedback="select"]) .list:has(.select) .row .originIcon {
+  grid-area: 1 / 1;
+  justify-self: end;
+  opacity: 1;
+  pointer-events: auto;
+}
+
 /* A row that states its direction: the origin icon on the date line, the direction icon under it
    on the merchant line. Both share the origin cell's two lines. */
 .rowWithDirection {
-  --row-icon: 0.8125rem;
-  grid-template-columns: var(--row-icon) minmax(0, 1fr) auto;
+  --row-icon: var(--row-icon-size, 0.8125rem);
+  grid-template-columns: calc(var(--row-icon) + var(--check-w, 0px)) minmax(0, 1fr) auto;
 }
 
 /* The two icons are their cell: no room around either, so the column is one icon wide and the
@@ -210,6 +230,10 @@
 .direction {
   width: var(--row-icon);
   height: var(--row-icon);
+}
+
+.rowWithDirection > .origin {
+  width: calc(var(--row-icon) + var(--check-w, 0px));
 }
 
 /* The cell is the icon itself here, so the «needs action» dot sits over its corner, half outside. */
@@ -245,12 +269,14 @@
 }
 
 .rowWithDirection > .panel {
-  margin-left: calc(var(--row-icon) + 0.6rem);
+  margin-left: calc(var(--row-icon) + var(--check-w, 0px) + 0.6rem);
 }
 
 .direction {
   grid-area: origin;
   align-self: end;
+  /* Under the origin icon, at the cell's right, where the cell also holds a checkbox. */
+  justify-self: end;
   display: grid;
   place-items: center;
 }
@@ -267,7 +293,7 @@
 }
 
 .direction_neutral {
-  color: color-mix(in srgb, var(--muted) 50%, transparent);
+  color: var(--faint-ink, color-mix(in srgb, var(--muted) 50%, transparent));
 }
 
 /* Between own accounts, cash coming back from something sold (a share, a coin, a fund): the
@@ -403,7 +429,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  margin-left: calc(1.5rem + 0.6rem);
+  margin-left: calc(1.5rem + var(--check-w, 0px) + 0.6rem);
   padding-top: var(--space-3);
 }
 
@@ -519,6 +545,8 @@
 
 .tool:disabled {
   opacity: max(var(--dim-floor, 0), 0.5);
+  -webkit-text-fill-color: var(--disabled-ink, currentColor);
+  text-shadow: var(--disabled-emboss, none);
   cursor: default;
 }
 
@@ -632,8 +660,24 @@
   box-shadow: var(--control-shadow-pressed, var(--control-shadow, none));
 }
 
-/* A selected row with its panel open (`listSelection.ts`): the selection is the two lines over the
-   panel, not the panel, so it is drawn behind them. */
+/* A selected row with its panel open (`listSelection.ts`), and under a press-selects theme a
+   ticked one: the selection is the two lines over the panel, not the panel, so it is drawn behind
+   them. A ticked row is lit; the listSelection rules come after, and decide when both hold. */
+:global([data-pointer-feedback="select"]) .row[data-lit]:has(> .panel) {
+  background: transparent;
+  isolation: isolate;
+}
+
+:global([data-pointer-feedback="select"]) .row[data-lit]:has(> .panel)::before {
+  content: "";
+  grid-column: 1 / -1;
+  grid-row: 1 / 3;
+  align-self: stretch;
+  margin-top: calc(-1 * var(--space-3));
+  z-index: -1;
+  background: var(--row-selected-bg);
+}
+
 :global([data-select-list]) .row[data-selected]:has(> .panel) {
   background: transparent;
   isolation: isolate;

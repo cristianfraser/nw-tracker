@@ -162,7 +162,7 @@ function CreditCardInstallmentsSection({
         {!hasData && !loading ? (
           <p className="muted">{t("account.creditCard.installmentsEmpty")}</p>
         ) : (
-          <div className="cards">
+          <div className="cards" data-summary="">
             <div className="card">
               <div className="label">{t("account.creditCard.totalRemainingLabel")}</div>
               <div className="value mono">{formatCardBilling(ledger.totals.total_remaining_principal, ledger.billing_currency)}</div>

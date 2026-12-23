@@ -8,6 +8,13 @@ import {
 import type { CcExpenseBigGroupDto } from "../../types";
 import { PillPicker } from "../ui/PillPicker";
 import { DEMO_EDITS_LIMITED } from "../../demoEdits";
+import { oneOf, themeStore, type TraitReader } from "../../themeTraits";
+
+/** How a choice from a short list is drawn (`--choice-control`): the pill picker, or a drop-down list. */
+const choiceControl = themeStore((get: TraitReader) => oneOf("--choice-control", get("--choice-control"), ["pill", "select"]));
+/** The drop-down's entry that names a new group: no group's slug can hold a space. */
+const NEW_GROUP = "new group";
+import { promptBox } from "../ui/messageBox";
 
 /** Big groups carry no colour of their own: one neutral pill for all. */
 const BIG_GROUP_PILL_COLOR = "#475569";
@@ -28,6 +35,8 @@ export function ExpenseBigGroupPicker({
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
+  const asSelect = choiceControl.use() === "select";
+
   const pending =
     (put.isPending && put.variables?.purchase_key === purchaseKey) || create.isPending || creating;
 
@@ -40,7 +49,7 @@ export function ExpenseBigGroupPicker({
     setCreating(true);
     setCreateError(null);
     try {
-      const label = window.prompt(t("expenses.creditCard.bigGroups.createPrompt"));
+      const label = await promptBox({ title: t("messageBox.newGroupTitle"), message: t("expenses.creditCard.bigGroups.createPrompt") });
       const trimmed = label?.trim();
       if (!trimmed) return;
       const group = await create.mutateAsync(trimmed);
@@ -54,6 +63,37 @@ export function ExpenseBigGroupPicker({
 
   const current = groups.find((g) => g.slug === value);
   const shown = current ? { key: current.slug, label: current.label, color: BIG_GROUP_PILL_COLOR } : null;
+  if (asSelect) {
+    return (
+      <>
+        <select
+          value={value ?? ""}
+          disabled={pending}
+          aria-label={t("expenses.creditCard.lineRow.bigGroupPickerAria", {
+            group: shown?.label ?? t("expenses.creditCard.lineRow.noBigGroup"),
+          })}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => {
+            if (e.target.value === NEW_GROUP) void onCreate();
+            else persist(e.target.value === "" ? null : e.target.value);
+          }}
+        >
+          <option value="">{t("expenses.creditCard.lineRow.noBigGroup")}</option>
+          {groups.map((g) => (
+            <option key={g.slug} value={g.slug}>
+              {g.label}
+            </option>
+          ))}
+          {DEMO_EDITS_LIMITED ? null : <option value={NEW_GROUP}>{t("expenses.creditCard.bigGroups.createOption")}</option>}
+        </select>
+        {createError ? (
+          <span className="error" role="alert">
+            {createError}
+          </span>
+        ) : null}
+      </>
+    );
+  }
   return (
     <PillPicker
       value={shown}

@@ -1,0 +1,8 @@
+/* A file input's wrapper (FileField.tsx): it draws nothing until a theme does. */
+.field {
+  display: contents;
+}
+
+.part {
+  display: none;
+}

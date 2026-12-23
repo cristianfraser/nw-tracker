@@ -398,8 +398,8 @@ export function IncomeRegimeDialog({
         )}
 
         {generalError ? <p className="error">{generalError}</p> : null}
-        <div className={styles.actions}>
-          <Button disabled={save.isPending || blockedByFunds} onClick={onSave}>
+        <div className={styles.actions} data-form-actions="">
+          <Button data-default="" disabled={save.isPending || blockedByFunds} onClick={onSave}>
             {save.isPending ? t("incomeRegime.saving") : t("incomeRegime.save")}
           </Button>
           <Button variant="secondary" onClick={onClose}>

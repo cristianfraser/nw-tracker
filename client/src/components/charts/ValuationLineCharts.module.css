@@ -24,3 +24,9 @@
 .legendNameHighlighted {
   color: var(--chart-legend-text-strong, #f1f5f9);
 }
+
+/* A pressed (pinned) entry, where a theme latches it rather than fading the others. */
+.legend button[aria-pressed="true"] {
+  background: var(--legend-pinned-bg, none);
+  box-shadow: var(--legend-pinned-shadow, none);
+}

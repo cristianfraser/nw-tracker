@@ -47,7 +47,8 @@ type Row = { period: NavCardPeriod; label: string; deposits: number | null; delt
  * A strip card's sheet (docs/history/dashboard-mobile-redesign-plan.md, phase 3): a bottom sheet on a
  * phone and a centred dialog from 880 (a responsive `ModalDrawer`, so focus stays inside, Escape and
  * a backdrop tap close it). Every period × deposits and change in the chosen display (amounts in full: there is
- * room), the groups (every one open, folding only in the sheet), and its page through the title.
+ * room), the groups (every one open, folding only in the sheet), and its page through the title
+ * (a theme with a plain title: a button under the bar).
  *
  * Rendered into `document.body`: inside the card it would inherit the card's type and line height,
  * and the card's own state (its reveal scope) is reset here, and so is its number-flow group: a portal
@@ -97,7 +98,8 @@ export function CardSheet({
         open={open}
         onClose={onClose}
         title={content.title}
-        titleTo={content.to}
+        titleLink={content.to ? { to: content.to, openLabel: t("common.openPage") } : undefined}
+        windowIcon
         className={styles.sheet}
         closeAriaLabel={t("common.close")}
         subtitle={

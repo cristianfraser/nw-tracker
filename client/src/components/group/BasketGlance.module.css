@@ -20,6 +20,7 @@
 /* A member that holds nothing today. */
 .unheld {
   opacity: max(var(--dim-floor, 0), 0.5);
+  filter: var(--set-aside-filter, none);
 }
 
 .memberName {

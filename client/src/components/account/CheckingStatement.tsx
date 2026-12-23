@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "../../cn";
 import { shownNameText, useTranslation } from "../../i18n";
 import { currencyFormatInfo, formatGroupedDecimal, formatMoney } from "../../format";
@@ -27,11 +27,15 @@ import { useChartTheme } from "../../chartTheme";
 import { DockedChartTooltip } from "../charts/DockedChartTooltip";
 import styles from "./CheckingStatement.module.css";
 import { programmaticScrollBehavior } from "../../motion";
+import { numberToken, themeStore } from "../../themeTraits";
 
 const RANGES: readonly CheckingStripRange[] = ["90d", "1y", "5y", "total"];
 /** Income kinds with a label of their own (`income.chart.*`). */
 const LABELLED_INCOME_KINDS = new Set(["salary", "severance", "parent_gift", "rent"]);
 const BLANK = " ";
+
+/** Room a theme keeps above and below the balance line, of 100 units of plot height. */
+const plotHeadroom = themeStore((get) => numberToken("--plot-headroom", get("--plot-headroom"), ""));
 
 /** A signed amount without its symbol («+21.102», «−150.000»), in the currency's own digits. */
 function signed(value: number, currency: string): string {
@@ -61,15 +65,18 @@ function BalanceStrip({
 }) {
   const { t } = useTranslation();
   const [hover, setHover] = useState<{ x: number; date: string; balance: number } | null>(null);
+  const headroom = plotHeadroom.use() ?? 0;
+  /** Height 0..1 from the bottom → % of the plot from its top, inside the theme's headroom. */
+  const topOf = useCallback((y: number) => headroom + (1 - y) * (100 - 2 * headroom), [headroom]);
   const path = useMemo(() => {
     const pts = strip.points;
     if (pts.length === 0) return "";
-    let d = `M${pts[0]!.x * 1000},${(1 - pts[0]!.y) * 100}`;
+    let d = `M${pts[0]!.x * 1000},${topOf(pts[0]!.y)}`;
     for (let i = 1; i < pts.length; i++) {
-      d += `H${pts[i]!.x * 1000}V${(1 - pts[i]!.y) * 100}`;
+      d += `H${pts[i]!.x * 1000}V${topOf(pts[i]!.y)}`;
     }
     return d;
-  }, [strip]);
+  }, [strip, topOf]);
   const docked = useChartTheme().tooltipPlacement === "docked";
   const hoverText = hover ? (
     <>
@@ -94,6 +101,7 @@ function BalanceStrip({
     <div className={styles.strip}>
       <div
         className={styles.plot}
+        data-plot-well=""
         data-cursor=""
         role="img"
         aria-label={t("accountDetail.checking.glance.stripAria")}
@@ -108,12 +116,12 @@ function BalanceStrip({
             <line key={m.period_month} className={styles.monthRule} x1={m.x0 * 1000} x2={m.x0 * 1000} y1={0} y2={100} />
           ))}
           {strip.zero_y > 0 ? (
-            <line className={styles.zero} x1={0} x2={1000} y1={(1 - strip.zero_y) * 100} y2={(1 - strip.zero_y) * 100} />
+            <line className={styles.zero} x1={0} x2={1000} y1={topOf(strip.zero_y)} y2={topOf(strip.zero_y)} />
           ) : null}
           <path className={styles.line} d={path} />
         </svg>
         {last ? (
-          <span className={styles.endDot} style={{ left: `${last.x * 100}%`, top: `${(1 - last.y) * 100}%` }} />
+          <span className={styles.endDot} style={{ left: `${last.x * 100}%`, top: `${topOf(last.y)}%` }} />
         ) : null}
         {hover && docked ? (
           <DockedChartTooltip pointX={`${hover.x * 100}%`}>
@@ -221,7 +229,9 @@ function RowText({ row }: { row: CheckingStatementRowDto }) {
       {type ? <span className={styles.type}>{type}</span> : null}
       {party ? (
         <>
-          <span className={styles.arrow}>{party.direction === "in" ? "\u2190" : "\u2192"}</span>
+          <span className={styles.arrow} data-glyph={party.direction === "in" ? "left" : "right"}>
+            {party.direction === "in" ? "\u2190" : "\u2192"}
+          </span>
           <span className={party.own ? styles.counterpart : styles.party}>{party.label}</span>
         </>
       ) : row.vendor ? (
@@ -260,7 +270,9 @@ function MonthHead({
   const recMark =
     rec.status === "matches" ? (
       <Tooltip content={t("accountDetail.checking.statement.matches")} delay={0}>
-        <span className={styles.matches}>{"✓"}</span>
+        <span className={styles.matches} data-glyph="ok">
+          {"✓"}
+        </span>
       </Tooltip>
     ) : rec.status === "differs" ? (
       <Tooltip content={t("accountDetail.checking.statement.differs", { difference: formatMoney({ value: rec.difference, currency }) })}>
@@ -283,7 +295,9 @@ function MonthHead({
       </span>
       <span className={cn("mono", styles.change)}>{signed(change, currency)}</span>
       <span className={cn("mono", styles.span)}>
-        <span className={styles.from}>{plain(month.opening_balance, currency)} {"→"} </span>
+        <span className={styles.from}>
+          {plain(month.opening_balance, currency)} <span data-glyph="right">{"→"}</span>{" "}
+        </span>
         {formatMoney({ value: month.closing_balance, currency })}
       </span>
     </header>
@@ -461,12 +475,13 @@ export function CheckingStatement({
           ) : (
             <div className={styles.strip} />
           )}
-          <div className={styles.ranges}>
+          <div className={styles.ranges} data-toolbar="">
             {RANGES.map((r) => (
               <button
                 key={r}
                 type="button"
                 className={cn(styles.chip, r === range && styles.chipOn)}
+                aria-pressed={r === range}
                 onClick={() => setRange(r)}
               >
                 {t(`accountDetail.checking.glance.range.${r}`)}
@@ -475,20 +490,26 @@ export function CheckingStatement({
           </div>
         </div>
         <div className={styles.filters}>
-          <input
-            className={styles.search}
-            type="search"
-            value={search}
-            placeholder={t("accountDetail.checking.statement.search")}
-            aria-label={t("accountDetail.checking.statement.search")}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <span className={styles.kinds}>
+          <label className={styles.searchField} data-captioned="">
+            <span className={styles.caption} data-field-caption="" aria-hidden="true">
+              {t("fieldCaption.search")}
+            </span>
+            <input
+              className={styles.search}
+              type="search"
+              value={search}
+              placeholder={t("accountDetail.checking.statement.search")}
+              aria-label={t("accountDetail.checking.statement.search")}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+          <span className={styles.kinds} data-toolbar="">
             {kinds.map((k) => (
               <button
                 key={k}
                 type="button"
                 className={cn(styles.chip, k === activeKind && styles.chipOn)}
+                aria-pressed={k === activeKind}
                 onClick={() => setKind(k)}
               >
                 {t(`accountDetail.checking.statement.kind.${k}`)}
@@ -515,6 +536,7 @@ export function CheckingStatement({
           <button
             type="button"
             className={styles.more}
+            data-command=""
             disabled={query.isFetchingNextPage}
             onClick={() => void query.fetchNextPage()}
           >
@@ -525,7 +547,7 @@ export function CheckingStatement({
             <span className={cn("mono", styles.date)}>{opening.occurred_on}</span>
             <span className={styles.what}>
               {t("accountDetail.checking.statement.opening")}
-              <button type="button" className={styles.adjust} onClick={onAdjustOpening}>
+              <button type="button" className={styles.adjust} data-command="" data-face="" onClick={onAdjustOpening}>
                 {t("accountDetail.checking.statement.adjust")}
               </button>
             </span>

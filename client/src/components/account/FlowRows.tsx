@@ -93,7 +93,7 @@ export function FlowRows({
   return (
     <div className={bothAccounts ? styles.frameWide : unitsColumn ? styles.frameUnits : styles.frameNarrow}>
       <ul role="list" data-select-list="" className={cn(styles.list, unitsColumn && styles.listUnits)}>
-        <li className={styles.header} aria-hidden="true">
+        <li className={styles.header} data-list-head="" aria-hidden="true">
           <span>{t("accountDetail.flowDateColumn")}</span>
           <span>{t("accountDetail.flowTypeColumn")}</span>
           <span>{accountsLabel}</span>
@@ -170,7 +170,7 @@ function FlowAccounts({ cell }: { cell: FlowAccountsCell }) {
         </span>
       ) : null}
       {cell.arrow ? (
-        <span className={styles.arrow} aria-hidden="true">
+        <span className={styles.arrow} aria-hidden="true" data-glyph={cell.arrow === "\u2190" ? "left" : "right"}>
           {cell.arrow}
         </span>
       ) : null}

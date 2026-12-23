@@ -53,7 +53,7 @@ function TimelineLine({
           <JobStatusWords job={job} />
         </span>
         <span className={styles.detail}>{detail}</span>
-        <span className={styles.chevron} aria-hidden="true">
+        <span className={styles.chevron} data-arrow="" aria-hidden="true">
           ›
         </span>
       </button>

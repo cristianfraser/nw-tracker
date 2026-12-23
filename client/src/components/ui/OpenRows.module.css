@@ -36,7 +36,11 @@
   border-top: 1px solid var(--hairline);
 }
 
+/* --open-rows-* (unset: the chevron at the right end): a theme's expander box before the title, in a
+   gutter every row of a list with openable rows keeps (--open-rows-gutter), its body indented with
+   it. */
 .toggle {
+  position: var(--open-rows-toggle-position, static);
   grid-row: 1;
   align-items: baseline;
   padding: var(--space-4) 0;
@@ -47,6 +51,11 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.list:has(.chevron[data-disclosure]) .toggle,
+.list:has(.chevron[data-disclosure]) .body {
+  padding-left: var(--open-rows-gutter, 0);
 }
 
 .static {
@@ -129,6 +138,16 @@
 .selected {
   background: var(--row-selected-bg, var(--selected-bg, var(--surface2)));
   color: var(--row-selected-text, var(--selected-text, inherit));
+}
+
+.chevron[data-disclosure] {
+  position: var(--open-rows-expander-position, static);
+  top: var(--open-rows-expander-top, auto);
+  left: var(--open-rows-expander-left, auto);
+  grid-column: var(--open-rows-expander-column, 6);
+  width: var(--open-rows-expander-size, auto);
+  height: var(--open-rows-expander-size, auto);
+  font-size: var(--open-rows-expander-font, inherit);
 }
 
 .open .chevron {
@@ -257,6 +276,14 @@
 
   .chevron {
     grid-area: chevron;
+  }
+
+  .chevron[data-disclosure] {
+    grid-area: var(--open-rows-expander-area, chevron);
+  }
+
+  .leadInline .chevron[data-disclosure] {
+    margin-left: var(--open-rows-expander-margin, var(--space-6));
   }
 
   /* The toggle is one item of the line's grid, three lines tall: the action stays on its first. */

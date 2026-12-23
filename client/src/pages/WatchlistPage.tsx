@@ -21,6 +21,7 @@ import type { WatchlistRow, WatchlistSymbolSearchResult } from "../types";
 import { Button, Combobox, CommandItem } from "@crfrsr/ui";
 import { DASHBOARD_PATH } from "../dashboardPath";
 import { Tooltip } from "../components/ui/Tooltip";
+import { LoadError } from "../components/ui/LoadError";
 
 function symbolLabel(row: WatchlistRow, t: (key: string) => string): string {
   if (row.label_i18n_key) {
@@ -296,7 +297,7 @@ export function WatchlistPage() {
             {t("common.backToDashboard")}
           </Link>
         </p>
-        <p className="error">{error instanceof Error ? error.message : String(error)}</p>
+        <LoadError error={error} line={error instanceof Error ? error.message : String(error)} />
       </main>
     );
   }

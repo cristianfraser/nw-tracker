@@ -1,11 +1,13 @@
 import { DEMO_EDITS_LIMITED } from "../../demoEdits";
 import { chileTodayYmd } from "../../calendarMonth";
-import { createContext, Fragment, type MouseEvent, type ReactNode, useCallback, useContext, useMemo, useState, useEffect, useEffectEvent } from "react";
+import { createContext, Fragment, type ChangeEvent, type ComponentProps, type MouseEvent, type ReactNode, useCallback, useContext, useMemo, useState, useEffect, useEffectEvent } from "react";
 import { Button, Input } from "@crfrsr/ui";
 import { cn } from "../../cn";
 import { shownNameText, useTranslation } from "../../i18n";
 import { expenseLineRowKey, useCreditCardExpenseLinesSelection } from "./CreditCardExpenseLinesSelection";
-import { formatLineAmount, formatMoney, lineAmountParts, parseNumberInput } from "../../format";
+import { formatLineAmount, formatMoney, formatNumberInput, lineAmountParts, parseNumberInput } from "../../format";
+import { oneOf, themeStore } from "../../themeTraits";
+import { useDialogButtonOrder } from "../ui/MessageActions";
 import { lineBillingValue, lineValueIn } from "../../lineMoney";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import type {
@@ -642,6 +644,64 @@ function UndoAnnulmentButton({ line, annulId }: { line: FlowCcExpenseLineRow; an
   );
 }
 
+/** Whether a count field has its up-down buttons (`--number-spin`). */
+const numberSpin = themeStore((get) => oneOf("--number-spin", get("--number-spin"), ["none", "buttons"]));
+
+/** A purchase's cuota count: a text field, with up-down buttons (and ↑ / ↓) where the theme has them. */
+function CuotasInput({
+  value,
+  onValue,
+  onKeyDown,
+  disabled,
+  ...rest
+}: Omit<ComponentProps<typeof Input>, "value" | "onChange" | "size"> & { value: string; onValue: (value: string) => void }) {
+  const spin = numberSpin.use() === "buttons";
+  // Two cuotas is the least a purchase can have; an empty field starts there.
+  const step = (by: 1 | -1) => {
+    const parsed = parseNumberInput(value);
+    if (!parsed.ok) return;
+    onValue(formatNumberInput(parsed.value == null ? 2 : Math.max(2, Math.floor(parsed.value) + by)));
+  };
+  const input = (
+    <Input
+      {...rest}
+      type="text"
+      size="sm"
+      inputMode="numeric"
+      className="mono"
+      value={value}
+      disabled={disabled}
+      onChange={(e: ChangeEvent<HTMLInputElement>) => onValue(e.target.value)}
+      onKeyDown={(e) => {
+        onKeyDown?.(e);
+        if (!spin || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+        e.preventDefault();
+        step(e.key === "ArrowUp" ? 1 : -1);
+      }}
+      style={{ width: "3.5rem", textAlign: "right" }}
+    />
+  );
+  if (!spin) return input;
+  return (
+    <span data-spin="">
+      {input}
+      {/* The pointer's way to the arrows: the field keeps the focus and takes ↑ / ↓ itself. */}
+      <span data-spin-buttons="" aria-hidden="true">
+        {([1, -1] as const).map((by) => (
+          <button
+            key={by}
+            type="button"
+            tabIndex={-1}
+            disabled={disabled}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => step(by)}
+          />
+        ))}
+      </span>
+    </span>
+  );
+}
+
 /**
  * A card line's cuota count, the one control a purchase's cuotas have (`PUT
  * …/cc-statement-lines/:lineId/cuotas`): a plain line asks for the count; a line converted to cuotas
@@ -661,42 +721,45 @@ function LineCuotasControl({ line, failure, onCancel }: { line: FlowCcExpenseLin
     failure.clear();
     set.mutate({ lineId: line.statement_line_id, cuotas_totales: count });
   };
+  const okFirst = useDialogButtonOrder() === "ok-first";
+  const cancelButton =
+    current == null && onCancel ? (
+      <Button variant="ghost" size="sm" onClick={onCancel}>
+        {t("accountDetail.creditCard.facturacionDeleteConfirmCancel")}
+      </Button>
+    ) : null;
+  const saveButton = (
+    <Button size="sm" disabled={!valid || set.isPending} onClick={submit}>
+      {current == null ? t("accountDetail.creditCard.makeInstallmentDialogConfirm") : t("expenses.creditCard.lineRow.planCountSave")}
+    </Button>
+  );
   return (
     <div className={styles.toolForm}>
       <label className={styles.toolFormField}>
         <span className={styles.panelFieldLabel}>
           {current == null ? t("expenses.creditCard.lineRow.tools.cuotasLabel") : t("expenses.creditCard.lineRow.tools.cuotas")}
         </span>
-        <Input
-          type="text"
-          size="sm"
-          inputMode="numeric"
-          className="mono"
+        <CuotasInput
           value={value}
           placeholder="N"
           aria-label={t("accountDetail.creditCard.makeInstallmentDialogCuotasLabel")}
           aria-invalid={!parsed.ok || undefined}
           disabled={set.isPending}
-          onChange={(e) => setValue(e.target.value)}
+          onValue={setValue}
           onKeyDown={(e) => {
             if (e.key === "Enter") submit();
           }}
-          style={{ width: "3.5rem", textAlign: "right" }}
         />
       </label>
-      <span className={styles.toolFormEnd}>
+      <span className={styles.toolFormEnd} data-form-actions="">
         {current != null ? (
           <Button variant="ghost" size="sm" disabled={set.isPending} onClick={() => setConfirming(true)}>
             {t("expenses.creditCard.lineRow.planRemove")}
           </Button>
-        ) : onCancel ? (
-          <Button variant="ghost" size="sm" onClick={onCancel}>
-            {t("accountDetail.creditCard.facturacionDeleteConfirmCancel")}
-          </Button>
         ) : null}
-        <Button size="sm" disabled={!valid || set.isPending} onClick={submit}>
-          {current == null ? t("accountDetail.creditCard.makeInstallmentDialogConfirm") : t("expenses.creditCard.lineRow.planCountSave")}
-        </Button>
+        {/* Cancel and Confirm follow the theme's dialog button order. */}
+        {okFirst ? saveButton : cancelButton}
+        {okFirst ? cancelButton : saveButton}
       </span>
       {!parsed.ok ? <span className={cn("error", styles.toolFormNote)}>{parsed.message}</span> : null}
       {failure.error && !confirming ? <span className={cn("error", styles.toolFormNote)} role="alert">{failure.error}</span> : null}
@@ -748,23 +811,18 @@ function PlanCuotasControls({ line }: { line: FlowCcExpenseLineRow }) {
     <div className={styles.toolForm}>
       <label className={styles.toolFormField}>
         <span className={styles.panelFieldLabel}>{t("expenses.creditCard.lineRow.tools.cuotas")}</span>
-        <Input
-          type="text"
-          size="sm"
-          inputMode="numeric"
-          className="mono"
+        <CuotasInput
           value={value}
           aria-label={t("accountDetail.creditCard.makeInstallmentDialogCuotasLabel")}
           aria-invalid={!parsed.ok || undefined}
           disabled={busy}
-          onChange={(e) => setValue(e.target.value)}
+          onValue={setValue}
           onKeyDown={(e) => {
             if (e.key === "Enter") submit();
           }}
-          style={{ width: "3.5rem", textAlign: "right" }}
         />
       </label>
-      <span className={styles.toolFormEnd}>
+      <span className={styles.toolFormEnd} data-form-actions="">
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
           {t("expenses.creditCard.lineRow.planRemove")}
         </Button>
@@ -1085,6 +1143,8 @@ function ExpenseLineRow({
         ) : null}
         {annulled ? (
           <Pill
+            // A status, not a category: a theme that draws swatches gives it none.
+            data-swatch={undefined}
             size="small"
             label={t("expenses.creditCard.lineRow.annulled.badge", { date: annulled.annulled_on })}
             backgroundColor={seriesColor("neutral", "#6b7280")}
@@ -1093,7 +1153,7 @@ function ExpenseLineRow({
         {flow?.credit_kind ? (
           <CreditKindTag kind={flow.credit_kind} />
         ) : annulment ? (
-          <Pill size="small" label={t("expenses.creditCard.lineRow.annulled.annulmentBadge")} backgroundColor={seriesColor("neutral", "#6b7280")} />
+          <Pill data-swatch={undefined} size="small" label={t("expenses.creditCard.lineRow.annulled.annulmentBadge")} backgroundColor={seriesColor("neutral", "#6b7280")} />
         ) : null}
         {showCategoryControls && !fixedCategory && !annulment ? (
           <ExpenseLineCategoryPicker line={ln} categories={categories} />
@@ -1118,7 +1178,7 @@ function ExpenseLineRow({
         ) : null}
       </div>
       {hasPanel && expanded ? (
-        <div className={styles.panel} data-row-detail="">
+        <div className={styles.panel} data-row-detail="" data-tool-panel="">
           <RowCopyLine
             parts={[
               date ?? lineDate(ln),
@@ -1307,7 +1367,11 @@ function SortButton({
       onClick={() => onSort(sortKey)}
     >
       {label}
-      {active ? <span aria-hidden>{sort.direction === "asc" ? " ▲" : " ▼"}</span> : null}
+      {active ? (
+        <span data-sort-arrow={sort.direction} aria-hidden>
+          {sort.direction === "asc" ? " ▲" : " ▼"}
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -1374,7 +1438,7 @@ export function ExpenseListStaticRow({
         ) : null}
       </div>
       {panel != null && expanded ? (
-        <div className={styles.panel} data-row-detail="">
+        <div className={styles.panel} data-row-detail="" data-tool-panel="">
           <RowCopyLine parts={copy!} />
           {panel}
         </div>
@@ -1600,7 +1664,7 @@ export function CreditCardExpenseLinesTable({
         )}
       >
         {hideHeader || items != null ? null : (
-        <div className={cn(styles.header, hideOrigin && styles.headerNoOrigin)}>
+        <div className={cn(styles.header, hideOrigin && styles.headerNoOrigin)} data-list-head={hideOrigin ? "sort-flush" : "sort"}>
           <SortButton sortKey="date" label={t("expenses.creditCard.lineRow.sortDate")} sort={sort} onSort={onSort} />
           <span className={styles.headerRight}>
             <SortButton

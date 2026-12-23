@@ -171,12 +171,12 @@ export function ReceiptPhotosTile({ onImported }: { onImported: () => void }) {
   const actions = (p: GroceryReceiptPhoto) => (
     <span className={styles.photoActions}>
       {p.state === "failed" ? (
-        <Button variant="link" disabled={busyDir === p.dir} onClick={() => void act(p.dir, "retry")}>
+        <Button variant="link" data-command="" data-face="" disabled={busyDir === p.dir} onClick={() => void act(p.dir, "retry")}>
           {t("groceries.photos.retry")}
         </Button>
       ) : null}
       {p.state !== "imported" ? (
-        <Button variant="link" disabled={busyDir === p.dir} onClick={() => void act(p.dir, "remove")}>
+        <Button variant="link" data-command="" data-face="" disabled={busyDir === p.dir} onClick={() => void act(p.dir, "remove")}>
           {t("groceries.photos.remove")}
         </Button>
       ) : null}
@@ -238,10 +238,10 @@ export function ReceiptPhotosTile({ onImported }: { onImported: () => void }) {
                   <span className={styles.photoError}>
                     {t("groceries.photos.uploadFailed", { name: u.file.name })}: {u.error}
                   </span>{" "}
-                  <Button variant="link" onClick={() => void send([u])}>
+                  <Button variant="link" data-command="" data-face="" onClick={() => void send([u])}>
                     {t("groceries.photos.retryUpload")}
                   </Button>
-                  <Button variant="link" onClick={() => setUploads((all) => all.filter((x) => x.key !== u.key))}>
+                  <Button variant="link" data-command="" data-face="" onClick={() => setUploads((all) => all.filter((x) => x.key !== u.key))}>
                     {t("groceries.photos.discardUpload")}
                   </Button>
                 </>

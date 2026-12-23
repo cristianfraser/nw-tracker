@@ -75,8 +75,13 @@
 }
 
 .iconButton:disabled {
-  opacity: 0.3;
+  opacity: max(var(--dim-floor, 0), 0.3);
   cursor: default;
+}
+
+/* The glyph only: the button keeps its face and bevel. */
+.iconButton:disabled > * {
+  filter: var(--set-aside-filter, none);
 }
 
 .label,

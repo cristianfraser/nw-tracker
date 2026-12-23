@@ -14,7 +14,7 @@ const BLANK = "\u00a0";
 function PaidBar({ paidShare }: { paidShare: number }) {
   return (
     <div className={styles.bar}>
-      <i style={{ width: `${paidShare * 100}%`, background: "var(--progress-fill, var(--accent))" }} />
+      <i style={{ width: `${paidShare * 100}%`, background: "var(--meter-blocks, var(--progress-fill, var(--accent)))" }} />
     </div>
   );
 }
@@ -129,7 +129,7 @@ export function MortgageLoanList({
   const several = (glance ? glance.loans.length : framedLoans.length) > 1;
   return (
     <ul data-select-list="" className={styles.list} aria-label={t("liabilities.mortgageGroup.loansLabel")}>
-      <li className={cn(styles.row, styles.head)} aria-hidden="true">
+      <li className={cn(styles.row, styles.head)} data-list-head="" aria-hidden="true">
         <span>{t("liabilities.mortgageGroup.colLoan")}</span>
         <span className={styles.r}>{t("liabilities.mortgageGroup.colBalance")}</span>
         <span>{t("liabilities.mortgageGroup.colPaid")}</span>

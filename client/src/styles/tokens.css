@@ -252,6 +252,20 @@
 }
 
 /* Value map (treemap): tile hues blended with the neutral by return intensity. */
+
+/* === fix wave B3 === */
+/*
+ * Traits of loading, failed loads and message boxes (read by code; unset is the first value):
+ *   loading     --loading-indicator (`dim` | `busy`: `ui/BlockProgress.tsx` draws «Loading…» and a bar
+ *               of blocks in an empty pane; the theme sets the pointer and drops `.loadable`'s wash)
+ *   boxes       --message-boxes (`native` | `app`: confirms, prompts, form validation and failed loads
+ *               are the app's message boxes, `ui/messageBox.tsx`, `ui/LoadError.tsx`; `ui/formCheck.ts`)
+ *   dialogs     --dialog-button-order (`cancel-first` | `ok-first`: `ui/MessageActions.tsx`, `ExportModal`)
+ *   row menus   --row-menu (`inline` | `popup`: what a bill line's ⋯ opens, `RealEstateBillMonthList.tsx`)
+ *   choices     --choice-control (`pill` | `select`: an expense's big group, `ExpenseBigGroupPicker.tsx`)
+ */
+/* === end B3 === */
+
 :root {
   --treemap-neutral: #3a4655;
   --treemap-up: #15803d;
@@ -291,7 +305,11 @@
  *               line, its values as text to copy)
  *   tabs        --tab-bg --tab-text --tab-border --tab-shadow --tab-active-bg --tab-active-text --tab-active-shadow
  *               --tab-padding --tab-gap
- *   overlays    --overlay-border --tooltip-border --tooltip-arrow-filter --popover-bg --popover-border
+ *   overlays    --overlay-border --tooltip-border --tooltip-arrow-filter --tooltip-arrow-display
+ *               (`none`: no pointer) --popover-bg --popover-border
+ *               traits, read by code (`tooltipTraits.ts`): --tooltip-placement (`trigger` | `pointer`:
+ *               the box opens below the mouse) --title-tooltip (`native` | `themed`: a `title`
+ *               attribute opens the app's box, `titleTooltip.ts`)
  *               a title bar: --overlay-title-bg --overlay-title-text --overlay-title-align --overlay-title-padding
  *               --overlay-title-inset (the notice's, from its frame) --overlay-padding (a dialog's frame)
  *               --close-w --close-h --close-margin
@@ -408,8 +426,10 @@
  *   about page  (the hosted demo's `/`) traits, read by code: --about-layout (`overlay`: the preview
  *               posed and pinned behind the text | `window`: opaque panes, the text beside a window
  *               with the dashboard framed at a phone's width, nothing moving) --icon-set (`line` | `pixel`: its feature icons, `assets/win95/icons/`,
- *               and the message boxes' icons, `components/icons/dialogPixelIcons.ts`; a surface whose ground
- *               hides a line icon sets --dialog-icon-color)
+ *               the message boxes' icons, `components/icons/dialogPixelIcons.ts`, and every icon of
+ *               `components/icons/` and the job pipeline's status marks, `components/icons/smallPixelArt.ts`
+ *               (--pixel-fill / --pixel-mark: set on a selected or disabled control to drop an icon's
+ *               colours); a surface whose ground hides a line icon sets --dialog-icon-color)
  *               --about-preview-loading-bg (that window's field until the framed dashboard has painted)
  *               --brand-in-heading (`text` | `logo`: the app's name in the title as lettering art, and then
  *               --about-title-brand (the image) -w -h -descent (art pixels) -scale (a whole number) -weight
@@ -428,6 +448,9 @@
  *               --modal-drag (`none` | `titlebar`: the centred modal, from 880, moves by its title bar)
  *               and --toast-drag (`none` | `titlebar`: the same for the mortgage cuota toast, a
  *               `role="status"` window that takes no outside click and never flashes)
+ *               --window-title (`link` | `plain`: a title that names a page is a link to it, or plain
+ *               text, no tab stop, with a button under the bar; `plain` also draws --window-title-icon
+ *               (a `background`, 16px) before a window's caption, --window-icon-margin its `margin-block`)
  *   focus       the shared and module rules draw on `:focus-visible`, from --focus-outline /
  *               -offset. A theme that marks any focus (a clicked control too) adds `:focus` rules in
  *               its structural section, reading the same two, and these, which only its own rules
@@ -444,6 +467,27 @@
  *   sounds      --ui-sounds (a trait, read by code: `uiSounds.ts`), `none` | `win95`: the scheme of
  *               synthesised UI sounds (`uiSoundPatches.ts`): link presses, dialogs, expanders,
  *               notices, refusals and errors. With a scheme, /panel/settings offers «Sounds»
+ * === fix wave B2 ===
+ * The hooks of one theme's fix wave (B2), traits first:
+ *   --motion (a trait, read by code: `motion.ts`), `animate` | `none`: rows grow, collapse, fade and
+ *               slide from script; `none`, they appear and leave at once
+ *   --chart-estimate (a trait, read by code: `estimateFill.tsx`), `fade` | `dither`
+ *   set aside   --set-aside-filter (a `filter` for what is closed, filtered out, not yet or not current,
+ *               where opacity alone said so) --set-aside-line --unheld-dash --disabled-ink
+ *               --disabled-emboss --faint-ink
+ *   charts      --chart-dim-opacity (the other series under a focused one) --legend-pinned-bg / -shadow
+ *               --chart-band-opacity
+ *   calendar    --holiday-number --holiday-edge --holiday-repeat --holiday-swatch-edge --range-band-edge
+ *               --range-past-bg --range-neutral-bg --range-neutral-past-bg --strip-month-*
+ *   marks       --banner-* --meter-* --money-strip-* --trackbar-* --thumb* --spark-well-*
+ *               --color-mark-* --expected-ink
+ *   day marks   --day-pad-left (a calendar day's left padding) --future-cell-edge --excluded-ink
+ *               --load-failed-ink  the words of a view that could not load (else --muted)
+ *               --spark-well-room --plot-headroom (a trait, read by `CheckingStatement.tsx`: room above
+ *               and below the line)
+ *
+ * === end B2 ===
+ *
  * The one part of a page drawn in another theme is the demo's invite to it: a hand-kept excerpt
  * (`components/demo/themeInvite.css`), copied by hand when a theme's buttons change.
  * Some hooks are attributes, for what a theme redraws whole:
@@ -465,6 +509,38 @@
  *                        checkbox's or radio's label (a child of the <label>), a link's or a sidebar
  *                        tree row's name
  * The library's skin hooks follow the app's (below); unset, they stay unset.
+ *
+ *   === fix wave B5 ===
+ *   sidebar count  --unread-bg --unread-ink --unread-size --unread-weight --unread-min-width
+ *               --unread-padding, and --unread-open / --unread-close (text around the figure)
+ *   number spin  a trait, read by code (`CreditCardExpenseLinesTable.tsx`): --number-spin (`none` |
+ *               `buttons`: a count field has up-down buttons beside it and takes ↑ / ↓)
+ *   pickers     a trait, read by code (`PillPicker.tsx`): --picker-look (`pills`: the open options as a
+ *               cloud of pills | `list`: a list box, one row each) and --picker-width (its popup's)
+ *   [data-list-head]     the column names over a row list (`sort` / `sort-flush`: its sort buttons);
+ *                        `--head-gap` on the list is its column gap. [data-sort-arrow]: asc | desc
+ *   [data-tool-panel]    a row's panel of tools: its chips are pickers and notices, not list cells
+ *   [data-pill]          a `Pill`; `[data-swatch]` when its fill is a data colour, which a theme may
+ *                        keep as a small square beside plain text in a list
+ *   === end B5 ===
+ *
+ *   docked bar  --docked-bar-shadow (the edge of the bar docked at the bottom of a list's selection)
+ *   row copy    --row-copy-scrollbar (`scrollbar-width` of a copyable line, `RowCopyLine.module.css`)
+ *
+ *   === fix wave B4 === hooks for controls a theme redraws; unstyled they change nothing:
+ *   [data-command]       a plain or link button that is a command (a theme gives it a push button's
+ *                        face); [data-command-row] a box whose direct buttons are
+ *   [data-toolbar]       a box whose direct buttons are a toolbar's; `aria-pressed` marks the current
+ *   [data-pager]         a «‹» / «›» button (`prev` | `next`)
+ *   [data-drop-down]     a button that drops a list (a select's look); [data-drop-list] that
+ *                        list (`ticks`: with a mark on the chosen item)
+ *   [data-combo-button]  a combo box's arrow inside its field, not displayed until a theme does
+ *   [data-captioned]     a field with its own name, [data-field-caption], not displayed until a theme does
+ *   [data-plot-well]     a small chart's plot a theme may frame
+ *   [data-glyph]         a text arrow or tick standing for an icon (`left` | `right` | `ok`)
+ *   [data-file-field]    a file input's wrapper (`components/ui/FileField.tsx`), with [data-file-name]
+ *                        and [data-file-browse], both not displayed until a theme does
+ * === end B4 ===
  */
 :root {
   --series-orange: #f97316;
@@ -496,3 +572,21 @@
   --scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   scrollbar-color: var(--scrollbar-color, auto);
 }
+
+/* === fix wave B7 === */
+/*
+ * Window and form traits.
+ *   --settings-form      read by code (`SettingsPage.tsx`): `list` (a list of settings, each one's
+ *                        choices as buttons) | `property-sheet` (a group box per setting, option
+ *                        buttons for one of several and a check box for yes / no)
+ *   --dialog-title-bar   read by code (`modalBehaviour.ts`): `full` (a `ModalDrawer`'s bar holds its
+ *                        subtitle and previous / next too) | `caption` (the caption and × only, the
+ *                        rest in a row under it)
+ *   --dialog-phone       the same reader: `sheet` (a `responsive` dialog rises from the bottom on a
+ *                        phone) | `window` (the centred modal there too, movable by its title bar)
+ *   --dialog-table-w     the width of a dialog that is one table (56rem while unset)
+ *   the accounts tree (`NavAccountsTree.module.css`): --tree-lines (`""` draws dotted lines in
+ *   --tree-line-color, with --tree-item-position `relative`) --tree-rail (its solid guide's
+ *   `border-left`) --tree-reach (how far a plain account's row reaches back, to hold its lines) --tree-indent --tree-id-font (the ids and slugs)
+ */
+/* === end B7 === */

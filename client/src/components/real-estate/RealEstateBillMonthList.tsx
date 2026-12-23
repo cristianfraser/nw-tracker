@@ -1,5 +1,6 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button, Input } from "@crfrsr/ui";
+import { Menu, MenuItem, Separator } from "react-aria-components";
 import { cn } from "../../cn";
 import { formatGroupedDecimalTrimmed, formatMoney, formatNumberInput, parseNumberInput } from "../../format";
 import { formatYearMonthLabel } from "../../formatDateLabel";
@@ -15,6 +16,15 @@ import type { RealEstateBillSlot, RealEstateExpensesResponse } from "../../types
 import { ExpenseRowMoreButton } from "../credit-card/ExpenseVendorLabel";
 import styles from "../flows/FlowMonthRows.module.css";
 import { Tooltip } from "../ui/Tooltip";
+import { AnchoredPopover } from "../ui/AnchoredPopover";
+import { popupCloseSound } from "../ui/popupCloseSound";
+import { confirmBox } from "../ui/messageBox";
+import { oneOf, themeStore, type TraitReader } from "../../themeTraits";
+
+/** What a row's ⋯ opens (`--row-menu`): `inline`, its actions as buttons under the row, or `popup`, a menu. */
+const rowMenuStyle = themeStore((get: TraitReader) => oneOf("--row-menu", get("--row-menu"), ["inline", "popup"]));
+
+type RowAction = { id: string; label: string; disabled?: boolean; separated?: boolean; run: () => void };
 
 type PlaceBlock = RealEstateExpensesResponse["by_account"][string];
 
@@ -134,6 +144,53 @@ function RealEstateBillRow({
   const monthsCoveredMutation = useUpdateRealEstateMonthsCoveredMutation();
   const deleteEntryMutation = useDeleteRealEstateExpenseEntryMutation();
   const entryId = slot.expense_entry_id;
+  const popup = rowMenuStyle.use() === "popup";
+  const [menuOpen, setMenuOpen] = useState(false);
+  const moreRef = useRef<HTMLSpanElement>(null);
+
+  const actions: RowAction[] = [];
+  if (entryId != null) {
+    if (slot.can_link) {
+      actions.push(
+        slot.link || slot.broken_link
+          ? { id: "unlink", label: t("expenses.realEstate.unlinkAction"), disabled: unmatchMutation.isPending, run: () => void unmatchMutation.mutateAsync(entryId) }
+          : { id: "link", label: t("expenses.realEstate.linkAction"), run: () => onLink(slot) }
+      );
+    }
+    if (CONSUMPTION_KINDS.has(slot.kind)) {
+      actions.push({
+        id: "consumption",
+        label: t("expenses.realEstate.consumptionEditAction"),
+        run: () =>
+          setEditing({
+            kind: "consumption",
+            kwh: slot.kwh != null ? formatNumberInput(slot.kwh) : "",
+            m3: slot.m3 != null ? formatNumberInput(slot.m3) : "",
+            error: null,
+          }),
+      });
+    }
+    actions.push({
+      id: "billMonth",
+      label: t("expenses.realEstate.billMonthEditAction"),
+      run: () => setEditing({ kind: "billMonth", value: slot.bill_month, monthsCovered: slot.months_covered, error: null }),
+    });
+    actions.push({
+      id: "delete",
+      label: t("expenses.realEstate.deleteEntryAction"),
+      disabled: deleteEntryMutation.isPending,
+      separated: true,
+      run: () =>
+        void confirmBox({ title: t("messageBox.confirmDeleteTitle"), message: t("expenses.realEstate.deleteEntryConfirm") }).then((ok) => {
+          if (ok) void deleteEntryMutation.mutateAsync(entryId);
+        }),
+    });
+  }
+  const panelShown = entryId != null && (popup ? editing != null : open);
+  const menuLabel = t("expenses.realEstate.billActions", {
+    kind: expenseKindLabel(slot.kind),
+    month: formatYearMonthLabel(slot.bill_month),
+  });
 
   const saveConsumption = async () => {
     if (entryId == null || editing?.kind !== "consumption") return;
@@ -228,22 +285,42 @@ function RealEstateBillRow({
         {linkedPurchaseLabel(slot, t)}
       </span>
       <span className={cn("mono", styles.num, styles.amount)}>{formatAmountCell(slot)}</span>
-      <span className={styles.billMore}>
+      <span className={styles.billMore} ref={moreRef} data-row-menu={popup ? "" : undefined}>
         {entryId != null ? (
           <ExpenseRowMoreButton
-            expanded={open}
+            expanded={popup ? menuOpen : open}
             needsAction={slot.broken_link != null}
             needsActionTitle={brokenText ?? undefined}
-            ariaLabel={t("expenses.realEstate.billActions", {
-              kind: expenseKindLabel(slot.kind),
-              month: formatYearMonthLabel(slot.bill_month),
-            })}
-            controls={open ? panelId : undefined}
+            ariaLabel={menuLabel}
+            controls={panelShown ? panelId : undefined}
             onClick={() => {
-              setOpen((o) => !o);
+              if (popup) setMenuOpen((o) => !o);
+              else setOpen((o) => !o);
               setEditing(null);
             }}
           />
+        ) : null}
+        {popup && entryId != null ? (
+          <AnchoredPopover triggerRef={moreRef} isOpen={menuOpen} onOpenChange={setMenuOpen} ariaLabel={menuLabel} className="row-menu">
+            <div onKeyDownCapture={popupCloseSound}>
+              <Menu aria-label={menuLabel} autoFocus>
+                {actions.flatMap((a) => [
+                  a.separated && actions.length > 1 ? <Separator key={`${a.id}-sep`} /> : null,
+                  <MenuItem
+                    key={a.id}
+                    id={a.id}
+                    isDisabled={a.disabled}
+                    onAction={() => {
+                      setMenuOpen(false);
+                      a.run();
+                    }}
+                  >
+                    {a.label}
+                  </MenuItem>,
+                ])}
+              </Menu>
+            </div>
+          </AnchoredPopover>
         ) : null}
       </span>
       <span className={styles.notes}>
@@ -253,64 +330,17 @@ function RealEstateBillRow({
           </Tooltip>
         ))}
       </span>
-      {open && entryId != null ? (
+      {panelShown ? (
         <div id={panelId} className={styles.panel}>
-          <div className={styles.panelActions}>
-            {slot.can_link ? (
-              slot.link || slot.broken_link ? (
-                <Button
-                  variant="secondary"
-                  disabled={unmatchMutation.isPending}
-                  onClick={() => void unmatchMutation.mutateAsync(entryId)}
-                >
-                  {t("expenses.realEstate.unlinkAction")}
+          {popup ? null : (
+            <div className={styles.panelActions}>
+              {actions.map((a) => (
+                <Button key={a.id} variant="secondary" disabled={a.disabled} onClick={a.run}>
+                  {a.label}
                 </Button>
-              ) : (
-                <Button variant="secondary" onClick={() => onLink(slot)}>
-                  {t("expenses.realEstate.linkAction")}
-                </Button>
-              )
-            ) : null}
-            {CONSUMPTION_KINDS.has(slot.kind) ? (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  setEditing({
-                    kind: "consumption",
-                    kwh: slot.kwh != null ? formatNumberInput(slot.kwh) : "",
-                    m3: slot.m3 != null ? formatNumberInput(slot.m3) : "",
-                    error: null,
-                  })
-                }
-              >
-                {t("expenses.realEstate.consumptionEditAction")}
-              </Button>
-            ) : null}
-            <Button
-              variant="secondary"
-              onClick={() =>
-                setEditing({
-                  kind: "billMonth",
-                  value: slot.bill_month,
-                  monthsCovered: slot.months_covered,
-                  error: null,
-                })
-              }
-            >
-              {t("expenses.realEstate.billMonthEditAction")}
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={deleteEntryMutation.isPending}
-              onClick={() => {
-                if (window.confirm(t("expenses.realEstate.deleteEntryConfirm"))) {
-                  void deleteEntryMutation.mutateAsync(entryId);
-                }
-              }}
-            >
-              {t("expenses.realEstate.deleteEntryAction")}
-            </Button>
-          </div>
+              ))}
+            </div>
+          )}
           {editing?.kind === "consumption" ? (
             <div className={styles.editor}>
               {slot.kind !== "gas" ? (

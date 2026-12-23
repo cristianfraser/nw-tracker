@@ -31,3 +31,8 @@
 .rowInactive {
   opacity: max(var(--dim-floor, 0), 0.55);
 }
+
+/* A closed account where a theme fades nothing (--set-aside-filter): its cells, not the row. */
+.rowInactive > * {
+  filter: var(--set-aside-filter, none);
+}

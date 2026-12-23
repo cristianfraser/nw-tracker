@@ -47,7 +47,7 @@ export function CurrencyPicker({
 
   if (coarse) {
     return (
-      <label className={styles.trigger}>
+      <label className={styles.trigger} data-drop-down="">
         <span className={styles.code}>{value.toUpperCase()}</span>
         <ChevronIcon className={styles.chevron} />
         <select
@@ -76,11 +76,11 @@ export function CurrencyPicker({
         if (key != null) onChange(String(key));
       }}
     >
-      <Button className={styles.trigger}>
+      <Button className={styles.trigger} data-drop-down="">
         <SelectValue className={styles.code}>{value.toUpperCase()}</SelectValue>
         <ChevronIcon className={styles.chevron} />
       </Button>
-      <Popover placement="bottom start" offset={6} className={styles.popover}>
+      <Popover placement="bottom start" offset={6} className={styles.popover} data-drop-list="ticks">
         <div className={styles.menuTitle}>{t("app.displayPreferences.currencyMenuTitle")}</div>
         <ListBox className={styles.list}>
           {options.map((code) => (

@@ -141,11 +141,11 @@ export function DeptoPlSurface({
     <div className={loadableClass(loading || (isDaily && daily.loading), styles.bandChart)}>
       <div className={styles.plControls}>
         <SurfaceControls period={prefs.period} onPeriodChange={prefs.setPeriod} range={prefs.range} onRangeChange={prefs.setRange} />
-        <span className={styles.plMode}>
-          <button type="button" className={mode === "pl" ? styles.on : undefined} onClick={() => setMode("pl")}>
+        <span className={styles.plMode} data-toolbar="">
+          <button type="button" className={mode === "pl" ? styles.on : undefined} aria-pressed={mode === "pl"} onClick={() => setMode("pl")}>
             {t("accountDetail.depto.plMode")}
           </button>
-          <button type="button" className={mode === "value" ? styles.on : undefined} onClick={() => setMode("value")}>
+          <button type="button" className={mode === "value" ? styles.on : undefined} aria-pressed={mode === "value"} onClick={() => setMode("value")}>
             {t("accountDetail.depto.valueChangeMode")}
           </button>
         </span>

@@ -4,6 +4,7 @@ import { AvailableDocumentsTable } from "../../components/sync/AvailableDocument
 import { GenericUniqueMerchantsPanel } from "../../components/sync/GenericUniqueMerchantsPanel";
 import { useGenericUniqueMerchants, useImportSyncDocumentCoverage } from "../../queries/hooks";
 import { queryLoadError } from "../../queries/pageShapeReady";
+import { LoadError } from "../../components/ui/LoadError";
 
 export function DocumentsPage() {
   const { t } = useTranslation();
@@ -30,7 +31,7 @@ export function DocumentsPage() {
           : null;
 
   if (err) {
-    return <p className="error">{err}</p>;
+    return <LoadError error={coverageLoadError || genericMerchantsLoadError} />;
   }
 
   return (

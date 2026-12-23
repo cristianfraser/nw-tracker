@@ -157,6 +157,7 @@
 }
 
 .head {
+  --head-gap: var(--space-7);
   padding-top: var(--space-1);
   padding-bottom: var(--space-2);
   font-size: var(--font-size-card-meta);

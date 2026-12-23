@@ -179,10 +179,14 @@ interface BlockProps {
   loading?: boolean;
 }
 
+const DIM_SWATCH_OPACITY = "var(--chart-dim-opacity, 0.5)";
+
 /** Invisible underlay stroke width — wide hit target (`pointer-events: stroke`). */
 const LINE_HIT_STROKE_WIDTH = 24;
 
 /** When a series is focused (line or legend), other lines fade to this opacity. */
+// Numbers, not a custom property: a theme's line effects multiply them. Under the `select`
+// pointer-feedback trait the other lines are not faded at all.
 const DIM_LINE_OPACITY = 0.16;
 /** The ATH marker's plotted row, for the tooltip's nearness test and its ATH line. */
 type AthTooltipContext = {
@@ -443,7 +447,7 @@ function InteractiveLegend({
                 strokeWidth={isHi ? (isDerivedDash ? Math.max(legBase * 1.35, legBase + 0.85) : 3.5) : legBase}
                 opacity={
                   faded
-                    ? 0.5
+                    ? DIM_SWATCH_OPACITY
                     : s.dataKey === "all_available" || s.dataKey.includes("disponible_total")
                       ? 0.6
                       : isDerivedDash
@@ -488,6 +492,7 @@ export function LineChartPanel({
 }: BlockProps) {
   const chartTheme = useChartTheme(); // the axis gutter and tick sizes follow the theme too
   const timeRange = timeRangeProp ?? "total";
+  const feedback = usePointerFeedback();
   const {
     highlightedKey,
     enter: enterHighlight,
@@ -673,7 +678,7 @@ export function LineChartPanel({
           x: athPlacement.x,
           y: athPlacement.value,
           opacity:
-            focusColorIndex != null && thickSeriesForAth.colorIndex !== focusColorIndex ? DIM_LINE_OPACITY : 1,
+            feedback !== "select" && focusColorIndex != null && thickSeriesForAth.colorIndex !== focusColorIndex ? DIM_LINE_OPACITY : 1,
         })
       : null;
 
@@ -761,7 +766,8 @@ export function LineChartPanel({
                   legendType="none"
                   className="line-chart-hit-target"
                   style={{ pointerEvents: "stroke" }}
-                  onPointerEnter={(_curve, e) => enterHighlight(s.dataKey, e)}
+                  // Under `select` a resting pointer lights nothing: the legend's press does.
+                  onPointerEnter={feedback === "select" ? undefined : (_curve, e) => enterHighlight(s.dataKey, e)}
                   // Pointer, not mouse: a mouseleave fires after the next element's pointerenter,
                   // and would clear the highlight a legend entry over the plot had just set.
                   onPointerLeave={(_curve, e) => {
@@ -810,7 +816,8 @@ export function LineChartPanel({
                       : isThinDerivedLine
                         ? 0.8
                         : 1;
-                const strokeOpacity = dimOthers ? DIM_LINE_OPACITY : (chartTheme.lineOpacity ?? baseOpacity);
+                const strokeOpacity =
+                  dimOthers && feedback !== "select" ? DIM_LINE_OPACITY : (chartTheme.lineOpacity ?? baseOpacity);
                 const isHi = focusColorIndex != null && s.colorIndex === focusColorIndex;
                 const strokeWidth = isHi ? Math.max(baseW * 1.35, baseW + 0.85) : baseW;
                 return (
@@ -828,7 +835,9 @@ export function LineChartPanel({
                     // wedge of background at the last point. A round cap covers it. Dashed
                     // overlays keep butt caps, so their dashes keep their length.
                     strokeLinecap={isRefOverlay ? undefined : "round"}
-                    style={{ pointerEvents: "none" }}
+                    // Under `select` nothing else fades, so the picked line alone carries the choice. As a style,
+                    // which a theme's fixed line width (an attribute) does not override.
+                    style={{ pointerEvents: "none", strokeWidth: isHi && feedback === "select" ? 3 : undefined }}
                     connectNulls
                     legendType={isDep ? "none" : "plainline"}
                     strokeDasharray={isFaintRef ? (chartTheme.referenceDash ?? "6 4") : isRefOverlay ? "6 4" : undefined}

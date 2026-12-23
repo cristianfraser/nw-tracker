@@ -18,6 +18,7 @@ import {
 } from "../../queries/hooks";
 import styles from "./CreditCardExpenseLinesSelection.module.css";
 import { Button } from "@crfrsr/ui";
+import { promptBox } from "../ui/messageBox";
 
 export function expenseLineRowKey(line: FlowCcExpenseLineRow): string {
   return `${line.source}-${line.statement_line_id}-${line.purchase_key}`;
@@ -205,7 +206,7 @@ export function CreditCardExpenseLinesBulkFooter({
 
   const onBulkBigGroupChange = async (value: string) => {
     if (value === "__create_big_group__") {
-      const label = window.prompt(t("expenses.creditCard.bigGroups.createPrompt"));
+      const label = await promptBox({ title: t("messageBox.newGroupTitle"), message: t("expenses.creditCard.bigGroups.createPrompt") });
       if (label == null) return;
       const trimmed = label.trim();
       if (!trimmed) return;

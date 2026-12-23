@@ -128,7 +128,7 @@
   line-height: var(--line-height-1);
   margin-bottom: -0.1em; /* the name's line box starts above its capitals */
   font-variant-numeric: tabular-nums;
-  color: color-mix(in srgb, var(--muted) 60%, transparent);
+  color: var(--faint-ink, color-mix(in srgb, var(--muted) 60%, transparent));
 }
 
 .main {
@@ -225,22 +225,26 @@
   font-size: var(--font-size-prose-sm);
   color: inherit;
   text-decoration: none;
-  background: color-mix(in srgb, var(--warning) 12%, var(--bg));
-  border-bottom: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  background: var(--banner-bg, color-mix(in srgb, var(--warning) 12%, var(--bg)));
+  border: var(--banner-border, 0 none);
+  border-bottom: var(--banner-border, 1px solid color-mix(in srgb, var(--warning) 35%, transparent));
+  margin: var(--banner-margin, 0);
 }
 
 /* A job running and no condition open: the accent, not the warning. */
 .bannerRunning {
-  background: color-mix(in srgb, var(--status-active, var(--accent)) 10%, var(--bg));
-  border-bottom-color: color-mix(in srgb, var(--status-active, var(--accent)) 30%, transparent);
+  background: var(--banner-running-bg, color-mix(in srgb, var(--status-active, var(--accent)) 10%, var(--bg)));
+  /* No side but the bottom has a style of its own, so naming them all paints only that one. */
+  border-color: var(--banner-running-edge, color-mix(in srgb, var(--status-active, var(--accent)) 30%, transparent));
+  box-shadow: var(--banner-running-shadow, none);
 }
 
 .bannerDot {
   flex: none;
-  width: 0.5rem;
-  height: 0.5rem;
+  width: var(--banner-mark-size, 0.5rem);
+  height: var(--banner-mark-size, 0.5rem);
   border-radius: var(--dot-radius, 50%);
-  background: var(--warning);
+  background: var(--banner-mark, var(--warning));
 }
 
 /* Its own line height: the ellipsis's `overflow: hidden` clips at the line box, which would cut the

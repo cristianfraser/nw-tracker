@@ -19,6 +19,7 @@ import {
   sumChartPointsField,
 } from "../flowsDisplay";
 import { clipMonthsThenRollup, clipPointsToTimeRange } from "../timeRange";
+import { LoadError } from "../components/ui/LoadError";
 
 export function IncomePage() {
   const { t } = useTranslation();
@@ -83,7 +84,7 @@ export function IncomePage() {
   const rangeTotal = useMemo(() => sumChartPointsField(chartPoints, "total"), [chartPoints]);
 
   if (err) {
-    return <p className="error">{err}</p>;
+    return <LoadError error={error} />;
   }
 
   return (

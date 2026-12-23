@@ -63,7 +63,7 @@
   position: relative;
   width: 0.75rem;
   height: 0.75rem;
-  border-radius: 50%;
+  border-radius: var(--dot-radius, 50%);
   border: 1.5px solid var(--muted);
 }
 
@@ -87,6 +87,8 @@
 }
 
 .running .mark {
+  /* A spinner stays round whatever the theme's dot shape. */
+  border-radius: 50%;
   border-color: color-mix(in srgb, var(--status-active, var(--accent)) 30%, transparent);
   border-top-color: var(--status-active, var(--accent));
   animation: step-spin 0.9s linear infinite;

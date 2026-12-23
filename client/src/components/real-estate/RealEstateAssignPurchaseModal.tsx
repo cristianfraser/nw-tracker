@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ModalDrawer } from "../ui/ModalDrawer";
-import { Table } from "../ui/Table";
+import { ColumnTable, type TableColumn } from "../ui/ColumnTable";
 import { loadableClass } from "../ui/Loadable";
 import { addCalendarMonths } from "../../calendarMonth";
 import { formatMoney } from "../../format";
@@ -9,6 +9,7 @@ import { useRealEstateUnlinkedPurchases } from "../../queries/hooks";
 import { useAssignRealEstatePurchaseMutation } from "../../queries/mutations";
 import { Button, Input } from "@crfrsr/ui";
 import { queryLoadError } from "../../queries/pageShapeReady";
+import styles from "./RealEstateAssignPurchaseModal.module.css";
 
 /** Kinds a purchase can be assigned to (mirrors REAL_ESTATE_LINKABLE_KINDS server-side). */
 const ASSIGNABLE_KINDS = [
@@ -100,6 +101,68 @@ export function RealEstateAssignPurchaseModal({ place, open, onClose }: Props) {
     }
   };
 
+  type Purchase = (typeof purchases)[number];
+  const select = (p: Purchase) => (
+    <input
+      type="checkbox"
+      aria-label={p.merchant ?? "—"}
+      checked={selected.has(p.purchase_key)}
+      onChange={() => toggle(p.purchase_key)}
+    />
+  );
+  const merchant = (p: Purchase) => (
+    <>
+      {p.merchant ?? "—"}
+      {p.merchant_matches ? (
+        <span className="muted" style={{ marginLeft: "var(--space-3)", fontSize: "var(--font-size-card-label)" }}>
+          ({t("expenses.realEstate.merchantMatchHintKind")})
+        </span>
+      ) : null}
+    </>
+  );
+  const assignButton = (p: Purchase) => (
+    <Button disabled={busy} onClick={() => void assignKeys([p.purchase_key])}>
+      {t("expenses.realEstate.assignConfirm")}
+    </Button>
+  );
+  const columns: TableColumn<Purchase>[] = [
+    { key: "select", header: null, cell: select, desktopOnly: true },
+    {
+      key: "merchant",
+      header: t("expenses.realEstate.colLinkedMerchant"),
+      cell: merchant,
+      title: (p) => (
+        <span className={styles.cardTitle}>
+          {select(p)}
+          <span>{merchant(p)}</span>
+        </span>
+      ),
+    },
+    {
+      key: "date",
+      header: t("expenses.realEstate.colLinkedDate"),
+      className: "mono",
+      cardClassName: "mono",
+      cell: (p) => p.purchase_on ?? p.purchase_month,
+    },
+    {
+      key: "origin",
+      header: t("expenses.realEstate.colLinkedOrigin"),
+      className: "muted",
+      cellProps: () => ({ style: { fontSize: "var(--font-size-prose-sm)" } }),
+      cell: (p) =>
+        `${p.origin_label} · ${t(p.source === "checking" ? "expenses.creditCard.sourceChecking" : "expenses.creditCard.sourceCreditCard")}`,
+    },
+    {
+      key: "amount",
+      header: t("expenses.colAmount"),
+      className: "mono",
+      cardClassName: "mono",
+      cell: (p) => formatMoney({ value: p.amount, currency: p.currency }),
+    },
+    { key: "assign", header: null, cell: assignButton, desktopOnly: true },
+  ];
+
   return (
     <ModalDrawer
       open={open}
@@ -107,6 +170,7 @@ export function RealEstateAssignPurchaseModal({ place, open, onClose }: Props) {
       title={t("expenses.realEstate.assignModalTitle")}
       subtitle={place?.label ?? null}
       closeAriaLabel={t("expenses.realEstate.linkModalClose")}
+      className={styles.dialog}
     >
       <div
         style={{
@@ -166,59 +230,18 @@ export function RealEstateAssignPurchaseModal({ place, open, onClose }: Props) {
       ) : !isLoading && purchases.length === 0 ? (
         <p className="muted">{t("expenses.realEstate.noUnlinkedPurchases")}</p>
       ) : (
-        <Table
+        <ColumnTable
+          rows={purchases}
+          columns={columns}
+          rowKey={(p) => p.purchase_key}
+          // The desktop columns' narrowest (≈520px in the default theme) plus a margin: below it,
+          // as on a phone, the purchases are cards instead of running off the dialog.
+          cardsBelow="36rem"
           tableStyle={{ fontSize: "var(--font-size-prose)" }}
           wrapClassName={loadableClass(isLoading)}
-          header={
-            <thead>
-              <tr>
-                <th />
-                <th>{t("expenses.realEstate.colLinkedMerchant")}</th>
-                <th>{t("expenses.realEstate.colLinkedDate")}</th>
-                <th>{t("expenses.realEstate.colLinkedOrigin")}</th>
-                <th>{t("expenses.colAmount")}</th>
-                <th />
-              </tr>
-            </thead>
-          }
-        >
-          {purchases.map((p) => (
-            <tr key={p.purchase_key}>
-              <td>
-                <input
-                  type="checkbox"
-                  aria-label={p.merchant ?? "—"}
-                  checked={selected.has(p.purchase_key)}
-                  onChange={() => toggle(p.purchase_key)}
-                />
-              </td>
-              <td>
-                {p.merchant ?? "—"}
-                {p.merchant_matches ? (
-                  <span className="muted" style={{ marginLeft: "var(--space-3)", fontSize: "var(--font-size-card-label)" }}>
-                    ({t("expenses.realEstate.merchantMatchHintKind")})
-                  </span>
-                ) : null}
-              </td>
-              <td className="mono">{p.purchase_on ?? p.purchase_month}</td>
-              <td className="muted" style={{ fontSize: "var(--font-size-prose-sm)" }}>
-                {p.origin_label}
-                {p.source === "checking"
-                  ? ` · ${t("expenses.creditCard.sourceChecking")}`
-                  : ` · ${t("expenses.creditCard.sourceCreditCard")}`}
-              </td>
-              <td className="mono">{formatMoney({ value: p.amount, currency: p.currency })}</td>
-              <td>
-                <Button
-                  disabled={busy}
-                  onClick={() => void assignKeys([p.purchase_key])}
-                >
-                  {t("expenses.realEstate.assignConfirm")}
-                </Button>
-              </td>
-            </tr>
-          ))}
-        </Table>
+          loading={isLoading}
+          cardTail={(p) => <div>{assignButton(p)}</div>}
+        />
       )}
     </ModalDrawer>
   );

@@ -211,16 +211,25 @@
 
 .unreadPill {
   flex-shrink: 0;
-  min-width: 1.15rem;
+  min-width: var(--unread-min-width, 1.15rem);
   height: 1.15rem;
-  padding: 0 var(--space-2);
+  padding: var(--unread-padding, 0 var(--space-2));
   border-radius: var(--radius-pill);
   background: var(--unread-bg, #c62828);
-  color: #fff;
-  font-size: var(--font-size-card-meta-sm);
-  font-weight: 700;
+  color: var(--unread-ink, #fff);
+  font-size: var(--unread-size, var(--font-size-card-meta-sm));
+  font-weight: var(--unread-weight, 700);
   line-height: 1.15rem;
   text-align: center;
+}
+
+/* A theme that writes the count beside the name, «Activity (2)», gives it brackets. */
+.unreadPill::before {
+  content: var(--unread-open, none);
+}
+
+.unreadPill::after {
+  content: var(--unread-close, none);
 }
 
 /* Hosted demo only: «Demo tour» · «Privacy» under the panel link. */

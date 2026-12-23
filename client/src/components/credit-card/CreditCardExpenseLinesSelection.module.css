@@ -31,5 +31,7 @@
   /* Over the rows, under the fixed ticker (4): scrolled off the top, it passes behind it. */
   z-index: 3;
   margin-top: var(--space-5);
-  box-shadow: var(--shadow-sticky, 0 -0.35rem 1rem rgb(0 0 0 / 0.25));
+  /* Opaque: the rows scroll under it. */
+  background: var(--bg);
+  box-shadow: var(--docked-bar-shadow, var(--shadow-sticky, 0 -0.35rem 1rem rgb(0 0 0 / 0.25)));
 }

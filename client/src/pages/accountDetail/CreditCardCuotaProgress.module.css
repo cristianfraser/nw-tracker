@@ -8,17 +8,20 @@
   display: flex;
   justify-content: flex-end;
   gap: 1px;
-  height: var(--cuota-bar-h, 4px);
+  height: var(--meter-h, var(--cuota-bar-h, 4px));
+  padding: var(--meter-pad, 0);
+  background: var(--meter-bg, none);
+  box-shadow: var(--meter-shadow, none);
 }
 
 .segment {
   flex: 0 0 auto;
   width: var(--cuota-segment-w, 6px);
   box-sizing: border-box;
-  border: 1px solid var(--border);
+  border: var(--meter-segment-border, 1px solid var(--border));
   border-radius: 0;
-  background: var(--track-bg, var(--surface2));
-  box-shadow: var(--track-shadow, none);
+  background: var(--meter-segment-bg, var(--track-bg, var(--surface2)));
+  box-shadow: var(--meter-segment-shadow, var(--track-shadow, none));
 }
 
 /* Only the bar's two ends are rounded; the cuotas between them meet square. */

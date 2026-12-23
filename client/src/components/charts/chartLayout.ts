@@ -19,7 +19,7 @@ export const AXIS_LINE_STROKE = CHART_AXIS_STROKE;
 export const CHART_TICK_STYLE = { fontSize: 11, fill: "var(--chart-tick-text, #94a3b8)" } as const;
 
 /** When a series is focused, other legend/tooltip rows fade to this opacity. */
-export const DIM_LEGEND_OPACITY = 0.32;
+export const DIM_LEGEND_OPACITY = "var(--chart-dim-opacity, 0.32)";
 
 export function formatAxisValue(v: number, unit: ChartDisplayUnit, compact = false) {
   if (compact) return formatCompactMoney(v, unit);

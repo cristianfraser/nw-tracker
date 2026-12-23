@@ -157,7 +157,7 @@ export function OpenRow({
         </span>
       ) : null}
       {openable || selectable ? (
-        <span className={styles.chevron} data-disclosure={openable ? "" : undefined} aria-hidden="true">
+        <span className={styles.chevron} data-disclosure={openable ? "" : undefined} data-arrow={openable ? undefined : ""} aria-hidden="true">
           ›
         </span>
       ) : null}

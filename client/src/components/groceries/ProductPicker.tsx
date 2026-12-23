@@ -1,6 +1,6 @@
 import { useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { ComboBox, Input, ListBox, ListBoxItem, Popover } from "react-aria-components";
+import { Button, ComboBox, Input, ListBox, ListBoxItem, Popover } from "react-aria-components";
 import { foldAccents } from "nw-tracker-contracts/formats/text";
 import type { GroceryProductRow } from "../../types/groceries";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
@@ -113,7 +113,14 @@ export function ProductPicker({
         className={`crfrsr-input crfrsr-input--md ${styles.input}`}
         placeholder={t("groceries.cleaning.pickerPlaceholder")}
       />
-      <Popover className={styles.popover} offset={4} placement={narrow ? "top start" : "bottom start"}>
+      {/* A combo box's own arrow: drawn by a theme that has one (`[data-combo-button]`). */}
+      <Button className={styles.arrow} data-combo-button="" />
+      <Popover
+        className={styles.popover}
+        offset={4}
+        placement={narrow ? "top start" : "bottom start"}
+        data-drop-list=""
+      >
         <ListBox className={styles.list}>
           {options.map((p) => (
             <ListBoxItem key={p.id} id={String(p.id)} textValue={p.name} className={styles.option}>

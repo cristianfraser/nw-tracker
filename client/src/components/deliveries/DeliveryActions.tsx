@@ -11,6 +11,7 @@ import { MoreIcon } from "../icons/MoreIcon";
 import styles from "./DeliveryActions.module.css";
 import { deliveryShipmentId } from "./deliveryShipment";
 import { Tooltip } from "../ui/Tooltip";
+import { useFormCheck } from "../ui/formCheck";
 
 /**
  * A delivery's ⋯: opens its actions on a line under the row (`DeliveryActionsPanel`). On the home
@@ -75,6 +76,7 @@ export function DeliveryActionsPanel({ event, id, onDone }: { event: CalendarEve
   const tracking = event.detail?.kind === "delivery" ? event.detail.tracking : null;
   if (tracking == null) throw new Error(`delivery actions: event ${event.key} is not an open delivery`);
   const busy = close.isPending || setDate.isPending;
+  const formCheck = useFormCheck();
   const run = (action: "delivered" | "cancel") => close.mutate({ id: shipmentId, action }, { onSuccess: onDone });
   const error = close.error ?? setDate.error;
   return (
@@ -99,8 +101,10 @@ export function DeliveryActionsPanel({ event, id, onDone }: { event: CalendarEve
       {form === "date" ? (
         <form
           className={styles.dateForm}
+          noValidate={formCheck.noValidate}
           onSubmit={(e) => {
             e.preventDefault();
+            if (!formCheck.check(e.currentTarget)) return;
             setDate.mutate({ id: shipmentId, date }, { onSuccess: onDone });
           }}
         >

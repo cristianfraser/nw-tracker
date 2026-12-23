@@ -414,7 +414,7 @@ button.axisMonth:hover,
 }
 
 .cellFuture {
-  border: 1px dashed var(--hairline);
+  border: var(--future-cell-edge, 1px dashed var(--hairline));
   background: none;
   cursor: default;
   opacity: max(var(--dim-floor, 0), 0.5);
@@ -467,6 +467,8 @@ button.axisMonth:hover,
 
 .stepButton:disabled {
   opacity: max(var(--dim-floor, 0), 0.35);
+  -webkit-text-fill-color: var(--disabled-ink, currentColor);
+  text-shadow: var(--disabled-emboss, none);
   cursor: default;
 }
 
@@ -594,8 +596,10 @@ button.axisMonth:hover,
   cursor: pointer;
 }
 
+/* A category the legend leaves out: set aside, not disabled. */
 .rowDim td {
   opacity: max(var(--dim-floor, 0), 0.4);
+  -webkit-text-fill-color: var(--excluded-ink, currentColor);
 }
 
 .cellButton {

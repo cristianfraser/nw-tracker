@@ -44,9 +44,62 @@
 }
 
 .children {
-  margin-left: var(--space-5);
+  margin-left: var(--tree-indent, var(--space-5));
   padding-left: var(--space-6);
-  border-left: 1px solid var(--border);
+  border-left: var(--tree-rail, 1px solid var(--border));
+}
+
+/* A theme's dotted tree lines: down the rail (under the parent's box), and across to each row's box
+   or text, stopping at the last child. Drawn only where `--tree-lines` is set, over a see-through
+   rail that keeps the indent. --tree-y is a row's middle. */
+.children > li {
+  --tree-y: 11px;
+  position: var(--tree-item-position, static);
+}
+
+/* A plain account's row cuts its overflow, so with lines its box reaches back to the rail
+   (--tree-reach) and they are drawn inside it. */
+.children > li.leaf {
+  --tree-y: calc(var(--space-1) + 0.5lh);
+  margin-left: calc(-1 * var(--tree-reach, 0px));
+  padding-left: calc(var(--space-9) + var(--tree-reach, 0px));
+}
+
+.children > li.leaf::before,
+.children > li.leaf::after {
+  left: 0;
+}
+
+.children > li::before,
+.children > li::after {
+  content: var(--tree-lines, none);
+  position: absolute;
+  left: calc(-1 * var(--space-6) - 1px);
+  pointer-events: none;
+}
+
+.children > li::before {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: repeating-linear-gradient(to bottom, var(--tree-line-color) 0 1px, transparent 1px 2px);
+}
+
+.children > li:last-child::before {
+  bottom: auto;
+  height: var(--tree-y);
+}
+
+.children > li::after {
+  top: var(--tree-y);
+  width: calc(var(--space-6) + 15px);
+  height: 1px;
+  background: repeating-linear-gradient(to right, var(--tree-line-color) 0 1px, transparent 1px 2px);
+}
+
+/* A group's line stops short of its box. */
+.children > li:has(> div > button)::after {
+  width: calc(var(--space-6) + 7px);
 }
 
 .children[hidden] {
@@ -134,7 +187,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-mono);
+  font-family: var(--tree-id-font, var(--font-mono));
   font-size: var(--font-size-card-meta);
   color: var(--muted);
 }
@@ -209,7 +262,7 @@
 }
 
 .id {
-  font-family: var(--font-mono);
+  font-family: var(--tree-id-font, var(--font-mono));
   font-size: var(--font-size-em, 0.9em);
   color: var(--muted);
 }

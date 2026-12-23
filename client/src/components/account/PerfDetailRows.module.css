@@ -32,6 +32,7 @@
 
 .dim {
   opacity: max(var(--dim-floor, 0), 0.45);
+  filter: var(--set-aside-filter, none);
 }
 
 .period,

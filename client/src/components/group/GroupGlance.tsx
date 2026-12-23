@@ -833,7 +833,7 @@ export function GroupGlanceTable({
             data-select-list="" className={cn(styles.table, styles.tableCash)}
             aria-label={t("groupPage.cashGlance.tableLabel", { name: title })}
           >
-            <div role="row" className={cn(styles.row, styles.headRow)}>
+            <div role="row" className={cn(styles.row, styles.headRow)} data-list-head="">
               <span role="columnheader" className={styles.nameCell}>
                 <span className="visually-hidden">{t("groupPage.investmentGlance.col.name")}</span>
               </span>
@@ -901,7 +901,7 @@ export function GroupGlanceTable({
       {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role */}
       <div className={styles.yearFrame}>
         <div role="table" data-select-list="" className={styles.table} aria-label={t("groupPage.investmentGlance.tableLabel", { name: title })}>
-          <div role="row" className={cn(styles.row, styles.headRow)}>
+          <div role="row" className={cn(styles.row, styles.headRow)} data-list-head="">
             <span role="columnheader" className={styles.nameCell}>
               <span className="visually-hidden">{t("groupPage.investmentGlance.col.name")}</span>
             </span>

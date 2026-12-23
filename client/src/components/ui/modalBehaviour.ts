@@ -12,6 +12,12 @@ export type ModalBehaviour = {
   drag: "none" | "titlebar";
   /** The same for the mortgage cuota toast, which is no modal and takes no outside click. */
   toastDrag: "none" | "titlebar";
+  /** A title bar also holds the subtitle and the previous / next buttons, or only the caption and ×. */
+  titleBar: "full" | "caption";
+  /** A title that names a page is a link, or plain text with an icon and the link as a button below. */
+  windowTitle: "link" | "plain";
+  /** How a `responsive` dialog shows on a phone: a sheet from the bottom, or a window in the middle. */
+  phoneDialog: "sheet" | "window";
 };
 
 export function readModalBehaviour(get: TraitReader): ModalBehaviour {
@@ -19,6 +25,9 @@ export function readModalBehaviour(get: TraitReader): ModalBehaviour {
     outsideClick: oneOf("--modal-outside-click", get("--modal-outside-click"), ["close", "flash"]),
     drag: oneOf("--modal-drag", get("--modal-drag"), ["none", "titlebar"]),
     toastDrag: oneOf("--toast-drag", get("--toast-drag"), ["none", "titlebar"]),
+    titleBar: oneOf("--dialog-title-bar", get("--dialog-title-bar"), ["full", "caption"]),
+    windowTitle: oneOf("--window-title", get("--window-title"), ["link", "plain"]),
+    phoneDialog: oneOf("--dialog-phone", get("--dialog-phone"), ["sheet", "window"]),
   };
 }
 

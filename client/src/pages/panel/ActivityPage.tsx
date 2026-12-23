@@ -21,6 +21,7 @@ import {
   useUnattachedMessages,
 } from "../../queries/hooks";
 import { queryLoadError } from "../../queries/pageShapeReady";
+import { LoadError } from "../../components/ui/LoadError";
 
 /**
  * Activity (docs/history/activity-timeline-plan.md): what needs attention (open conditions, unread
@@ -70,7 +71,7 @@ export function ActivityPage() {
   const err = firstError instanceof Error ? firstError.message : loadErrors.some(Boolean) ? t("common.loadFailed") : null;
 
   if (err) {
-    return <p className="error">{err}</p>;
+    return <LoadError error={firstError ?? loadErrors.find(Boolean)} />;
   }
 
   const listedJobIds = new Set(

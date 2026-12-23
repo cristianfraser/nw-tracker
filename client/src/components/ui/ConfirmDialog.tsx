@@ -1,4 +1,6 @@
+import { useEffect, useRef } from "react";
 import { ModalDrawer } from "./ModalDrawer";
+import { useMessageBoxStyle } from "./messageBox";
 import { MessageActions } from "./MessageActions";
 import styles from "./ConfirmDialog.module.css";
 import { Button } from "@crfrsr/ui";
@@ -31,6 +33,12 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  // A message box opens on its default button, so Enter answers it (after the dialog's own open).
+  const boxed = useMessageBoxStyle() === "app";
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (open && boxed) confirmRef.current?.focus();
+  }, [open, boxed]);
   return (
     <ModalDrawer open={open} onClose={onCancel} title={title} closeAriaLabel={cancelLabel}>
       {icon == null ? (
@@ -47,7 +55,8 @@ export function ConfirmDialog({
         <Button variant="secondary" size="sm" onClick={onCancel}>
           {cancelLabel}
         </Button>
-        <Button variant="danger" size="sm"
+        <Button ref={confirmRef} variant="danger" size="sm"
+          data-default=""
           disabled={confirmDisabled}
           onClick={onConfirm}
         >

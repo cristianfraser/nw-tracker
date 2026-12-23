@@ -10,7 +10,7 @@
   display: inline-flex;
   line-height: 0;
   color: var(--off-hours);
-  opacity: 0.6;
+  opacity: max(var(--dim-floor, 0), 0.6);
 }
 
 /* Raised after the figure, like a superscript: at the top of the figure's own box, never above

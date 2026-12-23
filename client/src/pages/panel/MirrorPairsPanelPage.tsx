@@ -23,6 +23,7 @@ import type {
   MirrorRouteGroup,
 } from "../../types";
 import styles from "./MirrorPairsPanelPage.module.css";
+import { LoadError } from "../../components/ui/LoadError";
 
 function ccPairKey(p: CcPaymentMirrorCandidateDto): string {
   return `cc|${p.out.movement_id}|${p.evidence.statement_line_id ?? ""}|${p.evidence.statement_id ?? ""}`;
@@ -256,7 +257,7 @@ export function MirrorPairsPanelPage() {
   });
 
   if (error) {
-    return <p className="error">{error instanceof Error ? error.message : t("common.loadFailed")}</p>;
+    return <LoadError error={error} />;
   }
 
   const high: MirrorPairSection<MirrorPairCandidate> = data?.high ?? EMPTY_SECTION;

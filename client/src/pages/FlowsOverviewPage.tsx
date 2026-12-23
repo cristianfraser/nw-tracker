@@ -14,6 +14,7 @@ import { useTranslation } from "../i18n";
 import { useHeldFlowsOverview } from "../queries/hooks";
 import { useCcInstallmentGastosMode } from "../useCcInstallmentGastosMode";
 import type { FlowsOverviewTotals } from "../types";
+import { LoadError } from "../components/ui/LoadError";
 
 /** The net-worth change's parts, as the server derives it (`derivedFlowsOverviewFields`). */
 const NET_WORTH_PARTS: readonly { labelKey: string; value: (r: FlowsOverviewTotals) => number }[] = [
@@ -103,7 +104,7 @@ export function FlowsOverviewPage() {
   const rangeTotals = useMemo(() => flowsOverviewRangeTotals(chartRows), [chartRows]);
 
   if (err) {
-    return <p className="error">{err}</p>;
+    return <LoadError error={overview.error} />;
   }
 
   return (

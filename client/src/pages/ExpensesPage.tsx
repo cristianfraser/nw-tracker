@@ -25,6 +25,7 @@ import { loadableClass } from "../components/ui/Loadable";
 import { EXPENSES_SPENT_RANGES, type ExpensesSpentRange, type FlowCcExpenseLineRow } from "../types";
 import { Tooltip } from "../components/ui/Tooltip";
 import { categoryColorBySlug } from "../dataColors";
+import { LoadError } from "../components/ui/LoadError";
 
 function asSpentRange(r: string): ExpensesSpentRange {
   return (EXPENSES_SPENT_RANGES as readonly string[]).includes(r) ? (r as ExpensesSpentRange) : "1y";
@@ -89,7 +90,7 @@ export function ExpensesPage() {
 
   const loadError = summary.error ?? spent.error ?? lines.error;
   if (loadError) {
-    return <p className="error">{loadError instanceof Error ? loadError.message : t("common.loadFailed")}</p>;
+    return <LoadError error={loadError} />;
   }
 
   const spentLoading = spent.loading;
@@ -119,32 +120,34 @@ export function ExpensesPage() {
       <div className={styles.titleRow}>
         <h2 className="flow-section-title">{t("sidebar.flowsExpenses")}</h2>
         <div className={styles.toggles}>
-          <span className={styles.toggleGroup}>
-            <button type="button" className={toggle(installmentMode === "split")} onClick={() => setInstallmentMode("split")}>
+          <span className={styles.toggleGroup} data-toolbar="">
+            <button type="button" className={toggle(installmentMode === "split")} aria-pressed={installmentMode === "split"} onClick={() => setInstallmentMode("split")}>
               {t("expenses.creditCard.installmentModeSplit")}
             </button>
-            <button type="button" className={toggle(installmentMode === "total")} onClick={() => setInstallmentMode("total")}>
+            <button type="button" className={toggle(installmentMode === "total")} aria-pressed={installmentMode === "total"} onClick={() => setInstallmentMode("total")}>
               {t("expenses.creditCard.installmentModeTotal")}
             </button>
           </span>
-          <span className={styles.toggleGroup}>
-            <button type="button" className={toggle(categoryLevel === "category")} onClick={() => setCategoryLevel("category")}>
+          <span className={styles.toggleGroup} data-toolbar="">
+            <button type="button" className={toggle(categoryLevel === "category")} aria-pressed={categoryLevel === "category"} onClick={() => setCategoryLevel("category")}>
               {t("expenses.creditCard.categoryLevelCategory")}
             </button>
-            <button type="button" className={toggle(categoryLevel === "subcategory")} onClick={() => setCategoryLevel("subcategory")}>
+            <button type="button" className={toggle(categoryLevel === "subcategory")} aria-pressed={categoryLevel === "subcategory"} onClick={() => setCategoryLevel("subcategory")}>
               {t("expenses.creditCard.categoryLevelSubcategory")}
             </button>
           </span>
-          <Tooltip content={t("expenses.creditCard.includePreTaxHint")}>
-            <button
-              type="button"
-              className={toggle(includePreTax)}
-              aria-pressed={includePreTax}
-              onClick={() => setIncludePreTax(!includePreTax)}
-            >
-              {t("expenses.creditCard.includePreTax")}
-            </button>
-          </Tooltip>
+          <span className={styles.toggleGroup} data-toolbar="">
+            <Tooltip content={t("expenses.creditCard.includePreTaxHint")}>
+              <button
+                type="button"
+                className={toggle(includePreTax)}
+                aria-pressed={includePreTax}
+                onClick={() => setIncludePreTax(!includePreTax)}
+              >
+                {t("expenses.creditCard.includePreTax")}
+              </button>
+            </Tooltip>
+          </span>
           <Button variant="secondary" onClick={() => {
             playDialogOpening();
             setManualOpen(true);

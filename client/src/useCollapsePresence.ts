@@ -1,7 +1,7 @@
 import { prefersReducedMotion } from "./reducedMotion";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { nextPresence, settlePresence, type PresenceEntry } from "./collapsePresence";
-import { EASE_OUT } from "./motion";
+import { EASE_OUT, motionTrait } from "./motion";
 
 /** How long a row takes to grow in, and to collapse away: a leaving row is the app answering, so it is quicker. */
 const GROW_MS = 220;
@@ -38,8 +38,8 @@ function sameShape<T>(a: readonly PresenceEntry<T>[] | null, b: readonly Presenc
  * The rows a list draws while its items come and go (`nextPresence`): a row whose item left
  * collapses its height to nothing before it unmounts, a new row grows from nothing to its height.
  * Each row passes `refFor(key)` as its ref. Without `animate` (a loading or held payload: the
- * first draw after one is a baseline too) the list simply shows its items; under reduced motion
- * rows come and go at once. The height is measured and animated in pixels (Web Animations), so the
+ * first draw after one is a baseline too) the list simply shows its items; under reduced motion, or a
+ * theme with `--motion: none`, rows come and go at once. The height is measured and animated in pixels (Web Animations), so the
  * row stays a grid item and keeps its subgrid columns while it moves.
  */
 export function useCollapsePresence<T>(
@@ -77,7 +77,7 @@ export function useCollapsePresence<T>(
       const was = running.current.get(e.key);
       if (was?.leaving === leaving) continue;
       const el = elements.current.get(e.key);
-      if (el == null || prefersReducedMotion() || typeof el.animate !== "function") {
+      if (el == null || motionTrait.get() === "none" || prefersReducedMotion() || typeof el.animate !== "function") {
         was?.animation.cancel();
         settle(e.key);
         continue;

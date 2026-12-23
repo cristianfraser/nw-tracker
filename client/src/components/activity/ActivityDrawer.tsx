@@ -7,6 +7,7 @@ import { verdictStatus } from "../messages/conditionTriage";
 import { StatusWord } from "../ui/OpenRows";
 import { IngestRunPipelinePane } from "../sync/IngestRunPipelinePane";
 import { CloseButton } from "../ui/CloseButton";
+import { useModalBehaviour } from "../ui/modalBehaviour";
 import type { ActivityTarget } from "./activityTarget";
 import { JobActions, JobFacts, JobStatusWords, jobKindLabel } from "./jobWords";
 import { JobSteps } from "./JobSteps";
@@ -50,6 +51,8 @@ function TriageConditions({ conditions }: { conditions: NonNullable<JobView["tri
  * The Activity page's one drawer (docs/history/activity-timeline-plan.md §1): a job (its facts, Cancel or
  * Retry, the run graph of an ingest job, its messages) or an ingest run (its graph, a unit selected).
  * Every line of the page opens it; only one thing shows at a time. Escape or × closes it.
+ * A theme whose title bars hold only a caption (`--dialog-title-bar`) draws it as a window: the job's
+ * status then leads the body.
  */
 export function ActivityDrawer({
   target,
@@ -67,6 +70,7 @@ export function ActivityDrawer({
 }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLElement>(null);
+  const asWindow = useModalBehaviour().titleBar === "caption";
   const key = `${target.kind}:${target.id}`;
   // A new target takes the focus, so the keyboard lands where the content changed.
   useEffect(() => {
@@ -111,6 +115,12 @@ export function ActivityDrawer({
         ? `${jobKindLabel(t, job.kind_slug)} #${job.id}`
         : t("activity.drawer.job", { id: target.id });
 
+  const status = job ? (
+    <span className={styles.status}>
+      <JobStatusWords job={job} />
+    </span>
+  ) : null;
+
   return (
     <aside
       ref={ref}
@@ -118,6 +128,7 @@ export function ActivityDrawer({
       aria-label={title}
       aria-hidden={closing || undefined}
       tabIndex={-1}
+      data-window={asWindow ? "" : undefined}
       onAnimationEnd={(e) => {
         if (closing && e.target === e.currentTarget) onClosed();
       }}
@@ -127,14 +138,11 @@ export function ActivityDrawer({
           {title}
           {job?.subject ? <span className={styles.subject}>{job.subject}</span> : null}
         </h2>
-        {job ? (
-          <span className={styles.status}>
-            <JobStatusWords job={job} />
-          </span>
-        ) : null}
+        {asWindow ? null : status}
         <CloseButton onClick={onClose} ariaLabel={t("common.close")} />
       </header>
       <div className={styles.body}>
+        {asWindow ? status : null}
         {target.kind === "run" ? (
           <IngestRunPipelinePane key={key} runId={target.id} unit={target.unit} />
         ) : !queue ? null : !job ? (

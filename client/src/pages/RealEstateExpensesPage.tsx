@@ -22,6 +22,7 @@ import { resolveNavTreeLabel } from "../sidebarNavFromApi";
 import { Button } from "@crfrsr/ui";
 import { queryLoadError } from "../queries/pageShapeReady";
 import { DEMO_EDITS_LIMITED } from "../demoEdits";
+import { LoadError } from "../components/ui/LoadError";
 
 /** The flows tree's real-estate expenses node, whose leaves are the tracked places (`seedNavTree.ts`). */
 const REAL_ESTATE_EXPENSES_NAV_SLUG = "flows_expenses_real_estate";
@@ -108,7 +109,7 @@ export function RealEstateExpensesPage() {
   }, [data, nav, accountSlug, places]);
 
   if (err) {
-    return <p className="error">{err}</p>;
+    return <LoadError error={error} />;
   }
 
   // The frame renders with a zero total and no place sections until the payload arrives.

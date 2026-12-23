@@ -27,10 +27,11 @@
 }
 
 .stripMonth {
-  padding: var(--space-2) 0;
+  padding: var(--strip-month-padding, var(--space-2) 0);
   border: 0;
-  border-top: 2px solid var(--hairline);
-  background: none;
+  border-top: var(--strip-month-edge, 2px solid var(--hairline));
+  background: var(--strip-month-bg, none);
+  box-shadow: var(--strip-month-shadow, none);
   color: var(--muted);
   font: inherit;
   font-size: var(--font-size-caption);
@@ -42,6 +43,16 @@
 .stripMonth:focus-visible {
   border-top-color: var(--selected-indicator, var(--accent));
   color: var(--control-text-active, var(--text));
+}
+
+/* The month of today, where a theme latches it; a held button sinks. */
+.stripMonth[aria-current] {
+  background: var(--strip-month-current-bg, var(--strip-month-bg, none));
+  box-shadow: var(--strip-month-pressed-shadow, var(--strip-month-shadow, none));
+}
+
+.stripMonth:active {
+  box-shadow: var(--strip-month-pressed-shadow, var(--strip-month-shadow, none));
 }
 
 .stripTotal {
@@ -65,7 +76,7 @@
    that sits between a plain day's grey and today's white. */
 .monthTile {
   /* Mixed in sRGB: through OKLCH the hue passes by purple on its way to the grey. */
-  --holiday-ink: color-mix(in srgb, var(--negative) 38%, color-mix(in srgb, var(--text) 70%, var(--muted)));
+  --holiday-ink: var(--holiday-number, color-mix(in srgb, var(--negative) 38%, color-mix(in srgb, var(--text) 70%, var(--muted))));
 }
 
 .monthHeading {
@@ -131,6 +142,8 @@
   min-width: 0;
   aspect-ratio: 1.25;
   padding: var(--space-1) var(--space-2);
+  /* Room for a theme whose holiday mark is a bar down the cell's left edge. */
+  padding-left: var(--day-pad-left, var(--space-2));
   overflow: hidden;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
@@ -158,8 +171,14 @@ button.cell {
 
 /* A holiday: a faint red cell with a faint red edge. */
 .cellHoliday {
-  border-color: color-mix(in srgb, var(--negative) 28%, transparent);
+  border-color: var(--holiday-edge, color-mix(in srgb, var(--negative) 28%, transparent));
   background-color: var(--surface);
+}
+
+/* A layer that is one bar at an edge must not tile into the border (over the weekend's and the past
+   day's `background`, which reset it). */
+.cell.cell.cellHoliday {
+  background-repeat: var(--holiday-repeat, repeat);
 }
 
 /* Its number in the holiday ink. */
@@ -178,17 +197,17 @@ button.cell {
 }
 
 .cellPast.cellHoliday {
-  border-color: color-mix(in srgb, var(--negative) 13%, transparent);
+  border-color: var(--holiday-edge, color-mix(in srgb, var(--negative) 13%, transparent));
   background-color: color-mix(in srgb, var(--surface) 45%, var(--bg));
 }
 
 /* A past day's band is a dimmed colour (a solid one, so the run-on into the next day stays even). */
 .cellPast .band {
-  background: color-mix(in srgb, var(--range-bg, color-mix(in srgb, var(--accent) 38%, var(--surface))) 55%, var(--bg));
+  background: var(--range-past-bg, color-mix(in srgb, var(--range-bg, color-mix(in srgb, var(--accent) 38%, var(--surface))) 55%, var(--bg)));
 }
 
 .cellPast .band[data-kind="delivery"] {
-  background: color-mix(in srgb, color-mix(in srgb, var(--muted) 35%, var(--surface)) 55%, var(--bg));
+  background: var(--range-neutral-past-bg, color-mix(in srgb, color-mix(in srgb, var(--muted) 35%, var(--surface)) 55%, var(--bg)));
 }
 
 .cellPast > :not(.bands) {
@@ -232,6 +251,7 @@ button.cell {
   overflow: hidden;
   padding-left: var(--space-1);
   background: var(--range-bg, color-mix(in srgb, var(--accent) 38%, var(--surface)));
+  box-shadow: var(--range-band-edge, none);
   color: var(--text);
   font-size: var(--font-size-50);
   line-height: 0.6rem;
@@ -239,7 +259,7 @@ button.cell {
 }
 
 .band[data-kind="delivery"] {
-  background: color-mix(in srgb, var(--muted) 35%, var(--surface));
+  background: var(--range-neutral-bg, color-mix(in srgb, var(--muted) 35%, var(--surface)));
 }
 
 /* A band runs on across the cell's border and the grid's 3px gap into the next day, so a range
@@ -281,6 +301,11 @@ button.cell {
   gap: var(--space-1);
 }
 
+/* On a holiday the marks start past its bar. */
+.cellHoliday .marks {
+  left: var(--day-pad-left, 4px);
+}
+
 /* In a shared cell the bottom edge is clipped: the marks follow the number. */
 .cell[data-half] .marks {
   position: static;
@@ -320,6 +345,7 @@ button.cell {
 }
 
 .markInFaint {
+  color: var(--expected-ink, var(--mark));
   opacity: max(var(--dim-floor, 0), 0.5);
 }
 
@@ -548,7 +574,7 @@ button.cell {
 .legendSwatch {
   width: 1.1rem;
   height: 0.9rem;
-  border: 1px solid color-mix(in srgb, var(--negative) 28%, transparent);
+  border: 1px solid var(--holiday-swatch-edge, color-mix(in srgb, var(--negative) 28%, transparent));
   border-radius: var(--radius-xs);
   background-color: var(--surface);
 }

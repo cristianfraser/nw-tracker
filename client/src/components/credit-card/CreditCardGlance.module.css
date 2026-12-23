@@ -119,9 +119,12 @@
    (CcGlanceCupoBar) fills it, segments to scale over the box's full width. */
 .bar {
   grid-column: 1;
+  box-sizing: var(--meter-box-sizing, border-box);
   height: var(--cupo-bar-h);
-  background: var(--track-bg, var(--surface2));
-  box-shadow: var(--track-shadow, none);
+  /* Above and below only: the bracket and the labels are laid out on the bar's full width. */
+  padding-block: var(--meter-pad, 0);
+  background: var(--meter-bg, var(--track-bg, var(--surface2)));
+  box-shadow: var(--meter-shadow, var(--track-shadow, none));
 }
 
 /* A fixed minimum width (20 mono characters, about a typical «<used> de <total>» figure), so the
@@ -210,10 +213,12 @@
 .thinBar {
   grid-column: 1;
   align-self: center;
+  box-sizing: var(--meter-box-sizing, border-box);
   height: var(--cupo-bar-h);
+  padding-block: var(--meter-pad, 0);
   margin-top: var(--space-6);
-  background: var(--track-bg, var(--surface2));
-  box-shadow: var(--track-shadow, none);
+  background: var(--meter-bg, var(--track-bg, var(--surface2)));
+  box-shadow: var(--meter-shadow, var(--track-shadow, none));
 }
 
 .thinFigure {

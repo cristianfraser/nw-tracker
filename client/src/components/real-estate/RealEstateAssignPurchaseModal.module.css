@@ -1,0 +1,11 @@
+/* One table: a width of its own, since the table (a size container, for its cards) gives the
+   dialog none. */
+.dialog[data-form="modal"] {
+  width: min(var(--dialog-table-w, 56rem), calc(100vw - 2rem));
+}
+
+.cardTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}

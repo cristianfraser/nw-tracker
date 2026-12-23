@@ -22,6 +22,7 @@ import { loadableClass } from "../ui/Loadable";
 import { cn } from "../../cn";
 import styles from "./BigExpenseGroupsSection.module.css";
 import { Tooltip } from "../ui/Tooltip";
+import { confirmBox, promptBox } from "../ui/messageBox";
 
 function BigGroupBlock({
   slug,
@@ -69,22 +70,18 @@ function BigGroupBlock({
     [linesQuery.data, slug]
   );
 
-  const onRename = () => {
-    const next = window.prompt(t("expenses.creditCard.bigGroups.renamePrompt"), label);
+  const onRename = async () => {
+    const message = t("expenses.creditCard.bigGroups.renamePrompt");
+    const next = await promptBox({ title: t("messageBox.renameTitle"), message, initial: label });
     if (next == null) return;
     const trimmed = next.trim();
     if (!trimmed || trimmed === label) return;
     rename.mutate({ slug, label: trimmed });
   };
 
-  const onDelete = () => {
-    if (
-      !window.confirm(
-        t("expenses.creditCard.bigGroups.deleteConfirm", { label, count: purchaseCount })
-      )
-    ) {
-      return;
-    }
+  const onDelete = async () => {
+    const message = t("expenses.creditCard.bigGroups.deleteConfirm", { label, count: purchaseCount });
+    if (!(await confirmBox({ title: t("messageBox.confirmDeleteTitle"), message }))) return;
     del.mutate(slug);
   };
 

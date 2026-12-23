@@ -268,7 +268,7 @@ function MovementsGroup({ count, onToggle }: { count: number; onToggle: () => vo
   const { t } = useTranslation();
   return (
     <div className={styles.grp}>
-      <button type="button" className={styles.lnk} onClick={onToggle}>
+      <button type="button" className={styles.lnk} data-command="" data-face="" onClick={onToggle}>
         {t("accountDetail.depto.movements", { count })}
       </button>
     </div>

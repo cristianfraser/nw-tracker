@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useState, type HTMLAttributes, type ReactNode } from "react";
+import { oneOf, themeStore } from "../../themeTraits";
 import { useTranslation } from "../../i18n";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { APP_THEMES } from "../../themePreference";
@@ -61,8 +62,24 @@ const SHORT_SAMPLE = 1_219_504;
 /** The sample the % decimals are shown on: 2,45 %. */
 const PCT_SAMPLE = 2.45;
 
+/** How the settings are laid out (the trait's contract: `styles/tokens.css`). */
+const useSettingsForm = themeStore((get) =>
+  oneOf("--settings-form", get("--settings-form"), ["list", "property-sheet"])
+).use;
+
 /** One setting: its name and what it changes, then its choices as a group. */
 function Setting({ id, name, what, children }: { id: string; name: string; what: ReactNode; children: ReactNode }) {
+  if (useSettingsForm() === "property-sheet") {
+    return (
+      <li>
+        <fieldset className={styles.box}>
+          <legend>{name}</legend>
+          <p className={styles.boxWhat}>{what}</p>
+          <div className={styles.options}>{children}</div>
+        </fieldset>
+      </li>
+    );
+  }
   return (
     <li className={styles.setting}>
       <span className={styles.name} id={id}>
@@ -76,10 +93,93 @@ function Setting({ id, name, what, children }: { id: string; name: string; what:
   );
 }
 
+type Choice<T> = { value: T; label: string; /** The accessible name where the label is a symbol. */ name?: string };
+
+/** One of several: buttons with the current one marked, or option buttons on a property sheet. */
+function Choices<T extends string | number>({
+  group,
+  value,
+  choices,
+  onChange,
+  mono = false,
+  controlProps,
+}: {
+  /** The radios' group name. */
+  group: string;
+  value: T;
+  choices: readonly Choice<T>[];
+  onChange: (value: T) => void;
+  mono?: boolean;
+  controlProps?: HTMLAttributes<HTMLElement>;
+}) {
+  if (useSettingsForm() === "property-sheet") {
+    return choices.map((c) => (
+      <label key={c.value} className={styles.option} {...controlProps}>
+        <input
+          type="radio"
+          name={group}
+          checked={value === c.value}
+          aria-label={c.name}
+          onChange={() => onChange(c.value)}
+        />
+        <span className={mono ? "mono" : undefined} data-focus-label="">
+          {c.label}
+        </span>
+      </label>
+    ));
+  }
+  return (
+    <span className={mono ? "surface-controls__set mono" : "surface-controls__set"}>
+      {choices.map((c) => (
+        <button
+          key={c.value}
+          type="button"
+          className={value === c.value ? "is-on" : undefined}
+          aria-pressed={value === c.value}
+          aria-label={c.name}
+          onClick={() => onChange(c.value)}
+          {...controlProps}
+        >
+          {c.label}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/** A yes / no setting: an On / Off pair, or one check box on a property sheet. */
+function Switch({ checkLabel, on, onChange }: { checkLabel: string; on: boolean; onChange: (on: boolean) => void }) {
+  const { t } = useTranslation();
+  if (useSettingsForm() === "property-sheet") {
+    return (
+      <label className={styles.option}>
+        <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} />
+        <span data-focus-label="">{checkLabel}</span>
+      </label>
+    );
+  }
+  return (
+    <span className="surface-controls__set">
+      {[true, false].map((value) => (
+        <button
+          key={String(value)}
+          type="button"
+          className={on === value ? "is-on" : undefined}
+          aria-pressed={on === value}
+          onClick={() => onChange(value)}
+        >
+          {t(value ? "panelSettings.display.soundsOn" : "panelSettings.display.soundsOff")}
+        </button>
+      ))}
+    </span>
+  );
+}
+
 /**
  * /panel/settings: «Display» as a list of settings — each a line with its choices as text
  * buttons, the current one underlined (the chart controls' look); the chart style is picked from
- * a sample of each — then the dashboard's clocks, over the tax residency.
+ * a sample of each — then the dashboard's clocks, over the tax residency. A theme may draw it as a
+ * property sheet instead: each setting a group box of option buttons or a check box.
  */
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -105,6 +205,7 @@ export function SettingsPage() {
     setUiSounds,
   } = useDisplayPreferences();
   const soundScheme = useUiSoundScheme();
+  const sheet = useSettingsForm() === "property-sheet";
   const changeChoices: { value: ChangeDisplay; label: string; name: string }[] = [
     { value: "abs", label: currencySymbol(displayUnit, "bare").trim(), name: t("panelSettings.display.changeDisplayAbsName") },
     { value: "pct", label: "%", name: t("panelSettings.display.changeDisplayPctName") },
@@ -119,72 +220,46 @@ export function SettingsPage() {
     <>
       <section className={styles.frame}>
         <h2>{t("panelSettings.display.title")}</h2>
-        <ul className={styles.settings}>
+        <ul className={sheet ? styles.boxes : styles.settings}>
           <Setting id="nw-settings-lang" name={t("settings.language")} what={t("panelSettings.display.languageWhat")}>
-            <span className="surface-controls__set">
-              <button type="button" className={language === "es" ? "is-on" : undefined} aria-pressed={language === "es"} onClick={() => setLanguage("es")}>
-                {t("settings.languageEs")}
-              </button>
-              <button type="button" className={language === "en" ? "is-on" : undefined} aria-pressed={language === "en"} onClick={() => setLanguage("en")}>
-                {t("settings.languageEn")}
-              </button>
-            </span>
+            <Choices
+              group="nw-settings-lang"
+              value={language}
+              onChange={setLanguage}
+              choices={[
+                { value: "es", label: t("settings.languageEs") },
+                { value: "en", label: t("settings.languageEn") },
+              ]}
+            />
           </Setting>
           <Setting id="nw-settings-theme" name={t("panelSettings.display.theme")} what={t("panelSettings.display.themeWhat")}>
-            <span className="surface-controls__set">
-              {APP_THEMES.map((theme) => (
-                <button
-                  key={theme}
-                  type="button"
-                  className={appTheme === theme ? "is-on" : undefined}
-                  aria-pressed={appTheme === theme}
-                  onClick={() => setAppTheme(theme)}
-                  {...warmThemeFonts}
-                >
-                  {t(`panelSettings.display.themes.${theme}`)}
-                </button>
-              ))}
-            </span>
+            <Choices
+              group="nw-settings-theme"
+              value={appTheme}
+              onChange={setAppTheme}
+              choices={APP_THEMES.map((theme) => ({ value: theme, label: t(`panelSettings.display.themes.${theme}`) }))}
+              controlProps={warmThemeFonts}
+            />
           </Setting>
           <Setting
             id="nw-settings-ds"
             name={t("app.displayPreferences.numberFormat")}
             what={t("panelSettings.display.numberFormatWhat")}
           >
-            <span className={`surface-controls__set mono`}>
-              <button
-                type="button"
-                className={decimalSeparator === "comma" ? "is-on" : undefined}
-                aria-pressed={decimalSeparator === "comma"}
-                onClick={() => setDecimalSeparator("comma")}
-              >
-                1.234,56
-              </button>
-              <button
-                type="button"
-                className={decimalSeparator === "period" ? "is-on" : undefined}
-                aria-pressed={decimalSeparator === "period"}
-                onClick={() => setDecimalSeparator("period")}
-              >
-                1,234.56
-              </button>
-            </span>
+            <Choices
+              group="nw-settings-ds"
+              value={decimalSeparator}
+              onChange={setDecimalSeparator}
+              choices={[
+                { value: "comma", label: "1.234,56" },
+                { value: "period", label: "1,234.56" },
+              ]}
+              mono
+            />
           </Setting>
           {soundScheme !== "none" ? (
             <Setting id="nw-settings-sounds" name={t("panelSettings.display.sounds")} what={t("panelSettings.display.soundsWhat")}>
-              <span className="surface-controls__set">
-                {[true, false].map((on) => (
-                  <button
-                    key={String(on)}
-                    type="button"
-                    className={uiSounds === on ? "is-on" : undefined}
-                    aria-pressed={uiSounds === on}
-                    onClick={() => setUiSounds(on)}
-                  >
-                    {t(on ? "panelSettings.display.soundsOn" : "panelSettings.display.soundsOff")}
-                  </button>
-                ))}
-              </span>
+              <Switch checkLabel={t("panelSettings.display.soundsEnable")} on={uiSounds} onChange={setUiSounds} />
             </Setting>
           ) : null}
           {chartStyles.length > 1 ? (
@@ -222,85 +297,72 @@ export function SettingsPage() {
             name={t("panelSettings.display.changeDisplay")}
             what={t("panelSettings.display.changeDisplayWhat")}
           >
-            <span className="surface-controls__set">
-              {changeChoices.map((c) => (
-                <button
-                  key={c.value}
-                  type="button"
-                  className={changeDisplay === c.value ? "is-on" : undefined}
-                  aria-pressed={changeDisplay === c.value}
-                  aria-label={c.name}
-                  onClick={() => setChangeDisplay(c.value)}
-                >
-                  {c.label}
-                </button>
-              ))}
-            </span>
+            <Choices group="nw-settings-change-display" value={changeDisplay} onChange={setChangeDisplay} choices={changeChoices} />
           </Setting>
           <Setting
             id="nw-settings-short-amounts"
             name={t("panelSettings.display.shortAmounts")}
             what={t("panelSettings.display.shortAmountsWhat")}
           >
-            <span className="surface-controls__set mono">
-              {SHORT_AMOUNT_FORMS.map((form) => (
-                <button
-                  key={form}
-                  type="button"
-                  className={shortAmounts === form ? "is-on" : undefined}
-                  aria-pressed={shortAmounts === form}
-                  onClick={() => setShortAmounts(form)}
-                >
-                  {formatShortChange(SHORT_SAMPLE, HOME_CURRENCY, form) ?? t("panelSettings.display.shortAmountsOff")}
-                </button>
-              ))}
-            </span>
+            <Choices
+              group="nw-settings-short-amounts"
+              value={shortAmounts}
+              onChange={setShortAmounts}
+              choices={SHORT_AMOUNT_FORMS.map((form) => ({
+                value: form,
+                label: formatShortChange(SHORT_SAMPLE, HOME_CURRENCY, form) ?? t("panelSettings.display.shortAmountsOff"),
+              }))}
+              mono
+            />
           </Setting>
           <Setting
             id="nw-settings-pct-decimals"
             name={t("panelSettings.display.pctDecimals")}
             what={t("panelSettings.display.pctDecimalsWhat")}
           >
-            <span className="surface-controls__set mono">
-              {PCT_DECIMALS.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  className={pctDecimals === d ? "is-on" : undefined}
-                  aria-pressed={pctDecimals === d}
-                  onClick={() => setPctDecimals(d)}
-                >
-                  {formatPct(PCT_SAMPLE, d)}
-                </button>
-              ))}
-            </span>
+            <Choices
+              group="nw-settings-pct-decimals"
+              value={pctDecimals}
+              onChange={setPctDecimals}
+              choices={PCT_DECIMALS.map((d) => ({ value: d, label: formatPct(PCT_SAMPLE, d) }))}
+              mono
+            />
           </Setting>
           <Setting
             id="nw-settings-clock-format"
             name={t("panelSettings.display.clockFormat")}
             what={t("panelSettings.display.clockFormatWhat")}
           >
-            <span className="surface-controls__set mono">
-              {CLOCK_FORMATS.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  className={clockFormat === f ? "is-on" : undefined}
-                  aria-pressed={clockFormat === f}
-                  onClick={() => setClockFormat(f)}
-                >
-                  {f === "24h" ? t("panelSettings.display.clockFormat24") : t("panelSettings.display.clockFormat12")}
-                </button>
-              ))}
-            </span>
+            <Choices
+              group="nw-settings-clock-format"
+              value={clockFormat}
+              onChange={setClockFormat}
+              choices={CLOCK_FORMATS.map((f) => ({
+                value: f,
+                label: f === "24h" ? t("panelSettings.display.clockFormat24") : t("panelSettings.display.clockFormat12"),
+              }))}
+              mono
+            />
           </Setting>
         </ul>
       </section>
       {/* Mounted only while open: the samples draw every style at once. */}
       {previewOpen && chartStyles.length > 1 ? <ChartStylesPreviewModal open onClose={() => setPreviewOpen(false)} /> : null}
       {/* The clocks are the person's (server rows): the read-only demo leaves the section out. */}
-      {DEMO_EDITS_LIMITED ? null : <ClocksSettingsSection />}
-      <TaxResidencySection />
+      {DEMO_EDITS_LIMITED ? null : sheet ? (
+        <div className={styles.sheetSection}>
+          <ClocksSettingsSection />
+        </div>
+      ) : (
+        <ClocksSettingsSection />
+      )}
+      {sheet ? (
+        <div className={styles.sheetSection}>
+          <TaxResidencySection />
+        </div>
+      ) : (
+        <TaxResidencySection />
+      )}
     </>
   );
 }

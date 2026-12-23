@@ -22,6 +22,7 @@ import depto from "../components/depto/Depto.module.css";
 import styles from "../components/real-estate/RealEstateGroup.module.css";
 import type { RealEstateGroupGlanceDto, RealEstateGroupSummedDto } from "../types";
 import { MARK_FILL } from "../chartTheme";
+import { LoadError } from "../components/ui/LoadError";
 
 
 /**
@@ -51,7 +52,7 @@ export function RealEstateGroupPage() {
     return (
       <main>
         <PageTitleRow title={title} />
-        <p className="error">{error instanceof Error ? error.message : t("common.loadFailed")}</p>
+        <LoadError error={error} />
       </main>
     );
   }

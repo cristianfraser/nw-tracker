@@ -173,6 +173,47 @@
   margin: var(--space-3) 0 0;
 }
 
+/* As a window (`data-window`): the dialogs' frame and title bar, the caption on one line. */
+.drawer[data-window] {
+  padding: var(--overlay-padding, 0);
+  border-left: 0;
+  background: var(--overlay-bg);
+  box-shadow: var(--overlay-shadow);
+}
+
+/* A phone's full-width window stops at a scrollbar the theme draws, or its left edge is off the
+   screen. */
+@media (max-width: 879px) {
+  .drawer[data-window] {
+    width: calc(100vw - var(--page-bar-inset, 0px));
+  }
+}
+
+.drawer[data-window] .head {
+  flex-shrink: 0;
+  align-items: var(--overlay-title-align, center);
+  padding: var(--overlay-title-padding, var(--space-3) var(--space-4));
+  background: var(--overlay-title-bg, none);
+  border-bottom: 0;
+}
+
+.drawer[data-window] .title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-ui);
+  font-weight: 600;
+  line-height: var(--line-height-125);
+  --heading-color: var(--overlay-title-text, var(--text));
+  color: var(--overlay-title-text, var(--text));
+}
+
+.drawer[data-window] .subject {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
 /* Held still when a modal locks the page's scroll (ModalDrawer.module.css). */
 :global(html:has(dialog:modal)) .drawer {
   margin-inline-end: var(--modal-scroll-gap, 0px);

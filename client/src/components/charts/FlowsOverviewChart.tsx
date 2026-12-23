@@ -16,6 +16,7 @@ import {
   moneyYAxisProps,
   resolvePeriodXAxis,
 } from "./chartLayout";
+import { useEstimateDither } from "./estimateFill";
 import { UNDER_SERIES_Z_INDEX } from "./chartZIndex";
 import { SketchDot } from "./roughShapes";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
@@ -62,7 +63,7 @@ function netWorthChangeDot(r: number) {
 
 const NET_WORTH_CHANGE_DOT = netWorthChangeDot(3.5);
 const NET_WORTH_CHANGE_ACTIVE_DOT = netWorthChangeDot(5);
-/** A projected point's expenses and deposits bars: visibly an estimate. */
+/** A projected point's expenses and deposits bars: visibly an estimate (a theme may dither instead, `estimateFill.tsx`). */
 const ESTIMATE_FILL_OPACITY = 0.45;
 
 export function FlowsOverviewChart({
@@ -84,6 +85,12 @@ export function FlowsOverviewChart({
   useChartTheme(); // the axis gutter and tick sizes follow the theme
   const { t } = useTranslation();
   const compactAxis = useIsNarrowViewport();
+  const dither = useEstimateDither([EXPENSES_COLOR, DEPOSITS_COLOR]);
+  // A style, not the `fill` prop: the tooltip's swatch keeps the series colour.
+  const estimateProps = (color: string) => {
+    const fill = dither.fill(color);
+    return fill ? { style: { fill } } : { fillOpacity: ESTIMATE_FILL_OPACITY };
+  };
 
   // stackOffset="sign": positive segments stack above zero, negatives below.
   const yScale = useMemo(() => {
@@ -178,6 +185,7 @@ export function FlowsOverviewChart({
               ticks={yScale.ticks}
               {...moneyYAxisProps(displayUnit, compactAxis, yScale.ticks)}
             />
+            {dither.defs}
             <Legend
               itemSorter={null}
               {...chartLegendProps()}
@@ -194,7 +202,7 @@ export function FlowsOverviewChart({
               dataKey={EXPENSES_ESTIMATE_KEY}
               name={t("flows.overview.expenses")}
               fill={EXPENSES_COLOR}
-              fillOpacity={ESTIMATE_FILL_OPACITY}
+              {...estimateProps(EXPENSES_COLOR)}
               stackId="flows"
               maxBarSize={22}
               legendType="none"
@@ -210,7 +218,7 @@ export function FlowsOverviewChart({
               dataKey={DEPOSITS_ESTIMATE_KEY}
               name={t("flows.overview.deposits")}
               fill={DEPOSITS_COLOR}
-              fillOpacity={ESTIMATE_FILL_OPACITY}
+              {...estimateProps(DEPOSITS_COLOR)}
               stackId="flows"
               maxBarSize={22}
               legendType="none"

@@ -2,6 +2,11 @@ import { useEffect, useMemo, useContext, type ComponentProps } from "react";
 import { useStructuralValue } from "../useStructuralValue";
 import { useLiveChartValue } from "../liveChartCadence";
 import { useQueryClient } from "@tanstack/react-query";
+import { createPortal } from "react-dom";
+import { useLocation } from "react-router-dom";
+import { isAboutPathname } from "../dashboardPath";
+import { BlockProgress } from "../components/ui/BlockProgress";
+import { LoadError } from "../components/ui/LoadError";
 import {
   MonthlyPerformanceComboChart as LazyMonthlyPerformanceComboChart,
   ProportionalAreaChart as LazyProportionalAreaChart,
@@ -210,6 +215,7 @@ export function DashboardPage() {
   // The cards show real numbers (the bundle or a held bundle, never the zero
   // placeholder): the demo's About page shows its preview from then on (dashboardFold.ts).
   const stripReady = stripCards != null;
+  const aboutBehind = isAboutPathname(useLocation().pathname);
   // The page dims as a whole only until the strip shows this unit's live figures (the bundle's);
   // after that each section dims on its own data, so «Flujos», «Últimos movimientos» and the
   // tables never wait on the bundle.
@@ -219,6 +225,12 @@ export function DashboardPage() {
   }, [stripReady, reportStripReady]);
 
   const err = error instanceof Error ? error.message : error ? t("common.loadFailed") : null;
+  // A failed load is shown too: the demo holds the page back until the strip is ready, which it
+  // then never is.
+  const loadFailed = err != null || (!netWorthNav && navSettled);
+  useEffect(() => {
+    if (loadFailed) reportStripReady?.();
+  }, [loadFailed, reportStripReady]);
 
   const overviewIsDaily = overviewPrefs.period === "day";
   const overviewRange = longSurfaceRange(overviewPrefs.range, "3y");
@@ -570,7 +582,7 @@ export function DashboardPage() {
   if (err) {
     return (
       <main>
-        <p className="error">{err}</p>
+        <LoadError error={error} quiet={aboutBehind} />
       </main>
     );
   }
@@ -580,7 +592,7 @@ export function DashboardPage() {
   if ((!netWorthNav && navSettled) || !overviewBlock || !netWorthChartBlock) {
     return (
       <main>
-        <p className="muted">{t("common.loadFailed")}</p>
+        <LoadError error={null} line={t("common.loadFailed")} muted quiet={aboutBehind} />
       </main>
     );
   }
@@ -683,7 +695,13 @@ export function DashboardPage() {
     </PageGridTile>
   );
 
+  // The demo holds the page back, drawn but unseen, until the strip is ready: the wait is said
+  // over it.
+  const heldBack = reportStripReady != null && !stripReady && !aboutBehind;
+
   return (
+    <>
+    {heldBack ? createPortal(<BlockProgress variant="window" />, document.body) : null}
     <GroupInfoBase
       loading={contentLoading}
       mainFigureLoading={contentLoading}
@@ -754,5 +772,6 @@ export function DashboardPage() {
       }
       exportSlot={<ExportToolbarButton exportPath="/api/groups/net_worth/export.xlsx" />}
     />
+    </>
   );
 }

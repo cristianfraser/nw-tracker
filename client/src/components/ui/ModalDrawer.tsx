@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useNavigate } from "react-router-dom";
 import { cn } from "../../cn";
 import styles from "./ModalDrawer.module.css";
 import { Button } from "@crfrsr/ui";
@@ -47,8 +48,13 @@ type CommonProps = {
 
 type TitledProps = CommonProps & {
   title: string;
-  /** The page the title opens (as a `HeadingLink`); following it closes the dialog. */
-  titleTo?: string;
+  /**
+   * The page the window is about; going there closes the dialog. The title is a `HeadingLink` to it,
+   * or (`--window-title: plain`) plain text with a button under the bar, captioned `openLabel`.
+   */
+  titleLink?: { to: string; openLabel: string };
+  /** A window about one thing: `--window-title: plain` draws `--window-title-icon` before its caption. */
+  windowIcon?: boolean;
   subtitle?: ReactNode;
   /** Pinned below the scrollable body (e.g. bulk actions). */
   footer?: ReactNode;
@@ -92,21 +98,24 @@ function showModalInPlace(el: HTMLDialogElement) {
  * small blur, fading in and out). It shows as a centred modal or as a drawer from an edge
  * (`presentation`, `side`); `data-form` on the element is the form it takes now. A theme may have a
  * titled dialog swallow the backdrop click and flash its title bar (and the whole screen, the
- * dialog too, once) instead, and have the centred modal dragged by it (`modalBehaviour.ts`).
+ * dialog too, once) instead, have the centred modal dragged by it, keep the title bar to the
+ * caption and ×, and show a `responsive` one as a centred window on a phone too
+ * (`modalBehaviour.ts`).
  */
 export function ModalDrawer(props: ModalDrawerProps) {
   const { open, onClose, presentation = "responsive", side = "bottom", children, className } = props;
   const narrow = useIsNarrowViewport();
-  const form = presentation === "responsive" ? (narrow ? "drawer" : "modal") : presentation;
+  const behaviour = useModalBehaviour();
+  const phoneWindow = narrow && behaviour.phoneDialog === "window";
+  const form = presentation === "responsive" ? (narrow && !phoneWindow ? "drawer" : "modal") : presentation;
   const titleId = useId();
   const ref = useRef<HTMLDialogElement>(null);
   /** The press that began on the backdrop (the `<dialog>` itself), if the current one did. */
   const pressStartedOnBackdrop = useRef(false);
-  const behaviour = useModalBehaviour();
   const titled = props.title != null;
   const flash = useTitleFlash(open);
   const screenFlash = useScreenFlash(open);
-  const drag = useTitleDrag(ref, behaviour.drag === "titlebar" && titled && form === "modal" && !narrow, open);
+  const drag = useTitleDrag(ref, behaviour.drag === "titlebar" && titled && form === "modal" && (!narrow || phoneWindow), open);
 
   /** One closing sound per opening, whichever path closes it. */
   const closeHeard = useRef(false);
@@ -124,7 +133,7 @@ export function ModalDrawer(props: ModalDrawerProps) {
     hearClose(true);
     el.close();
   };
-  // The title's link was heard as a link.
+  // Leaving for the title's page: a link was heard as a link, a button's click yields to the close.
   const leave = () => {
     const el = ref.current;
     if (!el?.open) return;
@@ -179,6 +188,7 @@ export function ModalDrawer(props: ModalDrawerProps) {
       tabIndex={-1}
       data-form={form}
       data-side={form === "drawer" ? side : undefined}
+      data-phone-window={phoneWindow && form === "modal" ? "" : undefined}
       data-track-section="dialog"
       className={cn(styles.dialog, className)}
       onCancel={(e) => {
@@ -207,7 +217,16 @@ export function ModalDrawer(props: ModalDrawerProps) {
       }}
     >
       {props.title != null ? (
-        <Titled {...props} titleId={titleId} onDismiss={dismiss} onLeave={leave} flashed={flash.on} dragHandlers={drag} />
+        <Titled
+          {...props}
+          titleId={titleId}
+          captionOnly={behaviour.titleBar === "caption"}
+          plainTitle={behaviour.windowTitle === "plain"}
+          onDismiss={dismiss}
+          onLeave={leave}
+          flashed={flash.on}
+          dragHandlers={drag}
+        />
       ) : (
         children
       )}
@@ -259,9 +278,28 @@ function useTitleFlash(open: boolean) {
   return { on: left % 2 === 1, start: () => setLeft((n) => (n === 0 ? 2 * TITLE_FLASH_BLINKS - 1 : n)) };
 }
 
+/** The plain title's way to the page: sounds and closes as any button of the dialog does. */
+function OpenPageButton({ to, label, onLeave }: { to: string; label: string; onLeave: () => void }) {
+  const navigate = useNavigate();
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      data-track="dialog-open-page"
+      onClick={() => {
+        onLeave();
+        navigate(to);
+      }}
+    >
+      {label}
+    </Button>
+  );
+}
+
 function Titled({
   title,
-  titleTo,
+  titleLink,
+  windowIcon,
   subtitle,
   footer,
   bodyClassName,
@@ -274,8 +312,12 @@ function Titled({
   onLeave,
   flashed,
   dragHandlers,
+  captionOnly,
+  plainTitle,
 }: TitledProps & {
   titleId: string;
+  captionOnly: boolean;
+  plainTitle: boolean;
   onDismiss: () => void;
   onLeave: () => void;
   flashed: boolean;
@@ -300,8 +342,8 @@ function Titled({
 
   const heading = (
     <h2 id={titleId} className={styles.title} aria-live={titleNav ? "polite" : undefined}>
-      {titleTo ? (
-        <HeadingLink to={titleTo} onClick={onLeave}>
+      {titleLink && !plainTitle ? (
+        <HeadingLink to={titleLink.to} onClick={onLeave}>
           {title}
         </HeadingLink>
       ) : (
@@ -310,50 +352,79 @@ function Titled({
     </h2>
   );
 
+  /** Previous / next: chevrons round the caption, or named buttons in a row of the window's body. */
+  const step = (which: "prev" | "next") => {
+    if (!titleNav) return null;
+    const go = which === "prev" ? titleNav.onPrev : titleNav.onNext;
+    const label = which === "prev" ? titleNav.prevAriaLabel : titleNav.nextAriaLabel;
+    return (
+      <Button variant="outline" size={captionOnly ? "md" : "icon"}
+        ref={which === "prev" ? prevBtnRef : nextBtnRef}
+        data-track={which}
+        aria-label={captionOnly ? undefined : label}
+        disabled={!go}
+        onClick={() => {
+          lastNavClick.current = which;
+          go?.();
+        }}
+      >
+        {captionOnly ? label : which === "prev" ? "‹" : "›"}
+      </Button>
+    );
+  };
+
+  const nav = titleNav ? (
+    <div className={styles.titleRow}>
+      {step("prev")}
+      {captionOnly ? null : heading}
+      {step("next")}
+    </div>
+  ) : null;
+  const sub = subtitle ? <p className={styles.subtitle}>{subtitle}</p> : null;
+  const opener =
+    titleLink && plainTitle ? <OpenPageButton to={titleLink.to} label={titleLink.openLabel} onLeave={onLeave} /> : null;
+  const icon16 = plainTitle && captionOnly && windowIcon;
+  /** Under a caption-only bar: the chevrons, then the subtitle with the page's button at its right. */
+  const below = !captionOnly ? (
+    opener
+  ) : nav || sub || opener ? (
+    <>
+      {nav}
+      {opener ? (
+        <div className={styles.openRow}>
+          {sub}
+          {opener}
+        </div>
+      ) : (
+        sub
+      )}
+    </>
+  ) : null;
+
   return (
     <>
       <header
         className={styles.header}
         data-title-flash={flashed ? "" : undefined}
         data-title-drag={dragHandlers ? "" : undefined}
+        data-caption-only={captionOnly ? "" : undefined}
+        data-window-icon={icon16 ? "" : undefined}
         {...dragHandlers}
       >
         <div>
-          {titleNav ? (
-            <div className={styles.titleRow}>
-              <Button variant="outline" size="icon"
-                ref={prevBtnRef}
-                data-track="prev"
-                aria-label={titleNav.prevAriaLabel}
-                disabled={!titleNav.onPrev}
-                onClick={() => {
-                  lastNavClick.current = "prev";
-                  titleNav.onPrev?.();
-                }}
-              >
-                ‹
-              </Button>
-              {heading}
-              <Button variant="outline" size="icon"
-                ref={nextBtnRef}
-                data-track="next"
-                aria-label={titleNav.nextAriaLabel}
-                disabled={!titleNav.onNext}
-                onClick={() => {
-                  lastNavClick.current = "next";
-                  titleNav.onNext?.();
-                }}
-              >
-                ›
-              </Button>
-            </div>
-          ) : (
+          {icon16 ? <span className={styles.windowIcon} aria-hidden="true" /> : null}
+          {captionOnly ? (
             heading
+          ) : (
+            <>
+              {nav ?? heading}
+              {sub}
+            </>
           )}
-          {subtitle ? <p className={styles.subtitle}>{subtitle}</p> : null}
         </div>
         <CloseButton ref={closeBtnRef} ariaLabel={closeAriaLabel} onClick={onDismiss} />
       </header>
+      {below ? <div className={styles.underTitle}>{below}</div> : null}
       <div className={cn(styles.body, bodyClassName)}>
         <MessageContent icon={icon}>{children}</MessageContent>
       </div>

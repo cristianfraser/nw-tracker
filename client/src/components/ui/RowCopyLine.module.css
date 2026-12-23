@@ -1,5 +1,6 @@
 /* One unwrapped line that never widens what holds it (`contain`): a longer one scrolls in its own
-   box, whole — no ellipsis, the copy must be complete. It spans a grid's or a wrapping row's width. */
+   box, whole — no ellipsis, the copy must be complete. It spans a grid's or a wrapping row's width.
+   A theme that draws it as an edit field may show no bar in it (`--row-copy-scrollbar`). */
 .line {
   contain: inline-size;
   box-sizing: border-box;
@@ -11,6 +12,7 @@
   margin: 0;
   padding: var(--row-copy-padding, 0);
   overflow-x: auto;
+  scrollbar-width: var(--row-copy-scrollbar, auto);
   white-space: pre;
   tab-size: 3;
   -webkit-user-select: all;

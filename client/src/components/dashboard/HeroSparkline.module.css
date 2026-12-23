@@ -4,13 +4,21 @@
   position: relative;
   height: 2.5rem;
   margin: var(--space-2) 0 var(--space-2);
+  /* A well's outward margin must not collapse into this one. */
+  display: var(--spark-well-display, block);
 }
 
 .spark {
   display: block;
-  width: 100%;
-  height: 100%;
+  /* A theme's well grows outwards, so the line keeps its box and stays clear of the frame. */
+  box-sizing: border-box;
+  width: calc(100% + 2 * var(--spark-well-room, 0px));
+  height: calc(100% + 2 * var(--spark-well-room, 0px));
+  margin: calc(-1 * var(--spark-well-room, 0px));
+  padding: var(--spark-well-room, 0px);
   overflow: visible;
+  background: var(--spark-well-bg, none);
+  box-shadow: var(--spark-well-shadow, none);
 }
 
 .line {

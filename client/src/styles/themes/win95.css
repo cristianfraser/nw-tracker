@@ -13,7 +13,8 @@
 
   /* Recipes. Edges are two 1px rings, drawn as inset shadows (the first layer is on top): `raised` a
      button, `window` a window, menu or scrollbar part, `pressed` a held or latched button, `field` a
-     well holding text or data. `checked` is the 1px white / face checkerboard of a latched button. */
+     well holding text or data. `checked` is the 1px white / face checkerboard of a latched button.
+     Every dither here is a 2×2 SVG tile: Firefox blurs a gradient one into a flat colour. */
   --w95-face: #c0c0c0;
   --w95-hi: #fff;
   --w95-light: #dfdfdf;
@@ -28,7 +29,7 @@
   --w95-field: inset -1px -1px 0 var(--w95-hi), inset 1px 1px 0 var(--w95-shade), inset -2px -2px 0 var(--w95-light), inset 2px 2px 0 var(--w95-dark);
   --w95-sunken: inset -1px -1px 0 var(--w95-hi), inset 1px 1px 0 var(--w95-shade);
   --w95-raised-thin: inset -1px -1px 0 var(--w95-shade), inset 1px 1px 0 var(--w95-hi);
-  --w95-checked: repeating-conic-gradient(var(--w95-hi) 0 25%, var(--w95-face) 0 50%) 0 0 / 2px 2px;
+  --w95-checked: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Cpath fill='%23c0c0c0' d='M0 0h2v2H0z'/%3E%3Cpath fill='%23fff' d='M1 0h1v1H1zM0 1h1v1H0z'/%3E%3C/svg%3E") 0 0 / 2px 2px;
 
   /* Colours: VGA's 16, text and figures too, though some are faint on the face (#008000 is 2.8:1
      there). The exceptions are Windows' own tooltip yellow and the bevels' light grey. */
@@ -61,7 +62,7 @@
   --fill-hover-mix: 100%;
   /* A day's spending: white, cyan (stippled, then solid), teal, blue. A chart's strip cannot stipple. */
   --heat-0: #fff;
-  --heat-1: repeating-conic-gradient(#0ff 0 25%, #fff 0 50%) 0 0 / 2px 2px;
+  --heat-1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h2v2H0z'/%3E%3Cpath fill='%230ff' d='M1 0h1v1H1zM0 1h1v1H0z'/%3E%3C/svg%3E") 0 0 / 2px 2px;
   --heat-2: #00ffff;
   --heat-3: #008080;
   --heat-4: #0000ff;
@@ -115,7 +116,7 @@
   /* Nothing reacts to a resting pointer; a press selects (`pointerFeedback.ts`). */
   --pointer-feedback: select;
   /* A selected tile of the value map: navy dithered over it, as a selected desktop icon. */
-  --treemap-picked-fill: repeating-conic-gradient(var(--w95-navy) 0 25%, #0000 0 50%) 0 0 / 2px 2px;
+  --treemap-picked-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Cpath fill='%23000080' d='M1 0h1v1H1zM0 1h1v1H0z'/%3E%3C/svg%3E") 0 0 / 2px 2px;
   --control-accent: var(--w95-navy);
 
   /* Focus */
@@ -535,8 +536,8 @@
   /* Heat cells, weak to strong: the bright colour under a stipple of the face, solid, then the dark
      one. For the plain two-tone scale (bright, dark past three quarters): `--w95-stipple: initial`. */
   --w95-stipple: ;
-  --w95-stipple-1: var(--w95-stipple) conic-gradient(#0000 25%, var(--w95-face) 0) 0 0 / 2px 2px;
-  --w95-stipple-2: var(--w95-stipple) repeating-conic-gradient(#0000 0 25%, var(--w95-face) 0 50%) 0 0 / 2px 2px;
+  --w95-stipple-1: var(--w95-stipple) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Cpath fill='%23c0c0c0' d='M0 0h1v1H0zM0 1h2v1H0z'/%3E%3C/svg%3E") 0 0 / 2px 2px;
+  --w95-stipple-2: var(--w95-stipple) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Cpath fill='%23c0c0c0' d='M0 0h1v1H0zM1 1h1v1H1z'/%3E%3C/svg%3E") 0 0 / 2px 2px;
   /* The face around a stippled cell's letters, which the dots would break up. */
   --w95-stipple-halo: var(--w95-stipple) 1px 0 var(--w95-face), -1px 0 var(--w95-face), 0 1px var(--w95-face), 0 -1px var(--w95-face);
   --heatmap-gain-1-halo: var(--w95-stipple-halo);
@@ -679,7 +680,7 @@
   --icon: var(--selected-text);
 }
 
-:root[data-theme="win95"] :is([data-lit], button[aria-current="true"]) :not(input, select, textarea, [data-face], [data-face] *, .crfrsr-btn--primary, .crfrsr-btn--secondary, .crfrsr-btn--outline, .crfrsr-btn--danger, .crfrsr-btn--primary *, .crfrsr-btn--secondary *, .crfrsr-btn--outline *, .crfrsr-btn--danger *) {
+:root[data-theme="win95"] :is([data-lit], button[aria-current="true"]) :not([data-row-detail], [data-row-detail] *, input, select, textarea, [data-face], [data-face] *, .crfrsr-btn--primary, .crfrsr-btn--secondary, .crfrsr-btn--outline, .crfrsr-btn--danger, .crfrsr-btn--primary *, .crfrsr-btn--secondary *, .crfrsr-btn--outline *, .crfrsr-btn--danger *) {
   color: var(--selected-text);
   text-shadow: none;
 }
@@ -936,7 +937,7 @@
 :root[data-theme="win95"] [data-fixed-choice] {
   padding-block: 3px 4px;
   line-height: 14px;
-  background: var(--w95-face) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='17' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v17H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v16H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v15H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v14H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v13H2z'/%3E%3Cpath fill='%23fff' d='M5 8h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3Cpath fill='%23808080' d='M4 7h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E") right 2px center no-repeat;
+  background: var(--w95-face) var(--w95-drop-arrow-disabled) right 2px center no-repeat;
 }
 
 /* The browser's parts of a field: the date picker's opener is a drop-down button, «Choose File» a
@@ -1174,3 +1175,1309 @@
     --scrollbar-track: var(--w95-light);
   }
 }
+
+/* === fix wave B1 === */
+
+/* W-03. What an opened row holds is never the selection: a pane of the list's own ground and ink
+   inside a lit row too, and none of the row's icon or focus colour reaches into it. */
+:root[data-theme="win95"] [data-lit] [data-row-detail] {
+  background: var(--list-bg);
+  color: var(--text);
+}
+
+:root[data-theme="win95"] :is([data-lit], [data-selected]) [data-row-detail] {
+  --icon: #000;
+  --focus-mark: var(--focus-outline);
+}
+
+/* W-04. A docked bar's top edge is an etched line: the grey one over the white one. */
+:root[data-theme="win95"] {
+  --docked-bar-shadow: 0 -1px 0 var(--w95-hi), 0 -2px 0 var(--w95-shade);
+}
+
+/* W-07. A raised control sinks while held: on the held element its shadow tokens, raised wherever
+   they are read, are the pressed bevel (a library button has its own pressed state). Only what can
+   be pressed: a column header that sorts nothing stays up. `[data-pressed]` is a picker's trigger,
+   which takes no `:active`. */
+:root[data-theme="win95"] :is(button, [role="button"], [role="tab"], summary, a[href], th[aria-sort]):active:not(:disabled, [aria-disabled="true"]),
+:root[data-theme="win95"] button[data-pressed]:not(:disabled) {
+  --control-shadow: var(--w95-pressed);
+  --tab-shadow: var(--w95-pressed);
+  --tab-active-shadow: var(--w95-pressed);
+  --header-cell-shadow: var(--w95-pressed);
+}
+
+/* W-08. A disabled field: the face for its ground, grey embossed text, a greyed arrow, and none of
+   the browser's fade. */
+:root[data-theme="win95"] {
+  /* The drop-down button greyed: a disabled one's, a disabled date field's and a fixed choice's. */
+  --w95-drop-arrow-disabled: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='17' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v17H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v16H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v15H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v14H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v13H2z'/%3E%3Cpath fill='%23fff' d='M5 8h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3Cpath fill='%23808080' d='M4 7h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E");
+}
+
+:root[data-theme="win95"] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="color"], .crfrsr-input, .crfrsr-command__input), textarea:not(.crfrsr-input)):disabled {
+  opacity: 1;
+  background-color: var(--w95-face);
+  -webkit-text-fill-color: var(--w95-shade);
+}
+
+:root[data-theme="win95"] select:disabled {
+  opacity: 1;
+  color: var(--w95-shade);
+  text-shadow: 1px 1px 0 var(--w95-hi);
+  background: var(--w95-drop-arrow-disabled) right 2px center no-repeat var(--w95-face);
+}
+
+:root[data-theme="win95"] input:disabled::-webkit-calendar-picker-indicator {
+  visibility: visible;
+  opacity: 1;
+  background-image: var(--w95-drop-arrow-disabled);
+}
+
+/* W-09. A one-line edit field carries no scrollbar: the line still scrolls, and one click selects
+   the whole text. */
+:root[data-theme="win95"] {
+  --row-copy-scrollbar: none;
+}
+
+/* === end B1 === */
+
+/* === fix wave B2 === */
+:root[data-theme="win95"] {
+  /* Rows appear and leave at once, and nothing is faded: what is set aside (closed, filtered out,
+     not yet, not current) takes the disabled look, the rest is black. */
+  --motion: none;
+  /* No set-aside figure is faded: the ones that must read as set aside take the disabled look. */
+  --dim-floor: 1;
+  --set-aside-filter: brightness(0) invert(0.5) drop-shadow(1px 1px 0 var(--w95-hi));
+  --set-aside-line: var(--w95-shade);
+  --unheld-dash: 1 2;
+  --disabled-ink: var(--w95-shade);
+  --disabled-emboss: 1px 1px 0 var(--w95-hi);
+  --faint-ink: #000;
+
+  /* Charts: nothing fades under a focused series (its entry latches), and an estimate is a checker. */
+  --chart-dim-opacity: 1;
+  --legend-pinned-bg: var(--w95-checked);
+  --legend-pinned-shadow: var(--w95-pressed);
+  --chart-estimate: dither;
+  --chart-band-opacity: 1;
+
+  /* Calendar. A holiday's number is maroon, and each calendar closing the day has its own bar down
+     the cell's left edge: opaque, in the upcoming ruler's colours. */
+  --holiday-cl: linear-gradient(to right, #800000 0 3px, #0000 3px);
+  --holiday-us-nyse: linear-gradient(to right, #0000 0 4px, #008080 4px 7px, #0000 7px);
+  --holiday-us-bank: linear-gradient(to right, #0000 0 8px, #808000 8px 11px, #0000 11px);
+  --day-pad-left: 13px;
+  --holiday-number: #800000;
+  --holiday-edge: #0000;
+  --holiday-repeat: no-repeat;
+  --holiday-swatch-edge: var(--w95-shade);
+  /* A pay expected with no amount yet: flat grey, not the confirmed green. */
+  --expected-ink: var(--w95-shade);
+  --range-band-edge: inset 0 1px 0 #000, inset 0 -1px 0 #000;
+  --range-past-bg: var(--w95-face);
+  --range-neutral-bg: var(--w95-hi);
+  --range-neutral-past-bg: var(--w95-face);
+  /* The month strip: toolbar buttons, today's month latched. */
+  --strip-month-padding: 3px 6px 4px;
+  --strip-month-edge: 0 none;
+  --strip-month-bg: var(--w95-face);
+  --strip-month-shadow: var(--w95-raised);
+  --strip-month-pressed-shadow: var(--w95-pressed);
+  --strip-month-current-bg: var(--w95-checked);
+
+  /* The phone's attention line: a yellow note with the warning sign; a running job a status field. */
+  --banner-bg: var(--range-bg);
+  --banner-border: 1px solid #000;
+  --banner-margin: 0 2px;
+  --banner-mark-size: 16px;
+  --banner-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M7 0h2v1h-2zM7 1h2v1h-2zM6 2h1v1h-1zM9 2h1v1h-1zM6 3h1v1h-1zM9 3h1v1h-1zM5 4h1v1h-1zM7 4h2v1h-2zM10 4h1v1h-1zM5 5h1v1h-1zM7 5h2v1h-2zM10 5h1v1h-1zM4 6h1v1h-1zM7 6h2v1h-2zM11 6h1v1h-1zM4 7h1v1h-1zM7 7h2v1h-2zM11 7h1v1h-1zM3 8h1v1h-1zM7 8h2v1h-2zM12 8h1v1h-1zM3 9h1v1h-1zM7 9h2v1h-2zM12 9h1v1h-1zM2 10h1v1h-1zM13 10h1v1h-1zM2 11h1v1h-1zM7 11h2v1h-2zM13 11h1v1h-1zM1 12h1v1h-1zM7 12h2v1h-2zM14 12h1v1h-1zM1 13h1v1h-1zM14 13h1v1h-1zM0 14h16v1h-16z'/%3E%3Cpath fill='%23ffff00' d='M7 2h2v1h-2zM7 3h2v1h-2zM6 4h1v1h-1zM9 4h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM5 6h2v1h-2zM9 6h2v1h-2zM5 7h2v1h-2zM9 7h2v1h-2zM4 8h3v1h-3zM9 8h3v1h-3zM4 9h3v1h-3zM9 9h3v1h-3zM3 10h10v1h-10zM3 11h4v1h-4zM9 11h4v1h-4zM2 12h5v1h-5zM9 12h5v1h-5zM2 13h12v1h-12z'/%3E%3C/svg%3E") center / 16px no-repeat;
+  --banner-running-bg: var(--w95-face);
+  --banner-running-edge: #0000;
+  --banner-running-shadow: var(--w95-sunken);
+
+  /* «How full»: a progress control, sunken, filled with navy blocks. */
+  --meter-h: 16px;
+  --meter-pad: 2px;
+  --meter-box-sizing: content-box;
+  --meter-bg: var(--w95-face);
+  --meter-shadow: var(--w95-sunken);
+  --meter-blocks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='12' preserveAspectRatio='none' shape-rendering='crispEdges'%3E%3Cpath fill='%23000080' d='M0 0h8v12H0z'/%3E%3C/svg%3E") 0 0 / 10px 100% repeat-x;
+  --meter-segment-border: 0 none;
+  --meter-segment-bg: transparent;
+  --meter-segment-shadow: none;
+  --money-strip-h: 6px;
+  --money-strip-bg: var(--w95-face);
+  --money-strip-shadow: var(--w95-sunken);
+  --money-strip-paid: var(--w95-navy);
+  --money-strip-paid-opacity: 1;
+  /* A position: a trackbar, its channel and the pointed thumb. */
+  --trackbar-top: 16px;
+  --trackbar-h: 8px;
+  --trackbar-bg: var(--w95-hi);
+  --trackbar-shadow: var(--w95-field);
+  --thumb: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='15' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h10v1h-10zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h1v1h-1zM0 7h1v1h-1zM0 8h1v1h-1zM0 9h1v1h-1zM1 10h1v1h-1zM2 11h1v1h-1zM3 12h1v1h-1zM4 13h1v1h-1z'/%3E%3Cpath fill='%23000' d='M10 0h1v1h-1zM10 1h1v1h-1zM10 2h1v1h-1zM10 3h1v1h-1zM10 4h1v1h-1zM10 5h1v1h-1zM10 6h1v1h-1zM10 7h1v1h-1zM10 8h1v1h-1zM10 9h1v1h-1zM9 10h1v1h-1zM8 11h1v1h-1zM7 12h1v1h-1zM6 13h1v1h-1zM5 14h1v1h-1z'/%3E%3Cpath fill='%23c0c0c0' d='M1 1h8v1h-8zM1 2h8v1h-8zM1 3h8v1h-8zM1 4h8v1h-8zM1 5h8v1h-8zM1 6h8v1h-8zM1 7h8v1h-8zM1 8h8v1h-8zM1 9h8v1h-8zM2 10h6v1h-6zM3 11h4v1h-4zM4 12h2v1h-2z'/%3E%3Cpath fill='%23808080' d='M9 1h1v1h-1zM9 2h1v1h-1zM9 3h1v1h-1zM9 4h1v1h-1zM9 5h1v1h-1zM9 6h1v1h-1zM9 7h1v1h-1zM9 8h1v1h-1zM9 9h1v1h-1zM8 10h1v1h-1zM7 11h1v1h-1zM6 12h1v1h-1zM5 13h1v1h-1z'/%3E%3C/svg%3E") no-repeat;
+  --thumb-w: 11px;
+  --thumb-h: 15px;
+  --thumb-top: 12px;
+  --thumb-shift: -5px;
+
+  /* Sparklines in a small white well. */
+  --spark-well-bg: var(--w95-hi);
+  --spark-well-shadow: var(--w95-field);
+  --spark-well-pad: 3px;
+  /* How far a well that grows outwards reaches past its plot: the bevel and clear room. */
+  --spark-well-room: 4px;
+  --spark-well-display: flow-root;
+
+  /* A colour square: the colour, outlined in black. */
+  --color-mark-size: 11px;
+  --color-mark-size-page: 13px;
+  --color-mark-border: 1px solid #000;
+  --color-mark-shadow: none;
+}
+
+/* A plot's points are square pixel marks: a circle clipped to the square inside it (the radius is
+   the square's side × 0.707). Legends draw the same square where they drew a dot. */
+:root[data-theme="win95"] .recharts-wrapper :is(.recharts-line-dots, .recharts-active-dot) circle {
+  clip-path: inset(14.6%) fill-box;
+}
+
+:root[data-theme="win95"] .recharts-wrapper .recharts-line-dots circle.recharts-dot {
+  r: 2.83px;
+}
+
+/* A hollow point (white inside, the series' ring) keeps a ring the square cut can show: a thin one
+   lies outside the square and vanishes. */
+:root[data-theme="win95"] .recharts-wrapper .recharts-line-dots circle.recharts-dot[fill="#fff"] {
+  stroke-width: 3.6px;
+}
+
+:root[data-theme="win95"] .recharts-wrapper .recharts-active-dot circle {
+  r: 4.95px;
+}
+
+:root[data-theme="win95"] .recharts-legend-item path.recharts-symbols {
+  d: path("M-11 -11h22v22h-22z");
+}
+
+:root[data-theme="win95"] .recharts-legend-item path[fill="none"][d*="A"] {
+  d: path("M0 16H10M22 16H32M10 10H22V22H10Z");
+}
+
+/* The arrow after a heading's link is drawn whole. */
+:root[data-theme="win95"] .heading-link__icon {
+  opacity: 1;
+}
+/* === end B2 === */
+
+/* === fix wave B3 === */
+/* Loading, failed loads, message boxes. */
+:root[data-theme="win95"] {
+  --loading-indicator: busy;
+  --message-boxes: app;
+  --dialog-button-order: ok-first;
+  --row-menu: popup;
+  --choice-control: select;
+  /* An original 13×22 hourglass: black frame, white glass, olive sand. */
+  --w95-hourglass: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='22' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M1 1h11v1h-11zM2 3h9v1h-9zM2 4h9v1h-9zM2 5h1v1h-1zM10 5h1v1h-1zM2 6h2v1h-2zM10 6h1v1h-1zM3 7h2v1h-2zM9 7h1v1h-1zM4 8h2v1h-2zM8 8h1v1h-1zM5 9h3v1h-3zM5 12h3v1h-3zM4 13h2v1h-2zM7 13h2v1h-2zM3 14h7v1h-7zM2 15h4v1h-4zM7 15h4v1h-4zM2 16h3v1h-3zM8 16h3v1h-3zM2 17h2v1h-2zM9 17h2v1h-2zM2 18h1v1h-1zM10 18h1v1h-1zM1 20h11v1h-11z'/%3E%3Cpath fill='%23808000' d='M4 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM5 7h1v1h-1zM7 7h1v1h-1zM6 8h1v1h-1zM6 10h1v1h-1zM6 11h1v1h-1zM6 16h1v1h-1zM5 17h1v1h-1zM7 17h1v1h-1zM4 18h1v1h-1zM6 18h1v1h-1zM8 18h1v1h-1z'/%3E%3Cpath d='M0 0h13v1h-13zM0 1h1v1h-1zM12 1h1v1h-1zM0 2h13v1h-13zM1 3h1v1h-1zM11 3h1v1h-1zM1 4h1v1h-1zM11 4h1v1h-1zM1 5h1v1h-1zM3 5h1v1h-1zM5 5h1v1h-1zM7 5h1v1h-1zM9 5h1v1h-1zM11 5h1v1h-1zM1 6h1v1h-1zM5 6h1v1h-1zM7 6h1v1h-1zM9 6h1v1h-1zM11 6h1v1h-1zM2 7h1v1h-1zM6 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM3 8h1v1h-1zM7 8h1v1h-1zM9 8h1v1h-1zM4 9h1v1h-1zM8 9h1v1h-1zM5 10h1v1h-1zM7 10h1v1h-1zM5 11h1v1h-1zM7 11h1v1h-1zM4 12h1v1h-1zM8 12h1v1h-1zM3 13h1v1h-1zM6 13h1v1h-1zM9 13h1v1h-1zM2 14h1v1h-1zM10 14h1v1h-1zM1 15h1v1h-1zM6 15h1v1h-1zM11 15h1v1h-1zM1 16h1v1h-1zM5 16h1v1h-1zM7 16h1v1h-1zM11 16h1v1h-1zM1 17h1v1h-1zM4 17h1v1h-1zM6 17h1v1h-1zM8 17h1v1h-1zM11 17h1v1h-1zM1 18h1v1h-1zM3 18h1v1h-1zM5 18h1v1h-1zM7 18h1v1h-1zM9 18h1v1h-1zM11 18h1v1h-1zM0 19h13v1h-13zM0 20h1v1h-1zM12 20h1v1h-1zM0 21h13v1h-13z'/%3E%3C/svg%3E") 6 11;
+  /* One block of a progress bar and the gap after it. */
+  --w95-blocks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' shape-rendering='crispEdges'%3E%3Cpath fill='%23000080' d='M0 0h8v14H0z'/%3E%3C/svg%3E");
+}
+
+/* Busy: the hourglass over the whole window, and nothing washed out. A frame that waits to be
+   scrolled to, or is held below the fold (the About preview), is not busy. */
+:root[data-theme="win95"]:has(.loadable.is-loading:not([data-deferred], .page-tile--fold-hidden *), [data-block-progress]),
+:root[data-theme="win95"]:has(.loadable.is-loading:not([data-deferred], .page-tile--fold-hidden *), [data-block-progress]) * {
+  cursor: var(--w95-hourglass), wait !important;
+}
+
+:root[data-theme="win95"] .loadable.is-loading {
+  opacity: 1;
+}
+
+:root[data-theme="win95"] [data-block-progress="window"] {
+  background: var(--w95-face);
+  box-shadow: var(--w95-window);
+}
+
+:root[data-theme="win95"] [data-block-progress] > [role="progressbar"] {
+  box-shadow: var(--w95-sunken);
+  background: var(--w95-face);
+}
+
+/* 19 whole blocks in 19 steps, three a second; over the no-motion rule, which stops every other
+   animation. */
+:root[data-theme="win95"] [data-block-progress] [data-block-fill] {
+  background: var(--w95-blocks) left top repeat-x;
+  animation-name: w95-block-progress;
+  animation-duration: 6.4s !important;
+  animation-timing-function: steps(19, end);
+  animation-iteration-count: infinite !important;
+}
+
+@keyframes w95-block-progress {
+  to {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="win95"] [data-block-progress] [data-block-fill] {
+    animation-name: none;
+    width: 40px;
+  }
+}
+
+/* A chart's empty box takes the bar; the box is its containing block. */
+:root[data-theme="win95"] .chart-box--pending {
+  position: relative;
+}
+
+/* Every button of a dialog is written in black, a destroying one too: its icon and words say so. */
+:root[data-theme="win95"] :is(dialog, [data-message-box]) {
+  --crfrsr-btn-danger-color: #000;
+  --crfrsr-btn-danger-color-hover: #000;
+  --crfrsr-btn-danger-color-pressed: #000;
+}
+
+/* The default button (`[data-default]`): the black ring, which follows the focus along a row of
+   buttons as Windows' own does. */
+:root[data-theme="win95"] [data-default] {
+  box-shadow: 0 0 0 1px var(--w95-dark), var(--control-shadow);
+}
+
+:root[data-theme="win95"] [data-default]:active:not(:disabled) {
+  box-shadow: 0 0 0 1px var(--w95-dark), var(--control-shadow-pressed);
+}
+
+:root[data-theme="win95"] [data-default]:disabled,
+:root[data-theme="win95"] :has(> button:focus) > [data-default]:not(:focus) {
+  box-shadow: var(--control-shadow);
+}
+
+:root[data-theme="win95"] :has(> button[data-default]) > button:focus:not(:active) {
+  box-shadow: 0 0 0 1px var(--w95-dark), var(--control-shadow);
+}
+
+/* A form dialog's buttons (`[data-form-actions]`): bottom right, clear of the frame, one size; a
+   delete stands apart at the left. */
+:root[data-theme="win95"] [data-form-actions] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-4);
+}
+
+/* In the title-less foot of a dialog they need their own room from the frame. */
+:root[data-theme="win95"] footer > [data-form-actions] {
+  padding: var(--space-4) var(--space-5);
+}
+
+:root[data-theme="win95"] [data-form-actions] > button {
+  min-width: 75px;
+  min-height: 23px;
+}
+
+:root[data-theme="win95"] [data-form-actions] > .crfrsr-btn--danger {
+  order: -1;
+  margin-right: auto;
+}
+
+/* A row's ⋯ is a button, and what it opens a menu: the face, the window's bevel, a navy bar. */
+:root[data-theme="win95"] [data-row-menu] button {
+  width: 23px;
+  height: 19px;
+  justify-content: center;
+  padding: 0;
+  background: var(--w95-face);
+  box-shadow: var(--control-shadow);
+}
+
+:root[data-theme="win95"] [data-row-menu] button[aria-expanded="true"] {
+  box-shadow: var(--control-shadow-pressed);
+}
+
+:root[data-theme="win95"] .row-menu {
+  padding: 3px;
+  border: 0;
+  background: var(--w95-face);
+  box-shadow: var(--w95-window);
+}
+
+:root[data-theme="win95"] .row-menu > * > * {
+  padding: 0;
+}
+
+:root[data-theme="win95"] .row-menu [role="menu"] {
+  min-width: 10rem;
+  outline: none;
+}
+
+:root[data-theme="win95"] .row-menu [role="menuitem"] {
+  display: block;
+  padding: 2px 20px;
+  font-size: var(--font-size-caption);
+  outline: none;
+}
+
+:root[data-theme="win95"] .row-menu [role="menuitem"][data-focused] {
+  background: var(--w95-navy);
+  color: #fff;
+}
+
+:root[data-theme="win95"] .row-menu [role="menuitem"][data-disabled] {
+  color: var(--w95-shade);
+  text-shadow: 1px 1px 0 #fff;
+}
+
+:root[data-theme="win95"] .row-menu [role="separator"] {
+  height: 0;
+  margin: 3px 1px;
+  border-top: 1px solid var(--w95-shade);
+  border-bottom: 1px solid var(--w95-hi);
+}
+
+/* === end B3 === */
+
+/* === fix wave B4 === */
+
+/* W-61: the radio button is pixel art, 12x12 (its grey inside: held or disabled), and a box or a
+   radio keeps a gap to its label. */
+:root[data-theme="win95"] {
+  --w95-radio: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Cpath fill='%23808080' d='M4 0h4v1h-4zM2 1h2v1h-2zM8 1h2v1h-2zM1 2h1v1h-1zM1 3h1v1h-1zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h1v1h-1zM0 7h1v1h-1zM1 8h1v1h-1zM1 9h1v1h-1z'/%3E%3Cpath fill='%23000' d='M4 1h4v1h-4zM2 2h2v1h-2zM8 2h2v1h-2zM2 3h1v1h-1zM1 4h1v1h-1zM1 5h1v1h-1zM1 6h1v1h-1zM1 7h1v1h-1zM2 8h1v1h-1z'/%3E%3Cpath fill='%23fff' d='M4 2h4v1h-4zM10 2h1v1h-1zM3 3h6v1h-6zM10 3h1v1h-1zM2 4h8v1h-8zM11 4h1v1h-1zM2 5h8v1h-8zM11 5h1v1h-1zM2 6h8v1h-8zM11 6h1v1h-1zM2 7h8v1h-8zM11 7h1v1h-1zM3 8h6v1h-6zM10 8h1v1h-1zM4 9h4v1h-4zM10 9h1v1h-1zM2 10h2v1h-2zM8 10h2v1h-2zM4 11h4v1h-4z'/%3E%3Cpath fill='%23dfdfdf' d='M9 3h1v1h-1zM10 4h1v1h-1zM10 5h1v1h-1zM10 6h1v1h-1zM10 7h1v1h-1zM9 8h1v1h-1zM2 9h2v1h-2zM8 9h2v1h-2zM4 10h4v1h-4z'/%3E%3C/svg%3E");
+  --w95-radio-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Cpath fill='%23808080' d='M4 0h4v1h-4zM2 1h2v1h-2zM8 1h2v1h-2zM1 2h1v1h-1zM1 3h1v1h-1zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h1v1h-1zM0 7h1v1h-1zM1 8h1v1h-1zM1 9h1v1h-1z'/%3E%3Cpath fill='%23000' d='M4 1h4v1h-4zM2 2h2v1h-2zM8 2h2v1h-2zM2 3h1v1h-1zM1 4h1v1h-1zM5 4h2v1h-2zM1 5h1v1h-1zM4 5h4v1h-4zM1 6h1v1h-1zM4 6h4v1h-4zM1 7h1v1h-1zM5 7h2v1h-2zM2 8h1v1h-1z'/%3E%3Cpath fill='%23fff' d='M4 2h4v1h-4zM10 2h1v1h-1zM3 3h6v1h-6zM10 3h1v1h-1zM2 4h3v1h-3zM7 4h3v1h-3zM11 4h1v1h-1zM2 5h2v1h-2zM8 5h2v1h-2zM11 5h1v1h-1zM2 6h2v1h-2zM8 6h2v1h-2zM11 6h1v1h-1zM2 7h3v1h-3zM7 7h3v1h-3zM11 7h1v1h-1zM3 8h6v1h-6zM10 8h1v1h-1zM4 9h4v1h-4zM10 9h1v1h-1zM2 10h2v1h-2zM8 10h2v1h-2zM4 11h4v1h-4z'/%3E%3Cpath fill='%23dfdfdf' d='M9 3h1v1h-1zM10 4h1v1h-1zM10 5h1v1h-1zM10 6h1v1h-1zM10 7h1v1h-1zM9 8h1v1h-1zM2 9h2v1h-2zM8 9h2v1h-2zM4 10h4v1h-4z'/%3E%3C/svg%3E");
+  --w95-radio-grey: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Cpath fill='%23808080' d='M4 0h4v1h-4zM2 1h2v1h-2zM8 1h2v1h-2zM1 2h1v1h-1zM1 3h1v1h-1zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h1v1h-1zM0 7h1v1h-1zM1 8h1v1h-1zM1 9h1v1h-1z'/%3E%3Cpath fill='%23000' d='M4 1h4v1h-4zM2 2h2v1h-2zM8 2h2v1h-2zM2 3h1v1h-1zM1 4h1v1h-1zM1 5h1v1h-1zM1 6h1v1h-1zM1 7h1v1h-1zM2 8h1v1h-1z'/%3E%3Cpath fill='%23c0c0c0' d='M4 2h4v1h-4zM3 3h6v1h-6zM2 4h8v1h-8zM2 5h8v1h-8zM2 6h8v1h-8zM2 7h8v1h-8zM3 8h6v1h-6zM4 9h4v1h-4z'/%3E%3Cpath fill='%23fff' d='M10 2h1v1h-1zM10 3h1v1h-1zM11 4h1v1h-1zM11 5h1v1h-1zM11 6h1v1h-1zM11 7h1v1h-1zM10 8h1v1h-1zM10 9h1v1h-1zM2 10h2v1h-2zM8 10h2v1h-2zM4 11h4v1h-4z'/%3E%3Cpath fill='%23dfdfdf' d='M9 3h1v1h-1zM10 4h1v1h-1zM10 5h1v1h-1zM10 6h1v1h-1zM10 7h1v1h-1zM9 8h1v1h-1zM2 9h2v1h-2zM8 9h2v1h-2zM4 10h4v1h-4z'/%3E%3C/svg%3E");
+  --w95-radio-grey-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Cpath fill='%23808080' d='M4 0h4v1h-4zM2 1h2v1h-2zM8 1h2v1h-2zM1 2h1v1h-1zM1 3h1v1h-1zM0 4h1v1h-1zM5 4h2v1h-2zM0 5h1v1h-1zM4 5h4v1h-4zM0 6h1v1h-1zM4 6h4v1h-4zM0 7h1v1h-1zM5 7h2v1h-2zM1 8h1v1h-1zM1 9h1v1h-1z'/%3E%3Cpath fill='%23000' d='M4 1h4v1h-4zM2 2h2v1h-2zM8 2h2v1h-2zM2 3h1v1h-1zM1 4h1v1h-1zM1 5h1v1h-1zM1 6h1v1h-1zM1 7h1v1h-1zM2 8h1v1h-1z'/%3E%3Cpath fill='%23c0c0c0' d='M4 2h4v1h-4zM3 3h6v1h-6zM2 4h3v1h-3zM7 4h3v1h-3zM2 5h2v1h-2zM8 5h2v1h-2zM2 6h2v1h-2zM8 6h2v1h-2zM2 7h3v1h-3zM7 7h3v1h-3zM3 8h6v1h-6zM4 9h4v1h-4z'/%3E%3Cpath fill='%23fff' d='M10 2h1v1h-1zM10 3h1v1h-1zM11 4h1v1h-1zM11 5h1v1h-1zM11 6h1v1h-1zM11 7h1v1h-1zM10 8h1v1h-1zM10 9h1v1h-1zM2 10h2v1h-2zM8 10h2v1h-2zM4 11h4v1h-4z'/%3E%3Cpath fill='%23dfdfdf' d='M9 3h1v1h-1zM10 4h1v1h-1zM10 5h1v1h-1zM10 6h1v1h-1zM10 7h1v1h-1zM9 8h1v1h-1zM2 9h2v1h-2zM8 9h2v1h-2zM4 10h4v1h-4z'/%3E%3C/svg%3E");
+}
+
+:root[data-theme="win95"] input[type="radio"] {
+  width: 12px;
+  height: 12px;
+  border-radius: 0;
+  background: var(--w95-radio) center no-repeat;
+  box-shadow: none;
+}
+
+:root[data-theme="win95"] input[type="radio"]:active:not(:disabled) {
+  background-image: var(--w95-radio-grey);
+}
+
+:root[data-theme="win95"] input[type="radio"]:checked {
+  background: var(--w95-radio-on) center no-repeat;
+}
+
+:root[data-theme="win95"] input[type="radio"]:checked:active:not(:disabled) {
+  background-image: var(--w95-radio-grey-on);
+}
+
+:root[data-theme="win95"] input[type="radio"]:disabled {
+  background-color: transparent;
+  background-image: var(--w95-radio-grey);
+}
+
+:root[data-theme="win95"] input[type="radio"]:checked:disabled {
+  background-image: var(--w95-radio-grey-on);
+}
+
+:root[data-theme="win95"] input[type="checkbox"]:active:not(:disabled) {
+  background-color: var(--w95-face);
+}
+
+/* The gap between a box or radio and its label, whatever the label's layout. */
+:root[data-theme="win95"] label > input:is([type="checkbox"], [type="radio"]):first-child {
+  margin-right: 5px;
+}
+
+:root[data-theme="win95"] label:has(> input:is([type="checkbox"], [type="radio"]):first-child) {
+  column-gap: 0;
+}
+
+/* Choices in a row stand apart, so a label is not read with the next one's radio. */
+:root[data-theme="win95"] .radio-pill + .radio-pill {
+  margin-left: var(--space-6);
+}
+
+/* W-22: an edit box has no clear button. */
+:root[data-theme="win95"] input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+/* W-62: edit and combo boxes are 21px and push buttons 23px, whole pixels. Fields from the desktop
+   width up only: a phone's 16px letters (no zoom on focus) need their own height. */
+@media (min-width: 880px) {
+  :root[data-theme="win95"] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="button"], [type="submit"], [type="reset"]), select:not([multiple], [size])) {
+    box-sizing: border-box;
+    height: 21px;
+    min-height: 21px;
+    padding-block: 3px 3px;
+  }
+
+  :root[data-theme="win95"] select:not([multiple], [size]) {
+    padding-block: 2px;
+  }
+}
+
+/* A toolbar's buttons (`[data-toolbar]`): raised, the current one latched. */
+:root[data-theme="win95"] [data-toolbar] > button {
+  box-sizing: border-box;
+  height: 23px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 0;
+  background: var(--control-bg);
+  color: var(--control-text);
+  font-size: var(--font-size-caption);
+  line-height: 14px;
+  box-shadow: var(--control-shadow);
+}
+
+:root[data-theme="win95"] [data-toolbar] > button[aria-pressed="true"] {
+  background: var(--control-bg-pressed);
+  box-shadow: var(--control-shadow-pressed);
+}
+
+:root[data-theme="win95"] [data-toolbar] > button:active:not(:disabled) {
+  padding: 5px 7px 3px 9px;
+  box-shadow: var(--control-shadow-pressed);
+}
+
+:root[data-theme="win95"] [data-toolbar] {
+  gap: 0;
+}
+
+/* The view toggles of a chart's band (`.surface-controls`) stand at a button's height too. */
+:root[data-theme="win95"] .surface-controls__set > button {
+  min-height: 23px;
+}
+
+:root[data-theme="win95"] .crfrsr-btn:is(.crfrsr-btn--sm, .crfrsr-btn--md):not(.crfrsr-btn--link) {
+  height: 23px;
+}
+
+/* W-32: a command is a push button, not bare or dotted-underlined text (underlined text goes to
+   another page). The library's ghost buttons get a face; a plain or link button says so with
+   `[data-command]` (or sits in a `[data-command-row]`). A disclosure's own row stays a row. */
+:root[data-theme="win95"] .crfrsr-btn--ghost:not(:has([data-disclosure])) {
+  background: var(--control-bg);
+  box-shadow: var(--control-shadow);
+}
+
+:root[data-theme="win95"] .crfrsr-btn--ghost:not(:has([data-disclosure])):active:not(:disabled) {
+  box-shadow: var(--control-shadow-pressed);
+}
+
+:root[data-theme="win95"] :is(button[data-command], [data-command-row] > button) {
+  box-sizing: border-box;
+  height: auto;
+  min-height: 23px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 0;
+  background: var(--control-bg);
+  color: var(--control-text);
+  font-size: var(--font-size-caption);
+  line-height: 14px;
+  text-decoration: none;
+  box-shadow: var(--control-shadow);
+}
+
+:root[data-theme="win95"] :is(button[data-command], [data-command-row] > button):active:not(:disabled) {
+  padding: 5px 7px 3px 9px;
+  box-shadow: var(--control-shadow-pressed);
+}
+
+:root[data-theme="win95"] :is(button[data-command], [data-command-row] > button):disabled {
+  color: var(--w95-shade);
+  text-shadow: 1px 1px 0 #fff;
+}
+
+:root[data-theme="win95"] :is(button[data-command], [data-command-row] > button):focus {
+  --focus-inset: var(--focus-inset-face);
+}
+
+/* In a table row the button takes the row's padding instead of adding to it. */
+:root[data-theme="win95"] td :is(button[data-command], .crfrsr-btn--ghost:not([data-pager])) {
+  margin-block: -4px;
+}
+
+/* A raised button on a navy (lit) row keeps its own ink. */
+:root[data-theme="win95"] :is([data-lit], button[aria-current="true"]) .crfrsr-btn--ghost,
+:root[data-theme="win95"] :is([data-lit], button[aria-current="true"]) .crfrsr-btn--ghost * {
+  color: var(--control-text);
+}
+
+/* W-33: a pager's and a month stepper's «‹ ›» (`[data-pager]`) are 23px push buttons with a pixel
+   triangle, embossed when there is no further page. */
+:root[data-theme="win95"] {
+  --w95-page-prev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='7' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M3 0h1v1h-1zM2 1h2v1h-2zM1 2h3v1h-3zM0 3h4v1h-4zM1 4h3v1h-3zM2 5h2v1h-2zM3 6h1v1h-1z'/%3E%3C/svg%3E");
+  --w95-page-next: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='7' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h1v1h-1zM0 1h2v1h-2zM0 2h3v1h-3zM0 3h4v1h-4zM0 4h3v1h-3zM0 5h2v1h-2zM0 6h1v1h-1z'/%3E%3C/svg%3E");
+  --w95-page-prev-off: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='8' shape-rendering='crispEdges'%3E%3Cpath fill='%23808080' d='M3 0h1v1h-1zM2 1h2v1h-2zM1 2h3v1h-3zM0 3h4v1h-4zM1 4h3v1h-3zM2 5h2v1h-2zM3 6h1v1h-1z'/%3E%3Cpath fill='%23fff' d='M4 1h1v1h-1zM4 2h1v1h-1zM4 3h1v1h-1zM4 4h1v1h-1zM4 5h1v1h-1zM4 6h1v1h-1zM4 7h1v1h-1z'/%3E%3C/svg%3E");
+  --w95-page-next-off: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='8' shape-rendering='crispEdges'%3E%3Cpath fill='%23808080' d='M0 0h1v1h-1zM0 1h2v1h-2zM0 2h3v1h-3zM0 3h4v1h-4zM0 4h3v1h-3zM0 5h2v1h-2zM0 6h1v1h-1z'/%3E%3Cpath fill='%23fff' d='M3 4h2v1h-2zM2 5h2v1h-2zM1 6h2v1h-2zM1 7h1v1h-1z'/%3E%3C/svg%3E");
+}
+
+:root[data-theme="win95"] button[data-pager][data-pager] {
+  width: 23px;
+  height: 23px;
+  margin: 0;
+  padding: 0;
+  font-size: 0;
+  background-color: var(--control-bg);
+  background-repeat: no-repeat;
+  background-position: 9px 8px;
+  box-shadow: var(--control-shadow);
+}
+
+:root[data-theme="win95"] button[data-pager][data-pager="prev"] {
+  background-image: var(--w95-page-prev);
+}
+
+:root[data-theme="win95"] button[data-pager][data-pager="next"] {
+  background-image: var(--w95-page-next);
+}
+
+:root[data-theme="win95"] button[data-pager][data-pager="prev"]:disabled {
+  background-image: var(--w95-page-prev-off);
+}
+
+:root[data-theme="win95"] button[data-pager][data-pager="next"]:disabled {
+  background-image: var(--w95-page-next-off);
+}
+
+:root[data-theme="win95"] button[data-pager][data-pager]:active:not(:disabled) {
+  background-position: 10px 9px;
+  box-shadow: var(--control-shadow-pressed);
+}
+
+/* The pager's parts stand close, as a record navigator's. */
+:root[data-theme="win95"] :has(> button[data-pager]) {
+  column-gap: var(--space-4);
+}
+
+/* W-34: the currency chip (`[data-drop-down]`) is a drop-down list like any select: the white field,
+   the raised arrow, the value navy while focused; its list is white with the tick in a left
+   gutter. */
+:root[data-theme="win95"] [data-drop-down] {
+  box-sizing: border-box;
+  justify-content: space-between;
+  min-width: 64px;
+  height: 21px;
+  padding: 2px 22px 2px 4px;
+  color: #000;
+  background: var(--w95-drop-arrow) right 2px center no-repeat, var(--w95-select-mark, linear-gradient(#0000, #0000)) left 3px top 3px / calc(100% - 22px) calc(100% - 6px) no-repeat #fff;
+  box-shadow: var(--w95-field);
+}
+
+:root[data-theme="win95"] [data-drop-down] > svg {
+  display: none;
+}
+
+:root[data-theme="win95"] [data-drop-down]:is(:focus, :has(select:focus)):not([aria-expanded="true"]) {
+  --w95-select-mark: linear-gradient(var(--w95-navy), var(--w95-navy));
+  outline: none;
+  color: #fff;
+}
+
+:root[data-theme="win95"] [data-drop-list] {
+  --popover-bg: #fff;
+  padding: 1px;
+  border: 1px solid #000;
+  box-shadow: none;
+}
+
+:root[data-theme="win95"] [data-drop-list="ticks"] [role="option"] {
+  position: relative;
+  padding-left: 18px;
+}
+
+:root[data-theme="win95"] [data-drop-list="ticks"] [role="option"] > svg {
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  translate: 0 -50%;
+}
+
+/* W-35: the product field is a combo box: the arrow inside the field, a white list. */
+:root[data-theme="win95"] button[data-combo-button] {
+  display: block;
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  width: 16px;
+  height: 17px;
+  padding: 0;
+  border: 0;
+  translate: 0 -50%;
+  background: var(--w95-drop-arrow) center no-repeat;
+}
+
+:root[data-theme="win95"] input:has(~ [data-combo-button]) {
+  width: 100%;
+  padding-right: 22px;
+}
+
+:root[data-theme="win95"] [data-drop-list] [role="option"] {
+  color: #000;
+}
+
+:root[data-theme="win95"] [data-drop-list] [role="option"][data-focused] {
+  background: var(--w95-navy);
+  color: #fff;
+}
+
+/* W-38: a field's name stands left of it (`[data-captioned]` holding a `[data-field-caption]`), and
+   the field starts empty. */
+:root[data-theme="win95"] [data-captioned] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: auto;
+}
+
+:root[data-theme="win95"] [data-field-caption] {
+  display: inline;
+  flex: none;
+  white-space: nowrap;
+}
+
+:root[data-theme="win95"] [data-captioned] input::placeholder,
+:root[data-theme="win95"] input:has(~ [data-combo-button])::placeholder {
+  color: transparent;
+  text-shadow: none;
+}
+
+:root[data-theme="win95"] label[data-captioned] > input {
+  flex: 0 1 auto;
+  min-width: 0;
+  width: 14em;
+}
+
+/* The amounts are short. */
+:root[data-theme="win95"] label[data-captioned] > input[inputmode="numeric"] {
+  width: 7em;
+}
+
+/* W-49: the balance line sits in a sunken white well with its baseline. The white margin and the
+   bevel are drawn round the plot, so the line, its mark and the pointer keep the plot's box. */
+:root[data-theme="win95"] [data-plot-well] {
+  height: 62px;
+  margin: 5px 5px 5px;
+  background: linear-gradient(var(--w95-dark), var(--w95-dark)) bottom / 100% 1px no-repeat #fff;
+  box-shadow: 0 0 0 3px #fff, -1px -1px 0 3px var(--w95-dark), 1px 1px 0 3px var(--w95-light), -2px -2px 0 3px var(--w95-shade), 2px 2px 0 3px var(--w95-hi);
+}
+
+:root[data-theme="win95"] [data-plot-well] + * {
+  margin-inline: 5px;
+}
+
+/* W-52: an arrow or tick standing for an icon in a row (`[data-glyph]`) is a pixel drawing in the
+   text's colour; the character stays in the page for those who read it. */
+:root[data-theme="win95"] {
+  --w95-glyph-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='5' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M4 0h1v1h-1zM4 1h2v1h-2zM0 2h7v1h-7zM4 3h2v1h-2zM4 4h1v1h-1z'/%3E%3C/svg%3E");
+  --w95-glyph-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='5' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M2 0h1v1h-1zM1 1h2v1h-2zM0 2h7v1h-7zM1 3h2v1h-2zM2 4h1v1h-1z'/%3E%3C/svg%3E");
+  --w95-glyph-ok: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='8' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M8 0h1v1h-1zM7 1h2v1h-2zM0 2h1v1h-1zM6 2h3v1h-3zM0 3h2v1h-2zM5 3h3v1h-3zM0 4h3v1h-3zM4 4h3v1h-3zM1 5h5v1h-5zM2 6h3v1h-3zM3 7h1v1h-1z'/%3E%3C/svg%3E");
+}
+
+:root[data-theme="win95"] [data-glyph] {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  overflow: hidden;
+  margin-inline: 2px;
+  font-size: 0 !important;
+  vertical-align: baseline;
+  background-color: currentColor;
+  mask: var(--w95-glyph-right) center no-repeat;
+}
+
+:root[data-theme="win95"] [data-glyph="left"] {
+  mask-image: var(--w95-glyph-left);
+}
+
+:root[data-theme="win95"] [data-glyph="ok"] {
+  mask-image: var(--w95-glyph-ok);
+}
+
+/* W-24: a file is picked with a sunken path field and a «Browse…» button (`[data-file-field]`),
+   the browser's input clear over the button. A multiline edit has no resize grip. */
+:root[data-theme="win95"] [data-file-field] {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 16em) 75px;
+  column-gap: var(--space-4);
+  align-items: center;
+  margin: var(--space-2) var(--space-4) var(--space-2) var(--space-4);
+  vertical-align: middle;
+}
+
+:root[data-theme="win95"] [data-file-name] {
+  display: block;
+  box-sizing: border-box;
+  width: 16em;
+  max-width: 100%;
+  height: 21px;
+  padding: 3px 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: #fff;
+  box-shadow: var(--w95-field);
+}
+
+:root[data-theme="win95"] [data-file-browse] {
+  display: block;
+  grid-area: 1 / 2;
+  box-sizing: border-box;
+  min-width: 75px;
+  height: 23px;
+  padding: 4px 8px;
+  text-align: center;
+  background: var(--w95-face);
+  box-shadow: var(--w95-raised);
+}
+
+:root[data-theme="win95"] [data-file-field] > input[type="file"] {
+  grid-area: 1 / 2;
+  width: 100%;
+  min-width: 0;
+  height: 23px;
+  margin: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+
+:root[data-theme="win95"] [data-file-field]:has(> input:focus) > [data-file-browse] {
+  outline: var(--focus-outline);
+  outline-offset: -4px;
+}
+
+:root[data-theme="win95"] [data-file-field]:has(> input:active) > [data-file-browse] {
+  padding: 5px 7px 3px 9px;
+  box-shadow: var(--w95-pressed);
+}
+
+:root[data-theme="win95"] textarea {
+  resize: none;
+}
+/* === end B4 === */
+
+/* === fix wave B5 === */
+
+/* W-26: a chip in a list column is a list view's text, its data colour a small square before it.
+   Not in a row's tool panel (`[data-tool-panel]`), where a chip is a picker or a notice; the lines
+   an opened period lists are list rows like any other. */
+:root[data-theme="win95"] :is([data-select-list] [data-pill]:not([data-tool-panel] *), [data-list-box] [data-pill]) {
+  padding: 0;
+  border: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: inherit !important;
+  font-weight: 400;
+  line-height: 14px;
+}
+
+:root[data-theme="win95"] :is([data-select-list] [data-swatch][data-pill]:not([data-tool-panel] *), [data-list-box] [data-swatch][data-pill])::before {
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border: 1px solid var(--swatch-edge, var(--w95-dark));
+  background: var(--fill);
+}
+
+/* On navy the square's edge is white: black would lose the navy and blue ones. */
+:root[data-theme="win95"] :is([data-select-list]:focus-within [data-selected], [data-lit], button[aria-current="true"], [data-list-box] > [role="option"]:focus) {
+  --swatch-edge: var(--selected-text);
+}
+
+/* What an opened row holds is on white, not on the row's navy. */
+:root[data-theme="win95"] [data-row-detail] {
+  --swatch-edge: var(--w95-dark);
+}
+
+/* The text takes the row's ink, so its focus rectangle does too. */
+:root[data-theme="win95"] [data-select-list] [data-pill][aria-haspopup]:not([data-tool-panel] *):focus {
+  --focus-mark: var(--focus-outline-contrast);
+  --focus-inset: 1px;
+}
+
+/* W-27: the category picker is a list box in the popup: a white well, one row a category, the
+   current or focused row navy, «Remove» under a separator (`--picker-look: list`). */
+:root[data-theme="win95"] {
+  --picker-look: list;
+  --picker-width: 15rem;
+}
+
+:root[data-theme="win95"] [data-list-box] {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0;
+  max-height: min(326px, 50vh);
+  overflow-y: auto;
+  padding: 2px;
+  background: var(--field-bg);
+  box-shadow: var(--w95-field);
+}
+
+:root[data-theme="win95"] [data-list-box] > [data-pill][role="option"] {
+  flex: none;
+  display: block;
+  padding: 1px 4px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A row with no square lines its text up with those that have one. */
+:root[data-theme="win95"] [data-list-box]:has(> [data-swatch]) > [data-pill][role="option"]:not([data-swatch]) {
+  padding-left: 16px;
+}
+
+:root[data-theme="win95"] [data-list-box] > [data-pill][role="option"]:focus,
+:root[data-theme="win95"] [data-list-box]:not(:focus-within) > [data-pill][role="option"][aria-selected="true"] {
+  --swatch-edge: var(--selected-text);
+  background: var(--selected-bg) !important;
+  color: var(--selected-text) !important;
+}
+
+:root[data-theme="win95"] [data-list-box] > [data-pill][role="option"]:focus {
+  outline: var(--focus-outline-contrast);
+  outline-offset: -1px;
+}
+
+:root[data-theme="win95"] [data-list-separator] {
+  flex: none;
+  margin: 3px 1px;
+  border-top: 1px solid var(--w95-shade);
+}
+
+@media (pointer: coarse) {
+  :root[data-theme="win95"] [data-list-box] > [data-pill][role="option"] {
+    padding-block: 5px;
+  }
+}
+
+/* A list's chip has no floating × over its text: the list box removes it. */
+:root[data-theme="win95"] [data-select-list] [data-pill-clear]:not([data-tool-panel] *) {
+  display: none;
+}
+
+/* W-30: the cuota count is a spin box, and the form's two buttons are push buttons of one size. */
+:root[data-theme="win95"] {
+  --number-spin: buttons;
+  --w95-spin-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='3' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M2 0h1v1h1v1h1v1H0V2h1V1h1z'/%3E%3C/svg%3E");
+  --w95-spin-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='3' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h5v1H4v1H3v1H2V2H1V1H0z'/%3E%3C/svg%3E");
+  --w95-spin-up-disabled: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='3' shape-rendering='crispEdges'%3E%3Cpath fill='%23808080' d='M2 0h1v1h1v1h1v1H0V2h1V1h1z'/%3E%3C/svg%3E");
+  --w95-spin-down-disabled: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='3' shape-rendering='crispEdges'%3E%3Cpath fill='%23808080' d='M0 0h5v1H4v1H3v1H2V2H1V1H0z'/%3E%3C/svg%3E");
+}
+
+:root[data-theme="win95"] [data-spin] {
+  display: inline-flex;
+  align-items: stretch;
+  height: var(--control-h-sm);
+}
+
+/* The arrows say what goes there. */
+:root[data-theme="win95"] [data-spin] input::placeholder {
+  color: transparent;
+}
+
+:root[data-theme="win95"] [data-spin-buttons] {
+  display: inline-flex;
+  flex-direction: column;
+}
+
+:root[data-theme="win95"] [data-spin-buttons] > button {
+  flex: 1;
+  width: 16px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: var(--w95-spin-up) center no-repeat var(--w95-face);
+  box-shadow: var(--w95-raised);
+}
+
+:root[data-theme="win95"] [data-spin-buttons] > button + button {
+  background-image: var(--w95-spin-down);
+}
+
+:root[data-theme="win95"] [data-spin-buttons] > button:active:not(:disabled) {
+  box-shadow: var(--w95-pressed);
+  background-position: calc(50% + 1px) calc(50% + 1px);
+}
+
+:root[data-theme="win95"] [data-spin-buttons] > button:disabled {
+  background-image: var(--w95-spin-up-disabled);
+}
+
+:root[data-theme="win95"] [data-spin-buttons] > button + button:disabled {
+  background-image: var(--w95-spin-down-disabled);
+}
+
+:root[data-theme="win95"] [data-form-actions] .crfrsr-btn {
+  min-width: 75px;
+  height: 23px;
+}
+
+:root[data-theme="win95"] [data-form-actions] .crfrsr-btn--ghost {
+  background: var(--control-bg);
+  box-shadow: var(--control-shadow);
+}
+
+:root[data-theme="win95"] [data-form-actions] .crfrsr-btn--ghost:active:not(:disabled) {
+  box-shadow: var(--control-shadow-pressed);
+}
+
+/* Enter runs it: the default button's black ring. */
+:root[data-theme="win95"] [data-tool-panel] [data-form-actions] .crfrsr-btn--primary:not(:disabled) {
+  box-shadow: 0 0 0 1px var(--w95-dark), var(--control-shadow);
+}
+
+:root[data-theme="win95"] [data-tool-panel] [data-form-actions] .crfrsr-btn--primary:active:not(:disabled) {
+  box-shadow: 0 0 0 1px var(--w95-dark), var(--control-shadow-pressed);
+}
+
+/* W-41: a list's column names (`[data-list-head]`) are a row of raised header buttons across the
+   field, edge to edge. A cell reaches over half the column gap (`--head-gap`, the list's) on each
+   side, and the end cells over the field's padding (`--list-padding`). Those that sort nothing
+   never sink. */
+:root[data-theme="win95"] {
+  --list-edge-x: 6px;
+  --list-edge-y: 2px;
+  --w95-sort-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='4' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h1v1h1v1h1v1h1v1H0V3h1V2h1V1h1z'/%3E%3C/svg%3E");
+  --w95-sort-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='4' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h7v1H6v1H5v1H4v1H3V3H2V2H1V1H0z'/%3E%3C/svg%3E");
+}
+
+:root[data-theme="win95"] [data-list-head] {
+  min-height: 0;
+  margin-top: calc(-1 * var(--list-edge-y));
+  padding-block: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:root[data-theme="win95"] [data-list-head] + [data-list-head] {
+  margin-top: 0;
+}
+
+:root[data-theme="win95"] [data-list-head=""] > * {
+  align-self: stretch;
+  align-content: center;
+  min-width: 0;
+  margin: 0 calc(var(--head-gap, 0px) / -2);
+  padding: 1px calc(var(--head-gap, 0px) / 2) 2px;
+  border: 0;
+  background: var(--w95-face);
+  box-shadow: var(--w95-raised);
+  color: var(--header-cell-text);
+}
+
+/* A head with one cell left (a narrow list) is still a whole bar. */
+:root[data-theme="win95"] [data-list-head=""] > :last-child {
+  flex: 1 1 auto;
+  margin-right: calc(-1 * var(--list-edge-x));
+  padding-right: var(--list-edge-x);
+}
+
+:root[data-theme="win95"] [data-list-head=""] > :first-child {
+  margin-left: calc(-1 * var(--list-edge-x));
+  padding-left: var(--list-edge-x);
+}
+
+/* The expense list's head: its sort buttons are the header buttons, the date's taking the room. */
+:root[data-theme="win95"] [data-list-head^="sort"] {
+  --head-lead: calc(1.5rem + 0.6rem);
+  align-items: stretch;
+  gap: 0;
+  margin-inline: calc(-1 * var(--list-edge-x));
+  padding-inline: 0;
+}
+
+:root[data-theme="win95"] [data-list-head="sort-flush"] {
+  --head-lead: 0px;
+}
+
+:root[data-theme="win95"] [data-list-head^="sort"] > span {
+  display: flex;
+  gap: 0;
+}
+
+:root[data-theme="win95"] [data-list-head^="sort"] button {
+  --focus-inset: var(--focus-inset-face);
+  padding: 1px 6px 2px;
+  background: var(--w95-face);
+  box-shadow: var(--w95-raised);
+}
+
+:root[data-theme="win95"] [data-list-head^="sort"] > button {
+  flex: 1 1 auto;
+  padding-left: calc(var(--head-lead) + var(--list-edge-x));
+  text-align: left;
+}
+
+:root[data-theme="win95"] [data-list-head^="sort"] button:active {
+  padding-block: 2px 1px;
+  box-shadow: var(--w95-pressed);
+}
+
+/* The blank header over the ⋯ column. */
+:root[data-theme="win95"] [data-list-head^="sort"] > span::after {
+  content: "";
+  width: calc(1.75rem + 0.6rem + var(--list-edge-x));
+  background: var(--w95-face);
+  box-shadow: var(--w95-raised);
+}
+
+/* A table's sorting header sinks while held too. */
+:root[data-theme="win95"] th[data-sort-key]:active {
+  box-shadow: var(--w95-pressed);
+}
+
+/* The sort arrow is a pixel triangle, not the font's glyph. */
+:root[data-theme="win95"] :is([data-sort-arrow], .table-sort-indicator) {
+  display: inline-block;
+  width: 7px;
+  height: 4px;
+  margin-left: 4px;
+  font-size: 0;
+  vertical-align: baseline;
+  position: relative;
+  top: 0;
+  background: var(--w95-sort-down) no-repeat;
+}
+
+:root[data-theme="win95"] :is([data-sort-arrow="asc"], th[aria-sort="ascending"] .table-sort-indicator) {
+  background-image: var(--w95-sort-up);
+}
+
+/* W-60: the unread count is part of the item's name, «Activity (2)», in the item's own ink. */
+:root[data-theme="win95"] {
+  --unread-bg: transparent;
+  --unread-ink: currentColor;
+  --unread-size: 1em;
+  --unread-weight: 400;
+  --unread-min-width: 0;
+  --unread-padding: 0;
+  --unread-open: "(";
+  --unread-close: ")";
+}
+
+/* === end B5 === */
+
+/* === fix wave B6 === */
+/* W-23, W-55: tooltips are a plain yellow rectangle below the pointer, no arrow; native titles are
+   drawn the same. */
+:root[data-theme="win95"] {
+  --tooltip-arrow-display: none;
+  --tooltip-placement: pointer;
+  --title-tooltip: themed;
+}
+
+/* W-51: pixel icons. Where an expense line came from is one at full strength. */
+:root[data-theme="win95"] {
+  --origin-icon-ink: #000;
+  /* The origin column takes a 16px icon whole. */
+  --row-icon-size: 16px;
+}
+
+:root[data-theme="win95"] .heading-link__icon {
+  opacity: 1;
+}
+
+/* On a selected row the ink turns with the text, the fills drop and the marks follow the ink. A face
+   of its own inside such a row keeps its colours. */
+:root[data-theme="win95"] :is([data-lit], button[aria-current="true"], [data-select-list]:focus-within [data-selected]) {
+  --pixel-fill: transparent;
+  --pixel-mark: currentColor;
+}
+
+:root[data-theme="win95"] :is([data-lit], button[aria-current="true"], [data-select-list]:focus-within [data-selected]) :is([data-face], .crfrsr-btn, [data-row-detail]) {
+  --pixel-fill: initial;
+  --pixel-mark: initial;
+}
+
+/* The job pipeline's status marks are drawn in black whatever their status's ink is. */
+:root[data-theme="win95"] [data-pixel-icon^="status"] {
+  color: #000;
+}
+
+/* A disabled control's icon is embossed, like its caption. */
+:root[data-theme="win95"] :is(button:disabled, [aria-disabled="true"]) [data-pixel-icon] {
+  --pixel-fill: transparent;
+  --pixel-mark: currentColor;
+  color: #808080;
+  filter: drop-shadow(1px 1px 0 #fff);
+}
+
+/* W-54: Explorer's expander box, left of its row's title. */
+:root[data-theme="win95"] {
+  --open-rows-toggle-position: relative;
+  --open-rows-gutter: 17px;
+  --open-rows-expander-position: absolute;
+  --open-rows-expander-column: auto;
+  --open-rows-expander-area: auto;
+  --open-rows-expander-margin: 0;
+  --open-rows-expander-left: 0;
+  --open-rows-expander-size: 9px;
+  --open-rows-expander-font: 0;
+  --open-rows-expander-top: round(calc(var(--space-4) + 0.5lh - 4.5px), 1px);
+}
+
+/* W-70, W-13: the documents grid has solid VGA marks, level column names and, on a phone, a
+   sideways scroll under a held month column. */
+:root[data-theme="win95"] {
+  --doc-mark-imported: #008000;
+  --doc-mark-no-file: #008000;
+  --doc-mark-ring: 2px;
+  --doc-mark-radius: 0;
+  --docs-matrix-display: block;
+  --docs-matrix-layout: auto;
+  --docs-head-pad: var(--space-3);
+  --docs-matrix-width: max-content;
+  --docs-matrix-overflow: auto;
+  --docs-head-writing: horizontal-tb;
+  --docs-head-turn: none;
+  --docs-head-space: normal;
+  --docs-month-position: sticky;
+  --docs-month-left: 0;
+  --docs-month-ground: var(--w95-face);
+}
+/* === end B6 === */
+
+/* === fix wave B7 === */
+
+/* A row that switches pages (the Control panel and Flows links, a `[data-page-tabs]` set) is a tab
+   control: raised tabs on the page’s top edge, the current one 2px taller and wider, over that edge.
+   Period, view and range buttons stay toolbar buttons. Drawn as whole-pixel layers: a radius would
+   smooth the corners. */
+:root[data-theme="win95"] :is(.flow-subnav, .surface-controls__set[data-page-tabs]) {
+  align-items: flex-end;
+  gap: 0;
+  padding-inline: 2px;
+  background: linear-gradient(var(--w95-hi), var(--w95-hi)) bottom / 100% 1px no-repeat;
+}
+
+:root[data-theme="win95"] .surface-controls__set[data-page-tabs] {
+  font-size: var(--font-size-ui);
+}
+
+/* The set’s row is the page’s width, so the edge under its tabs is too. */
+:root[data-theme="win95"] .surface-controls:has(> [data-page-tabs]:only-child) {
+  display: flex;
+  flex: 1;
+}
+
+:root[data-theme="win95"] .surface-controls > [data-page-tabs]:only-child {
+  flex: 1;
+}
+
+:root[data-theme="win95"] :is(.flow-subnav a, .surface-controls__set[data-page-tabs] > button) {
+  position: relative;
+  margin: 2px 0 1px;
+  padding: 3px 8px;
+  border: 0;
+  box-shadow: none;
+  color: #000;
+  --w95-tab-side: 1px calc(100% - 2px) no-repeat;
+  background:
+    linear-gradient(var(--w95-dark), var(--w95-dark)) right 0 top 2px / var(--w95-tab-side),
+    linear-gradient(var(--w95-shade), var(--w95-shade)) right 1px top 2px / var(--w95-tab-side),
+    linear-gradient(var(--w95-dark), var(--w95-dark)) right 1px top 1px / 1px 1px no-repeat,
+    linear-gradient(var(--w95-hi), var(--w95-hi)) left 0 top 2px / var(--w95-tab-side),
+    linear-gradient(var(--w95-hi), var(--w95-hi)) left 1px top 1px / 1px 1px no-repeat,
+    linear-gradient(var(--w95-hi), var(--w95-hi)) left 2px top 0 / calc(100% - 4px) 1px no-repeat,
+    linear-gradient(var(--w95-face), var(--w95-face)) left 1px top 2px / calc(100% - 2px) calc(100% - 2px) no-repeat,
+    linear-gradient(var(--w95-face), var(--w95-face)) left 2px top 1px / calc(100% - 4px) 1px no-repeat;
+}
+
+:root[data-theme="win95"] :is(.flow-subnav a.active, .surface-controls__set[data-page-tabs] > button.is-on) {
+  z-index: 1;
+  margin: 0 -2px;
+  padding: 4px 10px 5px;
+}
+
+/* A phone fits five tabs on one row: a narrower side. */
+@media (max-width: 879px) {
+  :root[data-theme="win95"] :is(.flow-subnav a, .surface-controls__set[data-page-tabs] > button) {
+    padding-inline: 4px;
+  }
+
+  :root[data-theme="win95"] :is(.flow-subnav a.active, .surface-controls__set[data-page-tabs] > button.is-on) {
+    padding-inline: 6px;
+  }
+}
+
+/* Settings is a property sheet: group boxes of option buttons and check boxes. */
+:root[data-theme="win95"] {
+  --settings-form: property-sheet;
+}
+
+/* Windows, not sheets: a one-line title bar, and on a phone a window in the middle of the screen. */
+:root[data-theme="win95"] {
+  --dialog-title-bar: caption;
+  --dialog-phone: window;
+  /* A title bar's text is never a link: the program's icon, then the caption. */
+  --window-title: plain;
+  --window-title-icon: url("../../assets/win95/v2-bars-16.png");
+  /* 16px on a 14px line: the bar stays 18px. */
+  --window-icon-margin: -1px;
+  /* A dialog that is one table (Assign a purchase). */
+  --dialog-table-w: 46rem;
+}
+
+/* A section’s few figures (`.cards[data-summary]`): «label: value» rows of its group box, not
+   white panes side by side. */
+:root[data-theme="win95"] .cards[data-summary] {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2) var(--space-7);
+  align-items: baseline;
+}
+
+:root[data-theme="win95"] .cards[data-summary] > .card {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+:root[data-theme="win95"] .cards[data-summary] > .card > .label::after {
+  content: ":";
+}
+
+:root[data-theme="win95"] .cards[data-summary] > .card > .value {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 400;
+}
+
+/* The accounts tree draws the sidebar tree’s dotted lines, its ids in the one UI font. The indent
+   puts a level’s line under its parent’s box. */
+:root[data-theme="win95"] {
+  --tree-lines: "";
+  --tree-line-color: var(--w95-shade);
+  --tree-rail: 1px solid #0000;
+  --tree-item-position: relative;
+  --tree-indent: 11px;
+  --tree-reach: calc(var(--space-6) + 1px);
+  --tree-id-font: var(--font-sans);
+}
+
+/* === end B7 === */
+
+/* === fix wave round 2 === */
+:root[data-theme="win95"] {
+  /* A day still to come is plain (nothing there is disabled): no box, no emboss. */
+  --future-cell-edge: 1px solid transparent;
+  /* A category left out of the sum: grey text, not embossed (that is «unavailable»). */
+  --excluded-ink: var(--w95-shade);
+  /* The balance line keeps clear of its well's frame, of 100 units of plot height. */
+  --plot-headroom: 9;
+  --load-failed-ink: var(--w95-shade);
+}
+/* === end round 2 === */

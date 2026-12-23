@@ -3,7 +3,14 @@ import { clampDragOffset, mayFlashScreen, readModalBehaviour } from "./modalBeha
 
 describe("readModalBehaviour", () => {
   it("closes on an outside click and does not drag when a theme says nothing", () => {
-    expect(readModalBehaviour(() => "")).toEqual({ outsideClick: "close", drag: "none", toastDrag: "none" });
+    expect(readModalBehaviour(() => "")).toEqual({
+      outsideClick: "close",
+      drag: "none",
+      toastDrag: "none",
+      titleBar: "full",
+      windowTitle: "link",
+      phoneDialog: "sheet",
+    });
   });
 
   it("throws on a value it does not know", () => {

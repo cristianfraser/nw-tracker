@@ -27,7 +27,7 @@
   --cuota-segment-full: 6px;
   --cuota-segment-w: min(
     var(--cuota-segment-full),
-    calc((var(--cuota-bar-cap) - (var(--cuota-max-n) - 1) * 1px) / var(--cuota-max-n))
+    calc((var(--cuota-bar-cap) - 2 * var(--meter-pad, 0px) - (var(--cuota-max-n) - 1) * 1px) / var(--cuota-max-n))
   );
   --cuota-bar-h: 4px;
   /* The money strip's full scale: a bit wider than a full 24-cuota bar. */
@@ -124,7 +124,7 @@
   justify-content: flex-end;
   width: var(--money-track-max);
   max-width: 100%;
-  height: 3px;
+  height: var(--money-strip-h, 3px);
 }
 
 /* Wide, the strip stands a little apart from the cuota bar above it. */
@@ -138,14 +138,15 @@
   height: 100%;
   overflow: hidden;
   border-radius: var(--radius-xs);
-  background: color-mix(in srgb, var(--muted) 35%, transparent);
+  background: var(--money-strip-bg, color-mix(in srgb, var(--muted) 35%, transparent));
+  box-shadow: var(--money-strip-shadow, none);
 }
 
 .moneyPaid {
   position: absolute;
   inset: 0 auto 0 0;
-  background: var(--text);
-  opacity: 0.85;
+  background: var(--money-strip-paid, var(--text));
+  opacity: var(--money-strip-paid-opacity, 0.85);
 }
 
 /* Billed (facturado) but unpaid: right after the paid part, the cuota bar's amber. */

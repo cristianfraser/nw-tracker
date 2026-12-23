@@ -185,7 +185,7 @@
 
 .dueSoonDot {
   --due-soon-dot: color-mix(in oklch, var(--due-soon-blue) 72%, black);
-  --due-soon-peak: 0.7;
+  --due-soon-peak: max(var(--dim-floor, 0), 0.7);
   display: inline-block;
   /* Its centre on the digits' middle (about 0.36em above the baseline), not the x-height's. */
   vertical-align: calc(0.36em - 0.2rem);

@@ -2279,6 +2279,9 @@
     "paginationPageOf": "Page {{page}} of {{total}}"
   },
   "common": {
+    "openPage": "Open page",
+    "browse": "Browse…",
+    "noneOption": "(none)",
     "apiUnreachable": "Can't reach the server. Check your connection and try again.",
     "apiBadResponse": "The server sent an unexpected response. Try again in a moment.",
     "clientOutdated": "The app was updated. Reload the page to continue.",
@@ -4596,6 +4599,7 @@
       "soundsWhat": "Short sounds for links, windows, notices and errors.",
       "soundsOn": "On",
       "soundsOff": "Off",
+      "soundsEnable": "Play sounds",
       "themes": {
         "default": "Modern",
         "win95": "Windows 95"
@@ -4636,5 +4640,28 @@
       "deleteConfirm": "Delete the period from {{from}}? The one before it reopens.",
       "readOnlyDemo": "The demo's residency is part of its story; it cannot be changed here."
     }
+  },
+  "messageBox": {
+    "appTitle": "NW Tracker",
+    "ok": "OK",
+    "yes": "Yes",
+    "no": "No",
+    "confirmDeleteTitle": "Confirm delete",
+    "newGroupTitle": "New group",
+    "renameTitle": "Rename group",
+    "confirmMergeTitle": "Confirm merge",
+    "fieldRequired": "Fill in the field «{{field}}».",
+    "fieldInvalid": "The value in «{{field}}» is not valid."
+  },
+  "loadError": {
+    "body": "The data could not be loaded. Try again in a moment.",
+    "notFound": "The item you asked for could not be found."
+  },
+  "fieldCaption": {
+    "note": "Note:",
+    "amount": "Amount:",
+    "amountMin": "Min:",
+    "amountMax": "Max:",
+    "search": "Search:"
   }
 }

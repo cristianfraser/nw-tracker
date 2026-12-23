@@ -16,6 +16,7 @@ import { useHeldMarketSeries, useHeldRatesGlance, useSyncStatus } from "../queri
 import { useSurfaceTab } from "../surfaceDisplayPrefs";
 import type { MarketSeriesPoint, MarketSeriesResponse, RatesGlanceRow, RatesRecentEntry } from "../types";
 import { MARK_FILL, seriesColor } from "../chartTheme";
+import { LoadError } from "../components/ui/LoadError";
 
 const RATES_VIEWS = ["currencies", "instruments"] as const;
 type RatesView = (typeof RATES_VIEWS)[number];
@@ -220,7 +221,7 @@ export function RatesPage() {
 
       <div className={styles.viewRow}>
         <div className="surface-controls">
-          <span className="surface-controls__set" role="group" aria-label={t("rates.subnavAria")}>
+          <span className="surface-controls__set" role="group" aria-label={t("rates.subnavAria")} data-page-tabs="">
             {RATES_VIEWS.map((v) => (
               <button
                 key={v}
@@ -239,7 +240,7 @@ export function RatesPage() {
       <PageGridTile id="rates-glance">
         <h2 className="visually-hidden">{t("rates.glance.title")}</h2>
         {glanceError ? (
-          <p className="error">{errorText(glanceError)}</p>
+          <LoadError error={glanceError} line={errorText(glanceError)} />
         ) : view === "instruments" && !glancePending && instrumentRows.length === 0 ? (
           <p className="muted">{t("rates.instrumentsEmpty")}</p>
         ) : (
@@ -252,7 +253,7 @@ export function RatesPage() {
       </PageGridTile>
 
       {seriesError ? (
-        <p className="error">{errorText(seriesError)}</p>
+        <LoadError error={seriesError} line={errorText(seriesError)} />
       ) : rows.length > 0 ? (
         <div className="chart-grid">
           {rows.map((row) => (

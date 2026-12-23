@@ -69,7 +69,7 @@
 /* A definite width: shrink-to-fit would size the popover by the room left at the trigger before
    it is positioned, so it would never shift back inside the dialog. */
 .popover {
-  width: min(20rem, calc(100vw - 1.5rem));
+  width: min(var(--picker-width, 20rem), calc(100vw - 1.5rem));
 }
 
 .options {

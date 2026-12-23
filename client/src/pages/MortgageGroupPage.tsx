@@ -21,6 +21,7 @@ import { DeptoPaymentsList } from "../components/depto/DeptoPaymentsList";
 import depto from "../components/depto/Depto.module.css";
 import styles from "../components/liabilities/MortgageGroup.module.css";
 import type { MortgageGroupGlanceDto } from "../types";
+import { LoadError } from "../components/ui/LoadError";
 
 const BLANK = "\u00a0";
 
@@ -33,7 +34,6 @@ const BLANK = "\u00a0";
  * while the payload is pending the frames render blank and dimmed.
  */
 export function MortgageGroupPage() {
-  const { t } = useTranslation();
   const { pathname } = useLocation();
   const { displayUnit } = useDisplayPreferences();
   const { data: sidebarNav, isPending: navPending, isFetching: navFetching } = useSidebarNav(); // convention-ok: nav refetch gates «not found» only, no dim
@@ -51,7 +51,7 @@ export function MortgageGroupPage() {
     return (
       <main>
         <PageTitleRow title={title} />
-        <p className="error">{error instanceof Error ? error.message : t("common.loadFailed")}</p>
+        <LoadError error={error} />
       </main>
     );
   }

@@ -73,6 +73,7 @@ export function ExpensesSpentList({
             type="button"
             className={styles.stepButton}
             disabled={at <= 0}
+            data-pager="prev"
             aria-label={t("expenses.spent.prevMonth")}
             onClick={() => onMonth(months[at - 1]!)}
           >
@@ -83,13 +84,14 @@ export function ExpensesSpentList({
             type="button"
             className={styles.stepButton}
             disabled={at < 0 || at >= months.length - 1}
+            data-pager="next"
             aria-label={t("expenses.spent.nextMonth")}
             onClick={() => onMonth(months[at + 1]!)}
           >
             ›
           </button>
         </span>
-        <span className={styles.toggleGroup}>
+        <span className={styles.toggleGroup} data-toolbar="">
           <button type="button" className={toggle(day != null)} aria-pressed={day != null} onClick={onDayMode}>
             {t("expenses.spent.modeDay")}
           </button>

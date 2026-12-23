@@ -29,6 +29,7 @@ import { entityCss } from "../chartTheme";
 import { programmaticScrollBehavior } from "../motion";
 import { usePointerFeedback } from "../pointerFeedback";
 import { revealRow, ROW_SELECT_EVENT, selectRow } from "../listSelection";
+import { LoadError } from "../components/ui/LoadError";
 
 /** The months asked at once: the current one and the two after it. */
 const FIRST_MONTHS = 3;
@@ -543,13 +544,14 @@ function UndatedTile({ events, unit }: { events: readonly CalendarEventDto[]; un
 }
 
 /** A month not asked yet: its name and its grid from the dates alone, dimmed, in the loaded row's place. */
-function PendingMonthRow({ month, sentinel }: { month: string; sentinel?: (el: HTMLElement | null) => void }) {
+function PendingMonthRow({ month, sentinel, deferred }: { month: string; sentinel?: (el: HTMLElement | null) => void; deferred: boolean }) {
   return (
     <PageGridTile id={monthTileId(month)} className={styles.monthTile}>
       <h2 className={styles.monthHeading}>
         <span>{formatYearMonthLabel(month)}</span>
       </h2>
-      <Loadable loading className={styles.rowFrame}>
+      {/* A month nobody has scrolled to is not being loaded: no busy pointer for it. */}
+      <Loadable loading className={styles.rowFrame} data-deferred={deferred ? "" : undefined}>
         <div className={styles.row} ref={sentinel}>
           <div className={styles.grid}>
             <MonthGrid
@@ -642,7 +644,7 @@ export function CalendarPage() {
         ) : null}
         <nav className={styles.strip} aria-label={t("calendar.monthsAria")}>
           {strip.map((m) => (
-            <button key={m.month} type="button" className={styles.stripMonth} onClick={() => jump(m.month)}>
+            <button key={m.month} type="button" className={styles.stripMonth} aria-current={data?.today.startsWith(m.month) ? "date" : undefined} onClick={() => jump(m.month)}>
               {formatYearMonthLabel(m.month)}
               <span className={cn("mono", styles.stripTotal)}>{m.total}</span>
             </button>
@@ -661,7 +663,7 @@ export function CalendarPage() {
       </PageGridTile>
       {error != null ? (
         <PageGridTile id="calendar-error">
-          <p className="error">{error instanceof Error ? error.message : t("calendar.loadFailed")}</p>
+          <LoadError error={error} line={error instanceof Error ? error.message : t("calendar.loadFailed")} />
         </PageGridTile>
       ) : (
         <Loadable loading={loading || data == null} className={cn("page-grid", styles.months)}>
@@ -678,7 +680,7 @@ export function CalendarPage() {
       )}
       {later.error != null && laterData == null ? (
         <PageGridTile id="calendar-later-error">
-          <p className="error">{later.error instanceof Error ? later.error.message : t("calendar.loadFailed")}</p>
+          <LoadError error={later.error} line={later.error instanceof Error ? later.error.message : t("calendar.loadFailed")} />
         </PageGridTile>
       ) : laterData != null ? (
         <Loadable loading={later.loading} className={cn("page-grid", styles.months)}>
@@ -687,7 +689,7 @@ export function CalendarPage() {
           ))}
         </Loadable>
       ) : (
-        pendingMonths.map((month, i) => <PendingMonthRow key={month} month={month} sentinel={i === 0 ? sentinel : undefined} />)
+        pendingMonths.map((month, i) => <PendingMonthRow key={month} month={month} sentinel={i === 0 ? sentinel : undefined} deferred={!laterWanted} />)
       )}
     </main>
   );

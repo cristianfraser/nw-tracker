@@ -10,6 +10,7 @@ import { UsEstateExposureSection } from "../components/tax/UsEstateExposureSecti
 import { queryLoadError, queryShowsLoading } from "../queries/pageShapeReady";
 import formStyles from "../components/panel/PanelForm.module.css";
 import styles from "../components/tax/TaxRows.module.css";
+import { LoadError } from "../components/ui/LoadError";
 
 type Jurisdiction = "cl" | "us";
 
@@ -52,7 +53,7 @@ export function TaxReturnPage() {
           {t("taxReturn.us.tabsLabel")}
         </span>
         <div className={`surface-controls ${styles.returnSwitch}`}>
-          <span className="surface-controls__set" role="group" aria-labelledby="tax-return-switch">
+          <span className="surface-controls__set" role="group" aria-labelledby="tax-return-switch" data-page-tabs="">
             {JURISDICTIONS.map((j) => (
               <button
                 key={j}
@@ -77,7 +78,7 @@ export function TaxReturnPage() {
       <PageTitleRow title={t(jurisdiction === "us" ? "taxReturn.us.pageTitle" : "taxReturn.title")} />
       {queryLoadError(q) ? (
         <>
-          <p className="error">{(q.error as Error).message}</p>
+          <LoadError error={q.error} />
           {/* The picker needs a loaded year: a chosen year that fails leaves a way back to the default one. */}
           {taxYear != null ? (
             <p>
@@ -88,7 +89,7 @@ export function TaxReturnPage() {
           ) : null}
         </>
       ) : null}
-      {jurisdiction === "us" && queryLoadError(usQ) ? <p className="error">{(usQ.error as Error).message}</p> : null}
+      {jurisdiction === "us" && queryLoadError(usQ) ? <LoadError error={usQ.error} /> : null}
       {queryLoadError(q) ? null : (
         <Loadable loading={loading} className="page-grid">
           {jurisdiction === "us" ? (

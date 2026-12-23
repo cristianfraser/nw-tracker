@@ -8,6 +8,9 @@ import { useAccountDetailPageData } from "./accountDetail/useAccountDetailPageDa
 import { usePendingPositionGlanceShape } from "../components/account/PositionGlance";
 import { isCreditCardAccountNavNode } from "../portfolioNavFromApi";
 import { PageTitleRow } from "../components/layout/PageTitleRow";
+import { LoadError } from "../components/ui/LoadError";
+import { BlockProgress } from "../components/ui/BlockProgress";
+import { resolveNavTreeLabel } from "../sidebarNavFromApi";
 
 /**
  * The account kinds whose page is the checking page while the bundle is not in (the contracts'
@@ -27,7 +30,11 @@ export function AccountDetailPage() {
   if (data.err) {
     return (
       <main>
-        <p className="error">{data.err}</p>
+        <LoadError
+          error={data.loadError}
+          line={data.err}
+          title={data.navSelf ? resolveNavTreeLabel(data.navSelf) : ""}
+        />
       </main>
     );
   }
@@ -37,6 +44,7 @@ export function AccountDetailPage() {
     return (
       <main>
         <PageTitleRow title="" />
+        <BlockProgress variant="window" />
       </main>
     );
   }

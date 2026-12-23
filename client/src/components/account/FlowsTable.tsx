@@ -211,14 +211,18 @@ export function FlowsTable(props: FlowsTableProps) {
           </select>
         ) : null}
 
-        <div className={styles.filterWide}>
+        <label className={styles.filterWide} data-captioned="">
+          <span className={styles.caption} data-field-caption="" aria-hidden="true">
+            {t("fieldCaption.note")}
+          </span>
           <Input
             type="search"
             value={filterState.q}
             onChange={(e) => onFilterChange({ q: e.target.value })}
             placeholder={t("flows.filters.notePlaceholder")}
+            aria-label={t("flows.filters.notePlaceholder")}
           />
-        </div>
+        </label>
 
         <div className={styles.filterMedium}>
           <Input
@@ -247,16 +251,23 @@ export function FlowsTable(props: FlowsTableProps) {
             </option>
           ))}
         </select>
-        <div className={styles.filterNarrow}>
+        <label className={styles.filterNarrow} data-captioned="">
+          <span className={styles.caption} data-field-caption="" aria-hidden="true">
+            {t("fieldCaption.amount")}
+          </span>
           <Input
             type="text"
             inputMode="numeric"
             value={filterState.amount_exact}
             onChange={(e) => onFilterChange({ amount_exact: e.target.value })}
             placeholder={t("flows.filters.amountExact")}
+            aria-label={t("flows.filters.amountExact")}
           />
-        </div>
-        <div className={styles.filterTiny}>
+        </label>
+        <label className={styles.filterTiny} data-captioned="">
+          <span className={styles.caption} data-field-caption="" aria-hidden="true">
+            {t("fieldCaption.amountMin")}
+          </span>
           <Input
             type="text"
             inputMode="numeric"
@@ -264,9 +275,13 @@ export function FlowsTable(props: FlowsTableProps) {
             disabled={Boolean(filterState.amount_exact.trim())}
             onChange={(e) => onFilterChange({ amount_min: e.target.value })}
             placeholder={t("flows.filters.amountMin")}
+            aria-label={t("flows.filters.amountMin")}
           />
-        </div>
-        <div className={styles.filterTiny}>
+        </label>
+        <label className={styles.filterTiny} data-captioned="">
+          <span className={styles.caption} data-field-caption="" aria-hidden="true">
+            {t("fieldCaption.amountMax")}
+          </span>
           <Input
             type="text"
             inputMode="numeric"
@@ -274,8 +289,9 @@ export function FlowsTable(props: FlowsTableProps) {
             disabled={Boolean(filterState.amount_exact.trim())}
             onChange={(e) => onFilterChange({ amount_max: e.target.value })}
             placeholder={t("flows.filters.amountMax")}
+            aria-label={t("flows.filters.amountMax")}
           />
-        </div>
+        </label>
 
         {filterState.personal_only !== undefined ? (
           <label className={styles.checkLabel}>

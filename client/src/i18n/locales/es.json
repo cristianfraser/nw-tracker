@@ -2279,6 +2279,9 @@
     "paginationPageOf": "Pág. {{page}} de {{total}}"
   },
   "common": {
+    "openPage": "Abrir página",
+    "browse": "Examinar…",
+    "noneOption": "(ninguno)",
     "apiUnreachable": "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
     "apiBadResponse": "El servidor envió una respuesta inesperada. Inténtalo de nuevo en un momento.",
     "clientOutdated": "La app se actualizó. Recarga la página para continuar.",
@@ -4596,6 +4599,7 @@
       "soundsWhat": "Sonidos breves para enlaces, ventanas, avisos y errores.",
       "soundsOn": "Sí",
       "soundsOff": "No",
+      "soundsEnable": "Reproducir sonidos",
       "themes": {
         "default": "Moderno",
         "win95": "Windows 95"
@@ -4636,5 +4640,28 @@
       "deleteConfirm": "¿Borrar el período desde {{from}}? El anterior vuelve a quedar abierto.",
       "readOnlyDemo": "La residencia de la demo es parte de su historia; no se cambia aquí."
     }
+  },
+  "messageBox": {
+    "appTitle": "NW Tracker",
+    "ok": "Aceptar",
+    "yes": "Sí",
+    "no": "No",
+    "confirmDeleteTitle": "Confirmar eliminación",
+    "newGroupTitle": "Nuevo grupo",
+    "renameTitle": "Renombrar grupo",
+    "confirmMergeTitle": "Confirmar unión",
+    "fieldRequired": "Completa el campo «{{field}}».",
+    "fieldInvalid": "El valor de «{{field}}» no es válido."
+  },
+  "loadError": {
+    "body": "No se pudieron cargar los datos. Inténtalo de nuevo en un momento.",
+    "notFound": "No se encontró lo que pediste."
+  },
+  "fieldCaption": {
+    "note": "Nota:",
+    "amount": "Monto:",
+    "amountMin": "Mín.:",
+    "amountMax": "Máx.:",
+    "search": "Buscar:"
   }
 }

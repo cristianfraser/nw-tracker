@@ -71,7 +71,7 @@ const PerfDetailRowItem = memo(function PerfDetailRowItem({ row }: { row: PerfDe
                   {flow.icon ? (
                     <flow.icon size={16} className={styles.icon} />
                   ) : (
-                    <span className={styles.arrow} aria-hidden="true">
+                    <span className={styles.arrow} aria-hidden="true" data-glyph={flow.direction === "out" ? "left" : "right"}>
                       {flow.direction === "out" ? "←" : "→"}
                     </span>
                   )}

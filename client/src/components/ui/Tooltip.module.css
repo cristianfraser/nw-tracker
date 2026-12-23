@@ -29,7 +29,7 @@
    pointer: it sits in the gap over the trigger's hit area, outside the box's hover handlers, so a
    cursor under it would leave the trigger, close the box, re-enter and reopen it, in a loop. */
 .arrow {
-  display: flex;
+  display: var(--tooltip-arrow-display, flex);
   pointer-events: none;
 }
 

@@ -16,6 +16,7 @@ import {
 import { clipMonthsThenRollup, clipPointsToTimeRange } from "../timeRange";
 import { rollupDepositChartPointsByYear } from "../flowsDepositsAggregate";
 import type { DepositFlowCategory } from "../types";
+import { LoadError } from "../components/ui/LoadError";
 
 const CATEGORY_ORDER: DepositFlowCategory[] = ["real_estate", "cash", "brokerage", "inversiones"];
 
@@ -70,7 +71,7 @@ export function DepositsPage() {
 
 
   if (err) {
-    return <p className="error">{err}</p>;
+    return <LoadError error={error} />;
   }
 
   return (

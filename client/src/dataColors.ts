@@ -51,6 +51,19 @@ const NEIGHBOURS: Record<Family, readonly Family[]> = {
   grey: [],
 };
 
+/**
+ * The category catalogue's colours whose own hue step is already another category's: each takes a
+ * VGA colour of its own, so that no two spending categories read alike.
+ */
+const OWN_STEP_TAKEN = new Map<string, VgaPaint>([
+  // The additional card, orange beside the bills' orange.
+  ["f97316", YELLOW],
+  // The mortgage amortization, the bills' colour darkened.
+  ["bf7b09", paint("#800000")],
+  // Subscriptions, a violet beside the leisure's violet and the food's pink.
+  ["8b5cf6", paint("#000080")],
+]);
+
 /** `r,g,b` or `#rrggbb` as `rrggbb`. */
 export function dataColorHex(color: string): string {
   const hex = /^#([0-9a-f]{6})$/i.exec(color.trim());
@@ -134,7 +147,7 @@ export function assignVgaColors(lists: readonly (readonly string[])[]): Map<stri
     const members = [...new Set(list)];
     const looks = members.map(lookOf);
     const families = looks.map(familyOf);
-    const given: (VgaPaint | undefined)[] = members.map((m) => out.get(m) ?? OWN_PAINTS.get(m));
+    const given: (VgaPaint | undefined)[] = members.map((m) => out.get(m) ?? OWN_STEP_TAKEN.get(m) ?? OWN_PAINTS.get(m));
     const used = () => new Set(given.flatMap((p) => (p ? [p.fill] : [])));
 
     // Every family's own steps first, so that an overflow takes nobody's.

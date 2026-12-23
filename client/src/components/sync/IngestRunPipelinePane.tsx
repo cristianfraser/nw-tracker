@@ -17,6 +17,9 @@ import { useIngestRunPipeline } from "../../queries/hooks";
 import { queryLoadError, queryShowsLoading } from "../../queries/pageShapeReady";
 import { formatWhen } from "../../storedInstant";
 import { loadableClass } from "../ui/Loadable";
+import type { SmallPixelArtName } from "../icons/smallPixelArt";
+import { PixelArtIcon } from "../icons/themedIcon";
+import { useIconSet } from "../ui/iconSet";
 import { Tooltip } from "../ui/Tooltip";
 import styles from "./IngestRunPipelinePane.module.css";
 
@@ -51,7 +54,22 @@ const ICON_PATH: Record<IconStatus, ReactNode> = {
   ),
 };
 
+/** The `--icon-set: pixel` drawing of each status; a run in flight is a still hourglass. */
+const PIXEL_STATUS: Record<IconStatus, SmallPixelArtName> = {
+  ok: "statusOk",
+  quiet: "statusQuiet",
+  failed: "statusFailed",
+  timed_out: "statusTimedOut",
+  idle: "statusIdle",
+  skipped: "statusSkipped",
+  blocked: "statusBlocked",
+  pending: "statusPending",
+  running: "statusRunning",
+  notice: "statusNotice",
+};
+
 function StatusIcon({ status }: { status: IconStatus }) {
+  if (useIconSet() === "pixel") return <PixelArtIcon name={PIXEL_STATUS[status]} className={styles.icon} />;
   return (
     <svg
       className={cn(styles.icon, styles[`icon_${status}`])}

@@ -15,25 +15,25 @@
   display: inline-block;
   width: 0.7rem;
   height: 0.7rem;
-  border-radius: var(--radius-xs);
+  border-radius: var(--doc-mark-radius, var(--radius-xs));
   vertical-align: middle;
 }
 
 /* Filled = the document is imported; a ring = something is off about it; red = it is not. */
 .markImported {
-  background: color-mix(in srgb, var(--positive) 50%, transparent);
+  background: var(--doc-mark-imported, color-mix(in srgb, var(--positive) 50%, transparent));
 }
 
 .markNoFile {
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--positive) 70%, transparent);
+  box-shadow: inset 0 0 0 var(--doc-mark-ring, 1.5px) var(--doc-mark-no-file, color-mix(in srgb, var(--positive) 70%, transparent));
 }
 
 .markNoMovements {
-  box-shadow: inset 0 0 0 1.5px var(--warning, #fbbf24);
+  box-shadow: inset 0 0 0 var(--doc-mark-ring, 1.5px) var(--warning, #fbbf24);
 }
 
 .markFileOnly {
-  box-shadow: inset 0 0 0 1.5px var(--negative);
+  box-shadow: inset 0 0 0 var(--doc-mark-ring, 1.5px) var(--negative);
 }
 
 .markMissing {
@@ -41,7 +41,7 @@
 }
 
 .markNotDue {
-  box-shadow: inset 0 0 0 1.5px var(--hairline);
+  box-shadow: inset 0 0 0 var(--doc-mark-ring, 1.5px) var(--hairline);
 }
 
 .year {
@@ -120,11 +120,21 @@
 }
 
 /* A phone: the columns share the frame's width and their names stand upright, so the matrix
-   fits whatever the number of accounts. */
+   fits whatever the number of accounts. A theme that writes no sideways text (--docs-*) keeps the
+   names level and the matrix scrolls sideways under a held month column. */
 @container open-rows (max-width: 40rem) {
   .matrix {
-    width: 100%;
-    table-layout: fixed;
+    display: var(--docs-matrix-display, table);
+    width: var(--docs-matrix-width, 100%);
+    max-width: 100%;
+    overflow-x: var(--docs-matrix-overflow, visible);
+    table-layout: var(--docs-matrix-layout, fixed);
+  }
+
+  .matrix .monthCol {
+    position: var(--docs-month-position, static);
+    left: var(--docs-month-left, auto);
+    background: var(--docs-month-ground, none);
   }
 
   .monthCol {
@@ -141,12 +151,13 @@
 
   .accountCol {
     max-width: none;
+    padding-inline: var(--docs-head-pad, 0);
   }
 
   .accountLink {
     display: inline-block;
-    writing-mode: vertical-rl;
-    transform: rotate(180deg);
-    white-space: nowrap;
+    writing-mode: var(--docs-head-writing, vertical-rl);
+    transform: var(--docs-head-turn, rotate(180deg));
+    white-space: var(--docs-head-space, nowrap);
   }
 }

@@ -3,6 +3,7 @@ import {
   type ComponentProps,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type FocusEvent,
@@ -15,6 +16,7 @@ import {
 } from "react";
 import { OverlayArrow, Popover, type PopoverProps } from "react-aria-components";
 import { cn } from "../../cn";
+import { BELOW_POINTER_PX, tooltipTraits } from "../../tooltipTraits";
 import { useHoverCard } from "./useHoverCard";
 import styles from "./Tooltip.module.css";
 
@@ -30,6 +32,7 @@ type TriggerProps = {
   tabIndex?: number;
   onClick?: unknown;
   onPointerEnter?: (e: PointerEvent<HTMLElement>) => void;
+  onPointerMove?: (e: PointerEvent<HTMLElement>) => void;
   onPointerLeave?: (e: PointerEvent<HTMLElement>) => void;
   onPointerUp?: (e: PointerEvent<HTMLElement>) => void;
   onPointerDown?: (e: PointerEvent<HTMLElement>) => void;
@@ -40,8 +43,10 @@ type TriggerProps = {
 };
 
 /**
- * The app's tooltip: a small black box with an arrow pointing at its trigger, above it by default
- * (react-aria flips it below when there is no room). It wraps one element — a DOM element, or a
+ * The app's tooltip: a small box with an arrow pointing at its trigger, above it by default
+ * (react-aria flips it below when there is no room); under `--tooltip-placement: pointer` it opens
+ * below the pointer instead (the trigger's left edge for focus or a tap) and `placement` is not
+ * read. It wraps one element — a DOM element, or a
  * component that passes `ref` and the pointer, focus and key handlers on to one — and adds to it:
  *
  * - mouse hover opens it after a short wait (`delay`, 0 = at once); while one is open, or just
@@ -91,6 +96,21 @@ export function Tooltip({
   const [dialog, setDialog] = useState<Element | undefined>(undefined);
   const { open, setOpen, schedule, cancel, toggle } = useHoverCard({ openDelayMs: delay });
   const id = useId();
+  const atPointer = tooltipTraits.use().placement === "pointer";
+  /** The mouse's last place over the trigger; null once it has left (a focus or a tap opened the box). */
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  /** Under `--tooltip-placement: pointer`: the box's offsets from the trigger's bottom left corner. */
+  const [shift, setShift] = useState({ offset: 2, crossOffset: 0 });
+  useLayoutEffect(() => {
+    if (!open || !atPointer) return;
+    const rect = triggerRef.current?.getBoundingClientRect();
+    const at = pointer.current;
+    setShift(
+      rect && at
+        ? { offset: Math.max(2, at.y + BELOW_POINTER_PX - rect.bottom), crossOffset: at.x - rect.left }
+        : { offset: 2, crossOffset: 0 }
+    );
+  }, [open, atPointer]);
 
   // A tap elsewhere, or Escape (focus may be anywhere), closes it.
   useEffect(() => {
@@ -131,11 +151,19 @@ export function Tooltip({
     "aria-describedby": cn(own["aria-describedby"], open && !repeatsTrigger && id) || undefined,
     onPointerEnter: (e: PointerEvent<HTMLElement>) => {
       own.onPointerEnter?.(e);
-      if (e.pointerType === "mouse") schedule(true);
+      if (e.pointerType !== "mouse") return;
+      pointer.current = { x: e.clientX, y: e.clientY };
+      schedule(true);
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      own.onPointerMove?.(e);
+      if (e.pointerType === "mouse") pointer.current = { x: e.clientX, y: e.clientY };
     },
     onPointerLeave: (e: PointerEvent<HTMLElement>) => {
       own.onPointerLeave?.(e);
-      if (e.pointerType === "mouse") schedule(false);
+      if (e.pointerType !== "mouse") return;
+      pointer.current = null;
+      schedule(false);
     },
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       own.onPointerDown?.(e);
@@ -176,8 +204,9 @@ export function Tooltip({
           isOpen
           onOpenChange={setOpen}
           isNonModal
-          placement={placement}
-          offset={8}
+          placement={atPointer ? "bottom start" : placement}
+          offset={atPointer ? shift.offset : 8}
+          crossOffset={atPointer ? shift.crossOffset : 0}
           containerPadding={8}
           className={cn(styles.tooltip, className)}
           UNSTABLE_portalContainer={dialog}

@@ -20,6 +20,7 @@ import { Button } from "@crfrsr/ui";
 import { cn } from "../../cn";
 import { formatNumberInput } from "../../format";
 import styles from "./PanelForm.module.css";
+import { useFormCheck } from "../ui/formCheck";
 
 const ACCOUNT_TYPE_LABEL_KEYS: Record<PanelAccountType, string> = {
   equity: "panelAccounts.addAccount.accountType.equity",
@@ -36,6 +37,7 @@ type Props = {
 export function AddAccountForm({ netWorthRoot }: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const formCheck = useFormCheck();
   const [draft, setDraft] = useState<PanelAccountFormDraft>(() =>
     defaultPanelAccountFormDraft("equity")
   );
@@ -110,7 +112,14 @@ export function AddAccountForm({ netWorthRoot }: Props) {
       : t("panelAccounts.addUsdAccount.displayNamePlaceholder");
 
   return (
-    <form className={styles.form} onSubmit={onCreateSubmit}>
+    <form
+      className={styles.form}
+      noValidate={formCheck.noValidate}
+      onSubmit={(e) => {
+        if (formCheck.check(e.currentTarget)) onCreateSubmit(e);
+        else e.preventDefault();
+      }}
+    >
       <label className={styles.field}>
         <span className="muted">{t("panelAccounts.addAccount.accountType")}</span>
         <select

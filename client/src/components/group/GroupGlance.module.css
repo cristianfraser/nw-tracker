@@ -155,6 +155,7 @@
     minmax(7rem, 1.1fr) var(--col-today) minmax(4rem, 1fr) minmax(6rem, 0.9fr)
     var(--col-period) var(--col-period) var(--col-total);
   column-gap: var(--space-9);
+  --head-gap: var(--space-9);
   font-size: var(--font-size-ui);
   /* The names' inset from the table's edge, and a member row's indent per depth under its row. */
   --glance-inset: var(--space-4);
@@ -339,6 +340,13 @@ a.name:hover {
   height: 20px;
 }
 
+/* A theme may sink each sparkline in a well. */
+svg.spark {
+  padding: var(--spark-well-pad, 0);
+  background: var(--spark-well-bg, none);
+  box-shadow: var(--spark-well-shadow, none);
+}
+
 .spark polyline {
   fill: none;
   stroke: var(--series-gain, var(--positive));
@@ -376,7 +384,7 @@ a.name:hover {
 }
 
 .soldRow .spark polyline {
-  stroke: var(--muted);
+  stroke: var(--set-aside-line, var(--muted));
   opacity: max(var(--dim-floor, 0), 0.6);
 }
 
@@ -567,6 +575,7 @@ a.name:hover {
   .table:not(.tableCash) {
     grid-template-columns: minmax(4.5rem, 1fr) var(--col-today) var(--col-period) var(--col-period) var(--col-total);
     column-gap: var(--space-6);
+    --head-gap: var(--space-6);
   }
 
   .table:not(.tableCash) .year {
@@ -580,6 +589,7 @@ a.name:hover {
   .tableCash {
     grid-template-columns: minmax(4.5rem, 1fr) var(--col-native) var(--col-value);
     column-gap: var(--space-6);
+    --head-gap: var(--space-6);
   }
 
   .tableCash .month,
@@ -594,6 +604,7 @@ a.name:hover {
   .table:not(.tableCash) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     column-gap: 0;
+    --head-gap: 0px;
   }
 
   .table:not(.tableCash) .headRow {
@@ -654,6 +665,7 @@ a.name:hover {
 @container group-glance (max-width: 26rem) {
   .tableCash {
     column-gap: var(--space-5);
+    --head-gap: var(--space-5);
   }
 
   .num {

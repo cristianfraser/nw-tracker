@@ -1,0 +1,21 @@
+/* A message box of `messageBox.tsx`: as wide as its sentence, never as a page dialog. */
+dialog.box {
+  width: min(26rem, calc(100vw - 2rem));
+}
+
+.content {
+  margin-bottom: var(--message-box-actions-gap-top, var(--space-6));
+}
+
+.message {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-normal);
+}
+
+.prompt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  font-size: var(--font-size-caption);
+}

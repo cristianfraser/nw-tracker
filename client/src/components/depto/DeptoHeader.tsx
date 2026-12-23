@@ -109,7 +109,7 @@ export function DeptoHeaderView({
             </div>
           ))}
           {exportPath ? (
-            <div className={styles.exp}>
+            <div className={styles.exp} data-command-row="">
               <ExportToolbarButton exportPath={exportPath} triggerClassName={styles.lnk} />
             </div>
           ) : null}

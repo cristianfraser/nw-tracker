@@ -26,6 +26,7 @@ import {
 import { useCurrencies, useHeldProjections } from "../queries/hooks";
 import band from "./accountDetail/PositionAccountDetailPage.module.css";
 import styles from "./ProjectionsPage.module.css";
+import { LoadError } from "../components/ui/LoadError";
 
 /**
  * /projections on the position page's layout: the title line (net worth at retirement, today's
@@ -101,7 +102,7 @@ export function ProjectionsPage() {
     return (
       <main>
         <PageTitleRow title={t("projections.title")} />
-        <p className="error">{error instanceof Error ? error.message : t("common.loadFailed")}</p>
+        <LoadError error={error} />
       </main>
     );
   }

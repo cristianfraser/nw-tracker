@@ -187,7 +187,7 @@ export function DeptoPaymentsList({
   return (
     <div className={cn(styles.scope, styles.payWrap)}>
       <div data-select-list="" className={styles.payList}>
-        <div className={cn(styles.payRow, styles.payHead)}>
+        <div className={cn(styles.payRow, styles.payHead)} data-list-head="">
           <span />
           <span className={styles.r}>{t("accountDetail.depto.colPaid")}</span>
           <span />
@@ -309,7 +309,7 @@ export function DeptoPaymentsList({
           </span>
         ) : null}
         {payments.rows.length > COLLAPSED_ROWS ? (
-          <button type="button" className={styles.lnk} onClick={() => setExpanded((v) => !v)}>
+          <button type="button" className={styles.lnk} data-command="" data-face="" onClick={() => setExpanded((v) => !v)}>
             {expanded ? t("accountDetail.depto.paymentsCollapse") : t("accountDetail.depto.paymentsCount", { count: payments.rows.length })}
           </button>
         ) : null}

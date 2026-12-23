@@ -5,6 +5,7 @@ import { downloadFile } from "../../downloadFile";
 import { ModalDrawer } from "../ui/ModalDrawer";
 import { Button, Input } from "@crfrsr/ui";
 import { useCurrencies } from "../../queries/hooks";
+import { useDialogButtonOrder } from "../ui/MessageActions";
 import styles from "./ExportModal.module.css";
 
 const SECTIONS = ["closings", "aportes", "pl", "movements"] as const;
@@ -103,6 +104,18 @@ export function ExportToolbarButton({
     }
   };
 
+  const okFirst = useDialogButtonOrder() === "ok-first";
+  const cancelButton = (
+    <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>
+      {t("export.cancel")}
+    </Button>
+  );
+  const downloadButton = (
+    <Button data-default="" onClick={download} disabled={busy || sections.size === 0}>
+      {busy ? t("export.downloading") : t("export.download")}
+    </Button>
+  );
+
   return (
     <>
       {triggerClassName ? (
@@ -118,16 +131,7 @@ export function ExportToolbarButton({
         open={open}
         onClose={() => setOpen(false)}
         title={t("export.title")}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>
-              {t("export.cancel")}
-            </Button>{" "}
-            <Button onClick={download} disabled={busy || sections.size === 0}>
-              {busy ? t("export.downloading") : t("export.download")}
-            </Button>
-          </>
-        }
+        footer={okFirst ? <div data-form-actions="">{downloadButton}{cancelButton}</div> : <>{cancelButton}{" "}{downloadButton}</>}
       >
         {error ? <p className="error">{error}</p> : null}
         <p>

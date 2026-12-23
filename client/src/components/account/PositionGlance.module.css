@@ -98,13 +98,21 @@
 .spark {
   position: relative;
   margin-top: var(--space-3);
+  /* The well's outward margin must not collapse into this one. */
+  display: var(--spark-well-display, block);
 }
 
 .spark svg {
   shape-rendering: var(--chart-rendering);
   display: block;
-  width: 100%;
-  height: 50px;
+  /* A theme's well grows outwards, so the plot (and the dot placed over it) keeps its place. */
+  box-sizing: border-box;
+  width: calc(100% + 2 * var(--spark-well-room, 0px));
+  height: calc(50px + 2 * var(--spark-well-room, 0px));
+  margin: calc(-1 * var(--spark-well-room, 0px));
+  padding: var(--spark-well-room, 0px);
+  background: var(--spark-well-bg, none);
+  box-shadow: var(--spark-well-shadow, none);
 }
 
 .sparkLine {
@@ -117,6 +125,8 @@
 /* The line where the account held no shares: the same stroke, faint (the held stretches redraw over it). */
 .sparkLineUnheld {
   stroke-opacity: max(var(--dim-floor, 0), 0.3);
+  stroke: var(--set-aside-line, var(--series-primary, var(--accent)));
+  stroke-dasharray: var(--unheld-dash, none);
 }
 
 .sparkCost {
@@ -146,7 +156,7 @@
 .sparkLabels {
   display: flex;
   justify-content: space-between;
-  margin-top: 1px;
+  margin-top: calc(1px + var(--spark-well-room, 0px));
   font-size: var(--font-size-10px);
   line-height: var(--line-height-1);
   color: var(--muted);
@@ -163,10 +173,10 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 18px;
-  height: 4px;
-  background: var(--track-bg, var(--surface2));
-  box-shadow: var(--track-shadow, none);
+  top: var(--trackbar-top, 18px);
+  height: var(--trackbar-h, 4px);
+  background: var(--trackbar-bg, var(--track-bg, var(--surface2)));
+  box-shadow: var(--trackbar-shadow, var(--track-shadow, none));
 }
 
 .trackFill {
@@ -198,19 +208,19 @@
 }
 
 .tickNow {
-  top: 11px;
-  width: 2px;
-  height: 18px;
-  margin-left: -1px;
-  background: var(--text);
+  top: var(--thumb-top, 11px);
+  width: var(--thumb-w, 2px);
+  height: var(--thumb-h, 18px);
+  margin-left: var(--thumb-shift, -1px);
+  background: var(--thumb, var(--text));
 }
 
 .tickNow.positive {
-  background: var(--series-gain, var(--positive));
+  background: var(--thumb, var(--series-gain, var(--positive)));
 }
 
 .tickNow.negative {
-  background: var(--series-loss, var(--negative));
+  background: var(--thumb, var(--series-loss, var(--negative)));
 }
 
 .trackLabel {

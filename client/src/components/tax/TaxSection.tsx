@@ -79,7 +79,7 @@ export function TaxDetailList<R>({
   return (
     <div className={cn(styles.frame, frame)} style={{ "--detail-gaps": tracks.length - 1 } as CSSProperties}>
       <div data-select-list="" className={cn(styles.list, styles.detail, !lead && styles.noLead)} style={{ "--detail-cols": tracks.join(" ") } as CSSProperties}>
-        <div className={cn(styles.row, styles.head, styles.detailHead)}>
+        <div className={cn(styles.row, styles.head, styles.detailHead)} data-list-head="">
           {lead ? <span>{lead.header}</span> : null}
           <span>{name.header}</span>
           {columns.map((c) => (

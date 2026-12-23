@@ -14,6 +14,7 @@ import { PageGridTile } from "../layout/PageGridTile";
 import { loadableClass } from "../ui/Loadable";
 import { OpenRow, OpenRows } from "../ui/OpenRows";
 import styles from "./Rates.module.css";
+import { LoadError } from "../ui/LoadError";
 
 /**
  * How many of a year's days show before «Show more». A year's open edit and its shown count
@@ -201,7 +202,7 @@ export function FxBidAskGapsList() {
         ) : null}
       </h2>
       {loadError ? (
-        <p className="error">{loadError instanceof Error ? loadError.message : String(loadError)}</p>
+        <LoadError error={loadError} line={loadError instanceof Error ? loadError.message : String(loadError)} />
       ) : (
         <OpenRows loading={loading} empty={!loading && years.length === 0 ? t("rates.fx.gapsEmpty") : undefined}>
           {years.map((year) => (

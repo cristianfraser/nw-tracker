@@ -8,6 +8,7 @@ import { useCurrencies, useDeleteManualExpenseMutation, useSaveManualExpenseMuta
 import type { CcExpenseCategoryDto, FlowCcExpenseLineRow } from "../../types";
 import { ModalDrawer } from "../ui/ModalDrawer";
 import { DEMO_EDITS_LIMITED, DEMO_MANUAL_EXPENSE_DESCRIPTIONS } from "../../demoEdits";
+import { confirmBox } from "../ui/messageBox";
 
 /**
  * Creates a manual expense — spending no bank or card line shows — or edits / deletes one
@@ -88,7 +89,7 @@ export function ManualExpenseDialog({
   };
 
   const onDelete = async () => {
-    if (!expense || !window.confirm(t("expenses.creditCard.manualExpense.deleteConfirm"))) return;
+    if (!expense || !(await confirmBox({ title: t("messageBox.confirmDeleteTitle"), message: t("expenses.creditCard.manualExpense.deleteConfirm") }))) return;
     await remove.mutateAsync(expense.statement_line_id);
     onClose();
   };
@@ -143,8 +144,8 @@ export function ManualExpenseDialog({
           )}
         </Field>
         {error ? <p className="error">{error}</p> : null}
-        <div style={{ display: "flex", gap: "var(--space-4)" }}>
-          <Button disabled={busy || !valid} onClick={() => void onSave()}>
+        <div data-form-actions="" style={{ display: "flex", gap: "var(--space-4)" }}>
+          <Button data-default="" disabled={busy || !valid} onClick={() => void onSave()}>
             {save.isPending ? t("expenses.creditCard.manualExpense.saving") : t("expenses.creditCard.manualExpense.save")}
           </Button>
           <Button variant="secondary" onClick={onClose}>
