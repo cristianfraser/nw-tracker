@@ -72,6 +72,7 @@
     "codemod": "tsx scripts/codemod.ts",
     "payload-diff": "scripts/payload-diff.sh",
     "browser-smoke": "node scripts/browser-smoke.mjs",
+    "check:ui-sounds": "node scripts/check-ui-sounds.mjs",
     "check:pre-push": "node scripts/pre-push-check.mjs < /dev/null",
     "prepare": "node scripts/install-git-hooks.mjs",
     "postinstall": "patch-package"
