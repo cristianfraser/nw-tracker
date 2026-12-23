@@ -4,6 +4,7 @@ import {
   applyCcExpenseLineCategoryPatch,
   applyCcExpenseLineCategoryPatchFromServer,
   patchHomeRows,
+  type PatchCcExpenseLineCategoryVars,
 } from "./mutations";
 import type { DashboardBundle } from "./fetchers";
 import type { FlowsExpenseLinesResponse, LatestMovementRow } from "../types";
@@ -64,6 +65,28 @@ describe("applyCcExpenseLineCategoryPatch", () => {
     });
     expect(lineAt(next, 0).category_slug).toBe("food");
     expect(lineAt(next, 0).category_unique).toBe(true);
+  });
+
+  it("moves the vendor's other lines that follow its rule, only when the change writes that rule", () => {
+    const { lines, ...rest } = sampleData();
+    const edited = { ...lines[0]!, category_vendor: "TEST", category_by_rule: true as const };
+    const other = { statement_line_id: 43, purchase_key: "line-pr:other" };
+    const data = {
+      ...rest,
+      lines: [
+        edited,
+        { ...edited, ...other, source: "checking" as const },
+        { ...edited, ...other, category_by_rule: undefined, category_unique: true },
+        { ...edited, ...other, category_vendor: "ANOTHER" },
+      ],
+    };
+    const slugs = (vars: Partial<PatchCcExpenseLineCategoryVars>) =>
+      applyCcExpenseLineCategoryPatch(data, { lineId: 42, source: "cc", unique: false, ...vars })!.lines.map((l) => l.category_slug);
+    const kept = ["supermarket", "supermarket", "supermarket"];
+    expect(slugs({ category_slug: "food" })).toEqual(["food", "food", "supermarket", "supermarket"]);
+    expect(slugs({ clear_category: true })).toEqual(["unclassified", "unclassified", "supermarket", "supermarket"]);
+    expect(slugs({ category_slug: "food", unique: true })).toEqual(["food", ...kept]);
+    expect(slugs({ category_slug: "food", rule_link: { kind: "app", key: "X" } })).toEqual(["food", ...kept]);
   });
 
   it("clears category to unclassified", () => {

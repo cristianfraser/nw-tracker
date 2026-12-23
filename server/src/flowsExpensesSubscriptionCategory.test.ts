@@ -28,9 +28,12 @@ describe("withSubscriptionCategory", () => {
 describe("withSpecificCategoryRules", () => {
   const MERCHANT = "VITEST DELIVERY APP";
   const link = { kind: "receipt" as const, key: "VITEST GROCER" };
+  const base = { source: "cc" as const, category_unique: false };
   const line = (category_slug: string, fromBankName: boolean, withLink: boolean) => ({
+    ...base,
     category_slug,
     merchant: MERCHANT,
+    merchant_key: MERCHANT,
     ...(fromBankName ? { category_from_bank_name: true as const } : {}),
     ...(withLink ? { category_link: link } : {}),
   });
@@ -58,8 +61,8 @@ describe("withSpecificCategoryRules", () => {
     setExpenseCategoryRule("Transf. Internet a otro Bancos", recipient, fun.id);
     try {
       const out = withSpecificCategoryRules([
-        { category_slug: "unclassified", merchant: "Agustinas Transf. Internet a otro Bancos", category_from_bank_name: true as const, category_link: recipient },
-        { category_slug: "unclassified", merchant: "Transf a ANA PRUEBA", category_from_bank_name: true as const, category_link: recipient },
+        { ...base, category_slug: "unclassified", merchant: "Agustinas Transf. Internet a otro Bancos", merchant_key: "TRANSF. INTERNET A OTRO BANCOS", category_from_bank_name: true as const, category_link: recipient },
+        { ...base, category_slug: "unclassified", merchant: "Transf a ANA PRUEBA", merchant_key: "TRANSF A ANA PRUEBA", category_from_bank_name: true as const, category_link: recipient },
       ]);
       expect(out.map((l) => l.category_slug)).toEqual(["fun", "fun"]);
     } finally {

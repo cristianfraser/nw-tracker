@@ -5,6 +5,7 @@ import { roundToCurrency, toMinorIn } from "./displayUnits.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { ccCardGroupOrDefault } from "./ccIssuers.js";
 import { db } from "./db.js";
+import { cardPurchaseMayPairWithDeposit } from "./expenseDepositLinks.js";
 import { recordPlanFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { flowIdForKey } from "./flows/flowIdentity.js";
 import { expenseKeyParts } from "./flows/flowKeyResolve.js";
@@ -196,6 +197,9 @@ export function updateManualCcInstallmentPurchase(
   }
   if (fields.length === 0) return;
   params.push(purchaseId, accountId);
+  // A new count alone keeps the purchase's day, amount and merchant.
+  const countOnly = patch.cuotas_totales != null && fields.length === 1;
+  const depositLinksStand = countOnly && !planMayPairWithDeposit(purchaseId);
   withCardLineSession(accountId, "manual installment plan edit", () => {
     db.prepare(
       `UPDATE cc_installment_purchases SET ${fields.join(", ")} WHERE id = ? AND account_id = ?`
@@ -203,12 +207,12 @@ export function updateManualCcInstallmentPurchase(
     // A new count moves which cuotas a statement's printed ones fill.
     if (patch.cuotas_totales != null) backfillMissingInstallmentPaymentsForPlans([purchaseId]);
     noteCardLineEvidence(accountId, affectedFrom);
-  });
+  }, { depositLinksStand });
 }
 
 const selStatementLineForConvert = db.prepare(`
   SELECT l.id, l.merchant, l.transaction_date, l.posting_date, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency,
-         l.installment_flag, l.cuota_purchase_kind, s.account_id, s.card_group, s.currency AS statement_currency
+         l.flow_id, l.installment_flag, l.cuota_purchase_kind, s.account_id, s.card_group, s.currency AS statement_currency
   FROM cc_statement_lines l
   JOIN cc_statements s ON s.id = l.statement_id
   WHERE l.id = ?
@@ -230,6 +234,7 @@ export function convertStatementLineToInstallmentPurchase(
         posting_date: string | null;
         amount: number | null;
         currency: string;
+        flow_id: number;
         installment_flag: number;
         cuota_purchase_kind: CcCuotaPurchaseKind | null;
         account_id: number;
@@ -271,6 +276,7 @@ export function convertStatementLineToInstallmentPurchase(
   // Pieces split one charge by day and category; a plan bills by cuota and takes none.
   if (cardLineHasPieces(lineId)) throw new InputError("line has pieces: remove them before converting it to cuotas");
 
+  const depositLinksStand = !cardPurchaseMayPairWithDeposit({ flowId: line.flow_id, amounts: [amount], currency: line.currency });
   return withCardLineSession(accountId, "convert a line to cuotas", () => {
 
     // The plan overlays the line: the line stays on file on the plan's flow (how the plan knows it), the
@@ -300,7 +306,7 @@ export function convertStatementLineToInstallmentPurchase(
       db.prepare(`UPDATE cc_installment_purchases SET first_due_month = ? WHERE id = ?`).run(firstDue, created.id);
     }
     return created;
-  });
+  }, { depositLinksStand });
 }
 
 /**
@@ -337,6 +343,7 @@ export function deleteManualCcInstallmentPurchase(
   if (!opts?.bankVoided && feedCreatedPlanIds().has(purchaseId)) {
     throw new InputError("the bank's listing states this purchase is in cuotas: it cannot be turned back into one charge");
   }
+  const depositLinksStand = !planMayPairWithDeposit(purchaseId);
   // Undo of a conversion too: the line the plan overlaid is live again, on the purchase's flow with
   // what was filed on it.
   withCardLineSession(accountId, "manual installment plan delete", () => {
@@ -344,7 +351,19 @@ export function deleteManualCcInstallmentPurchase(
     db.prepare(`DELETE FROM cc_installment_purchases WHERE id = ? AND account_id = ?`).run(purchaseId, accountId);
     if (convertedLine != null) handConvertedLineItsKey(convertedLine);
     noteCardLineEvidence(accountId, row.purchase_date ?? null);
-  });
+  }, { depositLinksStand });
+}
+
+/** {@link cardPurchaseMayPairWithDeposit} of a plan: its total and the cuotas recorded on it. */
+function planMayPairWithDeposit(purchaseId: number): boolean {
+  const plan = db
+    .prepare(
+      `SELECT p.flow_id, p.currency, ${minorAmountSql("p.total_amount_minor", "p.currency")} AS total,
+              (SELECT MAX(${minorAmountSql("c.amount_minor", "c.currency")}) FROM cc_installment_payments c WHERE c.purchase_id = p.id) AS largest_cuota
+       FROM cc_installment_purchases p WHERE p.id = ?`
+    )
+    .get(purchaseId) as { flow_id: number; currency: string; total: number; largest_cuota: number | null };
+  return cardPurchaseMayPairWithDeposit({ flowId: plan.flow_id, amounts: [plan.total, plan.largest_cuota ?? 0], currency: plan.currency });
 }
 
 /**

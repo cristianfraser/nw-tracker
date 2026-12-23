@@ -162,15 +162,18 @@ export function applyCcExpenseLineCategoryPatch<T extends WithLines>(
 ): T | undefined {
   if (!data) return data;
   const anchorLine = anchor ?? findCcExpenseCategoryPatchAnchor(data.lines, vars.lineId, vars.source);
+  // A change that is neither «Único» nor «Específico» is the vendor's rule: its other lines follow.
+  const ruleVendor = vars.unique || vars.rule_link ? undefined : anchorLine?.category_vendor;
   return {
     ...data,
     lines: data.lines.map((ln) => {
-      if (!expenseLineMatchesCategoryPatch(ln, vars.lineId, anchorLine, vars.source)) {
-        return ln;
-      }
       let category_slug = ln.category_slug;
       if (vars.clear_category) category_slug = "unclassified";
       else if (vars.category_slug) category_slug = vars.category_slug;
+      if (!expenseLineMatchesCategoryPatch(ln, vars.lineId, anchorLine, vars.source)) {
+        const follows = ruleVendor != null && ln.category_by_rule && ln.category_vendor === ruleVendor;
+        return follows && category_slug !== ln.category_slug ? { ...ln, category_slug } : ln;
+      }
       return { ...ln, category_slug, category_unique: vars.unique };
     }),
   };

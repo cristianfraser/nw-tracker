@@ -78,7 +78,7 @@ export const CARD_LINE_WRITE_FRAME: CardLineWriteFrame = {
     // A card-to-card facturado payment is one transfer per part: keep them in step with the
     // records (a match just made, a charge or plan just changed or gone).
     syncCardToCardPaymentTransfers();
-    requestExpenseLinkSync();
+    if (followUps.depositLinks) requestExpenseLinkSync();
   },
 };
 registerCardLineWriteFrame(CARD_LINE_WRITE_FRAME);

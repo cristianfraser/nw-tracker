@@ -4,7 +4,7 @@
  * write that can change an expense deposit link (a line import, a movement, a category, a manual
  * link) re-syncs the links here, after it. Reading the expense lines never writes.
  */
-import { deleteFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
+import { deleteFlowCategory, getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { InputError } from "./inputError.js";
 import { db, dbInTransaction } from "./db.js";
 import {
@@ -103,8 +103,9 @@ type AssignOpts = {
  *   syncs all the same, since the change deletes the line category the sync files a cuota under.
  * - A general rule reaches the checking lines of its vendor: it matters when it files, or filed, under
  *   `deposits`. A specific rule is applied after the lines the sync reads.
- * - A checking line's own category decides whether its automatic deposit match stands: only an
- *   «Único» one that counts as spending certainly leaves an unlinked line unlinked.
+ * - A checking line's own category decides whether its automatic deposit match stands. An «Único» one
+ *   that counts as spending leaves an unlinked line unlinked; a merchant's rule leaves the line's own
+ *   category as it was unless there was one to take away.
  */
 function categoryChangeCanMoveDepositLinks(
   target: ExpenseCategoryTarget,
@@ -113,7 +114,8 @@ function categoryChangeCanMoveDepositLinks(
   if (opts.categorySlug === DEPOSITS_CC_EXPENSE_SLUG) return true;
   if (anyDepositLinkOnPurchase([target.purchaseKey, ...target.siblingPurchaseKeys], target.lineCategoryRowIds)) return true;
   if (target.source === "checking") {
-    return !opts.unique || opts.categorySlug == null || isCcExpenseTotalsExcludedSlug(opts.categorySlug);
+    if (opts.unique) return opts.categorySlug == null || isCcExpenseTotalsExcludedSlug(opts.categorySlug);
+    if ([target.purchaseKey, ...target.siblingPurchaseKeys].some((key) => getFlowCategory(target.accountId, key))) return true;
   }
   return !opts.unique && opts.ruleLink == null && generalRuleFilesUnder(target.merchantKey, DEPOSITS_CC_EXPENSE_SLUG);
 }

@@ -81,6 +81,17 @@ export function generalRuleCategory(rules: ExpenseCategoryRules, rawMerchant: st
   return found;
 }
 
+const ruleVendors = new WeakMap<ExpenseCategoryRules, Map<string, string | null>>();
+
+/** The vendor a general rule set on this merchant is keyed on (`setExpenseCategoryRule`), or null when it names none. */
+export function generalRuleVendor(rules: ExpenseCategoryRules, rawMerchant: string): string | null {
+  let vendors = ruleVendors.get(rules);
+  if (!vendors) ruleVendors.set(rules, (vendors = new Map()));
+  let vendor = vendors.get(rawMerchant);
+  if (vendor === undefined) vendors.set(rawMerchant, (vendor = vendorRuleKey(rawMerchant, rules.catalog) || null));
+  return vendor;
+}
+
 /** The specific rule for a bank merchant and the line's link, or null. */
 export function specificRuleCategory(
   rules: ExpenseCategoryRules,

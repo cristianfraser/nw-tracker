@@ -13,6 +13,7 @@ import {
   normalizeCcExpenseMerchantKey,
 } from "./ccExpenseCategories.js";
 import { db } from "./db.js";
+import { isHomeCurrency } from "./displayUnits.js";
 import { withoutChurn } from "./rederivation.js";
 import { EXPENSE_KEY_PREFIXES } from "./expenseKeys.js";
 import {
@@ -484,6 +485,20 @@ export function anyDepositLinkOnPurchase(purchaseKeys: readonly string[], statem
         lineIds: JSON.stringify(statementLineIds),
         prefix: EXPENSE_KEY_PREFIXES.line_pr,
       }) != null
+  );
+}
+
+/**
+ * Whether a card purchase, however it is billed (one charge or cuotas), has a deposit link or could
+ * get one. A card line pairs only with a mortgage cuota of exactly its pesos, and no line of a
+ * purchase is above its largest amount: one under the smallest mortgage payment pairs with nothing.
+ */
+export function cardPurchaseMayPairWithDeposit(purchase: { flowId: number; amounts: readonly number[]; currency: string }): boolean {
+  if (!isHomeCurrency(purchase.currency)) return true;
+  if (db.prepare(`SELECT 1 FROM flow_links WHERE kind = 'funded_deposit' AND flow_id = ? LIMIT 1`).get(purchase.flowId) != null) return true;
+  const largest = Math.round(Math.max(...purchase.amounts));
+  return loadAllDeptoLedgers().some(({ rows }) =>
+    rows.some((sheet) => isRegularMortgageCuotaSheetRow(sheet) && Math.round(sheet.pago_clp) <= largest)
   );
 }
 

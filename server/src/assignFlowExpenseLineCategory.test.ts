@@ -8,6 +8,7 @@ import { registerExpenseLinkSync } from "./expenseLinkSync.js";
 import { hasGeneralRule } from "./expenseCategoryRules.js";
 import { checkingGastosMovementBelongs } from "./flowsCheckingGastos.js";
 import { buildFlowsExpensesPayload } from "./flowsExpenses.js";
+import { snapshotTables } from "./test/snapshotTables.js";
 
 /** One id that is both a checking movement and a card line (two documents, two flows). */
 const SHARED_ID = 987_654_321;
@@ -135,6 +136,8 @@ describe("the deposit-link sync of a category change", () => {
     expect(syncsOf({ lineId: LINE_ID, source: "cc", unique: true, categorySlug: "food" })).toBe(0);
     expect(syncsOf({ lineId: LINE_ID, source: "cc", unique: false, categorySlug: "food" })).toBe(0);
     expect(syncsOf({ lineId: LINE_ID, source: "cc", unique: false, clearCategory: true })).toBe(0);
+    expect(syncsOf({ lineId: MOVEMENT_ID, source: "checking", unique: false, categorySlug: "food" })).toBe(0);
+    expect(syncsOf({ lineId: MOVEMENT_ID, source: "checking", unique: false, clearCategory: true })).toBe(0);
     expect(syncsOf({ lineId: MOVEMENT_ID, source: "checking", unique: true, categorySlug: "food" })).toBe(0);
   });
 
@@ -174,5 +177,39 @@ describe("the deposit-link sync of a category change", () => {
       assignFlowExpenseLineCategory({ lineId: LINKED_LINE_ID, source: "cc", unique: true, clearCategory: true });
       db.prepare(`DELETE FROM cc_expense_line_categories WHERE statement_line_id = ?`).run(LINKED_LINE_ID);
     }
+  });
+});
+
+describe("the lines that follow a vendor's rule (`category_vendor`, `category_by_rule`)", () => {
+  const restore = snapshotTables(["expense_category_rules", "flow_categories", "cc_expense_line_categories"]);
+  afterAll(() => {
+    restore();
+    syncExpenseLinksNow();
+  });
+
+  it("are exactly the ones a general change of one of them moves", () => {
+    const key = (l: { source: string; account_id: number; statement_line_id: number; purchase_key: string; line_role: string }) =>
+      `${l.source}|${l.account_id}|${l.statement_line_id}|${l.purchase_key}|${l.line_role}`;
+    const before = buildFlowsExpensesPayload().lines;
+    const vendors = new Set(before.flatMap((l) => (l.category_by_rule && l.category_vendor ? [l.category_vendor] : [])));
+    let checked = 0;
+    for (const vendor of vendors) {
+      const lines = before.filter((l) => l.category_by_rule && l.category_vendor === vendor);
+      if (lines.length < 2 || checked === 5) continue;
+      const line = lines.find((l) => l.statement_line_id > 0 && l.line_role === "purchase");
+      if (!line) continue;
+      const to = line.category_slug === "fun" ? "food" : "fun";
+      const current = buildFlowsExpensesPayload().lines;
+      const slugBefore = new Map(current.map((l) => [key(l), l.category_slug]));
+      assignFlowExpenseLineCategory({ lineId: line.statement_line_id, source: line.source as "cc" | "checking", unique: false, categorySlug: to });
+      const moved = buildFlowsExpensesPayload().lines.filter((l) => slugBefore.get(key(l)) !== l.category_slug);
+      const expected = current.filter((l) => l.category_by_rule && l.category_vendor === vendor && l.category_slug !== to);
+      const movedKeys = new Set(moved.map(key));
+      expect(expected.filter((l) => !movedKeys.has(key(l))), `vendor ${vendor}`).toEqual([]);
+      expect(moved.filter((l) => l.category_vendor !== vendor), `vendor ${vendor}`).toEqual([]);
+      expect(moved.every((l) => l.category_slug === to)).toBe(true);
+      checked += 1;
+    }
+    expect(checked).toBeGreaterThan(1);
   });
 });

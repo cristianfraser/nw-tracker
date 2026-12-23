@@ -578,6 +578,13 @@ export interface FlowCcExpenseLineRow {
   category_link?: { kind: "receipt" | "app" | "recipient"; key: string; label: string; specific_default: boolean };
   /** A specific rule (vendor + this link) decided the category. */
   category_specific?: true;
+  /**
+   * The vendor whose general rule a category change on this line writes (when it is neither «Único»
+   * nor «Específico»); absent when it writes none.
+   */
+  category_vendor?: string;
+  /** Only its vendor's general rule, or having none, decides the category: it follows a change of that rule. */
+  category_by_rule?: true;
   /** Physical card that made the charge; null = primary / unknown / checking. */
   origin_card_last4?: string | null;
   /** Statement billing card; null for checking / synthetic lines. */
