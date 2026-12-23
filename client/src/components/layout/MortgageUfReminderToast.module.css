@@ -111,3 +111,7 @@
 .content {
   margin-top: var(--space-4);
 }
+
+.actions {
+  margin: var(--message-box-actions-gap-top, var(--space-6)) 0 var(--space-2);
+}

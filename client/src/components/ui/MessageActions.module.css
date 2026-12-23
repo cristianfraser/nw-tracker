@@ -1,0 +1,11 @@
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: var(--message-box-actions-justify, flex-end);
+  gap: var(--message-box-actions-gap, var(--space-4));
+}
+
+.actions > button {
+  min-width: var(--message-box-button-min-width, auto);
+  min-height: var(--message-box-button-height, auto);
+}

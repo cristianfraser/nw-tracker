@@ -683,11 +683,11 @@
 }
 
 /* A dialog's default button: the black ring outside its bevel. */
-:root[data-theme="win95"] dialog .crfrsr-btn--primary {
+:root[data-theme="win95"] :is(dialog, [data-message-box]) .crfrsr-btn--primary {
   box-shadow: 0 0 0 1px var(--w95-dark), var(--control-shadow);
 }
 
-:root[data-theme="win95"] dialog .crfrsr-btn--primary:active:not(:disabled) {
+:root[data-theme="win95"] :is(dialog, [data-message-box]) .crfrsr-btn--primary:active:not(:disabled) {
   box-shadow: 0 0 0 1px var(--w95-dark), var(--control-shadow-pressed);
 }
 
