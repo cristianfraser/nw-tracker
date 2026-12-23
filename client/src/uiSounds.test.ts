@@ -243,7 +243,7 @@ describe("a patch's schedule", () => {
     const { log, FakeContext } = fakeAudio();
     const ctx = new FakeContext() as unknown as BaseAudioContext;
     schedulePatch(ctx, ctx.destination, PATCHES.expand, 2);
-    expect(log.started).toEqual([2, 2.086, 2, 2, 2, 2.086, 2.086, 2.086]);
+    expect(log.started).toEqual([2, 2, 2, 2]);
   });
 
   it("keeps what is heard often within 0.25 s, and every sound within 2 s", () => {

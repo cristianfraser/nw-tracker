@@ -85,42 +85,34 @@ export const PATCHES = {
       [0, 0.022, "bandpass", 5070, 0.8, 0.22, 0.0025],
     ],
   },
-  /** «Two ticks up, dark» (expand NLd). */
+  /** «One tick up, dark» (expand NLd1). */
   expand: {
-    gain: 1.09,
-    vary: [18, 1],
-    highpass: 350,
-    lowpass: 2200,
-    voices: [
-      { wave: "sine", env: [0.002, 0.03, 0.001, 0.008], notes: [[74, 0, 0.03]], level: 0.09 },
-      { wave: "sine", env: [0.002, 0.03, 0.001, 0.008], notes: [[78, 0.086, 0.03]], level: 0.063 },
-    ],
-    noise: [
-      [0, 0.032, "bandpass", 850, 7, 1, 0.002],
-      [0, 0.032, "bandpass", 969, 7, 0.85, 0.002],
-      [0, 0.032, "bandpass", 1156, 7, 0.7, 0.002],
-      [0.086, 0.032, "bandpass", 1080, 7, 0.7, 0.002],
-      [0.086, 0.032, "bandpass", 1231, 7, 0.595, 0.002],
-      [0.086, 0.032, "bandpass", 1469, 7, 0.49, 0.002],
-    ],
-  },
-  /** «Two ticks down, dark» (collapse NLd). */
-  collapse: {
-    gain: 1.01,
+    gain: 1.287,
     vary: [18, 1],
     highpass: 350,
     lowpass: 2200,
     voices: [
       { wave: "sine", env: [0.002, 0.03, 0.001, 0.008], notes: [[78, 0, 0.03]], level: 0.09 },
-      { wave: "sine", env: [0.002, 0.03, 0.001, 0.008], notes: [[74, 0.086, 0.03]], level: 0.063 },
     ],
     noise: [
       [0, 0.032, "bandpass", 1080, 7, 1, 0.002],
       [0, 0.032, "bandpass", 1231, 7, 0.85, 0.002],
       [0, 0.032, "bandpass", 1469, 7, 0.7, 0.002],
-      [0.086, 0.032, "bandpass", 850, 7, 0.7, 0.002],
-      [0.086, 0.032, "bandpass", 969, 7, 0.595, 0.002],
-      [0.086, 0.032, "bandpass", 1156, 7, 0.49, 0.002],
+    ],
+  },
+  /** «One tick down, dark» (collapse NLd1). */
+  collapse: {
+    gain: 1.643,
+    vary: [18, 1],
+    highpass: 350,
+    lowpass: 2200,
+    voices: [
+      { wave: "sine", env: [0.002, 0.03, 0.001, 0.008], notes: [[74, 0, 0.03]], level: 0.09 },
+    ],
+    noise: [
+      [0, 0.032, "bandpass", 850, 7, 1, 0.002],
+      [0, 0.032, "bandpass", 969, 7, 0.85, 0.002],
+      [0, 0.032, "bandpass", 1156, 7, 0.7, 0.002],
     ],
   },
   /** «Tick in» (open NLd2). */
