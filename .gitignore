@@ -21,6 +21,7 @@ server/data/*.db.bak-*
 server/data/snapshots/
 server/data/cache-canary/
 server/data/condition-triage/
+server/data/*.db.triage/
 server/data/.global-sync-state.json
 server/data/.fintual-api-session.json
 server/data/.fintual-goals-latest.json
