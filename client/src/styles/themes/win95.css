@@ -721,12 +721,14 @@
 :root[data-theme="win95"] :focus:has(> [data-focus-label]),
 :root[data-theme="win95"] label:has(> [data-focus-label]) > input:focus,
 :root[data-theme="win95"] [data-tree] button:focus:has(~ * > [data-focus-label]),
+:root[data-theme="win95"] button[data-disclosure]:focus:has(~ * > [data-focus-label]),
 :root[data-theme="win95"] button[data-disclosure]:focus:has(~ [data-focus-label]) {
   outline: none;
 }
 
 :root[data-theme="win95"] :focus > [data-focus-label],
 :root[data-theme="win95"] [data-tree] button:focus ~ * > [data-focus-label],
+:root[data-theme="win95"] button[data-disclosure]:focus ~ * > [data-focus-label],
 :root[data-theme="win95"] button[data-disclosure]:focus ~ [data-focus-label] {
   outline: var(--focus-mark, var(--focus-outline));
   outline-offset: 0;
@@ -752,6 +754,11 @@
 :root[data-theme="win95"] :has(> a:focus > [data-fill]) {
   outline: var(--focus-outline);
   outline-offset: 1px;
+}
+
+/* A tile with no room for a name may be a few pixels: round it, or the dots collapse. */
+:root[data-theme="win95"] .value-treemap__tile--bare:focus {
+  outline-offset: 0px;
 }
 
 /* No mark: a text field shows its caret and a drop-down its navy value; a dialog, list or panel that
