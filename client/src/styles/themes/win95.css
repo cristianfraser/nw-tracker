@@ -859,7 +859,8 @@
 
   /* The bar's art, for the browser's own (below) and the drawn one (drawn-scrollbar.css). */
   --sbar-size: 16px;
-  --sbar-track: var(--w95-checked);
+  /* `--w95-checked` as an image: Firefox blurs that gradient into flat grey at 2x. */
+  --sbar-track: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Cpath fill='%23c0c0c0' d='M0 0h2v2H0z'/%3E%3Cpath fill='%23fff' d='M0 0h1v1H0zM1 1h1v1H1z'/%3E%3C/svg%3E");
   --sbar-face: var(--w95-face);
   --sbar-bevel: var(--w95-window);
   --sbar-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M4 9h7v-1h-1v-1h-1v-1h-1v-1h-1v1h-1v1h-1v1h-1z'/%3E%3C/svg%3E");
