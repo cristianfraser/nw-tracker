@@ -4,9 +4,11 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   DISPLAY_UNIT_LS_KEY,
   parsePreferenceStorageChange,
@@ -41,7 +43,14 @@ import {
   readInitialDecimalSeparator,
   type DecimalSeparator,
 } from "../numberFormatPreference";
-import { persistAppTheme, readInitialAppTheme, setThemeAttribute, type AppTheme } from "../themePreference";
+import {
+  loadThemeFonts,
+  persistAppTheme,
+  readInitialAppTheme,
+  setThemeAttribute,
+  themeFontsReady,
+  type AppTheme,
+} from "../themePreference";
 import { isDisplayUnitCode, type DisplayUnit } from "../queries/keys";
 import { sweepRetiredStorage } from "../queries/retiredStorage";
 
@@ -120,11 +129,25 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     setLanguageState(l);
   }, []);
 
+  const askedTheme = useRef(appTheme);
   const applyAppTheme = useCallback((t: AppTheme) => {
-    // Before React re-renders: a child's layout effect that reads a CSS colour (Pill, the value
-    // map) runs before any effect of this provider.
-    setThemeAttribute(t);
-    setAppThemeState(t);
+    askedTheme.current = t;
+    // Rendered in the task that sets the attribute (a click, another tab's write, the fonts
+    // arriving): a later render would let a frame show the new styles over the old drawings.
+    const apply = () =>
+      flushSync(() => {
+        // Before React re-renders: a child's layout effect that reads a CSS colour (Pill, the
+        // value map) runs before any effect of this provider.
+        setThemeAttribute(t);
+        setAppThemeState(t);
+      });
+    if (themeFontsReady(t)) {
+      apply();
+      return;
+    }
+    void loadThemeFonts(t).then(() => {
+      if (askedTheme.current === t) apply();
+    });
   }, []);
 
   const setDisplayUnit = useCallback((u: DisplayUnit) => {

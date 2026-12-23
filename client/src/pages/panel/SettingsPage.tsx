@@ -13,6 +13,7 @@ import { TaxResidencySection } from "../../components/panel/TaxResidencySection"
 import { ClocksSettingsSection } from "../../components/panel/ClocksSettingsSection";
 import { DEMO_EDITS_LIMITED } from "../../demoEdits";
 import { Tooltip } from "../../components/ui/Tooltip";
+import { useWarmThemeFonts } from "../../useWarmThemeFonts";
 import styles from "./SettingsPage.module.css";
 
 const STYLE_SHORT_KEY: Record<ChartStyle, string> = {
@@ -106,6 +107,7 @@ export function SettingsPage() {
     { value: "both", label: t("panelSettings.display.changeDisplayBoth"), name: t("panelSettings.display.changeDisplayBoth") },
   ];
   const [previewOpen, setPreviewOpen] = useState(false);
+  const warmThemeFonts = useWarmThemeFonts();
   // A theme with one chart style has nothing to pick: the setting is left out.
   const chartStyles = chartStylesOfTheme(appTheme);
 
@@ -133,6 +135,7 @@ export function SettingsPage() {
                   className={appTheme === theme ? "is-on" : undefined}
                   aria-pressed={appTheme === theme}
                   onClick={() => setAppTheme(theme)}
+                  {...warmThemeFonts}
                 >
                   {t(`panelSettings.display.themes.${theme}`)}
                 </button>
