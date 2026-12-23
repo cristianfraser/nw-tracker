@@ -63,6 +63,7 @@ export function Tooltip({
   placement = "top",
   delay = TOOLTIP_DELAY_MS,
   focusable: makeFocusable = true,
+  repeatsTrigger = false,
   className,
 }: {
   content: ReactNode;
@@ -75,6 +76,11 @@ export function Tooltip({
    * whose own label must then say what the tooltip says. Hover and tap still open it.
    */
   focusable?: boolean;
+  /**
+   * true: the trigger already holds the content (visually hidden), so the box only shows it: it
+   * names nothing and is hidden from a screen reader, which would read the text twice.
+   */
+  repeatsTrigger?: boolean;
   className?: string;
 }) {
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -122,7 +128,7 @@ export function Tooltip({
   const trigger = cloneElement(children, {
     ref: setRef,
     ...(focusable || !makeFocusable ? {} : { tabIndex: 0 }),
-    "aria-describedby": cn(own["aria-describedby"], open && id) || undefined,
+    "aria-describedby": cn(own["aria-describedby"], open && !repeatsTrigger && id) || undefined,
     onPointerEnter: (e: PointerEvent<HTMLElement>) => {
       own.onPointerEnter?.(e);
       if (e.pointerType === "mouse") schedule(true);
@@ -185,7 +191,7 @@ export function Tooltip({
           <div
             ref={boxRef}
             id={id}
-            role="tooltip"
+            {...(repeatsTrigger ? { "aria-hidden": true } : { role: "tooltip" })}
             className={styles.body}
             onPointerEnter={(e) => {
               if (e.pointerType === "mouse") cancel();

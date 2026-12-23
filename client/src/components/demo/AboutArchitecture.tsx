@@ -125,10 +125,10 @@ function Part({
   const showAll = useContext(ShowDescriptionsContext);
   const name = t(`demo.about.arch.${k}.name`);
   const desc = t(`demo.about.arch.${k}.desc`);
-  // Names only: the description is the app's tooltip, and stays in the box off screen for a screen
-  // reader. With «Show descriptions» it is inline, no tooltip.
+  // Names only: the description is the app's tooltip on screen, and stays in the box, off screen,
+  // as the one copy a screen reader reads. With «Show descriptions» it is inline, no tooltip.
   return (
-    <Tooltip content={showAll ? null : desc}>
+    <Tooltip content={showAll ? null : desc} repeatsTrigger>
       <Tag className={cn(styles.part, node && styles.partFlow, className)} tabIndex={0} data-node={node}>
         <b>{name}</b>
         <span className={showAll ? styles.desc : "visually-hidden"}>{desc}</span>
