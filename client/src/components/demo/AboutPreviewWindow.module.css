@@ -44,6 +44,10 @@
   place-items: center;
   width: var(--close-w);
   height: var(--close-h);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   background: var(--control-bg);
   box-shadow: var(--control-shadow);
   color: var(--control-text);
@@ -56,7 +60,37 @@
 .button svg {
   width: 9px;
   height: 9px;
+  overflow: visible;
   fill: currentcolor;
+}
+
+/* Maximize, the one that works: held, its bevel sinks and the glyph moves with it. */
+button.button {
+  cursor: pointer;
+}
+
+button.button:active {
+  background: var(--control-bg);
+  box-shadow: var(--control-shadow-pressed);
+}
+
+button.button:active svg {
+  translate: 1px 1px;
+}
+
+/* The focus mark inside the bevel, clear of the glyph. */
+button.button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Disabled, as Windows 95 embosses it: a grey glyph over a white copy one pixel down and right. */
+.disabled {
+  color: var(--text-disabled);
+  cursor: default;
+}
+
+.disabled svg {
+  filter: drop-shadow(1px 1px 0 var(--field-bg));
 }
 
 /* The sunken field: white until the dashboard is in it. */
