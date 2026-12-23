@@ -85,11 +85,24 @@
 .title {
   margin: 0;
   font-size: var(--font-size-215);
-  font-family: "DM Sans", "DM Sans Display Fallback", system-ui, sans-serif;
-  font-weight: 650;
-  letter-spacing: -0.028em;
-  line-height: 1.1;
+  font-family: var(--about-title-font, "DM Sans", "DM Sans Display Fallback", system-ui, sans-serif);
+  font-weight: var(--about-title-weight, 650);
+  letter-spacing: var(--about-title-tracking, -0.028em);
+  line-height: var(--about-title-leading, 1.1);
   color: var(--text);
+}
+
+/* The app's name as the theme's logo (`--brand-in-heading: logo`), its own baseline on the text's. */
+.titleLogo {
+  display: inline-block;
+  width: var(--brand-w);
+  height: var(--brand-h);
+  overflow: hidden;
+  background: var(--brand-logo);
+  image-rendering: var(--brand-rendering, auto);
+  color: var(--brand-text);
+  white-space: nowrap;
+  vertical-align: calc(-1 * var(--brand-descent));
 }
 
 .lead {

@@ -45,7 +45,7 @@
     "about": {
       "tryTheme": "¡Prueba también el tema {{theme}}!",
       "navLabel": "Acerca de",
-      "title": "Bienvenido a NW Tracker",
+      "title": "Bienvenido a <brand>NW Tracker</brand>",
       "lead": "Un tracker automatizado de patrimonio y gastos, conectado a sus fuentes.",
       "why": "Durante años llevé mi patrimonio y mis gastos en una planilla personal, y hace tiempo quería automatizarla. Este proyecto hace eso: inicia sesión en mis bancos, tarjetas, corredoras y fondos de pensiones, lee los documentos que llegan por correo y valoriza cada cuenta a diario a precios de mercado. Ya no escribo nada a mano.",
       "openDashboard": "Abrir el dashboard",

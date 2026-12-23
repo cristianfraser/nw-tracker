@@ -103,8 +103,8 @@
         "es": "Acerca de"
       },
       "title": {
-        "en": "Welcome to NW Tracker",
-        "es": "Bienvenido a NW Tracker"
+        "en": "Welcome to <brand>NW Tracker</brand>",
+        "es": "Bienvenido a <brand>NW Tracker</brand>"
       },
       "lead": {
         "en": "An automated net-worth and expense tracker, connected to its sources.",

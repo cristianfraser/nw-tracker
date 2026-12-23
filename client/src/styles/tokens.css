@@ -296,7 +296,8 @@
  *               --unread-bg (white figures on it) --due-soon (the dashboard's due dot)
  *               --sidebar-item-active-shadow
  *   brand       --brand-logo (a background) --brand-w --brand-h --brand-rendering --brand-text (`transparent`
- *               under a logo: the name stays for a screen reader)
+ *               under a logo: the name stays for a screen reader) --brand-descent (from the logo's foot to
+ *               its lettering's baseline)
  *   ticker      --ticker-bg --ticker-text --ticker-shadow --ticker-fade (a `display`: the left fade)
  *               traits, read by code: --ticker-motion (`smooth` | `stepped`); stepped, the strip jumps
  *               --ticker-step-px every --ticker-step-ms; --ticker-drop-frame holds a step and doubles
@@ -384,6 +385,8 @@
  *   about page  (the hosted demo's `/`) traits, read by code: --about-layout (`overlay`: the preview
  *               posed and pinned behind the text | `window`: opaque panes, the text beside a window
  *               with the dashboard framed at a phone's width, nothing moving) --icon-set (`line` | `pixel`: its feature icons, `assets/win95/icons/`)
+ *               --brand-in-heading (`text` | `logo`: the app's name in the title as the brand logo);
+ *               its title's type: --about-title-font / -weight / -tracking / -leading
  *   dialogs     traits, read by code (`modalBehaviour.ts`), of a `ModalDrawer` with a title:
  *               --modal-outside-click (`close` | `flash`: a backdrop click is swallowed, the title
  *               bar blinks to --overlay-title-bg-inactive and the backdrop turns once, for one

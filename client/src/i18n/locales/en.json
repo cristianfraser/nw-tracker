@@ -45,7 +45,7 @@
     "about": {
       "tryTheme": "Check out the {{theme}} theme too!",
       "navLabel": "About",
-      "title": "Welcome to NW Tracker",
+      "title": "Welcome to <brand>NW Tracker</brand>",
       "lead": "An automated net-worth and expense tracker, connected to its sources.",
       "why": "For years I kept my net worth and expenses in a personal spreadsheet, and I had wanted to automate it for a while. This project does that: it signs in to my banks, cards, brokers and pension funds, reads the statements that arrive by mail, and values each account daily at market prices. I no longer type anything in.",
       "openDashboard": "Open the dashboard",
