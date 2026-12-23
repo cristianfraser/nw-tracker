@@ -2,9 +2,8 @@
    grid; the dashboard frame (`.page-grid.page-root`) keeps the content's full width in both modes,
    so the dashboard lays out exactly as on /dashboard — the About view only transforms it. */
 /* The About page's own quiet tones, shared with its features band and diagram: hairlines, soft
-   fills, a second text grey. A theme scope (the offer of another theme) takes its own. */
-.host,
-:global([data-theme-scope]) {
+   fills, a second text grey. */
+.host {
   --about-line: rgb(255 255 255 / 8%);
   --about-line-strong: rgb(255 255 255 / 13%);
   --about-fill: rgb(255 255 255 / 4%);
@@ -190,17 +189,6 @@
   align-self: flex-start;
   font-family: inherit;
   cursor: pointer;
-}
-
-/* The offer of the default theme on a light page brings that theme's own surface, under the fill;
-   its hover keeps the text and only picks out the edge. */
-:global([data-theme-scope="default"]) .tryTheme {
-  background: linear-gradient(var(--about-fill), var(--about-fill)), var(--bg);
-}
-
-:global([data-theme-scope="default"]) .tryTheme:hover {
-  color: var(--about-text-2);
-  border-color: var(--muted);
 }
 
 /* The author's own paragraph, signed with a name. */
@@ -749,8 +737,7 @@
    out but out of sight. Nothing is posed, dimmed or see-through (DemoHomePage holds the move still).
    Animations take no time rather than being removed: a removed one starts again from its first frame
    when the theme changes back (the preview sank, faded and rose again). */
-.host[data-about="window"],
-:global([data-theme-scope="win95"][data-theme-scope]) {
+.host[data-about="window"] {
   --about-line: var(--sunken-line);
   --about-line-strong: var(--sunken-line);
   --about-fill: var(--card-bg);
@@ -798,8 +785,7 @@
 }
 
 .host[data-about="window"] .cta,
-.host[data-about="window"] .ghost:not(:where(:global([data-theme-scope="default"]) *)),
-:global([data-theme-scope="win95"][data-theme-scope]) .ghost {
+.host[data-about="window"] .ghost {
   order: 0;
   position: static;
   align-self: flex-start;
@@ -812,8 +798,7 @@
   font-size: var(--font-size-ui);
 }
 
-.host[data-about="window"] :is(.cta, .ghost:not(:where(:global([data-theme-scope="default"]) *))):active,
-:global([data-theme-scope="win95"][data-theme-scope]) .ghost:active {
+.host[data-about="window"] :is(.cta, .ghost):active {
   box-shadow: var(--control-shadow-pressed);
 }
 
