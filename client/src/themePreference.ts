@@ -29,7 +29,7 @@ export const APP_THEME_FONTS: Record<AppTheme, readonly string[]> = {
 };
 
 /** A face split by `unicode-range` loads the parts this text needs: letters, figures, accents, signs. */
-const FONT_SAMPLE = "Aa0123 ñé<>\"'.,·—$%";
+const FONT_SAMPLE = "Aa0123 ñé<>\"'.,·—$%"; // convention-ok: sample glyphs for document.fonts, never shown
 /** A theme switch waits this long for its faces at most: a font that fails never blocks it. */
 const THEME_FONT_WAIT_MS = 150;
 
