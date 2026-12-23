@@ -8,7 +8,7 @@
 import { useEffect, type RefObject } from "react";
 import { hashKey, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "./queries/keys";
-import { forgetDialogOpening, playUiSound, playUiSoundOncePerSession, prepareUiSounds, restUiSounds, uiSoundsAsked, unlockUiSounds, useUiSoundScheme } from "./uiSounds";
+import { forgetDialogOpening, playUiSound, playUiSoundOncePerSession, prepareUiSounds, restUiSounds, uiSoundClaims, uiSoundInput, unlockUiSounds, useUiSoundScheme } from "./uiSounds";
 import type { UiSoundEvent } from "./uiSoundPatches";
 
 /** Whether following `href` from `current` stays on the same page (a `#section` of it included). */
@@ -62,6 +62,29 @@ export function isButtonPress(el: { matches: (selectors: string) => boolean }): 
   return el.matches(BUTTONS) && !el.matches(":disabled, [aria-disabled=true]");
 }
 
+type Pressable = { getAttribute: (name: string) => string | null; matches: (selectors: string) => boolean };
+
+/**
+ * A checkbox or a switch, and what it becomes: read as its click arrives, when a checkbox already
+ * carries the new state and `aria-checked` still the old one. A radio is a choice, not a switch.
+ */
+export function checkSound(el: Pressable & { checked?: boolean }): "toggle-on" | "toggle-off" | null {
+  if (el.matches(":disabled, [aria-disabled=true]")) return null;
+  if (el.matches("input[type=checkbox]")) return el.checked ? "toggle-on" : "toggle-off";
+  if (!el.matches("[role=switch], [role=checkbox]")) return null;
+  return el.getAttribute("aria-checked") === "true" ? "toggle-off" : "toggle-on";
+}
+
+/**
+ * What a press on an `aria-pressed` button was, told by what changed: another of its row changing,
+ * or a press on the one already chosen, is a segmented choice (a button's click); otherwise it is a
+ * toggle, going the other way than it stood.
+ */
+export function pressedSound(was: boolean, is: boolean, another: { changed: boolean; exists: boolean }): "button-press" | "toggle-on" | "toggle-off" {
+  if (another.changed || (another.exists && was && is)) return "button-press";
+  return was ? "toggle-off" : "toggle-on";
+}
+
 /** A link is heard on the press only for a plain primary press: with a key held it does something else. */
 export function isPlainPress(e: { button: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }): boolean {
   return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
@@ -90,16 +113,27 @@ export function installUiSoundListeners(queryClient: QueryClient): () => void {
    * asked for.
    */
   const act = (el: Element) => {
-    const toggles = expanderSound(el);
+    const toggles = expanderSound(el) ?? checkSound(el as HTMLInputElement);
     if (toggles) {
       playUiSound(toggles, { gesture: true });
       return;
     }
     if (!isButtonPress(el)) return;
-    const before = uiSoundsAsked();
+    const before = uiSoundClaims();
+    const was = el.getAttribute("aria-pressed");
+    const row = was === null ? [] : [...(el.parentElement?.children ?? [])].filter((other) => other !== el && other.hasAttribute("aria-pressed"));
+    const stood = row.map((other) => other.getAttribute("aria-pressed"));
     const timer = window.setTimeout(() => {
       timers.delete(timer);
-      if (uiSoundsAsked() === before) playUiSound("button-press", { gesture: true });
+      if (uiSoundClaims() !== before) return;
+      const sound =
+        was === null
+          ? "button-press"
+          : pressedSound(was === "true", el.getAttribute("aria-pressed") === "true", {
+              changed: row.some((other, i) => other.getAttribute("aria-pressed") !== stood[i]),
+              exists: row.length > 0,
+            });
+      playUiSound(sound, { gesture: true });
     });
     timers.add(timer);
   };
@@ -123,6 +157,7 @@ export function installUiSoundListeners(queryClient: QueryClient): () => void {
   document.addEventListener(
     "pointerdown",
     (e) => {
+      uiSoundInput();
       forgetDialogOpening();
       byKey = false;
       repeating = false;
@@ -159,6 +194,7 @@ export function installUiSoundListeners(queryClient: QueryClient): () => void {
     "keydown",
     (e) => {
       if (MODIFIER_KEYS.has(e.key)) return;
+      uiSoundInput();
       forgetDialogOpening();
       byKey = true;
       repeating = e.repeat;

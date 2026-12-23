@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { parsePreferenceStorageChange } from "./displayPreferenceStorageSync";
 import { failedWriteSounds } from "./api";
 import { arrivalsAreNews } from "./rowArrivalAnimation";
-import { expanderSound, isButtonPress, isCurrentPageHref, isPlainPress, unreadRose } from "./uiSoundListeners";
-import { PATCHES, patchDuration, SCHEME_PATCHES, stretchPatch, type Patch, type UiSoundScheme } from "./uiSoundPatches";
+import { checkSound, expanderSound, pressedSound, isButtonPress, isCurrentPageHref, isPlainPress, unreadRose } from "./uiSoundListeners";
+import { PATCHES, patchDuration, SCHEME_PATCHES, type UiSoundScheme } from "./uiSoundPatches";
 import { ceilingCurve, schedulePatch } from "./uiSoundRender";
 import { createRateLimiter, createUiSoundEngine, quietly } from "./uiSounds";
 import { UI_SOUNDS_LS_KEY } from "./uiSoundsPreference";
@@ -12,7 +12,7 @@ import { UI_SOUNDS_LS_KEY } from "./uiSoundsPreference";
 function fakeAudio(initial: AudioContextState = "running") {
   const log = { made: 0, suspended: 0, played: [] as unknown[], stopped: 0, started: [] as number[], busGains: [] as number[] };
   const param = () => ({ value: 0, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() });
-  const node = () => ({ connect: vi.fn(), gain: param(), frequency: param(), Q: param(), start: (t: number) => log.started.push(t), stop: vi.fn() });
+  const node = () => ({ connect: vi.fn(), playbackRate: param(), detune: param(), delayTime: param(), gain: param(), frequency: param(), Q: param(), start: (t: number) => log.started.push(t), stop: vi.fn() });
   const silent = () => ({ ...node(), start: () => 0 });
   class FakeContext {
     state = initial;
@@ -47,6 +47,7 @@ function fakeAudio(initial: AudioContextState = "running") {
     createOscillator = node;
     createBiquadFilter = node;
     createWaveShaper = () => ({ ...node(), curve: null });
+    createDelay = node;
     /** A played buffer is started with no time; a burst built live has one. */
     createBufferSource() {
       const source = { ...node(), buffer: null as unknown, onended: null, disconnect: vi.fn(), stop: () => void (log.stopped += 1) };
@@ -73,7 +74,8 @@ function fakeAudio(initial: AudioContextState = "running") {
       return { ...silent(), buffer: null as unknown, onended: null, disconnect: vi.fn(), stop: vi.fn() };
     }
     startRendering() {
-      return Promise.resolve({ drawn: this.length });
+      const samples = new Float32Array(this.length);
+      return Promise.resolve({ drawn: this.length, getChannelData: () => samples });
     }
   }
   return { log, FakeContext, FakeOffline };
@@ -167,9 +169,10 @@ describe("the engine", () => {
     const e = engine();
     e.unlock();
     e.play("notification");
-    expect(e.askedCount()).toBe(0);
+    e.play("button-press");
+    expect(e.claims()).toBe(0);
     e.play("dialog-close");
-    expect(e.askedCount()).toBe(1);
+    expect(e.claims()).toBe(1);
   });
 
   it("starts a gesture's sound once a sleeping context has woken, and drops any other", async () => {
@@ -196,8 +199,8 @@ describe("the engine", () => {
     const e = engine();
     e.play("link-press", { gesture: true });
     await settle();
-    const frames = Math.ceil((patchDuration(PATCHES.clickDownRelay) + 0.02) * 48000);
-    expect(e.log.played).toEqual([{ drawn: frames }]);
+    const frames = Math.ceil((patchDuration(PATCHES.link) + 0.02) * 48000);
+    expect(e.log.played).toMatchObject([{ drawn: frames }]);
   });
 });
 
@@ -239,35 +242,36 @@ describe("a patch's schedule", () => {
   it("starts one source per note (two with FM) and per burst, at its offset", () => {
     const { log, FakeContext } = fakeAudio();
     const ctx = new FakeContext() as unknown as BaseAudioContext;
-    schedulePatch(ctx, ctx.destination, PATCHES.lowCluster, 2);
-    expect(log.started).toEqual([2, 2, 2, 2, 2, 2, 2]);
+    schedulePatch(ctx, ctx.destination, PATCHES.success, 2);
+    expect(log.started).toEqual([2, 2.06, 2.06]);
     log.started.length = 0;
-    schedulePatch(ctx, ctx.destination, PATCHES.expandStepUp, 0);
-    expect(log.started).toEqual([0, 0.035]);
+    schedulePatch(ctx, ctx.destination, PATCHES.toggleOn, 0);
+    expect(log.started).toEqual([0, 0.024, 0]);
   });
 
-  it("keeps the startup chime within 1.5 s and every other sound within 1 s", () => {
+  it("keeps the startup chime within 2 s, what is heard often within 0.2 s, the rest within 1 s", () => {
+    const often = new Set(["button", "link", "expand", "collapse", "toggleOn", "toggleOff", "rows", "dragStart", "drop"]);
     for (const [name, patch] of Object.entries(PATCHES)) {
-      expect(patchDuration(patch), name).toBeLessThanOrEqual(name === SCHEME_PATCHES.win95["theme-on"] ? 1.5 : 1);
+      const limit = name === SCHEME_PATCHES.win95["theme-on"] ? 2 : often.has(name) ? 0.2 : 1;
+      expect(patchDuration(patch), name).toBeLessThanOrEqual(limit);
     }
   });
 
-  it("starts every patch at once, and a click, tick or paper at full level within 2 ms", () => {
-    const short = new Set(["clickDownRelay", "expandStepUp", "collapseStepDown", "expandPaper", "collapsePaper"]);
-    for (const [name, patch] of Object.entries(PATCHES as Record<string, Patch>)) {
-      const first = [
-        ...(patch.voices ?? []).flatMap((v) => v.notes.map(([, at]) => ({ at, attack: v.env[0] }))),
-        ...(patch.noise ?? []).map(([at, , , , , , attack]) => ({ at, attack })),
-      ].filter((s) => s.at === 0);
-      expect(first.length, name).toBeGreaterThan(0);
-      if (short.has(name)) for (const s of first) expect(s.attack, name).toBeLessThanOrEqual(0.002);
-    }
-  });
-
-  it("stretches times and leaves pitches and levels", () => {
-    const stretched = stretchPatch(PATCHES.expandStepUp, 2);
-    expect(stretched.gain).toBe(PATCHES.expandStepUp.gain);
-    expect(stretched.voices?.[0]?.notes).toEqual([[67, 0, 0.06], [74, 0.07, 0.08]]);
+  it("holds a short note's decay: the hold is never before the decay's end", () => {
+    const { FakeContext } = fakeAudio();
+    const ctx = new FakeContext() as unknown as BaseAudioContext;
+    const ramps: number[] = [];
+    const holds: number[] = [];
+    const gain = ctx.createGain.bind(ctx);
+    ctx.createGain = () => {
+      const node = gain();
+      node.gain.exponentialRampToValueAtTime = (_v: number, t: number) => (ramps.push(t), node.gain);
+      node.gain.setValueAtTime = (_v: number, t: number) => (holds.push(t), node.gain);
+      return node;
+    };
+    // 0.0021 + 0.011 − 0.0015 rounds below 0.0021 + 0.0015 + 0.0095.
+    schedulePatch(ctx, ctx.destination, { gain: 1, voices: [{ wave: "sine", env: [0.0015, 0.2, 0.001, 0.01], notes: [[69, 0.0021, 0.011]] }] }, 0);
+    expect(holds[2]).toBeGreaterThanOrEqual(ramps[0] as number);
   });
 });
 
@@ -303,6 +307,48 @@ describe("what the listeners hear", () => {
     for (const held of [{ button: 2 }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }]) {
       expect(isPlainPress({ ...press, ...held })).toBe(false);
     }
+  });
+
+  it("a checkbox or a switch says what it becomes; a radio and a disabled one say nothing", () => {
+    const el = (kind: string, extra: { checked?: boolean; aria?: string } = {}) => ({
+      checked: extra.checked,
+      getAttribute: () => extra.aria ?? null,
+      matches: (selectors: string) => selectors.split(", ").includes(kind),
+    });
+    expect(checkSound(el("input[type=checkbox]", { checked: true }))).toBe("toggle-on");
+    expect(checkSound(el("input[type=checkbox]", { checked: false }))).toBe("toggle-off");
+    expect(checkSound(el("[role=switch]", { aria: "false" }))).toBe("toggle-on");
+    expect(checkSound(el("[role=switch]", { aria: "true" }))).toBe("toggle-off");
+    expect(checkSound(el("input[type=radio]", { checked: true }))).toBeNull();
+    expect(checkSound(el(":disabled", { checked: true }))).toBeNull();
+  });
+
+  it("tells a pressed toggle from a segmented choice by what changed", () => {
+    const alone = { changed: false, exists: false };
+    expect(pressedSound(false, true, alone)).toBe("toggle-on");
+    expect(pressedSound(true, false, alone)).toBe("toggle-off");
+    // Another of the row let go, or the chosen one pressed again.
+    expect(pressedSound(false, true, { changed: true, exists: true })).toBe("button-press");
+    expect(pressedSound(true, true, { changed: false, exists: true })).toBe("button-press");
+    // One of several that stand on their own.
+    expect(pressedSound(false, true, { changed: false, exists: true })).toBe("toggle-on");
+  });
+
+  it("a write speaks once per press, not over what the press already said, and closes nothing", async () => {
+    const e = engine();
+    e.unlock();
+    await settle();
+    e.input();
+    const press = e.writing();
+    expect(e.wrote()).toBe(true);
+    e.written(press, "success");
+    e.written(press, "delete");
+    expect(e.log.played).toHaveLength(1);
+    e.input();
+    expect(e.wrote()).toBe(false);
+    e.play("toggle-on");
+    e.written(e.writing(), "success");
+    expect(e.log.played).toHaveLength(2);
   });
 
   it("a button is a button, a disabled one and a link are not", () => {

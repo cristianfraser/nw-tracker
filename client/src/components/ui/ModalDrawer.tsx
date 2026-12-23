@@ -15,7 +15,7 @@ import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 import { prefersReducedMotion } from "../../reducedMotion";
 import { mayFlashBackdrop, TITLE_FLASH_BLINKS, TITLE_FLASH_MS, useModalBehaviour } from "./modalBehaviour";
 import { useTitleDrag, type DragHandlers } from "./useTitleDrag";
-import { playDialogOpened, playUiSound } from "../../uiSounds";
+import { playDialogClosedByApp, playDialogOpened, playUiSound } from "../../uiSounds";
 
 export type ModalTitleNav = {
   /** Go to the older period; null = already at oldest (button disabled). */
@@ -107,17 +107,18 @@ export function ModalDrawer(props: ModalDrawerProps) {
 
   /** One closing sound per opening, whichever path closes it. */
   const closeHeard = useRef(false);
-  const hearClose = useCallback(() => {
+  const hearClose = useCallback((byUser = false) => {
     if (closeHeard.current) return;
     closeHeard.current = true;
-    playUiSound("dialog-close");
+    if (byUser) playUiSound("dialog-close");
+    else playDialogClosedByApp();
   }, []);
   // The ×, Escape, the backdrop and the title's link: heard here, in the input's own handler
   // (the `close` event comes a task later).
   const dismiss = () => {
     const el = ref.current;
     if (!el?.open) return;
-    hearClose();
+    hearClose(true);
     el.close();
   };
 

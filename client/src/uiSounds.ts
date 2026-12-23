@@ -6,7 +6,7 @@
  * document is silent. The listeners are in `uiSoundListeners.ts`.
  */
 import { oneOf, themeStore } from "./themeTraits";
-import { PATCHES, SCHEME_PATCHES, UI_SOUND_SCHEMES, type PatchName, type UiSoundEvent, type UiSoundScheme } from "./uiSoundPatches";
+import { PATCHES, SCHEME_PATCHES, UI_SOUND_SCHEMES, type Patch, type PatchName, type UiSoundEvent, type UiSoundScheme } from "./uiSoundPatches";
 import { ceilingCurve, drawPatch } from "./uiSoundRender";
 import { readInitialUiSounds } from "./uiSoundsPreference";
 
@@ -22,7 +22,7 @@ const ERROR_GAP_MS = 500;
  */
 const UNASKED: ReadonlySet<UiSoundEvent> = new Set(["rows-arrived", "notification", "error"]);
 /** The long ones start again instead of piling up. */
-const RESTARTS: ReadonlySet<UiSoundEvent> = new Set(["dialog-refused", "error", "theme-on"]);
+const RESTARTS: ReadonlySet<UiSoundEvent> = new Set(["dialog-refused", "error", "theme-on", "notification", "success", "delete"]);
 /**
  * A gesture's sound still waiting for the context after this is dropped: a press answered late is
  * noise. The greeting of a theme switch may take its time (a cold context on a busy machine).
@@ -65,7 +65,12 @@ export function createUiSoundEngine(host: UiSoundHost) {
   /** Each patch drawn once, ahead of its use. */
   const drawn = new Map<PatchName, { buffer: AudioBuffer | null; done: Promise<AudioBuffer> }>();
   const ringing = new Map<UiSoundEvent, AudioBufferSourceNode>();
-  let asked = 0;
+  /** Sounds input has asked for, and dialogs about to say theirs: a plain button's click yields. */
+  let claims = 0;
+  /** Presses of pointer or key so far; the last one that was heard, and the last that wrote. */
+  let presses = 0;
+  let heardPress = -1;
+  let writePress = -1;
   const activeScheme = () => {
     const scheme = host.scheme();
     return scheme === "none" || !host.enabled() || host.framed() ? null : scheme;
@@ -112,11 +117,20 @@ export function createUiSoundEngine(host: UiSoundHost) {
    * hands a source and its automation to the audio thread only when the task ends, so a press
    * followed by a long render (a page, a dialog) asked for a time already passed, and was not heard.
    */
-  function start({ ctx, master }: { ctx: AudioContext; master: GainNode }, event: UiSoundEvent, buffer: AudioBuffer): void {
+  function start({ ctx, master }: { ctx: AudioContext; master: GainNode }, patch: Patch, event: UiSoundEvent, buffer: AudioBuffer): void {
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    source.connect(master);
-    source.onended = () => source.disconnect();
+    const [cents, db] = patch.vary ?? [0, 0];
+    const either = () => Math.random() * 2 - 1;
+    source.playbackRate.value = Math.pow(2, (either() * cents) / 1200);
+    const level = ctx.createGain();
+    level.gain.value = Math.pow(10, (either() * db) / 20);
+    source.connect(level);
+    level.connect(master);
+    source.onended = () => {
+      source.disconnect();
+      level.disconnect();
+    };
     if (RESTARTS.has(event)) {
       ringing.get(event)?.stop();
       ringing.set(event, source);
@@ -127,10 +141,11 @@ export function createUiSoundEngine(host: UiSoundHost) {
   function emit(ready: { ctx: AudioContext; master: GainNode }, event: UiSoundEvent): boolean {
     const scheme = activeScheme();
     if (!scheme || host.hidden() || !allow(event, host.now())) return false;
-    const { buffer, done } = drawing(SCHEME_PATCHES[scheme][event]);
+    const name = SCHEME_PATCHES[scheme][event];
+    const { buffer, done } = drawing(name);
     // The first moments of a theme with sounds: as soon as it is drawn.
-    if (buffer) start(ready, event, buffer);
-    else void done.then((made) => quietly(() => start(ready, event, made), undefined, event));
+    if (buffer) start(ready, PATCHES[name], event, buffer);
+    else void done.then((made) => quietly(() => start(ready, PATCHES[name], event, made), undefined, event));
     return true;
   }
 
@@ -142,7 +157,11 @@ export function createUiSoundEngine(host: UiSoundHost) {
     if (!activeScheme() || host.hidden()) return false;
     const ready = gesture ? unlock() : context;
     if (!ready) return false;
-    if (!UNASKED.has(event)) asked += 1;
+    if (!UNASKED.has(event)) {
+      heardPress = presses;
+      // A plain button's click is what yields, so it claims nothing from the others.
+      if (event !== "button-press") claims += 1;
+    }
     if (ready.ctx.state === "running") return emit(ready, event);
     if (!gesture) return false;
     const since = host.now();
@@ -158,10 +177,45 @@ export function createUiSoundEngine(host: UiSoundHost) {
     if (context && !activeScheme()) void context.ctx.suspend();
   }
 
-  /** How many sounds input has asked for: a plain button's click yields to one asked meanwhile. */
-  const askedCount = () => asked;
+  /** A press of pointer or key: what sounds from now on answers it. */
+  function input(): void {
+    presses += 1;
+  }
 
-  return { prepare, unlock: () => void unlock(), play, rest, askedCount };
+  /** Something is about to be said for this press: its plain click yields. */
+  function claim(): void {
+    claims += 1;
+  }
+
+  /**
+   * A write the user's press started. It speaks when it resolves (`written`, or the failure's
+   * sound), so the press's click yields and a dialog closing on it says nothing.
+   */
+  function writing(): number {
+    claim();
+    writePress = presses;
+    return presses;
+  }
+
+  /** It worked: said once per press, and not over what that press already said. */
+  function written(press: number, event: "success" | "delete"): void {
+    if (heardPress === press) return;
+    if (play(event)) heardPress = press;
+  }
+
+  return {
+    prepare,
+    unlock: () => void unlock(),
+    play,
+    rest,
+    input,
+    claim,
+    claims: () => claims,
+    writing,
+    written,
+    /** Whether the last press wrote something. */
+    wrote: () => writePress === presses,
+  };
 }
 
 const readScheme = themeStore((get) => oneOf("--ui-sounds", get("--ui-sounds"), UI_SOUND_SCHEMES));
@@ -197,7 +251,10 @@ export const unlockUiSounds = (): void => quietly(engine.unlock, undefined);
 export const restUiSounds = (): void => quietly(engine.rest, undefined);
 export const playUiSound: typeof engine.play = (event, options) => quietly(() => engine.play(event, options), false, event);
 export const prepareUiSounds = (): void => quietly(engine.prepare, undefined, "drawing the patches");
-export const uiSoundsAsked = engine.askedCount;
+export const uiSoundInput = engine.input;
+export const uiSoundClaims = engine.claims;
+export const uiSoundWriting = engine.writing;
+export const uiSoundWritten = (press: number, event: "success" | "delete"): void => quietly(() => engine.written(press, event), undefined, event);
 
 /**
  * A dialog's opening, said by the click that asks for it: for a page heavy enough that rendering
@@ -215,6 +272,17 @@ export function playDialogOpened(): void {
 /** The next input: a click that opened nothing leaves nothing behind. */
 export function forgetDialogOpening(): void {
   openingHeard = false;
+}
+
+/**
+ * A dialog closed by its parent: after a Save or a Cancel, or by itself. It says so a task later,
+ * once it is known whether the press also wrote something, which then speaks instead.
+ */
+export function playDialogClosedByApp(): void {
+  engine.claim();
+  window.setTimeout(() => {
+    if (!engine.wrote()) playUiSound("dialog-close");
+  });
 }
 
 /**
