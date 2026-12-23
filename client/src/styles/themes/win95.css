@@ -1065,10 +1065,18 @@
   --sbar-right-disabled: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath fill='%23fff' transform='translate(1 1)' d='M6 4v7h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1z'/%3E%3Cpath fill='%23808080' d='M6 4v7h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1z'/%3E%3C/svg%3E");
 }
 
-/* Not under an open dialog, whose scroll lock this would undo (ModalDrawer.module.css). */
-:root[data-theme="win95"]:not(:has(dialog:modal)),
 :root[data-theme="win95"] textarea {
   overflow-y: scroll;
+}
+
+/* The page's, except on iOS (the only one with `-webkit-touch-callout`): it draws its overlay bar
+   anyway, and WebKit there scrolls the page to its top whenever the root's `overflow-y` becomes
+   `scroll`, as it does when a popover's or a dialog's scroll lock is released. Not under an open
+   dialog, whose lock this would undo (ModalDrawer.module.css). */
+@supports not (-webkit-touch-callout: none) {
+  :root[data-theme="win95"]:not(:has(dialog:modal)) {
+    overflow-y: scroll;
+  }
 }
 
 :root[data-theme="win95"] ::-webkit-scrollbar,
