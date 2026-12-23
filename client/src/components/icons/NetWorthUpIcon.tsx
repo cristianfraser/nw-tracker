@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { iconSvgProps, type IconProps } from "./iconProps";
+import { themedIcon } from "./themedIcon";
 
 const TREND = "M5.7 12.4 8.2 9.9l.8 1 3.3-3.3";
 const TREND_HEAD = "M10.3 7.6h2v2";
@@ -8,7 +9,9 @@ const TREND_HEAD = "M10.3 7.6h2v2";
  * A peso sign with a rising line (after Lucide «trending-up») as a badge on its bottom right: the
  * change in net worth. The mask cuts the peso sign back around the badge, so the two never touch.
  */
-export function NetWorthUpIcon(props: IconProps) {
+export const NetWorthUpIcon = themedIcon(NetWorthUpLine, "netWorthUp");
+
+function NetWorthUpLine(props: IconProps) {
   const maskId = useId();
   return (
     <svg {...iconSvgProps(props, 14)}>

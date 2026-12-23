@@ -1,7 +1,10 @@
 import { iconSvgProps, type IconProps } from "./iconProps";
+import { themedIcon } from "./themedIcon";
 
 /** A line going up: the change in investments. Lucide «trending-up». */
-export function TrendingUpIcon(props: IconProps) {
+export const TrendingUpIcon = themedIcon(TrendingUpLine, "trendingUp");
+
+function TrendingUpLine(props: IconProps) {
   return (
     <svg {...iconSvgProps(props)}>
       <path d="M16 7h6v6" />

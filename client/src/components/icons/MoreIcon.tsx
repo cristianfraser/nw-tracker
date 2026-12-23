@@ -1,7 +1,10 @@
 import { iconSvgProps, type IconProps } from "./iconProps";
+import { themedIcon } from "./themedIcon";
 
 /** Three horizontal dots: more actions. Lucide «more-horizontal». */
-export function MoreIcon(props: IconProps) {
+export const MoreIcon = themedIcon(MoreLine, "more");
+
+function MoreLine(props: IconProps) {
   return (
     <svg {...iconSvgProps(props)}>
       <circle cx="12" cy="12" r="1" />

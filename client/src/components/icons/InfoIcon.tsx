@@ -1,7 +1,10 @@
 import { iconSvgProps, type IconProps } from "./iconProps";
+import { themedIcon } from "./themedIcon";
 
 /** An «i» in a circle: more detail on hover / tap. Lucide «info». */
-export function InfoIcon(props: IconProps) {
+export const InfoIcon = themedIcon(InfoLine, "info");
+
+function InfoLine(props: IconProps) {
   return (
     <svg {...iconSvgProps(props)}>
       <circle cx="12" cy="12" r="10" />

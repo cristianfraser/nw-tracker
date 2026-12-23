@@ -89,3 +89,9 @@ icon is never scaled down into a small slot: a small slot has its own pixel draw
 Look at a new regular icon beside `CalendarIcon`, `ArrowDownRightIcon` and `CoinsIcon`; a new
 pixel icon beside `CalendarPixelIcon` and `ArrowInPixelIcon`. The dev-only page
 `client/icons-preview/` draws every component at its real sizes.
+
+## A theme's small pixel icons
+
+Under `--icon-set: pixel` each regular icon of `components/icons/` draws `smallPixelArt.ts` instead
+(`themedIcon.tsx`): multi-colour, at 16, 13 or 9 px, centred in the line icon's box. A new regular
+icon gets a drawing there; the letters and the selected / disabled states are in that file's header.

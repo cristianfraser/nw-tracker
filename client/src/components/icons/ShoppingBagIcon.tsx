@@ -1,7 +1,10 @@
 import { iconSvgProps, type IconProps } from "./iconProps";
+import { themedIcon } from "./themedIcon";
 
 /** A shopping bag: money spent. Lucide «shopping-bag». */
-export function ShoppingBagIcon(props: IconProps) {
+export const ShoppingBagIcon = themedIcon(ShoppingBagLine, "shoppingBag");
+
+function ShoppingBagLine(props: IconProps) {
   return (
     <svg {...iconSvgProps(props)}>
       <path d="M16 10a4 4 0 0 1-8 0M3.103 6.034h17.794" />

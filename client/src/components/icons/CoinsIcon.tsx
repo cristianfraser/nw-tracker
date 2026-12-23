@@ -1,7 +1,10 @@
 import { iconSvgProps, type IconProps } from "./iconProps";
+import { themedIcon } from "./themedIcon";
 
 /** Stacks of coins: money deposited. Tabler «coins». */
-export function CoinsIcon(props: IconProps) {
+export const CoinsIcon = themedIcon(CoinsLine, "coins");
+
+function CoinsLine(props: IconProps) {
   return (
     <svg {...iconSvgProps(props)}>
       <path d="M9 14c0 1.657 2.686 3 6 3s6-1.343 6-3s-2.686-3-6-3s-6 1.343-6 3" />

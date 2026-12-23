@@ -1,7 +1,10 @@
 import { iconSvgProps, type IconProps } from "./iconProps";
+import { themedIcon } from "./themedIcon";
 
 /** A briefcase: work (a payslip's deductions). Lucide «briefcase». */
-export function BriefcaseIcon(props: IconProps) {
+export const BriefcaseIcon = themedIcon(BriefcaseLine, "briefcase");
+
+function BriefcaseLine(props: IconProps) {
   return (
     <svg {...iconSvgProps(props)}>
       <path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />

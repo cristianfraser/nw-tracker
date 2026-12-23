@@ -1,7 +1,10 @@
 import { iconSvgProps, type IconProps } from "./iconProps";
+import { themedIcon } from "./themedIcon";
 
 /** A pencil: something entered by hand. Lucide «pencil». */
-export function PencilIcon(props: IconProps) {
+export const PencilIcon = themedIcon(PencilLine, "pencil");
+
+function PencilLine(props: IconProps) {
   return (
     <svg {...iconSvgProps(props)}>
       <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4" />
