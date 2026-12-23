@@ -74,6 +74,7 @@ export type TooltipDockFit = { x: number; y: number; placement: TooltipDockPlace
 
 /**
  * Placement + translate offset keeping the tooltip visible: horizontal bounds are chart panel ∩ viewport;
+ * the viewport starts at `top`, the foot of the fixed ticker, which is painted over the chart's tooltip;
  * a bottom collision flips the tooltip **above the plot** instead of sliding it over the lines.
  *
  * `tipBelow` must be the rect at the UN-nudged below-plot anchor; `flipRise` is how far the tooltip moves up
@@ -84,9 +85,10 @@ export function computeTooltipPlacement(
   tipBelow: TooltipEdgeRect,
   flipRise: number,
   panel: TooltipEdgeRect | null,
-  viewport: { width: number; height: number },
+  viewport: { width: number; height: number; top?: number },
   inset: number = TOOLTIP_VIEWPORT_INSET_PX
 ): TooltipDockFit {
+  const minTop = (viewport.top ?? 0) + inset;
   const minLeft = Math.max(inset, (panel?.left ?? 0) + inset);
   const maxRight = Math.min(viewport.width - inset, (panel?.right ?? viewport.width) - inset);
   let x = 0;
@@ -95,15 +97,15 @@ export function computeTooltipPlacement(
   // Vertical handling only while the anchor context (chart panel, else the tooltip itself) is on-screen:
   // a still-mounted tooltip whose chart scrolled out of view must not be dragged back into the viewport.
   const context = panel ?? tipBelow;
-  const contextVisible = context.bottom > inset && context.top < viewport.height - inset;
+  const contextVisible = context.bottom > minTop && context.top < viewport.height - inset;
   if (!contextVisible) return { x, y: 0, placement: "below" };
   if (tipBelow.bottom <= viewport.height - inset) {
     // Fits below; keep it inside the top edge for the rare visible-panel-near-the-top case.
-    const y = tipBelow.top < inset ? inset - tipBelow.top : 0;
+    const y = tipBelow.top < minTop ? minTop - tipBelow.top : 0;
     return { x, y, placement: "below" };
   }
   const aboveTop = tipBelow.top - flipRise;
-  const y = aboveTop < inset ? inset - aboveTop : 0;
+  const y = aboveTop < minTop ? minTop - aboveTop : 0;
   return { x, y, placement: "above" };
 }
 
@@ -124,7 +126,7 @@ export function dockFitFromMeasurement(
   anchors: { top: number; flipTop: number },
   applied: TooltipDockFit,
   panel: TooltipEdgeRect | null,
-  viewport: { width: number; height: number }
+  viewport: { width: number; height: number; top?: number }
 ): TooltipDockFit {
   const measuredWidth = measured.right - measured.left;
   const scale = layout.width > 0 && measuredWidth > 0 ? measuredWidth / layout.width : 1;
@@ -156,7 +158,11 @@ function placementToStayInViewport(
     anchors,
     applied,
     panel,
-    { width: window.innerWidth, height: window.innerHeight }
+    {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      top: Math.max(0, document.querySelector(".market-ticker-panel")?.getBoundingClientRect().bottom ?? 0),
+    }
   );
 }
 

@@ -184,6 +184,18 @@
   padding-right: 0;
 }
 
+/* A chart's own layers (the placed legend and the hover guide 19, the tooltip 20) are ordered
+   inside it: the chart as a whole stays under the page's layers, like any tile. While it shows its
+   tooltip, which may reach past its edges, it is raised over the other tiles and still under the
+   fixed ticker (4, shell.css). Never a clip: the tooltip must get out. */
+.recharts-wrapper {
+  isolation: isolate;
+}
+
+.recharts-wrapper:has(.line-chart-tooltip-dock) {
+  z-index: 3;
+}
+
 /* The pointer on the legend is not on the plot under it. */
 .recharts-wrapper:has(.chart-legend-placed:hover) :is(.line-chart-tooltip-dock, .line-chart-horizontal-guide, .recharts-tooltip-cursor, .recharts-active-dot) {
   visibility: hidden;

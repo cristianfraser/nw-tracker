@@ -49,6 +49,16 @@ describe("computeTooltipPlacement", () => {
     });
   });
 
+  it("keeps the tooltip under the ticker when the viewport starts at its foot", () => {
+    const tip = rect(300, 20, 200, 100);
+    const panel = rect(100, 0, 1000, 500);
+    expect(computeTooltipPlacement(tip, FLIP_RISE, panel, { ...VIEWPORT, top: 31 })).toEqual({
+      x: 0,
+      y: 31 + TOOLTIP_VIEWPORT_INSET_PX - 20,
+      placement: "below",
+    });
+  });
+
   it("viewport right edge binds when tighter than the panel", () => {
     const tip = rect(1200, 300, 200, 100); // right = 1400
     const panel = rect(100, 100, 2000, 500); // panel.right - inset = 2090, viewport binds at 1270
