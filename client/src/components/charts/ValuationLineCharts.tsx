@@ -1,5 +1,5 @@
 import { CartesianGrid, Legend, Line, ReferenceLine, XAxis, YAxis } from "recharts";
-import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import i18n from "../../i18n";
 import { formatMoney } from "../../format";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
@@ -22,6 +22,7 @@ import { clipPointsToTimeRange, type TimeRange } from "../../timeRange";
 import { seriesWithWindowData } from "../../chartSeriesWindowPresence";
 import { ChartPanelTitleRow } from "./ChartPanelTitleRow";
 import { ChartEmptyState, ChartLegendPlaceholder } from "./ChartEmptyState";
+import { useSuspendableHighlight, type ModifierKeys } from "./suspendableHighlight";
 import { loadableClass } from "../ui/Loadable";
 import { cn } from "../../cn";
 import styles from "./ValuationLineCharts.module.css";
@@ -124,17 +125,6 @@ export function trimLeadingInactivePoints(
     if (prevActive) start = i - 1;
   }
   return { ...block, points: points.slice(start) };
-}
-
-/**
- * The key that turns hover highlighting off while held: Cmd on a Mac, Ctrl elsewhere (the
- * Windows / Super key opens the Start menu or the desktop's launcher).
- */
-const HIGHLIGHT_OFF_KEY_IS_META =
-  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
-
-function highlightOffKeyHeld(e: { metaKey: boolean; ctrlKey: boolean }): boolean {
-  return HIGHLIGHT_OFF_KEY_IS_META ? e.metaKey : e.ctrlKey;
 }
 
 /** Clear line focus when the pointer leaves a hit target, unless it moves to another hit line. */
@@ -377,13 +367,17 @@ function buildRawLineSeries(block: TimeseriesBlock, includeAccumulatedLines: boo
 function InteractiveLegend({
   series,
   focusColorIndex,
-  onHighlight,
+  onEnter,
+  onLeave,
 }: {
   series: ResolvedLineSeriesItem[];
   /** When set, legend item and lines with this `colorIndex` stay bright (value + aportes for same account). */
   focusColorIndex: number | null;
-  onHighlight: (dataKey: string | null) => void;
+  onEnter: (dataKey: string, e: ModifierKeys) => void;
+  onLeave: (dataKey: string | null) => void;
 }) {
+  // A legend gone from under the pointer or the focus gets no leave or blur.
+  useEffect(() => () => onLeave(null), [onLeave]);
   // Faint references (USD milestones) stay out of the legend: they are context, named in the tooltip.
   const visible = series.filter((s) => !s.isDeposit && !s.isFaintReference);
   // Hand-drawn chart styles: the swatch is a squiggle in the chart's pen.
@@ -407,7 +401,13 @@ function InteractiveLegend({
             key={s.dataKey}
             type="button"
             data-track="legend"
-            onPointerEnter={() => onHighlight(s.dataKey)}
+            onPointerEnter={(e) => onEnter(s.dataKey, e)}
+            // The entry clears its own highlight: a legend placed over the plot is left without
+            // leaving the chart box. Only its own: a press on another entry blurs this one after
+            // that one lit.
+            onPointerLeave={() => onLeave(s.dataKey)}
+            onPointerCancel={() => onLeave(s.dataKey)}
+            onBlur={() => onLeave(s.dataKey)}
             style={{ opacity: faded ? DIM_LEGEND_OPACITY : 1 }}
           >
             <svg width={18} height={10} aria-hidden className={styles.legendSwatch}>
@@ -468,17 +468,12 @@ export function LineChartPanel({
 }: BlockProps) {
   const chartTheme = useChartTheme(); // the axis gutter and tick sizes follow the theme too
   const timeRange = timeRangeProp ?? "total";
-  const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
-  // Holding Cmd (Ctrl off a Mac) turns hover highlighting off, so lines can be read side by side:
-  // pressing it drops a focus already shown, and hovering a line while it is held highlights nothing.
-  useEffect(() => {
-    if (highlightedKey == null) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (highlightOffKeyHeld(e)) setHighlightedKey(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [highlightedKey]);
+  const {
+    highlightedKey,
+    enter: enterHighlight,
+    leave: leaveHighlight,
+    resync: resyncHighlight,
+  } = useSuspendableHighlight();
   const blockPlotted = useMemo(
     () => (trimLeadingInactive ? trimLeadingInactivePoints(block, includeAccumulatedLines) : block),
     [block, includeAccumulatedLines, trimLeadingInactive]
@@ -616,7 +611,7 @@ export function LineChartPanel({
           message={i18n.t("charts.noValuationSeries")}
           legend={
             hideLegend ? undefined : visibleSeries.length > 0 ? (
-              <InteractiveLegend series={visibleSeries} focusColorIndex={null} onHighlight={() => {}} />
+              <InteractiveLegend series={visibleSeries} focusColorIndex={null} onEnter={() => {}} onLeave={() => {}} />
             ) : (
               <ChartLegendPlaceholder />
             )
@@ -632,7 +627,12 @@ export function LineChartPanel({
       : (visibleSeries.find((x) => x.dataKey === highlightedKey)?.colorIndex ?? null);
 
   const legendEl = hideLegend ? null : (
-    <InteractiveLegend series={visibleSeries} focusColorIndex={focusColorIndex} onHighlight={setHighlightedKey} />
+    <InteractiveLegend
+      series={visibleSeries}
+      focusColorIndex={focusColorIndex}
+      onEnter={enterHighlight}
+      onLeave={leaveHighlight}
+    />
   );
   const chartMargin = RECHARTS_MONEY_CHART_MARGIN;
   const athEl =
@@ -656,7 +656,8 @@ export function LineChartPanel({
         className={cn(
           "chart-box chart-box--legend line-chart-focus-wrap",
         )}
-        onPointerLeave={() => setHighlightedKey(null)}
+        onPointerLeave={() => leaveHighlight(null)}
+        onPointerMove={resyncHighlight}
       >
         <div className="line-chart-plot">
         <AppLineChart
@@ -728,15 +729,14 @@ export function LineChartPanel({
                   legendType="none"
                   className="line-chart-hit-target"
                   style={{ pointerEvents: "stroke" }}
-                  onPointerEnter={(_curve, e) => {
-                    if (e && highlightOffKeyHeld(e)) return;
-                    setHighlightedKey(s.dataKey);
-                  }}
-                  onMouseLeave={(_curve, e) => {
+                  onPointerEnter={(_curve, e) => enterHighlight(s.dataKey, e)}
+                  // Pointer, not mouse: a mouseleave fires after the next element's pointerenter,
+                  // and would clear the highlight a legend entry over the plot had just set.
+                  onPointerLeave={(_curve, e) => {
                     if (e) {
-                      clearLineHighlightUnlessMovingToHitLine(e, () => setHighlightedKey(null));
+                      clearLineHighlightUnlessMovingToHitLine(e, () => leaveHighlight(null));
                     } else {
-                      setHighlightedKey(null);
+                      leaveHighlight(null);
                     }
                   }}
                 />
