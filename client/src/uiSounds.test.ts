@@ -340,13 +340,14 @@ describe("what the listeners hear", () => {
     await settle();
     e.input();
     const press = e.writing();
-    expect(e.wrote()).toBe(true);
+    expect(e.answered()).toBe(true);
     e.written(press, "success");
     e.written(press, "delete");
     expect(e.log.played).toHaveLength(1);
     e.input();
-    expect(e.wrote()).toBe(false);
+    expect(e.answered()).toBe(false);
     e.play("toggle-on");
+    expect(e.answered()).toBe(true);
     e.written(e.writing(), "success");
     expect(e.log.played).toHaveLength(2);
   });

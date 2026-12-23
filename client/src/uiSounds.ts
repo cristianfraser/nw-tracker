@@ -213,8 +213,8 @@ export function createUiSoundEngine(host: UiSoundHost) {
     claims: () => claims,
     writing,
     written,
-    /** Whether the last press wrote something. */
-    wrote: () => writePress === presses,
+    /** Whether the last press was already heard, or wrote and so will be. */
+    answered: () => writePress === presses || heardPress === presses,
   };
 }
 
@@ -275,13 +275,13 @@ export function forgetDialogOpening(): void {
 }
 
 /**
- * A dialog closed by its parent: after a Save or a Cancel, or by itself. It says so a task later,
- * once it is known whether the press also wrote something, which then speaks instead.
+ * A dialog closed by its parent: after a Save or a Cancel, or by a navigation. It says so a task
+ * later, once it is known what else the press does: a write speaks instead, and a link already has.
  */
 export function playDialogClosedByApp(): void {
   engine.claim();
   window.setTimeout(() => {
-    if (!engine.wrote()) playUiSound("dialog-close");
+    if (!engine.answered()) playUiSound("dialog-close");
   });
 }
 
