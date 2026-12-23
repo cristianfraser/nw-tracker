@@ -383,6 +383,8 @@
 
   /* Ingest run */
   --sunken-bg: #fff;
+  /* The About preview's window while it loads: empty window face, not an empty white field. */
+  --about-preview-loading-bg: var(--w95-face);
   --sunken-line: var(--w95-shade);
   --code-bg: #fff;
   --code-text: #000;

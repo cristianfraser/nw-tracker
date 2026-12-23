@@ -404,6 +404,7 @@
  *   about page  (the hosted demo's `/`) traits, read by code: --about-layout (`overlay`: the preview
  *               posed and pinned behind the text | `window`: opaque panes, the text beside a window
  *               with the dashboard framed at a phone's width, nothing moving) --icon-set (`line` | `pixel`: its feature icons, `assets/win95/icons/`)
+ *               --about-preview-loading-bg (that window's field until the framed dashboard has painted)
  *               --brand-in-heading (`text` | `logo`: the app's name in the title as lettering art, and then
  *               --about-title-brand (the image) -w -h -descent (art pixels) -scale (a whole number) -weight
  *               (0 to 3 art pixels of bolding));

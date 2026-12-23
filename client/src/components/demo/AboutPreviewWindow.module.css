@@ -95,7 +95,7 @@ button.button:focus-visible {
   filter: drop-shadow(1px 1px 0 var(--field-bg));
 }
 
-/* The sunken field: white until the dashboard is in it. */
+/* The sunken field the dashboard stands in. */
 .field {
   display: flex;
   flex: 1;
@@ -105,6 +105,12 @@ button.button:focus-visible {
   padding: 2px;
   background: var(--sunken-bg);
   box-shadow: var(--field-shadow);
+}
+
+/* Until the framed dashboard has painted, a theme may fill the empty field with its window's face
+   (`--about-preview-loading-bg`) instead of the field's own ground. */
+.loading {
+  background: var(--about-preview-loading-bg, var(--sunken-bg));
 }
 
 .frame {

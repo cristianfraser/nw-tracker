@@ -38,7 +38,7 @@ export function AboutPreviewWindow() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const frameRef = useRef<HTMLIFrameElement>(null);
-  // The white field stands empty until the framed dashboard has its numbers.
+  // The field stands empty until the framed dashboard has its numbers.
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -76,7 +76,7 @@ export function AboutPreviewWindow() {
           <DeadTitleButton d={CLOSE_GLYPH} />
         </span>
       </div>
-      <div className={styles.field}>
+      <div className={cn(styles.field, !ready && styles.loading)}>
         <iframe
           ref={frameRef}
           className={cn(styles.frame, !ready && styles.pending)}
