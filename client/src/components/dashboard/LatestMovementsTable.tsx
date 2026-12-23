@@ -29,7 +29,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { DashboardBundle } from "../../queries/fetchers";
 import { fetchedAt } from "../../queries/heldUnitPayload";
 import { arrivalsAreNews } from "../../rowArrivalAnimation";
-import { playUiSound } from "../../uiSounds";
+import { playUiSound, useUiSoundScheme } from "../../uiSounds";
 import { queryKeys } from "../../queries/keys";
 import styles from "./LatestMovementsTable.module.css";
 
@@ -325,12 +325,17 @@ export const LatestMovementsTable = memo(function LatestMovementsTable({
   // React builds the new rows in slices between frames and keeps the rows on screen meanwhile;
   // everything below reads one snapshot, so the rows and their unit never part.
   const queryClient = useQueryClient();
+  // Nothing is watched while nothing can be heard.
+  const hearsArrivals = useUiSoundScheme() !== "none" && preferences.uiSounds;
   // When the rows given were last fetched, an unchanged answer included; 0 while they are not the
   // cache's own (held from before, or the answer is in the cache and not yet here).
   const bundleFetchedAt = useSyncExternalStore(
-    useCallback((changed: () => void) => queryClient.getQueryCache().subscribe(changed), [queryClient]),
+    useCallback(
+      (changed: () => void) => (hearsArrivals ? queryClient.getQueryCache().subscribe(changed) : () => {}),
+      [queryClient, hearsArrivals]
+    ),
     () => {
-      if (bundleUnit == null) return 0;
+      if (!hearsArrivals || bundleUnit == null) return 0;
       const key = queryKeys.dashboard(bundleUnit);
       return queryClient.getQueryData<DashboardBundle>(key)?.latestMovements === bundleData ? fetchedAt(queryClient, key) : 0;
     }

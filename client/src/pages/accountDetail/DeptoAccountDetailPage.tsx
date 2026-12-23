@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { playDialogOpening } from "../../uiSounds";
 import { useTranslation } from "../../i18n";
 import { AccountDetailSharedLayout } from "./AccountDetailSharedLayout";
 import { PageGridTile } from "../../components/layout/PageGridTile";
@@ -89,7 +90,14 @@ export function DeptoAccountDetailPage({ data }: { data: AccountDetailPageData }
                   payments={{ ...mortgage.payments, next: mortgage.payments.next ? [mortgage.payments.next] : [] }}
                   loanCurrency={loanCurrency}
                   payCurrency={payCurrency}
-                  onRegisterPayment={paymentCreate ? () => setPaymentOpen(true) : null}
+                  onRegisterPayment={
+                    paymentCreate
+                      ? () => {
+                          playDialogOpening();
+                          setPaymentOpen(true);
+                        }
+                      : null
+                  }
                   onEditMinimum={paymentCreate ? setMinimumRow : null}
                 />
               ) : null}

@@ -15,7 +15,7 @@ import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 import { prefersReducedMotion } from "../../reducedMotion";
 import { mayFlashBackdrop, TITLE_FLASH_BLINKS, TITLE_FLASH_MS, useModalBehaviour } from "./modalBehaviour";
 import { useTitleDrag, type DragHandlers } from "./useTitleDrag";
-import { playUiSound } from "../../uiSounds";
+import { playDialogOpened, playUiSound } from "../../uiSounds";
 
 export type ModalTitleNav = {
   /** Go to the older period; null = already at oldest (button disabled). */
@@ -127,7 +127,7 @@ export function ModalDrawer(props: ModalDrawerProps) {
     if (open && !el.open) {
       closeHeard.current = false;
       // Before `showModal`, whose layout of the whole page would hold the sound back.
-      playUiSound("dialog-open");
+      playDialogOpened();
       showModalInPlace(el);
       // Start on the dialog itself, not its first focusable element (a linked title, the ×): nothing
       // shows a focus ring until Tab, and Escape closes it as before.

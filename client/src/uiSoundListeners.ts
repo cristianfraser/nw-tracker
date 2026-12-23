@@ -6,7 +6,7 @@
 import { useEffect, type RefObject } from "react";
 import { hashKey, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "./queries/keys";
-import { playUiSound, playUiSoundOncePerSession, restUiSounds, unlockUiSounds, useUiSoundScheme } from "./uiSounds";
+import { forgetDialogOpening, playUiSound, playUiSoundOncePerSession, restUiSounds, unlockUiSounds, useUiSoundScheme } from "./uiSounds";
 import type { UiSoundEvent } from "./uiSoundPatches";
 
 /** Whether following `href` from `current` stays on the same page (a `#section` of it included). */
@@ -74,6 +74,7 @@ export function installUiSoundListeners(queryClient: QueryClient): () => void {
   document.addEventListener(
     "pointerdown",
     (e) => {
+      forgetDialogOpening();
       touching = e.pointerType !== "mouse";
       if (touching) return;
       unlockUiSounds();
@@ -99,6 +100,7 @@ export function installUiSoundListeners(queryClient: QueryClient): () => void {
     "keydown",
     (e) => {
       if (MODIFIER_KEYS.has(e.key)) return;
+      forgetDialogOpening();
       unlockUiSounds();
       if ((e.key === "Enter" || e.key === " ") && !e.repeat && e.target instanceof Element && e.target.matches("[role=button]:not(button)")) {
         expander(e.target);
@@ -139,19 +141,21 @@ export function useUiSoundListeners(on: boolean): void {
 }
 
 /**
- * A notice heard once per browser session while `visible`. One that appears before any gesture
- * (on page load) is heard with the first one, unless that gesture is on the notice itself.
+ * A notice heard once per browser session while `visible` (false too while «Sounds» is off). One
+ * that appears before any gesture (on page load) is heard with the first one, unless that gesture
+ * is on the notice itself.
  */
 export function useUiSoundOncePerSession(event: UiSoundEvent, id: string, visible: boolean, notice: RefObject<HTMLElement | null>): void {
+  const scheme = useUiSoundScheme();
+  const waits = visible && scheme !== "none";
   useEffect(() => {
-    if (!visible) return;
-    playUiSoundOncePerSession(event, id);
+    if (!waits || playUiSoundOncePerSession(event, id)) return;
     const listening = new AbortController();
     const onGesture = (e: Event) => {
       if (e.target instanceof Node && notice.current?.contains(e.target)) return;
-      playUiSoundOncePerSession(event, id, { gesture: true });
+      if (playUiSoundOncePerSession(event, id, { gesture: true })) listening.abort();
     };
     for (const type of ["click", "keydown"]) document.addEventListener(type, onGesture, { capture: true, signal: listening.signal });
     return () => listening.abort();
-  }, [event, id, visible, notice]);
+  }, [event, id, waits, notice]);
 }

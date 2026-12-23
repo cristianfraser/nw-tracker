@@ -253,16 +253,40 @@ export const unlockUiSounds = (): void => quietly(engine.unlock, undefined);
 export const restUiSounds = (): void => quietly(engine.rest, undefined);
 export const playUiSound: typeof engine.play = (event, options) => quietly(() => engine.play(event, options), false);
 
-/** For a notice heard once per browser session; the once is spent only when it was heard. */
-export function playUiSoundOncePerSession(event: UiSoundEvent, id: string, options?: { gesture?: boolean }): void {
-  quietly(() => {
-    if (readScheme.get() === "none") return;
+/**
+ * A dialog's opening, said by the click that asks for it: for a page heavy enough that rendering
+ * the dialog holds the sound back. The dialog then says nothing more (`playDialogOpened`); any
+ * other opening is heard from the dialog itself.
+ */
+let openingHeard = false;
+export function playDialogOpening(): void {
+  openingHeard = playUiSound("dialog-open", { gesture: true });
+}
+export function playDialogOpened(): void {
+  if (!openingHeard) playUiSound("dialog-open");
+  openingHeard = false;
+}
+/** The next input: a click that opened nothing leaves nothing behind. */
+export function forgetDialogOpening(): void {
+  openingHeard = false;
+}
+
+/**
+ * For a notice heard once per browser session; the once is spent only when it was heard. True when
+ * there is nothing left to say.
+ */
+export function playUiSoundOncePerSession(event: UiSoundEvent, id: string, options?: { gesture?: boolean }): boolean {
+  return quietly(() => {
+    if (readScheme.get() === "none") return false;
     const key = `nw-tracker.uiSounds.heard.${id}`;
     try {
-      if (sessionStorage.getItem(key) != null) return;
-      if (playUiSound(event, options)) sessionStorage.setItem(key, "1");
+      if (sessionStorage.getItem(key) != null) return true;
+      if (!playUiSound(event, options)) return false;
+      sessionStorage.setItem(key, "1");
+      return true;
     } catch {
       /* ignore (blocked storage): the notice may sound again */
+      return false;
     }
-  }, undefined);
+  }, false);
 }
