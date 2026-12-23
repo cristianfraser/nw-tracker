@@ -52,6 +52,8 @@ import {
   type AppTheme,
 } from "../themePreference";
 import { isDisplayUnitCode, type DisplayUnit } from "../queries/keys";
+import { playUiSound, setUiSoundsEnabled } from "../uiSounds";
+import { persistUiSounds, readInitialUiSounds } from "../uiSoundsPreference";
 import { sweepRetiredStorage } from "../queries/retiredStorage";
 
 function readStoredUnit(): DisplayUnit {
@@ -96,6 +98,9 @@ type DisplayPreferencesContextValue = {
   /** How the dashboard clocks write the time (24h | 12h; `clockFormatPreference.ts`). */
   clockFormat: ClockFormat;
   setClockFormat: (v: ClockFormat) => void;
+  /** «Sounds», heard only under a theme that has them (`uiSounds.ts`). */
+  uiSounds: boolean;
+  setUiSounds: (v: boolean) => void;
 };
 
 const DisplayPreferencesContext = createContext<DisplayPreferencesContextValue | null>(null);
@@ -113,6 +118,8 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
   const [shortAmounts, setShortAmountsState] = useState<ShortAmountForm>(readInitialShortAmounts);
   const [pctDecimals, setPctDecimalsState] = useState<PctDecimals>(readInitialPctDecimals);
   const [clockFormat, setClockFormatState] = useState<ClockFormat>(readInitialClockFormat);
+
+  const [uiSounds, setUiSoundsState] = useState(readInitialUiSounds);
 
   // Each preference splits into apply (side effects + state, shared with the
   // cross-tab storage handler below) and set (apply + persist; user-initiated).
@@ -148,6 +155,11 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     void loadThemeFonts(t).then(() => {
       if (askedTheme.current === t) apply();
     });
+  }, []);
+
+  const applyUiSounds = useCallback((v: boolean) => {
+    setUiSoundsEnabled(v);
+    setUiSoundsState(v);
   }, []);
 
   const setDisplayUnit = useCallback((u: DisplayUnit) => {
@@ -187,8 +199,18 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     (t: AppTheme) => {
       applyAppTheme(t);
       persistAppTheme(t);
+      // The click that switches to a theme with sounds greets; a theme without them is silent.
+      if (t !== appTheme) playUiSound("theme-on", { gesture: true });
     },
-    [applyAppTheme]
+    [applyAppTheme, appTheme]
+  );
+
+  const setUiSounds = useCallback(
+    (v: boolean) => {
+      applyUiSounds(v);
+      persistUiSounds(v);
+    },
+    [applyUiSounds]
   );
 
   const setChangeDisplay = useCallback((v: ChangeDisplay) => {
@@ -260,11 +282,14 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
         case "clockFormat":
           setClockFormatState(change.value);
           break;
+        case "uiSounds":
+          applyUiSounds(change.value === "on");
+          break;
       }
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [applyDecimalSeparator, applyLanguage, applyAppTheme]);
+  }, [applyDecimalSeparator, applyLanguage, applyAppTheme, applyUiSounds]);
 
   const value = useMemo(
     (): DisplayPreferencesContextValue => ({
@@ -286,6 +311,8 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
       setPctDecimals,
       clockFormat,
       setClockFormat,
+      uiSounds,
+      setUiSounds,
     }),
     [
       displayUnit,
@@ -306,6 +333,8 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
       setPctDecimals,
       clockFormat,
       setClockFormat,
+      uiSounds,
+      setUiSounds,
     ]
   );
 

@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import i18n from "../../i18n";
+import { playUiSound } from "../../uiSounds";
 import { Button } from "@crfrsr/ui";
 
 type Props = { children: ReactNode; routeKey: string };
@@ -22,6 +23,7 @@ class RouteErrorBoundaryInner extends Component<Props, State> {
 
   override componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("RouteErrorBoundary:", error, info.componentStack);
+    playUiSound("error");
   }
 
   override componentDidUpdate(prev: Props) {

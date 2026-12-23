@@ -1,6 +1,10 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { clampDragOffset, type Offset } from "./modalBehaviour";
 import { pageScrollbarInset } from "../../scrollbars/drawnScrollbars";
+import { playUiSound } from "../../uiSounds";
+
+/** How far a press moves, in px, before it is a drag and not a press. */
+const DRAG_THRESHOLD = 4;
 
 export type DragHandlers = {
   onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void;
@@ -22,7 +26,8 @@ export function useTitleDrag(
   property: "translate" | "transform" = "translate"
 ): DragHandlers | null {
   const offset = useRef<Offset>({ x: 0, y: 0 });
-  const grab = useRef<{ x: number; y: number; from: Offset } | null>(null);
+  /** `moved`: the drag has begun, which a press alone is not. */
+  const grab = useRef<{ x: number; y: number; from: Offset; moved: boolean } | null>(null);
   const moveTo = useRef((wanted: Offset) => {
     const el = ref.current;
     const bar = el?.querySelector("[data-title-drag]");
@@ -67,13 +72,19 @@ export function useTitleDrag(
       // No text selection while dragging.
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
-      grab.current = { x: e.clientX, y: e.clientY, from: offset.current };
+      grab.current = { x: e.clientX, y: e.clientY, from: offset.current, moved: false };
     },
     onPointerMove: (e) => {
       const g = grab.current;
-      if (g) moveTo({ x: g.from.x + e.clientX - g.x, y: g.from.y + e.clientY - g.y });
+      if (!g) return;
+      if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) >= DRAG_THRESHOLD) {
+        g.moved = true;
+        playUiSound("drag-start", { gesture: true });
+      }
+      moveTo({ x: g.from.x + e.clientX - g.x, y: g.from.y + e.clientY - g.y });
     },
     onLostPointerCapture: () => {
+      if (grab.current?.moved) playUiSound("drop");
       grab.current = null;
     },
   };

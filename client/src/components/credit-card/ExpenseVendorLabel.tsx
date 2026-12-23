@@ -277,6 +277,7 @@ export function ExpenseRowMoreButton({
         type="button"
         className={cn(styles.moreButton, quiet && styles.moreButtonQuiet, !quiet && expanded && styles.moreButtonOpen)}
         aria-expanded={expanded}
+        data-ui-sound="expander"
         aria-controls={controls}
         aria-label={ariaLabel}
         onClick={onClick}

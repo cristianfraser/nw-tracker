@@ -4,6 +4,8 @@ import { useTranslation } from "../../i18n";
 import { useMortgageUfReminder } from "../../queries/hooks";
 import { formatUfDayPesos } from "../../formatNative";
 import styles from "./MortgageUfReminderToast.module.css";
+import { useUiSoundOncePerSession } from "../../uiSoundListeners";
+import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { CloseButton } from "../ui/CloseButton";
 import { useModalBehaviour } from "../ui/modalBehaviour";
 import { useTitleDrag } from "../ui/useTitleDrag";
@@ -35,6 +37,9 @@ export function MortgageUfReminderToast() {
     setDismissed(false);
     setLeaving(false);
   }, [location.pathname]);
+
+  const { uiSounds } = useDisplayPreferences();
+  useUiSoundOncePerSession("notification", "mortgageUf", visible && uiSounds, toastRef);
 
   if (!data?.show || dismissed) return null;
 

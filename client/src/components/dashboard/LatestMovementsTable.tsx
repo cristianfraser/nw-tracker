@@ -1,4 +1,4 @@
-import { memo, startTransition, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { memo, startTransition, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject, useCallback, useSyncExternalStore } from "react";
 import { HeadingLink } from "../ui/HeadingLink";
 import { flowTypeNameText, shownNameText, useTranslation } from "../../i18n";
 import { Link } from "react-router-dom";
@@ -25,6 +25,12 @@ import { ExpenseOriginIcon } from "../credit-card/ExpenseOriginIcon";
 import { ExpenseVendorLabel } from "../credit-card/ExpenseVendorLabel";
 import { PillPicker } from "../ui/PillPicker";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
+import { useQueryClient } from "@tanstack/react-query";
+import type { DashboardBundle } from "../../queries/fetchers";
+import { fetchedAt } from "../../queries/heldUnitPayload";
+import { arrivalsAreNews } from "../../rowArrivalAnimation";
+import { playUiSound, useUiSoundScheme } from "../../uiSounds";
+import { queryKeys } from "../../queries/keys";
 import styles from "./LatestMovementsTable.module.css";
 
 /** Rows the list draws first; the rest of the bundle's window is drawn once the list is scrolled near its end. */
@@ -318,9 +324,34 @@ export const LatestMovementsTable = memo(function LatestMovementsTable({
   // rich rows built that way would be one long render that stops a scroll in the middle. Deferred,
   // React builds the new rows in slices between frames and keeps the rows on screen meanwhile;
   // everything below reads one snapshot, so the rows and their unit never part.
-  const shown = useDeferredValue(
-    useMemo(() => ({ data: bundleData, unit: bundleUnit, loading: bundleLoading }), [bundleData, bundleUnit, bundleLoading])
+  const queryClient = useQueryClient();
+  // Nothing is watched while nothing can be heard.
+  const hearsArrivals = useUiSoundScheme() !== "none" && preferences.uiSounds;
+  // When the rows given were last fetched, an unchanged answer included; 0 while they are not the
+  // cache's own (held from before, or the answer is in the cache and not yet here).
+  const bundleFetchedAt = useSyncExternalStore(
+    useCallback(
+      (changed: () => void) => (hearsArrivals ? queryClient.getQueryCache().subscribe(changed) : () => {}),
+      [queryClient, hearsArrivals]
+    ),
+    () => {
+      if (!hearsArrivals || bundleUnit == null) return 0;
+      const key = queryKeys.dashboard(bundleUnit);
+      return queryClient.getQueryData<DashboardBundle>(key)?.latestMovements === bundleData ? fetchedAt(queryClient, key) : 0;
+    }
   );
+  const shown = useDeferredValue(
+    useMemo(
+      () => ({ data: bundleData, unit: bundleUnit, loading: bundleLoading, fetchedAt: bundleFetchedAt }),
+      [bundleData, bundleUnit, bundleLoading, bundleFetchedAt]
+    )
+  );
+  // New rows are heard against the list committed before them: the table's effect runs before this one.
+  const [mountedAt] = useState(() => Date.now());
+  const comparedFetchedAt = useRef(shown.fetchedAt);
+  useEffect(() => {
+    if (shown.fetchedAt > 0) comparedFetchedAt.current = shown.fetchedAt;
+  }, [shown]);
   const data = shown.data;
   const windowRows = data?.rows;
   const rowCap = maxRows ?? drawnRows;
@@ -382,6 +413,9 @@ export const LatestMovementsTable = memo(function LatestMovementsTable({
         loadingRows={maxRows ?? 0}
         unit={unit}
         animateArrivals
+        onRowsArrived={() => {
+          if (arrivalsAreNews(comparedFetchedAt.current, mountedAt)) playUiSound("rows-arrived");
+        }}
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- preferences: the rows format at render (no cached format).

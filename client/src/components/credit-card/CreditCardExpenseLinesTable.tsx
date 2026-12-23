@@ -1,6 +1,6 @@
 import { DEMO_EDITS_LIMITED } from "../../demoEdits";
 import { chileTodayYmd } from "../../calendarMonth";
-import { createContext, Fragment, type MouseEvent, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, Fragment, type MouseEvent, type ReactNode, useCallback, useContext, useMemo, useState, useEffect, useEffectEvent } from "react";
 import { Button, Input } from "@crfrsr/ui";
 import { cn } from "../../cn";
 import { shownNameText, useTranslation } from "../../i18n";
@@ -55,6 +55,7 @@ import {
 import { Tooltip } from "../ui/Tooltip";
 import { nextSeenKeys } from "../../rowArrivalAnimation";
 import { useRowArrivalAnimation } from "../../useRowArrivalAnimation";
+import { playUiSound } from "../../uiSounds";
 import styles from "./CreditCardExpenseLinesTable.module.css";
 import { seriesColor } from "../../chartTheme";
 import { categoryColorBySlug } from "../../dataColors";
@@ -280,7 +281,7 @@ const ROW_OWN_CLICK =
  * ended a text selection. Shared with the card plans' rows. The row's ⋯ button
  * (`ExpenseRowMoreButton quiet`) stays for the keyboard.
  */
-export function rowToggleClick(toggle: () => void) {
+export function rowToggleClick(toggle: () => void, open: boolean) {
   return (e: MouseEvent<HTMLElement>) => {
     const target = e.target as Element;
     if (!e.currentTarget.contains(target)) return;
@@ -288,6 +289,8 @@ export function rowToggleClick(toggle: () => void) {
     const panel = styles.panel ? target.closest(`.${styles.panel}`) : null;
     if (panel && e.currentTarget.contains(panel)) return;
     if ((window.getSelection()?.toString() ?? "") !== "") return;
+    // A click on the row's body is no control's: the sound is said here, once the row really toggles.
+    playUiSound(open ? "collapse" : "expand", { gesture: true });
     toggle();
   };
 }
@@ -1004,7 +1007,7 @@ function ExpenseLineRow({
         canSelect && styles.rowSelectable,
         hasPanel && styles.rowOpens
       )}
-      onClick={hasPanel ? rowToggleClick(onToggleExpanded) : undefined}
+      onClick={hasPanel ? rowToggleClick(onToggleExpanded, expanded) : undefined}
       data-lit={selected ? "" : undefined}
     >
       {hideOrigin ? null : (
@@ -1279,7 +1282,7 @@ export function ExpenseListStaticRow({
   return (
     <RowTag
       className={cn(styles.row, flow && styles.rowWithDirection, panel != null && styles.rowOpens)}
-      onClick={panel != null ? rowToggleClick(toggle) : undefined}
+      onClick={panel != null ? rowToggleClick(toggle, expanded) : undefined}
     >
       <div className={styles.origin}>
         <span className={styles.originIcon}>{origin}</span>
@@ -1386,6 +1389,7 @@ export function CreditCardExpenseLinesTable({
   loading,
   loadingRows = 0,
   animateArrivals = false,
+  onRowsArrived,
   unit: unitProp,
 }: {
   lines?: readonly FlowCcExpenseLineRow[];
@@ -1429,6 +1433,8 @@ export function CreditCardExpenseLinesTable({
    * desktop (`items` only; first data and value-only refetches animate nothing).
    */
   animateArrivals?: boolean;
+  /** Told once per batch of arrivals (with `animateArrivals`). */
+  onRowsArrived?: () => void;
   /**
    * The unit the lines were requested in (the shown payload's `unit`, never the picker's); rows
    * below read it. Null only while there are no lines (nothing shown yet).
@@ -1449,6 +1455,11 @@ export function CreditCardExpenseLinesTable({
   }
   const arrivedKeys = arrival.arrived;
   const listRef = useRowArrivalAnimation(animateArrivals && items != null ? arrivedKeys : null);
+  // Once per batch: `arrivedKeys` is a new set only when the list's keys change.
+  const tellArrivals = useEffectEvent(() => onRowsArrived?.());
+  useEffect(() => {
+    if (animateArrivals && arrivedKeys.size > 0) tellArrivals();
+  }, [animateArrivals, arrivedKeys]);
   const selection = useCreditCardExpenseLinesSelection();
   const [sort, setSort] = useState<SortState>(defaultSort);
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(() => new Set());

@@ -14036,6 +14036,22 @@
         "en": "The colours and look of the whole app.",
         "es": "Los colores y el aspecto de toda la app."
       },
+      "sounds": {
+        "en": "Sounds",
+        "es": "Sonidos"
+      },
+      "soundsWhat": {
+        "en": "Short sounds for links, windows, notices and errors.",
+        "es": "Sonidos breves para enlaces, ventanas, avisos y errores."
+      },
+      "soundsOn": {
+        "en": "On",
+        "es": "Sí"
+      },
+      "soundsOff": {
+        "en": "Off",
+        "es": "No"
+      },
       "themes": {
         "default": {
           "en": "Modern",

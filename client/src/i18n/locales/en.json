@@ -4591,6 +4591,10 @@
       "title": "Display",
       "theme": "Theme",
       "themeWhat": "The colours and look of the whole app.",
+      "sounds": "Sounds",
+      "soundsWhat": "Short sounds for links, windows, notices and errors.",
+      "soundsOn": "On",
+      "soundsOff": "Off",
       "themes": {
         "default": "Modern",
         "win95": "Windows 95"

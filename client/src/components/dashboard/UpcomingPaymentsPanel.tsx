@@ -17,6 +17,7 @@ import type {
 } from "../../types";
 import { calendarEventDetailText } from "../../calendarEventText";
 import { ParcelIcon } from "../icons/ParcelIcons";
+import { playUiSound } from "../../uiSounds";
 import { DeliveryActionsPanel, DeliveryMoreButton } from "../deliveries/DeliveryActions";
 import { deliveryHasActions, pointerHovers } from "../deliveries/deliveryShipment";
 import { useCloseOnOutsidePointer } from "../deliveries/useCloseOnOutsidePointer";
@@ -381,6 +382,7 @@ function NoteLine({
         actionable
           ? (e) => {
               if (pointerHovers() || (e.target as Element).closest("a")) return;
+              playUiSound(open ? "collapse" : "expand", { gesture: true });
               setOpen((o) => !o);
             }
           : undefined

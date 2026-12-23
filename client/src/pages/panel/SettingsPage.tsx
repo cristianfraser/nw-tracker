@@ -13,6 +13,7 @@ import { TaxResidencySection } from "../../components/panel/TaxResidencySection"
 import { ClocksSettingsSection } from "../../components/panel/ClocksSettingsSection";
 import { DEMO_EDITS_LIMITED } from "../../demoEdits";
 import { Tooltip } from "../../components/ui/Tooltip";
+import { useUiSoundScheme } from "../../uiSounds";
 import { useWarmThemeFonts } from "../../useWarmThemeFonts";
 import styles from "./SettingsPage.module.css";
 
@@ -100,7 +101,10 @@ export function SettingsPage() {
     setPctDecimals,
     clockFormat,
     setClockFormat,
+    uiSounds,
+    setUiSounds,
   } = useDisplayPreferences();
+  const soundScheme = useUiSoundScheme();
   const changeChoices: { value: ChangeDisplay; label: string; name: string }[] = [
     { value: "abs", label: currencySymbol(displayUnit, "bare").trim(), name: t("panelSettings.display.changeDisplayAbsName") },
     { value: "pct", label: "%", name: t("panelSettings.display.changeDisplayPctName") },
@@ -166,6 +170,23 @@ export function SettingsPage() {
               </button>
             </span>
           </Setting>
+          {soundScheme !== "none" ? (
+            <Setting id="nw-settings-sounds" name={t("panelSettings.display.sounds")} what={t("panelSettings.display.soundsWhat")}>
+              <span className="surface-controls__set">
+                {[true, false].map((on) => (
+                  <button
+                    key={String(on)}
+                    type="button"
+                    className={uiSounds === on ? "is-on" : undefined}
+                    aria-pressed={uiSounds === on}
+                    onClick={() => setUiSounds(on)}
+                  >
+                    {t(on ? "panelSettings.display.soundsOn" : "panelSettings.display.soundsOff")}
+                  </button>
+                ))}
+              </span>
+            </Setting>
+          ) : null}
           {chartStyles.length > 1 ? (
             <Setting
               id="nw-settings-chart-style"

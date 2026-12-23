@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Button } from "@crfrsr/ui";
 import { PageGridTile } from "../components/layout/PageGridTile";
+import { playDialogOpening } from "../uiSounds";
 import { ManualExpenseDialog } from "../components/credit-card/ManualExpenseDialog";
 import { useHeldFlowsExpensesSpent, useHeldFlowsExpensesSpentLines, useHeldFlowsExpensesSummary } from "../queries/hooks";
 import { BigExpenseGroupsSection } from "../components/credit-card/BigExpenseGroupsSection";
@@ -144,7 +145,10 @@ export function ExpensesPage() {
               {t("expenses.creditCard.includePreTax")}
             </button>
           </Tooltip>
-          <Button variant="secondary" onClick={() => setManualOpen(true)}>
+          <Button variant="secondary" onClick={() => {
+            playDialogOpening();
+            setManualOpen(true);
+          }}>
             {t("expenses.creditCard.manualExpense.add")}
           </Button>
         </div>

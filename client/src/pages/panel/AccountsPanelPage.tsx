@@ -157,6 +157,7 @@ export function AccountsPanelPage() {
           className={styles.more}
           data-account-id={account.id}
           aria-expanded={open}
+          data-ui-sound="expander"
           aria-controls={accountActionsId(account.rowKey)}
           aria-label={t("panelAccounts.rowActions", { name: row.name })}
           onClick={() => setOpenActionsKey(open ? null : account.rowKey)}
