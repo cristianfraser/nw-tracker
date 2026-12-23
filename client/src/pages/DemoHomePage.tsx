@@ -504,23 +504,26 @@ export function DemoHomePage() {
         {/* Under the hero, across the page: it scrolls over the pinned preview. */}
         <section className={styles.how} aria-labelledby="demo-about-what" {...inertWhen(!about)}>
           <AboutFeatures titleId="demo-about-what" />
-          <AboutArchitecture titleId="demo-about-how" />
-          <p className={styles.links}>
-            <a href={DEMO_REPO_URL} target="_blank" rel="noreferrer">
-              {t("demo.about.source")}
-            </a>
-            <a href={`${DEMO_REPO_URL}/blob/main/docs/triage.md`} target="_blank" rel="noreferrer">
-              {t("demo.about.triageDoc")}
-            </a>
-            <Link to="/privacy">{t("demo.tour.privacy")}</Link>
-            <span>
-              <Trans
-                i18nKey="demo.about.contact"
-                values={{ email: CONTACT_EMAIL }}
-                components={{ mail: <a href={`mailto:${CONTACT_EMAIL}`} /> }}
-              />
-            </span>
-          </p>
+          {/* The later sections as one block: a window layout runs it over the pinned window. */}
+          <div className={styles.howRest}>
+            <AboutArchitecture titleId="demo-about-how" />
+            <p className={styles.links}>
+              <a href={DEMO_REPO_URL} target="_blank" rel="noreferrer">
+                {t("demo.about.source")}
+              </a>
+              <a href={`${DEMO_REPO_URL}/blob/main/docs/triage.md`} target="_blank" rel="noreferrer">
+                {t("demo.about.triageDoc")}
+              </a>
+              <Link to="/privacy">{t("demo.tour.privacy")}</Link>
+              <span>
+                <Trans
+                  i18nKey="demo.about.contact"
+                  values={{ email: CONTACT_EMAIL }}
+                  components={{ mail: <a href={`mailto:${CONTACT_EMAIL}`} /> }}
+                />
+              </span>
+            </p>
+          </div>
         </section>
       </div>
 

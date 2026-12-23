@@ -335,6 +335,10 @@
   min-width: 0;
 }
 
+.howRest {
+  display: contents;
+}
+
 .modeDashboard .how {
   display: none;
 }
@@ -886,32 +890,52 @@
   color: var(--link);
 }
 
-/* Two columns where there is room: the text, one column from the intro to the links, and the window
-   pinned beside all of it at the window's own height. */
+/* Two columns where there is room: the intro and «What it does» in one column, the window pinned
+   beside them at its own height; the later sections take the whole width and scroll over it. */
 @media (min-width: 880px) {
-  /* The window spans the text's rows and a last one that takes what it has over them: a spanning
-     item's height would otherwise stretch those rows and open gaps in the text. */
-  .host[data-about="window"].modeAbout {
-    grid-template-rows: auto auto 1fr;
-  }
-
   .host[data-about="window"].modeAbout .intro,
-  .host[data-about="window"].modeAbout .how {
+  .host[data-about="window"].modeAbout .how > :first-child {
     margin-right: calc(var(--about-window-w) + var(--gutter));
   }
 
+  .host[data-about="window"].modeAbout .how {
+    display: contents;
+  }
+
+  .host[data-about="window"].modeAbout .how > :first-child {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  /* The window's wrapper takes no room, so the text alone sizes the rows and the next section
+     follows it; pinned to the end of the page, the window hanging below it. No taller than what
+     the last section covers there, or it would show under it and lengthen the page. */
   .host[data-about="window"] .previewSlot {
     position: sticky;
     top: var(--about-frame-top, 0px);
-    grid-row: 1 / span 3;
+    grid-row: 1 / -1;
     justify-self: end;
     align-self: start;
     width: var(--about-window-w);
-    height: min(var(--about-window-h), 100dvh - var(--about-frame-top, 0px) - var(--margin-inline));
+    height: 0;
   }
 
-  .host[data-about="window"].modeAbout .how {
-    grid-row: 2;
+  .host[data-about="window"] .previewSlot > * {
+    height: min(var(--about-window-h), 100dvh - var(--about-frame-top, 0px) - var(--margin-bottom));
+  }
+
+  /* Opaque in the page's face out to the content's sides and foot, above the window. */
+  .host[data-about="window"].modeAbout .howRest {
+    position: relative;
+    z-index: 2;
+    grid-column: 1 / -1;
+    grid-row: 3;
+    display: grid;
+    gap: var(--space-10);
+    min-width: 0;
+    margin: 0 calc(-1 * var(--margin-inline)) calc(-1 * var(--margin-bottom));
+    padding: 0 var(--margin-inline) var(--margin-bottom);
+    background: var(--bg);
   }
 }
 
