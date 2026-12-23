@@ -101,16 +101,9 @@ export function schedulePatch(ctx: BaseAudioContext, dest: AudioNode, p: Patch, 
       amp.gain.exponentialRampToValueAtTime(FLOOR, off);
       amp.gain.linearRampToValueAtTime(0, off + 0.005);
       amp.connect(bus);
-      const glide = (oscillator: OscillatorNode) => {
-        if (!v.glide) return;
-        const [from, seconds] = v.glide;
-        oscillator.detune.setValueAtTime((from - note) * 100, start);
-        oscillator.detune.linearRampToValueAtTime(0, start + seconds);
-      };
       const carrier = ctx.createOscillator();
       carrier.type = v.wave;
       carrier.frequency.value = hz;
-      glide(carrier);
       carrier.connect(amp);
       if (v.fm) {
         // The modulator's depth decays, so the attack is the bright part.
@@ -118,7 +111,6 @@ export function schedulePatch(ctx: BaseAudioContext, dest: AudioNode, p: Patch, 
         const modulator = ctx.createOscillator();
         const depth = ctx.createGain();
         modulator.frequency.value = hz * ratio;
-        glide(modulator);
         depth.gain.setValueAtTime(index * hz * ratio, start);
         depth.gain.exponentialRampToValueAtTime(index * hz * ratio * 0.15, depthDecay ? Math.min(start + depthDecay, off) : off);
         modulator.connect(depth);
@@ -130,17 +122,13 @@ export function schedulePatch(ctx: BaseAudioContext, dest: AudioNode, p: Patch, 
       carrier.stop(off + 0.01);
     }
   }
-  (p.noise ?? []).forEach(([at, length, type, hz, q, level, attack, toHz], i) => {
+  (p.noise ?? []).forEach(([at, length, type, hz, q, level, attack], i) => {
     const start = t0 + at;
     const source = ctx.createBufferSource();
     source.buffer = noiseBuffer(ctx, length, noiseSeed(i));
     const filter = ctx.createBiquadFilter();
     filter.type = type;
     filter.frequency.value = hz;
-    if (toHz) {
-      filter.frequency.setValueAtTime(hz, start);
-      filter.frequency.exponentialRampToValueAtTime(toHz, start + length);
-    }
     filter.Q.value = q;
     const amp = ctx.createGain();
     amp.gain.setValueAtTime(0, 0);

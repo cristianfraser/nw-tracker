@@ -3,7 +3,7 @@
  * theme's `--ui-sounds` trait names: which patch each event plays.
  */
 
-/** MIDI note, start and length in seconds. */
+/** MIDI note (a fraction tunes a struck sound's inharmonic partials), start and length in seconds. */
 export type Note = readonly [note: number, at: number, length: number];
 
 export type Voice = {
@@ -13,14 +13,12 @@ export type Voice = {
   notes: readonly Note[];
   /** 2-operator FM: the modulator's frequency as a ratio of the note's, its depth, and the seconds the depth takes to fall (the whole note when unset). */
   fm?: readonly [ratio: number, index: number, depthDecay?: number];
-  /** The pitch starts at this note and reaches the written one in so many seconds. */
-  glide?: readonly [from: number, seconds: number];
   /** Peak of this voice (1 when unset). */
   level?: number;
 };
 
-/** A filtered burst of noise; with `toHz` the filter sweeps there over its length. */
-export type Burst = readonly [at: number, length: number, filter: BiquadFilterType, hz: number, q: number, level: number, attack: number, toHz?: number];
+/** A filtered burst of noise. */
+export type Burst = readonly [at: number, length: number, filter: BiquadFilterType, hz: number, q: number, level: number, attack: number];
 
 export type Patch = {
   gain: number;
@@ -59,123 +57,157 @@ export function patchDuration(p: Patch): number {
  * (A-weighted: quiet, frequent, medium, rare), so none is re-levelled alone.
  */
 export const PATCHES = {
-  /** «PCM click» (button B). */
+  /** «Crossing tick, dark» (button NLd). */
   button: {
-    gain: 1.26,
+    gain: 1.76,
     vary: [18, 1],
-    noise: [
-      [0, 0.005, "bandpass", 3000, 2.2, 1, 0.0005],
-      [0.009, 0.008, "bandpass", 1500, 3, 0.75, 0.0005],
-    ],
+    highpass: 350,
+    lowpass: 2200,
     voices: [
-      { wave: "sine", env: [0.0015, 0.012, 0.001, 0.006], notes: [[81, 0.009, 0.012]], level: 0.25 },
+      { wave: "sine", env: [0.002, 0.03, 0.001, 0.008], notes: [[76, 0, 0.03]], level: 0.09 },
     ],
-    highpass: 220,
-    lowpass: 10000,
+    noise: [
+      [0, 0.032, "bandpass", 950, 7, 1, 0.002],
+      [0, 0.032, "bandpass", 1083, 7, 0.85, 0.002],
+      [0, 0.032, "bandpass", 1292, 7, 0.7, 0.002],
+    ],
   },
-  /** «Page flick, felt» (link B3). */
+  /** «Knock, rounder» (link NL). */
   link: {
-    gain: 1.28,
+    gain: 1.25,
     vary: [18, 1],
-    highpass: 500,
-    lowpass: 1600,
+    highpass: 900,
+    lowpass: 9500,
     noise: [
-      [0, 0.007, "bandpass", 1700, 1.4, 0.45, 0.003],
-      [0.006, 0.038, "bandpass", 1600, 1.2, 0.8, 0.012, 4800],
+      [0, 0.032, "bandpass", 2535, 9, 0.9, 0.0025],
+      [0, 0.032, "bandpass", 2964, 9, 1, 0.0025],
+      [0, 0.032, "bandpass", 3432, 9, 0.75, 0.0025],
+      [0, 0.022, "bandpass", 5070, 0.8, 0.22, 0.0025],
     ],
   },
-  /** «Rubber-dome key» (expand R5). */
+  /** «Two ticks up, dark» (expand NLd). */
   expand: {
-    gain: 0.452,
+    gain: 1.09,
     vary: [18, 1],
-    highpass: 300,
-    lowpass: 3200,
+    highpass: 350,
+    lowpass: 2200,
     voices: [
-      { wave: "sine", env: [0.001, 0.02, 0.001, 0.006], notes: [[74, 0, 0.02]], level: 0.5, glide: [81, 0.006] },
+      { wave: "sine", env: [0.002, 0.03, 0.001, 0.008], notes: [[74, 0, 0.03]], level: 0.09 },
+      { wave: "sine", env: [0.002, 0.03, 0.001, 0.008], notes: [[78, 0.086, 0.03]], level: 0.063 },
     ],
     noise: [
-      [0, 0.016, "bandpass", 1400, 0.9, 1, 0.002],
+      [0, 0.032, "bandpass", 850, 7, 1, 0.002],
+      [0, 0.032, "bandpass", 969, 7, 0.85, 0.002],
+      [0, 0.032, "bandpass", 1156, 7, 0.7, 0.002],
+      [0.086, 0.032, "bandpass", 1080, 7, 0.7, 0.002],
+      [0.086, 0.032, "bandpass", 1231, 7, 0.595, 0.002],
+      [0.086, 0.032, "bandpass", 1469, 7, 0.49, 0.002],
     ],
   },
-  /** «Rubber-dome key» (collapse R5). */
+  /** «Two ticks down, dark» (collapse NLd). */
   collapse: {
-    gain: 0.379,
+    gain: 1.01,
     vary: [18, 1],
-    highpass: 300,
-    lowpass: 2000,
+    highpass: 350,
+    lowpass: 2200,
     voices: [
-      { wave: "sine", env: [0.001, 0.026, 0.001, 0.006], notes: [[69, 0, 0.026]], level: 0.65, glide: [76, 0.006] },
+      { wave: "sine", env: [0.002, 0.03, 0.001, 0.008], notes: [[78, 0, 0.03]], level: 0.09 },
+      { wave: "sine", env: [0.002, 0.03, 0.001, 0.008], notes: [[74, 0.086, 0.03]], level: 0.063 },
     ],
     noise: [
-      [0, 0.02, "bandpass", 800, 0.9, 1, 0.003],
+      [0, 0.032, "bandpass", 1080, 7, 1, 0.002],
+      [0, 0.032, "bandpass", 1231, 7, 0.85, 0.002],
+      [0, 0.032, "bandpass", 1469, 7, 0.7, 0.002],
+      [0.086, 0.032, "bandpass", 850, 7, 0.7, 0.002],
+      [0.086, 0.032, "bandpass", 969, 7, 0.595, 0.002],
+      [0.086, 0.032, "bandpass", 1156, 7, 0.49, 0.002],
     ],
   },
-  /** «Window bloom» (open A). */
+  /** «Tick in» (open NLd2). */
   open: {
-    gain: 0.207,
-    room: [0.031, 0.3, 0.22, 4500],
+    gain: 1.14,
+    highpass: 350,
+    lowpass: 2200,
     voices: [
-      { wave: "sine", env: [0.0015, 0.085, 0.001, 0.02], notes: [[74, 0, 0.065], [81, 0.05, 0.09]], fm: [2, 0.8, 0.03] },
+      { wave: "sine", env: [0.002, 0.06, 0.001, 0.008], notes: [[76, 0, 0.06]], level: 0.18 },
     ],
     noise: [
-      [0, 0.085, "bandpass", 900, 1.2, 0.35, 0.045, 3600],
-      [0.05, 0.004, "bandpass", 3600, 1.4, 0.25, 0.0005],
+      [0, 0.05, "bandpass", 1000, 7, 1, 0.002],
+      [0, 0.05, "bandpass", 1140, 7, 0.85, 0.002],
+      [0, 0.05, "bandpass", 1360, 7, 0.7, 0.002],
     ],
-    highpass: 220,
-    lowpass: 10000,
   },
-  /** «Window fold» (close A). */
+  /** «Ticks out» (close NLd2). */
   close: {
-    gain: 0.238,
-    room: [0.027, 0.22, 0.16, 4000],
+    gain: 1.36,
+    highpass: 350,
+    lowpass: 1900,
     voices: [
-      { wave: "sine", env: [0.0015, 0.065, 0.001, 0.018], notes: [[81, 0, 0.045], [74, 0.038, 0.07]], fm: [2, 0.8, 0.025] },
+      { wave: "sine", env: [0.002, 0.03, 0.001, 0.008], notes: [[71, 0, 0.03]], level: 0.165 },
+      { wave: "sine", env: [0.002, 0.03, 0.001, 0.008], notes: [[71, 0.086, 0.03]], level: 0.14 },
     ],
     noise: [
-      [0, 0.004, "bandpass", 3200, 1.4, 0.3, 0.0005],
-      [0.004, 0.075, "bandpass", 3600, 1.2, 0.3, 0.012, 900],
+      [0, 0.032, "bandpass", 800, 7, 1, 0.002],
+      [0, 0.032, "bandpass", 912, 7, 0.85, 0.002],
+      [0, 0.032, "bandpass", 1088, 7, 0.7, 0.002],
+      [0.086, 0.032, "bandpass", 800, 7, 0.85, 0.002],
+      [0.086, 0.032, "bandpass", 912, 7, 0.722, 0.002],
+      [0.086, 0.032, "bandpass", 1088, 7, 0.595, 0.002],
     ],
-    highpass: 220,
-    lowpass: 10000,
   },
-  /** «Hello bells» (notify A). */
+  /** «One bell, left to ring» (notify NL2). */
   notify: {
-    gain: 0.188,
-    room: [0.037, 0.2, 0.18, 5000],
+    gain: 0.11,
+    highpass: 250,
+    lowpass: 4000,
     voices: [
-      { wave: "sine", env: [0.0015, 0.17, 0.001, 0.035], notes: [[78, 0, 0.09], [83, 0.085, 0.17]], fm: [1, 1.1, 0.05] },
-      { wave: "sine", env: [0.0015, 0.07, 0.001, 0.012], notes: [[90, 0, 0.04], [95, 0.085, 0.07]], level: 0.22 },
+      { wave: "sine", env: [0.006, 1.3, 0.001, 0.02], notes: [[71, 0, 1.3]] },
+      { wave: "sine", env: [0.006, 1.014, 0.001, 0.02], notes: [[88.131, 0, 1.014]], level: 0.5 },
+      { wave: "sine", env: [0.006, 0.468, 0.001, 0.02], notes: [[97.975, 0, 0.468]], level: 0.1 },
     ],
     noise: [
-      [0, 0.004, "bandpass", 4200, 1.4, 0.2, 0.0005],
-      [0.085, 0.004, "bandpass", 4200, 1.4, 0.2, 0.0005],
+      [0, 0.006, "bandpass", 1600, 1.4, 0.15, 0.0005],
     ],
-    highpass: 220,
-    lowpass: 10000,
   },
-  /** «Glass tink» (refused B). */
+  /** «Two hard ticks» (refused NL2). */
   refused: {
-    gain: 0.176,
-    room: [0.029, 0.2, 0.15, 6000],
+    gain: 1.3,
+    highpass: 300,
+    lowpass: 2200,
     voices: [
-      { wave: "sine", env: [0.0015, 0.17, 0.001, 0.04], notes: [[81, 0, 0.17], [83, 0, 0.17]], fm: [3, 0.9, 0.04] },
+      { wave: "sine", env: [0.002, 0.05, 0.001, 0.008], notes: [[71, 0, 0.05]], level: 0.21 },
+      { wave: "sine", env: [0.002, 0.05, 0.001, 0.008], notes: [[71, 0.086, 0.05]], level: 0.21 },
     ],
     noise: [
-      [0, 0.004, "bandpass", 3800, 1.4, 0.4, 0.0005],
+      [0, 0.05, "bandpass", 760, 7, 1, 0.002],
+      [0, 0.05, "bandpass", 866, 7, 0.85, 0.002],
+      [0, 0.05, "bandpass", 1034, 7, 0.7, 0.002],
+      [0.086, 0.05, "bandpass", 760, 7, 1, 0.002],
+      [0.086, 0.05, "bandpass", 866, 7, 0.85, 0.002],
+      [0.086, 0.05, "bandpass", 1034, 7, 0.7, 0.002],
     ],
-    highpass: 220,
-    lowpass: 10000,
   },
-  /** «Three steps» (error B). */
+  /** «High low high, struck» (error NL2). */
   error: {
-    gain: 0.181,
-    room: [0.033, 0.2, 0.14, 4000],
+    gain: 0.785,
+    highpass: 250,
+    lowpass: 3000,
     voices: [
-      { wave: "sine", env: [0.0015, 0.18, 0.001, 0.04], notes: [[83, 0, 0.08], [81, 0.09, 0.09], [76, 0.2, 0.18]], fm: [1, 1.4, 0.08] },
-      { wave: "sine", env: [0.0015, 0.18, 0.001, 0.04], notes: [[71, 0, 0.08], [69, 0.09, 0.09], [64, 0.2, 0.18]], level: 0.6 },
+      { wave: "sine", env: [0.002, 0.07, 0.001, 0.008], notes: [[83, 0, 0.07]], level: 0.36 },
+      { wave: "sine", env: [0.002, 0.07, 0.001, 0.008], notes: [[64, 0.086, 0.07]], level: 0.36 },
+      { wave: "sine", env: [0.002, 0.07, 0.001, 0.008], notes: [[83, 0.172, 0.07]], level: 0.36 },
     ],
-    highpass: 220,
-    lowpass: 10000,
+    noise: [
+      [0, 0.04, "bandpass", 1500, 7, 0.6, 0.002],
+      [0, 0.04, "bandpass", 1710, 7, 0.51, 0.002],
+      [0, 0.04, "bandpass", 2040, 7, 0.42, 0.002],
+      [0.086, 0.04, "bandpass", 600, 7, 0.6, 0.002],
+      [0.086, 0.04, "bandpass", 684, 7, 0.51, 0.002],
+      [0.086, 0.04, "bandpass", 816, 7, 0.42, 0.002],
+      [0.172, 0.04, "bandpass", 1500, 7, 0.6, 0.002],
+      [0.172, 0.04, "bandpass", 1710, 7, 0.51, 0.002],
+      [0.172, 0.04, "bandpass", 2040, 7, 0.42, 0.002],
+    ],
   },
   /** «Wake up» (theme A). */
   theme: {
@@ -196,94 +228,124 @@ export const PATCHES = {
     highpass: 220,
     lowpass: 10000,
   },
-  /** «Muted drops» (rows M). */
+  /** «One burst, dark» (rows NLd). */
   rows: {
-    gain: 0.104,
+    gain: 0.706,
     vary: [18, 1],
     highpass: 350,
-    lowpass: 2000,
+    lowpass: 1500,
     voices: [
-      { wave: "sine", env: [0.008, 0.04, 0.001, 0.01], notes: [[71, 0, 0.04]] },
-      { wave: "sine", env: [0.008, 0.07, 0.001, 0.01], notes: [[74, 0.055, 0.07]] },
-    ],
-  },
-  /** «Damped switch up» (toggleOn M). */
-  toggleOn: {
-    gain: 0.174,
-    vary: [18, 1],
-    highpass: 350,
-    lowpass: 1900,
-    voices: [
-      { wave: "sine", env: [0.003, 0.018, 0.001, 0.01], notes: [[76, 0, 0.018]] },
-      { wave: "sine", env: [0.003, 0.028, 0.001, 0.01], notes: [[81, 0.024, 0.028]] },
+      { wave: "sine", env: [0.004, 0.03, 0.001, 0.008], notes: [[71, 0, 0.03]], level: 0.15 },
+      { wave: "sine", env: [0.004, 0.03, 0.001, 0.008], notes: [[71, 0.086, 0.03]], level: 0.128 },
+      { wave: "sine", env: [0.004, 0.03, 0.001, 0.008], notes: [[71, 0.172, 0.03]], level: 0.105 },
     ],
     noise: [
-      [0, 0.008, "bandpass", 1100, 1.4, 0.35, 0.0025],
+      [0, 0.032, "bandpass", 760, 7, 1, 0.004],
+      [0, 0.032, "bandpass", 866, 7, 0.85, 0.004],
+      [0, 0.032, "bandpass", 1034, 7, 0.7, 0.004],
+      [0.086, 0.032, "bandpass", 760, 7, 0.85, 0.004],
+      [0.086, 0.032, "bandpass", 866, 7, 0.722, 0.004],
+      [0.086, 0.032, "bandpass", 1034, 7, 0.595, 0.004],
+      [0.172, 0.032, "bandpass", 760, 7, 0.7, 0.004],
+      [0.172, 0.032, "bandpass", 866, 7, 0.595, 0.004],
+      [0.172, 0.032, "bandpass", 1034, 7, 0.49, 0.004],
     ],
   },
-  /** «Damped switch down» (toggleOff M). */
+  /** «One tick, on, dark» (toggleOn NLd). */
+  toggleOn: {
+    gain: 1.51,
+    vary: [18, 1],
+    highpass: 350,
+    lowpass: 2200,
+    voices: [
+      { wave: "sine", env: [0.002, 0.03, 0.001, 0.008], notes: [[81, 0, 0.03]], level: 0.09 },
+    ],
+    noise: [
+      [0, 0.032, "bandpass", 1150, 7, 1, 0.002],
+      [0, 0.032, "bandpass", 1311, 7, 0.85, 0.002],
+      [0, 0.032, "bandpass", 1564, 7, 0.7, 0.002],
+    ],
+  },
+  /** «Two ticks, off, dark» (toggleOff NLd). */
   toggleOff: {
-    gain: 0.174,
+    gain: 1.35,
+    vary: [18, 1],
+    highpass: 350,
+    lowpass: 2200,
+    voices: [
+      { wave: "sine", env: [0.002, 0.03, 0.001, 0.008], notes: [[74, 0, 0.03]], level: 0.09 },
+      { wave: "sine", env: [0.002, 0.03, 0.001, 0.008], notes: [[74, 0.086, 0.03]], level: 0.072 },
+    ],
+    noise: [
+      [0, 0.032, "bandpass", 850, 7, 1, 0.002],
+      [0, 0.032, "bandpass", 969, 7, 0.85, 0.002],
+      [0, 0.032, "bandpass", 1156, 7, 0.7, 0.002],
+      [0.086, 0.032, "bandpass", 850, 7, 0.8, 0.002],
+      [0.086, 0.032, "bandpass", 969, 7, 0.68, 0.002],
+      [0.086, 0.032, "bandpass", 1156, 7, 0.56, 0.002],
+    ],
+  },
+  /** «One small bell» (success NL2). */
+  success: {
+    gain: 0.152,
+    highpass: 250,
+    lowpass: 4000,
+    voices: [
+      { wave: "sine", env: [0.006, 0.3, 0.001, 0.02], notes: [[81, 0, 0.3]] },
+      { wave: "sine", env: [0.006, 0.234, 0.001, 0.02], notes: [[98.131, 0, 0.234]], level: 0.5 },
+      { wave: "sine", env: [0.006, 0.108, 0.001, 0.02], notes: [[107.975, 0, 0.108]], level: 0.1 },
+    ],
+    noise: [
+      [0, 0.005, "bandpass", 2000, 1.4, 0.12, 0.0005],
+    ],
+  },
+  /** «Ticks away» (delete NL). */
+  delete: {
+    gain: 1.47,
+    highpass: 250,
+    lowpass: 2200,
+    voices: [
+      { wave: "sine", env: [0.002, 0.06, 0.001, 0.008], notes: [[76, 0, 0.06]], level: 0.21 },
+      { wave: "sine", env: [0.002, 0.06, 0.001, 0.008], notes: [[64, 0.086, 0.06]], level: 0.21 },
+    ],
+    noise: [
+      [0, 0.045, "bandpass", 1000, 7, 1, 0.002],
+      [0, 0.045, "bandpass", 1140, 7, 0.85, 0.002],
+      [0, 0.045, "bandpass", 1360, 7, 0.7, 0.002],
+      [0.086, 0.045, "bandpass", 560, 7, 1, 0.002],
+      [0.086, 0.045, "bandpass", 638, 7, 0.85, 0.002],
+      [0.086, 0.045, "bandpass", 762, 7, 0.7, 0.002],
+    ],
+  },
+  /** «Light tick, dark» (dragStart NLd). */
+  dragStart: {
+    gain: 1.45,
+    vary: [18, 1],
+    highpass: 350,
+    lowpass: 2200,
+    voices: [
+      { wave: "sine", env: [0.003, 0.024, 0.001, 0.008], notes: [[83, 0, 0.024]], level: 0.09 },
+    ],
+    noise: [
+      [0, 0.026, "bandpass", 1250, 7, 1, 0.003],
+      [0, 0.026, "bandpass", 1425, 7, 0.85, 0.003],
+      [0, 0.026, "bandpass", 1700, 7, 0.7, 0.003],
+    ],
+  },
+  /** «Seated tick, dark» (drop NLd). */
+  drop: {
+    gain: 1.13,
     vary: [18, 1],
     highpass: 350,
     lowpass: 1700,
     voices: [
-      { wave: "sine", env: [0.003, 0.018, 0.001, 0.01], notes: [[81, 0, 0.018]] },
-      { wave: "sine", env: [0.003, 0.028, 0.001, 0.01], notes: [[76, 0.024, 0.028]] },
+      { wave: "sine", env: [0.002, 0.04, 0.001, 0.008], notes: [[71, 0, 0.04]], level: 0.24 },
     ],
     noise: [
-      [0, 0.008, "bandpass", 800, 1.4, 0.35, 0.0025],
+      [0, 0.032, "bandpass", 720, 7, 1, 0.002],
+      [0, 0.032, "bandpass", 821, 7, 0.85, 0.002],
+      [0, 0.032, "bandpass", 979, 7, 0.7, 0.002],
     ],
-  },
-  /** «Coin-free chime» (success B). */
-  success: {
-    gain: 0.169,
-    voices: [
-      { wave: "triangle", env: [0.0015, 0.2, 0.001, 0.04], notes: [[88, 0, 0.055], [95, 0.06, 0.2]] },
-      { wave: "sine", env: [0.0015, 0.15, 0.001, 0.012], notes: [[83, 0.06, 0.15]], level: 0.35 },
-    ],
-    highpass: 220,
-    lowpass: 10000,
-  },
-  /** «Toss» (delete A). */
-  delete: {
-    gain: 0.371,
-    noise: [
-      [0, 0.13, "bandpass", 4000, 1.3, 0.8, 0.02, 700],
-      [0.12, 0.02, "bandpass", 900, 1.5, 0.8, 0.0005],
-    ],
-    voices: [
-      { wave: "sine", env: [0.0015, 0.08, 0.001, 0.012], notes: [[76, 0.12, 0.08]], fm: [1, 1.2, 0.03], glide: [83, 0.04] },
-    ],
-    highpass: 220,
-    lowpass: 10000,
-  },
-  /** «Soft lift» (dragStart M). */
-  dragStart: {
-    gain: 0.244,
-    vary: [18, 1],
-    highpass: 350,
-    lowpass: 1900,
-    voices: [
-      { wave: "sine", env: [0.004, 0.035, 0.001, 0.01], notes: [[74, 0, 0.035]], glide: [69, 0.006] },
-    ],
-    noise: [
-      [0, 0.012, "bandpass", 1000, 1.2, 0.35, 0.004],
-    ],
-  },
-  /** «Seat» (drop B). */
-  drop: {
-    gain: 1.01,
-    vary: [18, 1],
-    noise: [
-      [0, 0.005, "bandpass", 2800, 2.5, 1, 0.0005],
-      [0.012, 0.012, "bandpass", 1300, 2.5, 1, 0.0005],
-    ],
-    voices: [
-      { wave: "sine", env: [0.0015, 0.025, 0.001, 0.012], notes: [[74, 0.012, 0.025]], level: 0.3 },
-    ],
-    highpass: 220,
-    lowpass: 10000,
   },
 } as const satisfies Record<string, Patch>;
 

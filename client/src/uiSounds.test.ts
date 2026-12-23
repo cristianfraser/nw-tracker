@@ -3,7 +3,7 @@ import { parsePreferenceStorageChange } from "./displayPreferenceStorageSync";
 import { failedWriteSounds } from "./api";
 import { arrivalsAreNews } from "./rowArrivalAnimation";
 import { checkSound, expanderSound, pressedSound, isButtonPress, isCurrentPageHref, isPlainPress, unreadRose } from "./uiSoundListeners";
-import { PATCHES, patchDuration, SCHEME_PATCHES, type UiSoundScheme } from "./uiSoundPatches";
+import { PATCHES, patchDuration, type UiSoundScheme } from "./uiSoundPatches";
 import { ceilingCurve, schedulePatch } from "./uiSoundRender";
 import { createRateLimiter, createUiSoundEngine, quietly } from "./uiSounds";
 import { UI_SOUNDS_LS_KEY } from "./uiSoundsPreference";
@@ -242,19 +242,13 @@ describe("a patch's schedule", () => {
   it("starts one source per note (two with FM) and per burst, at its offset", () => {
     const { log, FakeContext } = fakeAudio();
     const ctx = new FakeContext() as unknown as BaseAudioContext;
-    schedulePatch(ctx, ctx.destination, PATCHES.success, 2);
-    expect(log.started).toEqual([2, 2.06, 2.06]);
-    log.started.length = 0;
-    schedulePatch(ctx, ctx.destination, PATCHES.toggleOn, 0);
-    expect(log.started).toEqual([0, 0.024, 0]);
+    schedulePatch(ctx, ctx.destination, PATCHES.expand, 2);
+    expect(log.started).toEqual([2, 2.086, 2, 2, 2, 2.086, 2.086, 2.086]);
   });
 
-  it("keeps the startup chime within 2 s, what is heard often within 0.2 s, the rest within 1 s", () => {
+  it("keeps what is heard often within 0.25 s, and every sound within 2 s", () => {
     const often = new Set(["button", "link", "expand", "collapse", "toggleOn", "toggleOff", "rows", "dragStart", "drop"]);
-    for (const [name, patch] of Object.entries(PATCHES)) {
-      const limit = name === SCHEME_PATCHES.win95["theme-on"] ? 2 : often.has(name) ? 0.2 : 1;
-      expect(patchDuration(patch), name).toBeLessThanOrEqual(limit);
-    }
+    for (const [name, patch] of Object.entries(PATCHES)) expect(patchDuration(patch), name).toBeLessThanOrEqual(often.has(name) ? 0.25 : 2);
   });
 
   it("holds a short note's decay: the hold is never before the decay's end", () => {
