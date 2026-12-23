@@ -106,7 +106,7 @@ export function TaxCodeList({
             {labels.draft}
           </span>
         </p>
-        <div className={cn(styles.list, withInformed ? styles.codes : styles.codesTwo)}>
+        <div data-select-list="" className={cn(styles.list, withInformed ? styles.codes : styles.codesTwo)}>
           <div className={cn(styles.row, styles.head, styles.codeRow, styles.codeHead)}>
             <span>{labels.code}</span>
             <span>{labels.concept}</span>
@@ -142,6 +142,7 @@ export function TaxCodeList({
                 ) : null}
                 <div
                  
+                  data-select-row=""
                   className={cn(
                     styles.row,
                     styles.codeRow,

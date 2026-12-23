@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { RowCopyLine } from "../ui/RowCopyLine";
 import { useTranslation } from "../../i18n";
 import { formatFlowMoney } from "../../flowsDisplay";
 import { formatPct } from "../../format";
@@ -162,6 +163,7 @@ export function PayslipList({
     tabIndex: 0,
     "aria-expanded": open,
     "aria-label": label,
+    "data-row-click": "",
     onClick: () => toggle(key),
     onKeyDown: (e: KeyboardEvent) => onKeyActivate(e, () => toggle(key)),
   });
@@ -209,6 +211,16 @@ export function PayslipList({
     const printedGrossPesos = EARNING_LINES.some(([field]) => row[field]) ? row.total_haberes_clp : null;
     return (
       <div className={styles.sub}>
+        <RowCopyLine
+          parts={[
+            row.pay_date ?? row.period_month.slice(0, 7),
+            row.employer_name,
+            money(values.net),
+            t(`income.chart.${row.earning_type}`),
+            `${fieldLabel("gross")}: ${money(values.gross)}`,
+            checkText(c),
+          ]}
+        />
         <div className={styles.receipt}>
           <div className={styles.pairs}>
             <span className={styles.pairsHead}>{t("workEarnings.receiptEarnings")}</span>
@@ -333,7 +345,7 @@ export function PayslipList({
           loading={loading}
         >
           <div className={styles.frame}>
-            <div className={cn(styles.list, styles.years)}>
+            <div data-select-list="" className={cn(styles.list, styles.years)}>
               {yearPages.pageRows.map((y) => {
                 const key = `y${y.period}`;
                 const open = openKeys.has(key);
@@ -371,6 +383,15 @@ export function PayslipList({
                     </div>
                     {open ? (
                       <div className={styles.sub}>
+                        <RowCopyLine
+                          parts={[
+                            y.period,
+                            payslipCount(y.payslips),
+                            money(v.net),
+                            `${fieldLabel("gross")}: ${money(v.gross)}`,
+                            v.gross > 0 ? formatPct((-v.deductions / v.gross) * 100, 1) : "—",
+                          ]}
+                        />
                         <div className={styles.receipt}>
                           <div className={styles.pairs}>
                             <FragmentPair label={fieldLabel("gross")} value={money(v.gross)} />
@@ -429,7 +450,7 @@ export function PayslipList({
           loading={loading}
         >
           <div className={styles.frame}>
-            <div className={cn(styles.list, styles.payslips)}>
+            <div data-select-list="" className={cn(styles.list, styles.payslips)}>
               {payslipPages.pageRows.map((row) => {
                 const key = `p${row.id}`;
                 const open = openKeys.has(key);

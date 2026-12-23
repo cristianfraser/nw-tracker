@@ -249,3 +249,9 @@
   line-height: 15px;
   text-decoration: underline;
 }
+
+/* A selected mark (`--pointer-feedback: select`): a selected icon's dotted rectangle too. */
+:global([data-pointer-feedback="select"]) .tick.lit {
+  outline: var(--focus-outline, 1px dotted currentColor);
+  outline-offset: 0;
+}

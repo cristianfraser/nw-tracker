@@ -279,6 +279,15 @@ export function AvailableDocumentsTable({
               }
               first={incomplete.length > 0 ? <span className={styles.incomplete}>{incomplete.join(" · ")}</span> : null}
               defaultOpen={i === 0}
+              copy={[
+                year.year,
+                year.columns_counted === 0
+                  ? t("importSync.docs.nothingDue")
+                  : year.columns_complete === year.columns_counted
+                    ? t("importSync.docs.allComplete", { n: year.columns_counted })
+                    : t("importSync.docs.someComplete", { complete: year.columns_complete, n: year.columns_counted }),
+                incomplete.join(" · "),
+              ]}
             >
               {data ? (
                 <YearMatrix

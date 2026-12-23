@@ -53,7 +53,7 @@ const MARK_PAD_PX = 2;
  * column of whole pixels that fill the sheet ({@link dayEdges}), with as many days past the band's as
  * fit ({@link gridTimeline}). The same hints, labels, links and hover as the band (`UpcomingRuler.tsx`).
  */
-export function UpcomingRulerGrid({ timeline, unit, rowName, hover, onHover }: UpcomingRulerProps) {
+export function UpcomingRulerGrid({ timeline, unit, rowName, hover, onHover, onPick }: UpcomingRulerProps) {
   const { t } = useTranslation();
   const { ref, width } = useElementSize<HTMLDivElement>();
   const window = timeline != null && width > 0 ? gridTimeline(timeline, width) : null;
@@ -65,7 +65,7 @@ export function UpcomingRulerGrid({ timeline, unit, rowName, hover, onHover }: U
     <div className={styles.ruler} role="group" aria-label={t("dashboard.ccUpcoming.timeline.ariaLabel")}>
       <div ref={ref} className={styles.sheet} style={{ height: LANES_TOP + laneRows * LANE_PX }}>
         {drawn != null ? (
-          <Sheet {...drawn} laneRows={laneRows} unit={unit} rowName={rowName} hover={hover} onHover={onHover} />
+          <Sheet {...drawn} laneRows={laneRows} unit={unit} rowName={rowName} hover={hover} onHover={onHover} onPick={onPick} />
         ) : null}
       </div>
     </div>
@@ -80,6 +80,7 @@ function Sheet({
   rowName,
   hover,
   onHover,
+  onPick,
 }: Omit<UpcomingRulerProps, "timeline"> & { timeline: GridTimeline; edges: number[]; laneRows: number }) {
   const { t } = useTranslation();
   const { days, first } = timeline;
@@ -172,7 +173,7 @@ function Sheet({
             onMouseLeave={leave}
             onFocus={enter}
             onBlur={leave}
-            onClick={enter}
+            onClick={onPick ? () => onPick(tick.row_keys) : enter}
           >
             {body}
           </button>

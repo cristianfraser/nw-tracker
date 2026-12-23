@@ -1,12 +1,15 @@
 .message {
-  margin: 0 0 var(--space-6);
+  margin: 0 0 var(--message-box-actions-gap-top, var(--space-6));
   font-size: var(--font-size-caption);
   line-height: var(--line-height-normal);
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-4);
+/* With an icon the gap over the buttons is the whole block's, the taller of icon and text. */
+.withIcon {
+  margin-bottom: var(--message-box-actions-gap-top, var(--space-6));
+}
+
+/* The wrapper carries the gap. */
+.withIcon .message {
+  margin-bottom: 0;
 }

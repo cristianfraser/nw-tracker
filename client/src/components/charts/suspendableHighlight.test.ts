@@ -35,3 +35,21 @@ describe("highlight suspended by a held key", () => {
     expect(highlightReducer(state, leave("b"))).toBe(state);
   });
 });
+
+describe("a pinned highlight", () => {
+  const pin = (key: string | null, held = false): HighlightAction => ({ type: "pin", key, held });
+
+  it("stays when the pointer leaves, and a second press or null puts it out", () => {
+    const pinned = highlightReducer(NO_HIGHLIGHT, pin("a"));
+    expect(highlightedKeyOf(highlightReducer(pinned, { type: "leave", key: null }))).toBe("a");
+    expect(highlightedKeyOf(highlightReducer(pinned, pin("b")))).toBe("b");
+    expect(highlightedKeyOf(highlightReducer(pinned, pin("a")))).toBeNull();
+    expect(highlightedKeyOf(highlightReducer(pinned, pin(null)))).toBeNull();
+  });
+
+  it("yields to what the pointer is on, and a held key hides both", () => {
+    const pinned = highlightReducer(NO_HIGHLIGHT, pin("a"));
+    expect(highlightedKeyOf(highlightReducer(pinned, { type: "enter", key: "b", held: false }))).toBe("b");
+    expect(highlightedKeyOf(highlightReducer(pinned, { type: "held", held: true }))).toBeNull();
+  });
+});

@@ -14,7 +14,7 @@ export function TaxSection({ id, title, summary, children }: { id: string; title
   return (
     <section className={cn(styles.section, open && styles.sectionOpen)} data-section={id}>
       <h2 className={styles.sectionHeading}>
-        <button type="button" className={styles.sectionHead} aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={() => setOpen(!open)}>
+        <button type="button" className={styles.sectionHead} data-row-click="" aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={() => setOpen(!open)}>
           <DisclosureChevron className={styles.chevron} />
           <span className={styles.sectionTitle}>{title}</span>
           {summary != null ? <span className={styles.sectionSummary}>{summary}</span> : null}
@@ -78,7 +78,7 @@ export function TaxDetailList<R>({
   const cellClass = (c: TaxDetailColumn<R>) => (c.text ? styles.text : styles.num);
   return (
     <div className={cn(styles.frame, frame)} style={{ "--detail-gaps": tracks.length - 1 } as CSSProperties}>
-      <div className={cn(styles.list, styles.detail, !lead && styles.noLead)} style={{ "--detail-cols": tracks.join(" ") } as CSSProperties}>
+      <div data-select-list="" className={cn(styles.list, styles.detail, !lead && styles.noLead)} style={{ "--detail-cols": tracks.join(" ") } as CSSProperties}>
         <div className={cn(styles.row, styles.head, styles.detailHead)}>
           {lead ? <span>{lead.header}</span> : null}
           <span>{name.header}</span>
@@ -92,7 +92,7 @@ export function TaxDetailList<R>({
           </span>
         </div>
         {visible.map((row, i) => (
-          <div key={rowKey(row, i)} className={cn(styles.row, rowClassName?.(row))}>
+          <div key={rowKey(row, i)} data-select-row="" className={cn(styles.row, rowClassName?.(row))}>
             {lead ? (
               <span className={styles.lead}>
                 {lead.cell(row)}

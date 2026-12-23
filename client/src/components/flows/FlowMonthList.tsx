@@ -68,7 +68,7 @@ export function FlowMonthList<M extends FlowMonth<unknown>>({
   const collapsedCount = collapsedMonthCount(months);
   const shown = expanded ? months : months.slice(0, collapsedCount);
   return (
-    <div className={loadableClass(loading, styles.frame)}>
+    <div data-select-list="" className={loadableClass(loading, styles.frame)}>
       {months.length === 0 ? (
         !loading && emptyLabel ? (
           <p className="muted">{emptyLabel}</p>

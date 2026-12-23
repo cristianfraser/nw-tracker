@@ -23,20 +23,27 @@ export interface HighlightState {
   /** What the pointer is on, held key or not. */
   hoveredKey: string | null;
   suspended: boolean;
+  /** What a press lit (`--pointer-feedback: select`): it stays when the pointer leaves. */
+  pinnedKey: string | null;
 }
 
 export type HighlightAction =
   | { type: "enter"; key: string; held: boolean }
   /** `key: null` leaves whatever is hovered; a key leaves only that one. */
   | { type: "leave"; key: string | null }
-  | { type: "held"; held: boolean };
+  | { type: "held"; held: boolean }
+  /** Lights `key` until it is pressed again, another is, or `key: null`. */
+  | { type: "pin"; key: string | null; held: boolean };
 
-export const NO_HIGHLIGHT: HighlightState = { hoveredKey: null, suspended: false };
+export const NO_HIGHLIGHT: HighlightState = { hoveredKey: null, suspended: false, pinnedKey: null };
 
 /** Returns `state` itself when nothing changes, so React skips the render. */
 export function highlightReducer(state: HighlightState, action: HighlightAction): HighlightState {
-  let { hoveredKey, suspended } = state;
-  if (action.type === "enter") {
+  let { hoveredKey, suspended, pinnedKey } = state;
+  if (action.type === "pin") {
+    pinnedKey = action.key === pinnedKey ? null : action.key;
+    suspended = action.held;
+  } else if (action.type === "enter") {
     hoveredKey = action.key;
     suspended = action.held;
   } else if (action.type === "held") {
@@ -44,11 +51,11 @@ export function highlightReducer(state: HighlightState, action: HighlightAction)
   } else if (action.key == null || action.key === hoveredKey) {
     hoveredKey = null;
   }
-  return hoveredKey === state.hoveredKey && suspended === state.suspended ? state : { hoveredKey, suspended };
+  return hoveredKey === state.hoveredKey && suspended === state.suspended && pinnedKey === state.pinnedKey ? state : { hoveredKey, suspended, pinnedKey };
 }
 
-export function highlightedKeyOf({ hoveredKey, suspended }: HighlightState): string | null {
-  return suspended ? null : hoveredKey;
+export function highlightedKeyOf({ hoveredKey, suspended, pinnedKey }: HighlightState): string | null {
+  return suspended ? null : (hoveredKey ?? pinnedKey);
 }
 
 export function useSuspendableHighlight() {
@@ -64,8 +71,21 @@ export function useSuspendableHighlight() {
     (e: ModifierKeys) => dispatch({ type: "held", held: suspendKeyHeld(e) }),
     [dispatch]
   );
-  // Only while something is hovered: entering reads the key from its own event.
-  const hovering = state.hoveredKey != null;
+  const pin = useCallback(
+    (key: string | null, e: ModifierKeys) => dispatch({ type: "pin", key, held: suspendKeyHeld(e) }),
+    [dispatch]
+  );
+  // Only while something is lit: lighting it reads the key from its own event.
+  const hovering = state.hoveredKey != null || state.pinnedKey != null;
+  const pinned = state.pinnedKey != null;
+  useEffect(() => {
+    if (!pinned) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") dispatch({ type: "pin", key: null, held: false });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pinned, dispatch]);
   useEffect(() => {
     if (!hovering) return;
     // A window that loses focus never gets the key's keyup.
@@ -81,5 +101,5 @@ export function useSuspendableHighlight() {
       document.removeEventListener("visibilitychange", release);
     };
   }, [hovering, dispatch, resync]);
-  return { highlightedKey: highlightedKeyOf(state), enter, leave, resync };
+  return { highlightedKey: highlightedKeyOf(state), pinnedKey: state.pinnedKey, enter, leave, resync, pin };
 }

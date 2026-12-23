@@ -158,6 +158,13 @@ function PageRow({ row }: { row: UsagePageRow }) {
   return (
     <OpenRow
       title={<span className="mono">{row.route}</span>}
+      copy={[
+        formatDateTimeLabel(new Date(row.last_viewed_at)),
+        row.route,
+        `${t("usage.colViews")}: ${formatCount(row.views)}`,
+        row.settle_p50_ms != null ? t("usage.lineP50", { ms: formatMs(row.settle_p50_ms) }) : null,
+        row.settle_p95_ms != null ? t("usage.lineP95", { ms: formatMs(row.settle_p95_ms) }) : null,
+      ]}
       status={
         <Figure>
           {/* The bare figure is the row's views: say so in the toggle's name. */}
@@ -194,6 +201,12 @@ function EndpointRow({ row, days }: { row: UsageEndpointRow; days: UsageReportWi
   return (
     <OpenRow
       title={<span className="mono">{endpointLabel(row)}</span>}
+      copy={[
+        endpointLabel(row),
+        row.p95_ms != null ? t("usage.lineMs", { ms: formatMs(row.p95_ms) }) : formatMs(null),
+        t("usage.lineRequests", { count: formatCount(row.count) }),
+        row.p50_ms != null ? t("usage.lineP50", { ms: formatMs(row.p50_ms) }) : null,
+      ]}
       status={<Figure>{row.p95_ms != null ? t("usage.lineMs", { ms: formatMs(row.p95_ms) }) : formatMs(null)}</Figure>}
       first={joinParts([
         t("usage.lineRequests", { count: formatCount(row.count) }),

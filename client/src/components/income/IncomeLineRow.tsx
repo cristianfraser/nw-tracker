@@ -34,7 +34,7 @@ export function IncomeLineRow({
   note?: ReactNode;
 }) {
   return (
-    <div className={styles.row}>
+    <div data-select-row="" className={styles.row}>
       <span className={cn("mono muted", styles.lDate, styles.nowrap)}>{date}</span>
       <span className={styles.lKind}>{kind}</span>
       <div className={styles.lName}>{name}</div>

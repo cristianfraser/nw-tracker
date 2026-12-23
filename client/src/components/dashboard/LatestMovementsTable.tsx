@@ -18,6 +18,8 @@ import {
   ExpenseListStaticRow,
   MoneyAmount,
   expenseListVendorClassName,
+  lineAmountText,
+  useLinesUnit,
   type ExpenseListItem,
   type ExpenseRowFlow,
 } from "../credit-card/CreditCardExpenseLinesTable";
@@ -93,6 +95,7 @@ function IncomeMovementRow({ on, income, flow }: { on: string; income: LatestInc
  */
 export function LedgerMovementRow({ on, movement, flow }: { on: string; movement: LatestLedgerMovement; flow: ExpenseRowFlow }) {
   const { t } = useTranslation();
+  const unit = useLinesUnit();
   const accounts = movement.from ? `${movement.from.name} → ${movement.to.name}` : movement.to.name;
   const units = movement.units_delta != null ? formatUnitsShort(movement.units_delta) : null;
   return (
@@ -130,6 +133,13 @@ export function LedgerMovementRow({ on, movement, flow }: { on: string; movement
       }
       flow={flow}
       moreAriaLabel={t("expenses.creditCard.lineRow.moreAria", { merchant: accounts })}
+      copy={[
+        on,
+        accounts,
+        lineAmountText(movement, unit, flow.direction),
+        flowTypeNameText(movement.flow_type_name),
+        units,
+      ]}
       panel={<LedgerMovementPanel movement={movement} />}
     />
   );
@@ -247,6 +257,11 @@ function CardPaymentRow({
       amount={<MoneyAmount money={payment} direction={flow.direction} />}
       flow={flow}
       moreAriaLabel={t("expenses.creditCard.lineRow.moreAria", { merchant: name })}
+      copy={
+        unit == null
+          ? undefined
+          : [on, name, lineAmountText(payment, unit, flow.direction), t("dashboard.latestMovements.cardPaymentPill")]
+      }
       panel={
         payment.lines.length > 0 ? (
           <CreditCardExpenseLinesTable

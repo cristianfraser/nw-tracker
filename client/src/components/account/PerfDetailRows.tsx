@@ -143,7 +143,7 @@ export function PerfDetailRows({ rows: builtRows, flowSlots }: { rows: readonly 
     >
       <ul
         role="list"
-        className={styles.list}
+        data-select-list="" className={styles.list}
         style={{ "--perf-flow-slots": flowSlots, "--perf-total-slots": totalSlots } as CSSProperties}
       >
         {rows.map((row) => (

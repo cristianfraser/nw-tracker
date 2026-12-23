@@ -92,7 +92,7 @@ export function FlowRows({
   const { t } = useTranslation();
   return (
     <div className={bothAccounts ? styles.frameWide : unitsColumn ? styles.frameUnits : styles.frameNarrow}>
-      <ul role="list" className={cn(styles.list, unitsColumn && styles.listUnits)}>
+      <ul role="list" data-select-list="" className={cn(styles.list, unitsColumn && styles.listUnits)}>
         <li className={styles.header} aria-hidden="true">
           <span>{t("accountDetail.flowDateColumn")}</span>
           <span>{t("accountDetail.flowTypeColumn")}</span>

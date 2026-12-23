@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { RowCopyLine } from "../ui/RowCopyLine";
 import { cn } from "../../cn";
 import { flowPeriodLabel, formatFlowMoney } from "../../flowsDisplay";
 import { rollupFlowsPlChartPointsByYear } from "../../flowsPlAggregate";
@@ -114,6 +115,7 @@ export function FlowsPlPeriodList({
             className={cn(rows.row, rows.opens, open && rows.open)}
             aria-expanded={open}
             aria-label={rowLabel}
+            data-row-click=""
             onClick={() => toggle(key)}
           >
             <span className={rows.mPeriod}>{period}</span>
@@ -148,9 +150,17 @@ export function FlowsPlPeriodList({
           </button>
           {open ? (
             <div className={rows.sub}>
+              <RowCopyLine
+                parts={[
+                  key,
+                  money(row.total),
+                  ...FLOWS_PL_BUCKET_SERIES.map((b) => `${flowsPlBucketLabel(b.slug)}: ${money(row[b.slug])}`),
+                  `${t("flows.pl.colCumulative")}: ${money(row.cumulative_total)}`,
+                ]}
+              />
               {sums(row, grain)}
               {grain === "year" ? (
-                <div className={cn(rows.list, rows.months)}>{rowsOf(yearMonths, "month", scaleOf(yearMonths))}</div>
+                <div data-select-list="" className={cn(rows.list, rows.months)}>{rowsOf(yearMonths, "month", scaleOf(yearMonths))}</div>
               ) : null}
             </div>
           ) : null}
@@ -162,7 +172,7 @@ export function FlowsPlPeriodList({
   return (
     <PaginatedTable page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} loading={loading}>
       <div className={rows.frame}>
-        <div className={cn(rows.list, rows.months)}>{rowsOf(pageRows, granularity, scaleOf(pageRows))}</div>
+        <div data-select-list="" className={cn(rows.list, rows.months)}>{rowsOf(pageRows, granularity, scaleOf(pageRows))}</div>
         <p className={cn(rows.legend, rows.small)}>
           {FLOWS_PL_BUCKET_SERIES.map((b) => (
             <span key={b.slug} className={rows.nowrap}>

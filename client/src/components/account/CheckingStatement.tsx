@@ -329,6 +329,7 @@ function MonthSection({
             return (
             <div
               key={row.movement_id}
+              data-select-row=""
               className={cn(styles.row, i === 0 && styles.dayStart, row.income_kind === "salary" && styles.salary)}
             >
               <span className={cn("mono", styles.date)}>
@@ -351,7 +352,7 @@ function MonthSection({
         </div>
       ))}
       {month.hidden ? (
-        <div className={cn(styles.row, styles.hiddenRow)}>
+        <div data-select-row="" className={cn(styles.row, styles.hiddenRow)}>
           <span className={styles.date}>{BLANK}</span>
           <span className={styles.what}>
             {t("accountDetail.checking.statement.hidden", {
@@ -501,7 +502,7 @@ export function CheckingStatement({
         </div>
       </div>
 
-      <div className={loadableClass(statementLoading, styles.months)} aria-busy={statementLoading || undefined}>
+      <div data-select-list="" className={loadableClass(statementLoading, styles.months)} aria-busy={statementLoading || undefined}>
         {currency
           ? months.map((m) => (
               <MonthSection key={m.period_month} month={m} currency={currency} registerSection={registerSection} />
@@ -520,7 +521,7 @@ export function CheckingStatement({
             {t("accountDetail.checking.statement.more")}
           </button>
         ) : opening && currency ? (
-          <div className={cn(styles.row, styles.openingRow)}>
+          <div data-select-row="" className={cn(styles.row, styles.openingRow)}>
             <span className={cn("mono", styles.date)}>{opening.occurred_on}</span>
             <span className={styles.what}>
               {t("accountDetail.checking.statement.opening")}

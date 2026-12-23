@@ -158,6 +158,7 @@ function GroupRow({ group, brokerCounts }: { group: CatalogIssuerGroup; brokerCo
       title={group.country ?? t("catalogs.noCountry")}
       status={<span>{count(group.total)}</span>}
       first={`${t(SITUS_KEY[group.situs])} · ${brokerCounts(group.counts)}`}
+      copy={[group.country ?? t("catalogs.noCountry"), count(group.total), t(SITUS_KEY[group.situs]), brokerCounts(group.counts)]}
     >
       {group.situs === "us" ? (
         <p className="muted">{t("catalogs.usListedByCount")}</p>

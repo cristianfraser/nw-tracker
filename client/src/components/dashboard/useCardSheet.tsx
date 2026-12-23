@@ -30,8 +30,6 @@ export function useCardSheet(content: CardSheetContent | undefined): {
     // A click inside the sheet bubbles through the React tree (a portal) but not the card's DOM.
     if (!(target instanceof Element) || !e.currentTarget.contains(target)) return;
     if (target.closest(CARD_CONTROLS)) return;
-    // Selecting a figure's text is not a tap.
-    if (window.getSelection()?.toString()) return;
     show();
   };
   return {

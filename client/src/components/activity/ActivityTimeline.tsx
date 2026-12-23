@@ -35,7 +35,7 @@ function TimelineLine({
   const detail = jobDetailText(t, job) ?? job.reason;
   return (
     <li className={cn(styles.line, selected && styles.selected)}>
-      <button type="button" className={styles.button} onClick={onOpen} aria-current={selected ? "true" : undefined}>
+      <button type="button" className={styles.button} data-row-click="" onClick={onOpen} aria-current={selected ? "true" : undefined}>
         <ActivityRailCells rail={rail} lanes={lanes} dot={jobRailDot(job.status, job.ingest_run?.failed_steps ?? null)} />
         <span className={styles.time}>{time}</span>
         <span className={styles.title}>
@@ -104,7 +104,7 @@ export function ActivityTimeline({
       {now.length === 0 ? (
         <p className={cn("muted", styles.empty)}>{t("activity.timeline.nothingNow")}</p>
       ) : (
-        <ul className={styles.lines}>
+        <ul data-select-list="" className={styles.lines}>
           {now.map((job) => (
             <TimelineLine
               key={job.id}
@@ -127,7 +127,7 @@ export function ActivityTimeline({
             <h4 className={styles.day}>
               {d.day === today ? t("activity.timeline.today") : formatWeekdayShort(d.day)} · {d.day}
             </h4>
-            <ul className={styles.lines}>
+            <ul data-select-list="" className={styles.lines}>
               {d.jobs.map((job) => (
                 <TimelineLine
                   key={job.id}

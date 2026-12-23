@@ -1080,6 +1080,10 @@
         "en": "Pay the dividendo today — from here the UF turns up (or the window ends). The charge lands on the {{nextMonth}} facturación.",
         "es": "Paga el dividendo hoy: desde aquí la UF sube (o se acaba el plazo). El cargo cae en la facturación de {{nextMonth}}."
       },
+      "viewMortgage": {
+        "en": "View mortgage",
+        "es": "Ver hipoteca"
+      },
       "dismiss": {
         "en": "Dismiss",
         "es": "Descartar"

@@ -198,6 +198,7 @@ function RouteBlock<P>({
         <span className={styles.routeCount}>· {route.count}</span>
       </div>
       <ul
+        data-select-list=""
         role="list"
         className={cn(styles.list, check != null && styles.listCheck, actions && styles.listActions)}
       >

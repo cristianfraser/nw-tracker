@@ -91,6 +91,7 @@ export function GenericUniqueMerchantsPanel({ merchants, loading }: Props) {
           editingId === row.id ? (
             <OpenRow
               key={row.id}
+              copy={null}
               title={
                 <Input
                   type="text"
@@ -116,6 +117,7 @@ export function GenericUniqueMerchantsPanel({ merchants, loading }: Props) {
           ) : (
             <OpenRow
               key={row.id}
+              copy={null}
               title={<span className={styles.name}>{row.merchant_key}</span>}
               action={
                 <>

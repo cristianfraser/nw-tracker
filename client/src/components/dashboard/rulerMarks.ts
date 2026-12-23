@@ -15,6 +15,8 @@ export type UpcomingRulerProps = {
   rowName: (key: string) => string;
   hover: RulerHover;
   onHover: (hover: RulerHover) => void;
+  /** Under `--pointer-feedback: select`: a press on a mark selects its rows. */
+  onPick?: (keys: readonly string[]) => void;
 };
 
 /** The height of a payment tick: a little for the smallest day, up to this much more for the busiest. */

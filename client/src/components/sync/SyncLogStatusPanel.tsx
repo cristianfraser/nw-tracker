@@ -116,20 +116,20 @@ export function SyncLogStatusPanel({
             row.next_sync_imminent || row.next_sync ? t("importSync.sync.nextLine", { when: next }) : null,
             row.today_day_kind !== "open" ? t("importSync.sync.todayIs", { kind: dayKind }) : null,
           ].filter((p): p is string => p != null);
+          const statusWord = row.publisher_lag
+            ? t("importSync.sync.statusWaitingPublisher")
+            : row.status === "stale"
+              ? t("importSync.sync.statusStale")
+              : row.status === "disabled"
+                ? t("importSync.sync.statusDisabled")
+                : t("importSync.sync.statusOk");
           return (
             <OpenRow
+              copy={[t(`importSync.sync.sources.${row.source}`), statusWord, next, dayKind, lag]}
               key={row.source}
               title={t(`importSync.sync.sources.${row.source}`)}
               status={
-                <StatusWord tone={statusTone(row)}>
-                  {row.publisher_lag
-                    ? t("importSync.sync.statusWaitingPublisher")
-                    : row.status === "stale"
-                      ? t("importSync.sync.statusStale")
-                      : row.status === "disabled"
-                        ? t("importSync.sync.statusDisabled")
-                        : t("importSync.sync.statusOk")}
-                </StatusWord>
+                <StatusWord tone={statusTone(row)}>{statusWord}</StatusWord>
               }
               first={lag ?? firstParts.join(" · ")}
               action={

@@ -140,6 +140,7 @@ export function AutoFixesPanel({ data, loading }: { data: ConditionAutoFixesResp
           return (
             <OpenRow
               key={finding.id}
+              copy={null}
               lead={formatWhen(finding.applied_at)}
               title={finding.condition_key}
               status={<StatusWord tone={OUTCOME_TONE[outcome]}>{t(`activity.triage.auto.outcome.${outcome}`)}</StatusWord>}

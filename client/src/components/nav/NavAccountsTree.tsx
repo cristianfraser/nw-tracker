@@ -117,7 +117,7 @@ function AccountLeaf({
   const end = rowExtras.accountEnd?.(account);
   return (
     <li>
-      <div className={styles.leafRow}>
+      <div data-select-row="" className={styles.leafRow}>
         {rowExtras.accountSwatch?.(account)}
         <Link to={`/account/${account.id}`} className={styles.leafLink}>
           {link}
@@ -169,7 +169,7 @@ function NavAccountsTreeNode({
 
   return (
     <li className={styles.group}>
-      <div className={styles.row}>
+      <div data-select-row="" className={styles.row}>
         {hasChildren ? (
           <button
             type="button"
@@ -227,7 +227,7 @@ export function AccountsTreeLooseAccounts({
   const titleId = useId();
   if (accounts.length === 0) return null;
   const rows = (
-    <ul className={styles.tree}>
+    <ul data-select-list="" className={styles.tree}>
       {accounts.map((a) => (
         <AccountLeaf key={a.id} account={{ ...a, rowKey: `loose-${a.id}` }} rowExtras={rowExtras} />
       ))}
@@ -337,7 +337,7 @@ export const NavAccountsTree = memo(function NavAccountsTree({
               {t("accountsTree.collapseAll")}
             </button>
           </div>
-          <ul className={styles.tree}>
+          <ul data-select-list="" className={styles.tree}>
             <NavAccountsTreeNode node={root} ctx={ctx} />
           </ul>
           {looseAccounts ? (

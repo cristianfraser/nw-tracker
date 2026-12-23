@@ -104,3 +104,8 @@
 .sketched > :not(svg):not(.clearAction) {
   position: relative;
 }
+
+/* With no hover (`--pointer-feedback: select`) the × shows on the pill a press focused. */
+:global([data-pointer-feedback="select"]) .pill:focus .clearAction {
+  opacity: 1;
+}

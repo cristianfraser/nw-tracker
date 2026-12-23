@@ -107,3 +107,11 @@
 :global(html:has(dialog:modal)) .dock {
   margin-inline-end: var(--modal-scroll-gap, 0px);
 }
+
+.content {
+  margin-top: var(--space-4);
+}
+
+.actions {
+  margin: var(--message-box-actions-gap-top, var(--space-6)) 0 var(--space-2);
+}

@@ -156,6 +156,7 @@ export function ProjectionsAssumptions({
                 <button
                   type="button"
                   className={styles.toggle}
+                  data-row-click=""
                   aria-expanded={open}
                   aria-controls={bodyId}
                   // A rejected value keeps its group open: closing would hide the message.

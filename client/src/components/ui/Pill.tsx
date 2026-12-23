@@ -15,6 +15,7 @@ import { useChartStyle } from "../charts/chartStyle";
 // arrived (the sketch code it needs already ships with the first page load).
 import PillScribble from "../charts/PillScribble";
 import styles from "./Pill.module.css";
+import { usePointerFeedback } from "../../pointerFeedback";
 
 export type PillSize = "default" | "small" | "icon";
 
@@ -84,6 +85,7 @@ export function Pill({
     return () => ro.disconnect();
   }, [sketched, backgroundColor, appTheme]);
 
+  const feedback = usePointerFeedback();
   const hoverable = Boolean(onMouseEnter || hoverBackgroundColor || onClick);
   const showLeading = leading != null && size !== "small";
   const showLabel = size !== "icon" && (children != null || label != null);
@@ -127,7 +129,7 @@ export function Pill({
       }}
       onClick={onClick}
       onMouseEnter={(e) => {
-        if (hoverBackgroundColor && !sketched) {
+        if (hoverBackgroundColor && !sketched && feedback === "hover") {
           e.currentTarget.style.backgroundColor = hoverBackgroundColor;
         }
         onMouseEnter?.(e);

@@ -1,6 +1,6 @@
 import { useElementSize } from "./useElementSize";
 import type { DisplayUnit } from "../../queries/keys";
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useStableNavigate } from "../../stableNavigate";
 import i18n from "../../i18n";
 import { formatCurrency, formatPct } from "../../format";
@@ -16,6 +16,7 @@ import { DockedChartTooltip } from "./DockedChartTooltip";
 import { HATCH_TUNING } from "./hatchTuning";
 import { RoughRect, roughPenFor, tileHatchAngle } from "./roughShapes";
 import { heatmapCellVars } from "../../chartTheme";
+import { activateProps, usePointerFeedback } from "../../pointerFeedback";
 
 /** The display unit the map's values are in (the payload's). */
 type Unit = DisplayUnit;
@@ -231,6 +232,29 @@ export function ValueTreemap({
   const sketchPen = roughPenFor(chartStyle);
   const [palette, setPalette] = useState<SketchPalette | null>(null);
   const [focusSlug, setFocusSlug] = useState<string | null>(null);
+  // Under `select` a press picks a tile: it stays marked, its figures shown, until another press or Escape.
+  const feedback = usePointerFeedback();
+  const [pickedSlug, setPickedSlug] = useState<string | null>(null);
+  const picked = feedback === "select" ? pickedSlug : null;
+  const clearPick = useCallback(() => {
+    setPickedSlug(null);
+    setHover(null);
+  }, []);
+  useEffect(() => {
+    if (picked == null) return;
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest(".value-treemap__tile, .value-treemap__header")) clearPick();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") clearPick();
+    };
+    document.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [picked, clearPick]);
 
   // Resolve the treemap tokens once the box is in the DOM, and again on a theme change.
   useLayoutEffect(() => {
@@ -370,7 +394,7 @@ export function ValueTreemap({
           className={`value-treemap${sketchPen && palette ? " value-treemap--sketch" : ""}`}
           role="group"
           aria-label={i18n.t("valueMap.ariaLabel")}
-          onMouseLeave={() => setHover(null)}
+          onMouseLeave={feedback === "hover" ? () => setHover(null) : undefined}
         >
           {sketchPen && palette ? (
             <svg className="value-treemap__sketch" width={width} height={height} aria-hidden="true">
@@ -404,7 +428,7 @@ export function ValueTreemap({
               {(() => {
                 // The hover / keyboard-focus outline, hand-drawn in the accent colour (the CSS
                 // outline is off in this mode). A frame highlights its header strip.
-                const slug = focusSlug ?? hover?.node.slug ?? null;
+                const slug = picked ?? focusSlug ?? hover?.node.slug ?? null;
                 const p = slug ? flat.find((q) => q.node.dto.slug === slug) : null;
                 if (!p) return null;
                 const h = p.node.children != null && p.header > 0 ? p.header : p.rect.h;
@@ -438,23 +462,27 @@ export function ValueTreemap({
               width: p.rect.w,
               height: p.rect.h,
             };
-            const onMove = (e: React.MouseEvent) => {
+            // A press from the keyboard has no point: the figures open over the tile's middle.
+            const show = (e: React.MouseEvent | React.KeyboardEvent) => {
               const r = boxRef.current?.getBoundingClientRect();
               if (!r) return;
-              setHover({ node: dto, x: e.clientX - r.left, y: e.clientY - r.top });
+              const at = "clientX" in e ? { x: e.clientX - r.left, y: e.clientY - r.top } : { x: p.rect.x + p.rect.w / 2, y: p.rect.y + p.rect.h / 2 };
+              setHover({ node: dto, ...at });
             };
             const interaction = {
               role: "link" as const,
               tabIndex: 0,
               "aria-label": `${name} ${pctText}`,
-              onClick: () => go(dto),
-              onKeyDown: (e: React.KeyboardEvent) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  go(dto);
+              ...activateProps(
+                feedback,
+                () => go(dto),
+                (e) => {
+                  setPickedSlug(dto.slug);
+                  show(e);
                 }
-              },
-              onMouseMove: onMove,
+              ),
+              ...(feedback === "hover" ? { onMouseMove: show } : null),
+              "data-picked": picked === dto.slug ? "" : undefined,
               onFocus: () => setFocusSlug(dto.slug),
               onBlur: () => setFocusSlug(null),
             };

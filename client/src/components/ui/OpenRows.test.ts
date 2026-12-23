@@ -9,7 +9,7 @@ describe("OpenRows", () => {
       createElement(
         OpenRows,
         null,
-        createElement(OpenRow, { title: "Synthetic job", action: createElement("button", { type: "button" }, "Cancel") }, "detail")
+        createElement(OpenRow, { title: "Synthetic job", copy: ["Synthetic job"], action: createElement("button", { type: "button" }, "Cancel") }, "detail")
       )
     );
     const toggle = html.slice(html.indexOf("<button"), html.indexOf("</button>"));
@@ -22,7 +22,7 @@ describe("OpenRows", () => {
   });
 
   it("renders a row with nothing to open as plain text, with no toggle", () => {
-    const html = renderToStaticMarkup(createElement(OpenRows, null, createElement(OpenRow, { title: "Synthetic name" })));
+    const html = renderToStaticMarkup(createElement(OpenRows, null, createElement(OpenRow, { title: "Synthetic name", copy: null })));
     expect(html).toContain("Synthetic name");
     expect(html).not.toContain("<button");
     expect(html).not.toContain("aria-expanded");
@@ -30,7 +30,7 @@ describe("OpenRows", () => {
 
   it("shows the empty copy in place of the rows", () => {
     const html = renderToStaticMarkup(
-      createElement(OpenRows, { empty: "Nothing yet", children: createElement(OpenRow, { title: "Synthetic name" }) })
+      createElement(OpenRows, { empty: "Nothing yet", children: createElement(OpenRow, { title: "Synthetic name", copy: null }) })
     );
     expect(html).toContain("Nothing yet");
     expect(html).not.toContain("Synthetic name");

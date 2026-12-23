@@ -23,6 +23,7 @@ import { PillPicker } from "../ui/PillPicker";
 import { expenseLineCategoryTargetId } from "../../ccExpenseLineBuckets";
 import { assignableCcExpenseCategories, ccExpenseCategoryPathLabel } from "../../ccExpenseCategories";
 import { ExpensePurchaseNoteInput } from "./ExpensePurchaseNoteInput";
+import { RowCopyLine, type RowCopyParts } from "../ui/RowCopyLine";
 import { ExpenseBigGroupPicker } from "./ExpenseBigGroupPicker";
 import { ExpenseOriginIcon, useExpenseOriginLabel } from "./ExpenseOriginIcon";
 import { CalendarIcon } from "../icons/CalendarIcon";
@@ -275,10 +276,20 @@ const ROW_OWN_CLICK =
   'a, button, input, select, textarea, label, summary, [role="button"], [role="combobox"], [role="listbox"], [role="option"], [role="menu"], [role="menuitem"], [role="dialog"], [contenteditable="true"]';
 
 /**
+ * Where the last press started. A click that began in the row's open details is a selection's drag
+ * ending on the row, not a tap. (What is selected says nothing: a press on a row, which takes no
+ * selection, leaves an earlier one standing.)
+ */
+let pressStart: EventTarget | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", (e) => (pressStart = e.target), true);
+}
+
+/**
  * A click handler that opens or closes a row's panel from anywhere on the row: not from a control,
  * link or field inside it (they keep their own click), not from the open panel, not from a popup
- * drawn outside the row (a portal's events still bubble through React), and not when the click
- * ended a text selection. Shared with the card plans' rows. The row's ⋯ button
+ * drawn outside the row (a portal's events still bubble through React), and not when the press
+ * started in the row's open details. Shared with the card plans' rows. The row's ⋯ button
  * (`ExpenseRowMoreButton quiet`) stays for the keyboard.
  */
 export function rowToggleClick(toggle: () => void, open: boolean) {
@@ -288,7 +299,8 @@ export function rowToggleClick(toggle: () => void, open: boolean) {
     if (target.closest(ROW_OWN_CLICK)) return;
     const panel = styles.panel ? target.closest(`.${styles.panel}`) : null;
     if (panel && e.currentTarget.contains(panel)) return;
-    if ((window.getSelection()?.toString() ?? "") !== "") return;
+    const from = pressStart instanceof Element ? pressStart.closest("[data-row-detail]") : null;
+    if (from && e.currentTarget.contains(from)) return;
     // A click on the row's body is no control's: the sound is said here, once the row really toggles.
     playUiSound(open ? "collapse" : "expand", { gesture: true });
     toggle();
@@ -296,7 +308,7 @@ export function rowToggleClick(toggle: () => void, open: boolean) {
 }
 
 /** The unit an expense row formats its `converted` figure in; a row drawn outside one fails. */
-function useLinesUnit(): string {
+export function useLinesUnit(): string {
   const unit = useContext(LinesUnitContext);
   if (unit == null) throw new Error("an expense row is drawn outside a lines table or ExpenseLinesUnitScope (no unit)");
   return unit;
@@ -362,13 +374,7 @@ export function MoneyAmount({
   direction?: LatestMovementDirection;
 }) {
   const unit = useLinesUnit();
-  const shown =
-    direction == null
-      ? money
-      : {
-          amount: { ...money.amount, value: Math.abs(money.amount.value) },
-          converted: money.converted ? { ...money.converted, value: Math.abs(money.converted.value) } : null,
-        };
+  const shown = direction == null ? money : unsignedMoney(money);
   const parts = lineAmountParts(shown, unit);
   const sign = direction === "in" ? <span className={styles.amountSign}>+</span> : null;
   if (!parts.converted) {
@@ -393,13 +399,32 @@ export function MoneyAmount({
   );
 }
 
+/** `MoneyAmount` as plain text, for a row's copy line. */
+export function lineAmountText(
+  money: { amount: { value: number; currency: string }; converted: FlowCcExpenseLineRow["converted"] },
+  unit: string,
+  direction?: LatestMovementDirection
+): string {
+  const parts = lineAmountParts(direction == null ? money : unsignedMoney(money), unit);
+  const sign = direction === "in" ? "+" : "";
+  if (!parts.converted) return `${sign}${parts.own}`;
+  return `${sign}${parts.own} (${parts.converted.live ? "≈ " : ""}${parts.converted.text})`;
+}
+
+function unsignedMoney(money: { amount: { value: number; currency: string }; converted: FlowCcExpenseLineRow["converted"] }) {
+  return {
+    amount: { ...money.amount, value: Math.abs(money.amount.value) },
+    converted: money.converted ? { ...money.converted, value: Math.abs(money.converted.value) } : null,
+  };
+}
+
 /** The separator between the parts of a row's text: drawn by the row, never part of a string. */
 /**
  * The amount, with a cuota's detail in superscript («3/6 · $270.000»). A plan's full-price row has
  * none: its cuota count is in the ⓘ card.
  */
-function LineAmount({ line, direction }: { line: FlowCcExpenseLineRow; direction?: LatestMovementDirection }) {
-  let sup: string[] | null = null;
+/** A cuota's detail beside its amount («3/6», the plan's total); null on a line that has none. */
+function lineCuotaParts(line: FlowCcExpenseLineRow): string[] | null {
   if (
     line.line_role !== "installment_purchase_total" &&
     line.installment_flag &&
@@ -407,11 +432,19 @@ function LineAmount({ line, direction }: { line: FlowCcExpenseLineRow; direction
     line.nro_cuota_total != null
   ) {
     const cuota = `${line.nro_cuota_current}/${line.nro_cuota_total}`;
-    sup =
-      line.line_role === "installment_cuota" && line.installment_total != null
-        ? [cuota, formatMoney(line.installment_total)]
-        : [cuota];
+    return line.line_role === "installment_cuota" && line.installment_total != null
+      ? [cuota, formatMoney(line.installment_total)]
+      : [cuota];
   }
+  return null;
+}
+
+function lineCuotaText(line: FlowCcExpenseLineRow): string | null {
+  return lineCuotaParts(line)?.join(" · ") ?? null;
+}
+
+function LineAmount({ line, direction }: { line: FlowCcExpenseLineRow; direction?: LatestMovementDirection }) {
+  const sup = lineCuotaParts(line);
   return (
     <span className={cn("mono", styles.amount)}>
       <MoneyAmount money={line} direction={direction} />
@@ -502,6 +535,7 @@ function DeleteLineButton({ line }: { line: FlowCcExpenseLineRow }) {
       <ConfirmDialog
         open={confirming}
         title={t("accountDetail.creditCard.facturacionDeleteConfirmTitle")}
+        icon="warning"
         message={t("accountDetail.creditCard.facturacionDeleteConfirmBody", {
           merchant: shownNameText(line.name),
           amount: formatLineAmount(line, unit),
@@ -670,6 +704,7 @@ function LineCuotasControl({ line, failure, onCancel }: { line: FlowCcExpenseLin
         <ConfirmDialog
           open={confirming}
           title={t("expenses.creditCard.lineRow.planRemoveConfirmTitle")}
+          icon="warning"
           message={t("expenses.creditCard.lineRow.planRemoveConfirmBody", { merchant: shownNameText(line.name) })}
           confirmLabel={t("expenses.creditCard.lineRow.planRemove")}
           cancelLabel={t("accountDetail.creditCard.facturacionDeleteConfirmCancel")}
@@ -742,6 +777,7 @@ function PlanCuotasControls({ line }: { line: FlowCcExpenseLineRow }) {
       <ConfirmDialog
         open={confirming}
         title={t("expenses.creditCard.lineRow.planRemoveConfirmTitle")}
+        icon="warning"
         message={t("expenses.creditCard.lineRow.planRemoveConfirmBody", { merchant: shownNameText(line.name) })}
         confirmLabel={t("expenses.creditCard.lineRow.planRemove")}
         cancelLabel={t("accountDetail.creditCard.facturacionDeleteConfirmCancel")}
@@ -857,6 +893,7 @@ function RefundLinkControl({ line, failure }: { line: FlowCcExpenseLineRow; fail
                       <button
                         type="button"
                         className={cn(styles.refundCandidate, c.merchant_match && styles.refundCandidateMatch)}
+                        data-row-click=""
                         disabled={busy}
                         onClick={() => linkTo(c)}
                       >
@@ -977,6 +1014,13 @@ function ExpenseLineRow({
     canLinkRefund ||
     canDelete;
   const merchant = shownNameText(ln.name);
+  const unit = useLinesUnit();
+  const category = categories.find((c) => c.slug === (showCategoryControls && !fixedCategory ? lineCategorySlug(ln) : ln.category_slug));
+  const categoryName = annulment
+    ? null
+    : category
+      ? ccExpenseCategoryPathLabel(category)
+      : t("expenses.creditCard.categories.unclassified");
   // A refund that waits on a confirm, or whose purchase is gone, shows on top; else it is a tool.
   const refundAsks = canLinkRefund && (ln.refund_suggestion != null || ln.refund_link_broken === true);
   // A credit the user already linked shows its link in the panel at once: it waits on nothing, so it
@@ -999,6 +1043,7 @@ function ExpenseLineRow({
   const RowTag = useContext(RowWrappedContext) ? "div" : "li";
   return (
     <RowTag
+      data-select-row=""
       className={cn(
         styles.row,
         hideOrigin && (hideDate ? styles.rowBare : styles.rowNoOrigin),
@@ -1008,6 +1053,7 @@ function ExpenseLineRow({
         hasPanel && styles.rowOpens
       )}
       onClick={hasPanel ? rowToggleClick(onToggleExpanded, expanded) : undefined}
+      data-row-click={hasPanel ? "" : undefined}
       data-lit={selected ? "" : undefined}
     >
       {hideOrigin ? null : (
@@ -1072,7 +1118,24 @@ function ExpenseLineRow({
         ) : null}
       </div>
       {hasPanel && expanded ? (
-        <div className={styles.panel}>
+        <div className={styles.panel} data-row-detail="">
+          <RowCopyLine
+            parts={[
+              date ?? lineDate(ln),
+              merchant,
+              lineAmountText(ln, unit, flow?.direction),
+              flow?.credit_kind
+                ? t(`dashboard.latestMovements.creditKind.${flow.credit_kind}`)
+                : annulment
+                  ? t("expenses.creditCard.lineRow.annulled.annulmentBadge")
+                  : null,
+              categoryName,
+              annulled ? t("expenses.creditCard.lineRow.annulled.badge", { date: annulled.annulled_on }) : null,
+              originLabel(ln.origin),
+              bigGroups.find((g) => g.slug === ln.big_group_slug)?.label,
+              lineCuotaText(ln),
+            ]}
+          />
           {/* What waits on the user comes first. */}
           {refundAsks ? (
             <div className={styles.panelAsk}>
@@ -1262,6 +1325,7 @@ export function ExpenseListStaticRow({
   amount,
   flow,
   panel,
+  copy,
   moreAriaLabel,
 }: {
   origin: ReactNode;
@@ -1274,15 +1338,20 @@ export function ExpenseListStaticRow({
   flow?: ExpenseRowFlow;
   /** The row's extras, opened by a click on the row (none: the row does not open). */
   panel?: ReactNode;
+  /** With a `panel`: the row's values, its first line (`RowCopyLine`). */
+  copy?: RowCopyParts;
   moreAriaLabel?: string;
 }) {
+  if (panel != null && copy == null) throw new Error("ExpenseListStaticRow: a row that opens needs its `copy` parts");
   const [expanded, setExpanded] = useState(false);
   const RowTag = useContext(RowWrappedContext) ? "div" : "li";
   const toggle = () => setExpanded((e) => !e);
   return (
     <RowTag
+      data-select-row=""
       className={cn(styles.row, flow && styles.rowWithDirection, panel != null && styles.rowOpens)}
       onClick={panel != null ? rowToggleClick(toggle, expanded) : undefined}
+      data-row-click={panel != null ? "" : undefined}
     >
       <div className={styles.origin}>
         <span className={styles.originIcon}>{origin}</span>
@@ -1304,7 +1373,12 @@ export function ExpenseListStaticRow({
           />
         ) : null}
       </div>
-      {panel != null && expanded ? <div className={styles.panel}>{panel}</div> : null}
+      {panel != null && expanded ? (
+        <div className={styles.panel} data-row-detail="">
+          <RowCopyLine parts={copy!} />
+          {panel}
+        </div>
+      ) : null}
     </RowTag>
   );
 }
@@ -1519,6 +1593,7 @@ export function CreditCardExpenseLinesTable({
     <LinesUnitContext.Provider value={unit}>
     <div className={cn(styles.wrap, loading && loadableClass(true))}>
       <div
+        data-select-list=""
         className={cn(
           styles.list,
           anySelected && styles.listHasSelection

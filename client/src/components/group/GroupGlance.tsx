@@ -494,7 +494,7 @@ const GlanceRow = memo(function GlanceRow({ row, color, variant, depth = 1, spar
             // A pointer target only: the caret beside it is the control (name and state).
             // react-doctor-disable-next-line react-doctor/click-events-have-key-events
             // react-doctor-disable-next-line react-doctor/no-static-element-interactions
-            <span className={cn(styles.name, styles.nameToggle)} onClick={caret?.onToggle} data-focus-label="">
+            <span className={cn(styles.name, styles.nameToggle)} data-row-click="" onClick={caret?.onToggle} data-focus-label="">
               {label}
             </span>
           ) : (
@@ -830,7 +830,7 @@ export function GroupGlanceTable({
         <div className={styles.yearFrame}>
           <div
             role="table"
-            className={cn(styles.table, styles.tableCash)}
+            data-select-list="" className={cn(styles.table, styles.tableCash)}
             aria-label={t("groupPage.cashGlance.tableLabel", { name: title })}
           >
             <div role="row" className={cn(styles.row, styles.headRow)}>
@@ -900,7 +900,7 @@ export function GroupGlanceTable({
       {/* A CSS grid of subgrid rows: a real <table> would fight the layout. */}
       {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role */}
       <div className={styles.yearFrame}>
-        <div role="table" className={styles.table} aria-label={t("groupPage.investmentGlance.tableLabel", { name: title })}>
+        <div role="table" data-select-list="" className={styles.table} aria-label={t("groupPage.investmentGlance.tableLabel", { name: title })}>
           <div role="row" className={cn(styles.row, styles.headRow)}>
             <span role="columnheader" className={styles.nameCell}>
               <span className="visually-hidden">{t("groupPage.investmentGlance.col.name")}</span>

@@ -118,7 +118,7 @@ function ActivityFeedLineRow({ line, lanes }: { line: ActivityFeedLine; lanes: n
   if (line.kind === "condition") {
     return (
       <li className={styles.row} data-arrival-key={feedLineKey(line)}>
-        <Link to={ACTIVITY_PATH} className={styles.link}>
+        <Link to={ACTIVITY_PATH} className={styles.link} data-row-click="">
           <ActivityRailCells rail={line.rail} lanes={lanes} dot="condition" />
           <LineBody at={line.since}>
             <Tooltip content={t("dashboard.activity.since", { time: formatWhen(line.since) })} focusable={false}>
@@ -137,7 +137,7 @@ function ActivityFeedLineRow({ line, lanes }: { line: ActivityFeedLine; lanes: n
   const finished = line.status !== "running" && line.status !== "queued";
   return (
     <li className={styles.row} data-arrival-key={feedLineKey(line)}>
-      <Link to={activityJobHref(line.job_id)} className={styles.link}>
+      <Link to={activityJobHref(line.job_id)} className={styles.link} data-row-click="">
         <ActivityRailCells
           rail={line.rail}
           lanes={lanes}
@@ -200,7 +200,7 @@ export function DashboardActivityBanner() {
     .filter(Boolean)
     .join(" · ");
   return (
-    <Link to={activityJobHref(running.job_id)} className={cn(styles.banner, styles.bannerRunning)} aria-label={t("dashboard.activity.bannerRunningLabel", { text })}>
+    <Link to={activityJobHref(running.job_id)} className={cn(styles.banner, styles.bannerRunning)} data-row-click="" aria-label={t("dashboard.activity.bannerRunningLabel", { text })}>
       <ActivityRailCells rail={[]} lanes={0} dot="running" />
       <span className={styles.bannerText}>{text}</span>
       <span className={styles.bannerChevron} aria-hidden="true" data-arrow="">

@@ -156,6 +156,7 @@
 .rowSelectable:hover .select,
 .rowSelectable:has(:focus-visible) .select,
 .listHasSelection .rowSelectable .select,
+.rowSelectable[data-selected] .select,
 .rowSelected .select {
   opacity: 1;
   pointer-events: auto;
@@ -165,6 +166,7 @@
 .rowSelectable:hover .originIcon,
 .rowSelectable:has(:focus-visible) .originIcon,
 .listHasSelection .rowSelectable .originIcon,
+.rowSelectable[data-selected] .originIcon,
 .rowSelected .originIcon {
   opacity: 0;
   pointer-events: none;
@@ -628,4 +630,25 @@
 
 .tool:active:hover:not(:disabled) {
   box-shadow: var(--control-shadow-pressed, var(--control-shadow, none));
+}
+
+/* A selected row with its panel open (`listSelection.ts`): the selection is the two lines over the
+   panel, not the panel, so it is drawn behind them. */
+:global([data-select-list]) .row[data-selected]:has(> .panel) {
+  background: transparent;
+  isolation: isolate;
+}
+
+:global([data-select-list]) .row[data-selected]:has(> .panel)::before {
+  content: "";
+  grid-column: 1 / -1;
+  grid-row: 1 / 3;
+  align-self: stretch;
+  margin-top: calc(-1 * var(--space-3));
+  z-index: -1;
+  background: var(--row-selected-inactive-bg);
+}
+
+:global([data-select-list]):focus-within .row[data-selected]:has(> .panel)::before {
+  background: var(--row-selected-bg);
 }

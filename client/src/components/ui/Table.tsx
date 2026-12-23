@@ -333,7 +333,7 @@ export function Table({
             : undefined
         }
       >
-        <table className={tableClassName} style={tableStyle}>
+        <table data-select-list="" className={tableClassName} style={tableStyle}>
           {renderedHeader}
           <tbody>{needsRowFlattening ? bodyRows : children}</tbody>
         </table>

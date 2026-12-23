@@ -60,7 +60,7 @@ export function FlowsPlAccountRows({
     </li>
   );
   return (
-    <div className={loadableClass(loading, styles.frame)}>
+    <div data-select-list="" className={loadableClass(loading, styles.frame)}>
       <ul className={cn(styles.list, styles.pl)} role="list">
         <li className={cn(styles.row, styles.head)} aria-hidden="true">
           <span className={styles.plName}>{t("flows.pl.colAccount")}</span>

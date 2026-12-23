@@ -27,6 +27,8 @@ import styles from "./CalendarPage.module.css";
 import { Tooltip } from "../components/ui/Tooltip";
 import { entityCss } from "../chartTheme";
 import { programmaticScrollBehavior } from "../scroll/scrollTraits";
+import { usePointerFeedback } from "../pointerFeedback";
+import { ROW_SELECT_EVENT, selectRow } from "../listSelection";
 
 /** The months asked at once: the current one and the two after it. */
 const FIRST_MONTHS = 3;
@@ -261,13 +263,15 @@ function DayRow({
   onLit: (date: string | null) => void;
 }) {
   const { t } = useTranslation();
+  const selecting = usePointerFeedback() === "select";
   const when = day.date === today ? t("calendar.today") : day.date === addDaysIso(today, 1) ? t("calendar.tomorrow") : null;
   return (
     <li
       id={dayRowId(day.date)}
+      data-select-key={day.date}
       className={cn(styles.day, !day.bank_day && styles.offDay, day.date === today && styles.today, day.date < today && styles.pastDay, lit && styles.dayLit)}
-      onMouseEnter={() => onLit(day.date)}
-      onMouseLeave={() => onLit(null)}
+      onMouseEnter={selecting ? undefined : () => onLit(day.date)}
+      onMouseLeave={selecting ? undefined : () => onLit(null)}
     >
       <Tooltip content={day.date}>
         <div className={styles.date}>
@@ -276,7 +280,7 @@ function DayRow({
           {when ? <span className={styles.when}>{when}</span> : null}
         </div>
       </Tooltip>
-      <ul className={styles.events}>
+      <ul data-select-skip="" className={styles.events}>
         {day.holidays.map((h) => (
           <li key={h.calendar} className={cn(styles.event, styles.holiday)}>
             <span className={styles.kind}>{t(`calendar.holidayKinds.${h.calendar}`)}</span>
@@ -325,6 +329,7 @@ function DayCell({
   onLit: (date: string | null) => void;
 }) {
   const { t } = useTranslation();
+  const selecting = usePointerFeedback() === "select";
   // A past day: what happened on it, and a payment due then and still unpaid.
   const marks = day.date < today ? [...overdue, ...day.events] : day.events;
   const className = cn(
@@ -393,11 +398,23 @@ function DayCell({
           ? t("calendar.dayEventsOne", { date: day.date })
           : t("calendar.dayEvents", { date: day.date, count: marks.length + named })
       }
-      onMouseEnter={() => onLit(target)}
-      onMouseLeave={() => onLit(null)}
-      onFocus={() => onLit(target)}
-      onBlur={() => onLit(null)}
-      onClick={() => document.getElementById(dayRowId(target))?.scrollIntoView({ block: "nearest", behavior: programmaticScrollBehavior() })}
+      {...(selecting
+        ? {
+            // The press selects the day's row, which says so and lights this cell; no glide.
+            onClick: () => {
+              const row = document.getElementById(dayRowId(target));
+              if (!row) return;
+              selectRow(row);
+              row.scrollIntoView({ block: "nearest" });
+            },
+          }
+        : {
+            onMouseEnter: () => onLit(target),
+            onMouseLeave: () => onLit(null),
+            onFocus: () => onLit(target),
+            onBlur: () => onLit(null),
+            onClick: () => document.getElementById(dayRowId(target))?.scrollIntoView({ block: "nearest", behavior: programmaticScrollBehavior() }),
+          })}
     >
       {content}
     </button>
@@ -447,6 +464,7 @@ function MonthRow({
   onLit: (date: string | null) => void;
 }) {
   const { t } = useTranslation();
+  const selecting = usePointerFeedback() === "select";
   const byDate = new Map(month.days.map((d) => [d.date, d]));
   const rangesByKey = new Map(month.ranges.map((r) => [r.key, r]));
   const bandsOf = (d: CalendarDayDto) => d.range_keys.map((k) => rangesByKey.get(k)!);
@@ -492,7 +510,7 @@ function MonthRow({
           ) : (
             <ul className={styles.days}>
               {listed.map((d) => (
-                <DayRow key={d.date} day={d} today={today} unit={unit} named={namedOf(d)} lit={lit === d.date} onLit={onLit} />
+                <DayRow key={d.date} day={d} today={today} unit={unit} named={namedOf(d)} lit={!selecting && lit === d.date} onLit={onLit} />
               ))}
             </ul>
           )}
@@ -515,7 +533,7 @@ function UndatedTile({ events, unit }: { events: readonly CalendarEventDto[]; un
           <span>{t("calendar.undated")}</span>
         </h2>
       </Tooltip>
-      <ul className={cn(styles.events, styles.days)}>
+      <ul data-select-list="" className={cn(styles.events, styles.days)}>
         {events.map((e) => (
           <EventLine key={e.key} event={e} unit={unit} />
         ))}
@@ -567,6 +585,17 @@ export function CalendarPage() {
   // Disabled until wanted: the placeholder month only keeps its key apart from the first window's.
   const later = useHeldCalendar("calendar.later", displayUnit, laterFrom ?? "pending", LATER_MONTHS, laterWanted && laterFrom != null);
   const [lit, setLit] = useState<string | null>(null);
+  // Under `select` the lit day is the one selected, in whichever month.
+  const selecting = usePointerFeedback() === "select";
+  useEffect(() => {
+    if (!selecting) return;
+    const onSelect = (e: Event) => setLit((e as CustomEvent<{ key: string | null }>).detail.key);
+    document.addEventListener(ROW_SELECT_EVENT, onSelect);
+    return () => {
+      document.removeEventListener(ROW_SELECT_EVENT, onSelect);
+      setLit(null);
+    };
+  }, [selecting]);
   const observer = useRef<IntersectionObserver | null>(null);
   useEffect(() => () => observer.current?.disconnect(), []);
   const sentinel = (el: HTMLElement | null) => {
@@ -589,7 +618,7 @@ export function CalendarPage() {
     document.querySelector(`[data-tile="${monthTileId(month)}"]`)?.scrollIntoView({ block: "start", behavior: programmaticScrollBehavior() });
   };
   return (
-    <main>
+    <main data-select-list="">
       <PageTitleRow title={t("calendar.title")} />
       <PageGridTile id="calendar-head">
         <Loadable loading={loading || data == null} className={styles.head}>
@@ -620,7 +649,7 @@ export function CalendarPage() {
           ))}
         </nav>
         {data != null && data.holiday_calendars.length > 0 ? (
-          <ul className={styles.legend} aria-label={t("calendar.holidayLegend")}>
+          <ul data-select-skip="" className={styles.legend} aria-label={t("calendar.holidayLegend")}>
             {data.holiday_calendars.map((c) => (
               <li key={c}>
                 <span className={styles.legendSwatch} style={holidayLayers([c])} aria-hidden="true" />

@@ -70,7 +70,7 @@ function RatesRecentList({
         <span>{t("rates.recentColValue")}</span>
         <span>{t("rates.recent.colChange")}</span>
       </div>
-      <ul className={styles.recentList} aria-label={t("rates.recent.title")}>
+      <ul data-select-list="" className={styles.recentList} aria-label={t("rates.recent.title")}>
         {entries.map((e) => {
           const extras = [
             e.observado != null ? t("rates.recent.observado", { value: formatValue(e.observado) }) : null,

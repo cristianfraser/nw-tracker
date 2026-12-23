@@ -61,7 +61,7 @@ export function DetailedGroupCard({
   return (
     // The click is a pointer convenience: the title button opens the sheet by keyboard.
     // react-doctor-disable-next-line react-doctor/no-noninteractive-element-interactions
-    <div className={cn(outerClassName, className, cardSheet.open && "card-opens-sheet")} data-track={cardSheet.track} onClick={cardSheet.onCardClick}>
+    <div className={cn(outerClassName, className, cardSheet.open && "card-opens-sheet")} data-track={cardSheet.track} data-row-click={cardSheet.open ? "" : undefined} onClick={cardSheet.onCardClick}>
       <DashboardCardTitleRow label={title} titleTo={titleTo} colorRgb={titleColorRgb} onOpen={cardSheet.open} offHours={offHours} />
       <CardFigures className="value">
         <DashboardCardValue

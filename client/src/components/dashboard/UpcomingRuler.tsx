@@ -38,7 +38,7 @@ export function UpcomingRuler(props: UpcomingRulerProps) {
   return useRulerStyle() === "grid" ? <UpcomingRulerGrid {...props} /> : <UpcomingRulerBand {...props} />;
 }
 
-function UpcomingRulerBand({ timeline, unit, rowName, hover, onHover }: UpcomingRulerProps) {
+function UpcomingRulerBand({ timeline, unit, rowName, hover, onHover, onPick }: UpcomingRulerProps) {
   const { t } = useTranslation();
   const hoverKeys = hover == null ? null : new Set(hover.keys);
   const on = (keys: readonly string[]): boolean => hoverKeys != null && keys.some((k) => hoverKeys.has(k));
@@ -103,7 +103,7 @@ function UpcomingRulerBand({ timeline, unit, rowName, hover, onHover }: Upcoming
               onMouseLeave={() => onHover(null)}
               onFocus={() => onHover({ keys: tick.row_keys })}
               onBlur={() => onHover(null)}
-              onClick={() => onHover({ keys: tick.row_keys })}
+              onClick={() => (onPick ? onPick(tick.row_keys) : onHover({ keys: tick.row_keys }))}
             >
               {tick.kind === "incoming" ? <ArrowInPixelIcon className={styles.tickArrow} /> : null}
               {tick.kind === "close" ? <CardUprightPixelIcon className={styles.tickArrow} /> : null}

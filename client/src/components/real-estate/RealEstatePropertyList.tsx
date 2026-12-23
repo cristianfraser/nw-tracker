@@ -115,7 +115,7 @@ export function RealEstatePropertyList({
 }) {
   const { t } = useTranslation();
   return (
-    <ul className={styles.list} aria-label={t("realEstate.group.propertiesLabel")}>
+    <ul data-select-list="" className={styles.list} aria-label={t("realEstate.group.propertiesLabel")}>
       {/* The column names, only over rows that carry figures. */}
       {glance?.several || (!glance && pendingProperties?.length) ? (
         <li className={cn(styles.row, styles.head)} aria-hidden="true">

@@ -132,7 +132,7 @@ export function TaxResidencySection() {
         </form>
       ) : null}
       {error ? <p className={`error ${formStyles.note}`}>{error}</p> : null}
-      <ul className={styles.periods}>
+      <ul data-select-list="" className={styles.periods}>
         {[...periods].reverse().map((p) => (
           <li key={p.id} className={styles.period}>
             <span className={styles.where}>
