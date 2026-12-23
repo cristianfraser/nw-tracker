@@ -601,6 +601,19 @@
     }
   },
   "charts": {
+    "referenceLines": {
+      "title": "Líneas de referencia",
+      "what": "Niveles punteados en el gráfico de patrimonio. Un nivel sobre la escala del gráfico no se dibuja.",
+      "defaults": "Incluidas",
+      "custom": "Tuyas",
+      "none": "Aún no agregas ninguna.",
+      "amount": "Monto",
+      "currency": "Moneda",
+      "add": "Agregar",
+      "remove": "Quitar",
+      "amountInvalid": "Ingresa un monto entero mayor que cero.",
+      "readOnlyDemo": "La demo es de solo lectura: aquí no se pueden agregar líneas."
+    },
     "othersBand": "Otras ({{count}})",
     "othersBandMembers": "{{band}}: {{names}}",
     "othersBandMore": "{{names}} y {{count}} más",

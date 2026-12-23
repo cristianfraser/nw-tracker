@@ -123,6 +123,10 @@ paths:
   into display dates and `cc_past_financing_cost` is keyed by yesterday: none has one.
 - **A trim rule reads only its own entries.** It runs inside the freshness check, where a read through a database memo
   runs the check again, without end at the day change.
+- **The home net-worth chart's reference lines are one list** (`chartReferenceLevels`, `chartReferenceLines.ts`): the
+  built-in US$ milestones and the ones a person added. A level converts from its own currency at each day's mid (a unit
+  with a direct rate never crosses through pesos); the lines stay out of the legend, take no hover and don't scale the Y
+  axis, and a theme may draw only some of them (`--chart-reference-lines`).
 
 ## Nav card metrics — server-side
 

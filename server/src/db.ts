@@ -11,6 +11,7 @@ import { ensureRetirementCountryAssetGroups, seedAssetGroups } from "./assetGrou
 import { seedMarketSessions } from "./marketCalendars/marketSessionsWrite.js";
 import { runCardChangesDated470 } from "./migrationHooks/cardChangesDated470.js";
 import { runUnemploymentFundProvisionalFees469 } from "./migrationHooks/unemploymentFundProvisionalFees469.js";
+import { installChartReferenceLineTriggers } from "./migrationHooks/chartReferenceLineTriggers.js";
 import {
   SCHEMA_BASELINE_APPLIED_MIGRATIONS,
   SCHEMA_BASELINE_LAST_MIGRATION,
@@ -159,6 +160,7 @@ function execMigrationSql(dbi: DatabaseType, sql: string): void {
 const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "469_unemployment_fund_provisional_fees.sql": runUnemploymentFundProvisionalFees469,
   "470_card_changes_dated.sql": runCardChangesDated470,
+  "471_chart_reference_lines.sql": installChartReferenceLineTriggers,
 };
 
 /**

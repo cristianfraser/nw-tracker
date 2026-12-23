@@ -64,6 +64,9 @@ export interface DashboardChartShapeLine {
   level_currency?: DisplayUnitCode;
   /** See `TimeseriesBlock.lines[].level_amount`. */
   level_amount?: number;
+  /** See `TimeseriesBlock.lines[].custom`. */
+  custom?: boolean;
+  reference_id?: number;
 }
 
 /**

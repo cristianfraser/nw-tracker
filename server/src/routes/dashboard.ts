@@ -46,10 +46,12 @@ import {
   parseBody,
   queryFlag,
 } from "./shared.js";
-import { writeHandler } from "../inputError.js";
+import { InputError, writeHandler } from "../inputError.js";
 import { recurringPaymentCreateSchema } from "nw-tracker-contracts/requests/dashboard";
 import { requestDisplayUnit } from "../displayUnits.js";
 import { dashboardClocksPutSchema } from "nw-tracker-contracts/requests/dashboardClocks";
+import { chartReferenceLineCreateSchema, HOME_NET_WORTH_SURFACE } from "nw-tracker-contracts/requests/referenceLines";
+import { createChartReferenceLine, deleteChartReferenceLine, listChartReferenceLines } from "../chartReferenceLines.js";
 import { listDashboardClocks, listMarketOptions, replaceDashboardClocks } from "../dashboardClocks.js";
 import { HERO_SERIES_DEFAULT_DAYS, HERO_SERIES_MAX_DAYS, buildHeroSeries } from "../heroSeries.js";
 
@@ -216,6 +218,27 @@ app.get("/api/groups/:slug/period-returns", async (req, res) => {
   }
   res.json(groupPeriodReturnsResponse(slug, unit));
 });
+
+/** The home net-worth chart's reference lines: the app's milestones and the added ones. */
+app.get("/api/dashboard/reference-lines", (_req, res) => {
+  res.json(listChartReferenceLines(HOME_NET_WORTH_SURFACE));
+});
+
+app.post("/api/dashboard/reference-lines", writeHandler((req, res) => {
+  const body = parseBody(chartReferenceLineCreateSchema, req);
+  createChartReferenceLine(body);
+  res.status(201).json(listChartReferenceLines(body.surface));
+}));
+
+app.delete("/api/dashboard/reference-lines/:id", writeHandler((req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) throw new InputError("id must be a positive integer");
+  if (!deleteChartReferenceLine(id)) {
+    res.status(404).json({ error: "not found" });
+    return;
+  }
+  res.json({ ok: true });
+}));
 
 /** Home «Últimos gastos»: `?limit=` (default 15) newest expense lines, `?unit=clp|usd`. */
 /** Declared yearly payments for «Upcoming» (WIP: no screen yet). */

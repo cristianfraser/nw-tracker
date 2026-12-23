@@ -28,6 +28,8 @@ import { orderGroupTabRowsBucketMajor } from "./groupTabOrdering.js";
 import { getNavChartGroupNodeBySlug } from "./navTree.js";
 import { portfolioGroupColorRgbBySlug } from "./portfolioGroups.js";
 import { db } from "./db.js";
+import { chartReferenceLevels } from "./chartReferenceLines.js";
+import { HOME_NET_WORTH_SURFACE } from "nw-tracker-contracts/requests/referenceLines";
 import { nodeGrossValuesFromNetted, nodeNetsLinkedCards } from "./nodeValue.js";
 import { groupHasPropertyOverlay, investmentRootSlugs, navGroup } from "./navTreeModel.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -242,43 +244,21 @@ function capChartDatesThroughChileToday(datesAsc: string[]): string[] {
   return datesAsc.filter((d) => d <= today);
 }
 
-/** USD notionals for the home net-worth chart reference lines (each date's level in the chart's unit). */
-const PATRIMONIO_USD_MILESTONE_AMOUNTS = [50_000, 100_000, 250_000, 300_000, 500_000] as const;
-
-function usdMilestoneDataKey(usd: number): string {
-  return usd >= 1000 ? `usd_${usd / 1000}k` : `usd_${usd}`;
-}
+const homeReferenceLevels = () => chartReferenceLevels(HOME_NET_WORTH_SURFACE);
 
 /**
- * A USD amount expressed in `unit` on `asOfYmd`: the dollars at the day's mid through `rates.ts`
- * (USD is the amount itself — flat lines; a unit with its own direct USD rate, e.g. EUR/USD, takes
- * it, never a cross through CLP; UF walks through pesos). Null when the rate is missing.
+ * Each home reference level expressed in `unit` on `asOfYmd`: the amount at the day's mid through
+ * `rates.ts` (a level in the unit itself is flat; a unit with its own direct rate, e.g. EUR/USD,
+ * takes it, never a cross through CLP; UF walks through pesos). Null when the rate is missing.
  */
-function usdMilestoneLevelInUnit(usd: number, asOfYmd: string, unit: TsUnit): number | null {
-  return convertCurrency(usd, "usd", unit, asOfYmd, { side: "mid" });
-}
-
-function appendUsdMilestoneFields(
-  row: Record<string, string | number | null>,
-  asOfYmd: string,
-  unit: TsUnit
-): void {
-  for (const usd of PATRIMONIO_USD_MILESTONE_AMOUNTS) {
-    row[usdMilestoneDataKey(usd)] = usdMilestoneLevelInUnit(usd, asOfYmd, unit);
-  }
-}
-
 export function milestoneFieldsForDate(
   asOfYmd: string,
   unit: TsUnit
 ): Record<string, number | null> {
-  const row: Record<string, string | number | null> = {};
-  appendUsdMilestoneFields(row, asOfYmd, unit);
   const out: Record<string, number | null> = {};
-  for (const usd of PATRIMONIO_USD_MILESTONE_AMOUNTS) {
-    const key = usdMilestoneDataKey(usd);
-    const v = row[key];
-    out[key] = typeof v === "number" && Number.isFinite(v) ? v : null;
+  for (const level of homeReferenceLevels()) {
+    const v = convertCurrency(level.amount, level.currency, unit, asOfYmd, { side: "mid" });
+    out[level.dataKey] = v != null && Number.isFinite(v) ? v : null;
   }
   return out;
 }
@@ -303,14 +283,15 @@ function buildReferenceMilestoneAnchorsByDate(
   return out;
 }
 
-/** The USD milestone reference lines the home «Patrimonio neto» chart draws (dashed, faint). */
-function usdMilestoneReferenceLines(): NonNullable<GroupTabValuationBlock["lines"]> {
-  return PATRIMONIO_USD_MILESTONE_AMOUNTS.map((usd) => ({
-    dataKey: usdMilestoneDataKey(usd),
-    name: `US$${usd}`,
+/** The reference lines the home «Patrimonio neto» chart draws (dashed, faint). */
+function homeReferenceLines(): NonNullable<GroupTabValuationBlock["lines"]> {
+  return homeReferenceLevels().map((level) => ({
+    dataKey: level.dataKey,
+    name: `${level.currency.toUpperCase()} ${level.amount}`,
     valueSeriesType: "reference" as const,
-    level_currency: "usd" as const,
-    level_amount: usd,
+    level_currency: level.currency,
+    level_amount: level.amount,
+    ...(level.customId != null ? { custom: true, reference_id: level.customId } : {}),
   }));
 }
 
@@ -320,20 +301,16 @@ function usdMilestoneReferenceLines(): NonNullable<GroupTabValuationBlock["lines
  * the first point carry them too so the client's leading zero anchors draw them.
  * The client scales the Y axis on the data lines only; milestones may extend above it.
  */
-function withUsdMilestoneReferences(
+function withReferenceLines(
   overview: { lines: NonNullable<GroupTabValuationBlock["lines"]>; points: Record<string, string | number | null>[] },
   unit: TsUnit
 ) {
   const firstOverviewYmd = overview.points.length
     ? overview.points.map((r) => String(r.as_of_date)).sort((a, b) => a.localeCompare(b))[0]!
     : "";
-  const points = overview.points.map((row) => {
-    const out = { ...row };
-    appendUsdMilestoneFields(out, String(row.as_of_date), unit);
-    return out;
-  });
+  const points = overview.points.map((row) => ({ ...row, ...milestoneFieldsForDate(String(row.as_of_date), unit) }));
   return {
-    lines: [...overview.lines, ...usdMilestoneReferenceLines()],
+    lines: [...overview.lines, ...homeReferenceLines()],
     points,
     ...(firstOverviewYmd
       ? { referenceMilestoneByDate: buildReferenceMilestoneAnchorsByDate(firstOverviewYmd, unit) }
@@ -870,7 +847,7 @@ function getDashboardValuationTimeseriesInner(unit: TsUnit) {
 
   return {
     unit,
-    overview: applyTrailingZeroTailClipToBlock(withUsdMilestoneReferences(slice.overview, unit)),
+    overview: applyTrailingZeroTailClipToBlock(withReferenceLines(slice.overview, unit)),
     allocation_proportional,
   };
 }
@@ -883,6 +860,8 @@ export type DashboardChartShapeLine = {
   color_rgb?: string;
   level_currency?: CurrencyCode;
   level_amount?: number;
+  custom?: boolean;
+  reference_id?: number;
   name_i18n_key?: string;
 };
 
@@ -914,7 +893,7 @@ export function getDashboardChartShape(): DashboardChartShape {
   return {
     first_month,
     // The home chart's own lines, milestones included, so the loading legend is the loaded one.
-    overview_lines: [...buildDashboardOverviewLines(), ...usdMilestoneReferenceLines()],
+    overview_lines: [...buildDashboardOverviewLines(), ...homeReferenceLines()],
     has_perf_sections,
   };
 }

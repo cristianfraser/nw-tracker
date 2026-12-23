@@ -16,6 +16,13 @@ export const resources = {
     { queryKey: queryKeys.flowsExpenses() },
     { queryKey: queryKeys.dashboardAll() },
   ],
+  /** A reference line added or removed: the home chart's lines and every point's levels. */
+  chartReferenceLines: (): Invalidation[] => [
+    { queryKey: queryKeys.chartReferenceLines() },
+    { queryKey: queryKeys.dashboardAll() },
+    { queryKey: queryKeys.dashboardOverviewDailyAll() },
+    { queryKey: queryKeys.dashboardNavSnapshotAll() },
+  ],
   /** The lines' rows only (names, labels): the gastos views and the overview do not move. */
   expenseLineRows: (): Invalidation[] => [
     { queryKey: queryKeys.flowsExpensesLinesAll() },

@@ -25,8 +25,8 @@ const OVERVIEW_LINE_SPECS: DashboardChartShapeLine[] = [
   { dataKey: "cash", name: "Cash savings", name_i18n_key: "dashboard.buckets.cash_eqs", valueSeriesType: "data" },
   { dataKey: "liabilities", name: "Pasivos", name_i18n_key: "dashboard.cards.liabilities", valueSeriesType: "data" },
   { dataKey: "total_nw", name: "Patrimonio neto", name_i18n_key: "dashboard.cards.netWorth", valueSeriesType: "data" },
-  // The server's USD milestone lines (same keys and labels as `usdMilestoneReferenceLines`).
-  ...(["50", "100", "250", "300", "500"] as const).map((k) => ({
+  // The server's built-in reference lines (same keys as `DEFAULT_LEVELS`, `server/src/chartReferenceLines.ts`).
+  ...(["50", "100", "250", "500"] as const).map((k) => ({
     dataKey: `usd_${k}k`,
     name: `US$${k}000`,
     valueSeriesType: "reference" as const,
