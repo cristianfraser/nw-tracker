@@ -172,7 +172,7 @@ function PurchasePanel({
     p.purchase_id,
   ];
   return (
-    <div id={id} className={styles.panel}>
+    <div id={id} className={styles.panel} data-row-detail="">
       <RowCopyLine
         parts={[
           p.purchase_date,

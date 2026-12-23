@@ -105,9 +105,10 @@ function focusTarget(row: Element): HTMLElement {
   if (row.matches(CONTROLS)) return row as HTMLElement;
   const main = row.querySelector<HTMLElement>(":scope > [data-row-click], :scope > * > [data-row-click]");
   // A button that is only a part of the row (a date, a chevron) would dot that part alone.
-  if (main && main.offsetWidth >= (row as HTMLElement).offsetWidth * 0.9) return main;
-  row.setAttribute("tabindex", "-1");
-  return row as HTMLElement;
+  const target = main && main.offsetWidth >= (row as HTMLElement).offsetWidth * 0.9 ? main : (row as HTMLElement);
+  // A plain box (an opening row's head) takes no focus by itself.
+  if (!target.matches(CONTROLS)) target.setAttribute("tabindex", "-1");
+  return target;
 }
 
 function say(on: Element, row: Element | null): void {

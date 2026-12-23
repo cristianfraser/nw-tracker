@@ -754,7 +754,7 @@ function JobList({
                   </span>
                 </button>
                 {isOpen ? (
-                  <div className={styles.jlBody}>
+                  <div className={styles.jlBody} data-row-detail="">
                     <RowCopyLine
                       parts={[
                         u.label,

@@ -259,7 +259,7 @@ export function IncomeMonthList({
             {opens ? <DisclosureChevron className={styles.chevron} /> : <span />}
           </div>
           {open ? (
-            <div className={styles.sub}>
+            <div className={styles.sub} data-row-detail="">
               <RowCopyLine
                 parts={[
                   key,

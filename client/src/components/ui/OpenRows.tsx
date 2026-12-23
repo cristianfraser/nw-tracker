@@ -199,7 +199,7 @@ export function OpenRow({
         {hasAction ? <span className={styles.action}>{action}</span> : null}
       </div>
       {isOpen ? (
-        <div className={styles.body} id={`${id}-body`}>
+        <div className={styles.body} id={`${id}-body`} data-row-detail="">
           <RowCopyLine parts={copy!} />
           {children}
         </div>

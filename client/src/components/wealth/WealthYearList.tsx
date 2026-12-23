@@ -82,7 +82,7 @@ function YearThresholds({
 }) {
   const { t } = useTranslation();
   return (
-    <div className={styles.opened} id={id}>
+    <div className={styles.opened} id={id} data-row-detail="">
       <RowCopyLine parts={copy} />
       <h3 className={styles.openedTitle}>{t("wealthPercentile.years.thresholds.title", { year: row.year })}</h3>
       {/* A CSS-grid of subgrid rows: a real <table> would fight the layout. */}

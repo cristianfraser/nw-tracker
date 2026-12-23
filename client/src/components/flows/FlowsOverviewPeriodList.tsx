@@ -251,7 +251,7 @@ export function FlowsOverviewPeriodList({
             <DisclosureChevron className={rows.chevron} />
           </button>
           {open ? (
-            <div className={rows.sub}>
+            <div className={rows.sub} data-row-detail="">
               <RowCopyLine
                 parts={[
                   key,

@@ -340,8 +340,8 @@ paths:
 **Row lists**
 
 - **A row whose click opens or goes somewhere carries `data-row-click`** (no text selection, `styles/base.css`), and
-  what it opens **starts with `RowCopyLine`**, built from the row's own formatted values; panels inside the row's
-  element say `data-row-detail`. A fold or a section head, whose body is more rows, has the attribute and no line.
+  what it opens **starts with `RowCopyLine`**, built from the row's own formatted values; the opened panel says
+  `data-row-detail`, or it is painted and cleared as the row. A fold or a section head, whose body is more rows, has the attribute and no line.
   Nothing may read the page's selection to tell a tap from a drag: a press on such a row leaves a selection standing.
 - **A list of rows on a field carries `data-select-list`** (`listSelection.ts`): under `select` its rows are selectable
   and arrows are trapped in it. A row that is not an `li`, `tr` or `role="row"` says `data-select-row`. Never track

@@ -210,7 +210,7 @@ export function PayslipList({
     // A liquidación's printed gross, shown under its printed lines (pesos, like them).
     const printedGrossPesos = EARNING_LINES.some(([field]) => row[field]) ? row.total_haberes_clp : null;
     return (
-      <div className={styles.sub}>
+      <div className={styles.sub} data-row-detail="">
         <RowCopyLine
           parts={[
             row.pay_date ?? row.period_month.slice(0, 7),
@@ -382,7 +382,7 @@ export function PayslipList({
                       <DisclosureChevron className={styles.chevron} />
                     </div>
                     {open ? (
-                      <div className={styles.sub}>
+                      <div className={styles.sub} data-row-detail="">
                         <RowCopyLine
                           parts={[
                             y.period,
