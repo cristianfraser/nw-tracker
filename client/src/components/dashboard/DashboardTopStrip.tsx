@@ -1,3 +1,4 @@
+import { useDashboardNotices } from "../../dashboardFold";
 import { DashboardActivityBanner } from "./DashboardActivity";
 import { DashboardClocks } from "./DashboardClocks";
 import styles from "./DashboardTopStrip.module.css";
@@ -10,10 +11,11 @@ import styles from "./DashboardTopStrip.module.css";
  * empty strip leaves no row. Not sticky: it scrolls with the page under the fixed ticker.
  */
 export function DashboardTopStrip() {
+  const notices = useDashboardNotices();
   return (
     <div className={styles.strip}>
       <DashboardClocks variant="line" />
-      <DashboardActivityBanner />
+      {notices ? <DashboardActivityBanner /> : null}
     </div>
   );
 }

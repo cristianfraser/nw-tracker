@@ -47,6 +47,16 @@ export function useDashboardChromeHeld(): boolean {
 }
 
 /**
+ * False where the dashboard is shown without the app around it (the framed About preview, App.tsx):
+ * its activity banner stays out, being news for whoever runs the app. The clock line stays.
+ */
+export const DashboardNoticesContext = createContext(true);
+
+export function useDashboardNotices(): boolean {
+  return useContext(DashboardNoticesContext);
+}
+
+/**
  * The demo's About page shows its preview only once the dashboard's cards carry real numbers (no
  * placeholder card ever reaches the screen, and the preview's height is measured once, at its
  * loaded size). The dashboard calls this when its strip first shows real data; null elsewhere.

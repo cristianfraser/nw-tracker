@@ -25,6 +25,12 @@
   padding-top: var(--market-ticker-height);
 }
 
+/* The pages alone, with no sidebar or ticker (App.tsx `BareShell`): no strip reserved on top, and
+   what sticks under the ticker sticks to the top. */
+.layout--bare {
+  --market-ticker-height: 0px;
+}
+
 /* The content region is the column grid every page's <main> spans; a page that opts in
    (`.page-grid`) places its sections on these columns, any other page stays block flow. It is the
    `page-content` size container a tile queries to change its span by the content's width (it is a

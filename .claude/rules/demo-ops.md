@@ -106,8 +106,9 @@ One Render web service (`render.yaml`) on synthetic data, with no login, mostly 
 - With `VITE_DEMO_MODE`, `/` is About and the dashboard is `/dashboard`. One `DemoHomePage` keeps the dashboard mounted
   for both: the About preview is a CSS transform of it at full width, never laid out narrower.
 - **A window layout's About frames the app** (`--about-layout: window`, `AboutPreviewWindow`: an iframe of `/dashboard`
-  at a phone's width, so the width queries apply to it; the in-tree dashboard stays mounted, unseen). Anything that
-  belongs to a visit (a popup, a beacon, a link that opens one) checks `IN_ABOUT_PREVIEW` (`aboutPreviewFrame.ts`).
+  at a phone's width, so the width queries apply to it; the in-tree dashboard stays mounted, unseen). The framed app
+  draws the page alone (`BareShell`, `App.tsx`): what surrounds pages or belongs to a visit goes in `AppShell`, and
+  only what runs outside the app's tree checks `IN_ABOUT_PREVIEW` (`aboutPreviewFrame.ts`).
 - **No device-orientation tilt on the preview:** it made iOS ask for motion-sensor permission.
 - About's feature links go only to pages the demo has.
 - `/privacy` states to visitors what the demo records.

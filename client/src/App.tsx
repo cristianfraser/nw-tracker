@@ -33,7 +33,7 @@ import { DemoHomePage } from "./pages/DemoHomePage";
 import { DASHBOARD_ALIAS_PATH, DEMO_BUILD, isAboutPathname } from "./dashboardPath";
 import { useDemoDashboardMovingIn } from "./demoTickerGate";
 import { IN_ABOUT_PREVIEW, reportAboutPreviewReady } from "./aboutPreviewFrame";
-import { DashboardStripReadyContext } from "./dashboardFold";
+import { DashboardNoticesContext, DashboardStripReadyContext } from "./dashboardFold";
 import { DemoTour, DEMO_TOUR_ENABLED } from "./components/layout/DemoTour";
 import { lazyChunk, lazyComponent, useIdleChunkPrefetch } from "./lazyChunks";
 
@@ -95,10 +95,13 @@ const WealthPercentilePage = lazyPage(
 const WatchlistPage = lazyPage(() => import("./pages/WatchlistPage"), "WatchlistPage");
 
 // What `/` and `/dashboard` show. Inside the About page's own preview there is no About page: the
-// dashboard alone, which says when its cards are real (aboutPreviewFrame.ts).
+// dashboard alone, without its activity banner, which says when its cards are real
+// (aboutPreviewFrame.ts).
 const HOME_ELEMENT = IN_ABOUT_PREVIEW ? (
   <DashboardStripReadyContext.Provider value={reportAboutPreviewReady}>
-    <DashboardPage />
+    <DashboardNoticesContext.Provider value={false}>
+      <DashboardPage />
+    </DashboardNoticesContext.Provider>
   </DashboardStripReadyContext.Provider>
 ) : DEMO_BUILD ? (
   <DemoHomePage />
@@ -117,11 +120,6 @@ export default function App() {
 }
 
 /**
- * The whole tree lives inside a context consumer: a display-preference change
- * (e.g. decimal separator) re-renders it top-down, so plain format helpers
- * re-run everywhere without remounting anything (no loading flash, state kept).
- */
-/**
  * Polls the live-quotes stamp and refetches what read a moved price. A component of its own that
  * renders nothing: the stamp changes on every price move, and held by `AppTree` each change
  * re-rendered the whole app before any refetched figure arrived.
@@ -131,21 +129,49 @@ function LiveQuotesStampWatcher() {
   return null;
 }
 
+/**
+ * The whole tree lives inside a context consumer: a display-preference change
+ * (e.g. decimal separator) re-renders it top-down, so plain format helpers
+ * re-run everywhere without remounting anything (no loading flash, state kept).
+ */
 function AppTree() {
   const { uiSounds } = useDisplayPreferences();
   // Sounds of a theme that has them: link presses, expanders, the unread count.
   useUiSoundListeners(uiSounds);
+  // A new route opens at the top; one visited earlier in this page load, where it was left.
+  useScrollMemory();
+  // Refetch day-baked payloads right after Chile midnight instead of waiting out staleTime.
+  useChileDayRolloverInvalidation();
+  return IN_ABOUT_PREVIEW ? <BareShell /> : <AppShell />;
+}
+
+/**
+ * The About page's framed preview (`aboutPreviewFrame.ts`): the page alone. No sidebar, ticker,
+ * toast or tour, and none of the visit's own work (usage report, reload onto a new build, chunk
+ * prefetch, tab title and icon): anything added to the app around its pages goes in `AppShell`.
+ */
+function BareShell() {
+  return (
+    <div className="layout layout--bare">
+      <LiveQuotesStampWatcher />
+      <DataColorSheet />
+      <div className="layout-main">
+        <div className="content">
+          <PageRoutes />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AppShell() {
   // Tab title follows the page heading.
   useDocumentTitleFromH1();
   // Tab icon follows the route (bucket/account color halves, flows/settings shapes).
   useFaviconFromRoute();
-  // A new route opens at the top; one visited earlier in this page load, where it was left.
-  useScrollMemory();
   // Usage log: route visits and how long their queries took to settle (the public demo's
   // anonymous pageviews too; the server ignores it on instances whose log is off).
   useUsagePageTiming();
-  // Refetch day-baked payloads right after Chile midnight instead of waiting out staleTime.
-  useChileDayRolloverInvalidation();
   // After a deploy, reload onto the new client build at the next navigation (or when hidden).
   useReloadOnNewClientBuild();
   // Import the lazy chunks (charts first, then the other pages) once the browser is idle.
@@ -158,68 +184,75 @@ function AppTree() {
 
   return (
     <div className="layout layout--with-sidebar">
-        <LiveQuotesStampWatcher />
-        <DataColorSheet />
-        <MobileNavDrawer>
-          <AppSidebar />
-        </MobileNavDrawer>
-        {showTicker ? <MarketTickerPanel /> : null}
-        {IN_ABOUT_PREVIEW ? null : <MortgageUfReminderToast />}
-        <DemoTour />
-        <div className="layout-main">
-          <div className="content">
-          <RouteErrorBoundary>
-          {/* Blank, and reached only by a direct load of a lazy page's URL before its chunk arrives:
-              an in-app navigation is a transition (v7_startTransition) that keeps the previous
-              page meanwhile, and once the idle prefetch has run nothing suspends at all. */}
-          <Suspense fallback={null}>
-          <Routes>
-            {/* The demo's `/` (About) and `/dashboard` are one page that keeps the dashboard
-                mounted across both (DemoHomePage); elsewhere both addresses are the dashboard. */}
-            <Route path="/" element={HOME_ELEMENT} />
-            <Route path={DASHBOARD_ALIAS_PATH} element={HOME_ELEMENT} />
-            <Route path="/inversiones/*" element={<GroupInfoPage />} />
-            <Route path="/cash_eqs/*" element={<GroupInfoPage />} />
-            <Route path="/real_estate" element={<RealEstateGroupPage />} />
-            <Route path="/liabilities" element={<LiabilitiesPage />} />
-            <Route path="/liabilities/mortgage" element={<MortgageGroupPage />} />
-            <Route path="/liabilities/:subgroup" element={<LiabilitiesGroupPage />} />
-            <Route path="/flows" element={<FlowsLayout />}>
-              <Route index element={<FlowsOverviewPage />} />
-              <Route path="income" element={<IncomePage />} />
-              <Route path="expenses" element={<ExpensesPage />} />
-              <Route path="expenses/real_estate" element={<RealEstateExpensesPage />} />
-              <Route path="expenses/real_estate/:accountSlug" element={<RealEstateExpensesPage />} />
-              <Route path="expenses/groceries" element={<GroceriesPage />} />
-              <Route path="deposits" element={<DepositsPage />} />
-              <Route path="deposits/reconciliation" element={<DepositsReconciliationPage />} />
-              <Route path="pl" element={<FlowsPlPage />} />
-            </Route>
-            <Route path="/rates" element={<RatesPage />} />
-            <Route path="/calendar" element={<CalendarPage />} />
-            <Route path="/projections" element={<ProjectionsPage />} />
-            <Route path="/wealth-percentile" element={<WealthPercentilePage />} />
-            <Route path="/tax-return" element={<TaxReturnPage />} />
-            <Route path="/watchlist" element={<WatchlistPage />} />
-            <Route path="/panel" element={<ControlPanelLayout />}>
-              <Route index element={<Navigate to="activity" replace />} />
-              {VISIBLE_PANEL_SUBROUTES.map((route) => (
-                <Route
-                  key={route.slug}
-                  path={route.slug}
-                  element={PANEL_SUBROUTE_ELEMENTS[route.slug]}
-                />
-              ))}
-              <Route path="activity/fixes/:findingId" element={<FixReviewPage />} />
-            </Route>
-            <Route path="/account/:id" element={<AccountDetailPage />} />
-            {DEMO_TOUR_ENABLED ? <Route path="/privacy" element={<PrivacyPage />} /> : null}
-            <Route path="*" element={<NotFoundPage />} />
-          </Routes>
-          </Suspense>
-          </RouteErrorBoundary>
-          </div>
+      <LiveQuotesStampWatcher />
+      <DataColorSheet />
+      <MobileNavDrawer>
+        <AppSidebar />
+      </MobileNavDrawer>
+      {showTicker ? <MarketTickerPanel /> : null}
+      <MortgageUfReminderToast />
+      <DemoTour />
+      <div className="layout-main">
+        <div className="content">
+          <PageRoutes />
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The routed page, the same in both shells. */
+function PageRoutes() {
+  return (
+    <RouteErrorBoundary>
+    {/* Blank, and reached only by a direct load of a lazy page's URL before its chunk arrives:
+        an in-app navigation is a transition (v7_startTransition) that keeps the previous
+        page meanwhile, and once the idle prefetch has run nothing suspends at all. */}
+    <Suspense fallback={null}>
+    <Routes>
+      {/* The demo's `/` (About) and `/dashboard` are one page that keeps the dashboard
+          mounted across both (DemoHomePage); elsewhere both addresses are the dashboard. */}
+      <Route path="/" element={HOME_ELEMENT} />
+      <Route path={DASHBOARD_ALIAS_PATH} element={HOME_ELEMENT} />
+      <Route path="/inversiones/*" element={<GroupInfoPage />} />
+      <Route path="/cash_eqs/*" element={<GroupInfoPage />} />
+      <Route path="/real_estate" element={<RealEstateGroupPage />} />
+      <Route path="/liabilities" element={<LiabilitiesPage />} />
+      <Route path="/liabilities/mortgage" element={<MortgageGroupPage />} />
+      <Route path="/liabilities/:subgroup" element={<LiabilitiesGroupPage />} />
+      <Route path="/flows" element={<FlowsLayout />}>
+        <Route index element={<FlowsOverviewPage />} />
+        <Route path="income" element={<IncomePage />} />
+        <Route path="expenses" element={<ExpensesPage />} />
+        <Route path="expenses/real_estate" element={<RealEstateExpensesPage />} />
+        <Route path="expenses/real_estate/:accountSlug" element={<RealEstateExpensesPage />} />
+        <Route path="expenses/groceries" element={<GroceriesPage />} />
+        <Route path="deposits" element={<DepositsPage />} />
+        <Route path="deposits/reconciliation" element={<DepositsReconciliationPage />} />
+        <Route path="pl" element={<FlowsPlPage />} />
+      </Route>
+      <Route path="/rates" element={<RatesPage />} />
+      <Route path="/calendar" element={<CalendarPage />} />
+      <Route path="/projections" element={<ProjectionsPage />} />
+      <Route path="/wealth-percentile" element={<WealthPercentilePage />} />
+      <Route path="/tax-return" element={<TaxReturnPage />} />
+      <Route path="/watchlist" element={<WatchlistPage />} />
+      <Route path="/panel" element={<ControlPanelLayout />}>
+        <Route index element={<Navigate to="activity" replace />} />
+        {VISIBLE_PANEL_SUBROUTES.map((route) => (
+          <Route
+            key={route.slug}
+            path={route.slug}
+            element={PANEL_SUBROUTE_ELEMENTS[route.slug]}
+          />
+        ))}
+        <Route path="activity/fixes/:findingId" element={<FixReviewPage />} />
+      </Route>
+      <Route path="/account/:id" element={<AccountDetailPage />} />
+      {DEMO_TOUR_ENABLED ? <Route path="/privacy" element={<PrivacyPage />} /> : null}
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+    </Suspense>
+    </RouteErrorBoundary>
   );
 }
