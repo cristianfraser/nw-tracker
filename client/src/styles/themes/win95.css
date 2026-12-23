@@ -653,6 +653,8 @@
    entry (tokens.css) names what a site sets; every selector here starts at the theme's root. */
 :root[data-theme="win95"] {
   --focus-inset-face: -4px;
+  --focus-inset-face-tight: -3px;
+  --focus-inset-outside: 1px;
   --focus-outline-contrast: 1px dotted currentColor;
 }
 
@@ -667,16 +669,16 @@
 }
 
 /* Inside the bevel, on the faces that are not a module's own. */
-:root[data-theme="win95"] :is(.surface-controls__set > button, .flow-subnav a, .crfrsr-btn, th) {
+:root[data-theme="win95"] :is(.surface-controls__set > button, .flow-subnav a, .crfrsr-btn:not(.crfrsr-btn--link), .nav-drawer-tab, th:focus) {
   --focus-inset: var(--focus-inset-face);
 }
 
-:root[data-theme="win95"] .crfrsr-btn--link {
-  --focus-inset: 0px;
+:root[data-theme="win95"] .crfrsr-btn.crfrsr-btn--icon {
+  --focus-inset: var(--focus-inset-face-tight);
 }
 
-/* A box or thumb with no label of its own: round it. */
-:root[data-theme="win95"] :is(input:is([type="checkbox"], [type="radio"], [type="range"]), button[data-disclosure]:empty) {
+/* Round a box or thumb with no label of its own, and a file input's button and name. */
+:root[data-theme="win95"] :is(input:is([type="checkbox"], [type="radio"], [type="range"], [type="file"]), button[data-disclosure]:empty) {
   --focus-inset: 1px;
 }
 
@@ -715,15 +717,17 @@
 }
 
 /* A label of its own (`[data-focus-label]`) takes the rectangle: a checkbox's or radio's text, a
-   link's name, and the name of the sidebar tree row whose +/− has focus. */
+   link's name, and the name of the tree row whose +/− has focus. */
 :root[data-theme="win95"] :focus:has(> [data-focus-label]),
 :root[data-theme="win95"] label:has(> [data-focus-label]) > input:focus,
-:root[data-theme="win95"] [data-tree] button:focus:has(~ * > [data-focus-label]) {
+:root[data-theme="win95"] [data-tree] button:focus:has(~ * > [data-focus-label]),
+:root[data-theme="win95"] button[data-disclosure]:focus:has(~ [data-focus-label]) {
   outline: none;
 }
 
 :root[data-theme="win95"] :focus > [data-focus-label],
-:root[data-theme="win95"] [data-tree] button:focus ~ * > [data-focus-label] {
+:root[data-theme="win95"] [data-tree] button:focus ~ * > [data-focus-label],
+:root[data-theme="win95"] button[data-disclosure]:focus ~ [data-focus-label] {
   outline: var(--focus-mark, var(--focus-outline));
   outline-offset: 0;
 }

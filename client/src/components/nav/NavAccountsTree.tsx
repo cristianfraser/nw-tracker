@@ -187,11 +187,11 @@ function NavAccountsTreeNode({
           <span className={node.color_rgb ? styles.dot : styles.dotSpace} style={dotStyle} aria-hidden />
         )}
         {route ? (
-          <Link to={route} className={styles.groupLink}>
+          <Link to={route} className={styles.groupLink} data-focus-label="">
             {label}
           </Link>
         ) : (
-          <strong className={styles.groupLabel}>{label}</strong>
+          <strong className={styles.groupLabel} data-focus-label="">{label}</strong>
         )}
         <span className={styles.slug}>{ctx.rowExtras?.groupMeta?.(node) ?? node.slug}</span>
         {end ? <span className={styles.end}>{end}</span> : null}

@@ -400,7 +400,7 @@
  *               -offset. A theme that marks any focus (a clicked control too) adds `:focus` rules in
  *               its structural section, reading the same two, and these, which only its own rules
  *               read: --focus-inset (the offset at one site; a module rule drawing a bevelled face
- *               sets it to --focus-inset-face) and --focus-mark (the outline at one site; a module
+ *               sets it to --focus-inset-face, a short face to --focus-inset-face-tight, one with no padding to --focus-inset-outside) and --focus-mark (the outline at one site; a module
  *               rule filling its ground with the selection sets it to --focus-outline-contrast)
  * Some hooks are attributes, for what a theme redraws whole:
  *   [data-fixed-choice]  plain text drawn as a select's trigger (a column heading beside a column

@@ -44,7 +44,7 @@
   cursor: pointer;
   white-space: nowrap;
   box-shadow: var(--header-cell-shadow, none);
-  --focus-inset: var(--focus-inset-face);
+  --focus-inset: var(--focus-inset-face-tight);
 }
 
 .sortButton:hover,

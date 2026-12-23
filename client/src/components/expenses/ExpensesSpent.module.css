@@ -30,7 +30,7 @@
   font: inherit;
   cursor: pointer;
   box-shadow: var(--tab-shadow, none);
-  --focus-inset: var(--focus-inset-face);
+  --focus-inset: var(--focus-inset-face-tight);
 }
 
 .toggle:hover {
