@@ -92,7 +92,7 @@
   left: 0;
   right: 0;
   /* `--page-bar-inset`: the drawn page scrollbar's width (drawn-scrollbar.css). */
-  width: calc(100% - var(--page-bar-inset, 0px));
+  width: calc(var(--ticker-viewport, 100%) - var(--page-bar-inset, 0px));
   border-radius: 0;
   border: none;
   border-bottom: var(--ticker-border, 1px solid var(--border));

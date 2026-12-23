@@ -111,7 +111,7 @@ export function MarketTickerPanel() {
         className={loadableClass(loading, styles.marqueeWrap, !ready && styles.marqueeWrapIdle)}
       >
         {ready ? (
-          <AppMarquee speed={42} stepping={stepping}>
+          <AppMarquee speed={42} stepping={stepping} className={styles.marquee}>
             <MarqueeTrack items={items} />
           </AppMarquee>
         ) : (

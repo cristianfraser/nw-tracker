@@ -8,7 +8,7 @@
 }
 
 /* The marquee strip, as tall as the row (its own height is the reserved strip's). */
-.marqueeWrap > div {
+.marqueeWrap .marquee {
   height: var(--ticker-row-height, var(--market-ticker-height));
 }
 

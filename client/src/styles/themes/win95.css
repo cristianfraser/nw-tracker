@@ -351,7 +351,7 @@
   --ticker-row-height: 27px;
   /* Its right edge shows, so it ends at the scrollbar: a percentage of the fixed bar's containing
      block leaves the browser's bar out, `100vw` runs under it. */
-  --ticker-viewport: 100%;
+  --ticker-viewport: calc(100% - var(--modal-open-gap, 0px));
   --ticker-fade: none;
   --ticker-motion: stepped;
   --ticker-step-px: 5px;

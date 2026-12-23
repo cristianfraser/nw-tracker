@@ -306,7 +306,7 @@
  *   ticker      --ticker-bg --ticker-text --ticker-shadow --ticker-fade (a `display`: the left fade)
  *               its box, together: --ticker-border (under it) --ticker-padding (round the quote row)
  *               --ticker-row-height (the three add up to the strip's 31px); --ticker-viewport (the width
- *               the desktop bar is measured against, else `100vw`)
+ *               the bar is measured against, else `100vw`, `100%` on a phone)
  *               traits, read by code: --ticker-motion (`smooth` | `stepped`); stepped, the strip jumps
  *               --ticker-step-px every --ticker-step-ms; --ticker-drop-frame holds a step and doubles
  *               the next, --ticker-glitch-nudge / -missing put it a pixel off or blank for

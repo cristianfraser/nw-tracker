@@ -229,6 +229,10 @@
 :global(html:has(dialog:modal)) {
   overflow: hidden;
   padding-inline-end: var(--modal-scroll-gap, 0px);
+  /* The same, only while one is open (`--modal-scroll-gap` stays set after it closes): for a theme
+     whose ticker takes its width from the viewport (`--ticker-viewport`), which the margin below
+     cannot narrow. */
+  --modal-open-gap: var(--modal-scroll-gap, 0px);
 }
 
 /* Fixed to the viewport's right edge, so the padding does not hold it. */
