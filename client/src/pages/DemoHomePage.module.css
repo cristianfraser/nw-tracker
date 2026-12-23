@@ -886,17 +886,24 @@
   color: var(--link);
 }
 
-/* Two columns where there is room: the text, and the window pinned beside it at the window's own
-   height while the text scrolls. */
+/* Two columns where there is room: the text, one column from the intro to the links, and the window
+   pinned beside all of it at the window's own height. */
 @media (min-width: 880px) {
-  .host[data-about="window"].modeAbout .intro {
+  /* The window spans the text's rows and a last one that takes what it has over them: a spanning
+     item's height would otherwise stretch those rows and open gaps in the text. */
+  .host[data-about="window"].modeAbout {
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .host[data-about="window"].modeAbout .intro,
+  .host[data-about="window"].modeAbout .how {
     margin-right: calc(var(--about-window-w) + var(--gutter));
   }
 
   .host[data-about="window"] .previewSlot {
     position: sticky;
     top: var(--about-frame-top, 0px);
-    grid-row: 1;
+    grid-row: 1 / span 3;
     justify-self: end;
     align-self: start;
     width: var(--about-window-w);
