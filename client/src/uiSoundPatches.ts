@@ -52,7 +52,7 @@ export function stretchPatch(p: Patch, factor: number): Patch {
 }
 
 const MORNING_PAD: Patch = {
-  gain: 0.128,
+  gain: 0.097,
   highpass: 40,
   voices: [
     { wave: "sine", env: [0.02, 0.9, 0.55, 0.6], notes: [[50, 0, 1.7], [57, 0.1, 1.6], [64, 0.25, 1.5]], fm: [1, 0.8] },
@@ -61,16 +61,17 @@ const MORNING_PAD: Patch = {
   ],
 };
 
+/** The gains level the patches by ear's measure: their loudest 10 ms are within 6 dB of each other. */
 export const PATCHES = {
-  clickDownRelay: { gain: 0.666, noise: [[0, 0.004, "bandpass", 4200, 3, 1, 0.001], [0.007, 0.008, "bandpass", 1500, 2, 0.6, 0.001]] },
-  expandStepUp: { gain: 0.187, voices: [{ wave: "triangle", env: [0.002, 0.14, 0.001, 0.04], notes: [[67, 0, 0.03], [74, 0.035, 0.04]] }] },
-  collapseStepDown: { gain: 0.181, voices: [{ wave: "triangle", env: [0.002, 0.14, 0.001, 0.04], notes: [[74, 0, 0.03], [67, 0.035, 0.04]] }] },
-  expandPaper: { gain: 0.383, noise: [[0, 0.05, "bandpass", 1200, 0.8, 1, 0.002], [0.045, 0.01, "bandpass", 3000, 2, 0.8, 0.001]] },
-  collapsePaper: { gain: 0.49, noise: [[0, 0.012, "bandpass", 3000, 2, 0.8, 0.001], [0.008, 0.05, "bandpass", 900, 0.8, 1, 0.004]] },
-  brightDing: { gain: 0.362, voices: [{ wave: "sine", env: [0.003, 0.5, 0.001, 0.12], notes: [[81, 0, 0.45]], fm: [3, 1.4] }] },
-  dullBonk: { gain: 0.37, voices: [{ wave: "sine", env: [0.002, 0.2, 0.001, 0.08], notes: [[57, 0, 0.22]], fm: [1.41, 2.2] }] },
+  clickDownRelay: { gain: 1.92, noise: [[0, 0.004, "bandpass", 4200, 3, 1, 0.001], [0.007, 0.008, "bandpass", 1500, 2, 0.6, 0.001]] },
+  expandStepUp: { gain: 0.21, voices: [{ wave: "triangle", env: [0.002, 0.14, 0.001, 0.04], notes: [[67, 0, 0.03], [74, 0.035, 0.04]] }] },
+  collapseStepDown: { gain: 0.203, voices: [{ wave: "triangle", env: [0.002, 0.14, 0.001, 0.04], notes: [[74, 0, 0.03], [67, 0.035, 0.04]] }] },
+  expandPaper: { gain: 1.08, noise: [[0, 0.05, "bandpass", 1200, 0.8, 1, 0.002], [0.045, 0.01, "bandpass", 3000, 2, 0.8, 0.001]] },
+  collapsePaper: { gain: 1.1, noise: [[0, 0.012, "bandpass", 3000, 2, 0.8, 0.001], [0.008, 0.05, "bandpass", 900, 0.8, 1, 0.004]] },
+  brightDing: { gain: 0.188, voices: [{ wave: "sine", env: [0.003, 0.5, 0.001, 0.12], notes: [[81, 0, 0.45]], fm: [3, 1.4] }] },
+  dullBonk: { gain: 0.204, voices: [{ wave: "sine", env: [0.002, 0.2, 0.001, 0.08], notes: [[57, 0, 0.22]], fm: [1.41, 2.2] }] },
   lowCluster: {
-    gain: 0.19,
+    gain: 0.109,
     voices: [{ wave: "sine", env: [0.005, 0.45, 0.2, 0.2], notes: [[50, 0, 0.5], [53, 0, 0.5], [56, 0, 0.5]], fm: [1, 2] }],
     noise: [[0, 0.03, "bandpass", 600, 0.8, 0.5, 0.001]],
     lowpass: 2600,
