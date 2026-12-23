@@ -63,6 +63,7 @@ const MORNING_PAD: Patch = {
 
 /** The gains level the patches by ear's measure: their loudest 10 ms are within 6 dB of each other. */
 export const PATCHES = {
+  buttonTick: { gain: 1.4, noise: [[0, 0.012, "bandpass", 2600, 1.2, 1, 0.001]] },
   clickDownRelay: { gain: 1.92, noise: [[0, 0.004, "bandpass", 4200, 3, 1, 0.001], [0.007, 0.008, "bandpass", 1500, 2, 0.6, 0.001]] },
   expandStepUp: { gain: 0.21, voices: [{ wave: "triangle", env: [0.002, 0.14, 0.001, 0.04], notes: [[67, 0, 0.03], [74, 0.035, 0.04]] }] },
   collapseStepDown: { gain: 0.203, voices: [{ wave: "triangle", env: [0.002, 0.14, 0.001, 0.04], notes: [[74, 0, 0.03], [67, 0.035, 0.04]] }] },
@@ -84,7 +85,7 @@ export const PATCHES = {
 export type PatchName = keyof typeof PATCHES;
 
 export type UiSoundEvent =
-  | "link-press"
+  | "button-press" | "link-press"
   | "rows-arrived"
   | "dialog-open"
   | "dialog-close"
@@ -101,6 +102,7 @@ export type UiSoundScheme = (typeof UI_SOUND_SCHEMES)[number];
 
 export const SCHEME_PATCHES: Record<Exclude<UiSoundScheme, "none">, Record<UiSoundEvent, PatchName>> = {
   win95: {
+    "button-press": "buttonTick",
     "link-press": "clickDownRelay",
     "rows-arrived": "expandPaper",
     "dialog-open": "expandPaper",

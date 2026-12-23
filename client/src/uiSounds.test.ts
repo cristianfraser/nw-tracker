@@ -2,16 +2,18 @@ import { describe, expect, it, vi } from "vitest";
 import { parsePreferenceStorageChange } from "./displayPreferenceStorageSync";
 import { failedWriteSounds } from "./api";
 import { arrivalsAreNews } from "./rowArrivalAnimation";
-import { expanderSound, isCurrentPageHref, isPlainPress, unreadRose } from "./uiSoundListeners";
+import { expanderSound, isButtonPress, isCurrentPageHref, isPlainPress, unreadRose } from "./uiSoundListeners";
 import { PATCHES, patchDuration, SCHEME_PATCHES, stretchPatch, type Patch, type UiSoundScheme } from "./uiSoundPatches";
-import { createRateLimiter, createUiSoundEngine, quietly, schedulePatch } from "./uiSounds";
+import { ceilingCurve, schedulePatch } from "./uiSoundRender";
+import { createRateLimiter, createUiSoundEngine, quietly } from "./uiSounds";
 import { UI_SOUNDS_LS_KEY } from "./uiSoundsPreference";
 
 /** A context that records what is built: how often one was made, and each source's start time. */
 function fakeAudio(initial: AudioContextState = "running") {
-  const log = { made: 0, suspended: 0, started: [] as number[], busGains: [] as number[] };
+  const log = { made: 0, suspended: 0, played: [] as unknown[], stopped: 0, started: [] as number[], busGains: [] as number[] };
   const param = () => ({ value: 0, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() });
   const node = () => ({ connect: vi.fn(), gain: param(), frequency: param(), Q: param(), start: (t: number) => log.started.push(t), stop: vi.fn() });
+  const silent = () => ({ ...node(), start: () => 0 });
   class FakeContext {
     state = initial;
     currentTime = 10;
@@ -44,12 +46,37 @@ function fakeAudio(initial: AudioContextState = "running") {
     }
     createOscillator = node;
     createBiquadFilter = node;
-    createBufferSource = node;
+    createWaveShaper = () => ({ ...node(), curve: null });
+    /** A played buffer is started with no time; a burst built live has one. */
+    createBufferSource() {
+      const source = { ...node(), buffer: null as unknown, onended: null, disconnect: vi.fn(), stop: () => void (log.stopped += 1) };
+      source.start = (t: number | undefined) => {
+        if (t === undefined) return log.played.push(source.buffer);
+        return log.started.push(t);
+      };
+      return source;
+    }
     createBuffer(_channels: number, length: number) {
       return { getChannelData: () => new Float32Array(length) };
     }
   }
-  return { log, FakeContext };
+  class FakeOffline extends FakeContext {
+    length: number;
+    constructor(_channels: number, length: number) {
+      super();
+      log.made -= 1;
+      this.length = length;
+    }
+    // Drawing is not playing: nothing of it is logged.
+    override createOscillator = silent;
+    override createBufferSource() {
+      return { ...silent(), buffer: null as unknown, onended: null, disconnect: vi.fn(), stop: vi.fn() };
+    }
+    startRendering() {
+      return Promise.resolve({ drawn: this.length });
+    }
+  }
+  return { log, FakeContext, FakeOffline };
 }
 
 const settle = () => new Promise((done) => setTimeout(done, 0));
@@ -58,6 +85,7 @@ type Over = { scheme?: UiSoundScheme; enabled?: boolean; hidden?: boolean; frame
 function engine(over: Over = {}) {
   const audio = fakeAudio(over.state);
   vi.stubGlobal("AudioContext", audio.FakeContext);
+  vi.stubGlobal("OfflineAudioContext", audio.FakeOffline);
   let now = 0;
   const host = {
     scheme: () => over.scheme ?? "win95",
@@ -70,14 +98,32 @@ function engine(over: Over = {}) {
   return { ...createUiSoundEngine(host), log: audio.log, wait: (ms: number) => (now += ms) };
 }
 
-describe("the rate limit", () => {
-  it("allows four sounds a second and never one sound twice within 80 ms", () => {
+describe("the limits", () => {
+  it("never drops a sound the user's input asked for, however fast", () => {
     const allow = createRateLimiter();
-    expect(allow("a", 0)).toBe(true);
-    expect(allow("a", 79)).toBe(false);
-    expect(allow("a", 80)).toBe(true);
-    expect([allow("b", 100), allow("c", 200), allow("d", 300)]).toEqual([true, true, false]);
-    expect(allow("d", 1000)).toBe(true);
+    for (let i = 0; i < 20; i++) expect(allow("link-press", i * 30), `press ${i}`).toBe(true);
+    // Queued behind a busy page: handled at once.
+    expect([allow("link-press", 570), allow("link-press", 570), allow("expand", 570)]).toEqual([true, true, true]);
+  });
+
+  it("limits what nobody asked for: four a second, one never twice within 80 ms", () => {
+    const allow = createRateLimiter();
+    expect(allow("notification", 0)).toBe(true);
+    expect(allow("notification", 79)).toBe(false);
+    expect([allow("notification", 80), allow("rows-arrived", 100), allow("notification", 200), allow("rows-arrived", 300)]).toEqual([true, true, true, false]);
+    expect(allow("rows-arrived", 1000)).toBe(true);
+  });
+
+  it("makes a burst of failed writes one chord", () => {
+    const allow = createRateLimiter();
+    expect([allow("error", 0), allow("error", 100), allow("error", 499), allow("error", 500)]).toEqual([true, false, false, true]);
+  });
+
+  it("holds the output under −3 dBFS and leaves quieter sound as it is", () => {
+    const curve = ceilingCurve(2001);
+    expect(Math.max(...curve)).toBeLessThanOrEqual(0.708);
+    expect(Math.min(...curve)).toBeGreaterThanOrEqual(-0.708);
+    expect(curve[1000 + 400]).toBeCloseTo(0.4, 5);
   });
 });
 
@@ -100,11 +146,37 @@ describe("the engine", () => {
     if (!("hidden" in over)) expect(e.log.made).toBe(0);
   });
 
+  it("plays a drawn patch with a bare start once it is drawn, and restarts a long one", async () => {
+    const e = engine();
+    e.prepare();
+    await settle();
+    expect(e.log.made).toBe(0);
+    e.log.started.length = 0;
+    e.play("dialog-open", { gesture: true });
+    await settle();
+    expect(e.log.played).toHaveLength(1);
+    expect(e.log.started).toEqual([]);
+    e.play("dialog-refused");
+    e.wait(100);
+    e.play("dialog-refused");
+    expect(e.log).toMatchObject({ stopped: 1 });
+    expect(e.log.played).toHaveLength(3);
+  });
+
+  it("counts what input asked for, not what arrived by itself", () => {
+    const e = engine();
+    e.unlock();
+    e.play("notification");
+    expect(e.askedCount()).toBe(0);
+    e.play("dialog-close");
+    expect(e.askedCount()).toBe(1);
+  });
+
   it("starts a gesture's sound once a sleeping context has woken, and drops any other", async () => {
     const e = engine({ state: "suspended" });
     expect(e.play("theme-on", { gesture: true })).toBe(true);
     await settle();
-    expect(e.log.started.length).toBeGreaterThan(0);
+    expect(e.log.started.length + e.log.played.length).toBeGreaterThan(0);
   });
 
   it("drops a press's sound that woke too late, and waits longer for the greeting", async () => {
@@ -112,19 +184,20 @@ describe("the engine", () => {
     e.play("link-press", { gesture: true });
     e.wait(1000);
     await settle();
-    expect(e.log.started).toEqual([]);
+    expect([...e.log.started, ...e.log.played]).toEqual([]);
     const greeting = engine({ state: "suspended" });
     greeting.play("theme-on", { gesture: true });
     greeting.wait(1000);
     await settle();
-    expect(greeting.log.started.length).toBeGreaterThan(0);
+    expect(greeting.log.started.length + greeting.log.played.length).toBeGreaterThan(0);
   });
 
-  it("builds the patch the event names, at the context's clock", () => {
+  it("plays the patch the event names", async () => {
     const e = engine();
     e.play("link-press", { gesture: true });
-    expect(e.log.busGains).toContain(PATCHES.clickDownRelay.gain);
-    expect(e.log.started).toEqual([10.005, 10.012]);
+    await settle();
+    const frames = Math.ceil((patchDuration(PATCHES.clickDownRelay) + 0.02) * 48000);
+    expect(e.log.played).toEqual([{ drawn: frames }]);
   });
 });
 
@@ -140,6 +213,7 @@ describe("when an event activates nothing, and when nothing may sound", () => {
     let scheme: UiSoundScheme = "win95";
     const audio = fakeAudio();
     vi.stubGlobal("AudioContext", audio.FakeContext);
+    vi.stubGlobal("OfflineAudioContext", audio.FakeOffline);
     const e = createUiSoundEngine({ scheme: () => scheme, enabled: () => true, hidden: () => false, framed: () => false, activating: () => true, now: () => 0 });
     e.unlock();
     e.rest();
@@ -229,6 +303,15 @@ describe("what the listeners hear", () => {
     for (const held of [{ button: 2 }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }]) {
       expect(isPlainPress({ ...press, ...held })).toBe(false);
     }
+  });
+
+  it("a button is a button, a disabled one and a link are not", () => {
+    const el = (kind: string) => ({
+      matches: (selectors: string) => (selectors.includes(":disabled") ? kind === "disabled" : selectors.split(", ").includes(kind === "disabled" ? "button" : kind)),
+    });
+    for (const kind of ["button", "[role=tab]", "input[type=checkbox]", "[role=button]", "select"]) expect(isButtonPress(el(kind)), kind).toBe(true);
+    expect(isButtonPress(el("disabled"))).toBe(false);
+    expect(isButtonPress(el("a[href]"))).toBe(false);
   });
 
   it("only a failed request that asked to change something is heard", () => {

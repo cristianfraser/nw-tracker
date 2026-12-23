@@ -6,144 +6,43 @@
  * document is silent. The listeners are in `uiSoundListeners.ts`.
  */
 import { oneOf, themeStore } from "./themeTraits";
-import { PATCHES, SCHEME_PATCHES, UI_SOUND_SCHEMES, type Patch, type UiSoundEvent, type UiSoundScheme } from "./uiSoundPatches";
+import { PATCHES, SCHEME_PATCHES, UI_SOUND_SCHEMES, type PatchName, type UiSoundEvent, type UiSoundScheme } from "./uiSoundPatches";
+import { ceilingCurve, drawPatch } from "./uiSoundRender";
 import { readInitialUiSounds } from "./uiSoundsPreference";
 
 const MASTER_GAIN = 0.64;
 export const MAX_SOUNDS_PER_SECOND = 4;
 export const SAME_SOUND_GAP_MS = 80;
+/** A burst of failed writes is one chord. */
+const ERROR_GAP_MS = 500;
 /**
- * From the call to the first sample. The context's clock moves a buffer at a time (about 5 ms), so
- * with less the first milliseconds of an attack are cut.
+ * The sounds nobody's input asks for: limited. Every other is heard each time, on top of what rings,
+ * however fast: no timer tells two presses apart, since a busy page handles them back to back. Each
+ * caller asks once per press.
  */
-const LEAD_S = 0.005;
+const UNASKED: ReadonlySet<UiSoundEvent> = new Set(["rows-arrived", "notification", "error"]);
+/** The long ones start again instead of piling up. */
+const RESTARTS: ReadonlySet<UiSoundEvent> = new Set(["dialog-refused", "error", "theme-on"]);
 /**
  * A gesture's sound still waiting for the context after this is dropped: a press answered late is
  * noise. The greeting of a theme switch may take its time (a cold context on a busy machine).
  */
 const LATE_MS = 300;
 const LATE_GREETING_MS = 3000;
-/** Silence of an exponential ramp, which cannot reach zero. */
-const FLOOR = 0.0001;
-
-/** At most `MAX_SOUNDS_PER_SECOND` in any second, and one sound never twice within `SAME_SOUND_GAP_MS`. */
-export function createRateLimiter(): (name: string, now: number) => boolean {
-  let played: number[] = [];
-  const last = new Map<string, number>();
-  return (name, now) => {
-    played = played.filter((t) => now - t < 1000);
-    const previous = last.get(name);
-    if (played.length >= MAX_SOUNDS_PER_SECOND || (previous !== undefined && now - previous < SAME_SOUND_GAP_MS)) return false;
-    played.push(now);
-    last.set(name, now);
+/** Whether a sound asked for now is played: see `UNASKED`. */
+export function createRateLimiter(): (event: UiSoundEvent, now: number) => boolean {
+  let unasked: number[] = [];
+  const last = new Map<UiSoundEvent, number>();
+  return (event, now) => {
+    if (!UNASKED.has(event)) return true;
+    unasked = unasked.filter((t) => now - t < 1000);
+    const previous = last.get(event);
+    const gap = event === "error" ? ERROR_GAP_MS : SAME_SOUND_GAP_MS;
+    if ((previous !== undefined && now - previous < gap) || unasked.length >= MAX_SOUNDS_PER_SECOND) return false;
+    unasked.push(now);
+    last.set(event, now);
     return true;
   };
-}
-
-const midiHz = (note: number) => 440 * Math.pow(2, (note - 69) / 12);
-
-const noiseBuffers = new WeakMap<BaseAudioContext, Map<string, AudioBuffer>>();
-
-/** The same noise every time (mulberry32), built once per context. */
-function noiseBuffer(ctx: BaseAudioContext, seconds: number, seed: number): AudioBuffer {
-  let built = noiseBuffers.get(ctx);
-  if (!built) noiseBuffers.set(ctx, (built = new Map()));
-  const key = `${seconds}|${seed}`;
-  const known = built.get(key);
-  if (known) return known;
-  const buffer = ctx.createBuffer(1, Math.ceil(seconds * ctx.sampleRate), ctx.sampleRate);
-  const out = buffer.getChannelData(0);
-  let a = seed >>> 0;
-  for (let i = 0; i < out.length; i++) {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let x = Math.imul(a ^ (a >>> 15), 1 | a);
-    x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
-    out[i] = ((x ^ (x >>> 14)) >>> 0) / 2147483648 - 1;
-  }
-  built.set(key, buffer);
-  return buffer;
-}
-
-const noiseSeed = (burst: number) => 1234 + burst;
-
-/** Builds every patch's noise ahead of its first play. */
-function warmNoise(ctx: BaseAudioContext): void {
-  for (const patch of Object.values(PATCHES) as Patch[]) (patch.noise ?? []).forEach(([, length], i) => noiseBuffer(ctx, length, noiseSeed(i)));
-}
-
-/** Draws a patch into a context, starting at `t0` (the context's clock). */
-export function schedulePatch(ctx: BaseAudioContext, dest: AudioNode, p: Patch, t0: number): void {
-  const bus = ctx.createGain();
-  bus.gain.value = p.gain;
-  // The patch's own filters, between its bus and the output.
-  let out: AudioNode = bus;
-  for (const [type, hz] of [["lowpass", p.lowpass], ["highpass", p.highpass]] as const) {
-    if (!hz) continue;
-    const filter = ctx.createBiquadFilter();
-    filter.type = type;
-    filter.frequency.value = hz;
-    out.connect(filter);
-    out = filter;
-  }
-  out.connect(dest);
-  for (const v of p.voices ?? []) {
-    const [attack, decay, sustain, release] = v.env;
-    for (const [note, at, length] of v.notes) {
-      const start = t0 + at;
-      const hz = midiHz(note);
-      const peak = v.level ?? 1;
-      const fall = Math.min(decay, Math.max(length - attack, 0.001));
-      const held = Math.max(peak * Math.pow(Math.max(sustain, FLOOR), fall / decay), FLOOR);
-      const amp = ctx.createGain();
-      amp.gain.setValueAtTime(0, 0);
-      amp.gain.setValueAtTime(FLOOR, start);
-      amp.gain.linearRampToValueAtTime(peak, start + Math.min(attack, length));
-      amp.gain.exponentialRampToValueAtTime(held, start + Math.min(attack, length) + fall);
-      amp.gain.setValueAtTime(held, start + Math.max(length, attack + fall));
-      const off = start + Math.max(length, attack + fall) + release;
-      amp.gain.exponentialRampToValueAtTime(FLOOR, off);
-      amp.gain.linearRampToValueAtTime(0, off + 0.005);
-      amp.connect(bus);
-      const carrier = ctx.createOscillator();
-      carrier.type = v.wave;
-      carrier.frequency.value = hz;
-      carrier.connect(amp);
-      if (v.fm) {
-        // The modulator's depth decays, so the attack is the bright part.
-        const [ratio, index] = v.fm;
-        const modulator = ctx.createOscillator();
-        const depth = ctx.createGain();
-        modulator.frequency.value = hz * ratio;
-        depth.gain.setValueAtTime(index * hz * ratio, start);
-        depth.gain.exponentialRampToValueAtTime(index * hz * ratio * 0.15, off);
-        modulator.connect(depth);
-        depth.connect(carrier.frequency);
-        modulator.start(start);
-        modulator.stop(off + 0.01);
-      }
-      carrier.start(start);
-      carrier.stop(off + 0.01);
-    }
-  }
-  (p.noise ?? []).forEach(([at, length, type, hz, q, level, attack], i) => {
-    const start = t0 + at;
-    const source = ctx.createBufferSource();
-    source.buffer = noiseBuffer(ctx, length, noiseSeed(i));
-    const filter = ctx.createBiquadFilter();
-    filter.type = type;
-    filter.frequency.value = hz;
-    filter.Q.value = q;
-    const amp = ctx.createGain();
-    amp.gain.setValueAtTime(0, 0);
-    amp.gain.setValueAtTime(FLOOR, start);
-    amp.gain.linearRampToValueAtTime(level, start + Math.min(attack, length / 2));
-    amp.gain.exponentialRampToValueAtTime(FLOOR, start + length - 0.001);
-    amp.gain.linearRampToValueAtTime(0, start + length);
-    source.connect(filter);
-    filter.connect(amp);
-    amp.connect(bus);
-    source.start(start);
-  });
 }
 
 export type UiSoundHost = {
@@ -163,34 +62,75 @@ export type UiSoundHost = {
 export function createUiSoundEngine(host: UiSoundHost) {
   let context: { ctx: AudioContext; master: GainNode } | null = null;
   const allow = createRateLimiter();
+  /** Each patch drawn once, ahead of its use. */
+  const drawn = new Map<PatchName, { buffer: AudioBuffer | null; done: Promise<AudioBuffer> }>();
+  const ringing = new Map<UiSoundEvent, AudioBufferSourceNode>();
+  let asked = 0;
   const activeScheme = () => {
     const scheme = host.scheme();
     return scheme === "none" || !host.enabled() || host.framed() ? null : scheme;
   };
+
+  function drawing(name: PatchName) {
+    let one = drawn.get(name);
+    if (!one) {
+      const made: { buffer: AudioBuffer | null; done: Promise<AudioBuffer> } = { buffer: null, done: drawPatch(PATCHES[name]) };
+      void made.done.then((buffer) => (made.buffer = buffer));
+      drawn.set(name, (one = made));
+    }
+    return one;
+  }
+
+  /** Draws the scheme's patches into buffers, ahead of their use. */
+  function prepare(): void {
+    const scheme = activeScheme();
+    if (scheme) for (const name of Object.values(SCHEME_PATCHES[scheme])) drawing(name);
+  }
 
   /** Call from a user gesture: makes the context, or wakes it. */
   function unlock() {
     if (!activeScheme()) return null;
     // An event that activates nothing would make a context that cannot run.
     if (!host.activating()) return context;
+    prepare();
     if (!context) {
       const ctx = new AudioContext({ latencyHint: "interactive" });
       const master = ctx.createGain();
       master.gain.value = MASTER_GAIN;
-      master.connect(ctx.destination);
+      const ceiling = ctx.createWaveShaper();
+      ceiling.curve = ceilingCurve();
+      master.connect(ceiling);
+      ceiling.connect(ctx.destination);
       context = { ctx, master };
-      warmNoise(ctx);
     }
     if (context.ctx.state !== "running") void context.ctx.resume();
     return context;
   }
 
-  function emit({ ctx, master }: { ctx: AudioContext; master: GainNode }, event: UiSoundEvent): boolean {
+  /**
+   * A drawn buffer and a bare `start()`, never an envelope scheduled on the live context: Firefox
+   * hands a source and its automation to the audio thread only when the task ends, so a press
+   * followed by a long render (a page, a dialog) asked for a time already passed, and was not heard.
+   */
+  function start({ ctx, master }: { ctx: AudioContext; master: GainNode }, event: UiSoundEvent, buffer: AudioBuffer): void {
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(master);
+    source.onended = () => source.disconnect();
+    if (RESTARTS.has(event)) {
+      ringing.get(event)?.stop();
+      ringing.set(event, source);
+    }
+    source.start();
+  }
+
+  function emit(ready: { ctx: AudioContext; master: GainNode }, event: UiSoundEvent): boolean {
     const scheme = activeScheme();
-    if (!scheme || host.hidden()) return false;
-    const name = SCHEME_PATCHES[scheme][event];
-    if (!allow(name, host.now())) return false;
-    schedulePatch(ctx, master, PATCHES[name], ctx.currentTime + LEAD_S);
+    if (!scheme || host.hidden() || !allow(event, host.now())) return false;
+    const { buffer, done } = drawing(SCHEME_PATCHES[scheme][event]);
+    // The first moments of a theme with sounds: as soon as it is drawn.
+    if (buffer) start(ready, event, buffer);
+    else void done.then((made) => quietly(() => start(ready, event, made), undefined, event));
     return true;
   }
 
@@ -202,12 +142,13 @@ export function createUiSoundEngine(host: UiSoundHost) {
     if (!activeScheme() || host.hidden()) return false;
     const ready = gesture ? unlock() : context;
     if (!ready) return false;
+    if (!UNASKED.has(event)) asked += 1;
     if (ready.ctx.state === "running") return emit(ready, event);
     if (!gesture) return false;
-    const asked = host.now();
+    const since = host.now();
     const patience = event === "theme-on" ? LATE_GREETING_MS : LATE_MS;
     void ready.ctx.resume().then(() => {
-      if (ready.ctx.state === "running" && host.now() - asked < patience) emit(ready, event);
+      if (ready.ctx.state === "running" && host.now() - since < patience) emit(ready, event);
     });
     return true;
   }
@@ -217,7 +158,10 @@ export function createUiSoundEngine(host: UiSoundHost) {
     if (context && !activeScheme()) void context.ctx.suspend();
   }
 
-  return { unlock: () => void unlock(), play, rest };
+  /** How many sounds input has asked for: a plain button's click yields to one asked meanwhile. */
+  const askedCount = () => asked;
+
+  return { prepare, unlock: () => void unlock(), play, rest, askedCount };
 }
 
 const readScheme = themeStore((get) => oneOf("--ui-sounds", get("--ui-sounds"), UI_SOUND_SCHEMES));
@@ -240,18 +184,20 @@ const engine = createUiSoundEngine({
 });
 
 /** A sound is decoration: what fails in it is logged, and never replaces what called it. */
-export function quietly<T>(run: () => T, otherwise: T): T {
+export function quietly<T>(run: () => T, otherwise: T, what = ""): T {
   try {
     return run();
   } catch (e) {
-    console.error("UI sound failed", e);
+    console.error(`UI sound failed ${what}`, e);
     return otherwise;
   }
 }
 
 export const unlockUiSounds = (): void => quietly(engine.unlock, undefined);
 export const restUiSounds = (): void => quietly(engine.rest, undefined);
-export const playUiSound: typeof engine.play = (event, options) => quietly(() => engine.play(event, options), false);
+export const playUiSound: typeof engine.play = (event, options) => quietly(() => engine.play(event, options), false, event);
+export const prepareUiSounds = (): void => quietly(engine.prepare, undefined, "drawing the patches");
+export const uiSoundsAsked = engine.askedCount;
 
 /**
  * A dialog's opening, said by the click that asks for it: for a page heavy enough that rendering

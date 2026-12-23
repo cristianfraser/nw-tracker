@@ -1,12 +1,14 @@
 /**
- * What the app hears without any component saying so: a press on a link, a row or tree node
- * opening or closing, and the unread count rising. Installed once, and only while the theme has
+ * What the app hears without any component saying so: a press on a link or any button, a row or
+ * tree node opening or closing, and the unread count rising. One press is one sound: what a press
+ * does is told apart here, and a plain button's click yields to whatever its handlers asked for (a
+ * dialog opening or closing, the theme's greeting). Installed once, and only while the theme has
  * sounds and they are on.
  */
 import { useEffect, type RefObject } from "react";
 import { hashKey, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "./queries/keys";
-import { forgetDialogOpening, playUiSound, playUiSoundOncePerSession, restUiSounds, unlockUiSounds, useUiSoundScheme } from "./uiSounds";
+import { forgetDialogOpening, playUiSound, playUiSoundOncePerSession, prepareUiSounds, restUiSounds, uiSoundsAsked, unlockUiSounds, useUiSoundScheme } from "./uiSounds";
 import type { UiSoundEvent } from "./uiSoundPatches";
 
 /** Whether following `href` from `current` stays on the same page (a `#section` of it included). */
@@ -22,8 +24,16 @@ export function unreadRose(seen: number | null, count: number): boolean {
   return seen !== null && count > seen;
 }
 
+/** What clicks as a button does. */
+const BUTTONS = [
+  "button",
+  "summary",
+  "select",
+  ...["checkbox", "radio", "button", "submit", "reset"].map((type) => `input[type=${type}]`),
+  ...["button", "tab", "switch", "radio", "checkbox", "option", "menuitem", "menuitemradio", "menuitemcheckbox"].map((role) => `[role=${role}]`),
+].join(", ");
 /** The element a press or click on `target` acts on. */
-const ACTS = "a[href], button, input, select, textarea, label, [role=button], [aria-expanded]";
+const ACTS = `a[href], input, textarea, label, [aria-expanded], ${BUTTONS}`;
 
 type Acting = {
   getAttribute: (name: string) => string | null;
@@ -45,6 +55,13 @@ export function expanderSound(el: Acting): "expand" | "collapse" | null {
   return open === "true" ? "collapse" : "expand";
 }
 
+const POPUP = "[aria-haspopup]:not([aria-haspopup=dialog])";
+
+/** Whether pressing `el` is a button's press (a link and a text field are not). */
+export function isButtonPress(el: { matches: (selectors: string) => boolean }): boolean {
+  return el.matches(BUTTONS) && !el.matches(":disabled, [aria-disabled=true]");
+}
+
 /** A link is heard on the press only for a plain primary press: with a key held it does something else. */
 export function isPlainPress(e: { button: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }): boolean {
   return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
@@ -60,25 +77,63 @@ export function installUiSoundListeners(queryClient: QueryClient): () => void {
   const listening = new AbortController();
   const options = { capture: true, signal: listening.signal };
 
-  const expander = (el: Element | null) => {
-    const sound = el && expanderSound(el);
-    if (sound) playUiSound(sound, { gesture: true });
-  };
-  const linkPress = (target: EventTarget | null) => {
-    const el = actingElement(target);
+  prepareUiSounds();
+  const linkPress = (el: HTMLAnchorElement) => {
     // Not `aria-current`: a parent's link carries it on its child pages, and still navigates.
-    if (el instanceof HTMLAnchorElement && !isCurrentPageHref(el.href, location.href)) playUiSound("link-press", { gesture: true });
+    if (!isCurrentPageHref(el.href, location.href)) playUiSound("link-press", { gesture: true });
+  };
+  const timers = new Set<number>();
+  /**
+   * What a click (or a `role="button"` element's key) does, in one place. A link and an expander
+   * are known from the element. A plain button is not: its handlers may open or close a dialog or
+   * switch the theme, so its click waits for them to run (a task later) and yields to what they
+   * asked for.
+   */
+  const act = (el: Element) => {
+    const toggles = expanderSound(el);
+    if (toggles) {
+      playUiSound(toggles, { gesture: true });
+      return;
+    }
+    if (!isButtonPress(el)) return;
+    const before = uiSoundsAsked();
+    const timer = window.setTimeout(() => {
+      timers.delete(timer);
+      if (uiSoundsAsked() === before) playUiSound("button-press", { gesture: true });
+    });
+    timers.add(timer);
+  };
+  /**
+   * A popup's trigger may open going down and its underlay take the click (react-aria's), so it is
+   * heard on the press: the mouse going down, or the key.
+   */
+  let pressed: Element | null = null;
+  const popupPress = (el: Element | null) => {
+    // A dialog's trigger opens on the click, and the dialog is the sound.
+    if (!el?.matches(POPUP) || !isButtonPress(el)) return;
+    pressed = el;
+    playUiSound("button-press", { gesture: true });
   };
   /** The last pointer was a finger or a pen: a press of it may only be starting a scroll. */
   let touching = false;
+  /** The last input was a key: its click is told so, not by `detail` (1 for Enter on a link in Firefox). */
+  let byKey = false;
+  /** A held key repeats its clicks; the first is heard. */
+  let repeating = false;
   document.addEventListener(
     "pointerdown",
     (e) => {
       forgetDialogOpening();
+      byKey = false;
+      repeating = false;
+      pressed = null;
       touching = e.pointerType !== "mouse";
       if (touching) return;
       unlockUiSounds();
-      if (isPlainPress(e)) linkPress(e.target);
+      const el = actingElement(e.target);
+      if (!isPlainPress(e)) return;
+      if (el instanceof HTMLAnchorElement) linkPress(el);
+      else popupPress(el);
     },
     options
   );
@@ -89,22 +144,29 @@ export function installUiSoundListeners(queryClient: QueryClient): () => void {
     "click",
     (e) => {
       unlockUiSounds();
-      // A tap on a link (`detail` 0 is a key's click).
-      if (touching && e.detail > 0 && isPlainPress(e)) linkPress(e.target);
-      expander(actingElement(e.target));
+      const el = actingElement(e.target);
+      // A script's click is nobody's press.
+      if (!el || !e.isTrusted || (byKey && repeating) || !isPlainPress(e)) return;
+      if (el instanceof HTMLAnchorElement) {
+        // A mouse's press was heard going down.
+        if (byKey || touching) linkPress(el);
+      } else if (el !== pressed) act(el);
     },
     options
   );
-  // A row that is a `role="button"` toggles on its own key handler, with no click.
+  // An element with `role="button"` that is no button acts on its own key handler, with no click.
   document.addEventListener(
     "keydown",
     (e) => {
       if (MODIFIER_KEYS.has(e.key)) return;
       forgetDialogOpening();
+      byKey = true;
+      repeating = e.repeat;
+      pressed = null;
       unlockUiSounds();
-      if ((e.key === "Enter" || e.key === " ") && !e.repeat && e.target instanceof Element && e.target.matches("[role=button]:not(button)")) {
-        expander(e.target);
-      }
+      if ((e.key !== "Enter" && e.key !== " ") || e.repeat || !(e.target instanceof Element)) return;
+      if (e.target.matches(POPUP)) popupPress(e.target);
+      else if (e.target.matches("[role=button]:not(button)")) act(e.target);
     },
     options
   );
@@ -124,6 +186,7 @@ export function installUiSoundListeners(queryClient: QueryClient): () => void {
 
   return () => {
     listening.abort();
+    for (const timer of timers) window.clearTimeout(timer);
     unsubscribe();
     restUiSounds();
   };
