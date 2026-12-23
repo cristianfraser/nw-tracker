@@ -387,6 +387,8 @@
  *               with the dashboard framed at a phone's width, nothing moving) --icon-set (`line` | `pixel`: its feature icons, `assets/win95/icons/`)
  *               --brand-in-heading (`text` | `logo`: the app's name in the title as the brand logo);
  *               its title's type: --about-title-font / -weight / -tracking / -leading
+ *   demo tour   a trait, --tour-highlight (`outline` | `dim`: a checker over everything but the target,
+ *               with a window-drag rectangle round it)
  *   dialogs     traits, read by code (`modalBehaviour.ts`), of a `ModalDrawer` with a title:
  *               --modal-outside-click (`close` | `flash`: a backdrop click is swallowed, the title
  *               bar blinks to --overlay-title-bg-inactive and the backdrop turns once, for one

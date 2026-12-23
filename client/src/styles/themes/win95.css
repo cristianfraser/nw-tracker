@@ -461,6 +461,7 @@
   --about-layout: window;
   --icon-set: pixel;
   --brand-in-heading: logo;
+  --tour-highlight: dim;
   --about-title-font: var(--font-sans);
   --about-title-weight: 700;
   --about-title-tracking: 0;

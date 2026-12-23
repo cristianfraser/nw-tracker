@@ -7,6 +7,7 @@ import { IN_ABOUT_PREVIEW } from "../../aboutPreviewFrame";
 import { TryTheme } from "../demo/TryTheme";
 import { cn } from "../../cn";
 import styles from "./DemoTour.module.css";
+import { createTourDim, tourHole } from "./demoTourDim";
 import { DASHBOARD_PATH, DEMO_BUILD } from "../../dashboardPath";
 
 /** The hosted demo only: a first-visit welcome that can walk through the main surfaces. */
@@ -28,6 +29,10 @@ export const DEMO_TOUR_START_EVENT = "nw-tracker:demo-tour-start";
 const TARGET_CLASS = "demo-tour-target";
 const TARGET_POSITIONED_CLASS = "demo-tour-target--positioned";
 const TARGET_RING_CLASS = "demo-tour-ring";
+/** A dimmed step's target: over the fixed ticker like an outlined one, with no outline. */
+const TARGET_LIFTED_CLASS = "demo-tour-lifted";
+/** How far a dimmed step's hole stands off a target's own box (the outline's offset). */
+const HOLE_PAD_PX = 4;
 /** How long a step waits for its target to render after a navigation. */
 const TARGET_WAIT_MS = 3000;
 
@@ -121,8 +126,8 @@ function contentRect(el: Element): DOMRect | null {
 
 const RING_PAD_PX = 8;
 
-/** Outline the step's targets once they render, and drop the outlines when the step changes. */
-function useStepTargets(targets: readonly TourTarget[] | undefined, pathname: string): void {
+/** Outline (or dim round) the step's targets once they render, until the step changes. */
+function useStepTargets(targets: readonly TourTarget[] | undefined, pathname: string, highlight: "outline" | "dim"): void {
   const key = targets ? JSON.stringify(targets) : "";
   useEffect(() => {
     if (!key) return;
@@ -133,6 +138,8 @@ function useStepTargets(targets: readonly TourTarget[] | undefined, pathname: st
     );
     const found = new Map<string, Element>();
     const rings: { el: Element; ring: HTMLDivElement }[] = [];
+    const dim = highlight === "dim" ? createTourDim() : null;
+    const holed: { el: Element; fit: "content" | undefined }[] = [];
     let frame = 0;
     let ringFrame = 0;
     const started = performance.now();
@@ -150,12 +157,29 @@ function useStepTargets(targets: readonly TourTarget[] | undefined, pathname: st
       }
       ringFrame = requestAnimationFrame(placeRings);
     };
+    // The dim's holes follow their targets every frame, as the rings do.
+    const placeHoles = () => {
+      dim?.draw(
+        holed.flatMap(({ el, fit }) => {
+          const box = fit === "content" ? contentRect(el) : el.getBoundingClientRect();
+          return (box && tourHole(el, box, fit === "content" ? RING_PAD_PX : HOLE_PAD_PX)) || [];
+        })
+      );
+      ringFrame = requestAnimationFrame(placeHoles);
+    };
     const find = () => {
       for (const [i, { selector, fit }] of wanted.entries()) {
         if (found.has(selector)) continue;
         const el = document.querySelector(selector);
         if (!visible(el)) continue;
-        if (fit === "content") {
+        if (dim) {
+          if (fit === undefined) {
+            el.classList.add(TARGET_LIFTED_CLASS);
+            if (getComputedStyle(el).position === "static") el.classList.add(TARGET_POSITIONED_CLASS);
+          }
+          holed.push({ el, fit });
+          if (holed.length === 1) ringFrame = requestAnimationFrame(placeHoles);
+        } else if (fit === "content") {
           const ring = document.createElement("div");
           ring.className = TARGET_RING_CLASS;
           document.body.appendChild(ring);
@@ -168,7 +192,8 @@ function useStepTargets(targets: readonly TourTarget[] | undefined, pathname: st
           if (getComputedStyle(el).position === "static") el.classList.add(TARGET_POSITIONED_CLASS);
         }
         // The first target is what the step is about; the page scrolls to it.
-        if (i === 0) el.scrollIntoView({ block: "center", behavior: "smooth" });
+        // A dimming theme moves nothing by degrees: the page is there at once.
+        if (i === 0) el.scrollIntoView({ block: "center", behavior: dim ? "instant" : "smooth" });
         found.set(selector, el);
       }
       if (found.size < wanted.length && performance.now() - started < TARGET_WAIT_MS) {
@@ -179,10 +204,11 @@ function useStepTargets(targets: readonly TourTarget[] | undefined, pathname: st
     return () => {
       cancelAnimationFrame(frame);
       cancelAnimationFrame(ringFrame);
-      for (const el of found.values()) el.classList.remove(TARGET_CLASS, TARGET_POSITIONED_CLASS);
+      for (const el of found.values()) el.classList.remove(TARGET_CLASS, TARGET_POSITIONED_CLASS, TARGET_LIFTED_CLASS);
       for (const { ring } of rings) ring.remove();
+      dim?.remove();
     };
-  }, [key, pathname]);
+  }, [key, pathname, highlight]);
 }
 
 export function DemoTour() {
@@ -196,7 +222,8 @@ function DemoTourPopover() {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(readShouldOpen);
   const [index, setIndex] = useState(0);
-  const inWindows = aboutTraits.use().layout === "window";
+  const { layout, tourHighlight } = aboutTraits.use();
+  const inWindows = layout === "window";
   const step = STEPS[index];
   if (step === undefined) throw new Error(`DemoTour: no step at index ${index}`);
 
@@ -209,7 +236,7 @@ function DemoTourPopover() {
     return () => window.removeEventListener(DEMO_TOUR_START_EVENT, onStart);
   }, []);
 
-  useStepTargets(open && pathname !== "/" ? step.targets : undefined, pathname);
+  useStepTargets(open && pathname !== "/" ? step.targets : undefined, pathname, tourHighlight);
 
   const goTo = useCallback(
     (next: number) => {

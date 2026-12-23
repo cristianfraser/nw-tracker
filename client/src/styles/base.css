@@ -242,6 +242,29 @@ h4 {
   position: relative;
 }
 
+/* A theme that dims round the target instead (`--tour-highlight: dim`, demoTourDim.ts): over the
+   ticker, under the tour's card. */
+.demo-tour-lifted {
+  z-index: 5;
+}
+
+.demo-tour-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.demo-tour-dim__ink {
+  fill: #000;
+}
+
+.demo-tour-dim__paper {
+  fill: #fff;
+}
+
 /* A button answers a press: it gives a little (scale 0.97) while held and springs back on release.
    `scale` composes with any `transform` a button has; `:where` keeps it at zero specificity, so a
    button with its own `transition` simply snaps. Not under reduced motion, and not a button that
