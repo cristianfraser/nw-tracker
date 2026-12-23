@@ -27,7 +27,11 @@ export function fixtureMovement(id: number, amount = -1000, occurredOn = "2021-1
   };
 }
 
-/** A one-shot card line `id` on the vitest card master (its own statement). */
+/**
+ * A one-shot card line `id` on the vitest card master (its own statement). The cleanup also removes
+ * the line's flows and a plan left on them: with no parser id every such line has the same key, and
+ * a flow left behind would answer to the next file's line.
+ */
 export function fixtureCardLine(id: number, amountClp = 1000): () => void {
   ensureVitestCreditCardFixtures();
   const accountId = getVitestSantanderCcMasterAccountId()!;
@@ -44,8 +48,17 @@ export function fixtureCardLine(id: number, amountClp = 1000): () => void {
     `INSERT INTO cc_statement_lines (id, statement_id, transaction_date, merchant, amount_minor, installment_flag, dedupe_key)
      VALUES (?, ?, '03/09/2026', 'VITEST FIXTURE LINE', ?, 0, ?)`
   ).run(id, statementId, toMinorIn(amountClp, "clp"), `vitest-fixture-${id}`);
+  const lineFlow = () =>
+    (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(id) as { flow_id: number } | undefined)?.flow_id;
+  const firstFlow = lineFlow();
   return () => {
+    const flows = new Set([firstFlow, lineFlow()].filter((f) => f != null));
     db.prepare(`DELETE FROM cc_statements WHERE id = ?`).run(statementId);
+    for (const flow of flows) {
+      if (db.prepare(`SELECT 1 FROM cc_statement_lines WHERE flow_id = ?`).get(flow)) continue;
+      db.prepare(`DELETE FROM cc_installment_purchases WHERE flow_id = ?`).run(flow);
+      db.prepare(`DELETE FROM flows WHERE id = ?`).run(flow);
+    }
   };
 }
 

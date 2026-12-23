@@ -100,17 +100,6 @@ describe("a card line's cuotas and the deposit links", () => {
     });
   };
 
-  /** The line and, on cleanup, its flow: it has no parser id, so the next line would share its key. */
-  const lineOf = (amountClp: number) => {
-    const removeLine = fixtureCardLine(LINE_ID, amountClp);
-    const { flow_id } = db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(LINE_ID) as { flow_id: number };
-    return () => {
-      const { flow_id: last } = db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(LINE_ID) as { flow_id: number };
-      removeLine();
-      db.prepare(`DELETE FROM flows WHERE id IN (?, ?)`).run(flow_id, last);
-    };
-  };
-
   beforeAll(() => {
     removeMortgage = fixtureMortgage();
     registerExpenseLinkSync(() => {
@@ -129,14 +118,14 @@ describe("a card line's cuotas and the deposit links", () => {
   });
 
   it("are not synced again for a purchase under every mortgage payment", () => {
-    cleanup = lineOf(MORTGAGE_PAYMENT_CLP - 1);
+    cleanup = fixtureCardLine(LINE_ID, MORTGAGE_PAYMENT_CLP - 1);
     syncExpenseLinksNow();
     expect(cuotaLinks()).toBe(0);
     expect(syncsOfRoundTrip()).toEqual([0, 0, 0]);
   });
 
   it("are synced for a purchase that could be a mortgage payment", () => {
-    cleanup = lineOf(MORTGAGE_PAYMENT_CLP);
+    cleanup = fixtureCardLine(LINE_ID, MORTGAGE_PAYMENT_CLP);
     syncExpenseLinksNow();
     expect(cuotaLinks()).toBe(1);
     expect(syncsOfRoundTrip().every((n) => n >= 1)).toBe(true);
