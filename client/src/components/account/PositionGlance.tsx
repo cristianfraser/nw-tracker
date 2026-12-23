@@ -1,3 +1,4 @@
+import { useChartTheme } from "../../chartTheme";
 import type { ReactNode } from "react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -440,6 +441,8 @@ function TrackGroup({ pricing }: { pricing: PositionGlancePricingDto }) {
   const priceRef = useRef<HTMLSpanElement>(null);
   const costRef = useRef<HTMLSpanElement>(null);
   const [place, setPlace] = useState<{ priceLeft: number; costLeft: number } | null>(null);
+  // A theme switch changes the labels' widths: placed again in its own commit.
+  const theme = useChartTheme();
   useLayoutEffect(() => {
     const box = trackRef.current;
     if (!box) return;
@@ -456,7 +459,7 @@ function TrackGroup({ pricing }: { pricing: PositionGlancePricingDto }) {
     const ro = new ResizeObserver(measure);
     ro.observe(box);
     return () => ro.disconnect();
-  }, [track.price.share, track.cost.share, track.price.price.value, track.cost.price.value]);
+  }, [track.price.share, track.cost.share, track.price.price.value, track.cost.price.value, theme]);
   return (
     <Group>
       <div className={styles.track} ref={trackRef}>

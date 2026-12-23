@@ -1,3 +1,4 @@
+import { useElementSize } from "./useElementSize";
 import type { DisplayUnit } from "../../queries/keys";
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useStableNavigate } from "../../stableNavigate";
@@ -221,8 +222,8 @@ export function ValueTreemap({
 }) {
   // Navigates on a click only: a route change must not re-render (and re-measure) the map.
   const navigate = useStableNavigate();
-  const boxRef = useRef<HTMLDivElement | null>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
+  // The shared hook: it measures again in a theme switch's own commit.
+  const { ref: boxRef, width, height } = useElementSize<HTMLDivElement>();
   const [hover, setHover] = useState<Hover | null>(null);
   const chartStyle = useChartStyle();
   const docked = useChartTheme().tooltipPlacement === "docked";
@@ -242,30 +243,19 @@ export function ValueTreemap({
     const outline = cs.getPropertyValue("--treemap-label").trim() || "#f8fafc";
     const accent = cs.getPropertyValue("--accent").trim() || "#3d9cf9";
     if (up && down && neutral) setPalette({ up, down, neutral, outline, accent });
-  }, [sketchPen, appTheme]);
-
-  useLayoutEffect(() => {
-    const el = boxRef.current;
-    if (!el) return;
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  }, [sketchPen, appTheme, boxRef]);
 
   const mapRoot = useMemo(() => (root ? toMapNode(root, unit) : null), [root, unit]);
 
   const placed = useMemo(() => {
-    if (!mapRoot || size.w <= 0 || size.h <= 0) return [];
+    if (!mapRoot || width <= 0 || height <= 0) return [];
     return layoutTreemap<MapNode>(
       mapRoot,
-      { x: 0, y: 0, w: size.w, h: size.h },
+      { x: 0, y: 0, w: width, h: height },
       { value: (n) => n.value, children: (n) => n.children },
       LAYOUT_OPTS
     );
-  }, [mapRoot, size.w, size.h]);
+  }, [mapRoot, width, height]);
 
   const bound = bounds?.[period] ?? 0;
   const pctOf = (n: NavValueMapNodeDto) => n.pct[period];
@@ -383,7 +373,7 @@ export function ValueTreemap({
           onMouseLeave={() => setHover(null)}
         >
           {sketchPen && palette ? (
-            <svg className="value-treemap__sketch" width={size.w} height={size.h} aria-hidden="true">
+            <svg className="value-treemap__sketch" width={width} height={height} aria-hidden="true">
               {flat.map((p) => {
                 const dto = p.node.dto;
                 const t = treemapIntensity(pctOf(dto), bound);
@@ -535,8 +525,8 @@ export function ValueTreemap({
             <div
               className="value-treemap__tooltip"
               style={{
-                left: hover.x > size.w - 230 ? hover.x - 220 : hover.x + 14,
-                top: Math.min(Math.max(hover.y - 8, 0), Math.max(size.h - 96, 0)),
+                left: hover.x > width - 230 ? hover.x - 220 : hover.x + 14,
+                top: Math.min(Math.max(hover.y - 8, 0), Math.max(height - 96, 0)),
               }}
             >
               {tooltipBody}

@@ -19,7 +19,7 @@ import {
   type LaneDotHitExtent,
   type LaneLabelPlacement,
 } from "./laneLabelLayout";
-import { entityCss } from "../../chartTheme";
+import { entityCss, useChartTheme } from "../../chartTheme";
 import { dataFill } from "../../dataColors";
 
 const BLANK = "\u00a0";
@@ -151,6 +151,8 @@ function Lane({ card, axis }: { card: CcGroupLaneCardDto; axis: CcGroupLanesResp
   const eventsKey = card.events
     .map((e) => [e.kind, e.billing_month, e.share, e.amount, e.estimate ? 1 : 0, e.days < 0 ? 1 : 0].join("|"))
     .join(";");
+  // A theme switch changes the labels' font: measured again in its own commit.
+  const theme = useChartTheme();
   useLayoutEffect(() => {
     const lane = laneRef.current;
     if (!lane) return;
@@ -179,7 +181,7 @@ function Lane({ card, axis }: { card: CcGroupLaneCardDto; axis: CcGroupLanesResp
       live = false;
       ro?.disconnect();
     };
-  }, [eventsKey, card.billing_currency, i18n.language]);
+  }, [eventsKey, card.billing_currency, i18n.language, theme]);
   const kindLabel = (e: CcGroupLaneEventDto) =>
     e.kind === "close"
       ? t("accountDetail.creditCard.glance.closes")

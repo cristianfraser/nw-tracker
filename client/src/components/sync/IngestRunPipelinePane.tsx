@@ -1,3 +1,4 @@
+import { useChartTheme } from "../../chartTheme";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -493,6 +494,8 @@ function Graph({
     setPaths(out);
   }, [p, selected]);
 
+  // A theme switch moves the boxes: the edges are drawn again in its own commit.
+  const theme = useChartTheme();
   useLayoutEffect(() => {
     measure();
     const wrap = wrapRef.current;
@@ -500,7 +503,7 @@ function Graph({
     const ro = new ResizeObserver(() => measure());
     ro.observe(wrap);
     return () => ro.disconnect();
-  }, [measure]);
+  }, [measure, theme]);
 
   return (
     <div className={styles.graphWrap} ref={wrapRef}>

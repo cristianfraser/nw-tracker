@@ -1,7 +1,7 @@
-import { Children, Fragment, cloneElement, isValidElement, useCallback, useMemo, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { Children, Fragment, cloneElement, isValidElement, useLayoutEffect, useMemo, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { DefaultLegendContent, Legend, YAxis, usePlotArea } from "recharts";
 import { cn } from "../../cn";
-import { useLegendPlacement, type LegendPlacement } from "../../chartTheme";
+import { useChartTheme, useLegendPlacement, type LegendPlacement } from "../../chartTheme";
 
 type LegendProps = ComponentProps<typeof Legend>;
 
@@ -53,21 +53,21 @@ function PlacedLegend({
 }) {
   const plot = usePlotArea();
   const strip = placement !== "inside";
-  const observe = useCallback(
-    (el: HTMLDivElement | null) => {
-      if (el == null || !strip) return;
-      const measure = () => onStripHeight(el.offsetHeight);
-      measure();
-      const ro = new ResizeObserver(measure);
-      ro.observe(el);
-      return () => {
-        ro.disconnect();
-        // The legend gone (or no longer a strip): the axis takes its room back.
-        onStripHeight(0);
-      };
-    },
-    [strip, onStripHeight]
-  );
+  // A theme switch changes the strip's font: measured again in its own commit.
+  const theme = useChartTheme();
+  const [el, observe] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (el == null || !strip) return;
+    const measure = () => onStripHeight(el.offsetHeight);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      // The legend gone (or no longer a strip): the axis takes its room back.
+      onStripHeight(0);
+    };
+  }, [el, strip, onStripHeight, theme]);
   if (!plot) return null;
 
   const left = Math.round(plot.x);

@@ -1,3 +1,4 @@
+import { useChartTheme } from "../../chartTheme";
 import { useLayoutEffect, useRef, useState, type ComponentPropsWithRef } from "react";
 import { cn } from "../../cn";
 import { clockFace, clockTooltipLines, shownClocks } from "../../dashboardClocks";
@@ -70,6 +71,8 @@ function ClockLine({ clocks, now }: { clocks: DashboardClockDto[]; now: Date }) 
   const lineRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const [fits, setFits] = useState(true);
+  // A theme switch changes the line's font: decided again in its own commit.
+  const theme = useChartTheme();
   useLayoutEffect(() => {
     const line = lineRef.current;
     const measure = measureRef.current;
@@ -86,7 +89,7 @@ function ClockLine({ clocks, now }: { clocks: DashboardClockDto[]; now: Date }) 
     observer.observe(line);
     observer.observe(measure);
     return () => observer.disconnect();
-  }, [clocks.length]);
+  }, [clocks.length, theme]);
   return (
     <div ref={lineRef} className={styles.line} role="group" aria-label={t("dashboard.clocks.title")}>
       <div ref={measureRef} className={styles.measure} aria-hidden="true">

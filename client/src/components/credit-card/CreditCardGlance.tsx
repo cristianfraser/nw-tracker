@@ -15,7 +15,7 @@ import type {
 import { Tooltip } from "../ui/Tooltip";
 import { queryKeys } from "../../queries/keys";
 import styles from "./CreditCardGlance.module.css";
-import { MARK_FILL, seriesColor } from "../../chartTheme";
+import { MARK_FILL, seriesColor, useChartTheme } from "../../chartTheme";
 
 /** Percent of the bar for a server share (layout only). */
 const pct = (share: number): string => `${share * 100}%`;
@@ -176,6 +176,8 @@ function SegmentedBar({
   const barRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const [fitting, setFitting] = useState(0);
+  // A theme switch changes the labels' font and the bar's box: measured again in its own commit.
+  const theme = useChartTheme();
   useLayoutEffect(() => {
     const bar = barRef.current;
     const measure = measureRef.current;
@@ -193,7 +195,7 @@ function SegmentedBar({
     const ro = new ResizeObserver(fit);
     ro.observe(bar);
     return () => ro.disconnect();
-  }, [fitKey]); // eslint-disable-line react-hooks/exhaustive-deps -- `fitKey` carries `serverShares`
+  }, [fitKey, theme]); // eslint-disable-line react-hooks/exhaustive-deps -- `fitKey` carries `serverShares`
 
   const bracket = side.bracket;
   const bracketSpan = bracket ? bracketOnWidened(bracket, serverShares, shares) : null;
