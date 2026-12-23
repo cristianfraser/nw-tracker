@@ -125,10 +125,13 @@ function usePreviewHeight(frameRef: RefObject<HTMLDivElement | null>, tier: Layo
       if (!tile) return;
       setHeight(layoutTop(tile) + tile.offsetHeight - layoutTop(frame) + PREVIEW_BOTTOM_GAP_PX);
     };
-    const ro = new ResizeObserver(measure);
+    // From an observer the height is committed at once: left to React's own scheduling it lands a
+    // frame after the layout that asked for it (seen on a theme switch).
+    const measureNow = () => flushSync(measure);
+    const ro = new ResizeObserver(measureNow);
     ro.observe(frame);
     // The tile mounts with the dashboard's first render; watch for it until then.
-    const mo = new MutationObserver(measure);
+    const mo = new MutationObserver(measureNow);
     mo.observe(frame, { childList: true, subtree: true });
     measure();
     return () => {
