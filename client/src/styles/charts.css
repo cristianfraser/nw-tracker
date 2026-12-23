@@ -197,6 +197,7 @@
 }
 
 /* The pointer on the legend is not on the plot under it. */
+/* pointer-reading: a legend over the plot is read without the tooltip on it. */
 .recharts-wrapper:has(.chart-legend-placed:hover) :is(.line-chart-tooltip-dock, .line-chart-horizontal-guide, .recharts-tooltip-cursor, .recharts-active-dot) {
   visibility: hidden;
 }
@@ -232,6 +233,7 @@
 }
 
 /* As on the in-chart dock: the pointer on the legend is not on the plot under it. */
+/* pointer-reading */
 body:has(.chart-legend-placed:hover) .chart-tooltip-docked {
   visibility: hidden;
 }
@@ -600,4 +602,16 @@ body:has(.chart-legend-placed:hover) .chart-tooltip-docked {
 /* A whole line: it does not give on a press (base.css). */
 .value-treemap__header:active {
   scale: none;
+}
+
+/* A picked tile (`--pointer-feedback: select`): the theme's wash over it and a rectangle round it. */
+.value-treemap__tile[data-picked]::after,
+.value-treemap__header[data-picked]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--treemap-picked-fill, none);
+  outline: 1px dotted #fff;
+  outline-offset: -3px;
+  pointer-events: none;
 }

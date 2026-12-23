@@ -109,6 +109,10 @@
   --row-selected-text: #fff;
   --hover-bg: transparent;
   --row-hover-bg: transparent;
+  /* Nothing reacts to a resting pointer; a press selects (`pointerFeedback.ts`). */
+  --pointer-feedback: select;
+  /* A selected tile of the value map: navy dithered over it, as a selected desktop icon. */
+  --treemap-picked-fill: repeating-conic-gradient(var(--w95-navy) 0 25%, #0000 0 50%) 0 0 / 2px 2px;
   --control-accent: var(--w95-navy);
 
   /* Focus */

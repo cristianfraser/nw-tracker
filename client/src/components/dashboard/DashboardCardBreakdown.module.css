@@ -223,3 +223,8 @@
   display: inline-block;
   min-width: 7.5rem;
 }
+
+/* With no hover (`--pointer-feedback: select`) the caret is always there. */
+:global([data-pointer-feedback="select"]) .caret {
+  opacity: 1;
+}

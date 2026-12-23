@@ -432,6 +432,11 @@
  *               read: --focus-inset (the offset at one site; a module rule drawing a bevelled face
  *               sets it to --focus-inset-face, a short face to --focus-inset-face-tight, one with no padding to --focus-inset-outside) and --focus-mark (the outline at one site; a module
  *               rule filling its ground with the selection sets it to --focus-outline-contrast)
+ *   pointer     a trait, read by code (`pointerFeedback.ts`): --pointer-feedback (`hover` | `select`:
+ *               nothing changes under a resting pointer, `:hover` rules included (they are turned off
+ *               at build time, and `<html data-pointer-feedback>` says which), a press selects a row or
+ *               a value-map tile (--treemap-picked-fill, a `background` over it) and lights a legend
+ *               entry, a double press opens a tile; chart plots, tooltips and cursors stay on hover)
  *   sounds      --ui-sounds (a trait, read by code: `uiSounds.ts`), `none` | `win95`: the scheme of
  *               synthesised UI sounds (`uiSoundPatches.ts`): link presses, dialogs, expanders,
  *               notices, refusals and errors. With a scheme, /panel/settings offers «Sounds»

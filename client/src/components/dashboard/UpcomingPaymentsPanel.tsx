@@ -31,6 +31,7 @@ import type { RulerHover } from "./rulerMarks";
 import { UpcomingRuler } from "./UpcomingRuler";
 import { useCollapsePresence } from "../../useCollapsePresence";
 import styles from "./DashboardFlowsSummary.module.css";
+import { usePointerFeedback } from "../../pointerFeedback";
 
 /** What a list row takes to light up with its tick on the ruler (and light its tick when hovered). */
 type RowHover = { on: boolean; handlers: Pick<HTMLAttributes<HTMLElement>, "onMouseEnter" | "onMouseLeave"> };
@@ -352,6 +353,7 @@ function NoteLine({
   const { t } = useTranslation();
   const panelId = useId();
   const [open, setOpen] = useState(false);
+  const feedback = usePointerFeedback();
   const { day, suffix } = dayOfMonthLabelParts(item.date);
   const detail = item.detail ? calendarEventDetailText(t, item.detail, item.date, item.date_to) : null;
   const delivery = item.kind === "delivery";
@@ -379,11 +381,11 @@ function NoteLine({
       data-row-click={actionable ? "" : undefined}
       className={cn(styles.paymentLine, styles.noteLine, delivery && styles.deliveryLine, actionable && styles.deliveryActionable, open && styles.deliveryOpen, rowHover.on && styles.rowOn)}
       data-lit={rowHover.on ? "" : undefined}
-      // On touch the row tap opens its actions (no ⋯ there); a tap on the store's link follows it.
+      // On touch, and where nothing shows on hover, a press on the row opens its actions (no ⋯ there); one on the store's link follows it.
       onClick={
         actionable
           ? (e) => {
-              if (pointerHovers() || (e.target as Element).closest("a")) return;
+              if ((feedback === "hover" && pointerHovers()) || (e.target as Element).closest("a")) return;
               playUiSound(open ? "collapse" : "expand", { gesture: true });
               setOpen((o) => !o);
             }

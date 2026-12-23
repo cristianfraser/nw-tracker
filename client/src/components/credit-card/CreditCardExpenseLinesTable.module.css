@@ -156,6 +156,7 @@
 .rowSelectable:hover .select,
 .rowSelectable:has(:focus-visible) .select,
 .listHasSelection .rowSelectable .select,
+.rowSelectable[data-selected] .select,
 .rowSelected .select {
   opacity: 1;
   pointer-events: auto;
@@ -165,6 +166,7 @@
 .rowSelectable:hover .originIcon,
 .rowSelectable:has(:focus-visible) .originIcon,
 .listHasSelection .rowSelectable .originIcon,
+.rowSelectable[data-selected] .originIcon,
 .rowSelected .originIcon {
   opacity: 0;
   pointer-events: none;

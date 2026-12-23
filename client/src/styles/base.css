@@ -294,3 +294,8 @@ h4 {
   -webkit-user-select: text;
   user-select: text;
 }
+
+/* A combobox's clear shows on hover: with none (`--pointer-feedback: select`), on the focused one. */
+:root[data-pointer-feedback="select"] .crfrsr-combobox:focus-within .crfrsr-combobox__clear {
+  opacity: 1;
+}

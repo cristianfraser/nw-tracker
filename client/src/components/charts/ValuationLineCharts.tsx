@@ -23,6 +23,7 @@ import { clipPointsToTimeRange, type TimeRange } from "../../timeRange";
 import { seriesWithWindowData } from "../../chartSeriesWindowPresence";
 import { ChartPanelTitleRow } from "./ChartPanelTitleRow";
 import { ChartEmptyState, ChartLegendPlaceholder } from "./ChartEmptyState";
+import { revealProps, usePointerFeedback } from "../../pointerFeedback";
 import { useSuspendableHighlight, type ModifierKeys } from "./suspendableHighlight";
 import { loadableClass } from "../ui/Loadable";
 import { cn } from "../../cn";
@@ -370,13 +371,19 @@ function InteractiveLegend({
   focusColorIndex,
   onEnter,
   onLeave,
+  onPin,
+  pinnedKey,
 }: {
   series: ResolvedLineSeriesItem[];
   /** When set, legend item and lines with this `colorIndex` stay bright (value + aportes for same account). */
   focusColorIndex: number | null;
   onEnter: (dataKey: string, e: ModifierKeys) => void;
   onLeave: (dataKey: string | null) => void;
+  /** Under `select`: the press that lights an entry and keeps it lit; `null` puts it out. */
+  onPin: (dataKey: string | null, e: ModifierKeys) => void;
+  pinnedKey: string | null;
 }) {
+  const feedback = usePointerFeedback();
   // A legend gone from under the pointer or the focus gets no leave or blur.
   useEffect(() => () => onLeave(null), [onLeave]);
   // Faint references (USD milestones) stay out of the legend: they are context, named in the tooltip.
@@ -386,7 +393,12 @@ function InteractiveLegend({
   if (visible.length === 0) return null;
   const dim = focusColorIndex != null;
   return (
-    <div className={cn("line-chart-legend", styles.legend)}>
+    // A press on the room between the entries puts a pinned one out (the keyboard's way is Escape).
+    // react-doctor-disable-next-line react-doctor/click-events-have-key-events
+    <div
+      className={cn("line-chart-legend", styles.legend)}
+      onClick={feedback === "select" ? (e) => { if (e.target === e.currentTarget) onPin(null, e); } : undefined}
+    >
       {visible.map((s) => {
         const color = s.stroke;
         const isHi = focusColorIndex != null && s.colorIndex === focusColorIndex;
@@ -402,13 +414,20 @@ function InteractiveLegend({
             key={s.dataKey}
             type="button"
             data-track="legend"
-            onPointerEnter={(e) => onEnter(s.dataKey, e)}
-            // The entry clears its own highlight: a legend placed over the plot is left without
-            // leaving the chart box. Only its own: a press on another entry blurs this one after
-            // that one lit.
-            onPointerLeave={() => onLeave(s.dataKey)}
-            onPointerCancel={() => onLeave(s.dataKey)}
-            onBlur={() => onLeave(s.dataKey)}
+            {...revealProps(
+              feedback,
+              {
+                onPointerEnter: (e: ModifierKeys) => onEnter(s.dataKey, e),
+                // The entry clears its own highlight: a legend placed over the plot is left without
+                // leaving the chart box. Only its own: a press on another entry blurs this one after
+                // that one lit.
+                onPointerLeave: () => onLeave(s.dataKey),
+                onPointerCancel: () => onLeave(s.dataKey),
+                onBlur: () => onLeave(s.dataKey),
+              },
+              (e) => onPin(s.dataKey, e)
+            )}
+            aria-pressed={feedback === "select" ? pinnedKey === s.dataKey : undefined}
             style={{ opacity: faded ? DIM_LEGEND_OPACITY : 1 }}
           >
             <svg width={18} height={10} aria-hidden className={styles.legendSwatch}>
@@ -474,6 +493,8 @@ export function LineChartPanel({
     enter: enterHighlight,
     leave: leaveHighlight,
     resync: resyncHighlight,
+    pin: pinHighlight,
+    pinnedKey,
   } = useSuspendableHighlight();
   const blockPlotted = useMemo(
     () => (trimLeadingInactive ? trimLeadingInactivePoints(block, includeAccumulatedLines) : block),
@@ -620,7 +641,7 @@ export function LineChartPanel({
           message={i18n.t("charts.noValuationSeries")}
           legend={
             hideLegend ? undefined : visibleSeries.length > 0 ? (
-              <InteractiveLegend series={visibleSeries} focusColorIndex={null} onEnter={() => {}} onLeave={() => {}} />
+              <InteractiveLegend series={visibleSeries} focusColorIndex={null} onEnter={() => {}} onLeave={() => {}} onPin={() => {}} pinnedKey={null} />
             ) : (
               <ChartLegendPlaceholder />
             )
@@ -641,6 +662,8 @@ export function LineChartPanel({
       focusColorIndex={focusColorIndex}
       onEnter={enterHighlight}
       onLeave={leaveHighlight}
+      onPin={pinHighlight}
+      pinnedKey={pinnedKey}
     />
   );
   const chartMargin = RECHARTS_MONEY_CHART_MARGIN;
