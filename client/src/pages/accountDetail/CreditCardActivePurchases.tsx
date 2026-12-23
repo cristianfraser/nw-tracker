@@ -54,7 +54,7 @@ export function CreditCardActivePurchases({
     return emptyLabel ? <p className="muted">{emptyLabel}</p> : null;
   }
   return (
-    <ul className={styles.list} style={{ "--cuota-max-n": Math.max(maxInstallments, 1) } as CSSProperties}>
+    <ul data-select-list="" className={styles.list} style={{ "--cuota-max-n": Math.max(maxInstallments, 1) } as CSSProperties}>
       {purchases.map((p) => (
         <ActivePurchaseRow key={p.purchase_id} purchase={p} accountId={accountId} hasLedger={hasLedger} />
       ))}

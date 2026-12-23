@@ -38,7 +38,7 @@ export function CcUpcomingPaymentsList({ data, loading }: { data: CcGroupLanesRe
   }
   return (
     <div className={styles.frame}>
-      <ol className={styles.list}>
+      <ol data-select-list="" className={styles.list}>
         {months.map((m) => {
           return (
             <li key={m.month} className={styles.row}>

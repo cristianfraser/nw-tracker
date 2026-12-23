@@ -277,7 +277,7 @@ function PeriodReturnsFullList({
     <>
       <ReturnsHeading title={title} titleAs={titleAs} comparison={comparison} />
       {rows.length === 0 ? <p className={styles.empty}>{t("periodReturns.empty")}</p> : null}
-      <div className={styles.frame} hidden={rows.length === 0}>
+      <div data-select-list="" className={styles.frame} hidden={rows.length === 0}>
         <div role="list" className={loadableClass(loading, styles.full)} aria-busy={loading || undefined}>
           <GroupHeads benchLabel={f.benchLabel} rowClass={styles.fullRow} diffSpan={2} />
           <div className={cn(styles.fullRow, styles.colHead)} aria-hidden>
@@ -395,7 +395,7 @@ function PeriodReturnsCompactList({
     <>
       <ReturnsHeading title={title} titleAs={titleAs} comparison={comparison} />
       {rows.length === 0 ? <p className={styles.empty}>{t("periodReturns.empty")}</p> : null}
-      <div className={styles.compactFrame} hidden={rows.length === 0}>
+      <div data-select-list="" className={styles.compactFrame} hidden={rows.length === 0}>
         <div role="list" className={loadableClass(loading, styles.compact)} aria-busy={loading || undefined}>
           <GroupHeads benchLabel={f.benchLabel} rowClass={styles.compactRow} diffSpan={1} />
           <div className={cn(styles.compactRow, styles.colHead)} aria-hidden>

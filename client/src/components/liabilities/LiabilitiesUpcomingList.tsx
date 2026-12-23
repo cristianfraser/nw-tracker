@@ -31,7 +31,7 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
     p.bounds == null ? null : t("liabilities.page.boundsHint", { min: money(p.bounds.min), max: money(p.bounds.max) });
   return (
     <div className={styles.frame}>
-      <ol className={styles.list}>
+      <ol data-select-list="" className={styles.list}>
         {months.map((m) => (
           <li key={m.month} className={styles.row}>
             <span className={styles.month}>{formatYearMonthLabel(m.month)}</span>

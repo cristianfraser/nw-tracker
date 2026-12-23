@@ -90,7 +90,7 @@ function SideSection<L extends SideLine>({
           ) : (
             <PaginatedTable page={page} pageSize={PAGE_SIZE} total={count} onPageChange={setPage} loading={loading}>
               <div className={styles.frame}>
-                <div className={cn(styles.list, styles.lines)}>
+                <div data-select-list="" className={cn(styles.list, styles.lines)}>
                   {pageRows.map((row) => (
                     <IncomeLineRow
                       key={row.movement_id}

@@ -32,6 +32,7 @@ import { UpcomingRuler } from "./UpcomingRuler";
 import { useCollapsePresence } from "../../useCollapsePresence";
 import styles from "./DashboardFlowsSummary.module.css";
 import { usePointerFeedback } from "../../pointerFeedback";
+import { ROW_SELECT_EVENT, selectRow } from "../../listSelection";
 
 /** What a list row takes to light up with its tick on the ruler (and light its tick when hovered). */
 type RowHover = { on: boolean; handlers: Pick<HTMLAttributes<HTMLElement>, "onMouseEnter" | "onMouseLeave"> };
@@ -246,6 +247,8 @@ function IncomingLine({
     <div
       ref={rowRef}
       inert={leaving}
+      data-select-row=""
+      data-select-key={item.key}
       className={cn(styles.paymentLine, rowHover.on && styles.rowOn)}
       data-lit={rowHover.on ? "" : undefined}
       aria-label={t("dashboard.ccUpcoming.incomingLabel")}
@@ -378,6 +381,8 @@ function NoteLine({
       ref={rowRef}
       inert={leaving}
       data-delivery-row={actionable ? panelId : undefined}
+      data-select-row=""
+      data-select-key={item.key}
       data-row-click={actionable ? "" : undefined}
       className={cn(styles.paymentLine, styles.noteLine, delivery && styles.deliveryLine, actionable && styles.deliveryActionable, open && styles.deliveryOpen, rowHover.on && styles.rowOn)}
       data-lit={rowHover.on ? "" : undefined}
@@ -504,6 +509,16 @@ export const UpcomingPaymentsPanel = memo(function UpcomingPaymentsPanel({
   );
 });
 
+/** Under `select` the ruler's enter and leave say nothing. */
+const ignoreHover = () => {};
+
+/** Brings `row` into the list box, scrolling the box only, never the page. */
+function scrollRowIntoBox(list: HTMLElement, row: HTMLElement): void {
+  const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+  if (top < list.scrollTop) list.scrollTop = top;
+  else if (top + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + row.offsetHeight - list.clientHeight;
+}
+
 /** How long the pointer rests on a ruler tick before the list first scrolls to its rows. */
 const RULER_SCROLL_DELAY_MS = 500;
 
@@ -522,6 +537,30 @@ function UpcomingTile({
   const { t } = useTranslation();
   const [hover, setHover] = useState<RulerHover>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  // Under `select` nothing follows the pointer: the ruler's lit marks are the selection's (a row
+  // pressed, or a mark, which selects its row), and `hover` holds that.
+  const selecting = usePointerFeedback() === "select";
+  useEffect(() => {
+    if (!selecting) return;
+    const onSelect = (e: Event) => {
+      // This list's rows, or the tile's own clear.
+      if (!(e.target instanceof Element) || !e.target.closest('[data-tile="cc-upcoming"]')) return;
+      const key = (e as CustomEvent<{ key: string | null }>).detail.key;
+      setHover(key == null ? null : { keys: [key], fromList: true });
+    };
+    document.addEventListener(ROW_SELECT_EVENT, onSelect);
+    return () => {
+      document.removeEventListener(ROW_SELECT_EVENT, onSelect);
+      setHover(null);
+    };
+  }, [selecting]);
+  const pickMark = (keys: readonly string[]) => {
+    const list = listRef.current;
+    const row = list?.querySelector<HTMLElement>(`[data-select-key="${CSS.escape(keys[0] ?? "")}"]`);
+    if (list == null || row == null) return;
+    selectRow(row);
+    scrollRowIntoBox(list, row);
+  };
   // Whether the pointer has rested on a tick since it entered the ruler: until then a tick scrolls
   // the list only after RULER_SCROLL_DELAY_MS on it, so a pointer crossing the ruler moves nothing.
   const rulerWarmRef = useRef(false);
@@ -533,9 +572,7 @@ function UpcomingTile({
       const list = listRef.current;
       const row = list?.querySelector<HTMLElement>(`.${styles.rowOn}`);
       if (list == null || row == null) return;
-      const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
-      if (top < list.scrollTop) list.scrollTop = top;
-      else if (top + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + row.offsetHeight - list.clientHeight;
+      scrollRowIntoBox(list, row);
     };
     if (rulerWarmRef.current) {
       reveal();
@@ -563,11 +600,11 @@ function UpcomingTile({
     return name;
   };
   const hoverOf = (key: string): RowHover => ({
-    on: hover?.keys.includes(key) ?? false,
-    handlers: { onMouseEnter: () => setHover({ keys: [key], fromList: true }), onMouseLeave: () => setHover(null) },
+    on: !selecting && (hover?.keys.includes(key) ?? false),
+    handlers: selecting ? {} : { onMouseEnter: () => setHover({ keys: [key], fromList: true }), onMouseLeave: () => setHover(null) },
   });
   return (
-    <PageGridTile id="cc-upcoming" className={cn(styles.upcomingTile, data != null && allMonths.length === 0 && data.undated.length === 0 && styles.upcomingTileEmpty)}>
+    <PageGridTile id="cc-upcoming" data-select-list="" className={cn(styles.upcomingTile, data != null && allMonths.length === 0 && data.undated.length === 0 && styles.upcomingTileEmpty)}>
       <h2>
         <HeadingLink to="/calendar">{t("dashboard.ccUpcoming.title")}</HeadingLink>
       </h2>
@@ -580,7 +617,7 @@ function UpcomingTile({
           if (!e.currentTarget.contains(e.relatedTarget)) rulerWarmRef.current = false;
         }}
       >
-        <UpcomingRuler timeline={data?.timeline ?? null} unit={unit} rowName={rowName} hover={hover} onHover={setHover} />
+        <UpcomingRuler timeline={data?.timeline ?? null} unit={unit} rowName={rowName} hover={hover} onHover={selecting ? ignoreHover : setHover} onPick={selecting ? pickMark : undefined} />
       </div>
       {data != null && allMonths.length === 0 && data.undated.length === 0 ? <p className="muted">{t("dashboard.ccUpcoming.empty")}</p> : null}
       <UpcomingMonthCards
@@ -747,7 +784,7 @@ function PaymentLine({
   leaving: boolean;
 }) {
   return (
-    <div ref={rowRef} inert={leaving} className={cn(styles.paymentLine, rowHover.on && styles.rowOn)} data-lit={rowHover.on ? "" : undefined} {...rowHover.handlers}>
+    <div ref={rowRef} inert={leaving} data-select-row="" data-select-key={item.key} className={cn(styles.paymentLine, rowHover.on && styles.rowOn)} data-lit={rowHover.on ? "" : undefined} {...rowHover.handlers}>
       <dt className="muted">
         {item.route_path ? (
           <Link to={item.route_path} className="text-link">

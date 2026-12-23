@@ -192,7 +192,7 @@ export function WealthYearList({
 
   return (
     <div className={loadableClass(loading, styles.frame)} style={frameVars} aria-busy={loading || undefined}>
-      <div className={styles.years}>
+      <div data-select-list="" className={styles.years}>
         <div className={cn(styles.yearRow, styles.yearHead)} aria-hidden>
           <span className={styles.headLeft}>{t("wealthPercentile.years.year")}</span>
           <span />

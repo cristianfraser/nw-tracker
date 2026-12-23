@@ -107,6 +107,9 @@
   --selected-indicator: #000;
   --row-selected-bg: var(--w95-navy);
   --row-selected-text: #fff;
+  /* The same row while its list has no focus (Win95's «show selection always»). */
+  --row-selected-inactive-bg: var(--w95-face);
+  --row-selected-inactive-text: #000;
   --hover-bg: transparent;
   --row-hover-bg: transparent;
   /* Nothing reacts to a resting pointer; a press selects (`pointerFeedback.ts`). */
@@ -681,6 +684,21 @@
   text-shadow: none;
 }
 
+/* A selected list row (`listSelection.ts`): the same, and black on its grey while inactive; never
+   what an opened row holds. */
+:root[data-theme="win95"] [data-select-list]:focus-within [data-selected] {
+  --icon: var(--row-selected-text);
+}
+
+:root[data-theme="win95"] [data-select-list]:focus-within [data-selected] :not([data-row-detail], [data-row-detail] *, input, select, textarea, [data-face], [data-face] *, .crfrsr-btn, .crfrsr-btn *) {
+  color: var(--row-selected-text);
+  text-shadow: none;
+}
+
+:root[data-theme="win95"] [data-select-list]:not(:focus-within) [data-selected] :not([data-row-detail], [data-row-detail] *, input, select, textarea, [data-face], [data-face] *, .crfrsr-btn, .crfrsr-btn *) {
+  color: var(--row-selected-inactive-text);
+}
+
 /* The app's own fields have no padding: clear the 2px edge. */
 :root[data-theme="win95"] :is(input:not([type="checkbox"], [type="radio"], [type="range"], .crfrsr-input, .crfrsr-command__input), textarea:not(.crfrsr-input)) {
   padding: 3px 4px;
@@ -741,7 +759,7 @@
 }
 
 /* On navy and on a filled ground the dots take the text's colour, which contrasts there. */
-:root[data-theme="win95"] :is([data-lit], button[aria-current="true"], [data-fill], [data-level="3"], [data-level="4"], .value-treemap__tile, .value-treemap__header) {
+:root[data-theme="win95"] :is([data-lit], [data-select-list]:focus-within [data-selected], button[aria-current="true"], [data-fill], [data-level="3"], [data-level="4"], .value-treemap__tile, .value-treemap__header) {
   --focus-mark: var(--focus-outline-contrast);
 }
 

@@ -118,6 +118,9 @@ paths:
 - Buttons shrink a little while pressed (`base.css`), except those with `aria-expanded`. A wide row button without it
   opts out with `scale: none`.
 - A transition that only serves `:hover` goes inside `@media (hover: hover) and (pointer: fine)`.
+- **A theme may answer no resting pointer** (`--pointer-feedback: select`, win95). Every `:hover` rule is switched off
+  at build (`postcss-pointer-feedback.mjs`; one that reads data is preceded by a `pointer-reading` comment), so a
+  control that only hover reveals needs a `select` rule, and hover state set from JS reads `pointerFeedback.ts`.
 - **A theme may mark any focus, a clicked control too** (win95; the «focus» entry and the hooks in `styles/tokens.css`):
   a checkbox's or radio's label text goes in a `[data-focus-label]` element, never a bare text node, and a module rule
   that draws a bevelled face or a selection fill sets `--focus-inset` / `--focus-mark`.
@@ -337,6 +340,9 @@ paths:
   what it opens **starts with `RowCopyLine`**, built from the row's own formatted values; panels inside the row's
   element say `data-row-detail`. A fold or a section head, whose body is more rows, has the attribute and no line.
   Nothing may read the page's selection to tell a tap from a drag: a press on such a row leaves a selection standing.
+- **A list of rows on a field carries `data-select-list`** (`listSelection.ts`): under `select` its rows are selectable
+  and arrows are trapped in it. A row that is not an `li`, `tr` or `role="row"` says `data-select-row`. Never track
+  selection per list, and cards are not rows.
 - **A list that is one rendering at every width wraps by a container query on its frame, never by measuring the drawn
   rows**: measuring after each render flips the rows on every refetch and makes Firefox flash the scrollbar.
 - A label is never centred on the end of a lane's axis: it sticks out past the page (`CreditCardGroupLanes.tsx`).

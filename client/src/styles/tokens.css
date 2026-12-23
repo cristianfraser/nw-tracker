@@ -432,6 +432,8 @@
  *               read: --focus-inset (the offset at one site; a module rule drawing a bevelled face
  *               sets it to --focus-inset-face, a short face to --focus-inset-face-tight, one with no padding to --focus-inset-outside) and --focus-mark (the outline at one site; a module
  *               rule filling its ground with the selection sets it to --focus-outline-contrast)
+ *   selection   --row-selected-bg / -text (a selected row, `listSelection.ts`; also the lit rows)
+ *               --row-selected-inactive-bg / -text (the same while its list has no focus)
  *   pointer     a trait, read by code (`pointerFeedback.ts`): --pointer-feedback (`hover` | `select`:
  *               nothing changes under a resting pointer, `:hover` rules included (they are turned off
  *               at build time, and `<html data-pointer-feedback>` says which), a press selects a row or

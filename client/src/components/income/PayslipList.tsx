@@ -344,7 +344,7 @@ export function PayslipList({
           loading={loading}
         >
           <div className={styles.frame}>
-            <div className={cn(styles.list, styles.years)}>
+            <div data-select-list="" className={cn(styles.list, styles.years)}>
               {yearPages.pageRows.map((y) => {
                 const key = `y${y.period}`;
                 const open = openKeys.has(key);
@@ -449,7 +449,7 @@ export function PayslipList({
           loading={loading}
         >
           <div className={styles.frame}>
-            <div className={cn(styles.list, styles.payslips)}>
+            <div data-select-list="" className={cn(styles.list, styles.payslips)}>
               {payslipPages.pageRows.map((row) => {
                 const key = `p${row.id}`;
                 const open = openKeys.has(key);

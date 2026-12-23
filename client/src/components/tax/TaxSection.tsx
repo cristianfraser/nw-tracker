@@ -78,7 +78,7 @@ export function TaxDetailList<R>({
   const cellClass = (c: TaxDetailColumn<R>) => (c.text ? styles.text : styles.num);
   return (
     <div className={cn(styles.frame, frame)} style={{ "--detail-gaps": tracks.length - 1 } as CSSProperties}>
-      <div className={cn(styles.list, styles.detail, !lead && styles.noLead)} style={{ "--detail-cols": tracks.join(" ") } as CSSProperties}>
+      <div data-select-list="" className={cn(styles.list, styles.detail, !lead && styles.noLead)} style={{ "--detail-cols": tracks.join(" ") } as CSSProperties}>
         <div className={cn(styles.row, styles.head, styles.detailHead)}>
           {lead ? <span>{lead.header}</span> : null}
           <span>{name.header}</span>
@@ -92,7 +92,7 @@ export function TaxDetailList<R>({
           </span>
         </div>
         {visible.map((row, i) => (
-          <div key={rowKey(row, i)} className={cn(styles.row, rowClassName?.(row))}>
+          <div key={rowKey(row, i)} data-select-row="" className={cn(styles.row, rowClassName?.(row))}>
             {lead ? (
               <span className={styles.lead}>
                 {lead.cell(row)}

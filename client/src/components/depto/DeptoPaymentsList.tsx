@@ -186,7 +186,7 @@ export function DeptoPaymentsList({
 
   return (
     <div className={cn(styles.scope, styles.payWrap)}>
-      <div className={styles.payList}>
+      <div data-select-list="" className={styles.payList}>
         <div className={cn(styles.payRow, styles.payHead)}>
           <span />
           <span className={styles.r}>{t("accountDetail.depto.colPaid")}</span>
@@ -212,7 +212,7 @@ export function DeptoPaymentsList({
         </div>
 
         {nexts.map((next) => (
-          <div key={`${next.loan?.account_id ?? ""}:${next.cuota}`} className={cn(styles.payRow, styles.payNext)}>
+          <div key={`${next.loan?.account_id ?? ""}:${next.cuota}`} data-select-row="" className={cn(styles.payRow, styles.payNext)}>
             <span className="mono">
               <b className={styles.line}>
                 <LoanSwatch loan={next.loan} />
@@ -340,7 +340,7 @@ function PaymentRow({
   const { t } = useTranslation();
   const isPrepago = row.kind === "prepago";
   return (
-    <div className={styles.payRow}>
+    <div data-select-row="" className={styles.payRow}>
       <span className="mono">
         <b className={cn(styles.line, isPrepago && styles.prepagoNum)}>
           <LoanSwatch loan={row.loan} />

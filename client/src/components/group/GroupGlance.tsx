@@ -830,7 +830,7 @@ export function GroupGlanceTable({
         <div className={styles.yearFrame}>
           <div
             role="table"
-            className={cn(styles.table, styles.tableCash)}
+            data-select-list="" className={cn(styles.table, styles.tableCash)}
             aria-label={t("groupPage.cashGlance.tableLabel", { name: title })}
           >
             <div role="row" className={cn(styles.row, styles.headRow)}>
@@ -900,7 +900,7 @@ export function GroupGlanceTable({
       {/* A CSS grid of subgrid rows: a real <table> would fight the layout. */}
       {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role */}
       <div className={styles.yearFrame}>
-        <div role="table" className={styles.table} aria-label={t("groupPage.investmentGlance.tableLabel", { name: title })}>
+        <div role="table" data-select-list="" className={styles.table} aria-label={t("groupPage.investmentGlance.tableLabel", { name: title })}>
           <div role="row" className={cn(styles.row, styles.headRow)}>
             <span role="columnheader" className={styles.nameCell}>
               <span className="visually-hidden">{t("groupPage.investmentGlance.col.name")}</span>

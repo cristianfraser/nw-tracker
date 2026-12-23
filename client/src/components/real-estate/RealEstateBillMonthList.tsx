@@ -76,7 +76,7 @@ export function RealEstateBillMonthList({
   const { t } = useTranslation();
   const idBase = useId();
   return (
-    <div className={styles.frame}>
+    <div data-select-list="" className={styles.frame}>
       {block.months.length === 0 ? (
         <p className="muted">{t("expenses.emptyAccount")}</p>
       ) : (

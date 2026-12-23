@@ -104,7 +104,7 @@ export function ActivityTimeline({
       {now.length === 0 ? (
         <p className={cn("muted", styles.empty)}>{t("activity.timeline.nothingNow")}</p>
       ) : (
-        <ul className={styles.lines}>
+        <ul data-select-list="" className={styles.lines}>
           {now.map((job) => (
             <TimelineLine
               key={job.id}
@@ -127,7 +127,7 @@ export function ActivityTimeline({
             <h4 className={styles.day}>
               {d.day === today ? t("activity.timeline.today") : formatWeekdayShort(d.day)} · {d.day}
             </h4>
-            <ul className={styles.lines}>
+            <ul data-select-list="" className={styles.lines}>
               {d.jobs.map((job) => (
                 <TimelineLine
                   key={job.id}

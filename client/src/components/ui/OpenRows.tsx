@@ -57,7 +57,7 @@ export function OpenRows({
 }) {
   return (
     <div className={loadableClass(loading, styles.frame, leadInline && styles.leadInline)} aria-busy={loading || undefined}>
-      <ul className={styles.list} role="list">
+      <ul data-select-list="" className={styles.list} role="list">
         {empty != null ? (
           <li className={cn(styles.empty, "muted")}>{empty}</li>
         ) : (

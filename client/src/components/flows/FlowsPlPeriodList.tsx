@@ -160,7 +160,7 @@ export function FlowsPlPeriodList({
               />
               {sums(row, grain)}
               {grain === "year" ? (
-                <div className={cn(rows.list, rows.months)}>{rowsOf(yearMonths, "month", scaleOf(yearMonths))}</div>
+                <div data-select-list="" className={cn(rows.list, rows.months)}>{rowsOf(yearMonths, "month", scaleOf(yearMonths))}</div>
               ) : null}
             </div>
           ) : null}
@@ -172,7 +172,7 @@ export function FlowsPlPeriodList({
   return (
     <PaginatedTable page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} loading={loading}>
       <div className={rows.frame}>
-        <div className={cn(rows.list, rows.months)}>{rowsOf(pageRows, granularity, scaleOf(pageRows))}</div>
+        <div data-select-list="" className={cn(rows.list, rows.months)}>{rowsOf(pageRows, granularity, scaleOf(pageRows))}</div>
         <p className={cn(rows.legend, rows.small)}>
           {FLOWS_PL_BUCKET_SERIES.map((b) => (
             <span key={b.slug} className={rows.nowrap}>

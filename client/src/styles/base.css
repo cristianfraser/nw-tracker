@@ -299,3 +299,27 @@ h4 {
 :root[data-pointer-feedback="select"] .crfrsr-combobox:focus-within .crfrsr-combobox__clear {
   opacity: 1;
 }
+
+/* A selected row (`listSelection.ts`, set only where a press selects): the theme's selection while
+   its list holds the focus, the inactive one otherwise. What an opened row holds is not the row. */
+[data-select-list] [data-selected],
+[data-select-list] tr[data-selected] > td {
+  background: var(--row-selected-inactive-bg);
+  color: var(--row-selected-inactive-text);
+}
+
+/* A dimmed row (a past day) is read in full once selected. */
+:root[data-pointer-feedback="select"] [data-select-list] [data-selected] {
+  opacity: 1;
+}
+
+[data-select-list]:focus-within [data-selected],
+[data-select-list]:focus-within tr[data-selected] > td {
+  background: var(--row-selected-bg);
+  color: var(--row-selected-text);
+}
+
+[data-select-list] [data-selected] [data-row-detail] {
+  background: var(--list-bg, var(--surface));
+  color: var(--text);
+}

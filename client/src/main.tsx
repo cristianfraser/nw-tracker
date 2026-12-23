@@ -22,12 +22,14 @@ import { DEMO_BUILD } from "./dashboardPath";
 import { startDemoInteractionLog } from "./demoInteractionLog";
 import { IN_ABOUT_PREVIEW } from "./aboutPreviewFrame";
 import { installDrawnScrollbars } from "./scrollbars/drawnScrollbars";
-import { installPointerFeedback } from "./pointerFeedback";
+import { installPointerFeedback, pointerFeedback } from "./pointerFeedback";
+import { followPointerFeedback } from "./listSelection";
 
 installVersionConsoleHelper();
 mountDevPanel();
 installDrawnScrollbars();
 installPointerFeedback();
+followPointerFeedback(pointerFeedback, document);
 // The About page's framed preview is not a visit (`aboutPreviewFrame.ts`).
 if (DEMO_BUILD && !IN_ABOUT_PREVIEW) startDemoInteractionLog();
 

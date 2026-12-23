@@ -1043,6 +1043,7 @@ function ExpenseLineRow({
   const RowTag = useContext(RowWrappedContext) ? "div" : "li";
   return (
     <RowTag
+      data-select-row=""
       className={cn(
         styles.row,
         hideOrigin && (hideDate ? styles.rowBare : styles.rowNoOrigin),
@@ -1347,6 +1348,7 @@ export function ExpenseListStaticRow({
   const toggle = () => setExpanded((e) => !e);
   return (
     <RowTag
+      data-select-row=""
       className={cn(styles.row, flow && styles.rowWithDirection, panel != null && styles.rowOpens)}
       onClick={panel != null ? rowToggleClick(toggle, expanded) : undefined}
       data-row-click={panel != null ? "" : undefined}
@@ -1591,6 +1593,7 @@ export function CreditCardExpenseLinesTable({
     <LinesUnitContext.Provider value={unit}>
     <div className={cn(styles.wrap, loading && loadableClass(true))}>
       <div
+        data-select-list=""
         className={cn(
           styles.list,
           anySelected && styles.listHasSelection

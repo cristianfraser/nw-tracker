@@ -63,7 +63,7 @@ export function ExpensesMonthMatrix({
       <div className={`chart-panel-title-row ${styles.titleRow}`}>
         <h3 className="muted">{t("expenses.spent.matrixTitle")}</h3>
       </div>
-      <div className={styles.matrixRows}>
+      <div data-select-list="" className={styles.matrixRows}>
         <table className={`${styles.matrix} ${styles.mono}`}>
           <thead>
             <tr>

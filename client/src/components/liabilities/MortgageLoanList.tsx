@@ -128,7 +128,7 @@ export function MortgageLoanList({
   const unit = glance?.unit;
   const several = (glance ? glance.loans.length : framedLoans.length) > 1;
   return (
-    <ul className={styles.list} aria-label={t("liabilities.mortgageGroup.loansLabel")}>
+    <ul data-select-list="" className={styles.list} aria-label={t("liabilities.mortgageGroup.loansLabel")}>
       <li className={cn(styles.row, styles.head)} aria-hidden="true">
         <span>{t("liabilities.mortgageGroup.colLoan")}</span>
         <span className={styles.r}>{t("liabilities.mortgageGroup.colBalance")}</span>
