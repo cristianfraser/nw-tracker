@@ -23,11 +23,11 @@
 }
 
 /* A text column's first and last lines keep the box's own spacing, not the paragraphs'. */
-.text > :first-child {
+.text > div > :first-child {
   margin-top: 0;
 }
 
-.text > :last-child {
+.text > div > :last-child {
   margin-bottom: 0;
 }
 

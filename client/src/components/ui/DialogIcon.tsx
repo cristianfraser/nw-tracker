@@ -62,7 +62,8 @@ export function MessageContent({ icon, children }: { icon?: DialogIconKind; chil
     <div className={styles.content}>
       <DialogIcon kind={icon} />
       <div className={styles.text} data-message-text="">
-        {children}
+        {/* One box in the column, so inline children still run as one line of text. */}
+        <div>{children}</div>
       </div>
     </div>
   );

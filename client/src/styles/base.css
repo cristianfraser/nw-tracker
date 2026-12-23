@@ -290,7 +290,7 @@ h4 {
 }
 
 [data-row-detail],
-[data-row-click] :is(input, textarea, [contenteditable="true"], [role="dialog"], [role="tooltip"]) {
+[data-row-click] :is(input, textarea, [contenteditable="true"], dialog, [role="dialog"], [role="tooltip"]) {
   -webkit-user-select: text;
   user-select: text;
 }
