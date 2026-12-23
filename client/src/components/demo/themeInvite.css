@@ -49,7 +49,7 @@
   box-shadow: inset -1px -1px 0 #fff, inset 1px 1px 0 #000, inset -2px -2px 0 #dfdfdf, inset 2px 2px 0 #808080;
 }
 
-:root [data-theme-scope="win95"] > button[data-theme-invite]:focus-visible {
+:root [data-theme-scope="win95"] > button[data-theme-invite]:focus {
   outline: 1px dotted #000;
   outline-offset: -1px;
 }
@@ -59,7 +59,7 @@
   font-weight: 400;
 }
 
-:root [data-theme-scope="win95"] > button[data-theme-invite="tour"]:focus-visible {
+:root [data-theme-scope="win95"] > button[data-theme-invite="tour"]:focus {
   outline-offset: -4px;
 }
 
@@ -111,6 +111,11 @@
 
 :root [data-theme-scope="default"][data-theme-scope] > button[data-theme-invite="about"]:hover {
   border-color: var(--muted);
+}
+
+/* The page theme marks a clicked control too: Modern draws nothing there. */
+:root [data-theme-scope="default"][data-theme-scope] > button[data-theme-invite]:focus:not(:focus-visible) {
+  outline: none;
 }
 
 /* The page theme's own focus mark undone: the browser's ring. */

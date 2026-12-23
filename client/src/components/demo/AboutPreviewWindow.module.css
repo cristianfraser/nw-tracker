@@ -67,6 +67,8 @@
 /* Maximize, the one that works: held, its bevel sinks and the glyph moves with it. */
 button.button {
   cursor: pointer;
+  /* The theme's mark on any focus (a click too) stays inside the bevel. */
+  --focus-inset: -2px;
 }
 
 button.button:active {
