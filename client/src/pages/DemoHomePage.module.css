@@ -891,7 +891,7 @@
 }
 
 /* Two columns where there is room: the intro and «What it does» in one column, the window pinned
-   beside them at its own height; the later sections take the whole width and scroll over it. */
+   beside them at its own height; the later sections take the whole width, under both. */
 @media (min-width: 880px) {
   .host[data-about="window"].modeAbout .intro,
   .host[data-about="window"].modeAbout .how > :first-child {
@@ -908,8 +908,7 @@
   }
 
   /* The window's wrapper takes no room, so the text alone sizes the rows and the next section
-     follows it; pinned to the end of the page, the window hanging below it. No taller than what
-     the last section covers there, or it would show under it and lengthen the page. */
+     follows it; pinned, the window hanging below it. */
   .host[data-about="window"] .previewSlot {
     position: sticky;
     top: var(--about-frame-top, 0px);
@@ -920,22 +919,25 @@
     height: 0;
   }
 
+  /* The window never reaches past the foot of «What it does» (`--about-window-room`, what is left of
+     it below the wrapper's top: DemoHomePage), so its frame stays whole above the next section: it
+     shrinks to its least height, and from there scrolls away with the text. */
   .host[data-about="window"] .previewSlot > * {
-    height: min(var(--about-window-h), 100dvh - var(--about-frame-top, 0px) - var(--margin-bottom));
+    --about-window-min-h: 120px;
+    height: clamp(
+      var(--about-window-min-h),
+      var(--about-window-room, 100dvh),
+      min(var(--about-window-h), 100dvh - var(--about-frame-top, 0px) - var(--margin-bottom))
+    );
+    translate: 0 min(0px, var(--about-window-room, 100dvh) - var(--about-window-min-h));
   }
 
-  /* Opaque in the page's face out to the content's sides and foot, above the window. */
   .host[data-about="window"].modeAbout .howRest {
-    position: relative;
-    z-index: 2;
     grid-column: 1 / -1;
     grid-row: 3;
     display: grid;
     gap: var(--space-10);
     min-width: 0;
-    margin: 0 calc(-1 * var(--margin-inline)) calc(-1 * var(--margin-bottom));
-    padding: 0 var(--margin-inline) var(--margin-bottom);
-    background: var(--bg);
   }
 }
 

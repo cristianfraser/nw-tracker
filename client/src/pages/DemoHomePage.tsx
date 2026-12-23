@@ -322,6 +322,33 @@ export function DemoHomePage() {
     // preview's first frame is pinned at the other theme's offset.
   }, [about, layout]);
 
+  // A window layout's preview shrinks to what is left of the text beside it, so it never reaches
+  // the next section. CSS has no height that follows the scroll in every browser (Firefox
+  // has no scroll-driven animations), so it is written to the preview's wrapper: once per scroll
+  // event, which the browser gives once a frame. Only the two-column rule reads it.
+  const slotRef = useRef<HTMLDivElement>(null);
+  const howRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const slot = slotRef.current;
+    const beside = howRef.current?.firstElementChild;
+    if (!inWindows || !shownAbout || !slot || !beside) return;
+    const fit = () => {
+      const room = Math.floor(beside.getBoundingClientRect().bottom - slot.getBoundingClientRect().top);
+      slot.style.setProperty("--about-window-room", `${room}px`);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(beside);
+    ro.observe(document.documentElement);
+    window.addEventListener("scroll", fit, { passive: true });
+    window.addEventListener("resize", fit);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("scroll", fit);
+      window.removeEventListener("resize", fit);
+    };
+  }, [inWindows, shownAbout]);
+
   // On a phone the pinned preview dims as the text scrolls over it. Written straight to the scrim:
   // a custom property on the host would restyle the whole dashboard on every scroll. Leaving About
   // drops the inline value and the scrim fades out with the move (`.modeDashboard .scrim`).
@@ -496,15 +523,15 @@ export function DemoHomePage() {
 
         {/* A window layout's preview: beside the text, or under it on a narrow page. */}
         {inWindows && shownAbout ? (
-          <div className={styles.previewSlot} {...inertWhen(!about)}>
+          <div ref={slotRef} className={styles.previewSlot} {...inertWhen(!about)}>
             <AboutPreviewWindow />
           </div>
         ) : null}
 
-        {/* Under the hero, across the page: it scrolls over the pinned preview. */}
-        <section className={styles.how} aria-labelledby="demo-about-what" {...inertWhen(!about)}>
+        {/* Under the hero, across the page: the posed preview scrolls under it. */}
+        <section ref={howRef} className={styles.how} aria-labelledby="demo-about-what" {...inertWhen(!about)}>
           <AboutFeatures titleId="demo-about-what" />
-          {/* The later sections as one block: a window layout runs it over the pinned window. */}
+          {/* The later sections as one block: a window layout gives it the whole width. */}
           <div className={styles.howRest}>
             <AboutArchitecture titleId="demo-about-how" />
             <p className={styles.links}>
