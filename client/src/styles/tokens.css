@@ -393,9 +393,9 @@
  *               with a window-drag rectangle round it)
  *   dialogs     traits, read by code (`modalBehaviour.ts`), of a `ModalDrawer` with a title:
  *               --modal-outside-click (`close` | `flash`: a backdrop click is swallowed, the title
- *               bar blinks to --overlay-title-bg-inactive and the backdrop turns once, for one
- *               beat, to --modal-flash-backdrop, at most twice a second and never under reduced
- *               motion; Escape and the × still close) and
+ *               bar blinks to --overlay-title-bg-inactive and one layer of --modal-flash-fill (a
+ *               `background`) lies over the whole screen, the dialog too, for one beat, at most
+ *               twice a second and never under reduced motion; Escape and the × still close) and
  *               --modal-drag (`none` | `titlebar`: the centred modal, from 880, moves by its title bar)
  *               and --toast-drag (`none` | `titlebar`: the same for the mortgage cuota toast, a
  *               `role="status"` window that takes no outside click and never flashes)

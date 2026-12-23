@@ -13,7 +13,7 @@ import { CloseButton } from "./CloseButton";
 import { HeadingLink } from "./HeadingLink";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
 import { prefersReducedMotion } from "../../reducedMotion";
-import { mayFlashBackdrop, TITLE_FLASH_BLINKS, TITLE_FLASH_MS, useModalBehaviour } from "./modalBehaviour";
+import { mayFlashScreen, TITLE_FLASH_BLINKS, TITLE_FLASH_MS, useModalBehaviour } from "./modalBehaviour";
 import { useTitleDrag, type DragHandlers } from "./useTitleDrag";
 
 export type ModalTitleNav = {
@@ -87,8 +87,8 @@ function showModalInPlace(el: HTMLDialogElement) {
  * Escape and a backdrop tap close it and the page behind is inert, under one backdrop (a dim and a
  * small blur, fading in and out). It shows as a centred modal or as a drawer from an edge
  * (`presentation`, `side`); `data-form` on the element is the form it takes now. A theme may have a
- * titled dialog swallow the backdrop click and flash its title bar (and the backdrop, once)
- * instead, and have the centred modal dragged by it (`modalBehaviour.ts`).
+ * titled dialog swallow the backdrop click and flash its title bar (and the whole screen, the
+ * dialog too, once) instead, and have the centred modal dragged by it (`modalBehaviour.ts`).
  */
 export function ModalDrawer(props: ModalDrawerProps) {
   const { open, onClose, presentation = "responsive", side = "bottom", children, className } = props;
@@ -101,7 +101,7 @@ export function ModalDrawer(props: ModalDrawerProps) {
   const behaviour = useModalBehaviour();
   const titled = props.title != null;
   const flash = useTitleFlash(open);
-  const backdropFlash = useBackdropFlash(open);
+  const screenFlash = useScreenFlash(open);
   const drag = useTitleDrag(ref, behaviour.drag === "titlebar" && titled && form === "modal" && !narrow, open);
 
   useEffect(() => {
@@ -135,7 +135,6 @@ export function ModalDrawer(props: ModalDrawerProps) {
       tabIndex={-1}
       data-form={form}
       data-side={form === "drawer" ? side : undefined}
-      data-backdrop-flash={backdropFlash.on ? "" : undefined}
       className={cn(styles.dialog, className)}
       onCancel={(e) => {
         e.preventDefault();
@@ -155,7 +154,7 @@ export function ModalDrawer(props: ModalDrawerProps) {
         // A dialog with no title bar (the nav drawer) has nothing to flash: it closes.
         if (behaviour.outsideClick === "flash" && titled) {
           flash.start();
-          backdropFlash.start();
+          screenFlash.start();
         } else {
           ref.current.close();
         }
@@ -166,15 +165,21 @@ export function ModalDrawer(props: ModalDrawerProps) {
       ) : (
         children
       )}
+      {/* In the top layer as a popover, over the dialog whatever moves or clips it. */}
+      {screenFlash.on ? <div popover="manual" aria-hidden="true" className={styles.flash} ref={showInTopLayer} /> : null}
     </dialog>
   );
 }
 
-/** When a backdrop last flashed, over every dialog: closing one and opening another resets nothing. */
-let lastBackdropFlashAt: number | null = null;
+function showInTopLayer(el: HTMLDivElement | null): void {
+  el?.showPopover();
+}
 
-/** One beat of the whole backdrop, with the title's first blink; none under reduced motion. */
-function useBackdropFlash(open: boolean) {
+/** When the screen last flashed, over every dialog: closing one and opening another resets nothing. */
+let lastScreenFlashAt: number | null = null;
+
+/** One beat of the whole screen, with the title's first blink; none under reduced motion. */
+function useScreenFlash(open: boolean) {
   const [on, setOn] = useState(false);
   useEffect(() => {
     if (!on) return;
@@ -186,8 +191,8 @@ function useBackdropFlash(open: boolean) {
   }, [open]);
   const start = () => {
     const now = performance.now();
-    if (prefersReducedMotion() || !mayFlashBackdrop(now, lastBackdropFlashAt)) return;
-    lastBackdropFlashAt = now;
+    if (prefersReducedMotion() || !mayFlashScreen(now, lastScreenFlashAt)) return;
+    lastScreenFlashAt = now;
     setOn(true);
   };
   return { on, start };

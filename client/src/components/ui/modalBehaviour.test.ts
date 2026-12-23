@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampDragOffset, mayFlashBackdrop, readModalBehaviour } from "./modalBehaviour";
+import { clampDragOffset, mayFlashScreen, readModalBehaviour } from "./modalBehaviour";
 
 describe("readModalBehaviour", () => {
   it("closes on an outside click and does not drag when a theme says nothing", () => {
@@ -11,12 +11,12 @@ describe("readModalBehaviour", () => {
   });
 });
 
-describe("mayFlashBackdrop", () => {
+describe("mayFlashScreen", () => {
   it("lets the first flash through, then one per half second of however many clicks", () => {
     let last: number | null = null;
     const flashed: number[] = [];
     for (const now of [0, 190, 380, 570, 760, 950]) {
-      if (mayFlashBackdrop(now, last)) flashed.push((last = now));
+      if (mayFlashScreen(now, last)) flashed.push((last = now));
     }
     expect(flashed).toEqual([0, 570]);
   });

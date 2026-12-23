@@ -28,11 +28,11 @@ export const useModalBehaviour = themeStore(readModalBehaviour).use;
 export const TITLE_FLASH_MS = 70;
 export const TITLE_FLASH_BLINKS = 3;
 
-/** The least time between two flashes of the backdrop: a whole screen never blinks faster. */
-export const BACKDROP_FLASH_MIN_GAP_MS = 500;
+/** The least time between two flashes of the screen: a whole screen never blinks faster. */
+export const SCREEN_FLASH_MIN_GAP_MS = 500;
 
-export function mayFlashBackdrop(now: number, lastFlashAt: number | null): boolean {
-  return lastFlashAt === null || now - lastFlashAt >= BACKDROP_FLASH_MIN_GAP_MS;
+export function mayFlashScreen(now: number, lastFlashAt: number | null): boolean {
+  return lastFlashAt === null || now - lastFlashAt >= SCREEN_FLASH_MIN_GAP_MS;
 }
 
 export type Offset = { x: number; y: number };

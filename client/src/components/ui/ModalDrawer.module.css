@@ -197,9 +197,21 @@
   }
 }
 
-/* The beat of a swallowed outside click (`data-backdrop-flash`): the whole backdrop lights once. */
-.dialog[data-backdrop-flash]::backdrop {
-  background-color: var(--modal-flash-backdrop, var(--scrim-modal, rgb(0 0 0 / 0.55)));
+/* The beat of a swallowed outside click: a layer over the whole screen, the dialog included, once.
+   A popover's own box (centred, bordered, padded) is undone. */
+.flash {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: var(--modal-flash-fill, transparent);
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 
 /* A modal's backdrop keeps time with the modal (280 ms in, 200 ms out). */

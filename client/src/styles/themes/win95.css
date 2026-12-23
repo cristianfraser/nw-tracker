@@ -283,8 +283,8 @@
   --overlay-title-bg: var(--w95-navy);
   --overlay-title-bg-inactive: var(--w95-shade);
   --modal-outside-click: flash;
-  /* A translucent white; `#fff` for a solid one. */
-  --modal-flash-backdrop: rgb(255 255 255 / 0.5);
+  /* A 1px checker of opaque white, over everything for one beat. */
+  --modal-flash-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h1v1H0zM1 1h1v1H1z'/%3E%3C/svg%3E") 0 0 / 2px 2px;
   --modal-drag: titlebar;
   --toast-drag: titlebar;
   --overlay-title-text: #fff;
