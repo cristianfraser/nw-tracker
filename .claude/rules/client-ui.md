@@ -24,6 +24,10 @@ paths:
   that holds tiles of its own says `.page-grid`.
 - **Spacing is the scale `--space-1..10` (`tokens.css`): no literal `padding` / `margin` / `gap`** in CSS or inline
   styles (Recharts props and a few measured alignments excepted).
+- **A theme's scrollbar may be drawn in HTML** (`scrollbars/drawnScrollbars.ts`: Firefox under Win95). Every computed
+  `overflow: auto|scroll` box gets one by itself, so a box that must have none says `scrollbar-width: none`. The drawn
+  page bar is a fixed strip the root's client box includes: what is fixed to the right edge reads `--page-bar-inset`
+  (`pageScrollbarInset()` in script).
 - **The big desktop's ticker sits beside the title and reserves no strip, unless the theme keeps the small desktop's
   bar there** (`--wide-ticker-*`, all of them).
 - **Never make a page grid or a cards strip a size container:** `container-type` turns `subgrid` off. Query the

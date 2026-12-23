@@ -53,7 +53,7 @@
   left: 0;
   bottom: 0;
   height: 2px;
-  border-radius: 1px;
+  border-radius: min(1px, var(--radius-xs));
   background: var(--progress-fill, var(--accent));
   transition: width 1s linear;
 }

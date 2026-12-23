@@ -182,7 +182,7 @@ export function DashboardActivityBanner() {
       >
         <span className={styles.bannerDot} aria-hidden="true" />
         <span className={styles.bannerText}>{t("dashboard.activity.banner", { count: open.length, titles })}</span>
-        <span className={styles.bannerChevron} aria-hidden="true">
+        <span className={styles.bannerChevron} aria-hidden="true" data-arrow="">
           ›
         </span>
       </Link>
@@ -203,7 +203,7 @@ export function DashboardActivityBanner() {
     <Link to={activityJobHref(running.job_id)} className={cn(styles.banner, styles.bannerRunning)} aria-label={t("dashboard.activity.bannerRunningLabel", { text })}>
       <ActivityRailCells rail={[]} lanes={0} dot="running" />
       <span className={styles.bannerText}>{text}</span>
-      <span className={styles.bannerChevron} aria-hidden="true">
+      <span className={styles.bannerChevron} aria-hidden="true" data-arrow="">
         ›
       </span>
     </Link>

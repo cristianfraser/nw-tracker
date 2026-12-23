@@ -113,7 +113,7 @@
 .dot {
   box-sizing: border-box;
   border: var(--chart-swatch-border, none);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 
 .groupLink,

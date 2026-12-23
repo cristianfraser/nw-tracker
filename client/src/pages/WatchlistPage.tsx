@@ -289,7 +289,12 @@ export function WatchlistPage() {
       <main>
         <PageTitleRow title={t("watchlist.pageTitle")} />
         <p className="muted">
-          <Link to={DASHBOARD_PATH}>{t("common.backToDashboard")}</Link>
+          <Link to={DASHBOARD_PATH}>
+            <span aria-hidden="true" data-arrow="">
+              ←{" "}
+            </span>
+            {t("common.backToDashboard")}
+          </Link>
         </p>
         <p className="error">{error instanceof Error ? error.message : String(error)}</p>
       </main>
@@ -300,7 +305,12 @@ export function WatchlistPage() {
     <main>
       <PageTitleRow title={t("watchlist.pageTitle")} />
       <p className="muted">
-        <Link to={DASHBOARD_PATH}>{t("common.backToDashboard")}</Link>
+        <Link to={DASHBOARD_PATH}>
+          <span aria-hidden="true" data-arrow="">
+            ←{" "}
+          </span>
+          {t("common.backToDashboard")}
+        </Link>
       </p>
 
       <PageGridTile id="app">

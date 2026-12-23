@@ -9,7 +9,7 @@
   inset: 0;
   box-sizing: border-box;
   border: var(--chart-swatch-border, none);
-  border-radius: 1.5px;
+  border-radius: min(1.5px, var(--radius-xs));
 }
 
 /* The expenses favicon's down-pointing triangle (its 20×18 shape in the favicon's 32 box). */

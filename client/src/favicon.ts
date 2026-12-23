@@ -2,8 +2,20 @@
  * Route-driven favicon: the black rounded square from `public/favicon.svg` plus a
  * per-page overlay (bucket/account diagonal color, flows triangles, settings circle).
  * SVG is generated inline and swapped onto the `<link rel="icon">` as a data URI —
- * no build assets, updates instantly on route change.
+ * no build assets, updates instantly on route change. A theme with `--favicon-image` shows that
+ * one file instead.
  */
+import { themeStore } from "./themeTraits";
+
+/** The theme's own tab icon (`--favicon-image: url(…)`); null is the drawn one. */
+export const faviconTraits = themeStore((get) => ({ image: cssUrl("--favicon-image", get("--favicon-image")) }));
+
+function cssUrl(name: string, raw: string): string | null {
+  if (raw === "") return null;
+  const url = /^url\((["']?)(.+)\1\)$/.exec(raw)?.[2];
+  if (url === undefined) throw new Error(`theme trait: ${name} is «${raw}», expected a url(…)`);
+  return url;
+}
 
 export type FaviconSpec =
   /** Default: plain black rounded square (same rendering as the static favicon.svg). */
@@ -54,11 +66,12 @@ export function faviconSvg(spec: FaviconSpec): string {
 let appliedHref: string | null = null;
 
 /** Swap the document's icon link to the spec's data URI (no-op when unchanged). */
-export function applyFavicon(spec: FaviconSpec): void {
+export function applyFavicon(spec: FaviconSpec, image: string | null): void {
   const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (!link) return;
-  const href = `data:image/svg+xml,${encodeURIComponent(faviconSvg(spec))}`;
+  const href = image ?? `data:image/svg+xml,${encodeURIComponent(faviconSvg(spec))}`;
   if (href === appliedHref) return;
   appliedHref = href;
+  link.type = image === null ? "image/svg+xml" : "image/x-icon";
   link.href = href;
 }

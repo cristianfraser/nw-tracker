@@ -713,11 +713,11 @@
 }
 
 .segs i:first-child {
-  border-radius: 3px 0 0 3px;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
 }
 
 .segs i:last-child {
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 
 .part_amortization {
@@ -751,7 +751,7 @@
   min-width: 0;
   height: 6px;
   border: 1px dashed var(--muted);
-  border-radius: 3px 0 0 3px;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
 }
 
 .ghostHi {
@@ -760,7 +760,7 @@
   height: 6px;
   border: 1px dashed var(--line-faint, #3a4658);
   border-left: 0;
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 
 .dl {
@@ -779,7 +779,7 @@
 .pv i {
   display: block;
   height: 3px;
-  border-radius: 1px;
+  border-radius: min(1px, var(--radius-xs));
 }
 
 .pvt {

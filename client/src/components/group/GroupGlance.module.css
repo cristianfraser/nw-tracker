@@ -308,7 +308,7 @@
 .dotPending {
   display: inline-block;
   background: var(--surface2);
-  border-radius: 1.5px;
+  border-radius: min(1.5px, var(--radius-xs));
 }
 
 .name {

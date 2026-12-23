@@ -6926,8 +6926,8 @@
       "es": "Error al cargar las tablas"
     },
     "backToDashboard": {
-      "en": "← Dashboard",
-      "es": "← Panel"
+      "en": "Dashboard",
+      "es": "Panel"
     },
     "save": {
       "en": "Save",

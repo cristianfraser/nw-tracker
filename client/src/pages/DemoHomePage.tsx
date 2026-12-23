@@ -494,11 +494,11 @@ export function DemoHomePage() {
           <div className={styles.ctaRow}>
             <Link to={DASHBOARD_ALIAS_PATH} className={styles.cta}>
               {t("demo.about.openDashboard")}
-              <i aria-hidden="true">→</i>
+              <i aria-hidden="true" data-arrow="">→</i>
             </Link>
             <a href={DEMO_REPO_URL} target="_blank" rel="noreferrer" className={styles.ghost}>
               {t("demo.about.source")}
-              <i aria-hidden="true">↗</i>
+              <i aria-hidden="true" data-arrow="">↗</i>
             </a>
           </div>
           <p className={styles.responsive}>

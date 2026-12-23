@@ -190,7 +190,8 @@
   --control-font-size-lg: 1.125rem;
   --content-max-width: 58rem;
   /** Corner radii: chrome (chips, buttons, rows, fields, popovers, panels) takes one of these, so a
-      theme reshapes it here. Data marks (dots, bars, tracks, swatches) keep literal radii. */
+      theme reshapes it here. Data marks (bars, tracks, swatches) take `--radius-xs` / `-sm` too (or
+      `min(1px, var(--radius-xs))`), and a round dot `var(--dot-radius, 50%)`. */
   --radius-xs: 2px;
   --radius-sm: 3px;
   --radius-md: 4px;
@@ -298,6 +299,8 @@
  *   brand       --brand-logo (a background) --brand-w --brand-h --brand-rendering --brand-text (`transparent`
  *               under a logo: the name stays for a screen reader) --brand-descent (from the logo's foot to
  *               its lettering's baseline)
+ *               trait, read by code: --favicon-image (a `url(…)` shown as the tab's icon on every route;
+ *               unset, the drawn one per route, `favicon.ts`)
  *   ticker      --ticker-bg --ticker-text --ticker-shadow --ticker-fade (a `display`: the left fade)
  *               traits, read by code: --ticker-motion (`smooth` | `stepped`); stepped, the strip jumps
  *               --ticker-step-px every --ticker-step-ms; --ticker-drop-frame holds a step and doubles
@@ -335,6 +338,13 @@
  *               --line-height-normal --line-height-145 --line-height-relaxed --line-height-155 --line-height-row
  *               --line-height-control (these have their defaults above, not the sites)
  *   scrollbars  --scrollbar-thumb --scrollbar-track (both, or the browser's own)
+ *               --scroll-list-y (`auto` | `scroll`: a list scrolling in a box of its own, its bar there
+ *               with nothing to scroll too) --scroll-list-width (a `scrollbar-width` in place of its
+ *               thin one; any but `auto` turns a `::-webkit-scrollbar` styling off)
+ *               --scrollbar-kind (`native` | `drawn-if-unstylable`: in a browser with no
+ *               `::-webkit-scrollbar`, a bar drawn in HTML, scrollbars/drawnScrollbars.ts) and, for
+ *               that, --sbar-size --sbar-track --sbar-face --sbar-bevel
+ *               --sbar-{up,down,left,right}[-pressed|-disabled]
  *   ingest run  --sunken-bg --sunken-line --code-bg --code-text --text-soft --text-faint --line-faint
  *   type        --font-size-em (the sizes given in em) --font-scale-nested (the group table's levels)
  *               --font-size-clock --line-height-clock --line-height-display (the large figures)
@@ -410,6 +420,8 @@
  * Some hooks are attributes, for what a theme redraws whole:
  *   [data-fixed-choice]  plain text drawn as a select's trigger (a column heading beside a column
  *                        that has a picker; no chevron by default); a theme that restyles `select` styles it too
+ *   [data-cursor]        an element (and what it holds) whose cursor says what it does (crosshair,
+ *                        wait, selectable PDF text), for a theme that otherwise sets every cursor
  *   [data-disclosure]    an open / close mark (open: `aria-expanded="true"` on it or above it);
  *                        --disclosure-size widens the gutter of one hung beside its row
  *   [data-tree]          a list of rows nested under a row, each with its `--depth` (the sidebar)
@@ -418,6 +430,8 @@
  *   [data-fill]          a pill filled with a colour of its own, `--fill`; a theme sets the text over it
  *                        (and --fill-hover-mix, how much of the colour a hovered one keeps: 78%)
  *   [data-face]          a plain button that draws a face of its own inside such a row
+ *   [data-arrow]         a decorative text arrow or tick beside a label, which a theme may hide; an
+ *                        arrow that is the whole caption, or part of a value (`from → to`), takes none
  * The library's skin hooks follow the app's (below); unset, they stay unset.
  */
 :root {

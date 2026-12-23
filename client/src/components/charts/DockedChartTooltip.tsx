@@ -8,6 +8,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { NARROW_VIEWPORT_MEDIA_QUERY } from "../../useIsNarrowViewport";
 import { dockPosition, type DockSide } from "./dockedTooltipPlacement";
+import { pageScrollbarInset } from "../../scrollbars/drawnScrollbars";
 
 const MAX_WIDTH_PX = 360;
 const NARROW_MAX_WIDTH_SHARE = 0.6;
@@ -67,7 +68,9 @@ function stopTracking(): void {
 type Frame = { width: number; height: number; contentLeft: number; topInset: number; narrow: boolean };
 
 function readFrame(): Frame {
-  const { clientWidth, clientHeight } = document.documentElement;
+  const { clientHeight } = document.documentElement;
+  // Less a drawn page scrollbar, which the root's client box includes.
+  const clientWidth = document.documentElement.clientWidth - pageScrollbarInset();
   const main = document.querySelector(".layout-main")?.getBoundingClientRect();
   const ticker = document.querySelector(".market-ticker-panel")?.getBoundingClientRect();
   return {

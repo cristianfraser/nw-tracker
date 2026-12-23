@@ -70,7 +70,7 @@
   color: var(--pill-fg);
   background: color-mix(in srgb, var(--pill-clear-base, #1e293b) 72%, black);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--pill-fg) 18%, transparent);
-  border-radius: 50%;
+  border-radius: var(--dot-radius, 50%);
   opacity: 0;
   pointer-events: none;
   transform: translateX(-100%);

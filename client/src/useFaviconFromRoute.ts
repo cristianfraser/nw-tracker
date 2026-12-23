@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
-import { applyFavicon, EXPENSES_FAVICON_SPEC, EXPENSES_ROUTE, type FaviconSpec } from "./favicon";
+import { applyFavicon, faviconTraits, EXPENSES_FAVICON_SPEC, EXPENSES_ROUTE, type FaviconSpec } from "./favicon";
 import { rgbTripletToHex } from "./chartColors";
 import { findBestNavNodeForPathname } from "./portfolioNavFromApi";
 import { useSidebarNav } from "./queries/hooks";
@@ -50,8 +50,9 @@ export function faviconSpecForRoute(
 export function useFaviconFromRoute(): void {
   const { pathname } = useLocation();
   const { data: sidebarNav } = useSidebarNav();
+  const { image } = faviconTraits.use();
 
   useEffect(() => {
-    applyFavicon(faviconSpecForRoute(pathname, sidebarNav?.main));
-  }, [pathname, sidebarNav]);
+    applyFavicon(faviconSpecForRoute(pathname, sidebarNav?.main), image);
+  }, [pathname, sidebarNav, image]);
 }

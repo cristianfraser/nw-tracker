@@ -257,13 +257,13 @@ button.cell {
 }
 
 .band[data-first] {
-  border-top-left-radius: 3px;
-  border-bottom-left-radius: 3px;
+  border-top-left-radius: var(--radius-sm);
+  border-bottom-left-radius: var(--radius-sm);
 }
 
 .band[data-last] {
-  border-top-right-radius: 3px;
-  border-bottom-right-radius: 3px;
+  border-top-right-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
 }
 
 /* The marks sit above the bands. */
@@ -297,7 +297,7 @@ button.cell {
   display: inline-block;
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--dot-radius, 50%);
   background: var(--mark);
 }
 
@@ -342,7 +342,7 @@ button.cell {
 .markRange {
   width: 14px;
   height: 7px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--range-bg, color-mix(in srgb, var(--accent) 38%, transparent));
   box-shadow: var(--range-mark-shadow, none);
 }
@@ -549,7 +549,7 @@ button.cell {
   width: 1.1rem;
   height: 0.9rem;
   border: 1px solid color-mix(in srgb, var(--negative) 28%, transparent);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background-color: var(--surface);
 }
 

@@ -47,14 +47,14 @@
   top: 50%;
   bottom: 0;
   border-top: var(--stroke) solid var(--rail);
-  border-top-left-radius: 3px;
+  border-top-left-radius: var(--radius-sm);
 }
 
 .end::after {
   top: 0;
   height: 50%;
   border-bottom: var(--stroke) solid var(--rail);
-  border-bottom-left-radius: 3px;
+  border-bottom-left-radius: var(--radius-sm);
 }
 
 /* A member between: the stroke runs through, an arm out at the middle. A line passed: the stroke only. */
@@ -91,10 +91,12 @@
   box-sizing: border-box;
   width: 0.6em;
   height: 0.6em;
-  border-radius: 50%;
+  border-radius: var(--dot-radius, 50%);
 }
 
 .running {
+  /* A spinner stays round whatever the theme's dot shape. */
+  border-radius: 50%;
   border: 1.5px solid color-mix(in srgb, var(--status-active, var(--accent)) 30%, transparent);
   border-top-color: var(--status-active, var(--accent));
   animation: rail-spin 0.9s linear infinite;
@@ -123,7 +125,7 @@
 .condition {
   width: 0.5em;
   height: 0.5em;
-  border-radius: 1px;
+  border-radius: min(1px, var(--radius-xs));
   background: var(--series-loss, var(--negative));
   transform: rotate(45deg);
 }

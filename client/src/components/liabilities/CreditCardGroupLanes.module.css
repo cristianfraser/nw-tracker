@@ -252,7 +252,7 @@
   --dot-half: 5px;
   position: relative;
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--dot-radius, 50%);
   cursor: pointer;
   pointer-events: auto;
 }
@@ -283,7 +283,7 @@
   flex: none;
   width: 10px;
   height: 10px;
-  border-radius: 50%;
+  border-radius: var(--dot-radius, 50%);
   box-sizing: border-box;
 }
 

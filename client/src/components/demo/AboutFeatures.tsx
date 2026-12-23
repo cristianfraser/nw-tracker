@@ -139,7 +139,7 @@ export function AboutFeatures({ titleId }: { titleId: string }) {
               </span>
               <span className={styles.go}>
                 {t(`demo.about.features.${f.id}.link`)}
-                <i aria-hidden="true">→</i>
+                <i aria-hidden="true" data-arrow="">→</i>
               </span>
             </Link>
           </li>

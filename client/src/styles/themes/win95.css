@@ -17,6 +17,8 @@
   --w95-face: #c0c0c0;
   --w95-hi: #fff;
   --w95-light: #dfdfdf;
+  /* The raised button of a drop-down: a select's, and a date field's opener. */
+  --w95-drop-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='17' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v17H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v16H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v15H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v14H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v13H2z'/%3E%3Cpath d='M4 7h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E");
   --w95-shade: #808080;
   --w95-dark: #000;
   --w95-navy: #000080;
@@ -28,27 +30,28 @@
   --w95-raised-thin: inset -1px -1px 0 var(--w95-shade), inset 1px 1px 0 var(--w95-hi);
   --w95-checked: repeating-conic-gradient(var(--w95-hi) 0 25%, var(--w95-face) 0 50%) 0 0 / 2px 2px;
 
-  /* Colours. Text on the face needs darker greens and ochres than VGA's (#008000 is 2.8:1 there). */
+  /* Colours: VGA's 16, text and figures too, though some are faint on the face (#008000 is 2.8:1
+     there). The exceptions are Windows' own tooltip yellow and the bevels' light grey. */
   --bg: var(--w95-face);
   --surface: var(--w95-face);
   --surface2: var(--w95-face);
   --border: var(--w95-shade);
   --text: #000;
-  --muted: #404040;
+  --muted: #000;
   --text-disabled: var(--w95-shade);
   --text-soft: #000;
-  --text-faint: #404040;
+  --text-faint: #000;
   --accent: var(--w95-navy);
   --accent-dim: var(--w95-navy);
   --link: var(--w95-navy);
   --icon: #000;
-  --positive: #005000;
+  --positive: #008000;
   --negative: #800000;
-  --warning: #505000;
+  --warning: #808000;
   --cuota-billed: #808000;
-  --dividends: #505000;
-  --estimate: #505000;
-  --stale: #505000;
+  --dividends: #808000;
+  --estimate: #808000;
+  --stale: #808000;
   --state-bonus: #800080;
   --off-hours: var(--w95-navy);
   --due-soon: #0000ff;
@@ -73,11 +76,11 @@
   --series-primary: var(--w95-navy);
   --series-prepaid: #0000ff;
   --heading-color: #000;
-  /* Text that is no link is not navy: a running job and a set-apart figure dark teal, today black. */
-  --status-active: #005050;
+  /* Text that is no link is not navy: a running job and a set-apart figure teal, today black. */
+  --status-active: #008080;
   --now: #000;
-  --figure-accent: #005050;
-  --picked-bg: var(--w95-light);
+  --figure-accent: #008080;
+  --picked-bg: var(--w95-face);
   --range-bg: #ffffe1;
   --range-lit-bg: #fff;
   --range-border: #000;
@@ -205,6 +208,7 @@
   --radius-xl: 0;
   --radius-2xl: 0;
   --radius-pill: 0;
+  --dot-radius: 0;
   --card-radius: 0;
   --overlay-radius: 0;
   --control-radius-sm: 0;
@@ -299,7 +303,7 @@
   /* Tooltips */
   --tooltip-bg: #ffffe1;
   --tooltip-text: #000;
-  --tooltip-muted: #404040;
+  --tooltip-muted: #000;
   --tooltip-edge: #000;
   --tooltip-border: 1px solid #000;
   --tooltip-shadow: none;
@@ -320,6 +324,8 @@
   --brand-descent: 10px;
   --brand-rendering: pixelated;
   --brand-text: transparent;
+  /* One pixel icon for the browser tab, whatever the page. */
+  --favicon-image: url("../../assets/win95/v2-bars.ico");
 
   /* Ticker, progress tracks, chips */
   --ticker-bg: var(--w95-face);
@@ -341,7 +347,7 @@
   --wide-ticker-strip: var(--market-ticker-height);
   --wide-ticker-left: var(--sidebar-w);
   --wide-ticker-right: auto;
-  --wide-ticker-width: calc(var(--page-w) - var(--sidebar-w));
+  --wide-ticker-width: calc(min(var(--page-w), 100vw - var(--page-bar-inset, 0px)) - var(--sidebar-w));
   --wide-ticker-main-top: 0px;
   --wide-ticker-rail-top: 0px;
 
@@ -404,7 +410,7 @@
   --series-liabilities: #ff0000;
   --series-crypto: #808000;
   --series-invested: #808000;
-  --series-invested-text: #404000;
+  --series-invested-text: #808000;
   --series-income: #008000;
   --series-expense: #ff0000;
   --series-deposit: #0000ff;
@@ -486,9 +492,9 @@
   --chart-tooltip-border: 0 none;
   --chart-tooltip-radius: 0;
   --chart-tooltip-text: #000;
-  --chart-tooltip-text-muted: #404040;
+  --chart-tooltip-text-muted: #000;
   --chart-tooltip-text-value: #000;
-  --chart-tooltip-text-faint: #404040;
+  --chart-tooltip-text-faint: #000;
   --chart-tooltip-divider: #808080;
   --chart-tooltip-font-size: 11px;
   --chart-tooltip-shadow: var(--w95-raised);
@@ -595,6 +601,12 @@
   text-transform: none !important;
 }
 
+/* The arrow on every control: the hand is a link's alone, the I-beam a text field's. A mark whose
+   cursor says what it does (`[data-cursor]`) keeps its own. */
+:root[data-theme="win95"] *:not(a[href], a[href] *, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"]), [contenteditable], [data-cursor], [data-cursor] *) {
+  cursor: default !important;
+}
+
 /* The floating notice unmounts at its fade's `transitionend`, which a 0s transition never fires. */
 :root[data-theme="win95"] [role="status"] {
   transition-duration: 1ms !important;
@@ -649,9 +661,23 @@
   padding: 3px 4px;
 }
 
+/* A dialog's default button: the black ring outside its bevel. */
+:root[data-theme="win95"] dialog .crfrsr-btn--primary {
+  box-shadow: 0 0 0 1px var(--w95-dark), var(--control-shadow);
+}
+
+:root[data-theme="win95"] dialog .crfrsr-btn--primary:active:not(:disabled) {
+  box-shadow: 0 0 0 1px var(--w95-dark), var(--control-shadow-pressed);
+}
+
 /* A button does not inherit the root's 1px indent by itself. */
 :root[data-theme="win95"] button {
   text-indent: inherit;
+}
+
+/* A text arrow or tick beside a label (`[data-arrow]`): a caption here is its words. */
+:root[data-theme="win95"] [data-arrow] {
+  display: none !important;
 }
 
 /* At the text's own size a raised figure runs into the line above. */
@@ -669,6 +695,15 @@
    the two contrasts meet). */
 :root[data-theme="win95"] [data-fill] {
   color: color(from var(--fill) srgb-linear clamp(0, (0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000, 1) clamp(0, (0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000, 1) clamp(0, (0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000, 1)) !important;
+}
+
+/* Window chrome does not take the text selection; figures and tables do. */
+:root[data-theme="win95"] :is(button, [role="tab"], label, legend, summary, nav, aside, h1, h2, h3, h4) {
+  user-select: none;
+}
+
+:root[data-theme="win95"] :is(button, summary, h1, h2, h3, h4) :is(.mono, number-flow-react) {
+  user-select: text;
 }
 
 :root[data-theme="win95"] ::selection {
@@ -717,9 +752,20 @@
   border: 0;
   border-radius: 0;
   text-indent: 1px;
-  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='17' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v17H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v16H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v15H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v14H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v13H2z'/%3E%3Cpath d='M4 7h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E") right 2px center no-repeat;
+  background: var(--w95-drop-arrow) right 2px center no-repeat, var(--w95-select-mark, linear-gradient(#0000, #0000)) left 3px top 3px / calc(100% - 22px) calc(100% - 6px) no-repeat #fff;
   color: #000;
   box-shadow: var(--w95-field);
+}
+
+/* A focused drop-down list shows its value selected; the list it opens keeps its own colours. */
+:root[data-theme="win95"] select:focus {
+  --w95-select-mark: linear-gradient(var(--w95-navy), var(--w95-navy));
+  color: var(--selected-text);
+}
+
+:root[data-theme="win95"] select option {
+  background: #fff;
+  color: #000;
 }
 
 /* A heading drawn as a drop-down with nothing to pick (`[data-fixed-choice]`, plain text): disabled
@@ -728,6 +774,30 @@
   padding-block: 3px 4px;
   line-height: 14px;
   background: var(--w95-face) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='17' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v17H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v16H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v15H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v14H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v13H2z'/%3E%3Cpath fill='%23fff' d='M5 8h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3Cpath fill='%23808080' d='M4 7h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E") right 2px center no-repeat;
+}
+
+/* The browser's parts of a field: the date picker's opener is a drop-down button, «Choose File» a
+   push button. The picker it opens stays the browser's. */
+:root[data-theme="win95"] input::-webkit-calendar-picker-indicator {
+  width: 16px;
+  height: 17px;
+  margin: -2px -2px -2px 2px;
+  padding: 0;
+  background: var(--w95-drop-arrow) center no-repeat;
+}
+
+:root[data-theme="win95"] input::file-selector-button {
+  margin: 0 var(--space-4) 0 0;
+  padding: 3px 8px 4px;
+  border: 0;
+  background: var(--w95-face);
+  color: var(--control-text);
+  font: inherit;
+  box-shadow: var(--w95-raised);
+}
+
+:root[data-theme="win95"] input::file-selector-button:active {
+  box-shadow: var(--w95-pressed);
 }
 
 /* Expanders are Explorer's 9×9 box, «+» closed and «−» open, over whatever chevron the site draws
@@ -801,68 +871,141 @@
   width: 3px;
 }
 
-/* Scrollbars, where they take room (a mouse); a touch screen keeps its overlay ones. */
-@media (hover: hover) and (pointer: fine) {
-  :root[data-theme="win95"] ::-webkit-scrollbar,
-  :root[data-theme="win95"]::-webkit-scrollbar {
-    width: 16px;
-    height: 16px;
-  }
+/* Scrollbars, on a touch screen too, and there before there is anything to scroll: the page's, a
+   text box's and (`--scroll-list-y`) a list's. Firefox cannot style its own: there the bar is drawn
+   in HTML (`--scrollbar-kind`). */
+:root[data-theme="win95"] {
+  --scroll-list-y: scroll;
+  --scroll-list-width: auto;
+  --scrollbar-kind: drawn-if-unstylable;
 
-  :root[data-theme="win95"] ::-webkit-scrollbar-track,
-  :root[data-theme="win95"]::-webkit-scrollbar-track {
-    background: var(--w95-checked);
-  }
+  /* The bar's art, for the browser's own (below) and the drawn one (drawn-scrollbar.css). */
+  --sbar-size: 16px;
+  /* `--w95-checked` as an image: Firefox blurs that gradient into flat grey at 2x. */
+  --sbar-track: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Cpath fill='%23c0c0c0' d='M0 0h2v2H0z'/%3E%3Cpath fill='%23fff' d='M0 0h1v1H0zM1 1h1v1H1z'/%3E%3C/svg%3E");
+  --sbar-face: var(--w95-face);
+  --sbar-bevel: var(--w95-window);
+  --sbar-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M4 9h7v-1h-1v-1h-1v-1h-1v-1h-1v1h-1v1h-1v1h-1z'/%3E%3C/svg%3E");
+  --sbar-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M4 6h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E");
+  --sbar-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M9 4v7h-1v-1h-1v-1h-1v-1h-1v-1h1v-1h1v-1h1v-1z'/%3E%3C/svg%3E");
+  --sbar-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M6 4v7h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1z'/%3E%3C/svg%3E");
+  --sbar-up-pressed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23000' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23dfdfdf' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23808080' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath transform='translate(1 1)' d='M4 9h7v-1h-1v-1h-1v-1h-1v-1h-1v1h-1v1h-1v1h-1z'/%3E%3C/svg%3E");
+  --sbar-up-disabled: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath fill='%23fff' transform='translate(1 1)' d='M4 9h7v-1h-1v-1h-1v-1h-1v-1h-1v1h-1v1h-1v1h-1z'/%3E%3Cpath fill='%23808080' d='M4 9h7v-1h-1v-1h-1v-1h-1v-1h-1v1h-1v1h-1v1h-1z'/%3E%3C/svg%3E");
+  --sbar-down-pressed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23000' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23dfdfdf' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23808080' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath transform='translate(1 1)' d='M4 6h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E");
+  --sbar-down-disabled: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath fill='%23fff' transform='translate(1 1)' d='M4 6h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3Cpath fill='%23808080' d='M4 6h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E");
+  --sbar-left-pressed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23000' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23dfdfdf' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23808080' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath transform='translate(1 1)' d='M9 4v7h-1v-1h-1v-1h-1v-1h-1v-1h1v-1h1v-1h1v-1z'/%3E%3C/svg%3E");
+  --sbar-left-disabled: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath fill='%23fff' transform='translate(1 1)' d='M9 4v7h-1v-1h-1v-1h-1v-1h-1v-1h1v-1h1v-1h1v-1z'/%3E%3Cpath fill='%23808080' d='M9 4v7h-1v-1h-1v-1h-1v-1h-1v-1h1v-1h1v-1h1v-1z'/%3E%3C/svg%3E");
+  --sbar-right-pressed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23000' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23dfdfdf' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23808080' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath transform='translate(1 1)' d='M6 4v7h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1z'/%3E%3C/svg%3E");
+  --sbar-right-disabled: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath fill='%23fff' transform='translate(1 1)' d='M6 4v7h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1z'/%3E%3Cpath fill='%23808080' d='M6 4v7h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1z'/%3E%3C/svg%3E");
+}
 
-  :root[data-theme="win95"] ::-webkit-scrollbar-thumb,
-  :root[data-theme="win95"]::-webkit-scrollbar-thumb,
-  :root[data-theme="win95"] ::-webkit-scrollbar-corner,
-  :root[data-theme="win95"]::-webkit-scrollbar-corner {
-    background: var(--w95-face);
-  }
+/* Not under an open dialog, whose scroll lock this would undo (ModalDrawer.module.css). */
+:root[data-theme="win95"]:not(:has(dialog:modal)),
+:root[data-theme="win95"] textarea {
+  overflow-y: scroll;
+}
 
-  :root[data-theme="win95"] ::-webkit-scrollbar-thumb,
-  :root[data-theme="win95"]::-webkit-scrollbar-thumb {
-    box-shadow: var(--w95-window);
-  }
+:root[data-theme="win95"] ::-webkit-scrollbar,
+:root[data-theme="win95"]::-webkit-scrollbar {
+  width: var(--sbar-size);
+  height: var(--sbar-size);
+}
 
-  /* No `:root` here: Chrome drops a rule that joins it to a button's states (`:start`, `:decrement`). */
-  [data-theme="win95"] ::-webkit-scrollbar-button:vertical:start:decrement,
-  [data-theme="win95"]::-webkit-scrollbar-button:vertical:start:decrement {
-    display: block;
-    width: 16px;
-    height: 16px;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M4 9h7v-1h-1v-1h-1v-1h-1v-1h-1v1h-1v1h-1v1h-1z'/%3E%3C/svg%3E");
-  }
+:root[data-theme="win95"] ::-webkit-scrollbar-track,
+:root[data-theme="win95"]::-webkit-scrollbar-track {
+  background: var(--sbar-track);
+}
 
-  [data-theme="win95"] ::-webkit-scrollbar-button:vertical:end:increment,
-  [data-theme="win95"]::-webkit-scrollbar-button:vertical:end:increment {
-    display: block;
-    width: 16px;
-    height: 16px;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M4 6h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3C/svg%3E");
-  }
+:root[data-theme="win95"] ::-webkit-scrollbar-thumb,
+:root[data-theme="win95"]::-webkit-scrollbar-thumb,
+:root[data-theme="win95"] ::-webkit-scrollbar-corner,
+:root[data-theme="win95"]::-webkit-scrollbar-corner {
+  background: var(--sbar-face);
+}
 
-  [data-theme="win95"] ::-webkit-scrollbar-button:horizontal:start:decrement,
-  [data-theme="win95"]::-webkit-scrollbar-button:horizontal:start:decrement {
-    display: block;
-    width: 16px;
-    height: 16px;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M9 4v7h-1v-1h-1v-1h-1v-1h-1v-1h1v-1h1v-1h1v-1z'/%3E%3C/svg%3E");
-  }
+:root[data-theme="win95"] ::-webkit-scrollbar-thumb,
+:root[data-theme="win95"]::-webkit-scrollbar-thumb {
+  min-width: var(--sbar-size);
+  min-height: var(--sbar-size);
+  box-shadow: var(--sbar-bevel);
+}
 
-  [data-theme="win95"] ::-webkit-scrollbar-button:horizontal:end:increment,
-  [data-theme="win95"]::-webkit-scrollbar-button:horizontal:end:increment {
-    display: block;
-    width: 16px;
-    height: 16px;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23dfdfdf' d='M0 0h15v15H0z'/%3E%3Cpath fill='%23808080' d='M1 1h14v14H1z'/%3E%3Cpath fill='%23fff' d='M1 1h13v13H1z'/%3E%3Cpath fill='%23c0c0c0' d='M2 2h12v12H2z'/%3E%3Cpath d='M6 4v7h1v-1h1v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1z'/%3E%3C/svg%3E");
-  }
+/* No `:root` here: Chrome drops a rule that joins it to a button's states (`:start`, `:decrement`). */
+[data-theme="win95"] ::-webkit-scrollbar-button:vertical:start:decrement,
+[data-theme="win95"]::-webkit-scrollbar-button:vertical:start:decrement {
+  display: block;
+  width: var(--sbar-size);
+  height: var(--sbar-size);
+  background: var(--sbar-up);
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:vertical:end:increment,
+[data-theme="win95"]::-webkit-scrollbar-button:vertical:end:increment {
+  display: block;
+  width: var(--sbar-size);
+  height: var(--sbar-size);
+  background: var(--sbar-down);
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:horizontal:start:decrement,
+[data-theme="win95"]::-webkit-scrollbar-button:horizontal:start:decrement {
+  display: block;
+  width: var(--sbar-size);
+  height: var(--sbar-size);
+  background: var(--sbar-left);
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:horizontal:end:increment,
+[data-theme="win95"]::-webkit-scrollbar-button:horizontal:end:increment {
+  display: block;
+  width: var(--sbar-size);
+  height: var(--sbar-size);
+  background: var(--sbar-right);
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:vertical:start:decrement:active,
+[data-theme="win95"]::-webkit-scrollbar-button:vertical:start:decrement:active {
+  background-image: var(--sbar-up-pressed);
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:vertical:start:decrement:disabled,
+[data-theme="win95"]::-webkit-scrollbar-button:vertical:start:decrement:disabled {
+  background-image: var(--sbar-up-disabled);
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:vertical:end:increment:active,
+[data-theme="win95"]::-webkit-scrollbar-button:vertical:end:increment:active {
+  background-image: var(--sbar-down-pressed);
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:vertical:end:increment:disabled,
+[data-theme="win95"]::-webkit-scrollbar-button:vertical:end:increment:disabled {
+  background-image: var(--sbar-down-disabled);
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:horizontal:start:decrement:active,
+[data-theme="win95"]::-webkit-scrollbar-button:horizontal:start:decrement:active {
+  background-image: var(--sbar-left-pressed);
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:horizontal:start:decrement:disabled,
+[data-theme="win95"]::-webkit-scrollbar-button:horizontal:start:decrement:disabled {
+  background-image: var(--sbar-left-disabled);
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:horizontal:end:increment:active,
+[data-theme="win95"]::-webkit-scrollbar-button:horizontal:end:increment:active {
+  background-image: var(--sbar-right-pressed);
+}
+
+[data-theme="win95"] ::-webkit-scrollbar-button:horizontal:end:increment:disabled,
+[data-theme="win95"]::-webkit-scrollbar-button:horizontal:end:increment:disabled {
+  background-image: var(--sbar-right-disabled);
 }
 
 @supports not selector(::-webkit-scrollbar) {
   :root[data-theme="win95"] {
-    --scrollbar-thumb: var(--w95-shade);
+    --scrollbar-thumb: var(--w95-face);
     --scrollbar-track: var(--w95-light);
   }
 }

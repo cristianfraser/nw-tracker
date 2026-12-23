@@ -1,5 +1,6 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { clampDragOffset, type Offset } from "./modalBehaviour";
+import { pageScrollbarInset } from "../../scrollbars/drawnScrollbars";
 
 export type DragHandlers = {
   onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void;
@@ -28,7 +29,8 @@ export function useTitleDrag(
     if (!el || !bar) return;
     const box = el.getBoundingClientRect();
     // The root's client box: the viewport less any scrollbar, which would cover the ×.
-    const { clientWidth: width, clientHeight: height } = document.documentElement;
+    const { clientWidth, clientHeight: height } = document.documentElement;
+    const width = clientWidth - pageScrollbarInset();
     offset.current = clampDragOffset(
       wanted,
       { left: box.left - offset.current.x, top: box.top - offset.current.y, width: box.width },

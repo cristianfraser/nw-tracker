@@ -188,7 +188,7 @@ function MonthSplit({ month, unit, currencyLabel }: { month: DeptoMonthSplitDto;
       </div>
       <div className={styles.dv}>
         <div>
-          <i style={{ width: w(month.cuota_share), background: MARK_FILL.loss, borderRadius: "3px 0 0 3px" }} />
+          <i style={{ width: w(month.cuota_share), background: MARK_FILL.loss, borderRadius: "var(--radius-sm) 0 0 var(--radius-sm)" }} />
         </div>
         <div>
           {month.currency_part != null ? (
@@ -196,7 +196,7 @@ function MonthSplit({ month, unit, currencyLabel }: { month: DeptoMonthSplitDto;
               style={{
                 width: w(month.currency_share),
                 background: month.currency_part < 0 ? MARK_FILL.loss : MARK_FILL.gain,
-                borderRadius: "0 3px 3px 0",
+                borderRadius: "0 var(--radius-sm) var(--radius-sm) 0",
               }}
             />
           ) : null}

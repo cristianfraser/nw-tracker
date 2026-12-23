@@ -15,7 +15,7 @@
   display: inline-block;
   width: 0.7rem;
   height: 0.7rem;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   vertical-align: middle;
 }
 

@@ -21,9 +21,11 @@ import { mountDevPanel } from "./devPanel";
 import { DEMO_BUILD } from "./dashboardPath";
 import { startDemoInteractionLog } from "./demoInteractionLog";
 import { IN_ABOUT_PREVIEW } from "./aboutPreviewFrame";
+import { installDrawnScrollbars } from "./scrollbars/drawnScrollbars";
 
 installVersionConsoleHelper();
 mountDevPanel();
+installDrawnScrollbars();
 // The About page's framed preview is not a visit (`aboutPreviewFrame.ts`).
 if (DEMO_BUILD && !IN_ABOUT_PREVIEW) startDemoInteractionLog();
 

@@ -71,7 +71,7 @@
   width: 6px;
   height: 6px;
   margin: -3px 0 0 -3px;
-  border-radius: 50%;
+  border-radius: var(--dot-radius, 50%);
   background: var(--series-primary, var(--accent));
 }
 
@@ -281,7 +281,7 @@
   /* The date column, then half the row's column gap. */
   left: calc(4.5rem + var(--space-6) / 2);
   width: 2px;
-  border-radius: 1px;
+  border-radius: min(1px, var(--radius-xs));
   background: color-mix(in srgb, var(--muted) 45%, transparent);
   pointer-events: none;
 }

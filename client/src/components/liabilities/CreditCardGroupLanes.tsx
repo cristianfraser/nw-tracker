@@ -376,7 +376,10 @@ export function CreditCardGroupLanes({
                   <span className={styles.sub}>
                     {card.previous == null ? BLANK : card.previous.paid ? (
                       <span className={styles.paid}>
-                        ✓ {t("groupPage.creditCardLanes.paidMonth", { month: formatMonthShortLabel(card.previous.billing_month) })}
+                        <span aria-hidden="true" data-arrow="">
+                          ✓{" "}
+                        </span>
+                        {t("groupPage.creditCardLanes.paidMonth", { month: formatMonthShortLabel(card.previous.billing_month) })}
                       </span>
                     ) : (
                       t("groupPage.creditCardLanes.billedToPay", { month: formatMonthShortLabel(card.previous.billing_month) })

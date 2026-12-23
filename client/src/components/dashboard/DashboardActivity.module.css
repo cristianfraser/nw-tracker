@@ -239,7 +239,7 @@
   flex: none;
   width: 0.5rem;
   height: 0.5rem;
-  border-radius: 50%;
+  border-radius: var(--dot-radius, 50%);
   background: var(--warning);
 }
 

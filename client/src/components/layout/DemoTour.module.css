@@ -3,7 +3,7 @@
 .dock {
   position: fixed;
   left: 0;
-  right: 0;
+  right: var(--page-bar-inset, 0px);
   bottom: calc(var(--floating-inset) + env(safe-area-inset-bottom, 0px));
   z-index: 31;
   display: flex;
