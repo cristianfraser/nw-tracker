@@ -28,7 +28,7 @@ import { Tooltip } from "../components/ui/Tooltip";
 import { entityCss } from "../chartTheme";
 import { programmaticScrollBehavior } from "../scroll/scrollTraits";
 import { usePointerFeedback } from "../pointerFeedback";
-import { ROW_SELECT_EVENT, selectRow } from "../listSelection";
+import { revealRow, ROW_SELECT_EVENT, selectRow } from "../listSelection";
 
 /** The months asked at once: the current one and the two after it. */
 const FIRST_MONTHS = 3;
@@ -405,7 +405,7 @@ function DayCell({
               const row = document.getElementById(dayRowId(target));
               if (!row) return;
               selectRow(row);
-              row.scrollIntoView({ block: "nearest" });
+              revealRow(row);
             },
           }
         : {

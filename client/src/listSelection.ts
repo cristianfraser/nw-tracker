@@ -23,8 +23,9 @@ export const ROW_SELECT_EVENT = "nw:rowselect";
 const LIST = "[data-select-list]";
 const BOXES = 'li, tbody > tr, [role="row"], [role="listitem"], [data-select-row]';
 const ROWS = `${BOXES}, [data-row-click]`;
+/** Controls that take the arrows themselves; a checkbox does not. */
 const TEXT_ENTRY =
-  'input, textarea, select, [contenteditable="true"], [role="slider"], [role="spinbutton"], [role="combobox"], [role="listbox"], [role="menu"]';
+  'input:not([type="checkbox"]), textarea, select, [contenteditable="true"], [role="slider"], [role="spinbutton"], [role="combobox"], [role="listbox"], [role="menu"]';
 /** Elements the browser runs on Enter or Space by itself. */
 const NATIVE_ACTS = "a[href], button, summary, input, select, textarea";
 const CONTROLS = `${NATIVE_ACTS}, label, [role="button"], [tabindex]`;
@@ -178,9 +179,27 @@ function onKeyDown(e: KeyboardEvent): void {
   if (action.type !== "focus" || e.defaultPrevented) return;
   e.preventDefault();
   if (action.index == null) return;
-  const next = focusTarget(rows[action.index]!);
-  next.focus({ preventScroll: true });
-  rows[action.index]!.scrollIntoView({ block: "nearest", inline: "nearest" });
+  focusTarget(rows[action.index]!).focus({ preventScroll: true });
+  revealRow(rows[action.index]!);
+}
+
+/**
+ * Scrolls as little as shows `row`. The browser counts what sits under a bar pinned to the top of
+ * the window (the ticker, a sticky header) as shown: the page then moves by what the bar covers.
+ */
+export function revealRow(row: Element): void {
+  row.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const doc = row.ownerDocument;
+  const { left, width, top } = row.getBoundingClientRect();
+  for (let at = doc.elementFromPoint(left + width / 2, top + 1); at && !at.contains(row) && !row.contains(at); at = at.parentElement) {
+    const { position } = doc.defaultView!.getComputedStyle(at);
+    if (position !== "fixed" && position !== "sticky") continue;
+    // Only a bar across the top: a card floating lower down is not moved away from.
+    const { bottom } = at.getBoundingClientRect();
+    if (bottom > doc.defaultView!.innerHeight / 2) return;
+    doc.defaultView!.scrollBy({ top: top - bottom, behavior: "instant" });
+    return;
+  }
 }
 
 /** Listens on `doc`; the returned function stops and takes every mark back. */
