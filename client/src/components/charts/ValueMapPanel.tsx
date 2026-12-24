@@ -95,8 +95,8 @@ export type ValueMapView = {
   bounds: NavValueMapColorBounds | null;
   /**
    * Why there is no `root`, when the server says the page's group has nothing to draw: no account
-   * of it has a value, or nothing in it is worth more than 0 (debts above the holdings). Null
-   * with a map, and while no payload is in.
+   * of it has a value, or what it holds and what it owes cancel exactly. Null with a map, and
+   * while no payload is in.
    */
   empty: NonNullable<NavValueMapNodeDto["empty"]> | null;
   /** The unit of the payload the map comes from (a payload held across a switch keeps its own). */
