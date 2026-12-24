@@ -56,8 +56,7 @@ Sources  →  Ingest service  →  Server  →  Client
 
 ## Setting up your own tracker
 
-On a Mac (passwords are kept in its Keychain), with Node 24.18.0, `brew install poppler qpdf` and the
-Python environment of `ingest/README.md`:
+Four commands, on a Mac (passwords are kept in its Keychain):
 
 ```bash
 git clone https://github.com/cristianfraser/nw-tracker.git && cd nw-tracker
@@ -70,6 +69,67 @@ npm ci
 ```bash
 npm run setup
 ```
+
+```bash
+npm start
+```
+
+**Before them, once.** `npm start` checks each of these and, when one is missing, stops and prints the
+command that installs it:
+
+- **Node 24.18.0**, the version in `.nvmrc`: with [nvm](https://github.com/nvm-sh/nvm), `nvm install && nvm use`
+  in the repository.
+- **[Homebrew](https://brew.sh)**, then `brew install poppler qpdf uv` (`pdftotext` and `qpdf` read the PDFs,
+  `uv` installs the Python that parses them).
+- **The Python environment:** `(cd ingest/python && uv sync --frozen)`.
+- **Google Chrome**, only if a source signs in to a site: `brew install --cask google-chrome`.
+- **Lider BCI** alone needs a second Python environment; `ingest/README.md` has its three commands.
+
+npm 11 can leave the database's native module unbuilt after `npm ci`. `npm start` says so; the fix is
+`(cd node_modules/better-sqlite3 && npx --yes node-gyp rebuild --release)`.
+
+**`npm run setup`** saves your answers and fetches nothing. **`npm start`** is the whole app in one terminal:
+it builds the pages when they are missing or out of date, then runs the server (the API and the pages, on
+<http://127.0.0.1:3001>, this computer only), the ingest service that fetches and imports, and the
+schedule that asks it to. It prints the address to open, the sources that are on, and one line whenever
+what it is doing changes. **Ctrl+C** in that terminal stops everything, browsers of a fetch under way
+included. Nothing is restarted by itself: if one part stops, the rest is stopped and the terminal names
+the log to read (`cfraser/server.log`, `cfraser/ingest-service.log`). Nothing runs while the terminal is
+closed, so leave it open, or start it again later: a run that was missed is made at the next start.
+
+**The first start** makes the first import by itself, in this order, each step shown in the terminal and
+under "Activity" on the app's first page:
+
+1. The market data: the dollar's history since 2010, UF and UTM, prices. A minute or two. The import
+   waits for the dollar history, since a dollar amount cannot be stored without its day's rate.
+2. The full sources poll: the holiday calendars, then the mail (statements, cartolas, payslips, broker
+   mails and the other mailed documents, going back five years on this first read instead of the usual
+   45 days), then each sign-in that is on, then the imports.
+
+Expect the first poll to take from ten minutes to well over an hour, by how much mail there is. A mail
+step is cut at ten minutes; what it did not reach is read by the next run, an hour later, and the first
+read counts as made only once it reached its end. The app is usable meanwhile and fills in as accounts
+are created from the documents. Notices of single transfers, payment receipts, utility bills and
+deliveries are read from their usual recent weeks only, not from five years back. A step that needs you
+(a bank asking to confirm a sign-in, a session that must be opened by hand, a document nothing could
+place) does not block the others: it fails by itself and shows under "Needs attention" with what to do.
+
+**Where your data lives.** `cfraser/` holds the documents fetched, the settings and the logs;
+`server/data/nw-tracker.db` is the database. Neither is in git. Passwords are only in the Keychain.
+
+**Changing sources later:** run `npm run setup` again. It shows what is set and changes only what you
+pick; the running app takes it up at its next run, with no restart.
+
+**Backups.** The database is copied every day to `server/data/snapshots/` on the same disk. Copies that
+leave the computer (the encrypted database mailed to your first Gmail inbox, and `cfraser/` to Google
+Drive) are **off for a new installation**. To turn them on:
+
+1. Choose a passphrase and keep it in a password manager too: a copy cannot be opened without it.
+   `security add-generic-password -s nw-tracker-db-backup -a passphrase -w` (it asks for it twice).
+2. For the Drive copy, once: `npm run backup:drive-auth -w nw-tracker-ingest`.
+3. `npm run setup`, "Backups off this computer", answer yes.
+
+`docs/restore.md` says how a copy is restored.
 
 `npm run setup` asks, in the terminal, which sources you use (mail inboxes first, then your RUT, the
 bank, cards, brokers and funds), stores each password in the Keychain, and keeps one on/off switch per
@@ -105,8 +165,11 @@ app tracks are a table in code (`server/src/fintualGoals.ts`).
 
 ## Running locally
 
+`npm start` is for using the tracker. To work on the code, run the two development servers instead;
+they start no ingest service and no schedule, so nothing is fetched:
+
 ```bash
-npm install
+npm ci
 npm run dev:server   # API on :3001
 npm run dev:client   # Vite dev server on :5173
 ```

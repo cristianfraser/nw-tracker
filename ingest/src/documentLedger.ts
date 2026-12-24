@@ -67,3 +67,15 @@ export function recordDocument(bank: DocumentSource, kind: string, key: string):
   });
 }
 
+
+/** The ledger kind under which a source's finished first read is kept, one key per source and inbox. */
+const HISTORY_READ_KIND = "history-read";
+
+/** Whether `key`'s first, history-deep read was finished (`email/firstRead.ts`); `--force` does not undo it. */
+export function historyRead(bank: DocumentSource, key: string): boolean {
+  return (readLedger()[bank]?.[HISTORY_READ_KIND] ?? []).includes(key);
+}
+
+export function recordHistoryRead(bank: DocumentSource, key: string): void {
+  recordDocument(bank, HISTORY_READ_KIND, key);
+}

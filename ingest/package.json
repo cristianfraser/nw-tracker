@@ -57,6 +57,7 @@
     "test:python": "cd python && for t in *_test.py; do .venv/bin/python \"$t\" || exit 1; done",
     "service": "tsx src/service/main.ts",
     "setup": "tsx src/setup/setupMain.ts",
+    "start": "tsx src/start/startMain.ts",
     "import:checking-movements": "tsx src/santander/importCheckingMovementsMain.ts",
     "import:checking-usd-movements": "tsx src/santander/importCheckingUsdMovementsMain.ts",
     "import:santander-receipts": "tsx src/santander/importPaymentReceiptsMain.ts",

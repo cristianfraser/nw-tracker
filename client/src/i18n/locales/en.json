@@ -678,7 +678,9 @@
       "quiet": "All quiet",
       "bannerRunning": "{{kind}} running",
       "bannerQueued": "{{count}} waiting",
-      "bannerRunningLabel": "{{text}}. Open the Activity page"
+      "bannerRunningLabel": "{{text}}. Open the Activity page",
+      "firstImport": "First import: your documents are being read for the first time. Accounts and figures appear as each one is imported, and pages stay empty until then.",
+      "firstImportShort": "First import"
     },
     "cardChange": {
       "day": "Day",

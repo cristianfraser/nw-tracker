@@ -15,6 +15,7 @@ import fs from "node:fs";
 import { z } from "zod";
 import { canonicalAccount, formatRut, normalizeRut, rutVerifierHolds } from "nw-tracker-contracts/formats/identifiers";
 import { loadMailInboxes, mailInboxesConfigPath, mailInboxOf, mailProviderOf, saveMailInboxes, type MailInbox, type MailProvider } from "../email/emailConfig.js";
+import { DB_BACKUP_KEYCHAIN_ACCOUNT, DB_BACKUP_KEYCHAIN_SERVICE } from "../backup/dbMailBackup.js";
 import { FINTUAL_KEYCHAIN_SERVICE } from "../fintual/session.js";
 import { keychainSecretProblem, type KeychainStore } from "../keychain.js";
 import { CLAVE_UNICA_KEYCHAIN_SERVICE } from "../claveUnica/login.js";
@@ -588,6 +589,33 @@ const bcentralStep: Step = {
   },
 };
 
+const backupPassphraseStored = (ctx: Pick<Ctx, "keychain">): boolean => ctx.keychain.storedAccount(DB_BACKUP_KEYCHAIN_SERVICE, DB_BACKUP_KEYCHAIN_ACCOUNT) !== null;
+
+/**
+ * The copies that leave the machine. The wizard stores no passphrase: losing it loses every copy, so
+ * the person makes it, keeps it in a password manager and puts it in the Keychain (README, "Backups").
+ */
+const backupsStep: Step = {
+  title: "Backups off this computer",
+  status: (ctx) => (ctx.config.backups?.enabled === true ? "on" : "off"),
+  async run(ctx) {
+    const t = ctx.terminal;
+    t.say("Optional. Every night a sealed copy of the database can go to a label of your first Gmail inbox, and a");
+    t.say("sealed copy of the cfraser/ folder to Google Drive. Both are locked with a passphrase kept in the Keychain.");
+    t.say("The daily snapshots kept on this computer (server/data/snapshots) are made either way.");
+    if (!backupPassphraseStored(ctx)) {
+      ctx.config.backups = { enabled: false };
+      save(ctx);
+      t.say('They are off: no passphrase is stored. README, "Backups", says how to turn them on.');
+      return;
+    }
+    const enabled = await yesNo(t, "A backup passphrase is stored. Make those copies every night?", ctx.config.backups?.enabled ?? true);
+    ctx.config.backups = { enabled };
+    save(ctx);
+    t.say(enabled ? "Backups are on, from the next nightly run." : "Backups are off.");
+  },
+};
+
 const FINTUAL_SESSION_COMMAND = "npm run fetch:fintual-session -w nw-tracker-ingest";
 
 const RUT_ABOUT = "It signs in with your RUT.";
@@ -647,6 +675,7 @@ const STEPS: readonly Step[] = [
   }),
   mortgageStep,
   bcentralStep,
+  backupsStep,
 ];
 
 // -- The wizard ---------------------------------------------------------------------------------------
@@ -670,6 +699,8 @@ export async function runSetupWizard(deps: SetupDeps): Promise<"done" | "unsuppo
   }
   const stored = loadSetupConfig();
   const ctx: Ctx = { ...deps, config: stored ?? { version: 1, sources: {} } };
+  // A file from before the backups question: an installation whose passphrase is stored was making its copies, and keeps making them.
+  if (stored !== null && stored.backups === undefined) ctx.config.backups = { enabled: backupPassphraseStored(ctx) };
   t.say("nw-tracker setup");
   t.say("Passwords go to the macOS Keychain and are never shown or written to a file. Everything");
   t.say("else is kept in the cfraser/ folder of this computer. Every source can be skipped, and you");
@@ -701,7 +732,9 @@ export async function runSetupWizard(deps: SetupDeps): Promise<"done" | "unsuppo
   showStatus(ctx);
   t.say();
   t.say("Setup only saved your answers: nothing has been fetched yet, and the app is still empty.");
-  t.say('Next, start the app: npm run dev:server, and npm run dev:client in a second terminal (README, "Running locally").');
+  t.say("Next, start it: npm start");
+  t.say("That one command runs the app, the fetchers and their schedule, and makes the first import by itself.");
+  t.say("It prints the address to open. Keep its terminal open: Ctrl+C there stops everything.");
   t.say("Run npm run setup again to change anything.");
   return "done";
 }

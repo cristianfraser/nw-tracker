@@ -1893,6 +1893,14 @@
       "bannerRunningLabel": {
         "en": "{{text}}. Open the Activity page",
         "es": "{{text}}. Abrir la página de actividad"
+      },
+      "firstImport": {
+        "en": "First import: your documents are being read for the first time. Accounts and figures appear as each one is imported, and pages stay empty until then.",
+        "es": "Primera importación: tus documentos se están leyendo por primera vez. Las cuentas y cifras aparecen a medida que se importa cada uno, y hasta entonces las páginas siguen vacías."
+      },
+      "firstImportShort": {
+        "en": "First import",
+        "es": "Primera importación"
       }
     },
     "cardChange": {

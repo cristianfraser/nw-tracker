@@ -16,6 +16,8 @@
  * did. Once the file exists a source is on only when it says so: one it does not name was never
  * answered (the wizard was closed half-way) and stays off until it is. The file is read at each
  * use, so a change needs no restart.
+ * `backups` follows the same rule as a source: with a file, the copies that leave the machine are
+ * made only when it says so ({@link backupsSkip}).
  * It holds no secret: passwords are Keychain items (`keychain.ts`).
  */
 import { SOURCE_IDS, type SourceId } from "nw-tracker-contracts";
@@ -50,6 +52,8 @@ const setupConfigSchema = z
     bcentral: z.object({ email: z.email() }).strict().optional(),
     /** Absent: the mortgage question was never answered. */
     mortgage: mortgageSchema.optional(),
+    /** The copies that leave the machine (the database mail, the Drive copy of `cfraser/`). Absent: never answered, so off. */
+    backups: z.object({ enabled: z.boolean() }).strict().optional(),
   })
   .strict();
 
@@ -134,4 +138,15 @@ export function lenderReceiptsSkip(lender: AutomaticLenderId): string | null {
   if (mortgage.lender !== lender) return `the mortgage is not with ${name}: its payments are kept by hand in the app (npm run setup)`;
   if (mortgage.paid_with === "account") return `the cuota is paid from an account, and ${name} mails a receipt only for one charged to a card (npm run setup)`;
   return null;
+}
+
+/**
+ * Why the copies that leave the machine (the database mail, the Drive copy of `cfraser/`) are not
+ * made here, or null when they are. They need a passphrase in the Keychain and Drive access, which a
+ * new installation has not got: left on, both units would fail every night.
+ */
+export function backupsSkip(): string | null {
+  const config = loadSetupConfig();
+  if (config === null || config.backups?.enabled === true) return null;
+  return "off-machine backups are not turned on (npm run setup, README «Backups»)";
 }

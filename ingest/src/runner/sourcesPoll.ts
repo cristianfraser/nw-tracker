@@ -83,6 +83,8 @@ type CommonOptions = {
   metlifeRead: IngestRunRequest["metlife_read"];
   /** Why the lender's receipts are not read this run (the install has no lender set up); unset: read them. */
   lenderReceiptsSkip?: string;
+  /** Why the copies that leave the machine are not made this run (`backupsSkip`); unset: make them. */
+  backupsSkip?: string;
   /** Keep a Lider read the moment it was tried (`recordLiderFetch`). */
   recordLiderFetch: (outcome: LiderFetchOutcome) => void;
   /** How the units overlap (`NW_TRACKER_PARALLEL_LANES`, `NW_TRACKER_PARALLEL_BANK_SESSIONS`). */
@@ -576,6 +578,7 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
     // The database copy that leaves the machine: the newest snapshot, encrypted, into a Gmail label
     // (no dependency: it reads the server's snapshot folder).
     unit("db-backup-mail", [], async (y) => {
+      if (o.backupsSkip) return skipAtom(y, A.dbBackupMail, dry ? "dry" : "run", o.backupsSkip);
       await runAtom(y, A.dbBackupMail, dry ? "dry" : "run");
     });
   }
@@ -617,6 +620,7 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
     // The off-machine copy of cfraser/ into Google Drive, last: once every other unit settled nothing
     // else writes under cfraser/ (lock files, renames, inbox moves), so the file list holds.
     plan.unit("cfraser-backup", [statementJson], async (y) => {
+      if (o.backupsSkip) return skipAtom(y, A.cfraserBackup, dry ? "dry" : "run", o.backupsSkip);
       await runAtom(y, A.cfraserBackup, dry ? "dry" : "run");
     });
   }

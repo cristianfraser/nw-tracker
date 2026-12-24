@@ -678,7 +678,9 @@
       "quiet": "Todo en calma",
       "bannerRunning": "{{kind}} en curso",
       "bannerQueued": "{{count}} en espera",
-      "bannerRunningLabel": "{{text}}. Abrir la página de actividad"
+      "bannerRunningLabel": "{{text}}. Abrir la página de actividad",
+      "firstImport": "Primera importación: tus documentos se están leyendo por primera vez. Las cuentas y cifras aparecen a medida que se importa cada uno, y hasta entonces las páginas siguen vacías.",
+      "firstImportShort": "Primera importación"
     },
     "cardChange": {
       "day": "Día",

@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import type { SetupConfig } from "../setup/setupConfig.js";
+import { planStart, START_FIRST_READ_HISTORY_DAYS, type StartFacts } from "./startPlan.js";
+
+const setup = (sources: SetupConfig["sources"], extra: Partial<SetupConfig> = {}): SetupConfig => ({ version: 1, sources, ...extra });
+
+/** A Mac with everything in place and mail alone switched on. */
+const facts = (over: Partial<StartFacts> = {}, has: Partial<StartFacts["has"]> = {}): StartFacts => ({
+  platform: "darwin",
+  repoRoot: "/repo",
+  nodeVersion: "24.18.0",
+  wantedNodeVersion: "24.18.0",
+  setup: setup({ mail: { enabled: true }, santander: { enabled: false } }),
+  env: {},
+  portFree: { server: true, ingest: true },
+  clientBuild: "current",
+  clientDistIsLink: false,
+  ...over,
+  has: { dependencies: true, sqlite: true, qpdf: true, pdftotext: true, pythonEnv: true, scraplingEnv: false, chrome: false, ...has },
+});
+
+const problems = (f: StartFacts): string[] => {
+  const plan = planStart(f);
+  return plan.ok ? [] : plan.problems;
+};
+
+describe("npm start: what it would launch", () => {
+  it("with no setup it starts nothing and says to run the wizard first", () => {
+    // Everything else is missing too: only the setup is named.
+    const plan = planStart(facts({ setup: null, portFree: { server: false, ingest: false } }, { qpdf: false, pythonEnv: false }));
+    expect(plan).toEqual({ ok: false, problems: ["This installation is not set up yet. Run npm run setup first, then npm start."] });
+  });
+
+  it("runs on a Mac only", () => {
+    expect(problems(facts({ platform: "linux" }))).toEqual([expect.stringContaining("on a Mac only")]);
+  });
+
+  it("starts the ingest service, then the server with the client, the scheduler and the background jobs, on this machine only", () => {
+    const plan = planStart(facts({ env: { PATH: "/bin", HOST: "0.0.0.0", DEMO_MODE: "1", BACKGROUND_JOBS_ENABLED: "0" } }));
+    if (!plan.ok) throw new Error(plan.problems.join("; "));
+    expect(plan.services.map((s) => [s.name, s.cwd, s.command, s.args, s.logFile])).toEqual([
+      ["ingest", "/repo/ingest", "/repo/node_modules/.bin/tsx", ["src/service/main.ts"], "/repo/cfraser/ingest-service.log"],
+      ["server", "/repo/server", "/repo/node_modules/.bin/tsx", ["src/index.ts"], "/repo/cfraser/server.log"],
+    ]);
+    const [ingest, server] = plan.services;
+    expect(server!.env).toEqual({
+      PATH: "/bin",
+      PORT: "3001",
+      HOST: "127.0.0.1",
+      DEMO_MODE: "0",
+      SERVE_CLIENT_DIST: "1",
+      BACKGROUND_JOBS_ENABLED: "1",
+      INGEST_SCHEDULER_ENABLED: "1",
+      INGEST_URL: "http://127.0.0.1:3002",
+    });
+    expect(ingest!.env).toMatchObject({ INGEST_SERVICE_PORT: "3002", SERVER_URL: "http://127.0.0.1:3001", NW_TRACKER_FIRST_READ_HISTORY_DAYS: String(START_FIRST_READ_HISTORY_DAYS) });
+    // The service's own environment is the shell's: the server's flags are not handed to it.
+    expect(ingest!.env.INGEST_SCHEDULER_ENABLED).toBeUndefined();
+    expect(plan.url).toBe("http://127.0.0.1:3001");
+    expect(plan.buildClient).toBe(false);
+  });
+
+  it("the two find each other on the ports the environment names, and the history days can be set", () => {
+    const plan = planStart(facts({ env: { PORT: "4001", INGEST_SERVICE_PORT: "4002", NW_TRACKER_FIRST_READ_HISTORY_DAYS: "400" } }));
+    if (!plan.ok) throw new Error(plan.problems.join("; "));
+    const [ingest, server] = plan.services;
+    expect([server!.env.PORT, server!.env.INGEST_URL]).toEqual(["4001", "http://127.0.0.1:4002"]);
+    expect([ingest!.env.INGEST_SERVICE_PORT, ingest!.env.SERVER_URL, ingest!.env.NW_TRACKER_FIRST_READ_HISTORY_DAYS]).toEqual(["4002", "http://127.0.0.1:4001", "400"]);
+    expect([plan.url, plan.historyDays]).toEqual(["http://127.0.0.1:4001", 400]);
+    expect(() => planStart(facts({ env: { PORT: "http" } }))).toThrow("PORT");
+  });
+
+  it("builds the client when there is none or it is another commit's", () => {
+    for (const clientBuild of ["missing", "stale"] as const) expect(planStart(facts({ clientBuild }))).toMatchObject({ ok: true, buildClient: true });
+  });
+
+  it("lists the sources by their switches: one never answered is off", () => {
+    const plan = planStart(facts({ setup: setup({ mail: { enabled: true }, lider: { enabled: false } }, { backups: { enabled: true } }) }));
+    expect(plan).toMatchObject({ ok: true, backups: true, sources: { on: ["mail"], off: ["santander", "lider", "fintual", "racional", "afp-uno", "afc", "buk", "metlife"] } });
+    expect(planStart(facts())).toMatchObject({ ok: true, backups: false });
+  });
+
+  it("names every missing prerequisite with the command that installs it", () => {
+    const found = problems(
+      facts({ nodeVersion: "22.4.0", env: { NW_TRACKER_TEST_DB: "x.db" }, portFree: { server: false, ingest: false }, clientDistIsLink: true }, { dependencies: false, qpdf: false, pdftotext: false, pythonEnv: false })
+    );
+    expect(found).toEqual([
+      expect.stringContaining("nvm install && nvm use"),
+      expect.stringContaining("Fix: npm ci"),
+      expect.stringContaining("NW_TRACKER_TEST_DB is set"),
+      expect.stringContaining("run by its LaunchAgents"),
+      expect.stringContaining("port 3001"),
+      expect.stringContaining("port 3002"),
+      expect.stringContaining("Fix: brew install poppler qpdf"),
+      expect.stringContaining("uv sync --frozen"),
+    ]);
+    expect(problems(facts({ nodeVersion: "24.20.1" }, { qpdf: false }))).toEqual([expect.stringMatching(/Fix: brew install qpdf$/)]);
+    expect(problems(facts({}, { sqlite: false }))).toEqual([expect.stringContaining("node-gyp rebuild --release")]);
+  });
+
+  it("asks for Chrome and the Lider reader only where a switched-on source needs them", () => {
+    expect(problems(facts())).toEqual([]);
+    const sites = setup({ mail: { enabled: true }, santander: { enabled: true }, afc: { enabled: true }, lider: { enabled: true } });
+    expect(problems(facts({ setup: sites }))).toEqual([expect.stringContaining("sign in through it: santander, afc"), expect.stringContaining(".scrapling-venv")]);
+    expect(problems(facts({ setup: sites }, { chrome: true, scraplingEnv: true }))).toEqual([]);
+  });
+});

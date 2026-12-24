@@ -53,8 +53,9 @@ paths:
 **Run protocol** (`ingestRunScheduler.ts`, `ingestRunPolicy.ts`, `ingestRuns.ts`, `ingest/src/service/`)
 
 - **The server decides when and what to run**, reading the wall clock every tick: timers stall while the machine sleeps.
-- **Only the primary schedules.** `INGEST_SCHEDULER_ENABLED=1` goes in the installed server plist only
-  (`ingest/switch-schedule.sh to-server`), never the root `.env`: a second scheduler runs every bank read twice.
+- **Only the primary schedules.** `INGEST_SCHEDULER_ENABLED=1` goes in the installed server plist
+  (`ingest/switch-schedule.sh to-server`) and in the environment `npm start` gives its own server, never the root
+  `.env` or `config.ts`'s default: a second scheduler runs every bank read twice.
   «Run now» is refused where it is off.
 - **A retried slot keeps its run id.** The service answers for a run it is running or has run instead of starting it
   again, and the server reads both as started. That memory is per service process.

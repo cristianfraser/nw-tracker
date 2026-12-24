@@ -19,6 +19,7 @@ import type { ImapFlow } from "imapflow";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { log, logStep } from "../log.js";
 import { readJsonStateFile } from "../stateFile.js";
+import { firstReadHistoryDays } from "./firstRead.js";
 import type { InboxRef, MailSession } from "./imapSession.js";
 import { searchMailSince, withAllMail } from "./mailFetcher.js";
 import { mimeBodyToText } from "./mime.js";
@@ -117,7 +118,7 @@ export function unseenBrokerEmails(found: readonly FetchedEmail[], watermark: Da
  * Fetch broker mail newer than the watermark.
  *
  * `sinceDays` is a floor for the very first run (no watermark yet) so it does not walk years of
- * archive; afterwards the watermark is what bounds it.
+ * archive, unless the installation asks for its history; afterwards the watermark is what bounds it.
  */
 export async function fetchBrokerEmails(session: MailSession, opts?: {
   sinceDays?: number;
@@ -126,7 +127,8 @@ export async function fetchBrokerEmails(session: MailSession, opts?: {
   // An explicit --since overrides the watermark: it is how you re-read a window after changing
   // the parser, which is otherwise impossible once the watermark has moved past it.
   const explicitSince = opts?.sinceDays != null;
-  const sinceDays = opts?.sinceDays ?? 7;
+  // With no watermark: the installation's history day when it names one (`firstRead.ts`), else a week.
+  const sinceDays = opts?.sinceDays ?? firstReadHistoryDays() ?? 7;
   const floor = new Date(Date.now() - sinceDays * 86_400_000);
 
   // Each inbox has its own watermark: one left out of a run (`MailSession`) reads its mail next time.

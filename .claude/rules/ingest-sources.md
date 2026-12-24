@@ -539,6 +539,17 @@ paths:
   - Nothing schedules the sign-in: an expired session fails the wallet step until `fetch:fintual-session` is run.
   - Its addresses and selectors are guesses until a supervised run (`sessionBrowser.ts`, `UNVERIFIED`).
   - The server finds the password by its service alone, so the wizard removes the old item when the e-mail changes.
+- **`npm start` is a personal installation's whole runtime** (`ingest/src/start/`): the ingest service and the server
+  with the built client and the scheduler on, as children it stops and never restarts. What it turns on is set in
+  its children's environment (`startPlan.ts`), never as a default the home server's LaunchAgents would inherit.
+- **The first import is the scheduler's own first full poll**, never a run `npm start` asks for: a database with no
+  run finds the last daily slot unanswered. It only waits for the dollar history (`server/src/firstImport.ts`).
+- **A first read goes deep only where `NW_TRACKER_FIRST_READ_HISTORY_DAYS` is set** (`firstRead.ts`; `npm start` sets
+  it, the home server does not), and only for mailed documents and broker mails. The mail streams keep their
+  windows: years of old notices nothing explains would sit pending and turn into problems.
+- **Copies that leave the machine follow `setup.json`'s `backups`** (`backupsSkip`): off unless answered yes, and the
+  wizard asks only once a passphrase is stored. A file from before the key keeps the copies of an installation
+  whose passphrase is stored; no file makes them as always.
 - **Ingest tests get an empty `cfraser/` unless they name one** (`vitest.fileReset.ts`), or the installation's own switches
   would decide which steps a runner test sees.
 

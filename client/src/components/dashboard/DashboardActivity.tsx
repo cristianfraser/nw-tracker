@@ -61,6 +61,7 @@ export function DashboardActivityFeed() {
   const lines = feed.data?.lines ?? [];
   const lanes = feed.data?.lanes ?? 0;
   const openCount = feed.data?.open_count ?? 0;
+  const firstImport = feed.data?.first_import === true;
   const listRef = useRowArrivalAnimation(useFeedArrivals(lines));
 
   return (
@@ -73,11 +74,13 @@ export function DashboardActivityFeed() {
           <span className={styles.openCount}>{t("dashboard.activity.openCount", { count: openCount })}</span>
         ) : null}
       </div>
+      {/* A new installation: why every page is still empty, above the run that fills them. */}
+      {firstImport ? <p className="muted">{t("dashboard.activity.firstImport")}</p> : null}
       {/* A refresh that fails (the server restarting during a deploy) keeps the lines on screen. */}
       {feed.error != null && feed.data == null ? (
         <p className="error">{t("common.loadFailed")}</p>
       ) : !feed.isPending && lines.length === 0 ? (
-        <p className="muted">{t("dashboard.activity.quiet")}</p>
+        firstImport ? null : <p className="muted">{t("dashboard.activity.quiet")}</p>
       ) : (
         <ul ref={listRef} className={loadableClass(feed.isPending, styles.rows)}>
           {lines.map((line) => (
@@ -189,9 +192,23 @@ export function DashboardActivityBanner() {
     );
   }
   const running = feed.data?.lines.find((l): l is JobLine => l.kind === "job" && l.status === "running");
-  if (!running) return null;
+  const firstImport = feed.data?.first_import === true;
+  if (!running) {
+    // A new installation between runs: the line says why the pages are empty.
+    if (!firstImport) return null;
+    return (
+      <Link to={ACTIVITY_PATH} className={cn(styles.banner, styles.bannerRunning)} data-row-click="">
+        <ActivityRailCells rail={[]} lanes={0} dot="queued" />
+        <span className={styles.bannerText}>{t("dashboard.activity.firstImportShort")}</span>
+        <span className={styles.bannerChevron} aria-hidden="true" data-arrow="">
+          ›
+        </span>
+      </Link>
+    );
+  }
   const queued = feed.data?.queued ?? 0;
   const text = [
+    firstImport ? t("dashboard.activity.firstImportShort") : null,
     t("dashboard.activity.bannerRunning", { kind: jobLineLabel(t, running) }),
     running.progress,
     running.step_count ? t("activity.drawer.stepCount", { done: running.step_count.done, total: running.step_count.total }) : null,

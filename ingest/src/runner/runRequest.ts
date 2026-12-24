@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { lenderReceiptsSkip as lenderReceiptsSkipReason, sourceSwitches } from "../setup/setupConfig.js";
+import { backupsSkip as backupsSkipReason, lenderReceiptsSkip as lenderReceiptsSkipReason, sourceSwitches } from "../setup/setupConfig.js";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -145,7 +145,9 @@ export async function runRequestedRun(
     // An install with no cuota that MetLife mails a receipt for has none to read: the step is left out, not failed.
     const lenderReceiptsSkip = lenderReceiptsSkipReason("metlife");
     const shared = { dryRun, lanes, units, onShapeDeclared: deps.onShape, onProgress: deps.onProgress, solo, ...(lenderReceiptsSkip ? { lenderReceiptsSkip } : {}) };
-    const common = { ...shared, manual, metlifeRead: request.metlife_read, recordLiderFetch: (outcome: LiderFetchOutcome) => recordLiderFetch(outcome) };
+    // An install that never turned the off-machine copies on has no passphrase or Drive access for them.
+    const backupsSkip = backupsSkipReason();
+    const common = { ...shared, ...(backupsSkip ? { backupsSkip } : {}), manual, metlifeRead: request.metlife_read, recordLiderFetch: (outcome: LiderFetchOutcome) => recordLiderFetch(outcome) };
     const result =
       poll === "mail"
         ? await runMailPoll(x, {

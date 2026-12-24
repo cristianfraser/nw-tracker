@@ -29,7 +29,7 @@ What is still in the way:
 
 | What stopped | Why | What it needs |
 |---|---|---|
-| Every fetcher's default window | 45 days, 7 for broker mail | a first run that reads the whole history |
+| The mail streams' first window | `npm start` makes the first read of mailed documents and broker mails five years deep (`ingest/src/email/firstRead.ts`); transfer notices, payment receipts, utility bills and deliveries still start from their usual weeks | deciding, per stream, whether old notices nothing explains should be read at all |
 | A month missing from the mailed history | later cartolas of that account are refused for an opening-balance gap (the present is not affected) | the bank's site in run 2; the months around a gap may have to go in together |
 | Fintual mail and cartolas | no account holds the `broker_cash` role | create it from the first document |
 | Racional mail | no account for the ticker | the same, per position |

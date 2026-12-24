@@ -18,7 +18,8 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { FetchMessageObject, ImapFlow, SearchObject } from "imapflow";
-import { hasDocument, recordDocument, type DocumentSource } from "../documentLedger.js";
+import { hasDocument, historyRead, recordDocument, recordHistoryRead, type DocumentSource } from "../documentLedger.js";
+import { firstReadHistoryDays } from "./firstRead.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { log, logStep } from "../log.js";
 import { gmailQueryAsImap } from "./gmailQuery.js";
@@ -214,13 +215,18 @@ export async function fetchMailDocuments(
   source: MailSource,
   opts: { windowDays?: number; allHistory?: boolean; dryRun?: boolean } = {}
 ): Promise<MailDocumentResult> {
-  const windowDays = opts.allHistory && source.allHistoryDays ? source.allHistoryDays : (opts.windowDays ?? DEFAULT_MAIL_WINDOW_DAYS);
-  const since = new Date(Date.now() - windowDays * 86_400_000);
+  const asked = opts.allHistory && source.allHistoryDays ? source.allHistoryDays : opts.windowDays;
   const dryRun = opts.dryRun === true;
-  logStep(`e-mail — ${source.label} since ${since.toISOString().slice(0, 10)}${dryRun ? " (dry run)" : ""}`);
+  const historyDays = asked === undefined ? firstReadHistoryDays() : null;
 
   const result: MailDocumentResult = { saved: [], skipped: [], errors: [], notices: [] };
   const readInbox = async (client: ImapFlow, address: string): Promise<void> => {
+    // An inbox never read to its end is read from the installation's history day, when it names one.
+    const historyKey = `${source.label} <${address}>`;
+    const firstRead = historyDays !== null && !historyRead(source.ledger, historyKey);
+    const windowDays = asked ?? (firstRead ? Math.max(historyDays, DEFAULT_MAIL_WINDOW_DAYS) : DEFAULT_MAIL_WINDOW_DAYS);
+    const since = new Date(Date.now() - windowDays * 86_400_000);
+    logStep(`e-mail — ${source.label} since ${since.toISOString().slice(0, 10)}${firstRead ? " (first read)" : ""}${dryRun ? " (dry run)" : ""}`);
     // A rerun after a dropped connection starts over: what was written is in the ledger by now. So is
     // a mail another inbox already gave. `saved` and `notices` are recorded there, so they go straight
     // to the result: an inbox that fails later must not lose them. The rest is read again by a rerun.
@@ -290,6 +296,7 @@ export async function fetchMailDocuments(
     });
     result.skipped.push(...read.skipped);
     result.errors.push(...read.errors);
+    if (firstRead && !dryRun) recordHistoryRead(source.ledger, historyKey);
   };
   await session.runAll(source.label, (client, inbox) => readInbox(client, inbox.address));
 
