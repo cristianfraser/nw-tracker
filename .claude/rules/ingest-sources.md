@@ -537,7 +537,6 @@ paths:
   missing contributions as commission. Never make that wait a failure: it is the normal state of a mail-only installation.
   The server says so once, under `unemployment-fund-statements-waiting`, and the first send that leaves none waiting
   resolves it.
-  It is an `afc-cartola-waiting` notice per closing day, said once.
 - **The RUT is written into every `<source>-fetch.json` that carries one**, sources left off included: each reader derives
   its PDF password from its own file. Not a mortgage lender's: only the lender the person names gets its file, and
   another answer removes one that holds only the RUT. A file that already holds the same RUT keeps its spelling.

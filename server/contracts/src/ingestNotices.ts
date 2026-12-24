@@ -38,8 +38,6 @@ export const INGEST_NOTICE_FAMILIES = [
   "cartola-pending",
   // A MetLife receipt mail that does not decode (the MetLife receipts step), by mail.
   "metlife-receipt-undecoded",
-  // An AFC cartola waiting for the certificate of contributions (the AFC documents sends), by its closing day.
-  "afc-cartola-waiting",
   // A backup grown past its notice threshold (the database mail; the cfraser full copy).
   "backup-db-mail-size",
   "backup-cfraser-size",
@@ -101,7 +99,6 @@ const INGEST_NOTICE_FAMILY_TITLES: Record<IngestNoticeFamily, string> = {
   "card-statement-unverified": "card statement not verified",
   "cartola-pending": "cartola not imported",
   "metlife-receipt-undecoded": "MetLife receipt not read",
-  "afc-cartola-waiting": "AFC cartola waiting for the certificate",
   "backup-db-mail-size": "database backup mail size",
   "backup-cfraser-size": "cfraser backup size",
   "contribuciones-unfiled": "contribuciones payment not filed",

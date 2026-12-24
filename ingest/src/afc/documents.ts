@@ -12,7 +12,7 @@
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { ingestNoticeSubject, type UnemploymentFundDocumentsPayload } from "nw-tracker-contracts";
+import type { UnemploymentFundDocumentsPayload } from "nw-tracker-contracts";
 
 const SPANISH_MONTHS: Record<string, number> = {
   enero: 1,
@@ -342,16 +342,4 @@ export function unemploymentFundDocumentsPayload(
       detail: c.detalle.map((d) => ({ employer: d.employer, pay_month: d.pay_month_ym, amount: d.amount_clp })),
     })),
   };
-}
-
-/**
- * The cartolas the server answered as waiting for the certificate of contributions, as
- * `afc-cartola-waiting` notices, one per closing day. A wait is no failure (the normal state of an
- * installation that only reads the mail): it is said once, and ends when a send takes the cartola.
- */
-export function waitingCartolaNotices(waiting: readonly { period_to: string; reason: string }[]): { subject: string; text: string }[] {
-  return waiting.map((w) => ({
-    subject: ingestNoticeSubject(w.period_to),
-    text: `The AFC cartola closing ${w.period_to} waits for the certificate of contributions, which only the AFC's site gives (npm run setup, the AFC step; or import:afc-cert with a downloaded one): ${w.reason}`,
-  }));
 }
