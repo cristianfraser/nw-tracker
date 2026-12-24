@@ -205,7 +205,40 @@ export type AfcCartola = {
   detalle: { employer: string; pay_month_ym: string; amount_clp: number }[];
 };
 
-const PERIOD_RE = /per[ií]odo del (\d{1,2}) de ([A-Za-zÁÉÍÓÚáéíóúñÑ]+) al (\d{1,2}) de ([A-Za-zÁÉÍÓÚáéíóúñÑ]+) de (\d{4})/i;
+/**
+ * The period sentence: «período del 1 de Enero al …» under the title, or «comprende desde el 1° de enero al …» in the
+ * text. Statements to 2021 print the day with an ordinal sign and may break the line anywhere in the sentence.
+ */
+const PERIOD_RE = /(?:per[ií]odo\s+del|comprende\s+desde\s+el)\s+(\d{1,2})[°º]?\s+de\s+([A-Za-zÁÉÍÓÚáéíóúñÑ]+)\s+al\s+(\d{1,2})[°º]?\s+de\s+([A-Za-zÁÉÍÓÚáéíóúñÑ]+)\s+de\s+(\d{4})/gi;
+
+/** The layout this parser reads: the four totals of «Ingresos», headed by the contributions credited to the account. */
+const STATEMENT_LAYOUT_RE = /Total de cotizaciones\s+Otros ingresos/;
+/** The 2019 layout: balances in cuotas and pesos around a table of contributions by month of pay and of salary. */
+const TABLE_LAYOUT_RE = /Saldo inicial en cuotas/;
+
+/**
+ * Throws on any layout but the one read. The 2019 table layout is known and refused: it prints each contribution with
+ * the share that goes to the solidarity fund, and that share as a deduction whose net is not the amount the fund's
+ * later statements show as credited to the account, the figure the server checks against the ledger.
+ */
+function assertReadableLayout(text: string): void {
+  const statement = STATEMENT_LAYOUT_RE.test(text);
+  const table = TABLE_LAYOUT_RE.test(text);
+  if (statement === table) throw new Error("afc cartola: unknown layout");
+  if (table) throw new Error("afc cartola: the 2019 table layout does not print the contributions credited to the account");
+}
+
+function periodOf(text: string): { from: string; to: string } {
+  const found = [...text.matchAll(PERIOD_RE)].map((m) => ({
+    from: ymd(Number(m[5]), monthOrThrow(m[2]!), Number(m[1])),
+    to: ymd(Number(m[5]), monthOrThrow(m[4]!), Number(m[3])),
+  }));
+  const [first] = found;
+  if (!first) throw new Error("afc cartola: período line not found");
+  if (found.some((p) => p.from !== first.from || p.to !== first.to)) throw new Error("afc cartola: two different períodos printed");
+  return first;
+}
+
 // Two renderings of the same document: the sucursal virtual's download prints `Al 31-12-2025 … (1) $1.234.567`,
 // the mailed copy (2026-10-17) `Al 31/12/2025 … (1) $ 1.234.567` and a footnote on the detalle's Total line.
 const SALDO_INICIAL_RE = /Al (\d{2})[-/](\d{2})[-/](\d{4})\s+\(1\)\s+\$\s?([\d.]+)/;
@@ -223,11 +256,8 @@ function monthOrThrow(word: string): number {
 export function parseAfcCartola(text: string): AfcCartola {
   const lines = text.split(/\r?\n/).map((l) => l.replace(/\s+$/, ""));
   const joined = lines.join("\n");
-  const pm = PERIOD_RE.exec(joined);
-  if (!pm) throw new Error("afc cartola: período line not found");
-  const year = Number(pm[5]);
-  const period_from_ymd = ymd(year, monthOrThrow(pm[2]!), Number(pm[1]));
-  const period_to_ymd = ymd(year, monthOrThrow(pm[4]!), Number(pm[3]));
+  assertReadableLayout(joined);
+  const period = periodOf(joined);
   const si = SALDO_INICIAL_RE.exec(joined);
   const sf = SALDO_FINAL_RE.exec(joined);
   if (!si) throw new Error("afc cartola: saldo inicial not found");
@@ -286,8 +316,8 @@ export function parseAfcCartola(text: string): AfcCartola {
     throw new Error(`afc cartola: Σ detalle ${detalleSum} ≠ Total de cotizaciones ${cotizaciones_clp}`);
   }
   return {
-    period_from_ymd,
-    period_to_ymd,
+    period_from_ymd: period.from,
+    period_to_ymd: period.to,
     saldo_inicial_ymd,
     saldo_inicial_clp,
     cotizaciones_clp,

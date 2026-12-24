@@ -443,6 +443,9 @@ paths:
 - **`unemployment_fund.documents`: the AFC certificate and cartolas** (`afcCertImport.ts`), sent together and
   idempotent. The ledger's rules are in market-data.md. **A cartola's true-up is keyed on its saldo day**, because one
   period's closing is the next one's opening.
+  - **The 2019 table layout of the cartola is refused, never derived**: it does not print the contributions credited to
+    the account. Its rows are gross of the solidarity fund's share, and that gross less the printed deduction does not
+    equal what a later statement shows for the same months, so the server would refuse the whole send.
 - **`unemployment_fund.balance`: the stated balance against the app's** (`unemploymentFundBalanceApply.ts`). It is
   compared in cuotas, at the valor cuota of two Chilean business days before the read: the page prices it there and
   states no date.
