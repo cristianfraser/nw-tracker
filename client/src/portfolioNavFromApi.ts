@@ -98,6 +98,15 @@ export function findNavNodeBySlug(
   return null;
 }
 
+/** A group's stored colour on the sidebar payload, where the net-worth group travels beside `main`, not in it. */
+export function sidebarGroupColorRgb(
+  nav: { main: NavTreeNodeDto[]; net_worth: NavTreeNodeDto | null } | undefined,
+  slug: string
+): string | null | undefined {
+  if (!nav) return undefined;
+  return findNavNodeBySlug(nav.net_worth ? [...nav.main, nav.net_worth] : nav.main, slug)?.color_rgb;
+}
+
 export function isNavBucketNode(node: NavTreeNodeDto): boolean {
   return node.group_kind === "nav_bucket";
 }

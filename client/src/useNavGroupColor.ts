@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { allocationBucketColor } from "./chartColors";
-import { findNavNodeBySlug } from "./portfolioNavFromApi";
+import { sidebarGroupColorRgb } from "./portfolioNavFromApi";
 import { useSidebarNav } from "./queries/hooks";
 
 /**
@@ -10,9 +10,9 @@ import { useSidebarNav } from "./queries/hooks";
  * `allocationBucketColor`, when it is not the slug).
  */
 export function useNavGroupColor(): (slug: string, fallbackKey?: string) => string {
-  const main = useSidebarNav().data?.main;
+  const nav = useSidebarNav().data;
   return useCallback(
-    (slug: string, fallbackKey: string = slug) => allocationBucketColor(fallbackKey, findNavNodeBySlug(main, slug)?.color_rgb),
-    [main]
+    (slug: string, fallbackKey: string = slug) => allocationBucketColor(fallbackKey, sidebarGroupColorRgb(nav, slug)),
+    [nav]
   );
 }
