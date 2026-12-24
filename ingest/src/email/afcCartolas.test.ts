@@ -1,13 +1,14 @@
 /**
  * The AFC cartola mail: every way the RUT may be its PDF's password opens it, and one no form opens
- * stays staged, locked, to be tried again. Synthetic RUTs; the fixtures are empty PDFs locked with qpdf.
+ * stays staged, locked, to be tried again. Synthetic RUTs; the fixtures are one-page PDFs locked with qpdf.
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { afcCartolaDocument, afcCartolaPasswordForms, afcPasswordSentence, retryLockedAfcCartolas, type AfcCartolaPlace } from "./afcCartolas.js";
+import { withBrokenXref, writeLockedPdf } from "../test/lockedPdf.js";
 import type { MailReader, WantedMail } from "./mailFetcher.js";
 
 /** The home server has qpdf (the statement pipeline needs it); a machine without it skips these. */
@@ -22,13 +23,7 @@ function place(rut = RUT): AfcCartolaPlace & { path: string } {
   return { path: dir, dir: () => dir, rut: () => rut };
 }
 
-function lockedBytes(password: string): Buffer {
-  const plain = path.join(root, `plain-${++n}.pdf`);
-  const locked = path.join(root, `locked-${n}.pdf`);
-  execFileSync("qpdf", ["--empty", plain]);
-  execFileSync("qpdf", ["--encrypt", password, "vitest-owner", "256", "--", plain, locked]);
-  return fs.readFileSync(locked);
-}
+const lockedBytes = (password: string, text = ""): Buffer => fs.readFileSync(writeLockedPdf(path.join(root, `locked-${++n}.pdf`), password, text));
 
 const mail = (pdfs = ["cartola 1.pdf"]): WantedMail => ({
   uid: 1,
@@ -109,6 +104,17 @@ describe.skipIf(!hasQpdf)("a cartola no form opens", () => {
   it("says so when the mail names no password", async () => {
     const out = await write(place(), reader(lockedBytes("vitest-unknown"), "Adjuntamos su cartola."));
     expect("error" in out && out.error).toContain("the mail does not say what the password is");
+  });
+
+  it("opened with warnings, replaces the locked copy only when it still prints text", async () => {
+    const blank = place();
+    const out = await write(blank, reader(withBrokenXref(lockedBytes("11222333"))));
+    expect("error" in out && out.error).toContain("with warnings and the result does not read");
+    expect(fs.readdirSync(blank.path)).toEqual(["2026-06-15 cartola 1.pdf.locked"]);
+
+    const printed = place();
+    expect(await write(printed, reader(withBrokenXref(lockedBytes("11222333", "vitest cartola"))))).toEqual({ written: true });
+    expect(fs.readdirSync(printed.path)).toEqual(["2026-06-15 cartola 1.pdf"]);
   });
 
   it("opens on a later fetch, without its mail, once the RUT on file is the right one", async () => {

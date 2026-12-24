@@ -22,6 +22,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { pdfTextLayout } from "../afc/documents.js";
 import { mailDocumentRut } from "../config.js";
 import { log } from "../log.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
@@ -71,6 +72,16 @@ const PLACE: AfcCartolaPlace = { dir: () => resolveAfcCartolasDir(), rut: () => 
 function unlockAfcCartola(locked: string, target: string, forms: readonly PdfPasswordForm[]): void {
   const tmp = `${target}.decrypted.tmp`;
   const opened = decryptPdfWithAny(locked, tmp, forms);
+  // qpdf wrote it over damage it repaired: only a document that still prints text replaces the
+  // locked copy, since one unreadable cartola in the folder stops the read of them all.
+  if (opened.warnings.length > 0) {
+    try {
+      if (pdfTextLayout(tmp).trim() === "") throw new Error("it prints no text");
+    } catch (err) {
+      fs.rmSync(tmp, { force: true });
+      throw new Error(`qpdf opened ${path.basename(target)} with warnings and the result does not read: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`);
+    }
+  }
   fs.renameSync(tmp, target);
   fs.rmSync(locked, { force: true });
   log(`e-mail: AFC cartola ${path.basename(target)} opened with the RUT's ${opened.form}`);

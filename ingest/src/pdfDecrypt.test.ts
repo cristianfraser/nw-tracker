@@ -1,27 +1,21 @@
 /**
  * qpdf's answers kept as they are: which password form opened a PDF, what qpdf said when none did,
- * and a document it wrote with warnings. The fixtures are empty PDFs locked here with qpdf.
+ * and a document it wrote with warnings. The fixtures are one-page PDFs locked here with qpdf.
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { decryptPdf, decryptPdfWithAny, PdfDecryptError } from "./pdfDecrypt.js";
+import { withBrokenXref, writeLockedPdf } from "./test/lockedPdf.js";
 
 /** The home server has qpdf (the statement pipeline needs it); a machine without it skips these. */
 const hasQpdf = spawnSync("qpdf", ["--version"]).status === 0;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-pdf-decrypt-"));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-function lockedPdf(name: string, password: string): string {
-  const plain = path.join(dir, `plain-${name}`);
-  const locked = path.join(dir, name);
-  execFileSync("qpdf", ["--empty", plain]);
-  execFileSync("qpdf", ["--encrypt", password, "vitest-owner", "256", "--", plain, locked]);
-  fs.rmSync(plain);
-  return locked;
-}
+const lockedPdf = (name: string, password: string): string => writeLockedPdf(path.join(dir, name), password);
 
 function caught(fn: () => unknown): PdfDecryptError {
   try {
@@ -64,9 +58,7 @@ describe.skipIf(!hasQpdf)("decryptPdf", () => {
 
   it("keeps a document qpdf wrote with warnings, and returns them", () => {
     const locked = lockedPdf("damaged.pdf", "vitest-secret");
-    const bytes = fs.readFileSync(locked);
-    // A cross-reference offset that points nowhere: qpdf rebuilds the table and exits 3.
-    fs.writeFileSync(locked, Buffer.concat([bytes.subarray(0, bytes.lastIndexOf("startxref")), Buffer.from("startxref\n7\n%%EOF\n")]));
+    fs.writeFileSync(locked, withBrokenXref(fs.readFileSync(locked)));
     const out = path.join(dir, "damaged.out.pdf");
     const { warnings } = decryptPdf(locked, out, "vitest-secret");
     expect(warnings.some((w) => w.includes("file is damaged"))).toBe(true);
