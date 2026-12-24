@@ -10,6 +10,7 @@ import { MailSession } from "./imapSession.js";
 function fakeClient(mails: { uid: number; from: string; subject: string }[], opts: { noMessageId?: boolean } = {}) {
   const searches: Record<string, unknown>[] = [];
   const client = {
+    mailbox: { uidValidity: 7n, uidNext: 10 },
     async list() {
       return [{ specialUse: "\\All", path: "All Mail" }];
     },

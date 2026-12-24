@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { firstImportPending, firstImportWaitsForRates } from "./firstImport.js";
 import { mailProbeTick } from "./ingestMailProbe.js";
+import { mailFirstReadMonths } from "./mailFirstRead.js";
 import { ingestSchedulerTick } from "./ingestRunScheduler.js";
 import { listJobsByStatus } from "./jobQueue.js";
 
@@ -57,6 +58,26 @@ describe("an installation's first import", () => {
       const outcome = ingestSchedulerTick(AT);
       expect(outcome.decision).toMatchObject({ action: "request", kind: "nightly" });
       expect(listJobsByStatus("queued").map((j) => j.kind)).toEqual(["ingest.nightly"]);
+    });
+  });
+
+  it("the mail's first read counts each step by its newest report, the running run's too, until all are over", async () => {
+    await onNewInstallation({ rates: true }, () => {
+      const run = (status: string, column: "steps_json" | "progress_json", steps: object[]): void => {
+        insertRun("mail", status);
+        db.prepare(`UPDATE ingest_runs SET ${column} = ? WHERE id = (SELECT MAX(id) FROM ingest_runs)`).run(JSON.stringify(column === "steps_json" ? steps : { steps }));
+      };
+      expect(mailFirstReadMonths()).toBeNull();
+      run("done", "steps_json", [
+        { label: "a", ok: true, first_read: { done: 10, total: 120 } },
+        { label: "b", ok: true, first_read: { done: 40, total: 60 } },
+        { label: "c", ok: true, first_read: { done: 5, total: 5 } },
+      ]);
+      expect(mailFirstReadMonths()).toEqual({ done: 50, total: 180 });
+      run("requested", "progress_json", [{ label: "a", ok: true, first_read: { done: 30, total: 120 } }, { label: "b", ok: false }]);
+      expect(mailFirstReadMonths()).toEqual({ done: 70, total: 180 });
+      run("done", "steps_json", [{ label: "a", ok: true, first_read: { done: 120, total: 120 } }, { label: "b", ok: true }]);
+      expect(mailFirstReadMonths()).toBeNull();
     });
   });
 

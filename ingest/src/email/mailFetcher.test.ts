@@ -1,6 +1,6 @@
 import type { ImapFlow } from "imapflow";
 import { describe, expect, it } from "vitest";
-import { isImapConnectionError } from "./imapSession.js";
+import { isImapConnectionError } from "./imapErrors.js";
 import { searchMailSince, withAllMail } from "./mailFetcher.js";
 
 /** A client whose searches answer `answer` (per SINCE day, else empty) and are counted. */

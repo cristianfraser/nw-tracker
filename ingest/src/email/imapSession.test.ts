@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isImapConnectionError, retryOnConnectionError } from "./imapSession.js";
+import { isImapConnectionError } from "./imapErrors.js";
+import { retryOnConnectionError } from "./imapSession.js";
 
 function failure(code: string, extra: Record<string, unknown> = {}): Error {
   return Object.assign(new Error(code), { code, ...extra });

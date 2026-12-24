@@ -4,7 +4,9 @@ import path from "node:path";
 import type { ImapFlow } from "imapflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setForceRefetch } from "../documentLedger.js";
-import { MailboxUnreadableError, MailSession, withMailSession } from "./imapSession.js";
+import { MailboxUnreadableError } from "./imapErrors.js";
+import { MailSession, withMailSession } from "./imapSession.js";
+import { skippedMailLines } from "./historyRead.js";
 import { MAIL_FULL_HISTORY_DAYS } from "./firstRun.js";
 import { archiveMails, DEFAULT_MAIL_WINDOW_DAYS, fetchMailDocuments, searchMailSince, withAllMail, type MailSource } from "./mailFetcher.js";
 
@@ -19,6 +21,7 @@ function fakeConnector() {
   const clients: FakeClient[] = [];
   const connect = async () => {
     const client: FakeClient = {
+      mailbox: { uidValidity: 7n, uidNext: 10 },
       id: clients.length + 1,
       loggedOut: false,
       logout: async () => {
@@ -302,7 +305,7 @@ describe("fetchMailDocuments on an inbox that fails midway", () => {
     expect(session.unreadInboxes()?.message).toMatch(/bad@x\.cl/);
   });
 
-  it("reads an inbox's full history until a read of it ends without an error, then the normal window", async () => {
+  it("reads an inbox's full history once, whatever one mail of it does, then the normal window", async () => {
     fs.rmSync(path.join(dir, "mail-cursor"), { recursive: true, force: true });
     fs.rmSync(path.join(dir, ".scraper-documents.json"), { force: true });
     const sinces: Date[] = [];
@@ -331,13 +334,14 @@ describe("fetchMailDocuments on an inbox that fails midway", () => {
 
     await fetchOnce({ dryRun: true });
     expect(daysBack()).toBeGreaterThanOrEqual(MAIL_FULL_HISTORY_DAYS);
-    // An error would be retried only inside the window read: the full history is read until none is left.
-    expect((await fetchOnce()).errors).toHaveLength(1);
     await fetchOnce({ windowDays: 5 });
     expect(daysBack()).toBeLessThan(8);
-    refuse = false;
-    expect((await fetchOnce()).errors).toHaveLength(0);
+    // A window named by hand completes nothing; the mail that fails is set aside and blocks nothing.
+    const first = await fetchOnce();
     expect(daysBack()).toBeGreaterThanOrEqual(MAIL_FULL_HISTORY_DAYS);
+    expect(first.errors).toEqual([]);
+    expect(skippedMailLines("first-run-docs", ["a@x.cl"])).toEqual([expect.stringMatching(/doc 2.*a shape the source does not take/)]);
+    refuse = false;
     await fetchOnce();
     expect(daysBack()).toBeGreaterThanOrEqual(DEFAULT_MAIL_WINDOW_DAYS);
     expect(daysBack()).toBeLessThan(DEFAULT_MAIL_WINDOW_DAYS + 3);

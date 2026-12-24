@@ -44,6 +44,8 @@ export type StepResult = {
    * server, never one of `notices`. Report them with {@link reportKeyedNotices}.
    */
   keyed_notices?: IngestKeyedNotices;
+  /** Months of mail history a first read has read, of all (`email/historyRead.ts`); set only by the runs that make one. */
+  first_read?: { done: number; total: number };
   /**
    * The step failed because the bank's login is latched off (`loginLatch.ts`): the run report's
    * bank state raises it as `bank-login:<bank>`, so the step's failure is marked `latched` and

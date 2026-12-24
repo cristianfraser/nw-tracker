@@ -83,6 +83,8 @@ export type DailyRunStep = {
   found?: number;
   /** An import that found nothing staged, and why (`found` is 0). */
   nothing?: string;
+  /** A mail step making its first read of an inbox: the months of history read so far, of all. */
+  first_read?: { done: number; total: number };
   /**
    * The keyed notices the step judged (`ingestNotices.ts` in the contracts): each is its own
    * condition (`ingestRunConditions.ts`), listed under the step but never counted as the run's notice.

@@ -23,6 +23,7 @@ export function statusLine(feed: ActivityFeedResponse): string {
   } else {
     parts.push("idle, the next run starts on schedule");
   }
+  if (feed.mail_first_read) parts.push(`first read of your mail: ${feed.mail_first_read.done} of ${feed.mail_first_read.total} months done`);
   if (feed.queued > 0) parts.push(`${feed.queued} waiting`);
   const condition = feed.lines.find((l) => l.kind === "condition");
   if (condition?.kind === "condition") {

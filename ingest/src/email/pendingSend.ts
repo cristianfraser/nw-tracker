@@ -3,7 +3,8 @@
  * server's answer is FINAL (the mail leaves pending) or not (it is sent again next run).
  *
  * - A mail that decodes to null is not a document of the kind: final, released.
- * - A mail whose decoder throws is kept, and is a step problem.
+ * - A mail whose decoder throws is kept, and is a step problem. An old mail of a first read
+ *   (`PendingMail.old`) is kept too, but is the step's standing notice: it would fail every run.
  * - Decoded mails become items (several mails may state one item: copies of a bill, of a receipt);
  *   an item's answer is the answer of each of its mails.
  * - **One envelope per send** (`perItem: false`): its answer is every item's answer — `applied` or
@@ -133,6 +134,8 @@ export async function sendPendingMails<S, D, I>(opts: {
     if (!release.has(m.stream)) release.set(m.stream, new Set());
     release.get(m.stream)!.add(m.pending.id);
   };
+  const readOf = new Map(opts.reads.map((r) => [r.read.stream, r.read]));
+  const oldLines = new Map<MailStreamRead, string[]>();
   const decoded: { decoded: D; mail: StreamMail<S> }[] = [];
   for (const m of opts.mails) {
     try {
@@ -144,7 +147,9 @@ export async function sendPendingMails<S, D, I>(opts: {
       const line = `UNDECODABLE ${m.label} ${m.pending.mail.sent_at_chile} «${m.pending.mail.subject}»: ${error}`;
       undecodable.push({ mail: m, error });
       log(line);
-      problems.push(line);
+      const read = m.pending.old ? readOf.get(m.stream) : undefined;
+      if (read) oldLines.set(read, [...(oldLines.get(read) ?? []), `${m.pending.mail.sent_at_chile.slice(0, 10)} «${m.pending.mail.subject}»: ${error}`]);
+      else problems.push(line);
     }
   }
   let items: PendingItem<I>[] = [];
@@ -184,9 +189,17 @@ export async function sendPendingMails<S, D, I>(opts: {
   for (const r of opts.reads) {
     for (const s of r.read.stale) {
       if (send && release.get(r.read.stream)?.has(s.id)) continue;
+      if (s.old) {
+        // One that does not decode is listed already.
+        if (!undecodable.some((u) => u.mail.stream === r.read.stream && u.mail.pending.id === s.id)) {
+          oldLines.set(r.read, [...(oldLines.get(r.read) ?? []), `${s.mail.sent_at_chile.slice(0, 10)} «${s.mail.subject}»: no final answer from the server`]);
+        }
+        continue;
+      }
       stale.push(stalePendingProblem({ label: r.label, stream: r.read.stream }, s));
     }
   }
+  if (send) for (const [read, lines] of oldLines) read.noteOld(lines);
   return { outcomes, answers, problems: [...stale, ...problems], undecodable, released };
 }
 

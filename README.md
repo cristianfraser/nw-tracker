@@ -107,10 +107,12 @@ under "Activity" on the app's first page:
    mails, receipts, transfer notices, bills and deliveries, each from the beginning of its mail on this
    first read), then each sign-in that is on, then the imports.
 
-Expect the first poll to take from ten minutes to well over an hour, by how much mail there is. A mail
-step is cut at ten minutes; what it did not reach is read by the next run, an hour later, and the first
-read counts as made only once it reached its end. The app is usable meanwhile and fills in as accounts
-are created from the documents. A step that needs you
+Expect the first poll to take from ten minutes to well over an hour, by how much mail there is. Each mail
+step reads its history month by month, oldest first, for about five minutes a run; the mail polls that
+follow, minutes apart, go on where it stopped. The terminal and "Activity" say how far it is ("first read
+of your mail: 38 of 120 months done"), and stopping the app loses nothing. An old mail that cannot be read
+is set aside, listed under "Needs attention" and tried again every day. The app is usable meanwhile and
+fills in as accounts are created from the documents. A step that needs you
 (a bank asking to confirm a sign-in, a session that must be opened by hand, a document nothing could
 place) does not block the others: it fails by itself and shows under "Needs attention" with what to do.
 

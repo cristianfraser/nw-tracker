@@ -17,14 +17,16 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { FetchMessageObject, ImapFlow, SearchObject } from "imapflow";
+import type { FetchMessageObject, FetchQueryObject, ImapFlow, SearchObject } from "imapflow";
 import { hasDocument, recordDocument, type DocumentSource } from "../documentLedger.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { log, logStep } from "../log.js";
+import { forgetHistoryProgress, historyMonths, readHistory, retrySkippedMails } from "./historyRead.js";
 import { MAIL_FULL_HISTORY_DAYS, mailReadWindowDays, mailStepCompleted, markMailStepCompleted, settleMailFirstRunState } from "./firstRun.js";
 import { gmailQueryAsImap } from "./gmailQuery.js";
 import { MailCache } from "./mailCache.js";
-import { isImapConnectionError, MailboxUnreadableError, type InboxRef, type MailSession } from "./imapSession.js";
+import { isImapConnectionError, MailboxUnreadableError } from "./imapErrors.js";
+import type { InboxRef, MailSession } from "./imapSession.js";
 import {
   decodedBodyLinks,
   decodedBodyText,
@@ -236,13 +238,6 @@ export async function fetchMailDocuments(
   const explicitDays = opts.allHistory ? (source.fullHistoryDays ?? MAIL_FULL_HISTORY_DAYS) : opts.windowDays;
   const inboxes = session.addresses();
   if (!dryRun) settleMailFirstRunState(inboxes);
-  const sinceOf = (address: string): Date => {
-    const neverCompleted = !mailStepCompleted(opts.step, address, inboxes);
-    const days = mailReadWindowDays({ explicitDays, neverCompleted, fullHistoryDays: source.fullHistoryDays, normalDays: DEFAULT_MAIL_WINDOW_DAYS });
-    const since = new Date(Date.now() - days * 86_400_000);
-    logStep(`e-mail — ${source.label} since ${since.toISOString().slice(0, 10)}${explicitDays == null && neverCompleted ? " (first read of this inbox: its full history)" : ""}${dryRun ? " (dry run)" : ""}`);
-    return since;
-  };
 
   const result: MailDocumentResult = { saved: [], skipped: [], errors: [], notices: [] };
   // What the retry could not open is this run's error once: its mail, if still in the window, is not asked again.
@@ -260,18 +255,27 @@ export async function fetchMailDocuments(
     // a mail another inbox already gave. `saved` and `notices` are recorded there, so they go straight
     // to the result: an inbox that fails later must not lose them. The rest is read again by a rerun.
     const read: Pick<MailDocumentResult, "skipped" | "errors"> = { skipped: [], errors: [] };
-    const since = sinceOf(address);
-    await withAllMail(client, async () => {
-      const uids = await searchMailSince(client, source.query, since);
-      // Collect first, download after: imapflow cannot serve a download while a fetch stream is iterated.
+    const now = new Date();
+    const firstRead = explicitDays == null && !mailStepCompleted(opts.step, address, inboxes);
+    const historyDays = source.fullHistoryDays ?? MAIL_FULL_HISTORY_DAYS;
+    const days = mailReadWindowDays({ explicitDays, neverCompleted: firstRead, fullHistoryDays: source.fullHistoryDays, normalDays: DEFAULT_MAIL_WINDOW_DAYS });
+    const start = new Date(now.getTime() - days * 86_400_000);
+    logStep(`e-mail — ${source.label} since ${start.toISOString().slice(0, 10)}${firstRead ? " (first read of this inbox: its full history)" : ""}${dryRun ? " (dry run)" : ""}`);
+
+    /** The mails of `uids` the source takes, by their envelopes. */
+    const wantedOf = async (uids: readonly number[]): Promise<WantedMail[]> => {
       const wanted: WantedMail[] = [];
-      for await (const msg of client.fetch(uids, { envelope: true, bodyStructure: true, uid: true }, { uid: true })) {
+      for await (const msg of fetchUids(client, uids, { envelope: true, bodyStructure: true, uid: true })) {
         const subject = String(msg.envelope?.subject ?? "").trim();
         const kind = mailKindOf(source, subject, pdfAttachmentsFromStructure(msg.bodyStructure));
         const date = msg.envelope?.date;
-        if (!kind || !date || date < since) continue;
+        if (!kind || !date) continue;
         wanted.push(wantedMail(msg, subject, kind, date, address));
       }
+      return wanted;
+    };
+    // Collected first, downloaded after: imapflow cannot serve a download while a fetch stream is iterated.
+    const take = async (wanted: WantedMail[], errors: MailDocumentResult["errors"]): Promise<void> => {
       wanted.sort((a, b) => (source.newestFirst ? b.date.getTime() - a.date.getTime() : a.date.getTime() - b.date.getTime()));
       for (const mail of wanted) {
         const reader: MailReader = {
@@ -289,7 +293,7 @@ export async function fetchMailDocuments(
         for (const doc of source.documents(mail)) {
           const kind = mail.kind;
           if ("error" in doc) {
-            read.errors.push({ kind, key: doc.key, reason: doc.error });
+            errors.push({ kind, key: doc.key, reason: doc.error });
             continue;
           }
           if ("skip" in doc) {
@@ -315,7 +319,7 @@ export async function fetchMailDocuments(
           if (stillLocked.has(doc.file)) continue;
           const outcome = await doc.write(reader);
           if ("error" in outcome) {
-            read.errors.push({ kind, key: doc.key, reason: outcome.error });
+            errors.push({ kind, key: doc.key, reason: outcome.error });
             continue;
           }
           // Recorded whether it was written or already on disk: either way we have it.
@@ -324,13 +328,51 @@ export async function fetchMailDocuments(
           else result.saved.push({ kind, key: doc.key, file: doc.file });
         }
       }
+    };
+    /** The same, for mails whose errors set them aside instead of failing the fetch (`historyRead.ts`). */
+    const takeOrThrow = async (wanted: WantedMail[]): Promise<void> => {
+      const errors: MailDocumentResult["errors"] = [];
+      await take(wanted, errors);
+      if (errors.length > 0) throw new Error(errors.map((e) => e.reason).join("; "));
+    };
+    await withAllMail(client, async () => {
+      if (firstRead) {
+        const box = mailboxSnapshot(client);
+        const history = await readHistory({
+          client,
+          step: opts.step,
+          inbox: address,
+          label: source.label,
+          days,
+          now,
+          budget: session.historyBudget,
+          persist: !dryRun,
+          box,
+          list: async (since) => wantedOf(await searchMailSince(client, source.query, since)),
+          read: takeOrThrow,
+        });
+        session.noteHistory(opts.step, address, history, true);
+        if (history.finished && !dryRun) {
+          markMailStepCompleted(opts.step, address);
+          forgetHistoryProgress(opts.step, address);
+        }
+        return;
+      }
+      if (!dryRun) {
+        await retrySkippedMails({ client, step: opts.step, inbox: address, now, uidValidity: () => mailboxSnapshot(client).uidValidity, read: async (uid) => takeOrThrow(await wantedOf([uid])) });
+      }
+      if (explicitDays == null) {
+        const months = historyMonths(historyDays, now);
+        session.noteHistory(opts.step, address, { done: months, total: months }, false);
+      }
+      await take((await wantedOf(await searchMailSince(client, source.query, start))).filter((mail) => mail.date >= start), read.errors);
     });
     result.skipped.push(...read.skipped);
     result.errors.push(...read.errors);
-    // An error is retried only while its mail is in the window read, so the full history is read
-    // again until none is left.
-    if (!dryRun && read.errors.length === 0) markMailStepCompleted(opts.step, address);
+    // The whole history read by hand completes the step too; a shorter window says nothing about the rest.
+    if (!dryRun && opts.allHistory === true && read.errors.length === 0) markMailStepCompleted(opts.step, address);
   };
+  if (!dryRun) session.noteOldMail(opts.step, source.label, []);
   await session.runAll(source.label, (client, inbox) => readInbox(client, inbox.address));
 
   for (const s of result.saved) log(`e-mail: ${source.label} ${s.kind} ${s.key} → ${s.file}`);
@@ -577,6 +619,14 @@ export type MailboxSnapshot = { uidValidity: string; uidNext: number };
  * Both are required: a stream's cursor starts at UIDNEXT − 1, and a cursor at 0 would stage every
  * mail the sender ever sent on the next run.
  */
+/** UIDs named in one FETCH: a server cuts a longer command line. */
+const FETCH_UIDS = 500;
+
+/** `client.fetch` over any number of UIDs: a first read lists years of them. */
+export async function* fetchUids(client: ImapFlow, uids: readonly number[], query: FetchQueryObject): AsyncGenerator<FetchMessageObject> {
+  for (let i = 0; i < uids.length; i += FETCH_UIDS) yield* client.fetch(uids.slice(i, i + FETCH_UIDS), query, { uid: true });
+}
+
 export function mailboxSnapshot(client: ImapFlow): MailboxSnapshot {
   const box = client.mailbox;
   if (!box || box.uidValidity == null) throw new Error("the mailbox reports no UIDVALIDITY");

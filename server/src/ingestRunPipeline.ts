@@ -62,6 +62,7 @@ function pipelineStep(s: DailyRunStep): IngestRunPipelineStep {
     notices: stepNoticeLines(s),
     found: s.found ?? null,
     nothing: s.nothing ?? null,
+    first_read: s.first_read ?? null,
   };
 }
 

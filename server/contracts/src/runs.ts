@@ -328,6 +328,11 @@ export const ingestRunStepSchema = z
     found: z.number().int().nonnegative().optional(),
     /** An import that found nothing staged to import, and why («no staged receipts»); `found` is 0 then. */
     nothing: z.string().min(1).max(INGEST_RUN_STEP_LINE_MAX).optional(),
+    /**
+     * A mail step whose first read of an inbox is being made (`ingest/src/email/historyRead.ts`): the
+     * months of history read so far, of all. Left out once every inbox was read before this run.
+     */
+    first_read: z.object({ done: z.number().int().nonnegative(), total: z.number().int().positive() }).strict().optional(),
     /** The unit (`run.units[].id`) the step ran in; left out by a feeder before the run shape. */
     unit: z.string().min(1).optional(),
     /**

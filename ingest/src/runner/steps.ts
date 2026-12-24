@@ -138,6 +138,7 @@ export function runStepRecord(
     seconds,
     ...(ok && found !== undefined ? { found } : {}),
     ...(ok && result.nothing_to_do !== undefined ? { nothing: line(result.nothing_to_do) } : {}),
+    ...(result.first_read ? { first_read: result.first_read } : {}),
     ...(problems.length > 0 ? { problems } : {}),
     ...(notices.length > 0 ? { notices } : {}),
     ...(timedOutAfterMs != null ? { timed_out: true as const } : {}),

@@ -13,47 +13,16 @@
  * the connection's (a wrong password, a template the fetcher refuses) is thrown at once.
  */
 import { ImapFlow } from "imapflow";
+import { ingestNoticeSubject } from "nw-tracker-contracts";
 import { readKeychainSecret } from "../keychain.js";
 import { log } from "../log.js";
+import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { loadMailInboxes, type MailInbox } from "./emailConfig.js";
+import { HISTORY_READ_BUDGET_MS, HistoryBudget, keepJudgingSkippedMails, skippedMailLines, type HistoryMonths } from "./historyRead.js";
+import { isImapConnectionError, MailboxUnreadableError } from "./imapErrors.js";
 
 /** Pauses before the second and third attempt. Timers stall while the Mac sleeps, so a pause is awake time. */
 export const IMAP_RETRY_DELAYS_MS = [15_000, 60_000];
-
-const CONNECTION_ERROR_CODES = new Set([
-  "ECONNRESET",
-  "EPIPE",
-  "ETIMEDOUT",
-  "ETIMEOUT",
-  "ECONNREFUSED",
-  "ECONNABORTED",
-  "ENOTFOUND",
-  "EAI_AGAIN",
-  "ENETUNREACH",
-  "ENETDOWN",
-  "EHOSTUNREACH",
-  "NoConnection",
-  "EConnectionClosed",
-  "GREETING_TIMEOUT",
-  "UPGRADE_TIMEOUT",
-]);
-
-/** True for a failure of the connection itself, never for an answer the server gave. */
-export function isImapConnectionError(err: unknown): boolean {
-  if (!err || typeof err !== "object") return false;
-  const e = err as { code?: unknown; serverResponseCode?: unknown };
-  // A refused login carries the server's own code (AUTHENTICATIONFAILED): trying again cannot help.
-  if (e.serverResponseCode != null) return false;
-  return typeof e.code === "string" && CONNECTION_ERROR_CODES.has(e.code);
-}
-
-/**
- * One inbox's mailbox could not be read (its folder list, its lock, a search the server refused): that
- * inbox's failure, not the command's, so `runAll` goes on with the others.
- */
-export class MailboxUnreadableError extends Error {
-  override name = "MailboxUnreadableError";
-}
 
 /** Run `attempt` again after each delay while it fails at the connection. */
 export async function retryOnConnectionError<T>(
@@ -124,6 +93,8 @@ export type MailSessionOptions = {
   connect?: ImapConnector;
   delaysMs?: number[];
   sleep?: (ms: number) => Promise<void>;
+  /** The time first reads may take; default {@link HISTORY_READ_BUDGET_MS} from now. */
+  historyBudget?: HistoryBudget;
 };
 
 type OpenInbox = SessionInbox & { ref: InboxRef; client: ImapFlow | null; openError: unknown; failure: unknown };
@@ -146,7 +117,13 @@ export class MailSession {
   private readonly source: () => SessionInbox[];
   private readonly retry: { delaysMs?: number[]; sleep?: (ms: number) => Promise<void> };
 
+  /** One for the command: its streams and inboxes share the step's time. */
+  readonly historyBudget: HistoryBudget;
+  private readonly histories = new Map<string, HistoryMonths & { first: boolean }>();
+  private readonly oldMail = new Map<string, { label: string; lines: string[] }>();
+
   constructor(opts?: MailSessionOptions) {
+    this.historyBudget = opts?.historyBudget ?? HistoryBudget.ofMs(HISTORY_READ_BUDGET_MS);
     const { connect, inboxes } = opts ?? {};
     this.source = () => inboxes ?? (connect ? [{ address: "inbox", connect }] : loadMailInboxes().map(inboxConnector));
     this.retry = { delaysMs: opts?.delaysMs, sleep: opts?.sleep };
@@ -189,6 +166,43 @@ export class MailSession {
     }
     if (out.length === 0) throw inboxes[0]!.failure;
     return out;
+  }
+
+  /**
+   * How much of its history a step has read in an inbox. `first`: this run was (part of) its first
+   * read; one completed before counts as whole, so a command of many streams never seems to go back.
+   */
+  noteHistory(step: string, inbox: string, months: HistoryMonths, first: boolean): void {
+    this.histories.set(`${step} ${inbox}`, { done: months.done, total: months.total, first });
+  }
+
+  /** The months of the command's first reads, all its streams and inboxes together; null when it made none. */
+  firstRead(): HistoryMonths | null {
+    const all = [...this.histories.values()];
+    if (!all.some((h) => h.first)) return null;
+    return { done: all.reduce((n, h) => n + h.done, 0), total: all.reduce((n, h) => n + h.total, 0) };
+  }
+
+  /** Old mails of `step` nothing could read, beside the ones its first read set aside: the step's notice, not its failure. */
+  noteOldMail(step: string, label: string, lines: readonly string[]): void {
+    const kept = this.oldMail.get(step)?.lines ?? [];
+    this.oldMail.set(step, { label, lines: [...kept, ...lines] });
+  }
+
+  /** What `withMailSession` reports at the end: the first read's months, and each step's old mail that does not read. */
+  report(env: NodeJS.ProcessEnv = process.env): void {
+    const first_read = this.firstRead();
+    if (first_read) reportStepResult({ first_read }, env);
+    for (const [step, { label, lines }] of this.oldMail) {
+      const setAside = skippedMailLines(step, this.addresses());
+      // Never a mail set aside nor one pending: there is no notice to give or to end.
+      if (setAside === null && lines.length === 0) continue;
+      if (lines.length > 0) keepJudgingSkippedMails(step, this.addresses()[0]!);
+      const all = [...(setAside ?? []), ...lines];
+      const subject = ingestNoticeSubject(...step.split(/[^A-Za-z0-9]+/));
+      const text = `${label}: ${all.length} old mail(s) could not be read and are tried again: ${all.slice(0, 3).join("; ")}${all.length > 3 ? "; …" : ""}`;
+      reportKeyedNotices("mail-first-read-skipped", all.length > 0 ? [{ subject, text: text.slice(0, 480) }] : [], env, { subjectPrefixes: [subject] });
+    }
   }
 
   /** The error naming the inboxes left out, or null when every one was read. */
@@ -241,6 +255,7 @@ export async function withMailSession<T>(fn: (session: MailSession) => Promise<T
   const session = new MailSession(opts);
   try {
     const result = await fn(session);
+    session.report();
     const unread = session.unreadInboxes();
     if (unread) throw unread;
     return result;

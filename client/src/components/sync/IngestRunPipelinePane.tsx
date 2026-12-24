@@ -657,7 +657,9 @@ function StepList({ steps, skipped = [] }: { steps: IngestRunPipelineStep[]; ski
             <div className={styles.stepLine}>
               <StatusIcon status={status} />
               <span className={styles.stepLabel}>{s.label}</span>
-              {status === "quiet" ? (
+              {s.ok && s.first_read ? (
+                <span className={styles.stepReason}>{t("importSync.pipeline.firstRead", s.first_read)}</span>
+              ) : status === "quiet" ? (
                 <Tooltip content={s.nothing}>
                   <span className={styles.pill}>{t("importSync.pipeline.status.quiet")}</span>
                 </Tooltip>

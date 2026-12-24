@@ -1898,6 +1898,10 @@
         "en": "First import: your documents are being read for the first time. Accounts and figures appear as each one is imported, and pages stay empty until then.",
         "es": "Primera importación: tus documentos se están leyendo por primera vez. Las cuentas y cifras aparecen a medida que se importa cada uno, y hasta entonces las páginas siguen vacías."
       },
+      "mailFirstRead": {
+        "en": "First read of your mail: {{done}} of {{total}} months done. The next runs go on with the rest.",
+        "es": "Primera lectura de tu correo: {{done}} de {{total}} meses listos. Las próximas corridas siguen con el resto."
+      },
       "firstImportShort": {
         "en": "First import",
         "es": "Primera importación"
@@ -4760,6 +4764,10 @@
       "pickJob": {
         "en": "Pick a job in the graph to see its steps.",
         "es": "Elige un trabajo en el grafo para ver sus pasos."
+      },
+      "firstRead": {
+        "en": "first read: {{done}} of {{total}} months done",
+        "es": "primera lectura: {{done}} de {{total}} meses listos"
       },
       "nothingToDo": {
         "en": "Nothing to do this run.",

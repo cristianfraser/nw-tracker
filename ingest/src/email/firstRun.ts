@@ -3,14 +3,15 @@
  *
  * 1. A window named by hand (`--days=`, `--since=`, `--all`) is read as named.
  * 2. A step that has never completed in an inbox of this installation reads the full history its
- *    source allows (`fullHistoryDays`, else `MAIL_FULL_HISTORY_DAYS`).
+ *    source allows (`fullHistoryDays`, else `MAIL_FULL_HISTORY_DAYS`), over as many runs as it takes
+ *    (`historyRead.ts`).
  * 3. After that, the step's normal window.
  *
  * «Completed» is stored state per step and inbox, never a flag of the command:
  * - a mail stream's cursor (`mailCursor.ts`), written by every read that ended;
  * - for the readers without a cursor (the document sources of `mailFetcher.ts`, the broker mail of
- *   `fetch.ts`), a mark under `cfraser/mail-cursor/completed/`, written here once a read of that
- *   inbox ended with nothing left to retry.
+ *   `fetch.ts`), a mark under `cfraser/mail-cursor/completed/`, written here once the
+ *   history of that inbox was read to its end. A mail that could not be read does not hold it back.
  *
  * **An installation older than the marks is not new.** Its document ledger or broker-mail state
  * says its readers ran under their normal windows, so the first read under this rule marks every
@@ -62,12 +63,13 @@ function marksDir(): string {
   return path.join(resolveCfraserDir(), "mail-cursor", "completed");
 }
 
-function slug(text: string): string {
+/** A step, stream or inbox as a file name. */
+export function mailSlug(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
 function markFile(step: string, inbox: string, dir: string = marksDir()): string {
-  return path.join(dir, `${slug(step)}@${slug(inbox)}.json`);
+  return path.join(dir, `${mailSlug(step)}@${mailSlug(inbox)}.json`);
 }
 
 /** What the readers without a cursor wrote before the marks existed: either file means they ran. */

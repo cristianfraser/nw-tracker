@@ -16,7 +16,7 @@ const job = (over: Partial<Extract<ActivityFeedLine, { kind: "job" }>>): Activit
   rail: [],
   ...over,
 });
-const feed = (over: Partial<ActivityFeedResponse>): ActivityFeedResponse => ({ lines: [], lanes: 0, open_count: 0, running: 0, queued: 0, first_import: false, ...over });
+const feed = (over: Partial<ActivityFeedResponse>): ActivityFeedResponse => ({ lines: [], lanes: 0, open_count: 0, running: 0, queued: 0, first_import: false, mail_first_read: null, ...over });
 
 describe("npm start: the status line", () => {
   it("names the first import, its step and its count while it runs", () => {
@@ -26,6 +26,7 @@ describe("npm start: the status line", () => {
 
   it("says why nothing runs yet on a new installation, and that all is quiet on an old one", () => {
     expect(statusLine(feed({ first_import: true }))).toMatch(/^first import not started yet/);
+    expect(statusLine(feed({ mail_first_read: { done: 38, total: 120 } }))).toContain("first read of your mail: 38 of 120 months done");
     expect(statusLine(feed({}))).toBe("idle, the next run starts on schedule");
   });
 

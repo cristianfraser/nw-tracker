@@ -4,7 +4,8 @@
  */
 import type { ImapFlow } from "imapflow";
 import type { MailInbox } from "../email/emailConfig.js";
-import { inboxConnectorWith, isImapConnectionError } from "../email/imapSession.js";
+import { isImapConnectionError } from "../email/imapErrors.js";
+import { inboxConnectorWith } from "../email/imapSession.js";
 import type { MailCheckResult } from "./wizard.js";
 
 /** A login the server refused: imapflow marks it, and the server's own code says the same. */

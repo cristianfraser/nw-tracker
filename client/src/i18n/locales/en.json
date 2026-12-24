@@ -680,6 +680,7 @@
       "bannerQueued": "{{count}} waiting",
       "bannerRunningLabel": "{{text}}. Open the Activity page",
       "firstImport": "First import: your documents are being read for the first time. Accounts and figures appear as each one is imported, and pages stay empty until then.",
+      "mailFirstRead": "First read of your mail: {{done}} of {{total}} months done. The next runs go on with the rest.",
       "firstImportShort": "First import"
     },
     "cardChange": {
@@ -1584,6 +1585,7 @@
       "legendWaits": "waits for",
       "legendBlocked": "did not start",
       "pickJob": "Pick a job in the graph to see its steps.",
+      "firstRead": "first read: {{done}} of {{total}} months done",
       "nothingToDo": "Nothing to do this run.",
       "running": "Running: the jobs show once the ingest service sends them.",
       "inProgress": "in progress · {{done}}/{{n}} jobs",

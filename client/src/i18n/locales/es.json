@@ -680,6 +680,7 @@
       "bannerQueued": "{{count}} en espera",
       "bannerRunningLabel": "{{text}}. Abrir la página de actividad",
       "firstImport": "Primera importación: tus documentos se están leyendo por primera vez. Las cuentas y cifras aparecen a medida que se importa cada uno, y hasta entonces las páginas siguen vacías.",
+      "mailFirstRead": "Primera lectura de tu correo: {{done}} de {{total}} meses listos. Las próximas corridas siguen con el resto.",
       "firstImportShort": "Primera importación"
     },
     "cardChange": {
@@ -1584,6 +1585,7 @@
       "legendWaits": "espera a",
       "legendBlocked": "no empezó",
       "pickJob": "Elige un trabajo en el grafo para ver sus pasos.",
+      "firstRead": "primera lectura: {{done}} de {{total}} meses listos",
       "nothingToDo": "Nada que hacer en esta corrida.",
       "running": "En curso: los trabajos aparecen cuando el servicio de ingesta los envíe.",
       "inProgress": "en curso · {{done}}/{{n}} trabajos",

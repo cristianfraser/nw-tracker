@@ -33,7 +33,7 @@ export type MailPollOptions = {
   /** Why the lender's receipts are not read this run (the install has no lender set up); unset: read them. */
   lenderReceiptsSkip?: string;
   /** Keep each command's outcome (a good run clears it from the probe's due list); not called on a dry run. */
-  recordOutcomes: (outcomes: { atom: MailPollAtomId; ok: boolean }[]) => void;
+  recordOutcomes: (outcomes: { atom: MailPollAtomId; ok: boolean; unfinished?: true }[]) => void;
   lanes: LaneOptions;
   units?: IngestRunUnit[] | null;
   onShapeDeclared?: (units: IngestRunPlannedUnit[]) => void;
@@ -48,7 +48,7 @@ const NOT_DUE = "no new mail from its senders";
 export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<MailPollResult> {
   const plan = new LanePlan(x, o.lanes, { sink: o.units ?? null, describe: MAIL_POLL_UNITS, onDeclared: o.onShapeDeclared, onProgress: o.onProgress, solo: o.solo });
   const everything = o.manual === true || o.solo !== undefined;
-  const outcomes: { atom: MailPollAtomId; ok: boolean }[] = [];
+  const outcomes: { atom: MailPollAtomId; ok: boolean; unfinished?: true }[] = [];
   const isDue = (atom: MailPollAtomId) => everything || o.due.has(atom);
 
   /** Run a mail command when it is due (its outcome kept for the probe), else record why not; null when it did not run. */
@@ -67,7 +67,9 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
     if (reason && !everything) y.note(`${atom.forms[form]?.label ?? id}: ${reason}`);
     const r = await runAtom(y, atom, form, ...extra);
     // A command its source's switch left out has nothing waiting: it is cleared from the due list like a good run.
-    outcomes.push({ atom: id, ok: r.ok });
+    const history = r.result.first_read;
+    // A first read this run had no time to end stays due: the next poll goes on with it.
+    outcomes.push({ atom: id, ok: r.ok, ...(history && history.done < history.total ? { unfinished: true as const } : {}) });
     return r;
   }
   const staged = (r: StepOutcome | null) => r?.result.staged ?? 0;

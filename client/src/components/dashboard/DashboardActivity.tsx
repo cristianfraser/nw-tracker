@@ -62,6 +62,7 @@ export function DashboardActivityFeed() {
   const lanes = feed.data?.lanes ?? 0;
   const openCount = feed.data?.open_count ?? 0;
   const firstImport = feed.data?.first_import === true;
+  const mailFirstRead = feed.data?.mail_first_read ?? null;
   const listRef = useRowArrivalAnimation(useFeedArrivals(lines));
 
   return (
@@ -76,6 +77,8 @@ export function DashboardActivityFeed() {
       </div>
       {/* A new installation: why every page is still empty, above the run that fills them. */}
       {firstImport ? <p className="muted">{t("dashboard.activity.firstImport")}</p> : null}
+      {/* A large mailbox takes several runs: how far its first read is. */}
+      {mailFirstRead ? <p className="muted">{t("dashboard.activity.mailFirstRead", mailFirstRead)}</p> : null}
       {/* A refresh that fails (the server restarting during a deploy) keeps the lines on screen. */}
       {feed.error != null && feed.data == null ? (
         <p className="error">{t("common.loadFailed")}</p>

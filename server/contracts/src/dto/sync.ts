@@ -269,6 +269,8 @@ export interface IngestRunPipelineStep {
   found: number | null;
   /** Why an import found nothing to import («no staged receipts»); null otherwise. */
   nothing: string | null;
+  /** A mail step making its first read of an inbox: the months of history read so far, of all; null otherwise. */
+  first_read: { done: number; total: number } | null;
 }
 
 export interface IngestRunPipelineUnit {
@@ -536,6 +538,11 @@ export interface ActivityFeedResponse {
    * yet: accounts and figures are still to come, so an empty page is not an error.
    */
   first_import: boolean;
+  /**
+   * Months of mail history read so far, over the mail steps still making their first read, which
+   * takes several runs on a large mailbox; null once none is.
+   */
+  mail_first_read: { done: number; total: number } | null;
 }
 
 export type AppMessageKind = "notification" | "log";

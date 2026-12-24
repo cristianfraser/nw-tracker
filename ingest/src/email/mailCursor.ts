@@ -18,10 +18,11 @@
  *   decode failure or a server that never answered keep it for the next run. A mail pending more
  *   than `MAIL_PENDING_STALE_DAYS` is listed in `stale` — the command reports it as a step problem;
  *   nothing is ever dropped silently.
- * - **No cursor yet:** the stream has never completed in that inbox, so one window read of the full
- *   history its source allows (`firstRun.ts`; `fullHistoryDays`), every mail of it staged, then the
- *   cursor from that mailbox. **A new UIDVALIDITY** is no first read: the same, over the stream's
- *   normal window (`bootstrapDays`).
+ * - **No cursor yet:** the stream has never completed in that inbox, so the full history its source
+ *   allows is read (`firstRun.ts`; `fullHistoryDays`), month by month and over several runs if it
+ *   takes them (`historyRead.ts`): each month staged as it is read, and the cursor, from that
+ *   mailbox, once the last one is. **A new UIDVALIDITY** is no first read: one window read of the
+ *   stream's normal window (`bootstrapDays`), then the cursor.
  * - **A dry run** reads the same (the mail cache is a local copy of Gmail and is written as usual)
  *   but writes neither cursor nor pending: it returns what pending would hold.
  *
@@ -36,7 +37,8 @@ import path from "node:path";
 import type { ImapFlow } from "imapflow";
 import { log, logStep } from "../log.js";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
-import { mailReadWindowDays } from "./firstRun.js";
+import { mailReadWindowDays, mailSlug } from "./firstRun.js";
+import { forgetHistoryProgress, historyMonths, readHistory, retrySkippedMails } from "./historyRead.js";
 import type { InboxRef, MailSession } from "./imapSession.js";
 import { MailCache } from "./mailCache.js";
 import {
@@ -45,7 +47,9 @@ import {
   failedSearchError,
   mailboxSnapshot,
   mergeInboxMails,
+  fetchUids,
   readInboxWindow,
+  searchMailSince,
   searchSinceCandidates,
   serverQuery,
   withAllMail,
@@ -98,6 +102,12 @@ export type PendingMail = {
   id: string;
   /** When it was first staged (ISO instant). */
   staged_at: string;
+  /**
+   * Staged by a first read and already older than the stream's normal window: years of layouts no
+   * decoder knows, and of notices nothing will ever explain. One that gets no final answer is the
+   * step's standing notice, never its failure on every run.
+   */
+  old?: true;
   mail: ArchivedMail;
 };
 
@@ -111,11 +121,9 @@ export type MailStreamRead = {
   bootstrapped: boolean;
   /** Pending mails staged more than `MAIL_PENDING_STALE_DAYS` ago. */
   stale: PendingMail[];
+  /** Takes the lines of the old mails ({@link PendingMail.old}) that got no final answer: the step's notice. */
+  noteOld: (lines: string[]) => void;
 };
-
-function slug(text: string): string {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-}
 
 /**
  * A command's streams must be distinct as files: two sources whose names slug alike (two senders
@@ -125,24 +133,24 @@ function slug(text: string): string {
 export function assertDistinctStreams(streams: readonly string[]): void {
   const bySlug = new Map<string, string>();
   for (const s of streams) {
-    const prev = bySlug.get(slug(s));
-    if (prev != null) throw new Error(`mail streams «${prev}» and «${s}» share one cursor and pending folder (${slug(s)}): give each source its own name`);
-    bySlug.set(slug(s), s);
+    const prev = bySlug.get(mailSlug(s));
+    if (prev != null) throw new Error(`mail streams «${prev}» and «${s}» share one cursor and pending folder (${mailSlug(s)}): give each source its own name`);
+    bySlug.set(mailSlug(s), s);
   }
 }
 
 /** Named by the inbox, never by its place in the config: reordering it must not move a cursor. */
 function cursorFile(stream: string, inbox: InboxRef): string {
-  return path.join(resolveCfraserDir(), "mail-cursor", `${slug(stream)}@${slug(inbox.address)}.json`);
+  return path.join(resolveCfraserDir(), "mail-cursor", `${mailSlug(stream)}@${mailSlug(inbox.address)}.json`);
 }
 
 /** The name of a cursor written when there was one inbox. */
 function unsuffixedCursorFile(stream: string): string {
-  return path.join(resolveCfraserDir(), "mail-cursor", `${slug(stream)}.json`);
+  return path.join(resolveCfraserDir(), "mail-cursor", `${mailSlug(stream)}.json`);
 }
 
 function pendingDir(stream: string): string {
-  return path.join(resolveCfraserDir(), "mail-pending", slug(stream));
+  return path.join(resolveCfraserDir(), "mail-pending", mailSlug(stream));
 }
 
 function pendingFile(stream: string, id: string): string {
@@ -206,15 +214,16 @@ export function listPendingMails(stream: string): PendingMail[] {
   return out.sort((a, b) => a.mail.sent_at_chile.localeCompare(b.mail.sent_at_chile) || a.id.localeCompare(b.id));
 }
 
-/** Stage `mails` (a mail already pending keeps its first `staged_at`). */
-function stagePending(stream: string, mails: readonly ArchivedMail[], now: Date): void {
+/** Stage `mails` (a mail already pending keeps its first `staged_at`); one sent before `oldBefore` is marked old. */
+function stagePending(stream: string, mails: readonly ArchivedMail[], now: Date, oldBefore?: string): void {
   if (mails.length === 0) return;
   ensureDir(pendingDir(stream));
   for (const mail of mails) {
     const file = pendingFile(stream, mail.message_id);
     // json-ok: pending files are written by this function below
     const staged_at = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as PendingMail).staged_at : now.toISOString();
-    writeFileAtomic(file, `${JSON.stringify({ id: mail.message_id, staged_at, mail } satisfies PendingMail)}\n`);
+    const old = oldBefore !== undefined && mail.sent_at_chile.slice(0, 10) < oldBefore;
+    writeFileAtomic(file, `${JSON.stringify({ id: mail.message_id, staged_at, ...(old ? { old } : {}), mail } satisfies PendingMail)}\n`);
   }
 }
 
@@ -256,17 +265,71 @@ export function cursorSearchSince(cursor: MailCursor): Date | null {
   return new Date(Date.parse(cursor.searched_at) - SEARCH_SINCE_MARGIN_DAYS * 86_400_000);
 }
 
-type InboxRead = { inbox: InboxRef; fresh: ArchivedMail[]; next: MailCursor; bootstrapped: boolean };
+/** `next`: null while a first read is not over. */
+type InboxRead = { inbox: InboxRef; fresh: ArchivedMail[]; next: MailCursor | null; bootstrapped: boolean };
+
+/** What a stream's reads of one command share. `history`: the mails first reads staged, by id. */
+type StreamReadContext = { session: MailSession; cache: MailCache; now: Date; today: string; dryRun: boolean; history: Map<string, ArchivedMail> };
+
+/** The mails of `uids` the stream takes, staged unless it is a dry run. */
+async function stageUids(client: ImapFlow, inbox: InboxRef, spec: MailStreamSpec, ctx: StreamReadContext, uids: readonly number[]): Promise<void> {
+  const { built } = await archiveUids(client, uids, spec, ctx.cache, inbox, () => true);
+  const mails = [...built.values()].filter((mail) => !spec.keep || spec.keep(mail));
+  if (!ctx.dryRun) stagePending(spec.stream, mails, ctx.now, addDaysIso(ctx.today, -spec.bootstrapDays));
+  for (const mail of mails) ctx.history.set(mail.message_id, mail);
+}
+
+/** A stream's first read of an inbox, or the part of it this run has time for. */
+async function readInboxHistory(client: ImapFlow, inbox: InboxRef, spec: MailStreamSpec, ctx: StreamReadContext, days: number): Promise<MailCursor | null> {
+  const box = mailboxSnapshot(client);
+  const uids: number[] = [];
+  const read = await readHistory({
+    client,
+    step: spec.stream,
+    inbox: inbox.address,
+    label: spec.label,
+    days,
+    now: ctx.now,
+    budget: ctx.session.historyBudget,
+    persist: !ctx.dryRun,
+    box,
+    list: async (since) => {
+      uids.push(...(await searchMailSince(client, archiveQuery(spec), since)));
+      const mails: { uid: number; messageId?: string; subject: string; date: Date }[] = [];
+      for await (const msg of fetchUids(client, uids, { envelope: true, uid: true })) {
+        const subject = String(msg.envelope?.subject ?? "").trim();
+        // One without a date is today's: its own read then says so, and sets it aside.
+        if (spec.wantSubject(subject)) mails.push({ uid: msg.uid, messageId: msg.envelope?.messageId, subject, date: msg.envelope?.date ?? ctx.now });
+      }
+      return mails;
+    },
+    read: (mails) => stageUids(client, inbox, spec, ctx, mails.map((m) => m.uid)),
+  });
+  ctx.session.noteHistory(spec.stream, inbox.address, read, true);
+  if (!read.finished) return null;
+  const last = Math.max(box.uidNext - 1, ...uids);
+  return { uid_validity: box.uidValidity, last_uid: last, recheck_from: last, seen: [], searched_at: ctx.now.toISOString() };
+}
 
 /** One inbox's new mails since its cursor, or its bootstrap window, and where the cursor goes next. */
-async function readInboxStream(client: ImapFlow, inbox: InboxRef, spec: MailStreamSpec, cache: MailCache, now: Date, today: string): Promise<InboxRead> {
+async function readInboxStream(client: ImapFlow, inbox: InboxRef, spec: MailStreamSpec, ctx: StreamReadContext): Promise<InboxRead> {
+  const { cache, now, today } = ctx;
   const cursor = readMailCursor(spec.stream, inbox);
   return withAllMail(client, async () => {
+    const history = mailReadWindowDays({ neverCompleted: true, fullHistoryDays: spec.fullHistoryDays, normalDays: spec.bootstrapDays });
+    if (cursor == null) {
+      logStep(`e-mail — ${spec.label}: no cursor yet (first read of this inbox: its full history)`);
+      return { inbox, fresh: [], next: await readInboxHistory(client, inbox, spec, ctx, history), bootstrapped: true };
+    }
+    const months = historyMonths(history, now);
+    ctx.session.noteHistory(spec.stream, inbox.address, { done: months, total: months }, false);
     const box = mailboxSnapshot(client);
-    if (cursor == null || box.uidValidity !== cursor.uid_validity) {
-      const days = mailReadWindowDays({ neverCompleted: cursor == null, fullHistoryDays: spec.fullHistoryDays, normalDays: spec.bootstrapDays });
-      const fromYmd = addDaysIso(today, -days);
-      logStep(`e-mail — ${spec.label}: ${cursor ? "UIDVALIDITY changed" : "no cursor yet (first read of this inbox: its full history)"}, reading ${fromYmd} → ${today} once`);
+    if (!ctx.dryRun) {
+      await retrySkippedMails({ client, step: spec.stream, inbox: inbox.address, now, uidValidity: () => box.uidValidity, read: (uid) => stageUids(client, inbox, spec, ctx, [uid]) });
+    }
+    if (box.uidValidity !== cursor.uid_validity) {
+      const fromYmd = addDaysIso(today, -mailReadWindowDays({ neverCompleted: false, normalDays: spec.bootstrapDays }));
+      logStep(`e-mail — ${spec.label}: UIDVALIDITY changed, reading ${fromYmd} → ${today} once`);
       const { mails, uids } = await readInboxWindow(client, inbox, spec, cache, fromYmd, today);
       const last = Math.max(box.uidNext - 1, ...uids);
       return { inbox, fresh: mails, next: { uid_validity: box.uidValidity, last_uid: last, recheck_from: last, seen: [], searched_at: now.toISOString() }, bootstrapped: true };
@@ -302,23 +365,30 @@ export async function readMailStream(
   const now = opts.now ?? new Date();
   const today = opts.todayYmd ?? chileDayOf(now);
   const cache = new MailCache(spec.dir, spec.label);
-  const reads = await session.runAll(spec.label, (client, inbox) => readInboxStream(client, inbox, spec, cache, now, today));
+  // What a first read staged is kept across a rerun after a dropped connection, which goes on from there.
+  const ctx: StreamReadContext = { session, cache, now, today, dryRun: opts.dryRun, history: new Map() };
+  const reads = await session.runAll(spec.label, (client, inbox) => readInboxStream(client, inbox, spec, ctx));
   cache.prune();
-  const fresh = mergeInboxMails(reads.map((r) => r.fresh));
+  const fresh = mergeInboxMails(ctx.history.size > 0 ? [...reads.map((r) => r.fresh), [...ctx.history.values()]] : reads.map((r) => r.fresh));
   const bootstrapped = reads.some((r) => r.bootstrapped);
 
   if (!opts.dryRun) {
     // Pending first, then the cursors: a run that dies between them reads the same mails again
     // (pending is keyed by message id, so staging twice is harmless).
-    stagePending(spec.stream, fresh, now);
-    for (const r of reads) writeMailCursor(spec.stream, r.inbox, r.next);
+    stagePending(spec.stream, fresh.filter((mail) => !ctx.history.has(mail.message_id)), now);
+    for (const r of reads) {
+      if (!r.next) continue;
+      writeMailCursor(spec.stream, r.inbox, r.next);
+      forgetHistoryProgress(spec.stream, r.inbox.address);
+    }
+    session.noteOldMail(spec.stream, spec.label, []);
   }
   const onDisk = listPendingMails(spec.stream);
   const pending = opts.dryRun ? mergePending(onDisk, fresh, now) : onDisk;
   const staleBefore = now.getTime() - MAIL_PENDING_STALE_DAYS * 86_400_000;
   const stale = pending.filter((p) => Date.parse(p.staged_at) < staleBefore);
   log(`e-mail: ${spec.label} — ${fresh.length} new mail(s), ${pending.length} pending${opts.dryRun ? " (dry run: nothing staged)" : ""}`);
-  return { stream: spec.stream, pending, fresh: fresh.length, bootstrapped, stale };
+  return { stream: spec.stream, pending, fresh: fresh.length, bootstrapped, stale, noteOld: (lines) => session.noteOldMail(spec.stream, spec.label, lines) };
 }
 
 function mergePending(onDisk: readonly PendingMail[], fresh: readonly ArchivedMail[], now: Date): PendingMail[] {
@@ -361,7 +431,7 @@ export function releasePendingMailByHand(stream: string, id: string, reason: str
   if (reason.trim().length === 0) throw new Error("a release by hand needs a reason");
   const p = listPendingMails(stream).find((x) => x.id === id);
   if (!p) throw new Error(`no pending mail ${id} in stream ${stream}`);
-  fs.appendFileSync(releasedByHandLogFile(), `${JSON.stringify({ released_at: now.toISOString(), stream: slug(stream), reason: reason.trim(), ...p })}\n`);
+  fs.appendFileSync(releasedByHandLogFile(), `${JSON.stringify({ released_at: now.toISOString(), stream: mailSlug(stream), reason: reason.trim(), ...p })}\n`);
   releasePendingMails(stream, [id]);
   return p;
 }

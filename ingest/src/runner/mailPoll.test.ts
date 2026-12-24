@@ -4,7 +4,7 @@ import type { MailPollAtomId } from "../mailPoll/routes.js";
 import { runMailPoll, type MailPollOptions } from "./mailPoll.js";
 import { fakeRunner } from "./testRunner.js";
 
-type Outcome = { atom: MailPollAtomId; ok: boolean };
+type Outcome = { atom: MailPollAtomId; ok: boolean; unfinished?: true };
 
 /** Every command due, lanes off (one step after another); `recorded` collects what `recordOutcomes` is handed. */
 function mailOptions(over: Partial<MailPollOptions> = {}) {
@@ -246,6 +246,13 @@ describe("runMailPoll", () => {
   });
 
   describe("recordOutcomes", () => {
+    it("says which commands have a first read still to end", async () => {
+      const { x } = fakeRunner({ "fetch:santander-docs": { first_read: { done: 3, total: 120 } }, "fetch:lider-boletas": { first_read: { done: 120, total: 120 } } });
+      const { options, recorded } = mailOptions({ due: dueOf("santander-docs", "lider-boletas") });
+      await runMailPoll(x, options);
+      expect(recorded[0]).toEqual(expect.arrayContaining([{ atom: "santander-docs", ok: true, unfinished: true }, { atom: "lider-boletas", ok: true }]));
+    });
+
     it("gets exactly the commands that ran, with their ok flags, once the run is over", async () => {
       const { x } = fakeRunner({}, ["fetch:santander-docs", "import:shipment-mails"]);
       const { options, recorded } = mailOptions({ due: dueOf("santander-docs", "lider-boletas", "shipment-mails") });

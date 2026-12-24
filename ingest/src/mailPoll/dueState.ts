@@ -110,7 +110,7 @@ export function dueAtoms(state: MailDueState, now: Date, atoms: readonly MailPol
     }
     const ok = state.last_ok[atom];
     if (ok === undefined) {
-      out.push({ atom, reason: "never ran in the mail poll" });
+      out.push({ atom, reason: "never completed in the mail poll" });
       continue;
     }
     const minutes = Math.floor((now.getTime() - Date.parse(ok)) / 60_000);
@@ -127,11 +127,13 @@ function trimHandled(handled: { mail: string; at: string }[], now: Date): { mail
 /**
  * A command's run ended: a good one clears its matches (remembering its mail); a failed one keeps
  * them and holds the command back `MAIL_ATOM_RETRY_MINUTES`, so a mail that keeps failing is tried
- * every quarter hour, not at every probe.
+ * every quarter hour, not at every probe. `unfinished`: a good run whose first read of an inbox is
+ * not over counts as none, so the command stays due and the history does not wait for the floor.
  */
-export function markAtomRan(state: MailDueState, atom: MailPollAtomId, ok: boolean, at: Date): MailDueState {
+export function markAtomRan(state: MailDueState, atom: MailPollAtomId, ok: boolean, at: Date, unfinished = false): MailDueState {
   if (!ok) return { ...state, failed_at: { ...state.failed_at, [atom]: at.toISOString() } };
   const { [atom]: _failed, ...failedRest } = state.failed_at;
+  const { [atom]: _lastOk, ...lastOkRest } = state.last_ok;
   const { [atom]: matched, ...matchedRest } = state.matched;
   const handled = trimHandled(
     [...(state.handled[atom] ?? []), ...(matched?.mails ?? []).map((mail) => ({ mail, at: at.toISOString() }))],
@@ -141,7 +143,7 @@ export function markAtomRan(state: MailDueState, atom: MailPollAtomId, ok: boole
     ...state,
     matched: matchedRest,
     handled: { ...state.handled, [atom]: handled },
-    last_ok: { ...state.last_ok, [atom]: at.toISOString() },
+    last_ok: unfinished ? lastOkRest : { ...lastOkRest, [atom]: at.toISOString() },
     failed_at: failedRest,
   };
 }
@@ -168,8 +170,8 @@ export function runStartDueAtoms(now: Date): DueAtom[] {
 }
 
 /** What the runner records after a mail run: each command's outcome. */
-export function recordMailRunOutcomes(outcomes: readonly { atom: MailPollAtomId; ok: boolean }[], at: Date): void {
+export function recordMailRunOutcomes(outcomes: readonly { atom: MailPollAtomId; ok: boolean; unfinished?: true }[], at: Date): void {
   let state = readMailDueState();
-  for (const o of outcomes) state = markAtomRan(state, o.atom, o.ok, at);
+  for (const o of outcomes) state = markAtomRan(state, o.atom, o.ok, at, o.unfinished);
   writeMailDueState(state);
 }

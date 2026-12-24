@@ -47,7 +47,7 @@ describe("dueAtoms", () => {
     const state = noteMatches({ ...emptyMailDueState(), last_ok: { "santander-docs": minutesAgo(1) } }, new Map([["santander-docs", ["a@x 4", "a@x 5", "a@x 4"]]]), NOW);
     expect(dueAtoms(state, NOW, ["santander-docs", "lider-boletas"])).toEqual([
       { atom: "santander-docs", reason: "new mail (2)" },
-      { atom: "lider-boletas", reason: "never ran in the mail poll" },
+      { atom: "lider-boletas", reason: "never completed in the mail poll" },
     ]);
   });
 });
@@ -73,6 +73,12 @@ describe("markAtomRan", () => {
     // A good run afterwards lifts the hold.
     const recovered = markAtomRan(failed, "santander-docs", true, at(MAIL_ATOM_RETRY_MINUTES));
     expect(recovered.failed_at["santander-docs"]).toBeUndefined();
+  });
+
+  it("a good run whose first read of an inbox is not over leaves the command due at once", () => {
+    const after = markAtomRan(markAtomRan(matched, "santander-docs", true, NOW), "santander-docs", true, NOW, true);
+    expect(after.last_ok["santander-docs"]).toBeUndefined();
+    expect(dueAtoms(after, NOW, ["santander-docs"])).toEqual([{ atom: "santander-docs", reason: "never completed in the mail poll" }]);
   });
 
   it("forgets handled mail after the memory window", () => {

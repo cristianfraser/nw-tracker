@@ -626,6 +626,11 @@ paths:
   `mailReadWindowDays` and never adds a flag of its own.
   - «Completed» is a stream's cursor, or a mark under `mail-cursor/completed/` for a reader without one. Deleting
     either reads that inbox's whole history again.
+  - **A first read takes as many runs as it needs** (`email/historyRead.ts`): month by month, its progress under
+    `mail-first-read/`, which never says «completed». What it hands a reader may come twice.
+  - **One mail that fails never holds a first read back**: it is set aside as a `mail-first-read-skipped` notice and
+    tried again daily. An old mail no decoder reads stays pending under the same notice, or a layout of years ago
+    would fail every run.
   - A source bounds its own history with `fullHistoryDays`, with the reason beside it.
   - `STEPS_BEFORE_THE_MARKS` is closed: it is how an installation older than the marks is not read from the start.
 - **Mail streams** (`mailCursor.ts`, `pendingSend.ts`): the cursor marks mail as seen, not as settled. A mail leaves

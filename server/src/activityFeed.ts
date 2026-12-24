@@ -5,6 +5,7 @@ import { firstImportPending } from "./firstImport.js";
 import { ingestSchedulerEnabled } from "./ingestRunScheduler.js";
 import { currentJobQueueDecision } from "./jobQueueExecutor.js";
 import { listJobsByStatus, listRecentFinishedJobs, type JobRow } from "./jobQueue.js";
+import { mailFirstReadMonths } from "./mailFirstRead.js";
 import { ingestRunsByJob, jobLinks, jobStepCount, jobSubject, jobWaitView } from "./jobQueueView.js";
 
 /** The most lines the dashboard feed is sent; it shows as many whole lines as its room holds (the «Flujos» periods beside it). */
@@ -68,6 +69,7 @@ export function buildActivityFeed(now: Date, cap = ACTIVITY_FEED_LINES): Activit
     queued: queued.length,
     // Only where this server schedules the runs: elsewhere no first import is coming.
     first_import: ingestSchedulerEnabled() && firstImportPending(),
+    mail_first_read: mailFirstReadMonths(),
   };
 }
 
