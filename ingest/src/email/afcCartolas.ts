@@ -16,7 +16,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { loadBankConfig } from "../config.js";
+import { mailDocumentRut } from "../config.js";
 import { resolveCfraserDir } from "../paths.js";
 import { decryptPdf } from "../pdfDecrypt.js";
 import { singlePdfDocument, type MailSource } from "./mailFetcher.js";
@@ -58,7 +58,7 @@ export const AFC_CARTOLAS_SOURCE: MailSource = {
       dir: resolveAfcCartolasDir,
       fallbackName: "afc-cartola.pdf",
       shape: "pdf attachment",
-      afterWrite: (file) => decryptAfcCartola(file, afcCartolaPassword(loadBankConfig("afc").rut)),
+      afterWrite: (file) => decryptAfcCartola(file, afcCartolaPassword(mailDocumentRut("afc"))),
     }),
   ],
 };

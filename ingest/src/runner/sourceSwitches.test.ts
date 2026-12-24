@@ -38,7 +38,7 @@ function switchOff(...sources: SourceId[]): void {
   saveSetupConfig({ version: 1, sources: Object.fromEntries(sources.map((s) => [s, { enabled: false }])) });
 }
 
-/** The scripts that need each source's own sign-in or config. */
+/** The scripts that need each source's own sign-in. What a source mails (MetLife's receipts) is the mail switch's. */
 const SCRIPTS_OF: Partial<Record<SourceId, string[]>> = {
   santander: ["fetch:santander", "import:santander-movements", "import:checking-usd-movements", "import:santander-statements"],
   lider: ["fetch:lider-bci", "import:lider-movements"],
@@ -47,7 +47,7 @@ const SCRIPTS_OF: Partial<Record<SourceId, string[]>> = {
   "afp-uno": ["fetch:afp-uno"],
   afc: ["fetch:afc"],
   buk: ["fetch:buk-payslips"],
-  metlife: ["import:metlife-receipts", "fetch:metlife"],
+  metlife: ["fetch:metlife"],
 };
 const scriptsRun = (calls: string[]): Set<string> => new Set(calls.map((c) => c.split(" ")[0] ?? ""));
 

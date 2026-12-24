@@ -286,7 +286,7 @@ export const ATOMS = {
   ),
   // A receipt plants its cuota's charge on the card.
   metlifeReceipts: defineAtom(
-    { id: "metlife-receipts", script: "import:metlife-receipts", source: "metlife", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs: ["card-lines"], provides: ["metlife-receipts", "card-lines"] },
+    { id: "metlife-receipts", script: "import:metlife-receipts", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs: ["card-lines"], provides: ["metlife-receipts", "card-lines"] },
     runDry(MAILED, "MetLife receipts")
   ),
   termDepositMails: defineAtom({ id: "term-deposit-mails", script: "import:term-deposits", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs: ["checking-lines"] }, runDry(MAILED, "Term deposit receipts")),
