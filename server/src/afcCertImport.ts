@@ -30,6 +30,7 @@
 import { minorAmountSql } from "./moneySql.js";
 import type { UnemploymentFundDocumentsApplyDetails, UnemploymentFundDocumentsPayload } from "nw-tracker-contracts";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
+import { raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { db } from "./db.js";
 import { deleteMovements, insertMovement, restateMovementUnits, setMovementUnits } from "./movementWrites.js";
 import { deleteProvisionalFeesThrough } from "./unemploymentFundProvisionalFees.js";
@@ -569,6 +570,39 @@ export function applyAfcStatementsAlone(accountId: number | null, statements: Un
  * Without a certificate only (3) runs, per statement (`applyAfcStatementsAlone`).
  */
 export function applyUnemploymentFundDocuments(payload: UnemploymentFundDocumentsPayload): UnemploymentFundDocumentsApplyDetails {
+  const details = applyUnemploymentFundDocumentsNow(payload);
+  settleUnemploymentFundStatementsWaiting(details.waiting ?? []);
+  return details;
+}
+
+/** The one condition for mailed statements that wait for the certificate of contributions; it names no account, since there may be none yet. */
+export const UNEMPLOYMENT_FUND_STATEMENTS_WAITING_KEY = "unemployment-fund-statements-waiting";
+
+/**
+ * Raised by a send that leaves statements waiting and resolved by the first send that leaves none
+ * (the certificate came, or the ledger now covers them). Inside the receiver's transaction, so a
+ * dry run raises and resolves nothing.
+ */
+export function settleUnemploymentFundStatementsWaiting(waiting: NonNullable<UnemploymentFundDocumentsApplyDetails["waiting"]>): void {
+  if (waiting.length === 0) {
+    resolveAppMessages(UNEMPLOYMENT_FUND_STATEMENTS_WAITING_KEY);
+    return;
+  }
+  const periods = waiting.map((w) => w.period_to).sort();
+  raiseConditionOnce(
+    UNEMPLOYMENT_FUND_STATEMENTS_WAITING_KEY,
+    "AFC statements wait for the certificate of contributions",
+    [
+      `${waiting.length} mailed AFC statement(s) are not in the ledger yet (periods to ${periods.join(", ")}).`,
+      "A statement only trues the balance up; the contributions of its period are printed by the AFC's certificate of contributions alone, which the mail never brings.",
+      "To import them: sign in to the AFC (npm run setup, then the nightly run reads the certificate), or download the certificate from the AFC's site and import it beside the statements (npm run import:afc-cert -- --cert=<pdf> --cartola=<pdf> --apply).",
+      "The statements stay staged and are sent again on every run; this ends by itself once they import.",
+    ].join("\n"),
+    { jobId: null }
+  );
+}
+
+function applyUnemploymentFundDocumentsNow(payload: UnemploymentFundDocumentsPayload): UnemploymentFundDocumentsApplyDetails {
   if (payload.certificate === null) return applyAfcStatementsAlone(findAfcAccountId(), payload.statements);
   const report: string[] = [];
   const log = (line: string) => report.push(line);

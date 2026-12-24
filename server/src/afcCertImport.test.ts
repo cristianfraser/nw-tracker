@@ -15,7 +15,10 @@ import {
   planAfcCartolaTrueUps,
   planAfcCertImport,
   planAfcWithdrawalUnits,
+  settleUnemploymentFundStatementsWaiting,
+  UNEMPLOYMENT_FUND_STATEMENTS_WAITING_KEY,
 } from "./afcCertImport.js";
+import { resolveAppMessages } from "./appMessages.js";
 import { deleteMovements } from "./movementWrites.js";
 import { insertProvisionalFee } from "./unemploymentFundProvisionalFees.js";
 import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
@@ -318,6 +321,26 @@ describe("AFC ledger rebuild (test DB)", () => {
     db.prepare(`DELETE FROM unemployment_fund_reads WHERE id = ?`).run(readId);
     // No account on the fund's series yet: every statement waits, none fails.
     expect(applyAfcStatementsAlone(null, [statement(CARTOLA)]).waiting).toEqual([{ period_to: "2099-12-31", reason: "there is no unemployment fund account yet" }]);
+  });
+
+  it("statements that wait raise one condition saying what unblocks them, once, and the send that leaves none resolves it", () => {
+    const open = () =>
+      db.prepare(`SELECT title, body FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).all(UNEMPLOYMENT_FUND_STATEMENTS_WAITING_KEY) as { title: string; body: string }[];
+    const before = (db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM app_messages`).get() as { id: number }).id;
+    try {
+      resolveAppMessages(UNEMPLOYMENT_FUND_STATEMENTS_WAITING_KEY);
+      const waiting = [{ period_to: "2100-04-30", reason: "the ledger does not hold all of its period's contributions" }];
+      settleUnemploymentFundStatementsWaiting(waiting);
+      settleUnemploymentFundStatementsWaiting(waiting);
+      expect(open()).toHaveLength(1);
+      expect(open()[0]!.body).toMatch(/2100-04-30/);
+      expect(open()[0]!.body).toMatch(/sign in to the AFC/);
+      expect(open()[0]!.body).toMatch(/import:afc-cert/);
+      settleUnemploymentFundStatementsWaiting([]);
+      expect(open()).toEqual([]);
+    } finally {
+      db.prepare(`DELETE FROM app_messages WHERE id > ? AND condition_key = ?`).run(before, UNEMPLOYMENT_FUND_STATEMENTS_WAITING_KEY);
+    }
   });
 
   it("a withdrawal after which the stored valuation reads 0 closes the position with exactly the cuotas held", () => {

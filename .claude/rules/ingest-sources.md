@@ -511,6 +511,8 @@ paths:
   cartola books only the commission at its printed balances, on top of contributions that only the site's certificate
   prints, so one the ledger does not cover is answered as `waiting` and changes nothing: applying it would book the
   missing contributions as commission. Never make that wait a failure: it is the normal state of a mail-only installation.
+  The server says so once, under `unemployment-fund-statements-waiting`, and the first send that leaves none waiting
+  resolves it.
 - **The RUT is written into every `<source>-fetch.json` that carries one**, sources left off included: each reader derives
   its PDF password from its own file. Not MetLife's: that `metlife-fetch.json` exists is what says there is a lender
   (the runner's skip), so only a yes to the mortgage question writes it, and a no removes one that holds only the RUT. A file that already holds the same RUT keeps its
