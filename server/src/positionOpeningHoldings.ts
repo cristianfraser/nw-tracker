@@ -32,7 +32,8 @@
  *
  * What is not derived: a split between the opening and the read. A broker's stated shares are in
  * today's shares, so with a split on file after the opening day the read sizes nothing and the row
- * stays as the documents leave it.
+ * stays as the documents leave it. A split on file added shares to the ones known then, so a
+ * person's entry from before it is refused too: its own shares would stay unsplit.
  */
 import { equityTickerForAccount } from "./accountEquityTicker.js";
 import { equityQuoteCurrency } from "./equityQuote.js";
@@ -155,6 +156,8 @@ type Wanted = {
   impliedDay: string | null;
   firstDay: string | null;
   cashAccountIds: number[];
+  /** The cash account of the first movement that proves earlier shares: the broker they were held at. */
+  evidenceCashAccountId: number | null;
   currency: string | null;
   rows: LedgerRow[];
 };
@@ -172,15 +175,15 @@ function evidenceOf(accountId: number, opening: { units: number; day: string } |
   let implied = 0;
   let impliedDay: string | null = null;
   let openingCounted = opening == null;
+  const otherLeg = (r: LedgerRow): number | null =>
+    isMovementTransferRow(r) ? (r.from_account_id === accountId ? r.to_account_id : r.from_account_id) : null;
   for (const r of rows) {
     if (!openingCounted && opening != null && opening.day <= r.occurred_on) {
       running += opening.units;
       openingCounted = true;
     }
-    if (isMovementTransferRow(r)) {
-      const other = r.from_account_id === accountId ? r.to_account_id : r.from_account_id;
-      if (other != null) cash.add(other);
-    }
+    const other = otherLeg(r);
+    if (other != null) cash.add(other);
     if (r.flow_kind === "dividend_payout") {
       // Paid on shares held at its record day, which is before it: at or before the first purchase, none is on file.
       const explained = opening != null && opening.day <= r.occurred_on && opening.units > UNITS_EPS;
@@ -201,6 +204,7 @@ function evidenceOf(accountId: number, opening: { units: number; day: string } |
       implied_units: shortfall,
     });
   }
+  const firstProof = rows.find((r) => r.id === evidence[0]?.movement_id);
   return {
     knownFromDay,
     evidence,
@@ -208,6 +212,7 @@ function evidenceOf(accountId: number, opening: { units: number; day: string } |
     impliedDay,
     firstDay: rows[0]?.occurred_on ?? null,
     cashAccountIds: [...cash].sort((a, b) => a - b),
+    evidenceCashAccountId: firstProof == null ? null : otherLeg(firstProof),
     currency: rows.find((r) => isMovementTransferRow(r))?.currency ?? null,
     rows,
   };
@@ -270,10 +275,10 @@ export function positionOpeningCurrency(accountId: number): string {
 
 /**
  * Derives the position's opening holding from its movements, the person's entry and the broker's
- * stated shares, and writes the row, its entry and its evidence where they differ. `cashAccountId`
- * is the broker cash account of the import that calls it; without it the row keeps the one it has,
- * else the single cash account the position's trades name. Returns the row (null when nothing ever
- * showed earlier shares).
+ * stated shares, and writes the row, its entry and its evidence where they differ. The row's cash
+ * account is the one the first proving movement was paid into, whichever broker's import settles it;
+ * a person's entry with no proof keeps the one it has, else `cashAccountId` (the calling import's).
+ * Returns the row (null when nothing ever showed earlier shares).
  */
 export function settlePositionOpening(accountId: number, cashAccountId: number | null = null): PositionOpeningHolding | null {
   return db.transaction((): PositionOpeningHolding | null => {
@@ -318,10 +323,11 @@ export function settlePositionOpening(accountId: number, cashAccountId: number |
         ? { units: existing.manual_units, day: existing.manual_acquired_on ?? firstDay ?? existing.known_from_day }
         : null;
     const manualLeft = manual?.day != null ? evidenceOf(accountId, { units: manual.units, day: manual.day }) : null;
-    // The broker's stated shares size the opening only with no split after it: they are today's shares.
+    // The broker's stated shares size the opening only with no split after it (they are today's shares), and only of
+    // a position traded at one place: another broker's shares are not in its count.
     const brokerDay = existing?.broker_read_day ?? null;
     const brokerOpening =
-      existing?.broker_units != null && brokerDay != null && firstDay != null && firstDay <= brokerDay
+      bare.cashAccountIds.length === 1 && existing?.broker_units != null && brokerDay != null && firstDay != null && firstDay <= brokerDay
         ? brokerStatedOpening(accountId, bare.rows, existing.broker_units, brokerDay, firstDay)
         : null;
 
@@ -347,7 +353,10 @@ export function settlePositionOpening(accountId: number, cashAccountId: number |
     }
 
     const cash =
-      cashAccountId ?? existing?.cash_account_id ?? (bare.cashAccountIds.length === 1 ? (bare.cashAccountIds[0] ?? null) : null);
+      bare.evidenceCashAccountId ??
+      existing?.cash_account_id ??
+      cashAccountId ??
+      (bare.cashAccountIds.length === 1 ? (bare.cashAccountIds[0] ?? null) : null);
     if (existing == null) {
       const id = Number(
         db
@@ -405,7 +414,7 @@ function brokerStatedOpening(accountId: number, rows: readonly LedgerRow[], brok
 
 /** Every equity position with a movement against one of `cashAccountIds`, settled; returns the rows that exist after. */
 export function settlePositionOpeningsAtCash(cashAccountIds: readonly number[]): PositionOpeningHolding[] {
-  const out: PositionOpeningHolding[] = [];
+  const out = new Map<number, PositionOpeningHolding>();
   for (const cash of cashAccountIds) {
     const positions = db
       .prepare(
@@ -417,10 +426,10 @@ export function settlePositionOpeningsAtCash(cashAccountIds: readonly number[]):
       .all({ cash }) as { id: number }[];
     for (const { id } of positions) {
       const row = settlePositionOpening(id, cash);
-      if (row != null) out.push(row);
+      if (row != null) out.set(id, row);
     }
   }
-  return out;
+  return [...out.values()];
 }
 
 /**
@@ -451,7 +460,8 @@ export type PositionOpeningByHand = {
 /**
  * A person's entry of the shares held before the documents begin. Refused when the position is
  * not a stock, when a cost comes without its purchase day, when the day is not before the first
- * purchase on file, or when the documents prove more shares than stated.
+ * purchase on file, when a split on file would have multiplied the shares, or when the documents
+ * prove more shares than stated.
  */
 export function supplyPositionOpeningByHand(accountId: number, input: PositionOpeningByHand): PositionOpeningHolding {
   return db.transaction((): PositionOpeningHolding => {
@@ -464,6 +474,12 @@ export function supplyPositionOpeningByHand(accountId: number, input: PositionOp
       throw new PositionOpeningInputError(`the purchase day must be on or before ${bare.firstDay}, the first document on file`);
     }
     const day = input.acquired_on ?? bare.firstDay;
+    const split = day == null ? undefined : bare.rows.find((r) => r.flow_kind === "stock_split" && r.occurred_on >= day);
+    if (split != null) {
+      throw new PositionOpeningInputError(
+        `the split of ${split.occurred_on} on file added shares only to the ones known then: shares held before it cannot be entered by hand`
+      );
+    }
     if (day != null && evidenceOf(accountId, { units: input.units, day }).implied > UNITS_EPS) {
       throw new PositionOpeningInputError(`the documents on file prove at least ${bare.implied} shares were held: state at least that many`);
     }

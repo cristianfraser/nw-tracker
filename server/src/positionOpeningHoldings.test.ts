@@ -11,12 +11,15 @@ import {
   positionOpeningHolding,
   removePositionOpeningByHand,
   settlePositionOpening,
+  settlePositionOpeningsAtCash,
   supplyPositionOpeningByHand,
   PositionOpeningInputError,
 } from "./positionOpeningHoldings.js";
 import { reportPositionOpenings } from "./positionOpeningCondition.js";
 import { positionOpeningHoldingDto, historyMissingBeforeDay } from "./positionOpeningView.js";
+import { insertMovement } from "./movementWrites.js";
 import { equityAccountDisposalFacts } from "./taxFacts/disposals.js";
+import { holdingTransactionFacts } from "./taxFacts/fundHoldings.js";
 import { realizeTaxLots, TaxLotCostUnknownError } from "./taxLots.js";
 import { brokerNotification } from "./test/brokerNotificationFixtures.js";
 
@@ -200,12 +203,38 @@ describe("a position whose history starts before its first document", () => {
       const window = { fromYmd: "2098-01-01", throughYmd: "2098-12-31" };
       const accounts = [{ accountId: id, accountName: TICKER, ticker: TICKER }];
       expect(() => equityAccountDisposalFacts(window, { method: "fifo", accounts })).toThrow(TaxLotCostUnknownError);
+      expect(() => holdingTransactionFacts(window, position())).toThrow(TaxLotCostUnknownError);
       // Another year's return has no disposal of them and is not held back.
       expect(equityAccountDisposalFacts({ fromYmd: "2097-01-01", throughYmd: "2097-12-31" }, { method: "fifo", accounts })[0]!.disposals).toEqual([]);
 
       supplyPositionOpeningByHand(id, { units: 5, acquired_on: day(1), cost: 100, cost_currency: "usd" });
       const known = equityAccountDisposalFacts(window, { method: "fifo", accounts })[0]!.disposals;
       expect(known.reduce((s, d) => s + d.cost, 0)).toBeCloseTo(150, 6);
+    });
+  });
+});
+
+describe("a position with a split, or traded at two brokers", () => {
+  it("refuses a person's shares from before a split on file, which never multiplied them", () => {
+    onCleanInstall(() => {
+      send([buy("b1", 5, 2, 50)]);
+      insertMovement({ accountId: position(), amount: 0, currency: "usd", occurredOn: day(6), note: "vitest split", unitsDelta: 2, flowKind: "stock_split" });
+      send([sell("s2", 8, 6, 130)]);
+      expect(positionOpeningHolding(position())).toMatchObject({ basis: "implied", units: 2 });
+      expect(() => supplyPositionOpeningByHand(position(), { units: 2, acquired_on: day(1), cost: 40, cost_currency: "usd" })).toThrow(PositionOpeningInputError);
+      expect(positionOpeningHolding(position())).toMatchObject({ basis: "implied", units: 2 });
+    });
+  });
+
+  it("stays with the broker whose movement proves the shares, and appears once, whichever import settles it", () => {
+    onCleanInstall(() => {
+      send([sell("s1", 3, 3, 90)]);
+      const first = positionOpeningHolding(position())!.cash_account_id!;
+      const group = db.prepare(`SELECT asset_group_id AS id FROM accounts WHERE id = ?`).get(first) as { id: number };
+      const second = Number(db.prepare(`INSERT INTO accounts (asset_group_id, name) VALUES (?, 'vitest other broker cash')`).run(group.id).lastInsertRowid);
+      insertMovement({ fromAccountId: second, toAccountId: position(), amount: 10, currency: "usd", occurredOn: day(5), note: "vitest buy", unitsDelta: 1, flowKind: "stock_buy" });
+      expect(settlePositionOpening(position(), second)?.cash_account_id).toBe(first);
+      expect(settlePositionOpeningsAtCash([first, second]).map((o) => [o.account_id, o.cash_account_id])).toEqual([[position(), first]]);
     });
   });
 });
