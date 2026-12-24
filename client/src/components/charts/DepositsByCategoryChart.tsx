@@ -4,7 +4,7 @@ import { ChartEmptyState } from "./ChartEmptyState";
 import { loadableClass } from "../ui/Loadable";
 import { Bar, Legend, Line, ReferenceLine, XAxis, YAxis } from "recharts";
 import { useMemo } from "react";
-import { allocationBucketColor } from "../../chartColors";
+import { useNavGroupColor } from "../../useNavGroupColor";
 import { formatFlowMoney } from "../../flowsDisplay";
 import type { DisplayUnit } from "../../queries/keys";
 import { depositFlowCategoryLabel, useTranslation } from "../../i18n";
@@ -28,18 +28,14 @@ const BAR_MAX_SIZE = 22;
 
 const DEPOSIT_CHART_CATEGORIES = ["real_estate", "cash", "brokerage", "inversiones"] as const;
 
-function allocationKeyForDepositChart(cat: DepositFlowCategory): "real_estate" | "cash_eqs" | "brokerage" | "retirement" {
+/** The nav group a deposits category is drawn in the colour of. */
+function navSlugForDepositChart(cat: DepositFlowCategory): "real_estate" | "cash_eqs" | "brokerage" | "retirement" {
   if (cat === "cash") return "cash_eqs";
   if (cat === "inversiones") return "retirement";
   return cat;
 }
 
-const CATEGORY_BAR: { dataKey: DepositFlowCategory; name: string; color: string }[] =
-  DEPOSIT_CHART_CATEGORIES.map((dataKey) => ({
-    dataKey,
-    name: depositFlowCategoryLabel(dataKey),
-    color: allocationBucketColor(allocationKeyForDepositChart(dataKey)),
-  }));
+const CATEGORY_KEYS = [...DEPOSIT_CHART_CATEGORIES, "total"];
 
 export function DepositsByCategoryChart({
   title,
@@ -62,10 +58,8 @@ export function DepositsByCategoryChart({
   const compactAxis = useIsNarrowViewport();
   const densePoints = points;
 
-  const yKeys = useMemo(
-    () => [...CATEGORY_BAR.map((b) => b.dataKey), "total"],
-    []
-  );
+  const colorOf = useNavGroupColor();
+  const yKeys = CATEGORY_KEYS;
 
   const yScale = useMemo(() => {
     const { min, max } = minMaxForKeys(
@@ -102,7 +96,7 @@ export function DepositsByCategoryChart({
           // The shown payload's unit: a held payload turning into the new unit's tweens like data arriving.
           animationKey={displayUnit}
           barGroup={{
-            count: CATEGORY_BAR.length,
+            count: DEPOSIT_CHART_CATEGORIES.length,
             maxBarSize: BAR_MAX_SIZE,
             yAxisWidth: yAxisWidthForTicks(yScale.ticks, displayUnit, compactAxis),
           }}
@@ -133,12 +127,12 @@ export function DepositsByCategoryChart({
               itemSorter={null}
               {...chartLegendProps()}
             />
-            {CATEGORY_BAR.map((b) => (
+            {DEPOSIT_CHART_CATEGORIES.map((dataKey) => (
               <Bar
-                key={b.dataKey}
-                dataKey={b.dataKey}
-                name={b.name}
-                fill={b.color}
+                key={dataKey}
+                dataKey={dataKey}
+                name={depositFlowCategoryLabel(dataKey)}
+                fill={colorOf(navSlugForDepositChart(dataKey))}
                 maxBarSize={BAR_MAX_SIZE}
               />
             ))}

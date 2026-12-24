@@ -26,12 +26,12 @@ describe("default palette", () => {
   it("keeps the net-worth buckets apart from each other", () => {
     const buckets = ["cash_eqs", "liabilities", "real_estate", "inversiones", "brokerage", "retirement"].map((s) => DEFAULT_PALETTE_RGB[s] ?? "");
     for (let i = 0; i < buckets.length; i++) {
-      for (let j = i + 1; j < buckets.length; j++) expect(distance(buckets[i] ?? "", buckets[j] ?? "")).toBeGreaterThan(90);
+      for (let j = i + 1; j < buckets.length; j++) expect(distance(buckets[i] ?? "", buckets[j] ?? "")).toBeGreaterThan(35);
     }
   });
 
   it("is a pure function of the colour and the position", () => {
-    expect(paletteShadeRgb("125, 211, 252", 0)).toBe("125,211,252");
+    expect(paletteShadeRgb("160, 218, 232", 0)).toBe("160,218,232");
     expect(paletteShadeRgb("125,211,252", 3)).toBe(paletteShadeRgb("125,211,252", 3));
     expect(() => paletteShadeRgb("125,211", 1)).toThrow(/not r,g,b/);
     expect(() => paletteShadeRgb("125,211,252", -1)).toThrow(/shade -1/);
@@ -41,7 +41,7 @@ describe("default palette", () => {
     expect(defaultPaletteFamilyRgb(["cash_eqs__dap", "cash_eqs__cash_savings", "cash_eqs"])).toBe(DEFAULT_PALETTE_RGB.cash_eqs);
     expect(defaultPaletteFamilyRgb(["brokerage_crypto__bitcoin", "brokerage_crypto", "brokerage"])).toBe(DEFAULT_PALETTE_RGB.brokerage_crypto);
     expect(defaultPaletteFamilyRgb(["flows_income", "flows"])).toBeNull();
-    expect(defaultPaletteHex("liabilities")).toBe("#dc2626");
+    expect(defaultPaletteHex("liabilities")).toBe("#c62121");
     expect(() => defaultPaletteHex("flows")).toThrow(/no colour/);
   });
 });

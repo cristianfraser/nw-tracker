@@ -12,7 +12,7 @@ import { clipMonthsThenRollup, timeRangeToDays } from "../timeRange";
 import { rollupFlowsPlChartPointsByYear } from "../flowsPlAggregate";
 import { flowsPlBucketLabel, useTranslation } from "../i18n";
 import { useHeldFlowsPl } from "../queries/hooks";
-import { FLOWS_PL_BUCKET_SERIES } from "../components/flows/flowsPlBuckets";
+import { FLOWS_PL_BUCKET_NAV_SLUGS } from "../components/flows/flowsPlBuckets";
 import type { FlowsPlBucketBlock } from "../types";
 import { LoadError } from "../components/ui/LoadError";
 
@@ -21,7 +21,7 @@ import { LoadError } from "../components/ui/LoadError";
  * chart's series list in the same order) with zero totals and no accounts, so the page does not
  * grow by four tiles when it lands.
  */
-const PLACEHOLDER_BUCKETS: FlowsPlBucketBlock[] = FLOWS_PL_BUCKET_SERIES.map((b) => ({
+const PLACEHOLDER_BUCKETS: FlowsPlBucketBlock[] = FLOWS_PL_BUCKET_NAV_SLUGS.map((b) => ({
   slug: b.slug,
   group_slug: "",
   label_i18n_key: "",

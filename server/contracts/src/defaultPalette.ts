@@ -7,6 +7,10 @@
  * groups accounts hang from (`asset_groups`): a slug with no entry takes a shade of its nearest
  * ancestor's entry (`paletteShadeRgb`).
  *
+ * The roots are the author's own colours. Three of them are too dark for a line on the dark theme
+ * (under 3:1 on its surface) and are lightened in HSL, hue and saturation kept, only as far as 3:1:
+ * liabilities from 143,24,24, real estate from 91,40,189, brokerage from 36,36,191.
+ *
  * Every entry is read on the dark theme's background at 3:1 or more; Win95 draws stored colours
  * through its 16-colour mapping (client `dataColors.ts`), where the net-worth buckets land on
  * different colours. White is the totals' (`--series-total`: black on a light theme).
@@ -14,9 +18,9 @@
 export const DEFAULT_PALETTE_RGB: Readonly<Record<string, string>> = {
   net_worth: "255,255,255",
   // Light blue.
-  cash_eqs: "125,211,252",
+  cash_eqs: "160,218,232",
   // Red; the mortgage a lighter red, the cards pink.
-  liabilities: "220,38,38",
+  liabilities: "198,33,33",
   liabilities_mortgage: "248,113,113",
   liabilities__mortgage: "248,113,113",
   liabilities_credit_card: "244,114,182",
@@ -27,14 +31,14 @@ export const DEFAULT_PALETTE_RGB: Readonly<Record<string, string>> = {
   liabilities_ref_disponible: "94,234,212",
   liabilities_ref_disponible_total: "45,212,191",
   // Violet.
-  real_estate: "168,85,247",
+  real_estate: "119,69,216",
   // Amber: the hub over brokerage and retirement, and the «invested» line.
   inversiones: "245,158,11",
   // Blue; crypto its own gold.
-  brokerage: "59,130,246",
+  brokerage: "83,83,223",
   brokerage_crypto: "234,179,8",
   // Green; a country split's groups by their own colours.
-  retirement: "34,197,94",
+  retirement: "26,171,19",
   retirement_cl: "220,38,38",
   retirement_us: "37,99,235",
   retirement_us_401k: "59,130,246",
@@ -70,7 +74,7 @@ export function defaultPaletteFamilyRgb(slugs: readonly string[]): string | null
  */
 const SHADE_LIGHTNESS = [0.66, 0.8, 0.58, 0.73, 0.87, 0.62] as const;
 /** A shade stays this far in lightness from its base, so the two are told apart. */
-const SHADE_MIN_LIGHTNESS_GAP = 0.055;
+const SHADE_MIN_LIGHTNESS_GAP = 0.03;
 /** Neighbouring shades lean to either side of the base hue (degrees); each further round leans more and is quieter. */
 const SHADE_HUE_STEP = 7;
 const SHADE_ROUND_HUE_STEP = 24;

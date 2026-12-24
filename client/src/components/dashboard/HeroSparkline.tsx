@@ -1,17 +1,16 @@
 import { useMemo } from "react";
-import { allocationBucketColor } from "../../chartColors";
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { HERO_DEFAULT_WINDOW, HERO_WINDOWS, HERO_WINDOW_DAYS, nextHeroWindow, sparklinePaths } from "../../heroSparkline";
 import { useTranslation } from "../../i18n";
 import { useLiveChartValue } from "../../liveChartCadence";
 import { useHeldDashboardHeroSeries } from "../../queries/hooks";
 import { useSurfaceTab } from "../../surfaceDisplayPrefs";
+import { useNavGroupColor } from "../../useNavGroupColor";
 import { loadableClass } from "../ui/Loadable";
 import styles from "./HeroSparkline.module.css";
 
 const VIEW_W = 300;
 const VIEW_H = 40;
-const STROKE = allocationBucketColor("total_nw");
 
 /**
  * The net-worth hero's sparkline: the server's points for the chosen window (`hero-series`), drawn
@@ -21,6 +20,7 @@ const STROKE = allocationBucketColor("total_nw");
  */
 export function HeroSparkline() {
   const { t } = useTranslation();
+  const stroke = useNavGroupColor()("net_worth", "total_nw");
   const { displayUnit } = useDisplayPreferences();
   const { tab: win, setTab } = useSurfaceTab("home.hero", HERO_WINDOWS, HERO_DEFAULT_WINDOW);
   const days = HERO_WINDOW_DAYS[win];
@@ -35,7 +35,7 @@ export function HeroSparkline() {
         {paths ? (
           <>
             <path d={paths.area} className={styles.area} />
-            <path d={paths.line} className={styles.line} stroke={STROKE} />
+            <path d={paths.line} className={styles.line} stroke={stroke} />
           </>
         ) : null}
       </svg>

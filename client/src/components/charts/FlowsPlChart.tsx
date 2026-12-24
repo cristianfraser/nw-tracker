@@ -21,12 +21,12 @@ import {
 } from "./chartLayout";
 import { UNDER_SERIES_Z_INDEX } from "./chartZIndex";
 import { useIsNarrowViewport } from "../../useIsNarrowViewport";
-import { FLOWS_PL_BUCKET_SERIES, FLOWS_PL_TOTAL_COLOR } from "../flows/flowsPlBuckets";
+import { FLOWS_PL_BUCKET_NAV_SLUGS, FLOWS_PL_TOTAL_COLOR, useFlowsPlBucketSeries } from "../flows/flowsPlBuckets";
 import { CHART_TICK_LINE_STROKE, chartLegendProps, useChartTheme } from "../../chartTheme";
 
 const BAR_MAX_SIZE = 22;
 
-const PL_CHART_BUCKETS = FLOWS_PL_BUCKET_SERIES.map((b) => ({ dataKey: b.slug, color: b.color }));
+const PL_CHART_KEYS = [...FLOWS_PL_BUCKET_NAV_SLUGS.map((b) => b.slug), "total"];
 
 export function FlowsPlChart({
   title,
@@ -47,11 +47,13 @@ export function FlowsPlChart({
   useChartTheme(); // the axis gutter and tick sizes follow the theme
   const { t } = useTranslation();
   const compactAxis = useIsNarrowViewport();
+  const bucketSeries = useFlowsPlBucketSeries();
+  const buckets = useMemo(() => bucketSeries.map((b) => ({ dataKey: b.slug, color: b.color })), [bucketSeries]);
 
   const yScale = useMemo(() => {
     const { min, max } = minMaxForKeys(
       points as unknown as Record<string, string | number | null>[],
-      [...PL_CHART_BUCKETS.map((b) => b.dataKey), "total"]
+      PL_CHART_KEYS
     );
     return buildNiceYAxis(Math.min(0, min), Math.max(0, max));
   }, [points]);
@@ -83,7 +85,7 @@ export function FlowsPlChart({
           // The shown payload's unit: a held payload turning into the new unit's tweens like data arriving.
           animationKey={displayUnit}
           barGroup={{
-            count: PL_CHART_BUCKETS.length,
+            count: buckets.length,
             maxBarSize: BAR_MAX_SIZE,
             yAxisWidth: yAxisWidthForTicks(yScale.ticks, displayUnit, compactAxis),
           }}
@@ -114,7 +116,7 @@ export function FlowsPlChart({
               itemSorter={null}
               {...chartLegendProps()}
             />
-            {PL_CHART_BUCKETS.map((b) => (
+            {buckets.map((b) => (
               <Bar
                 key={b.dataKey}
                 dataKey={b.dataKey}

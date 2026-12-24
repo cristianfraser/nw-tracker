@@ -9,7 +9,7 @@ import type { FlowsPlChartPoint } from "../../types";
 import { DisclosureChevron } from "../ui/ChevronIcon";
 import { PaginatedTable, useClientPagination } from "../ui/PaginatedTable";
 import rows from "../income/IncomeRows.module.css";
-import { FLOWS_PL_BUCKET_SERIES, FLOWS_PL_TOTAL_COLOR } from "./flowsPlBuckets";
+import { FLOWS_PL_TOTAL_COLOR, useFlowsPlBucketSeries, type FlowsPlBucketSeries } from "./flowsPlBuckets";
 import styles from "./FlowPeriodRows.module.css";
 import { ZeroBar, zeroBarExtent, zeroBarSides } from "./ZeroBar";
 import { Tooltip } from "../ui/Tooltip";
@@ -17,8 +17,8 @@ import { Tooltip } from "../ui/Tooltip";
 const PAGE_SIZE = 12;
 
 /** A period's P/L by bucket around zero: gains to the right, losses to the left. */
-function barSides(row: FlowsPlChartPoint) {
-  return zeroBarSides(FLOWS_PL_BUCKET_SERIES.map((b) => ({ key: b.slug, color: b.color, value: row[b.slug] })));
+function barSides(series: FlowsPlBucketSeries, row: FlowsPlChartPoint) {
+  return zeroBarSides(series.map((b) => ({ key: b.slug, color: b.color, value: row[b.slug] })));
 }
 
 /**
@@ -43,6 +43,7 @@ export function FlowsPlPeriodList({
 }) {
   const { t } = useTranslation();
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(new Set());
+  const series = useFlowsPlBucketSeries();
 
   const periodRows = useMemo(() => {
     if (!months) return [];
@@ -62,14 +63,14 @@ export function FlowsPlPeriodList({
       return next;
     });
   const scaleOf = (list: readonly FlowsPlChartPoint[]) =>
-    Math.max(0, ...list.map((r) => zeroBarExtent(barSides(r), r.total)));
+    Math.max(0, ...list.map((r) => zeroBarExtent(barSides(series, r), r.total)));
 
   function sums(row: FlowsPlChartPoint, grain: "month" | "year"): ReactNode {
     return (
       <div className={styles.sums}>
         <div className={rows.pairs}>
           <span className={rows.pairsHead}>{t("flows.pl.groupBuckets")}</span>
-          {FLOWS_PL_BUCKET_SERIES.map((b) => (
+          {series.map((b) => (
             <Fragment key={b.slug}>
               <span>{flowsPlBucketLabel(b.slug)}</span>
               <span className={cn("mono", rows.num)}>{money(row[b.slug])}</span>
@@ -104,7 +105,7 @@ export function FlowsPlPeriodList({
         period,
         total: money(row.total),
         cumulative: money(row.cumulative_total),
-        parts: FLOWS_PL_BUCKET_SERIES.map((b) => `${flowsPlBucketLabel(b.slug)} ${money(row[b.slug])}`).join(", "),
+        parts: series.map((b) => `${flowsPlBucketLabel(b.slug)} ${money(row[b.slug])}`).join(", "),
       });
       const yearMonths =
         open && grain === "year" ? (months ?? []).filter((m) => m.as_of_date.startsWith(key)).reverse() : [];
@@ -120,14 +121,14 @@ export function FlowsPlPeriodList({
           >
             <span className={rows.mPeriod}>{period}</span>
             <ZeroBar
-              {...barSides(row)}
+              {...barSides(series, row)}
               mark={{ value: row.total, color: FLOWS_PL_TOTAL_COLOR }}
               scale={scale}
               className={rows.mBar}
             />
             <span className={cn(rows.parts, rows.mParts, rows.small)}>
               {/* Every bucket on every row, a zero included: the four amounts keep their places. */}
-              {FLOWS_PL_BUCKET_SERIES.map((b) => (
+              {series.map((b) => (
                 <Tooltip key={b.slug} focusable={false} content={flowsPlBucketLabel(b.slug)}>
                   <span className={rows.nowrap}>
                     <i className={rows.dot} style={{ background: b.color }} />
@@ -154,7 +155,7 @@ export function FlowsPlPeriodList({
                 parts={[
                   key,
                   money(row.total),
-                  ...FLOWS_PL_BUCKET_SERIES.map((b) => `${flowsPlBucketLabel(b.slug)}: ${money(row[b.slug])}`),
+                  ...series.map((b) => `${flowsPlBucketLabel(b.slug)}: ${money(row[b.slug])}`),
                   `${t("flows.pl.colCumulative")}: ${money(row.cumulative_total)}`,
                 ]}
               />
@@ -174,7 +175,7 @@ export function FlowsPlPeriodList({
       <div className={rows.frame}>
         <div data-select-list="" className={cn(rows.list, rows.months)}>{rowsOf(pageRows, granularity, scaleOf(pageRows))}</div>
         <p className={cn(rows.legend, rows.small)}>
-          {FLOWS_PL_BUCKET_SERIES.map((b) => (
+          {series.map((b) => (
             <span key={b.slug} className={rows.nowrap}>
               <i className={rows.dot} style={{ background: b.color }} />
               {flowsPlBucketLabel(b.slug)}
