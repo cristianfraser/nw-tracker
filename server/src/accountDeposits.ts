@@ -272,13 +272,14 @@ function buildMergedDepositMap(
   accountIds: number[],
   personalOnly: boolean,
   dating: EventDating = "display",
-  withTransferCounter = false
+  withTransferCounter = false,
+  everyDeposit = false
 ): Map<number, DepositInflowEventWithCounter[]> {
   const memo = historyTierMemo<string, Map<number, DepositInflowEventWithCounter[]>>("merged_deposit_maps");
-  const key = `${personalOnly}|${dating}|${withTransferCounter}|${accountIds.join(",")}`;
+  const key = `${personalOnly}|${dating}|${withTransferCounter}|${everyDeposit}|${accountIds.join(",")}`;
   let built = memo.get(key);
   if (!built) {
-    built = buildMergedDepositMapUncached(accountIds, personalOnly, dating, withTransferCounter);
+    built = buildMergedDepositMapUncached(accountIds, personalOnly, dating, withTransferCounter, everyDeposit);
     memo.set(key, built);
   }
   const out = new Map<number, DepositInflowEventWithCounter[]>();
@@ -290,10 +291,11 @@ function buildMergedDepositMapUncached(
   accountIds: number[],
   personalOnly: boolean,
   dating: EventDating,
-  withTransferCounter: boolean
+  withTransferCounter: boolean,
+  everyDeposit: boolean
 ): Map<number, DepositInflowEventWithCounter[]> {
   const requested = new Set(accountIds.filter((id) => id > 0));
-  const returnView = personalOnly && dating === "display" && !withTransferCounter;
+  const returnView = personalOnly && dating === "display" && !withTransferCounter && !everyDeposit;
   const mov = loadMovementSignedFlowEvents(accountIds, personalOnly);
   const transfers = loadTransferLegSignedFlowEvents(accountIds, personalOnly);
   const equityCap = loadEquityBrokerageCapitalSortFlows(accountIds);
@@ -394,6 +396,15 @@ export function loadMergedDisplayDepositInflowEvents(
   accountIds: number[]
 ): Map<number, DepositInflowEvent[]> {
   return buildMergedDepositMap(accountIds, true);
+}
+
+/**
+ * The same events with nothing left out: what was deposited, for the pages that list deposits. The
+ * return figures read {@link loadMergedDisplayDepositInflowEvents}, which leaves out the flows of an
+ * account that cannot be valued or costed (`valuationIncomplete.ts`) and so reads stored prices.
+ */
+export function loadEveryDisplayDepositInflowEvent(accountIds: number[]): Map<number, DepositInflowEvent[]> {
+  return buildMergedDepositMap(accountIds, true, "display", false, true);
 }
 
 /** Full external capital (state bonus included); use for audits and “Historial de aportes”. */

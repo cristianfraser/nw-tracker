@@ -67,6 +67,8 @@ beforeAll(() => {
   const insBar = db.prepare(
     `INSERT OR REPLACE INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, ?, ?, 'clp')`
   );
+  // A close on the day of the buy: the position's price history reaches its first movement (`valuationIncomplete.ts`).
+  insBar.run(TICKER, "2026-03-10", 1000);
   insBar.run(TICKER, "2026-03-19", 1000);
   insBar.run(TICKER, "2026-03-20", 1010);
   insBar.run(TICKER, "2026-03-23", 1005);

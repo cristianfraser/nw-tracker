@@ -3,7 +3,7 @@ import { PAYROLL_FUNDED_KINDS } from "./accountProfile.js";
 import { priorMonthEndYmd } from "./periodAnchorDates.js";
 import { dashboardBucketForAssetGroupSlug } from "./assetGroupTree.js";
 
-import { loadMergedDisplayDepositInflowEvents } from "./accountDeposits.js";
+import { loadEveryDisplayDepositInflowEvent } from "./accountDeposits.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { densifyMonthlyPoints, monthEndUtcYmd, monthKeyFromYmd } from "./calendarMonth.js";
 import { db } from "./db.js";
@@ -182,7 +182,7 @@ function flowsDepositsNetTotalsByAccount(
 ): Map<number, number> {
   const accounts = listDepositFlowAccounts(opts?.includeExcludedFromGroupTotals ?? false);
   const ids = accounts.map((a) => a.account_id);
-  const eventsByAccount = loadMergedDisplayDepositInflowEvents(ids);
+  const eventsByAccount = loadEveryDisplayDepositInflowEvent(ids);
   const today = chileCalendarTodayYmd();
   const currentMk = monthKeyFromYmd(today);
   const currentY = today.slice(0, 4);
@@ -231,7 +231,7 @@ export function netDepositFlowWindows(
   accountId: number,
   unit: TsUnit
 ): (startYmd: string, endYmd: string) => number {
-  const events = loadMergedDisplayDepositInflowEvents([accountId]).get(accountId) ?? [];
+  const events = loadEveryDisplayDepositInflowEvent([accountId]).get(accountId) ?? [];
   return (startYmd, endYmd) => {
     const window = [startYmd, endYmd];
     let sum = 0;
@@ -291,7 +291,7 @@ export function flowDepositRowsInUnit(
 ): FlowDepositRow[] {
   const checking = opts?.excludeCheckingAccounts ? new Set(accountIdsUnderCheckingAccounts()) : null;
   const accounts = listDepositFlowAccounts(false).filter((a) => checking == null || !checking.has(a.account_id));
-  const eventsByAccount = loadMergedDisplayDepositInflowEvents(accounts.map((a) => a.account_id));
+  const eventsByAccount = loadEveryDisplayDepositInflowEvent(accounts.map((a) => a.account_id));
   const rows: FlowDepositRow[] = [];
   for (const acc of accounts) {
     const category = depositFlowCategoryFromGroupSlug(acc.group_slug);
