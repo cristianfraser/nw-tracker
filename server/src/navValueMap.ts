@@ -19,6 +19,10 @@
  *     in its parent — so a bucket that nets negative (cash net of its card) is hidden whole,
  *     even when one of its groups is positive. The client sizes a frame's area by its visible
  *     children; the frame's value is the true one.
+ *   - The ROOT is never left out, whatever it is worth: net worth may be zero or negative (debts
+ *     above the holdings) and a database may hold nothing yet. It goes out with its true value
+ *     and whatever inside it is worth more than 0; with nothing to draw it says why (`empty`),
+ *     and the page shows that in the map's place.
  *
  * Coins: the values that go out are whole coins of the unit and add up exactly — each frame to
  * what is inside it, the bucket frames to the headline's bucket cards, the root to the net-worth
@@ -122,7 +126,15 @@ export type NavValueMapNodeDto = {
    * (the non-ETF sleeve, which has no return of its own).
    */
   holding?: NavValueMapHoldingDto | null;
+  /**
+   * The root only, when it is not worth more than 0 and nothing inside it is drawn: `no_value`,
+   * no account under it has a value; `not_positive`, it has one and nothing under it is worth
+   * more than 0. Absent on a map with something to draw.
+   */
+  empty?: NavValueMapEmptyReason;
 };
+
+type NavValueMapEmptyReason = "no_value" | "not_positive";
 
 /**
  * A node while the map is built: its value in pesos too, which decides — whatever the unit —
@@ -501,9 +513,12 @@ export function buildNavValueMap(input: NavValueMapInput): NavValueMapNodeDto {
   };
 
   const root = build(navRoot);
-  if (!root || !isVisible(root)) throw new Error(`nav value map: ${navRoot.slug} is not positive`);
+  if (!root) throw new Error(`nav value map: ${navRoot.slug} has no map node`);
   settleMapToCoins(root, unit, input.headlineBuckets ?? {});
-  return toDto(prune(root));
+  const dto = toDto(prune(root));
+  // A root not worth more than 0 is a real state (see the module doc); it says so when it leaves nothing to draw.
+  if (isVisible(root) || dto.children?.length || dto.leaf_accounts?.length) return dto;
+  return { ...dto, empty: root.basis_clp == null ? "no_value" : "not_positive" };
 }
 
 export type NavValueMapPayload = {
@@ -566,7 +581,7 @@ export function buildNavValueMapPayload(
  * basket, so the APV node is that basket's frame and they have no node of their own) gets its own
  * breakdown, its holdings sized by its own value. Same rules as {@link buildNavValueMapPayload}
  * (rows, proxies, colours, coin settling against the headline buckets); the full map is untouched.
- * Throws when the group is not worth more than 0 (the caller asks only for one that is).
+ * So is the map of a group the full one hides for being worth 0 or less: as a root it is not hidden.
  */
 export function buildNavValueMapForRoot(
   rootNode: NavTreeNodeDto,

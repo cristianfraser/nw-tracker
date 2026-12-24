@@ -358,7 +358,7 @@ export function GroupInfoPage() {
     `${portfolioGroup}|${perfPrefs.period}|${perfPrefs.range}|${positionsUnit}|${positionsBlock?.points.length ? "points" : "empty"}|${positionsProportional ? "shares" : "none"}`,
     !perfLoading
   );
-  const valueMapChart = useLiveChartValue(valueMap, `${portfolioGroup}|${valueMap.unit}|${valueMap.root ? "root" : "empty"}`, !navCtxLoading);
+  const valueMapChart = useLiveChartValue(valueMap, `${portfolioGroup}|${valueMap.unit}|${valueMap.root ? "root" : (valueMap.empty ?? "none")}`, !navCtxLoading);
   // The band draws the group's own total and its aportes only (the children are the pair's).
   const bandTotalBlock = useMemo(
     (): TimeseriesBlock => ({
@@ -612,6 +612,7 @@ export function GroupInfoPage() {
             surfaceId={`group.${portfolioGroup}.map`}
             root={valueMapChart.root}
             bounds={valueMapChart.bounds}
+            empty={valueMapChart.empty}
             unit={valueMapChart.unit}
             loading={navCtxLoading}
           />

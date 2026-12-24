@@ -167,11 +167,14 @@ paths:
 
 **Value map, «Mapa»** (`navValueMap.ts`, `treemapLayout.ts`, `ValueTreemap.tsx`)
 
-- **The server sends one tree and the page draws its own subtree;** only a group inside a proxy basket gets a map of its
-  own. Each account is in exactly one tile, and every frame adds up to the coin: buckets to their cards, the root to net
-  worth.
+- **The server sends one tree and the page draws its own subtree;** a group the tree has no node for (inside a proxy
+  basket, or hidden for being worth 0 or less) gets a map of its own. Each account is in exactly one tile, and every
+  frame adds up to the coin: buckets to their cards, the root to net worth.
 - **A node worth 0 or less is not drawn but still counts in the groups above it**, so a card debt larger than the cash
   hides the whole cash bucket. A frame's figure is its true value, though its area is sized by what is visible.
+- **The root is never hidden and never throws for its value:** net worth, or a page's own group, may be zero or a debt.
+  It draws what is worth more than 0 inside it. With nothing to draw the server says why (`empty`) and the page shows
+  that line; debts are not drawn as tiles, since the map's areas are what is held.
 - Colours are set against fixed bounds per period from the server, so they compare from day to day. Rango does not
   apply: the map has its own day, month or year.
 - During a unit switch the map keeps drawing the payload on screen; it never falls back to the composition chart.
