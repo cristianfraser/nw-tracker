@@ -287,6 +287,10 @@ paths:
   the old theme's width. A series' colour is `seriesColor(<meaning>, <own>)`, and one stored in the data (entity,
   category) goes through `entityCss` or `dataColor`, never straight into `rgb(…)`: a theme maps both, and a filled mark
   (area, bar, chip, swatch) wraps it in `dataFill`, a line or text does not.
+- **No `:has(…) *`, no `:has(…)::placeholder` and no image cursor on the root**, in any theme's rules: Chrome or Safari
+  then restyles the whole page for every text added anywhere, and Recharts adds one per axis label it measures (the
+  dashboard froze 10–20 s). Set a property at the `:has` and ask for it in `@container style()` (the hourglass in
+  `win95.css`), or write an attribute. `:has(> x) > y` costs too, `x ~ y` does not.
 - **A Diario chart never draws the monthly data.** With no daily payload on hand it shows its empty frame; never write
   `dailyBlock ?? monthlyBlock`.
 - **The chart wrappers own every animation** (`AppLineChart`, `AppComposedChart`; `stableChartInputs.ts`,

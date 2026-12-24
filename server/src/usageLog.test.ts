@@ -4,18 +4,18 @@ import express from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getAggregationCached } from "./cacheRegistry.js";
 import { usageDb } from "./usageDb.js";
+import { histogramPercentile, usageHistogramBucket } from "./usageHistogram.js";
 import { registerUsageRoutes } from "./routes/usage.js";
 import {
   flushUsageLog,
   recordUsagePageView,
   recordUsageRequest,
   resetUsageLogBufferForTest,
-  usageHistogramBucket,
   usageLogMiddleware,
   usageParamsKey,
 } from "./usageLog.js";
 import { usagePageRoute } from "./usagePagePath.js";
-import { buildUsageEndpointTrend, buildUsageReport, histogramPercentile } from "./usageReport.js";
+import { buildUsageEndpointTrend, buildUsageReport } from "./usageReport.js";
 
 function clearTables(): void {
   usageDb().prepare(`DELETE FROM usage_endpoint_hourly`).run();

@@ -112,6 +112,7 @@ export function ProductPicker({
       <Input
         className={`crfrsr-input crfrsr-input--md ${styles.input}`}
         placeholder={t("groceries.cleaning.pickerPlaceholder")}
+        data-combo-field=""
       />
       {/* A combo box's own arrow: drawn by a theme that has one (`[data-combo-button]`). */}
       <Button className={styles.arrow} data-combo-button="" />

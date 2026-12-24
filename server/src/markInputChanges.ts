@@ -86,6 +86,18 @@ const minIdStmt = db.prepare(`SELECT MIN(id) AS id FROM mark_input_changes`);
 export function changeLogHeadId(): number {
   return (maxIdStmt.get() as { id: number }).id;
 }
+
+const sequenceStmt = db.prepare(`SELECT seq FROM sqlite_sequence WHERE name = 'mark_input_changes'`);
+
+/**
+ * The last id the log ever gave out, also when its rows are gone. A process starts reading after it:
+ * the demo's restore leaves the log empty with its numbering kept, and a start at 0 would read the
+ * next write as a missed stretch and drop every cache the boot had just warmed.
+ */
+export function changeLogStartId(): number {
+  return (sequenceStmt.get() as { seq: number } | undefined)?.seq ?? 0;
+}
+
 const pendingStmt = db.prepare(
   `SELECT id, source, account_id, raw_date, kind FROM mark_input_changes WHERE id > ? ORDER BY id`
 );
@@ -113,7 +125,7 @@ function applyChangeLogInner(today: string, inTransaction: boolean): ChangeLogSu
   if (lastAppliedId == null) {
     // First use in this process: nothing is cached yet, nothing to drop. Never inside a
     // transaction, whose uncommitted rows a rollback can take back.
-    if (!inTransaction) lastAppliedId = maxId;
+    if (!inTransaction) lastAppliedId = changeLogStartId();
     return null;
   }
   const appliedThrough = inTransaction ? Math.max(lastAppliedId, txAppliedThrough ?? lastAppliedId) : lastAppliedId;

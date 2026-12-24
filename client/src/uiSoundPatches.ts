@@ -11,8 +11,6 @@ export type Voice = {
   /** Attack, decay, sustain (a level, 0–1) and release; times in seconds. */
   env: readonly [attack: number, decay: number, sustain: number, release: number];
   notes: readonly Note[];
-  /** 2-operator FM: the modulator's frequency as a ratio of the note's, its depth, and the seconds the depth takes to fall (the whole note when unset). */
-  fm?: readonly [ratio: number, index: number, depthDecay?: number];
   /** Peak of this voice (1 when unset). */
   level?: number;
 };
@@ -28,18 +26,9 @@ export type Patch = {
   lowpass?: number;
   /** A highpass over the whole patch, in Hz. */
   highpass?: number;
-  /** A short feedback delay, drawn into the buffer. */
-  room?: readonly [delay: number, feedback: number, wet: number, lowpassHz: number];
   /** Random detune and level of each play, so a sound heard often is not heard the same (cents, dB). */
   vary?: readonly [cents: number, db: number];
 };
-
-/** How long the room rings after the last sound: until it is 30 dB down. */
-function roomTail({ room }: Patch): number {
-  if (!room) return 0;
-  const [delay, feedback] = room;
-  return delay * (1 + Math.ceil(Math.log(0.03) / Math.log(Math.max(feedback, 0.01))));
-}
 
 /** Seconds from the first sample to the last. */
 export function patchDuration(p: Patch): number {
@@ -49,7 +38,7 @@ export function patchDuration(p: Patch): number {
     for (const [, at, length] of v.notes) end = Math.max(end, at + Math.max(length, attack + Math.min(decay, Math.max(length - attack, 0.001))) + release + 0.005);
   }
   for (const [at, length] of p.noise ?? []) end = Math.max(end, at + length);
-  return end + roomTail(p);
+  return end;
 }
 
 /**
@@ -201,25 +190,6 @@ export const PATCHES = {
       [0.172, 0.04, "bandpass", 2040, 7, 0.42, 0.002],
     ],
   },
-  /** «Wake up» (theme A). */
-  theme: {
-    gain: 0.106,
-    room: [0.047, 0.32, 0.22, 5000],
-    voices: [
-      { wave: "sine", env: [0.0015, 0.4, 0.001, 0.09], notes: [[74, 0, 0.2], [81, 0.1, 0.2], [83, 0.2, 0.22], [88, 0.38, 0.24]], fm: [1, 1.2, 0.09] },
-      { wave: "sine", env: [0.0015, 0.55, 0.001, 0.12], notes: [[81, 0.6, 0.45], [88, 0.6, 0.45]], fm: [2, 0.6, 0.15] },
-      { wave: "sine", env: [0.02, 0.55, 0.001, 0.12], notes: [[74, 0.6, 0.45]], level: 0.6 },
-      { wave: "sine", env: [0.0015, 0.25, 0.001, 0.012], notes: [[93, 0.62, 0.25]], fm: [3, 0.6, 0.05], level: 0.16 },
-    ],
-    noise: [
-      [0, 0.004, "bandpass", 4200, 1.4, 0.15, 0.0005],
-      [0.1, 0.004, "bandpass", 4200, 1.4, 0.15, 0.0005],
-      [0.2, 0.004, "bandpass", 4200, 1.4, 0.15, 0.0005],
-      [0.38, 0.004, "bandpass", 4200, 1.4, 0.15, 0.0005],
-    ],
-    highpass: 220,
-    lowpass: 10000,
-  },
   /** «One burst, dark» (rows NLd). */
   rows: {
     gain: 0.706,
@@ -363,8 +333,7 @@ export type UiSoundEvent =
   | "delete"
   | "error"
   | "notification"
-  | "rows-arrived"
-  | "theme-on";
+  | "rows-arrived";
 
 export const SCHEME_PATCHES: Record<Exclude<UiSoundScheme, "none">, Record<UiSoundEvent, PatchName>> = {
   win95: {
@@ -384,6 +353,5 @@ export const SCHEME_PATCHES: Record<Exclude<UiSoundScheme, "none">, Record<UiSou
     error: "error",
     notification: "notify",
     "rows-arrived": "rows",
-    "theme-on": "theme",
   },
 };

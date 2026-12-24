@@ -1,6 +1,6 @@
 /** Home dashboard bundles, valuation timeseries, group tables/flows/performance. Split verbatim from index.ts; paths unchanged. */
 import express from "express";
-import { cacheKeyDailyOverview, cacheKeyDashboardAccountRows, cacheKeyGroupResponse } from "../cacheFamilies.js";
+import { cacheKeyDailyOverview, cacheKeyDashboardAccountRows, cacheKeyDashboardNav, cacheKeyGroupResponse } from "../cacheFamilies.js";
 import { cacheKeyFlowsOverview } from "../flowsOverview.js";
 import { buildRequestInputsUnlessCached, HOME_GROUP_SLUG } from "../requestInputs.js";
 import { isResolvablePortfolioGroupSlug } from "../portfolioGroupTree.js";
@@ -69,6 +69,8 @@ app.get("/api/dashboard/nav-context", async (req, res) => {
     res.status(400).json({ error: "root (the page's nav node slug) is required" });
     return;
   }
+  // Whatever page it is, its cards are cut from the whole tree's: every account row, as on the home page.
+  await buildRequestInputsUnlessCached(cacheKeyDashboardNav(`nav_snapshot|${unit}`), ["daily", "rows", "pct"], unit);
   res.json(await buildDashboardNavContext(unit, root));
 });
 

@@ -20,6 +20,7 @@ import {
 import { DASHBOARD_ALIAS_PATH } from "../dashboardPath";
 import { dashboardPreviewEndTile } from "../dashboardLayout";
 import { useLayoutTier, type LayoutTier } from "../useIsNarrowViewport";
+import { tapPress } from "../tapPress";
 import { skipNextScrollRestore } from "../useScrollMemory";
 import { DEMO_REPO_URL } from "../components/layout/DemoTour";
 import { AboutArchitecture } from "../components/demo/AboutArchitecture";
@@ -122,7 +123,8 @@ function usePreviewHeight(frameRef: RefObject<HTMLDivElement | null>, tier: Layo
     const measure = () => {
       watch('[data-tile="strip"]');
       const tile = watch(`[data-tile="${dashboardPreviewEndTile(tier)}"]`);
-      if (!tile) return;
+      // No box: not mounted yet, or the preview is out for a theme switch's first frame.
+      if (!tile || tile.offsetParent === null) return;
       setHeight(layoutTop(tile) + tile.offsetHeight - layoutTop(frame) + PREVIEW_BOTTOM_GAP_PX);
     };
     // From an observer the height is committed at once: left to React's own scheduling it lands a
@@ -492,7 +494,7 @@ export function DemoHomePage() {
             <footer>{AUTHOR_NAME}</footer>
           </blockquote>
           <div className={styles.ctaRow}>
-            <Link to={DASHBOARD_ALIAS_PATH} className={styles.cta}>
+            <Link to={DASHBOARD_ALIAS_PATH} className={styles.cta} {...tapPress}>
               {t("demo.about.openDashboard")}
               <i aria-hidden="true" data-arrow="">→</i>
             </Link>

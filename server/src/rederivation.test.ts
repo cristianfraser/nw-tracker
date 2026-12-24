@@ -29,6 +29,22 @@ describe("withoutChurn", () => {
     expect(db.inTransaction).toBe(false);
   });
 
+  it("a throw of one that reads its own writes is the error that comes out, outside a transaction too", () => {
+    expect(() =>
+      withoutChurn(
+        [TABLE],
+        ["created_at"],
+        () => {
+          db.exec(`DELETE FROM ${TABLE}`);
+          throw new Error("vitest: the rebuild broke");
+        },
+        { readsOwnWrites: true }
+      )
+    ).toThrow("vitest: the rebuild broke");
+    expect(rows()).toEqual([1, 2, 3]);
+    expect(db.inTransaction).toBe(false);
+  });
+
   it("inside a transaction a throw undoes only the re-derivation", () => {
     db.transaction(() => {
       db.exec(`INSERT INTO ${TABLE} (n) VALUES (4)`);

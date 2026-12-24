@@ -109,9 +109,11 @@
   transition-duration: 0.15s, 0.15s !important;
 }
 
-/* pointer-reading: an excerpt of the other theme, hover and all. */
-:root [data-theme-scope="default"][data-theme-scope] > button[data-theme-invite="about"]:hover {
-  border-color: var(--muted);
+@media (hover: hover) and (pointer: fine) {
+  /* pointer-reading: an excerpt of the other theme, hover and all. */
+  :root [data-theme-scope="default"][data-theme-scope] > button[data-theme-invite="about"]:hover {
+    border-color: var(--muted);
+  }
 }
 
 /* The page theme marks a clicked control too: Modern draws nothing there. */
@@ -138,9 +140,11 @@
   transition-duration: 0.12s !important;
 }
 
-/* pointer-reading: an excerpt of the other theme, hover and all. */
-:root [data-theme-scope="default"][data-theme-scope] > button[data-theme-invite="tour"]:hover {
-  background: #e8edf4;
+@media (hover: hover) and (pointer: fine) {
+  /* pointer-reading: an excerpt of the other theme, hover and all. */
+  :root [data-theme-scope="default"][data-theme-scope] > button[data-theme-invite="tour"]:hover {
+    background: #e8edf4;
+  }
 }
 
 /* On the light card its white ring would not show. */

@@ -156,22 +156,10 @@
     inset 0 1px 0 rgb(255 255 255 / 60%);
 }
 
-.cta:hover {
-  background: #fff;
-  color: var(--bg);
-  text-decoration: none;
-}
-
 .ghost {
   border: 1px solid var(--about-line-strong);
   background: var(--about-fill);
   color: var(--about-text-2);
-}
-
-.ghost:hover {
-  background: var(--about-fill-hover);
-  color: var(--text);
-  text-decoration: none;
 }
 
 .cta i,
@@ -180,8 +168,28 @@
   transition: transform 0.15s ease;
 }
 
-.cta:hover i {
-  transform: translateX(2px);
+/* A tapped link is hovered too, and the app's links are underlined then. */
+.cta:hover,
+.ghost:hover {
+  text-decoration: none;
+}
+
+/* Only where a pointer can rest: iOS gives a tap the hover first, and a look that changes with it can
+   make it keep the hover and drop the click. */
+@media (hover: hover) and (pointer: fine) {
+  .cta:hover {
+    background: #fff;
+    color: var(--bg);
+  }
+
+  .ghost:hover {
+    background: var(--about-fill-hover);
+    color: var(--text);
+  }
+
+  .cta:hover i {
+    transform: translateX(2px);
+  }
 }
 
 /* The offer of the other theme: a quiet button on its own line. */
@@ -574,8 +582,10 @@
     background: var(--text);
   }
 
-  .cta:hover {
-    background: none;
+  @media (hover: hover) and (pointer: fine) {
+    .cta:hover {
+      background: none;
+    }
   }
 
   .ghost {
@@ -584,6 +594,13 @@
 
   .how {
     margin-top: var(--space-7);
+  }
+
+  /* A theme switch (`data-theme-switching`, themePreference.ts) paints the text first and the preview
+     after: the dashboard behind it is most of the page's elements, and restyling it in the same frame
+     kept a tap on the switch unanswered for about a second. */
+  :global([data-theme-switching]) .modeAbout .frame {
+    display: none;
   }
 
   .modeAbout .pin,

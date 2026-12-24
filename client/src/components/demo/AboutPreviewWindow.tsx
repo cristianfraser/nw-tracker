@@ -10,6 +10,14 @@ import styles from "./AboutPreviewWindow.module.css";
 /** How long after its document loaded a preview that never reports ready is shown as it is. */
 const SHOW_ANYWAY_MS = 8000;
 
+/**
+ * How much of the window's field must be on screen before its dashboard loads. The frame is a second
+ * copy of the app on this page's own thread: while it starts, up to a second, a tap waits, and iOS drops
+ * one that waited too long. Beside the text the field is whole on screen, so it loads at once; under it,
+ * on a phone, only its top edge shows beside the page's buttons, and it loads when scrolled to.
+ */
+const LOAD_AT_VISIBLE_RATIO = 0.4;
+
 /** The title bar's glyphs on a 9×9 grid. */
 const MINIMIZE_GLYPH = "M1 7h6v2H1z";
 const MAXIMIZE_GLYPH = "M0 0h9v9H0zM1 2v6h7V2z";
@@ -37,7 +45,21 @@ function DeadTitleButton({ d }: { d: string }) {
 export function AboutPreviewWindow() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const fieldRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const [wanted, setWanted] = useState(false);
+  useEffect(() => {
+    const field = fieldRef.current;
+    if (!field || wanted) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.intersectionRatio >= LOAD_AT_VISIBLE_RATIO)) setWanted(true);
+      },
+      { threshold: LOAD_AT_VISIBLE_RATIO }
+    );
+    io.observe(field);
+    return () => io.disconnect();
+  }, [wanted]);
   // The field stands empty until the framed dashboard has its numbers.
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -76,15 +98,17 @@ export function AboutPreviewWindow() {
           <DeadTitleButton d={CLOSE_GLYPH} />
         </span>
       </div>
-      <div className={cn(styles.field, !ready && styles.loading)}>
-        <iframe
-          ref={frameRef}
-          className={cn(styles.frame, !ready && styles.pending)}
-          name={ABOUT_PREVIEW_FRAME_NAME}
-          src={DASHBOARD_ALIAS_PATH}
-          title={t("demo.about.previewFrame")}
-          onLoad={() => setLoaded(true)}
-        />
+      <div ref={fieldRef} className={cn(styles.field, !ready && styles.loading)}>
+        {wanted ? (
+          <iframe
+            ref={frameRef}
+            className={cn(styles.frame, !ready && styles.pending)}
+            name={ABOUT_PREVIEW_FRAME_NAME}
+            src={DASHBOARD_ALIAS_PATH}
+            title={t("demo.about.previewFrame")}
+            onLoad={() => setLoaded(true)}
+          />
+        ) : null}
       </div>
     </section>
   );

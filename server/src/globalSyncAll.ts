@@ -1,5 +1,5 @@
 import { assertValuationCurrency } from "./valuationValue.js";
-import { syncFxPairsFromYahoo } from "./fxPairsSync.js";
+import { fetchFxPairsSync } from "./fxPairsSync.js";
 import { invalidateMarketDataAggregations } from "./cacheRegistry.js";
 /**
  * Orchestrates external syncs with Chile-time rules:
@@ -47,7 +47,16 @@ import {
   staleSyncSources,
   type GlobalSyncSource,
 } from "./globalSyncStale.js";
-import { recordSyncSourceAttempt, runSyncStepIfStale, syncErrorMessage, takeSyncStepOutcomes } from "./globalSyncStep.js";
+import {
+  prepareSyncStepIfStale,
+  recordSyncSourceAttempt,
+  runSyncStepIfStale,
+  syncErrorMessage,
+  takeSyncStepOutcomes,
+  writePreparedSyncSteps,
+  type PreparedSyncStep,
+  type SyncStepWrite,
+} from "./globalSyncStep.js";
 import { recordSyncSourceOutcomes, SYNC_ALL_LABEL, SYNC_ALL_SOURCE, type SyncSourceOutcome } from "./syncSourceFailures.js";
 import { raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { CMF_RN_CROSS_CHECK_MAX_GAP_DAYS, syncCmfRnPortfolio } from "./cmfRnPortfolioSync.js";
@@ -84,7 +93,7 @@ import { afpUnoOfficialSyncRunner } from "./afpUnoOfficialSync.js";
 import { latestFundUnitRowOnOrBefore, upsertAfpSpotValuationWithExplicitPx } from "./afpUnoValuation.js";
 import { liveAfpUnoAccountId } from "./afpAccounts.js";
 import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
-import { syncAfcCicFromSp } from "./afcCicSeries.js";
+import { fetchAfcCicFromSp } from "./afcCicSeries.js";
 import {
   fetchFintualGoalsRaw,
   getValidFintualSession,
@@ -171,14 +180,14 @@ import {
   equityNyseEodSettledSessionYmd,
   cryptoEodChangeLogDates,
   cryptoEodDueUtcYmd,
-  syncCryptoEodFromCoinGecko,
-  syncStocksNyseFromYahoo,
-  syncStocksMarketFromYahoo,
+  fetchCryptoEodSync,
+  fetchStocksNyseSync,
+  fetchStocksMarketSync,
   describeEquityNyseEodSyncNote,
   type EquityEodSyncResult,
 } from "./equityEodSync.js";
 import {
-  syncYahooFxUsdFromYahoo,
+  fetchYahooFxUsdSync,
   yahooFxUsdCaughtUp,
   yahooFxUsdSyncDue,
   isYahooFxUsdStale,
@@ -297,60 +306,63 @@ function maxEurDateAfterUpsert(cl: ChileWallClock): string | null {
  * stores every AFP's official fund A values, re-derives UNO's display rows and stamps today's
  * AFP valuation at the value shown today. A restated value is replaced and noted.
  */
-async function runAfpUno(
+async function fetchAfpUno(
   cl: ReturnType<typeof chileWallClockNow>,
   state: GlobalSyncStateFile,
   changes: SyncFieldChange[],
   notes: SyncStepNote[]
-): Promise<void> {
+): Promise<SyncStepWrite> {
   const row = { id: liveAfpUnoAccountId() };
-  const before = latestFundUnitRowOnOrBefore(AFP_UNO_CUOTA_SERIES_KEY, cl.ymd);
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), 60_000);
-  let r;
+  let write;
   try {
-    r = await afpUnoOfficialSyncRunner()({ cl, dryRun: syncDryRun, signal: ac.signal });
+    write = await afpUnoOfficialSyncRunner()({ cl, dryRun: syncDryRun, signal: ac.signal });
   } finally {
     clearTimeout(t);
   }
-  if (!syncDryRun) {
-    state.afpUnoLastCheckedAt = new Date().toISOString();
-    if (r.published_ymd) state.afpUnoLastPublishedYmd = r.published_ymd;
-  }
-  for (const x of r.official_restated) {
-    notes.push({ step: "AFP UNO", message: `official ${x.day} restated: ${formatSyncClose(x.previous)} → ${formatSyncClose(x.next)}` });
-  }
-  for (const x of r.display_restated) {
-    notes.push({ step: "AFP UNO", message: `shown ${x.day} restated: ${formatSyncClose(x.previous)} → ${formatSyncClose(x.next)}` });
-  }
-  const shown = r.latest_display ?? before;
-  if (!shown) throw new Error("sync: AFP UNO — no valor cuota shown on or before today");
-  const prevVal = db
-    .prepare(`SELECT value AS value_clp, currency FROM valuations WHERE account_id = ? AND as_of_date = ?`)
-    .get(row.id, cl.ymd) as { value_clp: number; currency: string } | undefined;
-  if (prevVal) assertValuationCurrency(prevVal.currency, "clp", "globalSyncAll afp valuation");
-  const marked = upsertAfpSpotValuationWithExplicitPx({
-    accountId: row.id,
-    asOfYmd: cl.ymd,
-    px: shown.unit_value,
-    dryRun: syncDryRun,
-  });
-  const prevRounded = prevVal?.value_clp != null ? Math.round(prevVal.value_clp) : null;
-  const nextRounded = marked?.value_clp != null ? Math.round(marked.value_clp) : null;
-  if (nextRounded != null && (prevRounded == null || Math.abs(prevRounded - nextRounded) > 1)) {
-    const prior = priorAccountValuation(row.id, cl.ymd);
-    changes.push({
-      group: "afp",
-      label: "AFP UNO",
-      oldValue: prior != null ? formatSyncClp(Math.round(prior.value_clp)) : "—",
-      newValue: formatSyncClp(nextRounded),
-      oldDate: prior?.as_of_date ?? null,
-      newDate: cl.ymd,
+  return () => {
+    const before = latestFundUnitRowOnOrBefore(AFP_UNO_CUOTA_SERIES_KEY, cl.ymd);
+    const r = write();
+    if (!syncDryRun) {
+      state.afpUnoLastCheckedAt = new Date().toISOString();
+      if (r.published_ymd) state.afpUnoLastPublishedYmd = r.published_ymd;
+    }
+    for (const x of r.official_restated) {
+      notes.push({ step: "AFP UNO", message: `official ${x.day} restated: ${formatSyncClose(x.previous)} → ${formatSyncClose(x.next)}` });
+    }
+    for (const x of r.display_restated) {
+      notes.push({ step: "AFP UNO", message: `shown ${x.day} restated: ${formatSyncClose(x.previous)} → ${formatSyncClose(x.next)}` });
+    }
+    const shown = r.latest_display ?? before;
+    if (!shown) throw new Error("sync: AFP UNO — no valor cuota shown on or before today");
+    const prevVal = db
+      .prepare(`SELECT value AS value_clp, currency FROM valuations WHERE account_id = ? AND as_of_date = ?`)
+      .get(row.id, cl.ymd) as { value_clp: number; currency: string } | undefined;
+    if (prevVal) assertValuationCurrency(prevVal.currency, "clp", "globalSyncAll afp valuation");
+    const marked = upsertAfpSpotValuationWithExplicitPx({
+      accountId: row.id,
+      asOfYmd: cl.ymd,
+      px: shown.unit_value,
+      dryRun: syncDryRun,
     });
-  }
-  console.log(
-    `sync: AFP UNO — years=[${r.years.join(", ")}] published=${r.published_ymd ?? "—"} shown=${shown.unit_value} display_written=${r.display_written} (${syncDryRun ? "dry-run" : "ok"})`
-  );
+    const prevRounded = prevVal?.value_clp != null ? Math.round(prevVal.value_clp) : null;
+    const nextRounded = marked?.value_clp != null ? Math.round(marked.value_clp) : null;
+    if (nextRounded != null && (prevRounded == null || Math.abs(prevRounded - nextRounded) > 1)) {
+      const prior = priorAccountValuation(row.id, cl.ymd);
+      changes.push({
+        group: "afp",
+        label: "AFP UNO",
+        oldValue: prior != null ? formatSyncClp(Math.round(prior.value_clp)) : "—",
+        newValue: formatSyncClp(nextRounded),
+        oldDate: prior?.as_of_date ?? null,
+        newDate: cl.ymd,
+      });
+    }
+    console.log(
+      `sync: AFP UNO — years=[${r.years.join(", ")}] published=${r.published_ymd ?? "—"} shown=${shown.unit_value} display_written=${r.display_written} (${syncDryRun ? "dry-run" : "ok"})`
+    );
+  };
 }
 
 /** Every series' stored value on a day, as one comparable string. */
@@ -763,97 +775,108 @@ async function runSbifUsd(
  * missing) and upserts; a stored value the SP now prints differently is replaced and noted.
  * No account row is written — AFC accounts value live as Σ cuotas × the series.
  */
-async function runAfcCic(
+async function fetchAfcCic(
   cl: ReturnType<typeof chileWallClockNow>,
   state: GlobalSyncStateFile,
   changes: SyncFieldChange[],
   notes: SyncStepNote[]
-): Promise<void> {
+): Promise<SyncStepWrite> {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), 45_000);
-  let r;
+  let write;
   try {
-    r = await syncAfcCicFromSp({ cl, dryRun: syncDryRun, signal: ac.signal });
+    write = await fetchAfcCicFromSp({ cl, dryRun: syncDryRun, signal: ac.signal });
   } finally {
     clearTimeout(t);
   }
-  if (!syncDryRun) {
-    state.afcCicLastCheckedAt = new Date().toISOString();
-    if (r.published_ymd) state.afcCicLastPublishedYmd = r.published_ymd;
-    else delete state.afcCicLastPublishedYmd;
-  }
-  const before = r.latest_before;
-  const after = r.latest_after;
-  if (after && (before == null || after.day !== before.day || Math.abs(after.unit_value - before.unit_value) > 0.00005)) {
-    changes.push({
-      group: "afc",
-      label: "AFC CIC valor cuota",
-      oldValue: before ? formatSyncClose(before.unit_value) : "—",
-      newValue: formatSyncClose(after.unit_value),
-      oldDate: before?.day ?? null,
-      newDate: after.day,
-    });
-  }
-  for (const x of r.restated) {
-    notes.push({
-      step: "AFC CIC",
-      message: `restated ${x.day}: ${formatSyncClose(x.previous)} → ${formatSyncClose(x.next)}`,
-    });
-  }
-  console.log(
-    `sync: AFC CIC — years=[${r.years.join(", ")}] inserted=${r.inserted} updated=${r.updated} unchanged=${r.unchanged} latest=${after?.day ?? "—"} (${syncDryRun ? "dry-run" : "ok"})`
-  );
+  return () => {
+    const r = write();
+    if (!syncDryRun) {
+      state.afcCicLastCheckedAt = new Date().toISOString();
+      if (r.published_ymd) state.afcCicLastPublishedYmd = r.published_ymd;
+      else delete state.afcCicLastPublishedYmd;
+    }
+    const before = r.latest_before;
+    const after = r.latest_after;
+    if (after && (before == null || after.day !== before.day || Math.abs(after.unit_value - before.unit_value) > 0.00005)) {
+      changes.push({
+        group: "afc",
+        label: "AFC CIC valor cuota",
+        oldValue: before ? formatSyncClose(before.unit_value) : "—",
+        newValue: formatSyncClose(after.unit_value),
+        oldDate: before?.day ?? null,
+        newDate: after.day,
+      });
+    }
+    for (const x of r.restated) {
+      notes.push({
+        step: "AFC CIC",
+        message: `restated ${x.day}: ${formatSyncClose(x.previous)} → ${formatSyncClose(x.next)}`,
+      });
+    }
+    console.log(
+      `sync: AFC CIC — years=[${r.years.join(", ")}] inserted=${r.inserted} updated=${r.updated} unchanged=${r.unchanged} latest=${after?.day ?? "—"} (${syncDryRun ? "dry-run" : "ok"})`
+    );
+  };
 }
 
-async function runFxPairs(notes: SyncStepNote[]): Promise<void> {
-  const result = await syncFxPairsFromYahoo({ dryRun: syncDryRun });
-  for (const p of result.pairs) {
-    notes.push({ step: `Yahoo ${p.code.toUpperCase()}`, message: `ok — ${p.inserted} row(s) inserted into fx_rates (write-once); latest ${p.latest ?? "—"}` });
-  }
+async function fetchFxPairs(notes: SyncStepNote[]): Promise<SyncStepWrite> {
+  const write = await fetchFxPairsSync({ dryRun: syncDryRun });
+  return () => {
+    const result = write();
+    for (const p of result.pairs) {
+      notes.push({ step: `Yahoo ${p.code.toUpperCase()}`, message: `ok — ${p.inserted} row(s) inserted into fx_rates (write-once); latest ${p.latest ?? "—"}` });
+    }
+    // The pairs that did not fail are kept.
+    return result.failure ?? undefined;
+  };
 }
 
-async function runYahooFxUsd(
+async function fetchYahooFxUsd(
   state: GlobalSyncStateFile,
   changes: SyncFieldChange[],
   notes: SyncStepNote[]
-): Promise<void> {
+): Promise<SyncStepWrite | null> {
   const now = new Date();
   if (!FORCE && !isYahooFxUsdStale({ force: false, now })) {
     console.log("sync: Yahoo USD/CLP — skip (fx day close already in fx_daily).");
     notes.push({ step: "Yahoo USD/CLP", message: "skip — fx day close already in fx_daily" });
-    return;
+    return null;
   }
   const due = yahooFxUsdSyncDue(now);
-  const beforeDate = maxFxDateOnOrBefore(due);
-  const prevRate = beforeDate != null ? fxClpPerUsdAt(beforeDate) ?? fxClpPerUsdOnOrBefore(beforeDate) : null;
+  const write = await fetchYahooFxUsdSync({ dryRun: syncDryRun, now });
+  return () => {
+    const beforeDate = maxFxDateOnOrBefore(due);
+    const prevRate = beforeDate != null ? fxClpPerUsdAt(beforeDate) ?? fxClpPerUsdOnOrBefore(beforeDate) : null;
 
-  const result = await syncYahooFxUsdFromYahoo({ dryRun: syncDryRun, now });
-  if (result.skipped) {
-    console.log(`sync: Yahoo USD/CLP — skip (${result.skipped})`);
-    notes.push({ step: "Yahoo USD/CLP", message: `skip (${result.skipped})` });
-    return;
-  }
-  console.log(
-    `sync: Yahoo USD/CLP — ${result.rows} row(s)${result.used_meta_quote ? " (due day from chart quote)" : ""} (${syncDryRun ? "dry-run" : "ok"})`
-  );
-  notes.push({
-    step: "Yahoo USD/CLP",
-    message: `ok — ${result.rows} row(s) inserted into fx_daily (write-once); latest on or before today: ${maxFxDateAfterUpsert(chileWallClockNow()) ?? "—"}`,
-  });
-
-  if (result.rows > 0 && yahooFxUsdCaughtUp(due)) {
-    const newRate = fxClpPerUsdAt(due) ?? fxClpPerUsdOnOrBefore(due);
-    if (newRate != null && (prevRate == null || Math.abs(prevRate - newRate) > 1e-6)) {
-      changes.push({
-        group: "yahoo_fx_usd",
-        label: "Yahoo USD/CLP",
-        oldValue: prevRate != null ? formatSyncFxRate(prevRate) : "—",
-        newValue: formatSyncFxRate(newRate),
-        oldDate: beforeDate,
-        newDate: due,
-      });
+    const result = write();
+    if (result.skipped) {
+      console.log(`sync: Yahoo USD/CLP — skip (${result.skipped})`);
+      notes.push({ step: "Yahoo USD/CLP", message: `skip (${result.skipped})` });
+      return;
     }
-  }
+    console.log(
+      `sync: Yahoo USD/CLP — ${result.rows} row(s)${result.used_meta_quote ? " (due day from chart quote)" : ""} (${syncDryRun ? "dry-run" : "ok"})`
+    );
+    notes.push({
+      step: "Yahoo USD/CLP",
+      message: `ok — ${result.rows} row(s) inserted into fx_daily (write-once); latest on or before today: ${maxFxDateAfterUpsert(chileWallClockNow()) ?? "—"}`,
+    });
+
+    if (result.rows > 0 && yahooFxUsdCaughtUp(due)) {
+      const newRate = fxClpPerUsdAt(due) ?? fxClpPerUsdOnOrBefore(due);
+      if (newRate != null && (prevRate == null || Math.abs(prevRate - newRate) > 1e-6)) {
+        changes.push({
+          group: "yahoo_fx_usd",
+          label: "Yahoo USD/CLP",
+          oldValue: prevRate != null ? formatSyncFxRate(prevRate) : "—",
+          newValue: formatSyncFxRate(newRate),
+          oldDate: beforeDate,
+          newDate: due,
+        });
+      }
+    }
+  };
 }
 
 /** [SBIF euro observado](https://api.sbif.cl/documentacion/Euro.html) — `euro/posteriores/.../dias/...` */
@@ -960,68 +983,77 @@ function snapshotEodBefore(tickers: readonly string[]): Map<string, { trade_date
   return m;
 }
 
-async function runStocksNyse(
+async function fetchStocksNyse(
   state: GlobalSyncStateFile,
   changes: SyncFieldChange[],
   notes: SyncStepNote[]
-): Promise<void> {
+): Promise<SyncStepWrite | null> {
   const now = new Date();
   if (!FORCE && !isStocksNyseStale(state, { force: false, now })) {
     console.log("sync: NYSE stocks — skip (session EOD already in DB).");
-    return;
+    return null;
   }
   const stockTickers = listWatchlistNyseTickersForEodSync();
-  const eodBefore = snapshotEodBefore(stockTickers);
-  const results = await syncStocksNyseFromYahoo({ dryRun: syncDryRun, now });
-  applyEquityEodResultsToChanges(results, eodBefore, changes, "stocks_nyse", "NYSE stocks", { notes });
-  if (!syncDryRun) {
-    const nyseYmd = equityEodNyseStateYmd(now);
-    if (nyseYmd) state.equityEodLastNySessionYmd = nyseYmd;
-    const settled = equityNyseEodSettledSessionYmd(results, now);
-    if (settled != null && (state.equityEodNySettledSessionYmd ?? "") < settled) state.equityEodNySettledSessionYmd = settled;
-    state.equityEodNyLastCheckedAt = now.toISOString();
-  }
+  const write = await fetchStocksNyseSync({ dryRun: syncDryRun, now });
+  return () => {
+    const eodBefore = snapshotEodBefore(stockTickers);
+    const results = write();
+    applyEquityEodResultsToChanges(results, eodBefore, changes, "stocks_nyse", "NYSE stocks", { notes });
+    if (!syncDryRun) {
+      const nyseYmd = equityEodNyseStateYmd(now);
+      if (nyseYmd) state.equityEodLastNySessionYmd = nyseYmd;
+      const settled = equityNyseEodSettledSessionYmd(results, now);
+      if (settled != null && (state.equityEodNySettledSessionYmd ?? "") < settled) state.equityEodNySettledSessionYmd = settled;
+      state.equityEodNyLastCheckedAt = now.toISOString();
+    }
+  };
 }
 
-async function runStocksMarket(
+async function fetchStocksMarket(
   source: MarketEodSource,
   market: MarketId,
   label: string,
   changes: SyncFieldChange[],
   notes: SyncStepNote[]
-): Promise<void> {
+): Promise<SyncStepWrite | null> {
   const now = new Date();
   if (!FORCE && !isStocksMarketStale(market, { force: false, now })) {
     console.log(`sync: ${label} — skip (session EOD already in DB).`);
-    return;
+    return null;
   }
   const tickers = listWatchlistMarketTickersForEodSync(market);
-  const eodBefore = snapshotEodBefore(tickers);
-  const results = await syncStocksMarketFromYahoo(market, { dryRun: syncDryRun, now });
-  applyEquityEodResultsToChanges(results, eodBefore, changes, source, label, { notes });
+  const write = await fetchStocksMarketSync(market, { dryRun: syncDryRun, now });
+  return () => {
+    const eodBefore = snapshotEodBefore(tickers);
+    const results = write();
+    applyEquityEodResultsToChanges(results, eodBefore, changes, source, label, { notes });
+  };
 }
 
-async function runCryptoEod(
+async function fetchCryptoEod(
   cl: ReturnType<typeof chileWallClockNow>,
   state: GlobalSyncStateFile,
   changes: SyncFieldChange[]
-): Promise<void> {
+): Promise<SyncStepWrite | null> {
   const now = new Date();
   if (!FORCE && !isCryptoEodStale(cl, state, { force: false, now })) {
     console.log("sync: crypto EOD — skip (not stale).");
-    return;
+    return null;
   }
   const dueUtc = cryptoEodDueUtcYmd(cl, now);
   if (dueUtc) console.log(`sync: crypto EOD — due UTC ${dueUtc}.`);
-  const eodBefore = snapshotEodBefore(EQUITY_CRYPTO_TICKERS);
-  const results = await syncCryptoEodFromCoinGecko({ dryRun: syncDryRun, now });
-  applyEquityEodResultsToChanges(results, eodBefore, changes, "crypto_eod", "crypto EOD", {
-    cryptoDueUtcYmd: dueUtc,
-  });
-  if (!syncDryRun) {
-    const cryptoYmd = equityEodCryptoStateYmd(now);
-    if (cryptoYmd) state.equityEodLastCryptoUtcYmd = cryptoYmd;
-  }
+  const write = await fetchCryptoEodSync({ dryRun: syncDryRun, now });
+  return () => {
+    const eodBefore = snapshotEodBefore(EQUITY_CRYPTO_TICKERS);
+    const results = write();
+    applyEquityEodResultsToChanges(results, eodBefore, changes, "crypto_eod", "crypto EOD", {
+      cryptoDueUtcYmd: dueUtc,
+    });
+    if (!syncDryRun) {
+      const cryptoYmd = equityEodCryptoStateYmd(now);
+      if (cryptoYmd) state.equityEodLastCryptoUtcYmd = cryptoYmd;
+    }
+  };
 }
 
 async function runSbifUf(
@@ -1469,13 +1501,16 @@ export async function runGlobalSyncAll(opts?: {
         (stale.length ? ` stale=[${stale.join(", ")}]` : " nothing stale")
     );
 
-    await runSyncStepIfStale("afp_uno", stale, stepErrors, state!, cl, async () => {
-      await runAfpUno(cl, state!, syncChanges, stepNotes);
-    });
+    // The sources that carry prices only fetch here and are written together below: each write drops
+    // the caches, and a visitor's page would be built again after every one of them.
+    const prices: PreparedSyncStep[] = [];
+    await prepareSyncStepIfStale("afp_uno", stale, stepErrors, state!, cl, prices, () =>
+      fetchAfpUno(cl, state!, syncChanges, stepNotes)
+    );
 
-    await runSyncStepIfStale("afc_cic", stale, stepErrors, state!, cl, async () => {
-      await runAfcCic(cl, state!, syncChanges, stepNotes);
-    });
+    await prepareSyncStepIfStale("afc_cic", stale, stepErrors, state!, cl, prices, () =>
+      fetchAfcCic(cl, state!, syncChanges, stepNotes)
+    );
 
     await runSyncStepIfStale("fintual", stale, stepErrors, state!, cl, async () => {
       const fintualResult = await runFintual(cl, state!, syncChanges, stepNotes);
@@ -1514,23 +1549,25 @@ export async function runGlobalSyncAll(opts?: {
       await runCmfRnPortfolio(cl, state!, syncChanges, stepNotes, stepErrors);
     });
 
-    await runSyncStepIfStale("yahoo_fx_usd", stale, stepErrors, state!, cl, async () => {
-      await runYahooFxUsd(state!, syncChanges, stepNotes);
-    });
-    await runSyncStepIfStale("fx_pairs", stale, stepErrors, state!, cl, async () => {
-      await runFxPairs(stepNotes);
-    });
-    await runSyncStepIfStale("stocks_nyse", stale, stepErrors, state!, cl, async () => {
-      await runStocksNyse(state!, syncChanges, stepNotes);
-    });
+    await prepareSyncStepIfStale("yahoo_fx_usd", stale, stepErrors, state!, cl, prices, () =>
+      fetchYahooFxUsd(state!, syncChanges, stepNotes)
+    );
+    await prepareSyncStepIfStale("fx_pairs", stale, stepErrors, state!, cl, prices, () =>
+      fetchFxPairs(stepNotes)
+    );
+    await prepareSyncStepIfStale("stocks_nyse", stale, stepErrors, state!, cl, prices, () =>
+      fetchStocksNyse(state!, syncChanges, stepNotes)
+    );
     for (const { source, market, label } of MARKET_EOD_SOURCES) {
-      await runSyncStepIfStale(source, stale, stepErrors, state!, cl, async () => {
-        await runStocksMarket(source, market, label, syncChanges, stepNotes);
-      });
+      await prepareSyncStepIfStale(source, stale, stepErrors, state!, cl, prices, () =>
+      fetchStocksMarket(source, market, label, syncChanges, stepNotes)
+    );
     }
-    await runSyncStepIfStale("crypto_eod", stale, stepErrors, state!, cl, async () => {
-      await runCryptoEod(cl, state!, syncChanges);
-    });
+    await prepareSyncStepIfStale("crypto_eod", stale, stepErrors, state!, cl, prices, () =>
+      fetchCryptoEod(cl, state!, syncChanges)
+    );
+
+    await writePreparedSyncSteps(prices, stepErrors, { state, changes: syncChanges, notes: stepNotes }, cl, { dryRun: syncDryRun });
 
     const bcentral = loadBcentralCredentials();
     if (!bcentral) {

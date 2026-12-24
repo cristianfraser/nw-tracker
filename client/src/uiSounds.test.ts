@@ -12,7 +12,7 @@ import { UI_SOUNDS_LS_KEY } from "./uiSoundsPreference";
 function fakeAudio(initial: AudioContextState = "running") {
   const log = { made: 0, suspended: 0, played: [] as unknown[], stopped: 0, started: [] as number[], busGains: [] as number[] };
   const param = () => ({ value: 0, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() });
-  const node = () => ({ connect: vi.fn(), playbackRate: param(), detune: param(), delayTime: param(), gain: param(), frequency: param(), Q: param(), start: (t: number) => log.started.push(t), stop: vi.fn() });
+  const node = () => ({ connect: vi.fn(), playbackRate: param(), detune: param(), gain: param(), frequency: param(), Q: param(), start: (t: number) => log.started.push(t), stop: vi.fn() });
   const silent = () => ({ ...node(), start: () => 0 });
   class FakeContext {
     state = initial;
@@ -47,7 +47,6 @@ function fakeAudio(initial: AudioContextState = "running") {
     createOscillator = node;
     createBiquadFilter = node;
     createWaveShaper = () => ({ ...node(), curve: null });
-    createDelay = node;
     /** A played buffer is started with no time; a burst built live has one. */
     createBufferSource() {
       const source = { ...node(), buffer: null as unknown, onended: null, disconnect: vi.fn(), stop: () => void (log.stopped += 1) };
@@ -177,22 +176,17 @@ describe("the engine", () => {
 
   it("starts a gesture's sound once a sleeping context has woken, and drops any other", async () => {
     const e = engine({ state: "suspended" });
-    expect(e.play("theme-on", { gesture: true })).toBe(true);
+    expect(e.play("link-press", { gesture: true })).toBe(true);
     await settle();
     expect(e.log.started.length + e.log.played.length).toBeGreaterThan(0);
   });
 
-  it("drops a press's sound that woke too late, and waits longer for the greeting", async () => {
+  it("drops a press's sound that woke too late", async () => {
     const e = engine({ state: "suspended" });
     e.play("link-press", { gesture: true });
     e.wait(1000);
     await settle();
     expect([...e.log.started, ...e.log.played]).toEqual([]);
-    const greeting = engine({ state: "suspended" });
-    greeting.play("theme-on", { gesture: true });
-    greeting.wait(1000);
-    await settle();
-    expect(greeting.log.started.length + greeting.log.played.length).toBeGreaterThan(0);
   });
 
   it("plays the patch the event names", async () => {
@@ -205,11 +199,11 @@ describe("the engine", () => {
 });
 
 describe("the About preview's frame, on the page's engine", () => {
-  it("is heard answering its input, and never for what nobody asked or for the theme's greeting", async () => {
+  it("is heard answering its input, and never for what nobody asked", async () => {
     const page = engine();
     const preview = previewUiSoundEngine(page);
     expect(preview.play("link-press", { gesture: true })).toBe(true);
-    for (const event of ["rows-arrived", "notification", "error", "theme-on"] as const) {
+    for (const event of ["rows-arrived", "notification", "error"] as const) {
       expect(preview.play(event, { gesture: true }), event).toBe(false);
     }
     await settle();
@@ -253,7 +247,7 @@ describe("when an event activates nothing, and when nothing may sound", () => {
 });
 
 describe("a patch's schedule", () => {
-  it("starts one source per note (two with FM) and per burst, at its offset", () => {
+  it("starts one source per note and per burst, at its offset", () => {
     const { log, FakeContext } = fakeAudio();
     const ctx = new FakeContext() as unknown as BaseAudioContext;
     schedulePatch(ctx, ctx.destination, PATCHES.expand, 2);

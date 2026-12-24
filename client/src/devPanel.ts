@@ -18,6 +18,7 @@ import {
   readInitialAppTheme,
   setThemeAttribute,
 } from "./themePreference";
+import { uiSoundClaim } from "./uiSounds";
 
 type DevTool =
   | {
@@ -56,6 +57,8 @@ const TOOLS: readonly DevTool[] = [
     select: (value) => {
       if (!isAppTheme(value)) return;
       // Reload: the preferences context hears only of other tabs' writes.
+      // A theme switch has no sound, the press's click included.
+      uiSoundClaim();
       persistAppTheme(value);
       window.location.reload();
     },

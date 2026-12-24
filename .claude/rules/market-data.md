@@ -44,8 +44,8 @@ paths:
 - **Sync fetches go through `fetchOutboundText`**, which holds the timeout and Banco Central's rate gate.
 - **A secondary dev server on the real database sets `BACKGROUND_JOBS_ENABLED=0`**: two schedulers run each due sync
   twice and race their writes.
-- **A sync step writes its rows in one transaction, after its fetches** (`writeEodSlots`). Rows written between fetches
-  drop the caches once per row. Holding the drops in the cache registry instead was tried and failed: the rows are
+- **The price sources only fetch in their step, and one transaction writes them all** (`writePreparedSyncSteps`). Every
+  separate write drops the caches, and a page being built starts again. A new price source joins it. Holding the drops in the cache registry instead was tried and failed: the rows are
   already visible, so rebuilt entries mix with older ones.
 
 **Stale, publisher lag and dimming** (`globalSyncStale.ts`, `publisherSchedule.ts`, `syncSourceSchedule.ts`)

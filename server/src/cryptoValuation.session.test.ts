@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearEquityLiveQuoteCache, equitySessionYmdForTicker, shouldUseLiveEquityQuote } from "./equityQuote.js";
+import { equitySessionYmdForTicker, shouldUseLiveEquityQuote } from "./equityQuote.js";
 import {
   accountUsesCryptoMtm,
   cryptoEquityTickerForAccount,
@@ -32,7 +32,6 @@ vi.mock("./equityQuote.js", async (importOriginal) => {
 });
 
 afterEach(() => {
-  clearEquityLiveQuoteCache();
   cachedLive.quote = null;
 });
 

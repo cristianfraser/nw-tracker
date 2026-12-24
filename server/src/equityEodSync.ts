@@ -9,6 +9,7 @@ import {
   dateAtTimeZoneWallClock,
   type ChileWallClock,
 } from "./chileDate.js";
+import { forgetRolledBackSavepoint } from "./savepointRollback.js";
 import { db } from "./db.js";
 import { equityMarketKind } from "./equityQuote.js";
 import { insertEquityDividendsIfMissing } from "./equityDividends.js";
@@ -23,7 +24,6 @@ import {
 } from "./equityYahooEod.js";
 import { recordYahooSplits } from "./equitySplitsSync.js";
 import { checkYahooSeriesCurrency } from "./priceProviders/yahoo.js";
-import { clearEquityLiveQuoteCache } from "./equityQuote.js";
 import { isAfterMarketClose, isAroundTheClockMarket, isMarketTradingDay, marketEodDueMinutes, marketSessionYmd, marketWallClock, NYSE, priorMarketSessionYmd, requireMarket, utcTodayYmd, type MarketId, type WallClock } from "./marketSession.js";
 import { marketEodSourceOf } from "./syncSourceIds.js";
 
@@ -235,6 +235,17 @@ export async function syncEquityEodFromYahoo(
   tickers: readonly string[],
   opts?: { dryRun?: boolean; now?: Date }
 ): Promise<EquityEodSyncResult[]> {
+  return (await fetchEquityEodSync(tickers, opts))();
+}
+
+/** The write half of an EOD source: stores what its fetch half read and returns each ticker's result. */
+export type EquityEodWrite = () => EquityEodSyncResult[];
+
+/** The fetches of {@link syncEquityEodFromYahoo}; the returned function writes the closes. */
+async function fetchEquityEodSync(
+  tickers: readonly string[],
+  opts?: { dryRun?: boolean; now?: Date }
+): Promise<EquityEodWrite> {
   const now = opts?.now ?? new Date();
   const dryRun = opts?.dryRun ?? false;
   const slots: EodSlot[] = [];
@@ -349,9 +360,7 @@ export async function syncEquityEodFromYahoo(
     }
   }
 
-  const out = writeEodSlots(slots, dryRun);
-  if (!dryRun) clearEquityLiveQuoteCache();
-  return out;
+  return () => writeEodSlots(slots, dryRun);
 }
 
 /** One ticker of an EOD run: its result already (a skip, a failed fetch), or the write still to do. */
@@ -381,6 +390,7 @@ function writeEodSlots(slots: readonly EodSlot[], dryRun: boolean): EquityEodSyn
       if (slot.splits) db.transaction(slot.splits)();
       return db.transaction(slot.write)();
     } catch (e) {
+      if (!dryRun) forgetRolledBackSavepoint();
       return slot.failed(e);
     }
   };
@@ -403,24 +413,24 @@ function insertDividendsNoted(ticker: string, dividends: Parameters<typeof inser
 }
 
 /** `stocks_nyse` source: NYSE-listed account tickers only (`.SN` has its own source below). */
-export function syncStocksNyseFromYahoo(
+export function fetchStocksNyseSync(
   opts?: { dryRun?: boolean; now?: Date }
-): Promise<EquityEodSyncResult[]> {
-  return syncEquityEodFromYahoo(listWatchlistNyseTickersForEodSync(), opts);
+): Promise<EquityEodWrite> {
+  return fetchEquityEodSync(listWatchlistNyseTickersForEodSync(), opts);
 }
 
 /** A per-market EOD source (`stocks_<market>`, `MARKET_EOD_SOURCES`): the market's watched tickers on its own calendar (`equityEodMarketSyncDue`). */
-export function syncStocksMarketFromYahoo(
+export function fetchStocksMarketSync(
   market: MarketId,
   opts?: { dryRun?: boolean; now?: Date }
-): Promise<EquityEodSyncResult[]> {
-  return syncEquityEodFromYahoo(listWatchlistMarketTickersForEodSync(market), opts);
+): Promise<EquityEodWrite> {
+  return fetchEquityEodSync(listWatchlistMarketTickersForEodSync(market), opts);
 }
 
-/** Upsert recent CoinGecko daily USD closes into `equity_daily` for BTC-USD / ETH-USD. */
-export async function syncCryptoEodFromCoinGecko(
+/** Fetch recent CoinGecko daily USD closes of BTC-USD / ETH-USD; the returned function upserts them into `equity_daily`. */
+export async function fetchCryptoEodSync(
   opts?: { dryRun?: boolean; now?: Date }
-): Promise<EquityEodSyncResult[]> {
+): Promise<EquityEodWrite> {
   const now = opts?.now ?? new Date();
   const dryRun = opts?.dryRun ?? false;
   const slots: EodSlot[] = [];
@@ -437,9 +447,7 @@ export async function syncCryptoEodFromCoinGecko(
     }
   }
 
-  const out = writeEodSlots(slots, dryRun);
-  if (!dryRun) clearEquityLiveQuoteCache();
-  return out;
+  return () => writeEodSlots(slots, dryRun);
 }
 
 /** Persisted NYSE session marker: only when all NYSE account tickers are caught up through that session. */

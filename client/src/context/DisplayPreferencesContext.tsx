@@ -52,7 +52,7 @@ import {
   type AppTheme,
 } from "../themePreference";
 import { isDisplayUnitCode, type DisplayUnit } from "../queries/keys";
-import { playUiSound, setUiSoundsEnabled } from "../uiSounds";
+import { setUiSoundsEnabled, uiSoundClaim } from "../uiSounds";
 import { persistUiSounds, readInitialUiSounds } from "../uiSoundsPreference";
 import { sweepRetiredStorage } from "../queries/retiredStorage";
 
@@ -199,8 +199,8 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     (t: AppTheme) => {
       applyAppTheme(t);
       persistAppTheme(t);
-      // The click that switches to a theme with sounds greets; a theme without them is silent.
-      if (t !== appTheme) playUiSound("theme-on", { gesture: true });
+      // A theme switch has no sound, the press's click included.
+      if (t !== appTheme) uiSoundClaim();
     },
     [applyAppTheme, appTheme]
   );

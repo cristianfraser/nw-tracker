@@ -4,6 +4,7 @@ import {
   USAGE_INTERACTIONS_PATH,
 } from "nw-tracker-contracts/dto/apiConstants";
 import type { DemoInteraction } from "nw-tracker-contracts/requests/usage";
+import { isUserClick } from "./tapPress";
 
 /**
  * The hosted demo's click log (server: `demoAnalytics.ts`): which section and control a visitor
@@ -74,7 +75,7 @@ function log(section: string | null, control: string | null): void {
 
 function onClick(e: MouseEvent): void {
   const target = e.target;
-  if (!e.isTrusted || !(target instanceof Element)) return;
+  if (!isUserClick(e) || !(target instanceof Element)) return;
   const control = target.closest(CONTROL);
   // A select is logged by what was chosen; a label's click comes again as its input's.
   if (control instanceof HTMLSelectElement) return;

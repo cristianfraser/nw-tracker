@@ -1,6 +1,6 @@
-import { noteSavepointRolledBack, withChangeLogMuted } from "./cacheRegistry.js";
+import { withChangeLogMuted } from "./cacheRegistry.js";
 import { db } from "./db.js";
-import { forgetTransactionMemos } from "./dbStateMemo.js";
+import { forgetRolledBackSavepoint } from "./savepointRollback.js";
 
 /**
  * Run `rederive` — a read path that rewrites derived rows (clear and re-insert) — so that it writes
@@ -12,7 +12,7 @@ import { forgetTransactionMemos } from "./dbStateMemo.js";
  * what the database holds after it either way. A re-derivation that reads back what it wrote (it
  * builds from its own rows mid-way) passes `readsOwnWrites`: the log is applied inside it as usual,
  * and a rollback tells the registry, which forgets what was built and applied inside the savepoint
- * (`noteSavepointRolledBack`). A re-derivation that throws is rolled back too: the rows are as
+ * (`forgetRolledBackSavepoint`). A re-derivation that throws is rolled back too: the rows are as
  * they were before it.
  */
 export function withoutChurn<T>(
@@ -41,8 +41,7 @@ export function withoutChurn<T>(
       if (snapshot() === before) {
         db.exec("ROLLBACK TO without_churn");
         if (opts.readsOwnWrites) {
-          noteSavepointRolledBack();
-          forgetTransactionMemos();
+          forgetRolledBackSavepoint();
         }
       }
       db.exec("RELEASE without_churn");
@@ -53,12 +52,10 @@ export function withoutChurn<T>(
       // to the savepoint, or outside a transaction the half-written rows would be committed.
       if (!released) {
         db.exec("ROLLBACK TO without_churn");
+        // Before the release: outside a transaction the savepoint is the transaction it needs open.
+        if (opts.readsOwnWrites) forgetRolledBackSavepoint();
         db.exec("RELEASE without_churn");
         released = true;
-        if (opts.readsOwnWrites) {
-          noteSavepointRolledBack();
-          forgetTransactionMemos();
-        }
       }
       throw e;
     }

@@ -129,6 +129,14 @@ export async function syncYahooFxUsdFromYahoo(opts?: {
   dryRun?: boolean;
   now?: Date;
 }): Promise<FxYahooEodSyncResult> {
+  return (await fetchYahooFxUsdSync(opts))();
+}
+
+/** The fetch of {@link syncYahooFxUsdFromYahoo}; the returned function writes the rows. */
+export async function fetchYahooFxUsdSync(opts?: {
+  dryRun?: boolean;
+  now?: Date;
+}): Promise<() => FxYahooEodSyncResult> {
   const now = opts?.now ?? new Date();
   const dryRun = opts?.dryRun ?? false;
   const due = yahooFxUsdSyncDue(now);
@@ -147,12 +155,12 @@ export async function syncYahooFxUsdFromYahoo(opts?: {
       );
     }
   }
-  const store = db.transaction(() => {
+  const write = (): FxYahooEodSyncResult => {
     const { accepted } = ingestYahooFxSeries(series, { dryRun, ...(history ? { from: FX_HISTORY_START } : {}) });
-    return dryRun ? accepted.length : insertFxRowsIfMissing(accepted);
-  });
-  const n = store();
-  return { rows: n, used_meta_quote: usedMetaQuote };
+    const n = dryRun ? accepted.length : insertFxRowsIfMissing(accepted);
+    return { rows: n, used_meta_quote: usedMetaQuote };
+  };
+  return dryRun ? write : db.transaction(write);
 }
 
 /** Full-history backfill helper: fetch Yahoo CLP=X daily bars for [period1Sec, period2Sec]. */
