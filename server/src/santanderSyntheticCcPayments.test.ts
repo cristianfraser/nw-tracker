@@ -3,6 +3,8 @@ import { bankDocumentsCover, bankDocumentsSettledThrough } from "./bankDataCover
 import { applyBankAccountMovements, applyFetchedBankAccountMovements } from "./bankAccountMovementsApply.js";
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
 import { clearAggregationCache, ensureCacheFresh } from "./cacheRegistry.js";
+import { ccPaymentPairingsWithoutEvidence } from "./ccPaymentMirrorEvidence.js";
+import { convertCcPaymentMirrors, listCcPaymentMirrorCandidates } from "./ccPaymentMirrors.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
 import { checkingMovementBalanceClpAt, sumClpThroughBankPostedDate } from "./checkingCartolaBalances.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
@@ -10,8 +12,10 @@ import { db } from "./db.js";
 import { createImportedAccount } from "./importedAccounts.js";
 import { receiveIngest } from "./ingestHandlers.js";
 import { rolledBack } from "./ingestReceiver.js";
+import { chileHolidaysCoveredFromYear } from "./marketHolidays.js";
 import { minorAmountSql } from "./moneySql.js";
 import { bankPostedOn } from "./movementBankPostings.js";
+import { insertMovement } from "./movementWrites.js";
 import { applyPaymentReceipt } from "./santanderCcPaymentReceipts.js";
 import { listOverdueUnconfirmedSyntheticCcPayments } from "./santanderSyntheticCcPayments.js";
 import { agreeingCartolaBalances } from "./test/cartolaFixtureBalances.js";
@@ -218,7 +222,7 @@ describe("a receipt with no debit on file", () => {
   };
 
   /** A month's cartola as the bank prints it; returns its import status. */
-  const statement = (a: Account, month: string, from: string, to: string, opening: number, movements: [day: string, amount: number][]): string[] => {
+  const statement = (a: Account, month: string, from: string, to: string, opening: number, movements: [day: string, amount: number, description?: string][]): string[] => {
     const out = applyBankAccountStatements({
       account: { issuer: "santander", product: a.product, number: a.number },
       force_reimport: false,
@@ -231,7 +235,7 @@ describe("a receipt with no debit on file", () => {
           opening_balance: opening,
           closing_balance: opening + movements.reduce((s, [, amount]) => s + amount, 0),
           month_closing_balances: null,
-          movements: movements.map(([date, amount]) => ({ date, amount, branch: "Agustinas", description: `${TAG} ${date}`, document_no: "" })),
+          movements: movements.map(([date, amount, description]) => ({ date, amount, branch: "Agustinas", description: description ?? `${TAG} ${date}`, document_no: "" })),
           skipped_rows: [],
           notes: [],
         },
@@ -425,6 +429,103 @@ describe("a receipt with no debit on file", () => {
     expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_000_800, [["2026-09-10", 200]])).toEqual(["imported"]);
     expect(overdue(paid.movement_id!)).toHaveLength(1);
     expect(balances(a, ["2026-09-30"])).toEqual([["2026-09-30", 1_001_000 - AMOUNT, 1_001_000]]);
+  }));
+
+  const CARD_PAYMENT_TEXT = "Traspaso Internet a T. Crédito";
+  /** A card whose statement prints the payment only in its header, dated `headerDay`. */
+  const cardBillingPaymentOn = (last4: string, headerDay: string): number => {
+    const card = createTempCardMaster({ issuer: "santander", last4, key: `vitest-receipt-transfer-${last4}` });
+    db.prepare(
+      `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, layout, currency,
+         monto_pagado_anterior_minor, monto_pagado_anterior_date)
+       VALUES (?, 'A', ?, '20/08/2026', '21/07/2026', '20/08/2026', ?, 'compact', 'clp', ?, ?)`
+    ).run(card, `vitest-receipt-transfer ${last4}.pdf`, last4, -AMOUNT, headerDay);
+    return card;
+  };
+  /** Converts the account's card-payment debit and its card evidence into one transfer; returns its id. */
+  const convertPayment = (a: Account): number => {
+    const candidates = listCcPaymentMirrorCandidates().filter((c) => c.out.account_id === a.id);
+    expect(candidates.map((c) => c.blocked_reason)).toEqual([null]);
+    const { converted } = convertCcPaymentMirrors(
+      candidates.map((c) => ({ out_movement_id: c.out.movement_id, statement_id: c.evidence.statement_id, statement_line_id: c.evidence.statement_line_id }))
+    );
+    return converted[0]!.transfer_movement_id;
+  };
+
+  it("whose debit the mirror already made a transfer on the card's day: recognised, never left waiting", inRollback(() => {
+    const a = account("checking");
+    const card = cardBillingPaymentOn("7782", "2026-08-10");
+    // Paid Thursday 08-06 after the cutoff: the bank dates the debit Friday 08-07, the statement header says 08-10.
+    expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_000_000, [["2026-08-07", -AMOUNT, CARD_PAYMENT_TEXT]])).toEqual(["imported"]);
+    const transfer = convertPayment(a);
+    expect(paymentRows(a)).toEqual([{ occurred_on: "2026-08-10", bank_day: "2026-08-07" }]);
+
+    const before = written();
+    const settled = receive(a, PAID_ON, "7782");
+    expect(settled).toMatchObject({ envelope: "applied", retry: false, status: "already_dated", movement_id: transfer });
+    expect(written().slice(0, 4)).toEqual(before.slice(0, 4));
+    // The transfer keeps the card's day, which ties it to the statement's payment.
+    expect(paymentRows(a)).toEqual([{ occurred_on: "2026-08-10", bank_day: "2026-08-07" }]);
+    expect(ccPaymentPairingsWithoutEvidence(card)).toEqual([]);
+    expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_000_000 - AMOUNT, [["2026-09-10", 200]])).toEqual(["imported"]);
+  }));
+
+  it("whose debit the mirror already made a transfer, on an account no bank document covers: no second payment", inRollback(() => {
+    const a = account("checking");
+    cardBillingPaymentOn("7783", "2026-08-10");
+    insertMovement({ accountId: a.id, amount: -AMOUNT, currency: "clp", occurredOn: "2026-08-07", note: `vitest|${CARD_PAYMENT_TEXT}|coverage` });
+    const transfer = convertPayment(a);
+    expect(bankDocumentsSettledThrough(a.id)).toBeNull();
+
+    const before = written();
+    expect(receive(a, PAID_ON, "7783")).toMatchObject({ status: "already_dated", movement_id: transfer, retry: false });
+    expect(written().slice(0, 4)).toEqual(before.slice(0, 4));
+    expect(paymentRows(a)).toEqual([{ occurred_on: "2026-08-10", bank_day: "2026-08-07" }]);
+  }));
+
+  it("already entered as a transfer on the bank's day: moved to the payment day, the bank's day kept", inRollback(() => {
+    const a = account("checking");
+    const card = createTempCardMaster({ issuer: "santander", last4: "7784", key: "vitest-receipt-transfer-7784" });
+    expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000_000, [["2026-07-10", 500]])).toEqual(["imported"]);
+    const pay = (toAccountId: number, occurredOn: string) =>
+      insertMovement({ fromAccountId: a.id, toAccountId, amount: AMOUNT, currency: "clp", occurredOn, note: "vitest pago tarjeta", flowKind: "pago_tarjeta" });
+    const transfer = pay(card, "2026-08-07");
+    // Neither a payment to another card nor one outside the posting window is this receipt's.
+    pay(createTempCardMaster({ issuer: "santander", last4: "7785", key: "vitest-receipt-transfer-7785" }), "2026-08-07");
+    pay(card, "2026-08-12");
+    expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_000_500, [["2026-08-07", -AMOUNT], ["2026-08-07", -AMOUNT], ["2026-08-12", -AMOUNT]])).toEqual(["imported"]);
+
+    expect(receive(a, PAID_ON, "7784")).toMatchObject({ status: "redated", movement_id: transfer, retry: false });
+    expect(paymentRows(a)).toEqual([
+      { occurred_on: PAID_ON, bank_day: "2026-08-07" },
+      { occurred_on: "2026-08-07", bank_day: "2026-08-07" },
+      { occurred_on: "2026-08-12", bank_day: "2026-08-12" },
+    ]);
+    expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_000_500 - 3 * AMOUNT, [["2026-09-10", 200]])).toEqual(["imported"]);
+  }));
+
+  it("two transfers that could be the payment: ambiguous, nothing moved", inRollback(() => {
+    const a = account("checking");
+    const card = createTempCardMaster({ issuer: "santander", last4: "7786", key: "vitest-receipt-transfer-7786" });
+    for (const day of [PAID_ON, "2026-08-07"]) {
+      insertMovement({ fromAccountId: a.id, toAccountId: card, amount: AMOUNT, currency: "clp", occurredOn: "2026-08-07", note: `vitest pago tarjeta ${day}`, flowKind: "pago_tarjeta" });
+    }
+    expect(receive(a, PAID_ON, "7786")).toMatchObject({ status: "ambiguous", movement_id: null });
+    expect(paymentRows(a).map((r) => r.occurred_on)).toEqual(["2026-08-07", "2026-08-07"]);
+  }));
+
+  it("paid before a holiday of a year the calendar does not list: the debit of the next bank day is still found", inRollback(() => {
+    // Thursday 2019-04-18, before Good Friday: the bank posted it on Monday 04-22.
+    expect(chileHolidaysCoveredFromYear()).toBeGreaterThan(2019);
+    const a = account("checking");
+    expect(statement(a, "2019-04", "2019-03-29", "2019-04-30", 1_000_000, [["2019-04-22", -AMOUNT]])).toEqual(["imported"]);
+    const settled = receive(a, "2019-04-18");
+    expect(settled).toMatchObject({ status: "redated", retry: false });
+    expect(paymentRows(a)).toEqual([{ occurred_on: "2019-04-18", bank_day: "2019-04-22" }]);
+    // Further than any run of closed days reaches: not that payment's debit.
+    const far = account("demand_deposit");
+    expect(statement(far, "2019-04", "2019-03-29", "2019-04-30", 1_000_000, [["2019-04-24", -AMOUNT]])).toEqual(["imported"]);
+    waits(far, "2019-04-18");
   }));
 
   it("plants no card line when a statement on file already holds the payment", inRollback(() => {

@@ -10,7 +10,7 @@ import { db } from "./db.js";
 import { dbWriteCount } from "./dbWriteCounter.js";
 import { HOLIDAY_DISPLAY_CALENDARS, type HolidayDisplayCalendar } from "nw-tracker-contracts";
 
-type CalendarIndex = { coveredThroughYear: number; days: Map<string, { key: string; bankOnly: boolean }> };
+type CalendarIndex = { coveredFromYear: number; coveredThroughYear: number; days: Map<string, { key: string; bankOnly: boolean }> };
 
 let indexWrites = -1;
 let index: Map<string, CalendarIndex> | null = null;
@@ -20,8 +20,8 @@ function calendars(): Map<string, CalendarIndex> {
   const writes = dbWriteCount();
   if (index != null && writes === indexWrites) return index;
   const next = new Map<string, CalendarIndex>();
-  for (const c of db.prepare(`SELECT code, covered_through_year FROM holiday_calendars`).all() as { code: string; covered_through_year: number }[]) {
-    next.set(c.code, { coveredThroughYear: c.covered_through_year, days: new Map() });
+  for (const c of db.prepare(`SELECT code, covered_from_year, covered_through_year FROM holiday_calendars`).all() as { code: string; covered_from_year: number; covered_through_year: number }[]) {
+    next.set(c.code, { coveredFromYear: c.covered_from_year, coveredThroughYear: c.covered_through_year, days: new Map() });
   }
   for (const h of db.prepare(`SELECT calendar, date, key, bank_only FROM holidays`).all() as { calendar: string; date: string; key: string; bank_only: number }[]) {
     const cal = next.get(h.calendar);
@@ -50,6 +50,11 @@ function calendar(code: string): CalendarIndex {
  * pages. Years before the list hold no holidays (history only). A `bank_only` row (31 December) is a
  * bank holiday but no public one: only `isChileBankHoliday` sees it.
  */
+
+/** The first year the Chile holiday calendar covers: an earlier year's holidays are not known. */
+export function chileHolidaysCoveredFromYear(): number {
+  return calendar("chile").coveredFromYear;
+}
 
 /** The last year the Chile holiday calendar covers. */
 export function chileHolidaysCoveredThroughYear(): number {

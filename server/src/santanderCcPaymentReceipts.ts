@@ -22,6 +22,10 @@
  *   payment on a cartola's closing day that the bank posts in the next one refuses neither.
  * - **The debit is already imported** at the next workday (a payment after the 14:00 cutoff is
  *   dated by every bank feed at the next workday): the debit is re-dated to the payment day.
+ * - **The payment is already a transfer to the card** the bank posted in that window
+ *   (`paymentTransfersOnFile`): it is this payment, so nothing is written or awaited. One whose day
+ *   another record states (a converted debit, dated the card's credit day; a hand-entered payment)
+ *   keeps it; any other is re-dated like the debit.
  * - **They settle the payment day, and none lists the debit** (`bankDocumentsSettledThrough`:
  *   a missing cartola, or a payment on a cartola's closing day the bank posted in the next one): nothing
  *   is written and the receipt is sent again until the document with the debit is on file. The bank's
@@ -38,7 +42,7 @@
  * The debit is looked for in the account the receipt names (`bank_account_numbers`), «checking» above.
  * Matching is deliberately narrow (same spirit as ccPaymentMirrors): single-leg debit,
  * exact pesos, bank date inside the posting window of the payment date
- * (`bankDateMatchesTransferDate`).
+ * (`bankDateInPostingWindowOf`).
  */
 import { minorAmountSql } from "./moneySql.js";
 import type {
@@ -53,7 +57,7 @@ import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.
 import { declaredBankAccountId } from "./bankAccountNumbers.js";
 
 import { bankDocumentsSettledThrough } from "./bankDataCoverage.js";
-import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
+import { bankDateInPostingWindowOf } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { insertMovement, redateMovementKeepingBankDay } from "./movementWrites.js";
 import { MOVEMENT_CLP_LEG_SQL } from "./movementAmounts.js";
@@ -68,6 +72,7 @@ import {
 } from "./santanderSyntheticCcPayments.js";
 import { ddMmYyyyFromIso } from "nw-tracker-contracts";
 import { HOME_CURRENCY, isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
+import { roundToMinorIn, toMinorIn } from "./displayUnits.js";
 import { pesosOrDollars } from "./ingestCurrencies.js";
 import { IngestRefusal } from "./ingestReceiver.js";
 
@@ -201,6 +206,57 @@ function synthesizeTransferFromReceipt(
   return out;
 }
 
+type TransferOnFile = CandidateRow & { bank_posted_on: string; day_is_recorded: boolean };
+
+/**
+ * The receipt's payment already on file as a transfer on another day: a `pago_tarjeta` from the
+ * paying account to the receipt's card, of its pesos (and its dollars, for a dollar abono), that the
+ * bank posted inside the posting window of the payment day. Such a transfer is the debit after the
+ * mirror converter took it (`ccPaymentMirrors.ts`, dated the card's credit day, which a statement
+ * header may print days off), a payment entered by hand, or a transfer a person wrote. A transfer
+ * written from a receipt is found by its mail, never here.
+ *
+ * `day_is_recorded`: the transfer's day is what ties it to another record, so the receipt must not
+ * move it: a converted pair is found by its card, day and amount (`ccPaymentMirrorEvidence.ts`), and
+ * a hand-entered payment states its own day (`cc_manual_payments`). It is also the day the same
+ * payment ends on when the receipt comes first, since the converter then dates the re-dated debit
+ * at the card's day.
+ */
+function paymentTransfersOnFile(receipt: ParsedPaymentReceipt): TransferOnFile[] {
+  if (!receipt.card_last4) return [];
+  const cardAccountId = resolveMasterAccountIdForImportCardLast4(receipt.card_last4);
+  if (cardAccountId == null) return [];
+  const isUsd = !isHomeCurrency(receipt.kind);
+  if (isUsd && receipt.amount_usd == null) return [];
+  const rows = db
+    .prepare(
+      `SELECT m.id, m.occurred_on, ${BANK_POSTED_ON_SQL} AS bank_posted_on,
+              (EXISTS (SELECT 1 FROM movement_mirror_merges mm WHERE mm.transfer_movement_id = m.id AND mm.in_movement_id IS NULL)
+               OR EXISTS (SELECT 1 FROM cc_manual_payments mp WHERE mp.transfer_movement_id = m.id)) AS day_is_recorded
+       FROM movements m ${BANK_POSTING_JOIN_SQL}
+       WHERE m.account_id IS NULL AND m.from_account_id = ? AND m.to_account_id = ? AND m.flow_kind = ?
+         AND m.currency = ? AND m.amount_minor = ?
+         AND m.counter_currency IS ? AND m.counter_amount_minor IS ?
+         AND ${BANK_POSTED_ON_SQL} >= ?
+         AND NOT EXISTS (SELECT 1 FROM santander_synthetic_cc_payment_transfers s WHERE s.movement_id = m.id)
+       ORDER BY ${BANK_POSTED_ON_SQL}, m.id`
+    )
+    .all(
+      receipt.paid_from_account_id,
+      receipt.paid_from_account_id,
+      cardAccountId,
+      FLOW_KIND_PAGO_TARJETA,
+      HOME_CURRENCY,
+      toMinorIn(receipt.amount_clp, HOME_CURRENCY),
+      isUsd ? receipt.kind : null,
+      isUsd ? roundToMinorIn(receipt.amount_usd!, receipt.kind) : null,
+      receipt.paid_on
+    ) as { id: number; occurred_on: string; bank_posted_on: string; day_is_recorded: number }[];
+  return rows
+    .filter((r) => bankDateInPostingWindowOf(r.bank_posted_on, receipt.paid_on))
+    .map((r) => ({ ...r, day_is_recorded: r.day_is_recorded === 1 }));
+}
+
 /**
  * Apply one parsed receipt: move the matching checking debit's `occurred_on` to the payment date;
  * with no debit on file, synthesize the payment if the bank's documents do not reach its day yet,
@@ -244,7 +300,9 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
        ORDER BY ${BANK_POSTED_ON_SQL}`
     )
     .all(paidFromId, paidFromId, target, receipt.paid_on) as (CandidateRow & { bank_posted_on: string })[];
-  const inWindow = rows.filter((r) => bankDateMatchesTransferDate(r.bank_posted_on, receipt.paid_on));
+  const debits = rows.filter((r) => bankDateInPostingWindowOf(r.bank_posted_on, receipt.paid_on));
+  const transfers = paymentTransfersOnFile(receipt);
+  const inWindow = [...debits.map((r) => ({ ...r, day_is_recorded: false })), ...transfers];
   if (inWindow.length === 0) {
     // This exact receipt already produced a transfer (the `already` query above misses it only
     // when that transfer was later moved) — never a second synthesis for one mail.
@@ -281,11 +339,19 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
       receipt,
       status: "ambiguous",
       movement_id: null,
-      detail: `${inWindow.length} same-amount debits in the window — not re-dating any`,
+      detail: `${inWindow.length} same-amount debits or card payments in the window — not re-dating any`,
     };
   }
 
   const match = inWindow[0]!;
+  if (match.day_is_recorded) {
+    return {
+      receipt,
+      status: "already_dated",
+      movement_id: match.id,
+      detail: `movement ${match.id}: the payment is on file as a transfer dated ${match.occurred_on} by its card record (the bank posted it on ${match.bank_posted_on})`,
+    };
+  }
   db.transaction(() => {
     redateMovementKeepingBankDay({
       movementId: match.id,

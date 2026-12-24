@@ -20,7 +20,8 @@ import { adoptMovementFlow } from "./flows/flowIdentity.js";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
-import { priorChileBusinessDayYmd } from "./marketHolidays.js";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
+import { chileHolidaysCoveredFromYear, priorChileBusinessDayYmd } from "./marketHolidays.js";
 import {
   MOVEMENT_AMOUNT_COLUMNS_SQL,
   MOVEMENT_CLP_LEG_SQL,
@@ -161,6 +162,24 @@ export function bankDateMatchesTransferDate(bankDate: string, transferDate: stri
   if (bankDate === transferDate) return true;
   const prior = priorChileBusinessDayYmd(bankDate);
   return prior != null && prior <= transferDate;
+}
+
+/**
+ * Days from a payment to its posting in a year whose holidays are not on file: the longest run of
+ * closed days, two holidays joined to a weekend, ends five days after a payment made before it.
+ */
+const POSTING_WINDOW_DAYS_WITHOUT_CALENDAR = 5;
+
+/**
+ * Whether the bank can have posted on `bankDate` a payment made on `paidOn`: that day or the next
+ * business day ({@link bankDateMatchesTransferDate}). The business days of a year before the holiday
+ * calendar starts are not known (`chileHolidaysCoveredFromYear`; a holiday there reads as a working
+ * day and the window would end before the real posting), so there the window is counted in calendar
+ * days. For evidence that states the payment day itself, such as a payment receipt.
+ */
+export function bankDateInPostingWindowOf(bankDate: string, paidOn: string): boolean {
+  if (Number(bankDate.slice(0, 4)) >= chileHolidaysCoveredFromYear()) return bankDateMatchesTransferDate(bankDate, paidOn);
+  return bankDate >= paidOn && bankDate <= addDaysIso(paidOn, POSTING_WINDOW_DAYS_WITHOUT_CALENDAR);
 }
 
 /**

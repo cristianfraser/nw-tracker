@@ -76,6 +76,12 @@ paths:
   - **A payment written from a receipt counts in the shown balance at once, and in no sum held to a bank document until
     one confirms it** (`bankListedSql`): the bank may file it in the next cartola, and counted on its payment day it
     made both cartolas refuse. A new sum compared with a printed balance must carry that condition.
+  - **A payment already on file as a transfer to the receipt's card is that payment** (`paymentTransfersOnFile`): the
+    mirror converter may have taken its debit first, under a statement header's day. The receipt then writes nothing and
+    does not wait. It never moves a converted pair or a hand-entered payment, whose day is their link to the card's
+    record; without this it waited for ever, or wrote the payment a second time on an account with no bank document.
+  - **A payment day in a year before the holiday calendar starts is matched in calendar days**
+    (`bankDateInPostingWindowOf`): an unlisted holiday reads as a working day and would end the window too early.
   - **A payment written from a receipt is overdue only once the paying account's bank documents cover its two business
     days** (`bankDocumentsCover`, which does count a listing's read day): an account with no daily listing waits
     for its cartola, and a missing cartola raises nothing here.
