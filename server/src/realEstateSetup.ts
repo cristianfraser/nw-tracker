@@ -1,0 +1,100 @@
+/**
+ * A property, and its mortgage when it has one, entered by hand (`POST /api/real-estate/properties`):
+ * what an importer's keys give the owner's own depto, for anyone and any lender.
+ *
+ * The two accounts are created under the keyed identities whose triggers give the `property` and
+ * `loan_of` roles (`accountIdentityKeys.ts`), so nothing here writes a role. The ledger's opening
+ * row is the «pie»: what the person had paid into the property on `opened_on` and what was owed
+ * that day, with the property's appraisal of that day beside it. From there the ledger is the same
+ * as any other: cuotas are logged on the loan (`mortgagePaymentCreate.ts`).
+ *
+ * A property with no loan gets its account and its appraisal and no ledger: it is listed without a
+ * value, since a property's value is net equity from a ledger and `loan_payments` needs a loan.
+ */
+import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
+import type { PropertyCreateResponse } from "nw-tracker-contracts/dto";
+import type { PropertyCreateBody } from "nw-tracker-contracts/requests/mortgage";
+import { loanAccountImportKey, propertyAccountImportKey } from "./accountIdentityKeys.js";
+import { db } from "./db.js";
+import {
+  deptoPaymentHumanNote,
+  insertLoanPaymentRow,
+  loanPaymentColumnsFromPaymentRow,
+  upsertPropertyAppraisalUf,
+} from "./deptoDividendosLedger.js";
+import { createImportedAccount, insertImportedAccount } from "./importedAccounts.js";
+import { InputError } from "./inputError.js";
+import { requireLoanCoins } from "./mortgagePaymentCompute.js";
+import { insertMovement } from "./movementWrites.js";
+import { storedPairRate } from "./rates.js";
+import { seedLiabilitiesTree } from "./seedLiabilitiesTree.js";
+
+const PROPERTY_GROUP_SLUG = "real_estate__property";
+const LOAN_GROUP_SLUG = "liabilities__mortgage";
+
+/** A property key no account uses yet: the name's letters and digits, numbered when taken. */
+function freePropertyKey(name: string): string {
+  const base =
+    name
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "") || "property";
+  const taken = (key: string): boolean =>
+    db.prepare(`SELECT 1 FROM accounts WHERE import_key IN (?, ?)`).get(propertyAccountImportKey(key), loanAccountImportKey(key)) != null;
+  for (let n = 1; ; n += 1) {
+    const key = n === 1 ? base : `${base}_${n}`;
+    if (!taken(key)) return key;
+  }
+}
+
+export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateResponse {
+  const loan = body.loan ?? null;
+  requireLoanCoins({ appraisal_loan: body.appraisal_loan, balance_loan: loan?.balance_loan ?? null });
+  if (loan != null && storedPairRate("uf", HOME_CURRENCY, body.opened_on) == null) {
+    throw new InputError(`no UF value is on file on or before ${body.opened_on}: the loan's balance cannot be read in pesos`);
+  }
+  return db.transaction((): PropertyCreateResponse => {
+    const key = freePropertyKey(body.name);
+    const propertyId = createImportedAccount({
+      assetGroupSlug: PROPERTY_GROUP_SLUG,
+      name: body.name,
+      importKey: propertyAccountImportKey(key),
+    });
+    upsertPropertyAppraisalUf(propertyId, body.opened_on, body.appraisal_loan);
+    if (loan == null) return { property_account_id: propertyId, loan_account_id: null };
+
+    const loanId = insertImportedAccount({ assetGroupSlug: LOAN_GROUP_SLUG, name: loan.name, importKey: loanAccountImportKey(key) });
+    // A loan's place is the liabilities tree, built from the `loan_of` roles.
+    seedLiabilitiesTree();
+    const pie = {
+      cuota: "pie",
+      occurred_on: body.opened_on,
+      amount_clp: loan.equity_paid_pay,
+      credito_restante_uf: loan.balance_loan,
+      min_uf: null,
+      max_uf: null,
+      amortizacion_clp: null,
+      amortizacion_ext_clp: null,
+      interes_clp: null,
+      incendio_clp: null,
+      desgravamen_clp: null,
+    };
+    const movementId = insertMovement({
+      accountId: propertyId,
+      amount: pie.amount_clp,
+      currency: HOME_CURRENCY,
+      occurredOn: pie.occurred_on,
+      note: deptoPaymentHumanNote("property", "pie", true),
+    });
+    insertLoanPaymentRow({
+      movement_id: movementId,
+      loan_account_id: loanId,
+      leg: "property",
+      origin: "manual",
+      ...loanPaymentColumnsFromPaymentRow(pie),
+    });
+    return { property_account_id: propertyId, loan_account_id: loanId };
+  })();
+}

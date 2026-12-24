@@ -8,7 +8,7 @@ import {
 } from "./mortgagePaymentCardMatch.js";
 
 function line(id: number, date: string, amount: number, flowId = 100 + id): MortgageCardLine & { flow_id: number } {
-  return { line_id: id, account_id: 9, account_name: "Card", date, merchant: "TOKU *METLIFE HIPOTECAR (T)", amount_clp: amount, flow_id: flowId };
+  return { source: "card", line_id: id, account_id: 9, account_name: "Card", date, merchant: "TOKU *METLIFE HIPOTECAR (T)", amount_clp: amount, flow_id: flowId };
 }
 
 describe("mortgagePaymentCardMatchesFromLinks", () => {
