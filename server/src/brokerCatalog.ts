@@ -9,10 +9,11 @@
  */
 import type { BrokerCatalogApplyDetails, BrokerCatalogPayload, BrokerNotificationsPayload } from "nw-tracker-contracts";
 import { brokerInstrumentNameKey } from "./brokerInstruments.js";
+import { brokerNotificationIsBookable } from "./brokerNotifications.js";
 import { db } from "./db.js";
 import { tickerFromFundName } from "./fintualEmailImport.js";
-import { marketSymbol } from "./marketSymbols.js";
-import { ensureRegisteredInstrument } from "./priceProviders/index.js";
+import { marketSymbol, registerInstrument } from "./marketSymbols.js";
+import { describeSymbol } from "./priceProviders/index.js";
 
 type CatalogRow = { symbol: string; name: string };
 
@@ -60,28 +61,37 @@ export function applyBrokerCatalog(payload: BrokerCatalogPayload): BrokerCatalog
  * it, so a first buy of a line the account never held (resolved from the catalog, not from a
  * positions read, whose `prepare` registers its own) books on its own. Nothing is written on a dry run. A symbol Yahoo cannot describe stays
  * unregistered: the planner then reports the buy as «not registered», for a person.
+ *
+ * Only a buy the planner could book registers anything, and only a listing quoted in the currency
+ * the mail paid in: a bare Bolsa symbol may be another company's in New York, and the registry row
+ * outlives the send.
  */
 export async function registerNotifiedFundSymbols(
   payload: BrokerNotificationsPayload,
-  opts: { dryRun: boolean }
+  opts: { dryRun: boolean; describe?: typeof describeSymbol }
 ): Promise<{ registered: string[]; unregistered: { symbol: string; error: string }[] }> {
   const out: { registered: string[]; unregistered: { symbol: string; error: string }[] } = { registered: [], unregistered: [] };
-  const wanted = new Set<string>();
+  /** Symbol → the currency its buy was paid in. */
+  const wanted = new Map<string, string>();
   const displayedAs = db.prepare(`SELECT 1 FROM market_symbols WHERE display_symbol = ? LIMIT 1`);
   for (const n of payload.notifications) {
-    if (n.kind !== "buy") continue;
+    if (n.kind !== "buy" || n.currency == null || !brokerNotificationIsBookable(n)) continue;
     // The symbol the mail states itself (Racional's «Invertiste en … (TICKER)»), else the one Fintual's fund name resolves to.
     const symbol = n.ticker != null ? n.ticker.trim().toUpperCase() : payload.broker === "fintual" && n.fund_name != null ? tickerFromFundName(n.fund_name) : null;
     // A symbol the registry already shows under another provider symbol (a Bolsa line, «X» for `X.SN`) is that instrument.
-    if (symbol != null && marketSymbol(symbol) == null && !displayedAs.get(symbol)) wanted.add(symbol);
+    if (symbol != null && marketSymbol(symbol) == null && !displayedAs.get(symbol)) wanted.set(symbol, n.currency);
   }
-  for (const symbol of wanted) {
+  for (const [symbol, paidIn] of wanted) {
     if (opts.dryRun) {
       out.registered.push(symbol);
       continue;
     }
     try {
-      await ensureRegisteredInstrument(symbol, "yahoo");
+      const facts = await (opts.describe ?? describeSymbol)(symbol, "yahoo");
+      if (facts.quote_currency !== paidIn) {
+        throw new Error(`Yahoo's ${symbol} is quoted in ${facts.quote_currency ?? "no currency"} and the mail paid in ${paidIn}: another listing`);
+      }
+      registerInstrument(symbol, facts, "yahoo");
       out.registered.push(symbol);
     } catch (err) {
       out.unregistered.push({ symbol, error: err instanceof Error ? err.message : String(err) });

@@ -80,7 +80,7 @@ describe("broker catalog", () => {
   it("names, before a notifications apply, the unregistered symbol a buy's fund name resolves to", async () => {
     sendCatalog(READ_AT, [{ broker_id: "900041", symbol: "VCATH", name: "Vitest Unlisted Buy Inc." }]);
     const buy = (fund: string, ticker: string | null = null) =>
-      brokerNotification({ kind: "buy", subject: `Compraste ${fund}`, occurred_at: "2097-11-20T15:00:00Z", fund_name: fund, ticker });
+      brokerNotification({ kind: "buy", subject: `Compraste ${fund}`, occurred_at: "2097-11-20T15:00:00Z", fund_name: fund, ticker, amount: 50, units: "2", currency: "usd" });
     const plan = await registerNotifiedFundSymbols(
       {
         broker: "fintual",
@@ -94,5 +94,27 @@ describe("broker catalog", () => {
       registered: [],
       unregistered: [],
     });
+  });
+
+  it("registers a stated symbol only from a buy that can be booked and a listing in the currency it paid in", async () => {
+    const buy = (ticker: string, stated: { amount: number; units: string } | null) =>
+      brokerNotification({ kind: "buy", subject: `Invertiste en Vitest (${ticker})`, occurred_at: "2097-11-20T15:00:00Z", ticker, currency: "usd", ...stated });
+    const asked: string[] = [];
+    const describe = async (symbol: string) => {
+      asked.push(symbol);
+      return { quote_currency: symbol === "VCATCLP" ? "clp" : "usd", market_kind: "nyse" as const, exchange: null, name: null, instrument_type: null, display_symbol: symbol };
+    };
+    const full = { amount: 50, units: "2" };
+    try {
+      const out = await registerNotifiedFundSymbols(
+        { broker: "racional", notifications: [buy("VCATUSD", full), buy("VCATCLP", full), buy("VCATNONE", null)] },
+        { dryRun: false, describe }
+      );
+      expect(asked).toEqual(["VCATUSD", "VCATCLP"]);
+      expect(out).toEqual({ registered: ["VCATUSD"], unregistered: [{ symbol: "VCATCLP", error: expect.stringMatching(/quoted in clp and the mail paid in usd/) }] });
+      expect(db.prepare(`SELECT ticker FROM market_symbols WHERE ticker LIKE 'VCAT%'`).all()).toEqual([{ ticker: "VCATUSD" }]);
+    } finally {
+      db.prepare(`DELETE FROM market_symbols WHERE ticker LIKE 'VCAT%'`).run();
+    }
   });
 });
