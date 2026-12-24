@@ -81,6 +81,8 @@ type CommonOptions = {
   manual?: boolean;
   /** The server's request to read MetLife's portal this run (`quote` | `posted`), or null. */
   metlifeRead: IngestRunRequest["metlife_read"];
+  /** Why the lender's receipts are not read this run (the install has no lender set up); unset: read them. */
+  lenderReceiptsSkip?: string;
   /** Keep a Lider read the moment it was tried (`recordLiderFetch`). */
   recordLiderFetch: (outcome: LiderFetchOutcome) => void;
   /** How the units overlap (`NW_TRACKER_PARALLEL_LANES`, `NW_TRACKER_PARALLEL_BANK_SESSIONS`). */
@@ -414,6 +416,11 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
   // then its portal when the server asks or the receipts step just stored a new receipt.
   const metlife = cardChecks
     ? unit("metlife", [cardChecks], async (y) => {
+        if (o.lenderReceiptsSkip) {
+          skipAtom(y, A.metlifeReceipts, dry ? "dry" : "run", o.lenderReceiptsSkip);
+          await runMetlifeRead(y, o.metlifeRead, 0, dry, manual);
+          return;
+        }
         const receipts = await runAtom(y, A.metlifeReceipts, dry ? "dry" : "run");
         await runMetlifeRead(y, o.metlifeRead, receipts.result.staged ?? 0, dry, manual);
       })

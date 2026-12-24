@@ -31,15 +31,6 @@ export function loanAccountIdForLenderOptional(lender: string): number | null {
   return ids[0] ?? null;
 }
 
-/** The one loan of lender `lender`; none or several throw. */
-export function loanAccountIdForLender(lender: string): number {
-  const id = loanAccountIdForLenderOptional(lender);
-  if (id == null) {
-    throw new Error(`mortgage lender «${lender}»: no loan holds a lender_pattern naming it`);
-  }
-  return id;
-}
-
 export type StoredLenderQuote = {
   id: number;
   lender: string;

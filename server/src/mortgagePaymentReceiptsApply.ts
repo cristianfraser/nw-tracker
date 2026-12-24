@@ -22,7 +22,7 @@ import { importCcListingLines } from "./accountImports.js";
 import { listingLineFromCardListingLine } from "./cardListingLines.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
 import { db } from "./db.js";
-import { storeOnce } from "./ingestReceiver.js";
+import { IngestRefusal, storeOnce } from "./ingestReceiver.js";
 
 /** The merchant the paying card's statement prints for each lender's cuota charge. */
 export const LENDER_CARD_MERCHANT: Readonly<Record<string, string>> = {
@@ -31,7 +31,8 @@ export const LENDER_CARD_MERCHANT: Readonly<Record<string, string>> = {
 
 function lenderCardMerchant(lender: string): string {
   const merchant = LENDER_CARD_MERCHANT[lender];
-  if (!merchant) throw new Error(`mortgage.payment_receipt: no card merchant is known for lender «${lender}»`);
+  // A refusal, not a server error: the receipt stays pending and is reported, and no other document waits on it.
+  if (!merchant) throw new IngestRefusal("undeclared_account", `mortgage.payment_receipt: no card merchant is known for lender «${lender}»`);
   return merchant;
 }
 
@@ -61,7 +62,7 @@ export function applyMortgagePaymentReceipt(
   const merchant = lenderCardMerchant(payload.lender);
   const cardId = resolveMasterAccountIdForImportCardLast4(payload.card_last4);
   if (cardId == null) {
-    throw new Error(`mortgage.payment_receipt: no card account for card ·${payload.card_last4}`);
+    throw new IngestRefusal("undeclared_account", `mortgage.payment_receipt: no card account for card ·${payload.card_last4} — import that card's statement first`);
   }
 
   return db.transaction((): MortgagePaymentReceiptApplyDetails => {

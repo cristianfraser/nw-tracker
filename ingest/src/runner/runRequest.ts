@@ -15,6 +15,8 @@ import {
   type SantanderState,
 } from "nw-tracker-contracts";
 import { hasPendingGroceryReceipts } from "../grocery/stagedReceipts.js";
+import { bankConfigExists } from "../config.js";
+import type { BankName } from "../bankName.js";
 import { resolveCfraserDir, resolveRepoRoot } from "../paths.js";
 import { INGEST_JOB_ENV } from "../serverApi.js";
 import { lastRunAt } from "../runGuard.js";
@@ -114,6 +116,8 @@ export async function runRequestedRun(
     onShape?: (units: IngestRunPlannedUnit[]) => void;
     /** Gets the run's whole state each time it changes, after the shape. */
     onProgress?: (progress: Omit<IngestRunProgress, "seq">) => void;
+    /** Whether a site is set up on this install (`bankConfigExists`). */
+    bankConfigExists?: (bank: BankName) => boolean;
   } = {}
 ): Promise<IngestRunCompletion> {
   // The service reads its gates once at start and hands them in; a run started any other way reads them now.
@@ -136,7 +140,9 @@ export async function runRequestedRun(
     x.note(`${runName} run ${request.run_id} starting (${request.reason}; dry-run=${dryRun ? 1 : 0}; parallel lanes=${lanes.parallel ? 1 : 0}, parallel bank sessions=${lanes.parallelBankSessions ? 1 : 0})`);
     const manual = request.manual === true;
     if (manual) x.note("manual run: preventive guards skipped");
-    const shared = { dryRun, lanes, units, onShapeDeclared: deps.onShape, onProgress: deps.onProgress, solo };
+    // An install with no mortgage lender set up has no receipts to read: the step is left out, not failed.
+    const lenderReceiptsSkip = (deps.bankConfigExists ?? bankConfigExists)("metlife") ? undefined : "no MetLife credit is set up on this install (metlife-fetch.json)";
+    const shared = { dryRun, lanes, units, onShapeDeclared: deps.onShape, onProgress: deps.onProgress, solo, ...(lenderReceiptsSkip ? { lenderReceiptsSkip } : {}) };
     const common = { ...shared, manual, metlifeRead: request.metlife_read, recordLiderFetch: (outcome: LiderFetchOutcome) => recordLiderFetch(outcome) };
     const result =
       poll === "mail"
