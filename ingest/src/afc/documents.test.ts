@@ -114,12 +114,18 @@ describe("AFC estado cuatrimestral — parser", () => {
 
 
 describe("unemployment_fund.documents payload", () => {
+  it("carries the mailed cartolas alone, with no certificate", () => {
+    const payload = unemploymentFundDocumentsKind.payload.parse(unemploymentFundDocumentsPayload(null, [parseAfcCartola(CARTOLA_TEXT)]));
+    expect(payload.certificate).toBeNull();
+    expect(payload.statements).toHaveLength(1);
+  });
+
   it("carries both documents as printed", () => {
     const payload = unemploymentFundDocumentsKind.payload.parse(
       unemploymentFundDocumentsPayload(parseAfcCotizacionesCertificate(CERT_TEXT), [parseAfcCartola(CARTOLA_TEXT)])
     );
-    expect(payload.certificate.total).toBe(70000);
-    expect(payload.certificate.legs[0]).toEqual({
+    expect(payload.certificate?.total).toBe(70000);
+    expect(payload.certificate?.legs[0]).toEqual({
       period_month: "2099-01",
       employer_rut: "11.111.111-1",
       employer: "EMPRESA UNO SPA",

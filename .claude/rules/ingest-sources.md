@@ -395,7 +395,7 @@ paths:
     is an unavailable balance, never 0.
   - The read runs from the 14th until the month's contribution is in (`decideAfcFetch`), and on a night a cartola was
     mailed.
-- **ClaveÚnica** (`ingest/src/claveUnica/`, `--clave-unica`) is the AFC's second way in and serves any site that takes
+- **ClaveÚnica** (`ingest/src/claveUnica/`; `"login"` in `afc-fetch.json`, or `--clave-unica`) is the AFC's second way in and serves any site that takes
   it. It re-uses a code that is still valid instead of mailing a new one.
 - **`pension_account.balance`, then `pension_account.certificates`: AFP UNO** (`pensionAccountCertificatesApply.ts`; the
   ledger's shape is in market-data.md «The AFP account's ledger and price»). The certificates are read only when the
@@ -457,7 +457,9 @@ paths:
 
 > `npm run setup` (`ingest/src/setup/`) writes `cfraser/setup.json`, the files each fetcher reads and the Keychain items.
 
-- **No `setup.json`, or a source it does not name, means on**, never off: an installation set up by hand has neither.
+- **No `setup.json` means every source is on**: an installation set up by hand has none. **Once the file exists a source
+  is on only if answered yes**: one it does not name was never asked about (the wizard was closed half-way) and is off,
+  shown as «not set up yet».
 - **A source's switch covers its site's sign-in only; everything mailed follows the mail switch**, whatever the source's
   own says. So a step that signs in declares its source on its atom (`Atom.source`), or it runs and fails for someone
   who switched the source off, and a mail step declares none.
@@ -466,16 +468,34 @@ paths:
   (`mailDocumentRut`, `metlifeReceiptCardLast4`), and only once a document that needs it has arrived.
 - **A switched-off step is a skip whose outcome says `skipped`**, with `ok` true and an empty result so the gates find
   nothing. Code that records a bank read from `ok` must look at `skipped` first: no session was opened.
-- **The switches are ingest's only.** The server still asks for a switched-off read on its own schedule and may still raise
-  that source's conditions (a bank not read for days).
+- **The server knows the switches only from run reports** (`source_switches`, stored whole in the `source_switches`
+  table, `server/src/sourceSwitches.ts`); it never reads the file, and no rows means every source is on. A report
+  without the field clears the table, so a feeder that stops sending it switches everything back on.
+  - A change in the wizard reaches the server with the next run's report. Until then it may still ask for the read,
+    which ingest leaves out either way.
+  - The polls themselves are always scheduled: they carry the work no switch covers, and the report.
+  - A step left out by a switch is a skip that names its `source`. Only such a skip settles a failed step without a
+    pass (`resolveSwitchedOffIngestUnits`): any other skip still resolves nothing.
+  - A server-side check or read that needs a source's sign-in asks `sourceSwitchedOff` before it runs or raises.
+- **The AFC's site is signed in to with its own clave or with ClaveÚnica**, as `"login"` in `afc-fetch.json` says
+  (`afcLoginMethod`; absent means its own clave). The clave is that method's Keychain item. Nothing else signs in with
+  ClaveÚnica.
+- **The mailed AFC cartolas are sent alone where the AFC's sign-in is off** (`import:afc-cartolas`, no certificate). A
+  cartola books only the commission at its printed balances, on top of contributions that only the site's certificate
+  prints, so one the ledger does not cover is answered as `waiting` and changes nothing: applying it would book the
+  missing contributions as commission. Never make that wait a failure: it is the normal state of a mail-only installation.
 - **The RUT is written into every `<source>-fetch.json` that carries one**, sources left off included: each reader derives
   its PDF password from its own file. A file that already holds the same RUT keeps its spelling, which is also the Keychain
   account of that source's password.
 - **The wizard never makes a test sign-in at a bank, broker or fund**: a few wrong claves block the account. Only the
   mailbox is checked, read-only.
 - **A secret reaches the Keychain on `security -i`'s stdin, in hexadecimal** (`keychainStore`): never an argument, never a
-  file. `setup.json` holds none. `security -w` prints a secret with an «ñ» or an accent as hexadecimal, and `-i` cuts a
-  command at 4095 bytes, so such a secret is refused, never stored.
+  file. `setup.json` holds none. `-i` cuts a command at 4095 bytes, so a longer one is refused, never stored.
+- **A secret is read with `security find-generic-password -g`, never `-w`**, through
+  `server/contracts/src/formats/keychainSecret.ts` (Python: `ingest/python/keychain_secret.py`, same case file). `-w`
+  prints a secret with an «ñ», an accent or a backslash as bare hexadecimal, which cannot be told from a password made of
+  hex digits; `-g` marks it (`0x…`), and quotes a plain one. The format is taken from Apple's source and is not yet
+  checked on a Mac.
 - **The Fintual session** (`ingest/src/fintual/session.ts`): the cookie every `/gql/` read needs is kept in the Keychain
   (`nw-tracker-fintual-session`), by a sign-in in the site's own Chrome profile; the server reads the same item, and the
   password's (`fintualCredentials.ts`). `.env`'s `FINTUAL_COOKIE`, `FINTUAL_EMAIL` and `FINTUAL_PASSWORD` win while set.

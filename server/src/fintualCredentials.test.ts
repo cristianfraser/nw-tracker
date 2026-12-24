@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { securityPasswordOutput } from "nw-tracker-contracts/formats/keychainSecret";
 import { fintualLoginCredentials, fintualSessionCookieValue, type FintualCredentialDeps, type FintualSecurityRun } from "./fintualCredentials.js";
 
 /** A Keychain of `service/account → secret`, answering as `security find-generic-password` does. */
@@ -11,7 +12,8 @@ function fakeKeychain(items: Record<string, string>) {
     const account = flag("-a");
     const key = Object.keys(items).find((k) => k.startsWith(`${service}/`) && (account === undefined || k === `${service}/${account}`));
     if (key === undefined) return { status: 44, stdout: "", stderr: "The specified item could not be found in the keychain." };
-    if (args.includes("-w")) return { status: 0, stdout: `${items[key]}\n`, stderr: "" };
+    const attributes = `keychain: "login.keychain-db"\nattributes:\n    "acct"<blob>="${key.slice(`${service}/`.length)}"\n    "svce"<blob>="${service}"\n`;
+    if (args.includes("-g")) return { status: 0, stdout: attributes, stderr: securityPasswordOutput(items[key] ?? "") };
     return { status: 0, stdout: `keychain: "login.keychain-db"\nattributes:\n    "acct"<blob>="${key.slice(`${service}/`.length)}"\n    "svce"<blob>="${service}"\n`, stderr: "" };
   };
   return { security, calls };
@@ -33,7 +35,12 @@ describe("the Fintual poll's secrets", () => {
   it("takes the cookie the sign-in stored when .env names none", () => {
     const d = deps({}, { "nw-tracker-fintual-session/cookie": "stored-cookie" });
     expect(fintualSessionCookieValue(d)).toBe("stored-cookie");
-    expect(d.calls).toEqual([["find-generic-password", "-s", "nw-tracker-fintual-session", "-a", "cookie", "-w"]]);
+    expect(d.calls).toEqual([["find-generic-password", "-s", "nw-tracker-fintual-session", "-a", "cookie", "-g"]]);
+  });
+
+  it("reads a password with an ñ or made of hexadecimal digits as itself", () => {
+    expect(fintualLoginCredentials(deps({}, { "nw-tracker-fintual/me@example.com": "contraseña" }))).toEqual({ email: "me@example.com", password: "contraseña" });
+    expect(fintualLoginCredentials(deps({}, { "nw-tracker-fintual/me@example.com": "70c3b1" }))).toEqual({ email: "me@example.com", password: "70c3b1" });
   });
 
   it("has no cookie when neither holds one, and none off a Mac", () => {

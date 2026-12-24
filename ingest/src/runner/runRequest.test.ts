@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { saveSetupConfig, setupConfigPath, SOURCE_IDS } from "../setup/setupConfig.js";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -57,6 +58,23 @@ describe("runRequestedRun", () => {
     expect(parsed.units?.every((u) => u.outcome === "ran")).toBe(true);
     expect(parsed.steps?.length).toBeGreaterThan(0);
     expect(parsed.steps?.every((s) => s.unit !== undefined)).toBe(true);
+  });
+
+  it("states the installation's switches, and names the source of each step a switch left out", async () => {
+    const none = await runRequestedRun(request, { makeRunner: () => fakeRunner(), gates: { ...gates, dryRun: false } });
+    expect(none.source_switches).toBeUndefined();
+    saveSetupConfig({ version: 1, sources: { mail: { enabled: true }, "afp-uno": { enabled: false } } });
+    try {
+      const completion = ingestRunCompletionSchema.parse(await runRequestedRun(request, { makeRunner: () => fakeRunner(), gates: { ...gates, dryRun: false } }));
+      // A source the file does not name is off, like one answered no.
+      expect(completion.source_switches).toEqual(Object.fromEntries(SOURCE_IDS.map((s) => [s, s === "mail"])));
+      const skips = (completion.units ?? []).flatMap((u) => (u.skipped ?? []).map((k) => ({ unit: u.id, ...k })));
+      expect(skips).toContainEqual({ unit: "santander-session", label: expect.any(String), reason: "santander is not set up yet (npm run setup)", source: "santander" });
+      // A skip by any other gate names no source.
+      expect(skips.some((k) => k.source === undefined)).toBe(true);
+    } finally {
+      fs.rmSync(setupConfigPath());
+    }
   });
 
   // The planned shape (sent at once, so the Activity page draws the run in flight) is the

@@ -2,10 +2,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
+import { afcLoginMethod } from "../config.js";
 import type { MailInbox } from "../email/emailConfig.js";
 import type { KeychainStore } from "../keychain.js";
-import { loadSetupConfig, saveSetupConfig } from "./setupConfig.js";
-import type { Terminal } from "./terminal.js";
+import { loadSetupConfig, saveSetupConfig, sourceSwitchedOff } from "./setupConfig.js";
+import { TerminalClosedError, type Terminal } from "./terminal.js";
 import { runSetupWizard, type FintualSignIn, type MailCheckResult } from "./wizard.js";
 
 const RUT = "12.345.678-5";
@@ -72,10 +73,11 @@ function fakeFintual(opts: { failures?: string[]; code?: boolean } = {}) {
 
 async function run(
   answers: readonly string[],
-  opts: { keychain?: ReturnType<typeof fakeKeychain>; checks?: ReturnType<typeof fakeChecks>; fintual?: ReturnType<typeof fakeFintual>; platform?: NodeJS.Platform } = {}
+  opts: { keychain?: Pick<ReturnType<typeof fakeKeychain>, "items">; checks?: ReturnType<typeof fakeChecks>; fintual?: ReturnType<typeof fakeFintual>; platform?: NodeJS.Platform } = {}
 ) {
   const t = scripted(answers);
-  const k = opts.keychain ?? fakeKeychain();
+  // A copy of the Keychain handed in (an earlier run's result holds one), so each run records its own writes.
+  const k = fakeKeychain(opts.keychain ? Object.fromEntries(opts.keychain.items) : {});
   const c = opts.checks ?? fakeChecks();
   const f = opts.fintual ?? fakeFintual();
   const outcome = await runSetupWizard({ terminal: t.terminal, keychain: k.keychain, checks: c.checks, fintualSignIn: f.signIn, platform: opts.platform ?? "darwin" });
@@ -90,6 +92,28 @@ describe("npm run setup", () => {
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "setup-wizard-"));
     process.env.CFRASER_CSV_DIR = dir;
+  });
+
+  it("closed half-way: what was not asked is off, not on, and shows as not set up on the next run", async () => {
+    const answers = ["", "me@example.com", "", "abcd efgh ijkl mnop", "", "123456785", "y", "bank clave"];
+    const closing: Terminal = {
+      say: () => undefined,
+      ask: async () => {
+        const answer = answers.shift();
+        if (answer === undefined) throw new TerminalClosedError("the terminal was closed");
+        return answer;
+      },
+      askSecret: async () => answers.shift() ?? "",
+    };
+    const k = fakeKeychain();
+    await expect(runSetupWizard({ terminal: closing, keychain: k.keychain, checks: fakeChecks().checks, fintualSignIn: fakeFintual().signIn, platform: "darwin" })).rejects.toThrow(TerminalClosedError);
+    expect(loadSetupConfig()?.sources).toEqual({ mail: { enabled: true }, santander: { enabled: true } });
+    expect(sourceSwitchedOff("santander")).toBeNull();
+    expect(sourceSwitchedOff("lider")).toMatch(/not set up yet/);
+    expect(sourceSwitchedOff("afc")).toMatch(/not set up yet/);
+    const again = await run([""], { keychain: k });
+    expect(again.text()).toMatch(/Lider BCI card: not set up yet/);
+    expect(again.text()).toMatch(/Banco Santander: on/);
   });
 
   it("stops before asking anything where there is no Keychain", async () => {
@@ -235,6 +259,21 @@ describe("npm run setup", () => {
       expect(r.stored).toEqual([`nw-tracker-metlife/${RUT}`]);
     });
 
+    it("AFC: asks which of its two sign-ins is used, and keeps that one's password and the choice", async () => {
+      const own = await run(["8", "y", "", "afc clave", ""], { keychain: stored() });
+      expect(readJson("afc-fetch.json")).toEqual({ rut: RUT, login: "afc", keychain_service: "nw-tracker-afc" });
+      expect(own.stored).toEqual([`nw-tracker-afc/${RUT}`]);
+      const r = await run(["8", "y", "c", "clave unica", ""], { keychain: own });
+      expect(readJson("afc-fetch.json")).toEqual({ rut: RUT, login: "clave_unica", keychain_service: "nw-tracker-afc" });
+      expect(afcLoginMethod()).toBe("clave_unica");
+      expect(r.items.get(`nw-tracker-clave-unica/${RUT}`)).toBe("clave unica");
+      expect(r.text()).toMatch(/AFC \(unemployment fund\): on: 12\.345\.678-5 with ClaveÚnica, password stored/);
+      // The answer on file is the default the next time.
+      const kept = await run(["8", "y", "", "", ""], { keychain: r });
+      expect(kept.stored).toEqual([]);
+      expect(afcLoginMethod()).toBe("clave_unica");
+    });
+
     it("MetLife: the receipt mails get their card with the portal's sign-in left off", async () => {
       const r = await run(["10", "y", "1234", "n", ""], { keychain: stored() });
       expect(loadSetupConfig()?.sources).toMatchObject({ metlife: { enabled: false } });
@@ -272,11 +311,11 @@ describe("npm run setup", () => {
       expect(r.signIns).toEqual([]);
     });
 
-    it("asks again for a password the Keychain would not give back as typed", async () => {
-      const r = await run(["5", "y", "me@example.com", "contraseña", "fintual pass", "n", ""], { keychain: stored() });
+    it("keeps a password with an ñ, and asks again for one with a control character pasted in", async () => {
+      const r = await run(["5", "y", "me@example.com", "pasted\tpass", "contraseña", "n", ""], { keychain: stored() });
       expect(r.text()).toMatch(/This password cannot be stored/);
-      expect(r.text()).not.toMatch(/contraseña/);
-      expect(r.items.get("nw-tracker-fintual/me@example.com")).toBe("fintual pass");
+      expect(r.text()).not.toMatch(/contraseña|pasted/);
+      expect(r.items.get("nw-tracker-fintual/me@example.com")).toBe("contraseña");
     });
 
     it("Fintual: a changed e-mail leaves one password item, the new address's", async () => {

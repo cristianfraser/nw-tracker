@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { sourceSwitches } from "../setup/setupConfig.js";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -132,6 +133,11 @@ export async function runRequestedRun(
   // The run's shape, held here so a poll that throws still reports the units it declared.
   const units: IngestRunUnit[] = [];
   const shape = () => (units.length > 0 ? { units } : {});
+  // Read when the report is built: the wizard may have run while the run did.
+  const switches = () => {
+    const source_switches = sourceSwitches();
+    return source_switches === null ? {} : { source_switches };
+  };
   try {
     x.note(`${runName} run ${request.run_id} starting (${request.reason}; dry-run=${dryRun ? 1 : 0}; parallel lanes=${lanes.parallel ? 1 : 0}, parallel bank sessions=${lanes.parallelBankSessions ? 1 : 0})`);
     const manual = request.manual === true;
@@ -182,6 +188,7 @@ export async function runRequestedRun(
       lider: result.lider,
       lider_state: readLiderState(),
       ...shape(),
+      ...switches(),
     };
   } catch (err) {
     fs.writeSync(logFd, `${logStamp()} *** run crashed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
@@ -197,6 +204,7 @@ export async function runRequestedRun(
       lider: null,
       lider_state: readLiderState(),
       ...shape(),
+      ...switches(),
     };
   } finally {
     fs.closeSync(logFd);

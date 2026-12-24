@@ -17,6 +17,8 @@ import { normalizeRut, rutVerifierHolds } from "nw-tracker-contracts/formats/ide
 import { loadMailInboxes, mailInboxesConfigPath, mailInboxOf, saveMailInboxes, type MailInbox, type MailProvider } from "../email/emailConfig.js";
 import { FINTUAL_KEYCHAIN_SERVICE } from "../fintual/session.js";
 import { keychainSecretProblem, type KeychainStore } from "../keychain.js";
+import { CLAVE_UNICA_KEYCHAIN_SERVICE } from "../claveUnica/login.js";
+import { afcLoginMethod, type AfcLoginMethod } from "../config.js";
 import { fetchFileText, fetchKeychainService, writeFetchFile, type FetchFileName } from "./fetchFiles.js";
 import { loadSetupConfig, saveSetupConfig, type SetupConfig, type SourceId } from "./setupConfig.js";
 import { TerminalClosedError, type Terminal } from "./terminal.js";
@@ -93,7 +95,7 @@ async function askSecret(t: Terminal, question: string, clean: (typed: string) =
     }
     const problem = keychainSecretProblem(secret);
     if (problem === null) return secret;
-    t.say(`This password cannot be stored: ${problem}. Type it again, or press Ctrl-C, change it at the site and run setup again.`);
+    t.say(`This password cannot be stored: ${problem}. Type it again.`);
   }
 }
 
@@ -214,7 +216,7 @@ const mailStep: Step = {
     if (switchOf(ctx, "mail") === false) return "off";
     const inboxes = inboxesOnFile();
     if (inboxes.length === 0) return "not set up yet";
-    const state = switchOf(ctx, "mail") === true ? "on" : "found, not confirmed here yet";
+    const state = switchOf(ctx, "mail") === true ? "on" : "not set up yet, found";
     return `${state}: ${inboxes.map((i) => `${i.address} (${PROVIDER_NAMES[i.provider]}, ${passwordState(ctx, i.keychain_service, i.address)})`).join(", ")}`;
   },
   async run(ctx) {
@@ -292,6 +294,8 @@ type LoginSource = {
   /** What the password is called at that site. */
   password: string;
   emailQuestion?: string;
+  /** The AFC: its site takes its own clave or ClaveÚnica, and the person says which (`askAfcLogin`). */
+  asksClaveUnica?: boolean;
   /** MetLife: first ask whether there is a mortgage, and the card its cuota is charged to (`askMortgageCard`). */
   asksCardLast4?: boolean;
 };
@@ -317,6 +321,23 @@ async function askMortgageCard(ctx: Ctx, source: LoginSource["id"]): Promise<boo
   return true;
 }
 
+/** The Keychain service of a site's password: ClaveÚnica's own item when the AFC is signed in to with it. */
+function loginService(source: LoginSource): string {
+  return source.asksClaveUnica && afcLoginMethod() === "clave_unica" ? CLAVE_UNICA_KEYCHAIN_SERVICE : fetchKeychainService(source.id);
+}
+
+/** Which of its two sign-ins the AFC is read with; written to `afc-fetch.json`, where the fetcher reads it. */
+async function askAfcLogin(ctx: Ctx): Promise<AfcLoginMethod> {
+  const t = ctx.terminal;
+  t.say("The AFC site takes either its own password or ClaveÚnica. With ClaveÚnica it mails you a");
+  t.say("code at every sign-in, which the tracker reads from your inbox.");
+  const picked = await choose(t, "Which one do you sign in with?", { a: "the AFC site's own clave", c: "ClaveÚnica" }, afcLoginMethod() === "clave_unica" ? "c" : "a");
+  const login: AfcLoginMethod = picked === "c" ? "clave_unica" : "afc";
+  writeFetchFile("afc", { login });
+  if (login === "clave_unica" && switchOf(ctx, "mail") !== true) t.say("Note: mail is off, so the code cannot be read and this sign-in will not finish. Turn mail on (step 1).");
+  return login;
+}
+
 /** The file's sign-in name: also the Keychain account of the password. */
 const loginAccount = (source: LoginSource): string | null => fetchFileText(source.id, source.identifier);
 
@@ -327,15 +348,16 @@ function loginStep(source: LoginSource): Step {
       const enabled = switchOf(ctx, source.id);
       if (enabled === false) return "sign-in off";
       const account = loginAccount(source);
-      if (enabled === undefined) return account ? `found (${account}), not confirmed here yet` : "not set up yet";
-      return account ? `on: ${account}, ${passwordState(ctx, fetchKeychainService(source.id), account)}` : "on, but its file is missing: run this step again";
+      if (enabled === undefined) return account ? `not set up yet (found ${account})` : "not set up yet";
+      const how = source.asksClaveUnica && afcLoginMethod() === "clave_unica" ? " with ClaveÚnica" : "";
+      return account ? `on: ${account}${how}, ${passwordState(ctx, loginService(source), account)}` : "on, but its file is missing: run this step again";
     },
     async run(ctx) {
       const t = ctx.terminal;
       for (const line of source.about) t.say(line);
       const before = loginAccount(source);
       // Not decided here yet: a password already in the Keychain means it was set up by hand.
-      const fallback = switchOf(ctx, source.id) ?? (before !== null && ctx.keychain.has(fetchKeychainService(source.id), before));
+      const fallback = switchOf(ctx, source.id) ?? (before !== null && ctx.keychain.has(loginService(source), before));
       if (source.asksCardLast4 && !(await askMortgageCard(ctx, source.id))) return;
       if (!(await yesNo(t, `Should the tracker sign in to ${source.name}?`, fallback))) {
         setSwitch(ctx, source.id, false);
@@ -352,9 +374,10 @@ function loginStep(source: LoginSource): Step {
       }
       const account = loginAccount(source);
       if (account === null) throw new Error(`setup: ${source.id}-fetch.json holds no ${source.identifier} after it was written`);
-      const service = fetchKeychainService(source.id);
+      const claveUnica = source.asksClaveUnica === true && (await askAfcLogin(ctx)) === "clave_unica";
+      const service = loginService(source);
       if (!ctx.keychain.has(service, account) || (await yesNo(t, "A password is already stored. Replace it?", false))) {
-        ctx.keychain.store(service, account, await askSecret(t, `Your ${source.password}`));
+        ctx.keychain.store(service, account, await askSecret(t, claveUnica ? "Your ClaveÚnica" : `Your ${source.password}`));
         t.say("Stored in the Keychain.");
       }
       setSwitch(ctx, source.id, true);
@@ -459,7 +482,8 @@ const STEPS: readonly Step[] = [
     name: "AFC (unemployment fund)",
     identifier: "rut",
     about: [`AFC, the unemployment insurance fund: reads your balance and certificate. ${RUT_ABOUT}`],
-    password: "AFC password (the AFC site's own clave, not ClaveÚnica)",
+    password: "AFC password (the AFC site's own clave)",
+    asksClaveUnica: true,
   }),
   loginStep({
     id: "buk",

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { loadBankConfig, mailDocumentRut, metlifeReceiptCardLast4 } from "../config.js";
+import { afcLoginMethod, loadBankConfig, mailDocumentRut, metlifeReceiptCardLast4 } from "../config.js";
 
 describe("the metlife-fetch.json paid_with_card_last4 field", () => {
   let cfraserDir: string;
@@ -46,6 +46,17 @@ describe("the metlife-fetch.json paid_with_card_last4 field", () => {
     expect(() => loadBankConfig("metlife")).toThrow();
     fs.writeFileSync(path.join(cfraserDir, "metlife-fetch.json"), JSON.stringify({ paid_with_card_last4: "42" }));
     expect(() => metlifeReceiptCardLast4()).toThrow(/last four digits/);
+  });
+
+  it("the AFC's sign-in is its own clave unless its file names ClaveÚnica", () => {
+    expect(afcLoginMethod()).toBe("afc");
+    const write = (cfg: Record<string, unknown>) => fs.writeFileSync(path.join(cfraserDir, "afc-fetch.json"), JSON.stringify(cfg));
+    write({ rut: "11.111.111-1" });
+    expect(afcLoginMethod()).toBe("afc");
+    write({ rut: "11.111.111-1", login: "clave_unica" });
+    expect(afcLoginMethod()).toBe("clave_unica");
+    write({ rut: "11.111.111-1", login: "claveunica" });
+    expect(() => afcLoginMethod()).toThrow(/"login" must be/);
   });
 
   it("gives a mailed PDF's RUT from a file that holds no sign-in", () => {

@@ -4,10 +4,12 @@
  *   npm run fetch:afc -- [--apply] [--background] [--clave-unica] [--expect=YYYY-MM] [--overdue]   # the nightly read (fetch.ts)
  *   npm run fetch:afc -- --capture [--clave-unica] [--code-from-stdin] [--minutes=N] [--force]   # a supervised capture
  *
- * The sign-in is the AFC's own clave; `--clave-unica` takes the ClaveÚnica path (e-mail code).
+ * The sign-in is the one `cfraser/afc-fetch.json` names (`"login"`: the AFC's own clave when absent,
+ * or `"clave_unica"`, which mails a code); `--clave-unica` takes the ClaveÚnica path whatever it says.
  */
 import { runAfcCapture } from "./capture.js";
 import { runAfcFetch } from "./fetch.js";
+import { afcLoginMethod } from "../config.js";
 import { minIntervalArg } from "../runGuard.js";
 import { log } from "../log.js";
 import { noteStepFailure } from "../stepFailure.js";
@@ -23,7 +25,7 @@ async function main(): Promise<number> {
   const minIntervalMinutes = minIntervalArg(argv);
   const force = argv.includes("--force");
   const background = argv.includes("--background");
-  const login = argv.includes("--clave-unica") ? "clave_unica" : "afc";
+  const login = argv.includes("--clave-unica") ? "clave_unica" : afcLoginMethod();
   if (!argv.includes("--capture")) {
     const expectedPeriod = argv.find((a) => a.startsWith("--expect="))?.split("=")[1] ?? null;
     if (expectedPeriod != null && !/^\d{4}-\d{2}$/.test(expectedPeriod)) throw new Error(`--expect takes YYYY-MM, got «${expectedPeriod}»`);

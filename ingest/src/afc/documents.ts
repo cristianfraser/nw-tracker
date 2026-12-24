@@ -308,13 +308,14 @@ export function parseAfcCartola(text: string): AfcCartola {
 // The ingest kind
 // ---------------------------------------------------------------------------------------------
 
+/** `cert` null: the mailed cartolas alone (`importCartolasMain.ts`). */
 export function unemploymentFundDocumentsPayload(
-  cert: AfcCotizacionesCertificate,
+  cert: AfcCotizacionesCertificate | null,
   cartolas: readonly AfcCartola[]
 ): UnemploymentFundDocumentsPayload {
   return {
     provider: "afc",
-    certificate: {
+    certificate: cert && {
       legs: cert.legs.map((l) => ({
         period_month: l.period_ym,
         employer_rut: l.employer_rut,
