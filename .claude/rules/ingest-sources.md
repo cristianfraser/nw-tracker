@@ -601,6 +601,13 @@ paths:
   statement; everything else is Santander mail, classified by its text because the names say nothing.
 - **A PDF no rule places stays and fails the step on every run, named**, while the rest is filed and imported. The Lider
   mail's «Inserto Seguros.pdf» must therefore never be fetched.
+  - It is also one `inbox-pdf-unplaced` condition per file, keyed by the sha256 of its bytes, which ends when the file
+    is placed, recognised or marked.
+  - **A known document that is no statement is a named template** of `ingest/python/non_statement_templates.json`,
+    recognised by its own title lines (each a whole line of the text) and filed under `cfraser/documents/<kind>/`.
+    Never add a template that matches «anything else»: a file nobody recognises is marked by a person
+    (`npm run mark:not-a-statement`, `cfraser/inbox-not-statements.json`, by its bytes) and then stays in the inbox,
+    unreported.
 - **A cartola of any account is filed**, unless `organize-identifiers.json` lists it as ignored; the file is optional.
   The account it names per product has files without a number, so changing that entry renames what is filed next.
 - **The organizer adds a new Lider card to `lider_filename_last4s`** in `cc-cards.json`, from the mail that brought its

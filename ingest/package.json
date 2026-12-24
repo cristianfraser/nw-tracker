@@ -49,6 +49,7 @@
     "import:santander-statements": "tsx src/santander/importStatementsMain.ts",
     "import:cc-statements": "tsx src/cards/importParsedStatementsMain.ts",
     "organize:inbox": "python/.venv/bin/python python/organize-cfraser-statement-pdfs.py",
+    "mark:not-a-statement": "python/.venv/bin/python python/non_statement_documents.py",
     "parse:cc-pdfs": "python/.venv/bin/python python/parse-cc-statement-pdfs.py",
     "parse:checking-cartola-pdfs": "python/.venv/bin/python python/parse-checking-cartola-pdfs.py",
     "parse:cuenta-vista-cartola-pdfs": "python/.venv/bin/python python/parse-cuenta-vista-cartola-pdfs.py",

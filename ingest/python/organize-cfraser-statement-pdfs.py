@@ -16,10 +16,16 @@ decrypted in place first, then each is classified from its text — a cartola by
 and the account printed in its header, a card statement by its printed close and card
 (`cc_statement_header.py`, the reading and the file name the statement parser records).
 
+A known document that is no statement (a contract, a product information sheet, …:
+`non_statement_documents.py`, one named rule per template, recognised by its own title lines) is
+filed aside under `documents/<kind>/`, kept and never imported. A file a person marked «not a
+statement» (`npm run mark:not-a-statement -w nw-tracker-ingest`) stays where it is, unreported.
+
 A PDF no rule places (readable text that is neither a card statement nor a cartola, a scan, one no
 configured password opens, a statement or cartola failing its own checks, a statement of a
 card the other issuer has) stays in the inbox and fails the run,
-named (exit 1, listed in the manifest's `errors`; the inbox pipeline goes on with what was filed).
+named (exit 1, listed in the manifest's `errors` and, with the sha256 of its bytes, in `unplaced`,
+which the inbox pipeline raises as one condition per file; it goes on with what was filed).
 Everything placeable is still filed. Confirmed duplicates (the
 classified slot already on disk) move to `cfraser/inbox/duplicates/` without failing.
 
@@ -72,6 +78,7 @@ from cartola_pdf_kind import (  # noqa: E402
     is_cuenta_vista_cartola_text,
     peek_cartola_hasta_and_no,
 )
+from non_statement_documents import file_sha256, load_not_statements, load_templates, match_template  # noqa: E402
 from cc_pdf_qpdf import (  # noqa: E402
     ensure_readable_for_parse,
     encrypted_password_hint,
@@ -86,6 +93,10 @@ from cc_pdf_qpdf import (  # noqa: E402
 
 CFRASER = REPO_ROOT / "cfraser"
 INBOX_DIR = CFRASER / "inbox"
+# Known documents that are no statements, a folder per kind (`non_statement_documents.py`).
+DOCUMENTS_DIR = CFRASER / "documents"
+# The files a person marked «not a statement», by the sha256 of their bytes.
+NOT_STATEMENTS_PATH = CFRASER / "inbox-not-statements.json"
 
 
 def resolve_inbox_dir() -> Path:
@@ -138,12 +149,27 @@ def record_inbox_filed(category: str, dest: Path, source: Path) -> None:
         bucket.append(rel)
 
 
+def unplaced_files(errors: list[str]) -> list[dict[str, str]]:
+    """The inbox PDFs `errors` name (each error starts with its file's name) that are still in the
+    inbox: the file, the sha256 of its bytes (the key of its condition, and of its «not a statement»
+    mark) and the reason, one entry per file."""
+    out: dict[str, dict[str, str]] = {}
+    for p in inbox_pdfs():
+        for err in errors:
+            if err.startswith(f"{p.name}: ") and p.name not in out:
+                out[p.name] = {"file": p.name, "sha256": file_sha256(p), "reason": err[len(p.name) + 2 :]}
+    return list(out.values())
+
+
 def write_inbox_manifest(path: Path | None, errors: list[str]) -> None:
-    """The filed lists, and `errors`: every inbox PDF left unplaced, which the pipeline reports as the step's problems."""
+    """The filed lists; `errors`: every inbox PDF left unplaced, which the pipeline reports as the
+    step's problems; `unplaced`: the same files one by one (`unplaced_files`); and `acknowledged`:
+    the files left in the inbox because a person marked them «not a statement»."""
     if path is None:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({**_INBOX_MANIFEST, "errors": errors}, indent=2) + "\n", encoding="utf-8")
+    manifest = {**_INBOX_MANIFEST, "errors": errors, "unplaced": unplaced_files(errors), "acknowledged": sorted(_ACKNOWLEDGED)}
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"inbox manifest: {path}")
 
 
@@ -372,6 +398,57 @@ def organize_credit_card(dry_run: bool) -> tuple[int, list[str]]:
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(p), str(dest))
         record_inbox_filed("credit_card_pdfs", dest, p)
+        moved += 1
+    return moved, errors
+
+
+# Inbox files left where they are this run because a person marked them «not a statement».
+_ACKNOWLEDGED: list[str] = []
+
+
+def organize_non_statements(dry_run: bool) -> tuple[int, list[str]]:
+    """
+    The inbox PDFs that are known not to be statements, before the card pass reads them as failed
+    ones: a file marked «not a statement» is claimed and left where it is; a document one template
+    of `non_statement_templates.json` recognises is filed under `documents/<its folder>/` under the
+    name it was mailed with (the same bytes already there: a duplicate). A text two templates match
+    is an error naming the file. Anything else is left for the card pass.
+    """
+    errors: list[str] = []
+    moved = 0
+    marked = load_not_statements(NOT_STATEMENTS_PATH)
+    templates = load_templates()
+    for p in inbox_pdfs():
+        if is_claimed(p):
+            continue
+        if marked and file_sha256(p) in marked:
+            claim(p)
+            _ACKNOWLEDGED.append(p.name)
+            print(f"{p.name}: marked not a statement (left in the inbox)")
+            continue
+        text = pdftotext_layout(p)
+        if text is None:
+            continue
+        try:
+            template = match_template(text, templates)
+        except ValueError as e:
+            claim(p)
+            errors.append(f"{p.name}: {e} (left in the inbox)")
+            continue
+        if template is None:
+            continue
+        claim(p)
+        folder = DOCUMENTS_DIR / template["folder"]
+        dest = folder / p.name
+        if dest.exists() and file_sha256(dest) == file_sha256(p):
+            move_inbox_duplicate(p, dry_run=dry_run, reason=f"{dest.relative_to(CFRASER)} already exists")
+            moved += 1
+            continue
+        dest = unique_dest(folder, p.stem)
+        print(f"{p.name} -> {dest.relative_to(CFRASER)} ({template['rule']}: not a statement, not imported)")
+        if not dry_run:
+            folder.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(p), str(dest))
         moved += 1
     return moved, errors
 
@@ -625,15 +702,18 @@ def main() -> int:
     _RUN_ERRORS.clear()
     _CLAIMED_THIS_RUN.clear()
     _UNTRACKED_PARKED.clear()
+    _ACKNOWLEDGED.clear()
     manifest_path = Path(args.manifest) if args.manifest else None
     n_decrypted = decrypt_inbox_pdfs(args.dry_run)
     n_vista = organize_cuenta_vista(args.dry_run)
     n_text_cartolas, cartola_errors = organize_santander_cartolas_by_text(args.dry_run)
+    n_documents, document_errors = organize_non_statements(args.dry_run)
     n_cc, cc_errors = organize_credit_card(args.dry_run)
-    errors = [*_RUN_ERRORS, *cartola_errors, *cc_errors]
+    errors = [*_RUN_ERRORS, *cartola_errors, *document_errors, *cc_errors]
     print(
         f"decrypted: {n_decrypted} file(s); cuenta-vista: {n_vista} file(s); "
-        f"cartolas by text: {n_text_cartolas} file(s); credit-card: {n_cc} file(s)"
+        f"cartolas by text: {n_text_cartolas} file(s); other documents: {n_documents} file(s); "
+        f"marked not a statement: {len(_ACKNOWLEDGED)} file(s); credit-card: {n_cc} file(s)"
     )
     for line in _UNTRACKED_PARKED:
         print(f"untracked-account cartola parked (not imported): {line}")

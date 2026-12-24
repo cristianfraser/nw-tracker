@@ -33,6 +33,9 @@ os.environ["NW_TRACKER_CC_CARDS"] = str(
     Path(__file__).resolve().parents[2] / "server" / "src" / "test" / "ccCardsFixture.json"
 )
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import non_statement_documents as non_statements  # noqa: E402
+
 SCRIPT = Path(__file__).resolve().parent / "organize-cfraser-statement-pdfs.py"
 spec = importlib.util.spec_from_file_location("organize_pdfs", SCRIPT)
 mod = importlib.util.module_from_spec(spec)
@@ -192,6 +195,9 @@ class MailedCartolaByTextTest(unittest.TestCase):
             "VISTA_DIR": root / "cartolas-cuenta-vista",
             "OTHER_ACCOUNTS_DIR": root / "cartolas-otras-cuentas",
             "CC_DIR": root / "credit-card-statements",
+            "DOCUMENTS_DIR": root / "documents",
+            "NOT_STATEMENTS_PATH": root / "inbox-not-statements.json",
+            "load_templates": lambda: SYNTHETIC_TEMPLATES,
             "resolve_inbox_dir": lambda: inbox,
             "pdftotext_layout": lambda path: Path(path).read_text(encoding="utf-8"),
             "_CLAIMED_THIS_RUN": set(),
@@ -385,6 +391,12 @@ def _encrypted_pdf(path: Path, lines: list[str], password: str) -> None:
     plain.unlink()
 
 
+# Synthetic templates: the mechanism is tested apart from the real title strings.
+SYNTHETIC_TEMPLATES = [
+    {"rule": "demo-contract", "folder": "contratos-demo", "titles": ["CONTRATO SINTETICO DE DEMOSTRACION"], "verified": True},
+    {"rule": "demo-sheet", "folder": "hojas-demo", "titles": ["HOJA SINTETICA", "RESUMEN DE DEMOSTRACION"], "verified": True},
+]
+
 NEWSLETTER = [
     "Novedades de tu banco",
     "Conoce los nuevos beneficios de este mes en restaurantes y viajes",
@@ -435,6 +447,9 @@ class InboxRunTest(unittest.TestCase):
             "VISTA_DIR": root / "cartolas-cuenta-vista",
             "OTHER_ACCOUNTS_DIR": root / "cartolas-otras-cuentas",
             "CC_DIR": root / "credit-card-statements",
+            "DOCUMENTS_DIR": root / "documents",
+            "NOT_STATEMENTS_PATH": root / "inbox-not-statements.json",
+            "load_templates": lambda: SYNTHETIC_TEMPLATES,
             "resolve_inbox_dir": lambda: inbox,
             "pdftotext_layout": layout_text,
             "statement_pdf_passwords_to_try": lambda path: list(passwords),
@@ -471,6 +486,98 @@ class InboxRunTest(unittest.TestCase):
         self.assertEqual(len(manifest["errors"]), 1)
         self.assertTrue(manifest["errors"][0].startswith("DOC_NUEVO-1_2.pdf: no rule places it"))
         self.assertEqual(sorted(p.name for p in inbox.iterdir()), ["DOC_NUEVO-1_2.pdf"])
+
+    def test_an_unplaced_pdf_is_listed_with_its_hash_and_reason(self) -> None:
+        def build(root, inbox):
+            _text_pdf(inbox / "DOC_NUEVO-1_2.pdf", NEWSLETTER)
+
+        _root, inbox, code, manifest = self._run(build)
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            manifest["unplaced"],
+            [
+                {
+                    "file": "DOC_NUEVO-1_2.pdf",
+                    "sha256": non_statements.file_sha256(inbox / "DOC_NUEVO-1_2.pdf"),
+                    "reason": manifest["errors"][0][len("DOC_NUEVO-1_2.pdf: ") :],
+                }
+            ],
+        )
+        self.assertEqual(manifest["acknowledged"], [])
+
+    def test_a_known_non_statement_document_is_filed_aside_and_the_run_passes(self) -> None:
+        def build(root, inbox):
+            # Its text mentions a credit card, as a contract does: the card pass would call it a
+            # statement with no date.
+            _text_pdf(inbox / "DOC_CONTRATO-1_2.pdf", ["   Contrato  Sintetico de Demostracion ", "TARJETA DE CREDITO", *NEWSLETTER])
+            _text_pdf(inbox / "TC_NAC-1_2.pdf", CARD_STATEMENT)
+
+        root, inbox, code, manifest = self._run(build)
+        self.assertEqual(code, 0, self.stderr)
+        self.assertTrue((root / "documents" / "contratos-demo" / "DOC_CONTRATO-1_2.pdf").is_file())
+        self.assertEqual(list(inbox.glob("*.pdf")), [])
+        self.assertEqual(manifest["errors"], [])
+        self.assertEqual(len(manifest["credit_card_pdfs"]), 1)
+
+    def test_the_same_document_mailed_again_is_a_duplicate_and_another_with_its_name_is_kept_beside_it(self) -> None:
+        contract = ["CONTRATO SINTETICO DE DEMOSTRACION", *NEWSLETTER]
+
+        def build(root, inbox):
+            _text_pdf(root / "documents" / "contratos-demo" / "DOC_A-1_2.pdf", contract)
+            _text_pdf(inbox / "DOC_A-1_2.pdf", contract)
+            _text_pdf(root / "documents" / "contratos-demo" / "DOC_B-1_2.pdf", contract)
+            _text_pdf(inbox / "DOC_B-1_2.pdf", [*contract, "ANEXO DOS"])
+
+        root, inbox, code, _manifest = self._run(build)
+        self.assertEqual(code, 0, self.stderr)
+        self.assertTrue((inbox / "duplicates" / "DOC_A-1_2.pdf").is_file())
+        self.assertEqual(
+            sorted(p.name for p in (root / "documents" / "contratos-demo").iterdir()),
+            ["DOC_A-1_2.pdf", "DOC_B-1_2 (2).pdf", "DOC_B-1_2.pdf"],
+        )
+
+    def test_a_document_only_part_of_whose_titles_print_is_not_recognised(self) -> None:
+        def build(root, inbox):
+            # The two-title template needs both lines; a title inside a longer line is no title.
+            _text_pdf(inbox / "DOC_UNO-1_2.pdf", ["HOJA SINTETICA", *NEWSLETTER])
+            _text_pdf(inbox / "DOC_DOS-1_2.pdf", ["Segun el CONTRATO SINTETICO DE DEMOSTRACION firmado", *NEWSLETTER])
+
+        root, inbox, code, manifest = self._run(build)
+        self.assertEqual(code, 1)
+        self.assertFalse((root / "documents").exists())
+        self.assertEqual(sorted(u["file"] for u in manifest["unplaced"]), ["DOC_DOS-1_2.pdf", "DOC_UNO-1_2.pdf"])
+
+    def test_a_text_two_templates_match_fails_naming_both_rules(self) -> None:
+        def build(root, inbox):
+            _text_pdf(inbox / "DOC_AMBOS-1_2.pdf", ["CONTRATO SINTETICO DE DEMOSTRACION", "HOJA SINTETICA", "RESUMEN DE DEMOSTRACION", *NEWSLETTER])
+
+        root, inbox, code, manifest = self._run(build)
+        self.assertEqual(code, 1)
+        self.assertIn("matches 'demo-contract' and 'demo-sheet'", manifest["errors"][0])
+        self.assertTrue((inbox / "DOC_AMBOS-1_2.pdf").is_file())
+
+    def test_a_file_marked_not_a_statement_stays_and_the_run_passes(self) -> None:
+        def build(root, inbox):
+            _text_pdf(inbox / "DOC_NUEVO-1_2.pdf", NEWSLETTER)
+            mark = {"files": {non_statements.file_sha256(inbox / "DOC_NUEVO-1_2.pdf"): {"file": "DOC_NUEVO-1_2.pdf", "marked_at": "2036-01-01T00:00:00.000Z"}}}
+            (root / "inbox-not-statements.json").write_text(json.dumps(mark), encoding="utf-8")
+
+        _root, inbox, code, manifest = self._run(build)
+        self.assertEqual(code, 0, self.stderr)
+        self.assertTrue((inbox / "DOC_NUEVO-1_2.pdf").is_file())
+        self.assertEqual(manifest["errors"], [])
+        self.assertEqual(manifest["unplaced"], [])
+        self.assertEqual(manifest["acknowledged"], ["DOC_NUEVO-1_2.pdf"])
+
+    def test_a_mark_is_of_the_bytes_not_the_name(self) -> None:
+        def build(root, inbox):
+            _text_pdf(inbox / "DOC_NUEVO-1_2.pdf", NEWSLETTER)
+            mark = {"files": {"0" * 64: {"file": "DOC_NUEVO-1_2.pdf", "marked_at": "2036-01-01T00:00:00.000Z"}}}
+            (root / "inbox-not-statements.json").write_text(json.dumps(mark), encoding="utf-8")
+
+        _root, _inbox, code, manifest = self._run(build)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(manifest["unplaced"]), 1)
 
     def test_a_pdf_no_password_opens_fails_naming_where_the_rut_is(self) -> None:
         _root, inbox, code, _manifest = self._run(
@@ -745,6 +852,44 @@ class StatementFileNameTest(unittest.TestCase):
         self.assertEqual((code, manifest["credit_card_pdfs"]), (0, [f"credit-card-statements/4141/clp/{name}"]))
         code, out, names = self._parse(root)
         self.assertEqual((code, names, self._filed(root, "clp")), (0, [name], [name]), out)
+
+
+class NonStatementTemplatesTest(unittest.TestCase):
+    def test_the_committed_templates_load_and_each_names_its_own_rule_and_folder(self) -> None:
+        templates = non_statements.load_templates()
+        self.assertTrue(templates)
+        self.assertEqual(len({t["rule"] for t in templates}), len(templates))
+        for t in templates:
+            # Each recognises a document made of its own titles, and no other template does.
+            text = "\n".join(f"   {title.lower()}  " for title in t["titles"])
+            self.assertEqual(non_statements.match_template(text, templates)["rule"], t["rule"])
+
+    def test_a_title_is_compared_without_accents_case_or_repeated_blanks(self) -> None:
+        self.assertEqual(non_statements.fold_line("  Análisis   de solvencia económica "), "ANALISIS DE SOLVENCIA ECONOMICA")
+
+    def test_marking_a_file_keys_it_by_its_bytes_and_undo_removes_the_mark(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            inbox = Path(tmp) / "inbox"
+            inbox.mkdir()
+            (inbox / "DOC-1_2.pdf").write_bytes(b"synthetic-document")
+            state = Path(tmp) / "inbox-not-statements.json"
+            with self.assertRaises(FileNotFoundError):
+                non_statements.mark_files(state, inbox, ["DOC-1_2.pdf", "missing.pdf"], undo=False, now="2036-01-01T00:00:00+00:00")
+            self.assertFalse(state.exists(), "nothing is written when a name is no inbox file")
+            non_statements.mark_files(state, inbox, ["DOC-1_2.pdf"], undo=False, now="2036-01-01T00:00:00+00:00")
+            digest = non_statements.file_sha256(inbox / "DOC-1_2.pdf")
+            self.assertEqual(non_statements.load_not_statements(state), {digest: {"file": "DOC-1_2.pdf", "marked_at": "2036-01-01T00:00:00+00:00"}})
+            non_statements.mark_files(state, inbox, ["DOC-1_2.pdf"], undo=True, now="2036-01-02T00:00:00+00:00")
+            self.assertEqual(non_statements.load_not_statements(state), {})
+
+    def test_a_data_file_with_a_repeated_rule_or_an_empty_title_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "templates.json"
+            one = {"rule": "demo", "folder": "demo", "titles": ["TITULO"]}
+            for bad in ([one, one], [{**one, "titles": []}], [{**one, "titles": ["123"]}], [{**one, "folder": "../x"}]):
+                path.write_text(json.dumps({"templates": bad}), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    non_statements.load_templates(path)
 
 
 if __name__ == "__main__":
