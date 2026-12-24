@@ -20,6 +20,7 @@
 import type { CcBucketsNotComingResult } from "./bucketsNotComing.js";
 import { db } from "../db.js";
 import { cardBillingCurrency } from "./cardCurrencies.js";
+import { billingMonthForPlantedPayment } from "./facturacion.js";
 import { recomputeCcBillingMonthBalances } from "../ccBillingMonthBalancesRecompute.js";
 import { upsertCreditCardValuationsFromLedger } from "../ccCreditCardValuations.js";
 import { keepingCcPaymentEvidence } from "../ccPaymentMirrorEvidence.js";
@@ -234,7 +235,9 @@ export function insertLines(
       meta.cardGroup,
       meta.cardLast4,
       parsed.lines,
-      opts
+      isPlantingBatchKind(batchKind)
+        ? { ...opts, lineBillingMonths: parsed.lines.map((l) => billingMonthForPlantedPayment(accountId, l.transaction_date)) }
+        : opts
     );
     // The rows by their one-shot key (`#dupN` by occurrence), the planner's row identity.
     const rowKeys = webPasteListingDedupeKeys(meta.cardGroup, parsed.lines);

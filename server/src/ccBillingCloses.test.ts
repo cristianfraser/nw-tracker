@@ -9,6 +9,8 @@ import { feedCloseStatementMismatches, recordFeedBillingClose } from "./ccBillin
 import { billingMonthContainingPurchase, billingMonthForLedgerPurchase, billingMonthForManualLedgerPurchase, isProvisionallyClosedBillingMonth, lastClosedBillingMonthForAccount, lastPdfBillingMonthForAccount, pdfClosedBillingMonthsForAccount, statementCloseDdMmYyyyForBillingMonth, targetBillingMonthForManualImports } from "./cards/facturacion.js";
 import { feedLineBillingMonths } from "./cardUnbilledMovementsApply.js";
 import { importCcListingLines } from "./accountImports.js";
+import { recordManualCardPayment } from "./ccManualPayments.js";
+import { checkingAccountId } from "./checkingCartolaImport.js";
 import { ccInstallmentsDbApiPayload, ccLedgerMonthEndIso, liveCreditCardOutstanding } from "./ccInstallmentLedgerDb.js";
 import { ccInstallmentDebtDailyFrame } from "./ccInstallmentDebtDaily.js";
 import { creditCardInstallmentsResponse } from "./creditCardInstallments.js";
@@ -533,6 +535,56 @@ describe("credit-card close evidence", () => {
     expect(rolled.inserted).toBe(0);
     expect(rolled.feed_close).toMatchObject({ rows_billing_month: "2026-10", lines_in_later_cycle: 0, lines_moved_forward: 0 });
     expect(merchantsIn(bucketId("2026-10"))).toEqual(["CLINICA VITEST", "PENDIENTE VITEST"]);
+  });
+
+  it("files a payment planted after a provisional close under the cycle it was made in, so the glance adds up", () => {
+    // Today is 26/09: September closed on the 24th, its statement still to come. The payments of
+    // August's bill were made on 07/09 and 08/09, and only now reach the app.
+    onTestFinished(pinFx("2026-08-20", "2026-10-15", 950));
+    const movements: number[] = [];
+    onTestFinished(() => {
+      db.prepare(`DELETE FROM cc_manual_payments WHERE card_account_id = ?`).run(accountId);
+      for (const id of movements) db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
+    });
+    const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
+    insertBucketLine(sept, "2026-09-03", "SUPERMERCADO VITEST", 40_000);
+    const septUsd = insertStatement({ source: "import:web-paste|open|2026-09|usd", date: "20/09/2026", currency: "usd" });
+    insertLine(septUsd, { date: "04/09/2026", merchant: "SOFTWARE VITEST", usd: 30 });
+    const pay = (paid_on: string) => {
+      const r = recordManualCardPayment({
+        from_account_id: checkingAccountId(),
+        card_account_id: accountId,
+        amount: 25_000,
+        currency: "clp",
+        paid_on,
+      });
+      movements.push(r.transfer_movement_id);
+      expect(r.card_line).toBe("planted");
+    };
+    pay("2026-09-07");
+    // A dollar payment, planted as a receipt plants it (no dollar account to pay from here).
+    importCcListingLines(
+      accountId,
+      { lines: [{ transaction_date: "2026-09-08", merchant: "ABONO DE DIVISAS", currency: "usd", amount: -20, raw_line: "ABONO" }], errors: [] },
+      "cc_santander_receipt"
+    );
+
+    expect(merchantsIn(bucketId("2026-09"))).toEqual(["PAGO", "SUPERMERCADO VITEST"]);
+    expect(merchantsIn(bucketId("2026-09", "usd"))).toEqual(["ABONO DE DIVISAS", "SOFTWARE VITEST"]);
+    expect(bucketId("2026-10")).toBeNull();
+    const sides = () => new Map(buildCcGlanceForAccount(accountId)!.sides.map((s) => [s.currency, s]));
+    const previous = (currency: string) => sides().get(currency)!.segments!.map((s) => [s.kind, s.billing_month, s.amount]);
+    // Neither payment lowers September's bill: they paid August's.
+    expect(sides().get("clp")!.used).toBe(40_000);
+    expect(previous("clp")).toEqual([["previous", "2026-09", 40_000]]);
+    expect(sides().get("usd")!.used).toBe(30);
+    expect(previous("usd")).toEqual([["previous", "2026-09", 30]]);
+
+    // A payment made after the close pays September's bill: the open bucket, both readers net it.
+    pay("2026-09-25");
+    expect(merchantsIn(bucketId("2026-10"))).toEqual(["PAGO"]);
+    expect(sides().get("clp")!.used).toBe(15_000);
+    expect(previous("clp")).toEqual([["previous", "2026-09", 15_000]]);
   });
 
   it("builds the glance on a close day whose next cycle holds more credit than purchases", () => {
