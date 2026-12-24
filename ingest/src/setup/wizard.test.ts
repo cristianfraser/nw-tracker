@@ -387,6 +387,26 @@ describe("npm run setup", () => {
       expect(r.text()).not.toMatch(/12\.345/);
     });
 
+    it("with no answer stored, a card on the lender's file is the default: Enter keeps its receipts read", async () => {
+      // Set up by hand: no setup.json, and the lender's file names the card.
+      fs.rmSync(path.join(dir, "setup.json"));
+      fs.writeFileSync(path.join(dir, "metlife-fetch.json"), JSON.stringify({ rut: RUT, paid_with_card_last4: "1234" }));
+      // Every step in turn: mail off, the RUT, then Enter for all the rest.
+      const r = await run(["n", RUT, ...Array<string>(14).fill("")], { keychain: stored() });
+      expect(loadSetupConfig()?.mortgage).toEqual({ lender: "metlife", paid_with: "card" });
+      expect(readJson("metlife-fetch.json")).toMatchObject({ paid_with_card_last4: "1234" });
+      expect(await lenderSkips()).toEqual([]);
+      expect(r.text()).toMatch(/Nothing is read from MetLife here/);
+    });
+
+    it("says MetLife's documents fill in the payments only where something of it is read", async () => {
+      const card = await run(["10", "y", "1", "c", "1234", "n", ""], { keychain: stored() });
+      expect(card.text()).toMatch(/MetLife's documents then fill in/);
+      const account = await run(["10", "", "", "a", "n", ""], { keychain: stored() });
+      expect(account.text()).not.toMatch(/documents then fill in/);
+      expect(account.text()).toMatch(/Nothing is read from MetLife here/);
+    });
+
     it("MetLife: a no writes no lender file, and a changed RUT reaches one that is there", async () => {
       await run(["10", "n", ""], { keychain: stored() });
       expect(exists("metlife-fetch.json")).toBe(false);

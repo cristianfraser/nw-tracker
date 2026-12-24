@@ -60,6 +60,18 @@ export function setupConfigPath(): string {
 }
 
 /**
+ * The mortgage a card on a lender's file states: the old question was answered yes, or the file was
+ * written by hand. The wizard defaults to it where no answer is stored.
+ */
+export function mortgageByCardOnFile(lenders: readonly { id: AutomaticLenderId }[] = AUTOMATIC_LENDERS): MortgageSetup | undefined {
+  for (const lender of lenders) {
+    const card = readFetchFile(lender.id)?.paid_with_card_last4;
+    if (card !== undefined && card !== null && String(card).trim() !== "") return { lender: lender.id, paid_with: "card" };
+  }
+  return undefined;
+}
+
+/**
  * The mortgage a file without the key states. The wizard then asked one question per lender, "do
  * you have a mortgage with it?", and a yes always wrote the card its cuota is charged to into the
  * lender's file, whatever the portal's switch then said. So: a card on file is that lender, paid by
@@ -68,10 +80,8 @@ export function setupConfigPath(): string {
  */
 function mortgageOfOlderFile(sources: SetupConfig["sources"]): MortgageSetup | undefined {
   const asked = AUTOMATIC_LENDERS.filter((lender) => sources[lender.id] !== undefined);
-  for (const lender of asked) {
-    const card = readFetchFile(lender.id)?.paid_with_card_last4;
-    if (card !== undefined && card !== null && String(card).trim() !== "") return { lender: lender.id, paid_with: "card" };
-  }
+  const byCard = mortgageByCardOnFile(asked);
+  if (byCard) return byCard;
   const on = asked.find((lender) => sources[lender.id]?.enabled === true);
   if (on) return { lender: on.id, paid_with: "account" };
   return asked.length > 0 ? { lender: "none" } : undefined;

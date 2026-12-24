@@ -21,7 +21,7 @@ import { CLAVE_UNICA_KEYCHAIN_SERVICE } from "../claveUnica/login.js";
 import { afcLoginMethod, type AfcLoginMethod } from "../config.js";
 import { AUTOMATIC_LENDERS, automaticLender, type AutomaticLenderId } from "../mortgageLenders.js";
 import { fetchFileText, fetchKeychainService, readFetchFile, removeFetchFileKey, removeFetchFileWithoutOwnKeys, writeFetchFile, type FetchFileName } from "./fetchFiles.js";
-import { loadSetupConfig, saveSetupConfig, type SetupConfig, type SourceId } from "./setupConfig.js";
+import { loadSetupConfig, mortgageByCardOnFile, saveSetupConfig, type SetupConfig, type SourceId } from "./setupConfig.js";
 import { TerminalClosedError, type Terminal } from "./terminal.js";
 
 /** Why a mailbox could not be opened: the password was refused, the server was not reached, or anything else. */
@@ -456,8 +456,11 @@ async function askAutomaticLender(ctx: Ctx, id: AutomaticLenderId): Promise<void
   }
   switchOtherLendersOff(ctx, id);
   save(ctx);
-  t.say(`${NEW_PROPERTY_HELP} ${lender.name}'s documents then fill in its payments.`);
+  t.say(NEW_PROPERTY_HELP);
   await runLogin(ctx, lenderLogin(id));
+  // Its documents are the portal's reads and, for a card, the receipts that come by mail.
+  const read = switchOf(ctx, id) === true || (paid === "c" && switchOf(ctx, "mail") !== false);
+  t.say(read ? `${lender.name}'s documents then fill in the loan's payments.` : `Nothing is read from ${lender.name} here: the loan's payments are kept by hand in the app.`);
 }
 
 const mortgageStep: Step = {
@@ -472,7 +475,8 @@ const mortgageStep: Step = {
   },
   async run(ctx) {
     const t = ctx.terminal;
-    const before = ctx.config.mortgage;
+    // With no answer stored, a card on a lender's file is one: Enter must not switch its receipts off.
+    const before = ctx.config.mortgage ?? mortgageByCardOnFile();
     const names = AUTOMATIC_LENDERS.map((lender) => lender.name).join(", ");
     t.say(`A mortgage's payments are read by themselves only from: ${names}. A property and its loan at`);
     t.say("any other lender work too, added and kept by hand in the app.");
