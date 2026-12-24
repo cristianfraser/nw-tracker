@@ -1,3 +1,4 @@
+import type { ActivityFeedResponse } from "nw-tracker-contracts/dto/sync";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { insertAppMessage, listAppMessages, resolveAppMessages, withAppMessageJob } from "./appMessages.js";
 import { DAILY_POLL_MESSAGE_TITLE, HOURLY_POLL_MESSAGE_TITLE, HOURLY_POLL_NOTICES_TITLE } from "./dailyRunLog.js";
@@ -33,6 +34,11 @@ afterEach(() => {
   else process.env.INGEST_SCHEDULER_ENABLED = previousFlag;
 });
 
+/** The feed's job lines: a condition another test file left open adds a line above them, which these tests are not about. */
+function jobLines(feed: ActivityFeedResponse) {
+  return feed.lines.filter((l) => l.kind === "job");
+}
+
 describe("linked rail and the activity feed", () => {
   const SHA = "3f9a2c1d0e5b6a7980112233445566778899aabb";
 
@@ -50,7 +56,7 @@ describe("linked rail and the activity feed", () => {
 
     const feed = buildActivityFeed(at(4));
     // Newest first by the time each line shows: the deploy arrived last, the tests started first.
-    expect(feed.lines.map((l) => (l.kind === "job" ? [l.job_id, l.rail[0]?.shape ?? null] : null))).toEqual([
+    expect(jobLines(feed).map((l) => [l.job_id, l.rail[0]?.shape ?? null])).toEqual([
       [deploy.id, "start"],
       [hourly.id, "pass"],
       [gate.id, "end"],
@@ -64,20 +70,20 @@ describe("linked rail and the activity feed", () => {
     claimJob(gate.id, "deploy-agent", at(1));
     const deploy = enqueueClaimedJob({ kind: "deploy", sha: SHA, reason: "main moved" }, at(1)).job;
     const waiting = buildActivityFeed(at(2));
-    expect(waiting.lines.map((l) => (l.kind === "job" ? [l.job_id, l.rail[0] ?? null] : null))).toEqual([
+    expect(jobLines(waiting).map((l) => [l.job_id, l.rail[0] ?? null])).toEqual([
       [deploy.id, { shape: "start", tone: "run" }],
       [gate.id, { shape: "end", tone: "run" }],
     ]);
     completeJob(gate.id, { ok: true }, at(20));
     claimJob(deploy.id, "deploy-agent", at(21));
     const running = buildActivityFeed(at(22));
-    expect(running.lines.map((l) => (l.kind === "job" ? [l.job_id, l.rail[0] ?? null] : null))).toEqual([
+    expect(jobLines(running).map((l) => [l.job_id, l.rail[0] ?? null])).toEqual([
       [deploy.id, { shape: "start", tone: "run" }],
       [gate.id, { shape: "end", tone: "run" }],
     ]);
     completeJob(deploy.id, { ok: true }, at(25));
     const feed = buildActivityFeed(at(26));
-    expect(feed.lines.map((l) => (l.kind === "job" ? [l.job_id, l.rail[0] ?? null] : null))).toEqual([
+    expect(jobLines(feed).map((l) => [l.job_id, l.rail[0] ?? null])).toEqual([
       [deploy.id, { shape: "start", tone: "done" }],
       [gate.id, { shape: "end", tone: "done" }],
     ]);
