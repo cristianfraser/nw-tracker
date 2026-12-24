@@ -16,6 +16,8 @@ import {
   planAfcCertImport,
   planAfcWithdrawalUnits,
 } from "./afcCertImport.js";
+import { deleteMovements } from "./movementWrites.js";
+import { insertProvisionalFee } from "./unemploymentFundProvisionalFees.js";
 import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
 import { leafAssetGroupIdForKindSlug } from "./assetGroupTree.js";
 
@@ -298,11 +300,22 @@ describe("AFC ledger rebuild (test DB)", () => {
     });
     // The next period, whose contributions no certificate has brought.
     const later: AfcCartola = { ...CARTOLA, period_from_ymd: "2100-01-01", period_to_ymd: "2100-04-30", saldo_inicial_ymd: "2099-12-31", saldo_final_ymd: "2100-04-30" };
+    // Commission booked ahead of that later cartola: it stays while the cartola waits.
+    const readId = Number(
+      db
+        .prepare(`INSERT INTO unemployment_fund_reads (provider, account_id, read_at, received_at, app_value_clp) VALUES ('afc', ?, '2100-02-15', '2100-02-15', 0)`)
+        .run(accountId).lastInsertRowid
+    );
+    const read = { price_day: "2100-02-15", pesos: 1000, unit_value: 3200, contribution_month: null };
+    const fee = insertProvisionalFee(accountId, readId, 0.01, read, read);
     const rowsBefore = db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE account_id = ?`).get(accountId) as { n: number };
     const details = applyAfcStatementsAlone(accountId, [statement(CARTOLA), statement(later)]);
     expect(details.waiting).toEqual([{ period_to: "2100-04-30", reason: expect.stringMatching(/only the certificate of contributions prints/) }]);
     expect(details.report.join("\n")).toMatch(/unchanged\s+saldo final\s+2099-12-31/);
     expect(db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE account_id = ?`).get(accountId)).toEqual(rowsBefore);
+    expect(details.report.join("\n")).not.toMatch(/provisional commission replaced/);
+    deleteMovements([fee.movement_id]);
+    db.prepare(`DELETE FROM unemployment_fund_reads WHERE id = ?`).run(readId);
     // No account on the fund's series yet: every statement waits, none fails.
     expect(applyAfcStatementsAlone(null, [statement(CARTOLA)]).waiting).toEqual([{ period_to: "2099-12-31", reason: "there is no unemployment fund account yet" }]);
   });

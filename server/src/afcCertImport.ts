@@ -542,9 +542,12 @@ export function applyAfcStatementsAlone(accountId: number | null, statements: Un
       waiting.push({ period_to: cartola.period_to_ymd, reason: "there is no unemployment fund account yet" });
       continue;
     }
+    const applied: string[] = [];
     try {
-      // Its own savepoint: the provisional commission it deletes comes back when it has to wait.
-      db.transaction(() => applyCartola(accountId, cartola, log))();
+      // Its own savepoint: the provisional commission it deletes comes back when it has to wait, so
+      // what it reports counts only once it applied.
+      db.transaction(() => applyCartola(accountId, cartola, (line) => applied.push(line)))();
+      report.push(...applied);
     } catch (err) {
       if (!(err instanceof AfcCartolaNotCoveredError)) throw err;
       waiting.push({ period_to: cartola.period_to_ymd, reason: "the ledger does not hold all of its period's contributions, which only the certificate of contributions prints" });
@@ -563,7 +566,7 @@ export function applyAfcStatementsAlone(accountId: number | null, statements: Un
  * them; (5) checks on the resulting ledger. A dry run is the ingest receiver's (rolled back), so
  * the report shows the exact post-import ledger and nothing is written.
  *
- * Without a certificate only (3) runs, per statement (`applyStatementsAlone`).
+ * Without a certificate only (3) runs, per statement (`applyAfcStatementsAlone`).
  */
 export function applyUnemploymentFundDocuments(payload: UnemploymentFundDocumentsPayload): UnemploymentFundDocumentsApplyDetails {
   if (payload.certificate === null) return applyAfcStatementsAlone(findAfcAccountId(), payload.statements);
