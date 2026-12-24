@@ -76,6 +76,7 @@ import {
 import { isSbifUfStale, isSbifUtmStale, sbifUfDay9PublicationHorizonYmd } from "./sbifMonthlyPublication.js";
 import { isSiiUfStale, isSiiUtmStale, isSiiOfficialIpcStale } from "./siiUfUtmSync.js";
 import { maxOfficialIpcMonth } from "./siiOfficialIpc.js";
+import { isSiiObservadoStale } from "./siiObservadoSync.js";
 import {
   EVENING_PUBLISH_HOUR_CHILE,
   expectedPublishedDay,
@@ -474,7 +475,7 @@ export type SyncSourceDefinition = {
 };
 
 const bcentral = (ctx: SyncSourceContext) => ctx.bcentralConfigured;
-/** The SII's UF, UTM and official IPC tables stand in only on an install with no Banco Central account: one source per series. */
+/** The SII's UF, UTM, official IPC and dollar tables stand in only on an install with no Banco Central account: one source per series. */
 const noBcentral = (ctx: SyncSourceContext) => !ctx.bcentralConfigured;
 const always = () => true;
 /** The monthly Banco Central series are published on the 9th. */
@@ -644,6 +645,21 @@ export const SYNC_SOURCES: { readonly [S in GlobalSyncSource]: SyncSourceDefinit
     keepsForcedWhileStale: false,
     dayKind: (cl) => chileDayKind(cl.ymd),
     nextSync: (c) => sbifMonthlyNextSync(c.cl),
+  },
+  sii_observado: {
+    label: "SII dólar observado",
+    configured: noBcentral,
+    stale: (c) =>
+      isSiiObservadoStale({
+        maxOnOrBeforeToday: maxFxBcentralDateOnOrBefore(c.cl.ymd),
+        expectedYmd: expectedSbifObservedFxYmd(c.cl),
+        dueHourReached: c.cl.hour >= BCENTRAL_OBSERVED_FX_STALE_AFTER_HOUR,
+        lastCheckedAt: c.state.siiObservadoLastCheckedAt,
+        nowMs: c.nowMs,
+      }),
+    keepsForcedWhileStale: false,
+    dayKind: (cl) => chileDayKind(cl.ymd),
+    nextSync: (c) => sbifObservedNextSync(c.cl),
   },
   stocks_nyse: {
     label: "NYSE stocks",

@@ -15,6 +15,7 @@ export type SyncChangeGroup =
   | "sii_uf"
   | "sii_utm"
   | "sii_ipc"
+  | "sii_observado"
   | "fintual"
   | "stocks_nyse"
   | MarketEodSource
@@ -117,6 +118,7 @@ const FLAT_GROUP_ORDER: SyncChangeGroup[] = [
   "sii_uf",
   "sii_utm",
   "sii_ipc",
+  "sii_observado",
 ];
 
 const SECTION_GROUPS: { group: SyncChangeGroup; title: string }[] = [
@@ -152,6 +154,7 @@ function formatDeltaForGroup(group: SyncChangeGroup, delta: number): string {
     case "fintual":
       return formatSyncClp(delta);
     case "sbif_usd":
+    case "sii_observado":
     case "sbif_eur":
     case "yahoo_fx_usd":
       return formatSyncFxRate(delta);

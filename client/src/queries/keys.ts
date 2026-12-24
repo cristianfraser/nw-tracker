@@ -283,6 +283,7 @@ export const queryKeys = {
     withEntity(["benchmarkComparison", scope, benchmark, unit] as const, 3),
   taxReturn: (taxYear: number | null) => ["tax-return", taxYear] as const,
   taxReturnAll: () => ["tax-return"] as const,
+  wealthPercentileAll: () => ["wealth-percentile"] as const,
   taxResidency: () => ["tax-residency"] as const,
   usTaxReturn: (taxYear: number | null) => ["tax-return", "us", taxYear] as const,
   usEstateExposure: () => ["tax-return", "us-estate-exposure"] as const,

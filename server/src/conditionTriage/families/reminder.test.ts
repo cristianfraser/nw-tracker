@@ -27,6 +27,7 @@ function payload(p: Partial<Dj1929Payload>): Dj1929Payload {
     tax_year: 2036,
     income_year: 2035,
     provisional: false,
+    year_end_observado_substitution: null,
     status: "built",
     reason: null,
     problems: [],

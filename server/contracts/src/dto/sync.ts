@@ -18,6 +18,7 @@ export type SyncSourceId =
   | "sii_uf"
   | "sii_utm"
   | "sii_ipc"
+  | "sii_observado"
   | "stocks_nyse"
   // One per server `MARKET_EOD_SOURCES` entry (`syncSourceIds.ts`).
   | "stocks_santiago"

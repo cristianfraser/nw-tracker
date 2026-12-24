@@ -71,7 +71,7 @@ describe("observadoFrameFxForDay — pending publication", () => {
   it("refuses to carry a series whose head is more than 7 days old", () => {
     seedObservado({ [D_PUB_A]: 900, [D_PUB_B]: 910, [D_PUB_C]: 920 });
     expect(() => observadoFrameFxForDay("2091-03-22", chileInstant("2091-03-22", 16, 0))).toThrow(
-      /sbif_usd sync stale/
+      /the dólar observado sync is stale \(sbif_usd, or sii_observado/
     );
   });
 

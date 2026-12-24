@@ -58,12 +58,12 @@ paths:
 - **The Banco Central account is `.env`'s, else the Keychain item of `npm run setup`** (`bcentralCredentials.ts`, the one
   place that says whether there is one; `.env` wins and then no Keychain is asked).
 - **Missing Banco Central credentials raise their own condition**: without them those sources are never stale, so
-  nothing else would say so. It stays open on an install with no account: the observado, the euro and the IPC index
-  have no other source.
+  nothing else would say so. It stays open on an install with no account: the euro and the IPC index have no other
+  source.
 - **A dry run of the whole sync writes nothing**: no rows, no state file, no goals snapshot.
 
 **IPC, UF and Banco Central** (`ipcSeries.ts`, `bcentralApi.ts`, `siiOfficialIpc.ts`, `ufSiiSync.ts`,
-`siiUfUtmSync.ts`, `sbifSyncDb.ts`, `seriesNotSynced.ts`)
+`siiUfUtmSync.ts`, `siiObservadoSync.ts`, `bcentralObservado.ts`, `sbifSyncDb.ts`, `seriesNotSynced.ts`)
 
 - **UF and UTM have one source at a time**: Banco Central's (`sbif_uf`, `sbif_utm`) when its credentials are set, the
   SII's tables (`sii_uf`, `sii_utm`) when they are not. Never run both, and never let one fill the other's gaps beyond
@@ -72,8 +72,16 @@ paths:
   written: it is a parse problem, never a revision. This is also the check when an install changes source.
 - **Who published each row is in `rate_row_sources`, not a column**: the demo market asset carries `uf_daily` and
   `utm_daily` and is refused when their columns change.
-- **The dólar observado is not read from the SII's table**: it leaves 31 December blank, and the tax year-end rate is
-  Banco Central's row of that day (docs/dj1929-plan.md, open question 1). The euro has no SII table.
+- **The dólar observado follows the same rule** (`sbif_usd`, else `sii_observado`; `siiObservadoSync.ts`). The SII's
+  table stores only the days it prints, never a filled one, and it can trail by days, so the source asks again every
+  six hours, not every tick. The euro has no SII table.
+- **The SII leaves 31 December blank and Banco Central does not**, and the two have differed by 0,02% to 0,85%
+  (docs/dj1929-plan.md, open question 1). A closed year's rate is read by `dollarObservadoAtYearEnd`, which uses the
+  last published value and returns what stood in (`ObservadoSubstitution`); the payload carries it and the page warns
+  until the day's own row exists. Never drop the flag or let the warning be dismissed.
+- **A day entered by hand is `manual` in `rate_row_sources` and only fills a day with no row.** An official source
+  that publishes the day with another value replaces it and the run reports the change; it is neither kept nor a
+  failed sync.
 - **An empty rate table is a state, a hole is an error**: a reader of a series never loaded throws
   `SeriesNotSyncedError` (409 `series_not_synced`); the home page and the calendar leave out what is priced in UF and
   say so (`uf_status`). A missing day inside a loaded series still throws plainly.

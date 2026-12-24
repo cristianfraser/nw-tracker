@@ -22,6 +22,13 @@ export const fxUpsertSchema = z.object({
 });
 export type FxUpsert = z.input<typeof fxUpsertSchema>;
 
+/** `POST /api/fx/observado/manual`: one day's dólar observado typed in, for a day no source publishes. */
+export const observadoManualSchema = z.object({
+  date: z.string({ error: "date must be YYYY-MM-DD" }).regex(DAY_RE, "date must be YYYY-MM-DD"),
+  clp_per_usd: z.number({ error: "positive clp_per_usd required" }).positive("positive clp_per_usd required"),
+});
+export type ObservadoManual = z.input<typeof observadoManualSchema>;
+
 /** `PATCH /api/watchlist/:id`: null leaves a field as it is. */
 export const watchlistRowPatchSchema = z.object({
   show_in_marquee: z.union([z.literal(0), z.literal(1)], { error: "show_in_marquee must be 0 or 1" }).nullish(),

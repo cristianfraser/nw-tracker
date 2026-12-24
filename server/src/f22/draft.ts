@@ -189,6 +189,7 @@ export function buildF22Draft(
     utaClp,
     utaProvisional,
     yearEndObservado,
+    yearEndObservadoSubstitution: y.yearEndObservadoSubstitution,
     filed,
     salary,
     informed,

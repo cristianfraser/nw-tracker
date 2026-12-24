@@ -158,6 +158,7 @@ describe("wealth percentile headline and country order", () => {
     as_of_date: "2030-06-01",
     distribution_year: 2029,
     fx_clp_per_usd: 900,
+    fx_substitution: null,
     fx_date: "2030-06-01",
     interpolated: false,
     reconstructed: false,

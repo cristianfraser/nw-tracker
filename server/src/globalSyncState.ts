@@ -29,6 +29,8 @@ export type GlobalSyncStateFile = {
   sbifUfLastSyncYmd?: string;
   /** ISO time of the last UF run that asked BCentral and the SII (see `sbifUfPublisherLag`). */
   sbifUfLastCheckedAt?: string;
+  /** ISO time `sii_observado` last asked the SII's dollar table (`isSiiObservadoStale`). */
+  siiObservadoLastCheckedAt?: string;
   sbifUtmMonth?: string;
   sbifIpcMonth?: string;
   /** `YYYY-MM` the food IPC (division 01) sync succeeded for. */

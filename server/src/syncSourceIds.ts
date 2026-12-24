@@ -42,6 +42,7 @@ export const GLOBAL_SYNC_SOURCES = [
   "sii_uf",
   "sii_utm",
   "sii_ipc",
+  "sii_observado",
   "stocks_nyse",
   ...MARKET_EOD_SOURCES.map((m) => m.source),
   "yahoo_fx_usd",

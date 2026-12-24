@@ -17,7 +17,7 @@ import { LIVE_FX_SYMBOL } from "./liveMarketQuotesConfig.js";
  * 31 bp (err↔fx corr −0,41, lag-1 autocorr −0,28); every lag-1 price variant was uncorrelated.
  *
  * `fx_daily_bcentral` rows are keyed by PUBLICATION date, so day D's frame value is the first
- * row dated after D. Until it is published (D itself, or D-1 before the evening `sbif_usd`
+ * row dated after D. Until it is published (D itself, or D-1 before the evening `sbif_usd` or `sii_observado`
  * sync) the best estimate is the running average of the live USD/CLP prints (`live_market_quotes`, the same rows
  * `pairRateOnOrBefore` reads) inside D's interbank window (2026-09-09: window average 925,55 vs the observado published next morning 925,97),
  * and with no prints yet the frame's most recent observation on an earlier day — yesterday's
@@ -161,14 +161,14 @@ export function observadoFrameFxForDay(ymd: string, now: Date = new Date()): Obs
   if (published != null) return published;
 
   // Nothing published after ymd yet: today, or a recent day whose publication the evening
-  // sbif_usd sync has not landed. The last published row bounds how recent "pending" may be.
+  // dólar observado sync (sbif_usd or sii_observado) has not landed. The last published row bounds how recent "pending" may be.
   const head = validRow(stmtLatestPublishedOnOrBefore.get(ymd) as ObservadoRow | undefined);
   if (head == null) {
     throw new NoPriceForDayError(ymd, `observado frame ${ymd}: no fx_daily_bcentral row on or before ${ymd}`);
   }
   if (head.date < chileCalendarAddDays(ymd, -OBSERVADO_PENDING_MAX_STALE_DAYS)) {
     throw new Error(
-      `observado frame ${ymd}: dólar observado series ends ${head.date} — sbif_usd sync stale`
+      `observado frame ${ymd}: dólar observado series ends ${head.date} — the dólar observado sync is stale (sbif_usd, or sii_observado without a Banco Central account)`
     );
   }
   return pendingFrameFx(ymd, now, head);
@@ -180,7 +180,7 @@ function publishedFrameFx(ymd: string): ObservadoFrameFx | null {
   if (next == null) return null;
   if (next.date > chileCalendarAddDays(ymd, OBSERVADO_PUBLICATION_MAX_LAG_DAYS)) {
     throw new Error(
-      `observado frame ${ymd}: no dólar observado published within ${OBSERVADO_PUBLICATION_MAX_LAG_DAYS} days after it (next row ${next.date}) — fx_daily_bcentral gap, run the sbif_usd backfill`
+      `observado frame ${ymd}: no dólar observado published within ${OBSERVADO_PUBLICATION_MAX_LAG_DAYS} days after it (next row ${next.date}) — fx_daily_bcentral gap: run the sbif_usd backfill, or sync sii_observado without a Banco Central account`
     );
   }
   return { clp_per_usd: next.clp_per_usd, source: "published", as_of: next.date };
