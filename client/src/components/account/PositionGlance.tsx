@@ -510,6 +510,7 @@ function TrackGroup({ pricing }: { pricing: PositionGlancePricingDto }) {
 
 /** Each composition segment's fill (every kind the DTO lists; a new kind is a compile error here). */
 const SEGMENT_CLASS: Record<PositionGlanceSegmentDto["kind"], string | undefined> = {
+  left_out: styles.seg_left_out,
   deposited: styles.seg_deposited,
   state_bonus: styles.seg_state_bonus,
   price: styles.seg_price,
@@ -573,6 +574,12 @@ export function CompositionGroup({
           </em>
           <b className="mono">{formatMoney(composition.deposited)}</b>
         </span>
+        {composition.left_out ? (
+          <span className={styles.labelNext}>
+            <em>{t("accountDetail.positionGlance.leftOut")}</em>
+            <b className="mono">{formatMoney(composition.left_out)}</b>
+          </span>
+        ) : null}
         {has("state_bonus") && composition.state_bonus ? (
           <span className={styles.labelNext}>
             <em>{t("accountDetail.positionGlance.stateBonus")}</em>

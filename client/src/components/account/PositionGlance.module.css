@@ -341,6 +341,12 @@
   margin-left: 1px;
 }
 
+/* Value no return counts (cost unknown): hatched, so it reads as neither capital nor result. */
+.seg_left_out {
+  background: repeating-linear-gradient(135deg, var(--muted) 0 2px, transparent 2px 6px);
+  opacity: 0.6;
+}
+
 .seg_deposited {
   background: var(--series-neutral, color-mix(in srgb, var(--muted) 38%, var(--surface2)));
 }

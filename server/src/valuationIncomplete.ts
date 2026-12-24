@@ -197,6 +197,17 @@ export function returnExcludedValueShare(accountId: number, ymd: string): number
   return at == null || !(at.total > 0) ? 0 : Math.min(1, at.unknown / at.total);
 }
 
+/**
+ * The part (0 to 1) of a sale's or a dividend's money a return counts: none for an account left out
+ * whole, the known-cost shares' part for a position with shares of unknown cost, all of it otherwise.
+ */
+export function returnKeptFlowShare(accountId: number, movementId: number): number {
+  const e = index().get(accountId);
+  if (e == null) return 1;
+  if (e.flowShareByMovement == null) return 0;
+  return 1 - (e.flowShareByMovement.get(movementId) ?? 0);
+}
+
 /** The movement a capital event came from, as the deposit loaders tie it (`t:<movement id>[:part]`); null for another tie. */
 function movementIdOfTie(tie: string): number | null {
   const m = /^t:(\d+)(?::|$)/.exec(tie);

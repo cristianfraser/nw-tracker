@@ -34,6 +34,7 @@ import { optionContractForAccount } from "./optionContracts.js";
 import { dashboardBucketSlugForAccountId, isInvestmentPerformanceAccount } from "./portfolioGroupTree.js";
 import { accountPeriodReturns } from "./accountPeriodReturns.js";
 
+import { returnExcludedValueShare } from "./valuationIncomplete.js";
 import { equityReturnSnapshot } from "./equityReturns.js";
 import { attachColorsToValuationPayload } from "./chartColorRgb.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -132,7 +133,9 @@ export async function buildAccountDetailBundle(
   const positionMeta = getAccountPositionMeta(accountId, { asOfYmd: today });
   const latest = accountTodayValue(accountId, { positionMeta });
   const position = positionSnapshotInUnit(accountId, positionMeta, latest, deposits, unit);
-  const equityReturns = position ? equityReturnSnapshot(accountId, position.deposited, position.value, unit) : null;
+  // The return of the shares whose cost is on file: the others' value is left out, as in every return (`valuationIncomplete.ts`).
+  const returnValue = position?.value == null ? null : position.value * (1 - returnExcludedValueShare(accountId, today));
+  const equityReturns = position ? equityReturnSnapshot(accountId, position.deposited, returnValue, unit) : null;
   // Usually one account per ticker whatever the broker: the split by the cash account that paid.
   const positionFull =
     position == null

@@ -7,6 +7,7 @@
  * Total return = value − deposited.
  */
 
+import { returnKeptFlowShare } from "./valuationIncomplete.js";
 import { minorAmountSql } from "./moneySql.js";
 import { accountUsesEquityMtm } from "./brokerageEquityMtm.js";
 import { db } from "./db.js";
@@ -16,14 +17,15 @@ import { flowAdjustedPct } from "./periodReturns.js";
 import { flowEventInUnit, nativeFlowLeg, type DisplayUnitCode, type FlowEvent, referenceAmountAtMid } from "./rates.js";
 
 /**
- * Every dividend received (`dividend_payout` transfers), in the currency it was paid in (the
+ * Every dividend a return counts (`dividend_payout` transfers; of a position with shares of unknown
+ * cost, the part paid on the others), in the currency it was paid in (the
  * cash account's): pesos at face, any other currency with its own amount and its reference pesos.
  */
 function dividendEventsForAccount(accountId: number): FlowEvent[] {
   if (!Number.isFinite(accountId) || accountId <= 0 || !accountUsesEquityMtm(accountId)) return [];
   const rows = db
     .prepare(
-      `SELECT occurred_on, ${MOVEMENT_AMOUNT_COLUMNS_SQL}
+      `SELECT id, occurred_on, ${MOVEMENT_AMOUNT_COLUMNS_SQL}
        FROM movements
        WHERE account_id IS NULL
          AND from_account_id = ?
@@ -31,10 +33,12 @@ function dividendEventsForAccount(accountId: number): FlowEvent[] {
          AND ${minorAmountSql("amount_minor", "currency")} != 0
        ORDER BY occurred_on, id`
     )
-    .all(accountId) as ({ occurred_on: string } & MovementAmountFields)[];
+    .all(accountId) as ({ id: number; occurred_on: string } & MovementAmountFields)[];
   const out: FlowEvent[] = [];
   for (const r of rows) {
-    const paid = Math.abs(r.amount);
+    // The part paid on shares whose cost is on file: the rest is left out with their value (`valuationIncomplete.ts`).
+    const paid = Math.abs(r.amount) * returnKeptFlowShare(accountId, r.id);
+    if (paid === 0) continue;
     if (isHomeCurrency(r.currency)) {
       out.push({ occurred_on: r.occurred_on, amt: paid });
       continue;
@@ -65,7 +69,10 @@ export type EquityReturnSnapshot = {
   return_on_deposited_pct: number | null;
 };
 
-/** An equity position's returns in `unit`; `deposited` and `value` are in `unit`. */
+/**
+ * An equity position's returns in `unit`; `deposited` and `value` are in `unit`, and `value` is the
+ * part a return counts (less the shares of unknown cost, whose gain cannot be stated).
+ */
 export function equityReturnSnapshot(
   accountId: number,
   deposited: number | null,

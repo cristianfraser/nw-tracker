@@ -6510,6 +6510,7 @@
       "plMonthlyTitle": { "en": "Monthly P/L", "es": "P/L mensual" },
       "movementsTitle": { "en": "Movements", "es": "Movimientos" },
       "stateBonus": { "en": "state bonus", "es": "aporte estatal" },
+      "leftOut": { "en": "cost unknown, not in P/L", "es": "costo desconocido, fuera del P/L" },
       "fundAsOf": { "en": "as of {{date}}", "es": "al {{date}}" },
       "fundEstimated": { "en": "estimate", "es": "estimado" },
       "fundSeries": {

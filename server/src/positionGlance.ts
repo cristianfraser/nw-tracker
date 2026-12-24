@@ -65,6 +65,7 @@ import { loadCryptoTaxLotEvents } from "./cryptoTaxLotEvents.js";
 import { db } from "./db.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { equitySessionYmdForTicker, shouldUseLiveEquityQuote } from "./equityQuote.js";
+import { returnExcludedValueShare } from "./valuationIncomplete.js";
 import { totalDividendsInUnitForAccount } from "./equityReturns.js";
 import { loadEquityTaxLotEvents } from "./equityTaxLotEvents.js";
 import { fintualGoalBySeriesKey } from "./fintualGoals.js";
@@ -294,6 +295,8 @@ export function compositionFromParts(p: {
   deposited: number | null;
   stateBonus: number | null;
   dividends: number;
+  /** The part of the value a return leaves out (`valuationIncomplete.ts`): a part of its own, never price result. */
+  leftOut?: number;
 }): PositionGlanceDto["composition"] {
   if (p.deposited == null || !Number.isFinite(p.deposited)) return null;
   const bonus = p.stateBonus ?? 0;
@@ -301,8 +304,10 @@ export function compositionFromParts(p: {
   if (!(bonus >= 0)) throw new Error(`${p.accountLabel}: state bonus ${bonus} is negative`);
   if (!(p.value >= 0)) throw new Error(`${p.accountLabel}: value ${p.value} on ${p.asOf} is negative`);
   const deposited = p.deposited;
-  const price = p.value - deposited - bonus - p.dividends;
+  const leftOut = p.leftOut ?? 0;
+  const price = p.value - leftOut - deposited - bonus - p.dividends;
   const parts = [
+    ["left_out", leftOut],
     ["deposited", deposited],
     ["state_bonus", bonus],
     ["price", price],
@@ -337,6 +342,7 @@ export function compositionFromParts(p: {
     price: money(price),
     price_direction: direction(price),
     dividends: money(p.dividends),
+    ...(leftOut > 0 ? { left_out: money(leftOut) } : {}),
     segments,
     value_share: length > 0 ? p.value / length : 0,
   };
@@ -412,6 +418,7 @@ export function positionGlanceFromInputs(inp: PositionGlanceInputs): PositionGla
     deposited: pos.deposited,
     stateBonus: pos.stateBonus,
     dividends: pos.dividends,
+    leftOut: pos.value * returnExcludedValueShare(inp.accountId, pos.asOf),
   });
 
   return {
@@ -749,6 +756,7 @@ function buildBookGlance(profile: AccountProfile, figures: PositionGlanceBundleF
       deposited,
       stateBonus,
       dividends: 0,
+      leftOut: valueThen * returnExcludedValueShare(accountId, asOf),
     });
   })();
 

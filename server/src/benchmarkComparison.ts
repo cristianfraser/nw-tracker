@@ -1,5 +1,6 @@
 import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import { loadMergedDisplayDepositInflowEvents } from "./accountDeposits.js";
+import { anyValuationIncomplete, returnExcludedValueShare } from "./valuationIncomplete.js";
 import { monthlyPerfForAccountId } from "./groupMonthlyPerfConsolidation.js";
 import { monthEndUtcYmd } from "./calendarMonth.js";
 import { chileWallClockAt } from "./chileDate.js";
@@ -207,13 +208,28 @@ export function computeBenchmarkComparison(input: {
     }
   }
 
+  // The value a return counts: the scope's less what it leaves out (`valuationIncomplete.ts`), as its flows
+  // above already are. Without it the shadow would start with money whose flows it never sees.
+  const incomplete = anyValuationIncomplete(accounts.map((a) => a.account_id));
+  const leftOutAt = (dayOf: (accountId: number) => string): number => {
+    if (!incomplete) return 0;
+    let sum = 0;
+    for (const a of accounts) {
+      const day = dayOf(a.account_id);
+      const share = returnExcludedValueShare(a.account_id, day);
+      if (share > 0) sum += (bucketValueInUnitAt([a], day, unit) ?? 0) * share;
+    }
+    return sum;
+  };
+  const less = (value: number | null, dayOf: (accountId: number) => string): number | null => (value == null ? null : value - leftOutAt(dayOf));
+
   // The real scope at zero after a day's flows (each member's value on that day, the book
   // carry included): the day the shadow ends.
   const emptyMemo = new Map<string, boolean>();
   const emptyAfter = (ymd: string): boolean => {
     let out = emptyMemo.get(ymd);
     if (out == null) {
-      const v = bucketValueInUnitAt(accounts, ymd, unit);
+      const v = less(bucketValueInUnitAt(accounts, ymd, unit), () => ymd);
       out = v == null || v <= zeroCloseEps(unit);
       emptyMemo.set(ymd, out);
     }
@@ -243,14 +259,14 @@ export function computeBenchmarkComparison(input: {
       // 1D starts each member at its own live day anchor, as the real cell does.
       vStart =
         cell.period === "d1"
-          ? nodeValueAtMemberDates(accounts, (id) => liveDayAnchorYmd(id, now), startYmd, unit, { netsLinkedCards: false })
-          : bucketValueInUnitAt(accounts, startYmd, unit);
+          ? less(nodeValueAtMemberDates(accounts, (id) => liveDayAnchorYmd(id, now), startYmd, unit, { netsLinkedCards: false }), (id) => liveDayAnchorYmd(id, now))
+          : less(bucketValueInUnitAt(accounts, startYmd, unit), () => startYmd);
     } else if (cell.window_start_month) {
       if (!priorByMonth.has(cell.window_start_month)) {
         throw new Error(`benchmark comparison: no monthly row for ${cell.window_start_month}`);
       }
       startYmd = monthEndUtcYmd(addCalendarMonths(cell.window_start_month, -1));
-      vStart = priorByMonth.get(cell.window_start_month) ?? 0;
+      vStart = less(priorByMonth.get(cell.window_start_month) ?? 0, () => startYmd);
     } else {
       return empty;
     }

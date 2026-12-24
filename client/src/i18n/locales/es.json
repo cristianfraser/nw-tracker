@@ -2172,6 +2172,7 @@
       "plMonthlyTitle": "P/L mensual",
       "movementsTitle": "Movimientos",
       "stateBonus": "aporte estatal",
+      "leftOut": "costo desconocido, fuera del P/L",
       "fundAsOf": "al {{date}}",
       "fundEstimated": "estimado",
       "fundSeries": {

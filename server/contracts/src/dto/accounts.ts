@@ -291,12 +291,13 @@ export interface PositionGlanceSparklineDto {
 /** One segment of the composition bar, left to right; positions are fractions of the bar. */
 export interface PositionGlanceSegmentDto {
   /**
-   * `deposited`: net personal capital; `state_bonus`: the APV state bonus received (in the value,
+   * `left_out`: the part of the value no return counts (shares of unknown cost, a position with no
+   * price history: server `valuationIncomplete.ts`); `deposited`: net personal capital; `state_bonus`: the APV state bonus received (in the value,
    * not in the personal deposits); `price`: the price result (gain); `dividends`: dividends
    * received; overlaying the bar's tail: `loss` (a negative price result, at the far right) and
    * `withdrawn` (net capital taken out when deposited < 0, just left of the loss).
    */
-  kind: "deposited" | "state_bonus" | "price" | "dividends" | "loss" | "withdrawn";
+  kind: "left_out" | "deposited" | "state_bonus" | "price" | "dividends" | "loss" | "withdrawn";
   /** Its size in the display unit (≥ 0; an overlay's absolute value). */
   amount: number;
   /** Where it starts on the bar (0..1). */
@@ -492,10 +493,12 @@ export interface PositionGlanceDto {
     deposited: Money;
     /** The APV state bonus received through `as_of`; null on an account that never received one. */
     state_bonus: Money | null;
-    /** value − deposited − state bonus − dividends; signed. */
+    /** The part of the value no return counts; absent when there is none. */
+    left_out?: Money;
+    /** value − left out − deposited − state bonus − dividends; signed. */
     price: Money;
     price_direction: PositionGlanceDirection;
-    /** Dividends received (stocks' `dividend_payout`; 0 for coins and funds). */
+    /** Dividends received (stocks' `dividend_payout`; 0 for coins and funds), less the ones paid on shares of unknown cost. */
     dividends: Money;
     segments: PositionGlanceSegmentDto[];
     value_share: number;

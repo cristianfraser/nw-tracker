@@ -17,7 +17,8 @@ import { insertMovement } from "./movementWrites.js";
 import { computeShortHorizonReturnCells } from "./periodReturnsShortHorizon.js";
 import { supplyPositionOpeningByHand } from "./positionOpeningHoldings.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
-import { returnExcludedValueShare, valuationIncompleteBlock, valuationIncompleteOf } from "./valuationIncomplete.js";
+import { compositionFromParts } from "./positionGlance.js";
+import { returnExcludedValueShare, returnKeptFlowShare, valuationIncompleteBlock, valuationIncompleteOf } from "./valuationIncomplete.js";
 
 const TODAY = chileCalendarTodayYmd();
 const ago = (days: number) => chileCalendarAddDays(TODAY, -days);
@@ -237,6 +238,17 @@ describe("a position with shares of unknown cost", () => {
       const yesterday = mixed[mixed.length - 2]!;
       expect(yesterday.value).toBeCloseTo(6 * (20 + 99 * 0.1), 6);
       for (const p of mixed.slice(0, -1)) expect(p.pl).toBeCloseTo(0.4, 6);
+      // On the position's own bar the 2 shares of unknown cost are a part of their own, never price result:
+      // value = left out + deposited + price, with the price result the 4 known shares' alone.
+      const value = yesterday.value!;
+      const bar = compositionFromParts({ accountLabel: "vitest", asOf: ago(1), isToday: false, unit: "usd", value, deposited: 115, stateBonus: null, dividends: 0, leftOut: value * returnExcludedValueShare(stock, ago(1)) });
+      expect(bar?.left_out?.value).toBeCloseTo(value / 3, 6);
+      expect(bar?.price.value).toBeCloseTo((value * 2) / 3 - 115, 6);
+      expect(bar?.segments.map((x) => x.kind)).toEqual(["left_out", "deposited", "price"]);
+      // The sale of 8 took the 3 unknown-cost shares held then first (FIFO: they were held before the 5 bought).
+      const sale = (db.prepare(`SELECT id FROM movements WHERE flow_kind = 'stock_sell' AND from_account_id = ?`).get(stock) as { id: number }).id;
+      expect(returnKeptFlowShare(stock, sale)).toBeGreaterThan(0);
+      expect(returnKeptFlowShare(stock, sale)).toBeLessThan(1);
     });
   });
 });

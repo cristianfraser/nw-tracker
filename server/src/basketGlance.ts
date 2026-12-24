@@ -43,6 +43,7 @@ import { chileCalendarAddDays, chileWallClockAt } from "./chileDate.js";
 import type { DailyPctPoint } from "./dailyPctSeries.js";
 import { db } from "./db.js";
 import { currencySmallestCoin } from "./displayUnits.js";
+import { returnExcludedValueShare } from "./valuationIncomplete.js";
 import { totalDividendsInUnitForAccount } from "./equityReturns.js";
 import {
   buildPositionGlanceForAccount,
@@ -166,8 +167,9 @@ export function basketPositionOn(
   asOf: string,
   unit: CurrencyCode,
   now: Date
-): { value: number; deposited: number; stateBonus: number | null; dividends: number } {
+): { value: number; deposited: number; stateBonus: number | null; dividends: number; leftOut: number } {
   let value = 0;
+  let leftOut = 0;
   let deposited = 0;
   let stateBonus: number | null = null;
   let dividends = 0;
@@ -177,6 +179,7 @@ export function basketPositionOn(
       if (heldOn(id)) throw new Error(`Basket member ${id}: no value on ${asOf}, a day it held something`);
     } else {
       value += v.value;
+      leftOut += v.value * returnExcludedValueShare(id, asOf);
     }
     for (const e of getMergedDisplayDepositInflowEventsForAccount(id)) {
       if (e.occurred_on <= asOf) deposited += flowEventInUnit(e, unit);
@@ -188,7 +191,7 @@ export function basketPositionOn(
     }
     dividends += totalDividendsInUnitForAccount(id, unit, asOf);
   }
-  return { value, deposited, stateBonus, dividends };
+  return { value, deposited, stateBonus, dividends, leftOut };
 }
 
 /**
