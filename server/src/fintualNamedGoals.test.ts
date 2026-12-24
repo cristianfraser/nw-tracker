@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BrokerNotification } from "nw-tracker-contracts";
 import { checkingAccountId } from "./checkingCartolaImport.js";
+import { accountsMissingPlacement } from "./accountPlacement.js";
 import { accountWithRoleOptional } from "./accountRoles.js";
 import { hasOpenAppMessage } from "./appMessages.js";
 import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
@@ -67,6 +68,9 @@ describe("a Fintual goal a mail names before anything else knows it", () => {
       const goal = fintualGoalAccountId("  vitest META anejá ");
       expect(goal).not.toBeNull();
       expect(db.prepare(`SELECT name, import_key FROM accounts WHERE id = ?`).get(goal)).toEqual({ name: GOAL, import_key: fintualNamedGoalImportKey(GOAL) });
+      // In the net-worth tree with a colour, as every created account: the next boot refuses one that is not placed.
+      expect(accountsMissingPlacement().filter((m) => m.accountId === goal)).toEqual([]);
+      expect(db.prepare(`SELECT color_rgb FROM accounts WHERE id = ?`).get(goal)).toEqual({ color_rgb: expect.stringMatching(/^\d+,\d+,\d+$/) });
       expect(accountWithRoleOptional("fintual_goal", GOAL_ID)).toBeNull();
       const out = db
         .prepare(`SELECT occurred_on, amount_minor, units_delta, to_account_id FROM movements WHERE from_account_id = ? ORDER BY occurred_on`)

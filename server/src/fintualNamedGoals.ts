@@ -14,8 +14,10 @@
  * row stays, which is what lets its cuotas read «unknown» while only withdrawals are on file.
  */
 import { collapseSpaces, foldAccents } from "nw-tracker-contracts";
+import { placeAccount } from "./accountPlacement.js";
 import { raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { db } from "./db.js";
+import { assignDefaultAccountColor } from "./defaultColors.js";
 import { fintualGoalImportKeySql, fintualGoalKeyedImportKey } from "./fintualGoals.js";
 import { assetGroupIdForImportKind } from "./portfolioGroupTree.js";
 
@@ -73,6 +75,8 @@ export function ensureFintualNamedGoalAccount(name: string): number {
         .run(assetGroupIdForImportKind(NAMED_GOAL_KIND_SLUG), shown, importKey, importKey).lastInsertRowid
     );
     db.prepare(`INSERT INTO fintual_named_goals (name_key, account_id) VALUES (?, ?)`).run(key, id);
+    assignDefaultAccountColor(db, id);
+    placeAccount(id);
     return id;
   })();
 }
