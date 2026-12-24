@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   CARD_STATEMENT_PDF_ISSUERS,
   cardStatementKind,
+  ccStatementFileName,
   type CardCanonicalStatement,
   type CardLineRemovedWithoutPair,
   type CardStatementPdfIssuer,
@@ -13,10 +14,6 @@ import { requestFeederParse } from "./ingestFeeder.js";
 import { resolveCcStatementSlotDir } from "./cfraserPaths.js";
 import { db } from "./db.js";
 import { InputError } from "./inputError.js";
-import {
-  archivedCreditCardStatementPdfFileName,
-  canonicalCcStatementPdfName,
-} from "./importSyncDocumentFilePath.js";
 import { statementKeysOf } from "./ccInstallmentLedgerMerge.js";
 import { importStatementDocuments } from "./cards/statementLinePlanApply.js";
 import type { CcImportFlowItem, SkippedCcImportFlowItem } from "./ccStatementsImport.js";
@@ -122,11 +119,6 @@ async function parseUploadedPdfs(
   return { statements, failures };
 }
 
-function archivePath(destDir: string, fileName: string): string {
-  const base = path.basename(fileName).replace(/\s*\(\d+\)(?=\.pdf$)/i, "");
-  return path.join(destDir, base);
-}
-
 /**
  * Copy parsed uploads into `resolveCfraserPdfsDir()` and align `source_pdf` / ledger sample fields
  * with on-disk basenames when the name changes.
@@ -158,15 +150,7 @@ function persistUploadedCcStatementPdfs(opts: {
     const usd = first.currency === "usd"; // convention-ok: the PDF parser's statements are peso or dollar only
     const destDir = resolveCcStatementSlotDir(last4, usd);
     fs.mkdirSync(destDir, { recursive: true });
-    let archiveBase =
-      archivedCreditCardStatementPdfFileName({ period_to: first.period_to ?? "", card_last4: last4, currency: first.currency }) ??
-      canonicalCcStatementPdfName(first.period_to ?? undefined, last4, { usd }) ??
-      oldName;
-    if (!archiveBase.toLowerCase().endsWith(".pdf")) {
-      archiveBase = `${archiveBase}.pdf`;
-    }
-
-    const destPath = archivePath(destDir, archiveBase);
+    const destPath = path.join(destDir, ccStatementFileName(first.period_to, usd, last4));
     fs.copyFileSync(tmpSrc, destPath);
     const newBase = path.basename(destPath);
     saved.push(newBase);

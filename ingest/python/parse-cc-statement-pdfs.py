@@ -42,7 +42,6 @@ from datetime import datetime
 import json
 import os
 import re
-import subprocess
 import sys
 import unicodedata
 from pathlib import Path
@@ -315,17 +314,8 @@ def parse_one_pdf(
     parser = choose_parser(pdf_path, issuer)
     _pages, full = extract_pdf_text(pdf_path, parser)
     effective_group = "INTL" if parser == "international_usd" else card_group
-    full_layout = ""
     if parser == "international_usd":
-        try:
-            layout_run = subprocess.run(
-                ["pdftotext", "-layout", str(pdf_path), "-"],
-                capture_output=True,
-                text=True,
-            )
-            full_layout = layout_run.stdout if layout_run.returncode == 0 else ""
-        except (FileNotFoundError, OSError):
-            full_layout = ""
+        full_layout = pdftotext_layout_full(pdf_path)
         parsed = parse_international_usd_document(full, full_layout)
         meta = extract_meta_international(full, pdf_path.name)
         finalize_statement_meta(meta, pdf_path, issuer)
@@ -1327,8 +1317,9 @@ def settle_parsed_cc_pdf_name(
     A peso statement already in a card folder keeps its name: its rows on file are keyed by it. A
     dollar statement there is renamed, because the organizer once filed dollar statements under
     their pay-by date while their rows were stored under the close. When the right name is taken,
-    this is a second copy of that close: it moves to the folder's `duplicates/`, which the corpus
-    walk skips, so one close never has two files in a card folder.
+    by a file with the same bytes, this one is a second copy: it moves to the folder's
+    `duplicates/`, which the corpus walk skips. Taken by a different file, it is an error and
+    nothing moves.
     """
     in_slot = cc_root is not None and pdf_already_in_card_slot(cc_root, pdf_path)
     usd = _statement_is_usd(meta, parser)
@@ -1336,7 +1327,7 @@ def settle_parsed_cc_pdf_name(
         return pdf_path
     if in_slot and not str(meta.get("card_last4") or "").strip():
         raise ValueError(f"{pdf_path.name}: a dollar statement with no card in its header cannot be named")
-    target_name = cc_statement_file_name(meta, usd)
+    target_name = cc_statement_file_name(meta.get("period_to"), usd, meta.get("card_last4"))
     if pdf_path.name == target_name:
         return pdf_path
     dest = pdf_path.with_name(target_name)
@@ -1347,6 +1338,13 @@ def settle_parsed_cc_pdf_name(
                 file=sys.stderr,
             )
             return pdf_path
+        # Only the same bytes are a copy. Two different files stating one close are a problem of
+        # this document, reported, and neither is moved.
+        if pdf_content_sha256(pdf_path) != pdf_content_sha256(dest):
+            raise ValueError(
+                f"{pdf_path.name}: its header states the close of {dest.name}, which is on file with other "
+                "contents — nothing moved; keep one of the two in this card folder"
+            )
         parked = pdf_path.parent / DUPLICATES_DIR / pdf_path.name
         if parked.exists():
             raise ValueError(
@@ -1743,7 +1741,7 @@ def card_product_of(text: str, issuer: str) -> str:
 def extract_meta(full: str, source_pdf: str, issuer: str) -> Dict[str, Any]:
     meta: Dict[str, Any] = {
         "source_pdf": source_pdf,
-        **read_statement_header(full, source_pdf),
+        **read_statement_header(full),
         "card_product": card_product_of(full, issuer),
         "raw_header_snippet": "",
     }
@@ -1836,8 +1834,9 @@ def require_statement_meta(meta: Dict[str, Any], source_pdf: str) -> None:
         if not str(meta.get(key) or "").strip()
     ]
     if missing:
+        # Nothing but the text dates a statement: never its file's name.
         raise ValueError(
-            f"{source_pdf}: missing statement metadata {missing} "
+            f"{source_pdf}: its text does not state {missing} "
             f"(statement_date={meta.get('statement_date')!r}, "
             f"period_from={meta.get('period_from')!r}, period_to={meta.get('period_to')!r})"
         )
@@ -1846,7 +1845,7 @@ def require_statement_meta(meta: Dict[str, Any], source_pdf: str) -> None:
 def finalize_statement_meta(meta: Dict[str, Any], pdf_path: Path, issuer: str) -> None:
     """Settle the header read from the body text with what `pdftotext -layout` states."""
     layout_full = pdftotext_layout_full(pdf_path)
-    settle_statement_header(meta, layout_full, pdf_path.name)
+    settle_statement_header(meta, layout_full)
     layout_product = card_product_of(layout_full, issuer) if layout_full.strip() else ""
     if layout_product:
         meta["card_product"] = layout_product

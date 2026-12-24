@@ -3,6 +3,7 @@ export * from "./dates.js";
 export * from "./months.js";
 export * from "./text.js";
 export * from "./cartolaText.js";
+export * from "./ccStatementFileName.js";
 export * from "./identifiers.js";
 export * from "./merchant.js";
 export * from "./schemas.js";
