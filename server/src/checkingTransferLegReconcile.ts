@@ -166,9 +166,10 @@ export function bankDateMatchesTransferDate(bankDate: string, transferDate: stri
 
 /**
  * Days from a payment to its posting in a year whose holidays are not on file: the longest run of
- * closed days, two holidays joined to a weekend, ends five days after a payment made before it.
+ * closed days, three holidays joined to a weekend (September 17 to 19 from a Monday, 18 to 20 from a
+ * Wednesday), ends six days after a payment made before it.
  */
-const POSTING_WINDOW_DAYS_WITHOUT_CALENDAR = 5;
+const POSTING_WINDOW_DAYS_WITHOUT_CALENDAR = 6;
 
 /**
  * Whether the bank can have posted on `bankDate` a payment made on `paidOn`: that day or the next

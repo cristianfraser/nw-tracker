@@ -522,9 +522,16 @@ describe("a receipt with no debit on file", () => {
     const settled = receive(a, "2019-04-18");
     expect(settled).toMatchObject({ status: "redated", retry: false });
     expect(paymentRows(a)).toEqual([{ occurred_on: "2019-04-18", bank_day: "2019-04-22" }]);
-    // Further than any run of closed days reaches: not that payment's debit.
+    // Friday 2018-09-14, before three holidays (Monday 17 to Wednesday 19): the bank posted it on Thursday 09-20.
+    const threeHolidays = account("demand_deposit");
+    expect(statement(threeHolidays, "2018-09", "2018-08-31", "2018-09-28", 1_000_000, [["2018-09-20", -AMOUNT]])).toEqual(["imported"]);
+    expect(receive(threeHolidays, "2018-09-14")).toMatchObject({ status: "redated", retry: false });
+    expect(paymentRows(threeHolidays)).toEqual([{ occurred_on: "2018-09-14", bank_day: "2018-09-20" }]);
+  }));
+
+  it("in a year the calendar does not list, a debit further than any run of closed days reaches is not the payment's", inRollback(() => {
     const far = account("demand_deposit");
-    expect(statement(far, "2019-04", "2019-03-29", "2019-04-30", 1_000_000, [["2019-04-24", -AMOUNT]])).toEqual(["imported"]);
+    expect(statement(far, "2019-04", "2019-03-29", "2019-04-30", 1_000_000, [["2019-04-25", -AMOUNT]])).toEqual(["imported"]);
     waits(far, "2019-04-18");
   }));
 
