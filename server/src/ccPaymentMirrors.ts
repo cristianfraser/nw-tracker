@@ -10,8 +10,8 @@
  * untouched — the CC daily owed walk keeps reading it — and the transfer's card leg is inert
  * for CC valuation (CC balances never read movements).
  * The transfer takes the CARD's credit date, unless a document already stated the day the money
- * left (a payment receipt re-dated the debit: `occurredOnBasis` = `evidence` with a later bank
- * day), which it keeps. The card's credit day is recorded as `in_occurred_on` in
+ * left (a payment receipt claimed the debit, or re-dated it before claims were kept:
+ * `occurredOnBasis` = `evidence` with a later bank day), which it keeps. The card's credit day is recorded as `in_occurred_on` in
  * `movement_mirror_merges`, the day the pair is found by, and the checking cartola date as
  * `out_occurred_on`.
  *
@@ -406,6 +406,10 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
     `DELETE FROM flow_income_overrides WHERE flow_id = (SELECT flow_id FROM movements WHERE id = ?)`
   );
 
+  const claimedByReceipt = db.prepare(
+    `SELECT 1 AS claimed FROM card_payment_receipt_claims WHERE flow_id = (SELECT flow_id FROM movements WHERE id = ?)`
+  );
+
   const run = db.transaction((requested: CcPaymentMirrorRef[]): ConvertedCcPaymentMirror[] => {
     const candidates = new Map(
       listCcPaymentMirrorCandidates().map((c) => [
@@ -428,11 +432,13 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
       const note = isForeign
         ? `Pago tarjeta espejo (divisas: cargo cuenta ${cand.out.occurred_on} → abono tarjeta ${streamPaymentAmountLabel(cand.evidence.amount_foreign!, cand.evidence.currency)} ${cand.evidence.pago_iso})`
         : `Pago tarjeta espejo (cargo cuenta ${cand.out.occurred_on} → abono tarjeta ${cand.evidence.pago_iso})`;
-      // The day the money left: the one a document stated for the debit (a receipt's payment day,
-      // ahead of the bank's posting), else the card's credit day.
+      // The day the money left: the one a document stated for the debit, else the card's credit day.
+      // A receipt that claimed the debit stated its day, also when the bank posted it that same day;
+      // one applied before the claims table shows only as a day ahead of the bank's posting.
       const debitPostedOn = bankPostedOn(cand.out.movement_id, cand.out.account_id);
       const debitDayIsStated =
-        cand.out.occurred_on !== debitPostedOn && occurredOnBasis(cand.out.movement_id, cand.out.account_id) === "evidence";
+        claimedByReceipt.get(cand.out.movement_id) != null ||
+        (cand.out.occurred_on !== debitPostedOn && occurredOnBasis(cand.out.movement_id, cand.out.account_id) === "evidence");
       const paidOn = debitDayIsStated ? cand.out.occurred_on : cand.evidence.pago_iso;
       const transferId = insertMovement({
         fromAccountId: cand.out.account_id,

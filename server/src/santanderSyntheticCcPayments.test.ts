@@ -588,6 +588,18 @@ describe("a receipt with no debit on file", () => {
     expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_000_000 - AMOUNT, [["2026-09-10", 200]])).toEqual(["imported"]);
   }));
 
+  it("that found the debit already on the payment day before the mirror took it: the transfer keeps that day too", inRollback(() => {
+    const a = account("checking");
+    const card = cardBillingPaymentOn("7787", "2026-08-10");
+    // Paid Friday 08-07 before the cutoff: the bank posts it that day, the statement header says 08-10.
+    expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_000_000, [["2026-08-07", -AMOUNT, CARD_PAYMENT_TEXT]])).toEqual(["imported"]);
+    expect(receive(a, "2026-08-07", "7787")).toMatchObject({ status: "already_dated" });
+    convertPayment(a);
+    expect(paymentRows(a)).toEqual([{ occurred_on: "2026-08-07", bank_day: "2026-08-07" }]);
+    expect(listCcPaymentPairings(card).map((p) => p.pago_iso)).toEqual(["2026-08-10"]);
+    expect(ccPaymentPairingsWithoutEvidence(card)).toEqual([]);
+  }));
+
   /** A receipt of the account's payment of AMOUNT to the card, applied under its own mail. */
   const apply = (a: Account, paidOn: string, last4: string, mail: string) =>
     applyPaymentReceipt({ kind: "clp", paid_from_account_id: a.id, paid_on: paidOn, amount_clp: AMOUNT, amount_usd: null, card_last4: last4 }, `<vitest-claim-${mail}@test>`);
