@@ -542,6 +542,8 @@ paths:
   confirms it** (`bankListedSql`: card payment receipts, Fintual withdrawals, transfer notices). The bank may file it in
   the next cartola, and counted on the mail's day it made both cartolas refuse. A new sum compared with a printed
   balance must carry that condition; so one the bank never lists is found by its overdue check, not by a cartola.
+- **Before changing a rule of this section, run `server/scripts/report-mail-written-movements.ts` on a copy of the live
+  database at both commits** and compare: no test holds real history.
 - **An assumed movement the bank does not confirm in time fails its check**: five business days for a payment entered by
   hand. One written from mail (a card payment's receipt, a Fintual withdrawal, a transfer notice) is overdue only once its
   account's own bank documents cover every day from the event through its two business days and still do not list it
