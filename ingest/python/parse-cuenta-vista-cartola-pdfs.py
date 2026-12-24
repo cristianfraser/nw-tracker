@@ -219,7 +219,9 @@ def parse_description_line(
     description = cartola_text(strip_amounts_from_line(work))
     if not description:
         return occurred_on, None, None
-    if re.search(r"GRATIS\s+desde\s+red\s+fija|INFORMESE\s+SOBRE", description, re.I):
+    # The page footer's phone numbers land in the amount columns; when the footer wraps, its
+    # second line starts at «red fija al …».
+    if re.search(r"GRATIS\s+desde\s+red\s+fija|\bred\s+fija\s+al\b|INFORMESE\s+SOBRE", description, re.I):
         return occurred_on, None, None
 
     if cargo is not None and abono is not None:

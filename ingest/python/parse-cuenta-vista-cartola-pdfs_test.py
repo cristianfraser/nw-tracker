@@ -99,6 +99,27 @@ class SyntheticAnnualCartolaTest(unittest.TestCase):
         self.assertEqual(parsed.movements, [])
 
 
+def _footer_tail() -> str:
+    """The second line of a page footer that wrapped: its phone numbers sit in the amount columns."""
+    return _cells((46, "red fija al"), (118, "800.123"), (155, "600.320"))
+
+
+class PageFooterTest(unittest.TestCase):
+    def test_a_wrapped_footer_line_is_neither_a_movement_nor_a_skipped_row(self) -> None:
+        lines = synthetic_annual_cartola().split("\n")
+        at = next(i for i, line in enumerate(lines) if "Compra de prueba" in line)
+        parsed = mod.parse_cartola_text("\n".join([*lines[:at], _footer_tail(), *lines[at:]]), "sintetica.pdf")
+        self.assertEqual((parsed.parse_status, parsed.skipped), ("ok", []), parsed.parse_error)
+        self.assertEqual(len(parsed.movements), 5)
+
+    def test_a_movement_with_both_amounts_is_still_reported(self) -> None:
+        lines = synthetic_annual_cartola().split("\n")
+        at = next(i for i, line in enumerate(lines) if "Compra de prueba" in line)
+        both = _row("10/12", "1000009", "Compra dudosa", cargo="2.000", abono="3.000")
+        parsed = mod.parse_cartola_text("\n".join([*lines[:at], both, *lines[at:]]), "sintetica.pdf")
+        self.assertEqual([s["reason"] for s in parsed.skipped], ["balance_mismatch"])
+
+
 class RealCartolaTest(unittest.TestCase):
     def test_multi_month_2017_saldo_dia_month_map(self) -> None:
         pdf = (
